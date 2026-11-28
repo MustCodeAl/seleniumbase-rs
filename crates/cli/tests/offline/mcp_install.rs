@@ -608,13 +608,29 @@ mod on_a_temporary_home {
         fs::write(
             &path,
             format!(
-                "#!/bin/sh\n{before}\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done >> '{}'\nprintf '@@END@@\\n' >> '{}'\n",
+                "#!/bin/sh\nif [ \"$1\" = --__sb_warm ]; then exit 0; fi\n{before}\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done >> '{}'\nprintf '@@END@@\\n' >> '{}'\n",
                 log.display(),
                 log.display()
             ),
         )
         .unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        let warmed = (0..128)
+            .find_map(|_| {
+                match std::process::Command::new(&path)
+                    .arg("--__sb_warm")
+                    .status()
+                {
+                    Err(err) if err.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                        std::thread::yield_now();
+                        None
+                    }
+                    other => Some(other),
+                }
+            })
+            .expect("script stayed busy across 128 yields")
+            .expect("warm fake script");
+        assert!(warmed.success());
         log
     }
 

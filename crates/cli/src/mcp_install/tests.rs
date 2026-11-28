@@ -1222,13 +1222,29 @@ mod fake_cli {
         fn script(&self, name: &str, before: &str, code: i32, message: &str) {
             let path = self.dir.join(name);
             let text = format!(
-                "#!/bin/sh\n{before}\n{{ printf 'PWD=%s\\n' \"$(pwd)\"; for a in \"$@\"; do \
+                "#!/bin/sh\nif [ \"$1\" = --__sb_warm ]; then exit 0; fi\n{before}\n{{ printf 'PWD=%s\\n' \"$(pwd)\"; for a in \"$@\"; do \
                  printf 'ARG=%s\\n' \"$a\"; done; printf 'END\\n'; }} >> '{}'\n\
                  [ -n '{message}' ] && echo '{message}' >&2\nexit {code}\n",
                 self.log.display()
             );
             fs::write(&path, text).unwrap();
             fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            let warmed = (0..128)
+                .find_map(|_| {
+                    match std::process::Command::new(&path)
+                        .arg("--__sb_warm")
+                        .status()
+                    {
+                        Err(err) if err.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                            std::thread::yield_now();
+                            None
+                        }
+                        other => Some(other),
+                    }
+                })
+                .expect("script stayed busy across 128 yields")
+                .expect("warm fake script");
+            assert!(warmed.success());
         }
 
         fn claude(&self) {
