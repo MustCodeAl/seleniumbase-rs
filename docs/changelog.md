@@ -5,19 +5,19 @@ title: "Changelog"
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
-## Latest release: v0.11.0
+## Latest release: v0.11.1
 
 <Columns cols={3}>
 
-<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.11.0">
-  v0.11.0 on GitHub.
+<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.11.1">
+  v0.11.1 on GitHub.
 </Card>
 
-<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.11.0.zip">
+<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.11.1.zip">
   The source of this release as a zip archive.
 </Card>
 
-<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.11.0.tar.gz">
+<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.11.1.tar.gz">
   The source of this release as a tarball.
 </Card>
 
@@ -26,12 +26,19 @@ Semantic Versioning.
 Install the prebuilt binaries (`mise`, `cargo binstall`, or the release archives) or build the command line from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.11.0 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.11.1 seleniumbase-rs-cli
 ```
 
 ## All releases
 
-<Update label="Unreleased" description="Next release" tags={["New", "Fix"]}>
+<Update label="Unreleased" description="Next release" tags={[]}>
+
+
+</Update>
+
+<Update label="2026-11-28" description="v0.11.1" tags={["New", "Fix"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.11.1) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.11.1.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.11.1.tar.gz)
 
 ### Changed
 
@@ -41,7 +48,7 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.11.0 
 ### Fixed
 
 - **`sb_cdp` & `BrowserSession` (`src/sb_cdp/browser.rs`, `src/sb_cdp/gui_captcha.rs`, `src/sb_cdp/intercept.rs`, `src/browser/session/page.rs`)**: Preserved tab opening order in `Browser::list_pages` when `Target.activateTarget` reorders `Target.getTargets`, preserved `navigator.userAgent` instead of sending an empty `userAgent` in `Emulation.setUserAgentOverride` when `.platform()` or `.lang()` is set without `.user_agent()`, fixed stale `crate::evasion` imports to `sb_cdp::human` / `undetected::reactor`, and routed `BrowserSession::cookie` through `cookies()` (`Network.getCookies`) on Chromium to avoid `same_site` mismatches.
-- **Recorder Mode & CLI tests (`src/api/recorder/js/recorder.js`, `src/api/base_case_impls/base_case_impl_recorder.rs`, `crates/cli/tests/offline/`)**: Marked internal iframe-inspection popout tabs (`__sb_recorder_frame_*`) so `note_new_tab` does not emit `n_tab` (`switch_to_new_window()`), ignored inherited `sessionStorage` actions from prior tabs when computing `tab_open_row` timestamps, and retried Linux `ExecutableFileBusy` (`ETXTBSY`) when warming stand-in `cargo` test scripts.
+- **Recorder Mode & CLI tests (`src/api/recorder/js/recorder.js`, `src/api/base_case_impls/base_case_impl_recorder.rs`, `crates/cli/`)**: Marked internal iframe-inspection popout tabs (`__sb_recorder_frame_*`) so `note_new_tab` does not emit `n_tab` (`switch_to_new_window()`), ignored inherited `sessionStorage` actions from prior tabs when computing `tab_open_row` timestamps, and retried Linux `ExecutableFileBusy` (`ETXTBSY`) when warming stand-in test scripts.
 - **Docs (`src/cli/plugin_manager.rs`)**: Replaced broken private intra-doc link ``[`CATALOG`]`` so `RUSTDOCFLAGS="-D warnings" cargo doc` builds cleanly.
 
 </Update>
