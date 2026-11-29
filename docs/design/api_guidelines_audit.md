@@ -1144,7 +1144,14 @@ escape hatch by design and counts as M-ESCAPE-HATCHES met.
 ## Fix lanes
 
 In this order; each is one concern, with the files it mostly touches and the guides it serves (C the
-Rust API Guidelines, M Pragmatic Rust, G Google's guide). None is started. Every
+Rust API Guidelines, M Pragmatic Rust, G Google's guide). Status on 2026-11-29 (checked in the code): done: lanes 2, 3, 5, 6, 7, 8, 9,
+11 (`Session<S>` is opaque), 12, 13 (both batches of bools to enums, paths to `impl AsRef<Path>`),
+15, 16 (native `async fn`; owner decision: `BaseCase` keeps Python's parameter order, `sb_cdp`'s
+receiver form is the Rust-native order), 19 (the owned type is named `Selector`, the borrowed one
+`SelectorRef`; 36 methods forward to a non-generic body), 20 and 22; partly: 10 (traits sealed, but
+`Deref` remains on `TestRun` and `Session<S>`); not started: 1 (no `[workspace.lints]`), 4 (no
+`[workspace.dependencies]`), 14 (the `sb_*`, `uc_config!`, `cdp_config!` and `sb_config!` macros
+remain), 17, 18 (`SeleniumBaseError` is one flat enum with `Skipped`) and 21. Every
 lane ends with the repository's gate (`cargo fmt --check`, clippy with `-D warnings`, the tests,
 `cargo doc` with `-D warnings`); a breaking lane also updates the `tests/contract_*.rs` files in
 the same commit and runs `mise run contracts` and `mise run semver`. The order puts first the
