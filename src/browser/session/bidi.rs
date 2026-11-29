@@ -2,11 +2,11 @@
 
 use futures_util::StreamExt;
 use serde_json::Value;
-use thirtyfour::bidi::RequestId;
 use thirtyfour::bidi::events::{
     AuthRequired, BeforeRequestSent, FetchError, LogEntryAdded, ResponseCompleted, ResponseStarted,
 };
 use thirtyfour::bidi::modules::network::{InterceptGuard, InterceptPhase};
+use thirtyfour::bidi::{BidiEvent, RequestId};
 use tokio::sync::mpsc::{Receiver, channel};
 
 use super::BrowserSession;
@@ -183,30 +183,7 @@ impl BrowserSession {
         &self,
         buffer: usize,
     ) -> Result<Receiver<LogEntryAdded>, SeleniumBaseError> {
-        let bidi = self.bidi().await?;
-        let mut stream = bidi.subscribe::<LogEntryAdded>().await?;
-
-        let (tx, rx) = channel(buffer);
-        tokio::spawn(async move {
-            loop {
-                tokio::select! {
-                    biased;
-                    _ = tx.closed() => break,
-                    entry = stream.next() => {
-                        match entry {
-                            Some(entry) => {
-                                if tx.send(entry).await.is_err() {
-                                    break;
-                                }
-                            }
-                            None => break,
-                        }
-                    }
-                }
-            }
-        });
-
-        Ok(rx)
+        self.bidi_listen_event::<LogEntryAdded>(buffer).await
     }
 
     /// Subscribes to WebDriver BiDi network events with default buffer capacity (256)
@@ -303,13 +280,14 @@ impl BrowserSession {
     ///
     /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
-    pub async fn bidi_listen_requests(
-        &self,
-    ) -> Result<Receiver<BeforeRequestSent>, SeleniumBaseError> {
+    async fn bidi_listen_event<E>(&self, buffer: usize) -> Result<Receiver<E>, SeleniumBaseError>
+    where
+        E: BidiEvent + Send + 'static,
+    {
         let bidi = self.bidi().await?;
-        let mut stream = bidi.subscribe::<BeforeRequestSent>().await?;
+        let mut stream = bidi.subscribe::<E>().await?;
 
-        let (tx, rx) = channel(DEFAULT_BIDI_BUFFER_SIZE);
+        let (tx, rx) = channel(buffer);
         tokio::spawn(async move {
             loop {
                 tokio::select! {
@@ -332,6 +310,13 @@ impl BrowserSession {
         Ok(rx)
     }
 
+    pub async fn bidi_listen_requests(
+        &self,
+    ) -> Result<Receiver<BeforeRequestSent>, SeleniumBaseError> {
+        self.bidi_listen_event::<BeforeRequestSent>(DEFAULT_BIDI_BUFFER_SIZE)
+            .await
+    }
+
     /// Subscribes exclusively to completed response events (`network.responseCompleted`).
     ///
     /// # Errors
@@ -341,30 +326,8 @@ impl BrowserSession {
     pub async fn bidi_listen_responses(
         &self,
     ) -> Result<Receiver<ResponseCompleted>, SeleniumBaseError> {
-        let bidi = self.bidi().await?;
-        let mut stream = bidi.subscribe::<ResponseCompleted>().await?;
-
-        let (tx, rx) = channel(DEFAULT_BIDI_BUFFER_SIZE);
-        tokio::spawn(async move {
-            loop {
-                tokio::select! {
-                    biased;
-                    _ = tx.closed() => break,
-                    entry = stream.next() => {
-                        match entry {
-                            Some(entry) => {
-                                if tx.send(entry).await.is_err() {
-                                    break;
-                                }
-                            }
-                            None => break,
-                        }
-                    }
-                }
-            }
-        });
-
-        Ok(rx)
+        self.bidi_listen_event::<ResponseCompleted>(DEFAULT_BIDI_BUFFER_SIZE)
+            .await
     }
 
     /// Adds a WebDriver BiDi network interception rule to pause requests matching

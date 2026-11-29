@@ -2810,28 +2810,19 @@ async fn install_doctor_chromedriver() -> Result<PathBuf, String> {
     Ok(installed.path)
 }
 
-async fn run_doctor(options: &DoctorArgs) -> Result<(), Box<dyn std::error::Error>> {
-    println!("seleniumbase-rs environment diagnostics");
-    println!("========================================");
-    // What is wrong, one sentence each with its fix: they decide the exit status.
-    let mut failures: Vec<String> = Vec::new();
-
-    let (runtime, problems) = RuntimeConfig::from_env_lenient();
-    // The browser settings are read as `Settings` reads them (a blank value is unset), not by
-    // `RuntimeConfig`.
-    let webdriver_url = seleniumbase_rs::config::env_vars::text("SB_WEBDRIVER_URL")
-        .unwrap_or_else(|| seleniumbase_rs::browser::options::DEFAULT_WEBDRIVER_URL.to_owned());
-    let chrome_bin_variable =
-        seleniumbase_rs::config::env_vars::text("SB_CHROME_BIN").map(std::path::PathBuf::from);
-
-    for problem in &problems {
+fn print_doctor_config(
+    runtime: &RuntimeConfig,
+    problems: &[seleniumbase_rs::SeleniumBaseError],
+    webdriver_url: &str,
+    chrome_bin_variable: Option<&Path>,
+) {
+    for problem in problems {
         println!("Invalid variable, default used: {problem}");
     }
     println!("SB_WEBDRIVER_URL: {webdriver_url}");
     println!(
         "SB_CHROME_BIN: {}",
         chrome_bin_variable
-            .as_deref()
             .map(|p| p.display().to_string())
             .unwrap_or_else(|| "(auto-detect)".to_owned())
     );
@@ -2855,11 +2846,12 @@ async fn run_doctor(options: &DoctorArgs) -> Result<(), Box<dyn std::error::Erro
         "SB_SHUTDOWN_TIMEOUT_SECS: {}",
         runtime.shutdown_timeout.as_secs()
     );
+}
 
+fn inspect_doctor_browser(chrome_bin: Option<&Path>, failures: &mut Vec<String>) -> bool {
     println!();
     println!("Browser binary");
-    let chrome_bin = chrome_bin_variable.clone().or_else(find_system_chrome);
-    let chrome_present = match &chrome_bin {
+    match chrome_bin {
         Some(path) if path.exists() => {
             println!("  Found: {}", path.display());
             true
@@ -2884,42 +2876,43 @@ async fn run_doctor(options: &DoctorArgs) -> Result<(), Box<dyn std::error::Erro
             );
             false
         }
-    };
-
-    println!();
-    let cache_dir = args_doctor::patch_cache_directory(runtime.patch_cache_dir.clone());
-    println!("Patch cache");
-    if let Some(path) = &chrome_bin {
-        let patcher = ChromeBinaryPatcher::new(path).cache_dir(&cache_dir);
-        match patcher.patched_path() {
-            Ok(p) => {
-                if p.exists() {
-                    println!("  Cached patched binary: {}", p.display());
-                } else {
-                    println!("  Cache path: {}", p.display());
-                    println!(
-                        "  Hint: run `sbrs patch-chrome --path <chrome>` to populate the cache"
-                    );
-                }
-            }
-            Err(e) => {
-                println!("  Unable to compute cache path: {e}");
-                println!("  Hint: verify the Chrome path and cache directory are writable");
-            }
-        }
-    } else {
-        println!("  Skipped (no Chrome binary found)");
     }
+}
 
+fn inspect_doctor_patch_cache(chrome_bin: Option<&Path>, cache_dir: &Path) {
+    println!();
+    println!("Patch cache");
+    let Some(path) = chrome_bin else {
+        println!("  Skipped (no Chrome binary found)");
+        return;
+    };
+    let patcher = ChromeBinaryPatcher::new(path).cache_dir(cache_dir);
+    match patcher.patched_path() {
+        Ok(p) if p.exists() => println!("  Cached patched binary: {}", p.display()),
+        Ok(p) => {
+            println!("  Cache path: {}", p.display());
+            println!("  Hint: run `sbrs patch-chrome --path <chrome>` to populate the cache");
+        }
+        Err(e) => {
+            println!("  Unable to compute cache path: {e}");
+            println!("  Hint: verify the Chrome path and cache directory are writable");
+        }
+    }
+}
+
+async fn inspect_doctor_chromedriver(
+    chrome_bin: Option<&Path>,
+    failures: &mut Vec<String>,
+) -> (args_doctor::ChromedriverFinding, Option<u32>) {
     println!();
     println!("Chromedriver");
-    let (chromedriver, chrome_major) = match assets::lookup_chromedriver() {
+    match assets::lookup_chromedriver() {
         assets::DriverLookup::Found(path) => {
             println!("  Found: {}", path.display());
             let pinned = std::env::var_os(assets::CHROMEDRIVER_PATH_VAR)
                 .is_some_and(|value| !value.is_empty());
             let driver = binary_major(&path).await;
-            let browser = match &chrome_bin {
+            let browser = match chrome_bin {
                 Some(chrome) => binary_major(chrome).await,
                 None => None,
             };
@@ -2950,12 +2943,8 @@ async fn run_doctor(options: &DoctorArgs) -> Result<(), Box<dyn std::error::Erro
                         path.display()
                     );
                 }
-                Ok(false) => {
-                    println!("  Status: no obvious automation markers");
-                }
-                Err(e) => {
-                    println!("  Status: unable to inspect binary ({e})");
-                }
+                Ok(false) => println!("  Status: no obvious automation markers"),
+                Err(e) => println!("  Status: unable to inspect binary ({e})"),
             }
             (
                 args_doctor::ChromedriverFinding::Found {
@@ -2985,7 +2974,35 @@ async fn run_doctor(options: &DoctorArgs) -> Result<(), Box<dyn std::error::Erro
                 None,
             )
         }
-    };
+    }
+}
+
+async fn run_doctor(options: &DoctorArgs) -> Result<(), Box<dyn std::error::Error>> {
+    println!("seleniumbase-rs environment diagnostics");
+    println!("========================================");
+    // What is wrong, one sentence each with its fix: they decide the exit status.
+    let mut failures: Vec<String> = Vec::new();
+
+    let (runtime, problems) = RuntimeConfig::from_env_lenient();
+    // The browser settings are read as `Settings` reads them (a blank value is unset), not by
+    // `RuntimeConfig`.
+    let webdriver_url = seleniumbase_rs::config::env_vars::text("SB_WEBDRIVER_URL")
+        .unwrap_or_else(|| seleniumbase_rs::browser::options::DEFAULT_WEBDRIVER_URL.to_owned());
+    let chrome_bin_variable =
+        seleniumbase_rs::config::env_vars::text("SB_CHROME_BIN").map(std::path::PathBuf::from);
+    print_doctor_config(
+        &runtime,
+        &problems,
+        &webdriver_url,
+        chrome_bin_variable.as_deref(),
+    );
+
+    let chrome_bin = chrome_bin_variable.or_else(find_system_chrome);
+    let chrome_present = inspect_doctor_browser(chrome_bin.as_deref(), &mut failures);
+    let cache_dir = args_doctor::patch_cache_directory(runtime.patch_cache_dir.clone());
+    inspect_doctor_patch_cache(chrome_bin.as_deref(), &cache_dir);
+    let (chromedriver, chrome_major) =
+        inspect_doctor_chromedriver(chrome_bin.as_deref(), &mut failures).await;
 
     if options.fix {
         let findings = args_doctor::DoctorFindings {
@@ -3584,6 +3601,44 @@ fn plugin_choice(args: &Cli) -> Result<PluginChoice, seleniumbase_rs::SeleniumBa
 
 /// `sbrs plugin` lifecycle & runtime commands (`list`, `info`, `install`, `uninstall`,
 /// `enable`, `disable`, `upgrade`, `search`, `directory`, `run`).
+fn format_plugin_upgrade(
+    store_dir: &Path,
+    name: Option<&str>,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let outcomes = seleniumbase_rs::cli::plugin_manager::upgrade_plugins(store_dir, name)?;
+    if outcomes.is_empty() {
+        return Ok("No user-installed plugins to upgrade.\n".to_owned());
+    }
+    let mut buf = String::new();
+    for o in outcomes {
+        buf.push_str(&format!(
+            "{:<20}  v{:<10}  {}\n",
+            o.name, o.version, o.detail
+        ));
+    }
+    Ok(buf)
+}
+
+fn format_plugin_search(
+    store_dir: &Path,
+    query: Option<&str>,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let hits = seleniumbase_rs::cli::plugin_manager::search_plugins(store_dir, query)?;
+    if hits.is_empty() {
+        return Ok("No matching plugins found.\n".to_owned());
+    }
+    let mut buf =
+        String::from("NAME                  SOURCE                  INSTALLED  SUMMARY\n");
+    for h in hits {
+        let inst = if h.installed { "yes" } else { "no" };
+        buf.push_str(&format!(
+            "{:<20}  {:<22}  {:<9}  {}\n",
+            h.name, h.source_label, inst, h.summary
+        ));
+    }
+    Ok(buf)
+}
+
 async fn run_plugin(command: &PluginCommand, args: &Cli) -> Result<(), Box<dyn std::error::Error>> {
     let choice = plugin_choice(args)?;
     let store_dir = seleniumbase_rs::cli::plugin_manager::resolve_plugins_dir(None);
@@ -3614,57 +3669,15 @@ async fn run_plugin(command: &PluginCommand, args: &Cli) -> Result<(), Box<dyn s
             format!("Removed plugin `{}` ({})\n", target.name, removed.display())
         }
         PluginCommand::Upgrade(upgrade) => {
-            let outcomes = seleniumbase_rs::cli::plugin_manager::upgrade_plugins(
-                &store_dir,
-                upgrade.name.as_deref(),
-            )?;
-            if outcomes.is_empty() {
-                "No user-installed plugins to upgrade.\n".to_owned()
-            } else {
-                let mut buf = String::new();
-                for o in outcomes {
-                    buf.push_str(&format!(
-                        "{:<20}  v{:<10}  {}\n",
-                        o.name, o.version, o.detail
-                    ));
-                }
-                buf
-            }
+            format_plugin_upgrade(&store_dir, upgrade.name.as_deref())?
         }
-        PluginCommand::Search(search) => {
-            let hits = seleniumbase_rs::cli::plugin_manager::search_plugins(
-                &store_dir,
-                search.query.as_deref(),
-            )?;
-            if hits.is_empty() {
-                "No matching plugins found.\n".to_owned()
-            } else {
-                let mut buf = String::from(
-                    "NAME                  SOURCE                  INSTALLED  SUMMARY\n",
-                );
-                for h in hits {
-                    let inst = if h.installed { "yes" } else { "no" };
-                    buf.push_str(&format!(
-                        "{:<20}  {:<22}  {:<9}  {}\n",
-                        h.name, h.source_label, inst, h.summary
-                    ));
-                }
-                buf
-            }
-        }
-        PluginCommand::Enable(target) => {
+        PluginCommand::Search(search) => format_plugin_search(&store_dir, search.query.as_deref())?,
+        PluginCommand::Enable(target) | PluginCommand::Disable(target) => {
+            let enable = matches!(command, PluginCommand::Enable(_));
             let msg = seleniumbase_rs::cli::plugin_manager::set_plugin_enabled(
                 &store_dir,
                 &target.name,
-                true,
-            )?;
-            format!("{msg}\n")
-        }
-        PluginCommand::Disable(target) => {
-            let msg = seleniumbase_rs::cli::plugin_manager::set_plugin_enabled(
-                &store_dir,
-                &target.name,
-                false,
+                enable,
             )?;
             format!("{msg}\n")
         }
@@ -3867,17 +3880,8 @@ fn run_import_python(
     Ok(())
 }
 
-async fn try_run_offline_command(args: &Cli) -> Result<bool, Box<dyn std::error::Error>> {
+fn try_run_scaffold_or_import(args: &Cli) -> Result<bool, Box<dyn std::error::Error>> {
     match &args.command {
-        Commands::Completions { shell } => {
-            let completion = match (shell, shell.shell()) {
-                (_, Some(shell)) => Cli::completion_script(shell),
-                (CompletionFormat::Usage, None) => USAGE_SPEC.to_owned(),
-                (CompletionFormat::Man, None) => MAN_PAGE.to_owned(),
-                (_, None) => fig::spec(Cli::spec()),
-            };
-            std::io::stdout().write_all(completion.as_bytes())?;
-        }
         Commands::ImportPython {
             file,
             output,
@@ -3947,6 +3951,25 @@ async fn try_run_offline_command(args: &Cli) -> Result<bool, Box<dyn std::error:
         Commands::InjectObjects(objects) => objects.inject()?,
         Commands::Objectify(objects) => objects.objectify()?,
         Commands::RevertObjects(objects) => objects.run()?,
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+async fn try_run_offline_command(args: &Cli) -> Result<bool, Box<dyn std::error::Error>> {
+    if try_run_scaffold_or_import(args)? {
+        return Ok(true);
+    }
+    match &args.command {
+        Commands::Completions { shell } => {
+            let completion = match (shell, shell.shell()) {
+                (_, Some(shell)) => Cli::completion_script(shell),
+                (CompletionFormat::Usage, None) => USAGE_SPEC.to_owned(),
+                (CompletionFormat::Man, None) => MAN_PAGE.to_owned(),
+                (_, None) => fig::spec(Cli::spec()),
+            };
+            std::io::stdout().write_all(completion.as_bytes())?;
+        }
         Commands::GridHub(grid) => run_grid(GridRole::Hub, grid).await?,
         Commands::GridNode(grid) => run_grid(GridRole::Node, grid).await?,
         Commands::Proxy(proxy) => proxy::run(proxy).await?,
@@ -3989,14 +4012,11 @@ struct PreparedRun {
     forward_plugins: bool,
 }
 
-fn prepare_browser_run(args: &Cli) -> Result<PreparedRun, Box<dyn std::error::Error>> {
-    if args.cdp && args.uc {
-        return Err("Choose either --cdp or --uc, not both.".into());
-    }
-
-    let mut settings = load_settings(args.config.as_deref())?;
-    let proxy = resolve_proxy(args.proxy.as_deref(), args.proxy_list.as_deref())?;
-    let start_page_flag = args.start_page.as_deref().map(start_page_url).transpose()?;
+fn collect_browser_overrides(
+    args: &Cli,
+    proxy: Option<String>,
+    start_page_flag: Option<String>,
+) -> Result<Vec<(&'static str, String)>, Box<dyn std::error::Error>> {
     let mut browser_options = args
         .browser_flags
         .options()
@@ -4019,7 +4039,7 @@ fn prepare_browser_run(args: &Cli) -> Result<PreparedRun, Box<dyn std::error::Er
     }
 
     let mut options: Vec<(&'static str, String)> = Vec::new();
-    push_common_browser_options(&mut options, args, proxy, start_page_flag.clone());
+    push_common_browser_options(&mut options, args, proxy, start_page_flag);
     give(
         &mut options,
         "SB_MODE",
@@ -4046,6 +4066,48 @@ fn prepare_browser_run(args: &Cli) -> Result<PreparedRun, Box<dyn std::error::Er
         args.rec_sb_cdp.then_some(true),
     );
     options.extend(browser_options);
+    Ok(options)
+}
+
+fn resolve_plugin_selection(
+    args: &Cli,
+    config: &mut BrowserConfig,
+) -> Result<PluginSelection, Box<dyn std::error::Error>> {
+    let launches = args.command.launches_browser();
+    let is_test = matches!(args.command, Commands::Test(_));
+    let choice = if launches || is_test {
+        Some(PluginChoice::load(
+            args.config.as_deref(),
+            &args.plugin_flags.plugin,
+            &args.plugin_opt,
+        )?)
+    } else {
+        None
+    };
+    if is_test && !args.plugin_opt.is_empty() {
+        return Err(seleniumbase_rs::SeleniumBaseError::invalid_config(
+            "`sbrs test` cannot pass --plugin-opt to the tests: SB_PLUGINS carries plugin names \
+             only. Put the options in the [plugins.NAME] table of the settings file",
+        )
+        .into());
+    }
+    if let (true, Some(choice)) = (launches, &choice) {
+        choice.check()?;
+        choice.log();
+        *config = plugin_cmd::apply_to_config(std::mem::take(config), choice.selection())?;
+    }
+    Ok(choice.map_or_else(PluginSelection::new, PluginChoice::into_selection))
+}
+
+fn prepare_browser_run(args: &Cli) -> Result<PreparedRun, Box<dyn std::error::Error>> {
+    if args.cdp && args.uc {
+        return Err("Choose either --cdp or --uc, not both.".into());
+    }
+
+    let mut settings = load_settings(args.config.as_deref())?;
+    let proxy = resolve_proxy(args.proxy.as_deref(), args.proxy_list.as_deref())?;
+    let start_page_flag = args.start_page.as_deref().map(start_page_url).transpose()?;
+    let options = collect_browser_overrides(args, proxy, start_page_flag.clone())?;
     let overrides = SettingsOverrides { options };
     overrides.try_apply(&mut settings)?;
     settings.check_fingerprint()?;
@@ -4090,31 +4152,8 @@ fn prepare_browser_run(args: &Cli) -> Result<PreparedRun, Box<dyn std::error::Er
         screenshot: args.save_screenshot || settings.report.save_screenshot,
     };
 
-    let launches = args.command.launches_browser();
-    let is_test = matches!(args.command, Commands::Test(_));
-    let choice = if launches || is_test {
-        Some(PluginChoice::load(
-            args.config.as_deref(),
-            &args.plugin_flags.plugin,
-            &args.plugin_opt,
-        )?)
-    } else {
-        None
-    };
-    if is_test && !args.plugin_opt.is_empty() {
-        return Err(seleniumbase_rs::SeleniumBaseError::invalid_config(
-            "`sbrs test` cannot pass --plugin-opt to the tests: SB_PLUGINS carries plugin names \
-             only. Put the options in the [plugins.NAME] table of the settings file",
-        )
-        .into());
-    }
     let forward_plugins = !args.plugin_flags.plugin.is_empty();
-    if let (true, Some(choice)) = (launches, &choice) {
-        choice.check()?;
-        choice.log();
-        config = plugin_cmd::apply_to_config(config, choice.selection())?;
-    }
-    let selection = choice.map_or_else(PluginSelection::new, PluginChoice::into_selection);
+    let selection = resolve_plugin_selection(args, &mut config)?;
 
     Ok(PreparedRun {
         config,
@@ -4415,20 +4454,20 @@ async fn run_replay_cmd(
     Ok(())
 }
 
-async fn run_page_action(
-    command: Commands,
+async fn try_run_page_navigation_or_capture(
+    command: &Commands,
     sb: &mut BaseCase,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<bool, Box<dyn std::error::Error>> {
     match command {
         Commands::Open { url } => {
-            sb.open(&url).await?;
+            sb.open(url).await?;
             println!("Title: {}", sb.title().await?);
         }
         Commands::Smoke {
             url,
             title_contains,
         } => {
-            sb.open(&url).await?;
+            sb.open(url).await?;
             if let Some(expected) = title_contains.as_deref() {
                 sb.assert_title_contains(expected).await?;
                 println!("Assertion passed: title contains '{expected}'");
@@ -4439,9 +4478,9 @@ async fn run_page_action(
         Commands::Cdp { cmd, params } => {
             let result = if let Some(raw_params) = params.as_deref() {
                 let parsed: Value = serde_json::from_str(raw_params)?;
-                sb.execute_cdp_with_params(&cmd, parsed).await?
+                sb.execute_cdp_with_params(cmd, parsed).await?
             } else {
-                sb.execute_cdp(&cmd).await?
+                sb.execute_cdp(cmd).await?
             };
             println!("{result}");
         }
@@ -4469,31 +4508,33 @@ async fn run_page_action(
                 println!("Saved page source: {}", out.display());
             }
         }
-        Commands::AssertElement { css } => {
-            sb.assert_element(&css).await?;
-            println!("Assertion passed: element exists for selector '{css}'");
-        }
-        Commands::WaitForText { css, text, timeout } => {
-            sb.wait_for_text(&text, &css, timeout).await?;
-            println!("Text found for selector '{css}': {text}");
-        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+async fn try_run_page_element_action(
+    command: &Commands,
+    sb: &mut BaseCase,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    match command {
         Commands::Hover { css } => {
-            sb.hover(&css).await?;
+            sb.hover(css).await?;
             println!("Hovered over element '{css}'");
         }
         Commands::HoverAndClick {
             hover_css,
             click_css,
         } => {
-            sb.hover_and_click(&hover_css, &click_css).await?;
+            sb.hover_and_click(hover_css, click_css).await?;
             println!("Hovered '{hover_css}' and clicked '{click_css}'");
         }
         Commands::SelectOption { css, text, value } => {
-            if let Some(t) = text {
-                sb.select_option_by_text(&css, &t).await?;
+            if let Some(t) = text.as_deref() {
+                sb.select_option_by_text(css, t).await?;
                 println!("Selected option by text '{t}' on '{css}'");
-            } else if let Some(v) = value {
-                sb.select_option_by_value(&css, &v).await?;
+            } else if let Some(v) = value.as_deref() {
+                sb.select_option_by_value(css, v).await?;
                 println!("Selected option by value '{v}' on '{css}'");
             } else {
                 println!("Must provide either --text or --value for SelectOption");
@@ -4503,31 +4544,91 @@ async fn run_page_action(
             source_css,
             target_css,
         } => {
-            sb.drag_and_drop(&source_css, &target_css).await?;
+            sb.drag_and_drop(source_css, target_css).await?;
             println!("Dragged '{source_css}' and dropped on '{target_css}'");
         }
         Commands::CdpClickElement { css } => {
-            sb.cdp_click(&css).await?;
+            sb.cdp_click(css).await?;
             println!("CDP clicked element '{css}'");
         }
         Commands::CdpTypeText { text } => {
-            sb.cdp_insert_text(&text).await?;
+            sb.cdp_insert_text(text).await?;
             println!("CDP typed text '{text}'");
         }
-        Commands::GetText { css } => println!("Text for '{}': {}", css, sb.text(&css).await?),
-        Commands::GetAttribute { css, attribute } => match sb.attribute(&css, &attribute).await? {
-            Some(v) => println!("Attribute '{}' for '{}': {}", attribute, css, v),
-            None => println!("Attribute '{}' not found for '{}'", attribute, css),
-        },
-        Commands::GetProperty { css, property } => match sb.property(&css, &property).await? {
-            Some(v) => println!("Property '{}' for '{}': {}", property, css, v),
-            None => println!("Property '{}' not found for '{}'", property, css),
-        },
-        Commands::GetTitle => println!("Title: {}", sb.title().await?),
-        Commands::GetCurrentUrl => println!("Current URL: {}", sb.current_url().await?),
+        Commands::HighlightClick { css } => {
+            sb.highlight_click(css).await?;
+            println!("Highlighted and clicked '{css}'");
+        }
+        Commands::CheckIfUnchecked { css } => {
+            sb.check_if_unchecked(css).await?;
+            println!("Checked '{css}'");
+        }
+        Commands::UncheckIfChecked { css } => {
+            sb.uncheck_if_checked(css).await?;
+            println!("Unchecked '{css}'");
+        }
+        Commands::AddText { css, text } => {
+            sb.add_text(css, text).await?;
+            println!("Added text to '{css}'");
+        }
+        Commands::SendKeys { css, text } => {
+            sb.send_keys(css, text).await?;
+            println!("Sent keys to '{css}'");
+        }
+        Commands::ClickVisibleElements { css } => {
+            sb.click_visible_elements(css).await?;
+            println!("Clicked visible elements matching '{css}'");
+        }
+        Commands::ClickPartialLinkText { text } => {
+            sb.click_partial_link_text(text).await?;
+            println!("Clicked partial link text '{text}'");
+        }
+        Commands::HumanType { css, text } => {
+            sb.human_type(css, text).await?;
+            println!("Human typed into '{css}'");
+        }
+        Commands::HumanClick { css } => {
+            sb.human_click(css).await?;
+            println!("Human clicked '{css}'");
+        }
+        Commands::SmoothScrollTo { css } => {
+            sb.smooth_scroll_to(css).await?;
+            println!("Smooth scrolled to '{css}'");
+        }
+        Commands::UcClick { css } => {
+            sb.uc_click(css).await?;
+            println!("UC clicked '{css}'");
+        }
+        Commands::UcType { css, text } => {
+            sb.uc_type(css, text).await?;
+            println!("UC typed into '{css}'");
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+async fn try_run_page_state_or_alert(
+    command: &Commands,
+    sb: &mut BaseCase,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    match command {
         Commands::ClearCookies => {
             sb.clear_browser_cookies().await?;
             println!("Cookies cleared");
+        }
+        Commands::GetCookies => {
+            let cookies = sb.cookies().await?;
+            println!("Cookies: {}", serde_json::to_string(&cookies)?);
+        }
+        Commands::SaveCookies { file } => {
+            sb.save_cookies_to_path(Path::new(file)).await?;
+            println!("Saved cookies to '{file}'");
+        }
+        Commands::LoadCookies { file } => {
+            sb.load_cookies_from_path(Path::new(file), seleniumbase_rs::CookieExpiry::Saved)
+                .await?;
+            println!("Loaded cookies from '{file}'");
         }
         Commands::AcceptAlert => {
             sb.accept_alert().await?;
@@ -4539,48 +4640,81 @@ async fn run_page_action(
         }
         Commands::GetAlertText => println!("Alert text: {}", sb.alert_text().await?),
         Commands::TypeAlertText { text } => {
-            sb.type_alert_text(&text).await?;
-            println!("Typed alert text: {}", text);
+            sb.type_alert_text(text).await?;
+            println!("Typed alert text: {text}");
+        }
+        Commands::WaitForAndAcceptAlert { timeout } => {
+            sb.wait_for_and_accept_alert(*timeout).await?;
+            println!("Waited for and accepted alert");
+        }
+        Commands::WaitForAndDismissAlert { timeout } => {
+            sb.wait_for_and_dismiss_alert(*timeout).await?;
+            println!("Waited for and dismissed alert");
         }
         Commands::ClearLocalStorage => {
             sb.clear_local_storage().await?;
             println!("Cleared local storage");
         }
         Commands::GetLocalStorageItem { key } => {
-            let val = sb.local_storage_item(&key).await?;
-            println!("Local storage item '{}': {}", key, val);
+            let val = sb.local_storage_item(key).await?;
+            println!("Local storage item '{key}': {val}");
         }
         Commands::SetLocalStorageItem { key, value } => {
-            sb.set_local_storage_item(&key, &value).await?;
-            println!("Set local storage item '{}' to '{}'", key, value);
+            sb.set_local_storage_item(key, value).await?;
+            println!("Set local storage item '{key}' to '{value}'");
         }
         Commands::RemoveLocalStorageItem { key } => {
-            sb.remove_local_storage_item(&key).await?;
-            println!("Removed local storage item '{}'", key);
+            sb.remove_local_storage_item(key).await?;
+            println!("Removed local storage item '{key}'");
         }
-        Commands::GetCookies => {
-            let cookies = sb.cookies().await?;
-            println!("Cookies: {}", serde_json::to_string(&cookies)?);
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+async fn try_run_page_query_or_assert(
+    command: &Commands,
+    sb: &mut BaseCase,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    match command {
+        Commands::AssertElement { css } => {
+            sb.assert_element(css).await?;
+            println!("Assertion passed: element exists for selector '{css}'");
         }
+        Commands::WaitForText { css, text, timeout } => {
+            sb.wait_for_text(text, css, *timeout).await?;
+            println!("Text found for selector '{css}': {text}");
+        }
+        Commands::GetText { css } => println!("Text for '{css}': {}", sb.text(css).await?),
+        Commands::GetAttribute { css, attribute } => match sb.attribute(css, attribute).await? {
+            Some(v) => println!("Attribute '{attribute}' for '{css}': {v}"),
+            None => println!("Attribute '{attribute}' not found for '{css}'"),
+        },
+        Commands::GetProperty { css, property } => match sb.property(css, property).await? {
+            Some(v) => println!("Property '{property}' for '{css}': {v}"),
+            None => println!("Property '{property}' not found for '{css}'"),
+        },
+        Commands::GetTitle => println!("Title: {}", sb.title().await?),
+        Commands::GetCurrentUrl => println!("Current URL: {}", sb.current_url().await?),
         Commands::AssertTextVisible { css, text } => {
-            sb.assert_text_visible(&text, &css).await?;
-            println!("Text '{}' is visible in '{}'", text, css);
+            sb.assert_text_visible(text, css).await?;
+            println!("Text '{text}' is visible in '{css}'");
         }
         Commands::AssertTextNotVisible { css, text } => {
-            sb.assert_text_not_visible(&text, &css).await?;
-            println!("Text '{}' is not visible in '{}'", text, css);
+            sb.assert_text_not_visible(text, css).await?;
+            println!("Text '{text}' is not visible in '{css}'");
         }
         Commands::AssertAttribute {
             css,
             attribute,
             value,
         } => {
-            sb.assert_attribute(&css, &attribute, &value).await?;
-            println!("Attribute '{}' of '{}' is '{}'", attribute, css, value);
+            sb.assert_attribute(css, attribute, value).await?;
+            println!("Attribute '{attribute}' of '{css}' is '{value}'");
         }
         Commands::AssertTitle { text } => {
-            sb.assert_title(&text).await?;
-            println!("Title is '{}'", text);
+            sb.assert_title(text).await?;
+            println!("Title is '{text}'");
         }
         Commands::WaitForReadyStateComplete => {
             sb.wait_for_ready_state_complete().await?;
@@ -4588,107 +4722,169 @@ async fn run_page_action(
         }
         Commands::GetWindowPosition => {
             let (x, y) = sb.window_position().await?;
-            println!("Window position: x={}, y={}", x, y);
+            println!("Window position: x={x}, y={y}");
         }
         Commands::IsElementVisible { css } => {
-            let visible = sb.is_element_visible(&css).await?;
-            println!("Element '{}' is visible: {}", css, visible);
+            let visible = sb.is_element_visible(css).await?;
+            println!("Element '{css}' is visible: {visible}");
         }
         Commands::IsTextVisible { css, text } => {
-            let visible = sb.is_text_visible(&text, &css).await?;
-            println!("Text '{}' in '{}' is visible: {}", text, css, visible);
+            let visible = sb.is_text_visible(text, css).await?;
+            println!("Text '{text}' in '{css}' is visible: {visible}");
         }
         Commands::WaitForElementNotVisible { css, timeout } => {
-            sb.wait_for_element_not_visible(&css, timeout).await?;
-            println!("Element '{}' is not visible", css);
-        }
-        Commands::SaveCookies { file } => {
-            sb.save_cookies_to_path(Path::new(&file)).await?;
-            println!("Saved cookies to '{}'", file);
-        }
-        Commands::LoadCookies { file } => {
-            sb.load_cookies_from_path(Path::new(&file), seleniumbase_rs::CookieExpiry::Saved)
-                .await?;
-            println!("Loaded cookies from '{}'", file);
-        }
-        Commands::HighlightClick { css } => {
-            sb.highlight_click(&css).await?;
-            println!("Highlighted and clicked '{}'", css);
+            sb.wait_for_element_not_visible(css, *timeout).await?;
+            println!("Element '{css}' is not visible");
         }
         Commands::IsChecked { css } => {
-            let checked = sb.is_checked(&css).await?;
-            println!("Element '{}' is checked: {}", css, checked);
-        }
-        Commands::CheckIfUnchecked { css } => {
-            sb.check_if_unchecked(&css).await?;
-            println!("Checked '{}'", css);
-        }
-        Commands::UncheckIfChecked { css } => {
-            sb.uncheck_if_checked(&css).await?;
-            println!("Unchecked '{}'", css);
+            let checked = sb.is_checked(css).await?;
+            println!("Element '{css}' is checked: {checked}");
         }
         Commands::WaitForElementPresent { css, timeout } => {
-            sb.wait_for_element_present(&css, timeout).await?;
-            println!("Element '{}' is present", css);
+            sb.wait_for_element_present(css, *timeout).await?;
+            println!("Element '{css}' is present");
         }
-        Commands::AddText { css, text } => {
-            sb.add_text(&css, &text).await?;
-            println!("Added text to '{}'", css);
-        }
-        Commands::SendKeys { css, text } => {
-            sb.send_keys(&css, &text).await?;
-            println!("Sent keys to '{}'", css);
-        }
-        Commands::GetValue { css } => println!("Value of '{}': {}", css, sb.value(&css).await?),
-        Commands::ClickVisibleElements { css } => {
-            sb.click_visible_elements(&css).await?;
-            println!("Clicked visible elements matching '{}'", css);
-        }
-        Commands::WaitForAndAcceptAlert { timeout } => {
-            sb.wait_for_and_accept_alert(timeout).await?;
-            println!("Waited for and accepted alert");
-        }
-        Commands::WaitForAndDismissAlert { timeout } => {
-            sb.wait_for_and_dismiss_alert(timeout).await?;
-            println!("Waited for and dismissed alert");
-        }
+        Commands::GetValue { css } => println!("Value of '{css}': {}", sb.value(css).await?),
         Commands::IsLinkTextVisible { text } => {
-            let visible = sb.is_link_text_visible(&text).await?;
-            println!("Link text '{}' is visible: {}", text, visible);
+            let visible = sb.is_link_text_visible(text).await?;
+            println!("Link text '{text}' is visible: {visible}");
         }
         Commands::IsPartialLinkTextVisible { text } => {
-            let visible = sb.is_partial_link_text_visible(&text).await?;
-            println!("Partial link text '{}' is visible: {}", text, visible);
+            let visible = sb.is_partial_link_text_visible(text).await?;
+            println!("Partial link text '{text}' is visible: {visible}");
         }
         Commands::AssertLinkText { text } => {
-            sb.assert_link_text(&text).await?;
-            println!("Link text '{}' asserted", text);
+            sb.assert_link_text(text).await?;
+            println!("Link text '{text}' asserted");
         }
-        Commands::ClickPartialLinkText { text } => {
-            sb.click_partial_link_text(&text).await?;
-            println!("Clicked partial link text '{}'", text);
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+async fn run_page_action(
+    command: Commands,
+    sb: &mut BaseCase,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if try_run_page_navigation_or_capture(&command, sb).await?
+        || try_run_page_element_action(&command, sb).await?
+        || try_run_page_state_or_alert(&command, sb).await?
+        || try_run_page_query_or_assert(&command, sb).await?
+    {
+        return Ok(());
+    }
+    unreachable!("non-page commands handled before run_page_action")
+}
+
+#[cfg(feature = "tui")]
+fn run_tui_or_exit(label: &str, outcome: impl FnOnce() -> Result<(), Box<dyn std::error::Error>>) {
+    if let Err(e) = outcome() {
+        eprintln!("Failed to run {label}: {e}");
+        std::process::exit(1);
+    }
+}
+
+async fn run_test_cmd(
+    config_path: Option<&str>,
+    test: TestArgs,
+    prepared: &PreparedRun,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut forwarded: Vec<(String, String)> = prepared
+        .overrides
+        .env()
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect();
+    if !prepared.config.is_default_webdriver_url() {
+        forwarded.push((
+            "SB_WEBDRIVER_URL".to_owned(),
+            prepared.config.session.webdriver_url(),
+        ));
+    }
+    if prepared.forward_plugins {
+        forwarded.push(("SB_PLUGINS".to_owned(), prepared.selection.to_list()));
+    }
+    let plan = test.plan(&prepared.settings, forwarded, config_path)?;
+    let code = plan.execute().await?;
+    if code != 0 {
+        std::process::exit(code);
+    }
+    Ok(())
+}
+
+async fn run_print_pdf_cmd(
+    config: BrowserConfig,
+    after: PageEnd,
+    url: &str,
+    output: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut sb = BaseCase::new(config).await?;
+    sb.open(&navigable_url(url)?).await?;
+    if let Some(parent) = Path::new(output).parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
+    }
+    sb.print_to_pdf(output).await?;
+    after.finish(&mut sb).await?;
+    let size = std::fs::metadata(output)
+        .map(|meta| meta.len())
+        .unwrap_or(0);
+    println!("Saved PDF: {output} ({size} bytes)");
+    Ok(())
+}
+
+#[cfg(feature = "pdf")]
+async fn run_pdf_text_cmd(
+    config: BrowserConfig,
+    after: PageEnd,
+    url: &str,
+    save_pdf: Option<&str>,
+    expected_text: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut sb = BaseCase::new(config).await?;
+    let (path, _scratch) = resolve_pdf(&mut sb, url, save_pdf).await?;
+    let target = path.to_str().ok_or("PDF path is not valid UTF-8")?;
+    match expected_text {
+        Some(text) => {
+            let outcome = sb.assert_pdf_text(target, text);
+            after.finish(&mut sb).await?;
+            outcome?;
+            println!("Assertion passed: PDF contains '{text}'");
         }
-        Commands::HumanType { css, text } => {
-            sb.human_type(&css, &text).await?;
-            println!("Human typed into '{}'", css);
+        None => {
+            let text = sb.pdf_text(target)?;
+            after.finish(&mut sb).await?;
+            println!("{text}");
         }
-        Commands::HumanClick { css } => {
-            sb.human_click(&css).await?;
-            println!("Human clicked '{}'", css);
+    }
+    Ok(())
+}
+
+async fn run_choose_file_cmd(
+    config: BrowserConfig,
+    after: PageEnd,
+    start_page_set: bool,
+    selector: &str,
+    file: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut sb = BaseCase::new(config).await?;
+    if !start_page_set {
+        sb.open(&html_data_url(&blank_file_input_page(selector)))
+            .await?;
+    }
+    let outcome = sb.choose_file(selector, file).await;
+    let value = match outcome {
+        Ok(()) => sb.value(selector).await.unwrap_or_default(),
+        Err(err) => {
+            let _ = sb.quit().await;
+            return Err(err.into());
         }
-        Commands::SmoothScrollTo { css } => {
-            sb.smooth_scroll_to(&css).await?;
-            println!("Smooth scrolled to '{}'", css);
-        }
-        Commands::UcClick { css } => {
-            sb.uc_click(&css).await?;
-            println!("UC clicked '{}'", css);
-        }
-        Commands::UcType { css, text } => {
-            sb.uc_type(&css, &text).await?;
-            println!("UC typed into '{}'", css);
-        }
-        _ => unreachable!("non-page commands handled before run_page_action"),
+    };
+    after.finish(&mut sb).await?;
+    println!("Uploaded '{file}' into '{selector}'");
+    if !value.is_empty() {
+        println!("Input value: {value}");
     }
     Ok(())
 }
@@ -4698,14 +4894,17 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let prepared = prepare_browser_run(&args)?;
+    if let Commands::Test(test) = args.command {
+        return run_test_cmd(args.config.as_deref(), test, &prepared).await;
+    }
     let PreparedRun {
         config,
-        settings,
-        overrides,
+        settings: _,
+        overrides: _,
         after,
-        selection,
+        selection: _,
         start_page_set,
-        forward_plugins,
+        forward_plugins: _,
     } = prepared;
 
     match args.command {
@@ -4761,35 +4960,11 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
             let installed = sb_install::install(&request).await?;
             println!("{}", args_install::report(request.name, &installed));
         }
-        Commands::Test(test) => {
-            let mut forwarded: Vec<(String, String)> = overrides
-                .env()
-                .into_iter()
-                .map(|(name, value)| (name.to_owned(), value))
-                .collect();
-            if !config.is_default_webdriver_url() {
-                forwarded.push((
-                    "SB_WEBDRIVER_URL".to_owned(),
-                    config.session.webdriver_url(),
-                ));
-            }
-            if forward_plugins {
-                forwarded.push(("SB_PLUGINS".to_owned(), selection.to_list()));
-            }
-            let plan = test.plan(&settings, forwarded, args.config.as_deref())?;
-            let code = plan.execute().await?;
-            if code != 0 {
-                std::process::exit(code);
-            }
-        }
         #[cfg(feature = "tui")]
-        Commands::Commander { path, filter } => {
-            let target = path.as_deref().map(Path::new);
-            if let Err(e) = sb_commander::run_commander(target, filter.as_deref()) {
-                eprintln!("Failed to run commander: {}", e);
-                std::process::exit(1);
-            }
-        }
+        Commands::Commander { path, filter } => run_tui_or_exit("commander", || {
+            sb_commander::run_commander(path.as_deref().map(Path::new), filter.as_deref())
+                .map_err(Into::into)
+        }),
         #[cfg(not(feature = "tui"))]
         Commands::Commander { .. } => no_terminal_ui(),
         Commands::Caseplans { starter: true, .. } => {
@@ -4800,10 +4975,9 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
         #[cfg(feature = "tui")]
         Commands::Caseplans { path, filter, .. } => {
             let target = PathBuf::from(path.as_deref().unwrap_or("."));
-            if let Err(e) = caseplans_tui::run(&target, filter.as_deref()) {
-                eprintln!("Failed to run the case plans generator: {}", e);
-                std::process::exit(1);
-            }
+            run_tui_or_exit("the case plans generator", || {
+                caseplans_tui::run(&target, filter.as_deref()).map_err(Into::into)
+            });
         }
         #[cfg(not(feature = "tui"))]
         Commands::Caseplans { .. } => no_terminal_ui(),
@@ -4815,10 +4989,9 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
         #[cfg(feature = "tui")]
         Commands::BehaveGui { path, .. } => {
             let target = PathBuf::from(path.as_deref().unwrap_or(feature_files::DEFAULT_FOLDER));
-            if let Err(e) = behave_gui_tui::run(&target) {
-                eprintln!("Failed to run the behave commander: {}", e);
-                std::process::exit(1);
-            }
+            run_tui_or_exit("the behave commander", || {
+                behave_gui_tui::run(&target).map_err(Into::into)
+            });
         }
         #[cfg(not(feature = "tui"))]
         Commands::BehaveGui { .. } => no_terminal_ui(),
@@ -4836,64 +5009,22 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
             timeout,
         } => run_download_file_cmd(config, after, url, output, timeout).await?,
         Commands::PrintPdf { url, output } => {
-            let mut sb = BaseCase::new(config).await?;
-            sb.open(&navigable_url(&url)?).await?;
-            if let Some(parent) = Path::new(&output).parent()
-                && !parent.as_os_str().is_empty()
-            {
-                std::fs::create_dir_all(parent)?;
-            }
-            sb.print_to_pdf(&output).await?;
-            after.finish(&mut sb).await?;
-            let size = std::fs::metadata(&output)
-                .map(|meta| meta.len())
-                .unwrap_or(0);
-            println!("Saved PDF: {output} ({size} bytes)");
+            run_print_pdf_cmd(config, after, &url, &output).await?
         }
         #[cfg(not(feature = "pdf"))]
         Commands::PdfText { .. } | Commands::AssertPdfText { .. } => no_pdf_support(),
         #[cfg(feature = "pdf")]
         Commands::PdfText { url, save_pdf } => {
-            let mut sb = BaseCase::new(config).await?;
-            let (path, _scratch) = resolve_pdf(&mut sb, &url, save_pdf.as_deref()).await?;
-            let target = path.to_str().ok_or("PDF path is not valid UTF-8")?;
-            let text = sb.pdf_text(target)?;
-            after.finish(&mut sb).await?;
-            println!("{text}");
+            run_pdf_text_cmd(config, after, &url, save_pdf.as_deref(), None).await?
         }
         #[cfg(feature = "pdf")]
         Commands::AssertPdfText {
             url,
             text,
             save_pdf,
-        } => {
-            let mut sb = BaseCase::new(config).await?;
-            let (path, _scratch) = resolve_pdf(&mut sb, &url, save_pdf.as_deref()).await?;
-            let target = path.to_str().ok_or("PDF path is not valid UTF-8")?;
-            let outcome = sb.assert_pdf_text(target, &text);
-            after.finish(&mut sb).await?;
-            outcome?;
-            println!("Assertion passed: PDF contains '{text}'");
-        }
+        } => run_pdf_text_cmd(config, after, &url, save_pdf.as_deref(), Some(&text)).await?,
         Commands::ChooseFile { selector, file } => {
-            let mut sb = BaseCase::new(config).await?;
-            if !start_page_set {
-                sb.open(&html_data_url(&blank_file_input_page(&selector)))
-                    .await?;
-            }
-            let outcome = sb.choose_file(&selector, &file).await;
-            let value = match outcome {
-                Ok(()) => sb.value(&selector).await.unwrap_or_default(),
-                Err(err) => {
-                    let _ = sb.quit().await;
-                    return Err(err.into());
-                }
-            };
-            after.finish(&mut sb).await?;
-            println!("Uploaded '{file}' into '{selector}'");
-            if !value.is_empty() {
-                println!("Input value: {value}");
-            }
+            run_choose_file_cmd(config, after, start_page_set, &selector, &file).await?
         }
         Commands::Deferred { asserts, spec } => {
             run_deferred_cmd(config, after, asserts, spec).await?

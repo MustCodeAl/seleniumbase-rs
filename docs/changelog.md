@@ -31,8 +31,11 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.11.1 
 
 ## All releases
 
-<Update label="Unreleased" description="Next release" tags={[]}>
+<Update label="Unreleased" description="Next release" tags={["New"]}>
 
+### Changed
+
+- **Session & CLI helper refactoring (`src/sb_cdp/browser.rs`, `src/browser/session/bidi.rs`, `src/browser/session/emulation.rs`, `crates/cli/src/sbrs.rs`)**: Split `prepare_session` into `apply_emulation_overrides` and `apply_network_policies` (removing `#[allow(clippy::too_many_lines)]`), deduplicated BiDi subscription streams via `bidi_listen_event`, shared `apply_cdp_commands` across `apply_mobile_emulation` and `apply_launch_emulation`, and broke `sbrs.rs` `run`, `run_page_action`, `run_doctor`, `prepare_browser_run`, `try_run_offline_command`, and `run_plugin` into focused helpers.
 
 </Update>
 

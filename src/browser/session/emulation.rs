@@ -89,8 +89,11 @@ impl BrowserSession {
     ///
     /// Returns the browser's refusal if it rejects a command, and
     /// [`SeleniumBaseError::Unsupported`] if the session is not connected.
-    pub async fn apply_mobile_emulation(&self) -> Result<(), SeleniumBaseError> {
-        if self.mobile.is_empty() {
+    async fn apply_cdp_commands(
+        &self,
+        commands: &[(&'static str, Value)],
+    ) -> Result<(), SeleniumBaseError> {
+        if commands.is_empty() {
             return Ok(());
         }
         let driver = self.driver.as_ref().ok_or_else(|| {
@@ -104,10 +107,14 @@ impl BrowserSession {
                 &own
             }
         };
-        for (method, params) in &self.mobile {
+        for (method, params) in commands {
             cdp.execute(method, params.clone()).await?;
         }
         Ok(())
+    }
+
+    pub async fn apply_mobile_emulation(&self) -> Result<(), SeleniumBaseError> {
+        self.apply_cdp_commands(&self.mobile).await
     }
 
     /// Applies the launch emulation commands (timezone, geolocation, user-agent/platform)
@@ -118,24 +125,7 @@ impl BrowserSession {
     /// Returns the browser's refusal if it rejects a command, and
     /// [`SeleniumBaseError::Unsupported`] if the session is not connected.
     pub async fn apply_launch_emulation(&self) -> Result<(), SeleniumBaseError> {
-        if self.emulation.is_empty() {
-            return Ok(());
-        }
-        let driver = self.driver.as_ref().ok_or_else(|| {
-            SeleniumBaseError::Unsupported("the session is not connected".to_owned())
-        })?;
-        let own;
-        let cdp = match self.cdp.as_ref() {
-            Some(cdp) => cdp,
-            None => {
-                own = CdpClient::new(driver);
-                &own
-            }
-        };
-        for (method, params) in &self.emulation {
-            cdp.execute(method, params.clone()).await?;
-        }
-        Ok(())
+        self.apply_cdp_commands(&self.emulation).await
     }
 }
 

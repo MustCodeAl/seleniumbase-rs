@@ -1295,12 +1295,7 @@ impl Browser {
 
     /// Enables the domains a tab needs and injects the page helpers, then
     /// gives the tab the plugins' packages and `on_page_created`.
-    #[allow(
-        clippy::too_many_lines,
-        reason = "wires full tab session domains and emulation overrides"
-    )]
     async fn prepare_session(&self, target: &str, session: &str) -> Result<(), SeleniumBaseError> {
-        let _ = target;
         let client = &self.inner.client;
         let send = |method: &'static str, params: Value| client.send(method, params, Some(session));
         send("Page.enable", json!({})).await?;
@@ -1331,9 +1326,13 @@ impl Browser {
             .await?;
             send("Runtime.evaluate", json!({ "expression": shim })).await?;
         }
-        // What this tab blocks so far: `Network.setBlockedURLs` replaces the
-        // list, so each source adds to it and the whole is what gets sent.
-        let mut blocked: Vec<String> = Vec::new();
+        self.apply_emulation_overrides(session).await?;
+        self.apply_network_policies(target, session).await
+    }
+
+    async fn apply_emulation_overrides(&self, session: &str) -> Result<(), SeleniumBaseError> {
+        let client = &self.inner.client;
+        let send = |method: &'static str, params: Value| client.send(method, params, Some(session));
         // The phone, in this tab: its screen, its touch input and its agent.
         if let Some((metrics, user_agent)) = &self.inner.options.device {
             for (method, params) in metrics.emulation_commands(user_agent.as_deref()) {
@@ -1384,6 +1383,20 @@ impl Browser {
             }
             send("Emulation.setUserAgentOverride", Value::Object(params)).await?;
         }
+        Ok(())
+    }
+
+    async fn apply_network_policies(
+        &self,
+        target: &str,
+        session: &str,
+    ) -> Result<(), SeleniumBaseError> {
+        let _ = target;
+        let client = &self.inner.client;
+        let send = |method: &'static str, params: Value| client.send(method, params, Some(session));
+        // What this tab blocks so far: `Network.setBlockedURLs` replaces the
+        // list, so each source adds to it and the whole is what gets sent.
+        let mut blocked: Vec<String> = Vec::new();
         if self
             .inner
             .options
