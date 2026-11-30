@@ -47,6 +47,8 @@ redundant_lifetimes = "warn"
 trivial_numeric_casts = "warn"
 unsafe_op_in_unsafe_fn = "warn"
 unused_lifetimes = "warn"
+# `cargo kani` sets cfg(kani) for the proof harnesses (src/cli/commands.rs, src/utils/selectors.rs).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 
 [workspace.lints.clippy]
 cargo = { level = "allow", priority = -1 }

@@ -33,6 +33,15 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.12.0 
 
 <Update label="Unreleased" description="Next release" tags={["New", "Breaking"]}>
 
+### Added
+
+- **Kani proofs** run by a scheduled or manual GitLab `kani` job. For every input up to their size
+  bound, they prove:
+  - a downloaded file's name (`download_file_name`) stays in the download folder: never empty,
+    never `.` or `..`, and no separator, colon or control character;
+  - an escaped HTML attribute value holds no quote or angle bracket;
+  - selector classification never panics.
+
 ### Breaking
 
 - **MCP bearer tokens are `SecretString` (`src/mcp/mod.rs`, `src/mcp/http.rs`, `src/mcp/client.rs`)**: `mcp::HttpOptions::token` is `Option<SecretString>`, `mcp::generate_token` returns a `SecretString`, and `mcp::client::Target::Http::bearer` is `Option<SecretString>`; `Target` no longer implements `PartialEq` and `Eq`. `seleniumbase_rs::mcp` re-exports `SecretString` and `ExposeSecret` (read a token with `expose_secret()`). `HttpOptionsBuilder::token` still takes a string. `Debug` never shows a token, and its memory is wiped when it is dropped.

@@ -22,6 +22,7 @@
 #   release:binaries   release archives and SHA256SUMS-linux for Linux x86_64 and arm64 on tags or web
 #   release:macos      the same for macOS arm64 and x86_64 on a hosted Apple Silicon runner
 #   release:windows    the `.zip` for Windows x86_64 on a hosted Windows runner
+#   kani               scheduled or MANUAL: the Kani proof harnesses
 #   fuzz               scheduled or MANUAL: every cargo-fuzz target in fuzz/ for FUZZ_SECONDS each
 #   release:github     attaches release artifacts to the GitHub release on tags (with GH_PAT) or web
 #
@@ -517,6 +518,26 @@ release:binaries:
     expire_in: 4 weeks
     paths:
       - dist/
+
+# Runs the Kani proof harnesses (`#[cfg(kani)] mod proofs` in src/cli/commands.rs and
+# src/utils/selectors.rs): for every input up to their size bound, a downloaded file name stays in
+# its folder, an escaped attribute cannot break out, and selector parsing never panics. Scheduled
+# pipelines run it; any other pipeline holds it as a manual job. Kani is too heavy for the 8 GB Mac.
+kani:
+  stage: test
+  image: rust:${RUST_VERSION}-bookworm
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
+      when: manual
+      allow_failure: true
+  timeout: 2h
+  before_script:
+    - cargo install --locked kani-verifier
+    - cargo kani setup
+  script:
+    - cargo kani -p seleniumbase-rs
+
 
 # Builds `sbrs` and `sbrs-mcp` for macOS arm64 and x86_64 on GitLab's hosted Apple Silicon runner
 # (Xcode's toolchain links both architectures) and stages the same `.tgz` archives as
