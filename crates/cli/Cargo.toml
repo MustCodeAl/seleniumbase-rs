@@ -81,6 +81,7 @@ which.workspace = true
 # `sbrs encrypt` and `sbrs decrypt` with no argument on a terminal: reads the text and the
 # passphrase without echo.
 rpassword = "7.5"
+secrecy = "0.10.3"
 
 [features]
 # The prebuilt binaries and `cargo install` carry PDF text extraction, the MCP

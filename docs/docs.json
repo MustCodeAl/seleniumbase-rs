@@ -1781,7 +1781,8 @@
               "design/fingerprint_mimic_plan",
               "design/api_guidelines_audit",
               "design/dependency_review",
-              "design/security_hardening_plan"
+              "design/security_hardening_plan",
+              "design/security_triage"
             ]
           },
           {

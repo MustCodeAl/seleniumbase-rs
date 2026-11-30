@@ -51,6 +51,7 @@ use rmcp::model::{ClientConfig, ProgressNotificationParam};
 use rmcp::service::{NotificationContext, RoleClient, RunningService, ServiceError};
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use rmcp::transport::{IntoTransport, StreamableHttpClientTransport};
+use secrecy::{ExposeSecret, SecretString};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tokio::process::{Child, Command};
@@ -72,7 +73,7 @@ const CHILD_GRACE: Duration = Duration::from_secs(5);
 const KILL_GRACE: Duration = Duration::from_secs(5);
 
 /// Where an MCP server is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum Target {
     /// A streamable HTTP endpoint, such as `http://127.0.0.1:8931/mcp`.
@@ -80,8 +81,9 @@ pub enum Target {
         /// The endpoint URL. `https://` needs a TLS provider in the process; the library
         /// installs its own before it connects.
         url: String,
-        /// The bearer token the server asks for, without the `Bearer ` prefix.
-        bearer: Option<String>,
+        /// The bearer token the server asks for, without the `Bearer ` prefix. Held as a
+        /// secret: `Debug` never shows it.
+        bearer: Option<SecretString>,
     },
     /// A program that serves MCP on its standard input and output. It is started with
     /// `args`, inherits the environment and the standard error of this process, and is
@@ -350,7 +352,7 @@ impl McpClient {
                 crate::install_tls_provider();
                 let mut config = StreamableHttpClientTransportConfig::with_uri(url);
                 if let Some(token) = bearer {
-                    config = config.auth_header(token);
+                    config = config.auth_header(token.expose_secret().to_owned());
                 }
                 let transport = StreamableHttpClientTransport::from_config(config);
                 Self::connect_with(&label, transport, timeout).await
@@ -747,7 +749,7 @@ mod tests {
     fn a_target_is_named_by_its_url_or_its_command() {
         let http = Target::Http {
             url: "http://127.0.0.1:1/mcp".to_owned(),
-            bearer: Some("secret".to_owned()),
+            bearer: Some(SecretString::from("secret")),
         };
         assert_eq!(http.label(), "http://127.0.0.1:1/mcp");
         let spawn = Target::Spawn {
@@ -756,6 +758,16 @@ mod tests {
             env: Vec::new(),
         };
         assert_eq!(spawn.label(), "/bin/server --server dev");
+    }
+
+    #[test]
+    fn a_target_never_shows_its_bearer_token() {
+        let target = Target::Http {
+            url: "http://127.0.0.1:1/mcp".to_owned(),
+            bearer: Some(SecretString::from("t0p-s3cr3t-b34r3r")),
+        };
+        let shown = format!("{target:?}");
+        assert!(!shown.contains("t0p-s3cr3t-b34r3r"), "{shown}");
     }
 
     #[test]

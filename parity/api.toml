@@ -3057,7 +3057,7 @@ divergence = "Downloads Selenium Server 4 (default 4.51.0, whose SHA-256 is pinn
 [cli."encrypt"]
 status = "implemented"
 rust = "sbrs encrypt"
-divergence = "AES-256-GCM under a PBKDF2 key from SB_ENCRYPTION_KEY (asked once, without echo, when it is not set and standard input is a terminal), not Python's fixed-key obfuscation; tokens are not interchangeable."
+divergence = "AES-256-GCM under an Argon2id key from SB_ENCRYPTION_KEY (asked once, without echo, when it is not set and standard input is a terminal), not Python's fixed-key obfuscation; tokens are not interchangeable."
 
 [cli."extract-objects"]
 status = "implemented"

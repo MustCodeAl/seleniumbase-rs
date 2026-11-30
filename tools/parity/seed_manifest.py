@@ -250,7 +250,7 @@ CLI_NOT_APPLICABLE = {
     "revert-objects": "Edits the structure of Python test files.",
 }
 CLI_DIVERGENCE = {
-    "encrypt": "AES-256-GCM under a PBKDF2 key from SB_ENCRYPTION_KEY, not Python's fixed-key obfuscation; tokens are not interchangeable.",
+    "encrypt": "AES-256-GCM under an Argon2id key from SB_ENCRYPTION_KEY, not Python's fixed-key obfuscation; tokens are not interchangeable.",
     "decrypt": "Reads tokens made by `sbase encrypt` only; see `encrypt`.",
 }
 

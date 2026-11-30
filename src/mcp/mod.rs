@@ -72,6 +72,9 @@ pub use resources::{
     ResourceDef, ResourceError, ResourceFuture, SESSION_URI,
 };
 pub use schema::{Prop, Schema};
+/// The type of the bearer token (`HttpOptions::token`, `generate_token`,
+/// `client::Target::Http`) and the trait whose `expose_secret` reads it.
+pub use secrecy::{ExposeSecret, SecretString};
 pub use tool::{Args, Effect, Output, ToolDef, ToolError, ToolFuture};
 
 use std::time::Duration;

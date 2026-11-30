@@ -536,7 +536,7 @@ fn decrypting_with_the_wrong_passphrase_says_the_passphrase_is_wrong() {
         .output()
         .unwrap();
     let token = stdout(&encrypted).trim().to_owned();
-    assert!(token.starts_with("sbenc1:"), "{token}");
+    assert!(token.starts_with("sbenc2:"), "{token}");
 
     let output = command(dir.path(), &["decrypt", &token])
         .env("SB_ENCRYPTION_KEY", "wrong")
