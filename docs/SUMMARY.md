@@ -109,6 +109,7 @@ hidden: true
     - [HTTP/3 spec](stealth/api/network/h3-spec.md)
     - [Header spec](stealth/api/network/header-spec.md)
     - [Wire format](stealth/api/network/wire-format.md)
+    - [HTTP/3 client & capture](stealth/api/network/http3.md)
     - [Measurement](stealth/api/network/measurement.md)
     - [Capture HTTP/2](stealth/api/network/capture-h2.md)
     - [Convert](stealth/api/network/convert.md)

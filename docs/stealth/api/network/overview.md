@@ -132,7 +132,7 @@ Turns on the `ClientHello` byte builders used in unit tests (`network::spec::cli
 | `network::convert` | `network::spec` types converted to wreq and BoringSSL options. | [Convert](/stealth/api/network/convert) |
 | `network::mitm` | `MitmProxy`, `MitmOptions`, `MitmStats`, `MitmError`. | [MITM proxy](/stealth/api/network/mitm-proxy) |
 | `network::tls_server` | `EphemeralCa`, `CaOptions`, `LeafCert` (one leaf per host). | [TLS server](/stealth/api/network/tls-server) |
-| `network::http3` | `Http3Client`, `Http3Pool`, `Http3Options`, `Http3Request`, `Http3Response`, `capture`. | [HTTP/3](/stealth/advanced/network/http3) |
+| `network::http3` | `Http3Client`, `Http3Pool`, `Http3Options`, `Http3Request`, `Http3RequestKind`, `Http3Response`, `Http3Error`, `HELPER_VAR`, `capture`. | [HTTP/3 client & capture](/stealth/api/network/http3) |
 | `network::capture::h2` | Local Chrome HTTP/2 measurement capture tool. | [HTTP/2 capture](/stealth/api/network/capture-h2) |
 | `session::http` | `HttpSession`, `HttpSessionOptions`, `HttpResponse`, `HttpRequest`. | [HttpSession](/stealth/api/network/http-session) |
 | `session::hybrid` | `HybridSession`, `HybridSessionBuilder`, `HybridFetch`, `HybridError`. | [HybridSession](/stealth/api/network/hybrid-session) |
@@ -224,6 +224,12 @@ Header lists, placeholders, and the `priority` table.
 <Card color="#1a85d4" title="WireFormat" icon="network-wired" href="/stealth/api/network/wire-format">
 
 `WireFormat`, `WireFormatBuilder`, `WireProtocol`, and BoringSSL client construction.
+
+</Card>
+
+<Card color="#1a85d4" title="HTTP/3 client & capture" icon="bolt" href="/stealth/api/network/http3">
+
+`Http3Client`, `Http3Pool`, `Http3Options`, `Http3Request`, `Http3Response`, and `network::http3::capture`.
 
 </Card>
 

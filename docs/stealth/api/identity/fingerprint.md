@@ -14,6 +14,11 @@ The unified `fingerprint` module lives in `seleniumbase_rs_stealth::identity::fi
 
 `ProfileFingerprint` is a flat, JSON-serializable representation of a complete browser identity with zero legacy aliases, converting cleanly to and from core `Fingerprint`:
 
+### `Fingerprint` presets & helpers (`identity::fingerprint`)
+
+- Presets: `Fingerprint::windows_desktop()`, `edge_desktop()`, `macos_desktop()`, `linux_desktop()`, `android_mobile()`, `ios_mobile_safari()`, `randomized(os, seed)`, and `randomized_with_major(os, seed, major)`.
+- Editing & inspection: `fp.to_builder()`, `fp.core_version()`, `fp.is_masked()`, `fp.claimed_settings()`, plus `MediaDeviceSpec` (`kind`, `device_id`, `group_id`, `label`).
+
 ```rust
 use seleniumbase_rs_stealth::identity::{Fingerprint, ProfileFingerprint};
 

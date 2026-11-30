@@ -35,6 +35,7 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.12.0 
 
 ### Added
 
+- **Stealth API reference updates (`docs/stealth/api/`)**: Added API reference for `network::http3` (`http3.md`: `Http3Options`, `Http3Client`, `Http3Pool`, `Http3Request`, `Http3RequestKind`, `Http3Response`, `Http3Error`, `HELPER_VAR`, and `network::http3::capture`), expanded `network::spec::h3_spec` (`h3-spec.md`), registered it in `docs/SUMMARY.md` and `docs/docs.json`, updated `client/script-providers.md` (all 43 `StealthScriptOptions` toggles and all 34 built-in `EvasionProvider` structs in `builtin::all()`), `client/apply.md` (`StealthPlan::inject_script`), and `identity/{fingerprint,profile-payloads-capture}.md` (`Fingerprint` presets, `MediaDeviceSpec`, `to_builder`, `claimed_settings`, `unanswered`), and noted `LocaleTarget` sealing on `LocaleExt` in `session/egress.md`.
 - **Kani proofs** run by a scheduled or manual GitLab `kani` job. For every input up to their size
   bound, they prove:
   - a downloaded file's name (`download_file_name`) stays in the download folder: never empty,
