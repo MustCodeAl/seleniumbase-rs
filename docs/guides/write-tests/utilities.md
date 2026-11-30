@@ -224,23 +224,12 @@ A test that does none of those is not interrupted; wrap the test in
 
 ## Macros
 
-`seleniumbase-rs` exports a set of convenience macros from the crate root. They
-reduce boilerplate for selectors, test setup, common interactions, and
-assertions. Because the action macros expand `.await` internally, use them
-inside an `async` function or closure.
-
-
-This section catalogs every public macro and shows when to prefer macros over the
-explicit method API.
+`seleniumbase-rs` exports `selector!` and `sb_test!` from the crate root. Call
+the async `BaseCase`, `BrowserConfig`, and `LaunchOptions` builders and methods
+directly for browser setup, navigation, actions, and assertions.
 
 ```rust
-use seleniumbase_rs::{
-    cdp_config, fingerprint, sb_assert_not_visible, sb_assert_text, sb_assert_title,
-    sb_assert_title_contains, sb_assert_url, sb_assert_url_contains, sb_assert_visible,
-    sb_click, sb_config, sb_fill_form, sb_hover, sb_js, sb_open, sb_quit, sb_scroll_to,
-    sb_select, sb_screenshot, sb_test, sb_type, sb_wait_and_click, sb_wait_for,
-    sb_with_timeout, selector, uc_config,
-};
+use seleniumbase_rs::{sb_test, selector};
 ```
 
 ### `selector!`
