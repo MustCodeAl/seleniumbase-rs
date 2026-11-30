@@ -8,6 +8,8 @@ work, `docs/parity.md` the per-API status).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-30
+
 ### Added
 
 - **Stealth API reference updates (`docs/stealth/api/`)**: Added API reference for `network::http3` (`http3.md`: `Http3Options`, `Http3Client`, `Http3Pool`, `Http3Request`, `Http3RequestKind`, `Http3Response`, `Http3Error`, `HELPER_VAR`, and `network::http3::capture`), expanded `network::spec::h3_spec` (`h3-spec.md`), registered it in `docs/SUMMARY.md` and `docs/docs.json`, updated `client/script-providers.md` (all 43 `StealthScriptOptions` toggles and all 34 built-in `EvasionProvider` structs in `builtin::all()`), `client/apply.md` (`StealthPlan::inject_script`), and `identity/{fingerprint,profile-payloads-capture}.md` (`Fingerprint` presets, `MediaDeviceSpec`, `to_builder`, `claimed_settings`, `unanswered`), and noted `LocaleTarget` sealing on `LocaleExt` in `session/egress.md`.
