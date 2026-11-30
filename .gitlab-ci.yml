@@ -19,7 +19,9 @@
 #   msrv               MANUAL: cargo check with the gui and tui features
 #   chrome             MANUAL: the real-Chrome tests, one binary at a time
 #   chrome:undetected  MANUAL: live stealth detection suite built against the pipeline commit
-#   release:binaries   release archive and SHA256SUMS for x86_64-unknown-linux-gnu on tags or web
+#   release:binaries   release archives and SHA256SUMS-linux for Linux x86_64 and arm64 on tags or web
+#   release:macos      the same for macOS arm64 and x86_64 on a hosted Apple Silicon runner
+#   release:windows    the `.zip` for Windows x86_64 on a hosted Windows runner
 #   release:github     attaches release artifacts to the GitHub release on tags (with GH_PAT) or web
 #
 # GitLab's own security scanners (Ultimate) come from the `include:` below and add these jobs to
@@ -484,13 +486,130 @@ release:binaries:
     paths:
       - dist/
 
+# Builds `sbrs` and `sbrs-mcp` for macOS arm64 and x86_64 on GitLab's hosted Apple Silicon runner
+# (Xcode's toolchain links both architectures) and stages the same `.tgz` archives as
+# `release:binaries`, with SHA256SUMS-macos. The image has no Rust, so rustup installs the
+# toolchain of RUST_VERSION. It may fail without blocking the Linux upload of `release:github`.
+release:macos:
+  stage: test
+  tags:
+    - saas-macos-medium-m1
+  image: macos-15-xcode-16
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/'
+      allow_failure: true
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
+      when: manual
+      allow_failure: true
+  timeout: 2h
+  before_script:
+    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$RUST_VERSION"
+    - export PATH="$CARGO_HOME/bin:$PATH"
+    - rustup target add aarch64-apple-darwin x86_64-apple-darwin
+    - rustc --version
+  script:
+    - |
+      for target in aarch64-apple-darwin x86_64-apple-darwin; do
+        cargo build --release --locked --target "$target" --package "$CLI_PACKAGE" --bin sbrs --bin sbrs-mcp --features mcp-server,pdf,plugins-builtin
+      done
+    - |
+      version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
+      tag="${CI_COMMIT_TAG:-v${version}}"
+      rm -rf stage dist comp_tmp
+      mkdir -p comp_tmp dist
+      sbrs=./target/aarch64-apple-darwin/release/sbrs
+      "$sbrs" completions bash > comp_tmp/sbrs.bash
+      "$sbrs" completions zsh > comp_tmp/_sbrs
+      "$sbrs" completions fish > comp_tmp/sbrs.fish
+      "$sbrs" completions powershell > comp_tmp/_sbrs.ps1
+      "$sbrs" completions fig > comp_tmp/sbrs.ts
+      "$sbrs" completions usage > comp_tmp/sbrs.usage.kdl
+      for target in aarch64-apple-darwin x86_64-apple-darwin; do
+        name="seleniumbase-rs-${tag}-${target}"
+        stage="stage/${name}"
+        mkdir -p "$stage/completions" "$stage/man/man1" "$stage/warp/workflows"
+        cp "target/${target}/release/sbrs" "target/${target}/release/sbrs-mcp" "$stage/"
+        cp comp_tmp/* "$stage/completions/"
+        cp man/man1/*.1 "$stage/man/man1/"
+        cp .warp/workflows/*.yaml "$stage/warp/workflows/"
+        cp README.md LICENSE "$stage/"
+        tar -C "$stage" -czf "dist/${name}.tgz" .
+        tar -tzf "dist/${name}.tgz"
+      done
+      rm -rf stage comp_tmp
+      (cd dist && shasum -a 256 -- *.tgz > SHA256SUMS-macos && cat SHA256SUMS-macos)
+  artifacts:
+    name: "seleniumbase-rs-macos-${CI_COMMIT_TAG:-main}"
+    expire_in: 4 weeks
+    paths:
+      - dist/
+
+# Builds `sbrs.exe` and `sbrs-mcp.exe` for Windows x86_64 on GitLab's hosted Windows runner (its
+# Visual Studio Build Tools link the MSVC target) and stages the `.zip` archive that
+# `[package.metadata.binstall]` expects, with SHA256SUMS-windows. The runner's shell is
+# PowerShell and it takes no `image`. It may fail without blocking the Linux upload.
+release:windows:
+  stage: test
+  tags:
+    - saas-windows-medium-amd64
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/'
+      allow_failure: true
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
+      when: manual
+      allow_failure: true
+  timeout: 2h
+  before_script:
+    - Invoke-WebRequest -Uri https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe -OutFile rustup-init.exe
+    - .\rustup-init.exe -y --profile minimal --default-host x86_64-pc-windows-msvc --default-toolchain $env:RUST_VERSION
+    - $env:Path = "$env:CARGO_HOME\bin;$env:Path"
+    - rustc --version
+  script:
+    - cargo build --release --locked --target x86_64-pc-windows-msvc --package $env:CLI_PACKAGE --bin sbrs --bin sbrs-mcp --features mcp-server,pdf,plugins-builtin
+    - |
+      $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]*)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+      $tag = if ($env:CI_COMMIT_TAG) { $env:CI_COMMIT_TAG } else { "v$version" }
+      $target = "x86_64-pc-windows-msvc"
+      $name = "seleniumbase-rs-$tag-$target"
+      $stage = "stage/$name"
+      $bin = "target/$target/release"
+      New-Item -ItemType Directory -Force -Path "$stage/completions", "$stage/man/man1", "$stage/warp/workflows", "dist", "comp_tmp" | Out-Null
+      # cmd's redirection writes the bytes as they are; PowerShell's `>` would re-encode them.
+      foreach ($pair in @(@("bash", "sbrs.bash"), @("zsh", "_sbrs"), @("fish", "sbrs.fish"), @("powershell", "_sbrs.ps1"), @("fig", "sbrs.ts"), @("usage", "sbrs.usage.kdl"))) {
+        cmd /c "$bin\sbrs.exe completions $($pair[0]) > comp_tmp\$($pair[1])"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      }
+      Copy-Item "$bin/sbrs.exe", "$bin/sbrs-mcp.exe" "$stage/"
+      Copy-Item comp_tmp/* "$stage/completions/"
+      Copy-Item man/man1/*.1 "$stage/man/man1/"
+      Copy-Item .warp/workflows/*.yaml "$stage/warp/workflows/"
+      Copy-Item README.md, LICENSE "$stage/"
+      Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip"
+      $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
+      [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS-windows", "$hash  $name.zip`n")
+      Get-Content dist/SHA256SUMS-windows
+  artifacts:
+    name: "seleniumbase-rs-windows-${CI_COMMIT_TAG:-main}"
+    expire_in: 4 weeks
+    paths:
+      - dist/
+
+
 # Attaches the archives built by `release:binaries` to the GitHub release via `GH_PAT`.
 release:github:
   stage: test
   image: alpine:3.20
+  # The macOS and Windows jobs are optional and allowed to fail, so the Linux archives still go up
+  # when one of them breaks.
   needs:
     - job: "release:binaries"
       artifacts: true
+    - job: "release:macos"
+      artifacts: true
+      optional: true
+    - job: "release:windows"
+      artifacts: true
+      optional: true
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/ && $GH_PAT'
     - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
