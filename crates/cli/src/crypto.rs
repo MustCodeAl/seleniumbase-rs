@@ -311,7 +311,7 @@ mod tests {
         printed
             .out
             .lines()
-            .filter(|line| line.starts_with("sbenc1:"))
+            .filter(|line| line.starts_with("sbenc2:"))
             .collect()
     }
 

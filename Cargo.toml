@@ -225,6 +225,8 @@ rstest-bdd = { workspace = true, optional = true }
 rstest-bdd-macros = { version = "0.6", optional = true }
 anstream = "0.6"
 owo-colors = "4"
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
 
 [features]
 # Nothing is on by default: a headless browser pool needs neither the terminal UI

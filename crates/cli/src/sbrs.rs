@@ -2203,7 +2203,7 @@ fn wrong_passphrase(
     error: seleniumbase_rs::SeleniumBaseError,
 ) -> seleniumbase_rs::SeleniumBaseError {
     match error {
-        seleniumbase_rs::SeleniumBaseError::Unsupported(_) => {
+        seleniumbase_rs::SeleniumBaseError::Authentication(_) => {
             seleniumbase_rs::SeleniumBaseError::invalid_config(
                 "decryption failed: the passphrase in SB_ENCRYPTION_KEY is wrong, or the token \
                  was modified",

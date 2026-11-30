@@ -41,6 +41,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use turso::{Connection, Database};
+use zeroize::Zeroizing;
 
 use super::db;
 use crate::common::encryption::{PBKDF2_ITERATIONS, SALT_LEN, derive_key};
@@ -64,11 +65,14 @@ const CHECK_PLAINTEXT: &[u8] = b"seleniumbase-rs profile vault";
 /// Nonce bytes that start every sealed document.
 const NONCE_LEN: usize = 12;
 
+/// Bytes of the AES-GCM tag, which ends every sealed document.
+const TAG_LEN: usize = 16;
+
 /// The longest collection or id accepted, in bytes.
 const MAX_NAME_LEN: usize = 256;
 
-/// A 256-bit key that never prints itself.
-struct VaultKey([u8; 32]);
+/// A 256-bit key that never prints itself and is wiped when it is dropped.
+struct VaultKey(Zeroizing<[u8; 32]>);
 
 impl fmt::Debug for VaultKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -145,7 +149,7 @@ impl ProfileVault {
                         "that passphrase does not open this vault".to_owned(),
                     )
                 })?;
-                if opened != CHECK_PLAINTEXT {
+                if opened.as_slice() != CHECK_PLAINTEXT {
                     return Err(SeleniumBaseError::Authentication(
                         "that passphrase does not open this vault".to_owned(),
                     ));
@@ -178,7 +182,7 @@ impl ProfileVault {
     pub async fn put<T: Serialize>(&self, collection: &str, id: &str, value: &T) -> Result<()> {
         check_name("collection", collection)?;
         check_name("id", id)?;
-        let json = serde_json::to_vec(value)?;
+        let json = Zeroizing::new(serde_json::to_vec(value)?);
         let sealed = seal(&self.key, &doc_aad(collection, id), &json)?;
         self.conn
             .execute(
@@ -365,22 +369,26 @@ fn seal(key: &VaultKey, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
     SystemRandom::new().fill(&mut nonce).map_err(|_| {
         SeleniumBaseError::Unsupported("the system random number generator failed".to_owned())
     })?;
-    let mut sealed = plaintext.to_vec();
+    // Sized so that appending the tag does not reallocate and leave a copy of the document
+    // behind; the buffer is wiped when it is dropped.
+    let mut sealed = Zeroizing::new(Vec::with_capacity(plaintext.len() + TAG_LEN));
+    sealed.extend_from_slice(plaintext);
     sealing
         .seal_in_place_append_tag(
             Nonce::assume_unique_for_key(nonce),
             Aad::from(aad),
-            &mut sealed,
+            &mut *sealed,
         )
         .map_err(|_| SeleniumBaseError::Unsupported("encryption failed".to_owned()))?;
-    let mut out = nonce.to_vec();
-    out.append(&mut sealed);
+    let mut out = Vec::with_capacity(NONCE_LEN + sealed.len());
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(&sealed);
     Ok(out)
 }
 
 /// Opens what [`seal`] produced; fails if the key, the binding or any byte is
 /// wrong.
-fn open_sealed(key: &VaultKey, aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>> {
+fn open_sealed(key: &VaultKey, aad: &[u8], sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let opening = aead_key(key)?;
     let (nonce, body) = sealed
         .split_at_checked(NONCE_LEN)
@@ -389,19 +397,23 @@ fn open_sealed(key: &VaultKey, aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>> {
         .try_into()
         .ok()
         .ok_or_else(|| SeleniumBaseError::Unsupported("sealed data is too short".to_owned()))?;
-    let mut buffer = body.to_vec();
-    let plain = opening
+    let mut buffer = Zeroizing::new(body.to_vec());
+    let plain_len = opening
         .open_in_place(
             Nonce::assume_unique_for_key(nonce),
             Aad::from(aad),
-            &mut buffer,
+            &mut buffer[..],
         )
-        .map_err(|_| SeleniumBaseError::Unsupported("decryption failed".to_owned()))?;
-    Ok(plain.to_vec())
+        .map_err(|_| SeleniumBaseError::Unsupported("decryption failed".to_owned()))?
+        .len();
+    // The document is at the front of the buffer: cut the tag off, and the whole buffer is
+    // wiped when the caller drops it.
+    buffer.truncate(plain_len);
+    Ok(buffer)
 }
 
 fn aead_key(key: &VaultKey) -> Result<LessSafeKey> {
-    UnboundKey::new(&AES_256_GCM, &key.0)
+    UnboundKey::new(&AES_256_GCM, &key.0[..])
         .map(LessSafeKey::new)
         .map_err(|_| SeleniumBaseError::Unsupported("the vault key is unusable".to_owned()))
 }
@@ -744,15 +756,15 @@ mod tests {
 
     #[tokio::test]
     async fn sealing_the_same_document_twice_gives_different_bytes() {
-        let key = VaultKey([7; 32]);
+        let key = VaultKey(Zeroizing::new([7; 32]));
 
         let a = seal(&key, b"aad", b"same").unwrap();
         let b = seal(&key, b"aad", b"same").unwrap();
 
         assert_ne!(a, b, "a nonce is never reused");
-        assert_eq!(open_sealed(&key, b"aad", &a).unwrap(), b"same");
+        assert_eq!(open_sealed(&key, b"aad", &a).unwrap().as_slice(), b"same");
         assert!(open_sealed(&key, b"other", &a).is_err());
-        assert!(open_sealed(&VaultKey([8; 32]), b"aad", &a).is_err());
+        assert!(open_sealed(&VaultKey(Zeroizing::new([8; 32])), b"aad", &a).is_err());
         assert!(open_sealed(&key, b"aad", &a[..NONCE_LEN]).is_err());
         assert!(open_sealed(&key, b"aad", &[]).is_err());
     }
