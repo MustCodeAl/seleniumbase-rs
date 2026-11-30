@@ -343,6 +343,7 @@ fn ask_terminal(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ErrorKind;
 
     #[test]
     fn dialog_result_defaults() {
