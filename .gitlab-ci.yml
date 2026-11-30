@@ -604,7 +604,8 @@ release:windows:
       $target = "x86_64-pc-windows-msvc"
       $name = "seleniumbase-rs-$tag-$target"
       $stage = "stage/$name"
-      $bin = "target/$target/release"
+      # Backslashes: cmd reads `target/x86...` as the command `target` with a `/x86...` switch.
+      $bin = "target\$target\release"
       New-Item -ItemType Directory -Force -Path "$stage/completions", "$stage/man/man1", "$stage/warp/workflows", "dist", "comp_tmp" | Out-Null
       # cmd's redirection writes the bytes as they are; PowerShell's `>` would re-encode them.
       foreach ($pair in @(@("bash", "sbrs.bash"), @("zsh", "_sbrs"), @("fish", "sbrs.fish"), @("powershell", "_sbrs.ps1"), @("fig", "sbrs.ts"), @("usage", "sbrs.usage.kdl"))) {
