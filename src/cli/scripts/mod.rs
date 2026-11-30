@@ -36,6 +36,7 @@ pub mod caseplans_tui;
 pub mod discovery;
 #[cfg(feature = "cli")]
 pub mod feature_files;
+#[cfg(any(test, feature = "cli"))]
 pub(crate) mod gherkin_outline;
 
 #[cfg(feature = "tui")]

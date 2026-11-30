@@ -50,7 +50,7 @@ last raised. Raise it deliberately and keep the `msrv` CI job and the
 - **Async runtime**: Tokio. Tests use `#[tokio::test]`.
 - **Selectors**: Use `crate::SelectorRef` (CSS, XPath, Id, LinkText, PartialLinkText).
 - **Stealth additions**: Add JS evasions to `src/evasion/evasions.rs`, flags to `src/evasion/fingerprint.rs`, launch args to `src/evasion/options.rs` or `src/evasion/patcher.rs::engine_spoofing_args`, and expose via crate root if user-facing.
-- **Macros**: `#[macro_export]` so they live at the crate root. Import as `use seleniumbase_rs::{selector, sb_click, ...};`.
+- **Macros**: `#[macro_export]` so they live at the crate root (`selector!`, `sb_test!`). Import as `use seleniumbase_rs::{selector, sb_test};`.
 - **MCP tools**: Add a `ToolDef` in `src/mcp/` (see "Adding an MCP Tool" in `CONTRIBUTING.md`).
 - **Documentation**: Every public API needs a rustdoc example. Every new feature needs a tutorial or help page and an entry in `docs/SUMMARY.md`.
 - **Feature flags**: `s3`, `azure`, `gcp`, `mcp-server`, `mcp-client`, `plugins`, `pdf`, `turso`, `tui`, `gui`, `ocr`, `visual`, `testing`, `bdd`, `allure`. Keep default builds minimal (the library's default features are empty).

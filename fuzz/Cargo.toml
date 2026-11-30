@@ -14,7 +14,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-seleniumbase-rs = { path = ".." }
+seleniumbase-rs = { path = "..", features = ["cli"] }
 
 [workspace]
 members = ["."]
