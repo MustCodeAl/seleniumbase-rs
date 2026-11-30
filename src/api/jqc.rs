@@ -52,6 +52,7 @@ use serde_json::Value;
 
 use crate::api::base_case::BaseCase;
 use crate::api::call::CallFuture;
+use crate::common::html_escape as escape_html;
 use crate::error::SeleniumBaseError;
 use crate::js_code::quote;
 
@@ -548,22 +549,6 @@ fn invalid(message: impl Into<String>) -> SeleniumBaseError {
 fn python_list(names: &[&str]) -> String {
     let items: Vec<String> = names.iter().map(|name| format!("'{name}'")).collect();
     format!("[{}]", items.join(", "))
-}
-
-/// `text` as HTML text: what shows is `text`, whatever characters it holds.
-fn escape_html(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => escaped.push_str("&amp;"),
-            '<' => escaped.push_str("&lt;"),
-            '>' => escaped.push_str("&gt;"),
-            '"' => escaped.push_str("&quot;"),
-            '\'' => escaped.push_str("&#39;"),
-            other => escaped.push(other),
-        }
-    }
-    escaped
 }
 
 /// The keys that click button `number` (counting from 1) of `total`.

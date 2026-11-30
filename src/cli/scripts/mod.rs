@@ -1,3 +1,5 @@
+//! Subcommand script modules for `sbrs` (`run`, `install`, `grid`, `mk*`, `translate`, TUI helpers).
+
 #[cfg(feature = "cli")]
 pub mod all_scripts;
 #[cfg(feature = "cli")]

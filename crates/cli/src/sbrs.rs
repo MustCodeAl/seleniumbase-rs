@@ -784,8 +784,10 @@ struct Cli {
     /// Precedence, highest first: the command line, then SB_PLUGINS (which replaces the names
     /// the file enables), then the settings file. `sbrs plugin list` shows the plugins this
     /// build has. `sbrs test` passes the names on to the tests as SB_PLUGINS.
-    #[allow(rustdoc::broken_intra_doc_links)]
-    // `[plugins]` is a TOML table in help text, not a link
+    #[allow(
+        rustdoc::broken_intra_doc_links,
+        reason = "`[plugins]` is a TOML table in help text, not a link"
+    )]
     // The flag is declared in `PluginFlags`: a completer needs an `Args` struct of its own.
     #[usage(flatten)]
     plugin_flags: plugin_flags::PluginFlags,

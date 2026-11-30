@@ -707,14 +707,7 @@ fn json_for_script(value: &Value) -> String {
         .replace('\u{2029}', "\\u2029")
 }
 
-/// `text` made safe for HTML text and attribute values.
-pub(crate) fn html_escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
-}
+pub(crate) use crate::common::html_escape;
 
 #[cfg(test)]
 mod tests {

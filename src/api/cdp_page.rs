@@ -722,16 +722,17 @@ fn property_script(selector: &str, property: &str) -> String {
 }
 
 /// The expression that selects the `<option>` of the first element matching
-/// `selector` whose text is `text`. It gives `true` for that, `false` for a
-/// dropdown without such an option and `null` for no dropdown.
-fn select_by_text_script(selector: &str, text: &str) -> String {
-    let (selector, text) = (quote(selector), quote(text));
+/// `selector` whose `property` (`"text"` or `"value"`) equals `expected`.
+/// It gives `true` for that, `false` for a dropdown without such an option and
+/// `null` for no dropdown.
+fn select_option_script(selector: &str, property: &str, expected: &str) -> String {
+    let (selector, expected) = (quote(selector), quote(expected));
     format!(
         "(function() {{ \
          var s = document.querySelector({selector}); \
          if (!s) return null; \
          for (var i = 0; i < s.options.length; i++) {{ \
-             if (s.options[i].text === {text}) {{ \
+             if (s.options[i].{property} === {expected}) {{ \
                  s.selectedIndex = i; \
                  s.dispatchEvent(new Event('change', {{bubbles: true}})); \
                  return true; \
@@ -743,24 +744,17 @@ fn select_by_text_script(selector: &str, text: &str) -> String {
 }
 
 /// The expression that selects the `<option>` of the first element matching
+/// `selector` whose text is `text`. It gives `true` for that, `false` for a
+/// dropdown without such an option and `null` for no dropdown.
+fn select_by_text_script(selector: &str, text: &str) -> String {
+    select_option_script(selector, "text", text)
+}
+
+/// The expression that selects the `<option>` of the first element matching
 /// `selector` whose value is `value`. It gives `true` for that, `false` for a
 /// dropdown without such an option and `null` for no dropdown.
 fn select_by_value_script(selector: &str, value: &str) -> String {
-    let (selector, value) = (quote(selector), quote(value));
-    format!(
-        "(function() {{ \
-         var s = document.querySelector({selector}); \
-         if (!s) return null; \
-         for (var i = 0; i < s.options.length; i++) {{ \
-             if (s.options[i].value === {value}) {{ \
-                 s.selectedIndex = i; \
-                 s.dispatchEvent(new Event('change', {{bubbles: true}})); \
-                 return true; \
-             }} \
-         }} \
-         return false; \
-         }})()"
-    )
+    select_option_script(selector, "value", value)
 }
 
 /// The expression that selects the `<option>` at `index` of the first element

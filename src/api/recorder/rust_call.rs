@@ -120,11 +120,33 @@ fn no_call(name: &str, reason: &str) -> String {
     format!("{name}: {reason}")
 }
 
+/// Two arguments formatted as `"first", "second"` with `second` passing through
+/// [`text_argument`] so recorded secrets become `env_or_literal` lookups.
+fn two_secret_parts(command: &RecordedCommand) -> String {
+    let (first, second) = command.parts();
+    format!(
+        "{}, {}",
+        literal(first.as_deref().unwrap_or("")),
+        text_argument(second.as_deref().unwrap_or("")),
+    )
+}
+
+/// First argument formatted as a Rust string literal.
+fn one_part(command: &RecordedCommand) -> String {
+    literal(command.parts().0.as_deref().unwrap_or(""))
+}
+
+/// Assertions whose Python and `BaseCase` signatures put `text` before `selector`.
+fn text_first_parts(command: &RecordedCommand) -> String {
+    let (selector, text) = command.parts();
+    format!(
+        "{}, {}",
+        literal(text.as_deref().unwrap_or("")),
+        literal(selector.as_deref().unwrap_or("")),
+    )
+}
+
 /// The line of Rust that replays `command`, or why there is none.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one arm per kind of argument list reads best as one table"
-)]
 pub(super) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
     use RecordedCommand as C;
     let mut method = command.name();
@@ -134,7 +156,6 @@ pub(super) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
     let mut discard = "";
 
     let args = match command {
-        // The actions that have no call say why.
         C::Captcha { provider } => {
             return Err(captcha_note(provider.as_deref(), "sb.solve_captcha()"));
         }
@@ -212,133 +233,111 @@ pub(super) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
             None => String::new(),
         },
 
-        // `sb.method("selector")`
-        C::Click { selector }
-        | C::Clear { selector }
-        | C::Submit { selector }
-        | C::Hover { selector }
-        | C::SelectAll { selector }
-        | C::UnselectAll { selector }
-        | C::CdpClick { selector }
-        | C::DoubleClick { selector }
-        | C::ContextClick { selector }
-        | C::ScrollTo { selector }
-        | C::ScrollIntoView { selector }
-        | C::SmoothScrollTo { selector }
-        | C::SlowScrollTo { selector }
-        | C::CheckIfUnchecked { selector }
-        | C::UncheckIfChecked { selector }
-        | C::JsClick { selector }
-        | C::JsClickIfPresent { selector }
-        | C::JsClickAll { selector }
-        | C::JqueryClick { selector }
-        | C::JqueryClickAll { selector }
-        | C::HighlightClick { selector }
-        | C::ClickVisibleElements { selector }
-        | C::SlowClick { selector }
-        | C::HumanClick { selector }
-        | C::UcClick { selector }
-        | C::Highlight { selector }
-        | C::WaitForElement { selector }
-        | C::AssertElement { selector }
-        | C::AssertElementPresent { selector }
-        | C::AssertElementNotVisible { selector }
-        | C::AssertNonEmptyText { selector }
-        | C::DeferredAssertElement { selector }
-        | C::DeferredAssertElementPresent { selector }
-        | C::DeferredAssertNonEmptyText { selector } => literal(selector),
         // `let _ = sb.method("selector").await?;`: the result is not needed.
-        C::FindElement { selector } | C::FindElements { selector } => {
+        C::FindElement { .. } | C::FindElements { .. } => {
             discard = "let _ = ";
-            literal(selector)
+            one_part(command)
         }
         // `sb.method("selector", 10)`: a wait, with a ten-second timeout.
-        C::WaitForElementVisible { selector }
-        | C::WaitForElementAbsent { selector }
-        | C::WaitForElementNotVisible { selector }
-        | C::WaitForElementPresent { selector }
-        | C::WaitForElementClickable { selector } => format!("{}, 10", literal(selector)),
-        // `sb.method("what")`: the first argument is not a selector.
-        C::Open { url }
-        | C::Goto { url }
-        | C::GotoIfNotUrl { url }
-        | C::AssertUrl { url }
-        | C::AssertUrlContains { url } => literal(url),
-        C::ClickLinkText { link_text }
-        | C::ClickLink { link_text }
-        | C::ClickPartialLink { link_text }
-        | C::ClickPartialLinkText { link_text }
-        | C::AssertLinkText { link_text } => literal(link_text),
-        C::SwitchToFrame { frame } | C::SetContentToFrame { frame } => literal(frame),
-        C::AssertTitle { title } | C::AssertTitleContains { title } => literal(title),
-        C::SwitchToWindow { window } => literal(window),
-        C::DeleteCookie { name }
-        | C::AssertDownloadedFile { name }
-        | C::SaveScreenshot { name, .. } => literal(name),
-        C::TypeAlertText { text } => literal(text),
-        C::RemoveLocalStorageItem { key } => literal(key),
-        C::ClickXpath { xpath } => literal(xpath),
+        C::WaitForElementVisible { .. }
+        | C::WaitForElementAbsent { .. }
+        | C::WaitForElementNotVisible { .. }
+        | C::WaitForElementPresent { .. }
+        | C::WaitForElementClickable { .. } => format!("{}, 10", one_part(command)),
 
-        // `sb.method("selector", text)`: a recorded password is read from the
-        // environment.
-        C::TypeText { selector, text }
-        | C::SelectOptionByText { selector, text }
-        | C::AddText { selector, text }
-        | C::JsType { selector, text }
-        | C::JsUpdateText { selector, text }
-        | C::JqueryType { selector, text }
-        | C::JqueryUpdateText { selector, text }
-        | C::HumanType { selector, text }
-        | C::UcType { selector, text }
-        | C::UpdateText { selector, text } => {
-            format!("{}, {}", literal(selector), text_argument(text))
-        }
-        C::SelectOptionByValue { selector, value } | C::SetValue { selector, value } => {
-            format!("{}, {}", literal(selector), text_argument(value))
-        }
-        C::SendKeys { selector, keys } | C::PressKeys { selector, keys } => {
-            format!("{}, {}", literal(selector), text_argument(keys))
-        }
-        C::EnterMfaCode { selector, code } => {
-            format!("{}, {}", literal(selector), text_argument(code))
-        }
-        C::RemoveAttribute {
-            selector,
-            attribute,
-        } => format!("{}, {}", literal(selector), text_argument(attribute)),
-        C::ChooseFile { selector, path } => {
-            format!("{}, {}", literal(selector), text_argument(path))
-        }
-        C::DragAndDrop {
-            source,
-            destination,
-        } => format!("{}, {}", literal(source), text_argument(destination)),
-        C::HoverAndClick {
-            hover_selector,
-            click_selector,
-        } => format!(
-            "{}, {}",
-            literal(hover_selector),
-            text_argument(click_selector)
-        ),
-        C::SetLocalStorageItem { key, value } => {
-            format!("{}, {}", literal(key), text_argument(value))
-        }
+        // `sb.method("arg")`: one string argument (selector, URL, link text, frame, title, etc.).
+        C::Click { .. }
+        | C::Clear { .. }
+        | C::Submit { .. }
+        | C::Hover { .. }
+        | C::SelectAll { .. }
+        | C::UnselectAll { .. }
+        | C::CdpClick { .. }
+        | C::DoubleClick { .. }
+        | C::ContextClick { .. }
+        | C::ScrollTo { .. }
+        | C::ScrollIntoView { .. }
+        | C::SmoothScrollTo { .. }
+        | C::SlowScrollTo { .. }
+        | C::CheckIfUnchecked { .. }
+        | C::UncheckIfChecked { .. }
+        | C::JsClick { .. }
+        | C::JsClickIfPresent { .. }
+        | C::JsClickAll { .. }
+        | C::JqueryClick { .. }
+        | C::JqueryClickAll { .. }
+        | C::HighlightClick { .. }
+        | C::ClickVisibleElements { .. }
+        | C::SlowClick { .. }
+        | C::HumanClick { .. }
+        | C::UcClick { .. }
+        | C::Highlight { .. }
+        | C::WaitForElement { .. }
+        | C::AssertElement { .. }
+        | C::AssertElementPresent { .. }
+        | C::AssertElementNotVisible { .. }
+        | C::AssertNonEmptyText { .. }
+        | C::DeferredAssertElement { .. }
+        | C::DeferredAssertElementPresent { .. }
+        | C::DeferredAssertNonEmptyText { .. }
+        | C::Open { .. }
+        | C::Goto { .. }
+        | C::GotoIfNotUrl { .. }
+        | C::AssertUrl { .. }
+        | C::AssertUrlContains { .. }
+        | C::ClickLinkText { .. }
+        | C::ClickLink { .. }
+        | C::ClickPartialLink { .. }
+        | C::ClickPartialLinkText { .. }
+        | C::AssertLinkText { .. }
+        | C::SwitchToFrame { .. }
+        | C::SetContentToFrame { .. }
+        | C::AssertTitle { .. }
+        | C::AssertTitleContains { .. }
+        | C::SwitchToWindow { .. }
+        | C::DeleteCookie { .. }
+        | C::AssertDownloadedFile { .. }
+        | C::SaveScreenshot { .. }
+        | C::TypeAlertText { .. }
+        | C::RemoveLocalStorageItem { .. }
+        | C::ClickXpath { .. } => one_part(command),
+
+        // `sb.method("selector", text)`: a recorded password is read from the environment.
+        C::TypeText { .. }
+        | C::SelectOptionByText { .. }
+        | C::AddText { .. }
+        | C::JsType { .. }
+        | C::JsUpdateText { .. }
+        | C::JqueryType { .. }
+        | C::JqueryUpdateText { .. }
+        | C::HumanType { .. }
+        | C::UcType { .. }
+        | C::UpdateText { .. }
+        | C::SelectOptionByValue { .. }
+        | C::SetValue { .. }
+        | C::SendKeys { .. }
+        | C::PressKeys { .. }
+        | C::EnterMfaCode { .. }
+        | C::RemoveAttribute { .. }
+        | C::ChooseFile { .. }
+        | C::DragAndDrop { .. }
+        | C::HoverAndClick { .. }
+        | C::SetLocalStorageItem { .. } => two_secret_parts(command),
+
         C::AddCookie { name, value } => format!(
             "&seleniumbase_rs::Cookie::new({}, {})",
             literal(name),
             text_argument(value)
         ),
         // `sb.method("text", "selector")`: the method takes the text first.
-        C::AssertText { text, selector }
-        | C::AssertTextVisible { text, selector }
-        | C::AssertTextNotVisible { text, selector }
-        | C::AssertExactText { text, selector }
-        | C::AssertExactTextNotVisible { text, selector }
-        | C::DeferredAssertText { text, selector }
-        | C::DeferredAssertExactText { text, selector } => {
-            format!("{}, {}", literal(text), literal(selector))
-        }
+        C::AssertText { .. }
+        | C::AssertTextVisible { .. }
+        | C::AssertTextNotVisible { .. }
+        | C::AssertExactText { .. }
+        | C::AssertExactTextNotVisible { .. }
+        | C::DeferredAssertText { .. }
+        | C::DeferredAssertExactText { .. } => text_first_parts(command),
+
         // `sb.method("selector", "name", "content")`
         C::SetAttribute {
             selector,
@@ -424,10 +423,6 @@ fn reveal(text: &str) -> Result<String, String> {
 /// no call to run (an unknown name, a CAPTCHA, an action the recording does not
 /// keep enough of), and the reason when its arguments are not readable or the
 /// call failed.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one arm per action reads best as one table"
-)]
 async fn call(sb: &mut BaseCase, command: &RecordedCommand) -> Result<bool, String> {
     use RecordedCommand as C;
     match command {
@@ -438,259 +433,353 @@ async fn call(sb: &mut BaseCase, command: &RecordedCommand) -> Result<bool, Stri
         | C::SaveScreenshotToFolder { .. }
         | C::Unknown { .. } => return Ok(false),
         C::Malformed { error, .. } => return Err(error.to_string()),
+        _ => {}
+    }
 
-        C::Open { url } => ran(sb.open(url).await)?,
-        C::Goto { url } => ran(sb.goto(url).await)?,
-        C::GotoIfNotUrl { url } => ran(sb.goto_if_not_url(url).await)?,
-        C::Click { selector } => ran(sb.click(selector).await)?,
-        C::TypeText { selector, text } => ran(sb.type_text(selector, &reveal(text)?).await)?,
-        C::Clear { selector } => ran(sb.clear(selector).await)?,
-        C::ClickLinkText { link_text } => ran(sb.click_link_text(link_text).await)?,
-        C::ClickLink { link_text } => ran(sb.click_link(link_text).await)?,
-        C::ClickPartialLink { link_text } => ran(sb.click_partial_link(link_text).await)?,
-        C::ClickPartialLinkText { link_text } => {
-            ran(sb.click_partial_link_text(link_text).await)?;
-        }
-        C::Submit { selector } => ran(sb.submit(selector).await)?,
-        C::Hover { selector } => ran(sb.hover(selector).await)?,
-        C::SelectOptionByText { selector, text } => {
-            ran(sb.select_option_by_text(selector, &reveal(text)?).await)?;
-        }
-        C::SelectOptionByValue { selector, value } => {
-            ran(sb.select_option_by_value(selector, &reveal(value)?).await)?;
-        }
-        C::SelectOptionByIndex { selector, index } => {
-            ran(sb.select_option_by_index(selector, *index).await)?;
-        }
-        C::SelectAll { selector } => ran(sb.select_all(selector).await)?,
-        C::UnselectAll { selector } => ran(sb.unselect_all(selector).await)?,
-        C::SwitchToFrame { frame } => ran(sb.switch_to_frame(frame).await)?,
-        C::SwitchToDefaultContent => ran(sb.switch_to_default_content().await)?,
-        C::SwitchToParentFrame => ran(sb.switch_to_parent_frame().await)?,
-        C::DragAndDrop {
-            source,
-            destination,
-        } => ran(sb.drag_and_drop(source, &reveal(destination)?).await)?,
-        C::CdpClick { selector } => ran(sb.cdp_click(selector).await)?,
-        C::WaitForElementVisible { selector } => {
-            ran(sb.wait_for_element_visible(selector, 10).await)?;
-        }
-        C::WaitForElementAbsent { selector } => {
-            ran(sb.wait_for_element_absent(selector, 10).await)?;
-        }
-        C::WaitForElementNotVisible { selector } => {
-            ran(sb.wait_for_element_not_visible(selector, 10).await)?;
-        }
-        C::WaitForElementPresent { selector } => {
-            ran(sb.wait_for_element_present(selector, 10).await)?;
-        }
-        C::WaitForElementClickable { selector } => {
-            ran(sb.wait_for_element_clickable(selector, 10).await)?;
-        }
-        C::WaitForReadyStateComplete => ran(sb.wait_for_ready_state_complete().await)?,
-        C::AssertText { text, selector } => ran(sb.assert_text(text, selector).await)?,
-        C::AssertTextVisible { text, selector } => {
-            ran(sb.assert_text_visible(text, selector).await)?;
-        }
-        C::AssertTextNotVisible { text, selector } => {
-            ran(sb.assert_text_not_visible(text, selector).await)?;
-        }
-        C::AssertExactText { text, selector } => {
-            ran(sb.assert_exact_text(text, selector).await)?;
-        }
-        C::AssertAttribute {
-            selector,
-            attribute,
-            content,
-        } => {
-            let Some(content) = content else {
-                return Err(CommandError::NotNameContent {
-                    action: command.name().to_owned(),
-                    value: attribute.clone(),
-                }
-                .to_string());
-            };
-            ran(sb
-                .assert_attribute(selector, attribute.trim(), content.trim())
-                .await)?;
-        }
-        C::AssertTitle { title } => ran(sb.assert_title(title).await)?,
-        C::AssertTitleContains { title } => ran(sb.assert_title_contains(title).await)?,
-        C::AssertLinkText { link_text } => ran(sb.assert_link_text(link_text).await)?,
-        C::MaximizeWindow => ran(sb.maximize_window().await)?,
-        C::SetWindowSize { width, height } => ran(sb.set_window_size(*width, *height).await)?,
-        C::SwitchToWindow { window } => ran(sb.switch_to_window(window).await)?,
-        C::SwitchToNewWindow => ran(sb.switch_to_new_window().await)?,
-        C::SwitchToNewestWindow => ran(sb.switch_to_newest_window().await)?,
-        C::SwitchToDefaultWindow => ran(sb.switch_to_default_window().await)?,
-        C::GoBack => ran(sb.go_back().await)?,
-        C::GoForward => ran(sb.go_forward().await)?,
-        C::Refresh => ran(sb.refresh().await)?,
-        C::DeleteAllCookies => ran(sb.delete_all_cookies().await)?,
-        C::DeleteCookie { name } => ran(sb.delete_cookie(name).await)?,
-        C::AddCookie { name, value } => {
-            let cookie = crate::Cookie::new(name, reveal(value)?);
-            ran(sb.add_cookie(&cookie).await)?;
-        }
-        C::DoubleClick { selector } => ran(sb.double_click(selector).await)?,
-        C::ContextClick { selector } => ran(sb.context_click(selector).await)?,
+    if let Some(res) = call_navigation_and_windows(sb, command).await {
+        return res.map(|()| true);
+    }
+    if let Some(res) = call_actions_and_scrolls(sb, command).await {
+        return res.map(|()| true);
+    }
+    if let Some(res) = call_inputs_and_select(sb, command).await {
+        return res.map(|()| true);
+    }
+    if let Some(res) = call_waits_and_asserts(sb, command).await {
+        return res.map(|()| true);
+    }
+    if let Some(res) = call_storage_alerts_and_misc(sb, command).await {
+        return res.map(|()| true);
+    }
+    Ok(false)
+}
+
+async fn call_navigation_and_windows(
+    sb: &mut BaseCase,
+    command: &RecordedCommand,
+) -> Option<Result<(), String>> {
+    use RecordedCommand as C;
+    Some(match command {
+        C::Open { url } => ran(sb.open(url).await),
+        C::Goto { url } => ran(sb.goto(url).await),
+        C::GotoIfNotUrl { url } => ran(sb.goto_if_not_url(url).await),
+        C::SwitchToFrame { frame } => ran(sb.switch_to_frame(frame).await),
+        C::SwitchToDefaultContent => ran(sb.switch_to_default_content().await),
+        C::SwitchToParentFrame => ran(sb.switch_to_parent_frame().await),
+        C::SetContentToFrame { frame } => ran(sb.set_content_to_frame(frame).await),
+        C::SetContentToDefault => ran(sb.set_content_to_default().await),
+        C::SetContentToParent => ran(sb.set_content_to_parent().await),
+        C::MaximizeWindow => ran(sb.maximize_window().await),
+        C::SetWindowSize { width, height } => ran(sb.set_window_size(*width, *height).await),
+        C::SwitchToWindow { window } => ran(sb.switch_to_window(window).await),
+        C::SwitchToNewWindow => ran(sb.switch_to_new_window().await),
+        C::SwitchToNewestWindow => ran(sb.switch_to_newest_window().await),
+        C::SwitchToDefaultWindow => ran(sb.switch_to_default_window().await),
+        C::CloseWindow => ran(sb.close_window().await),
+        C::OpenNewWindow => ran(sb.open_new_window().await),
+        C::OpenNewTab { url } => match url {
+            Some(url) => ran(sb.open_new_tab_url(url).await),
+            None => ran(sb.open_new_tab().await),
+        },
+        C::GoBack => ran(sb.go_back().await),
+        C::GoForward => ran(sb.go_forward().await),
+        C::Refresh => ran(sb.refresh().await),
+        _ => return None,
+    })
+}
+
+async fn call_actions_and_scrolls(
+    sb: &mut BaseCase,
+    command: &RecordedCommand,
+) -> Option<Result<(), String>> {
+    use RecordedCommand as C;
+    Some(match command {
+        C::Click { selector } => ran(sb.click(selector).await),
+        C::Clear { selector } => ran(sb.clear(selector).await),
+        C::ClickLinkText { link_text } => ran(sb.click_link_text(link_text).await),
+        C::ClickLink { link_text } => ran(sb.click_link(link_text).await),
+        C::ClickPartialLink { link_text } => ran(sb.click_partial_link(link_text).await),
+        C::ClickPartialLinkText { link_text } => ran(sb.click_partial_link_text(link_text).await),
+        C::Submit { selector } => ran(sb.submit(selector).await),
+        C::Hover { selector } => ran(sb.hover(selector).await),
+        C::CdpClick { selector } => ran(sb.cdp_click(selector).await),
+        C::DoubleClick { selector } => ran(sb.double_click(selector).await),
+        C::ContextClick { selector } => ran(sb.context_click(selector).await),
+        C::ScrollTo { selector } => ran(sb.scroll_to(selector).await),
+        C::ScrollToBottom => ran(sb.scroll_to_bottom().await),
+        C::ScrollToTop => ran(sb.scroll_to_top().await),
+        C::ScrollIntoView { selector } => ran(sb.scroll_into_view(selector).await),
+        C::SmoothScrollTo { selector } => ran(sb.smooth_scroll_to(selector).await),
+        C::SlowScrollTo { selector } => ran(sb.slow_scroll_to(selector).await),
+        C::CheckIfUnchecked { selector } => ran(sb.check_if_unchecked(selector).await),
+        C::UncheckIfChecked { selector } => ran(sb.uncheck_if_checked(selector).await),
+        C::JsClick { selector } => ran(sb.js_click(selector).await),
+        C::JsClickIfPresent { selector } => ran(sb.js_click_if_present(selector).await),
+        C::JsClickAll { selector } => ran(sb.js_click_all(selector).await),
+        C::JqueryClick { selector } => ran(sb.jquery_click(selector).await),
+        C::JqueryClickAll { selector } => ran(sb.jquery_click_all(selector).await),
+        C::HighlightClick { selector } => ran(sb.highlight_click(selector).await),
+        C::ClickVisibleElements { selector } => ran(sb.click_visible_elements(selector).await),
+        C::FindElement { selector } => ran(sb.find_element(selector).await),
+        C::FindElements { selector } => ran(sb.find_elements(selector).await),
+        C::SlowClick { selector } => ran(sb.slow_click(selector).await),
+        C::HumanClick { selector } => ran(sb.human_click(selector).await),
+        C::UcClick { selector } => ran(sb.uc_click(selector).await),
+        C::ClickXpath { xpath } => ran(sb.click_xpath(xpath).await),
+        C::Highlight { selector } => ran(sb.highlight(selector).await),
         C::ClickWithOffset {
             selector,
             x,
             y,
             center,
-        } => {
-            ran(sb
-                .click_with_offset(selector, *x as f64, *y as f64)
-                .center(*center)
-                .await)?;
-        }
+        } => ran(sb
+            .click_with_offset(selector, *x as f64, *y as f64)
+            .center(*center)
+            .await),
         C::DoubleClickWithOffset {
             selector,
             x,
             y,
             center,
-        } => {
-            ran(sb
-                .double_click_with_offset(selector, *x as f64, *y as f64)
-                .center(*center)
-                .await)?;
+        } => ran(sb
+            .double_click_with_offset(selector, *x as f64, *y as f64)
+            .center(*center)
+            .await),
+        C::DragAndDrop {
+            source,
+            destination,
+        } => match reveal(destination) {
+            Ok(dest) => ran(sb.drag_and_drop(source, &dest).await),
+            Err(e) => Err(e),
+        },
+        C::HoverAndClick {
+            hover_selector,
+            click_selector,
+        } => match reveal(click_selector) {
+            Ok(click_sel) => ran(sb.hover_and_click(hover_selector, &click_sel).await),
+            Err(e) => Err(e),
+        },
+        _ => return None,
+    })
+}
+
+async fn call_inputs_and_select(
+    sb: &mut BaseCase,
+    command: &RecordedCommand,
+) -> Option<Result<(), String>> {
+    use RecordedCommand as C;
+    Some(match command {
+        C::TypeText { selector, text } => match reveal(text) {
+            Ok(t) => ran(sb.type_text(selector, &t).await),
+            Err(e) => Err(e),
+        },
+        C::SelectOptionByText { selector, text } => match reveal(text) {
+            Ok(t) => ran(sb.select_option_by_text(selector, &t).await),
+            Err(e) => Err(e),
+        },
+        C::SelectOptionByValue { selector, value } => match reveal(value) {
+            Ok(v) => ran(sb.select_option_by_value(selector, &v).await),
+            Err(e) => Err(e),
+        },
+        C::SelectOptionByIndex { selector, index } => {
+            ran(sb.select_option_by_index(selector, *index).await)
         }
-        C::ScrollTo { selector } => ran(sb.scroll_to(selector).await)?,
-        C::ScrollToBottom => ran(sb.scroll_to_bottom().await)?,
-        C::ScrollToTop => ran(sb.scroll_to_top().await)?,
-        C::ScrollIntoView { selector } => ran(sb.scroll_into_view(selector).await)?,
-        C::SmoothScrollTo { selector } => ran(sb.smooth_scroll_to(selector).await)?,
-        C::SlowScrollTo { selector } => ran(sb.slow_scroll_to(selector).await)?,
-        C::CheckIfUnchecked { selector } => ran(sb.check_if_unchecked(selector).await)?,
-        C::UncheckIfChecked { selector } => ran(sb.uncheck_if_checked(selector).await)?,
-        C::AddText { selector, text } => ran(sb.add_text(selector, &reveal(text)?).await)?,
-        C::SendKeys { selector, keys } => ran(sb.send_keys(selector, &reveal(keys)?).await)?,
-        C::JsClick { selector } => ran(sb.js_click(selector).await)?,
-        C::JsType { selector, text } => ran(sb.js_type(selector, &reveal(text)?).await)?,
-        C::JsUpdateText { selector, text } => {
-            ran(sb.js_update_text(selector, &reveal(text)?).await)?;
-        }
-        C::JsClickIfPresent { selector } => ran(sb.js_click_if_present(selector).await)?,
-        C::JsClickAll { selector } => ran(sb.js_click_all(selector).await)?,
-        C::JqueryClick { selector } => ran(sb.jquery_click(selector).await)?,
-        C::JqueryClickAll { selector } => ran(sb.jquery_click_all(selector).await)?,
-        C::JqueryType { selector, text } => {
-            ran(sb.jquery_type(selector, &reveal(text)?).await)?;
-        }
-        C::JqueryUpdateText { selector, text } => {
-            ran(sb.jquery_update_text(selector, &reveal(text)?).await)?;
-        }
+        C::SelectAll { selector } => ran(sb.select_all(selector).await),
+        C::UnselectAll { selector } => ran(sb.unselect_all(selector).await),
+        C::AddText { selector, text } => match reveal(text) {
+            Ok(t) => ran(sb.add_text(selector, &t).await),
+            Err(e) => Err(e),
+        },
+        C::SendKeys { selector, keys } => match reveal(keys) {
+            Ok(k) => ran(sb.send_keys(selector, &k).await),
+            Err(e) => Err(e),
+        },
+        C::JsType { selector, text } => match reveal(text) {
+            Ok(t) => ran(sb.js_type(selector, &t).await),
+            Err(e) => Err(e),
+        },
+        C::JsUpdateText { selector, text } => match reveal(text) {
+            Ok(t) => ran(sb.js_update_text(selector, &t).await),
+            Err(e) => Err(e),
+        },
+        C::JqueryType { selector, text } => match reveal(text) {
+            Ok(t) => ran(sb.jquery_type(selector, &t).await),
+            Err(e) => Err(e),
+        },
+        C::JqueryUpdateText { selector, text } => match reveal(text) {
+            Ok(t) => ran(sb.jquery_update_text(selector, &t).await),
+            Err(e) => Err(e),
+        },
+        C::HumanType { selector, text } => match reveal(text) {
+            Ok(t) => ran(sb.human_type(selector, &t).await),
+            Err(e) => Err(e),
+        },
+        C::UcType { selector, text } => match reveal(text) {
+            Ok(t) => ran(sb.uc_type(selector, &t).await),
+            Err(e) => Err(e),
+        },
+        C::UpdateText { selector, text } => match reveal(text) {
+            Ok(t) => ran(sb.update_text(selector, &t).await),
+            Err(e) => Err(e),
+        },
+        C::PressKeys { selector, keys } => match reveal(keys) {
+            Ok(k) => ran(sb.press_keys(selector, &k).await),
+            Err(e) => Err(e),
+        },
+        C::EnterMfaCode { selector, code } => match reveal(code) {
+            Ok(c) => ran(sb.enter_mfa_code(selector, &c).await),
+            Err(e) => Err(e),
+        },
+        C::SetValue { selector, value } => match reveal(value) {
+            Ok(v) => ran(sb.set_value(selector, &v).await),
+            Err(e) => Err(e),
+        },
         C::SetAttribute {
             selector,
             attribute,
             value,
         } => ran(sb
             .set_attribute(selector, attribute.trim(), value.trim())
-            .await)?,
-        C::RemoveAttribute {
-            selector,
-            attribute,
-        } => ran(sb.remove_attribute(selector, &reveal(attribute)?).await)?,
-        C::ChooseFile { selector, path } => {
-            ran(sb.choose_file(selector, &reveal(path)?).await)?;
-        }
-        C::WaitForAndAcceptAlert => ran(sb.wait_for_and_accept_alert(10).await)?,
-        C::WaitForAndDismissAlert => ran(sb.wait_for_and_dismiss_alert(10).await)?,
-        C::AcceptAlert => ran(sb.accept_alert().await)?,
-        C::DismissAlert => ran(sb.dismiss_alert().await)?,
-        C::TypeAlertText { text } => ran(sb.type_alert_text(text).await)?,
-        C::ClearLocalStorage => ran(sb.clear_local_storage().await)?,
-        C::RemoveLocalStorageItem { key } => ran(sb.remove_local_storage_item(key).await)?,
-        C::SetLocalStorageItem { key, value } => {
-            ran(sb.set_local_storage_item(key, &reveal(value)?).await)?;
-        }
-        C::CloseWindow => ran(sb.close_window().await)?,
-        C::HighlightClick { selector } => ran(sb.highlight_click(selector).await)?,
-        C::OpenNewWindow => ran(sb.open_new_window().await)?,
-        C::ClickVisibleElements { selector } => {
-            ran(sb.click_visible_elements(selector).await)?;
-        }
-        C::FindElement { selector } => ran(sb.find_element(selector).await)?,
-        C::FindElements { selector } => ran(sb.find_elements(selector).await)?,
-        C::SlowClick { selector } => ran(sb.slow_click(selector).await)?,
-        C::HumanType { selector, text } => {
-            ran(sb.human_type(selector, &reveal(text)?).await)?;
-        }
-        C::HumanClick { selector } => ran(sb.human_click(selector).await)?,
-        C::UcClick { selector } => ran(sb.uc_click(selector).await)?,
-        C::UcType { selector, text } => ran(sb.uc_type(selector, &reveal(text)?).await)?,
-        C::UpdateText { selector, text } => {
-            ran(sb.update_text(selector, &reveal(text)?).await)?;
-        }
-        C::Sleep { seconds } => sb.sleep(*seconds).await,
-        C::ClickXpath { xpath } => ran(sb.click_xpath(xpath).await)?,
-        C::Highlight { selector } => ran(sb.highlight(selector).await)?,
-        C::PressKeys { selector, keys } => ran(sb.press_keys(selector, &reveal(keys)?).await)?,
-        C::EnterMfaCode { selector, code } => {
-            ran(sb.enter_mfa_code(selector, &reveal(code)?).await)?;
-        }
-        C::HoverAndClick {
-            hover_selector,
-            click_selector,
-        } => ran(sb
-            .hover_and_click(hover_selector, &reveal(click_selector)?)
-            .await)?,
-        C::SetValue { selector, value } => {
-            ran(sb.set_value(selector, &reveal(value)?).await)?;
-        }
-        C::SetContentToFrame { frame } => ran(sb.set_content_to_frame(frame).await)?,
-        C::SetContentToDefault => ran(sb.set_content_to_default().await)?,
-        C::SetContentToParent => ran(sb.set_content_to_parent().await)?,
-        C::WaitForElement { selector } => ran(sb.wait_for_element(selector).await)?,
-        C::AssertElement { selector } => ran(sb.assert_element(selector).await)?,
-        C::AssertElementPresent { selector } => ran(sb.assert_element_present(selector).await)?,
-        C::AssertElementNotVisible { selector } => {
-            ran(sb.assert_element_not_visible(selector).await)?;
-        }
-        C::AssertNonEmptyText { selector } => ran(sb.assert_non_empty_text(selector).await)?,
-        C::DeferredAssertElement { selector } => {
-            ran(sb.deferred_assert_element(selector).await)?;
-        }
-        C::DeferredAssertElementPresent { selector } => {
-            ran(sb.deferred_assert_element_present(selector).await)?;
-        }
-        C::DeferredAssertNonEmptyText { selector } => {
-            ran(sb.deferred_assert_non_empty_text(selector).await)?;
-        }
-        C::DeferredAssertText { text, selector } => {
-            ran(sb.deferred_assert_text(text, selector).await)?;
-        }
-        C::DeferredAssertExactText { text, selector } => {
-            ran(sb.deferred_assert_exact_text(text, selector).await)?;
-        }
-        C::AssertExactTextNotVisible { text, selector } => {
-            ran(sb.assert_exact_text_not_visible(text, selector).await)?;
-        }
+            .await),
         C::SetAttributes {
             selector,
             attribute,
             value,
         } => ran(sb
             .set_attributes(selector, attribute.trim(), value.trim())
-            .await)?,
-        C::AssertUrl { url } => ran(sb.assert_url(url).await)?,
-        C::AssertUrlContains { url } => ran(sb.assert_url_contains(url).await)?,
-        C::AssertDownloadedFile { name } => ran(sb.assert_downloaded_file(name).await)?,
-        C::SaveScreenshot { name, .. } => ran(sb.save_screenshot(name).await)?,
-        C::SaveScreenshotToLogs => ran(sb.save_screenshot_to_logs().await)?,
-        C::SavePageSourceToLogs => ran(sb.save_page_source_to_logs().await)?,
-        C::ShowFileChoosers => ran(sb.show_file_choosers().await)?,
-        C::ProcessDeferredAsserts => ran(sb.process_deferred_asserts().await)?,
-        C::ActivateDemoMode => ran(sb.activate_demo_mode().await)?,
-        C::DeactivateDemoMode => ran(sb.deactivate_demo_mode().await)?,
-        C::ClearSessionStorage => ran(sb.clear_session_storage().await)?,
-        C::OpenNewTab { url } => match url {
-            Some(url) => ran(sb.open_new_tab_url(url).await)?,
-            None => ran(sb.open_new_tab().await)?,
+            .await),
+        C::RemoveAttribute {
+            selector,
+            attribute,
+        } => match reveal(attribute) {
+            Ok(a) => ran(sb.remove_attribute(selector, &a).await),
+            Err(e) => Err(e),
         },
-    }
-    Ok(true)
+        C::ChooseFile { selector, path } => match reveal(path) {
+            Ok(p) => ran(sb.choose_file(selector, &p).await),
+            Err(e) => Err(e),
+        },
+        _ => return None,
+    })
+}
+
+async fn call_waits_and_asserts(
+    sb: &mut BaseCase,
+    command: &RecordedCommand,
+) -> Option<Result<(), String>> {
+    use RecordedCommand as C;
+    Some(match command {
+        C::WaitForElementVisible { selector } => {
+            ran(sb.wait_for_element_visible(selector, 10).await)
+        }
+        C::WaitForElementAbsent { selector } => ran(sb.wait_for_element_absent(selector, 10).await),
+        C::WaitForElementNotVisible { selector } => {
+            ran(sb.wait_for_element_not_visible(selector, 10).await)
+        }
+        C::WaitForElementPresent { selector } => {
+            ran(sb.wait_for_element_present(selector, 10).await)
+        }
+        C::WaitForElementClickable { selector } => {
+            ran(sb.wait_for_element_clickable(selector, 10).await)
+        }
+        C::WaitForReadyStateComplete => ran(sb.wait_for_ready_state_complete().await),
+        C::WaitForElement { selector } => ran(sb.wait_for_element(selector).await),
+        C::AssertText { text, selector } => ran(sb.assert_text(text, selector).await),
+        C::AssertTextVisible { text, selector } => {
+            ran(sb.assert_text_visible(text, selector).await)
+        }
+        C::AssertTextNotVisible { text, selector } => {
+            ran(sb.assert_text_not_visible(text, selector).await)
+        }
+        C::AssertExactText { text, selector } => ran(sb.assert_exact_text(text, selector).await),
+        C::AssertAttribute {
+            selector,
+            attribute,
+            content,
+        } => {
+            let Some(content) = content else {
+                return Some(Err(CommandError::NotNameContent {
+                    action: command.name().to_owned(),
+                    value: attribute.clone(),
+                }
+                .to_string()));
+            };
+            ran(sb
+                .assert_attribute(selector, attribute.trim(), content.trim())
+                .await)
+        }
+        C::AssertTitle { title } => ran(sb.assert_title(title).await),
+        C::AssertTitleContains { title } => ran(sb.assert_title_contains(title).await),
+        C::AssertLinkText { link_text } => ran(sb.assert_link_text(link_text).await),
+        C::AssertElement { selector } => ran(sb.assert_element(selector).await),
+        C::AssertElementPresent { selector } => ran(sb.assert_element_present(selector).await),
+        C::AssertElementNotVisible { selector } => {
+            ran(sb.assert_element_not_visible(selector).await)
+        }
+        C::AssertNonEmptyText { selector } => ran(sb.assert_non_empty_text(selector).await),
+        C::DeferredAssertElement { selector } => ran(sb.deferred_assert_element(selector).await),
+        C::DeferredAssertElementPresent { selector } => {
+            ran(sb.deferred_assert_element_present(selector).await)
+        }
+        C::DeferredAssertNonEmptyText { selector } => {
+            ran(sb.deferred_assert_non_empty_text(selector).await)
+        }
+        C::DeferredAssertText { text, selector } => {
+            ran(sb.deferred_assert_text(text, selector).await)
+        }
+        C::DeferredAssertExactText { text, selector } => {
+            ran(sb.deferred_assert_exact_text(text, selector).await)
+        }
+        C::AssertExactTextNotVisible { text, selector } => {
+            ran(sb.assert_exact_text_not_visible(text, selector).await)
+        }
+        C::AssertUrl { url } => ran(sb.assert_url(url).await),
+        C::AssertUrlContains { url } => ran(sb.assert_url_contains(url).await),
+        C::AssertDownloadedFile { name } => ran(sb.assert_downloaded_file(name).await),
+        C::ProcessDeferredAsserts => ran(sb.process_deferred_asserts().await),
+        _ => return None,
+    })
+}
+
+async fn call_storage_alerts_and_misc(
+    sb: &mut BaseCase,
+    command: &RecordedCommand,
+) -> Option<Result<(), String>> {
+    use RecordedCommand as C;
+    Some(match command {
+        C::DeleteAllCookies => ran(sb.delete_all_cookies().await),
+        C::DeleteCookie { name } => ran(sb.delete_cookie(name).await),
+        C::AddCookie { name, value } => match reveal(value) {
+            Ok(v) => {
+                let cookie = crate::Cookie::new(name, v);
+                ran(sb.add_cookie(&cookie).await)
+            }
+            Err(e) => Err(e),
+        },
+        C::WaitForAndAcceptAlert => ran(sb.wait_for_and_accept_alert(10).await),
+        C::WaitForAndDismissAlert => ran(sb.wait_for_and_dismiss_alert(10).await),
+        C::AcceptAlert => ran(sb.accept_alert().await),
+        C::DismissAlert => ran(sb.dismiss_alert().await),
+        C::TypeAlertText { text } => ran(sb.type_alert_text(text).await),
+        C::ClearLocalStorage => ran(sb.clear_local_storage().await),
+        C::RemoveLocalStorageItem { key } => ran(sb.remove_local_storage_item(key).await),
+        C::SetLocalStorageItem { key, value } => match reveal(value) {
+            Ok(v) => ran(sb.set_local_storage_item(key, &v).await),
+            Err(e) => Err(e),
+        },
+        C::ClearSessionStorage => ran(sb.clear_session_storage().await),
+        C::Sleep { seconds } => {
+            sb.sleep(*seconds).await;
+            Ok(())
+        }
+        C::SaveScreenshot { name, .. } => ran(sb.save_screenshot(name).await),
+        C::SaveScreenshotToLogs => ran(sb.save_screenshot_to_logs().await),
+        C::SavePageSourceToLogs => ran(sb.save_page_source_to_logs().await),
+        C::ShowFileChoosers => ran(sb.show_file_choosers().await),
+        C::ActivateDemoMode => ran(sb.activate_demo_mode().await),
+        C::DeactivateDemoMode => ran(sb.deactivate_demo_mode().await),
+        _ => return None,
+    })
 }
 
 /// Replays `actions` on `sb`, one step each: see

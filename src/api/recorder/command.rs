@@ -759,6 +759,347 @@ impl Wire<'_> {
     }
 }
 
+type ZeroArgParser = (&'static str, fn() -> RecordedCommand);
+type TargetOnlyParser = (&'static str, fn(String) -> RecordedCommand);
+type TargetValueParser = (&'static str, fn(String, String) -> RecordedCommand);
+
+const PARSE_ZERO_ARG: &[ZeroArgParser] = &[
+    ("switch_to_default_content", || {
+        RecordedCommand::SwitchToDefaultContent
+    }),
+    ("switch_to_parent_frame", || {
+        RecordedCommand::SwitchToParentFrame
+    }),
+    ("wait_for_ready_state_complete", || {
+        RecordedCommand::WaitForReadyStateComplete
+    }),
+    ("maximize_window", || RecordedCommand::MaximizeWindow),
+    ("switch_to_new_window", || {
+        RecordedCommand::SwitchToNewWindow
+    }),
+    ("switch_to_newest_window", || {
+        RecordedCommand::SwitchToNewestWindow
+    }),
+    ("switch_to_default_window", || {
+        RecordedCommand::SwitchToDefaultWindow
+    }),
+    ("go_back", || RecordedCommand::GoBack),
+    ("go_forward", || RecordedCommand::GoForward),
+    ("refresh", || RecordedCommand::Refresh),
+    ("delete_all_cookies", || RecordedCommand::DeleteAllCookies),
+    ("scroll_to_bottom", || RecordedCommand::ScrollToBottom),
+    ("scroll_to_top", || RecordedCommand::ScrollToTop),
+    ("wait_for_and_accept_alert", || {
+        RecordedCommand::WaitForAndAcceptAlert
+    }),
+    ("wait_for_and_dismiss_alert", || {
+        RecordedCommand::WaitForAndDismissAlert
+    }),
+    ("accept_alert", || RecordedCommand::AcceptAlert),
+    ("dismiss_alert", || RecordedCommand::DismissAlert),
+    ("clear_local_storage", || RecordedCommand::ClearLocalStorage),
+    ("close_window", || RecordedCommand::CloseWindow),
+    ("open_new_window", || RecordedCommand::OpenNewWindow),
+    ("set_content_to_default", || {
+        RecordedCommand::SetContentToDefault
+    }),
+    ("set_content_to_parent", || {
+        RecordedCommand::SetContentToParent
+    }),
+    ("save_screenshot_to_logs", || {
+        RecordedCommand::SaveScreenshotToLogs
+    }),
+    ("save_page_source_to_logs", || {
+        RecordedCommand::SavePageSourceToLogs
+    }),
+    ("show_file_choosers", || RecordedCommand::ShowFileChoosers),
+    ("process_deferred_asserts", || {
+        RecordedCommand::ProcessDeferredAsserts
+    }),
+    ("activate_demo_mode", || RecordedCommand::ActivateDemoMode),
+    ("deactivate_demo_mode", || {
+        RecordedCommand::DeactivateDemoMode
+    }),
+    ("clear_session_storage", || {
+        RecordedCommand::ClearSessionStorage
+    }),
+    ("save_as_pdf_to_logs", || RecordedCommand::SaveAsPdfToLogs),
+];
+
+const PARSE_TARGET_ONLY: &[TargetOnlyParser] = &[
+    ("open", |url| RecordedCommand::Open { url }),
+    ("goto", |url| RecordedCommand::Goto { url }),
+    ("goto_if_not_url", |url| RecordedCommand::GotoIfNotUrl {
+        url,
+    }),
+    ("click", |selector| RecordedCommand::Click { selector }),
+    ("clear", |selector| RecordedCommand::Clear { selector }),
+    ("click_link_text", |link_text| {
+        RecordedCommand::ClickLinkText { link_text }
+    }),
+    ("click_link", |link_text| RecordedCommand::ClickLink {
+        link_text,
+    }),
+    ("click_partial_link", |link_text| {
+        RecordedCommand::ClickPartialLink { link_text }
+    }),
+    ("click_partial_link_text", |link_text| {
+        RecordedCommand::ClickPartialLinkText { link_text }
+    }),
+    ("submit", |selector| RecordedCommand::Submit { selector }),
+    ("hover", |selector| RecordedCommand::Hover { selector }),
+    ("select_all", |selector| RecordedCommand::SelectAll {
+        selector,
+    }),
+    ("unselect_all", |selector| RecordedCommand::UnselectAll {
+        selector,
+    }),
+    ("switch_to_frame", |frame| RecordedCommand::SwitchToFrame {
+        frame,
+    }),
+    ("cdp_click", |selector| RecordedCommand::CdpClick {
+        selector,
+    }),
+    ("wait_for_element_visible", |selector| {
+        RecordedCommand::WaitForElementVisible { selector }
+    }),
+    ("wait_for_element_absent", |selector| {
+        RecordedCommand::WaitForElementAbsent { selector }
+    }),
+    ("wait_for_element_not_visible", |selector| {
+        RecordedCommand::WaitForElementNotVisible { selector }
+    }),
+    ("wait_for_element_present", |selector| {
+        RecordedCommand::WaitForElementPresent { selector }
+    }),
+    ("wait_for_element_clickable", |selector| {
+        RecordedCommand::WaitForElementClickable { selector }
+    }),
+    ("assert_title", |title| RecordedCommand::AssertTitle {
+        title,
+    }),
+    ("assert_title_contains", |title| {
+        RecordedCommand::AssertTitleContains { title }
+    }),
+    ("assert_link_text", |link_text| {
+        RecordedCommand::AssertLinkText { link_text }
+    }),
+    ("switch_to_window", |window| {
+        RecordedCommand::SwitchToWindow { window }
+    }),
+    ("delete_cookie", |name| RecordedCommand::DeleteCookie {
+        name,
+    }),
+    ("double_click", |selector| RecordedCommand::DoubleClick {
+        selector,
+    }),
+    ("context_click", |selector| RecordedCommand::ContextClick {
+        selector,
+    }),
+    ("scroll_to", |selector| RecordedCommand::ScrollTo {
+        selector,
+    }),
+    ("scroll_into_view", |selector| {
+        RecordedCommand::ScrollIntoView { selector }
+    }),
+    ("smooth_scroll_to", |selector| {
+        RecordedCommand::SmoothScrollTo { selector }
+    }),
+    ("slow_scroll_to", |selector| RecordedCommand::SlowScrollTo {
+        selector,
+    }),
+    ("check_if_unchecked", |selector| {
+        RecordedCommand::CheckIfUnchecked { selector }
+    }),
+    ("uncheck_if_checked", |selector| {
+        RecordedCommand::UncheckIfChecked { selector }
+    }),
+    ("js_click", |selector| RecordedCommand::JsClick { selector }),
+    ("js_click_if_present", |selector| {
+        RecordedCommand::JsClickIfPresent { selector }
+    }),
+    ("js_click_all", |selector| RecordedCommand::JsClickAll {
+        selector,
+    }),
+    ("jquery_click", |selector| RecordedCommand::JqueryClick {
+        selector,
+    }),
+    ("jquery_click_all", |selector| {
+        RecordedCommand::JqueryClickAll { selector }
+    }),
+    ("type_alert_text", |text| RecordedCommand::TypeAlertText {
+        text,
+    }),
+    ("remove_local_storage_item", |key| {
+        RecordedCommand::RemoveLocalStorageItem { key }
+    }),
+    ("highlight_click", |selector| {
+        RecordedCommand::HighlightClick { selector }
+    }),
+    ("click_visible_elements", |selector| {
+        RecordedCommand::ClickVisibleElements { selector }
+    }),
+    ("find_element", |selector| RecordedCommand::FindElement {
+        selector,
+    }),
+    ("find_elements", |selector| RecordedCommand::FindElements {
+        selector,
+    }),
+    ("slow_click", |selector| RecordedCommand::SlowClick {
+        selector,
+    }),
+    ("human_click", |selector| RecordedCommand::HumanClick {
+        selector,
+    }),
+    ("uc_click", |selector| RecordedCommand::UcClick { selector }),
+    ("click_xpath", |xpath| RecordedCommand::ClickXpath { xpath }),
+    ("highlight", |selector| RecordedCommand::Highlight {
+        selector,
+    }),
+    ("set_content_to_frame", |frame| {
+        RecordedCommand::SetContentToFrame { frame }
+    }),
+    ("wait_for_element", |selector| {
+        RecordedCommand::WaitForElement { selector }
+    }),
+    ("assert_element", |selector| {
+        RecordedCommand::AssertElement { selector }
+    }),
+    ("assert_element_present", |selector| {
+        RecordedCommand::AssertElementPresent { selector }
+    }),
+    ("assert_element_not_visible", |selector| {
+        RecordedCommand::AssertElementNotVisible { selector }
+    }),
+    ("assert_non_empty_text", |selector| {
+        RecordedCommand::AssertNonEmptyText { selector }
+    }),
+    ("deferred_assert_element", |selector| {
+        RecordedCommand::DeferredAssertElement { selector }
+    }),
+    ("deferred_assert_element_present", |selector| {
+        RecordedCommand::DeferredAssertElementPresent { selector }
+    }),
+    ("deferred_assert_non_empty_text", |selector| {
+        RecordedCommand::DeferredAssertNonEmptyText { selector }
+    }),
+    ("assert_url", |url| RecordedCommand::AssertUrl { url }),
+    ("assert_url_contains", |url| {
+        RecordedCommand::AssertUrlContains { url }
+    }),
+    ("assert_downloaded_file", |name| {
+        RecordedCommand::AssertDownloadedFile { name }
+    }),
+];
+
+const PARSE_TARGET_VALUE: &[TargetValueParser] = &[
+    ("type_text", |selector, text| RecordedCommand::TypeText {
+        selector,
+        text,
+    }),
+    ("select_option_by_text", |selector, text| {
+        RecordedCommand::SelectOptionByText { selector, text }
+    }),
+    ("select_option_by_value", |selector, value| {
+        RecordedCommand::SelectOptionByValue { selector, value }
+    }),
+    ("drag_and_drop", |source, destination| {
+        RecordedCommand::DragAndDrop {
+            source,
+            destination,
+        }
+    }),
+    ("add_cookie", |name, value| RecordedCommand::AddCookie {
+        name,
+        value,
+    }),
+    ("add_text", |selector, text| RecordedCommand::AddText {
+        selector,
+        text,
+    }),
+    ("send_keys", |selector, keys| RecordedCommand::SendKeys {
+        selector,
+        keys,
+    }),
+    ("js_type", |selector, text| RecordedCommand::JsType {
+        selector,
+        text,
+    }),
+    ("js_update_text", |selector, text| {
+        RecordedCommand::JsUpdateText { selector, text }
+    }),
+    ("jquery_type", |selector, text| {
+        RecordedCommand::JqueryType { selector, text }
+    }),
+    ("jquery_update_text", |selector, text| {
+        RecordedCommand::JqueryUpdateText { selector, text }
+    }),
+    ("remove_attribute", |selector, attribute| {
+        RecordedCommand::RemoveAttribute {
+            selector,
+            attribute,
+        }
+    }),
+    ("choose_file", |selector, path| {
+        RecordedCommand::ChooseFile { selector, path }
+    }),
+    ("set_local_storage_item", |key, value| {
+        RecordedCommand::SetLocalStorageItem { key, value }
+    }),
+    ("human_type", |selector, text| RecordedCommand::HumanType {
+        selector,
+        text,
+    }),
+    ("uc_type", |selector, text| RecordedCommand::UcType {
+        selector,
+        text,
+    }),
+    ("update_text", |selector, text| {
+        RecordedCommand::UpdateText { selector, text }
+    }),
+    ("press_keys", |selector, keys| RecordedCommand::PressKeys {
+        selector,
+        keys,
+    }),
+    ("enter_mfa_code", |selector, code| {
+        RecordedCommand::EnterMfaCode { selector, code }
+    }),
+    ("hover_and_click", |hover_selector, click_selector| {
+        RecordedCommand::HoverAndClick {
+            hover_selector,
+            click_selector,
+        }
+    }),
+    ("set_value", |selector, value| RecordedCommand::SetValue {
+        selector,
+        value,
+    }),
+];
+
+const PARSE_VALUE_TARGET: &[TargetValueParser] = &[
+    ("assert_text", |text, selector| {
+        RecordedCommand::AssertText { text, selector }
+    }),
+    ("assert_text_visible", |text, selector| {
+        RecordedCommand::AssertTextVisible { text, selector }
+    }),
+    ("assert_text_not_visible", |text, selector| {
+        RecordedCommand::AssertTextNotVisible { text, selector }
+    }),
+    ("assert_exact_text", |text, selector| {
+        RecordedCommand::AssertExactText { text, selector }
+    }),
+    ("deferred_assert_text", |text, selector| {
+        RecordedCommand::DeferredAssertText { text, selector }
+    }),
+    ("deferred_assert_exact_text", |text, selector| {
+        RecordedCommand::DeferredAssertExactText { text, selector }
+    }),
+    ("assert_exact_text_not_visible", |text, selector| {
+        RecordedCommand::AssertExactTextNotVisible { text, selector }
+    }),
+];
+
 impl RecordedCommand {
     /// The command that a recorded `name`, `target` and `value` stand for: the
     /// form of a saved recording, of the page script and of Python's recorder.
@@ -809,114 +1150,44 @@ impl RecordedCommand {
 
     /// The command of a known action, `None` for a name this crate does not
     /// know.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm per action reads best as one table"
-    )]
     fn parse(
         name: &str,
         target: Option<&str>,
         value: Option<&str>,
     ) -> Result<Option<Self>, CommandError> {
         let action = canonical_name(name);
+        if let Some((_, make)) = PARSE_ZERO_ARG.iter().find(|(n, _)| *n == action) {
+            return Ok(Some(make()));
+        }
         let w = Wire {
             action,
             target,
             value,
         };
-        Ok(Some(match action {
-            "open" => Self::Open { url: w.target()? },
-            "goto" => Self::Goto { url: w.target()? },
-            "goto_if_not_url" => Self::GotoIfNotUrl { url: w.target()? },
-            "click" => Self::Click {
-                selector: w.target()?,
-            },
-            "type_text" => Self::TypeText {
-                selector: w.target()?,
-                text: w.value()?,
-            },
-            "clear" => Self::Clear {
-                selector: w.target()?,
-            },
-            "click_link_text" => Self::ClickLinkText {
-                link_text: w.target()?,
-            },
-            "click_link" => Self::ClickLink {
-                link_text: w.target()?,
-            },
-            "click_partial_link" => Self::ClickPartialLink {
-                link_text: w.target()?,
-            },
-            "click_partial_link_text" => Self::ClickPartialLinkText {
-                link_text: w.target()?,
-            },
-            "submit" => Self::Submit {
-                selector: w.target()?,
-            },
-            "hover" => Self::Hover {
-                selector: w.target()?,
-            },
-            "select_option_by_text" => Self::SelectOptionByText {
-                selector: w.target()?,
-                text: w.value()?,
-            },
-            "select_option_by_value" => Self::SelectOptionByValue {
-                selector: w.target()?,
-                value: w.value()?,
-            },
+        if let Some((_, make)) = PARSE_TARGET_ONLY.iter().find(|(n, _)| *n == action) {
+            return Ok(Some(make(w.target()?)));
+        }
+        if let Some((_, make)) = PARSE_TARGET_VALUE.iter().find(|(n, _)| *n == action) {
+            return Ok(Some(make(w.target()?, w.value()?)));
+        }
+        if let Some((_, make)) = PARSE_VALUE_TARGET.iter().find(|(n, _)| *n == action) {
+            return Ok(Some(make(w.value()?, w.target()?)));
+        }
+        Self::parse_special(&w, target, value)
+    }
+
+    /// Parses recorded commands with numeric, compound, or optional arguments.
+    fn parse_special(
+        w: &Wire<'_>,
+        target: Option<&str>,
+        value: Option<&str>,
+    ) -> Result<Option<Self>, CommandError> {
+        Ok(Some(match w.action {
             "select_option_by_index" => {
                 let selector = w.target()?;
                 let index = w.whole("index", &w.value()?)?;
                 Self::SelectOptionByIndex { selector, index }
             }
-            "select_all" => Self::SelectAll {
-                selector: w.target()?,
-            },
-            "unselect_all" => Self::UnselectAll {
-                selector: w.target()?,
-            },
-            "switch_to_frame" => Self::SwitchToFrame { frame: w.target()? },
-            "switch_to_default_content" => Self::SwitchToDefaultContent,
-            "switch_to_parent_frame" => Self::SwitchToParentFrame,
-            "drag_and_drop" => Self::DragAndDrop {
-                source: w.target()?,
-                destination: w.value()?,
-            },
-            "cdp_click" => Self::CdpClick {
-                selector: w.target()?,
-            },
-            "wait_for_element_visible" => Self::WaitForElementVisible {
-                selector: w.target()?,
-            },
-            "wait_for_element_absent" => Self::WaitForElementAbsent {
-                selector: w.target()?,
-            },
-            "wait_for_element_not_visible" => Self::WaitForElementNotVisible {
-                selector: w.target()?,
-            },
-            "wait_for_element_present" => Self::WaitForElementPresent {
-                selector: w.target()?,
-            },
-            "wait_for_element_clickable" => Self::WaitForElementClickable {
-                selector: w.target()?,
-            },
-            "wait_for_ready_state_complete" => Self::WaitForReadyStateComplete,
-            "assert_text" => Self::AssertText {
-                text: w.value()?,
-                selector: w.target()?,
-            },
-            "assert_text_visible" => Self::AssertTextVisible {
-                text: w.value()?,
-                selector: w.target()?,
-            },
-            "assert_text_not_visible" => Self::AssertTextNotVisible {
-                text: w.value()?,
-                selector: w.target()?,
-            },
-            "assert_exact_text" => Self::AssertExactText {
-                text: w.value()?,
-                selector: w.target()?,
-            },
             "assert_attribute" => {
                 // The Gherkin step takes an attribute with no content; the
                 // generators of Rust say that the value is not name=content.
@@ -931,37 +1202,10 @@ impl RecordedCommand {
                     content,
                 }
             }
-            "assert_title" => Self::AssertTitle { title: w.target()? },
-            "assert_title_contains" => Self::AssertTitleContains { title: w.target()? },
-            "assert_link_text" => Self::AssertLinkText {
-                link_text: w.target()?,
-            },
-            "maximize_window" => Self::MaximizeWindow,
             "set_window_size" => {
                 let (width, height) = w.size()?;
                 Self::SetWindowSize { width, height }
             }
-            "switch_to_window" => Self::SwitchToWindow {
-                window: w.target()?,
-            },
-            "switch_to_new_window" => Self::SwitchToNewWindow,
-            "switch_to_newest_window" => Self::SwitchToNewestWindow,
-            "switch_to_default_window" => Self::SwitchToDefaultWindow,
-            "go_back" => Self::GoBack,
-            "go_forward" => Self::GoForward,
-            "refresh" => Self::Refresh,
-            "delete_all_cookies" => Self::DeleteAllCookies,
-            "delete_cookie" => Self::DeleteCookie { name: w.target()? },
-            "add_cookie" => Self::AddCookie {
-                name: w.target()?,
-                value: w.value()?,
-            },
-            "double_click" => Self::DoubleClick {
-                selector: w.target()?,
-            },
-            "context_click" => Self::ContextClick {
-                selector: w.target()?,
-            },
             "click_with_offset" => {
                 let (selector, x, y, center) = w.offset()?;
                 Self::ClickWithOffset {
@@ -980,65 +1224,6 @@ impl RecordedCommand {
                     center,
                 }
             }
-            "scroll_to" => Self::ScrollTo {
-                selector: w.target()?,
-            },
-            "scroll_to_bottom" => Self::ScrollToBottom,
-            "scroll_to_top" => Self::ScrollToTop,
-            "scroll_into_view" => Self::ScrollIntoView {
-                selector: w.target()?,
-            },
-            "smooth_scroll_to" => Self::SmoothScrollTo {
-                selector: w.target()?,
-            },
-            "slow_scroll_to" => Self::SlowScrollTo {
-                selector: w.target()?,
-            },
-            "check_if_unchecked" => Self::CheckIfUnchecked {
-                selector: w.target()?,
-            },
-            "uncheck_if_checked" => Self::UncheckIfChecked {
-                selector: w.target()?,
-            },
-            "add_text" => Self::AddText {
-                selector: w.target()?,
-                text: w.value()?,
-            },
-            "send_keys" => Self::SendKeys {
-                selector: w.target()?,
-                keys: w.value()?,
-            },
-            "js_click" => Self::JsClick {
-                selector: w.target()?,
-            },
-            "js_type" => Self::JsType {
-                selector: w.target()?,
-                text: w.value()?,
-            },
-            "js_update_text" => Self::JsUpdateText {
-                selector: w.target()?,
-                text: w.value()?,
-            },
-            "js_click_if_present" => Self::JsClickIfPresent {
-                selector: w.target()?,
-            },
-            "js_click_all" => Self::JsClickAll {
-                selector: w.target()?,
-            },
-            "jquery_click" => Self::JqueryClick {
-                selector: w.target()?,
-            },
-            "jquery_click_all" => Self::JqueryClickAll {
-                selector: w.target()?,
-            },
-            "jquery_type" => Self::JqueryType {
-                selector: w.target()?,
-                text: w.value()?,
-            },
-            "jquery_update_text" => Self::JqueryUpdateText {
-                selector: w.target()?,
-                text: w.value()?,
-            },
             "set_attribute" => {
                 let (attribute, value) = w.pair()?;
                 Self::SetAttribute {
@@ -1047,122 +1232,6 @@ impl RecordedCommand {
                     value,
                 }
             }
-            "remove_attribute" => Self::RemoveAttribute {
-                selector: w.target()?,
-                attribute: w.value()?,
-            },
-            "choose_file" => Self::ChooseFile {
-                selector: w.target()?,
-                path: w.value()?,
-            },
-            "wait_for_and_accept_alert" => Self::WaitForAndAcceptAlert,
-            "wait_for_and_dismiss_alert" => Self::WaitForAndDismissAlert,
-            "accept_alert" => Self::AcceptAlert,
-            "dismiss_alert" => Self::DismissAlert,
-            "type_alert_text" => Self::TypeAlertText { text: w.target()? },
-            "clear_local_storage" => Self::ClearLocalStorage,
-            "remove_local_storage_item" => Self::RemoveLocalStorageItem { key: w.target()? },
-            "set_local_storage_item" => Self::SetLocalStorageItem {
-                key: w.target()?,
-                value: w.value()?,
-            },
-            "close_window" => Self::CloseWindow,
-            "highlight_click" => Self::HighlightClick {
-                selector: w.target()?,
-            },
-            "open_new_window" => Self::OpenNewWindow,
-            "click_visible_elements" => Self::ClickVisibleElements {
-                selector: w.target()?,
-            },
-            "find_element" => Self::FindElement {
-                selector: w.target()?,
-            },
-            "find_elements" => Self::FindElements {
-                selector: w.target()?,
-            },
-            "slow_click" => Self::SlowClick {
-                selector: w.target()?,
-            },
-            "human_type" => Self::HumanType {
-                selector: w.target()?,
-                text: w.value()?,
-            },
-            "human_click" => Self::HumanClick {
-                selector: w.target()?,
-            },
-            "uc_click" => Self::UcClick {
-                selector: w.target()?,
-            },
-            "uc_type" => Self::UcType {
-                selector: w.target()?,
-                text: w.value()?,
-            },
-            "update_text" => Self::UpdateText {
-                selector: w.target()?,
-                text: w.value()?,
-            },
-            "sleep" => Self::Sleep {
-                seconds: w.seconds()?,
-            },
-            "click_xpath" => Self::ClickXpath { xpath: w.target()? },
-            "highlight" => Self::Highlight {
-                selector: w.target()?,
-            },
-            "press_keys" => Self::PressKeys {
-                selector: w.target()?,
-                keys: w.value()?,
-            },
-            "enter_mfa_code" => Self::EnterMfaCode {
-                selector: w.target()?,
-                code: w.value()?,
-            },
-            "hover_and_click" => Self::HoverAndClick {
-                hover_selector: w.target()?,
-                click_selector: w.value()?,
-            },
-            "set_value" => Self::SetValue {
-                selector: w.target()?,
-                value: w.value()?,
-            },
-            "set_content_to_frame" => Self::SetContentToFrame { frame: w.target()? },
-            "set_content_to_default" => Self::SetContentToDefault,
-            "set_content_to_parent" => Self::SetContentToParent,
-            "wait_for_element" => Self::WaitForElement {
-                selector: w.target()?,
-            },
-            "assert_element" => Self::AssertElement {
-                selector: w.target()?,
-            },
-            "assert_element_present" => Self::AssertElementPresent {
-                selector: w.target()?,
-            },
-            "assert_element_not_visible" => Self::AssertElementNotVisible {
-                selector: w.target()?,
-            },
-            "assert_non_empty_text" => Self::AssertNonEmptyText {
-                selector: w.target()?,
-            },
-            "deferred_assert_element" => Self::DeferredAssertElement {
-                selector: w.target()?,
-            },
-            "deferred_assert_element_present" => Self::DeferredAssertElementPresent {
-                selector: w.target()?,
-            },
-            "deferred_assert_non_empty_text" => Self::DeferredAssertNonEmptyText {
-                selector: w.target()?,
-            },
-            "deferred_assert_text" => Self::DeferredAssertText {
-                text: w.value()?,
-                selector: w.target()?,
-            },
-            "deferred_assert_exact_text" => Self::DeferredAssertExactText {
-                text: w.value()?,
-                selector: w.target()?,
-            },
-            "assert_exact_text_not_visible" => Self::AssertExactTextNotVisible {
-                text: w.value()?,
-                selector: w.target()?,
-            },
             "set_attributes" => {
                 let (attribute, value) = w.pair()?;
                 Self::SetAttributes {
@@ -1171,20 +1240,13 @@ impl RecordedCommand {
                     value,
                 }
             }
-            "assert_url" => Self::AssertUrl { url: w.target()? },
-            "assert_url_contains" => Self::AssertUrlContains { url: w.target()? },
-            "assert_downloaded_file" => Self::AssertDownloadedFile { name: w.target()? },
+            "sleep" => Self::Sleep {
+                seconds: w.seconds()?,
+            },
             "save_screenshot" => Self::SaveScreenshot {
                 name: w.target()?,
                 folder: value.map(str::to_owned),
             },
-            "save_screenshot_to_logs" => Self::SaveScreenshotToLogs,
-            "save_page_source_to_logs" => Self::SavePageSourceToLogs,
-            "show_file_choosers" => Self::ShowFileChoosers,
-            "process_deferred_asserts" => Self::ProcessDeferredAsserts,
-            "activate_demo_mode" => Self::ActivateDemoMode,
-            "deactivate_demo_mode" => Self::DeactivateDemoMode,
-            "clear_session_storage" => Self::ClearSessionStorage,
             "open_new_tab" => Self::OpenNewTab {
                 url: target.map(str::to_owned),
             },
@@ -1199,7 +1261,6 @@ impl RecordedCommand {
                 url: w.target()?,
                 destination: value.map(str::to_owned),
             },
-            "save_as_pdf_to_logs" => Self::SaveAsPdfToLogs,
             "save_screenshot_to_folder" => Self::SaveScreenshotToFolder {
                 name: w.target()?,
                 folder: value.map(str::to_owned),
@@ -1359,45 +1420,57 @@ impl RecordedCommand {
     /// pieces [`from_parts`](Self::from_parts) reads, so that
     /// `from_parts(name, target, value)` of them is the same command.
     #[must_use]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm per action reads best as one table"
-    )]
     pub fn parts(&self) -> (Option<String>, Option<String>) {
-        let own = |text: &String| Some(text.clone());
-        match self {
-            // No arguments.
+        if self.is_zero_arg() {
+            return (None, None);
+        }
+        if let Some(target) = self.selector_part().or_else(|| self.named_target_part()) {
+            return (Some(target.to_owned()), None);
+        }
+        if let Some((target, value)) = self.pair_parts() {
+            return (Some(target.to_owned()), Some(value.to_owned()));
+        }
+        self.special_parts()
+    }
+
+    fn is_zero_arg(&self) -> bool {
+        matches!(
+            self,
             Self::SwitchToDefaultContent
-            | Self::SwitchToParentFrame
-            | Self::WaitForReadyStateComplete
-            | Self::MaximizeWindow
-            | Self::SwitchToNewWindow
-            | Self::SwitchToNewestWindow
-            | Self::SwitchToDefaultWindow
-            | Self::GoBack
-            | Self::GoForward
-            | Self::Refresh
-            | Self::DeleteAllCookies
-            | Self::ScrollToBottom
-            | Self::ScrollToTop
-            | Self::WaitForAndAcceptAlert
-            | Self::WaitForAndDismissAlert
-            | Self::AcceptAlert
-            | Self::DismissAlert
-            | Self::ClearLocalStorage
-            | Self::CloseWindow
-            | Self::OpenNewWindow
-            | Self::SetContentToDefault
-            | Self::SetContentToParent
-            | Self::SaveScreenshotToLogs
-            | Self::SavePageSourceToLogs
-            | Self::ShowFileChoosers
-            | Self::ProcessDeferredAsserts
-            | Self::ActivateDemoMode
-            | Self::DeactivateDemoMode
-            | Self::ClearSessionStorage
-            | Self::SaveAsPdfToLogs => (None, None),
-            // An element, in the target.
+                | Self::SwitchToParentFrame
+                | Self::WaitForReadyStateComplete
+                | Self::MaximizeWindow
+                | Self::SwitchToNewWindow
+                | Self::SwitchToNewestWindow
+                | Self::SwitchToDefaultWindow
+                | Self::GoBack
+                | Self::GoForward
+                | Self::Refresh
+                | Self::DeleteAllCookies
+                | Self::ScrollToBottom
+                | Self::ScrollToTop
+                | Self::WaitForAndAcceptAlert
+                | Self::WaitForAndDismissAlert
+                | Self::AcceptAlert
+                | Self::DismissAlert
+                | Self::ClearLocalStorage
+                | Self::CloseWindow
+                | Self::OpenNewWindow
+                | Self::SetContentToDefault
+                | Self::SetContentToParent
+                | Self::SaveScreenshotToLogs
+                | Self::SavePageSourceToLogs
+                | Self::ShowFileChoosers
+                | Self::ProcessDeferredAsserts
+                | Self::ActivateDemoMode
+                | Self::DeactivateDemoMode
+                | Self::ClearSessionStorage
+                | Self::SaveAsPdfToLogs
+        )
+    }
+
+    fn selector_part(&self) -> Option<&str> {
+        Some(match self {
             Self::Click { selector }
             | Self::Clear { selector }
             | Self::Submit { selector }
@@ -1438,9 +1511,36 @@ impl RecordedCommand {
             | Self::AssertNonEmptyText { selector }
             | Self::DeferredAssertElement { selector }
             | Self::DeferredAssertElementPresent { selector }
-            | Self::DeferredAssertNonEmptyText { selector } => (own(selector), None),
-            Self::DragAndDropWithOffset { selector, offset } => (own(selector), offset.clone()),
-            // An element and a text, in the target and the value.
+            | Self::DeferredAssertNonEmptyText { selector } => selector,
+            _ => return None,
+        })
+    }
+
+    fn named_target_part(&self) -> Option<&str> {
+        Some(match self {
+            Self::Open { url }
+            | Self::Goto { url }
+            | Self::GotoIfNotUrl { url }
+            | Self::AssertUrl { url }
+            | Self::AssertUrlContains { url } => url,
+            Self::ClickLinkText { link_text }
+            | Self::ClickLink { link_text }
+            | Self::ClickPartialLink { link_text }
+            | Self::ClickPartialLinkText { link_text }
+            | Self::AssertLinkText { link_text } => link_text,
+            Self::SwitchToFrame { frame } | Self::SetContentToFrame { frame } => frame,
+            Self::AssertTitle { title } | Self::AssertTitleContains { title } => title,
+            Self::SwitchToWindow { window } => window,
+            Self::DeleteCookie { name } | Self::AssertDownloadedFile { name } => name,
+            Self::TypeAlertText { text } => text,
+            Self::RemoveLocalStorageItem { key } => key,
+            Self::ClickXpath { xpath } => xpath,
+            _ => return None,
+        })
+    }
+
+    fn pair_parts(&self) -> Option<(&str, &str)> {
+        Some(match self {
             Self::TypeText { selector, text }
             | Self::SelectOptionByText { selector, text }
             | Self::AddText { selector, text }
@@ -1450,30 +1550,47 @@ impl RecordedCommand {
             | Self::JqueryUpdateText { selector, text }
             | Self::HumanType { selector, text }
             | Self::UcType { selector, text }
-            | Self::UpdateText { selector, text } => (own(selector), own(text)),
+            | Self::UpdateText { selector, text } => (selector, text),
             Self::SelectOptionByValue { selector, value } | Self::SetValue { selector, value } => {
-                (own(selector), own(value))
+                (selector, value)
             }
             Self::SendKeys { selector, keys } | Self::PressKeys { selector, keys } => {
-                (own(selector), own(keys))
+                (selector, keys)
             }
-            Self::EnterMfaCode { selector, code } => (own(selector), own(code)),
+            Self::EnterMfaCode { selector, code } => (selector, code),
             Self::RemoveAttribute {
                 selector,
                 attribute,
-            } => (own(selector), own(attribute)),
-            Self::ChooseFile { selector, path } => (own(selector), own(path)),
-            Self::SelectOptionByIndex { selector, index } => {
-                (own(selector), Some(index.to_string()))
-            }
-            // A text and an element: the element is the target.
+            } => (selector, attribute),
+            Self::ChooseFile { selector, path } => (selector, path),
             Self::AssertText { text, selector }
             | Self::AssertTextVisible { text, selector }
             | Self::AssertTextNotVisible { text, selector }
             | Self::AssertExactText { text, selector }
             | Self::DeferredAssertText { text, selector }
             | Self::DeferredAssertExactText { text, selector }
-            | Self::AssertExactTextNotVisible { text, selector } => (own(selector), own(text)),
+            | Self::AssertExactTextNotVisible { text, selector } => (selector, text),
+            Self::DragAndDrop {
+                source,
+                destination,
+            } => (source, destination),
+            Self::HoverAndClick {
+                hover_selector,
+                click_selector,
+            } => (hover_selector, click_selector),
+            Self::AddCookie { name, value } => (name, value),
+            Self::SetLocalStorageItem { key, value } => (key, value),
+            _ => return None,
+        })
+    }
+
+    fn special_parts(&self) -> (Option<String>, Option<String>) {
+        let own = |text: &String| Some(text.clone());
+        match self {
+            Self::DragAndDropWithOffset { selector, offset } => (own(selector), offset.clone()),
+            Self::SelectOptionByIndex { selector, index } => {
+                (own(selector), Some(index.to_string()))
+            }
             Self::AssertAttribute {
                 selector,
                 attribute,
@@ -1514,37 +1631,9 @@ impl RecordedCommand {
                     format!("{x}, {y}")
                 }),
             ),
-            // Other arguments in the target.
-            Self::Open { url }
-            | Self::Goto { url }
-            | Self::GotoIfNotUrl { url }
-            | Self::AssertUrl { url }
-            | Self::AssertUrlContains { url } => (own(url), None),
-            Self::ClickLinkText { link_text }
-            | Self::ClickLink { link_text }
-            | Self::ClickPartialLink { link_text }
-            | Self::ClickPartialLinkText { link_text }
-            | Self::AssertLinkText { link_text } => (own(link_text), None),
-            Self::SwitchToFrame { frame } | Self::SetContentToFrame { frame } => (own(frame), None),
-            Self::AssertTitle { title } | Self::AssertTitleContains { title } => (own(title), None),
-            Self::SwitchToWindow { window } => (own(window), None),
-            Self::DeleteCookie { name } | Self::AssertDownloadedFile { name } => (own(name), None),
             Self::SaveScreenshot { name, folder }
             | Self::SaveScreenshotToFolder { name, folder } => (own(name), folder.clone()),
-            Self::TypeAlertText { text } => (own(text), None),
-            Self::RemoveLocalStorageItem { key } => (own(key), None),
-            Self::ClickXpath { xpath } => (own(xpath), None),
             Self::SetWindowSize { width, height } => (Some(format!("{width},{height}")), None),
-            Self::DragAndDrop {
-                source,
-                destination,
-            } => (own(source), own(destination)),
-            Self::HoverAndClick {
-                hover_selector,
-                click_selector,
-            } => (own(hover_selector), own(click_selector)),
-            Self::AddCookie { name, value } => (own(name), own(value)),
-            Self::SetLocalStorageItem { key, value } => (own(key), own(value)),
             Self::Sleep { seconds } => (None, Some(seconds.to_string())),
             Self::OpenNewTab { url } => (url.clone(), None),
             Self::Captcha { provider } => (provider.clone(), None),
@@ -1552,6 +1641,7 @@ impl RecordedCommand {
             Self::Unknown { target, value, .. } | Self::Malformed { target, value, .. } => {
                 (target.clone(), value.clone())
             }
+            _ => (None, None),
         }
     }
 
@@ -1617,6 +1707,40 @@ mod tests {
                 );
                 assert_eq!(command.name(), name, "{command:?}");
             }
+        }
+    }
+
+    #[test]
+    fn every_known_command_round_trips_through_parts() {
+        let names = CALLABLE_NAMES.iter().copied().chain([
+            "captcha",
+            "drag_and_drop_with_offset",
+            "download_file",
+            "save_as_pdf_to_logs",
+            "save_screenshot_to_folder",
+        ]);
+        for name in names {
+            let valid = [
+                (Some("1,2"), Some("a=b")),
+                (Some("#a"), Some("3, 4")),
+                (Some("#a"), Some("2")),
+                (Some("#a"), Some("text")),
+                (None, None),
+            ]
+            .into_iter()
+            .find_map(|(target, value)| {
+                let cmd = RecordedCommand::from_parts(name, target, value);
+                (!matches!(
+                    cmd,
+                    RecordedCommand::Unknown { .. } | RecordedCommand::Malformed { .. }
+                ))
+                .then_some(cmd)
+            })
+            .unwrap_or_else(|| panic!("{name}: no sample arguments produced a valid command"));
+            let (target, value) = valid.parts();
+            let round_tripped =
+                RecordedCommand::from_parts(valid.name(), target.as_deref(), value.as_deref());
+            assert_eq!(round_tripped, valid, "{name}");
         }
     }
 

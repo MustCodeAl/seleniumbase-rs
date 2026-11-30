@@ -155,7 +155,9 @@ impl TestData {
         };
         let text = text.trim();
         let value = serde_json::from_str::<Value>(text)
-            .or_else(|_| serde_json::from_str::<Value>(&python_literal_to_json(text)))
+            .or_else(|_| {
+                serde_json::from_str::<Value>(&crate::config::text::python_literal_to_json(text))
+            })
             .map_err(|_| refusal())?;
         match value {
             Value::Object(map) => Ok(map),
@@ -198,76 +200,6 @@ pub struct TestSettings {
     /// Which test runner `sbrs test` uses: `cargo` or `nextest`
     /// (`SB_TEST_RUNNER`, `--runner`).
     pub runner: Option<String>,
-}
-
-/// Python dictionary literal text as JSON text: single-quoted strings become
-/// double-quoted, `True`, `False` and `None` become `true`, `false` and
-/// `null`, and a comma before a closing bracket is dropped. Anything else is
-/// left for the JSON reader to refuse.
-fn python_literal_to_json(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\'' => {
-                out.push('"');
-                while let Some(d) = chars.next() {
-                    match d {
-                        '\\' => match chars.next() {
-                            Some('\'') => out.push('\''),
-                            Some(escaped) => {
-                                out.push('\\');
-                                out.push(escaped);
-                            }
-                            None => out.push('\\'),
-                        },
-                        '"' => out.push_str("\\\""),
-                        '\'' => break,
-                        other => out.push(other),
-                    }
-                }
-                out.push('"');
-            }
-            '"' => {
-                out.push('"');
-                while let Some(d) = chars.next() {
-                    out.push(d);
-                    if d == '\\' {
-                        if let Some(escaped) = chars.next() {
-                            out.push(escaped);
-                        }
-                    } else if d == '"' {
-                        break;
-                    }
-                }
-            }
-            c if c.is_ascii_alphabetic() => {
-                let mut word = String::from(c);
-                while let Some(&next) = chars.peek() {
-                    if next.is_ascii_alphanumeric() || next == '_' {
-                        word.push(next);
-                        chars.next();
-                    } else {
-                        break;
-                    }
-                }
-                out.push_str(match word.as_str() {
-                    "True" => "true",
-                    "False" => "false",
-                    "None" => "null",
-                    other => other,
-                });
-            }
-            ',' => {
-                let mut look = chars.clone();
-                if !matches!(look.find(|c| !c.is_whitespace()), Some('}' | ']')) {
-                    out.push(',');
-                }
-            }
-            other => out.push(other),
-        }
-    }
-    out
 }
 
 #[cfg(test)]

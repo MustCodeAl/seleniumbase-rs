@@ -113,6 +113,12 @@ impl BrowserSession {
         Ok(())
     }
 
+    /// Applies mobile device metrics and user-agent emulation to the current window.
+    ///
+    /// # Errors
+    ///
+    /// Returns the browser's refusal if it rejects a command, and
+    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the session is not connected.
     pub async fn apply_mobile_emulation(&self) -> Result<(), SeleniumBaseError> {
         self.apply_cdp_commands(&self.mobile).await
     }

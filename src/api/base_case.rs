@@ -50,6 +50,12 @@ const SET_VALUE_SCRIPT: &str =
 /// How much longer than the message lasts Python's `post_message` waits.
 const MESSAGE_SETTLE: Duration = Duration::from_millis(150);
 
+/// High-level browser test driver providing SeleniumBase-style actions, waits,
+/// assertions, frames, windows, storage, and CDP/UC helpers.
+///
+/// Tests normally receive a configured `BaseCase` via the `testing` fixtures
+/// (`sb.run(async |sb| { ... })`) or [`run_browser_test`](crate::run_browser_test),
+/// which manage browser lifecycle, failure artifacts, and cleanup automatically.
 pub struct BaseCase {
     session: BrowserSession,
     config: BrowserConfig,
