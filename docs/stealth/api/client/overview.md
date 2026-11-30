@@ -70,7 +70,7 @@ seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs
 
 ```toml Default (Layers 1-4 up to CdpSession, zero BoringSSL)
 [dependencies]
-seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth" }
+seleniumbase_rs_stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth" }
 ```
 
 </CodeGroup>
@@ -96,7 +96,7 @@ Layer 2 exposes named stealth levels at two granularities: `StealthLayer` (compl
 | `StealthLayer::from_generated(generated)` | Full bundle | Wraps a `GeneratedFingerprint` from `FingerprintGenerator` or `BayesianSampler`. |
 | `StealthLayer::randomized(seed)` / `randomized_for(os, seed)` | Full bundle | Generates a seeded Windows (or chosen `OsType`) persona with full bundle. |
 
-Refine any `StealthLayer` with `.with_script_options(&options)`. Inspect it with `.bundle()`, `.plan()`, `.profile()`, `.fingerprint()`, `.webrtc_policy()`, and `.launch_args()`.
+Refine any `StealthLayer` with `.with_script_options(&options)`. Inspect or apply it with `.bundle()`, `.plan()`, `.profile()`, `.fingerprint()`, `.webrtc_policy()`, `.launch_args()`, and `.inject_script(page).await`.
 
 ### `StealthScriptOptions` presets and surfaces
 
@@ -130,17 +130,16 @@ Import these traits from `seleniumbase_rs_stealth::client` (or `seleniumbase_rs_
 | `plan.commands()` | Iterates `(method, &Value)` pairs in execution order. |
 | `plan.overrides()` | Iterates protocol overrides after the init script. |
 | `plan.permission_grant(context)` | Returns optional `Browser.grantPermissions` parameters for `context` (`None` for the default context). |
-| `plan.inject_script(page).await` | Evaluates the init script and protocol overrides onto a `PageScriptTarget` (`Page` or `BaseCase`). |
 
 ## Module map
 
 | Module | What it holds | Deep reference |
 |---|---|---|
 | `client::apply` | `StealthLayer`, `StealthPlan`, `PageScriptTarget`, `LaunchOptionsFingerprintExt`, `BrowserConfigFingerprintExt`, `PageFingerprintExt`, `BaseCaseFingerprintExt`. | [Apply & StealthLayer](/stealth/api/client/apply) |
-| `client::script` | 42-surface `StealthScriptBundle` (`new`, `new_with`, `from_profile`, `from_profile_with`, `from_generated`, `from_generated_with`, `script()`) and `StealthScriptOptions`. | [Scripts & providers](/stealth/api/client/script-providers) |
+| `client::script` | 42-surface `StealthScriptBundle` (`new`, `from_profile`, `from_profile_with`, `from_generated`, `from_generated_with`, `script()`, `into_script()`, `to_script()`) and `StealthScriptOptions`. | [Scripts & providers](/stealth/api/client/script-providers) |
 | `client::providers` | 34 built-in JS `EvasionProvider` passes (`EvasionRegistry`, `default_registry()`, `session_registry(&fp)`, `EvasionConfig`, `EvasionContext`, `SESSION_OMITTED_PROVIDERS`). | [Scripts & providers](/stealth/api/client/script-providers) |
-| `client::evasions` | `bootstrap_script(&fp)`, `session_script(&fp)`, `safe_cdp_overrides(&fp)`, `launch_args(&fp)`, `cdc_scrub()`, `window_size(&fp)`. | [Evasions, UC & core](/stealth/api/client/evasions-uc) |
-| `client::uc` | Undetected-Chrome launch helpers (`UC_STEALTH_SCRIPT`) paired with fingerprint settings. | [Evasions, UC & core](/stealth/api/client/evasions-uc) |
+| `client::evasions` | `bootstrap_script(&fp)`, `session_script(&fp)`, `safe_cdp_overrides(&fp)`, `launch_args(&fp)`, `cdc_scrub()`, `window_size(&fp)`, `pdf_viewer_enabled(&fp)`, `CREDENTIAL_HEADER_METHOD`. | [Evasions, UC & core](/stealth/api/client/evasions-uc) |
+| `client::uc` | Undetected-Chrome init script (`UC_STEALTH_SCRIPT`, `CLEAR_CDC_SCRIPT`) and async `CdpClient` helpers (`apply_uc_stealth`, `override_user_agent`, `override_timezone`, `override_geolocation`, `clear_cdc_properties`). | [Evasions, UC & core](/stealth/api/client/evasions-uc) |
 | Layer 0 core re-exports | `client::patcher`, `client::dprocess`, `client::reactor`, `client::behavior`, `client::humanize`, `client::cdp`. | [Evasions, UC & core](/stealth/api/client/evasions-uc) |
 
 ## Re-exports at `seleniumbase_rs_stealth::client`
