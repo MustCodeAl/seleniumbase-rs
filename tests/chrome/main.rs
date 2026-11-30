@@ -8,6 +8,7 @@
 // One load of each shared file. Clippy rejects the same `#[path]` from two modules.
 #[path = "../support/captcha_site.rs"]
 mod captcha_site;
+#[cfg(feature = "cli")]
 #[path = "../support/import_fixtures.rs"]
 mod import_fixtures;
 
@@ -45,10 +46,12 @@ mod offset_click_chrome;
 mod parity_honesty_chrome;
 mod parity_signatures_chrome;
 mod password_prompt_chrome;
+#[cfg(feature = "cli")]
 mod playwright_import_chrome;
 mod plugin_tasks_chrome;
 mod presentation_chart_chrome;
 mod proxy_auth_chrome;
+#[cfg(feature = "cli")]
 mod puppeteer_import_chrome;
 mod recorder_chrome;
 mod recorder_frames_chrome;

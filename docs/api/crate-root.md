@@ -79,12 +79,6 @@ Macros exported at the crate root for concise test writing, configuration, and i
 |---|---|
 | `selector!` | Builds a `SelectorRef` variant at compile time (`selector!(css, "#id")`, `selector!(xpath, "//div")`, `selector!(id, "name")`, `selector!(link, "text")`). |
 | `sb_test!` | Declares an async `#[tokio::test]` that launches a browser via `run_browser_test`, executes the test block, and guarantees clean browser termination via `quit()`. |
-| `uc_config!` | Builds a default `BrowserConfig` configured for undetected (UC) mode. |
-| `cdp_config!` | Builds a default `BrowserConfig` configured for pure CDP mode. |
-| `sb_config!` | Ergonomic macro for constructing `BrowserConfig` with chained settings (`mode`, `headless`, `browser`, etc.). |
-| `sb_fill_form!` | Fills sequential form fields with key-value pairs (`sb_fill_form!(sb, "#user" => "alice", "#pass" => "secret")`). |
-| `sb_with_timeout!` | Runs an asynchronous block with a temporary override of the default wait timeout. |
-| Action macros | Ergonomic wrappers calling `BaseCase` methods: `sb_open!`, `sb_click!`, `sb_type!`, `sb_hover!`, `sb_scroll_to!`, `sb_wait_for!`, `sb_wait_and_click!`, `sb_select!`, `sb_assert_text!`, `sb_assert_title!`, `sb_assert_title_contains!`, `sb_assert_url!`, `sb_assert_url_contains!`, `sb_assert_visible!`, `sb_assert_not_visible!`, `sb_screenshot!`, `sb_js!`, `sb_quit!`. |
 
 ### Charts and tours
 
@@ -103,6 +97,7 @@ Binary patching and undetected-Chrome launch helpers stay in core (`seleniumbase
 
 ### Python migration
 
+Feature `cli` (off by default; `crates/cli`, `mcp-server`, and `tui` enable it).
 `import_python(source: &str, options: &ImportOptions) -> ImportResult` converts
 common Python SeleniumBase or Selenium statements into a Rust test.
 `ImportOptions` has `source: PythonSource` (`Auto` by default, `SeleniumBase` or
@@ -116,14 +111,14 @@ diagnostic.
 ### Modules
 
 The remaining public API sits in modules: `api`, `artifacts`,
-`browser` (including `browser::options::StealthOptions` and `WebRtcPolicy`), `cli`, `common`, `config`, `core`, `drivers` (the raw `WebDriver`,
+`browser` (including `browser::options::StealthOptions` and `WebRtcPolicy`), `cli` (`commands` and `scripts::gherkin_outline`; the rest of `cli` and `cli::scripts` needs `cli`), `common`, `config`, `core`, `drivers` (the raw `WebDriver`,
 `WebElement` and `WebDriverError` of the escape hatches), `error`, `js_code`, `json` (`json!` and `Value`), `macros`,
 `tokio` (the runtime, re-exported so `#[tokio::main]` needs no `tokio` line; see
 [Imports and dependencies](/guides/get-started/getting-started#imports-and-dependencies)),
 `plugins` (test-reporting plugins, including `s3` feature), `resources`,
 `sb_cdp` (the [pure CDP engine](/guides/browser-engines/pure-cdp), including `sb_cdp::human::{behavior, humanize}`), `tracing_util`,
 `undetected` (`patcher`, `dprocess`, `reactor`, `uc`),
-`utilities`, `utils`; and, behind features, `mcp` (`mcp-server`),
+`utilities` (`grid_server`, `retry`, `selenium_grid`; `importer`, `python_importer`, and `selenium_ide` need `cli`), `utils`; and, behind features, `mcp` (`mcp-server`),
 `plugin_api` (`plugins`, the browser plugin API), `builtin_plugins` (any of
 `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`,
 `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-imap`, `plugin-tor` or `plugins-builtin`: the

@@ -23,6 +23,7 @@
 #   release:macos      the same for macOS arm64 and x86_64 on a hosted Apple Silicon runner
 #   release:windows    the `.zip` for Windows x86_64 on a hosted Windows runner
 #   kani               scheduled or MANUAL: the Kani proof harnesses
+#   fuzz               scheduled or MANUAL: every cargo-fuzz target in fuzz/ for FUZZ_SECONDS each
 #   release:github     attaches release artifacts to the GitHub release on tags (with GH_PAT) or web
 #
 # GitLab's own security scanners (Ultimate) come from the `include:` below and add these jobs to
@@ -423,6 +424,37 @@ chrome:undetected:
     paths:
       - undetected_logs/
 
+# Runs every cargo-fuzz target in fuzz/ (the importers, Selenium IDE files, selector strings) for
+# FUZZ_SECONDS each on nightly. Scheduled pipelines run it; any other pipeline holds it as a manual
+# job. A crash fails the job and keeps the input that caused it in fuzz/artifacts/.
+fuzz:
+  stage: test
+  image: rust:${RUST_VERSION}-bookworm
+  variables:
+    FUZZ_SECONDS: "120"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
+      when: manual
+      allow_failure: true
+  timeout: 1h
+  before_script:
+    - rustup toolchain install nightly --profile minimal
+    - cargo install cargo-fuzz --locked
+  script:
+    - |
+      cd fuzz
+      for target in $(cargo +nightly fuzz list); do
+        echo "== $target"
+        cargo +nightly fuzz run "$target" -- -max_total_time="$FUZZ_SECONDS" || exit 1
+      done
+  artifacts:
+    when: on_failure
+    expire_in: 4 weeks
+    paths:
+      - fuzz/artifacts/
+
+
 # Builds `sbrs` and `sbrs-mcp` for Linux x86_64 and Linux arm64 and stages release `.tgz` archives
 # with completions, man pages, Warp workflows, README.md, LICENSE and SHA256SUMS-linux, matching
 # the archive layout of `.github/workflows/release.yml` and `[package.metadata.binstall]`.
@@ -593,7 +625,8 @@ release:windows:
       $target = "x86_64-pc-windows-msvc"
       $name = "seleniumbase-rs-$tag-$target"
       $stage = "stage/$name"
-      $bin = "target/$target/release"
+      # Backslashes: cmd reads `target/x86...` as the command `target` with a `/x86...` switch.
+      $bin = "target\$target\release"
       New-Item -ItemType Directory -Force -Path "$stage/completions", "$stage/man/man1", "$stage/warp/workflows", "dist", "comp_tmp" | Out-Null
       # cmd's redirection writes the bytes as they are; PowerShell's `>` would re-encode them.
       foreach ($pair in @(@("bash", "sbrs.bash"), @("zsh", "_sbrs"), @("fish", "sbrs.fish"), @("powershell", "_sbrs.ps1"), @("fig", "sbrs.ts"), @("usage", "sbrs.usage.kdl"))) {

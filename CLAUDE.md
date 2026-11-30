@@ -125,10 +125,10 @@ binaries with `cargo install --path crates/cli`.
   Both packages have a binary named `chrome` and one named `offline`, so pass `-p`.
 - The stealth layer's gates, BoringSSL build (cmake) and Chrome tests live in
   the seleniumbase-rs-stealth repository, not here.
-- Publishing: gate the exact commit, `git fetch`, confirm `origin/main` has not
-  moved, fast-forward push `"${C}:refs/heads/main"` (in zsh `"$C:refs"` reads as the `:r`
-  modifier and pushes nothing), then check local equals
-  remote. No force-push. Commits carry no `Co-Authored-By` or Claude attribution.
+- Publishing: never push `main`. Gated lanes are merged into the release branch
+  `feat/vX.Y.Z-release`, which gets the version bump, is gated as a whole, pushed, and merged by a
+  pull request; the tag goes on the PR's merge commit (`AGENTS.md`, "Releases"). No force-push.
+  Commits carry no `Co-Authored-By` or Claude attribution.
 
 ## Conventions
 
