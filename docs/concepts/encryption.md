@@ -163,28 +163,50 @@ same mistake: the secret ends up where many people can read it.
 
 <Tab title="Real encryption" icon="lock">
 
-The module `seleniumbase_rs::common::encryption` is built on the `ring` library.
+The module `seleniumbase_rs::common::encryption` is built on the `ring` library (AES-256-GCM, PBKDF2) and the RustCrypto `argon2` crate (Argon2id).
 
 - `encrypt_with_passphrase(plaintext, passphrase)` and
   `decrypt_with_passphrase(token, passphrase)` are the ones to use. The key comes
-  from **PBKDF2-HMAC-SHA256** with **600,000 iterations** (the source says this
-  follows OWASP's 2023 recommendation) and a fresh random 16-byte **salt**. The
-  text is then sealed with **AES-256-GCM** and a random 12-byte nonce. The result
-  is a printable token `sbenc1:` followed by the iteration count, the salt and
-  the sealed text, so the format can change later without old tokens becoming
-  ambiguous.
+  from **Argon2id**, a memory-hard key-derivation function, at OWASP's minimum
+  cost for it (**19 MiB of memory, 2 passes, one lane**) and a fresh random
+  16-byte **salt**. The text is then sealed with **AES-256-GCM** and a random
+  12-byte nonce. The result is a printable token: `sbenc2:` (the magic `sbenc`
+  and the format version 2) followed by the URL-safe Base64, without padding, of
+  the bytes in the table below, so the format can change later without old tokens
+  becoming ambiguous.
 - The same text encrypts differently each time. A wrong passphrase or a changed
-  token fails to decrypt, instead of giving garbage. When decrypting, the
-  iteration count in the token is treated as untrusted input and is refused
-  outside the range 1 to 10,000,000, so a crafted token cannot hang the caller.
+  token fails to decrypt (with `SeleniumBaseError::Authentication`), instead of
+  giving garbage. The costs in the token header are untrusted input: a token
+  that asks for more than 64 MiB or 8 passes, or for less than Argon2's minimum,
+  is refused before any key is derived, so a crafted token cannot hang the
+  caller or exhaust its memory.
+- Tokens of the first format, `sbenc1:` (PBKDF2-HMAC-SHA256 with 600,000
+  iterations, written by seleniumbase-rs before this change), still decrypt.
+  Nothing writes them any more: encrypt the text again to move it to Argon2id.
+  The iteration count of such a token is bounded too (1 to 10,000,000).
+- The derived key is held in memory that is wiped when it is dropped, and so is
+  the buffer the text is decrypted in. The profile vault (`ProfileVault`) keeps
+  its own header and PBKDF2 key derivation; only `sbrs encrypt` tokens use Argon2id.
 - `aes_encrypt(plaintext, key)` and `aes_decrypt(ciphertext, key)` are the
   lower-level pair that take a raw 32-byte key (any other length is an error).
+
+The bytes behind an `sbenc2:` token are laid out like this. The prefix, the costs
+and the salt are the AES-GCM associated data, so a changed header fails to
+decrypt like a changed ciphertext.
+
+| Bytes | Field |
+|---|---|
+| 0 to 3 | memory cost in KiB, big-endian `u32` |
+| 4 to 7 | passes, big-endian `u32` |
+| 8 to 23 | salt, 16 random bytes |
+| 24 to 35 | AES-GCM nonce, 12 random bytes |
+| 36 and on | ciphertext, then its 16-byte tag |
 
 ```rust,ignore src/main.rs
 use seleniumbase_rs::common::encryption::{decrypt_with_passphrase, encrypt_with_passphrase};
 
 let token = encrypt_with_passphrase("my-password", &passphrase)?;
-assert!(token.starts_with("sbenc1:"));
+assert!(token.starts_with("sbenc2:"));
 assert_eq!(decrypt_with_passphrase(&token, &passphrase)?, "my-password");
 ```
 
@@ -200,9 +222,9 @@ argument or, when omitted, from standard input.
 
 ```bash
 export SB_ENCRYPTION_KEY='a long passphrase from your secret store'
-sbrs encrypt 'my secret'               # prints a token that starts with sbenc1:
+sbrs encrypt 'my secret'               # prints a token that starts with sbenc2:
 echo 'my secret' | sbrs encrypt        # the same, from standard input
-sbrs decrypt 'sbenc1:...'              # prints the original text
+sbrs decrypt 'sbenc2:...'              # prints the original text (sbenc1: tokens work too)
 ```
 
 Python SeleniumBase has commands named `obfuscate` and `unobfuscate`. In
