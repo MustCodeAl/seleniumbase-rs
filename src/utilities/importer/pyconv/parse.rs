@@ -633,7 +633,6 @@ impl Parser<'_> {
         Ok(Expr::Tuple(types))
     }
 
-
     fn try_stmt(&mut self, col: usize) -> PResult<StmtKind> {
         self.pos += 1;
         let body = self.suite(col)?;
@@ -643,7 +642,11 @@ impl Parser<'_> {
             if self.is_punct("*") {
                 self.pos += 1;
             }
-            let ty = if self.is_punct(":") { None } else { Some(self.except_types()?) };
+            let ty = if self.is_punct(":") {
+                None
+            } else {
+                Some(self.except_types()?)
+            };
             let name = if self.is_kw("as") {
                 self.pos += 1;
                 Some(self.expect_name()?)

@@ -1039,7 +1039,13 @@ fn template_strings_are_read_like_f_strings() {
     };
     assert_eq!(parts.len(), 3);
     assert!(
-        matches!(&stmts[1].kind, StmtKind::Assign { value: Expr::FStr(_), .. }),
+        matches!(
+            &stmts[1].kind,
+            StmtKind::Assign {
+                value: Expr::FStr(_),
+                ..
+            }
+        ),
         "{:?}",
         stmts[1]
     );
@@ -1075,7 +1081,11 @@ fn a_lazy_import_is_read_as_an_import() {
         "{:?}",
         stmts[1]
     );
-    assert!(matches!(&stmts[2].kind, StmtKind::Assign { .. }), "{:?}", stmts[2]);
+    assert!(
+        matches!(&stmts[2].kind, StmtKind::Assign { .. }),
+        "{:?}",
+        stmts[2]
+    );
 }
 
 #[test]
