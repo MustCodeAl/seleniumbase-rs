@@ -207,7 +207,7 @@ pub fn archive_latest_report() -> Result<PathBuf, SeleniumBaseError> {
     }
     if latest.is_dir() {
         fs::rename(&latest, &archive).map_err(|error| {
-            SeleniumBaseError::Io(io::Error::new(
+            SeleniumBaseError::from(io::Error::new(
                 error.kind(),
                 format!(
                     "failed to move {} to {}: {error}",
@@ -225,7 +225,7 @@ pub fn archive_latest_report() -> Result<PathBuf, SeleniumBaseError> {
 
 fn ensure_dir(path: &Path) -> Result<(), SeleniumBaseError> {
     fs::create_dir_all(path).map_err(|error| {
-        SeleniumBaseError::Io(io::Error::new(
+        SeleniumBaseError::from(io::Error::new(
             error.kind(),
             format!("failed to create the {} directory: {error}", path.display()),
         ))
@@ -268,7 +268,7 @@ pub fn bare_file_name(name: &(impl AsRef<Path> + ?Sized)) -> Result<&Path, Selen
     {
         Ok(path)
     } else {
-        Err(SeleniumBaseError::InvalidConfig(format!(
+        Err(SeleniumBaseError::invalid_config(format!(
             "a file name here must be a plain name with no directory part, not {path:?}"
         )))
     }
@@ -310,7 +310,7 @@ pub const SAVED_COOKIES_FOLDER: &str = "saved_cookies";
 pub fn saved_cookies_file_name(requested: &str) -> Result<String, SeleniumBaseError> {
     let last = requested.rsplit(['/', '\\']).next().unwrap_or_default();
     if requested.ends_with(['/', '\\']) || matches!(last, "" | "." | "..") {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "{requested:?} is not a file name for cookies"
         )));
     }
@@ -489,7 +489,7 @@ pub async fn write_new_file(
             Err(error) => return Err(error.into()),
         }
     }
-    Err(SeleniumBaseError::InvalidConfig(format!(
+    Err(SeleniumBaseError::invalid_config(format!(
         "more than {MAX_NAME_ATTEMPTS} files named like {} in {}",
         file_name(&stem, &extension),
         dir.display()

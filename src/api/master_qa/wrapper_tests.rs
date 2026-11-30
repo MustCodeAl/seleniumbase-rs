@@ -359,7 +359,7 @@ async fn an_error_in_the_test_adds_an_err_row_and_a_screenshot() {
     let mut qa = MasterQA::new(case(&driver, false).await).unwrap();
     qa.verify("Is it blue?").await.unwrap();
     qa.auto_close_results();
-    let error = SeleniumBaseError::WaitTimeout("the page never loaded".to_owned());
+    let error = SeleniumBaseError::wait_timeout("the page never loaded".to_owned(), None);
 
     let (_sb, report) = qa.finish(Some(&error)).await.unwrap();
 

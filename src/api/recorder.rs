@@ -517,7 +517,7 @@ fn check_file_name(name: &str) -> Result<(), SeleniumBaseError> {
         || name.contains(['/', '\\'])
         || name.contains('\0')
     {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "'{name}' is not a usable test file name: it must be non-empty and contain no path separator"
         )));
     }
@@ -697,7 +697,7 @@ pub const RSTEST_PRELUDE: &str =
 /// Returns [`SeleniumBaseError::InvalidConfig`] when the variable is not set.
 pub fn recorded_secret() -> Result<String, SeleniumBaseError> {
     std::env::var(SECRET_VARIABLE).map_err(|_| {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "the recording holds a password; set {SECRET_VARIABLE} to type it"
         ))
     })
@@ -737,7 +737,7 @@ fn revealed(text: &str) -> Result<String, SeleniumBaseError> {
         return Ok(text.to_owned());
     };
     let secret = std::env::var(SECRET_VARIABLE).map_err(|_| {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "the recording holds a password; set {SECRET_VARIABLE} to type it"
         ))
     })?;
@@ -816,7 +816,7 @@ impl RecorderSession {
     /// Serializes the recording as pretty-printed JSON.
     pub fn to_json(&self) -> Result<String, SeleniumBaseError> {
         serde_json::to_string_pretty(&self.actions).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to serialize recording: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to serialize recording: {e}"))
         })
     }
 
@@ -905,7 +905,7 @@ impl RecorderSession {
     /// not understood.
     pub fn parse_yaml(raw: &str) -> Result<Vec<RecordedAction>, SeleniumBaseError> {
         let bad = |number: usize, why: &str| {
-            SeleniumBaseError::InvalidConfig(format!("recording line {number}: {why}"))
+            SeleniumBaseError::invalid_config(format!("recording line {number}: {why}"))
         };
         let mut items: Vec<WireAction> = Vec::new();
         for (index, text) in raw.lines().enumerate() {
@@ -950,7 +950,7 @@ impl RecorderSession {
             }
         }
         if let Some(position) = items.iter().position(|item| item.name.is_empty()) {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "recording item {} has no name",
                 position + 1
             )));
@@ -966,7 +966,7 @@ impl RecorderSession {
             return Ok(actions);
         }
         let recorder: ActionRecorder = serde_json::from_str(raw).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to parse recorded actions: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to parse recorded actions: {e}"))
         })?;
         Ok(recorder.actions)
     }

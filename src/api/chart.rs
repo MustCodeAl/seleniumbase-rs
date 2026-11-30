@@ -637,13 +637,13 @@ impl Chart {
         check_filename(&filename)?;
         let path = crate::artifacts::confined_path(folder, filename)?;
         fs::create_dir_all(folder).map_err(|error| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "failed to create the folder '{}' for the chart: {error}",
                 folder.display()
             ))
         })?;
         fs::write(&path, self.to_page()).map_err(|error| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "failed to write chart '{}': {error}",
                 path.display()
             ))
@@ -656,16 +656,14 @@ impl Chart {
 /// file name, so it cannot leave the folder it is saved to.
 pub(crate) fn check_filename(filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
     if !filename.as_ref().to_string_lossy().ends_with(".html") {
-        return Err(SeleniumBaseError::InvalidConfig(
-            "Chart file must end in \".html\"!".to_owned(),
-        ));
+        return Err(SeleniumBaseError::invalid_config("Chart file must end in \".html\"!".to_owned()));
     }
     bare_file_name(&filename).map(|_| ())
 }
 
 /// The error for a chart name that nothing was created under.
 pub(crate) fn missing_chart(chart_name: &str) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(format!("Chart {{{chart_name}}} does not exist!"))
+    SeleniumBaseError::invalid_config(format!("Chart {{{chart_name}}} does not exist!"))
 }
 
 /// `name`, or the default name if there is none.

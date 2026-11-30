@@ -521,7 +521,7 @@ async fn take_screenshot(page: &Page) -> Option<Vec<u8>> {
 /// and never follows a link that is already there.
 async fn write_new(path: &Path, bytes: &[u8]) -> Result<(), SeleniumBaseError> {
     let fail = |error: std::io::Error| {
-        SeleniumBaseError::Io(std::io::Error::new(
+        SeleniumBaseError::from(std::io::Error::new(
             error.kind(),
             format!("cannot write the trace file {}: {error}", path.display()),
         ))
@@ -543,7 +543,7 @@ fn refuse(path: &Path, why: &str) -> SeleniumBaseError {
 
 /// An I/O failure while preparing the trace folder.
 fn folder_error(path: &Path, error: &std::io::Error) -> SeleniumBaseError {
-    SeleniumBaseError::Io(std::io::Error::new(
+    SeleniumBaseError::from(std::io::Error::new(
         error.kind(),
         format!(
             "cannot prepare the trace folder {}: {error}",

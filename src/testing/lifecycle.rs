@@ -170,7 +170,7 @@ impl Plan {
         let test = &settings.test;
         let seconds = |name: &str, value: f64| {
             Duration::try_from_secs_f64(value).map_err(|_| {
-                SeleniumBaseError::InvalidConfig(format!(
+                SeleniumBaseError::invalid_config(format!(
                     "{name}: expected a number of seconds, 0 or more, not {value}"
                 ))
             })
@@ -635,9 +635,7 @@ impl Lifecycle<'_> {
         )
         .await;
         match (verdict, ended) {
-            (TestVerdict::Fail(message), Ok(())) => Some(SeleniumBaseError::AssertionFailed(
-                format!("a plugin failed the test: {message}"),
-            )),
+            (TestVerdict::Fail(message), Ok(())) => Some(SeleniumBaseError::assertion_failed(format!("a plugin failed the test: {message}"))),
             (TestVerdict::Fail(message), Err(_)) => {
                 tracing::info!(
                     test = %self.plan.test_id,
@@ -888,7 +886,7 @@ mod tests {
     }
 
     fn fails(message: &str) -> Result<()> {
-        Err(SeleniumBaseError::AssertionFailed(message.to_owned()))
+        Err(SeleniumBaseError::assertion_failed(message.to_owned()))
     }
 
     fn names(files: &[&str]) -> HashSet<String> {
@@ -1006,7 +1004,7 @@ mod tests {
         let mut rig = Rig::new();
         rig.plan.reruns = 2;
         let result = rig
-            .run(async |_: &mut FakeCase| Err(SeleniumBaseError::Skipped("no browser".to_owned())))
+            .run(async |_: &mut FakeCase| Err(SeleniumBaseError::skipped("no browser".to_owned())))
             .await;
         assert!(result.is_ok(), "{result:?}");
         let launches = rig

@@ -103,7 +103,7 @@ async fn last_root<'a>(
     driver: &WebDriver,
     pieces: &'a [String],
 ) -> Result<Walk<'a>, SeleniumBaseError> {
-    let empty = || SeleniumBaseError::InvalidSelector("empty shadow selector".to_owned());
+    let empty = || SeleniumBaseError::invalid_selector("empty shadow selector".to_owned());
     let (last, hosts) = pieces.split_last().ok_or_else(empty)?;
     let (first, inner) = hosts.split_first().ok_or_else(empty)?;
     let mut so_far = first.clone();

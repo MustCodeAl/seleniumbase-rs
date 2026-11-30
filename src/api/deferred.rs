@@ -112,7 +112,7 @@ impl AssertTarget for BaseCase {
             .await
             .map_err(|error| match error {
                 SeleniumBaseError::InvalidSelector(_) => error,
-                _ => SeleniumBaseError::AssertionFailed(format!(
+                _ => SeleniumBaseError::assertion_failed(format!(
                     "element '{css}' was not visible after {DEFERRED_WAIT_SECS}s"
                 )),
             })
@@ -123,7 +123,7 @@ impl AssertTarget for BaseCase {
             .await
             .map_err(|error| match error {
                 SeleniumBaseError::InvalidSelector(_) => error,
-                _ => SeleniumBaseError::AssertionFailed(format!(
+                _ => SeleniumBaseError::assertion_failed(format!(
                     "element '{css}' was not present after {DEFERRED_WAIT_SECS}s"
                 )),
             })
@@ -148,7 +148,7 @@ impl AssertTarget for BaseCase {
             .await
             .map_err(|error| match error {
                 SeleniumBaseError::InvalidSelector(_) => error,
-                _ => SeleniumBaseError::AssertionFailed(format!(
+                _ => SeleniumBaseError::assertion_failed(format!(
                     "element '{css}' showed no text after {DEFERRED_WAIT_SECS}s"
                 )),
             })
@@ -397,7 +397,7 @@ impl DeferredAsserts {
         }
         let failures = std::mem::take(&mut self.failures);
         let lines: Vec<String> = failures.iter().map(ToString::to_string).collect();
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "{} deferred assertion(s) failed:\n{}",
             failures.len(),
             lines.join("\n")
@@ -488,7 +488,7 @@ mod tests {
                 .push(format!("exact text {text} in {css} on {}", self.url));
             match self.text_of(css) {
                 Some(content) if content == text => Ok(()),
-                _ => Err(SeleniumBaseError::AssertionFailed(format!(
+                _ => Err(SeleniumBaseError::assertion_failed(format!(
                     "exact text '{text}' not found in {css}"
                 ))),
             }
@@ -503,7 +503,7 @@ mod tests {
                 {
                     Ok(())
                 }
-                _ => Err(SeleniumBaseError::AssertionFailed(format!(
+                _ => Err(SeleniumBaseError::assertion_failed(format!(
                     "{css} has no visible text"
                 ))),
             }
@@ -522,7 +522,7 @@ mod tests {
                 .find(|(selector, _)| *selector == css.as_str())
             {
                 Some((_, content)) if content.contains(text) => Ok(()),
-                _ => Err(SeleniumBaseError::AssertionFailed(format!(
+                _ => Err(SeleniumBaseError::assertion_failed(format!(
                     "text '{text}' not found in {css}"
                 ))),
             }

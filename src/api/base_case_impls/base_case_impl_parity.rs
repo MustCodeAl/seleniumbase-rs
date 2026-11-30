@@ -49,13 +49,13 @@ fn saved_cookies_path(base: &Path, name: &str) -> Result<PathBuf, SeleniumBaseEr
 /// is not JSON.
 fn read_saved_cookies(path: &Path) -> Result<Value, SeleniumBaseError> {
     let text = std::fs::read_to_string(path).map_err(|e| {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "Failed to read the cookies in {}: {e}",
             path.display()
         ))
     })?;
     serde_json::from_str(text.trim()).map_err(|e| {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "{} does not hold cookies as JSON: {e}",
             path.display()
         ))
@@ -98,13 +98,13 @@ fn prepare_cookie(cookie: &mut Cookie, origin: &str, expiry: CookieExpiry, now: 
 /// with a string `name` and `value`, or holds a field that is not a cookie's.
 fn saved_cookie(entry: Value, path: &Path) -> Result<Cookie, SeleniumBaseError> {
     if !entry.is_object() {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "{} holds a cookie that is not an object",
             path.display()
         )));
     }
     serde_json::from_value(entry).map_err(|e| {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "{} holds a cookie that cannot be used: {e}",
             path.display()
         ))

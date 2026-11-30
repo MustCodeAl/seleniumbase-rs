@@ -110,7 +110,7 @@ pub fn is_shadow_selector(selector: &str) -> bool {
 /// ```
 pub fn shadow_chain(selector: &str) -> Result<Vec<String>, SeleniumBaseError> {
     if selector.trim_end().ends_with(COMBINATOR) {
-        return Err(SeleniumBaseError::InvalidSelector(ENDS_ON_ROOT.to_owned()));
+        return Err(SeleniumBaseError::invalid_selector(ENDS_ON_ROOT.to_owned()));
     }
     let mut pieces = Vec::new();
     let mut start = 0;
@@ -120,7 +120,7 @@ pub fn shadow_chain(selector: &str) -> Result<Vec<String>, SeleniumBaseError> {
     }
     pieces.push(selector[start..].trim());
     if pieces.iter().any(|piece| piece.is_empty()) {
-        return Err(SeleniumBaseError::InvalidSelector(format!(
+        return Err(SeleniumBaseError::invalid_selector(format!(
             "a Shadow DOM selector needs an element before and after each ::shadow: {selector}"
         )));
     }

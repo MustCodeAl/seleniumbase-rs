@@ -65,7 +65,7 @@ impl Settings {
         if self.browser.executable_path.is_none()
             && !matches!(browser, Browser::Chrome | Browser::Chromium)
         {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "the pure CDP engine starts Chrome or Chromium; set chrome_bin to run {browser}"
             )));
         }

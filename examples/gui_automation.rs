@@ -75,9 +75,7 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
         .execute_script("return document.activeElement.id")
         .await?;
     if focused.as_str() != Some("note") {
-        return Err(SeleniumBaseError::AssertionFailed(
-            "the text field does not have focus, so no native keys were sent".to_owned(),
-        ));
+        return Err(SeleniumBaseError::assertion_failed("the text field does not have focus, so no native keys were sent".to_owned()));
     }
 
     sb.gui_write("Hello from the OS keyboard")?;
@@ -101,7 +99,7 @@ async fn wait_for_value(sb: &mut BaseCase, expected: &str) -> Result<()> {
         }
         sb.sleep(0.1).await;
     }
-    Err(SeleniumBaseError::AssertionFailed(format!(
+    Err(SeleniumBaseError::assertion_failed(format!(
         "the text field never held '{expected}'; was the browser window in front?"
     )))
 }

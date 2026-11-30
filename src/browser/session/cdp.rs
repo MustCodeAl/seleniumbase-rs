@@ -40,7 +40,7 @@ impl BrowserSession {
     /// [`SeleniumBaseError::CdpDriver`].
     pub fn devtools(&self) -> Result<CdpClient, SeleniumBaseError> {
         let driver = self.driver.as_ref().ok_or_else(|| {
-            SeleniumBaseError::Unsupported("the session has no browser driver".to_owned())
+            SeleniumBaseError::unsupported("the session has no browser driver".to_owned())
         })?;
         Ok(CdpClient::new(driver))
     }
@@ -69,11 +69,9 @@ impl BrowserSession {
         let capabilities =
             serde_json::to_value(self.webdriver()?.handle().capabilities()).unwrap_or(Value::Null);
         let address = proxy_auth::debugger_address(&capabilities).ok_or_else(|| {
-            SeleniumBaseError::Unsupported(
-                "the driver reported no DevTools address (debuggerAddress): only a Chromium \
-                 session has an endpoint to share"
-                    .to_owned(),
-            )
+            SeleniumBaseError::unsupported("the driver reported no DevTools address (debuggerAddress): only a Chromium \
+             session has an endpoint to share"
+                .to_owned())
         })?;
         let address = if address.contains("://") {
             address
@@ -193,9 +191,7 @@ impl BrowserSession {
                 .execute("Network.getCookies", json!({ "urls": [url] }))
                 .await?;
             let cookies = response["cookies"].as_array().ok_or_else(|| {
-                SeleniumBaseError::CdpDriver(
-                    "Network.getCookies answered no list of cookies".to_owned(),
-                )
+                SeleniumBaseError::cdp_driver("Network.getCookies answered no list of cookies".to_owned())
             })?;
             return Ok(cookies.iter().map(Cookie::from_protocol).collect());
         }
@@ -203,9 +199,7 @@ impl BrowserSession {
             let url = self.webdriver()?.current_url().await?;
             let response = cdp.cookies(url.as_str()).await?;
             let cookies = response["cookies"].as_array().ok_or_else(|| {
-                SeleniumBaseError::CdpDriver(
-                    "Network.getCookies answered no list of cookies".to_owned(),
-                )
+                SeleniumBaseError::cdp_driver("Network.getCookies answered no list of cookies".to_owned())
             })?;
             return Ok(cookies.iter().map(Cookie::from_protocol).collect());
         }
@@ -226,12 +220,10 @@ impl BrowserSession {
     /// Returns the driver's error when it keeps no `performance` log.
     pub async fn cdp_events(&self) -> Result<Vec<CdpEvent>, SeleniumBaseError> {
         if self.external_page.is_some() {
-            return Err(SeleniumBaseError::Unsupported(
-                "cdp_events reads the performance log of a driver, which a direct CDP attachment \
-                 has none of: subscribe to the tab's protocol events with `Page::events()` \
-                 (`BaseCase::devtools_endpoint()` reaches the browser)"
-                    .to_owned(),
-            ));
+            return Err(SeleniumBaseError::unsupported("cdp_events reads the performance log of a driver, which a direct CDP attachment \
+             has none of: subscribe to the tab's protocol events with `Page::events()` \
+             (`BaseCase::devtools_endpoint()` reaches the browser)"
+                .to_owned()));
         }
 
         let entries = self.webdriver()?.get_log("performance").await?;
@@ -302,7 +294,7 @@ impl BrowserSession {
             .iter()
             .any(|prefix| lowered.starts_with(prefix))
         {
-            return Err(SeleniumBaseError::Unsupported(format!(
+            return Err(SeleniumBaseError::unsupported(format!(
                 "{name} has no DevTools channel through WebDriver, so the network of its \
                      window cannot be throttled; use a Chromium browser"
             )));
@@ -391,9 +383,7 @@ impl BrowserSession {
     /// The session's DevTools client, kept for the CDP and UC modes.
     pub(super) fn cdp_client(&self) -> Result<&CdpClient, SeleniumBaseError> {
         self.cdp.as_ref().ok_or_else(|| {
-            SeleniumBaseError::Unsupported(
-                "CDP is unavailable for this session. Enable mode cdp or uc.".to_owned(),
-            )
+            SeleniumBaseError::unsupported("CDP is unavailable for this session. Enable mode cdp or uc.".to_owned())
         })
     }
 }

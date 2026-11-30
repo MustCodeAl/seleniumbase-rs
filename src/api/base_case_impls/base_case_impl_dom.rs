@@ -72,7 +72,7 @@ impl BaseCase {
     pub async fn load_html_file(&mut self, path: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         let abs = std::fs::canonicalize(path)?;
         let url = url::Url::from_file_path(&abs)
-            .map_err(|_| SeleniumBaseError::InvalidConfig("invalid file path".to_owned()))?;
+            .map_err(|_| SeleniumBaseError::invalid_config("invalid file path".to_owned()))?;
         self.open(url.as_str()).await
     }
 
@@ -520,7 +520,7 @@ async fn fetch_text(url: &str) -> Result<String, SeleniumBaseError> {
 /// The origin of `url`, serialized the way `window.location.origin` does.
 fn origin_of_url(url: &str) -> Result<String, SeleniumBaseError> {
     let parsed = url::Url::parse(url)
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("invalid URL '{url}': {e}")))?;
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("invalid URL '{url}': {e}")))?;
     // Chrome reports a local file's origin as `file://`; the URL standard calls it opaque.
     if parsed.scheme() == "file" {
         return Ok("file://".to_owned());

@@ -60,7 +60,7 @@ pub fn name_or_default(name: Option<&str>) -> &str {
 
 /// The error for a tour name that nothing was created under.
 pub(crate) fn missing_tour(name: &str) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(format!("Tour {{{name}}} does not exist!"))
+    SeleniumBaseError::invalid_config(format!("Tour {{{name}}} does not exist!"))
 }
 
 /// The CSS selector a tour step attaches to for `selector`, as Python's
@@ -131,7 +131,7 @@ impl FromStr for ShepherdTheme {
             "default" => Ok(Self::Default),
             "square" => Ok(Self::Square),
             "square-dark" => Ok(Self::SquareDark),
-            _ => Err(SeleniumBaseError::InvalidConfig(format!(
+            _ => Err(SeleniumBaseError::invalid_config(format!(
                 "{text:?} is not a Shepherd theme (expected light, arrows, dark, default, \
                  square or square-dark)"
             ))),
@@ -180,7 +180,7 @@ impl FromStr for TourTheme {
             other => ShepherdTheme::from_str(other)
                 .map(Self::Shepherd)
                 .map_err(|_| {
-                    SeleniumBaseError::InvalidConfig(format!(
+                    SeleniumBaseError::invalid_config(format!(
                         "{text:?} is not a tour theme (expected bootstrap, driverjs, hopscotch, \
                      introjs, shepherd, or a Shepherd look: light, arrows, dark, default, \
                      square, square-dark)"
@@ -226,7 +226,7 @@ impl FromStr for TourAlignment {
             "bottom" => Ok(Self::Bottom),
             "left" => Ok(Self::Left),
             "right" => Ok(Self::Right),
-            _ => Err(SeleniumBaseError::InvalidConfig(format!(
+            _ => Err(SeleniumBaseError::invalid_config(format!(
                 "{text:?} is not an alignment (expected top, bottom, left or right)"
             ))),
         }
@@ -801,9 +801,7 @@ impl IntroJsColors {
                 if is_hex_color(color) {
                     Ok(color.to_owned())
                 } else {
-                    Err(SeleniumBaseError::InvalidConfig(
-                        "Expecting a hex value color that starts with \"#\"!".to_owned(),
-                    ))
+                    Err(SeleniumBaseError::invalid_config("Expecting a hex value color that starts with \"#\"!".to_owned()))
                 }
             }
             _ => Ok(default.to_owned()),
@@ -1028,7 +1026,7 @@ impl Tour {
         colors: &IntroJsColors,
     ) -> Result<TourPlan, SeleniumBaseError> {
         if self.steps.is_empty() {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "Tour {{{name}}} has no steps! Add one with add_tour_step first."
             )));
         }

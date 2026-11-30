@@ -57,7 +57,7 @@ impl BaseCase {
     /// Python's message, before a browser is started.
     pub(crate) fn check_recorder_browser(config: &BrowserConfig) -> Result<(), SeleniumBaseError> {
         if config.recorder_mode() && !config.browser.kind.is_chromium_based() {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "Recorder Mode ONLY supports Chrome and Edge!\n(Your browser choice was: \"{}\")",
                 config.browser.kind
             )));
@@ -149,10 +149,8 @@ impl BaseCase {
     /// Chromium-based, and the driver's error when the tab cannot be reached.
     pub async fn activate_recorder(&mut self) -> Result<(), SeleniumBaseError> {
         if !self.config.browser.kind.is_chromium_based() {
-            return Err(SeleniumBaseError::InvalidConfig(
-                "The SeleniumBase Recorder is for Chromium only!\n    (Supported browsers: Chrome and Edge)"
-                    .to_owned(),
-            ));
+            return Err(SeleniumBaseError::invalid_config("The SeleniumBase Recorder is for Chromium only!\n    (Supported browsers: Chrome and Edge)"
+                .to_owned()));
         }
         let url = self.current_url().await?;
         if NOT_RECORDED_SCHEMES
@@ -493,9 +491,7 @@ impl BaseCase {
         .await?;
         self.extend_time_limit(started.elapsed());
         match exit {
-            crate::api::recorder::BreakpointExit::Quit => Err(SeleniumBaseError::Skipped(
-                "recorder breakpoint: quit".to_owned(),
-            )),
+            crate::api::recorder::BreakpointExit::Quit => Err(SeleniumBaseError::skipped("recorder breakpoint: quit".to_owned())),
             crate::api::recorder::BreakpointExit::Continue => {
                 if let Err(error) = self.save_screenshot_to_logs().await {
                     let _ = writeln!(out, "(could not save a screenshot: {error})");

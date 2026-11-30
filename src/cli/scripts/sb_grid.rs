@@ -333,7 +333,7 @@ fn save(dest: &Path, bytes: &[u8]) -> Result<(), SeleniumBaseError> {
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
     file.write_all(bytes)?;
     file.persist(dest)
-        .map_err(|error| SeleniumBaseError::Io(error.error))?;
+        .map_err(|error| SeleniumBaseError::from(error.error))?;
     Ok(())
 }
 

@@ -16,31 +16,31 @@ pub fn xor_obfuscate(plaintext: &str, key: &str) -> String {
 pub fn xor_deobfuscate(ciphertext: &str, key: &str) -> Result<String, SeleniumBaseError> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(ciphertext)
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("bad base64: {e}")))?;
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("bad base64: {e}")))?;
     let plain: Vec<u8> = bytes
         .iter()
         .zip(key.bytes().cycle())
         .map(|(&a, b)| a ^ b)
         .collect();
     String::from_utf8(plain)
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("invalid utf8: {e}")))
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("invalid utf8: {e}")))
 }
 
 pub fn aes_encrypt(plaintext: &str, key: &[u8]) -> Result<String, SeleniumBaseError> {
     let key: &[u8; 32] = key
         .try_into()
-        .map_err(|_| SeleniumBaseError::InvalidConfig("AES key must be 32 bytes".to_string()))?;
+        .map_err(|_| SeleniumBaseError::invalid_config("AES key must be 32 bytes".to_string()))?;
     let unbound = UnboundKey::new(&AES_256_GCM, key)
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("AES key setup failed: {e}")))?;
+        .map_err(|e| SeleniumBaseError::unsupported(format!("AES key setup failed: {e}")))?;
     let key = LessSafeKey::new(unbound);
     let rng = SystemRandom::new();
     let mut nonce_bytes = [0u8; 12];
     rng.fill(&mut nonce_bytes)
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("rng failed: {e}")))?;
+        .map_err(|e| SeleniumBaseError::unsupported(format!("rng failed: {e}")))?;
     let nonce = Nonce::assume_unique_for_key(nonce_bytes);
     let mut in_out = plaintext.as_bytes().to_vec();
     key.seal_in_place_append_tag(nonce, Aad::empty(), &mut in_out)
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("encryption failed: {e}")))?;
+        .map_err(|e| SeleniumBaseError::unsupported(format!("encryption failed: {e}")))?;
     let mut output = nonce_bytes.to_vec();
     output.extend_from_slice(&in_out);
     Ok(base64::engine::general_purpose::STANDARD.encode(&output))
@@ -49,29 +49,27 @@ pub fn aes_encrypt(plaintext: &str, key: &[u8]) -> Result<String, SeleniumBaseEr
 pub fn aes_decrypt(ciphertext: &str, key: &[u8]) -> Result<String, SeleniumBaseError> {
     let key: &[u8; 32] = key
         .try_into()
-        .map_err(|_| SeleniumBaseError::InvalidConfig("AES key must be 32 bytes".to_string()))?;
+        .map_err(|_| SeleniumBaseError::invalid_config("AES key must be 32 bytes".to_string()))?;
     let data = base64::engine::general_purpose::STANDARD
         .decode(ciphertext)
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("bad base64: {e}")))?;
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("bad base64: {e}")))?;
     if data.len() < 12 {
-        return Err(SeleniumBaseError::InvalidConfig(
-            "ciphertext too short".to_string(),
-        ));
+        return Err(SeleniumBaseError::invalid_config("ciphertext too short".to_string()));
     }
     let (nonce_bytes, cipher) = data.split_at(12);
     let nonce_bytes: [u8; 12] = nonce_bytes
         .try_into()
-        .map_err(|_| SeleniumBaseError::InvalidConfig("ciphertext too short".to_string()))?;
+        .map_err(|_| SeleniumBaseError::invalid_config("ciphertext too short".to_string()))?;
     let nonce = Nonce::assume_unique_for_key(nonce_bytes);
     let unbound = UnboundKey::new(&AES_256_GCM, key)
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("AES key setup failed: {e}")))?;
+        .map_err(|e| SeleniumBaseError::unsupported(format!("AES key setup failed: {e}")))?;
     let key = LessSafeKey::new(unbound);
     let mut in_out = cipher.to_vec();
     let plain = key
         .open_in_place(nonce, Aad::empty(), &mut in_out)
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("decryption failed: {e}")))?;
+        .map_err(|e| SeleniumBaseError::unsupported(format!("decryption failed: {e}")))?;
     String::from_utf8(plain.to_vec())
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("invalid utf8: {e}")))
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("invalid utf8: {e}")))
 }
 
 /// Prefix that marks a token made by [`encrypt_with_passphrase`], so the format
@@ -89,7 +87,7 @@ pub(crate) fn derive_key(
     iterations: u32,
 ) -> Result<[u8; 32], SeleniumBaseError> {
     let iterations = std::num::NonZeroU32::new(iterations).ok_or_else(|| {
-        SeleniumBaseError::InvalidConfig("iterations must be non-zero".to_string())
+        SeleniumBaseError::invalid_config("iterations must be non-zero".to_string())
     })?;
     let mut key = [0_u8; 32];
     ring::pbkdf2::derive(
@@ -108,14 +106,12 @@ fn encrypt_with_iterations(
     iterations: u32,
 ) -> Result<String, SeleniumBaseError> {
     if passphrase.is_empty() {
-        return Err(SeleniumBaseError::InvalidConfig(
-            "the passphrase must not be empty".to_string(),
-        ));
+        return Err(SeleniumBaseError::invalid_config("the passphrase must not be empty".to_string()));
     }
     let mut salt = [0_u8; SALT_LEN];
     SystemRandom::new()
         .fill(&mut salt)
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("rng failed: {e}")))?;
+        .map_err(|e| SeleniumBaseError::unsupported(format!("rng failed: {e}")))?;
     let key = derive_key(passphrase, &salt, iterations)?;
     let sealed = aes_encrypt(plaintext, &key)?;
     let salt = base64::engine::general_purpose::STANDARD.encode(salt);
@@ -151,7 +147,7 @@ pub fn encrypt_with_passphrase(
 /// was modified.
 pub fn decrypt_with_passphrase(token: &str, passphrase: &str) -> Result<String, SeleniumBaseError> {
     let malformed =
-        || SeleniumBaseError::InvalidConfig("not a token made by `sbrs encrypt`".to_string());
+        || SeleniumBaseError::invalid_config("not a token made by `sbrs encrypt`".to_string());
     let mut parts = token.trim().splitn(4, ':');
     if parts.next() != Some(TOKEN_PREFIX) {
         return Err(malformed());

@@ -541,7 +541,7 @@ pub(crate) fn closed_without_answer() -> SeleniumBaseError {
 }
 
 fn invalid(message: impl Into<String>) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(message.into())
+    SeleniumBaseError::invalid_config(message.into())
 }
 
 /// Python's `repr` of a list of strings, as its messages print the choices.

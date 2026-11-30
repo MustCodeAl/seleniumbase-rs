@@ -514,7 +514,7 @@ pub(crate) fn check_level(level: f64) -> Result<u8, SeleniumBaseError> {
     (0..=3)
         .find(|&allowed| f64::from(allowed) == level)
         .ok_or_else(|| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "Parameter \"level\" must be set to 0, 1, 2, or 3, not {level}!"
             ))
         })
@@ -642,13 +642,13 @@ fn first_difference(saved: &[Value], current: &[Value]) -> Option<String> {
 
 fn write_baseline(dir: &Path, file: &str, bytes: &[u8]) -> Result<(), SeleniumBaseError> {
     std::fs::write(dir.join(file), bytes).map_err(|e| {
-        SeleniumBaseError::InvalidConfig(format!("failed to write {file} of the baseline: {e}"))
+        SeleniumBaseError::invalid_config(format!("failed to write {file} of the baseline: {e}"))
     })
 }
 
 fn read_baseline(dir: &Path, file: &str) -> Result<String, SeleniumBaseError> {
     std::fs::read_to_string(dir.join(file)).map_err(|e| {
-        SeleniumBaseError::InvalidConfig(format!("failed to read {file} of the baseline: {e}"))
+        SeleniumBaseError::invalid_config(format!("failed to read {file} of the baseline: {e}"))
     })
 }
 
@@ -670,7 +670,7 @@ pub(crate) fn check_page_structure(
     let current = tag_levels(html)?;
     if reset || !BASELINE_FILES.iter().all(|file| dir.join(file).is_file()) {
         std::fs::create_dir_all(dir).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to create the baseline folder: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to create the baseline folder: {e}"))
         })?;
         write_baseline(dir, "baseline.png", png)?;
         write_baseline(dir, "page_url.txt", url.as_bytes())?;
@@ -681,12 +681,10 @@ pub(crate) fn check_page_structure(
     }
     write_baseline(dir, "latest.png", png)?;
     if domain(read_baseline(dir, "page_url.txt")?.trim()) != domain(url) {
-        return Err(SeleniumBaseError::AssertionFailed(
-            "Page Domain Mismatch Failure: Current Page Domain doesn't match the Page Domain \
-             of the Baseline! Can't compare two completely different sites! Reset the \
-             baseline with RunSettingsBuilder::reset_visual_baseline."
-                .to_owned(),
-        ));
+        return Err(SeleniumBaseError::assertion_failed("Page Domain Mismatch Failure: Current Page Domain doesn't match the Page Domain \
+         of the Baseline! Can't compare two completely different sites! Reset the \
+         baseline with RunSettingsBuilder::reset_visual_baseline."
+            .to_owned()));
     }
     // Level 0 is the dry run: it compares all three and reports every difference.
     let compared = if level == 0 {
@@ -709,7 +707,7 @@ pub(crate) fn check_page_structure(
     if failures.is_empty() {
         Ok(())
     } else {
-        Err(SeleniumBaseError::AssertionFailed(failures.join("\n")))
+        Err(SeleniumBaseError::assertion_failed(failures.join("\n")))
     }
 }
 
@@ -741,9 +739,7 @@ mod tests {
     use super::*;
 
     fn difference() -> Result<(), SeleniumBaseError> {
-        Err(SeleniumBaseError::AssertionFailed(
-            "Visual regression detected for 'home'".to_owned(),
-        ))
+        Err(SeleniumBaseError::assertion_failed("Visual regression detected for 'home'".to_owned()))
     }
 
     #[test]
@@ -766,9 +762,7 @@ mod tests {
 
     #[test]
     fn level_zero_still_fails_when_the_baseline_cannot_be_read() {
-        let unreadable = Err(SeleniumBaseError::InvalidConfig(
-            "failed to read baseline: denied".to_owned(),
-        ));
+        let unreadable = Err(SeleniumBaseError::invalid_config("failed to read baseline: denied".to_owned()));
         assert!(matches!(
             apply_check_level(unreadable, 0.0),
             Err(SeleniumBaseError::InvalidConfig(_))

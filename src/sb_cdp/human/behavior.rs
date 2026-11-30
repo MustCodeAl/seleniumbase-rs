@@ -205,7 +205,7 @@ impl BehaviorBuilder {
             if value.is_finite() && (low..=high).contains(&value) {
                 Ok(())
             } else {
-                Err(SeleniumBaseError::InvalidConfig(format!(
+                Err(SeleniumBaseError::invalid_config(format!(
                     "{name} must be between {low} and {high}, got {value}"
                 )))
             }

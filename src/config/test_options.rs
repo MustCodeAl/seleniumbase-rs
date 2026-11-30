@@ -317,7 +317,7 @@ fn read(
         // not where it came from; as an `InvalidConfig` it gets the variable and the flag.
         let error = match error {
             error @ SeleniumBaseError::InvalidConfig(_) => error,
-            other => SeleniumBaseError::InvalidConfig(other.to_string()),
+            other => SeleniumBaseError::invalid_config(other.to_string()),
         };
         problems.push(SettingsProblem {
             source: env.to_owned(),
@@ -583,7 +583,7 @@ pub(crate) fn read_variables(raw: &dyn Fn(&str) -> Option<String>) -> Variables 
         }
         Err(error) => problems.push(SettingsProblem {
             source: "settings".to_owned(),
-            error: SeleniumBaseError::InvalidConfig(format!(
+            error: SeleniumBaseError::invalid_config(format!(
                 "the settings cannot be layered: {error}"
             )),
         }),

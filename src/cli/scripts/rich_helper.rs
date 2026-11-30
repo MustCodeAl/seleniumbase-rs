@@ -233,7 +233,7 @@ pub fn exit_code_for(error: &(dyn Error + 'static)) -> u8 {
     if let Some(error) = own_error(error) {
         error.exit_code()
     } else if error.is::<std::io::Error>() {
-        SeleniumBaseError::Io(std::io::Error::other("")).exit_code()
+        SeleniumBaseError::from(std::io::Error::other("")).exit_code()
     } else {
         1
     }
@@ -337,7 +337,7 @@ mod tests {
 
     #[test]
     fn an_error_report_has_the_summary_the_causes_and_the_hint() {
-        let error = SeleniumBaseError::Io(std::io::Error::new(
+        let error = SeleniumBaseError::from(std::io::Error::new(
             std::io::ErrorKind::NotFound,
             "settings.toml is missing",
         ));

@@ -171,9 +171,7 @@ async fn a_failing_test_leaves_the_three_files_and_closes_the_browser() {
         .run_with_browser(
             async || browsers.launch().await,
             async |_page| {
-                Err(SeleniumBaseError::AssertionFailed(
-                    "the cart is empty".to_owned(),
-                ))
+                Err(SeleniumBaseError::assertion_failed("the cart is empty".to_owned()))
             },
         )
         .await;
@@ -209,7 +207,7 @@ async fn no_screenshot_leaves_out_the_png() {
     let _ = fixture
         .run_with_browser(
             async || browsers.launch().await,
-            async |_page| Err(SeleniumBaseError::AssertionFailed("x".to_owned())),
+            async |_page| Err(SeleniumBaseError::assertion_failed("x".to_owned())),
         )
         .await;
     assert_eq!(
@@ -249,7 +247,7 @@ async fn a_test_that_fails_once_passes_on_a_rerun() {
             async || browsers.launch().await,
             async |_page| {
                 if runs.fetch_add(1, Ordering::SeqCst) == 0 {
-                    Err(SeleniumBaseError::AssertionFailed("flaky".to_owned()))
+                    Err(SeleniumBaseError::assertion_failed("flaky".to_owned()))
                 } else {
                     Ok(())
                 }

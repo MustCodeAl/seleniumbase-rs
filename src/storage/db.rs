@@ -12,7 +12,7 @@ pub(super) async fn open_file(path: &Path) -> Result<Database> {
         tokio::fs::create_dir_all(parent).await?;
     }
     let path = path.to_str().ok_or_else(|| {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "the database path is not valid UTF-8: {}",
             path.display()
         ))
@@ -55,24 +55,22 @@ pub(super) async fn prepare(
         }
         (Some(found), Some(stored)) => {
             if found != kind {
-                return Err(SeleniumBaseError::Database(format!(
+                return Err(SeleniumBaseError::database(format!(
                     "this file is a {found} database, not a {kind} database"
                 )));
             }
             let stored: i64 = stored.parse().map_err(|_| {
-                SeleniumBaseError::Database(format!("unreadable schema version {stored:?}"))
+                SeleniumBaseError::database(format!("unreadable schema version {stored:?}"))
             })?;
             if stored > version {
-                return Err(SeleniumBaseError::Database(format!(
+                return Err(SeleniumBaseError::database(format!(
                     "this {kind} database uses schema {stored}, but this release only \
                      understands up to {version}; upgrade seleniumbase-rs"
                 )));
             }
             Ok(())
         }
-        _ => Err(SeleniumBaseError::Database(
-            "the database's metadata is incomplete".to_owned(),
-        )),
+        _ => Err(SeleniumBaseError::database("the database's metadata is incomplete".to_owned())),
     }
 }
 
@@ -135,5 +133,5 @@ fn unexpected(idx: usize, wanted: &str, found: &Value) -> SeleniumBaseError {
         Value::Text(_) => "text",
         Value::Blob(_) => "a blob",
     };
-    SeleniumBaseError::Database(format!("column {idx} should be {wanted}, found {found}"))
+    SeleniumBaseError::database(format!("column {idx} should be {wanted}, found {found}"))
 }

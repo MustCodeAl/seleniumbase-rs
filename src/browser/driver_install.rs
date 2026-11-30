@@ -107,7 +107,7 @@ pub fn geckodriver_asset(os: &str, arch: &str) -> Result<&'static str, SeleniumB
         ("windows", "x86_64") => Ok("win64.zip"),
         ("windows", "x86") => Ok("win32.zip"),
         ("windows", "aarch64") => Ok("win-aarch64.zip"),
-        (os, arch) => Err(SeleniumBaseError::Unsupported(format!(
+        (os, arch) => Err(SeleniumBaseError::unsupported(format!(
             "geckodriver publishes no build for {os}-{arch}; put one in {DOWNLOADS_DIR}/ or on the PATH"
         ))),
     }
@@ -172,7 +172,7 @@ pub fn edgedriver_platform(os: &str, arch: &str) -> Result<&'static str, Seleniu
         ("windows", "x86_64") => Ok("win64"),
         ("windows", "x86") => Ok("win32"),
         ("windows", "aarch64") => Ok("arm64"),
-        (os, arch) => Err(SeleniumBaseError::Unsupported(format!(
+        (os, arch) => Err(SeleniumBaseError::unsupported(format!(
             "Microsoft publishes no msedgedriver for {os}-{arch}; put one in {DOWNLOADS_DIR}/ or on the PATH"
         ))),
     }

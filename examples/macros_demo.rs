@@ -93,9 +93,7 @@ async fn action_macros(sb: &mut BaseCase, url: String) -> Result<()> {
     let screenshot = dir.path().join("macros_demo.png");
     sb_screenshot!(sb, &screenshot)?;
     if !screenshot.is_file() {
-        return Err(SeleniumBaseError::AssertionFailed(
-            "sb_screenshot! wrote no file".to_owned(),
-        ));
+        return Err(SeleniumBaseError::assertion_failed("sb_screenshot! wrote no file".to_owned()));
     }
 
     // The message form panics instead of returning an error.

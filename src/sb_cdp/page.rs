@@ -813,10 +813,10 @@ impl Page {
         let errors = self.js_errors().await?;
         match errors.as_slice() {
             [] => Ok(()),
-            [only] => Err(SeleniumBaseError::AssertionFailed(format!(
+            [only] => Err(SeleniumBaseError::assertion_failed(format!(
                 "JS error detected: {only}"
             ))),
-            [first, rest @ ..] => Err(SeleniumBaseError::AssertionFailed(format!(
+            [first, rest @ ..] => Err(SeleniumBaseError::assertion_failed(format!(
                 "JS error detected: {first} (and {} more)",
                 rest.len()
             ))),
@@ -959,7 +959,7 @@ fn map_script_error(label: &str, description: &str) -> SeleniumBaseError {
         return SeleniumBaseError::element_not_interactable(label, first_line(rest));
     }
     if let Some(rest) = description.split("sbcdp:no-option:").nth(1) {
-        return SeleniumBaseError::InvalidSelector(format!(
+        return SeleniumBaseError::invalid_selector(format!(
             "no such option in {label}: {}",
             first_line(rest)
         ));
@@ -969,7 +969,7 @@ fn map_script_error(label: &str, description: &str) -> SeleniumBaseError {
         || description.contains("sbcdp:bad-selector:")
     {
         let reason = first_line(description);
-        return SeleniumBaseError::InvalidSelector(if label.is_empty() {
+        return SeleniumBaseError::invalid_selector(if label.is_empty() {
             reason
         } else {
             format!("{label}: {reason}")

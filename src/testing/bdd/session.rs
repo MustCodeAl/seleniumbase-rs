@@ -54,7 +54,7 @@ struct Back<C> {
 type Handover<C> = Result<(C, oneshot::Sender<Back<C>>)>;
 
 fn lost() -> SeleniumBaseError {
-    SeleniumBaseError::TestLifecycle("the scenario's browser was lost".to_owned())
+    SeleniumBaseError::test_lifecycle("the scenario's browser was lost".to_owned())
 }
 
 /// The case of an attempt as the lifecycle sees it. It is empty while the
@@ -151,7 +151,7 @@ impl<C: TestCase + 'static> Scenario<C> {
             .name("sb-scenario".to_owned())
             .spawn(move || run_thread(&plan, &finalizers, &launch, ready))
             .map_err(|error| {
-                SeleniumBaseError::TestLifecycle(format!(
+                SeleniumBaseError::test_lifecycle(format!(
                     "the scenario's browser thread did not start: {error}"
                 ))
             })?;
@@ -167,9 +167,7 @@ impl<C: TestCase + 'static> Scenario<C> {
                 Err(error)
             }
             Err(_) => Err(match thread.join() {
-                Err(_) => SeleniumBaseError::TestLifecycle(
-                    "the scenario's browser thread panicked".to_owned(),
-                ),
+                Err(_) => SeleniumBaseError::test_lifecycle("the scenario's browser thread panicked".to_owned()),
                 Ok(_) => lost(),
             }),
         }
@@ -202,9 +200,7 @@ impl<C: TestCase + 'static> Drop for Scenario<C> {
         let failed = std::thread::panicking();
         if let (Some(case), Some(back)) = (self.case.take(), self.back.take()) {
             let verdict = if failed {
-                Err(SeleniumBaseError::AssertionFailed(
-                    take_last_panic().unwrap_or_else(|| "the scenario failed".to_owned()),
-                ))
+                Err(SeleniumBaseError::assertion_failed(take_last_panic().unwrap_or_else(|| "the scenario failed".to_owned())))
             } else {
                 Ok(())
             };
@@ -237,7 +233,7 @@ fn run_thread<C: TestCase>(
     {
         Ok(runtime) => runtime,
         Err(error) => {
-            drop(ready.send(Err(SeleniumBaseError::TestLifecycle(format!(
+            drop(ready.send(Err(SeleniumBaseError::test_lifecycle(format!(
                 "the scenario's runtime did not start: {error}"
             )))));
             return Ok(());

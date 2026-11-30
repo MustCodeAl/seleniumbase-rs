@@ -229,9 +229,7 @@ async fn a_test_that_failed_keeps_its_own_error_and_the_plugins_still_hear_it() 
         .run_with_browser(
             async || browsers.launch().await,
             async |_page| {
-                Err(SeleniumBaseError::AssertionFailed(
-                    "the cart is empty".into(),
-                ))
+                Err(SeleniumBaseError::assertion_failed("the cart is empty".into()))
             },
         )
         .await;
@@ -256,7 +254,7 @@ async fn a_skipped_test_is_reported_to_the_plugins_as_skipped_and_stays_a_skip()
     let result = fixture(logs.path(), |_| {})
         .run_with_browser(
             async || browsers.launch().await,
-            async |_page| Err(SeleniumBaseError::Skipped("not today".into())),
+            async |_page| Err(SeleniumBaseError::skipped("not today".into())),
         )
         .await;
 

@@ -249,7 +249,7 @@ impl ResultStore {
     /// result cannot be stored.
     pub async fn record(&self, run: RunId, result: &TestResult) -> Result<()> {
         if self.run(run).await?.is_none() {
-            return Err(SeleniumBaseError::Database(format!(
+            return Err(SeleniumBaseError::database(format!(
                 "there is no run {run}"
             )));
         }
@@ -463,7 +463,7 @@ fn now_ms() -> i64 {
 
 fn from_ms(ms: i64) -> Result<Timestamp> {
     Timestamp::from_millisecond(ms)
-        .map_err(|_| SeleniumBaseError::Database(format!("{ms} is not a valid time")))
+        .map_err(|_| SeleniumBaseError::database(format!("{ms} is not a valid time")))
 }
 
 fn saturating_i64(n: usize) -> i64 {
@@ -473,7 +473,7 @@ fn saturating_i64(n: usize) -> i64 {
 fn count(row: &turso::Row, idx: usize) -> Result<u32> {
     u32::try_from(db::integer(row, idx)?)
         .ok()
-        .ok_or_else(|| SeleniumBaseError::Database(format!("column {idx} is not a valid count")))
+        .ok_or_else(|| SeleniumBaseError::database(format!("column {idx} is not a valid count")))
 }
 
 #[cfg(test)]

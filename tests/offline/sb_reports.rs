@@ -107,9 +107,7 @@ async fn a_failed_test_is_recorded_with_its_evidence_in_pythons_layout() {
         .run_with_browser(
             async || mocked().await,
             async |_page| {
-                Err(SeleniumBaseError::AssertionFailed(
-                    "the cart is empty".to_owned(),
-                ))
+                Err(SeleniumBaseError::assertion_failed("the cart is empty".to_owned()))
             },
         )
         .await;
@@ -165,7 +163,7 @@ async fn an_attempt_that_will_be_run_again_is_not_the_result() {
         async || mocked().await,
         async |_page| {
             if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
-                return Err(SeleniumBaseError::AssertionFailed("flaky".to_owned()));
+                return Err(SeleniumBaseError::assertion_failed("flaky".to_owned()));
             }
             let summary = live.snapshot()?.summary();
             assert_eq!(
@@ -192,7 +190,7 @@ async fn a_test_that_fails_every_attempt_is_one_failed_row() {
     })
     .run_with_browser(
         async || mocked().await,
-        async |_page| Err(SeleniumBaseError::AssertionFailed("always".to_owned())),
+        async |_page| Err(SeleniumBaseError::assertion_failed("always".to_owned())),
     )
     .await;
     assert!(result.is_err());
@@ -208,7 +206,7 @@ async fn a_skip_is_a_skipped_row_with_its_reason() {
     let _ = fixture(&run, |_| {})
         .run_with_browser(
             async || mocked().await,
-            async |_page| Err(SeleniumBaseError::Skipped("no network".to_owned())),
+            async |_page| Err(SeleniumBaseError::skipped("no network".to_owned())),
         )
         .await;
     let recorded = only(&run);

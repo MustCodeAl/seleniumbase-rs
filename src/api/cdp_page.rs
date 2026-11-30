@@ -475,7 +475,7 @@ impl<'a> CdpPage<'a> {
             // The same bad selector is an `InvalidSelector` everywhere, as in
             // `find_element` and `sb_cdp`'s `Locator`.
             return Err(if reason.contains("is not a valid selector") {
-                SeleniumBaseError::InvalidSelector(reason.to_owned())
+                SeleniumBaseError::invalid_selector(reason.to_owned())
             } else {
                 SeleniumBaseError::cdp_driver(reason)
             });
@@ -576,9 +576,9 @@ impl<'a> CdpPage<'a> {
         let data = response
             .get("data")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| SeleniumBaseError::Unsupported("Screenshot data missing".to_owned()))?;
+            .ok_or_else(|| SeleniumBaseError::unsupported("Screenshot data missing".to_owned()))?;
         let bytes = BASE64_STANDARD.decode(data).map_err(|e| {
-            SeleniumBaseError::Unsupported(format!("Failed to decode screenshot: {e}"))
+            SeleniumBaseError::unsupported(format!("Failed to decode screenshot: {e}"))
         })?;
         std::fs::write(path, bytes)?;
         Ok(())
@@ -628,7 +628,7 @@ fn parse_found_node(response: &Value, selector: &str) -> Result<CdpNode, Seleniu
             .or_else(|| exception.get("text"))
             .and_then(Value::as_str)
             .unwrap_or("the script threw");
-        return Err(SeleniumBaseError::InvalidSelector(format!(
+        return Err(SeleniumBaseError::invalid_selector(format!(
             "{selector}: {reason}"
         )));
     }
@@ -676,9 +676,7 @@ fn parse_center(result: &Value, selector: &str) -> Result<(f64, f64), SeleniumBa
         .map(|items| items.iter().filter_map(Value::as_f64).collect())
         .unwrap_or_default();
     let &[left, top, width, height] = numbers.as_slice() else {
-        return Err(SeleniumBaseError::Unsupported(
-            "Invalid element rectangle".to_owned(),
-        ));
+        return Err(SeleniumBaseError::unsupported("Invalid element rectangle".to_owned()));
     };
     if width <= 0.0 && height <= 0.0 {
         return Err(SeleniumBaseError::element_not_interactable(
@@ -790,7 +788,7 @@ fn selected(
 ) -> Result<(), SeleniumBaseError> {
     match result.get("value") {
         Some(Value::Bool(true)) => Ok(()),
-        Some(Value::Bool(false)) => Err(SeleniumBaseError::InvalidSelector(missing_option())),
+        Some(Value::Bool(false)) => Err(SeleniumBaseError::invalid_selector(missing_option())),
         _ => Err(SeleniumBaseError::element_not_found(selector)),
     }
 }

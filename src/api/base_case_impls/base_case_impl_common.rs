@@ -82,9 +82,9 @@ where
             let error = last_error
                 .map(|error| format!(" (last error: {error})"))
                 .unwrap_or_default();
-            return Err(SeleniumBaseError::WaitTimeout(format!(
+            return Err(SeleniumBaseError::wait_timeout(format!(
                 "{failure} after {timeout_secs}s{seen}{error}"
-            )));
+            ), None));
         }
         tokio::time::sleep(WAIT_POLL_INTERVAL.min(deadline - now)).await;
     }
@@ -149,7 +149,7 @@ fn link_check_client() -> Result<&'static reqwest::Client, SeleniumBaseError> {
                 .map_err(|e| e.to_string())
         })
         .as_ref()
-        .map_err(|reason| SeleniumBaseError::InvalidConfig(reason.clone()))
+        .map_err(|reason| SeleniumBaseError::invalid_config(reason.clone()))
 }
 
 /// HTTP status code `url` answers with.
@@ -189,7 +189,7 @@ async fn check_links(links: Vec<String>) -> Vec<(String, Result<u16, SeleniumBas
 }
 
 fn regex_or_err(pattern: &str) -> Result<Regex, SeleniumBaseError> {
-    Regex::new(pattern).map_err(|e| SeleniumBaseError::InvalidConfig(e.to_string()))
+    Regex::new(pattern).map_err(|e| SeleniumBaseError::invalid_config(e.to_string()))
 }
 
 impl BaseCase {
@@ -199,7 +199,7 @@ impl BaseCase {
 
     /// Fails the test immediately with `message`.
     pub fn fail(&self, message: &str) -> Result<(), SeleniumBaseError> {
-        Err(SeleniumBaseError::AssertionFailed(message.to_owned()))
+        Err(SeleniumBaseError::assertion_failed(message.to_owned()))
     }
 
     /// Pauses for `seconds`, whole or fractional (`wait(2)`, `wait(0.5)`). The
@@ -254,7 +254,7 @@ impl BaseCase {
         poll_until_true(timeout, String::new(), || self.is_element_present(css))
             .await
             .map_err(|error| match error {
-                SeleniumBaseError::WaitTimeout(_) => SeleniumBaseError::AssertionFailed(format!(
+                SeleniumBaseError::WaitTimeout(_) => SeleniumBaseError::assertion_failed(format!(
                     "Element '{css}' was not present after {timeout}s"
                 )),
                 other => other,
@@ -297,7 +297,7 @@ impl BaseCase {
                 return Ok(());
             }
         }
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "None of the selectors were present: {}",
             selectors.join(", ")
         )))
@@ -323,7 +323,7 @@ impl BaseCase {
         )
         .await
         .map_err(|error| match error {
-            SeleniumBaseError::WaitTimeout(_) => SeleniumBaseError::AssertionFailed(format!(
+            SeleniumBaseError::WaitTimeout(_) => SeleniumBaseError::assertion_failed(format!(
                 "Exact text '{text}' was unexpectedly visible in '{css}'"
             )),
             other => other,
@@ -334,7 +334,7 @@ impl BaseCase {
     pub async fn assert_non_empty_text(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if !self.is_non_empty_text_visible(css).await? {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Element '{}' did not have non-empty visible text",
                 css
             )));
@@ -558,7 +558,7 @@ mod tests_common {
         let calls = AtomicUsize::new(0);
         let result = poll_until_true(3600, "never".to_owned(), || async {
             calls.fetch_add(1, Ordering::SeqCst);
-            Err(SeleniumBaseError::InvalidSelector("(".to_owned()))
+            Err(SeleniumBaseError::invalid_selector("(".to_owned()))
         })
         .await;
         assert!(matches!(result, Err(SeleniumBaseError::InvalidSelector(_))), "{result:?}");

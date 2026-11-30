@@ -56,7 +56,7 @@ impl BaseCase {
                 .iter()
                 .map(|i| format!("[{}] {}", i.rule, i.message))
                 .collect();
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "HTML inspector found {} issue(s): {}",
                 messages.len(),
                 messages.join("; ")

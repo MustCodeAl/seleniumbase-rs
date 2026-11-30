@@ -331,7 +331,7 @@ impl VisualBaseline {
             remove_file_if_present(&files.diff)?;
             let (width, height) = actual.dimensions();
             let (base_width, base_height) = baseline.dimensions();
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "visual check {name:?}: the screenshot is {width}x{height} pixels but the \
                  baseline {} is {base_width}x{base_height}, so nothing was compared; the \
                  screenshot is saved as {}. Fix the window size, or update the baseline if \
@@ -350,7 +350,7 @@ impl VisualBaseline {
         }
         write(&files.actual, png)?;
         write(&files.diff, &encode(&comparison.diff)?)?;
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "visual check {name:?}: similarity {:.5} is below the threshold {threshold}; \
              baseline {}, screenshot {}, differences {}",
             comparison.score,
@@ -389,7 +389,7 @@ impl VisualBaseline {
         if (0.0..=1.0).contains(&self.threshold) {
             Ok(self.threshold)
         } else {
-            Err(SeleniumBaseError::InvalidConfig(format!(
+            Err(SeleniumBaseError::invalid_config(format!(
                 "a visual threshold must be between 0.0 and 1.0, not {}",
                 self.threshold
             )))
@@ -398,7 +398,7 @@ impl VisualBaseline {
 
     fn files(&self, name: &str) -> Result<CheckFiles, SeleniumBaseError> {
         if name.is_empty() || safe_stem(name, "") != name {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "a visual baseline name must be 1 to 80 ASCII letters, digits, '-' or '_', \
                  not {name:?}"
             )));
@@ -501,7 +501,7 @@ fn encode(image: &RgbImage) -> Result<Vec<u8>, SeleniumBaseError> {
 }
 
 fn with_path(error: &io::Error, what: &str, path: &Path) -> SeleniumBaseError {
-    SeleniumBaseError::Io(io::Error::new(
+    SeleniumBaseError::from(io::Error::new(
         error.kind(),
         format!("cannot {what} {}: {error}", path.display()),
     ))

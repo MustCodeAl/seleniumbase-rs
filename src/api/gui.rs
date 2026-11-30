@@ -232,7 +232,7 @@ impl Gui {
     /// system rejects the input.
     pub fn press_key(&mut self, key: &str) -> Result<(), SeleniumBaseError> {
         let k = Self::key_from_str(key)
-            .ok_or_else(|| SeleniumBaseError::Gui(format!("unknown key: {key}")))?;
+            .ok_or_else(|| SeleniumBaseError::gui(format!("unknown key: {key}")))?;
         self.enigo.key(k, Direction::Click)?;
         Ok(())
     }
@@ -253,7 +253,7 @@ impl Gui {
 
         for key in keys {
             let k = Self::key_from_str(key)
-                .ok_or_else(|| SeleniumBaseError::Gui(format!("unknown key: {key}")))?;
+                .ok_or_else(|| SeleniumBaseError::gui(format!("unknown key: {key}")))?;
             if Self::is_modifier(k) {
                 modifiers.push(k);
             } else {
@@ -346,13 +346,13 @@ impl Gui {
 
 impl From<enigo::InputError> for SeleniumBaseError {
     fn from(err: enigo::InputError) -> Self {
-        SeleniumBaseError::Gui(err.to_string())
+        SeleniumBaseError::gui(err.to_string())
     }
 }
 
 impl From<enigo::NewConError> for SeleniumBaseError {
     fn from(err: enigo::NewConError) -> Self {
-        SeleniumBaseError::Gui(err.to_string())
+        SeleniumBaseError::gui(err.to_string())
     }
 }
 
@@ -375,7 +375,7 @@ mod tests {
         fn record(&mut self, entry: String) -> Result<(), SeleniumBaseError> {
             self.calls += 1;
             if self.fail_on == Some(self.calls) {
-                return Err(SeleniumBaseError::Gui(format!("failed: {entry}")));
+                return Err(SeleniumBaseError::gui(format!("failed: {entry}")));
             }
             self.log.push(entry);
             Ok(())

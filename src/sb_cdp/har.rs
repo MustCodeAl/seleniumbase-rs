@@ -634,7 +634,7 @@ impl HarStreamWriter {
     pub async fn from_path(path: impl AsRef<Path>) -> Result<Self, SeleniumBaseError> {
         let path = path.as_ref();
         let file = tokio::fs::File::create(path).await.map_err(|error| {
-            SeleniumBaseError::Io(std::io::Error::new(
+            SeleniumBaseError::from(std::io::Error::new(
                 error.kind(),
                 format!("cannot create HAR stream file {}: {error}", path.display()),
             ))
@@ -2474,7 +2474,7 @@ impl Har {
     pub fn save(&self, path: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         let path = path.as_ref();
         std::fs::write(path, self.to_json()?).map_err(|error| {
-            SeleniumBaseError::Io(std::io::Error::new(
+            SeleniumBaseError::from(std::io::Error::new(
                 error.kind(),
                 format!("cannot write the HAR {}: {error}", path.display()),
             ))

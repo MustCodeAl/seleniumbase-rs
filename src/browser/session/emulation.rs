@@ -38,7 +38,7 @@ impl BrowserSession {
             return Ok(());
         }
         let driver = self.driver.as_ref().ok_or_else(|| {
-            SeleniumBaseError::Unsupported("the session is not connected".to_owned())
+            SeleniumBaseError::unsupported("the session is not connected".to_owned())
         })?;
         // A WebDriver session of any mode can send DevTools commands; only the
         // CDP and UC modes keep a client for it.
@@ -97,7 +97,7 @@ impl BrowserSession {
             return Ok(());
         }
         let driver = self.driver.as_ref().ok_or_else(|| {
-            SeleniumBaseError::Unsupported("the session is not connected".to_owned())
+            SeleniumBaseError::unsupported("the session is not connected".to_owned())
         })?;
         let own;
         let cdp = match self.cdp.as_ref() {

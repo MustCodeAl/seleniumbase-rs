@@ -129,13 +129,13 @@ fn parse_selector(selector: &Selector) -> Result<ScraperSelector, SeleniumBaseEr
         Selector::TagName(tag) => tag.clone(),
         Selector::ClassName(class) => format!(".{class}"),
         Selector::XPath(_) | Selector::LinkText(_) | Selector::PartialLinkText(_) => {
-            return Err(SeleniumBaseError::InvalidSelector(format!(
+            return Err(SeleniumBaseError::invalid_selector(format!(
                 "'{selector}': a BeautifulSoup selector is CSS; XPath and link text need a browser"
             )));
         }
     };
     ScraperSelector::parse(&css)
-        .map_err(|e| SeleniumBaseError::InvalidSelector(format!("'{selector}': {e}")))
+        .map_err(|e| SeleniumBaseError::invalid_selector(format!("'{selector}': {e}")))
 }
 
 /// A snapshot of a parsed element with owned data.

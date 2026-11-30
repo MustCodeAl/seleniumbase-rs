@@ -111,7 +111,7 @@ fn base32_decode(input: &str) -> Result<Vec<u8>, SeleniumBaseError> {
         let val = ALPHABET
             .iter()
             .position(|&c| c as char == ch)
-            .ok_or_else(|| SeleniumBaseError::AssertionFailed("invalid base32 character".to_owned()))?
+            .ok_or_else(|| SeleniumBaseError::assertion_failed("invalid base32 character".to_owned()))?
             as u32;
         buffer = (buffer << 5) | val;
         bits_left += 5;
@@ -156,7 +156,7 @@ fn select_index_outcome(status: &Value, css: &Selector, index: usize) -> Result<
         Some("disabled") => format!("option {index} of '{css}' is disabled"),
         _ => format!("option {index} of '{css}' could not be selected"),
     };
-    Err(SeleniumBaseError::AssertionFailed(problem))
+    Err(SeleniumBaseError::assertion_failed(problem))
 }
 
 /// `text` without one trailing newline, and whether it had one: Python's
@@ -180,7 +180,7 @@ impl BaseCase {
         second: T,
     ) -> Result<(), SeleniumBaseError> {
         if first != second {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Expected {:?} to equal {:?}",
                 first, second
             )));
@@ -204,7 +204,7 @@ impl BaseCase {
         second: T,
     ) -> Result<(), SeleniumBaseError> {
         if first == second {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Expected {:?} to not equal {:?}",
                 first, second
             )));
@@ -224,9 +224,7 @@ impl BaseCase {
     /// Asserts that `value` is true.
     pub fn assert_true(&self, value: bool) -> Result<(), SeleniumBaseError> {
         if !value {
-            return Err(SeleniumBaseError::AssertionFailed(
-                "Expected true, but got false".to_owned(),
-            ));
+            return Err(SeleniumBaseError::assertion_failed("Expected true, but got false".to_owned()));
         }
         Ok(())
     }
@@ -249,9 +247,7 @@ impl BaseCase {
         E: std::fmt::Debug,
     {
         match f() {
-            Ok(_) => Err(SeleniumBaseError::AssertionFailed(
-                "Expected an error, but the operation succeeded".to_owned(),
-            )),
+            Ok(_) => Err(SeleniumBaseError::assertion_failed("Expected an error, but the operation succeeded".to_owned())),
             Err(e) => {
                 debug!(error = ?e, "assert_raises caught expected error");
                 Ok(())
@@ -262,9 +258,7 @@ impl BaseCase {
     /// Asserts that `value` is false.
     pub fn assert_false(&self, value: bool) -> Result<(), SeleniumBaseError> {
         if value {
-            return Err(SeleniumBaseError::AssertionFailed(
-                "Expected false, but got true".to_owned(),
-            ));
+            return Err(SeleniumBaseError::assertion_failed("Expected false, but got true".to_owned()));
         }
         Ok(())
     }
@@ -272,9 +266,7 @@ impl BaseCase {
     /// Asserts that two references point to the same object.
     pub fn assert_is<T: ?Sized>(&self, first: &T, second: &T) -> Result<(), SeleniumBaseError> {
         if !std::ptr::eq(first, second) {
-            return Err(SeleniumBaseError::AssertionFailed(
-                "Expected references to be identical".to_owned(),
-            ));
+            return Err(SeleniumBaseError::assertion_failed("Expected references to be identical".to_owned()));
         }
         Ok(())
     }
@@ -282,9 +274,7 @@ impl BaseCase {
     /// Asserts that two references do not point to the same object.
     pub fn assert_is_not<T: ?Sized>(&self, first: &T, second: &T) -> Result<(), SeleniumBaseError> {
         if std::ptr::eq(first, second) {
-            return Err(SeleniumBaseError::AssertionFailed(
-                "Expected references to be different".to_owned(),
-            ));
+            return Err(SeleniumBaseError::assertion_failed("Expected references to be different".to_owned()));
         }
         Ok(())
     }
@@ -292,7 +282,7 @@ impl BaseCase {
     /// Asserts that `value` is `None`.
     pub fn assert_none<T: std::fmt::Debug>(&self, value: Option<T>) -> Result<(), SeleniumBaseError> {
         if value.is_some() {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Expected None, but got {:?}",
                 value
             )));
@@ -306,9 +296,7 @@ impl BaseCase {
         value: Option<T>,
     ) -> Result<(), SeleniumBaseError> {
         if value.is_none() {
-            return Err(SeleniumBaseError::AssertionFailed(
-                "Expected Some, but got None".to_owned(),
-            ));
+            return Err(SeleniumBaseError::assertion_failed("Expected Some, but got None".to_owned()));
         }
         Ok(())
     }
@@ -327,7 +315,7 @@ impl BaseCase {
             C: ?Sized + std::fmt::Debug + Contains<I>,
         {
             if !container.holds(&item) {
-                return Err(SeleniumBaseError::AssertionFailed(format!(
+                return Err(SeleniumBaseError::assertion_failed(format!(
                     "Expected {item:?} to be in {container:?}"
                 )));
             }
@@ -346,7 +334,7 @@ impl BaseCase {
             C: ?Sized + std::fmt::Debug + Contains<I>,
         {
             if container.holds(&item) {
-                return Err(SeleniumBaseError::AssertionFailed(format!(
+                return Err(SeleniumBaseError::assertion_failed(format!(
                     "Expected {item:?} to not be in {container:?}"
                 )));
             }
@@ -361,7 +349,7 @@ impl BaseCase {
     pub fn assert_is_instance<T: ?Sized>(&self, value: &T, type_name: &str) -> Result<(), SeleniumBaseError> {
         let actual = std::any::type_name_of_val(value);
         if !actual.contains(type_name) {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Expected instance of '{}', but got '{}'",
                 type_name, actual
             )));
@@ -379,7 +367,7 @@ impl BaseCase {
     ) -> Result<(), SeleniumBaseError> {
         let actual = std::any::type_name_of_val(value);
         if actual.contains(type_name) {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Expected not instance of '{}', but got '{}'",
                 type_name, actual
             )));
@@ -395,7 +383,7 @@ impl BaseCase {
         delta: f64,
     ) -> Result<(), SeleniumBaseError> {
         if (first - second).abs() > delta {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Expected {} to be within {} of {}",
                 first, delta, second
             )));
@@ -411,7 +399,7 @@ impl BaseCase {
         delta: f64,
     ) -> Result<(), SeleniumBaseError> {
         if (first - second).abs() <= delta {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Expected {} to not be within {} of {}",
                 first, delta, second
             )));
@@ -423,7 +411,7 @@ impl BaseCase {
     pub async fn assert_attribute_present(&mut self, selector: impl Into<Selector>, attribute: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if !self.is_attribute_present(css, attribute).await? {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Attribute '{}' is not present on element '{}'",
                 attribute, css
             )));
@@ -435,7 +423,7 @@ impl BaseCase {
     pub async fn assert_attribute_not_present(&mut self, selector: impl Into<Selector>, attribute: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if self.is_attribute_present(css, attribute).await? {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Attribute '{}' is unexpectedly present on element '{}'",
                 attribute, css
             )));
@@ -449,7 +437,7 @@ impl BaseCase {
         text: &str,
     ) -> Result<(), SeleniumBaseError> {
         if self.find_partial_link_text(text).await?.is_none() {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Partial link text '{}' was not found",
                 text
             )));
@@ -467,7 +455,7 @@ impl BaseCase {
     ) -> Result<(), SeleniumBaseError> {
         let url = self.current_url().await?;
         if url.contains(substring) {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Expected URL '{}' to not contain '{}'",
                 url, substring
             )));
@@ -481,10 +469,10 @@ impl BaseCase {
         regex: &str,
     ) -> Result<(), SeleniumBaseError> {
         let re = regex::Regex::new(regex)
-            .map_err(|e| SeleniumBaseError::AssertionFailed(e.to_string()))?;
+            .map_err(|e| SeleniumBaseError::assertion_failed(e.to_string()))?;
         let url = self.current_url().await?;
         if !re.is_match(&url) {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Expected URL '{}' to match regex '{}'",
                 url, regex
             )));
@@ -947,7 +935,7 @@ impl BaseCase {
     pub async fn switch_to_tab(&self, index: usize) -> Result<(), SeleniumBaseError> {
         let handles = self.all_window_handles().await?;
         let handle = handles.get(index).ok_or_else(|| {
-            SeleniumBaseError::AssertionFailed(format!("No tab at index {}", index))
+            SeleniumBaseError::assertion_failed(format!("No tab at index {}", index))
         })?;
         self.session.switch_to_window(handle).await
     }
@@ -961,7 +949,7 @@ impl BaseCase {
     pub async fn switch_to_newest_tab(&self) -> Result<(), SeleniumBaseError> {
         let handles = self.all_window_handles().await?;
         let last = handles.last().ok_or_else(|| {
-            SeleniumBaseError::AssertionFailed("No windows available".to_owned())
+            SeleniumBaseError::assertion_failed("No windows available".to_owned())
         })?;
         self.session.switch_to_window(last).await
     }
@@ -1098,7 +1086,7 @@ impl BaseCase {
             }
             self.switch_to_parent_frame().await?;
         }
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "Could not switch to an iframe containing element '{css}'"
         )))
     }
@@ -1250,7 +1238,7 @@ impl BaseCase {
         let path = crate::artifacts::confined_path(&default_download_dir(), &filename)?;
         let timeout = self.default_wait_secs();
         wait_for_file(&path, timeout).await.map_err(|_| {
-            SeleniumBaseError::AssertionFailed(format!(
+            SeleniumBaseError::assertion_failed(format!(
                 "Downloaded file '{}' was not found after {timeout}s",
                 path.display()
             ))
@@ -1501,7 +1489,7 @@ impl BaseCase {
         let at = Self::cdp_offset_point(element, x, y).await?;
         let mouse = element
             .as_locator()
-            .ok_or_else(|| SeleniumBaseError::Unsupported("not a CDP element".to_owned()))?
+            .ok_or_else(|| SeleniumBaseError::unsupported("not a CDP element".to_owned()))?
             .page()
             .mouse();
         if double {
@@ -1528,7 +1516,7 @@ impl BaseCase {
         };
         element
             .as_locator()
-            .ok_or_else(|| SeleniumBaseError::Unsupported("not a CDP element".to_owned()))?
+            .ok_or_else(|| SeleniumBaseError::unsupported("not a CDP element".to_owned()))?
             .page()
             .mouse()
             .drag(from, to)
@@ -1544,7 +1532,7 @@ impl BaseCase {
     ) -> Result<crate::sb_cdp::Point, SeleniumBaseError> {
         let locator = element
             .as_locator()
-            .ok_or_else(|| SeleniumBaseError::Unsupported("not a CDP element".to_owned()))?;
+            .ok_or_else(|| SeleniumBaseError::unsupported("not a CDP element".to_owned()))?;
         locator.scroll_into_view().await?;
         let rect = locator.viewport_rect().await?;
         Ok(crate::sb_cdp::Point {
@@ -1562,7 +1550,7 @@ impl BaseCase {
     action: &str, css: &Selector, (x, y): (f64, f64),
     double: bool,
     options: OffsetOptions,) -> Result<(), SeleniumBaseError> { if !x.is_finite() || !y.is_finite() {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "the offset must be numbers, got ({x}, {y})"
         )));
     }

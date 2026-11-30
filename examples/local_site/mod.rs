@@ -112,7 +112,7 @@ pub fn ensure(condition: bool, expectation: &str) -> seleniumbase_rs::Result<()>
     if condition {
         Ok(())
     } else {
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "expected: {expectation}"
         )))
     }

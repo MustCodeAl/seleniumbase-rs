@@ -54,7 +54,7 @@ fn addon_path(path: &Path) -> Result<String, SeleniumBaseError> {
     use std::path::Component;
 
     let refuse =
-        |why: &str| SeleniumBaseError::InvalidConfig(format!("the add-on path {path:?} {why}"));
+        |why: &str| SeleniumBaseError::invalid_config(format!("the add-on path {path:?} {why}"));
     if path.to_string_lossy().trim().is_empty() {
         return Err(refuse("is empty"));
     }
@@ -146,10 +146,8 @@ impl BaseCase {
     pub async fn uninstall_addon(&self, id: &str) -> Result<(), SeleniumBaseError> {
         self.require_firefox("uninstall_addon")?;
         if id.trim().is_empty() {
-            return Err(SeleniumBaseError::InvalidConfig(
-                "uninstall_addon needs the id that install_addon returned, not an empty one"
-                    .to_owned(),
-            ));
+            return Err(SeleniumBaseError::invalid_config("uninstall_addon needs the id that install_addon returned, not an empty one"
+                .to_owned()));
         }
         self.session.webdriver()?
             .cmd(GeckoAddonCommand::Uninstall { id: id.to_owned() })
@@ -162,7 +160,7 @@ impl BaseCase {
         if self.config.browser.kind == crate::browser::config::Browser::Firefox {
             return Ok(());
         }
-        Err(SeleniumBaseError::Unsupported(format!(
+        Err(SeleniumBaseError::unsupported(format!(
             "{what} needs a Firefox session, because add-ons are installed through geckodriver; \
              this one is {}. A Chromium browser loads its extensions at launch, with \
              BrowserConfigBuilder::extension_dir or extension_archive.",

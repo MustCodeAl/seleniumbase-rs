@@ -43,11 +43,11 @@ impl BaseCase {
         let data = response
             .get("data")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| SeleniumBaseError::Unsupported("PDF data missing from CDP response".to_owned()))?;
+            .ok_or_else(|| SeleniumBaseError::unsupported("PDF data missing from CDP response".to_owned()))?;
 
         let bytes = BASE64_STANDARD
             .decode(data)
-            .map_err(|e| SeleniumBaseError::Unsupported(format!("Failed to decode PDF: {e}")))?;
+            .map_err(|e| SeleniumBaseError::unsupported(format!("Failed to decode PDF: {e}")))?;
 
         tokio::fs::write(filename, bytes).await?;
         Ok(())
@@ -73,7 +73,7 @@ impl BaseCase {
     pub fn assert_pdf_text(&self, filename: impl AsRef<Path>, text: &str) -> Result<(), SeleniumBaseError> {
         let content = self.pdf_text(filename.as_ref())?;
         if !content.contains(text) {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "PDF '{}' did not contain text '{}'",
                 filename.as_ref().display(), text
             )));
@@ -100,7 +100,7 @@ impl BaseCase {
         let value = self.execute_script("return window.screen.width;").await?;
         value
             .as_i64()
-            .ok_or_else(|| SeleniumBaseError::Unsupported("screen width not a number".to_owned()))
+            .ok_or_else(|| SeleniumBaseError::unsupported("screen width not a number".to_owned()))
     }
 
     /// Returns the screen height via JavaScript.
@@ -108,7 +108,7 @@ impl BaseCase {
         let value = self.execute_script("return window.screen.height;").await?;
         value
             .as_i64()
-            .ok_or_else(|| SeleniumBaseError::Unsupported("screen height not a number".to_owned()))
+            .ok_or_else(|| SeleniumBaseError::unsupported("screen height not a number".to_owned()))
     }
 
     /// Returns the locale the browser was configured with, if one was.
@@ -167,7 +167,7 @@ impl BaseCase {
             Ok(url) => url.to_string(),
             Err(_) => "the page".to_owned(),
         };
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "JavaScript errors found on {url} =>\n{listed}"
         )))
     }

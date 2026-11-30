@@ -106,13 +106,13 @@ fn label_for(os: &str, arch: &str) -> Result<&'static str, SeleniumBaseError> {
         ("linux", "x86_64") => Ok("linux64"),
         // Chrome for Testing has published an arm64 Linux build since Chrome 153.
         ("linux", "aarch64") => Ok("linux-arm64"),
-        ("linux", arch) => Err(SeleniumBaseError::Unsupported(format!(
+        ("linux", arch) => Err(SeleniumBaseError::unsupported(format!(
             "unsupported platform: linux-{arch}; Chrome for Testing publishes no build for it, \
              so put a chromedriver for this machine at downloaded_drivers/chromedriver"
         ))),
         ("windows", "x86_64") => Ok("win64"),
         ("windows", "x86") => Ok("win32"),
-        (os, arch) => Err(SeleniumBaseError::Unsupported(format!(
+        (os, arch) => Err(SeleniumBaseError::unsupported(format!(
             "unsupported platform: {os}-{arch}"
         ))),
     }
@@ -141,7 +141,7 @@ fn chromedriver_download_url(
     let downloads = stable["downloads"]["chromedriver"]
         .as_array()
         .ok_or_else(|| {
-            SeleniumBaseError::Unsupported("invalid chromedriver download metadata".to_owned())
+            SeleniumBaseError::unsupported("invalid chromedriver download metadata".to_owned())
         })?;
 
     downloads
@@ -150,7 +150,7 @@ fn chromedriver_download_url(
         .and_then(|download| download["url"].as_str())
         .map(ToOwned::to_owned)
         .ok_or_else(|| {
-            SeleniumBaseError::Unsupported(format!(
+            SeleniumBaseError::unsupported(format!(
                 "no chromedriver download found for platform: {platform}"
             ))
         })
@@ -166,7 +166,7 @@ fn chromedriver_milestone_url(
     let downloads = listing["milestones"][major.to_string().as_str()]["downloads"]["chromedriver"]
         .as_array()
         .ok_or_else(|| {
-            SeleniumBaseError::Unsupported(format!(
+            SeleniumBaseError::unsupported(format!(
                 "no chromedriver is published for Chrome {major}"
             ))
         })?;
@@ -177,7 +177,7 @@ fn chromedriver_milestone_url(
         .and_then(|download| download["url"].as_str())
         .map(ToOwned::to_owned)
         .ok_or_else(|| {
-            SeleniumBaseError::Unsupported(format!(
+            SeleniumBaseError::unsupported(format!(
                 "no chromedriver for Chrome {major} is published for platform: {platform}"
             ))
         })
@@ -242,7 +242,7 @@ async fn extract_chromedriver(
 }
 
 fn io_error(err: impl std::fmt::Display) -> SeleniumBaseError {
-    SeleniumBaseError::Io(std::io::Error::other(err.to_string()))
+    SeleniumBaseError::from(std::io::Error::other(err.to_string()))
 }
 
 fn map_download_error(url: impl Into<String>, err: impl std::fmt::Display) -> SeleniumBaseError {

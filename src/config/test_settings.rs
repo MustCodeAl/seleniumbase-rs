@@ -117,7 +117,7 @@ impl TestData {
         if VALID_ENVS.contains(&env.as_str()) {
             Ok(env)
         } else {
-            Err(SeleniumBaseError::InvalidConfig(format!(
+            Err(SeleniumBaseError::invalid_config(format!(
                 "invalid value '{}' for --env (SB_ENV): choose from {}",
                 text.trim(),
                 VALID_ENVS.join(", ")
@@ -147,11 +147,9 @@ impl TestData {
     /// ```
     pub fn parse_variables(text: &str) -> Result<Map<String, Value>, SeleniumBaseError> {
         let refusal = || {
-            SeleniumBaseError::InvalidConfig(
-                "Expecting a dictionary for \"variables\"!\n\
-                 Eg. --variables='{\"KEY1\":\"VALUE\",\"KEY2\":123}'"
-                    .to_owned(),
-            )
+            SeleniumBaseError::invalid_config("Expecting a dictionary for \"variables\"!\n\
+             Eg. --variables='{\"KEY1\":\"VALUE\",\"KEY2\":123}'"
+                .to_owned())
         };
         let text = text.trim();
         let value = serde_json::from_str::<Value>(text)

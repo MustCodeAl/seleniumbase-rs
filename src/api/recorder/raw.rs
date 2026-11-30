@@ -76,12 +76,10 @@ impl RawAction {
     /// array of arrays that each hold a text kind, two arguments and a time.
     pub fn parse_list(json: &str) -> Result<Vec<Self>, SeleniumBaseError> {
         let value: Value = serde_json::from_str(json).map_err(|error| {
-            SeleniumBaseError::InvalidConfig(format!("recorded actions are not JSON: {error}"))
+            SeleniumBaseError::invalid_config(format!("recorded actions are not JSON: {error}"))
         })?;
         let Value::Array(items) = value else {
-            return Err(SeleniumBaseError::InvalidConfig(
-                "recorded actions are not a JSON array".to_owned(),
-            ));
+            return Err(SeleniumBaseError::invalid_config("recorded actions are not a JSON array".to_owned()));
         };
         items.into_iter().map(Self::try_from).collect()
     }
@@ -94,7 +92,7 @@ pub(super) fn text(value: &Value) -> &str {
 }
 
 fn invalid(what: impl fmt::Display) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(format!("recorded action: {what}"))
+    SeleniumBaseError::invalid_config(format!("recorded action: {what}"))
 }
 
 /// A millisecond time written as a number or as a numeric string.

@@ -1062,7 +1062,7 @@ pub(super) async fn evaluate(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, T
             .as_str()
             .or_else(|| details["text"].as_str())
             .unwrap_or("the expression threw");
-        return Err(SeleniumBaseError::AssertionFailed(reason.to_owned()).into());
+        return Err(SeleniumBaseError::assertion_failed(reason.to_owned()).into());
     }
     Ok(Output::Json(response["result"]["value"].clone()))
 }

@@ -90,7 +90,7 @@ impl SnapshotPlatform {
             ("windows", "x86_64") => ("Win_x64", "chrome-win.zip", "chromedriver_win32.zip"),
             ("windows", "x86") => ("Win", "chrome-win.zip", "chromedriver_win32.zip"),
             (os, arch) => {
-                return Err(SeleniumBaseError::Unsupported(format!(
+                return Err(SeleniumBaseError::unsupported(format!(
                     "Chromium snapshots are published for macOS, Linux x64 and Windows, not \
                      {os}-{arch}; `sbrs get cft` fetches Chrome for Testing where it has a build"
                 )));

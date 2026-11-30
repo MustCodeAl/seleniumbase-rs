@@ -71,7 +71,7 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
             println!("failed as expected: {message}");
         }
         other => {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "expected an assertion failure, got {other:?}"
             )));
         }
@@ -84,9 +84,7 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
         .await?;
     sb.deferred_assert_element("#no-such-element").await?;
     let Err(error) = sb.process_deferred_asserts().await else {
-        return Err(SeleniumBaseError::AssertionFailed(
-            "one deferred assertion is wrong, so processing should have failed".to_owned(),
-        ));
+        return Err(SeleniumBaseError::assertion_failed("one deferred assertion is wrong, so processing should have failed".to_owned()));
     };
     let summary = error.to_string();
     println!("{summary}");

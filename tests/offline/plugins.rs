@@ -67,7 +67,7 @@ impl PageEvidence for FakePage {
 }
 
 fn boom() -> SeleniumBaseError {
-    SeleniumBaseError::AssertionFailed("expected 'a' but got 'b'".to_owned())
+    SeleniumBaseError::assertion_failed("expected 'a' but got 'b'".to_owned())
 }
 
 fn files_in(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
@@ -133,7 +133,7 @@ struct Broken;
 #[async_trait]
 impl TestPlugin for Broken {
     async fn test_started(&mut self, _: &str) -> Result<(), SeleniumBaseError> {
-        Err(SeleniumBaseError::Unsupported("broken at start".to_owned()))
+        Err(SeleniumBaseError::unsupported("broken at start".to_owned()))
     }
 
     async fn test_failed(
@@ -142,9 +142,7 @@ impl TestPlugin for Broken {
         _: &SeleniumBaseError,
         _: &dyn PageEvidence,
     ) -> Result<(), SeleniumBaseError> {
-        Err(SeleniumBaseError::Unsupported(
-            "broken on failure".to_owned(),
-        ))
+        Err(SeleniumBaseError::unsupported("broken on failure".to_owned()))
     }
 
     async fn test_finished(
@@ -153,9 +151,7 @@ impl TestPlugin for Broken {
         _: Duration,
         _: &Result<(), SeleniumBaseError>,
     ) -> Result<(), SeleniumBaseError> {
-        Err(SeleniumBaseError::Unsupported(
-            "broken at finish".to_owned(),
-        ))
+        Err(SeleniumBaseError::unsupported("broken at finish".to_owned()))
     }
 }
 
@@ -403,9 +399,7 @@ async fn the_html_report_escapes_what_a_test_printed() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("report.html");
     let mut plugins = Plugins::new().with(ReportPlugin::html(&path));
-    let hostile = Err(SeleniumBaseError::AssertionFailed(
-        "<script>alert(1)</script>".to_owned(),
-    ));
+    let hostile = Err(SeleniumBaseError::assertion_failed("<script>alert(1)</script>".to_owned()));
 
     plugins
         .finished("<b>name</b>", Duration::ZERO, &hostile)

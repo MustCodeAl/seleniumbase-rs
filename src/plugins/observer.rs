@@ -609,7 +609,7 @@ mod tests {
             .with(recorder.clone())
             .run_cdp_test_after(
                 "t",
-                async { Err(SeleniumBaseError::AssertionFailed("no chrome".to_owned())) },
+                async { Err(SeleniumBaseError::assertion_failed("no chrome".to_owned())) },
                 async |_: &Page| Ok(()),
             )
             .await;
@@ -621,7 +621,7 @@ mod tests {
     async fn a_failing_cdp_test_shows_the_plugins_its_page_first() {
         let recorder = Recorder::default();
         let outcome = cdp_run(&recorder, async |_: &Page| {
-            Err(SeleniumBaseError::AssertionFailed("boom".to_owned()))
+            Err(SeleniumBaseError::assertion_failed("boom".to_owned()))
         })
         .await;
         assert!(matches!(
@@ -635,7 +635,7 @@ mod tests {
     async fn a_skipped_cdp_test_is_not_a_failure_for_the_plugins() {
         let recorder = Recorder::default();
         let outcome = cdp_run(&recorder, async |_: &Page| {
-            Err(SeleniumBaseError::Skipped("later".to_owned()))
+            Err(SeleniumBaseError::skipped("later".to_owned()))
         })
         .await;
         assert!(outcome.is_ok());

@@ -493,7 +493,7 @@ pub fn write_dashboard<P: AsRef<std::path::Path>>(
             ),
     };
     crate::core::dashboard::write_dashboard(path, &run, &options).map_err(|e| {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "failed to write dashboard '{}': {e}",
             path.display()
         ))

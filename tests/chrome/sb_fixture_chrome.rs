@@ -38,7 +38,7 @@ fn names(folder: &Path) -> Vec<String> {
 }
 
 fn failure() -> Result<()> {
-    Err(SeleniumBaseError::AssertionFailed("on purpose".to_owned()))
+    Err(SeleniumBaseError::assertion_failed("on purpose".to_owned()))
 }
 
 #[tokio::test]

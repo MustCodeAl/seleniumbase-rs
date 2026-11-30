@@ -86,13 +86,13 @@ where
     T::Err: std::fmt::Display,
 {
     text.parse()
-        .map_err(|error| SeleniumBaseError::InvalidConfig(format!("{name}: {error}")))
+        .map_err(|error| SeleniumBaseError::invalid_config(format!("{name}: {error}")))
 }
 
 fn parse_seconds(name: &str, text: &str) -> Result<f64, SeleniumBaseError> {
     match text.trim().parse::<f64>() {
         Ok(seconds) if seconds.is_finite() && seconds >= 0.0 => Ok(seconds),
-        _ => Err(SeleniumBaseError::InvalidConfig(format!(
+        _ => Err(SeleniumBaseError::invalid_config(format!(
             "{name}: expected a number of seconds, 0 or more, not '{text}'"
         ))),
     }
@@ -136,7 +136,7 @@ impl OptionValue for Option<Duration> {
     fn assign(&mut self, name: &str, text: &str) -> Result<(), SeleniumBaseError> {
         let seconds = parse_seconds(name, text)?;
         *self = Some(Duration::try_from_secs_f64(seconds).map_err(|_| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "{name}: expected a number of seconds, 0 or more, not '{text}'"
             ))
         })?);

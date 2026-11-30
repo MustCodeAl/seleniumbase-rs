@@ -147,16 +147,14 @@ impl BaseCase {
     pub(crate) async fn run_click_nth(&mut self, selector: &Selector, number: usize,
     timeout: Option<Duration>,
     scroll: bool,) -> Result<(), SeleniumBaseError> { if number == 0 {
-        return Err(SeleniumBaseError::InvalidConfig(
-            "number counts from 1, as in Python (got 0)".to_owned(),
-        ));
+        return Err(SeleniumBaseError::invalid_config("number counts from 1, as in Python (got 0)".to_owned()));
     }
     let seconds = self.wait_secs(timeout);
     self.await_ready_within(selector, Ready::Present, seconds)
         .await?;
     let visible = self.find_visible_elements(selector).await?;
     let Some(element) = visible.get(number - 1) else {
-        return Err(SeleniumBaseError::AssertionFailed(format!(
+        return Err(SeleniumBaseError::assertion_failed(format!(
             "Not enough matching {{{selector}}} elements to click number {number}!"
         )));
     };

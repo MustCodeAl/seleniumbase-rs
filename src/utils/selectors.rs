@@ -168,7 +168,7 @@ impl std::str::FromStr for By {
             "tag name" | "tag_name" | "tag" => Ok(Self::TagName),
             "class name" | "class_name" | "class" => Ok(Self::ClassName),
             "css selector" | "css_selector" | "css" => Ok(Self::Css),
-            other => Err(SeleniumBaseError::InvalidSelector(format!(
+            other => Err(SeleniumBaseError::invalid_selector(format!(
                 "unknown locator strategy: '{other}'"
             ))),
         }
@@ -274,7 +274,7 @@ fn contains_to_xpath(css: &str) -> Option<String> {
 
 /// The error for a selector with nothing in it, whatever its kind.
 fn empty_selector() -> SeleniumBaseError {
-    SeleniumBaseError::InvalidSelector("selector value cannot be empty".to_owned())
+    SeleniumBaseError::invalid_selector("selector value cannot be empty".to_owned())
 }
 
 /// `text` as an XPath string literal, quoted so that any content is safe.
@@ -1566,11 +1566,11 @@ impl<'a> XPathReader<'a> {
 pub fn xpath_to_css(xpath: &str) -> Result<String, SeleniumBaseError> {
     let trimmed = xpath.trim();
     if trimmed.is_empty() {
-        return Err(SeleniumBaseError::InvalidSelector("empty xpath".to_owned()));
+        return Err(SeleniumBaseError::invalid_selector("empty xpath".to_owned()));
     }
     XPathReader { rest: trimmed }
         .path()
-        .ok_or_else(|| SeleniumBaseError::InvalidSelector(format!("unsupported xpath: {xpath}")))
+        .ok_or_else(|| SeleniumBaseError::invalid_selector(format!("unsupported xpath: {xpath}")))
 }
 
 /// The branches of the XPath `xpath`: the pieces a `|` of the whole expression
@@ -2844,7 +2844,7 @@ impl<'a> CssParser<'a> {
     }
 
     fn error(&self, reason: &str) -> SeleniumBaseError {
-        SeleniumBaseError::InvalidSelector(format!(
+        SeleniumBaseError::invalid_selector(format!(
             "cannot convert CSS selector '{}' to XPath: {reason}",
             self.source
         ))
@@ -3146,9 +3146,7 @@ pub(crate) fn css_to_relative_xpath(css: &str) -> Result<String, SeleniumBaseErr
 /// The work of [`css_to_xpath`] and [`css_to_relative_xpath`].
 fn convert(css: &str, relative: bool) -> Result<String, SeleniumBaseError> {
     if css.trim().is_empty() {
-        return Err(SeleniumBaseError::InvalidSelector(
-            "cannot convert an empty CSS selector to XPath".to_owned(),
-        ));
+        return Err(SeleniumBaseError::invalid_selector("cannot convert an empty CSS selector to XPath".to_owned()));
     }
     CssParser::new(css, relative).list()
 }

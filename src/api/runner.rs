@@ -113,7 +113,7 @@ impl CdpCase {
             Ok(page) => Ok(Self { browser, page }),
             Err(error) => Err(match browser.close().await {
                 Ok(()) => error,
-                Err(cleanup) => SeleniumBaseError::TestLifecycle(format!(
+                Err(cleanup) => SeleniumBaseError::test_lifecycle(format!(
                     "no tab to test: '{error}'; cleanup failed with '{cleanup}'"
                 )),
             }),
@@ -183,7 +183,7 @@ pub(crate) async fn drive_with<C>(
     let (test_result, panic) = match AssertUnwindSafe(running).catch_unwind().await {
         Ok(result) => (result, None),
         Err(payload) => {
-            let error = SeleniumBaseError::TestLifecycle(format!(
+            let error = SeleniumBaseError::test_lifecycle(format!(
                 "the test panicked: {}",
                 panic_message(payload.as_ref())
             ));
@@ -241,7 +241,7 @@ pub(crate) fn combine_outcomes(test_result: Result<()>, cleanup_result: Result<(
         (Ok(()), Ok(())) => Ok(()),
         (Err(test_error), Ok(())) => Err(test_error),
         (Ok(()), Err(cleanup_error)) => Err(cleanup_error),
-        (Err(test_error), Err(cleanup_error)) => Err(SeleniumBaseError::TestLifecycle(format!(
+        (Err(test_error), Err(cleanup_error)) => Err(SeleniumBaseError::test_lifecycle(format!(
             "test failed with '{test_error}'; cleanup failed with '{cleanup_error}'"
         ))),
     }
@@ -252,7 +252,7 @@ mod tests {
     use super::*;
 
     fn failure(message: &str) -> Result<()> {
-        Err(SeleniumBaseError::AssertionFailed(message.to_owned()))
+        Err(SeleniumBaseError::assertion_failed(message.to_owned()))
     }
 
     /// A case that only remembers what happened to it.
@@ -313,7 +313,7 @@ mod tests {
         let mut log = Log::default();
         let ended = drive(
             &mut log,
-            async |_: &mut Log| Err(SeleniumBaseError::Skipped("no browser".to_owned())),
+            async |_: &mut Log| Err(SeleniumBaseError::skipped("no browser".to_owned())),
             saw,
             closed,
         )
@@ -382,13 +382,13 @@ mod tests {
 
     #[test]
     fn a_skipped_test_is_not_a_failure() {
-        let skipped = Err(SeleniumBaseError::Skipped("no browser here".to_owned()));
+        let skipped = Err(SeleniumBaseError::skipped("no browser here".to_owned()));
         assert!(combine_outcomes(skipped, Ok(())).is_ok());
     }
 
     #[test]
     fn a_skipped_test_whose_cleanup_failed_still_fails() {
-        let skipped = Err(SeleniumBaseError::Skipped("no browser here".to_owned()));
+        let skipped = Err(SeleniumBaseError::skipped("no browser here".to_owned()));
         let error = combine_outcomes(skipped, failure("stuck")).unwrap_err();
         assert!(error.to_string().contains("stuck"), "{error}");
     }

@@ -48,7 +48,7 @@ fn screen_point(value: &Value) -> Result<(i32, i32), SeleniumBaseError> {
             .and_then(Value::as_f64)
             .map(|number| number.round() as i32)
             .ok_or_else(|| {
-                SeleniumBaseError::AssertionFailed(format!(
+                SeleniumBaseError::assertion_failed(format!(
                     "expected a number for '{name}' in the element position, got {value}"
                 ))
             })

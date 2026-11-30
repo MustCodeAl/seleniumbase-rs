@@ -407,7 +407,7 @@ mod tests_switching {
 
         let error = sb
             .frame_switch("pay")
-            .run(async |_sb| Err::<(), _>(SeleniumBaseError::AssertionFailed("boom".to_owned())))
+            .run(async |_sb| Err::<(), _>(SeleniumBaseError::assertion_failed("boom".to_owned())))
             .await
             .expect_err("the steps fail");
 

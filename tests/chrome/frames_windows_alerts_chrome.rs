@@ -290,9 +290,7 @@ async fn frame_switch_runs_in_the_frame_and_leaves_it_after() {
     let error = sb
         .frame_switch("by-name")
         .run(async |_sb| {
-            Err::<(), _>(SeleniumBaseError::AssertionFailed(
-                "the step failed".to_owned(),
-            ))
+            Err::<(), _>(SeleniumBaseError::assertion_failed("the step failed".to_owned()))
         })
         .await
         .expect_err("the block fails");

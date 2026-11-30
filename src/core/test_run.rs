@@ -373,14 +373,14 @@ fn seconds_since(text: &str) -> i64 {
 }
 
 fn io_error(what: &str, path: &Path, error: &io::Error) -> SeleniumBaseError {
-    SeleniumBaseError::Io(io::Error::new(
+    SeleniumBaseError::from(io::Error::new(
         error.kind(),
         format!("{what} {}: {error}", path.display()),
     ))
 }
 
 fn too_new(path: &Path, version: u32) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(format!(
+    SeleniumBaseError::invalid_config(format!(
         "{} is in format {version}, which this seleniumbase-rs (format {FORMAT_VERSION}) cannot \
          read; upgrade it or delete the folder {}",
         path.display(),
@@ -396,7 +396,7 @@ fn read_run_file(dir: &Path) -> Result<Option<RunFile>> {
         Err(error) => return Err(io_error("cannot read", &path, &error)),
     };
     let broken = |error: serde_json::Error| {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "{} is not a run file ({error}); delete the folder {} to start a new run",
             path.display(),
             dir.display()
@@ -412,7 +412,7 @@ fn read_run_file(dir: &Path) -> Result<Option<RunFile>> {
 fn write_run_file(dir: &Path, run: &RunFile) -> Result<()> {
     let path = dir.join(RUN_FILE);
     let text = serde_json::to_string(run).map_err(|error| {
-        SeleniumBaseError::InvalidConfig(format!("cannot write {}: {error}", path.display()))
+        SeleniumBaseError::invalid_config(format!("cannot write {}: {error}", path.display()))
     })?;
     write_atomically(&path, text.as_bytes())
         .map_err(|error| io_error("cannot write", &path, &error))
@@ -453,7 +453,7 @@ fn append_event(dir: &Path, event: Event) -> Result<()> {
         event,
     })
     .map_err(|error| {
-        SeleniumBaseError::InvalidConfig(format!("cannot write {}: {error}", path.display()))
+        SeleniumBaseError::invalid_config(format!("cannot write {}: {error}", path.display()))
     })?;
     text.push('\n');
     let mut file = OpenOptions::new()
@@ -684,7 +684,7 @@ impl TestRun {
                 .map_err(|error| error.to_string())
             })
             .clone()
-            .map_err(|message| SeleniumBaseError::InvalidConfig(message.clone()))
+            .map_err(|message| SeleniumBaseError::invalid_config(message.clone()))
     }
 
     /// Opens the run of `key` under `root`: joins it when one with that key
@@ -744,7 +744,7 @@ impl TestRun {
         let root = root.into();
         let state = root.join(RUN_DIR);
         let Some(run) = read_run_file(&state)? else {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "there is no test run in {} (looked for {}); run tests that use the sb fixture first",
                 root.display(),
                 state.join(RUN_FILE).display()
@@ -948,7 +948,7 @@ impl TestRun {
     }
 
     fn no_run(&self) -> SeleniumBaseError {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "there is no test run in {} (looked for {}); the folder was removed during the run",
             self.state.root.display(),
             self.state_dir().join(RUN_FILE).display()
@@ -1639,8 +1639,8 @@ mod finalizer_tests {
     async fn the_finalizer_records_how_an_attempt_ended() {
         let root = tempfile::tempdir().unwrap();
         let run = run(root.path());
-        let error = SeleniumBaseError::AssertionFailed("title".to_owned());
-        let skip = SeleniumBaseError::Skipped("no browser".to_owned());
+        let error = SeleniumBaseError::assertion_failed("title".to_owned());
+        let skip = SeleniumBaseError::skipped("no browser".to_owned());
         let cases = [
             ("f::passes", Outcome::Passed),
             ("f::fails", Outcome::Failed(&error)),
@@ -1684,7 +1684,7 @@ mod finalizer_tests {
         let status = || run.snapshot().unwrap().results[0].status;
         assert_eq!(status(), TestStatus::Untested);
 
-        let error = SeleniumBaseError::AssertionFailed("flaky".to_owned());
+        let error = SeleniumBaseError::assertion_failed("flaky".to_owned());
         let first = AttemptEnd {
             attempt: 1,
             attempts: 2,
@@ -1742,7 +1742,7 @@ mod finalizer_tests {
         let folder = root.path().join("latest_logs/f.fails");
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("screenshot.png"), b"taken by the lifecycle").unwrap();
-        let error = SeleniumBaseError::AssertionFailed("title".to_owned());
+        let error = SeleniumBaseError::assertion_failed("title".to_owned());
 
         RunFinalizer::new(run.clone(), TestId::named("f::fails"))
             .finish(&end(Outcome::Failed(&error)), &Fake)

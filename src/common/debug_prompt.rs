@@ -1913,9 +1913,7 @@ mod tests {
         let page = StubPage::new("https://x.test/\x1b[2J", "T\x1b]0;pwned\x07");
         let scene = Scene::at(SourceSpot::new("gone.rs", 1, 1))
             .into_builder()
-            .failure(Failure::from_error(&SeleniumBaseError::AssertionFailed(
-                "a\x1b[31mb".to_owned(),
-            )))
+            .failure(Failure::from_error(&SeleniumBaseError::assertion_failed("a\x1b[31mb".to_owned())))
             .build();
 
         let (_, text) = run_in("u\nw\nl\nc\n", PromptKind::PostMortem, &page, &scene, false).await;
@@ -1928,9 +1926,7 @@ mod tests {
         let page = StubPage::new("https://x.test/\x1b[2J", "T\x1b]0;pwned\x07");
         let scene = Scene::at(SourceSpot::new("gone.rs", 1, 1))
             .into_builder()
-            .failure(Failure::from_error(&SeleniumBaseError::AssertionFailed(
-                "a\x1b[31mb".to_owned(),
-            )))
+            .failure(Failure::from_error(&SeleniumBaseError::assertion_failed("a\x1b[31mb".to_owned())))
             .build();
 
         let (_, text) = run_in("u\nc\n", PromptKind::PostMortem, &page, &scene, true).await;

@@ -63,10 +63,8 @@ impl BaseCase {
     /// The active QA session, or the error that says there is none.
     fn active_qa_session(&self) -> Result<&MasterQaSession, SeleniumBaseError> {
         self.qa_session.as_ref().ok_or_else(|| {
-            SeleniumBaseError::InvalidConfig(
-                "there is no QA session to report: call start_qa_session or manual_verify first"
-                    .to_owned(),
-            )
+            SeleniumBaseError::invalid_config("there is no QA session to report: call start_qa_session or manual_verify first"
+                .to_owned())
         })
     }
 }
@@ -146,9 +144,9 @@ impl BaseCase {
                 } else {
                     max_idle.as_secs_f64().to_string()
                 };
-                return Err(SeleniumBaseError::WaitTimeout(format!(
+                return Err(SeleniumBaseError::wait_timeout(format!(
                     "{seconds} seconds passed without human action! Stopping..."
-                )));
+                ), None));
             }
             tokio::time::sleep(MASTERQA_ALERT_POLL).await;
         }

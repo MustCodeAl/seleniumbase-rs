@@ -426,10 +426,10 @@ pub async fn wait_until_ready(
             Err(error) => error.to_string(),
         };
         if Instant::now() >= deadline {
-            return Err(SeleniumBaseError::WaitTimeout(format!(
+            return Err(SeleniumBaseError::wait_timeout(format!(
                 "the Selenium Grid at {} was not ready after {timeout:?} ({last_problem})",
                 grid.origin()
-            )));
+            ), None));
         }
         tokio::time::sleep(interval).await;
     }

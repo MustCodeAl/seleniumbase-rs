@@ -122,9 +122,7 @@ impl ProfileVault {
 
     async fn on(database: Database, passphrase: &str, new_iterations: u32) -> Result<Self> {
         if passphrase.is_empty() {
-            return Err(SeleniumBaseError::InvalidConfig(
-                "the vault passphrase must not be empty".to_owned(),
-            ));
+            return Err(SeleniumBaseError::invalid_config("the vault passphrase must not be empty".to_owned()));
         }
         let conn = database.connect()?;
         db::prepare(&conn, KIND, SCHEMA_VERSION, SCHEMA).await?;
@@ -141,14 +139,10 @@ impl ProfileVault {
         match check {
             Some(sealed) => {
                 let opened = open_sealed(&key, CHECK_AAD, &sealed).map_err(|_| {
-                    SeleniumBaseError::Authentication(
-                        "that passphrase does not open this vault".to_owned(),
-                    )
+                    SeleniumBaseError::authentication("that passphrase does not open this vault".to_owned())
                 })?;
                 if opened != CHECK_PLAINTEXT {
-                    return Err(SeleniumBaseError::Authentication(
-                        "that passphrase does not open this vault".to_owned(),
-                    ));
+                    return Err(SeleniumBaseError::authentication("that passphrase does not open this vault".to_owned()));
                 }
             }
             None => {
@@ -268,9 +262,7 @@ impl ProfileVault {
     /// or the rewrite fails.
     pub async fn change_passphrase(&mut self, new_passphrase: &str) -> Result<()> {
         if new_passphrase.is_empty() {
-            return Err(SeleniumBaseError::InvalidConfig(
-                "the vault passphrase must not be empty".to_owned(),
-            ));
+            return Err(SeleniumBaseError::invalid_config("the vault passphrase must not be empty".to_owned()));
         }
         let mut docs = Vec::new();
         let mut rows = self
@@ -315,7 +307,7 @@ impl ProfileVault {
         let plain = open_sealed(&self.key, &doc_aad(collection, id), sealed)
             .map_err(|_| integrity_error(collection, id))?;
         serde_json::from_slice(&plain).map_err(|error| {
-            SeleniumBaseError::Database(format!(
+            SeleniumBaseError::database(format!(
                 "{collection}/{id} is not the expected document: {error}"
             ))
         })
@@ -336,7 +328,7 @@ fn doc_aad(collection: &str, id: &str) -> Vec<u8> {
 
 fn check_name(what: &str, name: &str) -> Result<()> {
     if name.is_empty() || name.len() > MAX_NAME_LEN {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "a vault {what} must be 1 to {MAX_NAME_LEN} bytes, not {}",
             name.len()
         )));
@@ -345,7 +337,7 @@ fn check_name(what: &str, name: &str) -> Result<()> {
 }
 
 fn integrity_error(collection: &str, id: &str) -> SeleniumBaseError {
-    SeleniumBaseError::Database(format!(
+    SeleniumBaseError::database(format!(
         "{collection}/{id} failed its integrity check: it was modified, or does not belong here"
     ))
 }
@@ -353,7 +345,7 @@ fn integrity_error(collection: &str, id: &str) -> SeleniumBaseError {
 fn random_salt() -> Result<[u8; SALT_LEN]> {
     let mut salt = [0_u8; SALT_LEN];
     SystemRandom::new().fill(&mut salt).map_err(|_| {
-        SeleniumBaseError::Unsupported("the system random number generator failed".to_owned())
+        SeleniumBaseError::unsupported("the system random number generator failed".to_owned())
     })?;
     Ok(salt)
 }
@@ -363,7 +355,7 @@ fn seal(key: &VaultKey, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
     let sealing = aead_key(key)?;
     let mut nonce = [0_u8; NONCE_LEN];
     SystemRandom::new().fill(&mut nonce).map_err(|_| {
-        SeleniumBaseError::Unsupported("the system random number generator failed".to_owned())
+        SeleniumBaseError::unsupported("the system random number generator failed".to_owned())
     })?;
     let mut sealed = plaintext.to_vec();
     sealing
@@ -372,7 +364,7 @@ fn seal(key: &VaultKey, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
             Aad::from(aad),
             &mut sealed,
         )
-        .map_err(|_| SeleniumBaseError::Unsupported("encryption failed".to_owned()))?;
+        .map_err(|_| SeleniumBaseError::unsupported("encryption failed".to_owned()))?;
     let mut out = nonce.to_vec();
     out.append(&mut sealed);
     Ok(out)
@@ -384,11 +376,11 @@ fn open_sealed(key: &VaultKey, aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>> {
     let opening = aead_key(key)?;
     let (nonce, body) = sealed
         .split_at_checked(NONCE_LEN)
-        .ok_or_else(|| SeleniumBaseError::Unsupported("sealed data is too short".to_owned()))?;
+        .ok_or_else(|| SeleniumBaseError::unsupported("sealed data is too short".to_owned()))?;
     let nonce: [u8; NONCE_LEN] = nonce
         .try_into()
         .ok()
-        .ok_or_else(|| SeleniumBaseError::Unsupported("sealed data is too short".to_owned()))?;
+        .ok_or_else(|| SeleniumBaseError::unsupported("sealed data is too short".to_owned()))?;
     let mut buffer = body.to_vec();
     let plain = opening
         .open_in_place(
@@ -396,14 +388,14 @@ fn open_sealed(key: &VaultKey, aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>> {
             Aad::from(aad),
             &mut buffer,
         )
-        .map_err(|_| SeleniumBaseError::Unsupported("decryption failed".to_owned()))?;
+        .map_err(|_| SeleniumBaseError::unsupported("decryption failed".to_owned()))?;
     Ok(plain.to_vec())
 }
 
 fn aead_key(key: &VaultKey) -> Result<LessSafeKey> {
     UnboundKey::new(&AES_256_GCM, &key.0)
         .map(LessSafeKey::new)
-        .map_err(|_| SeleniumBaseError::Unsupported("the vault key is unusable".to_owned()))
+        .map_err(|_| SeleniumBaseError::unsupported("the vault key is unusable".to_owned()))
 }
 
 fn b64(bytes: &[u8]) -> String {
@@ -413,13 +405,13 @@ fn b64(bytes: &[u8]) -> String {
 fn unb64(text: &str) -> Result<Vec<u8>> {
     base64::engine::general_purpose::STANDARD
         .decode(text)
-        .map_err(|_| SeleniumBaseError::Database("the vault header is damaged".to_owned()))
+        .map_err(|_| SeleniumBaseError::database("the vault header is damaged".to_owned()))
 }
 
 fn blob(row: &turso::Row, idx: usize) -> Result<Vec<u8>> {
     match row.get_value(idx)? {
         turso::Value::Blob(bytes) => Ok(bytes),
-        _ => Err(SeleniumBaseError::Database(format!(
+        _ => Err(SeleniumBaseError::database(format!(
             "column {idx} should be a blob"
         ))),
     }
@@ -448,16 +440,12 @@ async fn read_header(conn: &Connection) -> Result<Option<Header>> {
     match (salt, iterations) {
         (Some(salt), Some(iterations)) => {
             if !(1..=10_000_000).contains(&iterations) {
-                return Err(SeleniumBaseError::Database(
-                    "the vault's work factor is out of range".to_owned(),
-                ));
+                return Err(SeleniumBaseError::database("the vault's work factor is out of range".to_owned()));
             }
             Ok(Some((salt, iterations, check)))
         }
         (None, None) => Ok(None),
-        _ => Err(SeleniumBaseError::Database(
-            "the vault header is incomplete".to_owned(),
-        )),
+        _ => Err(SeleniumBaseError::database("the vault header is incomplete".to_owned())),
     }
 }
 

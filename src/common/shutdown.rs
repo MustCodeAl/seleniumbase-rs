@@ -187,7 +187,7 @@ impl Os {
         use tokio::signal::unix::{SignalKind, signal};
         let handler = |kind, name| {
             signal(kind).map_err(|e| {
-                SeleniumBaseError::Unsupported(format!("failed to install {name} handler: {e}"))
+                SeleniumBaseError::unsupported(format!("failed to install {name} handler: {e}"))
             })
         };
         Ok(Self {

@@ -70,9 +70,7 @@ impl BaseCase {
             .await
             .is_ok_and(|seen| seen.as_str() == Some("yes"));
         if pressed {
-            return Err(SeleniumBaseError::Skipped(
-                "ESC was pressed in the browser (--esc-end)".to_owned(),
-            ));
+            return Err(SeleniumBaseError::skipped("ESC was pressed in the browser (--esc-end)".to_owned()));
         }
         Ok(())
     }

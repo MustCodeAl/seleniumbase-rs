@@ -274,7 +274,7 @@ pub async fn run_mkrec(
 ) -> Result<MkrecOutcome, SeleniumBaseError> {
     options
         .check()
-        .map_err(|error| SeleniumBaseError::InvalidConfig(error.to_string()))?;
+        .map_err(|error| SeleniumBaseError::invalid_config(error.to_string()))?;
     writeln!(
         out,
         "\n{}\n",

@@ -951,7 +951,7 @@ mod tests {
         assert_eq!(navigation.selector(), None);
         assert_eq!(navigation.url(), Some("https://example.com/gone"));
 
-        let other = Failure::from_error(&SeleniumBaseError::AssertionFailed("no".to_owned()));
+        let other = Failure::from_error(&SeleniumBaseError::assertion_failed("no".to_owned()));
         assert_eq!((other.selector(), other.url()), (None, None));
     }
 
@@ -1112,7 +1112,7 @@ mod tests {
 
     #[test]
     fn a_post_mortem_with_nothing_to_match_marks_the_run_line() {
-        let other = Failure::from_error(&SeleniumBaseError::AssertionFailed("no".to_owned()));
+        let other = Failure::from_error(&SeleniumBaseError::assertion_failed("no".to_owned()));
 
         let view = view_for(&sample(), PromptKind::PostMortem, 6, Some(&other), false);
 

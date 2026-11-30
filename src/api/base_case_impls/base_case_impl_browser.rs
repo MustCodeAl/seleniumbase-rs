@@ -124,7 +124,7 @@ impl BaseCase {
     pub async fn browser_version(&self) -> Result<String, SeleniumBaseError> {
         match self.browser_version_info().await {
             Ok(info) => info["product"].as_str().map(str::to_owned).ok_or_else(|| {
-                SeleniumBaseError::Unsupported("Browser.getVersion reported no product".to_owned())
+                SeleniumBaseError::unsupported("Browser.getVersion reported no product".to_owned())
             }),
             Err(cdp_error) => self.user_agent()
                 .await
@@ -172,18 +172,14 @@ impl BaseCase {
     /// driver version, as a Firefox session does not.
     pub fn chromedriver_version(&self) -> Result<String, SeleniumBaseError> {
         if self.session.pure_cdp_page().is_some() {
-            return Err(SeleniumBaseError::Unsupported(
-                "chromedriver_version: a direct CDP attachment runs no driver to report a \
-                 version; ask the browser with browser_version() or chrome_version()"
-                    .to_owned(),
-            ));
+            return Err(SeleniumBaseError::unsupported("chromedriver_version: a direct CDP attachment runs no driver to report a \
+             version; ask the browser with browser_version() or chrome_version()"
+                .to_owned()));
         }
 
         let capabilities = serde_json::to_value(self.session.webdriver()?.capabilities())?;
         driver_version_from_capabilities(&capabilities).ok_or_else(|| {
-            SeleniumBaseError::Unsupported(
-                "this session's driver did not report a version".to_owned(),
-            )
+            SeleniumBaseError::unsupported("this session's driver did not report a version".to_owned())
         })
     }
 

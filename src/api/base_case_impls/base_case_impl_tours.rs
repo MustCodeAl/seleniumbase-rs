@@ -342,9 +342,9 @@ impl BaseCase {
         let message = format!("Tour Error: {{'{selector}'}} was not found!");
         // The message is for a person; the error below is for the test.
         let _ = self.post_error_message(&message).await;
-        Err(SeleniumBaseError::WaitTimeout(format!(
+        Err(SeleniumBaseError::wait_timeout(format!(
             "{message} Exiting due to failure on first tour step!"
-        )))
+        ), None))
     }
 
     /// Waits up to `limit` for `css` to be visible, and goes on without it, as
@@ -730,9 +730,7 @@ impl<'a> std::future::IntoFuture for ExportTour<'a> {
             }
             let filename = self.filename.unwrap_or(tours::DEFAULT_FILENAME);
             if !filename.ends_with(".js") {
-                return Err(SeleniumBaseError::InvalidConfig(
-                    "Tour file must end in \".js\"!".to_owned(),
-                ));
+                return Err(SeleniumBaseError::invalid_config("Tour file must end in \".js\"!".to_owned()));
             }
             let url = match self.url {
                 Some(url) if !url.is_empty() => url.to_owned(),

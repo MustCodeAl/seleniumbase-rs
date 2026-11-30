@@ -199,7 +199,7 @@ fn unknown_setting(key: &str, file: &Path) -> SeleniumBaseError {
         || file.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
     );
-    SeleniumBaseError::InvalidConfig(format!(
+    SeleniumBaseError::invalid_config(format!(
         "unknown setting \"{key}\" in {name}; `sbrs options` lists the browser options"
     ))
 }
@@ -211,7 +211,7 @@ fn unknown_in_table(key: &str, table: &str, file: &Path) -> SeleniumBaseError {
         || file.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
     );
-    SeleniumBaseError::InvalidConfig(format!(
+    SeleniumBaseError::invalid_config(format!(
         "unknown setting \"{key}\" in the [{table}] table of {name}; \
          `sbrs options --all` lists the options of the test run"
     ))
@@ -219,7 +219,7 @@ fn unknown_in_table(key: &str, table: &str, file: &Path) -> SeleniumBaseError {
 
 /// The message for two spellings of one setting in one settings file.
 fn same_setting(first: &str, second: &str, setting: &str) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(format!(
+    SeleniumBaseError::invalid_config(format!(
         "\"{first}\" and \"{second}\" are the same setting ({setting}) in the settings file"
     ))
 }
@@ -333,7 +333,7 @@ pub(crate) fn canonical_entries(
         let name = settings_key(&key).ok_or_else(|| unknown_setting(&key, file))?;
         if name == "settings_file" {
             // The setting names the file, so a file cannot hold it: it would do nothing.
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "\"{key}\" names the settings file, so a settings file cannot set it; \
                  use `--settings-file` or `SB_SETTINGS_FILE`"
             )));

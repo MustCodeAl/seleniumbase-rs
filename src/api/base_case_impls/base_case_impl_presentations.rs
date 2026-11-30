@@ -8,7 +8,7 @@ use crate::api::presentation::{
 
 /// The error for a presentation name that nothing was created under.
 fn missing_presentation(name: &str) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(format!("Presentation {{{name}}} does not exist!"))
+    SeleniumBaseError::invalid_config(format!("Presentation {{{name}}} does not exist!"))
 }
 
 /// The name, file, notes and interval of `save_presentation` and
@@ -407,7 +407,7 @@ impl<'a> std::future::IntoFuture for BeginPresentation<'a> {
             }
             let path = self.sb.write_presentation(&self.options, Path::new(deck::SAVED_FOLDER), EndMarker::Add)?;
             let file = path.to_str().ok_or_else(|| {
-                SeleniumBaseError::InvalidConfig("the presentation path is not UTF-8".to_owned())
+                SeleniumBaseError::invalid_config("the presentation path is not UTF-8".to_owned())
             })?;
             self.sb.open_html_file(file).await?;
             self.sb

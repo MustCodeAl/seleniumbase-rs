@@ -74,7 +74,7 @@ fn load_resource_script(kind: PageResource, url: &str, already_loaded: Option<&s
 fn css_value<'a>(what: &str, value: &'a str) -> Result<&'a str, SeleniumBaseError> {
     let allowed = |c: char| c.is_ascii_alphanumeric() || " #%.,()+-_".contains(c);
     if value.trim().is_empty() || value.len() > MAX_CSS_VALUE_LEN || !value.chars().all(allowed) {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "{what} must be a plain CSS value such as a colour (got {value:?})"
         )));
     }
@@ -363,9 +363,7 @@ impl BaseCase {
         if self.execute_script(&script).await?.as_bool() == Some(true) {
             return Ok(());
         }
-        Err(SeleniumBaseError::InvalidConfig(
-            "Messenger is not loaded in this page, so its theme cannot be set".to_owned(),
-        ))
+        Err(SeleniumBaseError::invalid_config("Messenger is not loaded in this page, so its theme cannot be set".to_owned()))
     }
 
     /// Recolors Messenger messages: sets their background to the CSS colour

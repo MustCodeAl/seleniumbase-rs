@@ -206,7 +206,7 @@ fn import(
     options: &ScriptImportOptions,
 ) -> Result<ScriptImport, SeleniumBaseError> {
     if source.len() > MAX_SOURCE_BYTES {
-        return Err(SeleniumBaseError::Unsupported(format!(
+        return Err(SeleniumBaseError::unsupported(format!(
             "the source is {} bytes; the importer reads at most {MAX_SOURCE_BYTES} bytes (2 MB)",
             source.len()
         )));
@@ -220,16 +220,12 @@ fn import(
     };
     match (tool, language) {
         (Tool::Playwright, ScriptLanguage::RecorderJson) => {
-            return Err(SeleniumBaseError::Unsupported(
-                "a Chrome Recorder JSON export is a Puppeteer recording: use `sbrs import-puppeteer`"
-                    .to_owned(),
-            ))
+            return Err(SeleniumBaseError::unsupported("a Chrome Recorder JSON export is a Puppeteer recording: use `sbrs import-puppeteer`"
+                .to_owned()))
         }
         (Tool::Puppeteer, ScriptLanguage::Python) => {
-            return Err(SeleniumBaseError::Unsupported(
-                "Puppeteer has no Python API: use `sbrs import-playwright` for Playwright Python"
-                    .to_owned(),
-            ))
+            return Err(SeleniumBaseError::unsupported("Puppeteer has no Python API: use `sbrs import-playwright` for Playwright Python"
+                .to_owned()))
         }
         _ => {}
     }

@@ -76,21 +76,19 @@ fn foreign_scheme(url: &str) -> Option<&str> {
 pub fn normalize_page_url(url: &str) -> Result<String, SeleniumBaseError> {
     let trimmed = url.trim();
     if trimmed.is_empty() {
-        return Err(SeleniumBaseError::InvalidConfig(
-            "URL cannot be empty".to_owned(),
-        ));
+        return Err(SeleniumBaseError::invalid_config("URL cannot be empty".to_owned()));
     }
     if looks_like_a_page_url(trimmed) {
         return Ok(trimmed.to_owned());
     }
     if trimmed.starts_with(['/', '\\']) {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "Invalid URL: {url:?} looks like a file path; \
              use a file:// URL to open a local file"
         )));
     }
     if let Some(scheme) = foreign_scheme(trimmed) {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "Invalid URL: {url:?} uses the scheme {scheme:?}, which cannot be opened; \
              use http:, https:, file:, data:, about:, chrome: or edge:"
         )));
@@ -99,7 +97,7 @@ pub fn normalize_page_url(url: &str) -> Result<String, SeleniumBaseError> {
     if url::Url::parse(&candidate).is_ok() {
         Ok(candidate)
     } else {
-        Err(SeleniumBaseError::InvalidConfig(format!(
+        Err(SeleniumBaseError::invalid_config(format!(
             "Invalid URL: {url:?}"
         )))
     }

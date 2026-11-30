@@ -21,7 +21,7 @@ impl BaseCase {
         let recorder = self
             .recorder
             .lock()
-            .map_err(|_| SeleniumBaseError::Unsupported("recorder mutex poisoned".to_owned()))?;
+            .map_err(|_| SeleniumBaseError::unsupported("recorder mutex poisoned".to_owned()))?;
         Ok(recorder.to_cdp_script())
     }
 }

@@ -323,7 +323,7 @@ impl Page {
     ) -> Result<PathBuf, SeleniumBaseError> {
         let path = path.as_ref();
         let name = path.file_name().and_then(OsStr::to_str).ok_or_else(|| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "{} does not end in a file name",
                 path.display()
             ))

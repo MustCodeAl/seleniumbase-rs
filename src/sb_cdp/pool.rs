@@ -157,15 +157,13 @@ impl PoolOptionsBuilder {
             ("retire_after", self.retire_after),
         ] {
             if !(1..=256).contains(&value) {
-                return Err(SeleniumBaseError::InvalidConfig(format!(
+                return Err(SeleniumBaseError::invalid_config(format!(
                     "{name} must be between 1 and 256, got {value}"
                 )));
             }
         }
         if self.acquire_timeout.is_zero() {
-            return Err(SeleniumBaseError::InvalidConfig(
-                "acquire_timeout must be greater than zero".to_owned(),
-            ));
+            return Err(SeleniumBaseError::invalid_config("acquire_timeout must be greater than zero".to_owned()));
         }
         Ok(PoolOptions {
             max_browsers: self.max_browsers,

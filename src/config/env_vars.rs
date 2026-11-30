@@ -583,7 +583,7 @@ pub fn refusal(name: &str, value: &str, why: &str) -> SeleniumBaseError {
         .and_then(|extra| extra.flags.first())
         .and_then(|flag| flag.rsplit(' ').next());
     let stands_for = flag.map_or_else(String::new, |flag| format!(" (the variable of {flag})"));
-    SeleniumBaseError::InvalidConfig(format!("{name}{stands_for}: cannot use '{value}': {why}"))
+    SeleniumBaseError::invalid_config(format!("{name}{stands_for}: cannot use '{value}': {why}"))
 }
 
 /// The value of the process variable `name`, as the environment has it.

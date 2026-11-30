@@ -320,7 +320,7 @@ impl BrowserSession {
             .as_locator()
             .filter(|_| tag == "iframe" || tag == "frame")
         else {
-            return Err(SeleniumBaseError::InvalidSelector(format!(
+            return Err(SeleniumBaseError::invalid_selector(format!(
                 "'{element}' is a <{tag}>, not an <iframe> or a <frame>, so the session cannot \
                      switch into it"
             )));

@@ -78,7 +78,7 @@ impl Config {
     fn settings(&self) -> Result<&Settings> {
         self.settings
             .as_ref()
-            .map_err(|message| SeleniumBaseError::InvalidConfig(message.clone()))
+            .map_err(|message| SeleniumBaseError::invalid_config(message.clone()))
     }
 
     /// The plan of the test, after the settings are checked.

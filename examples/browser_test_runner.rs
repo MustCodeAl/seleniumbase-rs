@@ -52,7 +52,7 @@ async fn main() -> Result<()> {
             println!("failing test: failed as intended ({message})");
             Ok(())
         }
-        other => Err(SeleniumBaseError::AssertionFailed(format!(
+        other => Err(SeleniumBaseError::assertion_failed(format!(
             "the failing test should have returned an assertion error, got {other:?}"
         ))),
     }

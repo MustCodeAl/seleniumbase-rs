@@ -522,7 +522,7 @@ impl DriverElement {
             SelectBy::Value(value) => select.select_by_value(value).await,
             SelectBy::Index(index) => {
                 let index = u32::try_from(index).map_err(|_| {
-                    SeleniumBaseError::InvalidConfig(format!(
+                    SeleniumBaseError::invalid_config(format!(
                         "option index {index} is too large (at most {})",
                         u32::MAX
                     ))
@@ -609,7 +609,7 @@ impl DriverElement {
         if let Selector::XPath(xpath) = &*selector.lookup_form()
             && let Some(branch) = xpath_root_branch(xpath)
         {
-            return Err(SeleniumBaseError::InvalidSelector(format!(
+            return Err(SeleniumBaseError::invalid_selector(format!(
                 "'{selector}' has a branch that starts at the root of the page, '{branch}', so \
                          it matches the whole page from inside an element too: write it from the \
                          element (`.//td`) to search inside this one, or look it up from the page with \
@@ -618,7 +618,7 @@ impl DriverElement {
         }
 
         if shadow_find::pieces(&by)?.is_some() {
-            return Err(SeleniumBaseError::InvalidSelector(format!(
+            return Err(SeleniumBaseError::invalid_selector(format!(
                 "'{selector}' crosses a shadow root, which a search inside an element does not \
                  enter: look it up from the page, as `BaseCase::find_element` does"
             )));
@@ -822,11 +822,9 @@ impl fmt::Display for Element {
 
 /// The error for a request that mixes the two engines.
 fn mixed_engines() -> SeleniumBaseError {
-    SeleniumBaseError::Unsupported(
-        "the two elements belong to different engines (one WebDriver, one CDP): find both \
-         with the same session"
-            .to_owned(),
-    )
+    SeleniumBaseError::unsupported("the two elements belong to different engines (one WebDriver, one CDP): find both \
+     with the same session"
+        .to_owned())
 }
 
 impl Element {

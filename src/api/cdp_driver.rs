@@ -178,7 +178,7 @@ impl CdpDriver {
                 .or_else(|| exception.get("text"))
                 .and_then(Value::as_str)
                 .unwrap_or("the script threw");
-            return Err(SeleniumBaseError::InvalidSelector(format!(
+            return Err(SeleniumBaseError::invalid_selector(format!(
                 "{selector}: {reason}"
             )));
         }

@@ -291,9 +291,7 @@ impl BaseCase {
     /// are checked before the first click.
     pub async fn generate_referral_chain(&mut self, pages: &[&str]) -> Result<(), SeleniumBaseError> {
         if pages.len() < 2 {
-            return Err(SeleniumBaseError::InvalidConfig(
-                "a referral chain needs at least two website pages".to_owned(),
-            ));
+            return Err(SeleniumBaseError::invalid_config("a referral chain needs at least two website pages".to_owned()));
         }
         for page in pages {
             require_page_url(page, "a page of the chain")?;
@@ -345,7 +343,7 @@ impl BaseCase {
             SelectorRef::TagName(tag) => Ok(tag.to_owned()),
             SelectorRef::ClassName(class) => Ok(format!(".{class}")),
             SelectorRef::LinkText(_) | SelectorRef::PartialLinkText(_) => {
-                Err(SeleniumBaseError::InvalidSelector(format!(
+                Err(SeleniumBaseError::invalid_selector(format!(
                     "'{selector}' selects a link by its text, which has no CSS equivalent"
                 )))
             }
@@ -398,7 +396,7 @@ impl BaseCase {
         if condition {
             Ok(())
         } else {
-            Err(SeleniumBaseError::AssertionFailed(message.to_owned()))
+            Err(SeleniumBaseError::assertion_failed(message.to_owned()))
         }
     }
 
@@ -421,7 +419,7 @@ impl BaseCase {
         if actual == expected {
             Ok(())
         } else {
-            Err(SeleniumBaseError::AssertionFailed(format!(
+            Err(SeleniumBaseError::assertion_failed(format!(
                 "{}: expected {:?}, got {:?}",
                 message, expected, actual
             )))
@@ -438,7 +436,7 @@ impl BaseCase {
         if actual != not_expected {
             Ok(())
         } else {
-            Err(SeleniumBaseError::AssertionFailed(format!(
+            Err(SeleniumBaseError::assertion_failed(format!(
                 "{}: unexpected value {:?}",
                 message, actual
             )))
@@ -451,7 +449,7 @@ impl BaseCase {
         value: Option<T>,
         message: &str,
     ) -> Result<T, SeleniumBaseError> {
-        value.ok_or_else(|| SeleniumBaseError::AssertionFailed(message.to_owned()))
+        value.ok_or_else(|| SeleniumBaseError::assertion_failed(message.to_owned()))
     }
 
     /// Fails the test if `value` is Some, with a custom message.
@@ -463,7 +461,7 @@ impl BaseCase {
         if value.is_none() {
             Ok(())
         } else {
-            Err(SeleniumBaseError::AssertionFailed(message.to_owned()))
+            Err(SeleniumBaseError::assertion_failed(message.to_owned()))
         }
     }
 
@@ -472,12 +470,12 @@ impl BaseCase {
     where
         F: FnOnce() -> Result<T, SeleniumBaseError>,
     {
-        f().map_err(|e| SeleniumBaseError::AssertionFailed(format!("{}: {}", message, e)))
+        f().map_err(|e| SeleniumBaseError::assertion_failed(format!("{}: {}", message, e)))
     }
 
     /// Marks the current test as skipped with `message`.
     pub fn skip_test(&self, message: &str) -> Result<(), SeleniumBaseError> {
-        Err(SeleniumBaseError::Skipped(message.to_owned()))
+        Err(SeleniumBaseError::skipped(message.to_owned()))
     }
 }
 

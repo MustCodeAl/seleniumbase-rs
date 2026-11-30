@@ -22,7 +22,7 @@ fn check_downloaded_data(
     if actual.contains(data.trim()) {
         Ok(())
     } else {
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "Expected data [{}] is not in downloaded file [{shown}]!",
             data.trim()
         )))
@@ -68,7 +68,7 @@ async fn wait_for_downloaded_name(
     })
     .await
     .map_err(|error| match error {
-        SeleniumBaseError::WaitTimeout(_) => SeleniumBaseError::AssertionFailed(format!(
+        SeleniumBaseError::WaitTimeout(_) => SeleniumBaseError::assertion_failed(format!(
             "No downloaded file matched regex '{regex}' after {timeout_secs}s"
         )),
         other => other,

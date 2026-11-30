@@ -127,7 +127,7 @@ impl PdfReader {
             .ok()
             .filter(|number| (1..=count).contains(&(*number as usize)))
             .ok_or_else(|| {
-                SeleniumBaseError::Pdf(format!(
+                SeleniumBaseError::pdf(format!(
                     "page {page} does not exist; pages are numbered from 1 and this document has {count}"
                 ))
             })?;
@@ -173,7 +173,7 @@ fn guarded<T>(
                 .map(|message| (*message).to_owned())
                 .or_else(|| payload.downcast_ref::<String>().cloned())
                 .unwrap_or_else(|| "the parser failed".to_owned());
-            Err(SeleniumBaseError::Pdf(format!(
+            Err(SeleniumBaseError::pdf(format!(
                 "the PDF could not be read ({reason})"
             )))
         }
@@ -184,16 +184,14 @@ fn guarded<T>(
 /// bad password is named as one, and everything else is a PDF error.
 fn output_error(error: pdf_extract::OutputError) -> SeleniumBaseError {
     match error {
-        pdf_extract::OutputError::IoError(error) => SeleniumBaseError::Io(error),
+        pdf_extract::OutputError::IoError(error) => SeleniumBaseError::from(error),
         pdf_extract::OutputError::PdfError(
             pdf_extract::Error::InvalidPassword
             | pdf_extract::Error::Decryption(
                 pdf_extract::encryption::DecryptionError::IncorrectPassword,
             ),
-        ) => SeleniumBaseError::Pdf(
-            "the PDF is encrypted and the password is missing or wrong".to_owned(),
-        ),
-        other => SeleniumBaseError::Pdf(other.to_string()),
+        ) => SeleniumBaseError::pdf("the PDF is encrypted and the password is missing or wrong".to_owned()),
+        other => SeleniumBaseError::pdf(other.to_string()),
     }
 }
 

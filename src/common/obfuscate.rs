@@ -82,9 +82,9 @@ pub fn base64_encode(input: &str) -> String {
 pub fn base64_decode(input: &str) -> Result<String, SeleniumBaseError> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(input.trim())
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("bad base64: {e}")))?;
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("bad base64: {e}")))?;
     String::from_utf8(bytes)
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("invalid utf8: {e}")))
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("invalid utf8: {e}")))
 }
 
 /// Scrambles `input` with ROT13, then Base64. The reverse is [`unobfuscate`].

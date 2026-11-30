@@ -83,16 +83,16 @@ pub fn extract_extension(archive: &[u8], dest: &Path) -> Result<(), SeleniumBase
 
 fn extract_with_limit(archive: &[u8], dest: &Path, limit: u64) -> Result<(), SeleniumBaseError> {
     let mut zip = zip::ZipArchive::new(Cursor::new(archive)).map_err(|error| {
-        SeleniumBaseError::InvalidConfig(format!("the extension is not a readable zip: {error}"))
+        SeleniumBaseError::invalid_config(format!("the extension is not a readable zip: {error}"))
     })?;
     fs::create_dir_all(dest)?;
     let mut written: u64 = 0;
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index).map_err(|error| {
-            SeleniumBaseError::InvalidConfig(format!("entry {index} of the extension: {error}"))
+            SeleniumBaseError::invalid_config(format!("entry {index} of the extension: {error}"))
         })?;
         let Some(relative) = entry.enclosed_name() else {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "the extension has an entry that leaves its folder: {}",
                 entry.name().map_or_else(
                     |error| format!("<unreadable name: {error}>"),
@@ -120,7 +120,7 @@ fn extract_with_limit(archive: &[u8], dest: &Path, limit: u64) -> Result<(), Sel
         )?;
         written += copied;
         if written > limit {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "the extension unpacks to more than {limit} bytes"
             )));
         }

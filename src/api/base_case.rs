@@ -359,7 +359,7 @@ impl BaseCase {
         })
         .await
         .map_err(|error| match error {
-            SeleniumBaseError::WaitTimeout(_) => SeleniumBaseError::AssertionFailed(format!(
+            SeleniumBaseError::WaitTimeout(_) => SeleniumBaseError::assertion_failed(format!(
                 "Text '{text}' was unexpectedly visible in element '{css}'"
             )),
             other => other,
@@ -421,7 +421,7 @@ impl BaseCase {
         .map_err(|error| match error {
             SeleniumBaseError::WaitTimeout(_) => {
                 let got = seen.lock().map(|slot| slot.clone()).unwrap_or_default();
-                SeleniumBaseError::AssertionFailed(format!(
+                SeleniumBaseError::assertion_failed(format!(
                     "Expected attribute '{}' of '{}' to be '{}', but got '{}'",
                     attribute, css, value, got
                 ))
@@ -456,7 +456,7 @@ impl BaseCase {
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "Expected title to be '{}', but got '{}'",
             expected, last_title
         )))
@@ -595,10 +595,10 @@ impl BaseCase {
         let timeout_dur = Duration::from_secs(self.effective_timeout(timeout));
         loop {
             if start.elapsed() > timeout_dur {
-                return Err(SeleniumBaseError::WaitTimeout(format!(
+                return Err(SeleniumBaseError::wait_timeout(format!(
                     "Element {} did not become invisible within {} seconds",
                     css, timeout
-                )));
+                ), None));
             }
             match self.session.find(selector.clone()).await {
                 Ok(elem) => {
@@ -642,7 +642,7 @@ impl BaseCase {
     pub async fn save_cookies_to_path(&self, path: &Path) -> Result<(), SeleniumBaseError> {
         let cookies = self.session.all_cookies().await?;
         let json = serde_json::to_string_pretty(&cookies).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("Failed to serialize cookies: {e}"))
+            SeleniumBaseError::invalid_config(format!("Failed to serialize cookies: {e}"))
         })?;
         let write = || -> std::io::Result<()> {
             if let Some(folder) = path.parent() {
@@ -651,7 +651,7 @@ impl BaseCase {
             std::fs::write(path, json)
         };
         write().map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "Failed to write cookies to {}: {e}",
                 path.display()
             ))
@@ -704,7 +704,7 @@ impl BaseCase {
         expiry: CookieExpiry,
     ) -> Result<(), SeleniumBaseError> {
         let Value::Array(saved) = read_saved_cookies(path)? else {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "{} does not hold a list of cookies",
                 path.display()
             )));
@@ -1000,10 +1000,10 @@ impl BaseCase {
                 return Ok(());
             }
             if start.elapsed() > timeout_dur {
-                return Err(SeleniumBaseError::WaitTimeout(format!(
+                return Err(SeleniumBaseError::wait_timeout(format!(
                     "Element {} not present after {} seconds",
                     css, timeout
-                )));
+                ), None));
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -1355,9 +1355,7 @@ impl BaseCase {
     async fn assert_element_inner(&self, css: &Selector) -> Result<(), SeleniumBaseError> {
         let timeout = self.default_wait_secs();
         let seen = match self.wait_for_element_visible(css, timeout).await {
-            Err(SeleniumBaseError::WaitTimeout(_)) => Err(SeleniumBaseError::AssertionFailed(
-                format!("expected element '{css}' to be visible after {timeout}s"),
-            )),
+            Err(SeleniumBaseError::WaitTimeout(_)) => Err(SeleniumBaseError::assertion_failed(format!("expected element '{css}' to be visible after {timeout}s"))),
             other => other,
         };
         if seen.is_ok() {
@@ -1379,9 +1377,7 @@ impl BaseCase {
     async fn assert_element_absent_inner(&self, css: &Selector) -> Result<(), SeleniumBaseError> {
         let timeout = self.default_wait_secs();
         match self.wait_for_element_absent(css, timeout).await {
-            Err(SeleniumBaseError::WaitTimeout(_)) => Err(SeleniumBaseError::AssertionFailed(
-                format!("expected element '{css}' to be absent after {timeout}s"),
-            )),
+            Err(SeleniumBaseError::WaitTimeout(_)) => Err(SeleniumBaseError::assertion_failed(format!("expected element '{css}' to be absent after {timeout}s"))),
             other => other,
         }
     }
@@ -1416,7 +1412,7 @@ impl BaseCase {
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "expected URL to contain '{expected}', got '{last_url}'"
         )))
     }
@@ -1757,7 +1753,7 @@ impl BaseCase {
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "expected title to contain '{expected}', got '{last_title}'"
         )))
     }
@@ -1899,8 +1895,8 @@ impl BaseCase {
         exact: bool,
     ) -> SeleniumBaseError {
         match self.swapped_text_hint(expected, css, exact).await {
-            Some(hint) => SeleniumBaseError::AssertionFailed(format!("{message}; {hint}")),
-            None => SeleniumBaseError::AssertionFailed(message),
+            Some(hint) => SeleniumBaseError::assertion_failed(format!("{message}; {hint}")),
+            None => SeleniumBaseError::assertion_failed(message),
         }
     }
 
@@ -1988,7 +1984,7 @@ impl BaseCase {
     ) -> Result<(), SeleniumBaseError> {
         let html = self.page_source().await?;
         std::fs::write(path.as_ref(), html).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "failed to write page source '{}': {e}",
                 path.as_ref().display()
             ))
@@ -2050,7 +2046,7 @@ impl BaseCase {
         let recorder = self
             .recorder
             .lock()
-            .map_err(|_| SeleniumBaseError::Unsupported("recorder mutex poisoned".to_owned()))?;
+            .map_err(|_| SeleniumBaseError::unsupported("recorder mutex poisoned".to_owned()))?;
         Ok(recorder.actions.clone())
     }
 
@@ -2121,7 +2117,7 @@ impl BaseCase {
         let recorder = self
             .recorder
             .lock()
-            .map_err(|_| SeleniumBaseError::Unsupported("recorder mutex poisoned".to_owned()))?;
+            .map_err(|_| SeleniumBaseError::unsupported("recorder mutex poisoned".to_owned()))?;
         Ok(recorder.to_rust_script())
     }
 
@@ -2142,15 +2138,15 @@ impl BaseCase {
 
         let actions = self.recorded_actions()?;
         let json_data = serde_json::to_string_pretty(&actions).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to serialize recording json: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to serialize recording json: {e}"))
         })?;
         std::fs::write(&json_path, json_data).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to write recording json: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to write recording json: {e}"))
         })?;
 
         let rust_script = self.export_recording_as_rust()?;
         std::fs::write(&rust_path, rust_script).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to write recording rust file: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to write recording rust file: {e}"))
         })?;
 
         Ok((json_path, rust_path))
@@ -2425,9 +2421,7 @@ impl BaseCase {
     ) -> Result<(), SeleniumBaseError> {
         let timeout = self.default_wait_secs();
         match self.wait_for_element_not_visible(css, timeout).await {
-            Err(SeleniumBaseError::WaitTimeout(_)) => Err(SeleniumBaseError::AssertionFailed(
-                format!("expected element '{css}' to not be visible after {timeout}s"),
-            )),
+            Err(SeleniumBaseError::WaitTimeout(_)) => Err(SeleniumBaseError::assertion_failed(format!("expected element '{css}' to not be visible after {timeout}s"))),
             other => other,
         }
     }
@@ -2709,7 +2703,7 @@ impl BaseCase {
         let element = self.session.wait_for_element(selector, 10).await?;
 
         let abs_path = std::fs::canonicalize(path)
-            .map_err(|e| SeleniumBaseError::AssertionFailed(format!("File not found: {}", e)))?;
+            .map_err(|e| SeleniumBaseError::assertion_failed(format!("File not found: {}", e)))?;
 
         // For choose_file, we use send_keys with the absolute file path on an <input type="file">
         let before = self.demo_page_before().await;
@@ -2924,10 +2918,10 @@ impl BaseCase {
         let timeout_dur = Duration::from_secs(timeout);
         loop {
             if start.elapsed() > timeout_dur {
-                return Err(SeleniumBaseError::WaitTimeout(format!(
+                return Err(SeleniumBaseError::wait_timeout(format!(
                     "Alert not present after {} seconds",
                     timeout
-                )));
+                ), None));
             }
             if self.session.alert_text().await.is_ok() {
                 self.session.switch_to_alert_accept().await?;
@@ -2943,10 +2937,10 @@ impl BaseCase {
         let timeout_dur = Duration::from_secs(timeout);
         loop {
             if start.elapsed() > timeout_dur {
-                return Err(SeleniumBaseError::WaitTimeout(format!(
+                return Err(SeleniumBaseError::wait_timeout(format!(
                     "Alert not present after {} seconds",
                     timeout
-                )));
+                ), None));
             }
             if self.session.alert_text().await.is_ok() {
                 self.session.switch_to_alert_dismiss().await?;
@@ -3172,7 +3166,7 @@ impl BaseCase {
     /// the browser, see [`MasterQA`](crate::api::master_qa::MasterQA).
     pub async fn verify(&mut self, statement: &str) -> Result<(), SeleniumBaseError> {
         if !MasterQaSession::new("Standalone verification").verify(statement) {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Manual QA verification failed for: {statement}"
             )));
         }
@@ -3295,7 +3289,7 @@ impl BaseCase {
     /// scrolls by `amount` percent of the window's height.
     pub(crate) async fn run_scroll(&self, up: bool, amount: f64) -> Result<(), SeleniumBaseError> {
         if !amount.is_finite() {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "the scroll amount must be a number, got {amount}"
             )));
         }
@@ -3450,7 +3444,7 @@ impl BaseCase {
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "expected URL '{expected}', got '{last_url}'"
         )))
     }
@@ -3478,7 +3472,7 @@ impl BaseCase {
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(10))
             .build()
-            .map_err(|e| SeleniumBaseError::Unsupported(e.to_string()))?;
+            .map_err(|e| SeleniumBaseError::unsupported(e.to_string()))?;
         let mut broken = Vec::new();
         for link in links {
             if link.starts_with("http://") || link.starts_with("https://") {
@@ -3494,7 +3488,7 @@ impl BaseCase {
                 .await;
             Ok(())
         } else {
-            Err(SeleniumBaseError::AssertionFailed(format!(
+            Err(SeleniumBaseError::assertion_failed(format!(
                 "found {} broken link(s) with 404: {:?}",
                 broken.len(),
                 broken
@@ -3533,7 +3527,7 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<Vec<String>, SeleniumBaseError> {
         if !matches!(attribute, "text" | "index" | "value") {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "The attribute must be \"text\", \"index\" or \"value\", not \"{attribute}\""
             )));
         }
@@ -3542,7 +3536,7 @@ impl BaseCase {
         let element = self.session.wait_for_element(selector, seconds).await?;
         let tag = element.tag().await?;
         if !tag.eq_ignore_ascii_case("select") {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "Element tag_name for get_select_options must be \"select\", not \"{tag}\""
             )));
         }
@@ -3654,7 +3648,7 @@ impl BaseCase {
 
     async fn image_url_inner(&mut self, css: &Selector) -> Result<String, SeleniumBaseError> {
         self.attribute(css, "src").await?.ok_or_else(|| {
-            SeleniumBaseError::AssertionFailed(format!("element '{css}' has no src attribute"))
+            SeleniumBaseError::assertion_failed(format!("element '{css}' has no src attribute"))
         })
     }
 
@@ -3666,7 +3660,7 @@ impl BaseCase {
             return Ok(url.to_owned());
         }
         let parsed = reqwest::Url::parse(url).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("'{url}' is not a valid URL: {e}"))
+            SeleniumBaseError::invalid_config(format!("'{url}' is not a valid URL: {e}"))
         })?;
         let host = parsed.host_str().unwrap_or("");
         Ok(match parsed.port() {
@@ -3889,9 +3883,7 @@ impl BaseCase {
                 }
             }
             if std::time::Instant::now() >= deadline {
-                return Err(SeleniumBaseError::WaitTimeout(
-                    "none of the selectors became visible".to_owned(),
-                ));
+                return Err(SeleniumBaseError::wait_timeout("none of the selectors became visible".to_owned(), None));
             }
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         }
@@ -3907,9 +3899,7 @@ impl BaseCase {
                 return Ok(());
             }
         }
-        Err(SeleniumBaseError::AssertionFailed(
-            "none of the selectors is visible".to_owned(),
-        ))
+        Err(SeleniumBaseError::assertion_failed("none of the selectors is visible".to_owned()))
     }
 
     /// Return the inner text of the element.
@@ -3981,7 +3971,7 @@ impl BaseCase {
             Key::Left => keyboard.press(DevToolsKey::ArrowLeft).await,
             Key::Right => keyboard.press(DevToolsKey::ArrowRight).await,
             Key::Space => keyboard.type_char(' ').await,
-            other => Err(SeleniumBaseError::Unsupported(format!(
+            other => Err(SeleniumBaseError::unsupported(format!(
                 "press_key cannot press {other:?} on a direct CDP attachment: use \
                  `locator.press(sb_cdp::Key::..)` for the keys of the DevTools engine"
             ))),
@@ -4008,7 +3998,7 @@ impl BaseCase {
             "left" => Key::Left,
             "right" => Key::Right,
             _ => {
-                return Err(SeleniumBaseError::InvalidSelector(format!(
+                return Err(SeleniumBaseError::invalid_selector(format!(
                     "unknown key '{key_name}'"
                 )));
             }

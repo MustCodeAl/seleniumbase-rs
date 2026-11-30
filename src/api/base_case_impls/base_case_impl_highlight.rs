@@ -216,7 +216,7 @@ impl BaseCase {
     pub(crate) async fn run_flash(&self, css: &Selector, duration: Duration,
     color: &str,
     pause: Duration,) -> Result<(), SeleniumBaseError> { if !demo::is_hex_colour(color) {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "the flash colour {color:?} is not hex digits such as \"44CC88\""
         )));
     }

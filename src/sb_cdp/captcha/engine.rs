@@ -780,7 +780,7 @@ mod tests {
             let events = self.events();
             let answer = (self.answer.lock().unwrap())(&ask, &events);
             match answer.get("__error").and_then(Value::as_str) {
-                Some(message) => Err(SeleniumBaseError::CdpDriver(message.to_owned())),
+                Some(message) => Err(SeleniumBaseError::cdp_driver(message.to_owned())),
                 None => Ok(answer),
             }
         }

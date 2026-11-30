@@ -68,7 +68,7 @@ impl<T> DriverTable<T> {
     }
 
     fn not_open(id: DriverId, why: &str) -> SeleniumBaseError {
-        SeleniumBaseError::InvalidConfig(format!("{id} {why}"))
+        SeleniumBaseError::invalid_config(format!("{id} {why}"))
     }
 
     /// Parks `active` and puts `new` in its place, under a new id.
@@ -222,7 +222,7 @@ impl BaseCase {
     /// or was quit already.
     pub async fn quit_extra_driver(&mut self, id: DriverId) -> Result<(), SeleniumBaseError> {
         if id == DriverId::DEFAULT {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "{id} is the default browser, which quit() closes"
             )));
         }
