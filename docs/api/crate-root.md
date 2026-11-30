@@ -79,12 +79,6 @@ Macros exported at the crate root for concise test writing, configuration, and i
 |---|---|
 | `selector!` | Builds a `SelectorRef` variant at compile time (`selector!(css, "#id")`, `selector!(xpath, "//div")`, `selector!(id, "name")`, `selector!(link, "text")`). |
 | `sb_test!` | Declares an async `#[tokio::test]` that launches a browser via `run_browser_test`, executes the test block, and guarantees clean browser termination via `quit()`. |
-| `uc_config!` | Builds a default `BrowserConfig` configured for undetected (UC) mode. |
-| `cdp_config!` | Builds a default `BrowserConfig` configured for pure CDP mode. |
-| `sb_config!` | Ergonomic macro for constructing `BrowserConfig` with chained settings (`mode`, `headless`, `browser`, etc.). |
-| `sb_fill_form!` | Fills sequential form fields with key-value pairs (`sb_fill_form!(sb, "#user" => "alice", "#pass" => "secret")`). |
-| `sb_with_timeout!` | Runs an asynchronous block with a temporary override of the default wait timeout. |
-| Action macros | Ergonomic wrappers calling `BaseCase` methods: `sb_open!`, `sb_click!`, `sb_type!`, `sb_hover!`, `sb_scroll_to!`, `sb_wait_for!`, `sb_wait_and_click!`, `sb_select!`, `sb_assert_text!`, `sb_assert_title!`, `sb_assert_title_contains!`, `sb_assert_url!`, `sb_assert_url_contains!`, `sb_assert_visible!`, `sb_assert_not_visible!`, `sb_screenshot!`, `sb_js!`, `sb_quit!`. |
 
 ### Charts and tours
 
