@@ -238,6 +238,7 @@ hidden: true
   - [API rules audit: Rust API Guidelines, Pragmatic Rust, Google, Idiomatic Rust Snippets, ANSSI](design/api_guidelines_audit.md)
   - [Dependency review of the five repositories](design/dependency_review.md)
   - [Security hardening plan](design/security_hardening_plan.md)
+  - [Triage of the GitLab Advanced SAST findings](design/security_triage.md)
 
 - [ABI & API Stability](api/abi-api.md)
 - [Architecture Decision Records](adr/001-stealth-architecture.md)
