@@ -110,7 +110,7 @@ seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs
 | `ProfileParams` | `identity::profile_payloads` |
 | `CapturedFingerprint`, `ProbeInfo` | `identity::capture` |
 
-Import `Fingerprint` and `OsType` from `seleniumbase_rs_stealth::identity::{Fingerprint, OsType}` (or `seleniumbase_rs_stealth::identity::fingerprint::*`), and extension traits/`StealthLayer` from `seleniumbase_rs_stealth::client`.
+Err(SeleniumBaseError::session_not_started())
 
 ## `fingerprint!` macro
 

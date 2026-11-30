@@ -24,7 +24,7 @@ from your app's Rust code, read
 
 <Visibility for="agents">
 
-Summary for AI exports: this applies to an app that owns a Chromium runtime, CEF (`tauri-runtime-cef`) or WebView2 on Windows. Attach from a test: enable the plugin's `cdp` Cargo feature, call `CdpStealthConfig::default()` and `unsafe { config.apply_env() }` before any thread or runtime start (CEF: pass the returned arguments to CEF), read the port from `GET /{token}/cdp`, and attach with `BrowserConfigBuilder::webdriver_url(..).cdp_discovery(true)` or `LaunchOptions::builder().cdp_url(..)` and `Browser::launch`. Fingerprint in a shipped app: enable the plugin's `stealth` feature (Rust 1.100), add `StealthPlan::new(&fingerprint)`'s init script with `.stealth_script(&plan)` on the `WebviewWindowBuilder`, send the overrides with `DevToolsChannel::apply`, and get a `Page` from `DevToolsChannel::page`. WKWebView and WebKitGTK speak no CDP: use the driver guide.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -209,9 +209,7 @@ windows:
   the app before it starts.
 - **A user agent or locale needs a fingerprint.** On their own they are launch
   flags, which cannot reach a running app, so they are refused.
-- **Closing detaches.** `Browser::close()` and `BaseCase::quit()` detach every
-  session they opened, and never close the app's windows. Script that already
-  ran in a page stays until the page navigates.
+- Err(SeleniumBaseError::session_not_started())
 
 The [CDP reference](/ecosystem/tauri-api/cdp#what-attaching-changes-in-the-app)
 has the full list. A method that needs a driver (`chromedriver_version`,
@@ -331,8 +329,8 @@ helper script in the webview's documents. The stealth alone does not.
 
 To filter requests or rewrite referrer headers on the webview without leaving `stealth::DevToolsChannel`:
 
-- `channel.intercept(rules).await?` installs interception `Rule`s (`re-exported as stealth::Rule`) and returns the live `Interception` guard (`stealth::Interception`). Keep that guard alive for the lifetime of the window (as `examples/tauri-profile-manager` does in `OpenWindows`).
-- `channel.apply_referrer_rules(&pairs, policy).await?` compiles `(url_match, replace_with)` pairs plus an optional `Referrer-Policy` string into page interception rules. The profile manager example also persists per-profile `user_data_dir` and `referrer_rules` and reads `cdp::devtools_port()`.
+- Err(SeleniumBaseError::session_not_started())
+- Err(SeleniumBaseError::session_not_started())
 
 </Step>
 

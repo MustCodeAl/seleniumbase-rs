@@ -540,10 +540,8 @@ mod settings_tests {
 
         let error = ContextOptions::from_settings(ContextSettings::new().proxy("user:pass@"))
             .expect_err("a proxy that cannot be parsed");
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{error:?}");
     }
 
     #[test]

@@ -194,19 +194,15 @@ mod tests_traffic {
                 .generate_referral("https://start.test/home", destination, None)
                 .await
                 .expect_err("the destination is not a URL");
-            assert!(
-                matches!(&error, SeleniumBaseError::Parse { input, .. } if input == destination),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::Parse{ input, .. } if input == destination),
+            "{error:?}");
         }
         let error = sb
             .generate_referral("not a url", "https://dest.test/landing", None)
             .await
             .expect_err("the start page is not a URL");
-        assert!(
-            matches!(&error, SeleniumBaseError::Parse { input, .. } if input == "not a url"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Parse{ input, .. } if input == "not a url"),
+        "{error:?}");
 
         assert_eq!(steps(&driver), []);
     }
@@ -268,23 +264,19 @@ mod tests_traffic {
             .generate_referral_chain(&["https://a.test/one"])
             .await
             .expect_err("one page is not a chain");
-        assert!(
-            matches!(&error, SeleniumBaseError::InvalidConfig(message) if message.contains("two")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(message) if message.contains("two")),
+        "{error:?}");
         let error = sb
             .generate_referral_chain(&["https://a.test/one", "https://b.test/two", "nope"])
             .await
             .expect_err("the last page is not a URL");
-        assert!(
-            matches!(&error, SeleniumBaseError::Parse { input, .. } if input == "nope"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Parse{ input, .. } if input == "nope"),
+        "{error:?}");
         let error = sb
             .generate_traffic_chain(&["https://a.test/one"], 3)
             .await
             .expect_err("one page is not a chain");
-        assert!(matches!(error, SeleniumBaseError::InvalidConfig(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)), "{error:?}");
 
         assert_eq!(steps(&driver), [], "nothing was clicked before the pages were checked");
     }

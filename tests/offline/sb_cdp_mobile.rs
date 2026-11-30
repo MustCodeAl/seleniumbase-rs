@@ -128,11 +128,9 @@ fn mobile_emulation_and_a_fingerprint_are_refused_together() {
         LaunchOptions::builder().device_metrics(DeviceMetrics::default()),
     ] {
         let error = builder.fingerprint(&fingerprint).build().unwrap_err();
-        assert!(
-            matches!(&error, SeleniumBaseError::InvalidConfig(message)
-                if message.contains("mobile emulation and a fingerprint")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(message)
+            if message.contains("mobile emulation and a fingerprint")),
+                    "{error:?}");
     }
     // Either alone is fine.
     LaunchOptions::builder()
@@ -291,10 +289,8 @@ async fn a_refused_throttle_is_a_cdp_driver_error() {
         .await
         .unwrap_err();
 
-    assert!(
-        matches!(&error, SeleniumBaseError::CdpDriver(message) if message.contains("not allowed here")),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("not allowed here")),
+    "{error:?}");
 }
 
 #[test]

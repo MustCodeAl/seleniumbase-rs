@@ -68,22 +68,15 @@ async fn pressing_escape_in_the_page_ends_the_test() {
         .click("#go")
         .await
         .expect_err("the click is stopped by ESC");
-    assert!(
-        matches!(&error, SeleniumBaseError::Skipped(message) if message.contains("ESC")),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::Skipped(message) if message.contains("ESC")),
+    "{error:?}");
     assert_eq!(
         sb.title().await.unwrap(),
         "start",
         "the stopped click did not click"
     );
-    assert!(
-        matches!(
-            sb.wait_for_ready_state_complete().await,
-            Err(SeleniumBaseError::Skipped(_))
-        ),
-        "every place that looks for ESC keeps reporting it"
-    );
+    assert!(matches!(sb.wait_for_ready_state_complete().await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::Skipped(_)) ),
+    "every place that looks for ESC keeps reporting it");
 
     sb.quit().await.expect("quit");
 }

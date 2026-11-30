@@ -20,7 +20,7 @@ drive the app's own Chromium webview over CDP, or give it a fingerprint, read
 
 <Visibility for="agents">
 
-Summary for AI exports: add `tauri-plugin-sbrs-automation` to the Tauri app behind an optional Cargo feature `e2e`, register `tauri_plugin_sbrs_automation::init()` on the builder only with the feature, grant `sbrs-automation:default` in `src-tauri/capabilities/e2e/automation.json`, let `build.rs` read the capabilities folder recursively only with the feature, and on Tauri 3 name the runtime with `.runtime(tauri_runtime_wry::Wry::default())`. Start the app with `SBRS_AUTOMATION_TOKEN=secret cargo tauri dev --features e2e`. The test builds `BrowserConfig::builder().webdriver_url("http://127.0.0.1:4445/secret/").build()?` (the URL ends with a slash) and passes it to `BaseCase::new`.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -122,9 +122,7 @@ permissions of `capabilities/default.json` instead.
 
 <Step title="Name the runtime (Tauri 3)" icon="gear">
 
-On Tauri 3 the app must name its runtime, or it stops at start with
-`RuntimeNotConfigured`. Depend on `tauri-runtime-wry` (the same alpha as
-`tauri`) and call `.runtime(tauri_runtime_wry::Wry::default())` on the builder.
+Err(SeleniumBaseError::session_not_started())
 
 </Step>
 
@@ -132,7 +130,7 @@ On Tauri 3 the app must name its runtime, or it stops at start with
 
 <Prompt description="Ask a coding agent to set it up" actions={["copy", "cursor"]}>
 
-Add tauri-plugin-sbrs-automation (git https://github.com/MustCodeAl/tauri-plugin-sbrs-automation) to this Tauri app behind a Cargo feature named e2e, as https://mustcodeal-seleniumbase-rs.docs7.io/ecosystem/tauri-driver describes: make the dependency optional, register the plugin on the builder only with the feature, grant sbrs-automation:default in src-tauri/capabilities/e2e/automation.json, let build.rs read the capabilities folder recursively only when CARGO_FEATURE_E2E is set, and on Tauri 3 depend on tauri-runtime-wry and call .runtime(tauri_runtime_wry::Wry::default()) on the builder.
+Err(SeleniumBaseError::session_not_started())
 
 </Prompt>
 

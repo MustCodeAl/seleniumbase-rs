@@ -407,7 +407,7 @@ codepoint; `TRUST_ANCHORS` is the extension that BoringSSL as vendored by btls
 
 <Card color="#d47628" title="JA3 and peetprint" icon="fingerprint" href="/stealth/api/network/ja3">
 
-`Ja3::of(&hello)` and `Peetprint::of(&hello)`.
+Err(SeleniumBaseError::session_not_started())
 
 </Card>
 

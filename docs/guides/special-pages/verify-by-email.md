@@ -36,7 +36,7 @@ and a password over IMAPS. It does not support OAuth2, STARTTLS or IDLE.
 
 <Visibility for="agents">
 
-Summary for AI exports: to test a sign-up that sends a code or link by email, turn on the built-in imap plugin (feature `plugin-imap`) and use the pure CDP engine. In Rust: `Imap::new(ImapConfig { host, user, password_env, ..ImapConfig::default() })?` from `seleniumbase_rs::builtin_plugins::imap` (`password_env` is the NAME of an environment variable, which must start with `IMAP_`, `MAIL_` or `SB_`; the password is never an option), a `Clock` made with `Clock::new(Arc::new(timer))` over a `Timer` that sleeps on tokio, and `imap.wait_for_email(&Query { from, subject_contains, since_secs, extract, .. }, &clock).await?`, which returns a `Found` with `from`, `subject`, `date`, `code`, `link` and `text`. Click "Send" in the page first, then wait. Check the link's host before opening it: the mail is untrusted text. From the command line, `sbrs plugin run imap --input wait.json`. For an agent, the `cdp` server of `sbrs-mcp` started with `--plugin imap` and the plugin's options has the tool `wait_for_email` (`from`, `subject_contains`, `since_secs`, `extract`, `timeout_secs`; at least one of `from` and `subject_contains`). Gmail and Outlook need an app password where they offer one; OAuth2 is not supported. The plugin never marks a message as read, so keep `since_secs` short and empty the test inbox between runs. Nothing here has run against a real mail server.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 

@@ -195,10 +195,8 @@ async fn works_inside(page: &Page, frame: &str, who: &str) {
         .click()
         .await
         .unwrap_err();
-    assert!(
-        matches!(missing, SeleniumBaseError::ElementNotFound { .. }),
-        "{frame}: {missing:?}"
-    );
+    assert!(matches!(missing.kind(), ErrorKind::ElementNotFound{ .. }),
+    "{frame}: {missing:?}");
 
     inside("#btn").expect().to_be_visible().await.unwrap();
     inside("#log")
@@ -310,10 +308,7 @@ async fn frames_are_found_by_their_parent_only_when_the_parent_matches() {
         .locator("#btn")
         .with_timeout(Duration::from_millis(300));
     assert!(!nowhere.exists().await.unwrap());
-    assert!(matches!(
-        nowhere.click().await.unwrap_err(),
-        SeleniumBaseError::ElementNotFound { .. }
-    ));
+    assert!(matches!(nowhere.click().await.unwrap_err().into_kind(), ErrorKind::ElementNotFound{ .. }));
     // The frames reached with one locator each, the way Python reads
     // `nested_click("iframe#myFrame3", ".fBox")`.
     for frame in ["iframe#data", "iframe#oopif"] {

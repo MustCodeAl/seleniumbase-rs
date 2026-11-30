@@ -415,10 +415,8 @@ mod endpoint_tests {
 
         let error = session.devtools_endpoint().await.expect_err("no session");
 
-        assert!(
-            matches!(error, SeleniumBaseError::SessionNotStarted),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::SessionNotStarted),
+        "{error:?}");
     }
 }
 
@@ -568,10 +566,8 @@ mod network_throttle_tests {
             .await
             .expect_err("the browser refuses");
 
-        assert!(
-            matches!(error, SeleniumBaseError::CdpDriver(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)),
+        "{error:?}");
         session.quit().await.expect("quits");
     }
 
@@ -588,10 +584,8 @@ mod network_throttle_tests {
                 .await
                 .expect_err("no DevTools channel");
 
-            assert!(
-                matches!(&error, SeleniumBaseError::Unsupported(reason) if reason.contains(browser_name)),
-                "{browser_name}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::Unsupported(reason) if reason.contains(browser_name)),
+            "{browser_name}: {error:?}");
             assert!(devtools_commands(&driver).is_empty(), "{browser_name}");
             session.quit().await.expect("quits");
         }
@@ -633,9 +627,7 @@ mod network_throttle_tests {
             .await
             .expect_err("no session");
 
-        assert!(
-            matches!(error, SeleniumBaseError::SessionNotStarted),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::SessionNotStarted),
+        "{error:?}");
     }
 }

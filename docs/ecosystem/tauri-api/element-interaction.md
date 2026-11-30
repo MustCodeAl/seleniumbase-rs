@@ -3,11 +3,7 @@ title: "Element interaction"
 description: "Click, clear and type into elements of the Tauri app's page through the plugin's WebDriver endpoint, simulated in the page."
 ---
 
-Clicks and typing are simulated in the page with page script and DOM events,
-not OS-level input: the mouse and the keyboard are never used. For key-by-key
-input with modifiers, use [actions](/ecosystem/tauri-api/actions). Paths follow
-`http://127.0.0.1:4445/{token}`; see the
-[overview](/ecosystem/tauri-api/overview) for the reply format and the errors.
+Err(SeleniumBaseError::session_not_started())
 
 <RequestExample>
 

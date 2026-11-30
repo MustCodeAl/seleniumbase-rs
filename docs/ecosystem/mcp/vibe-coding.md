@@ -342,7 +342,7 @@ Plugin: [name]
 
 ### Audit a fingerprint in Rust
 
-Since v0.10.0, fingerprint validation and capture moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). Validate a fingerprint JSON file with `Fingerprint::validate()` or run `identity::fingerprint::audit_coherence(&fp)` in your test harness; see [Fingerprints](/stealth/identity/fingerprints).
+Err(SeleniumBaseError::session_not_started())
 
 ## Tips
 

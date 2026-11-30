@@ -175,10 +175,8 @@ async fn a_failing_test_leaves_the_three_files_and_closes_the_browser() {
             },
         )
         .await;
-    assert!(
-        matches!(result, Err(SeleniumBaseError::AssertionFailed(_))),
-        "{result:?}"
-    );
+    assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::AssertionFailed(_)) ),
+    "{result:?}");
     let folder = logs.path().join(&id);
     assert_eq!(
         names(&folder),
@@ -310,16 +308,11 @@ async fn a_launch_that_fails_is_reported() {
     let result = fixture
         .run_with_browser(
             async || -> Result<Browser> {
-                Err(SeleniumBaseError::BrowserLaunch {
-                    binary: "chrome".to_owned(),
-                    reason: "no display".to_owned(),
-                })
+                Err(SeleniumBaseError::from(ErrorKind::BrowserLaunch { binary: "chrome".to_owned(),
+                reason: "no display".to_owned(), }))
             },
             async |_page| Ok(()),
         )
         .await;
-    assert!(matches!(
-        result,
-        Err(SeleniumBaseError::BrowserLaunch { .. })
-    ));
+    assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::BrowserLaunch{ .. }) ));
 }

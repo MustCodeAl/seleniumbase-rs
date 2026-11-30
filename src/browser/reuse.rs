@@ -1411,11 +1411,9 @@ mod tests_with_a_driver {
             assert!(!parse_crumbs(Some(off)).unwrap(), "{off}");
         }
         let error = parse_crumbs(Some("maybe")).unwrap_err();
-        assert!(
-            matches!(&error, SeleniumBaseError::InvalidConfig(m)
-                if m.contains("SB_CRUMBS") && m.contains("maybe")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m)
+            if m.contains("SB_CRUMBS") && m.contains("maybe")),
+                    "{error:?}");
         set_crumbs(true);
         assert!(crumbs(), "the setting of the process wins");
     }

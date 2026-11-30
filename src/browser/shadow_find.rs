@@ -269,10 +269,8 @@ mod tests {
             Selector::partial_link_text("\t"),
             Selector::css("app ::shadow"),
         ] {
-            assert!(
-                matches!(by_of(&selector), Err(SeleniumBaseError::InvalidSelector(_))),
-                "{selector:?}"
-            );
+            assert!(matches!(by_of(&selector).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidSelector(_)) ),
+            "{selector:?}");
             assert!(checked(selector.clone()).is_err(), "{selector:?}");
         }
         assert_eq!(checked("#a").unwrap(), Selector::css("#a"));

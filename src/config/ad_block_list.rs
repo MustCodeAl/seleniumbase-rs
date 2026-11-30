@@ -733,9 +733,7 @@ mod tests {
         );
 
         let over = hosts(MAX_URL_PATTERNS / 2 + 1);
-        let Err(SeleniumBaseError::InvalidConfig(message)) = over.bounded_url_patterns() else {
-            panic!("a list over the limit must be refused");
-        };
+        let Err(ErrorKind::InvalidConfig(message)) = over.bounded_url_patterns().map_err(SeleniumBaseError::into_kind) else { panic!("a list over the limit must be refused"); };
         assert!(
             message.contains(&(MAX_URL_PATTERNS + 2).to_string()),
             "names the pattern count: {message}"

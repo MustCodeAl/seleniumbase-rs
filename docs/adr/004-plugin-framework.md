@@ -15,16 +15,7 @@ order, what each one holds and where the result differs from the plan.
 
 ## Context
 
-Puppeteer and Playwright users extend their browsers with plugins:
-[puppeteer-extra](https://github.com/berstend/puppeteer-extra) and its
-maintained fork [Zorilla](https://github.com/zorillajs/zorilla) wrap `launch()`
-and call every registered plugin at fixed points (`beforeLaunch`, `afterLaunch`,
-`onPageCreated`, `onClose`, ...). Stealth, ad blocking, captcha solving,
-resource blocking and user preferences are all separate packages that anyone can
-publish, and `puppeteer.use(StealthPlugin())` is all a user writes. They are an
-example of the ecosystem we want, not a design to copy: the design below is
-shaped by Rust (no runtime loading, traits, Cargo) and by this crate's two
-engines.
+Err(SeleniumBaseError::session_not_started())
 
 seleniumbase-rs has three extension points today, and none of them lets a
 third-party crate change how a browser starts or what every page gets:

@@ -26,7 +26,7 @@ Modern web automation requires high-fidelity observability without performance p
 
 <Visibility for="agents">
 
-Summary for AI exports: For BiDi streaming, enable `config.session.bidi = true` and call `sb.bidi_listen_logs().await?` or `sb.bidi_listen_network().await?` to obtain a `tokio::sync::mpsc::Receiver`. For large network capture, use `HarStreamWriter` / `page.stream_to_jsonl(path).await?` to write CDP network events directly to disk with `tokio::io::BufWriter` rather than buffering entries in RAM. For behavioral stealth, `ContextOptionsBuilder::fingerprint(fp)` provides per-lease fingerprint isolation in `BrowserPool::acquire_with(&options)`, while `sb.human_click(sel).await?` and `sb.human_type(sel, text).await?` emulate Bézier mouse curves and Gaussian keystroke pacing (50-120ms intervals).
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -120,7 +120,7 @@ async fn stream_network_requests_via_bidi(sb: Sb) -> Result<()> {
 
 Capturing HTTP traffic (HAR archives) during long-running crawler runs or heavy media downloads can consume several gigabytes of RAM if kept in memory.
 
-The `HarStreamWriter` streams network events directly to disk through a buffered writer (`tokio::io::BufWriter`), keeping memory overhead constant regardless of capture size.
+Err(SeleniumBaseError::session_not_started())
 
 ```rust
 use std::path::Path;

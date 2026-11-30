@@ -347,7 +347,7 @@ impl Browser {
                 Ok(browser) => return Ok(browser),
                 // A plugin that refused would refuse again, and its hooks may
                 // already have acted: only a browser that failed is retried.
-                Err(error) if attempt < 2 && !matches!(error, SeleniumBaseError::Plugin { .. }) => {
+                Err(error) if attempt < 2 && !matches!(error.kind(), ErrorKind::Plugin{ .. }) => {
                     tracing::event!(
                         name: "cdp.browser.launch.retry",
                         tracing::Level::WARN,
@@ -952,7 +952,7 @@ impl Browser {
     /// Returns [`SeleniumBaseError::SessionNotStarted`] if no tab is open.
     pub async fn newest_page(&self) -> Result<Page, SeleniumBaseError> {
         let infos = self.list_pages().await?;
-        let newest = infos.last().ok_or(SeleniumBaseError::SessionNotStarted)?;
+        let newest = infos.last().ok_or_else(SeleniumBaseError::session_not_started)?;
         self.page(&newest.id).await
     }
 
@@ -1032,7 +1032,7 @@ impl Browser {
         let session = match self.session_for(id).await {
             Ok(session) => session,
             Err(error) => {
-                if matches!(error, SeleniumBaseError::Plugin { .. }) {
+                if matches!(error.kind(), ErrorKind::Plugin{ .. }) {
                     self.forget_page(id);
 
                     // A tab its plugins did not prepare is neither handed out
@@ -1055,7 +1055,7 @@ impl Browser {
         if let Some(url) = url
             && let Err(error) = page.goto(url).await
         {
-            if matches!(error, SeleniumBaseError::Plugin { .. }) {
+            if matches!(error.kind(), ErrorKind::Plugin{ .. }) {
                 // A tab a plugin stopped on its way to its first page is
                 // neither handed out nor left open.
                 let _ = self
@@ -1149,7 +1149,7 @@ impl Browser {
                         .insert(frame_id.to_owned(), Arc::clone(&session));
                     return Ok(Some(session));
                 }
-                Err(SeleniumBaseError::CdpDriver(message))
+                Err(SeleniumBaseError::cdp_driver(message))
                     if message.contains("No target with given id") => {}
                 Err(other) => return Err(other),
             }

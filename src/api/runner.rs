@@ -369,10 +369,8 @@ mod tests {
     async fn a_cdp_test_that_fails_returns_its_error() {
         let (browser, _mock) = Browser::new_mocked();
         let outcome = run_cdp_test_on(browser, async |_: &Page| failure("boom")).await;
-        assert!(
-            matches!(outcome, Err(SeleniumBaseError::AssertionFailed(_))),
-            "{outcome:?}"
-        );
+        assert!(matches!(outcome.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::AssertionFailed (_)) ) ,
+        "{outcome:?}");
     }
 
     #[test]
@@ -396,10 +394,8 @@ mod tests {
     #[test]
     fn the_test_error_wins_when_only_the_test_failed() {
         let error = combine_outcomes(failure("boom"), Ok(())).unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::AssertionFailed(_)),
-            "{error}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::AssertionFailed(_)),
+        "{error}");
     }
 
     #[test]
@@ -412,10 +408,8 @@ mod tests {
     fn both_errors_are_kept_when_both_failed() {
         let error = combine_outcomes(failure("boom"), failure("stuck")).unwrap_err();
         let shown = error.to_string();
-        assert!(
-            matches!(error, SeleniumBaseError::TestLifecycle(_)),
-            "{shown}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::TestLifecycle(_)),
+        "{shown}");
         assert!(shown.contains("boom") && shown.contains("stuck"), "{shown}");
     }
 }

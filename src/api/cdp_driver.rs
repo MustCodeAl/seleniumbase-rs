@@ -126,8 +126,7 @@ impl CdpDriver {
     /// The tab commands are sent to.
     fn page(&self) -> Result<&Page, SeleniumBaseError> {
         self.page
-            .as_ref()
-            .ok_or(SeleniumBaseError::SessionNotStarted)
+            .as_ref().ok_or_else(SeleniumBaseError::session_not_started)
     }
 
     /// Navigates to `url` and waits for the page to load.
@@ -269,18 +268,9 @@ mod tests {
     async fn a_driver_that_was_not_started_says_so() {
         let driver = CdpDriver::new();
         assert!(!driver.is_started());
-        assert!(matches!(
-            driver.get("http://example.test/").await,
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
-        assert!(matches!(
-            driver.evaluate("1").await,
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
-        assert!(matches!(
-            driver.find("a").await,
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
+        assert!(matches!(driver.get("http://example.test/").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
+        assert!(matches!(driver.evaluate("1").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
+        assert!(matches!(driver.find("a").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
     }
 
     #[tokio::test]
@@ -383,10 +373,8 @@ mod tests {
         );
 
         let error = driver.find("#missing").await.unwrap_err();
-        assert!(
-            matches!(&error, SeleniumBaseError::ElementNotFound { selector, .. } if selector == "#missing"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#missing"),
+        "{error:?}");
     }
 
     #[tokio::test]
@@ -404,10 +392,8 @@ mod tests {
 
         let error = driver.find("[").await.unwrap_err();
 
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidSelector(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+        "{error:?}");
         let message = error.to_string();
         assert!(message.contains("not a valid selector"), "{message}");
         assert!(message.contains('['), "{message}");
@@ -466,10 +452,7 @@ mod tests {
         let (mut driver, _mock) = attached().await;
         driver.stop().await.unwrap();
         assert!(!driver.is_started());
-        assert!(matches!(
-            driver.get("http://example.test/").await,
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
+        assert!(matches!(driver.get("http://example.test/").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
         // Stopping twice is harmless.
         driver.stop().await.unwrap();
     }
@@ -531,10 +514,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(id["result"]["value"], "go");
-        assert!(matches!(
-            driver.find("#nothing-here").await,
-            Err(SeleniumBaseError::ElementNotFound { .. })
-        ));
+        assert!(matches!(driver.find("#nothing-here").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::ElementNotFound{ .. }) ));
 
         driver.type_text("#txt", "ada").await.unwrap();
         driver.click("#go").await.unwrap();

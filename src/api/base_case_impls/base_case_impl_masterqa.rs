@@ -97,7 +97,7 @@ impl BaseCase {
         let script = jqc::masterqa_dialog_script(count, question);
         match self.run_jqc_dialog(&script, jqc::FOCUS_BOX).await {
             Ok(answer) => Ok(answer.button == jqc::MASTERQA_PASS),
-            Err(SeleniumBaseError::Download { .. }) => {
+            Err(error) if matches!(error.kind(), ErrorKind::Download { .. }) => {
                 self.masterqa_confirm(question, crate::api::master_qa::MAX_IDLE_TIME_BEFORE_QUIT)
                     .await
             }
@@ -279,14 +279,8 @@ mod tests_masterqa {
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("qa.md");
 
-        assert!(matches!(
-            sb.save_qa_report_to(&target),
-            Err(SeleniumBaseError::InvalidConfig(_))
-        ));
-        assert!(matches!(
-            sb.save_qa_report(),
-            Err(SeleniumBaseError::InvalidConfig(_))
-        ));
+        assert!(matches!(sb.save_qa_report_to(&target).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
+        assert!(matches!(sb.save_qa_report().map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
         assert!(!target.exists());
     }
 

@@ -50,23 +50,7 @@ export const LayoutRow = ({ icon, name, note, highlight = false, button = false 
   </div>
 )
 
-export const LayoutFolderIcon = ({ kind }) => (
-  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-    {kind === "empty" ? (
-      <path fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" d="M2 4.2A1.2 1.2 0 0 1 3.2 3h3.1c.32 0 .62.13.85.35L8.4 4.6h4.4A1.2 1.2 0 0 1 14 5.8v6a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8z" />
-    ) : kind === "open" ? (
-      <g fill="currentColor">
-        <path opacity=".5" d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H13a1.5 1.5 0 0 1 1.5 1.5V7H4.2a1.5 1.5 0 0 0-1.4.95L1.5 11.3z" />
-        <path d="M4.2 8h10.6a.7.7 0 0 1 .65.95l-1.6 4.1a1.5 1.5 0 0 1-1.4.95H2.2a.7.7 0 0 1-.65-.95l1.25-3.2A1.5 1.5 0 0 1 4.2 8z" />
-      </g>
-    ) : (
-      <g fill="currentColor">
-        <path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H1.5z" />
-        <path opacity=".6" d="M1.5 4.5V12A1.5 1.5 0 0 0 3 13.5h10a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 13 4.5z" />
-      </g>
-    )}
-  </svg>
-)
+Err(SeleniumBaseError::session_not_started())
 
 export const LayoutFileIcon = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -85,9 +69,7 @@ export const LayoutDir = ({ name, note, open = false, highlight = false, childre
         {children}
       </div>
     </details>
-  ) : (
-    <LayoutRow icon={<span className={highlight ? "" : "lt-fold"} style={{ display: "flex" }}><LayoutFolderIcon kind="empty" /></span>} name={name} note={note} highlight={highlight} />
-  )
+  Err(SeleniumBaseError::session_not_started())
 
 export const layoutIconColor = (name) => {
   const n = String(name).toLowerCase()
@@ -103,9 +85,7 @@ export const layoutIconColor = (name) => {
   return "gray"
 }
 
-export const LayoutFile = ({ name, note, highlight = false }) => (
-  <LayoutRow icon={<span className={highlight ? "" : "lt-ic-" + layoutIconColor(name)} style={{ display: "flex" }}><LayoutFileIcon /></span>} name={name} note={note} highlight={highlight} />
-)
+Err(SeleniumBaseError::session_not_started())
 
 {/* layout-tree-component:end */}
 
@@ -235,21 +215,7 @@ With no client named, a terminal lists the installed clients and asks which ones
 (numbers, names, or `all`). Without a terminal the command exits with status 2 and
 prints the known clients, as before.
 
-`sbrs-mcp clients` prints the same for your machine: the paths, whether each config
-and each client's program (`claude`, `codex`, `grok`, `code`) was found, and which of the two
-entries are registered. The paths and formats were checked against the clients' own
-documentation:
-[Claude Code](https://code.claude.com/docs/en/mcp),
-[Claude Desktop](https://modelcontextprotocol.io/quickstart/user),
-[Codex](https://developers.openai.com/codex/mcp),
-[Cursor](https://cursor.com/docs/context/mcp),
-[Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md),
-[Grok Build](https://docs.x.ai/build/features/mcp-servers),
-[opencode](https://opencode.ai/docs/mcp-servers/),
-[VS Code](https://code.visualstudio.com/docs/copilot/customization/mcp-servers) and
-[Zed](https://zed.dev/docs/ai/mcp).
-Windsurf and LM Studio are not in the list: their documentation does not give the
-path (LM Studio) or no longer gives the one that was used (Windsurf).
+Err(SeleniumBaseError::session_not_started())
 
 <Warning>
 
@@ -647,11 +613,7 @@ When to use it: first, on a page you have not seen, instead of reading the HTML.
 
 ### `suggest_selectors`
 
-Finds the element meant by `text`, `role` or a rough `selector` (at least one),
-and returns ranked selectors for it: test attributes (`data-testid` and
-similar), id, name, aria-label, placeholder, link text, a text XPath, classes and
-a short CSS path. Each is checked against the page: `matches`, `unique`,
-`finds_element`, and `stable` (false for ids and classes that look generated).
+Err(SeleniumBaseError::session_not_started())
 
 <ParamField body="text" type="string">
 
@@ -890,12 +852,7 @@ When to use it: before the first `start_browser`, or when one fails.
 
 <Badge color="gray">cdp server only</Badge>
 
-Only in the `cdp` server. Reports the DevTools endpoint of the running browser
-(`http_url` such as `http://127.0.0.1:53017`, `websocket_url`, `version_url`)
-and `mcp_configs` that attach Google's `chrome-devtools-mcp` (`--browserUrl`) or
-Microsoft's Playwright MCP (`--cdp-endpoint`) to the same browser, plus the
-`claude mcp add` commands for Claude Code. Without a browser it answers
-`running: false`.
+Err(SeleniumBaseError::session_not_started())
 
 When to use it: to hand the session to a second DevTools client, for example
 the performance traces of `chrome-devtools-mcp`, while this server keeps
@@ -1214,16 +1171,7 @@ or does not match Chrome.
 
 ### `explain_error`
 
-Explains an error of this library or of an MCP server. Give the error `message` as
-printed, even wrapped in a failure report (`click_element failed: element not
-found: ...`), or just a `category`. The library's own `SeleniumBaseError` is
-rebuilt from the text and asked for its `category()`, `hint()` and `exit_code()`;
-the answer adds whether the error is transient, what the `sbrs` exit status means,
-the next steps a browser server would suggest, and the sections of the
-[common problems](/guides/help/common-problems) page that apply. The errors a server
-reports itself (`no_browser`, `invalid_argument`, `refused`, `unknown_tool`) are
-explained as the server's. Text that matches nothing is reported as not
-recognized, with the known categories, rather than guessed at.
+Err(SeleniumBaseError::session_not_started())
 
 ```json
 { "message": "click_element failed: element not found: lnk=Home (strategy: css selector)" }
@@ -1502,12 +1450,7 @@ async fn run() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 }
 ```
 
-`mcp::cdp::host`, `mcp::driver::host`, `mcp::sb::host` and `mcp::dev::host` build
-a `Host` you can call directly with `Host::call(name, arguments)`, which is how
-the test suite exercises every tool against a mocked browser. The `dev` server
-takes its driver downloader as a parameter (`mcp::dev::host_with_installer`), so
-a test can install without the network. To add a tool, see "Adding an MCP
-tool" in the [developer guide](/contributing/developer-guide).
+Err(SeleniumBaseError::session_not_started())
 
 ## Next steps
 

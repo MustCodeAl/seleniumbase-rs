@@ -240,10 +240,8 @@ pub fn extract_text_from_bytes(bytes: &[u8]) -> Result<String, SeleniumBaseError
 /// answers with an error status, or the file is larger than
 /// [`MAX_DOWNLOAD_BYTES`], or when the server cannot be reached or stops sending (the timeouts of [`http_client`](crate::browser::chrome_for_testing::http_client)); otherwise see [`PdfReader::from_bytes`].
 pub async fn extract_text_from_url(url: &str) -> Result<String, SeleniumBaseError> {
-    let download = |reason: String| SeleniumBaseError::Download {
-        url: url.to_owned(),
-        reason,
-    };
+    let download = |reason: String| SeleniumBaseError::from(ErrorKind::Download { url: url.to_owned(),
+    reason, });
     crate::install_tls_provider();
     let mut response = crate::browser::chrome_for_testing::http_client(None)?
         .get(url)
@@ -379,24 +377,20 @@ mod tests {
         let reader = PdfReader::from_bytes(&pdf_bytes(&["one", "two"]), None).unwrap();
         for page in [0, 3, usize::MAX] {
             let error = reader.page_text(page).unwrap_err();
-            assert!(
-                matches!(&error, SeleniumBaseError::Pdf(message) if message.contains("has 2")),
-                "page {page}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::Pdf(message) if message.contains("has 2")),
+            "page {page}: {error:?}");
         }
     }
 
     #[test]
     fn a_file_that_is_not_a_pdf_is_a_pdf_error_and_a_missing_file_is_an_io_error() {
         let garbage = extract_text_from_bytes(b"this is not a pdf at all").unwrap_err();
-        assert!(matches!(garbage, SeleniumBaseError::Pdf(_)), "{garbage:?}");
+        assert!(matches!(garbage.kind(), ErrorKind::Pdf(_)), "{garbage:?}");
 
         let dir = tempfile::tempdir().unwrap();
         let missing = extract_text_from_file(dir.path().join("nope.pdf")).unwrap_err();
-        assert!(
-            matches!(&missing, SeleniumBaseError::Io(e) if e.kind() == std::io::ErrorKind::NotFound),
-            "{missing:?}"
-        );
+        assert!(matches!(missing.kind(), ErrorKind::Io(e) if e.kind() == std::io::ErrorKind::NotFound),
+        "{missing:?}");
     }
 
     /// A file with a valid structure whose page has no `MediaBox`. The
@@ -433,10 +427,8 @@ mod tests {
     #[test]
     fn a_pdf_that_makes_the_parser_panic_is_an_error_not_a_crash() {
         let result = extract_text_from_bytes(&pdf_without_media_box());
-        assert!(
-            matches!(&result, Err(SeleniumBaseError::Pdf(_))),
-            "expected a PDF error, got {result:?}"
-        );
+        assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::Pdf(_)) ),
+        "expected a PDF error, got {result:?}");
     }
 
     /// The sample document, encrypted with a user password.
@@ -465,10 +457,8 @@ mod tests {
 
         for wrong in [None, Some("wrong")] {
             let error = PdfReader::from_bytes(&bytes, wrong).unwrap_err();
-            assert!(
-                matches!(&error, SeleniumBaseError::Pdf(message) if message.contains("password")),
-                "{wrong:?}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::Pdf(message) if message.contains("password")),
+            "{wrong:?}: {error:?}");
         }
     }
 
@@ -509,9 +499,7 @@ mod tests {
     async fn a_failing_download_is_a_download_error_naming_the_url() {
         let url = serve_once("404 Not Found", b"nothing".to_vec());
         let error = extract_text_from_url(&url).await.unwrap_err();
-        assert!(
-            matches!(&error, SeleniumBaseError::Download { url: u, reason } if *u == url && reason.contains("404")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Download{ url: u, reason } if *u == url && reason.contains("404")),
+        "{error:?}");
     }
 }

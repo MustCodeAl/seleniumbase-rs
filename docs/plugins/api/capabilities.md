@@ -388,7 +388,7 @@ The capability a plugin needs.
 
 <ResponseField name="return" type="bool">
 
-Whether some member covers it (`Capability::covers`).
+Err(SeleniumBaseError::session_not_started())
 
 </ResponseField>
 
@@ -636,10 +636,7 @@ Whether the host stops a plugin that goes beyond a capability, as
 pub struct HostInfo { /* private: kind */ }
 ```
 
-What the host that runs a set supports, passed to
-[`PluginSet::check_with`](/plugins/api/plugin-set) so the set can refuse a
-plugin whose required capabilities the host cannot provide
-(`PluginError::Unsupported`).
+Err(SeleniumBaseError::session_not_started())
 
 | Capabilities | `cdp()` | `webdriver(Chromium)` | `webdriver(Firefox or Safari)` | `embedded()` |
 |---|---|---|---|---|

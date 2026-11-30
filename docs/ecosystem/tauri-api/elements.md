@@ -3,10 +3,7 @@ title: "Find elements"
 description: "Find elements in the Tauri app's page by CSS selector, XPath, link text or tag name, and get the active element, through the plugin's WebDriver endpoint."
 ---
 
-Finding returns [element references](/ecosystem/tauri-api/overview#element-references)
-for the other element commands. Paths follow `http://127.0.0.1:4445/{token}`;
-see the [overview](/ecosystem/tauri-api/overview) for the reply format and the
-errors.
+Err(SeleniumBaseError::session_not_started())
 
 <RequestExample>
 

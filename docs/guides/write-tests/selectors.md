@@ -25,7 +25,7 @@ things you can do for test maintainability. This page also covers Web Components
 
 <Visibility for="agents">
 
-Summary for AI exports: `BaseCase` reads a selector string by its prefix. `#` is an ID and `.` a class, a string that starts with `/`, `//`, `./`, `../`, `(` or an XPath axis is XPath, `link=` and `partial_link=` (and their short forms) match link text, and anything else is CSS. Prefixes are matched exactly. `SelectorRef::auto` detects the strategy and `Selector::css(..)` states it where a method takes `impl Into<Selector>`. The `::shadow` combinator moves the search into the shadow root of the element on its left, and can be chained for nested Web Components, as in `sb.click("app-shell::shadow nav-menu::shadow a[href='/settings']")`. Every method that takes a selector reads it (`click`, `type_text`, `text`, `attribute`, `assert_element`, `assert_text`, `assert_exact_text`, `is_element_visible`, `wait_for_element_visible`, `find_elements`, ...) and waits for the element. A selector must end on an element inside the last shadow root. The older `shadow_click`, `shadow_type`, `shadow_get_text`, `shadow_get_attribute`, `assert_shadow_element` and `assert_shadow_text` are the same lookups, and `find_element("host::shadow inner")` returns the element inside the root as an `Element`. The WebDriver engine reaches closed roots; the pure CDP engine (`page.locator`) reaches open roots only. A check can be written in three formats: direct API calls in Rust (`BaseCase`, or `Locator` on the pure CDP engine), `sbrs` CLI commands such as `open`, `smoke` and `deferred`, and JSON scenarios run with `sbrs run-scenario --file`. Use the direct API for production tests, the CLI or JSON scenarios for CI smoke checks, and JSON scenarios for non-developer authors.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -120,19 +120,12 @@ let contains_p = row.find(Selector::containing_text("Order confirmed", Some("p")
 
 ### Validation and lookup rewriting
 
-1. **`selector.check()`**: Validates that the selector is not empty or pure whitespace, and ensures CSS crossing a shadow root does not end on `::shadow`. Called automatically by `parse::<Selector>()` and by both engines before any wait starts, failing fast on invalid selectors instead of waiting out the timeout.
-2. **`selector.lookup_form()`**: Seamlessly converts SeleniumBase's `:contains("text")` CSS pseudo-class into relative XPath (`.//p[contains(., 'text')]`), allowing standard browser engines to execute it without error while preserving the clean user-facing CSS selector in test reports, logs, and screenshots.
+1. Err(SeleniumBaseError::session_not_started())
+2. Err(SeleniumBaseError::session_not_started())
 3. **`selector.as_str()`**: Returns the inner string slice without kind prefixes (`"Home"` for `"link=Home"`).
 4. **`selector.as_selector_ref()`**: Borrows an owned `Selector` as a zero-copy `SelectorRef`.
 
-From an element, `find` and `find_all` search inside it. An XPath that starts at the root of the
-page (`//td`, `(//td)[1]`, `id('x')`) matches the whole page from any element, so they refuse it
-with `InvalidSelector`: write `.//td` for the descendants of the element. So is a union with such
-a branch (`.//a | //b`, and the message names the branch), but not a `//` or a `|` inside a
-predicate or a string (`.//a[@title='x | //y']`). A `p:contains("x")` selector is read as
-`.//p[...]`, and the XPath of `Selector::role`, `text`, `label` and `containing_text` starts
-with `.//` too, so they stay inside the element. An `<iframe>` element holds the frame, not the
-frame's document: switch to the frame with `switch_to_frame` and find from the page.
+Err(SeleniumBaseError::session_not_started())
 
 ## Examples
 
@@ -261,8 +254,7 @@ page.locator("my-app::shadow .result")
     .await?;
 ```
 
-A step of a chain reads it too (`page.locator("main").locator("my-app::shadow
-button")`), and a plain step does not enter a shadow root by itself.
+Err(SeleniumBaseError::session_not_started())
 
 ### Keep an element inside a shadow root
 

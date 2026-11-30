@@ -56,8 +56,8 @@ pub async fn attach(target: &impl PlaywrightTarget) -> Result<Self, SeleniumBase
 pub async fn connect(endpoint: &DevToolsEndpoint) -> Result<Self, SeleniumBaseError>
 ```
 
-- `attach(&target)` attaches to the browser of `target` and works on the tab `target` is on. The target is an `sb_cdp::Page` or a `BaseCase`. A user of `sb_cdp::Browser` calls `default_page()` first. The attach waits as long as the target waits by default (`Page::timeout()`, `BaseCase::timeout_secs()`).
-- `connect(&endpoint)` attaches to any Chromium's DevTools endpoint (`seleniumbase_rs::sb_cdp::DevToolsEndpoint`) and works on the first page it lists, or on a new one if it has none. It is for a browser that no handle of this project drives; with a handle, `attach` picks the right tab. `Browser::devtools_endpoint()` and `BaseCase::devtools_endpoint()` give the endpoint of a browser this project drives, and `Browser::connect(host, port)` attaches the pure CDP engine to one that something else started.
+- Err(SeleniumBaseError::session_not_started())
+- Err(SeleniumBaseError::session_not_started())
 
 Both fail with `SeleniumBaseError::Playwright` if nothing answers at the endpoint, the browser cannot be controlled, or the attach times out. `attach` also returns the errors of the target: `Unsupported` for a `BaseCase` whose browser has no DevTools endpoint to share (Firefox, Safari, a grid that hides it), and `SessionNotStarted` for a `BaseCase` after `quit`.
 
@@ -146,7 +146,7 @@ The sidecar must be on the tab its target is on, not on whichever page the brows
 | `sb_cdp::Page` | `Page::id()`, the tab's DevTools target id | `Page::url()` |
 | `BaseCase` | `BaseCase::current_window_handle()`, when the session has one | `BaseCase::current_url()` |
 
-A page whose target id is the id hint wins. Otherwise the one page whose URL is the URL hint is taken. If neither picks exactly one page, `attach` returns `SeleniumBaseError::Playwright` naming the URLs that are open: it never guesses, because a silent wrong tab is worse than an error. Two tabs on the same URL are therefore refused unless the id tells them apart: attach beside the `sb_cdp::Page` of the tab, or give the tabs different URLs. For a `BaseCase` on a direct CDP attachment (`BrowserConfigBuilder::cdp_url`) there is no window handle, so the URL decides. A chromedriver window handle is compared with the target id as it is; when it is not equal, the URL hint decides.
+Err(SeleniumBaseError::session_not_started())
 
 ### Handles
 
@@ -224,7 +224,7 @@ The handles a sidecar can attach beside: `sb_cdp::Page` and `BaseCase`. The trai
 
 ## The rustwright re-export
 
-`seleniumbase_rs_playwright::rustwright` is the `rustwright` crate itself, so a project lists no second dependency. The types the bridge hands out are its types: `rustwright::Browser` and `rustwright::Page` from `browser()`, `page()` and `run`, and `rustwright::Error` in the signature of `run`. rustwright's Rust API has a browser and pages but no browser-context type. Its Rust surface moves between versions (this crate pins `rustwright = "0.3"`), which is why the bridge wraps none of it: check the rustdocs of the installed version (`cargo doc -p rustwright`).
+Err(SeleniumBaseError::session_not_started())
 
 ## Errors
 
@@ -241,6 +241,6 @@ See [the errors of the crate root](/api/crate-root#errors) for the helpers every
 ## See also
 
 - [Playwright mode](/guides/browser-engines/playwright-mode): the guide, the Python-to-Rust mapping and the conversion of a regular Playwright script.
-- [CDP and UC helpers](/api/cdp-uc): `BaseCase::devtools_endpoint()`, the endpoint a UC session shares.
+- Err(SeleniumBaseError::session_not_started())
 - [Pure CDP engine](/guides/browser-engines/pure-cdp): the browser the bridge attaches to (`Browser`, `Page`, `LaunchOptions`).
 - [Crate root](/api/crate-root): `SeleniumBaseError` and the other items of `seleniumbase_rs`.

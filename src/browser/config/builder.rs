@@ -1156,10 +1156,8 @@ mod tests {
                 .grid(GridProtocol::Http, name, 4444)
                 .build()
                 .expect_err("an empty Selenium Grid server name");
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig { .. }),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig{ .. }),
+            "{error:?}");
             assert!(
                 error.to_string().contains("Selenium Grid server name"),
                 "{error}"
@@ -1240,19 +1238,15 @@ mod tests {
             .plugins_named(["no-such-plugin"])
             .build()
             .expect_err("both settings fail");
-        assert!(
-            matches!(grid_first, SeleniumBaseError::InvalidConfig { .. }),
-            "{grid_first:?}"
-        );
+        assert!(matches!(grid_first.kind(), ErrorKind::InvalidConfig{ .. }),
+        "{grid_first:?}");
         let plugins_first = BrowserConfig::builder()
             .plugins_named(["no-such-plugin"])
             .grid(GridProtocol::Http, "", 4444)
             .build()
             .expect_err("both settings fail");
-        assert!(
-            matches!(plugins_first, SeleniumBaseError::Plugin { .. }),
-            "{plugins_first:?}"
-        );
+        assert!(matches!(plugins_first.kind(), ErrorKind::Plugin{ .. }),
+        "{plugins_first:?}");
     }
 
     #[cfg(feature = "plugins")]
@@ -1273,10 +1267,8 @@ mod tests {
     fn an_unknown_plugin_name_is_refused_when_the_configuration_is_built() {
         let builder = BrowserConfig::builder().plugins_named(["no-such-plugin"]);
         let error = builder.build().expect_err("an unknown plugin");
-        assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "no-such-plugin"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "no-such-plugin"),
+        "{error:?}");
         assert!(error.to_string().contains("known:"), "{error}");
     }
 

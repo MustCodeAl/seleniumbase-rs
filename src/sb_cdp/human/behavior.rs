@@ -1158,10 +1158,8 @@ mod tests {
             Behavior::builder().pointer_speed(f64::NAN),
             Behavior::builder().overshoot(1.5),
         ] {
-            assert!(
-                matches!(builder.build(), Err(SeleniumBaseError::InvalidConfig(_))),
-                "{builder:?}"
-            );
+            assert!(matches!(builder.build().map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ),
+            "{builder:?}");
         }
         assert!(Behavior::builder().build().is_ok());
     }

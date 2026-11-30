@@ -99,10 +99,8 @@ fn a_webdriver_error_becomes_the_error_type_and_its_kind_is_read_without_thirtyf
     let error = SeleniumBaseError::from(WebDriverError::FatalError("gone".to_owned()));
     assert!(error.to_string().contains("gone"));
     // The kind is read from our own enum: no `thirtyfour` item is named.
-    assert!(
-        matches!(&error, SeleniumBaseError::WebDriver(driver) if driver.kind() == DriverErrorKind::Other),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::WebDriver(driver) if driver.kind() == DriverErrorKind::Other),
+    "{error:?}");
 }
 
 #[test]

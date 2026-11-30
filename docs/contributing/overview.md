@@ -51,23 +51,7 @@ export const LayoutRow = ({ icon, name, note, highlight = false, button = false 
   </div>
 )
 
-export const LayoutFolderIcon = ({ kind }) => (
-  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-    {kind === "empty" ? (
-      <path fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" d="M2 4.2A1.2 1.2 0 0 1 3.2 3h3.1c.32 0 .62.13.85.35L8.4 4.6h4.4A1.2 1.2 0 0 1 14 5.8v6a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8z" />
-    ) : kind === "open" ? (
-      <g fill="currentColor">
-        <path opacity=".5" d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H13a1.5 1.5 0 0 1 1.5 1.5V7H4.2a1.5 1.5 0 0 0-1.4.95L1.5 11.3z" />
-        <path d="M4.2 8h10.6a.7.7 0 0 1 .65.95l-1.6 4.1a1.5 1.5 0 0 1-1.4.95H2.2a.7.7 0 0 1-.65-.95l1.25-3.2A1.5 1.5 0 0 1 4.2 8z" />
-      </g>
-    ) : (
-      <g fill="currentColor">
-        <path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H1.5z" />
-        <path opacity=".6" d="M1.5 4.5V12A1.5 1.5 0 0 0 3 13.5h10a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 13 4.5z" />
-      </g>
-    )}
-  </svg>
-)
+Err(SeleniumBaseError::session_not_started())
 
 export const LayoutFileIcon = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -86,9 +70,7 @@ export const LayoutDir = ({ name, note, open = false, highlight = false, childre
         {children}
       </div>
     </details>
-  ) : (
-    <LayoutRow icon={<span className={highlight ? "" : "lt-fold"} style={{ display: "flex" }}><LayoutFolderIcon kind="empty" /></span>} name={name} note={note} highlight={highlight} />
-  )
+  Err(SeleniumBaseError::session_not_started())
 
 export const layoutIconColor = (name) => {
   const n = String(name).toLowerCase()
@@ -104,9 +86,7 @@ export const layoutIconColor = (name) => {
   return "gray"
 }
 
-export const LayoutFile = ({ name, note, highlight = false }) => (
-  <LayoutRow icon={<span className={highlight ? "" : "lt-ic-" + layoutIconColor(name)} style={{ display: "flex" }}><LayoutFileIcon /></span>} name={name} note={note} highlight={highlight} />
-)
+Err(SeleniumBaseError::session_not_started())
 
 {/* layout-tree-component:end */}
 
@@ -220,12 +200,7 @@ export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 
 <Warning>
 
-Do not run two heavy cargo commands at once in the same target directory (cargo
-serialises them with a lock), and do not share one `CARGO_TARGET_DIR` between
-several checkouts of this repository: they overwrite each other's compiled
-library and doctests then fail with "extern location does not exist".
-[mr-boxington](https://mr-boxington.jdx.dev) (below) avoids both problems: each
-checkout gets its own target and they share compiled work through its cache.
+Err(SeleniumBaseError::session_not_started())
 
 </Warning>
 
@@ -588,17 +563,7 @@ cargo deny --workspace check && cargo audit            # when Cargo.lock changed
 mdbook build                                           # when docs changed
 ```
 
-Count failures from the exit code and the `test result:` lines, not from a
-filtered search of the output. The repository is a workspace of two packages, the
-library `seleniumbase-rs` and the command line `seleniumbase-rs-cli`
-(`crates/cli`), and the commands above cover both (`default-members`). Use
-`-p seleniumbase-rs` for the library alone, with its own default features: the
-command line turns `pdf` and `mcp-server` on, and a build of both unifies them.
-A change that touches a `Cargo.toml` must keep the `Dockerfile` skeleton step in
-step: a new `[[bin]]`, `[[bench]]`, `[[example]]` or `[[test]]`, in either
-manifest, must be listed there, and `tests/dockerfile_skeleton.rs` fails if it
-is not. `tests/library_manifest.rs` fails if a binary or a command-line crate
-(`usage`, or the clap crates it replaced) comes back into the library package.
+Err(SeleniumBaseError::session_not_started())
 
 `cargo deny check` gates advisories, licenses, banned crates, and dependency
 sources against `deny.toml`. Every advisory that is ignored there carries a
@@ -652,15 +617,7 @@ Every job takes its tools from mise: the Rust toolchain, cargo-deny, Python and 
 versions `mise.toml` pins, the ones `mise install` gives you locally. The Rust jobs install mise
 on the `rust` image and run cargo through `mise exec`; `docs` runs on mise's own image.
 
-GitLab's security scanners (an Ultimate feature, which the group has through the Open Source
-plan) add four jobs that report and never stop the pipeline: `secret_detection`,
-`dependency-scanning` (it reads `Cargo.lock`), `gitlab-advanced-sast-ext` (the Rust files:
-GitLab Advanced SAST supports Rust in beta, and its Semgrep-based analyzer has no Rust rules)
-and `gitlab-advanced-sast` (the JavaScript, Python, TypeScript and Ruby files). Read their
-findings in the Security tab of the pipeline and in the security widget of the merge request;
-`cargo deny` and `cargo audit` in `supply-chain` stay the gate for advisories.
-[CI on GitLab](/contributing/ci) explains each scanner and its variables, and how a future
-`fuzz/` crate plugs into GitLab's coverage-guided fuzzing.
+Err(SeleniumBaseError::session_not_started())
 
 Two more jobs are manual and never start by themselves. `msrv` runs `cargo check` with the
 `gui` and `tui` features on the Rust version of `Cargo.toml`, and fails when that version
@@ -715,7 +672,7 @@ MCP server) exists here or has a stated reason why not.
 
 ## Adding a Stealth Evasion Provider
 
-The stealth layer uses a provider registry in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) (`client::providers`). `client::evasions::bootstrap_script(fp)` is a thin wrapper over the registry.
+Err(SeleniumBaseError::session_not_started())
 
 <Steps>
 
@@ -810,11 +767,7 @@ For a setting:
 
 <Step title="Add the field" icon="code">
 
-Add the field to `Fields` in `src/evasion/fingerprint.rs`, with its default
-in `impl Default for Fields` and `#[serde(skip_serializing_if = "Spoof::is_natural")]`,
-and a read accessor in the `accessors!` list of `Fingerprint`. If its value is
-not a plain type, add the value type to `src/evasion/settings.rs` with a
-conversion from the obvious tuple.
+Err(SeleniumBaseError::session_not_started())
 
 </Step>
 
@@ -937,14 +890,7 @@ try. Files a tool writes go through the output directory
 
 <Step title="Register it" icon="list-ol">
 
-Register it in the group file of the server that offers it (`src/mcp/cdp/`,
-`src/mcp/driver/`, `src/mcp/sb/`: `navigation.rs`, `page.rs`, `input.rs`, ...),
-and review the insta snapshots of the tool lists (`tests/offline/snapshots/`):
-run `cargo test -p seleniumbase-rs --features mcp-server --test offline
-mcp_tool_lists`, read the diff with `cargo insta review`, accept it with
-`cargo insta accept` (both come with `cargo install cargo-insta`; without it
-rerun the test with `INSTA_UPDATE=always` and read `git diff`), and commit the
-`.snap` files.
+Err(SeleniumBaseError::session_not_started())
 
 </Step>
 
@@ -1102,9 +1048,7 @@ Branch from `main` unless told otherwise.
 
 <Step title="Commit" icon="code-commit">
 
-Keep commits focused and atomic, with conventional-commit subjects
-(`feat(scope): ...`, `fix(scope): ...`, `test: ...`, `docs: ...`, `refactor: ...`).
-Commits carry no co-author or tool trailers, and never contain secrets.
+Err(SeleniumBaseError::session_not_started())
 
 </Step>
 

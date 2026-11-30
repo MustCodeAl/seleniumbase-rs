@@ -485,17 +485,11 @@ mod parity_tests {
     fn a_missing_or_malformed_cookie_file_is_an_error_not_a_panic() {
         let dir = tempfile::tempdir().unwrap();
         let missing = dir.path().join("missing.txt");
-        assert!(matches!(
-            read_saved_cookies(&missing),
-            Err(SeleniumBaseError::InvalidConfig(m)) if m.contains("missing.txt")
-        ));
+        assert!(matches!(read_saved_cookies(&missing).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(m)) if m.contains("missing.txt")));
 
         let bad = dir.path().join("bad.txt");
         std::fs::write(&bad, "not json").unwrap();
-        assert!(matches!(
-            read_saved_cookies(&bad),
-            Err(SeleniumBaseError::InvalidConfig(m)) if m.contains("bad.txt")
-        ));
+        assert!(matches!(read_saved_cookies(&bad).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(m)) if m.contains("bad.txt")));
     }
 
     #[test]
@@ -512,13 +506,8 @@ mod parity_tests {
             base.join("saved_cookies").join("cookies.txt")
         );
         for bad in ["", "a/", r"a\\", "..", "."] {
-            assert!(
-                matches!(
-                    saved_cookies_path(base, bad),
-                    Err(SeleniumBaseError::InvalidConfig(_))
-                ),
-                "{bad:?}"
-            );
+            assert!(matches!(saved_cookies_path(base, bad).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ),
+            "{bad:?}");
         }
     }
 
@@ -668,10 +657,8 @@ mod tests_cookies {
                 .load_cookies_from_path(&file, CookieExpiry::Saved)
                 .await
                 .expect_err(name);
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(ref m) if m.contains(name)),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(ref m) if m.contains(name)),
+            "{error:?}");
         }
         assert!(added(&driver).is_empty(), "nothing was added");
     }
@@ -701,10 +688,8 @@ mod tests_cookies {
                 .load_cookies_from_path(&file, CookieExpiry::Saved)
                 .await
                 .expect_err(name);
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(ref m) if m.contains(name)),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(ref m) if m.contains(name)),
+            "{error:?}");
             assert!(added(&driver).is_empty(), "{name} added a cookie");
         }
     }

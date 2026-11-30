@@ -421,10 +421,8 @@ mod tests {
 
         for selector in ["", "   ", "host ::shadow", "link="] {
             let error = session.find(selector).await.unwrap_err();
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidSelector(_)),
-                "{selector:?}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+            "{selector:?}: {error:?}");
             session.click(selector).await.unwrap_err();
             session.is_displayed(selector).await.unwrap_err();
             session.wait_for_element(selector, 30).await.unwrap_err();

@@ -8,13 +8,7 @@ This crate tracks Python SeleniumBase 4.55.2 (`parity/upstream.toml`). The newes
 release on GitHub is **4.56.5** (29 October 2026). This note is the delta from
 tag `v4.55.2` (7 October 2026) through tag `v4.56.5`.
 
-Source: the local checkout of [seleniumbase/SeleniumBase](https://github.com/seleniumbase/SeleniumBase),
-`git diff v4.55.2 v4.56.5` (19 commits, 60 files, +542/−319). The release notes
-are [v4.56.5](https://github.com/seleniumbase/SeleniumBase/releases/tag/v4.56.5),
-[v4.56.4](https://github.com/seleniumbase/SeleniumBase/releases/tag/v4.56.4) and
-[v4.56.3](https://github.com/seleniumbase/SeleniumBase/releases/tag/v4.56.3).
-The compare view is
-[v4.55.2...v4.56.5](https://github.com/seleniumbase/SeleniumBase/compare/v4.55.2...v4.56.5).
+Err(SeleniumBaseError::session_not_started())
 
 No BaseCase method was added or removed. No CDP-mode method was added or
 removed. No CLI command was added or removed. No pytest, `SB()` or `Driver()`
@@ -62,4 +56,4 @@ All porting items for 4.56.5 (and 4.57/4.58 enhancements) are completed:
 3. **CDP timeout forwarding:** Completed across all `BaseCase` CDP-delegated actions.
 4. **Parity row for `Driver.assert_element_absent`:** Added to `parity/api.toml` mapped to `BaseCase::assert_element_absent`.
 5. **Upstream version pin:** Updated in `parity/upstream.toml` and `src/lib.rs` (`UPSTREAM_SELENIUMBASE_VERSION = "4.56.5"`).
-6. **Super Stealth Typing (4.58 parity):** Implemented in `src/sb_cdp/input.rs`: human typing of uppercase characters automatically dispatches `ShiftLeft` (virtual key code 16, modifier 8) down/up event framing around character inputs.
+6. Err(SeleniumBaseError::session_not_started())

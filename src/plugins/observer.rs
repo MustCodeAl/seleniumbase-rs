@@ -624,10 +624,7 @@ mod tests {
             Err(SeleniumBaseError::assertion_failed("boom".to_owned()))
         })
         .await;
-        assert!(matches!(
-            outcome,
-            Err(SeleniumBaseError::AssertionFailed(_))
-        ));
+        assert!(matches!(outcome.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::AssertionFailed (_)) ) );
         assert_eq!(recorder.lines(), ["failed t", "finished t ok=false"]);
     }
 

@@ -1959,11 +1959,9 @@ mod tests {
             "a ::shadow b ::shadow  ",
         ] {
             let error = SelectorRef::auto(selector).to_by().unwrap_err();
-            assert!(
-                matches!(&error, SeleniumBaseError::InvalidSelector(m)
-                    if m.contains("cannot end on a shadow root")),
-                "{selector:?}: {error}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(m)
+                if m.contains("cannot end on a shadow root")),
+                            "{selector:?}: {error}");
         }
     }
 
@@ -1992,10 +1990,8 @@ mod tests {
             SelectorRef::PartialLinkText(""),
         ] {
             let error = selector.to_by().unwrap_err();
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidSelector(_)),
-                "{selector:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+            "{selector:?}");
         }
         assert!(SelectorRef::auto_by("link=").is_err());
         assert!(SelectorRef::auto_by("p_text=  ").is_err());
@@ -2250,10 +2246,8 @@ mod tests {
     fn from_str_refuses_a_blank_selector() {
         for text in ["", "   ", "\t\n", "link=", "p_text=  "] {
             let error = text.parse::<Selector>().unwrap_err();
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidSelector(_)),
-                "{text:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+            "{text:?}");
         }
     }
 
@@ -2265,11 +2259,9 @@ mod tests {
             "a ::shadow b ::shadow  ",
         ] {
             let error = text.parse::<Selector>().unwrap_err();
-            assert!(
-                matches!(&error, SeleniumBaseError::InvalidSelector(m)
-                    if m.contains("cannot end on a shadow root")),
-                "{text:?}: {error}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(m)
+                if m.contains("cannot end on a shadow root")),
+                            "{text:?}: {error}");
         }
     }
 
@@ -2301,10 +2293,8 @@ mod tests {
             Selector::partial_link_text("\n"),
             Selector::css("app ::shadow"),
         ] {
-            assert!(
-                matches!(selector.check(), Err(SeleniumBaseError::InvalidSelector(_))),
-                "{selector:?}"
-            );
+            assert!(matches!(selector.check().map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidSelector(_)) ),
+            "{selector:?}");
         }
         for selector in [
             Selector::css("#a"),
@@ -2560,10 +2550,8 @@ mod tests {
             "//a[@href!='x']",
         ] {
             let error = xpath_to_css(xpath).unwrap_err();
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidSelector(_)),
-                "{xpath:?} -> {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+            "{xpath:?} -> {error:?}");
         }
     }
 
@@ -3261,10 +3249,8 @@ mod tests_css_to_xpath {
             "a,",
         ] {
             let result = css_to_xpath(css);
-            assert!(
-                matches!(result, Err(SeleniumBaseError::InvalidSelector(_))),
-                "{css:?} should be rejected, got {result:?}"
-            );
+            assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidSelector (_)) ) ,
+            "{css:?} should be rejected, got {result:?}");
         }
     }
 }

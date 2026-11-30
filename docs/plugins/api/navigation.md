@@ -4,16 +4,7 @@ sidebarTitle: "Navigation"
 description: "Reference for Navigation, NavOrigin, NavDecision, NavOutcome and the before_navigate and after_navigate hooks: how a plugin cancels or redirects a navigation the program starts."
 ---
 
-What a plugin may do with a navigation the program starts, and how it learns
-that the navigation ended. Items are in `seleniumbase_rs_plugin`, defined in
-`crates/seleniumbase-rs-plugin/src/nav.rs` of
-[seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)
-at `0666904475f4f1f422f8f426f169f6a0e533e824` (crate 0.1.3). The host calls
-[`PluginSet::before_navigate`](#pluginsetbefore_navigate) before `Page::goto`
-and the MCP `navigate` tool, and
-[`PluginSet::after_navigate`](#pluginsetafter_navigate) when that navigation
-ends. A link click or a script is not one of these: it arrives as a request
-with [`RequestView::navigation`](/plugins/api/network#requestview) set.
+Err(SeleniumBaseError::session_not_started())
 
 <RequestExample>
 
@@ -138,7 +129,7 @@ A navigation to `url` asked for by `origin`.
 pub fn program(url: impl Into<String>) -> Self
 ```
 
-A navigation to `url` asked for by the program (`NavOrigin::Program`).
+Err(SeleniumBaseError::session_not_started())
 
 </ResponseField>
 
@@ -166,12 +157,7 @@ Go on, to the address the plugin was shown.
 
 <ResponseField name="Redirect(String)" type="tuple variant">
 
-Open this address instead. The plugin needs [`Capability::PageNavigate`](/plugins/api/capabilities).
-Only `http`, `https`, `about:blank` and `data:` addresses are accepted
-(compared without regard to case). A refused redirect is
-`PluginError::Hook` and the navigation does not start. A redirect is applied
-at once, so each later plugin sees the new address. A redirect to the address
-already in force does not count toward [`MAX_REDIRECTS`](#max_redirects).
+Err(SeleniumBaseError::session_not_started())
 
 </ResponseField>
 
@@ -314,9 +300,7 @@ At most [`MAX_REDIRECTS`](#max_redirects) changes of address are applied.
 
 <ResponseField name="return" type="Result&lt;Navigation&gt;">
 
-The navigation to open, after redirects. `Err(PluginError::NavigationCancelled)`
-when a plugin cancelled it, or `Err(PluginError::Hook)` when a hook failed or
-a redirect was refused. The navigation does not start.
+Err(SeleniumBaseError::session_not_started())
 
 </ResponseField>
 

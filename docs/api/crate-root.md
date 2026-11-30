@@ -95,7 +95,7 @@ Macros exported at the crate root for concise test writing, configuration, and i
 
 ### Undetected patching and stealth
 
-Binary patching and undetected-Chrome launch helpers stay in core (`seleniumbase_rs::undetected`, re-exported at the crate root). Fingerprint spoofing, `Spoof`, `StealthPolicy`, `EvasionRegistry`, `ProfileParams`, `StealthPlan`, and the `fingerprint!` macro moved in `v0.10.0` to [`seleniumbase-rs-stealth`](/stealth/api/client/migration) (`seleniumbase-rs-stealth`).
+Err(SeleniumBaseError::session_not_started())
 
 | Item | What it is |
 |---|---|
@@ -103,30 +103,8 @@ Binary patching and undetected-Chrome launch helpers stay in core (`seleniumbase
 
 ### Python migration
 
-`import_python(source: &str, options: &ImportOptions) -> ImportResult` converts
-common Python SeleniumBase or Selenium statements into a Rust test.
-`ImportOptions` has `source: PythonSource` (`Auto` by default, `SeleniumBase` or
-`Selenium`) and `test_name` (default `imported_python_test`). `ImportResult` has
-`rust` (the generated source), `diagnostics: Vec<ImportDiagnostic>` (each with
-`line`, `severity` of `Warning` or `Error`, and `message`) and `detected_source`;
-`is_complete()` is true when there are no error-level diagnostics. Dynamic
-Python and unsupported locators stay in the output as `TODO` comments with a
-diagnostic.
+Err(SeleniumBaseError::session_not_started())
 
 ### Modules
 
-The remaining public API sits in modules: `api`, `artifacts`,
-`browser` (including `browser::options::StealthOptions` and `WebRtcPolicy`), `cli`, `common`, `config`, `core`, `drivers` (the raw `WebDriver`,
-`WebElement` and `WebDriverError` of the escape hatches), `error`, `js_code`, `json` (`json!` and `Value`), `macros`,
-`tokio` (the runtime, re-exported so `#[tokio::main]` needs no `tokio` line; see
-[Imports and dependencies](/guides/get-started/getting-started#imports-and-dependencies)),
-`plugins` (test-reporting plugins, including `s3` feature), `resources`,
-`sb_cdp` (the [pure CDP engine](/guides/browser-engines/pure-cdp), including `sb_cdp::human::{behavior, humanize}`), `tracing_util`,
-`undetected` (`patcher`, `dprocess`, `reactor`, `uc`),
-`utilities`, `utils`; and, behind features, `mcp` (`mcp-server`),
-`plugin_api` (`plugins`, the browser plugin API), `builtin_plugins` (any of
-`plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`,
-`plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-imap`, `plugin-tor` or `plugins-builtin`: the
-official plugins and their `registry()`, see [Choosing plugins](/plugins/selecting)),
-`storage` (`turso`), `testing` (`testing` / `bdd`), and `visual` (`visual`).
-Fingerprinting and JS evasions live in [`seleniumbase-rs-stealth`](/stealth/api/client/migration), while OCR and GCS/Azure cloud uploads live in [`seleniumbase-rs-plugin-ocr`](/plugins/community/ocr) and [`seleniumbase-rs-plugin-cloud-logging`](/plugins/community/cloud-logging).
+Err(SeleniumBaseError::session_not_started())

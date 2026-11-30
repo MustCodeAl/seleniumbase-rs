@@ -149,18 +149,7 @@ fpscanner `cdp`, and DevTools leak probes):
 
 ## The checker
 
-`CapturedFingerprint::contradictions()` (in `src/evasion/fingerprint/compare.rs`)
-returns every pair of surfaces of one capture that disagree, as a
-`Contradiction`: the rule, the two surfaces, the two values, the persona rule
-they break, a short reason and how loudly a detector reacts (`high`, `medium`,
-`low`). The persona is the one the capture's own user agent names (the
-operating system, the browser family, mobile or not), so the checker needs no
-expected fingerprint: it asks whether the browser agrees with itself. The
-readings it needs are new to `capture.js` (a Web Worker, an `about:blank`
-frame, WebGPU, the CSS media features, the codecs, the keyboard map, the
-storage quota, the API presence map, the Intl locales and offsets, the fonts,
-touch) and are kept under `CapturedFingerprint::unmapped`, because no setting
-holds them.
+Err(SeleniumBaseError::session_not_started())
 
 The compare path reports them: `compare_fingerprint` and `explain_fingerprint`
 on the MCP servers add a `contradictions` field, and `sbrs fingerprint capture`

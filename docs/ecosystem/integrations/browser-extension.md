@@ -51,23 +51,7 @@ export const LayoutRow = ({ icon, name, note, highlight = false, button = false 
   </div>
 )
 
-export const LayoutFolderIcon = ({ kind }) => (
-  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-    {kind === "empty" ? (
-      <path fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" d="M2 4.2A1.2 1.2 0 0 1 3.2 3h3.1c.32 0 .62.13.85.35L8.4 4.6h4.4A1.2 1.2 0 0 1 14 5.8v6a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8z" />
-    ) : kind === "open" ? (
-      <g fill="currentColor">
-        <path opacity=".5" d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H13a1.5 1.5 0 0 1 1.5 1.5V7H4.2a1.5 1.5 0 0 0-1.4.95L1.5 11.3z" />
-        <path d="M4.2 8h10.6a.7.7 0 0 1 .65.95l-1.6 4.1a1.5 1.5 0 0 1-1.4.95H2.2a.7.7 0 0 1-.65-.95l1.25-3.2A1.5 1.5 0 0 1 4.2 8z" />
-      </g>
-    ) : (
-      <g fill="currentColor">
-        <path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H1.5z" />
-        <path opacity=".6" d="M1.5 4.5V12A1.5 1.5 0 0 0 3 13.5h10a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 13 4.5z" />
-      </g>
-    )}
-  </svg>
-)
+Err(SeleniumBaseError::session_not_started())
 
 export const LayoutFileIcon = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -86,9 +70,7 @@ export const LayoutDir = ({ name, note, open = false, highlight = false, childre
         {children}
       </div>
     </details>
-  ) : (
-    <LayoutRow icon={<span className={highlight ? "" : "lt-fold"} style={{ display: "flex" }}><LayoutFolderIcon kind="empty" /></span>} name={name} note={note} highlight={highlight} />
-  )
+  Err(SeleniumBaseError::session_not_started())
 
 export const layoutIconColor = (name) => {
   const n = String(name).toLowerCase()
@@ -104,9 +86,7 @@ export const layoutIconColor = (name) => {
   return "gray"
 }
 
-export const LayoutFile = ({ name, note, highlight = false }) => (
-  <LayoutRow icon={<span className={highlight ? "" : "lt-ic-" + layoutIconColor(name)} style={{ display: "flex" }}><LayoutFileIcon /></span>} name={name} note={note} highlight={highlight} />
-)
+Err(SeleniumBaseError::session_not_started())
 
 {/* layout-tree-component:end */}
 
@@ -168,12 +148,7 @@ Summary for AI exports: build the extension with `bun install` and `bun run buil
 
 ## The Page tab: capture, copy, export, import
 
-The **Page** tab reads what the page's own scripts see and writes it as the JSON of a seleniumbase-rs
-`Fingerprint` (fingerprint API v2, seleniumbase-rs 0.5): one entry per setting, each its value
-(`"timezone": "Europe/Paris"`, `"screen": { "width": 1512, "height": 982 }`). A setting the page cannot tell
-(the position, the fonts, a proxy, the WebRTC addresses) is left out, which seleniumbase-rs reads as "natural".
-The only word it writes is `"off"`, for `client_hints` on a secure page of a browser that has no
-`navigator.userAgentData` (Firefox, Safari).
+Err(SeleniumBaseError::session_not_started())
 
 | Button | What it does |
 | --- | --- |
@@ -267,14 +242,7 @@ mise run e2e         # a real Chrome driven from Rust (see "End-to-end tests" be
 
 `mise run build`, `test`, `typecheck` and `lint` run the same commands.
 
-Every source file under `src/`, `scripts/` and `tests/` is TypeScript with `strict`, `noUncheckedIndexedAccess` and
-`exactOptionalPropertyTypes` (`tsconfig.json`; `src/tsconfig.json` checks the extension without Bun's globals).
-`tsc` only checks: Bun runs and bundles the TypeScript itself, and the build writes plain `.js` files into
-`dist/<browser>/`, where the manifests and the html pages name them. Imports name the `.ts` file
-(`import { rustStr } from "./rust.ts"`), and so does a `feature.json` (`"background": "background.ts"`). The
-WebExtension types are `@types/chrome`; the code is written against `ext` (`src/shared/api.ts`), typed as Chrome's
-namespace, which Firefox's `browser` matches for the calls made here. There are no runtime dependencies. `any`
-needs a `// any: <why>` comment, and `bun run lint` fails without one.
+Err(SeleniumBaseError::session_not_started())
 
 ## Layout and extension points
 
@@ -395,10 +363,7 @@ See "Layout and extension points" above for what the build does with each field.
 The in-browser converter (Selenium IDE, Playwright, Puppeteer and Python SeleniumBase recordings to
 seleniumbase-rs Rust). Nothing here yet.
 
-To build it: turn on `feature.json` (remove `"enabled": false`), put the conversion in a module under
-`src/shared/` if the recorder or the DevTools Recorder export should use it too (they already share
-`src/shared/codegen/`: a converter that produces steps — see `src/shared/steps.ts` — gets all three export
-formats for free), add a panel tab with `"panelViews"`, and register any message types with `registerHandler`.
+Err(SeleniumBaseError::session_not_started())
 
 See "Layout and extension points" above.
 

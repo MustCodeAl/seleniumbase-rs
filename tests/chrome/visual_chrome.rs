@@ -115,9 +115,7 @@ async fn a_page_matches_its_baseline_and_a_rewritten_heading_does_not() {
         heading < DEFAULT_THRESHOLD,
         "rewritten heading scored {heading}"
     );
-    let SeleniumBaseError::AssertionFailed(message) = error else {
-        panic!("expected an assertion failure, got {error:?}");
-    };
+    let ErrorKind::AssertionFailed(message) = error.into_kind() else { panic!("expected an assertion failure, got {error:?}"); };
     eprintln!("{message}");
     for file in ["page.png", "page.actual.png", "page.diff.png"] {
         let bytes = std::fs::read(dir.path().join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
@@ -172,10 +170,8 @@ async fn assert_visual_match_sees_a_colour_change_check_window_does_not() {
     let _ = std::fs::remove_dir("visual_baseline");
 
     assert!(layout.is_ok(), "check_window compares tags: {layout:?}");
-    assert!(
-        matches!(pixels, Err(SeleniumBaseError::AssertionFailed(_))),
-        "assert_visual_match compares pixels: {pixels:?}"
-    );
+    assert!(matches!(pixels.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::AssertionFailed(_)) ),
+    "assert_visual_match compares pixels: {pixels:?}");
     assert!(after_reset.is_ok(), "{after_reset:?}");
     assert!(
         !diff_written,

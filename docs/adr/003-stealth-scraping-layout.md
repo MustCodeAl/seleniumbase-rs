@@ -112,7 +112,4 @@ more browsers and systems is open.
 
 ---
 
-Verified against commit 4184e74 and the re-exports added after it (layout: `src/lib.rs`, `src/wire/mod.rs`,
-`src/scrape/mod.rs`, `src/impersonate/mod.rs`; purity rules:
-`tests/scrape_domain_purity.rs`; features and pins: `Cargo.toml`; measured data:
-`src/wire/emulation.rs`, `src/wire/measured/chrome-155-macos.json`).
+Err(SeleniumBaseError::session_not_started())

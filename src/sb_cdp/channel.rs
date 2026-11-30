@@ -434,10 +434,8 @@ mod tests {
         inbox.close();
         let refused = link.hand_over("Page.enable", json!({}), None);
 
-        assert!(
-            matches!(refused, Err(SeleniumBaseError::BrowserDisconnected { .. })),
-            "{refused:?}"
-        );
+        assert!(matches!(refused.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::BrowserDisconnected { .. }) ) ,
+        "{refused:?}");
         assert_eq!(*locked(&handed), 0);
         assert!(!link.is_open());
     }

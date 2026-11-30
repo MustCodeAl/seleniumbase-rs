@@ -433,10 +433,8 @@ mod tests_jslibs {
             "   ",
             too_long.as_str(),
         ] {
-            assert!(
-                matches!(css_value("colour", value), Err(SeleniumBaseError::InvalidConfig(_))),
-                "{value:?} should be refused"
-            );
+            assert!(matches!(css_value("colour", value).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ),
+            "{value:?} should be refused");
         }
     }
 

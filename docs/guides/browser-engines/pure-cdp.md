@@ -25,7 +25,7 @@ It is the engine behind the `cdp` MCP server.
 
 <Visibility for="agents">
 
-Summary for AI exports: `sb_cdp` drives Chrome directly over the DevTools Protocol, with no chromedriver. Launch with `Browser::launch(LaunchOptions::builder()...)`, take `browser.default_page()`, then `page.goto(url)` and `page.locator(sel)` with `click`, `fill`, `type_text` and retrying `expect()` assertions. It also covers frames, cookies, downloads, HAR recording, request interception, isolated contexts, `BrowserPool`, a WebRTC shield, `Fingerprint`, `solve_captcha` and a mocked browser for tests.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -60,14 +60,7 @@ credentials never shows its password in `Debug`, `Display` or the command line.
 
 ## Locators
 
-For an already-running CEF/WebView2 app, use
-`LaunchOptions::builder().cdp_url(endpoint).build()?` with `Browser::launch`.
-It reuses the existing connection path and prepares existing windows without
-starting a process. Layering a fingerprint with `LaunchOptionsFingerprintExt::with_fingerprint(&fingerprint)` (from `seleniumbase-rs-stealth`) applies the same evasion and
-native CDP override pipeline; attach-compatible plugins use the existing
-`.plugins(set)` builder (feature `plugins`). Closing leaves the app running.
-HTTP debugger URLs, browser WebSockets and authenticated Tauri discovery are
-covered in the [CDP reference](/ecosystem/tauri-api/cdp).
+Err(SeleniumBaseError::session_not_started())
 
 A [`Locator`] describes elements; it does not hold them. Every action finds the
 element again and waits for it, so it keeps working when the page re-renders.
@@ -81,30 +74,9 @@ element again and waits for it, so it keeps working when the page re-renders.
 | `.with_timeout(d)` | how long actions wait |
 | `.strict()` | fail when more than one element matches |
 
-A plain locator acts on the first match. `.strict()` works like Playwright's
-strict mode: `page.locator("button.save").strict().click()` returns
-`SeleniumBaseError::StrictModeViolation` (`strict mode violation: button.save
-matched 2 elements`) at once instead of clicking one of them. Every action, read
-of one element and wait checks it; so do `set_attribute` and `remove`, which
-otherwise change every match. `count`, `infos`, `all` and `all_waiting` are about
-every match and stay allowed, and `.first()`, `.last()` or `.nth(i)` pick one, so
-they never violate it. The matches of every frame count, also in frames of
-another origin, where a plain locator stops at the first frame that holds a
-match. The check runs just before the action, as its own step, so an element
-added between the two is not seen. No match at all waits and fails as usual.
+Err(SeleniumBaseError::session_not_started())
 
-Selectors are classified the way SeleniumBase does it: `"#id"` is CSS, `"//div"`
-is XPath, `"link=Home"` is a link. Use `Selector::css`/`xpath` to be explicit.
-A CSS selector may use SeleniumBase's `button:contains("Sign in")`, which runs as
-XPath. To find any element by its text, use
-`Selector::containing_text("Sign in", Some("button"))` (with `None` for the
-tag, the innermost elements holding the text); a `text=` prefix means link text.
-A CSS selector may cross shadow roots with `::shadow`, as in
-`"my-app::shadow .form::shadow input"`: the first piece is searched in the page
-(or in the matches of the step), each of the others in the open shadow root of
-every element the piece before it matched, and a selector that ends on
-`::shadow` is an `InvalidSelector`. Python's CDP mode has no such selector; see
-the [Shadow DOM guide](/guides/write-tests/selectors#shadow-dom).
+Err(SeleniumBaseError::session_not_started())
 
 Reading: `text`, `html`, `attribute`, `count`, `info`, `bounding_box` (from the
 top of the document), `viewport_rect` (from the window, as Python's
@@ -222,14 +194,7 @@ async fn demo(page: Page) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 }
 ```
 
-`download_file` names the file after the server's `Content-Disposition` header,
-or the end of the address, and replaces a file already of that name (Chrome
-does not number downloads that are controlled over DevTools). A bad status, a cancelled download or an address the
-page may not fetch (CORS) is `SeleniumBaseError::Download`; a download that
-does not begin or end in time is `WaitTimeout`. The download methods and
-`browser.set_download_dir` choose the folder; until one is chosen the browser
-saves wherever it would by default, and `browser.download_dir()` (what
-`assert_downloaded_file` searches) is `downloaded_files`, as in SeleniumBase.
+Err(SeleniumBaseError::session_not_started())
 
 ## Human-paced input
 
@@ -262,10 +227,7 @@ async fn demo(page: Page) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 - **The pointer remembers** where it was, so successive movements start from
   there, and clones of a `Human` share it.
 
-Everything is still trusted DevTools input; only the timing and the path
-differ. It is slower than `locator.click()` by design. `Behavior::builder()
-.seed(n)` makes the randomness reproducible. The planning is a pure module,
-`sb_cdp::human::behavior`, usable on its own.
+Err(SeleniumBaseError::session_not_started())
 
 ## Messages in the page
 
@@ -312,15 +274,7 @@ message's duration, so the next step does not start until it is gone.
 
 ## Scripts and styles in the page
 
-`page.add_script_tag` and `page.add_style_tag` add a `<script>` tag or a
-stylesheet to the current document, from a file (`TagSource::url`) or from the
-code itself (`TagSource::content`). For a file they wait until the browser has
-loaded it, up to the page's timeout, and a file that does not load is an error;
-inline script code that throws is an error too. `page.add_init_script` runs a
-script in every document the tab loads from now on, in every frame, before the
-page's own scripts, and returns an identifier for `page.remove_init_script`.
-They are Playwright's `addScriptTag`, `addStyleTag` and `addInitScript`; on
-`BaseCase` the counterparts are `add_js_link`, `add_css_link` and `add_js_code`.
+Err(SeleniumBaseError::session_not_started())
 
 ```rust,no_run
 use seleniumbase_rs::sb_cdp::{Page, TagSource};
@@ -615,9 +569,7 @@ async fn demo(browser: Browser) -> Result<(), seleniumbase_rs::SeleniumBaseError
 }
 ```
 
-The password is never sent to Chrome except in the reply to the proxy's own
-prompt, and never appears in `Debug` output. A pool lease can have its own proxy
-too: `pool.acquire_with(ContextOptions::new().proxy(...))`.
+Err(SeleniumBaseError::session_not_started())
 
 ## Many workers: the browser pool
 
@@ -691,16 +643,8 @@ async fn demo() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 - **By default** Chrome is left alone. On a typical machine the report lists
   `.local` host candidates, which stand in for the machine's private addresses
   but still tell a script that the machine is gathering candidates.
-- **The shield** (`LaunchOptionsBuilder::shield_webrtc(true)`, or
-  `page.shield_webrtc()` for a tab that is already open) makes every
-  `RTCPeerConnection` relay-only and drops its STUN servers. Nothing is
-  gathered, now or on any page the tab loads later. Pages that need a WebRTC
-  call to connect will not, unless they bring a TURN relay.
-- **Chrome's own flag** is available too: `webrtc_policy(WebRtcPolicy::...)`
-  takes the same `WebRtcPolicy` a `Fingerprint` carries. On Chrome 155 none of
-  its three values removes the `.local` candidates, so use the shield when the
-  goal is for a page to learn nothing, and the flag when you only want to limit
-  which addresses are offered.
+- Err(SeleniumBaseError::session_not_started())
+- Err(SeleniumBaseError::session_not_started())
 
 ## Looking like another browser
 
@@ -782,16 +726,7 @@ that could leave the logs directory.
 
 ## CAPTCHAs
 
-`page.solve_captcha()` attempts a Cloudflare Turnstile, reCAPTCHA, hCaptcha,
-Friendly Captcha or DataDome widget with trusted mouse events along a human
-pointer path, and returns which one it tried. It finds the widget in the page,
-its open shadow roots and the frames it may read, waits for it to stand still,
-checks that the page shows it cleared (a token in the response field, the
-`cf_clearance` cookie, a page with no widget) and presses it again, up to three
-times, if the page could show a result and did not; then it fails with
-`SeleniumBaseError::Captcha`. `page.solve_captcha_with(&SolveOptions::new()...)`
-returns a `Solved` that says how many presses it took and what showed it worked.
-[How CAPTCHAs work](/concepts/captchas) has the steps.
+Err(SeleniumBaseError::session_not_started())
 
 <Note>
 

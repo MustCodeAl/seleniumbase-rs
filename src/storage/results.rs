@@ -515,7 +515,7 @@ mod tests {
     #[test]
     fn a_time_no_calendar_holds_is_a_database_error() {
         let error = from_ms(i64::MAX).unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::Database(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::Database(_)), "{error:?}");
         assert!(error.to_string().contains("is not a valid time"), "{error}");
     }
 
@@ -628,7 +628,7 @@ mod tests {
             .await
             .unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::Database(_)), "{error}");
+        assert!(matches!(error.kind(), ErrorKind::Database(_)), "{error}");
         assert!(error.to_string().contains("no run 99"), "{error}");
     }
 

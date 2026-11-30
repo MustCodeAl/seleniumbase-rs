@@ -109,22 +109,21 @@ impl DriverElement {
     /// both naming the selector, which the raw error cannot name, and any other
     /// error is passed on.
     fn failed(&self, error: impl Into<SeleniumBaseError>) -> SeleniumBaseError {
-        match error.into() {
-            SeleniumBaseError::WebDriver(driver) => match driver.kind() {
-                DriverErrorKind::StaleElement => SeleniumBaseError::StaleElement {
-                    selector: self.selector.to_string(),
-                },
-                DriverErrorKind::ElementNotInteractable => {
-                    SeleniumBaseError::element_not_interactable(
-                        self.selector.to_string(),
-                        driver.summary(),
-                    )
+            let error = error.into();
+            let ErrorKind::WebDriver(driver) = error.kind() else {
+                return error;
+            };
+            match driver.kind() {
+                DriverErrorKind::StaleElement => {
+                    SeleniumBaseError::stale_element(self.selector.to_string())
                 }
-                _ => SeleniumBaseError::WebDriver(driver),
-            },
-            other => other,
+                DriverErrorKind::ElementNotInteractable => SeleniumBaseError::element_not_interactable(
+                    self.selector.to_string(),
+                    driver.summary(),
+                ),
+                _ => error,
+            }
         }
-    }
 
     /// This element under `name`, for one that was found by a selector that
     /// no longer matches anything (a temporary marker) and so cannot name it.
@@ -1642,10 +1641,8 @@ mod tests {
 
         // Nothing matches, and the error names the chain.
         let error = cart.find(".//td").await.unwrap_err();
-        assert!(
-            matches!(&error, SeleniumBaseError::ElementNotFound { selector, .. } if selector == "#a >> .//td"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#a >> .//td"),
+        "{error:?}");
         cart.find("link=Edit").await.unwrap_err();
 
         let kinds: Vec<_> = driver
@@ -1695,9 +1692,7 @@ mod tests {
                 cart.find(xpath).await.unwrap_err(),
                 cart.find_all(xpath).await.unwrap_err(),
             ] {
-                let SeleniumBaseError::InvalidSelector(message) = &error else {
-                    panic!("{xpath:?}: expected InvalidSelector, got {error:?}");
-                };
+                let ErrorKind::InvalidSelector(message) = error.kind() else { panic!("{xpath:?}: expected InvalidSelector, got {error:?}"); };
                 assert!(message.contains(".//td"), "{xpath:?}: {message}");
                 assert!(message.contains("find_element"), "{xpath:?}: {message}");
             }
@@ -1729,9 +1724,7 @@ mod tests {
                 cart.find(selector.clone()).await.unwrap_err(),
                 cart.find_all(selector.clone()).await.unwrap_err(),
             ] {
-                let SeleniumBaseError::InvalidSelector(message) = &error else {
-                    panic!("{selector}: expected InvalidSelector, got {error:?}");
-                };
+                let ErrorKind::InvalidSelector(message) = error.kind() else { panic!("{selector}: expected InvalidSelector, got {error:?}"); };
                 // It names the branch, and keeps the hint.
                 assert!(
                     message.contains(&format!("page, '{branch}', so")),
@@ -1763,10 +1756,8 @@ mod tests {
         for selector in &selectors {
             // The mock finds nothing; what matters is that the driver is asked.
             let error = cart.find(selector.clone()).await.unwrap_err();
-            assert!(
-                matches!(error, SeleniumBaseError::ElementNotFound { .. }),
-                "{selector}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ .. }),
+            "{selector}: {error:?}");
             let all = cart.find_all(selector.clone()).await.unwrap();
             assert!(all.is_empty(), "{selector}");
         }
@@ -1907,10 +1898,8 @@ mod tests {
 
         for selector in ["", "  ", "host ::shadow", "host::shadow .row"] {
             let error = cart.find(selector).await.unwrap_err();
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidSelector(_)),
-                "{selector:?}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+            "{selector:?}: {error:?}");
             cart.find_all(selector).await.unwrap_err();
         }
         let message = cart
@@ -2040,10 +2029,8 @@ mod tests {
             .unwrap_err();
 
         // The selector is fine and the argument is not, so not `InvalidSelector`.
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{error:?}");
         assert_eq!(error.exit_code(), 2);
         assert!(
             error.to_string().contains(&too_large.to_string()),
@@ -2272,9 +2259,6 @@ mod tests {
             other => panic!("expected ElementNotInteractable, got {other:?}"),
         }
         // Any other driver error is passed on as it is.
-        assert!(matches!(
-            link.is_selected().await,
-            Err(SeleniumBaseError::WebDriver(_))
-        ));
+        assert!(matches!(link.is_selected().await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::WebDriver(_)) ));
     }
 }

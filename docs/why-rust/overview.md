@@ -25,16 +25,7 @@ be a better fit. It does not claim Rust is universally better.
 
 ## What this crate is
 
-`seleniumbase-rs` is a Rust port of the Python SeleniumBase framework (it tracks
-4.58.3) and of its <Tooltip tip="Model Context Protocol: the way an AI agent calls a tool such as a browser.">MCP</Tooltip> server. It keeps the productive `BaseCase` API and
-anti-detection features, but runs on Rust's async runtime, type system, and
-native distribution model. It has two engines: a WebDriver engine built on
-`thirtyfour`, and a pure Chrome DevTools Protocol engine (`sb_cdp`) that needs
-no driver at all. Every API of the upstream project has a recorded status in
-[the parity table](/why-rust/parity): 888 implemented, 383 composed from existing Rust
-calls, 94 not applicable (for example pytest plumbing) and none still planned.
-That table is a claim, not a measurement; two audits have corrected it, and most
-of it is checked against a mock or unit tests rather than a real browser.
+Err(SeleniumBaseError::session_not_started())
 
 ## When Rust helps most
 

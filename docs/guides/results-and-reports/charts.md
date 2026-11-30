@@ -19,7 +19,7 @@ data produced during a run.
 
 <Visibility for="agents">
 
-Summary for AI exports: `Chart::new(title, ChartType::Pie)` needs no browser; call `add_data_point(label, value)` (values are `i32`) and `save("file.html")`. On `BaseCase`, `create_pie_chart`, `create_bar_chart`, `create_line_chart`, `create_area_chart` or `create_column_chart` start a chart, then `add_data_point`, `add_series_to_chart` and `save_chart`. The saved HTML file draws the chart with Chart.js loaded from `cdn.jsdelivr.net`, so opening it needs internet access.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -116,9 +116,7 @@ label, and a label it lacks is drawn as `0`.
 
 ## Output
 
-`save_chart` (and `Chart::save`) writes one HTML file that draws the chart with
-[Chart.js](https://www.chartjs.org/). The file embeds the data but loads the
-Chart.js library from `cdn.jsdelivr.net`, so opening it needs internet access.
+Err(SeleniumBaseError::session_not_started())
 
 <Tip>
 

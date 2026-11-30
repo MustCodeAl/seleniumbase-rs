@@ -3,12 +3,7 @@ title: "User prompts"
 description: "Alert, confirm and prompt on the Tauri plugin's WebDriver endpoint: simulated dialogs that are answered when they open, with the answer set before."
 ---
 
-A page's `alert`, `confirm` and `prompt` stop the page until they are answered,
-and a page script cannot keep them open for a client to answer later. So the
-plugin replaces them in the page (and in same-origin frames) with versions that
-answer at once and record the dialog. Paths follow
-`http://127.0.0.1:4445/{token}`; see the
-[overview](/ecosystem/tauri-api/overview) for the reply format and the errors.
+Err(SeleniumBaseError::session_not_started())
 
 <RequestExample>
 

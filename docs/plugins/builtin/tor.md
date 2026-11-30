@@ -50,7 +50,7 @@ what a proxy does not.
 
 <Visibility for="agents">
 
-Summary for AI exports: tor is a built-in privacy plugin (feature `plugin-tor`, name `tor`) that routes the Chromium browser seleniumbase-rs starts through a Tor SOCKS listener the operator runs. It never installs or starts Tor and talks to loopback addresses only. Options live in `[plugins.tor]`: `socks` (`127.0.0.1:9050`, loopback only), `control` (a loopback control port, needs `control_auth`), `control_auth` (`{ cookie_path = "..." }` or `{ password_env = "NAME" }`), `isolation` (`per-context`, the default, or `browser`) and `require_bootstrapped` (true). In `before_launch` it refuses a launch that already has a proxy, checks that Tor answers as a SOCKS5 proxy (and, with a control port, that it finished bootstrapping), starts a local forwarder, sets the proxy, a host-resolver rule so that no name resolves on this machine, no QUIC and the WebRTC policy `disable_non_proxied_udp`. The forwarder adds the isolation parameter that Chrome never sends, so each browser context has its own circuits. It works with the pure CDP engine and a launched Chromium browser only. It is not a way around bans, it has no new-identity call, and nothing has been run against a real Tor daemon from seleniumbase-rs yet.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 

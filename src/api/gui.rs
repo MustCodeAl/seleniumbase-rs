@@ -470,7 +470,7 @@ mod tests {
             &[Key::Control, Key::Shift],
             &[Key::Unicode('a')],
         );
-        assert!(matches!(result, Err(SeleniumBaseError::Gui(m)) if m.contains("Unicode('a')")));
+        assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::Gui (m)) if m.contains("Unicode('a')")) );
         assert_eq!(
             device.log,
             [

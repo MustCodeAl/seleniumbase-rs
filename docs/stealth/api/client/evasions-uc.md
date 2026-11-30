@@ -8,7 +8,7 @@ description: "API reference for seleniumbase_rs_stealth::client::{evasions, uc} 
 
 For advanced Chrome setups and embedded runtimes that construct launch arguments, CDP commands, or init scripts directly, `seleniumbase_rs_stealth::client` exposes `evasions`, `uc`, and core Layer-0 utilities under one namespace.
 
-## Script & CDP builders (`client::evasions`)
+## Err(SeleniumBaseError::session_not_started())
 
 | Function / const | Signature | Role |
 |---|---|---|
@@ -34,7 +34,7 @@ assert!(!init.is_empty());
 assert!(!args.is_empty() || !overrides.is_empty());
 ```
 
-## Undetected-Chrome script (`client::uc`)
+## Err(SeleniumBaseError::session_not_started())
 
 `client::uc::UC_STEALTH_SCRIPT` exposes the standalone JavaScript init script paired with WebDriver UC launches (`toString` proxy disguise, `cdc_` cleanup, `navigator.webdriver = false`, `window.chrome` mocking, WebGL/media guards).
 

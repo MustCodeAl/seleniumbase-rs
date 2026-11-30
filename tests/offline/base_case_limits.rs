@@ -11,7 +11,7 @@ fn case() -> BaseCase {
 }
 
 fn is_time_limit_error(error: &SeleniumBaseError, seconds: &str) -> bool {
-    matches!(error, SeleniumBaseError::TestLifecycle(message)
+    matches!(error.kind(), ErrorKind::TestLifecycle(message)
         if message.contains(&format!("exceeded the time limit of {seconds} second")))
 }
 
@@ -71,10 +71,8 @@ async fn a_test_inside_its_time_limit_is_left_alone() {
     // An empty address is refused for being empty, not for the time.
     let error = sb.open("").await.unwrap_err();
 
-    assert!(
-        matches!(error, SeleniumBaseError::InvalidConfig(_)),
-        "unexpected error: {error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+    "unexpected error: {error}");
 }
 
 #[tokio::test]
@@ -86,10 +84,8 @@ async fn a_limit_of_zero_removes_the_limit() {
 
     let error = sb.open("").await.unwrap_err();
 
-    assert!(
-        matches!(error, SeleniumBaseError::InvalidConfig(_)),
-        "unexpected error: {error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+    "unexpected error: {error}");
 }
 
 #[tokio::test]

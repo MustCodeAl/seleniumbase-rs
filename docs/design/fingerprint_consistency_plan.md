@@ -967,7 +967,7 @@ and `OPEN` 16.
 
 ### Step 18: the default battery is a full one on the charger (rank 19)
 
-- **Files:** `src/evasion/fingerprint.rs` (`BatteryProfile::default`), docs.
+- Err(SeleniumBaseError::session_not_started())
 - **Change:** `level: 1.0`; the rest stays (`charging: true`,
   `charging_time: 0.0`, `discharging_time: f64::INFINITY`).
 - **Tests first:** `fingerprint.rs`:

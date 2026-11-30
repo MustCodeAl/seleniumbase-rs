@@ -5,7 +5,7 @@ sidebarTitle: "WebAssembly host"
 
 <Badge color="blue">Framework feature: seleniumbase-rs-plugin/wasm</Badge>
 
-WebAssembly plugin hosting is an opt-in feature of the **`seleniumbase-rs-plugin`** framework (`features = ["wasm"]`, module `seleniumbase_rs_plugin::wasm`), not a separate user plugin. Enable it to run plugins written in **any language that compiles to WebAssembly** (Rust, C, Zig, Go, AssemblyScript, or plain WAT), sandboxed by the pure-Rust interpreter [wasmi](https://github.com/wasmi-labs/wasmi).
+Err(SeleniumBaseError::session_not_started())
 
 A module describes a plugin in data: a name, browser switches, scripts for pages, and URL patterns to block. The host reads that data **once**, when it loads the module, checks every value, and then drops the module. Nothing of the module runs while the browser does. The module has no imports (no files, network, clock, or randomness) and cannot call back into the host.
 
@@ -148,7 +148,7 @@ anything (`"*.png"`, `"*://ads.example.com/*"`).
 
 ### Limits
 
-The host applies these to every module. `Limits::builder()` changes the first four (for example `Limits::builder().fuel_per_call(1_000_000).build()`).
+Err(SeleniumBaseError::session_not_started())
 
 | Limit | Default |
 |---|---|
@@ -161,11 +161,7 @@ The host applies these to every module. `Limits::builder()` changes the first fo
 | Memories, tables | 1 memory; tables of at most 100,000 elements; wasmi's strict limits on functions, globals and parameters |
 | Memory page size, memory64 | the standard 64 KiB page and 32-bit addresses only |
 
-A function that runs out of fuel stops with `WasmError::OutOfFuel`; a trap
-(`unreachable`, stack overflow, out-of-bounds access) is `WasmError::Trapped`.
-`memory.grow` past the cap returns `-1`, as the WebAssembly specification says.
-The text format is not accepted: give `from_bytes` a binary module (use `wat` or
-`wasm-tools` to build one from WAT).
+Err(SeleniumBaseError::session_not_started())
 
 ### What a module can still do
 
@@ -274,10 +270,7 @@ cargo build --release --target wasm32-unknown-unknown
 # the plugin: target/wasm32-unknown-unknown/release/<crate_name>.wasm
 ```
 
-To build the JSON at run time (with `serde_json`, say), leak the `String` so it
-stays valid after the function returns: `pack(Box::leak(json.into_boxed_str()))`.
-The host calls each function once and then discards the module, so the leak is
-a single allocation.
+Err(SeleniumBaseError::session_not_started())
 
 </View>
 
@@ -299,8 +292,4 @@ assert_eq!(page.calls().len(), 1); // the one script
 
 ## Versioning
 
-The ABI version is the number `sbrs_abi_version` returns. A change that an
-existing module could not survive (a new required export, another meaning for a
-field) bumps it. A host refuses a module of a version it does not speak, with
-`WasmError::UnsupportedAbi`, before it looks at anything else. For that reason
-`sbrs_abi_version() -> i32` keeps its signature in every version.
+Err(SeleniumBaseError::session_not_started())

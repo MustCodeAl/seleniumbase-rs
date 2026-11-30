@@ -75,10 +75,8 @@ async fn a_real_geckodriver_installs_and_removes_an_add_on() {
     let missing = sb
         .install_addon("/no/such/addon.xpi", AddonLifetime::Temporary)
         .await;
-    assert!(
-        matches!(missing, Err(SeleniumBaseError::InvalidConfig(_))),
-        "{missing:?}"
-    );
+    assert!(matches!(missing.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidConfig(_)) ),
+    "{missing:?}");
 
     let id = sb
         .install_addon(&folder, AddonLifetime::Temporary)
@@ -91,10 +89,8 @@ async fn a_real_geckodriver_installs_and_removes_an_add_on() {
         .expect("geckodriver removes the add-on");
     // It is gone, so geckodriver refuses a second removal.
     let again = sb.uninstall_addon(&id).await;
-    assert!(
-        matches!(again, Err(SeleniumBaseError::WebDriver(_))),
-        "{again:?}"
-    );
+    assert!(matches!(again.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::WebDriver(_)) ),
+    "{again:?}");
 
     sb.quit().await.expect("the session ends");
 }

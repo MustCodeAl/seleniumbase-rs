@@ -3,12 +3,7 @@ title: "Advanced stealthy scraping"
 sidebarTitle: "Overview"
 ---
 
-[Stealthy scraping](/stealth/session/overview) fetches with one tool at a
-time. These pages are for jobs that need more: one identity that moves between
-a browser and plain HTTP, cookies and identity files kept between runs,
-challenge detection, and knowing where the layer stops. They are the API of
-the [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
-repository.
+Err(SeleniumBaseError::session_not_started())
 
 ```rust,no_run
 use seleniumbase_rs_stealth::session::{HybridSession, SessionError};

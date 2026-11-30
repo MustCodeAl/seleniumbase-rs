@@ -11,14 +11,14 @@ Browser extension loading (`.crx`, `.zip`, unpacked folders) lives in the [`crx`
 
 <Visibility for="agents">
 
-Summary for AI exports: `browser` (`seleniumbase-rs-plugin-browser`) is a built-in plugin for containerized persistent browser sessions. It persists cookies, per-origin `localStorage` and `sessionStorage`, open tab URLs, container identity (`country`, `locale`, `timezone`, `geolocation`, `user_agent`, `user_data_dir`, referrer rules, sticky proxy index) to `<session_dir>/<session>.json` (atomic `0600` owner-only writes, plaintext JSON or AES-256-GCM encrypted with `SBRSBRW1` header when `encryption_key` is set) with `ttl_secs` expiry, 40 built-in country profiles (`geo::catalog()`), IP auto-rotation (`sticky`, `round-robin`, `per-context`), `ProfileSet` bulk provisioning with `(user_agent, canvas, webgl, timezone, screen)` `BucketSignature` anti-collision checks, `save_profile` / `load_profile` / `delete_profile` / `list_profiles`, headed interactive sign-in capture, and a multi-step dynamic SPA flow/extraction task (`sbrs plugin run browser`). Does not load extensions and does not conflict with `crx`.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
 ## Why use containerized browser sessions
 
-- **One-line persistent containers**: Start a named container with `BrowserSession::container("checkout-account")?` or `BrowserSession::for_country("de-shop", "DE")?`.
-- **Keep cookies, auth, storage, and open tabs alive**: Restores live cookies (`Storage.setCookies`), hydrates per-origin `localStorage` and `sessionStorage` before page scripts run, and re-opens saved `http://`/`https://` tabs (`restore_tabs = true`) across runs.
+- Err(SeleniumBaseError::session_not_started())
+- Err(SeleniumBaseError::session_not_started())
 - **Dynamic SPA extraction and user interactions**: Execute multi-step flows (`goto`, `new_tab`, `wait_for`, `click`, `type`, `scroll`, `extract`, `save`) inside the same live container via `sbrs plugin run browser` without reconnecting between pages.
 - **Geolocation targeting**: Set `country` (ISO 3166-1 alpha-2, 40 built-in country profiles) or explicit `locale`, `timezone`, and `geolocation` coordinates to align `--lang` and CDP `Emulation.*` overrides automatically.
 - **IP auto-rotation**: Provide a proxy list (`proxies`) and choose `rotation` (`sticky`, `round-robin`, `per-context`) to rotate exit IPs across launches and isolated contexts. Credentials are redacted from `Debug`, logs, and errors.
@@ -149,4 +149,4 @@ sbrs --plugin browser \
 
 - `entries() -> &[ProfileEntry]` inspects each provisioned profile, `config`, `fingerprint`, and `buckets`.
 - `with_proxies(proxies)`, `with_user_data_dirs(root)`, `with_session_dir(dir)`, `with_encryption_key(key)`, `with_referrer_policy(policy)`, `with_referrer_rules(rules)`, and `with_ttl_secs(secs)` configure the set uniformly.
-- `save_all()` persists every profile to disk and `into_plugins()` builds one `BrowserSession` plugin per entry. `geo::catalog()` exposes all built-in country locale definitions.
+- Err(SeleniumBaseError::session_not_started())

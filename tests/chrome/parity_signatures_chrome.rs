@@ -113,10 +113,8 @@ async fn the_nth_visible_element_counts_from_one() {
     let mut sb = case(NTH_PAGE).await;
 
     let error = sb.click_nth_visible_element("button", 0).await.unwrap_err();
-    assert!(
-        matches!(error, SeleniumBaseError::InvalidConfig(_)),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+    "{error:?}");
     assert_eq!(js(&sb, "return document.title").await, "none");
 
     // The hidden second button does not count.
@@ -129,10 +127,8 @@ async fn the_nth_visible_element_counts_from_one() {
     assert_eq!(js(&sb, "return document.title").await, "one");
 
     let error = sb.click_nth_visible_element("button", 3).await.unwrap_err();
-    assert!(
-        matches!(error, SeleniumBaseError::AssertionFailed(_)),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::AssertionFailed(_)),
+    "{error:?}");
     sb.quit().await.unwrap();
 }
 
@@ -221,10 +217,8 @@ async fn waiting_for_an_attribute_can_ask_for_its_value() {
         .value("no")
         .timeout(Duration::from_secs(1))
         .await;
-    assert!(
-        matches!(wrong, Err(SeleniumBaseError::WaitTimeout(_))),
-        "{wrong:?}"
-    );
+    assert!(matches!(wrong.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::WaitTimeout(_)) ),
+    "{wrong:?}");
 
     sb.wait_for_attribute("#t", "data-ready")
         .value("yes")

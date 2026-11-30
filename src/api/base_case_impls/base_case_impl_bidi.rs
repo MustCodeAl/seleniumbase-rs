@@ -212,40 +212,16 @@ mod bidi_base_case_tests {
     async fn base_case_without_session_returns_session_not_started() {
         let sb = BaseCase::without_session(BrowserConfig::default());
 
-        assert!(matches!(
-            sb.bidi_listen_logs().await,
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
-        assert!(matches!(
-            sb.bidi_listen_network().await,
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
-        assert!(matches!(
-            sb.bidi_listen_requests().await,
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
-        assert!(matches!(
-            sb.bidi_listen_responses().await,
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
-        assert!(matches!(
-            sb.bidi_add_intercept(vec![], None).await,
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
-        assert!(matches!(
-            sb.bidi_continue_request(RequestId::from("req-1".to_string()))
-                .await,
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
-        assert!(matches!(
-            sb.bidi_continue_response(RequestId::from("req-1".to_string()))
-                .await,
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
-        assert!(matches!(
-            sb.bidi_fail_request(RequestId::from("req-1".to_string()))
-                .await,
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
+        assert!(matches!(sb.bidi_listen_logs().await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
+        assert!(matches!(sb.bidi_listen_network().await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
+        assert!(matches!(sb.bidi_listen_requests().await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
+        assert!(matches!(sb.bidi_listen_responses().await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
+        assert!(matches!(sb.bidi_add_intercept(vec![], None).await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
+        assert!(matches!(sb.bidi_continue_request(RequestId::from("req-1".to_string()))
+            .await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
+        assert!(matches!(sb.bidi_continue_response(RequestId::from("req-1".to_string()))
+            .await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
+        assert!(matches!(sb.bidi_fail_request(RequestId::from("req-1".to_string()))
+            .await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
     }
 }

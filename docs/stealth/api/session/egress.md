@@ -104,7 +104,7 @@ fn localize(&self, fingerprint: &Fingerprint) -> Result<Fingerprint, Fingerprint
 
 - `for_country`: The first locale of `country` in [`LOCALES`]. The US has four time zones under one country code; the first of them is returned.
 - `by_tag`: The locale whose tag is `tag`, such as `de-DE`. BCP 47 tags are case-insensitive, so `de-de` finds it too.
-- `localize`: The fingerprint `fingerprint` becomes in this locale: the language list, the `Accept-Language` header, the time zone and a position near the city are this locale's, and every other setting is kept. The position is a function of the fingerprint's seed, so the same identity always reports the same spot. A fingerprint that denies geolocation (`Spoof::Off`) keeps denying it.
+- Err(SeleniumBaseError::session_not_started())
 
 ### `GeoInfo`
 
@@ -118,7 +118,7 @@ pub struct GeoInfo {
 }
 ```
 
-What a geo lookup learned about an egress. `coordinates` is `Geolocation` (`seleniumbase_rs_stealth::identity::fingerprint::Geolocation`), the type a fingerprint's `geolocation` takes.
+Err(SeleniumBaseError::session_not_started())
 
 ### `GeoResolver`
 
@@ -194,7 +194,7 @@ What a request through an egress came to.
 pub struct ProxyPool
 ```
 
-A rotating set of proxy routes on core's `ProxyList` (`seleniumbase_rs::config::proxy_list`), with failure counting and quarantine.
+Err(SeleniumBaseError::session_not_started())
 
 ### `ProxyPool` methods
 
@@ -275,7 +275,7 @@ pub fn as_str(&self) -> &str
 ```
 
 
-- `new`: Redacts `raw`. A string that does not parse as a URL becomes a fixed placeholder, and a URL without a host (`data:`, `mailto:`) keeps only its scheme.
+- Err(SeleniumBaseError::session_not_started())
 - `placeholder`: The stand-in for an address that could not be read, for an error that must not echo what it was given.
 - `as_str`: The redacted URL as text.
 

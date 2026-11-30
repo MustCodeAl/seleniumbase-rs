@@ -294,10 +294,7 @@ mod quit_tests {
 
         assert_eq!(deletes(&mock), 1);
         assert_eq!(session.session_id(), None);
-        assert!(matches!(
-            session.webdriver(),
-            Err(SeleniumBaseError::SessionNotStarted)
-        ));
+        assert!(matches!(session.webdriver().map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
     }
 
     #[tokio::test]
@@ -420,9 +417,7 @@ mod quit_tests {
             .reconnect(&config)
             .await
             .expect_err("requires cdp_url or cdp_discovery");
-        assert!(
-            matches!(err, SeleniumBaseError::InvalidConfig(_)),
-            "{err:?}"
-        );
+        assert!(matches!(err.kind(), ErrorKind::InvalidConfig(_)),
+        "{err:?}");
     }
 }

@@ -5,17 +5,13 @@ sidebarTitle: "Overview"
 
 <Badge color="orange">Early</Badge> <Badge color="blue">Feature: plugins</Badge>
 
-Plugins for [seleniumbase-rs](https://github.com/MustCodeAl/seleniumbase-rs): Rust
-crates that change how a browser starts and what every tab gets, the way
-puppeteer-extra plugins do for Puppeteer. The design is
-[ADR 004](/adr/004-plugin-framework). The repository is
-[seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins):
+Err(SeleniumBaseError::session_not_started())
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-plugins" />
 
 <Visibility for="agents">
 
-Summary for AI exports: plugins are Rust crates with optional hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`, and since plugin API 0.1.3 navigation, network, context, protocol-event, test and task hooks). Built-in plugins wired via `seleniumbase-rs` features are `shield` (privacy hardening with opt-in Tor routing via `shield.tor`), `crx` (the single Chromium extension loader for `.crx`, `.zip`, and unpacked MV3 folders), `browser` (containerized persistent browser sessions with cookies, Web Storage, open tabs, TTL expiry, geolocation targeting, IP auto-rotation, `ProfileSet` bulk provisioning, AES-256-GCM encryption, and referrer rules), `fetcher` (with `ReferrerPolicy` / `ReferrerRuleSet`), `extractor`, `batcher` (with `qps_per_host` / `HostQueue` pacing and `429 Retry-After` retries), and `crawler` (with `crawler::graph::LinkGraphStore`). Additional built-in registry crates in `seleniumbase-rs-plugins-builtin` (`json-capture`, `proxy-health`, `response-cache`) and standalone community/workspace plugins (`checkout`, `block-resources`, `imap`, `antibot-detector`, `behavior-dataset`, `cloud-logging`, `langchain`, `ocr`, and `owasp`) can be added directly from `seleniumbase-rs-plugins`. WebAssembly plugin support (`wasm`) is an opt-in feature of the `seleniumbase-rs-plugin` framework (`features = ["wasm"]`). `browser`, `fetcher`, `extractor`, `batcher`, `crawler`, and `imap` offer a task (`sbrs plugin run NAME`) and need the pure CDP engine. Plugins run in seleniumbase-rs 0.3.0 and later behind the `plugins` feature, in the pure CDP engine, and from 0.4.0 in the WebDriver engine too, except the ones that need a task, request interception or browser contexts.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 

@@ -25,10 +25,7 @@ Summary for AI exports: since 0.5.0 every `Fingerprint` setting is one `Spoof<T>
 
 ## Why
 
-Version 1 kept every setting twice: a value (`screen_width: Option<u32>`) and a
-mode that said whether to use it (`flags.screen_masking: MaskingMode`). That
-allowed states that mean nothing, and it made callers say one thing in two
-places:
+Err(SeleniumBaseError::session_not_started())
 
 ```rust Version 1
 // before: the intent is spread over a value, a flag and a mutation after build
@@ -214,14 +211,7 @@ flowchart LR
     C --> D["Every Random setting<br/>locale, position, graphics adapter, ..."]
 ```
 
-`build()` works out the operating system (the explicit one, else the one the
-user agent names, else Windows), then the place: the region of a `Value` time
-zone, else of a `Value` locale, else a drawn one. Every `Random` setting is taken
-from one seeded draw of that machine and that place (`evasion::randomize`), so a
-random locale agrees with a `Value` time zone, a random position is inside that
-time zone's main city, and a random graphics adapter is one the operating system
-reports. `build()` returns `FingerprintError` when no coherent value exists (a
-random locale next to a time zone the place table does not know).
+Err(SeleniumBaseError::session_not_started())
 
 `.seed(u64)` seeds the draw and the canvas and audio noise, so the same calls
 give the same fingerprint. Without it the draw uses fresh entropy, and the seed
@@ -256,11 +246,7 @@ policy. The full table is in
 
 <Accordion title="Value types" icon="cube">
 
-The value types are `ScreenSize`, `Geolocation`, `WebGl`, `WebRtcAddresses` and
-`MediaDevices` (`evasion/settings.rs`); each converts from the obvious tuple.
-`languages` and `accept_languages` stay comma-separated strings, `fonts` is a
-`Spoof<Vec<String>>`, and Web Bluetooth is a `Spoof<bool>` (`true`: an adapter,
-`false`: none, `Off`: no API).
+Err(SeleniumBaseError::session_not_started())
 
 </Accordion>
 

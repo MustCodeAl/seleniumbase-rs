@@ -411,10 +411,7 @@ mod ad_block_tests {
             .ad_block_list(AdBlockList::from_hosts(hosts).unwrap())
             .build()
             .expect("a valid config");
-        assert!(matches!(
-            ad_block_commands(&config),
-            Err(SeleniumBaseError::InvalidConfig(_))
-        ));
+        assert!(matches!(ad_block_commands(&config).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
     }
 
     #[tokio::test]
@@ -582,10 +579,8 @@ mod ad_block_tests {
 
         let connected = BrowserSession::connect(config).await;
 
-        assert!(
-            matches!(connected, Err(SeleniumBaseError::CdpDriver(_))),
-            "a block that is not in place must not look like one that is"
-        );
+        assert!(matches!(connected.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::CdpDriver (_)) ) ,
+        "a block that is not in place must not look like one that is");
     }
 
     #[tokio::test]
@@ -602,10 +597,7 @@ mod ad_block_tests {
 
         let connected = BrowserSession::connect(config).await;
 
-        assert!(matches!(
-            connected,
-            Err(SeleniumBaseError::InvalidConfig(_))
-        ));
+        assert!(matches!(connected.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidConfig (_)) ) );
         assert!(
             driver.requests("/session").is_empty(),
             "no session was opened for a configuration that cannot work"

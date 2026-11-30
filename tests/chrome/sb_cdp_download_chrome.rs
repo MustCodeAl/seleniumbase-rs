@@ -169,10 +169,8 @@ async fn files_are_downloaded_by_address_by_click_and_under_a_chosen_name() {
         .assert_downloaded_file("nothing.txt", Duration::from_millis(300))
         .await
         .expect_err("there is no such file");
-    assert!(
-        matches!(missing, SeleniumBaseError::WaitTimeout(_)),
-        "{missing:?}"
-    );
+    assert!(matches!(missing.kind(), ErrorKind::WaitTimeout(_)),
+    "{missing:?}");
 
     browser.close().await.unwrap();
 }
@@ -189,10 +187,8 @@ async fn a_missing_file_and_a_click_that_downloads_nothing_are_reported() {
         .download_file(&format!("{base}/no/such/file.bin"), folder.path())
         .await
         .expect_err("the server answers 404");
-    assert!(
-        matches!(&error, SeleniumBaseError::Download { reason, .. } if reason.contains("404")),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::Download{ reason, .. } if reason.contains("404")),
+    "{error:?}");
 
     // The notes link is shown by the browser instead of downloaded.
     let quick = page.with_timeout(Duration::from_secs(2));
@@ -200,10 +196,8 @@ async fn a_missing_file_and_a_click_that_downloads_nothing_are_reported() {
         .download_by_click("#plain", folder.path())
         .await
         .expect_err("a link to a text file is not a download");
-    assert!(
-        matches!(error, SeleniumBaseError::WaitTimeout(_)),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)),
+    "{error:?}");
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
 
     browser.close().await.unwrap();

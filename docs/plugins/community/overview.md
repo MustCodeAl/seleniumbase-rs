@@ -50,7 +50,7 @@ See [Writing your own](/plugins/writing-your-own) for the step-by-step plugin tr
 
 ## Capability security and version alignment
 
-- **Least-privilege grants**: `PluginSet::strict()` refuses legacy plugins without `Metadata::new(...)`, and `PluginSet::with` denies Critical capabilities (`raw:*`, `host.process`, `cdp:Target`, `cdp:Browser`) unless explicitly granted with `with_trusted` or `with_grants`.
+- Err(SeleniumBaseError::session_not_started())
 - **Aligned plugin API source**: When adding community crates alongside built-in plugins, check that both resolve the same `seleniumbase-rs-plugin` source in `Cargo.lock` so `Plugin` trait objects match.
 
 <Columns cols={2}>

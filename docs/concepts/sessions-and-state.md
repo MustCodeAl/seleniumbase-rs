@@ -196,13 +196,7 @@ Authorization: Basic dXNlcjpwYXNzd29yZA==
 which is the Base64 of `user:password`. That is an encoding, not encryption
 (see [encryption](/concepts/encryption)), so Basic is safe only over https.
 
-For automation the awkward part is the **native dialog**: it is not part of the
-page, so no selector can reach it. The ways around it are to put the
-credentials in the address (`https://user:pass@host/`, accepted for the first
-navigation by most browsers), to send the `Authorization` header yourself by
-intercepting requests ([network](/concepts/network)), or to answer the
-`Fetch.authRequired` event of the [DevTools Protocol](/concepts/cdp). Bearer
-tokens use the same header with a different word: `Authorization: Bearer <token>`.
+Err(SeleniumBaseError::session_not_started())
 
 ## OAuth 2.0 and OpenID Connect
 
@@ -388,13 +382,7 @@ entries as well, where the site keeps its token there). To load it, open the
 site's origin first, because cookies belong to a domain, then call
 `load_cookies`, `page.cookies().load(path, filter)` or `load_session`.
 
-The in-memory form is a `Session`: the cookies plus the `localStorage` entries
-`Session::new(cookies)` or `Session::builder()` (its `local_storage(origin, entries)`
-setter adds the origin's entries, and `build()` returns the session). A `SessionStore` keeps named sessions
-for as long as the process runs; it does not write to disk. Both drop what has
-expired: `Session::without_expired(now)` and `SessionStore::prune_expired(now)`,
-where `now` is a Unix time in seconds, the unit a `Cookie`'s `expires` field
-uses.
+Err(SeleniumBaseError::session_not_started())
 
 <Warning>
 
@@ -417,13 +405,7 @@ A WebDriver session is one browser started by the driver, with one profile.
 `sb.quit()` ends it. `--reuse-session` (`SB_REUSE_SESSION`) shares browsers
 between the tests of a run, so later tests start where earlier ones left off.
 
-Cookies and storage have their own methods: `cookie` (`None` when the page
-has no such cookie), `cookies`, `add_cookie`, `delete_cookie`,
-`save_cookies` and `load_cookies` to a file, and
-`local_storage_item`, `set_local_storage_item` and their session-storage
-twins. The cookies are `seleniumbase_rs::Cookie` values, the same type as the
-pure CDP engine's, so a cookie read from one engine can be set on the other.
-See [Cookies and storage](/api/cookies-storage).
+Err(SeleniumBaseError::session_not_started())
 
 </Tab>
 
@@ -438,11 +420,7 @@ A `Page` gives direct access to its state, all through the DevTools Protocol:
 | `page.session_storage()` | `Storage` | The same, for `sessionStorage` |
 | `page.emulation()` | `Emulation` | `timezone(id)`, `locale(..)`, `geolocation(..)`, `user_agent(..)`, `offline(..)`, `network_throttle(..)` |
 
-A `Cookie` is built with `Cookie::new(name, value)` and the attribute methods
-`domain`, `path`, `expires`, `secure`, `http_only` and `same_site(SameSite)`,
-mirroring the table above. `Cookie` and `SameSite` are at the crate root
-(`seleniumbase_rs::{Cookie, SameSite}`), and `sb_cdp::{Cookie, SameSite}` is the
-same pair.
+Err(SeleniumBaseError::session_not_started())
 
 ```rust,ignore src/main.rs
 use seleniumbase_rs::{Cookie, SameSite};
@@ -462,10 +440,7 @@ for cookie in page.cookies().all().await? {
 }
 ```
 
-One `Browser` can hold several isolated `BrowserContext`s, made with
-`Browser::new_context()`; `BrowserContext::dispose()` throws everything away.
-`BrowserPool` hands out one context per lease and keeps signed-in states in a
-`SessionStore`: a lease saves its state under a name, and another lease loads it.
+Err(SeleniumBaseError::session_not_started())
 
 ```rust,ignore src/main.rs
 let worker = pool.acquire().await?;
@@ -548,10 +523,7 @@ sb.load_cookies("app_login").await?;
 
 <Tab title="Shared sessions (pure CDP)" icon="users">
 
-The pure CDP engine ([DevTools Protocol](/concepts/cdp)) keeps logins in memory.
-A `Session` is a set of cookies and, optionally, the local storage of one origin
-(`Session::new(cookies)`, or `Session::builder()` with `cookies(..)` and `local_storage(origin, entries)`). A
-`SessionStore` holds named sessions for many workers:
+Err(SeleniumBaseError::session_not_started())
 
 - `save(name, session)`, `load(name)`, `remove(name)`, `names()`, `len()`,
   `clear()`.
@@ -580,12 +552,7 @@ value, so it is safe to log.
 
 <Tab title="Not covered" icon="circle-info">
 
-The library has no OAuth, OpenID Connect, passkey or website-Basic-prompt helper:
-you drive those with ordinary navigation and clicks, or with the fast logins
-above. Its `proxy_auth` module answers *proxy* password prompts only and hands a
-website's own `401` prompt back to the browser. The pure CDP engine can send any
-command by name (`Page::execute`), which is how the `WebAuthn` virtual
-authenticator commands could be used.
+Err(SeleniumBaseError::session_not_started())
 
 </Tab>
 

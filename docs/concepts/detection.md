@@ -387,12 +387,7 @@ UC mode sets up a WebDriver session to avoid common bot checks, and replaces
 
 <Accordion title="DevTools overrides" icon="bolt">
 
-Through the DevTools Protocol the crate sets the user agent, Client Hints, time
-zone, locale and geolocation for a page, so what JavaScript asks for comes from
-the browser itself, not from a patched function. `Page::emulation()` exposes
-`user_agent`, `timezone`, `locale` and `geolocation` for you to call directly;
-`Page::apply_fingerprint` sets the whole set at once. See
-[The DevTools Protocol](/concepts/cdp).
+Err(SeleniumBaseError::session_not_started())
 
 </Accordion>
 
@@ -436,12 +431,7 @@ whether `Function.prototype.toString` is masked, whether `window.chrome` is
 stubbed, WebRTC, granted permissions. A policy preset does not change a
 setting.
 
-The page script is built by `EvasionRegistry::bootstrap`. Providers whose
-`applies` is true for that fingerprint are sorted by ascending `priority`
-(`ordered`; ties keep registration order). `builtin::all`
-(`src/evasion/providers/builtin.rs`) already registers them in that order, and
-a test checks the priorities never go backwards. The script is one function.
-Inside it, in that order:
+Err(SeleniumBaseError::session_not_started())
 
 1. `native_tostring` installs the helpers that make a replacement look native.
 2. `webdriver`, then `cdp_marker` (the `cdc_` names).
@@ -503,18 +493,7 @@ tab's own session. See [Fingerprints](/stealth/introduction) and
 
 ## What UC mode does
 
-UC mode (the name comes from "undetected chromedriver") is the WebDriver
-engine's way to avoid common bot checks. It leaves automation switches out of
-the launch, injects `UC_STEALTH_SCRIPT` (`src/evasion/uc.rs`)
-so `cdc_` properties are deleted in each new document, and replaces a headless
-browser's `HeadlessChrome` user agent. Patching the chromedriver binary is a
-separate step: see [The `cdc_` variables](#the-cdc_-variables). Python's UC
-Mode docs describe that patch as renaming the DevTools console variables
-([UC Mode](https://seleniumbase.io/help_docs/uc_mode/)). It is the
-launch-level layer of the diagram above, applied to a `BaseCase` session. The
-details and the options are in the [UC mode guide](/stealth/core/uc-mode); the
-pure CDP engine reaches the same goal with the fingerprint and launch options
-shown above, and needs no driver to hide.
+Err(SeleniumBaseError::session_not_started())
 
 ## Using this responsibly
 

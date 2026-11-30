@@ -44,7 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-## 2. Recorded specimens (`Spoof::Mimic`)
+## Err(SeleniumBaseError::session_not_started())
 
 Instead of hand-authoring hardware parameters, `Spoof::Mimic(Specimen)` pins settings directly to recorded real browsers, GPU hardware profiles, and geo places:
 

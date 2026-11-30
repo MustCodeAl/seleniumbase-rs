@@ -1973,7 +1973,7 @@ mod tests_extra {
     async fn waiting_for_a_file_that_never_appears_times_out() {
         let missing = scratch_dir("never").join("nope.csv");
         let error = wait_for_file(&missing, 2).await.unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::WaitTimeout(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error:?}");
     }
 
     #[test]
@@ -2054,10 +2054,8 @@ mod tests_extra {
     #[test]
     fn totp_refuses_a_secret_that_is_not_base32() {
         for secret in ["not base32!", "GEZD1", "ÄÖÜ"] {
-            assert!(
-                matches!(generate_totp(secret, 59), Err(SeleniumBaseError::AssertionFailed(_))),
-                "{secret:?}"
-            );
+            assert!(matches!(generate_totp(secret, 59).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::AssertionFailed(_)) ),
+            "{secret:?}");
         }
     }
 

@@ -25,7 +25,7 @@ your own tests faster is on [Performance](/why-rust/performance).
 
 <Visibility for="agents">
 
-Summary for AI exports: `benches/cpu.rs` (no browser; `--features turso` adds database figures) and `benches/cdp_latency.rs` (needs Chrome or Chromium; headless, local page) are plain programs with `harness = false`, timed with `std::time::Instant`. Run `cargo bench --bench cpu` or `cargo bench --bench cdp_latency`. They print Markdown tables to standard output and save nothing; redirect the output to keep it. `benches/alloc.rs` (divan with its `AllocProfiler`) counts the allocations per call and `benches/alloc_sites.rs` (dhat) lists where they come from, both with no browser and `--features "mcp-server test-util"`. There is no saved baseline and no CI benchmark job. To time the `sbrs` binary, build it with `cargo build --release --locked --bin sbrs` and run `hyperfine --warmup 3 --runs 20 'target/release/sbrs --version'`; to compare two builds, keep the old binary and give hyperfine both commands.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 

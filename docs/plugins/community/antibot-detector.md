@@ -48,7 +48,7 @@ Ok::<(), antibot_detector::DetectionError>(())
 
 ### As a `seleniumbase-rs` plugin
 
-Attach `AntibotDetector` to a `PluginSet` and run its `antibot-detector` task, which evaluates the active tab (`Page::from_handle`), records each `BotProtectionResult` to `TaskContext::sink`, and returns `{"detections": [...], "blocked": bool}`.
+Err(SeleniumBaseError::session_not_started())
 
-- **Plugin name**: `"antibot-detector"` (`antibot_detector::NAME`)
+- Err(SeleniumBaseError::session_not_started())
 - **Declared capabilities**: `Capability::PageEvaluate`, `Capability::Task`

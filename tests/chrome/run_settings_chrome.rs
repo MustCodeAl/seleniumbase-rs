@@ -59,9 +59,7 @@ async fn check_js_fails_the_open_of_a_page_that_throws() {
         .open(BROKEN_PAGE)
         .await
         .expect_err("the open finds the script error");
-    let SeleniumBaseError::AssertionFailed(message) = &error else {
-        panic!("expected an assertion failure, got {error:?}");
-    };
+    let ErrorKind::AssertionFailed(message) = error.kind() else { panic!("expected an assertion failure, got {error:?}"); };
     assert!(message.contains("boom from the page"), "{message}");
 
     sb.open(CLEAN_PAGE)

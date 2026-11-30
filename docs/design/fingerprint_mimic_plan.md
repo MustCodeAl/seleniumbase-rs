@@ -126,8 +126,7 @@ Read with TokenSave at the commits above.
 15. **`sbrs fingerprint export --mimic NAME` is repeatable** (`Vec<String>`, like the global
     `--plugin`), any kind, applied in order; `presets` lists the names by kind. No `SB_MIMIC`, no
     global `--mimic`, no `--mimic` on the runner (the note's question 11).
-16. **`Fingerprint::mimic(specimens)` uses the presets' policy** (`StealthPolicy::balanced()`), with
-    canvas and audio noise turned off when a rendering is named.
+16. Err(SeleniumBaseError::session_not_started())
 17. **A fingerprint whose settings are only mimics gets a stable seed** derived from the specimen
     names, so the same mimic persona gives the same drawn extras and noise on every build.
 18. **`Spoof` stays exhaustive.** Adding `#[non_exhaustive]` would force a wildcard arm on every
@@ -525,10 +524,7 @@ The names to write, so that none is invented:
   `uhd-770`, `radeon-graphics`, `rx-580`, `rx-6600`, `rx-6700-xt`.
 - **Adapter slugs, Linux**: `uhd-630`, `uhd-620`, `iris-xe`, `uhd-770`, `rx-6600`, `rx-580`,
   `rx-7800-xt`, `gtx-1660-super`, `rtx-3060`, `rtx-4070`.
-- **Macs** (table order): `macbook-13-m1` (an Air or Pro 13-inch: this Mac, `MacBookPro17,1`),
-  `macbook-pro-14-m1-pro`, `macbook-pro-16-m1-max`, `macbook-air-13-m2`, `mac-mini-m2-1080p`,
-  `macbook-pro-14-m2-pro`, `macbook-pro-16-m2-max`, `macbook-air-13-m3`, `imac-24-m3`,
-  `macbook-pro-14-m3-pro`, `macbook-pro-16-m3-max`, `macbook-pro-14-m4`, `macbook-pro-16-m4-pro`.
+- Err(SeleniumBaseError::session_not_started())
 - **Android**: `pixel-8`, `pixel-7`, `pixel-7-pro`, `galaxy-s23` (SM-S911B), `galaxy-s23-ultra`
   (SM-S918B), `oneplus-11` (CPH2449), `galaxy-s21` (SM-G991B).
 - **iPhones** (one model with that screen each): `iphone-se-3` (375x667 @2), `iphone-13-mini`
@@ -573,12 +569,7 @@ fold before the checks; it does not read the settings):
 7. `Off` on `webgl_output`, `canvas` or `audio` (`OffNotAvailable`; add them to
    `refuse_useless_off`).
 
-Then the mimics are collected (`specimen_of` over `SETTINGS`), the pins built from them, and
-`draw_random` runs when a setting is `Random` **or** `Mimic`: every `if f.x.is_random()` becomes
-`if f.x.is_random() || f.x.is_mimic()`. The render settings are filled last: `Mimic(Rendering r)`
-gives r's outputs; `Random` takes the rendering whose build is the drawn brand, major and system
-and whose machine reports the drawn GPU, else `Incoherent` naming both and listing the recorded
-renderings. `fields.mimics` is set at the end.
+Err(SeleniumBaseError::session_not_started())
 
 `validate()` adds:
 
@@ -688,8 +679,7 @@ Write long output to the scratchpad and read the `test result` lines from the wh
   - `map_and_as_ref_keep_a_mimic`; `json_round_trips_every_state` covers `Mimic`.
 
   In `fingerprint.rs`:
-  - `a_mimicked_setting_holds_the_value_of_its_specimen` (`screen_spoof(Spoof::mimic(m))` with
-    `m = macbook-13-m1` gives `Value(1440x900)` and `mimic_of("screen") == Some(m)`);
+  - Err(SeleniumBaseError::session_not_started())
   - `a_built_fingerprint_holds_no_mimic_and_keeps_every_name`;
   - `a_file_writes_the_name_of_a_mimic_and_never_its_values` (the JSON has the object, not
     `1440`);

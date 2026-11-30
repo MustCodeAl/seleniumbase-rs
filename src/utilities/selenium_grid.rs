@@ -345,10 +345,8 @@ impl GridStatus {
         let value = &json["value"];
         let ready = value["ready"]
             .as_bool()
-            .ok_or_else(|| SeleniumBaseError::Parse {
-                input: json.to_string(),
-                expected: "a Selenium Grid /status reply with value.ready".to_owned(),
-            })?;
+            .ok_or_else(|| SeleniumBaseError::from(ErrorKind::Parse { input: json.to_string(),
+            expected: "a Selenium Grid /status reply with value.ready".to_owned(), }))?;
         let nodes = value["nodes"].as_array().map_or(&[][..], Vec::as_slice);
         let slots = nodes
             .iter()
@@ -710,10 +708,8 @@ mod tests {
         .await
         .unwrap_err();
 
-        assert!(
-            matches!(error, SeleniumBaseError::WaitTimeout(_)),
-            "{error}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)),
+        "{error}");
         assert!(error.to_string().contains("not ready: starting"), "{error}");
     }
 
@@ -731,9 +727,7 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::WaitTimeout(_)),
-            "{error}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)),
+        "{error}");
     }
 }

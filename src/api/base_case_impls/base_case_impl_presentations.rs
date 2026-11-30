@@ -495,10 +495,8 @@ mod tests_presentations {
     async fn saving_or_beginning_a_presentation_that_does_not_exist_says_so() {
         let mut sb = case();
         let error = sb.save_presentation().name("nope").await.unwrap_err();
-        assert!(
-            matches!(&error, SeleniumBaseError::InvalidConfig(m) if m == "Presentation {nope} does not exist!"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m) if m == "Presentation {nope} does not exist!"),
+        "{error:?}");
         // The default name is checked too.
         let error = sb.save_presentation().await.unwrap_err();
         assert!(error.to_string().contains("Presentation {default} does not exist!"));

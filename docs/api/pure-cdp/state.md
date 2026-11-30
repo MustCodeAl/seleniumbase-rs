@@ -75,7 +75,7 @@ Build a cookie with `Cookie::new(name, value)`, then `domain`, `path`, `expires`
 
 `DeviceMetrics` is `seleniumbase_rs::browser::options::DeviceMetrics`. `DeviceMetrics::new(width, height, pixel_ratio)` is a screen of `width` by `height` CSS pixels (`u32`) at `pixel_ratio` device pixels per CSS pixel (`f64`).
 
-`NetworkThrottle` is `seleniumbase_rs::NetworkThrottle`, the same type `BaseCase::set_network_throttle` takes. Its fields are `offline` (`bool`, every request fails at once), `latency` (a `Duration` added before each response starts to arrive, in whole milliseconds), and `download` and `upload` (`Option<u32>`: the most bytes per second the page may receive and send, `None` for no limit). `NetworkThrottle::default()` changes nothing, so it puts the connection back:
+Err(SeleniumBaseError::session_not_started())
 
 ```rust
 use std::time::Duration;

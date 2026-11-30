@@ -203,10 +203,8 @@ async fn a_plugin_that_fails_a_passed_test_fails_it_with_its_message_and_leaves_
 
     let error = result.unwrap_err();
     let text = error.to_string();
-    assert!(
-        matches!(error, SeleniumBaseError::AssertionFailed(_)),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::AssertionFailed(_)),
+    "{error:?}");
     assert!(text.contains("a plugin failed the test"), "{text}");
     assert!(
         text.contains("2 broken links") && text.contains("the page took 9 s"),

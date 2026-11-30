@@ -223,7 +223,7 @@ See [Compression](/concepts/bundling-and-caching#compression).
 
 <Badge color="blue">Engine</Badge>
 
-The settings for one browser session, set with `with_*` methods and held in groups: `browser` (what both engines start: the browser, headless or not, proxy, user agent, window, switches), `session` (what only a WebDriver session reads: the driver mode, the server, the Grid, reuse), `run`, and the fingerprint and plugins. `BrowserConfig::default()` is headless and reads no environment variables.
+Err(SeleniumBaseError::session_not_started())
 
 See [Public items of the crate root](/api/crate-root).
 
@@ -247,7 +247,7 @@ See [Pure CDP](/guides/browser-engines/pure-cdp#many-workers-the-browser-pool).
 
 <Badge color="purple">Stealth</Badge>
 
-A browser session in `seleniumbase-rs-stealth` (`session::CdpSession`, formerly `BrowserScraper`) that drives one real Chrome through the pure CDP engine. It loads a URL, detects a [challenge](#challenge), solves it in the browser, and rotates the [egress](#egress) or profile when challenges repeat; wire-level TLS spoofing is layered through [MitmProxy](#mitmproxy) or [HybridSession](#hybridsession).
+Err(SeleniumBaseError::session_not_started())
 
 See [CdpSession](/stealth/session/cdp-session).
 
@@ -369,7 +369,7 @@ See [Cookies, Identity and Challenges](/stealth/advanced/session/identity#challe
 
 <Badge color="blue">Engine</Badge>
 
-Google's builds of Chrome and chromedriver made for automated testing. The WebDriver engine downloads the chromedriver that matches your Chrome from it, and `--cft` (`Browser::ChromeForTesting`) runs a Chrome for Testing browser, downloaded into `downloaded_drivers/` when missing.
+Err(SeleniumBaseError::session_not_started())
 
 See [Customizing Test Runs](/settings/customizing-test-runs#launch-settings) and [Operating systems](/guides/get-started/building#operating-systems).
 
@@ -635,7 +635,7 @@ See [Waits and Assertions](/guides/write-tests/utilities#soft-assertions).
 
 <Badge color="green">Testing</Badge>
 
-A run setting (`RunSettingsBuilder::demo_mode`) that outlines each element before an interactive call and pauses after it, so a person can follow the test. Never leave it on in CI, because the run waits on purpose.
+Err(SeleniumBaseError::session_not_started())
 
 See [Run Settings: Demo, Slow and Fast Runs](/guides/configure-runs/run-settings).
 
@@ -1105,7 +1105,7 @@ See [Pure CDP](/guides/browser-engines/pure-cdp#locators).
 
 <Badge color="red">Network</Badge>
 
-The address `127.0.0.1` (IPv6 `::1`), also named `localhost`, which always means this same machine.
+Err(SeleniumBaseError::session_not_started())
 
 See [Network and proxies](/concepts/network#addresses-and-ports).
 
@@ -1163,7 +1163,7 @@ See [Containers and deployment](/concepts/containers-and-deployment#git-in-five-
 
 <Badge color="blue">Engine</Badge>
 
-A CSS condition on the device, such as `@media (min-width: 768px)`, `(hover: none)` or `(prefers-color-scheme: dark)`. Emulating a phone changes the width and touch values that media queries see.
+Err(SeleniumBaseError::session_not_started())
 
 See [Media queries](/concepts/mobile-and-accessibility#media-queries).
 
@@ -1375,7 +1375,7 @@ See [Fingerprint & Stealth Profiles](/stealth/identity/fingerprints#randomised-i
 
 <Badge color="blue">Engine</Badge>
 
-Stealthy Playwright Mode: the optional crate `seleniumbase-rs-playwright` attaches [rustwright](#rustwright) beside a stealthy browser's page (`PlaywrightSidecar::attach`) through its DevTools endpoint (`connect_over_cdp`), so the BaseCase API and Playwright drive the same tab. The library itself has no Playwright engine.
+Err(SeleniumBaseError::session_not_started())
 
 See [Playwright Mode](/guides/browser-engines/playwright-mode).
 
@@ -1661,7 +1661,7 @@ See [Selectors Guide](/guides/write-tests/selectors).
 
 <Badge color="blue">Engine</Badge>
 
-The owned selector type, the twin of the borrowed `SelectorRef`. Every selector parameter of `BaseCase`, `CdpDriver` and the pure CDP engine takes `impl Into<Selector>`: a string is read as a selector once, or a `Selector` states the kind outright (`Selector::css` and `xpath`), and `containing_text` finds elements by their text. `"#a".parse::<Selector>()` is the strict form for text from outside, which refuses an empty selector.
+Err(SeleniumBaseError::session_not_started())
 
 See [Pure CDP](/guides/browser-engines/pure-cdp#locators).
 
@@ -1773,7 +1773,7 @@ See [Robots, sitemaps and status codes](/concepts/crawlers-and-seo#robots-sitema
 
 <Badge color="green">Testing</Badge>
 
-A run setting (`RunSettingsBuilder::slow_mode`) that pauses after interactive calls as [demo mode](#demo-mode) does, but without outlining the element.
+Err(SeleniumBaseError::session_not_started())
 
 See [Run Settings: Demo, Slow and Fast Runs](/guides/configure-runs/run-settings).
 
@@ -1853,7 +1853,7 @@ See [Fingerprint & Stealth Profiles](/stealth/identity/policies).
 
 <Badge color="purple">Stealth</Badge>
 
-A session in `seleniumbase-rs-stealth` (`session::HybridSession`, formerly `StealthSession`) that presents one identity in two modes: direct HTTP through an [HttpSession](#httpsession), or a real Chrome behind a [MitmProxy](#mitmproxy). When a challenge appears in HTTP mode it escalates to the browser, solves it there, and returns to HTTP with the clearance.
+Err(SeleniumBaseError::session_not_started())
 
 See [HybridSession](/stealth/advanced/session/hybrid-session).
 
@@ -1967,7 +1967,7 @@ See [First-party and third-party](/concepts/sessions-and-state#first-party-and-t
 
 <Badge color="blue">Engine</Badge>
 
-The Rust WebDriver client library that the WebDriver engine is built on. Its `WebElement` is wrapped by this crate's `Element`, which `BaseCase::find_element` returns, and `Element::as_webdriver_element` hands the raw one back (`drivers::WebElement`) for a call `Element` has no method for.
+Err(SeleniumBaseError::session_not_started())
 
 See [How it compares](/why-rust/comparison).
 
@@ -2049,7 +2049,7 @@ See [Pure CDP: Chrome without a WebDriver](/guides/browser-engines/pure-cdp).
 
 <Badge color="purple">Stealth</Badge>
 
-Undetected mode (`DriverMode::Uc`, or `sbrs --uc`): it starts Chromium with undetected-Chrome launch arguments, leaves out the `enable-automation` switch and injects a stealth script into every new document. It needs Chrome, Chromium or Edge, and it does not patch chromedriver for you.
+Err(SeleniumBaseError::session_not_started())
 
 See [Undetected (UC) Mode Guide](/stealth/core/uc-mode).
 

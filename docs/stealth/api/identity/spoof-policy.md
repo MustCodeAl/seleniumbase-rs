@@ -8,7 +8,7 @@ description: "API reference for seleniumbase_rs_stealth::identity::fingerprint::
 
 The `spoof`, `policy`, and `settings` submodules live under `seleniumbase_rs_stealth::identity::fingerprint`. Their primary types (`Spoof`, `StealthPolicy`, `ScreenSize`, `Geolocation`, `WebGl`, `WebRtcAddresses`, `MediaDeviceInfo`, `SpeechVoice`, `ColorGamut`, `HdrMode`) are also re-exported at `seleniumbase_rs_stealth::identity`.
 
-## Five-state value wrapper (`identity::fingerprint::spoof`)
+## Err(SeleniumBaseError::session_not_started())
 
 Every overridable field on `Fingerprint` uses `Spoof<T>` so an untouched default is never confused with a literal override or a disabled API:
 
@@ -42,9 +42,9 @@ assert_eq!(mimicked.specimen(), Some(model));
 | `Spoof::Mimic(Specimen)` | Copy values from a catalogued build, machine, place, or rendering. | Resolves to `Value(T)` |
 | `Spoof::Off` | Disable or deny the API (permitted only on APIs with an off state). | Remains `Off` |
 
-Helpers on `Spoof<T>`: `is_natural()`, `is_random()`, `is_value()`, `is_mimic()`, `is_off()`, `specimen()`, `Spoof::mimic(specimen)`, `value()` -> `Option<&T>`, and `as_str()` (for `Spoof<String>`).
+Err(SeleniumBaseError::session_not_started())
 
-## Delivery & protection policy (`identity::fingerprint::policy`)
+## Err(SeleniumBaseError::session_not_started())
 
 `StealthPolicy` configures **how** claims are injected and which runtime defenses run alongside `Spoof` settings:
 
@@ -74,7 +74,7 @@ assert!(fp.policy().native_spoofing);
 # Ok::<(), seleniumbase_rs_stealth::identity::fingerprint::FingerprintError>(())
 ```
 
-## Typed dimension settings (`identity::fingerprint::settings`)
+## Err(SeleniumBaseError::session_not_started())
 
 | Type | Key fields / variants |
 |---|---|

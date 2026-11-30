@@ -348,13 +348,7 @@ browser lists what can be controlled as **targets**:
 | `shared_worker`, `worker` | JavaScript running beside a page, with no DOM | Workers have no `window` and no `document` |
 | `background_page` or extension service worker | An extension's own script | See [browser extensions](/concepts/browser-extensions) |
 
-A **frame** is a document inside a document: the top page is the main frame, and
-every `iframe` element holds another. A **browser context** is a separate
-profile-like bucket (cookies, storage, cache) inside one running browser, the
-protocol's name for what Chrome shows as an incognito window. See
-[sessions, cookies and storage](/concepts/sessions-and-state). In
-seleniumbase-rs `Browser::new_context()` creates one and `Browser::default_page()`
-returns the first tab.
+Err(SeleniumBaseError::session_not_started())
 
 ## Headed and headless
 
@@ -401,11 +395,7 @@ the window size first, then the [detection page](/concepts/detection).
 
 </Tip>
 
-In seleniumbase-rs, `LaunchOptions::builder().headless(true)` or `.headless(false)`
-chooses explicitly, and `LaunchOptions::is_headless()` tells you what was chosen.
-When you do not choose, a launch is headless only on Linux, where there is often
-no display. On a machine with no display at all, a virtual one (`Xvfb`) lets a
-headed browser run; see [Headless and headed](/guides/configure-runs/headless).
+Err(SeleniumBaseError::session_not_started())
 
 ## Chrome, Chromium and Chrome for Testing
 
@@ -539,8 +529,7 @@ spreads. This is why some library features exist only for Chromium.
 
 ### Supported browsers and drivers
 
-The browsers the WebDriver engine can start are the variants of the `Browser`
-enum in `src/browser/config.rs` (`seleniumbase_rs::browser::config::Browser`).
+Err(SeleniumBaseError::session_not_started())
 
 | Variant | Name (`--browser=NAME`) | Engine | Driver |
 |---|---|---|---|
@@ -625,23 +614,13 @@ The MCP servers ([MCP](/concepts/mcp)) give an AI assistant tools such as
 from writing anywhere an assistant, or a page that fooled the assistant, might
 ask.
 
-The MCP `Settings` type (in `src/mcp/host.rs`) holds one output folder, set with the
-environment variable `SB_MCP_OUTPUT_DIR` (the `sbrs-mcp install` command takes
-`--output-dir` and registers it). `Settings::output_path(folder, file)` builds the
-path of an output file inside it. That function returns
-`ToolError::Refused` when the folder or the file name is absolute or climbs out of the
-output folder, and when the file name is empty, so a tool cannot be talked into
-writing to `/etc` or to `../../.ssh`. A test in the same file,
-`output_paths_stay_inside_the_output_directory`, checks the allowed cases.
+Err(SeleniumBaseError::session_not_started())
 
 </Tab>
 
 <Tab title="Saved cookie names" icon="cookie">
 
-`BaseCase::save_cookies(name)` writes to `saved_cookies/` in the working folder.
-Only the last part of `name` is used, so a name such as `../../x` cannot leave
-the folder. `BaseCase::save_cookies_to_path(path)` is the explicit form for a
-file somewhere else, where the caller chooses the place.
+Err(SeleniumBaseError::session_not_started())
 
 </Tab>
 

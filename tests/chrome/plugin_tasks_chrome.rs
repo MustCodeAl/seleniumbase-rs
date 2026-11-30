@@ -181,10 +181,8 @@ async fn the_test_hooks_see_the_real_tab_and_a_plugin_fails_a_passed_test() -> R
 
     assert!(passed.is_ok(), "{passed:?}");
     let error = failed.expect_err("the plugin failed the test");
-    assert!(
-        matches!(error, SeleniumBaseError::AssertionFailed(_)),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::AssertionFailed(_)),
+    "{error:?}");
     assert!(
         error.to_string().contains("scout: the page ended on /fail"),
         "{error}"

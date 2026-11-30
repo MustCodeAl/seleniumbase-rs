@@ -26,10 +26,7 @@ let script = default_registry().bootstrap(&ctx);
 assert!(script.contains("webdriver"));
 ```
 
-`client::evasions::bootstrap_script(&fp)` is a thin wrapper over
-`default_registry().bootstrap(&EvasionContext::new(&fp))`, so existing callers
-keep working while new evasions are added centrally. `client::evasions::session_script(&fp)`
-is the same over `session_registry`, the script a browser session runs.
+Err(SeleniumBaseError::session_not_started())
 
 ## Adding your own evasion
 
@@ -74,23 +71,9 @@ See [Contributing](/contributing/overview) for adding a built-in provider.
 
 ## Built-in providers
 
-`default_registry()` registers 32 providers, listed here in execution order. "Runs
-when" is the provider's `applies` condition. A dimension "is on" when
-`Fingerprint::is_masked` says so: a setting that belongs to it is not `Natural`,
-or, for the dimensions without a setting of their own, the policy switches it on
-(see [One setting, four states](/stealth/identity/fingerprints#one-setting-four-states)).
+Err(SeleniumBaseError::session_not_started())
 
-The Pure CDP engine and the WebDriver `Uc` and `Cdp` modes do not use
-`default_registry()`. They use `evasions::session_script(&fp)`, which is
-`session_registry(&fp)`: the same list without `plugins` and `connection`
-(`SESSION_OMITTED_PROVIDERS`), which is 27 providers. A real Chrome already has
-`navigator.plugins`, `navigator.mimeTypes`, `navigator.connection` and the PDF
-viewer flag, and answers for them itself, so a replaced getter is one more thing
-a page can find that a real Chrome does not have. The assembled session script
-never mentions `plugins`, `mimeTypes`, `pdfViewerEnabled` or `connection`.
-`default_registry()` is unchanged, for callers that want those spoofs, such as a
-browser that really lacks them, and it is what `evasions::bootstrap_script` and
-the Playwright session use.
+Err(SeleniumBaseError::session_not_started())
 
 | Priority | Name | Runs when | What it does |
 |---|---|---|---|

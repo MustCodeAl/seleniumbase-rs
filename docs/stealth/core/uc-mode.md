@@ -24,7 +24,7 @@ It needs Chrome, Chromium or Edge. With Firefox, `BaseCase::new` returns an
 
 <Visibility for="agents">
 
-Summary for AI exports: set `BrowserConfig::builder().mode(DriverMode::Uc).build()?` or run `sbrs --uc` before the subcommand (`--undetected` and `--undetectable` are the same flag; `SB_MODE=uc`). It needs Chrome, Chromium or Edge, and it cannot be combined with `--cdp`. UC mode starts Chrome with the undetected-Chrome launch arguments, leaves out the `enable-automation` switch and injects a stealth script into every new document. It does not patch chromedriver: use `ChromedriverPatcher`, `patch_chromedriver`, or `sbrs patch-chromedriver --path`. Log DevTools events in this mode with `--uc-cdp-events` (`--uc-cdp`, `SB_UC_CDP_EVENTS`). Clicks and typing with human timing are `uc_click` / `uc_type` and `sbrs uc-click` / `sbrs uc-type`. A fresh session is `reconnect`, `uc_open_with_reconnect` or `uc_open_with_disconnect`. For a site that still detects you, combine the patched driver, `engine_spoofing_args()`, a coherent `Fingerprint`, a headed run (`headless(false)` or `--headed`), `FingerprintBuilder::native_spoofing(true)`, an egress IP that matches the spoofed place, and the pure CDP engine.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -244,7 +244,7 @@ fn main() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 }
 ```
 
-`patch_chromedriver(path)` is the same patch in one call (`EnginePatch::all()`).
+Err(SeleniumBaseError::session_not_started())
 
 </Tab>
 

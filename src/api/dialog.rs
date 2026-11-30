@@ -511,7 +511,7 @@ mod tests {
             |_| Err(SeleniumBaseError::gui("nothing can ask".to_owned())),
         )
         .unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::Gui(_)));
+        assert!(matches!(error.kind(), ErrorKind::Gui(_)));
     }
 
     fn terminal(input: &str, default: Option<&str>) -> (Option<String>, String) {

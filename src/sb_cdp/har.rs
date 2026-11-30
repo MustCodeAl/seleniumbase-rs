@@ -749,8 +749,7 @@ impl HarStreamWriter {
     async fn write_all_bytes(&mut self, bytes: &[u8]) -> Result<(), SeleniumBaseError> {
         self.writer
             .write_all(bytes)
-            .await
-            .map_err(SeleniumBaseError::Io)?;
+            .await.map_err(SeleniumBaseError::from)?;
         self.bytes_written += bytes.len() as u64;
         Ok(())
     }
@@ -761,7 +760,7 @@ impl HarStreamWriter {
     ///
     /// Returns [`SeleniumBaseError::Io`] on flush failure.
     pub async fn flush(&mut self) -> Result<(), SeleniumBaseError> {
-        self.writer.flush().await.map_err(SeleniumBaseError::Io)
+        self.writer.flush().await.map_err(SeleniumBaseError::from)
     }
 
     /// Flushes any buffered bytes and writes the closing JSON footer if needed.
@@ -782,7 +781,7 @@ impl HarStreamWriter {
                 self.header_written = true;
             }
         }
-        self.writer.flush().await.map_err(SeleniumBaseError::Io)?;
+        self.writer.flush().await.map_err(SeleniumBaseError::from)?;
         Ok(self.stats())
     }
 }

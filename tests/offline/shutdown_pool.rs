@@ -79,14 +79,9 @@ async fn a_signal_closes_every_pooled_browser_and_wakes_waiting_workers() {
         "a browser was left running"
     );
     let waited = waiter.await.unwrap();
-    assert!(
-        matches!(waited, Err(SeleniumBaseError::BrowserDisconnected { .. })),
-        "{waited:?}"
-    );
+    assert!(matches!(waited.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::BrowserDisconnected{ .. }) ),
+    "{waited:?}");
     let after = pool.acquire().await.map(drop);
-    assert!(matches!(
-        after,
-        Err(SeleniumBaseError::BrowserDisconnected { .. })
-    ));
+    assert!(matches!(after.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::BrowserDisconnected{ .. }) ));
     drop((first, second));
 }

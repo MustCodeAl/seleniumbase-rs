@@ -55,10 +55,8 @@ async fn a_failing_cdp_test_leaves_the_three_files_of_the_page_it_ended_on() {
             failure()
         })
         .await;
-    assert!(
-        matches!(result, Err(SeleniumBaseError::AssertionFailed(_))),
-        "{result:?}"
-    );
+    assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::AssertionFailed(_)) ),
+    "{result:?}");
     let folder = logs.path().join(id);
     assert_eq!(
         names(&folder),
@@ -97,10 +95,8 @@ async fn a_failing_webdriver_test_leaves_the_three_files(sb: Sb) {
             failure()
         })
         .await;
-    assert!(
-        matches!(result, Err(SeleniumBaseError::AssertionFailed(_))),
-        "{result:?}"
-    );
+    assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::AssertionFailed(_)) ),
+    "{result:?}");
     assert_eq!(
         names(&logs.path().join(id)),
         ["basic_test_info.txt", "page_source.html", "screenshot.png"]

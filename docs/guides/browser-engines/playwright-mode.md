@@ -7,12 +7,7 @@ sidebarTitle: "Playwright mode"
 
 Every method, error and signature of the crate is in the [Playwright bridge API reference](/api/playwright).
 
-**Stealthy Playwright Mode** puts [`rustwright`](https://github.com/Skyvern-AI/rustwright), a Rust
-port of Playwright with a native CDP engine, beside a stealthy browser. You drive that browser
-with the same API as everywhere else in these docs (`open`, `click`, `type_text`, `assert_text`,
-`solve_captcha`, on an `sb_cdp::Page` or a `BaseCase`), and ask for the Playwright page only for
-what that API does not do. Under the hood Playwright attaches through `connect_over_cdp`, as in
-Python SeleniumBase, so it inherits the stealth of the browser.
+Err(SeleniumBaseError::session_not_started())
 
 <Info>
 
@@ -29,7 +24,7 @@ Python SeleniumBase, so it inherits the stealth of the browser.
 
 <Visibility for="agents">
 
-Summary for AI exports: the library `seleniumbase-rs` has no Playwright engine and no `playwright` feature. Stealthy Playwright Mode is the separate crate `seleniumbase-rs-playwright` (`crates/playwright` in the repository). Drive the stealthy browser with the BaseCase API (the traits `BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi` on `sb_cdp::Page` and `BaseCase`, plus `solve_captcha`); the bridge wraps no Playwright call. `PlaywrightSidecar::attach(&target)` attaches rustwright beside an `sb_cdp::Page` or a `BaseCase`, on the tab that handle is on (found by target id, then by a unique URL; two tabs that cannot be told apart are refused with the open URLs). `PlaywrightSidecar::connect(&endpoint)` attaches to any `DevToolsEndpoint` and takes its first page. `run(|pw| ..)` runs a closure with the `rustwright::Page` on the blocking pool; `page()` and `browser()` are the plain handles; `close` only detaches, and is `Ok` once the browser is gone. `BaseCase::devtools_endpoint()` and `Browser::devtools_endpoint()` are Python's `get_endpoint_url()`. rustwright is re-exported as `seleniumbase_rs_playwright::rustwright`.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -62,10 +57,7 @@ default, or Chromium with `LaunchOptionsBuilder::use_chromium(true)`. Point
 
 ## Use the BaseCase API on the stealthy browser
 
-The capability traits `BrowserApi`, `ElementApi`, `AssertionApi` and `ScreenshotApi` are
-implemented by `BaseCase` (WebDriver) and by `sb_cdp::Page` (pure CDP, no driver), so a helper
-written once over them runs on either engine. Launch the stealthy browser, take its page, and
-drive it as in the rest of these docs:
+Err(SeleniumBaseError::session_not_started())
 
 ```rust,no_run
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
@@ -119,16 +111,9 @@ Playwright call becomes:
 | `sb.solve_captcha()` | `Page::solve_captcha` | `BaseCase::solve_captcha` |
 | `sb.get_endpoint_url()` | `Browser::devtools_endpoint` | `BaseCase::devtools_endpoint` |
 
-The selector rows come from [Migrate Playwright tests](/guides/migrate/playwright), which maps every
-locator. `Selector` is `seleniumbase_rs::utils::selectors::Selector`. The text matches
-follow Playwright (whitespace collapsed; without `exact`, a substring match that ignores ASCII
-case).
+Err(SeleniumBaseError::session_not_started())
 
-What stays Playwright's is only what neither API has: Playwright's own `trace.zip` and Trace
-Viewer, video, the request context (`playwright.request`), and a `getByRole` that reads the real
-accessibility tree (`Selector::role` is an XPath approximation: it skips `aria-labelledby`,
-hidden elements, roles that depend on context and states such as `checked`), where rustwright's
-Rust crate has them. Reach those through the sidecar below.
+Err(SeleniumBaseError::session_not_started())
 
 ## Add Playwright for what only Playwright does
 
@@ -210,10 +195,7 @@ for any other client that wants the same browser (Playwright MCP, `chrome-devtoo
 
 ### 2. A `BaseCase` in UC mode
 
-`BaseCase::new` starts Chrome through chromedriver with the undetected-mode patches. Chrome
-reports its DevTools address in the session's capabilities, and `PlaywrightSidecar::attach(&sb)`
-reads it through `BaseCase::devtools_endpoint()`. The sidecar is on the window `sb` is on, so
-open the page you want first:
+Err(SeleniumBaseError::session_not_started())
 
 ```rust,no_run
 use seleniumbase_rs::tokio;
@@ -326,14 +308,13 @@ async fn main() -> seleniumbase_rs::Result<()> {
   automation look human.
 - Playwright's `:has-text()` selector is SeleniumBase's `:contains()` selector, except that
   `:has-text()` ignores case and `:contains()` does not.
-- For additional stealth, open pages with this project's API (`Page::goto`, `BrowserApi::open`)
-  and attach afterwards.
+- Err(SeleniumBaseError::session_not_started())
 
 ## Proxy with authentication
 
 Do two things to use an authenticated proxy in Stealthy Playwright Mode:
 
-1. Give the proxy when the browser launches: `LaunchOptions::builder().proxy("USER:PASS@IP:PORT")`.
+1. Err(SeleniumBaseError::session_not_started())
 2. Open the page with this project's API before Playwright attaches, so the proxy settings are
    in force.
 
@@ -394,8 +375,7 @@ is attached through its page: `PlaywrightSidecar::attach(&page)` after `default_
 
 **Likely cause.** Nothing answers at the DevTools address, or the browser has already closed.
 
-**Fix.** Attach while the browser handle is alive. `Browser::devtools_endpoint()` and
-`BaseCase::devtools_endpoint()` name the address.
+Err(SeleniumBaseError::session_not_started())
 
 </Accordion>
 

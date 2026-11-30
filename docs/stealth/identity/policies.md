@@ -10,7 +10,7 @@ Stealth depth is controlled at two complementary layers in [seleniumbase-rs-stea
 
 ## Layer 2: `StealthLayer` levels
 
-`StealthLayer` (`seleniumbase_rs_stealth::client::StealthLayer`) bundles a fingerprint, `ProfileFingerprint`, `StealthPlan`, and selective `StealthScriptBundle` into one reusable value:
+Err(SeleniumBaseError::session_not_started())
 
 | Level | Constructor | Active script surfaces | Summary |
 |---|---|---|---|
@@ -40,7 +40,7 @@ let options = LaunchOptions::builder()
 
 ## Layer 2: `StealthScriptOptions` levels
 
-When building a `StealthScriptBundle` directly (`StealthScriptBundle::from_generated_with`, `from_profile_with`, or `new_with`) or customizing a `StealthLayer` via `.with_script_options(&opts)`, start from one of the four presets:
+Err(SeleniumBaseError::session_not_started())
 
 | Preset | Enabled surfaces | Disabled surfaces |
 |---|---|---|

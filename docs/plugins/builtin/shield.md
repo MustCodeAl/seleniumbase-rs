@@ -43,7 +43,7 @@ isolation = "per-context"
 require_bootstrapped = true
 ```
 
-In Rust: `ShieldConfig::new().level(Level::Strict).with_tor()` or `.tor(TorConfig::new().isolation(Isolation::PerContext))`. See [Tor routing in shield](/plugins/builtin/tor) for control-port auth, circuit isolation, and safety details.
+Err(SeleniumBaseError::session_not_started())
 
 ## Turn it on
 

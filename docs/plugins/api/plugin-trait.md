@@ -4,12 +4,7 @@ sidebarTitle: "Plugin trait"
 description: "Reference for the Plugin trait of seleniumbase-rs-plugin: name, dependencies, requirements, metadata, per_launch, packages, the four hooks, the Result alias, PluginError and the async_trait macro."
 ---
 
-A plugin is a type that implements `Plugin`. `name` is the only method without
-a default; every hook does nothing unless you override it. Items are in
-`seleniumbase_rs_plugin` (`seleniumbase_rs::plugin_api` from seleniumbase-rs),
-defined in `crates/seleniumbase-rs-plugin/src/lib.rs`. A walk-through is in
-[Writing your own](/plugins/writing-your-own); when each hook runs on each
-engine is in [When the hooks run](/plugins/guide#when-the-hooks-run).
+Err(SeleniumBaseError::session_not_started())
 
 <RequestExample>
 
@@ -175,11 +170,7 @@ The plugin's unique, lower-case name, such as `block-resources`.
 
 </ResponseField>
 
-A set refuses a second plugin with the same name
-(`PluginError::DuplicateName`). Other plugins refer to this name in
-`dependencies`, `requires`, `conflicts_with`, `after` and `before`. A plugin
-that is also [`Configurable`](/plugins/api/configuration#configurable) returns
-`Self::NAME`, the name a registry builds it by.
+Err(SeleniumBaseError::session_not_started())
 
 ## Plugin::dependencies
 
@@ -286,12 +277,7 @@ JavaScript and CSS to load into every new tab. See
 
 </ResponseField>
 
-Every package must say where it loads (`only_on` or `everywhere`), or the check
-refuses the plugin with `PluginError::Requirement` (``one of its packages says
-neither `only_on` nor `everywhere` ``). For each new tab, the set adds the plugin's
-packages with `PageHandle::add_init_script`, then calls its `on_page_created`.
-A package that fails is reported as `PluginError::Hook` with the hook
-`packages`.
+Err(SeleniumBaseError::session_not_started())
 
 ## Plugin::before_launch
 
@@ -428,14 +414,7 @@ async fn on_test_end(&self, test: &TestInfo, outcome: &TestOutcome, page: Option
     -> Result<TestVerdict>;                                                        // Capability::TestHooks
 ```
 
-An error from `before_context`, `on_context_created` or `before_navigate` stops
-what it guards, and one from `on_request` blocks the request; the others are
-logged. A panic in any hook, old or new, becomes `PluginError::Panicked`, and a
-set with a timer (`PluginSetBuilder::with_timer`) ends a hook that runs past its limit
-with `PluginError::Timeout`. Navigation is [Navigation](/plugins/api/navigation),
-the network and DevTools events are [Network](/plugins/api/network), and tasks
-are [Tasks](/plugins/api/tasks). Browser contexts and test hooks stay in the
-crate's rustdoc (`cargo doc -p seleniumbase-rs-plugin --open`).
+Err(SeleniumBaseError::session_not_started())
 
 
 ## Result

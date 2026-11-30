@@ -1600,20 +1600,17 @@ mod tests {
     #[test]
     fn element_not_found_carries_strategy() {
         let err = SeleniumBaseError::element_not_found("//div[@id='x']");
-        assert!(matches!(
-            err,
-            SeleniumBaseError::ElementNotFound {
-                selector,
-                strategy,
-            }
-            if selector == "//div[@id='x']" && strategy == "xpath"
-        ));
+        assert!(matches!(err.kind(), ErrorKind::ElementNotFound{
+            selector,
+            strategy,
+        }
+        if selector == "//div[@id='x']" && strategy == "xpath"));
     }
 
     #[test]
     fn wait_timeout_keeps_compat_shape() {
         let err = SeleniumBaseError::wait_timeout("visible //h1", Some(Duration::from_secs(5)));
-        assert!(matches!(err, SeleniumBaseError::WaitTimeout(_)));
+        assert!(matches!(err.kind(), ErrorKind::WaitTimeout(_)));
         let msg = err.to_string();
         assert!(msg.contains("visible //h1"));
         assert!(msg.contains("5000"));
@@ -1622,7 +1619,7 @@ mod tests {
     #[test]
     fn wait_timeout_without_duration() {
         let err = SeleniumBaseError::wait_timeout("ready", None);
-        assert!(matches!(err, SeleniumBaseError::WaitTimeout(_)));
+        assert!(matches!(err.kind(), ErrorKind::WaitTimeout(_)));
     }
 
     #[test]
@@ -1744,31 +1741,25 @@ mod tests {
     #[test]
     fn an_invalid_session_id_is_a_browser_that_is_gone() {
         let error = driver_said(WebDriverErrorInner::InvalidSessionId(info()));
-        assert!(
-            matches!(&error, SeleniumBaseError::BrowserDisconnected { reason }
-                if reason.contains("the driver's words")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::BrowserDisconnected{ reason }
+            if reason.contains("the driver's words")),
+                    "{error:?}");
         assert!(error.is_transient());
     }
 
     #[test]
     fn an_invalid_selector_is_the_selector_error() {
         let error = driver_said(WebDriverErrorInner::InvalidSelector(info()));
-        assert!(
-            matches!(&error, SeleniumBaseError::InvalidSelector(detail)
-                if detail.contains("the driver's words")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidSelector(detail)
+            if detail.contains("the driver's words")),
+                    "{error:?}");
         assert_eq!(error.exit_code(), 2);
     }
 
     #[test]
     fn a_driver_error_keeps_the_drivers_words_and_the_error_that_carried_them() {
         let error = driver_said(WebDriverErrorInner::NoSuchAlert(info()));
-        let SeleniumBaseError::WebDriver(driver) = &error else {
-            panic!("expected a WebDriver error, got {error:?}");
-        };
+        let ErrorKind::WebDriver(driver) = error.kind() else { panic!("expected a WebDriver error, got {error:?}"); };
 
         assert!(driver.message().contains("the driver's words"));
         assert_eq!(
@@ -1799,9 +1790,7 @@ mod tests {
             },
         };
         let error = driver_said(WebDriverErrorInner::ElementClickIntercepted(info));
-        let SeleniumBaseError::WebDriver(driver) = error else {
-            panic!("expected a WebDriver error");
-        };
+        let ErrorKind::WebDriver(driver) = error.into_kind() else { panic!("expected a WebDriver error"); };
 
         let summary = driver.summary();
 
@@ -1926,10 +1915,8 @@ mod tests {
             hook: "on_page_created",
             message: "boom".to_owned(),
         });
-        assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "adblock"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "adblock"),
+        "{error:?}");
         assert!(error.to_string().contains("on_page_created"), "{error}");
         assert!(error.hint().unwrap().contains("`adblock`"));
         assert_eq!(error.exit_code(), 4);
@@ -1938,13 +1925,11 @@ mod tests {
             plugin: "stealth".to_owned(),
             missing: "user-agent".to_owned(),
         });
-        assert!(
-            matches!(&missing, SeleniumBaseError::Plugin { plugin, .. } if plugin == "stealth")
-        );
+        assert!(matches!(missing.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "stealth"));
         assert!(missing.to_string().contains("`user-agent`"), "{missing}");
 
         let other = SeleniumBaseError::from(PluginError::other("no reason"));
-        assert!(matches!(&other, SeleniumBaseError::Plugin { plugin, .. } if plugin.is_empty()));
+        assert!(matches!(other.kind(), ErrorKind::Plugin{ plugin, .. } if plugin.is_empty()));
         assert!(other.hint().unwrap().starts_with("A plugin"));
     }
 
@@ -2193,10 +2178,8 @@ mod tests {
     #[test]
     fn a_database_driver_error_keeps_its_cause() {
         let cause = std::io::Error::other("locked");
-        let error = SeleniumBaseError::DatabaseDriver {
-            message: cause.to_string(),
-            source: Box::new(cause),
-        };
+        let error = SeleniumBaseError::from(ErrorKind::DatabaseDriver { message: cause.to_string(),
+        source: Box::new(cause), });
         assert_eq!(error.to_string(), "database error: locked");
         assert_eq!(error.category(), "database");
         assert_eq!(error.exit_code(), 6);

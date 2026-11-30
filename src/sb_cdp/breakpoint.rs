@@ -216,11 +216,9 @@ mod tests {
             .await
             .unwrap_err();
 
-        assert!(
-            matches!(&error, SeleniumBaseError::TestLifecycle(text)
-                if text == "stopped at the debug prompt"),
-            "unexpected error: {error}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::TestLifecycle(text)
+            if text == "stopped at the debug prompt"),
+                    "unexpected error: {error}");
     }
 
     #[tokio::test]

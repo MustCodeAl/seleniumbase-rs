@@ -370,10 +370,8 @@ async fn a_zero_interstitial_timeout_leaves_a_script_challenge_at_once() {
         .await
         .expect_err("zero interstitial timeout leaves the 2.5s script challenge as WaitTimeout");
 
-    assert!(
-        matches!(err, seleniumbase_rs::SeleniumBaseError::WaitTimeout(_)),
-        "expected WaitTimeout, got {err:?}"
-    );
+    assert!(matches!(err.kind(), seleniumbase_rs::ErrorKind::WaitTimeout(_)),
+    "expected WaitTimeout, got {err:?}");
     assert!(
         !real_page_is_shown(&page).await,
         "the challenge page was not waited out"

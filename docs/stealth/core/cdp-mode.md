@@ -20,7 +20,7 @@ is its full guide.
 
 <Visibility for="agents">
 
-Summary for AI exports: CDP Mode is the pure CDP engine (`seleniumbase_rs::sb_cdp`) used as the undetected path, as in Python SeleniumBase's CDP Mode. Launch with `Browser::launch(LaunchOptions::builder()...build()?)`; layer a coherent `Fingerprint` or `StealthLayer` from `seleniumbase-rs-stealth` with `.with_fingerprint(&fp)?` or `.with_stealth(&layer)?` (`LaunchOptionsFingerprintExt`), a proxy with `.proxy("user:pass@host:port")` and `.shield_webrtc(true)`; drive pages with `page.locator(sel)`, whose input is trusted; `page.solve_captcha()` tries a CAPTCHA widget. There is no chromedriver, so no `cdc_` markers and no `navigator.webdriver`. It is not `DriverMode::Cdp`, which is a WebDriver session with DevTools beside it.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -73,10 +73,7 @@ async fn demo() -> Result<(), seleniumbase_rs_stealth::SeleniumBaseError> {
 
 ## Behind a proxy
 
-The launch options take a proxy with its user name and password,
-`.proxy("alice:s3cret@proxy.example.com:8080")`, and each isolated context can
-have its own. The engine answers the proxy's challenge itself, so the password
-reaches the proxy and no website. See [Proxies and network](/stealth/network/proxies).
+Err(SeleniumBaseError::session_not_started())
 
 ## CAPTCHAs
 

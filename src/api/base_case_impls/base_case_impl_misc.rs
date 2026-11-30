@@ -51,10 +51,8 @@ fn require_page_url(url: &str, role: &str) -> Result<(), SeleniumBaseError> {
     if is_valid_url_text(url) {
         Ok(())
     } else {
-        Err(SeleniumBaseError::Parse {
-            input: url.to_owned(),
-            expected: format!("a valid URL for {role}"),
-        })
+        Err(SeleniumBaseError::from(ErrorKind::Parse { input: url.to_owned(),
+        expected: format!("a valid URL for {role}"), }))
     }
 }
 
@@ -517,14 +515,8 @@ mod tests_check_window {
         assert_eq!(css("#a > .b").unwrap(), "#a > .b");
         assert_eq!(css("//ul/li[2]").unwrap(), "ul > li:nth-of-type(2)");
         // A link text has no CSS; so does XPath that CSS cannot say.
-        assert!(matches!(
-            css("link=Home"),
-            Err(SeleniumBaseError::InvalidSelector(_))
-        ));
-        assert!(matches!(
-            css("//a[text()='Home']"),
-            Err(SeleniumBaseError::InvalidSelector(_))
-        ));
+        assert!(matches!(css("link=Home").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidSelector(_)) ));
+        assert!(matches!(css("//a[text()='Home']").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidSelector(_)) ));
     }
 
     #[test]

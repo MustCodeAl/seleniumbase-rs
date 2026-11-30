@@ -3,11 +3,7 @@ title: "Design: rstest-bdd 0.6 spike, how a scenario's browser is closed"
 sidebarTitle: "Gherkin on rstest-bdd"
 ---
 
-Written for lane RUN-7 (`bdd-core`), 2026-10-23. It answers the first question of
-the runner spec (section 4.5): teardown mechanism A (a harness that finalizes the
-fixtures) or B (a helper thread that re-attaches), and what the spike showed
-instead. Crates: `rstest-bdd`, `-macros`, `-harness`, `-harness-tokio`, all 0.6.0
-(the newest on crates.io), rstest 0.26.
+Err(SeleniumBaseError::session_not_started())
 
 ## What was measured
 
@@ -77,14 +73,7 @@ runs all of its example rows (`case_1`, `case_2`, ...) under the same filter.
 
 ## Library-defined steps (RUN-8 result)
 
-Steps defined in a library crate and registered through `inventory` are found
-by the test crate that links it. `tests/bdd_builtin_link.rs` is a test binary
-of its own that names only the `sb` fixture, and it finds the built-in steps
-under Given, When and Then. `steps::link()` is still called by `SbCase::start`,
-so every binary that launches the fixture references the object files of the
-steps; a control with that call removed passed too on a debug build on macOS,
-so the call is insurance against another linker or a release build (LTO,
-`--gc-sections`), not a measured need.
+Err(SeleniumBaseError::session_not_started())
 
 What the built-in steps (`src/testing/bdd/steps/`) showed about rstest-bdd 0.6:
 

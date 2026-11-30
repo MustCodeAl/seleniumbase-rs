@@ -345,10 +345,8 @@ mod tests {
         let outer = tempfile::tempdir().expect("a temporary folder");
         let dest = outer.path().join("extension");
         let error = extract_extension(&archive, &dest).expect_err("path traversal is refused");
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{error:?}");
         assert!(!outer.path().join("escaped.txt").exists());
     }
 
@@ -366,10 +364,8 @@ mod tests {
         let archive = zip_of(&[("big.bin", &[0_u8; 4096])]);
         let dest = tempfile::tempdir().expect("a temporary folder");
         let error = extract_with_limit(&archive, dest.path(), 1000).expect_err("over the limit");
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{error:?}");
         // The limit counts what is written, so an archive at the limit passes.
         extract_with_limit(&archive, dest.path(), 4096).expect("exactly the limit");
     }
@@ -379,10 +375,8 @@ mod tests {
         let dest = tempfile::tempdir().expect("a temporary folder");
         let error =
             extract_extension(b"this is not a zip file", dest.path()).expect_err("not an archive");
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{error:?}");
     }
 
     #[test]

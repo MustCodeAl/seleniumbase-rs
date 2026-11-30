@@ -132,10 +132,7 @@ async fn check_window_compares_the_structure_of_the_page_and_not_its_pixels() {
 
     // Level 0 is a dry run, and a level that is not 0 to 3 is refused.
     assert!(!differs(&mut sb, 0).await, "a dry run does not fail");
-    assert!(matches!(
-        sb.check_window("home", 4).await,
-        Err(SeleniumBaseError::InvalidConfig(_))
-    ));
+    assert!(matches!(sb.check_window("home", 4).await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
 
     // A reset makes the page as it is now the baseline.
     sb.set_run_settings(RunSettings::builder().reset_visual_baseline(true).build());

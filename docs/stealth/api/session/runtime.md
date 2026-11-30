@@ -665,7 +665,7 @@ async fn switch(
 
 - `switch`: Opens a tab in `browser` that leaves through `egress`, or directly when `egress` is `None`.
 
-Without a `ProxySwitch` the scraper takes core's path: a new browser context with the proxy (`Browser::new_context_with` with `ContextOptions::proxy`), the context before dropped. A `ProxySwitch` is for another way, such as swapping the upstream of a [`MitmProxy`](/stealth/api/network/mitm-proxy). The switch that opens a context is no longer public.
+Err(SeleniumBaseError::session_not_started())
 
 ## `runtime::identity_file`
 
@@ -1122,7 +1122,7 @@ Lets the pointer arrive on the page the way a person's would.
 pub async fn solve_widget(page: &Page, options: &SolveOptions) -> Result<(), SessionError>
 ```
 
-Attempts the CAPTCHA widget the page shows, if it shows one, with the solver of the core ([`Page::solve_captcha_with`]) and `options`, the mitigation policy's `solve` (presses, rounds, cooldown, clearance cookie). A widget that was pressed and never showed cleared is one failed attempt, not an error; only a browser that cannot be read, or that refuses the input, is.
+Err(SeleniumBaseError::session_not_started())
 
 ### `save_blocking`
 

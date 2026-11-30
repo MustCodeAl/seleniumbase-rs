@@ -194,10 +194,8 @@ async fn follow(
                     match event.params["state"].as_str() {
                         Some("completed") => return saved_file(dir, download, &event.params),
                         Some("canceled") => {
-                            return Err(SeleniumBaseError::Download {
-                                url: download.source.clone(),
-                                reason: "the browser cancelled the download".to_owned(),
-                            });
+                            return Err(SeleniumBaseError::from(ErrorKind::Download { url: download.source.clone(),
+                            reason: "the browser cancelled the download".to_owned(), }));
                         }
                         _ => {}
                     }
@@ -228,13 +226,11 @@ fn saved_file(
     if path.is_file() {
         Ok(path)
     } else {
-        Err(SeleniumBaseError::Download {
-            url: download.source.clone(),
-            reason: format!(
-                "the browser reported the download as finished, but there is no file at {}",
-                path.display()
-            ),
-        })
+        Err(SeleniumBaseError::from(ErrorKind::Download { url: download.source.clone(),
+        reason: format!(
+            "the browser reported the download as finished, but there is no file at {}",
+            path.display()
+        ), }))
     }
 }
 
@@ -428,10 +424,8 @@ impl Page {
         let events = self.browser().events();
         if let Err(error) = self.evaluate(fetch_script(url, name)).await {
             return Err(match error {
-                SeleniumBaseError::CdpDriver(reason) => SeleniumBaseError::Download {
-                    url: url.to_owned(),
-                    reason,
-                },
+                SeleniumBaseError::cdp_driver(reason) => SeleniumBaseError::from(ErrorKind::Download { url: url.to_owned(),
+                reason, }),
                 other => other,
             });
         }

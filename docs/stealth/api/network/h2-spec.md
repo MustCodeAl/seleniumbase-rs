@@ -339,12 +339,7 @@ pub const MAX_MAX_FRAME_SIZE: u32 = 16_777_215;
 pub const MAX_SPEC_PRIORITY_FRAMES: usize = MAX_PRIORITY_FRAMES;
 ```
 
-The SETTINGS ids the wreq HTTP/2 stack can send; the ids it sends whatever it is
-configured with (read from `wreq-proto` 0.2.6: `Http2Options::initial_window_size`
-is always passed on, and the capability probe of the client package is the final
-authority); the connection flow-control window before any `WINDOW_UPDATE`; the
-largest connection increment (the window may not pass 2^31 - 1); the legal range
-of `SETTINGS_MAX_FRAME_SIZE`; and the most PRIORITY frames a spec may carry (64).
+Err(SeleniumBaseError::session_not_started())
 
 ## Related
 

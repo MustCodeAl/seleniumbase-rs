@@ -51,8 +51,7 @@ sbrs devtools
 It launches Chrome with the Pure CDP engine (no chromedriver), with its DevTools
 endpoint on `127.0.0.1:9222` and a throwaway profile, and prints:
 
-- the DevTools HTTP endpoint (`http://127.0.0.1:9222`) and the browser WebSocket
-  URL (`ws://127.0.0.1:9222/devtools/browser/<id>`),
+- Err(SeleniumBaseError::session_not_started())
 - a ready-to-paste client config for `chrome-devtools-mcp` and one for
   Playwright MCP,
 - the `claude mcp add` commands for Claude Code.
@@ -128,15 +127,9 @@ and start its client.
 
 ## The endpoint of an `sbrs-mcp` session
 
-The Pure CDP server (`sbrs-mcp --server cdp`) has a tool for this:
-`get_devtools_endpoint` returns the same addresses and configs for the browser
-that `start_browser` launched, or `running: false` before one runs. See
-[MCP servers](/ecosystem/mcp/server#get_devtools_endpoint).
+Err(SeleniumBaseError::session_not_started())
 
-From Rust, `Browser::devtools_endpoint()` returns a `DevToolsEndpoint` with
-`http_url()`, `websocket_url()`, `chrome_devtools_mcp_config()`,
-`playwright_mcp_config()` and `claude_code_commands()`, and
-`LaunchOptionsBuilder::debugging_port(9222)` fixes the port:
+Err(SeleniumBaseError::session_not_started())
 
 ```rust,no_run
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
@@ -152,10 +145,7 @@ async fn demo() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 
 ## Google chrome-devtools-mcp
 
-The npm package `chrome-devtools-mcp` (by the Chrome DevTools team, source at
-[https://github.com/ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)) runs on Node.js
-(`^20.19.0`, `^22.12.0` or 23 and later) and drives Chrome through Puppeteer.
-With `sbrs devtools` running, the client config is:
+Err(SeleniumBaseError::session_not_started())
 
 <CodeGroup>
 
@@ -202,10 +192,7 @@ claude mcp add chrome-devtools -- npx -y chrome-devtools-mcp@1.11.0 --browserUrl
 
 ## Microsoft Playwright MCP
 
-The npm package `@playwright/mcp` (source at
-[https://github.com/microsoft/playwright-mcp](https://github.com/microsoft/playwright-mcp)) needs Node.js 18 or later. It
-attaches over the DevTools Protocol with `--cdp-endpoint`, which takes the HTTP
-address or the WebSocket URL:
+Err(SeleniumBaseError::session_not_started())
 
 <CodeGroup>
 
@@ -254,12 +241,7 @@ that Edge tabs opened with Ctrl+T were missing from `list_pages` (issue #2880).
 
 ## Firefox: Mozilla's firefox-devtools-mcp
 
-Firefox does not speak the Chrome DevTools Protocol, so neither server above
-can attach to it, and `sbrs devtools` refuses `--browser firefox`. Mozilla's
-`@mozilla/firefox-devtools-mcp` (source at
-[https://github.com/mozilla/firefox-devtools-mcp](https://github.com/mozilla/firefox-devtools-mcp), Node.js 20.19 or later,
-Firefox 100 or later) drives Firefox through WebDriver Classic and WebDriver
-BiDi:
+Err(SeleniumBaseError::session_not_started())
 
 ```json
 {
@@ -299,9 +281,7 @@ claude mcp add safari-mcp -- /usr/bin/safaridriver --mcp
 
 </CodeGroup>
 
-It needs two Safari settings: Advanced, "Show features for web developers", and
-then Developer, "Allow remote automation and external agents" (see
-[https://webkit.org/blog/18136/introducing-the-safari-mcp-server-for-web-developers/](https://webkit.org/blog/18136/introducing-the-safari-mcp-server-for-web-developers/)).
+Err(SeleniumBaseError::session_not_started())
 
 ## Security
 

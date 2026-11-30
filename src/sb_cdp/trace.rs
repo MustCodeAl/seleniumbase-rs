@@ -1276,7 +1276,7 @@ mod tests {
         let result = page.goto("https://admin:s3cret@staging.internal/").await;
         recorder.stop().await.unwrap();
 
-        assert!(matches!(result, Err(SeleniumBaseError::Navigation { .. })));
+        assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::Navigation { .. }) ) );
         let file = json_file(&dir, "trace.json");
         let action = &file["actions"][0];
         assert_eq!(action["ok"], false);
@@ -1363,7 +1363,7 @@ mod tests {
 
         let second = page.start_trace(temp.path().join("other")).await;
 
-        assert!(matches!(second, Err(SeleniumBaseError::InvalidConfig(_))));
+        assert!(matches!(second.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidConfig (_)) ) );
         assert!(!temp.path().join("other").exists());
     }
 
@@ -1674,11 +1674,9 @@ mod tests {
 
         for path in refused {
             let result = page.start_trace(&path).await;
-            assert!(
-                matches!(result, Err(SeleniumBaseError::InvalidConfig(_))),
-                "{} was not refused",
-                path.display()
-            );
+            assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidConfig (_)) ) ,
+            "{} was not refused",
+            path.display());
         }
 
         assert_eq!(mock.calls().len(), before, "a refusal sent commands");

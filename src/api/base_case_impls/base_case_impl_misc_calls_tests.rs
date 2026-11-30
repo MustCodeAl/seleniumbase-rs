@@ -83,17 +83,13 @@ mod tests_misc_calls {
     async fn click_nth_visible_element_refuses_zero_and_too_big_a_number() {
         let mut sb = without_driver();
         let error = sb.click_nth_visible_element("p", 0).await.unwrap_err();
-        let SeleniumBaseError::InvalidConfig(message) = error else {
-            panic!("expected InvalidConfig, got {error:?}");
-        };
+        let ErrorKind::InvalidConfig(message) = error.into_kind() else { panic!("expected InvalidConfig, got {error:?}"); };
         assert!(message.contains("counts from 1"), "{message}");
 
         let driver = page();
         let mut sb = driver.base_case().await;
         let error = sb.click_nth_visible_element("p", 3).await.unwrap_err();
-        let SeleniumBaseError::AssertionFailed(message) = error else {
-            panic!("expected AssertionFailed, got {error:?}");
-        };
+        let ErrorKind::AssertionFailed(message) = error.into_kind() else { panic!("expected AssertionFailed, got {error:?}"); };
         assert!(message.contains("click number 3"), "{message}");
         assert!(driver.requests("/element/c/click").is_empty());
     }
@@ -149,7 +145,7 @@ mod tests_misc_calls {
     async fn a_scroll_by_nothing_a_number_can_be_is_refused() {
         let sb = without_driver();
         let error = sb.scroll_down().amount(f64::NAN).await.unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::InvalidConfig(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)), "{error:?}");
     }
 
     #[tokio::test]
@@ -195,7 +191,7 @@ mod tests_misc_calls {
             .value("yes")
             .timeout(Duration::ZERO)
             .await;
-        assert!(matches!(waited, Err(SeleniumBaseError::WaitTimeout(_))), "{waited:?}");
+        assert!(matches!(waited.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::WaitTimeout (_)) ) , "{waited:?}");
         let asked = scripts(&driver).join("\n");
         assert!(asked.contains("\"yes\"") && asked.contains("getAttribute"), "{asked}");
 
@@ -346,7 +342,7 @@ mod tests_misc_calls {
             .destination_folder(folder.path())
             .await
             .unwrap_err();
-        assert!(matches!(missing, SeleniumBaseError::Network { .. }), "{missing:?}");
+        assert!(matches!(missing.kind(), ErrorKind::Network{ .. }), "{missing:?}");
         assert!(!folder.path().join("missing.csv").exists());
 
         let escaping = sb

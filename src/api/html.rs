@@ -225,10 +225,8 @@ mod tests {
             soup.attribute("p[", "id").map(|_| ()),
         ] {
             let error = result.unwrap_err();
-            assert!(
-                matches!(&error, SeleniumBaseError::InvalidSelector(message) if message.contains("'p['")),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(message) if message.contains("'p['")),
+            "{error:?}");
         }
     }
 

@@ -846,10 +846,8 @@ mod tests {
                     async |attempt: u32| {
                         self.events.push(format!("launch {attempt}"));
                         if self.launch_fails_first && attempt == 1 {
-                            return Err(SeleniumBaseError::BrowserLaunch {
-                                binary: "chrome".to_owned(),
-                                reason: "no display".to_owned(),
-                            });
+                            return Err(SeleniumBaseError::from(ErrorKind::BrowserLaunch { binary: "chrome".to_owned(),
+                            reason: "no display".to_owned(), }));
                         }
                         Ok(FakeCase {
                             events: Arc::clone(&self.events),
@@ -923,10 +921,8 @@ mod tests {
         let result = rig
             .run(async |_: &mut FakeCase| fails("the title is wrong"))
             .await;
-        assert!(
-            matches!(result, Err(SeleniumBaseError::AssertionFailed(_))),
-            "{result:?}"
-        );
+        assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::AssertionFailed (_)) ) ,
+        "{result:?}");
         assert_eq!(
             rig.files(),
             names(&[SCREENSHOT_FILE, PAGE_SOURCE_FILE, BASIC_INFO_FILE])
@@ -1313,10 +1309,8 @@ mod tests {
 
         let _ = rig
             .run(async |_: &mut FakeCase| {
-                Err(SeleniumBaseError::ElementNotFound {
-                    selector: "#go".to_owned(),
-                    strategy: "css".to_owned(),
-                })
+                Err(SeleniumBaseError::from(ErrorKind::ElementNotFound { selector: "#go".to_owned(),
+                strategy: "css".to_owned(), }))
             })
             .await;
 

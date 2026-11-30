@@ -914,10 +914,8 @@ mod tests {
     }
 
     fn element_gone() -> Failure {
-        Failure::from_error(&SeleniumBaseError::ElementNotFound {
-            selector: "#go".to_owned(),
-            strategy: "css".to_owned(),
-        })
+        Failure::from_error(&SeleniumBaseError::from(ErrorKind::ElementNotFound { selector: "#go".to_owned(),
+        strategy: "css".to_owned(), }))
     }
 
     // ---- where the pause happened ----
@@ -943,10 +941,8 @@ mod tests {
             "the message is the error as it is shown"
         );
 
-        let navigation = Failure::from_error(&SeleniumBaseError::Navigation {
-            url: "https://example.com/gone".to_owned(),
-            reason: "net::ERR_NAME_NOT_RESOLVED".to_owned(),
-        });
+        let navigation = Failure::from_error(&SeleniumBaseError::from(ErrorKind::Navigation { url: "https://example.com/gone".to_owned(),
+        reason: "net::ERR_NAME_NOT_RESOLVED".to_owned(), }));
         assert_eq!(navigation.label(), "navigation");
         assert_eq!(navigation.selector(), None);
         assert_eq!(navigation.url(), Some("https://example.com/gone"));
@@ -960,9 +956,7 @@ mod tests {
         // `#cart >> .row` and `element at (1, 2)` are what an element is called, not
         // text a test line holds: they are no needle for the source, and no selector.
         for name in ["#cart >> .row", "element at (1, 2)"] {
-            let stale = Failure::from_error(&SeleniumBaseError::StaleElement {
-                selector: name.to_owned(),
-            });
+            let stale = Failure::from_error(&SeleniumBaseError::from(ErrorKind::StaleElement { selector: name.to_owned(), }));
             assert_eq!(stale.selector(), None, "{name}");
             assert_eq!(stale.message(), format!("stale element reference: {name}"));
         }

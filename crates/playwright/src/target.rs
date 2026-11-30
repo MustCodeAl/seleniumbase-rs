@@ -140,9 +140,7 @@ mod tests {
             .await
             .expect_err("a case with no browser has no endpoint");
 
-        assert!(
-            matches!(error, SeleniumBaseError::SessionNotStarted),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::SessionNotStarted),
+        "{error:?}");
     }
 }

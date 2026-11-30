@@ -67,12 +67,9 @@ async fn wait_for_downloaded_name(
         folder_has_match(folder, &re)
     })
     .await
-    .map_err(|error| match error {
-        SeleniumBaseError::WaitTimeout(_) => SeleniumBaseError::assertion_failed(format!(
-            "No downloaded file matched regex '{regex}' after {timeout_secs}s"
-        )),
-        other => other,
-    })
+    .map_err(|error| match error.kind() { ErrorKind::WaitTimeout(_) => SeleniumBaseError::assertion_failed(format!(
+        "No downloaded file matched regex '{regex}' after {timeout_secs}s"
+    )), _ => error, })
 }
 
 impl BaseCase {
@@ -167,11 +164,9 @@ mod tests_downloads {
 
         check_downloaded_data(folder.path(), "1,Ada", "report.csv").unwrap();
         let error = check_downloaded_data(folder.path(), "2,Grace", "report.csv").unwrap_err();
-        assert!(
-            matches!(&error, SeleniumBaseError::AssertionFailed(m)
-                if m.contains("2,Grace") && m.contains("report.csv")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::AssertionFailed(m)
+            if m.contains("2,Grace") && m.contains("report.csv")),
+                    "{error:?}");
     }
 
     #[test]
@@ -185,7 +180,7 @@ mod tests_downloads {
         check_downloaded_data(folder.path(), "1,Ada", PathBuf::from("report.csv")).unwrap();
         // A path with a directory part is refused, as a string with one always was.
         let error = check_downloaded_data(folder.path(), "1,Ada", Path::new("../report.csv"));
-        assert!(matches!(error, Err(SeleniumBaseError::InvalidConfig(_))), "{error:?}");
+        assert!(matches!(error.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidConfig (_)) ) , "{error:?}");
     }
 
     #[test]
@@ -221,14 +216,12 @@ mod tests_downloads {
         let error = wait_for_downloaded_name(folder.path(), r"^report", 0)
             .await
             .unwrap_err();
-        assert!(
-            matches!(&error, SeleniumBaseError::AssertionFailed(m) if m.contains("report")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::AssertionFailed(m) if m.contains("report")),
+        "{error:?}");
         let error = wait_for_downloaded_name(folder.path(), "(", 0)
             .await
             .unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::InvalidConfig(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)), "{error:?}");
     }
 
     #[test]
@@ -241,13 +234,7 @@ mod tests_downloads {
     #[test]
     fn a_missing_file_or_a_path_instead_of_a_name_is_an_error() {
         let folder = tempfile::tempdir().unwrap();
-        assert!(matches!(
-            check_downloaded_data(folder.path(), "x", "missing.txt"),
-            Err(SeleniumBaseError::Io(_))
-        ));
-        assert!(matches!(
-            check_downloaded_data(folder.path(), "x", "../a.txt"),
-            Err(SeleniumBaseError::InvalidConfig(_))
-        ));
+        assert!(matches!(check_downloaded_data(folder.path(), "x", "missing.txt").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::Io(_)) ));
+        assert!(matches!(check_downloaded_data(folder.path(), "x", "../a.txt").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
     }
 }

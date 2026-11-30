@@ -5,16 +5,7 @@ sidebarTitle: "Stealth parity plan"
 
 > **Moved:** on 2026-10-15 (version 0.3.0) this code moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). In v0.10.0 those crates unified into the single 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`, plus standalone `h3d/`). This plan is kept as design history from this repository. The current guide is [Stealth scraping](/stealth/session/overview).
 
-Status (2026-10-11, branch `feat/pure-cdp-and-mcp-parity` at `4184e74`): **WP0 to WP17 are merged,
-including WP14 (`HttpSession`), WP15 (`MitmProxy`) and WP16 (`StealthSession`). The WP18 reviews (two
-passes) are done and their fixes are in progress. WP19 (re-exports and documentation) is in progress.**
-The plan was written on 2026-10-10 as design only, at `8c1394d`. Where the code differs from what is
-written below, [the next section](#status-and-what-the-code-changed) says how, and the code wins. Sections
-3.11 to 3.13 describe what was built. The user-facing description of what exists is [Stealth Scraping](/stealth/session/first-fetch);
-the layout rules are recorded in [ADR 003](/adr/003-stealth-scraping-layout).
-Sources: the project memory (`stealthscraper-feature-parity`, `project-priorities-2026-10-10`),
-three Context7 reads of `/ypno/stealthscraper-rs`, the wreq 6.0.0-rc.31, wreq-proto 0.2.6,
-http2 0.5.20 and btls 0.5.6 sources in `~/.cargo/registry`, and our code read through TokenSave.
+Err(SeleniumBaseError::session_not_started())
 
 ## Status and what the code changed
 
@@ -311,13 +302,7 @@ impl Default for MitigationPolicy { /* 3, RetryPolicy::network(), 2, 3, 900, as 
 impl MitigationPolicy { pub fn decide(&self, d: &Detection, ctx: &AttemptContext) -> Action; }
 ```
 
-A challenge needs interstitial markers (`just a moment`, `cf_chl_opt`,
-`/cdn-cgi/challenge-platform/h/{b,g}/orchestrate`, form/stage ids, `cf-mitigated: challenge`, per-vendor
-equivalents: one named const each, with the fixture that proves it). A bare `cf-ray`, `server:
-cloudflare` or Turnstile widget gives `None` with the evidence attached. Decisions: `None` -> `Proceed`;
-`RateLimited` -> `Cooldown` (`Retry-After`); JS/interactive in `Http` -> `Escalate`, in `Browser` ->
-`Solve`, then `RotateEgress`, then `RotateProfile` as `consecutive_challenges` crosses thresholds;
-`Blocked` -> `RotateEgress` else `Cooldown`; attempts exhausted -> `GiveUp`.
+Err(SeleniumBaseError::session_not_started())
 
 ### 3.4 State (`domain/state.rs`, `adapters/json_store.rs`, WP3)
 
@@ -338,10 +323,7 @@ pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()>;
 pub enum StateError { Io { path: PathBuf, source: io::Error }, Corrupt { path: PathBuf, source: serde_json::Error }, Schema(u32) }
 ```
 
-`atomic_write`: sibling temp file opened `0o600` (Unix `OpenOptionsExt::mode`), `write_all`,
-`sync_all`, `rename`, then `sync_all` on the parent directory, inside `spawn_blocking`. A missing file
-is an empty store; a corrupt one is `StateError::Corrupt`, never silently reset. One writer process
-per file (documented; no cross-process lock).
+Err(SeleniumBaseError::session_not_started())
 
 ### 3.5 Cookies, RFC 6265 with `psl` (`domain/{cookie_jar,set_cookie}.rs`, WP4)
 
@@ -362,15 +344,7 @@ impl CookieJar {
 pub fn site_of(host: &str) -> Option<String>;     // registrable domain via psl; None for IPs and bare suffixes
 ```
 
-Rules, each a named test: §5.2 attributes; §5.1.1 dates (two-digit years, any token order); `Max-Age`
-beats `Expires`, `<= 0` deletes, expiry capped at 400 days (6265bis). `Domain` is lower-cased, loses a
-leading dot, must domain-match the host (§5.1.3). Public suffix (§5.3 step 5): ignored unless it equals
-the host, which then gets a host-only cookie. IP hosts: `Domain` must equal the IP, cookie host-only, no
-suffix matching. Paths per §5.1.4. 6265bis as Chrome applies it: an insecure origin cannot set or
-overwrite a `Secure` cookie; `__Secure-` needs `Secure`; `__Host-` needs `Secure`, `Path=/`, no
-`Domain`. `SameSite` per `SiteContext`; order per §5.4; bounds (named consts) 4096 bytes, 180 per site,
-3000 total, least-recently-accessed eviction. CDP: a leading dot in `sb_cdp::Cookie::domain` means a
-domain cookie; `expires: None` is a session cookie.
+Err(SeleniumBaseError::session_not_started())
 
 ### 3.6 Identity, session policy, events (`domain/{identity,session_policy,events}.rs`, WP8)
 
@@ -467,10 +441,7 @@ pub struct HeaderSpec { pub document: Vec<(String, HeaderValue)>, pub fetch: Vec
 ```
 
 JA4 per FoxIO's TLS-client definition (BSD-3-Clause): `a` = `t` + highest non-GREASE version + `d`/`i`
-+ two-digit cipher and extension counts + first and last ALPN character; `b`/`c` = first 12 hex of
-SHA-256 (`ring::digest`) over sorted ciphers / sorted extensions minus SNI and ALPN, `_`, sigalgs in
-wire order. JA3 is compared as a string (no MD5 dependency). Pseudo order comes from HPACK static-table
-name indices (1-7), so no Huffman decoder; header names and values are measured over plaintext h1.
++ Err(SeleniumBaseError::session_not_started())
 
 ### 3.8 What BoringSSL and wreq cannot reproduce
 
@@ -520,12 +491,7 @@ pub fn for_kind(kind: BrowserKind) -> &'static Emulation;   // every variant has
 pub fn get(kind: BrowserKind, os: OsType) -> Result<&'static Emulation, SpecError>;
 ```
 
-Only the local Mac is measured: Chrome on macOS by code through sb_cdp, Safari on macOS when the user
-opens the capture URL in it. Windows and Linux entries appear only when someone runs the capture tools
-there (`capture_hints` also prints a console snippet for machines without Rust); until then `get`
-returns `NotMeasured` and `ImpersonationProfile::random` picks measured OSes only. Client hints reuse
-`ClientHints`: brand order and GREASE brand checked against `randomize::chromium_hints(major)`, the
-real full version, the per-OS `platformVersion`.
+Err(SeleniumBaseError::session_not_started())
 
 ### 3.10 `impersonation_client` (`impersonate/{convert,client}.rs`, WP12)
 
@@ -547,15 +513,7 @@ pub enum ImpersonateError { Ja3(Ja3Error), Akamai(AkamaiError), Spec(SpecError),
                             VersionMismatch { browser: u32, measured: u32 }, Build(String) }
 ```
 
-`convert.rs` alone names wreq types: `TlsSpec` -> `wreq::tls::TlsOptions` (`cipher_list`,
-`curves_list`, `sigalgs_list`, `extension_permutation`, `permute_extensions`, `grease_enabled`,
-`key_shares`, `alpn_protocols`, `alps_*`, `certificate_compressors`, `record_size_limit`,
-`enable_ech_grease`, `enable_ocsp_stapling`, `enable_signed_cert_timestamps`,
-`preserve_tls13_cipher_list`); `Http2Spec` -> `wreq::http2::Http2Options` (`settings_order`,
-`headers_pseudo_order`, `headers_stream_dependency`, `priorities`, `initial_stream_id`, windows);
-`HeaderSpec` -> `OrigHeaderMap`. UA, `Sec-CH-UA*`, `Accept-Language` and `Cookie` are set per request
-after emulation. Verification stays on; tests trust a root via `tls_cert_store`, never
-`tls_verify_hostname(false)`.
+Err(SeleniumBaseError::session_not_started())
 
 ### 3.11 `HttpSession` (`impersonate/http_session.rs` and `http_session/*`, WP14) — as built
 
@@ -616,7 +574,7 @@ What differs from the first sketch, and what the code does:
 
 ### 3.12 MITM proxy (`impersonate/{tls_server/*, mitm/*}`, WP10 and WP15) — as built
 
-The CA (WP10) is in `impersonate::tls_server`; the proxy (WP15) is in `impersonate::mitm`.
+Err(SeleniumBaseError::session_not_started())
 
 ```rust
 pub struct EphemeralCa { /* btls PKey + X509, memory only */ }
@@ -684,22 +642,7 @@ Differences from the first sketch that matter:
   (an echo site written in the test, the measured WebSocket JA4 on the wire, the hostile inputs) and,
   on headless Chrome 155, `a_page_opens_a_websocket_through_the_proxy_and_receives_its_echo` and
   `a_plain_ws_websocket_goes_through_the_proxy_to_its_site` in `tests/impersonate_mitm_chrome.rs`.
-- **`ws://` is relayed in plain text, the handshake only** (`mitm/sniff.rs`, `forward::forward_plain`).
-  Measured on Chrome 155 with a recording proxy: a `ws://` WebSocket reaches an HTTP proxy as `CONNECT
-  host:port` (port 80 when the URL names none), never as an absolute-form `GET`, and the tunnel then
-  carries the handshake in plain text, with the `wss://` fields in the same order (`Origin` is the
-  page's, `null` on a blank tab). The proxy reads the first 4 bytes of every tunnel and puts them back:
-  `0x16` (a TLS record) goes to the TLS leg as before; `GET ` is served as HTTP/1.1 with the same head
-  limits, and a WebSocket handshake in it goes through `forward` exactly as a `wss://` one (token at the
-  `CONNECT`, destination filter at the `CONNECT` and in the resolver, `Host` against the target with
-  the `http` default port, user-agent major, header rewrite, the relay bounds), upstream as `http://` on
-  a plain connection, so no `ClientHello` applies. Any other plain-text request is an empty `502` (`400`
-  for half an upgrade) and closes the tunnel; first bytes that are neither close it unanswered and count
-  as refused. This keeps the intercept-only rule: nothing is relayed before the proxy has parsed and
-  checked a WebSocket handshake and the upstream has answered `101`, which is also when `wss://` bytes
-  start to be copied. `tunnels` still counts TLS legs only; a `ws://` WebSocket counts in `websockets`.
-  Not tested: a `ws://` WebSocket through an egress (the plain handshake leaves the way any `http://`
-  request does, so an HTTP egress has to relay the upgrade itself).
+- Err(SeleniumBaseError::session_not_started())
 - **The priming page** (closes the limit that a WebSocket could not be a tab's first request). Measured
   on Chrome 155 (headless): a WebSocket's `CONNECT` that gets the `407` is never surfaced as
   `Fetch.authRequired`, so `ProxyAuth` cannot answer it and Chrome does not retry it; credentials Chrome
@@ -755,9 +698,7 @@ Security rules, each with a WP15 test:
   `a_loopback_server_carrying_the_pinned_key_is_never_served_to_the_page`: behind the MITM, a loopback
   server whose chain carries the pinned leaf key is never served to the page (the request goes through
   the MITM, whose upstream verification refuses it, and the page sees a `502`).
-- Binds `127.0.0.1:0` only. A random 128-bit token (`ring::rand::SystemRandom`) is required as
-  `Proxy-Authorization: Basic` on every CONNECT and absolute-form request (constant-time compare, else
-  407); Chrome gets it through `ProxyAuth`, so it is never on Chrome's command line.
+- Err(SeleniumBaseError::session_not_started())
 - SNI must equal the CONNECT host or the connection closes. The intercepted leg offers ALPN `http/1.1`.
 - Stripped before replay: `Connection` and its listed tokens, `Keep-Alive`, `Proxy-Connection`,
   `Proxy-Authorization`, `Proxy-Authenticate`, `TE` (but `trailers`), `Trailer`, `Transfer-Encoding`,
@@ -774,9 +715,7 @@ Security rules, each with a WP15 test:
 
 ### 3.13 `BrowserScraper` and `StealthSession` (WP13, WP16) — `StealthSession` as built
 
-The `BrowserScraper` sketch is the first design; the deviations section at the top lists what the code
-added (`ScrapeError::{CoolingDown, Navigation, NoEgressAvailable}` and more builder settings). The
-`StealthSession` block further down is the code's surface at `4184e74`.
+Err(SeleniumBaseError::session_not_started())
 
 ```rust
 // scrape::adapters, feature "scrape": CloudScraper parity without TLS spoofing
@@ -824,28 +763,9 @@ pub struct StealthFetch { pub url: String, pub status: u16, pub headers: Vec<(St
 pub enum StealthError { Scrape(ScrapeError), Http(HttpError), Mitm(MitmError), Impersonate(ImpersonateError) }
 ```
 
-Deviations of `StealthSession` from the sketch: `fetch` returns `StealthFetch` (the plan's `Fetched` is the
-`{ reply, verdict }` of `HttpSession::fetch`); the plan's `.profile()` and `.mitm()` are `fingerprint(..)`
-and `mitm_options(..)`; `StealthError` has no `Spec`-style variant of its own (`Unsolved`, `GaveUp` and
-`CoolingDown` arrive as `StealthError::Scrape`); the attempts default to 4, one more than a browser-only
-scraper (`DEFAULT_ATTEMPTS`: one load meets the challenge over HTTP, one solves it in the browser, one
-uses the clearance over HTTP); and the **MITM proxy is started lazily**, the first time a browser is
-needed (at `build()` when the policy prefers the browser), and lives until `close()`, so its port and its
-certificate stay the same across browsers.
+Err(SeleniumBaseError::session_not_started())
 
-`fetch`: (1) `site_of`, `DomainState`, per-site pacing, a site in cooldown is not requested. (2)
-`before_fetch`; escalate = start the MITM proxy if it is not running (or point it at the identity's
-profile with `swap_profile`), launch Chrome with the identity's fingerprint and cookies through
-`configure_launch`; demote = take the cookies out of Chrome, `HttpSession::from_identity` on the same
-egress, close Chrome. (3) Fetch, `detect`.
-(4) `decide`, then apply `Solve`, `Escalate`, `RotateEgress` (`pick_other`, `swap_upstream`, new
-`identity.egress`, clearances dropped: they belong to the old IP), `RotateProfile`, `Cooldown`, `Retry`
-or `GiveUp`, bounded by `max_challenge_attempts`. (5) Record state; after a solve, demote if
-`demote_after_solve`. Every transition emits `ModeChanged`. Both transports share one egress; `restore`
-refuses an identity with another (`EgressMismatch`). `rotate_profile`: new seed,
-`randomized_with_major`, Chrome relaunched behind the same MITM port and egress, cookies and clearances
-dropped, `DomainState` kept. A launched browser lives until we close it: no idle timeout, never
-`Instant + Duration::MAX`, lifetimes are named constants.
+Err(SeleniumBaseError::session_not_started())
 
 ### 3.14 Hardening hooks (WP17)
 
@@ -908,9 +828,7 @@ cargo audit && cargo deny check                      # WP0, any package that cha
 ripsecrets <owned files>                                 # packages that handle credentials or cookies
 ```
 
-Never `--all-features` (it pulls `gui`, `tui`, `rustwright`); `--all-targets` clippy runs once, in
-WP19. Review checklist: owned files only, no `unsafe`, files < 800 lines, functions < 50, named
-constants, no secret in any `Debug`/log/event, `tracing::instrument(skip_all)` on async pub fns.
+Err(SeleniumBaseError::session_not_started())
 
 ## 5. Work packages
 
@@ -991,8 +909,7 @@ Questions the plan raised, and the answers (2026-10-10):
 3. Will you run the capture tools on Windows and Linux machines, and open the URL in Safari in WP11?
    **Answer (user): macOS only for now.** Windows, Linux and Safari personas stay refused with
    `SpecError::NotMeasured` until they are captured on those systems.
-4. v2: one MITM for many `BrowserPool` contexts, routed by per-context token (`ProxyAuth::register`)?
-   **Answer: later.** One proxy per context for now.
+4. Err(SeleniumBaseError::session_not_started())
 5. Accept peetprint or JA4_r strings as further custom inputs (they carry signature algorithms)?
    **Answer (user): "custom inputs are for everything".** Every part of a profile can be supplied by
    the caller, layered over a measured base: JA3, JA4 and JA4_r, peetprint, Akamai HTTP/2

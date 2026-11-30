@@ -566,9 +566,9 @@ mod tests_dom {
             "window.libLoaded = true;"
         );
         let error = fetch_text(&format!("{base}/gone.js")).await.unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::Network { .. }), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::Network{ .. }), "{error:?}");
         let unreachable = fetch_text("http://127.0.0.1:1/x.js").await.unwrap_err();
-        assert!(matches!(unreachable, SeleniumBaseError::Network { .. }), "{unreachable:?}");
+        assert!(matches!(unreachable.kind(), ErrorKind::Network{ .. }), "{unreachable:?}");
     }
 
     #[test]
@@ -597,7 +597,7 @@ mod tests_dom {
 
     #[test]
     fn origin_of_something_that_is_not_a_url_is_an_error() {
-        assert!(matches!(origin_of_url("not a url"), Err(SeleniumBaseError::InvalidConfig(_))));
+        assert!(matches!(origin_of_url("not a url").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
     }
 
     #[test]

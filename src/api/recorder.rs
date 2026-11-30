@@ -2118,10 +2118,8 @@ mod tests {
             let error = ActionRecorder::default()
                 .save_recording_as_test(&inside, name)
                 .unwrap_err();
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
-                "{name:?}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{name:?}: {error:?}");
         }
         assert!(!dir.path().join("escape.rs").exists());
         assert!(

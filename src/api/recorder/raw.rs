@@ -217,10 +217,8 @@ mod tests {
             r#"["click"]"#,
         ] {
             let error = RawAction::parse_list(bad).unwrap_err();
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
-                "{bad}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{bad}: {error:?}");
         }
     }
 }

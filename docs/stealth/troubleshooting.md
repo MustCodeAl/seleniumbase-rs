@@ -36,9 +36,9 @@ UC mode has its own list in [Still detected?](/stealth/core/uc-mode#still-detect
 
 <Accordion title="Still flagged by bot detection" icon="flag">
 
-**Likely cause.** The evasion script was never installed (`DriverMode::WebDriver`), the setting is `Natural`, or the site checks what this page does not change: the browser's own TLS and HTTP/2 fingerprint (see [Stealth Scraping](/stealth/session/first-fetch)), the IP address, the browser's real version.
+Err(SeleniumBaseError::session_not_started())
 
-**Fix.** Use `DriverMode::Uc` or the Pure CDP engine, build the fingerprint from a preset or `Fingerprint::randomized`, check `fp.is_masked(Dimension::...)` for the dimension, and match the egress IP to the identity's place.
+Err(SeleniumBaseError::session_not_started())
 
 </Accordion>
 
@@ -62,7 +62,7 @@ UC mode has its own list in [Still detected?](/stealth/core/uc-mode#still-detect
 
 **Likely cause.** A random locale, language or position next to a time zone or locale the table of places lacks.
 
-**Fix.** Give the locale and the position as values, or use a zone the table holds (`randomize::locale_of_timezone`).
+Err(SeleniumBaseError::session_not_started())
 
 </Accordion>
 
@@ -102,7 +102,7 @@ UC mode has its own list in [Still detected?](/stealth/core/uc-mode#still-detect
 
 **Likely cause.** A setting reaches one surface and not another that reports the same fact: the WebGL renderer was replaced and the WebGPU adapter was not, `navigator.hardwareConcurrency` in the window and not in a worker, `matchMedia` and not the `@media` rules, a phone persona whose pointer is `fine`. A detector needs no fingerprint to see this, only the two readings.
 
-**Fix.** Capture and read `CapturedFingerprint::contradictions()` in `seleniumbase-rs-stealth` (also exposed as the `contradictions` field of `compare_fingerprint` and `explain_fingerprint`), loudest first. Each names the rule, the two surfaces, the two values and the persona rule they break. For a surface the evasions reach (`webgl_vs_os`, `client_hints_vs_user_agent`, `window_vs_screen`, ...), fix the fingerprint the message points at; for one they cannot reach (a worker's `navigator`, the host's fonts and APIs, a phone's `any-pointer` on a host with a mouse), the closed and open lists in the Consistency section of [Fingerprints](/stealth/identity/fingerprints) and the ranked list in [Fingerprint consistency](/design/fingerprint_consistency) say what is open, and `tests/chrome/fingerprint_consistency_chrome.rs` which rules a preset may still show. `Contradiction::RULES` lists every rule by name. The API rule is two: `api_present_vs_persona` (the page has an API the persona never has: a desktop-only API on a phone persona, `BarcodeDetector` on Windows; the evasions are meant to remove it) and `api_missing_vs_persona` (the persona always has an API the host's Chrome lacks, `navigator.contacts` for an Android persona; that one is a limit of the host, because a stub a page can call would be a lie the call reveals).
+Err(SeleniumBaseError::session_not_started())
 
 </Accordion>
 

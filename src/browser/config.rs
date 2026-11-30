@@ -537,10 +537,8 @@ mod tests {
             .build()
             .unwrap_err();
 
-        assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "no-such-plugin"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "no-such-plugin"),
+        "{error:?}");
         assert!(error.to_string().contains("known:"), "{error}");
     }
 

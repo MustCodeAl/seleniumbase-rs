@@ -592,10 +592,8 @@ mod tests {
         let target = RecordingTarget::new("../x", "X", "t").in_folder(temp("bad"));
         let error = write_recording(&[], &target, &RecordingOptions::default(), &mut Vec::new())
             .unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{error:?}");
     }
 
     #[test]

@@ -733,7 +733,7 @@ mod tests {
 
         let error = ensure_dir(&file.join("logs")).unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::Io(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::Io(_)), "{error:?}");
         assert!(error.to_string().contains("failed to create"), "{error}");
     }
 

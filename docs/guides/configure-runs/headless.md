@@ -23,7 +23,7 @@ switch between the two modes, and what headless mode changes.
 
 <Visibility for="agents">
 
-Summary for AI exports: `BrowserConfig::default()` is headless and `Settings::default()` (the settings file, `SB_HEADLESS`, the `sbrs` command line) is headed. The pure CDP engine (`LaunchOptions`) and the `sbrs-mcp` `start_browser` tool are headless on Linux and headed elsewhere. Switch with `BrowserConfigBuilder::headless(bool)`, `LaunchOptionsBuilder::headless(bool)`, `sbrs --headless` / `--headed`, `SB_HEADLESS=true|false` or `headless = true` in `sbase_config.toml`. `BrowserConfig::from_env()`, the pure CDP engine and `sbrs-mcp` do not read `SB_HEADLESS`. Chromium sessions use `--headless=new`; Chrome's old headless mode is `Browser::ChromeHeadlessShell` (`--browser chs`), which cannot run UC mode. On Linux, `BrowserConfigBuilder::virtual_display` runs a headed browser on Xvfb.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -69,10 +69,7 @@ Use it when nobody watches the run:
 
 Run headed when someone has to see or use the window:
 
-- **Watching a test.** Demo mode (`RunSettingsBuilder::demo_mode`) outlines each
-  element and pauses after each action so you can follow along (see
-  [Run settings](/guides/configure-runs/run-settings)). `esc_end(true)` lets the person
-  watching press ESC in the browser to end the test.
+- Err(SeleniumBaseError::session_not_started())
 - **Recording.** `sbrs mkrec` saves the clicks and typing you do in the browser.
   Like the other `sbrs` browser commands, it is headed by default.
 - **Clicking with the system pointer.** `Page::gui_click_captcha` and
@@ -108,10 +105,7 @@ Each engine has its own default:
 
 <Warning>
 
-`BrowserConfig::default()` is headless, but `Settings::default()` is headed. A
-test that builds `BrowserConfig::default()` runs without a window. The same test
-built from `Settings::load()?.to_browser_config()` opens one when there is no
-settings file and no `SB_HEADLESS`.
+Err(SeleniumBaseError::session_not_started())
 
 </Warning>
 
@@ -156,10 +150,7 @@ async fn shows_the_title() -> Result<()> {
 
 <Tab title="Pure CDP" icon="bolt">
 
-`LaunchOptionsBuilder::headless(bool)` sets the mode. Leave it unset to get the
-default for the system: headless on Linux, where there is usually no display, and
-headed elsewhere. `LaunchOptions::is_headless()` shows which mode the options will
-launch.
+Err(SeleniumBaseError::session_not_started())
 
 ```rust,no_run src/main.rs
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
@@ -216,10 +207,7 @@ value counts as unset. Any other value is an `InvalidConfig` error
 SB_HEADLESS=true cargo test --test ui
 ```
 
-`SB_HEADLESS` is read by `Settings::load()`, `Settings::load_from(path)`,
-`Settings::from_env()` and the `sbrs` browser commands. **It is not read by
-`BrowserConfig::from_env()`, the pure CDP engine or `sbrs-mcp`.** To make a
-`BaseCase` follow it, build the configuration from `Settings`:
+Err(SeleniumBaseError::session_not_started())
 
 ```rust,no_run tests/helpers.rs
 use seleniumbase_rs::{BrowserConfig, Result, Settings};
@@ -471,11 +459,7 @@ command lines put the global `--headless` before the subcommand.
 
 <Note>
 
-Some `BaseCase` helpers speak the DevTools Protocol: `print_to_pdf`,
-`save_as_pdf_to_logs`, `set_timezone`, `set_geolocation`, `cdp_click`,
-`cdp_type` and `solve_captcha`. They need a Chromium session started with
-`mode(DriverMode::Cdp)` (or `DriverMode::Uc`). In plain WebDriver mode they
-fail with "CDP is unavailable for this session".
+Err(SeleniumBaseError::session_not_started())
 
 </Note>
 
@@ -1050,13 +1034,7 @@ and see [GUI automation](/guides/browser-engines/gui-automation) for the `gui` f
 
 <Accordion title="SB_HEADLESS=true has no effect" icon="circle-question">
 
-Only `Settings::load()`, `Settings::load_from`, `Settings::from_env()` and the
-`sbrs` browser commands read the variable. A program that builds
-`BrowserConfig::default()` or `BrowserConfig::from_env()` is headless anyway. A
-program that sets `headless(false)` stays headed. The pure CDP engine and
-`sbrs-mcp` ignore the variable. On the command line, `--headed` beats it. Build
-the configuration with `Settings::load()?.to_browser_config()`, and `export` the
-variable (or put it before the command on the same line).
+Err(SeleniumBaseError::session_not_started())
 
 </Accordion>
 

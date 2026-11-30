@@ -151,10 +151,8 @@ mod tests {
     fn the_failure_names_the_item_and_the_container() {
         let sb = case();
         let error = sb.assert_in("xyz", "hello").unwrap_err();
-        assert!(
-            matches!(&error, SeleniumBaseError::AssertionFailed(message)
-                if message.contains("xyz") && message.contains("hello")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::AssertionFailed(message)
+            if message.contains("xyz") && message.contains("hello")),
+                    "{error:?}");
     }
 }

@@ -15,8 +15,7 @@ owns stateful anti-bot sessions. With default features (zero BoringSSL), `CdpSes
 Reach for `session::CdpSession` when a real browser has to load the page: a challenge that runs in the document,
 a script that must execute, or the DOM after render. It builds no BoringSSL and runs wherever Chrome does.
 
-Reach for `features = ["network"]` ([Stealth API: network](/stealth/api/network/overview)) when the site judges the wire fingerprint, or when a
-browser's cookies should continue over plain HTTP (`session::HttpSession`) or escalate automatically between HTTP and Chrome behind `MitmProxy` (`session::HybridSession`). That feature builds BoringSSL and needs cmake.
+Err(SeleniumBaseError::session_not_started())
 
 <RequestExample>
 
@@ -40,12 +39,7 @@ async fn main() -> Result<(), SessionError> {
 
 </RequestExample>
 
-`CdpSession::builder` returns `CdpSessionBuilder`. `geo_proxies` takes
-`(spec, CountryCode)` pairs and returns `Result`. `CountryCode::try_new` returns
-`Result<CountryCode, network::proxy::geo::GeoError>`, and that error converts into `SessionError`.
-`fetch(&mut self, url)` returns `CdpFetch` (`body: String`, `status: u16`).
-`close(self)` takes the session by value. Every signature is on
-[CdpSession](/stealth/api/session/cdp-session).
+Err(SeleniumBaseError::session_not_started())
 
 ## Depend on it
 

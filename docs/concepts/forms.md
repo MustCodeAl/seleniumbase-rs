@@ -270,10 +270,7 @@ for each of the three ways of producing events described above:
 | `send_keys(text)` | Types one key at a time **after** what is there | Key events and `input` |
 | `set_value(value)` | Sets the value directly | `input` and `change`; for controls that ignore keys, such as range sliders |
 
-`select_option(SelectBy::Text(..))` (or `Value(..)` or `Index(..)`) chooses an
-option and returns `InvalidSelector` if there is none. `check()` and `uncheck()`
-click a checkbox or radio button only if needed, and `press(key)` presses a
-key on the focused field.
+Err(SeleniumBaseError::session_not_started())
 
 ```rust,ignore src/main.rs
 page.locator("#email").fill("ada@example.com").await?;
@@ -300,19 +297,7 @@ page.locator("#terms").check().await?;
 
 <Tip>
 
-The pure CDP engine starts Chrome with `--password-store=basic` and
-`--use-mock-keychain`, which stops macOS from asking for keychain access on
-launch. It also turns off Chrome's leaked-password check, its password manager
-and the offer to save a login (the preferences
-`profile.password_manager_leak_detection`, `profile.password_manager_enabled`
-and `credentials_enable_service`), as Python SeleniumBase does, and a
-WebDriver session asks for the same. Without that, logging in with a password
-on Chrome's list of leaked ones (saucedemo.com's `secret_sauce` is one) makes
-the browser show a "data breach" prompt of its own, and while it is up the
-browser takes the keyboard: `type_text` returns `Ok` and the field stays empty,
-however long you wait. A profile you name with `user_data_dir` keeps its own
-preferences; turn those off there with `LaunchOptions::builder().preference(..)`.
-Autofill prompts still depend on the profile, so use a fresh one.
+Err(SeleniumBaseError::session_not_started())
 
 </Tip>
 

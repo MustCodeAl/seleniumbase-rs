@@ -309,7 +309,7 @@ The plugin's name.
 
 <ResponseField name="return" type="PluginSpec">
 
-A spec with no options (`Value::Null`).
+Err(SeleniumBaseError::session_not_started())
 
 </ResponseField>
 

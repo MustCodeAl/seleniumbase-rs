@@ -6,7 +6,7 @@ description: "The sb and sb_cdp fixtures: Sb, SbCdp, and run, behind the testing
 
 <Note>
 
-These types are available with the Cargo feature `testing` (`seleniumbase_rs::testing`). They are not `BaseCase` methods. Names below are the public items. Argument names and return types are explained in [Reading the API reference](/api/api_reference#reading-this-page).
+Err(SeleniumBaseError::session_not_started())
 
 </Note>
 
@@ -33,7 +33,7 @@ Settings come from `Settings::load`: the settings file, `SB_SETTINGS_FILE`, then
 
 ## `Sb` and `sb`
 
-`sb()` is the `#[rstest]` fixture. It is `Sb::from_env()`. The closure receives `&mut BaseCase`.
+Err(SeleniumBaseError::session_not_started())
 
 | Method | Description |
 |--------|-------------|
@@ -67,7 +67,7 @@ async fn valid_login(sb: Sb) -> Result<()> {
 
 ## `SbCdp` and `sb_cdp`
 
-`sb_cdp()` is `SbCdp::from_env()`. `run` launches Chrome over CDP and passes the first `Page`. `from_env`, `new`, `configure`, `report_to`, `without_report`, `logs_dir`, `finalizer`, `test_id` and `settings` match `Sb`.
+Err(SeleniumBaseError::session_not_started())
 
 | Method | Description |
 |--------|-------------|

@@ -962,10 +962,8 @@ mod tests {
         // Not `Ok(None)`, which would tell the caller that the page shows no captcha while the
         // browser is still on the challenge page.
         let error = solve(&tab, &options).await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::WaitTimeout(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)),
+        "{error:?}");
         assert!(
             started.elapsed() >= Duration::from_secs(3)
                 && started.elapsed() < Duration::from_secs(10),
@@ -982,10 +980,8 @@ mod tests {
         let options = quick().interstitial_timeout(Duration::ZERO);
         let started = Instant::now();
         let error = solve(&tab, &options).await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::WaitTimeout(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)),
+        "{error:?}");
         assert!(
             started.elapsed() >= Duration::from_millis(500)
                 && started.elapsed() < Duration::from_secs(1),
@@ -1020,10 +1016,8 @@ mod tests {
         let tab = Scripted::new(|ask, _| plain(ask).unwrap_or_else(navigating));
         let started = Instant::now();
         let error = solve(&tab, &quick()).await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::CdpDriver(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)),
+        "{error:?}");
         assert!(started.elapsed() < Duration::from_millis(100));
     }
 
@@ -1044,10 +1038,8 @@ mod tests {
         let options = quick().interstitial_timeout(Duration::from_secs(3));
         let started = Instant::now();
         let error = solve(&tab, &options).await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::CdpDriver(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)),
+        "{error:?}");
         assert!(started.elapsed() >= Duration::from_secs(3));
     }
 
@@ -1069,10 +1061,8 @@ mod tests {
         let options = quick().interstitial_timeout(Duration::from_secs(3));
         let started = Instant::now();
         let error = solve(&tab, &options).await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::CdpDriver(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)),
+        "{error:?}");
         assert!(
             started.elapsed() < Duration::from_secs(1),
             "waited {:?}",
@@ -1101,10 +1091,8 @@ mod tests {
         let options = quick().interstitial_timeout(Duration::from_secs(3));
         let started = Instant::now();
         let error = solve(&tab, &options).await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::WaitTimeout(_)),
-            "the page is still a challenge page: {error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)),
+        "the page is still a challenge page: {error:?}");
         assert!(
             started.elapsed() <= Duration::from_secs(4),
             "waited {:?}",
@@ -1261,10 +1249,7 @@ mod tests {
             other => plain(other).unwrap(),
         });
         let error = solve(&tab, &quick().attempts(1)).await.unwrap_err();
-        assert!(matches!(
-            error,
-            SeleniumBaseError::Captcha { attempts: 1, .. }
-        ));
+        assert!(matches!(error.kind(), ErrorKind::Captcha{ attempts: 1, .. }));
         assert_eq!(tab.presses(), 1);
     }
 
@@ -1367,10 +1352,7 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert!(matches!(
-            error,
-            SeleniumBaseError::Captcha { attempts: 1, .. }
-        ));
+        assert!(matches!(error.kind(), ErrorKind::Captcha{ attempts: 1, .. }));
         assert!(
             started.elapsed() < Duration::from_secs(60),
             "no round is to come, so nothing cools down: {:?}",
@@ -1496,7 +1478,7 @@ mod tests {
         tab.cookies.lock().unwrap().push("site_ok".to_owned());
         let options = quick().attempts(1).clearance_cookie("site_ok");
         let error = solve(&tab, &options).await.unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::Captcha { .. }));
+        assert!(matches!(error.kind(), ErrorKind::Captcha{ .. }));
     }
 
     #[tokio::test(start_paused = true)]
@@ -1533,10 +1515,8 @@ mod tests {
             other => plain(other).unwrap(),
         });
         let error = solve(&tab, &quick().attempts(1)).await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::Captcha { .. }),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Captcha{ .. }),
+        "{error:?}");
     }
 
     #[tokio::test(start_paused = true)]

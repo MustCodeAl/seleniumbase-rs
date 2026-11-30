@@ -1657,10 +1657,8 @@ mod tests {
         let (scene, path) = scene_in(dir.path(), &the_test(), 2);
         let scene = scene
             .into_builder()
-            .failure(Failure::from_error(&SeleniumBaseError::ElementNotFound {
-                selector: "#go".to_owned(),
-                strategy: "css".to_owned(),
-            }))
+            .failure(Failure::from_error(&SeleniumBaseError::from(ErrorKind::ElementNotFound { selector: "#go".to_owned(),
+            strategy: "css".to_owned(), })))
             .build();
 
         let (_, text) = run_in(
@@ -1696,10 +1694,8 @@ mod tests {
     #[tokio::test]
     async fn the_coloured_post_mortem_highlights_the_error_the_selector_and_the_address() {
         let scene = Scene::builder()
-            .failure(Failure::from_error(&SeleniumBaseError::Navigation {
-                url: "https://example.com/gone".to_owned(),
-                reason: "net::ERR_NAME_NOT_RESOLVED".to_owned(),
-            }))
+            .failure(Failure::from_error(&SeleniumBaseError::from(ErrorKind::Navigation { url: "https://example.com/gone".to_owned(),
+            reason: "net::ERR_NAME_NOT_RESOLVED".to_owned(), })))
             .build();
 
         let (_, text) = run_in(

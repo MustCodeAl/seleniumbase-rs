@@ -51,23 +51,7 @@ export const LayoutRow = ({ icon, name, note, highlight = false, button = false 
   </div>
 )
 
-export const LayoutFolderIcon = ({ kind }) => (
-  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-    {kind === "empty" ? (
-      <path fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" d="M2 4.2A1.2 1.2 0 0 1 3.2 3h3.1c.32 0 .62.13.85.35L8.4 4.6h4.4A1.2 1.2 0 0 1 14 5.8v6a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8z" />
-    ) : kind === "open" ? (
-      <g fill="currentColor">
-        <path opacity=".5" d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H13a1.5 1.5 0 0 1 1.5 1.5V7H4.2a1.5 1.5 0 0 0-1.4.95L1.5 11.3z" />
-        <path d="M4.2 8h10.6a.7.7 0 0 1 .65.95l-1.6 4.1a1.5 1.5 0 0 1-1.4.95H2.2a.7.7 0 0 1-.65-.95l1.25-3.2A1.5 1.5 0 0 1 4.2 8z" />
-      </g>
-    ) : (
-      <g fill="currentColor">
-        <path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H1.5z" />
-        <path opacity=".6" d="M1.5 4.5V12A1.5 1.5 0 0 0 3 13.5h10a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 13 4.5z" />
-      </g>
-    )}
-  </svg>
-)
+Err(SeleniumBaseError::session_not_started())
 
 export const LayoutFileIcon = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -86,9 +70,7 @@ export const LayoutDir = ({ name, note, open = false, highlight = false, childre
         {children}
       </div>
     </details>
-  ) : (
-    <LayoutRow icon={<span className={highlight ? "" : "lt-fold"} style={{ display: "flex" }}><LayoutFolderIcon kind="empty" /></span>} name={name} note={note} highlight={highlight} />
-  )
+  Err(SeleniumBaseError::session_not_started())
 
 export const layoutIconColor = (name) => {
   const n = String(name).toLowerCase()
@@ -104,9 +86,7 @@ export const layoutIconColor = (name) => {
   return "gray"
 }
 
-export const LayoutFile = ({ name, note, highlight = false }) => (
-  <LayoutRow icon={<span className={highlight ? "" : "lt-ic-" + layoutIconColor(name)} style={{ display: "flex" }}><LayoutFileIcon /></span>} name={name} note={note} highlight={highlight} />
-)
+Err(SeleniumBaseError::session_not_started())
 
 {/* layout-tree-component:end */}
 
@@ -133,7 +113,7 @@ about the plugin itself.
 
 <Visibility for="agents">
 
-Summary for AI exports: a plugin implements the `Plugin` trait of the crate `seleniumbase-rs-plugin` (re-exported as `seleniumbase_rs::plugin_api`, feature `plugins`). Only `name` is required. The optional hooks are `before_launch(&mut LaunchSettings)`, `on_browser(&dyn BrowserHandle)`, `on_page_created(&dyn PageHandle)` and `on_close()`; the optional declarations are `metadata`, `requirements`, `dependencies`, `packages` and `per_launch`. To enable a plugin by name with options, implement `Configurable` (`NAME`, `describe`, `configure(&Value)`), add `Descriptor::of::<P>()` to a `Registry`, and build the set with `seleniumbase_rs::plugin_host::build_with`. Test with `seleniumbase-rs-plugin-testing` (`RecordingPage`, `RecordingBrowser`, `block_on`). A plugin crate must take the plugins repository at the same git `rev` as seleniumbase-rs.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -488,10 +468,7 @@ mod tests {
 cargo test
 ```
 
-`RecordingPage::new().replying(method, value)` answers a command with a value,
-and `.failing(method)` makes it fail. `RecordingPage::on(Engine::WebDriver)` and
-`RecordingBrowser::of(engine, family)` stand in for the other engine and for
-other browsers.
+Err(SeleniumBaseError::session_not_started())
 
 </Tab>
 
@@ -559,11 +536,7 @@ pub struct Hello {
     message: String,
 }
 
-impl Hello {
-    /// A plugin that logs this message.
-    pub fn new(message: impl Into<String>) -> Self {
-        Self { message: message.into() }
-    }
+Err(SeleniumBaseError::session_not_started())
 
     /// The script for every page. The message goes in as a JSON string,
     /// so a quote in it cannot break the script.
@@ -572,11 +545,7 @@ impl Hello {
     }
 }
 
-impl Default for Hello {
-    fn default() -> Self {
-        Self::new("hello from a plugin")
-    }
-}
+Err(SeleniumBaseError::session_not_started())
 
 #[async_trait]
 impl Plugin for Hello {
@@ -682,11 +651,7 @@ seleniumbase-rs-plugin-hello = { path = "../seleniumbase-rs-plugin-hello" }
 serde_json = "1"
 ```
 
-The names that the settings file, `SB_PLUGINS`, `plugins_named` and
-`plugin_selection` accept come from the built-in registry only. A plugin of your
-own joins by name through a registry of your own:
-`plugin_host::builtin_registry().with(Descriptor::of::<Hello>())`, and then
-`plugin_host::build_with`.
+Err(SeleniumBaseError::session_not_started())
 
 <Tabs>
 
@@ -1055,8 +1020,7 @@ Whether to turn QUIC off. Needs `launch.network`.
 
 <ResponseField name="profile()" type="&ProfileView">
 
-The browser profile, read-only: `ProfileView::Ephemeral` (thrown away at close)
-or `ProfileView::Persistent(path)`.
+Err(SeleniumBaseError::session_not_started())
 
 </ResponseField>
 
@@ -1148,10 +1112,7 @@ are logged and do not stop the close.
 
 ## Declaring metadata and capabilities
 
-A plugin can say what it is and what it needs by overriding `metadata()`. The
-default is `Metadata::legacy()`, which keeps older plugins working: no category,
-and the legacy capabilities, `raw:cdp` among them. A strict set refuses such a
-plugin.
+Err(SeleniumBaseError::session_not_started())
 
 ```rust src/lib.rs
 use seleniumbase_rs_plugin::{
@@ -1193,7 +1154,7 @@ impl Plugin for Hello {
 | `.seal(seals)` | Scalar launch fields (`Seals::PROXY`, `Seals::WEBRTC`, `Seals::HEADLESS`, ...) that later plugins may not change to another value |
 | `.budget(budgets)` | Time limits for `before_launch` and `on_page_created`; stored, not enforced yet |
 
-Without `phase`, the category sets it (`Category::default_phase`):
+Err(SeleniumBaseError::session_not_started())
 
 | Category | For | Default phase |
 |---|---|---|
@@ -1347,11 +1308,7 @@ impl Configurable for Hello {
 }
 ```
 
-To make a plugin known by name, put `Descriptor::of::<P>()` into a `Registry`.
-`Registry::build(&PluginSpec)` builds one plugin from a name and options, and
-`Registry::plugin_set(&[PluginSpec])` builds a strict set. `plugin_host::build_with`
-does the same from a `PluginSelection` and reports a mistake as
-`SeleniumBaseError::Plugin`.
+Err(SeleniumBaseError::session_not_started())
 
 ## Worked example: block-resources
 
@@ -1588,11 +1545,7 @@ use seleniumbase_rs_plugin_wasm::WasmPlugin;
 let plugins = PluginSet::new().with(WasmPlugin::from_file("hello.wasm")?)?;
 ```
 
-The loaded `WasmPlugin` is an ordinary `Plugin` with fixed hooks: its switches
-in `before_launch`, its scripts as `packages`, its blocked URLs in
-`on_page_created`. It declares only what it uses (`launch.args`, `cdp:Network`,
-`page.script:*`). It is not in the built-in registry, because it needs the path
-of a module, so it is added with `PluginSet::with`, not by name.
+Err(SeleniumBaseError::session_not_started())
 
 <Danger>
 
@@ -1645,9 +1598,7 @@ in every dependency on the plugins repository.
 
 <Accordion title="Declares no metadata, which a strict set requires" icon="id-card">
 
-The plugin keeps the default `metadata()`. Return `Metadata::new(category)` with
-the capabilities it needs. The command line, the MCP server and every set built
-from names are strict.
+Err(SeleniumBaseError::session_not_started())
 
 </Accordion>
 

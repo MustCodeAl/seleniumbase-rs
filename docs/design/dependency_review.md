@@ -469,7 +469,7 @@ crates.io accepts a dependency with a `version` and a git source (it strips the 
 | plugins (13 crates) | `seleniumbase-rs-plugin` | path with no `version` (the aggregator's own path dependencies do carry `version = "0.1"`) | 14 wildcard warnings in `cargo deny`; add `version = "0.1"`. |
 | Tauri plugin | `seleniumbase-rs` (optional, feature `stealth`) | git, tag `v0.7.0`, no `version` | Core is on 0.8.0; bump the tag with core, then use the published version. 1 wildcard warning. |
 
-Publish order, each step after the one before: (1) the plugins repository: `seleniumbase-rs-plugin`, then `seleniumbase-rs-plugin-testing`, then the eleven plugin crates, then `seleniumbase-rs-plugins-builtin`; the plugins do not depend on core, so there is no cycle. (2) core's library `seleniumbase-rs` (its git lines replaced by versions; `crates/cli`, `crates/own-imports` and `crates/playwright` are `publish = false`). (3) stealth: `codec`, `scrape`, `wire`, with versions on the path dependencies. (4) The Tauri plugin, with the `stealth` feature on core's published version. `sbrs-h3d` stays unpublished (`publish = false`). The crates.io metadata gaps (`documentation`, `readme`, `keywords`, `categories`, `homepage`) are finding F13 of the API guidelines audit (`docs/design/api_guidelines_audit.md`, in its own PR).
+Err(SeleniumBaseError::session_not_started())
 
 ## Upgrade lanes, in order
 

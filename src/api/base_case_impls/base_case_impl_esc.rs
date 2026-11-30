@@ -134,7 +134,7 @@ mod tests_esc_end {
     }
 
     fn is_skip(result: Result<(), SeleniumBaseError>) -> bool {
-        matches!(result, Err(SeleniumBaseError::Skipped(message)) if message.contains("ESC"))
+        matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::Skipped(message)) if message.contains("ESC"))
     }
 
     #[tokio::test]

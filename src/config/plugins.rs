@@ -770,12 +770,10 @@ mod tests {
             PluginSelection::new().options("shield", json!({})),
         ] {
             let error = selection.ensure_supported().unwrap_err();
-            assert!(
-                matches!(&error, SeleniumBaseError::InvalidConfig(message)
-                    if message.contains("--features plugins-builtin")
-                        && message.contains("shield")),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(message)
+                if message.contains("--features plugins-builtin")
+                    && message.contains("shield")),
+                            "{error:?}");
         }
     }
 }

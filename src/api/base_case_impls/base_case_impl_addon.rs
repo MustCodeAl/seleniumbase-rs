@@ -287,9 +287,7 @@ mod tests_addon {
         let uninstall = sb.uninstall_addon(ADDON_ID).await.expect_err("not Firefox");
 
         for error in [install, uninstall] {
-            let SeleniumBaseError::Unsupported(message) = &error else {
-                panic!("expected Unsupported, got {error:?}");
-            };
+            let ErrorKind::Unsupported(message) = error.kind() else { panic!("expected Unsupported, got {error:?}"); };
             assert!(
                 message.contains("Firefox") && message.contains("chrome"),
                 "{message}"
@@ -321,10 +319,8 @@ mod tests_addon {
             let error = sb.install_addon(path, AddonLifetime::Temporary)
                 .await
                 .expect_err(&format!("{path:?} ({why}) is refused"));
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
-                "{path:?}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{path:?}: {error:?}");
         }
         // The one that is fine is not refused for being near the others.
         sb.install_addon(&file, AddonLifetime::Temporary).await.expect("installs");
@@ -338,10 +334,8 @@ mod tests_addon {
 
         for id in ["", "   "] {
             let error = sb.uninstall_addon(id).await.expect_err("needs an id");
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{error:?}");
         }
         assert!(addon_requests(&driver).is_empty());
     }
@@ -361,14 +355,10 @@ mod tests_addon {
             .await
             .expect_err("refused");
 
-        assert!(
-            matches!(install, SeleniumBaseError::WebDriver(_)),
-            "{install:?}"
-        );
-        assert!(
-            matches!(uninstall, SeleniumBaseError::WebDriver(_)),
-            "{uninstall:?}"
-        );
+        assert!(matches!(install.kind(), ErrorKind::WebDriver(_)),
+        "{install:?}");
+        assert!(matches!(uninstall.kind(), ErrorKind::WebDriver(_)),
+        "{uninstall:?}");
     }
 
     #[test]

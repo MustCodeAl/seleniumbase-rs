@@ -13,9 +13,7 @@ defined in `crates/seleniumbase-rs-plugin/src/task.rs` of
 at `0666904475f4f1f422f8f426f169f6a0e533e824` (crate 0.1.3).
 [`Clock`](#clock) lives in `timer.rs` in the same crate.
 
-A task needs [`Capability::Task`](/plugins/api/capabilities).
-[`PluginSet::with`](/plugins/api/plugin-set) grants it, because it is not
-critical.
+Err(SeleniumBaseError::session_not_started())
 
 <RequestExample>
 
@@ -310,16 +308,9 @@ impl Clock {
 }
 ```
 
-What a task uses for sleeping, time limits and the current time. The API
-crate has no runtime. seleniumbase-rs gives the set a timer that sleeps on
-its own runtime (`PluginSetBuilder::with_timer`). A test gives it `ManualTimer`
-from `seleniumbase-rs-plugin-testing`, which moves when the test says so.
+Err(SeleniumBaseError::session_not_started())
 
-`sleep` waits for `duration`. `now_ms` is milliseconds since the Unix epoch,
-by the timer's clock. `timeout` runs `future` and gives up after `duration`.
-The time starts when `timeout` is called, not when the result is first
-polled. If the time runs out first, the future is `Err(PluginError::Timeout)`
-and `future` is dropped.
+Err(SeleniumBaseError::session_not_started())
 
 ## Timer
 

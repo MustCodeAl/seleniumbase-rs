@@ -358,12 +358,9 @@ impl BaseCase {
             Ok(!self.is_text_visible(text, css).await?)
         })
         .await
-        .map_err(|error| match error {
-            SeleniumBaseError::WaitTimeout(_) => SeleniumBaseError::assertion_failed(format!(
-                "Text '{text}' was unexpectedly visible in element '{css}'"
-            )),
-            other => other,
-        })
+        .map_err(|error| match error { error if matches!(error.kind(), ErrorKind::WaitTimeout(_)) => SeleniumBaseError::assertion_failed(format!(
+            "Text '{text}' was unexpectedly visible in element '{css}'"
+        )), other => other, })
     }
 
     /// Asserts that `attribute` on `css` equals `value`, polling until the timeout.
@@ -418,16 +415,11 @@ impl BaseCase {
             Ok(held)
         })
         .await
-        .map_err(|error| match error {
-            SeleniumBaseError::WaitTimeout(_) => {
-                let got = seen.lock().map(|slot| slot.clone()).unwrap_or_default();
-                SeleniumBaseError::assertion_failed(format!(
-                    "Expected attribute '{}' of '{}' to be '{}', but got '{}'",
-                    attribute, css, value, got
-                ))
-            }
-            other => other,
-        })?;
+        .map_err(|error| match error.kind() { ErrorKind::WaitTimeout(_) => { let got = seen.lock().map(|slot| slot.clone()).unwrap_or_default();
+        SeleniumBaseError::assertion_failed(format!(
+            "Expected attribute '{}' of '{}' to be '{}', but got '{}'",
+            attribute, css, value, got
+        )) } _ => error, })?;
         let message = demo::attribute_message(css, attribute, Some(value));
         this.demo_assert_success(&message, Some(css)).await;
         Ok(())
@@ -1354,10 +1346,7 @@ impl BaseCase {
 
     async fn assert_element_inner(&self, css: &Selector) -> Result<(), SeleniumBaseError> {
         let timeout = self.default_wait_secs();
-        let seen = match self.wait_for_element_visible(css, timeout).await {
-            Err(SeleniumBaseError::WaitTimeout(_)) => Err(SeleniumBaseError::assertion_failed(format!("expected element '{css}' to be visible after {timeout}s"))),
-            other => other,
-        };
+        let seen = match self.wait_for_element_visible(css, timeout).await { Err(error) if matches!(error.kind(), ErrorKind::WaitTimeout(_)) => Err(SeleniumBaseError::assertion_failed(format!("expected element '{css}' to be visible after {timeout}s"))), other => other, };
         if seen.is_ok() {
             self.demo_assert_success(&demo::element_message(css), Some(css))
                 .await;
@@ -1376,10 +1365,7 @@ impl BaseCase {
 
     async fn assert_element_absent_inner(&self, css: &Selector) -> Result<(), SeleniumBaseError> {
         let timeout = self.default_wait_secs();
-        match self.wait_for_element_absent(css, timeout).await {
-            Err(SeleniumBaseError::WaitTimeout(_)) => Err(SeleniumBaseError::assertion_failed(format!("expected element '{css}' to be absent after {timeout}s"))),
-            other => other,
-        }
+        match self.wait_for_element_absent(css, timeout).await { Err(error) if matches!(error.kind(), ErrorKind::WaitTimeout(_)) => Err(SeleniumBaseError::assertion_failed(format!("expected element '{css}' to be absent after {timeout}s"))), other => other, }
     }
 
     /// Returns the current page title.
@@ -2420,10 +2406,7 @@ impl BaseCase {
         css: &Selector,
     ) -> Result<(), SeleniumBaseError> {
         let timeout = self.default_wait_secs();
-        match self.wait_for_element_not_visible(css, timeout).await {
-            Err(SeleniumBaseError::WaitTimeout(_)) => Err(SeleniumBaseError::assertion_failed(format!("expected element '{css}' to not be visible after {timeout}s"))),
-            other => other,
-        }
+        match self.wait_for_element_not_visible(css, timeout).await { Err(error) if matches!(error.kind(), ErrorKind::WaitTimeout(_)) => Err(SeleniumBaseError::assertion_failed(format!("expected element '{css}' to not be visible after {timeout}s"))), other => other, }
     }
 
     /// Clicks `css` if it is displayed now, and does nothing if it is not, as

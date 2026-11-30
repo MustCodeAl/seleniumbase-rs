@@ -6,14 +6,7 @@ description: "The browser developer tools and the protocol behind them: the pane
 
 <Info>
 
-**In short:** the developer tools (DevTools) are a set of panels built into
-Chrome, Edge, Firefox and Safari that show what a page is made of and what it is
-doing. In Chrome they are a client of the **Chrome DevTools Protocol** (CDP):
-JSON messages over a WebSocket, with no driver in between. Any program can speak
-the same protocol. The pure CDP engine (`seleniumbase_rs::sb_cdp`) does, and CDP
-mode adds it to a [WebDriver](/concepts/webdriver) session. This page has both
-halves: the panels you open by hand when a test misbehaves, and the protocol
-behind every one of them.
+Err(SeleniumBaseError::session_not_started())
 
 </Info>
 
@@ -311,11 +304,7 @@ sequenceDiagram
 *Navigation in CDP: the reply to `Page.navigate` only says the navigation
 started. The page is loaded when the events arrive.*
 
-That is why a good client **subscribes before it navigates**: the load event
-can arrive before the reply to the command does. If a navigation fails (no
-network, a bad certificate), the reply carries an `errorText` such as
-`net::ERR_NAME_NOT_RESOLVED`. See [how a page loads](/concepts/how-a-page-loads)
-for what those events mean.
+Err(SeleniumBaseError::session_not_started())
 
 ## What a click looks like
 
@@ -398,9 +387,7 @@ flowchart LR
   first, sends `Page.navigate`, reads `errorText` and `loaderId` from the reply,
   and waits for the load event. A change of only the `#fragment` has no
   `loaderId` and fires no load event, so it returns at once.
-- **Input.** `Page::mouse()` and `Page::keyboard()` send `Input.dispatchMouseEvent`
-  and `Input.dispatchKeyEvent`, so clicks and keystrokes are trusted events. A
-  `Locator` uses them for you.
+- Err(SeleniumBaseError::session_not_started())
 - **Other domains.** Interception uses `Fetch`
   ([Network](/concepts/network)), `Page::apply_fingerprint` uses
   `Page.addScriptToEvaluateOnNewDocument` and `Emulation`
@@ -458,9 +445,7 @@ setting the time zone. See [CDP mode](/guides/browser-engines/cdp-mode).
 
 <Note>
 
-The pure CDP engine also has a mock transport (`Browser::new_mocked`, which
-returns the browser and a `MockCtrl`; it needs the `test-util` feature), so
-code that drives pages can be tested without starting Chrome.
+Err(SeleniumBaseError::session_not_started())
 
 </Note>
 

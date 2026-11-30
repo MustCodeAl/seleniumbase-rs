@@ -383,10 +383,8 @@ fn a_page_objects_file_this_command_did_not_write_is_refused() {
     ] {
         let error = extract_text("sb.click(\"#a\");", Some(text)).unwrap_err();
 
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
-            "{text}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{text}");
         assert!(error.to_string().contains("page_objects.rs"), "{error}");
     }
 }
@@ -825,7 +823,7 @@ fn inject_objects_without_page_objects_rs_says_to_extract_first() {
         inject_objects(&test, false).unwrap_err(),
         revert_objects(&test, false).unwrap_err(),
     ] {
-        assert!(matches!(error, SeleniumBaseError::InvalidConfig(_)));
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)));
         assert!(error.to_string().contains("extract-objects"), "{error}");
     }
     assert_eq!(fs::read_to_string(&test).unwrap(), FORM_ORIGINAL);
@@ -844,15 +842,13 @@ fn files_that_cannot_be_used_are_refused_before_anything_is_written() {
             revert_objects(file, false).unwrap_err(),
             objectify(file, false).unwrap_err(),
         ] {
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
-                "{error}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{error}");
         }
     }
     let missing = dir.path().join("missing.rs");
     let error = extract_objects(&missing).unwrap_err();
-    assert!(matches!(error, SeleniumBaseError::Io(_)), "{error}");
+    assert!(matches!(error.kind(), ErrorKind::Io(_)), "{error}");
     assert!(error.to_string().contains("missing.rs"), "{error}");
     assert_eq!(fs::read_to_string(&objects).unwrap(), FORM_OBJECTS);
 }

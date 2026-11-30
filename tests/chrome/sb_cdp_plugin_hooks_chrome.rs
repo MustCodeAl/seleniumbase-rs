@@ -135,10 +135,8 @@ async fn the_hooks_work_against_a_real_chrome() -> Result<(), SeleniumBaseError>
     page.goto(format!("{site}/ok")).await?;
     page.goto(format!("{site}/missing")).await?;
     let cancelled = page.goto("https://prod.example/pay").await;
-    assert!(
-        matches!(&cancelled, Err(SeleniumBaseError::Plugin { plugin, .. }) if plugin == "witness"),
-        "{cancelled:?}"
-    );
+    assert!(matches!(cancelled.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::Plugin{ plugin, .. }) if plugin == "witness"),
+    "{cancelled:?}");
     assert_eq!(
         page.url().await?,
         format!("{site}/missing"),

@@ -861,10 +861,8 @@ mod tests {
             .build()
             .unwrap_err();
 
-        assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "no-such-plugin"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "no-such-plugin"),
+        "{error:?}");
         assert!(error.to_string().contains("known:"), "{error}");
     }
 
@@ -895,10 +893,8 @@ mod tests {
             .plugin_selection(&typo)
             .build()
             .unwrap_err();
-        assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "shield"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "shield"),
+        "{error:?}");
 
         let twice = LaunchOptions::builder()
             .plugins_named(["shield"])
@@ -1214,10 +1210,8 @@ mod tests {
         std::fs::create_dir_all(damaged.path().join("Default")).unwrap();
         std::fs::write(&file, "not json").unwrap();
         let error = write_preferences(damaged.path(), &prefs).unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{error:?}");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "not json");
     }
 
@@ -1273,9 +1267,6 @@ mod tests {
             .executable_path("/definitely/not/a/browser")
             .build()
             .unwrap();
-        assert!(matches!(
-            resolve_binary(&options),
-            Err(SeleniumBaseError::BrowserLaunch { .. })
-        ));
+        assert!(matches!(resolve_binary(&options).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::BrowserLaunch{ .. }) ));
     }
 }

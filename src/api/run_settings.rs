@@ -752,10 +752,8 @@ mod tests {
     fn every_other_level_fails_on_a_difference() {
         for level in [1.0, 2.0, 3.0] {
             let error = apply_check_level(difference(), level).unwrap_err();
-            assert!(
-                matches!(error, SeleniumBaseError::AssertionFailed(_)),
-                "level {level}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::AssertionFailed(_)),
+            "level {level}: {error:?}");
         }
         assert!(apply_check_level(Ok(()), 3.0).is_ok());
     }
@@ -763,10 +761,7 @@ mod tests {
     #[test]
     fn level_zero_still_fails_when_the_baseline_cannot_be_read() {
         let unreadable = Err(SeleniumBaseError::invalid_config("failed to read baseline: denied".to_owned()));
-        assert!(matches!(
-            apply_check_level(unreadable, 0.0),
-            Err(SeleniumBaseError::InvalidConfig(_))
-        ));
+        assert!(matches!(apply_check_level(unreadable, 0.0).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
     }
 
     #[test]
@@ -1188,10 +1183,8 @@ mod tests {
 
         let error = check(&dir, URL, PAGE, 0).unwrap_err();
 
-        assert!(
-            !matches!(error, SeleniumBaseError::AssertionFailed(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::AssertionFailed(_)),
+        "{error:?}");
         assert!(apply_check_level(Err(error), 0.0).is_err());
     }
 
@@ -1201,10 +1194,8 @@ mod tests {
             assert_eq!(check_level(level).unwrap(), expected);
         }
         for level in [-1.0, 0.5, 4.0, f64::NAN, f64::INFINITY] {
-            assert!(
-                matches!(check_level(level), Err(SeleniumBaseError::InvalidConfig(_))),
-                "{level}"
-            );
+            assert!(matches!(check_level(level).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ),
+            "{level}");
         }
     }
 

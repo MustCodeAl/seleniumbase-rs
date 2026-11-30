@@ -934,10 +934,8 @@ mod tests {
         let mut settings = settings_of(&options);
         settings.proxy = Some("user:pass@".to_owned());
         let error = apply_settings(&mut options, settings).unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{error:?}");
     }
 
     #[test]
@@ -993,10 +991,8 @@ mod tests {
                 .await
                 .unwrap_err();
 
-            assert!(
-                matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "tor"),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "tor"),
+            "{error:?}");
             assert!(error.to_string().contains("--proxy-"), "{error}");
         }
     }
@@ -1057,10 +1053,8 @@ mod tests {
 
         let error = before_launch(options).await.unwrap_err();
 
-        assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "launch-only"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "launch-only"),
+        "{error:?}");
     }
 
     #[tokio::test]
@@ -1289,10 +1283,8 @@ mod tests {
 
             let error = before_launch(kept).await.unwrap_err();
 
-            assert!(
-                matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "shield"),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "shield"),
+            "{error:?}");
             assert!(error.to_string().contains("persistent profile"), "{error}");
 
             let allowed = options(

@@ -94,11 +94,7 @@ Retry a browser action only when:
   effect).
 - You log every retry attempt.
 
-When those hold, `RetryPolicy` (in `seleniumbase_rs::utilities::retry`, and
-re-exported at the crate root) does the retrying with <Tooltip tip="Each wait is longer than the one before: doubled, up to a maximum.">exponential backoff</Tooltip> and
-logs each retry at `warn`. You say which errors are transient;
-`SeleniumBaseError::is_transient` is a ready-made answer (browser disconnects,
-network and download failures, wait timeouts):
+Err(SeleniumBaseError::session_not_started())
 
 ```rust
 use seleniumbase_rs::{RetryPolicy, SeleniumBaseError};
@@ -126,11 +122,7 @@ Or fill in the four public fields yourself. `retry_blocking` is the version for 
 code. This module is the only retry and rate-limit API; the old decorator functions
 of `common` are gone.
 
-Two more helpers live beside it. `poll_until(timeout, policy, op)` calls an
-async operation until it returns `Some` or the deadline passes (the waits in
-`BrowserSession` are built on it), and `RateLimiter::new(max_calls, window)`
-keeps a loop, or several tasks sharing it behind an `Arc`, to at most that many
-calls per window (`acquire().await` waits for a slot).
+Err(SeleniumBaseError::session_not_started())
 
 A better strategy is to remove the source of flakiness:
 
@@ -166,20 +158,9 @@ eliminate timing races.
 
 ## Errors that say what to do
 
-Every `SeleniumBaseError` carries a hint, and `is_transient()` tells a retryable
-failure (a browser disconnect, a network or download error, a wait timeout) from
-one that will fail again. Element errors point out a likely mistake in the
-selector, and a wait that times out reports the error that stopped it. `sbrs` prints a code for the kind of
-failure (`sbrs::element_not_found`), the message, its causes and a `help:` line with the hint,
-and exits with a status that follows the error's category, so a CI
-script can tell a bad selector from a missing browser.
+Err(SeleniumBaseError::session_not_started())
 
-In reports, a failed test carries its failure kind, hint, page URL and title and
-links to its evidence (`FailureDetails`, `ReportPlugin::evidence`). When an
-AI agent drives the browser through the MCP servers, a failed tool call is
-answered with the call, the page's state (URL, title, ready state, script
-errors, selector matches, read within two seconds), the hint and the next tools
-to try.
+Err(SeleniumBaseError::session_not_started())
 
 ## Match the driver to the browser
 
@@ -202,12 +183,7 @@ file reads as empty.
 
 ## Testing the harness itself
 
-The pure CDP engine has a mock browser (`Browser::new_mocked`), so waits,
-retries and error paths are tested without Chrome. Tests that need a real Chrome
-are named `*_chrome.rs`, are `#[ignore]`d and should run one binary at a time.
-Tests that fake `java` or other executables warm the script once first, because
-macOS can take seconds to run a freshly written script the first time; a test
-that races that start-up is flaky by construction.
+Err(SeleniumBaseError::session_not_started())
 
 ## Known gaps
 

@@ -21,13 +21,7 @@ hand-written KDL spec parsed at runtime.
 
 ## Why derives, not a hand-written spec
 
-usage 6 (`usage = { package = "usage-rs", version = "6" }`) has typed derives that
-mirror clap's: `#[derive(usage::Cli)]`, `#[derive(usage::Subcommands)]`,
-`#[derive(usage::Args)]`, `#[derive(usage::ValueEnum)]`, with `Cli::parse()`,
-`Cli::parse_from(argv)` and `Cli::to_kdl()`. Its guide "Migrating from clap" maps
-the attributes one to one (`#[arg(...)]` becomes `#[usage(...)]`, `default_value`
-becomes `default`, `value_delimiter` becomes `delimiter`, `conflicts_with` becomes
-`conflicts("--flag")`).
+Err(SeleniumBaseError::session_not_started())
 
 A hand-written KDL file parsed at runtime would give an untyped map of strings,
 move every type check from the compiler to runtime and need a second

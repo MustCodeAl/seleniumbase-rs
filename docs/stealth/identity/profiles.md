@@ -15,9 +15,7 @@ and a session policy for scraping, is in
 
 ## External profile payloads
 
-The `profile_payloads::ProfileParams` type maps to a `Fingerprint` via
-`ProfileParams::to_fingerprint()`. `ProfileParams::to_browser_config(webdriver_url)`
-returns a `BrowserConfig` with that fingerprint attached.
+Err(SeleniumBaseError::session_not_started())
 
 ```rust
 use seleniumbase_rs_stealth::identity::profile_payloads::ProfileParams;
@@ -31,17 +29,7 @@ fn load_external_profile(raw_json: &str) -> Result<(), Box<dyn std::error::Error
 }
 ```
 
-The returned `mode` follows the payload's `automation` field: `playwright` and
-`puppeteer` give `DriverMode::Cdp`; `selenium` (the default when the field is
-absent) and the Firefox browser types give `DriverMode::WebDriver`; anything else
-gives `DriverMode::Uc`. The script and protocol overrides are applied only in
-`Cdp` and `Uc` mode, so a payload that keeps `selenium` is launched with the launch
-arguments only. The payload's `cmd_params` become Chrome flags only when the switch is
-on the crate's allowlist of fingerprint and quiet-browser switches (`lang`,
-`user-agent`, `window-size`, `disable-features`, `force-webrtc-ip-handling-policy`,
-`disable-quic`, ...); anything else, from `--renderer-cmd-prefix` to
-`--remote-allow-origins` or `--disable-web-security`, is refused and logged, named
-or not. The Pure CDP engine does not pass `cmd_params` at all.
+Err(SeleniumBaseError::session_not_started())
 
 The payload keeps its own format, because other tools write it: the flags are
 strings (`ProfileFlags`) and the nested sections (`navigator`, `screen`, ...)
@@ -137,10 +125,7 @@ natural; an unknown word is `Natural` instead of `mask`.
 
 ## Native Fingerprint Profile JSON Format
 
-The crate's native profile format (`Fingerprint::load`, `Fingerprint::from_json`,
-`fp.to_json_pretty()`) stores the complete anti-detection profile as formatted JSON.
-Files are capped at 4 MiB (`Fingerprint::MAX_FILE_BYTES`) and saved atomically with `0600`
-permissions to protect stored proxy credentials.
+Err(SeleniumBaseError::session_not_started())
 
 A `Natural` setting is omitted in JSON output. Each setting field can be:
 - `"natural"`: Keep browser default
@@ -250,8 +235,5 @@ for warning in &report.warnings {
 }
 ```
 
-`tests/fingerprint_randomized.rs` asserts that `Fingerprint::randomized` gives no
-errors and no warnings for every OS, for seeds 0 to 1499 and ten edge seeds
-(`0`, `u64::MAX`, `1 << 63` and others). If you edit a generated profile with
-`to_builder()`, run `validate()` again afterwards.
+Err(SeleniumBaseError::session_not_started())
 

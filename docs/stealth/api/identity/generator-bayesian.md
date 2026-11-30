@@ -8,7 +8,7 @@ description: "API reference for seleniumbase_rs_stealth::identity::fingerprint::
 
 These submodules under `seleniumbase_rs_stealth::identity::fingerprint` handle correlated persona generation, joint-distribution sampling, protocol conversions, and cross-surface consistency diagnostics.
 
-## Flat profile model (`identity::fingerprint::profile`)
+## Err(SeleniumBaseError::session_not_started())
 
 `ProfileFingerprint` provides a flat, JSON-serializable snapshot of a browser identity (`from_fingerprint(&fp)`, `to_fingerprint()`), alongside structured hardware and media tables:
 
@@ -16,7 +16,7 @@ These submodules under `seleniumbase_rs_stealth::identity::fingerprint` handle c
 - Audio & Media: `AudioMetadata`, `AudioDynamicsCompressor`, `MediaDeviceMetadata`, `MediaDeviceInfo`
 - Environment & Hints: `BatteryMetadata`, `NetworkMetadata`, `ClientHintsHighEntropy`
 
-## Seeded & constrained generator (`identity::fingerprint::generator`)
+## Err(SeleniumBaseError::session_not_started())
 
 `FingerprintGenerator` builds a coherent `GeneratedFingerprint` from a deterministic seed and optional `FingerprintOptions`:
 
@@ -39,7 +39,7 @@ assert!(generated.display.width >= 1440);
 
 Built-in `FingerprintOptions` constructors: `windows_chrome()`, `macos_chrome()`, `linux_chrome()`, `android_chrome()`, `ios_safari()`. Constraint helpers: `ScreenConstraints`, `ConnectionOverride` (`ConnectionProfile`), and `BatteryOverride` (`BatteryProfile`).
 
-## Bayesian sampler, headers & converters (`identity::fingerprint::bayesian`)
+## Err(SeleniumBaseError::session_not_started())
 
 | Type / function | Key methods |
 |---|---|

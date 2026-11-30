@@ -16,7 +16,7 @@ A `LaunchOptions` is built with `LaunchOptions::builder()`, then `build()`, whic
 
 A builder setter writes one setting and reads no other, so the order of the calls changes nothing. A value set on the builder wins; else the value of the `BrowserConfig` given to `browser_config`; else the default. The lists (`arg`, `extension`, `preference`, `disable_features`, `enable_features`, `host_resolver_rules`) are added together, the config's first and the builder's after it. A switch the builder turns on or off (`dark_mode(false)`, say) is decided by the builder. `mobile(false)` turns the phone off whatever else asks for one.
 
-The built `LaunchOptions` keeps the settings it was made from, so one of them can change later: `options.into_builder()` starts a `LaunchOptionsBuilder` from those settings, a setter (`headless(headless)`, `proxy(proxy)`, `arg(arg)`, `url(url)`, `plugins(set)`) changes one, and `build()` makes the options again (a `Result`, since the combination is checked again), as in `options.into_builder().headless(true).build()?`. To attach a `Fingerprint` or `StealthLayer` to `LaunchOptions`, use `LaunchOptionsFingerprintExt::with_fingerprint(&fp)` or `with_stealth(&layer)` from [`seleniumbase-rs-stealth`](/stealth/api/client/migration) (which preserves existing hooks and explicit caller overrides).
+Err(SeleniumBaseError::session_not_started())
 
 ## Launch and attach
 

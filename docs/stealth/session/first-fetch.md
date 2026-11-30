@@ -14,7 +14,7 @@ that re-exports all of `seleniumbase-rs` alongside `identity`, `client`, `networ
 
 <Visibility for="agents">
 
-Summary for AI exports: one Git dependency, `seleniumbase-rs-stealth`. It re-exports all of `seleniumbase-rs` alongside four layers: `identity` (always on), `client`, `network`, and `session`. By default (`session` feature), `identity`, `client`, `network::spec`, `network::proxy`, and `session::CdpSession` build with zero BoringSSL or cmake. Enable `features = ["network"]` for BoringSSL-backed TLS/HTTP2 impersonation (`network::{WireFormat, MitmProxy}`, `session::{HttpSession, HybridSession}`). Import `session::CdpSession`, `session::HttpSession`, `session::HybridSession`, and `network::MitmProxy` directly from `seleniumbase_rs_stealth`. UC mode in core is Layer 0 and does not impersonate TLS. `CdpSession` drives a real Chrome with no TLS spoofing. `HttpSession` and `HybridSession` need `network` and refuse any browser/OS pair that was not measured. Only Chrome 155 on macOS is measured.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -186,15 +186,7 @@ time zone the browser presents while it leaves through that proxy. The
 credentials are taken out of the string at once and do not appear in `Debug`,
 logs, events or errors.
 
-`fetch` returns a `CdpFetch` (the URL after redirects, the status, the
-headers, the rendered body, the detection, and how many loads it took). A
-challenge is solved in the browser and the page is loaded again. Repeated
-challenges rotate the egress and then the profile. The default is three
-attempts per URL, which gives up before the profile ladder starts, so raise
-`max_challenge_attempts` when one fetch should climb that far. A rate
-limit or a block with nowhere to rotate starts a cooldown
-(`SessionError::CoolingDown`). Close the scraper yourself: there is no idle
-timeout.
+Err(SeleniumBaseError::session_not_started())
 
 The decisions, the identity file and the events are on
 [CdpSession](/stealth/session/cdp-session). The cookie jar and

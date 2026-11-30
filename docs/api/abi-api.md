@@ -32,14 +32,7 @@ The crate root exposes the following modules:
 | `js_code` | `quote`, which turns a Rust string into a JavaScript string literal for the scripts the crate builds. |
 | `json` | `json!`, `Value` and the parsing functions of `serde_json` that the API uses, so a project needs no `serde_json` line. |
 
-| `macros` | `#[macro_export]` convenience macros (also re-exported at the crate root). |
-| `mcp` | MCP servers (`cdp`, `driver`, `sb`, `dev`) and the types to build more: `Host`, `ToolDef`, `Args`, `Output`, `ToolError`. Behind the `mcp-server` feature. |
-| `plugins` | Reporting and logging plugin interfaces (S3, screenshots, page source, driver manager, observer). |
-| `resources` | Where downloaded browser drivers live and how a chromedriver is found. |
-| `sb_cdp` | Pure CDP engine: `Browser`, `Page`, `Locator`, input, human-paced input (`sb_cdp::human`), cookies/storage/window/emulation, retrying expectations, CAPTCHA solving, isolated `BrowserContext`s, a `BrowserPool` with an in-memory `SessionStore`, and (with `test-util`) a mock browser. |
-| `undetected` | Undetected-Chrome launch helpers (`uc`), binary patching (`patcher`), detached process management (`dprocess`), and CDP request reactor (`reactor`). |
-| `utilities` | Selenium IDE, Grid, and Python-to-Rust importer. |
-| `utils` | Selectors, shadow DOM helpers, translations, and extension builders. |
+Err(SeleniumBaseError::session_not_started())
 
 <Note>
 
@@ -78,12 +71,7 @@ use seleniumbase_rs::{selector, sb_test, sb_open, uc_config};
 
 ## Capability traits
 
-The public API is organized into capability traits in `api::traits`. They are
-implemented by `BaseCase` (WebDriver) and by `sb_cdp::Page` (Pure CDP), and can
-be used to write helpers that run on either engine. None of their signatures
-mentions an engine's own types. Their methods are native `async fn`s whose futures
-are `Send`, so a generic helper can be passed to `tokio::spawn`; the traits are not
-dyn compatible, so take a generic or an `impl Trait`, not a `dyn`:
+Err(SeleniumBaseError::session_not_started())
 
 | Trait | Responsibility |
 |---|---|

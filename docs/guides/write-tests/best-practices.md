@@ -10,12 +10,7 @@ same few causes: a browser the test started itself, a fixed sleep, a selector
 that matches the wrong element, a handle that went stale, one tab used by two
 flows. The habits and rules on this page are the short list that prevents them.
 
-They are written for people and for AI coding assistants. The same list is in
-[`AGENTS.md`](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/AGENTS.md)
-at the root of the repository, ready to paste into the instructions of a project
-that uses the crate. It follows the checklist that `thirtyfour` publishes as
-[Reliable AI-Generated Tests](https://github.com/stevepryde/thirtyfour/blob/main/docs/src/getting-started/reliable-tests.md),
-with every item written in terms of this crate's API.
+Err(SeleniumBaseError::session_not_started())
 
 <Info>
 
@@ -31,7 +26,7 @@ with every item written in terms of this crate's API.
 
 <Visibility for="agents">
 
-Summary for AI exports: write each browser test as `#[rstest] #[tokio::test] async fn name(sb: Sb) -> Result<()> { sb.run(async |sb| { .. }).await }` (feature `testing`), or `sb_cdp: SbCdp` with `sb_cdp.run(async |page| { .. })` for the pure CDP engine; never start a browser by hand in a test body. Import only from `seleniumbase_rs`. Use stable selectors (`#id`, `[data-testid="x"]`, `link=Text`). Never sleep: actions wait, and `wait_for_element_visible`, `wait_for_text`, `wait_for_element_absent` or `locator.wait_for(State::Absent)` cover the rest. Assert with the retrying assertions (`assert_text(text, selector)` takes the text first, `locator.expect().to_have_text(..)`), not `text` plus `assert_eq!`. A selector or `Locator` acts on the first match: scope it, and use `locator.strict()` (pure CDP) or `expect().to_have_count(1)` when there must be exactly one. Do not keep an `Element` across a page change. Cleanup: the fixture and `run_browser_test` close the browser; a `Browser` you launch is closed on both paths. Evidence is `latest_logs/<test id>/`; add to it with `save_screenshot_to_logs` and `save_page_source_to_logs`, never print page source. One fixture test, one `BrowserPool` lease or one `BrowserContext` per concurrent flow. CI runs `SB_HEADLESS=true cargo test`. Raw protocol calls (`Page::execute`, `Browser::execute`, `BaseCase::execute_cdp_cmd`) live in one helper behind a feature of the test crate. Test code that drives pages without Chrome through `Browser::new_mocked()` (feature `test-util`). Credentials and data come from `sb.account()`, `sb.data()`, `sb.variables()`, never from the file.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -361,11 +356,7 @@ sb.quit().await?;
 
 </CodeGroup>
 
-Without the feature `testing`, `run_browser_test(BrowserConfig::default(), async |sb| { .. })`
-and `run_cdp_test(LaunchOptions::default(), async |page| { .. })` close the browser
-on every path too, but they read no configuration (no reruns, no time limit) and
-keep no evidence. [Writing Browser Tests](/guides/write-tests/rust-test-tooling)
-has the setup and the settings.
+Err(SeleniumBaseError::session_not_started())
 
 ### 2. Import from `seleniumbase_rs` only
 
@@ -450,11 +441,7 @@ sb.sleep(3.0).await; // too long when fast, too short when slow
 
 </CodeGroup>
 
-To change how long everything waits, set the default once (`sb.set_timeout(30).await?`)
-or narrow it for one locator (`page.locator(..).with_timeout(Duration::from_secs(30))`).
-A wait that runs out fails with `SeleniumBaseError::WaitTimeout`, which names the
-selector and the state it waited for. [Waits and Assertions](/guides/write-tests/utilities#waits-and-assertions)
-lists every wait.
+Err(SeleniumBaseError::session_not_started())
 
 ### 5. Assert with the retrying assertions
 
@@ -693,11 +680,7 @@ and the `SB_*` variables, so the choice belongs to the environment:
 SB_HEADLESS=true cargo test
 ```
 
-Do not write `BrowserConfigBuilder::headless(false)` or `LaunchOptionsBuilder::headless(false)` into a committed
-test: a headed browser needs a display, which a CI server does not have.
-`BrowserConfig::default()` is already headless and does not read `SB_HEADLESS`;
-the pure CDP engine, started from `LaunchOptions` by hand, is headless on Linux
-and headed elsewhere until the options say otherwise. [Headless and headed browsers](/guides/configure-runs/headless) has the table.
+Err(SeleniumBaseError::session_not_started())
 
 ### 12. Write a body that is safe to run twice
 
@@ -784,10 +767,7 @@ and `AssertionApi`, which `BaseCase` and `Page` both implement; see
 
 ### 14. Test page-driving code without Chrome
 
-For code of your own that drives a page (a helper, a retry, what it sends), do not
-start Chrome. With the feature `test-util`, `Browser::new_mocked()` returns a
-browser backed by a scripted `MockCtrl`, and `sb_cdp.run_with_browser(..)` runs a
-fixture test on it. Keep the real browser for what only a browser can show.
+Err(SeleniumBaseError::session_not_started())
 
 ```toml
 [dev-dependencies]

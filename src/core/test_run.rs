@@ -1712,10 +1712,8 @@ mod finalizer_tests {
         let run = run(root.path());
         let finalizer = RunFinalizer::new(run.clone(), TestId::named("f::no_browser"));
         finalizer.begin("f.no_browser").await;
-        let error = SeleniumBaseError::BrowserLaunch {
-            binary: "chrome".to_owned(),
-            reason: "no display".to_owned(),
-        };
+        let error = SeleniumBaseError::from(ErrorKind::BrowserLaunch { binary: "chrome".to_owned(),
+        reason: "no display".to_owned(), });
         finalizer.launch_failed(&end(Outcome::Failed(&error))).await;
 
         let results = run.snapshot().unwrap().results;

@@ -36,7 +36,7 @@ flowchart LR
 
 <Visibility for="agents">
 
-Summary for AI exports: a profile payload (`ProfileParams`, from `seleniumbase_rs_stealth::identity::profile_payloads`) describes a browser persona with `name`, `browser_type`, `os_type`, `parameters.flags` (a word or literal per key), `parameters.fingerprint` (explicit values), `parameters.storage` and `parameters.proxy`. `params.to_browser_config(url)` builds the `BrowserConfig` and `apply_runtime_overrides(&mut sb)` applies the CDP and window parts. An unknown flag word is logged and read as `natural`.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 

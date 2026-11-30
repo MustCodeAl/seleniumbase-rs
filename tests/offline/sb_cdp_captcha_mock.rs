@@ -215,10 +215,7 @@ async fn rotations_set_on_the_options_are_carried_and_the_rounds_run_all_the_sam
     let error = page.solve_captcha_with(&options).await.unwrap_err();
 
     // A page has no proxy and no fingerprint to change: the rounds run, then the error.
-    assert!(matches!(
-        error,
-        SeleniumBaseError::Captcha { attempts: 3, .. }
-    ));
+    assert!(matches!(error.kind(), ErrorKind::Captcha{ attempts: 3, .. }));
     assert_eq!(presses.load(Ordering::SeqCst), 3);
     assert!(options.proxy_rotation_due(1));
     assert!(options.fingerprint_rotation_due(2));

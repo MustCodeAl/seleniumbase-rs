@@ -202,7 +202,7 @@ mod tests {
     #[test]
     fn aes_requires_32_byte_key() {
         let result = aes_encrypt("x", b"short");
-        assert!(matches!(result, Err(SeleniumBaseError::InvalidConfig(_))));
+        assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidConfig (_)) ) );
     }
 
     #[test]
@@ -247,27 +247,16 @@ mod tests {
             "sbenc1:1000:!!!:BBBB",
             "other:1000:AAAA:BBBB",
         ] {
-            assert!(
-                matches!(
-                    decrypt_with_passphrase(bad, "x"),
-                    Err(SeleniumBaseError::InvalidConfig(_))
-                ),
-                "{bad:?}"
-            );
+            assert!(matches!(decrypt_with_passphrase(bad, "x").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ),
+            "{bad:?}");
         }
     }
 
     #[test]
     fn a_token_cannot_demand_an_unbounded_work_factor() {
         let hostile = "sbenc1:4000000000:AAAAAAAAAAAAAAAAAAAAAA==:AAAA";
-        assert!(matches!(
-            decrypt_with_passphrase(hostile, "x"),
-            Err(SeleniumBaseError::InvalidConfig(_))
-        ));
-        assert!(matches!(
-            decrypt_with_passphrase("sbenc1:0:AAAAAAAAAAAAAAAAAAAAAA==:AAAA", "x"),
-            Err(SeleniumBaseError::InvalidConfig(_))
-        ));
+        assert!(matches!(decrypt_with_passphrase(hostile, "x").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
+        assert!(matches!(decrypt_with_passphrase("sbenc1:0:AAAAAAAAAAAAAAAAAAAAAA==:AAAA", "x").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
     }
 
     #[test]

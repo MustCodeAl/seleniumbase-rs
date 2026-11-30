@@ -847,7 +847,7 @@ mod tests_tours {
             .selector("//div[text()='x']")
             .await
             .unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::InvalidSelector(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)), "{error:?}");
         assert_eq!(sb.tours["default"].steps().len(), 3, "the bad step was not added");
     }
 
@@ -953,7 +953,7 @@ mod tests_tours {
         let mut sb = driver.base_case().await.somebody_watching();
         sb.add_tour_step("only").name("other").await.unwrap();
         let error = sb.play_tour().name("mine").await.unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::InvalidConfig(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)), "{error:?}");
         assert!(error.to_string().contains("Tour {mine} does not exist!"), "{error}");
         let error = sb.play_tour().await.unwrap_err();
         assert!(error.to_string().contains("Tour {default} does not exist!"), "{error}");

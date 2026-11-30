@@ -8,7 +8,7 @@ description: "API reference for seleniumbase_rs_stealth::identity::{profile_payl
 
 `identity::profile_payloads` parses third-party profile creation JSON payloads into coherent `Fingerprint`s and `BrowserConfig`s, while `identity::capture` parses in-page probe measurements back into a v2 `Fingerprint` for self-consistency checks.
 
-## External profile JSON payloads (`identity::profile_payloads`)
+## Err(SeleniumBaseError::session_not_started())
 
 `ProfileParams` models a structured `POST /profile/create` body (`Parameters`, `ProfileFlags`, `StorageOptions`, nested `ProfileFingerprint`, `NavigatorFingerprint`, `ScreenFingerprint`, `ProfileProxy`, `CmdParams`). Unknown flag keywords are logged cleanly and resolved as `Spoof::Natural`.
 
@@ -42,9 +42,9 @@ assert!(fp.validate().is_coherent());
 # Ok::<(), seleniumbase_rs_stealth::json::Error>(())
 ```
 
-## Live browser probe capture (`identity::capture` & `identity::js`)
+## Err(SeleniumBaseError::session_not_started())
 
-`capture` exposes the probe script (`identity::js::capture_js::CAPTURE_JS`) and maps probe JSON (`PROBE_VERSION == 1`) into a `CapturedFingerprint`:
+Err(SeleniumBaseError::session_not_started())
 
 | Item | Role |
 |---|---|

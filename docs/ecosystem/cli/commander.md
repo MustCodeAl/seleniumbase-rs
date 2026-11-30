@@ -78,11 +78,7 @@ Commander discovers:
 It does not descend into subfolders, and it does not look for scenarios or any
 other file type.
 
-Select an item and press `Enter`. Commander runs `cargo test --test <name>` for
-a test or `cargo run --example <name>` for an example, waits for it to finish
-(the UI does not redraw meanwhile), and shows a popup: `PASS: <name>` with a
-green border, or `FAIL: <name> (exit code: ...)` with a red one, followed by the
-last 20 lines of the combined standard output and standard error.
+Err(SeleniumBaseError::session_not_started())
 
 ## Tips
 

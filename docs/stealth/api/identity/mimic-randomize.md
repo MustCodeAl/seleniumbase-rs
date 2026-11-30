@@ -8,7 +8,7 @@ description: "API reference for seleniumbase_rs_stealth::identity::fingerprint::
 
 `identity::fingerprint::mimic` models real-world browser, machine, place, and rendering baselines, while `identity::fingerprint::randomize` provides the deterministic persona tables behind `Fingerprint::randomized` and `Spoof::Random`.
 
-## Recorded specimens (`identity::fingerprint::mimic`)
+## Err(SeleniumBaseError::session_not_started())
 
 `Specimen` has four typed lookup keys:
 
@@ -42,7 +42,7 @@ fn build_from_specimens() -> Result<Fingerprint, Box<dyn std::error::Error>> {
 
 Unknown names return `UnknownSpecimen` (`err.name()`, `err.kind()`) listing valid candidates. Verified recordings also expose `Provenance` (`recorded`, `tool`, `browser`, `headless`, `host`).
 
-## Deterministic tables (`identity::fingerprint::randomize`)
+## Err(SeleniumBaseError::session_not_started())
 
 | Item | Signature / constant | Role |
 |---|---|---|

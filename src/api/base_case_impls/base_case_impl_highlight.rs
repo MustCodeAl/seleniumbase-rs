@@ -190,7 +190,7 @@ impl BaseCase {
         .run_highlight(css, loops, scroll, demo::DEFAULT_TIMEOUT)
         .await
     {
-        Err(skipped @ SeleniumBaseError::Skipped(_)) => Err(skipped),
+        Err(skipped) if skipped.is_skipped() => Err(skipped),
         _ => Ok(()),
     } }
 

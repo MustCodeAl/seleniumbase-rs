@@ -101,7 +101,7 @@ impl BrowserSession {
             None if self.external_page.is_some() => Err(SeleniumBaseError::unsupported("this needs the WebDriver engine, but the session is a direct CDP attachment \
                  (cdp_url): use the cdp_* methods or pure_cdp_page()"
                 .to_owned())),
-            None => Err(SeleniumBaseError::SessionNotStarted),
+            None => Err(SeleniumBaseError::session_not_started()),
         }
     }
 

@@ -458,7 +458,7 @@ async fn an_address_that_is_taken_is_an_mcp_error() {
     )
     .await
     .expect_err("the port is in use");
-    assert!(matches!(error, SeleniumBaseError::Mcp { .. }), "{error:?}");
+    assert!(matches!(error.kind(), ErrorKind::Mcp{ .. }), "{error:?}");
     assert!(error.to_string().contains("http"), "{error}");
 }
 

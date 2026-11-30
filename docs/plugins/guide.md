@@ -41,7 +41,7 @@ drives the browser.
 
 <Visibility for="agents">
 
-Summary for AI exports: a browser plugin is a Rust crate that implements `Plugin` and runs hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`) around a browser launch. Turn plugins on with the `plugins` feature, build a `PluginSet`, and give it to `LaunchOptionsBuilder::plugins` (pure CDP engine) or `BrowserConfigBuilder::plugins` (`BaseCase`). Plugins fail closed: a refusal or a hook error stops the launch or the tab with `SeleniumBaseError::Plugin`. A plugin is Rust code that runs with your program's rights. Since plugin API 0.1.3 a plugin can also steer navigation (`before_navigate`, `after_navigate`), block or watch requests (`network`, `on_request`, `on_response`), change browser contexts (`before_context`), hear tests start and end (`on_test_start`, `on_test_end`) and offer a task run by name (`task`, `sbrs plugin run NAME`, the MCP tool `run_plugin_task`); those hooks need a capability declared in `metadata()`. A panic in a hook becomes `PluginError::Panicked`, and a set with a timer cuts a hook off at its time limit with `PluginError::Timeout`.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -55,13 +55,7 @@ release 0.3.0 and later (the WebDriver engine from 0.4.0):
 seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.10.0", features = ["plugins"] }
 ```
 
-The official plugins are features of their own (`plugin-shield`,
-`plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`,
-`plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-imap`, `plugin-tor`, and `plugins-builtin` for all of them),
-turned on by name in the settings file, in `SB_PLUGINS`, in a builder call, or
-on the command line (`sbrs --plugin shield open https://example.com`, with the
-plugins compiled into the prebuilt `sbrs` and `sbrs-mcp`): see
-[Choosing plugins](/plugins/selecting).
+Err(SeleniumBaseError::session_not_started())
 
 The plugin API is its own crate, `seleniumbase-rs-plugin`, in the
 [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)
@@ -248,13 +242,7 @@ A plugin crate depends on `seleniumbase-rs-plugin` (and `serde_json`), never on
 
 ### Packages
 
-`packages` returns JavaScript and CSS to load into every tab:
-`Package::script(code)`, `Package::style(css)`, `Package::script_url(url)` and
-`Package::style_url(url)`. Each must say where it loads, `.only_on(["example.com"])`
-or `.everywhere()`; a package that says neither is refused when the browser
-starts, so a plugin never loads a script into every site by accident. For a URL,
-pin the version and add `.integrity("sha384-...")` so the browser checks the
-file.
+Err(SeleniumBaseError::session_not_started())
 
 ### Requirements and dependencies
 
@@ -430,14 +418,7 @@ JSON in `--input` and writes each result as one JSON line to `--out`:
 sbrs plugin run crawler --input crawl.json --out found.jsonl
 ```
 
-An MCP client runs one with the `run_plugin_task` tool of the `cdp` server, and
-gets the results as progress. The official [fetcher](/plugins/builtin/fetcher),
-[extractor](/plugins/builtin/extractor), [batcher](/plugins/builtin/batcher),
-[crawler](/plugins/builtin/crawler) and [imap](/plugins/community/imap) plugins are tasks; their
-pages list their inputs. A task needs the pure CDP engine: the WebDriver engine
-refuses a plugin that offers one. From Rust,
-`plugin_host::run_task(options, name, &input, &sink, &prompt)` launches the
-browser, runs the task and closes the browser.
+Err(SeleniumBaseError::session_not_started())
 
 
 ## When the hooks run
@@ -481,24 +462,9 @@ What reaches a plugin depends on the browser:
 | `add_init_script`, and packages | `Page.addScriptToEvaluateOnNewDocument` for the window's next documents, and run in the current one | run now as a WebDriver script, and again after each `open` | as Firefox |
 | `evaluate` | a WebDriver script in the current frame | the same | the same |
 
-On Firefox and Safari a script for every document runs after the page's own
-scripts, not before them, and as the body of a function: its top-level
-declarations stay local, so assign to `window` to share a value. It runs again
-only after `open` (`BrowserSession::goto`), not after a click, a redirect,
-`refresh`, `go_back` or `go_forward` takes the window to another document. A
-plugin that must run before the page's scripts, or that needs `send`, should
-say `Requirements::CHROMIUM_ONLY`, so it is refused on those browsers instead
-of half working.
+Err(SeleniumBaseError::session_not_started())
 
-The set is also checked against what the engine can give. A plugin that declares
-what it needs (`metadata()`) is refused before anything starts when the engine
-cannot provide it: WebDriver has no network observation or interception, and
-Firefox and Safari have no DevTools channel. A WebDriver server that answers
-`browserName: tauri` (tauri-plugin-sbrs-automation) is checked again once the
-session exists, as an embedded webview, which gives page scripts and
-evaluation only; a refusal quits the session. A plugin that declares nothing is
-not refused for lack of a DevTools channel on those browsers, as before: it
-fails when it calls `send`.
+Err(SeleniumBaseError::session_not_started())
 
 The launch settings that are Chromium switches (`host_resolver_rules`,
 `disable_features`, `enable_features`, `webrtc_policy`, `disable_quic`) become
@@ -530,14 +496,7 @@ not leave an unprotected browser.
 Errors from `on_close` are logged (event `cdp.plugin.close.failed`) and do not
 stop the browser from closing.
 
-A plugin cannot take the program down. A panic in any hook is caught and comes
-back as `PluginError::Panicked`, naming the plugin and the hook. A set that has
-a timer (`PluginSet::builder().timer(timer).build()` or `set.into_builder().timer(timer).build()`) cuts every hook off at its limit with
-`PluginError::Timeout`: `before_navigate` 5 s, `on_request` 2 s (the request is
-blocked), `before_launch` and `on_test_end` 30 s, every other hook 10 s. A
-plugin may ask for other limits by setting the fields of a `Budgets::default()`
-and passing it to `Metadata::budget`; a limit is raised no higher than four
-times the default. A set without a timer applies no limit.
+Err(SeleniumBaseError::session_not_started())
 
 Every browser, tab and context handle a hook gets is guarded for that plugin.
 `Fetch.*`, `Target.setAutoAttach`, `Browser.close` and the crash commands are
@@ -548,16 +507,7 @@ and a hook that would run its own hooks again (navigating inside
 `on_protocol_event`, `before_close`, `on_context_closed`, `on_test_start` and
 `on_test_end` are logged and change nothing.
 
-On the WebDriver engine, a refusal, a launch setting the browser cannot take,
-or an error from `before_launch`, `on_browser`, a package or `on_page_created`
-for the first window stops `BaseCase::new` (or `BrowserSession::connect`) with
-`SeleniumBaseError::Plugin`, and a browser that had started is quit first. For
-a window opened later, the error is what the call that opened it returns; the
-window stays open, so close it or stop the test. A value the browser cannot be
-given (an extension folder whose path holds a comma, a Firefox preference that
-is a fraction) is `SeleniumBaseError::InvalidConfig`, as is plugins with
-`reuse_session`. Errors from `on_close` are logged as
-`webdriver.plugin.close.failed`.
+Err(SeleniumBaseError::session_not_started())
 
 ## Security
 

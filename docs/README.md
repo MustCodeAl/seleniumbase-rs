@@ -71,10 +71,7 @@ cd my_first_test
 
 <Step title="Add the dependencies" icon="box">
 
-The crate is installed from git (it is not on crates.io). It is the only
-dependency: it re-exports the Tokio runtime that runs the async code
-(`seleniumbase_rs::tokio`), so the examples need no other crate. See
-[Imports and dependencies](/guides/get-started/getting-started#imports-and-dependencies) for what else it re-exports.
+Err(SeleniumBaseError::session_not_started())
 
 ```toml Cargo.toml
 [dependencies]

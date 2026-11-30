@@ -126,7 +126,7 @@ pub fn client_builder(&self) -> Result<wreq::ClientBuilder, WireFormatError>
 - `for_system`: The newest measured entry of a browser on one operating system.
 - `from_measured`: A profile from one measured entry.
 - `random`: A profile for a seeded random identity on a measured system.
-- `from_fingerprint`: A profile for the identity of a fingerprint (`ClientHeaders::from_fingerprint`: its user agent, languages and client hints, the hints computed from its Chrome major unless it sets its own), riding the measured TLS and HTTP/2 of its operating system. To change the language, localize the fingerprint first (`LocaleExt::localize`).
+- Err(SeleniumBaseError::session_not_started())
 - `builder`: A builder that layers custom inputs over a measured base.
 - `validate`: Checks that the specs can be sent and the headers are valid.
 - `source`: Where the profile comes from, such as `chrome-155-macos`.
@@ -202,7 +202,7 @@ pub fn build(mut self) -> Result<WireFormat, WireFormatError>
 - `permute_extensions`: Lets `BoringSSL` shuffle the extensions on every connection, as Chrome does, or pins their order. A JA3, `JA4_ro` or similar input pins the order; its JA3 is then exact.
 - `akamai`: Replaces the HTTP/2 SETTINGS, connection window, PRIORITY frames and pseudo-header order with an Akamai fingerprint. The HEADERS priority fields stay the base's.
 - `fingerprint`: Takes the identity (the `User-Agent`, the `Accept-Language` and the client hints) of a core fingerprint, as `ClientHeaders::from_fingerprint` reads it. Fails with `WireFormatError::Fingerprint` for a fingerprint without a user agent.
-- `client_headers`: Takes the identity from `ClientHeaders` captured from a browser (`ClientHeaders::from_captured`) or written by hand, the other way to fill the client hints.
+- Err(SeleniumBaseError::session_not_started())
 - `header`: Sets a header of one request shape: replaced in place (keeping its position and spelling) when the list has it, appended when it does not.
 - `without_header`: Removes a header of one request shape.
 - `header_order`: Puts the named headers of one request shape first, in this order; the others follow in their old order. A name that is not in the list is refused by `build`.

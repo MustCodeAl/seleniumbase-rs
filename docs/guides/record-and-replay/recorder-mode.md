@@ -23,7 +23,7 @@ another one `BaseCase::new` fails.
 
 <Visibility for="agents">
 
-Summary for AI exports: `sbrs mkrec tests/login.rs --url seleniumbase.io/demo_page` opens a browser in Recorder Mode; type `c` and press Enter in the terminal, or press SHIFT+ESC in the browser with `--ee`, to end it. It writes `recordings/login_rec.rs` and `recordings/login_rec.json` and copies the code to `tests/login.rs`. `--rec-sb-mgr` writes a script, `--rec-sb-cdp` pure CDP code, `--behave` (`--rec-behave`) also a Gherkin feature. `codegen` and `record` are other names for `mkrec`. From a test, `BrowserConfigBuilder::recorder_mode(true)` (or `sbrs --rec test`, or `SB_RECORDER=true`) writes the recording when the browser quits, and `recorder_breakpoint` pauses for the manual part. `sbrs replay recordings/login_rec.json` replays the JSON file. `sbrs recorder` is a terminal app (feature `tui`) that runs these steps from a form. Separately, `BaseCase` logs the calls it makes: `export_recording_as_rust()` returns a Rust program, `save_recording_to_logs()` saves JSON and Rust, and `ActionRecorder::to_rust_test(name)` returns a `#[tokio::test]`. `sbrs run-scenario` reads hand-written scenarios, not action files.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -182,12 +182,7 @@ the same file recorded in one run is added to the same `_rec.rs` file.
 sbrs replay recordings/login_rec.json
 ```
 
-`replay` starts a fresh browser, runs each action of the file with no
-compiling, and prints `ok` or `FAIL` for each, then a summary such as
-`Replayed 3 step(s): 3 passed, 0 failed, 0 skipped`. An action with no call to
-replay is counted as skipped and named on a `Skipped:` line. The command exits
-with status 1 if a step failed. It takes the usual browser options (`--headed`,
-`--browser`, `--uc`, `--demo`).
+Err(SeleniumBaseError::session_not_started())
 
 A password typed while recording is not written to the file or the code. A
 generated test and `replay` read it from `SB_RECORDED_SECRET`; set
@@ -273,13 +268,7 @@ in the recording.
 
 </Warning>
 
-`export_recording_as_rust` (and the `.rs` file `save_recording_to_logs` writes)
-is a complete `#[tokio::main]` program: it imports `BaseCase` and
-`BrowserConfig`, creates a `BaseCase` from `BrowserConfig::default()`, runs the
-calls, and quits. To get a `#[tokio::test]` function instead, call
-`ActionRecorder::to_rust_test(name)`, or `save_recording_as_test(dir, name)` to
-write it to `dir/name.rs`. The generated code has no custom timeout and does not
-use the `sb_test!` macro.
+Err(SeleniumBaseError::session_not_started())
 
 <Tip>
 
@@ -289,12 +278,7 @@ Always review the output before committing it to your suite.
 
 ## Pure CDP code (`--rec-sb-cdp`)
 
-The same recording can be written for the pure CDP engine (`sb_cdp`, no
-chromedriver) instead of `BaseCase`, as Python's `--rec-sb-cdp` does with
-`sb_cdp` calls. `ActionRecorder::to_cdp_script()` returns a standalone
-`#[tokio::main]` program, `to_cdp_test(name)` a `#[tokio::test]` function, and
-`save_recording_as_cdp_test(dir, name)` writes that to `dir/name.rs`. For the
-recording above the program is:
+Err(SeleniumBaseError::session_not_started())
 
 ```rust,ignore
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
@@ -312,25 +296,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`BaseCase::export_recording_as_cdp_rust()` returns it from a live test. To make
-`export_recording_as_rust` and `save_recording_to_logs` write it, as the Python
-flag does, turn the setting on with `BrowserConfigBuilder::recording_sb_cdp(true)`, the
-`sbrs --rec-sb-cdp` flag or `SB_REC_SB_CDP=true`; the test itself still runs on
-WebDriver, and only the generated code changes.
+Err(SeleniumBaseError::session_not_started())
 
-Every selector and value is written as a Rust string literal. 51 recorded
-actions have a pure CDP call: `open`, the clicks, typing (`type_text`, which
-empties the field first as `BaseCase::type_text` does, and `send_keys` for
-`add_text`, which adds to what the field holds), the `select_option_*` methods, link
-clicks (`link=` and `p_link=` selectors), drag and drop, the element waits, the
-text, attribute and title assertions, history and reload, scrolling, cookies,
-`localStorage`, `maximize_window`, `click_with_offset` (from the top-left corner,
-or the centre when the recording says `x, y, center`) and `sleep`. The rest
-(frame, window and alert switching, JavaScript clicks, `set_window_size`, and
-so on) become a `// skipped:` comment that quotes the `BaseCase` call, so a gap
-is never silent. Differences from the WebDriver program: a wait uses the pure
-CDP engine's own timeout, not ten seconds, and the program is not written when
-the test ends; you ask for it.
+Err(SeleniumBaseError::session_not_started())
 
 ## Recorded commands (`RecordedCommand`)
 

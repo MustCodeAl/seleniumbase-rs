@@ -74,7 +74,7 @@ mod tests_form_signatures {
             .await
             .unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::WaitTimeout(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error:?}");
     }
 }
 
@@ -233,7 +233,7 @@ mod tests_form_clicks {
 
         let error = sb.js_click("#never").await.unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::WaitTimeout(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error:?}");
         assert!(driver.requests("/execute/sync").is_empty());
     }
 }
@@ -455,10 +455,8 @@ mod tests_form_attributes {
             .attribute("title")
             .await
             .unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{error:?}");
     }
 
 
@@ -574,10 +572,8 @@ mod tests_form_attributes {
             .assert_attribute("#pick", "value", "ready")
             .await
             .expect_err("the attribute stays nope");
-        assert!(
-            matches!(error, SeleniumBaseError::AssertionFailed(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::AssertionFailed(_)),
+        "{error:?}");
         let message = error.to_string();
         assert!(
             message.contains("#pick") && message.contains("ready") && message.contains("nope"),

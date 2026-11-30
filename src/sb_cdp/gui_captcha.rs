@@ -865,7 +865,7 @@ mod tests {
 
             let error = move_and_click(&mut fake, &mut person(), &plan).unwrap_err();
 
-            assert!(matches!(error, SeleniumBaseError::Gui(_)), "{error}");
+            assert!(matches!(error.kind(), ErrorKind::Gui(_)), "{error}");
             assert!(fake.events().is_empty(), "{:?}", fake.events());
         }
     }
@@ -984,7 +984,7 @@ mod tests {
 
         let error = page.gui_captcha_plan().await.unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::Gui(_)), "{error}");
+        assert!(matches!(error.kind(), ErrorKind::Gui(_)), "{error}");
         assert!(error.to_string().contains("headless"), "{error}");
     }
 
@@ -1027,7 +1027,7 @@ mod tests {
 
         let error = page.gui_captcha_plan().await.unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::CdpDriver(_)), "{error}");
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error}");
     }
 
     #[tokio::test]
@@ -1095,7 +1095,7 @@ mod tests {
             .await
             .unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::Gui(_)), "{error}");
+        assert!(matches!(error.kind(), ErrorKind::Gui(_)), "{error}");
         assert!(error.to_string().contains("no display"), "{error}");
     }
 }

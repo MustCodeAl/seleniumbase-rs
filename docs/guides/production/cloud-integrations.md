@@ -26,7 +26,7 @@ plugin saved. See [Test Plugins](/plugins/test-plugins) for test lifecycle hooks
 
 <Visibility for="agents">
 
-Summary for AI exports: `S3LoggingPlugin::upload_file(bucket, key, path, region)` lives in `seleniumbase-rs` behind feature `s3` (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional `AWS_REGION` and `AWS_ENDPOINT_URL`). In v0.10.0, Azure Blob Storage and Google Cloud Storage uploaders moved to `seleniumbase-rs-plugin-cloud-logging` (`/plugins/community/cloud-logging`): `AzureBlobUploader::from_env()?.upload(path)` (`AZURE_BLOB_URL` SAS URL) and `GcsUploader::from_env()?.upload(path, object_name)` (`SB_GCS_BUCKET`, `GCS_ACCESS_TOKEN`).
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 

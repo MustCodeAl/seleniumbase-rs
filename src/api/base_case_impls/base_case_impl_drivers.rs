@@ -307,14 +307,12 @@ mod tests_drivers {
     fn switching_to_a_driver_that_does_not_exist_or_was_quit_changes_nothing() {
         let (mut table, mut active) = three();
         let error = table.switch(DriverId(7), &mut active).unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(m) if m.contains("driver 7") && m.contains("3 browsers")),
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m) if m.contains("driver 7") && m.contains("3 browsers")),);
         assert_eq!((active, table.active_id()), ("c", DriverId(2)));
 
         assert_eq!(table.take_parked(DriverId(1)).unwrap(), "b");
         let error = table.switch(DriverId(1), &mut active).unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::InvalidConfig(m) if m.contains("has been quit")));
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m) if m.contains("has been quit")));
         assert_eq!((active, table.active_id(), table.open_count()), ("c", DriverId(2), 2));
     }
 

@@ -22,10 +22,7 @@ pub(super) fn json_output(value: impl serde::Serialize) -> Result<Output, ToolEr
 
 /// Whether a lookup failed only because nothing matched in time.
 pub(super) fn is_missing(error: &SeleniumBaseError) -> bool {
-    matches!(
-        error,
-        SeleniumBaseError::ElementNotFound { .. } | SeleniumBaseError::WaitTimeout { .. }
-    )
+    matches!(error.kind(), ErrorKind::ElementNotFound{ .. } | SeleniumBaseError::WaitTimeout { .. })
 }
 
 /// Where the cookie file called `requested` lives, and the name it is stored

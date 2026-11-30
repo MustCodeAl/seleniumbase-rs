@@ -474,10 +474,8 @@ mod tests {
         let visible = page_with_element(true);
         let sb = visible.base_case().await;
         let error = sb_assert_not_visible!(sb, "#a").expect_err("the element is visible");
-        assert!(
-            matches!(&error, SeleniumBaseError::AssertionFailed(text) if text.contains("#a")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::AssertionFailed(text) if text.contains("#a")),
+        "{error:?}");
 
         let hidden = page_with_element(false);
         let sb = hidden.base_case().await;
@@ -514,10 +512,8 @@ mod tests {
         sb.set_timeout(0).await.unwrap();
         let outcome = sb_wait_and_click!(sb, "#a");
         let error = outcome.expect_err("the wait failed, so the click must not run");
-        assert!(
-            matches!(error, SeleniumBaseError::WaitTimeout(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)),
+        "{error:?}");
         assert!(driver.requests("/element/e1/click").is_empty());
     }
 

@@ -577,10 +577,8 @@ mod tests {
             ("c", long.as_str()),
         ] {
             let error = vault.put(collection, id, &1).await.unwrap_err();
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
-                "{error}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{error}");
         }
     }
 
@@ -590,10 +588,8 @@ mod tests {
             .await
             .unwrap_err();
 
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
-            "{error}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{error}");
     }
 
     #[tokio::test]
@@ -656,10 +652,8 @@ mod tests {
         drop(reopened);
 
         let error = on_disk(&path, "wrong").await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::Authentication(_)),
-            "{error}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Authentication(_)),
+        "{error}");
         assert!(
             !error.to_string().contains("wrong"),
             "the guess is not echoed"
@@ -760,10 +754,7 @@ mod tests {
             assert_eq!(vault.list::<Profile>("profiles").await.unwrap().len(), 2);
         }
 
-        assert!(matches!(
-            on_disk(&path, "old").await.unwrap_err(),
-            SeleniumBaseError::Authentication(_)
-        ));
+        assert!(matches!(on_disk(&path, "old").await.unwrap_err().into_kind(), ErrorKind::Authentication(_)));
         let reopened = on_disk(&path, "new").await.unwrap();
         assert_eq!(reopened.list::<Profile>("profiles").await.unwrap().len(), 2);
         assert_eq!(

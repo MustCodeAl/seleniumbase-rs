@@ -134,12 +134,7 @@ makes a client recognisable; see [network](/concepts/network) for TLS
 fingerprints, and [how a page loads](/concepts/how-a-page-loads) for where the
 handshake sits in a navigation.
 
-**What tests meet:** a staging server with a self-signed or expired certificate
-makes Chrome show a full-page warning (`NET::ERR_CERT_AUTHORITY_INVALID` and
-friends), and a test stops there. The right fix is to give the test machine the
-staging CA in its trust store. Chrome also has command-line flags that ignore
-certificate errors; use them only against hosts you control, never for
-browsing in general, because they switch off the protection TLS exists for.
+Err(SeleniumBaseError::session_not_started())
 
 ## Secrets in test code
 

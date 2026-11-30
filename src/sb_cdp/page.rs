@@ -245,7 +245,7 @@ impl Page {
         expression: &str,
     ) -> Result<Value, SeleniumBaseError> {
         match self.eval_once(scope, label, expression).await {
-            Err(SeleniumBaseError::CdpDriver(message))
+            Err(SeleniumBaseError::cdp_driver(message))
                 if message.contains("__sbcdp is not defined") =>
             {
                 self.send_in(
@@ -336,7 +336,7 @@ impl Page {
             match check().await {
                 Ok(true) => return Ok(true),
                 Ok(false) => {}
-                Err(SeleniumBaseError::CdpDriver(message)) if is_navigation_race(&message) => {}
+                Err(SeleniumBaseError::cdp_driver(message)) if is_navigation_race(&message) => {}
                 Err(error) => return Err(error),
             }
             if Instant::now() >= deadline {
@@ -1017,19 +1017,10 @@ mod tests {
 
     #[test]
     fn element_problems_in_scripts_become_typed_errors() {
-        assert!(matches!(
-            map_script_error("#login", "Error: sbcdp:not-found\n    at one"),
-            SeleniumBaseError::ElementNotFound { ref selector, .. } if selector == "#login"
-        ));
-        assert!(matches!(
-            map_script_error("#hidden", "Error: sbcdp:not-interactable:the element has no size"),
-            SeleniumBaseError::ElementNotInteractable { ref selector, ref reason }
-                if selector == "#hidden" && reason == "the element has no size"
-        ));
-        assert!(matches!(
-            map_script_error("select", "Error: sbcdp:no-option:text=Mars"),
-            SeleniumBaseError::InvalidSelector(_)
-        ));
+        assert!(matches!(map_script_error("#login", "Error: sbcdp:not-found\n    at one").into_kind(), ErrorKind::ElementNotFound{ ref selector, .. } if selector == "#login"));
+        assert!(matches!(map_script_error("#hidden", "Error: sbcdp:not-interactable:the element has no size").into_kind(), ErrorKind::ElementNotInteractable{ ref selector, ref reason }
+            if selector == "#hidden" && reason == "the element has no size"));
+        assert!(matches!(map_script_error("select", "Error: sbcdp:no-option:text=Mars").into_kind(), ErrorKind::InvalidSelector(_)));
     }
 
     #[test]
@@ -1039,13 +1030,8 @@ mod tests {
             "SyntaxError: Failed to execute 'evaluate' on 'Document': The string '//[' is not a valid XPath expression.",
             "Error: sbcdp:bad-selector:regex",
         ] {
-            assert!(
-                matches!(
-                    map_script_error("div[", description),
-                    SeleniumBaseError::InvalidSelector(ref m) if m.starts_with("div[: ")
-                ),
-                "{description}"
-            );
+            assert!(matches!(map_script_error("div[", description).into_kind(), ErrorKind::InvalidSelector(ref m) if m.starts_with("div[: ")),
+            "{description}");
         }
     }
 
@@ -1055,9 +1041,7 @@ mod tests {
             "",
             "ReferenceError: nope is not defined\n    at <anonymous>:1:1",
         );
-        assert!(
-            matches!(error, SeleniumBaseError::CdpDriver(ref m) if m == "ReferenceError: nope is not defined")
-        );
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(ref m) if m == "ReferenceError: nope is not defined"));
     }
 
     #[test]

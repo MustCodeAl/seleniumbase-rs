@@ -112,10 +112,7 @@ let options = LaunchOptions::builder()
 Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 ```
 
-`build()` reports a mistake in the name or the options as
-`SeleniumBaseError::Plugin`. To run the task from Rust, use
-`plugin_host::run_task(options, "extractor", &input, &sink, &prompt)`; it
-launches the browser, runs the task and closes the browser.
+Err(SeleniumBaseError::session_not_started())
 
 </Tab>
 

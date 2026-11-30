@@ -3,10 +3,7 @@ title: "Syncing with upstream SeleniumBase"
 sidebarTitle: "Upstream sync"
 ---
 
-This crate follows the Python [SeleniumBase](https://github.com/seleniumbase/SeleniumBase)
-and [seleniumbase-mcp](https://github.com/seleniumbase/seleniumbase-mcp)
-releases. Keeping up is a short, mechanical loop, because the public API of
-both is recorded as data and checked by a test.
+Err(SeleniumBaseError::session_not_started())
 
 <Card color="#1a85d4" title="The loop in four commands" icon="terminal">
 

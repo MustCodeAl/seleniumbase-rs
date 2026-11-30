@@ -34,11 +34,7 @@ two smaller halves of F9 (booleans, paths; item 13, line 1219) and where they fi
    partial link text); the only code that reads prefixes is `SelectorRef::auto` (`:210`). Every `match` on
    a kind becomes exhaustive (no `_` arm), so a new kind fails to compile where it is not handled.
    `#[non_exhaustive]` on `Selector`, so a kind can be added without a major version.
-6. **The `:contains()` rewrite moves from construction to lookup.** Today `Selector::from(&str)`
-   turns `p:contains("x")` into XPath at once (`:637-644`), and `SelectorRef::to_by` does the same again
-   (`:264-269`): two copies. After the lane a `Selector` keeps the text as written, and one
-   method, `lookup_form`, makes the form the engines send. This keeps `Display`, the recorder and
-   generated test code on the text the user wrote.
+6. Err(SeleniumBaseError::session_not_started())
 7. **Display is the human form, not a round trip.** `Selector::css("//x")` displays as `//x`, which
    the guess reads as XPath. The lossless form is the serde tag `{"kind", "value"}`
    (`:308-309`). Recordings keep strings (see Wire formats).
@@ -59,9 +55,7 @@ two smaller halves of F9 (booleans, paths; item 13, line 1219) and where they fi
   `partial_link_text` (`:324-341`) and the XPath builders `containing_text`, `text`, `label`, `role`
   (`:362-542`), `as_selector` (`:387`), the `From` impls (`:621-657`) and `Display` (`:659`:
   `link=` and `partial_link=` prefixes, CSS and XPath as written).
-* `src/browser/shadow_find.rs`: `by_of` (guard arms at `:152-158`) and `checked` (`:169`) turn a
-  `Selector` into a `By` and refuse an empty one or one that cannot be cut at `::shadow`, before
-  any wait starts.
+* Err(SeleniumBaseError::session_not_started())
 * WebDriver engine, typed already: `BrowserSession` takes `impl Into<Selector>`
   (`src/browser/session/elements.rs`: 20 methods; `waits.rs`: 5; `navigation.rs:87`), as does
   `Element` (`src/browser/element.rs:628,648,1278,1295`).
@@ -98,11 +92,7 @@ Public functions with a parameter `css: &str` or `selector: &str`: **225**.
 | `src/sb_cdp/browser.rs` | 1 | `select_page` |
 | `src/browser`, rest of `src/sb_cdp` | 0 | 35 parameters already `impl Into<Selector>` |
 
-So about 218 methods convert. The literal counts of the audit (270 `css: &str` and 101
-`selector: &str` lines in `src`) also count private helpers and test code. The 225 is a lower bound:
-the rule matched the two parameter names only; `xpath: &str` (`click_xpath`, `base_case.rs:2857`;
-`convert_xpath_to_css`, `:3149`) and other names come on top, and phase 2 lists them with the same rule
-widened.
+Err(SeleniumBaseError::session_not_started())
 
 ## 2. The type
 
@@ -125,8 +115,7 @@ impl FromStr for Selector { type Err = SeleniumBaseError; }   // From<&str> + ch
 
 * Where it lives: `utils::selectors` (one path; F12 decides the crate-root re-export, and the
   contract test pins whichever path stays).
-* The `By`-like constructors exist (`Selector::css`, `xpath`, `link_text`, `partial_link_text`) and are the
-  way to skip the guess for a string that would be misread; no `SelectorRef::css` twin is added.
+* Err(SeleniumBaseError::session_not_started())
 * `SelectorRef::Id` stays borrowed-only; `Selector` gets no `Id` variant (an id is a `[id="..."]`
   CSS selector already, `:628`). Not widened.
 * `check` and `lookup_form` replace the two copies named in decision 4 and 6; `SelectorRef::to_by` and
@@ -166,29 +155,15 @@ On both engines: the Pure CDP engine (Rust-native) is already on this signature 
 `select_page`; the work is in the Python-familiar layer (`BaseCase`, `CdpDriver`, `deferred`, `html`,
 `cdp_page`, the traits). `assert_text(expected, selector)` keeps its text-first order (`traits.rs:91`).
 
-**Generic bloat.** A generic method is compiled in the calling crate, once per argument type per
-method used. A test crate that passes `&str` pays one copy per method it calls, and one that mixes
-`&str`, `String` and `Selector` pays up to three. The shell above holds none of the body; only the
-conversion is generic. Google's guide ("code bloat concerns") and the audit (lane 19) ask for exactly
-this. The split is per method and needs the inner name, so one `ast-grep` pattern cannot write it for
-all; phase 2 measures first (`cargo bloat --release --crates` on a probe test that calls twenty methods
-with three argument types, and an `ast-grep` scan that counts bodies over eight lines) and splits only
-the bodies over the threshold; the rest convert in place with `let selector = selector.into();`.
-A generic method with an `impl Into<..> + Send` parameter is not dyn-compatible, and `dyn ElementApi`
-occurs nowhere (lane 16 searched the repository and the sibling repositories), so the traits keep the
-generic parameter. Lane 16 (item 16: native `async fn` in the traits) has landed: each trait method is
-`fn name(..) -> impl Future<Output = ..> + Send`, and the `impl` blocks write `async fn`.
+Err(SeleniumBaseError::session_not_started())
 
-Call sites that stop compiling: `&&str` (an `&selector` where `selector: &str`), and any code that
-stores `BaseCase::click` as `fn(&mut BaseCase, &str)`. Both are found by `cargo check --all-targets` in
-each phase; a `From<&&str>` is not added (it would hide the double borrow).
+Err(SeleniumBaseError::session_not_started())
 
 ## 4. The other two parts of F9
 
 ### Booleans to two-variant enums (nine sites; counted by the audit, lines checked)
 
-Builder toggles such as `headless(mut self, headless: bool)` (`src/sb_cdp/launch/builder.rs:134`) are
-fine and not listed; about 165 public functions have a `name: bool` parameter, almost all of that kind.
+Err(SeleniumBaseError::session_not_started())
 
 | Site | Today | Becomes |
 |---|---|---|
@@ -205,28 +180,14 @@ meaning). In this lane: all of them except the four `uc` sites, which are in the
 `lane/recorder-cmd`; those go in a follow-up commit once it has landed (`DriverMode` is what that
 lane's typed command should hold anyway).
 
-**Done (2026-11-21, lane `api-bools-paths`):** the nine sites are enums (`AddonLifetime`,
-`ChartLibs`, `SpeakerNotes` with `EndMarker`, `CodeSignature`, `Overwrite`, `OffsetFrom`, and the
-existing `DriverMode` for the four `uc` sites and for `RecordingOptions::uc`, which is now `mode`).
-Only `DriverMode::Uc` writes Python's `--uc` output.
+Err(SeleniumBaseError::session_not_started())
 
-**Done (2026-11-21, lane `bools-2`, second batch):** `TextMatching::{Contains, Exact}` for the `exact`
-of `Selector::text`, `label` and `role`; `OldFiles::{Clear, Archive}` for the `archive` of
-`reset_logs`, `reset_downloads`, `log_folder_setup` and `archive_logs_if_set`; `BrowserWindow` and the
-existing `Platform` for `virtual_display::wanted` and `Platform` for `sb_install::path_target_dir`;
-and `GeneratedFile` is a struct. Left as `bool` on purpose: the setters of builders (`Suite::basic`,
-`gha`, `bdd`, `TestFile::basic`, the run builder's `release`, `list` and `nocapture`,
-`GridProcess::verbose`, `VisualBaseline::update_baselines`, `sb_install`'s `copy_to_path`,
-`Scaffold::replacing`), which name the option at the call site, and `mcp::Args::bool_or(name,
-default)`, whose bool is the default of a named argument. Internal (private or `pub(crate)`) functions
-such as `swapped_text_hint(.., exact)` and the importer's `Step` fields were not changed.
+Err(SeleniumBaseError::session_not_started())
 
 
 ### Paths to `impl AsRef<Path>` (29 sites; the audit's `file_path`/`path` count needed this review)
 
-`filename: &str`, `path: &str` or `file_path: &str` parameters, found by the same rule, minus the
-URL paths (`requests(path)`, `base_case_impl_common.rs:821`; `with_path`, `selenium_grid.rs:122`) and
-the `xpath` and command-output strings:
+Err(SeleniumBaseError::session_not_started())
 
 | File | Lines |
 |---|---|
@@ -244,10 +205,7 @@ resolves under that folder, as today. Return types stay `PathBuf`. All 29 are in
 separate commit in the pass over each file, because the files are the ones the selector phases visit
 (one visit per file, two commits).
 
-**Done (2026-11-21, lane `api-bools-paths`):** the 29 file-name parameters take `impl AsRef<Path>`;
-`artifacts::bare_file_name` and `confined_path` take a string or a path, so the check for a plain name
-is written once. The `&Path` parameters beside them (`make_runnable`, `convert`, the `folder` of
-`save_in`) stay `&Path`.
+Err(SeleniumBaseError::session_not_started())
 
 
 ## 5. Wire formats stay unchanged

@@ -221,10 +221,8 @@ async fn a_browser_that_does_not_start_is_a_failed_test() {
     let result = fixture(&run, |_| {})
         .run_with_browser(
             async || -> Result<Browser> {
-                Err(SeleniumBaseError::BrowserLaunch {
-                    binary: "chrome".to_owned(),
-                    reason: "no display".to_owned(),
-                })
+                Err(SeleniumBaseError::from(ErrorKind::BrowserLaunch { binary: "chrome".to_owned(),
+                reason: "no display".to_owned(), }))
             },
             async |_page| Ok(()),
         )

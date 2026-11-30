@@ -781,10 +781,8 @@ mod tests {
         let too_long = "x".repeat(81);
         for name in ["", "../escape", "a/b", "home.png", "with space", &too_long] {
             let error = baselines(dir.path()).check(name, &shot).unwrap_err();
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
-                "{name:?}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{name:?}: {error:?}");
         }
         assert!(!dir.path().join("baselines").exists());
         assert!(!dir.path().join("escape.png").exists());
@@ -800,10 +798,8 @@ mod tests {
                 .threshold(threshold)
                 .build()
                 .unwrap_err();
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
-                "{threshold}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{threshold}: {error:?}");
         }
     }
 
@@ -813,10 +809,8 @@ mod tests {
         let error = baselines(dir.path())
             .check("home", b"not a png")
             .unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::Screenshot(_)),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Screenshot(_)),
+        "{error:?}");
     }
 
     #[test]
@@ -859,6 +853,6 @@ mod tests {
             "{second:?}"
         );
         let refused = checks.check_page("../x", &page).await.unwrap_err();
-        assert!(matches!(refused, SeleniumBaseError::InvalidConfig(_)));
+        assert!(matches!(refused.kind(), ErrorKind::InvalidConfig(_)));
     }
 }

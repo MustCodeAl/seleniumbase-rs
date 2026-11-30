@@ -132,12 +132,12 @@ pub async fn build(self) -> Result<HybridSession, HybridError>
 ```
 
 
-- `launch_options`: The launch options of the browser, a built `LaunchOptions`. The session adds its fingerprint to a copy of them (`LaunchOptions::with_fingerprint`), so a setting made here (a user agent, say) wins over the fingerprint's. The proxy is the MITM proxy's, whatever is set here.
+- Err(SeleniumBaseError::session_not_started())
 - `launcher`: How a browser is started: a closure from the `LaunchOptions` to a `Browser`, as core's `BrowserPool::with_launcher` takes (see [`Launcher`](/stealth/api/session/cdp-session)). The default is core's `Browser::launch`.
 - `geo_proxies`: Adds proxies, each with the country it exits in. The country decides the language and the time zone the session presents while it leaves through that proxy.
 - `proxy_rotation`: How the pool picks an egress when one is needed: at the start and at each rotation. Takes core's `seleniumbase_rs::config::proxy_list::RotationStrategy`.
 - `max_challenge_attempts`: How many loads of one URL a fetch may make before it gives up. Zero is read as one.
-- `mitigation`: The whole mitigation policy: when to rotate, how long to cool down, and how long a solved challenge is waited for (its `solve` options: `SolveOptions::new().verify_timeout(..)`; the default policy waits `DEFAULT_VERIFY_TIMEOUT`, 30 s). The attempts set by `max_challenge_attempts` still apply on top; without either, the attempts are [`DEFAULT_ATTEMPTS`].
+- Err(SeleniumBaseError::session_not_started())
 - `escalation_policy`: When the session changes mode: the mode it prefers, whether HTTP needs a clearance, how close to its end a clearance may get, and whether a solve sends the session back to HTTP.
 - `ledger`: Where what is learned about each site is kept between fetches.
 - `event_sink`: Where the session reports what it does. The HTTP session and the MITM proxy report to it as well.

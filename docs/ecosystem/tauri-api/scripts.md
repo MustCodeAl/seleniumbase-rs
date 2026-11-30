@@ -3,10 +3,7 @@ title: "Scripts"
 description: "Run JavaScript, sync and async, in the current frame of the Tauri app's page through the plugin's WebDriver endpoint."
 ---
 
-Run JavaScript in the app's window. A script runs in the current frame (the
-[frame entered](/ecosystem/tauri-api/frames), or the top page): its `window`
-and `document`. Paths follow `http://127.0.0.1:4445/{token}`; see the
-[overview](/ecosystem/tauri-api/overview) for the reply format and the errors.
+Err(SeleniumBaseError::session_not_started())
 
 <RequestExample>
 

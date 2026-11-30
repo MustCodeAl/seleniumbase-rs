@@ -16,9 +16,7 @@ three public functions take.
 | `StealthOptions::apply_to<C: ChromiumLikeCapabilities>(&self, caps: &mut C) -> Result<(), SeleniumBaseError>` | `src/evasion/options.rs:128-256` | the `ChromiumLikeCapabilities` trait |
 | `apply_undetected_args<C: ChromiumLikeCapabilities>(caps: &mut C) -> Result<(), SeleniumBaseError>` | `src/evasion/options.rs:425-435` | the same trait |
 
-For them, `drivers` re-exports six items: `ChromiumLikeCapabilities`,
-`BrowserCapabilitiesHelper`, `Capabilities`, `CapabilitiesHelper`, `DesiredCapabilities` and
-`LoggingPrefsLogLevel` (`src/drivers.rs:32`, `:45-47`).
+Err(SeleniumBaseError::session_not_started())
 
 Who calls them:
 
@@ -55,8 +53,7 @@ Pages and tests that use the thirtyfour path:
 - `docs/DEVELOPER_GUIDE.md:1101` tells contributors to update `StealthOptions::apply_to` when
   they change launch arguments. It is a contributor page and stays true.
 
-`examples/stealth_options.rs` uses `StealthOptions { .. }` and `args()` only (`:31`, `:58-63`,
-`:101`), so it is the pattern already.
+Err(SeleniumBaseError::session_not_started())
 
 ### Python parity
 

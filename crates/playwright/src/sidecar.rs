@@ -427,22 +427,14 @@ mod tests {
     #[test]
     fn a_lost_browser_or_page_is_browser_disconnected() {
         for error in [RwError::Closed, RwError::Disconnected, RwError::PageCrashed] {
-            assert!(
-                matches!(
-                    classify_run_error(&error),
-                    SeleniumBaseError::BrowserDisconnected { .. }
-                ),
-                "{error:?}"
-            );
+            assert!(matches!(classify_run_error(&error).into_kind(), ErrorKind::BrowserDisconnected{ .. }),
+            "{error:?}");
         }
     }
 
     #[test]
     fn a_timeout_is_a_wait_timeout() {
-        assert!(matches!(
-            classify_run_error(&RwError::Timeout(30_000)),
-            SeleniumBaseError::WaitTimeout(_)
-        ));
+        assert!(matches!(classify_run_error(&RwError::Timeout(30_000)).into_kind(), ErrorKind::WaitTimeout(_)));
     }
 
     #[test]
@@ -450,10 +442,8 @@ mod tests {
         // There is no selector, so a failed actionability check is not an element error.
         let not_visible =
             classify_run_error(&RwError::Actionability(ActionabilityError::NotVisible));
-        assert!(
-            matches!(not_visible, SeleniumBaseError::Playwright(_)),
-            "{not_visible:?}"
-        );
+        assert!(matches!(not_visible.kind(), ErrorKind::Playwright(_)),
+        "{not_visible:?}");
 
         let text = playwright_text(classify_run_error(&RwError::Message(
             "something else".to_owned(),
@@ -473,10 +463,8 @@ mod tests {
                 .await
                 .expect_err("there is no browser to attach to");
 
-        assert!(
-            matches!(&error, SeleniumBaseError::Playwright(text) if text.starts_with("attach failed")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Playwright(text) if text.starts_with("attach failed")),
+        "{error:?}");
     }
 
     #[tokio::test]
@@ -484,9 +472,7 @@ mod tests {
         let outcome: Result<(), SeleniumBaseError> =
             blocking(|| panic!("rustwright blew up")).await;
 
-        assert!(
-            matches!(&outcome, Err(SeleniumBaseError::Playwright(text)) if text.contains("blocking task failed")),
-            "{outcome:?}"
-        );
+        assert!(matches!(outcome.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::Playwright(text)) if text.contains("blocking task failed")),
+        "{outcome:?}");
     }
 }

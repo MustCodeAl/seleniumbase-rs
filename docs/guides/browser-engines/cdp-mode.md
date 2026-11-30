@@ -35,7 +35,7 @@ SeleniumBase's CDP Mode (`sb.cdp`), which drives Chrome with no driver, is the
 
 <Visibility for="agents">
 
-Summary for AI exports: `DriverMode::Cdp` still uses WebDriver for the session and activates CDP domains. Call `sb.activate_cdp_mode().await?` before raw commands, then `execute_cdp(method)` or `execute_cdp_with_params(method, params)`. Helpers on `BaseCase` include `cdp_click`, `cdp_insert_text`, `cdp_fast_type`, `set_network_throttle`, `set_timezone`, `set_geolocation`, `clear_browser_cache` and `clear_browser_cookies`. `CdpReactor::start(host, port, headers)` continues every paused request with custom headers and needs a browser launched with `--remote-debugging-port=9222`.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -150,8 +150,7 @@ println!("{}", to_string_pretty(&version)?);
 sb.execute_cdp_with_params("Network.setCacheDisabled", json!({"cacheDisabled": true})).await?;
 ```
 
-`execute_cdp` sends a command with no parameters. `execute_cdp_with_params`
-accepts a JSON object of parameters (a `seleniumbase_rs::json::Value`).
+Err(SeleniumBaseError::session_not_started())
 
 ## Common raw CDP commands
 

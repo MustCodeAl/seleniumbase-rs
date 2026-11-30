@@ -151,7 +151,7 @@ Each applies to every command and goes before the command or after it, but not b
 
 <ParamField query="--webdriver <URL>" type="string">
 
-WebDriver server URL (default: SB_WEBDRIVER_URL, else http://localhost:4444)
+Err(SeleniumBaseError::session_not_started())
 
 </ParamField>
 
@@ -217,7 +217,7 @@ Locale string for the browser context (SB_LOCALE)
 
 Page the browser opens first, Python's --start-page (SB_START_PAGE; aliases --url and --start_page)
 
-Every command starts its own browser and closes it at the end, so a command that acts on a page (get-text, click, screenshot, assert-element, ...) acts on this one: `sbrs --url https://example.com get-text --css p`. A bare host gets `https://` and a local file becomes a `file://` URL. The command line wins over SB_START_PAGE, which wins over the `start_page` key of the settings file. Commands that open a URL of their own (open, smoke, download-file, print-pdf, pdf-text, assert-pdf-text, record) refuse it.
+Err(SeleniumBaseError::session_not_started())
 
 Also: `--url`, `--start_page`
 
@@ -243,7 +243,7 @@ Also: `--adblock`, `--block-ads`
 
 <ParamField query="--proxy <PROXY>" type="string">
 
-Proxy (SB_PROXY; host:port or scheme://host:port); with --proxy-list, a name from the list
+Err(SeleniumBaseError::session_not_started())
 
 Also: `--proxy-server`, `--proxy-string`
 
@@ -1788,7 +1788,7 @@ Also: `extract_objects`
 
 Move the selectors of a Rust test into page objects in `page_objects.rs`.
 
-Python's `sbase extract-objects`, for a Rust test. FILE is read for the string literals that are the selector of a call (`sb.click("#go")`, `sb.type_text("#user", "ada")`, `sb.assert_text("Hi", "h1")`, `sb.drag_and_drop(".a", ".b")`; `sbrs methods` lists the common calls), and each one becomes a constant of a module of `page_objects.rs` in the folder of FILE: one module for each page that the test opens, named with the words of its URL (`pub mod example_com_login`, and `page` before any `open`), one constant for each selector, named with the words of the selector (`pub const USER: &str = "#user";`, `_2` after a name that is taken). A `page_objects.rs` that is there is added to; one that `sbrs` did not write is refused. FILE is not changed: `inject-objects` does that.
+Err(SeleniumBaseError::session_not_started())
 
 ```bash Usage
 sbrs extract-objects <FILE>
@@ -2798,7 +2798,7 @@ File to create, for example `tests/login.rs`.
 
 <ParamField query="--url <URL>" type="string">
 
-Page the test opens (default: https://example.com). A bare host such as wikipedia.org gets https://; the test is then the basic one.
+Err(SeleniumBaseError::session_not_started())
 
 </ParamField>
 

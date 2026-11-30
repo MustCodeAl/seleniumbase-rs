@@ -230,9 +230,7 @@ async fn nobody_answering_ends_with_the_time_limit() {
         .await
         .expect_err("nobody answers, so the time limit ends the wait");
 
-    let SeleniumBaseError::TestLifecycle(message) = &error else {
-        panic!("expected a time limit error, got {error:?}");
-    };
+    let ErrorKind::TestLifecycle(message) = error.kind() else { panic!("expected a time limit error, got {error:?}"); };
     assert!(message.contains("time limit"), "{message}");
     sb.quit().await.expect("quit");
 }

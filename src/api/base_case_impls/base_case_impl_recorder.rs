@@ -993,10 +993,8 @@ mod tests_recorder_mode {
         let mut out = Vec::new();
         let quit = sb.recorder_breakpoint_with("now", &mut out, false, typed(&["q"]))
             .await;
-        assert!(
-            matches!(quit, Err(SeleniumBaseError::Skipped(_))),
-            "{quit:?}"
-        );
+        assert!(matches!(quit.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::Skipped (_)) ) ,
+        "{quit:?}");
         let mut out = Vec::new();
         sb.recorder_breakpoint_with("again", &mut out, false, typed(&[]))
             .await
@@ -1019,10 +1017,8 @@ mod tests_recorder_mode {
     async fn starting_the_recorder_without_a_webdriver_is_an_error_not_a_panic() {
         let mut sb = without_a_webdriver();
         let error = sb.start_recorder().await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::SessionNotStarted),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::SessionNotStarted),
+        "{error:?}");
         assert!(!sb.recording.on, "Recorder Mode did not start");
     }
 
@@ -1031,10 +1027,8 @@ mod tests_recorder_mode {
         let mut sb = without_a_webdriver();
         sb.recording.on = true;
         let error = sb.finish_recording().await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::SessionNotStarted),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::SessionNotStarted),
+        "{error:?}");
     }
 
     #[tokio::test]

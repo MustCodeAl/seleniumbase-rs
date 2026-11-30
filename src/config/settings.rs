@@ -871,9 +871,7 @@ pub struct SettingsProblem {
 /// does not: `SB_HEADLESS (--headless): cannot parse bool: maybe`.
 pub(crate) fn named(problem: SettingsProblem) -> SeleniumBaseError {
     let SettingsProblem { source, error } = problem;
-    let SeleniumBaseError::InvalidConfig(text) = &error else {
-        return error;
-    };
+    let ErrorKind::InvalidConfig(text) = error.kind() else { return error; };
     if !source.starts_with("SB_") || text.contains(&source) {
         return error;
     }
@@ -2092,10 +2090,8 @@ mod tests {
         })
         .unwrap_err();
 
-        assert!(
-            matches!(not_there, SeleniumBaseError::InvalidConfig(_)),
-            "{not_there:?}"
-        );
+        assert!(matches!(not_there.kind(), ErrorKind::InvalidConfig(_)),
+        "{not_there:?}");
         assert!(
             not_there.to_string().contains("missing.json"),
             "{not_there}"

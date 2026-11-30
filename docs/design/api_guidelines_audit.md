@@ -3,18 +3,7 @@ title: "Design: API rules audit (Rust API Guidelines, Pragmatic Rust, Google, Id
 sidebarTitle: "API guidelines audit"
 ---
 
-Status: audit note, written before any fix, on branch `lane/api-audit` (from `404208aa`, 2026-11-06),
-and extended on 2026-11-07 on `lane/api-audit-google` (from `2327ffb8`). The five sources the crate
-follows, the Rust API Guidelines, Microsoft's Pragmatic Rust Guidelines, Google's Rust style
-guide, Idiomatic Rust Snippets (`IRS:`, added 2026-11-08) and ANSSI's Secure Rust Guidelines
-(`ANSSI:`, added 2026-11-09), are one set of rules here, [The rules we follow](#the-rules-we-follow); every finding and
-every fix lane names the guides it comes from. The note is read-only on code: no cargo command was
-run (no clippy, no rustdoc, no doctests), so every statement comes from reading the source through
-the code index, from literal-text counts, and from the three guideline books. A `file:line` is from
-`404208aa` (the second pass re-read the lines it cites) unless it belongs to the third pass, whose
-lines are from `2327ffb8`. The five areas that the thirtyfour lanes are reworking are marked
-[in progress elsewhere](#in-progress-elsewhere) and are not judged here. The owner's decisions of
-2026-11-07 are in [Decisions for the owner](#decisions-for-the-owner): all twelve are taken.
+Err(SeleniumBaseError::session_not_started())
 
 Three passes made this note. The first walked the root, `api`, `browser`, `sb_cdp`, `error`,
 `cookie`, the macros and the manifests. The second spot-checked the first pass against the code
@@ -86,11 +75,7 @@ How the numbers were made, and what they cannot say:
 
 ## The rules we follow
 
-The five sources overlap on most rules and disagree on a few. The crate follows one set. Each rule
-below appears once, with its ids in every source it comes from (`C-` the Rust API Guidelines, `M-`
-Pragmatic Rust, `G:` Google's guide, named by the title of its section, `IRS:` Idiomatic Rust Snippets, named by the title of its snippet, `ANSSI:` the Secure Rust Guidelines, by id), and the fourth column says
-what the crate adopts where the guides differ, and why. From then on the adopted form is the rule: a
-later lane does not choose between guides again.
+Err(SeleniumBaseError::session_not_started())
 
 Four principles settled the differences:
 
@@ -472,13 +457,7 @@ literal_string_with_formatting_args = "allow"
 
 ### F2. `Debug` is missing on the two main types (C-DEBUG, M-PUBLIC-DEBUG; Google: important traits)
 
-* `BaseCase` (`src/api/base_case.rs:60`) and `BrowserSession` (`src/browser/session/mod.rs:49`)
-  have no derive and no `impl Debug` (there is no `Debug for BaseCase` or `Debug for BrowserSession`
-  anywhere in `src`). 26 hand-written `impl Debug` exist in `api`, `browser`, `testing`, `core`,
-  `plugins`, `config`, `common`, `evasion` and `storage`: `MasterQA` (`src/api/master_qa.rs:462`),
-  `Sb` (`src/testing/fixture.rs:157`), `Element` (`src/browser/element.rs:77`), `BrowserConfig`
-  (`src/browser/config.rs:265`), and the ones that keep a credential out of the output
-  (`ProxyAddress`, `PacUrl`, `VaultKey`).
+* Err(SeleniumBaseError::session_not_started())
 * `Browser` and `DriverMode` (`src/browser/config.rs:44,153`) derive `Clone, Copy, Debug, Default,
   Deserialize, Eq, PartialEq, Serialize` and no `Hash`, so neither can key a `HashMap`; `ChartType`
   (`src/api/chart.rs:107`) is the same, while `JqcTheme` (`src/api/jqc.rs:99`) has `Hash`. No lint
@@ -551,9 +530,8 @@ literal_string_with_formatting_args = "allow"
 * `ResultExt::sb_context` (`src/error.rs:1054-1067`) is documented as "without losing the
   original error source", but it formats the error into `InvalidConfig(String)`: the source is
   lost, and every context becomes a configuration error whatever failed.
-* `From<PluginError>` (`:230-258`) and `From<turso::Error>` (`:260-265`) call `to_string()`; the
-  source is dropped.
-* `Skipped` (`:183`) is a test-control signal carried as an error (`is_skipped`, `:482`).
+* Err(SeleniumBaseError::session_not_started())
+* Err(SeleniumBaseError::session_not_started())
 * Nine other error types exist beside it, of different shapes: `FingerprintError`,
   `ScaffoldError` (`src/cli/scaffold.rs:50`), `FilterError` (`src/cli/scripts/run_filter.rs:127`),
   `SpecError` (`src/mcp/dev/spec.rs:93`), `ResourceError` (`src/mcp/resources.rs:127`),
@@ -879,14 +857,8 @@ literal_string_with_formatting_args = "allow"
   `msrv` CI job and the `Dockerfile` base image move with it).
 * No `[workspace.dependencies]`: versions are repeated per member (F1 adds the lints; this adds the
   dependencies).
-* Public dependencies below 1.0: `thirtyfour` 0.38 (`:82`), `rstest` 0.28 (`:164`), `rstest-bdd`
-  0.6 (`:166`), and `seleniumbase-rs-plugin` 0.1 from a git revision (`:155`), re-exported as
-  `plugin_api`. The `semver` task in `mise.toml:210` (cargo-semver-checks against a tag) exists,
-  which is the right gate.
-* Google (rule R23): "don't use unstable features": none (0 `#![feature(` in the repository). "Mark
-  a public function as `const` only if you expect it to remain `const`": 85 `pub const fn` in
-  `src`, among them the four `name` methods (F5); none was read for that question, and turning one
-  into a plain function breaks callers, so lane 15 reads those four before it renames them.
+* Err(SeleniumBaseError::session_not_started())
+* Err(SeleniumBaseError::session_not_started())
 * Breaking: removing `error-backtrace` breaks anyone who enables it; nobody is known to.
 
 ### F14. `Send` and `Sync` are pinned for three types (C-SEND-SYNC, M-TYPES-SEND)
@@ -952,8 +924,7 @@ literal_string_with_formatting_args = "allow"
 * Receivers disagree for the same kind of call: `refresh(&self)` and `get_title(&mut self)`
   (`:45,54`), `get_url(&mut self)` (`:57`), `get_text(&mut self, ..)` (`:73`) read state and take
   `&mut self`.
-* Parameter order: `type_text(css, text)` (`:70`) but `assert_text(expected, css)` (`:91`); the
-  doc says Python does so, but one trait cannot teach two orders.
+* Err(SeleniumBaseError::session_not_started())
 * Fix: `&self` for reads; settle one order for the Rust names.
 * Decision D5 (taken): native `async fn` in the traits where nothing uses them as `dyn`. `dyn
   BrowserApi` occurs nowhere in the repository (F6); lane 16 searches the other three first and
@@ -1093,7 +1064,7 @@ literal_string_with_formatting_args = "allow"
 
 ### F23. Wrappers in public signatures (M-AVOID-WRAPPERS, M-SERVICES-CLONE; Google: avoid `Rc` and `Arc`, generics vs `dyn`) [done, except `Session<S>`]
 
-* Done: `TestRun` is a `Clone` handle (`TestRun::current`, `open`, `resume` return it; `RunFinalizer::new`, `ReportsPlugin::with_run`, `Sb::report_to` take it); each boxed alias carries a doc line that says why it is boxed. Not done: `Session<S>` is still the Tokio guard type (its doc says so).
+* Err(SeleniumBaseError::session_not_started())
 
 * The first pass wrote "no `Arc`, `Rc` or `Box` in the public signatures read"; the third pass
   found these. Two public constructors take `Arc<TestRun>`: `with_run` (`src/plugins/reports.rs:221`)
@@ -1134,33 +1105,11 @@ literal_string_with_formatting_args = "allow"
 
 ## In progress elsewhere
 
-Not judged here: driver errors (`SeleniumBaseError::WebDriver`, `src/error.rs:76`), network
-conditions (`#![expect(deprecated)]` for `NetworkConditions`, `src/api/base_case.rs:1-6`), the
-DevTools client (`evasion::cdp::CdpClient`, `BrowserSession::cdp*`), capability types
-(`browser::options::capabilities`), and the `drivers` module (`src/drivers.rs`). Findings that
-depend on them: F4 large, F10, and M-DONT-LEAK-TYPES. `Element::as_webdriver_element` is an
-escape hatch by design and counts as M-ESCAPE-HATCHES met.
+Err(SeleniumBaseError::session_not_started())
 
 ## Fix lanes
 
-In this order; each is one concern, with the files it mostly touches and the guides it serves (C the
-Rust API Guidelines, M Pragmatic Rust, G Google's guide). Status on 2026-11-29 (checked in the code): done: lanes 2, 3, 5, 6, 7, 8, 9,
-11 (`Session<S>` is opaque), 12, 13 (both batches of bools to enums, paths to `impl AsRef<Path>`),
-15, 16 (native `async fn`; owner decision: `BaseCase` keeps Python's parameter order, `sb_cdp`'s
-receiver form is the Rust-native order), 19 (the owned type is named `Selector`, the borrowed one
-`SelectorRef`; 36 methods forward to a non-generic body), 20 and 22; partly: 10 (traits sealed, but
-`Deref` remains on `TestRun` and `Session<S>`) and 1 (`[workspace.lints]` exists; the library also denies `unwrap` and `expect` outside tests, and every lint exception gives a reason); not started: 4 (no
-`[workspace.dependencies]`), 14 (the `sb_*`, `uc_config!`, `cdp_config!` and `sb_config!` macros
-remain), 17, 18 (`SeleniumBaseError` is one flat enum with `Skipped`) and 21. Every
-lane ends with the repository's gate (`cargo fmt --check`, clippy with `-D warnings`, the tests,
-`cargo doc` with `-D warnings`); a breaking lane also updates the `tests/contract_*.rs` files in
-the same commit and runs `mise run contracts` and `mise run semver`. The order puts first the
-lanes that cost little and tell the rest (1 to 4), then the lanes that break little or nothing
-(5 to 9), then the breaking lanes from the smaller to the larger (10 to 20), the history
-clean-up (21) and, last, the formatting-only commit (22). The owner's decisions of 2026-11-07 shaped
-the list: D2 removed the lane that renamed the `get_*` of `BaseCase` (reversed on 2026-11-08: lane 15 renames them now), D3 made the macro lane a
-deletion, D4 and D9 fixed the error lanes, D5 the trait lane, and D7 the last lane; D10 to D12 added
-or filled lanes 9, 14 and 15.
+Err(SeleniumBaseError::session_not_started())
 
 1. **The lint set for the whole workspace through `[workspace.lints]`** (F1, F19; M-STATIC-VERIFICATION,
    M-LINT-OVERRIDE-EXPECT; G: lints it names, `missing_docs`, `expect` over `unwrap`).
@@ -1303,9 +1252,7 @@ taken on the recommendation written under each.
   M-CRATES-FLAT-FOLDER are decided there; Google's two crate rules are Chromium's.
 * D7. **Taken (owner): `style_edition` moves to 2024, later**: lane 22, a formatting-only commit
   after every other lane.
-* D8. **Taken (owner): the deliberate re-exports (`tokio`, `json`, `testing::rstest`, `drivers`)
-  are an accepted deviation from M-FOREIGN-REEXPORTS.** The imports note in `CLAUDE.md` is the
-  reason; this audit lists them so the choice is written down.
+* Err(SeleniumBaseError::session_not_started())
 * D9. **Taken (recommendation accepted): typed errors that display the same text.** The message
   stays Python's (`SbRecorder::check`, `validate_file_name`, `find_examples`); a type carries it, so
   `?` works and a caller can match (lane 5).
@@ -1358,8 +1305,8 @@ Stood as written (26):
 1. The five lint blocks (`src/lib.rs:55-69,78-92,95-109,153-167,179-193`) and the misplaced
    comment (`:151`).
 2. The 26 `pub use` of `src/lib.rs:201-246`, 27 of the names from `evasion::fingerprint`.
-3. `Browser` (`:211`), `BrowserType` (`:223`) and `Key` (`:236`) at the crate root.
-4. The three `Deref` impls (`src/api/master_qa.rs:446`, `src/testing/bdd/mod.rs:203,326`).
+3. Err(SeleniumBaseError::session_not_started())
+4. Err(SeleniumBaseError::session_not_started())
 5. No `Debug` for `BaseCase` and `BrowserSession`.
 6. No doc on `BaseCase` (`src/api/base_case.rs:58-60`).
 7. The four undocumented `Browser` variants (`src/browser/config.rs:47-50`).
@@ -1369,7 +1316,7 @@ Stood as written (26):
 10. `BaseCase::get_browser` returns a clone of the `BrowserConfig`.
 11. `ResultExt::sb_context` formats into `InvalidConfig` (`src/error.rs:1054-1067`).
 12. The empty `error-backtrace` feature (`Cargo.toml:183`).
-13. The three `eprintln!` (`master_qa.rs:431`, `driver_access.rs:288`, `mcp/http.rs:842`).
+13. Err(SeleniumBaseError::session_not_started())
 14. 26 macros in `src/macros.rs` and `sb_test_options!` as the 27th.
 15. `sb_open!` changes its type by arity (`src/macros.rs:91-95`) and `sb_test!` ends in `.expect`
     (`:80`).
@@ -1396,7 +1343,7 @@ Corrected (9):
 3. The counts of `.unwrap()`, `.expect(` and `panic!(`: 4,357, 632 and 164 in this scope, not
    3,836, 532 and 130.
 4. 270 `css: &str`, not 269.
-5. `#[allow(` without a reason: ten one-line, not nine (`src/utils/translate/master_dict.rs:80`).
+5. Err(SeleniumBaseError::session_not_started())
 6. M-MODULE-DOCS: four modules, not three (`src/config/mod.rs`).
 7. C-CONV: four `name` methods, not two.
 8. `error-backtrace`: three pages say it works, not two (`docs/building.md:585`); four say it does
@@ -1426,28 +1373,22 @@ Moved: M-PANIC-CONTINUATION and M-PANIC-IS-STOP from not checked to partly (thei
 F22); M-MSRV and M-FOREIGN-REEXPORTS from not met to accepted (D1, D8); M-SHORT-NAMES stays not
 checked, but it was read and it conflicts with Google on abbreviations (R1).
 
-Added: the rule table (R1 to R31); the guides each finding comes from, in every finding heading and
-in the ten that matter most; three findings (F22 to F24); lanes 9, 11 and 22; and the Google rules
-merged into F1 to F13 and F15 to F17. What Google's guide asks and the other two do not: no
-`catch_unwind` and no recovered poison (F22), the record-update exception to `non_exhaustive` (F8),
-`new_with_foo` and `try_new` (F15), `foo_mut`, `take_foo` and `replace_foo` (F5), no abbreviations
-that delete letters (F11), non-leaf modules without definitions (F12), named fields over tuples
-(F9), and `SAFETY:` comments (F24).
+Err(SeleniumBaseError::session_not_started())
 
 Decisions: the owner took D1 to D3 and D5 to D8, and accepted this page's recommendation for D4 and
 D9 to D12; they are marked taken above, and their work is in lanes 1, 5, 9, 14, 15, 16, 18 and 22.
 
 ## The fourth source
 
-On 2026-11-08 the owner added Idiomatic Rust Snippets (`IRS:`, github.com/saltukalakus/idiomatic-rust-snippets, read on Context7). It has no ids; a rule is named by the title of its snippet. It tags R4, R5, R6, R8, R11, R14, R15 and R28, adds R32 and R33 (status not checked: the code is not judged against them yet; that is the next audit pass), and no longer conflicts with R5 after the owner's D10 replacement (plain setters; `build()` still validates). Its snippets on builders, `new`, `&str`, cloning, iterators, `Display`/`Error`/`From` and `?` agree with the other three; its remaining snippets are language lessons, not API rules.
+Err(SeleniumBaseError::session_not_started())
 
 A second round of four queries (newtype, typestate, RAII and `Drop`, extension traits and conversion traits) tagged R7 (newtype pattern), R11 (extension traits) and R27 (RAII) and added R34 (typestate) and R35 (RAII owners and guards), both not checked. What the source did not return for the fourth query: `Default`, `From`/`Into` as a parameter rule, `AsRef`, `Cow` and sealed traits (only the `From` between newtype wrappers and a default associated type, which is unstable, came back). The crate's rules on those stay with the other three guides.
 
-A third round (design patterns, three queries) tagged R25 (`OnceLock` lazy initialization), R28 (observer by channel) and R29 (adapter, facade, proxy) and added R36 (observer by channel), R37 (avoid `Box<dyn>` factories and strategies) and R38 (facade and adapter), all not checked. That list was incomplete: Context7 had missed pages. A direct read of the repository (`gh api`, pages under `src/patterns` and `src/anti-patterns`) in a fourth round covered every pattern and anti-pattern it holds: the creational, structural and behavioural pages (singleton, abstract method, chain of responsibility, enum polymorphism, mediator, message passing, visitor, bridge, decorator, flyweight) are tagged to R5, R11, R25, R28, R36 and R37 or have R39, and each anti-pattern is tagged or has a row (R40 to R44; stringly typed to R7 and F9, deref abuse to R11 and F6, panic in libraries to R15, R33 and F22, unnecessary smart pointers to R28 and F23, unnecessary unsafe to R17). The rust-unofficial Rust Design Patterns book was queried, then dropped at the owner's correction, and is not a source of this page.
+Err(SeleniumBaseError::session_not_started())
 
 ## The fifth source
 
-On 2026-11-09 the owner added ANSSI's Secure Rust Guidelines (`ANSSI:`, `/anssi-fr/rust-guide`; the source pages read from `ANSSI-FR/rust-guide` on GitHub, `src/en`). It states its rules with ids (`LANG-`, `MEM-`, `UNSAFE-`, `LIBS-`, `DENV-`, `FFI-`). All 66 ids of its chapters on the development environment, error handling, integers, libraries, naming, the standard library, unsafe code, memory and FFI are on the page: tagged on R1, R9, R14, R15, R17, R23, R24, R27 and R28, or in R45 to R50 (R50 is the FFI chapter, n/a). Its chapters on macros, the type system, and tests and fuzzing are empty stubs in the source and give no id. Conflicts: none against the stricter rule; LANG-ARITH and the MEM rules are stricter than the other four and win. On 2026-11-10 R45 to R49 were judged: R46 and R49 met in what was read, R45 and R48 partly, R47 not met (the counts are in the rows). How they were counted: each count is a literal-text search over `src/` (without `crates/` and `api_index.json`), so it is a number of lines and an upper bound; `mem::forget`, `::leak(`, `ManuallyDrop`, `into_raw(` and `MaybeUninit` were searched in their path or call form, so a bare `forget(` after a `use` was not; manifests and the toolchain file were read with the code index and `git ls-files`. The ids quoted from ANSSI in R45 to R49 (LIBS-VETTING-DIRECT, LIBS-VETTING-TRANSITIVE, DENV-CARGO-OPTS, MEM-FORGET, MEM-LEAK, MEM-MANUALLYDROP, LANG-DROP-NO-PANIC, LANG-DROP-NO-CYCLE, LANG-DROP-SEC, FFI-NOPANIC, FFI-SAFEWRAPPING) were re-read on Context7 on 2026-11-10; the other ids and the total of 66 come from the 2026-11-09 reading and were not re-read.
+Err(SeleniumBaseError::session_not_started())
 
 ## Not checked
 

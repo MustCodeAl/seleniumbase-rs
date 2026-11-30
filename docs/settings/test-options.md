@@ -24,7 +24,7 @@ settings file and in a plain `cargo test`.
 
 <Visibility for="agents">
 
-Summary for AI exports: `sbrs test [FILTER] [flags] [-- HARNESS ARGS]` runs the project's tests with Cargo and exports each flag as an `SB_*` variable (`--headless` is `SB_HEADLESS=true`, `--env qa` is `SB_ENV=qa`). A switch is `--flag` or `--flag=false`; `-` and `_` spellings and Python's aliases are the same flag. The pytest options `-k`, `-m`, `-n`, `-s`, `--co`, `--reruns`, `--reruns-delay`, `--time-limit`, `--pdb`, `--trace` and `--final-debug` are `sbrs test` flags too. `sbrs test --help` and `sbrs options` list them, and the table is `seleniumbase_rs::config::test_options::TEST_OPTIONS`. A run empties `latest_logs/` and `downloaded_files/` first (`--archive-logs` and `--archive-downloads` keep them); plain `cargo test` never does.
+Err(SeleniumBaseError::session_not_started())
 
 </Visibility>
 
@@ -127,10 +127,7 @@ to `--var3`.
 
 <ParamField path="--variables" type="dictionary">
 
-A dictionary of values. `SB_VARIABLES`, key `variables`. Python: `--variables`.
-It is a JSON object (`--variables='{"k":1}'`) or the Python dictionary literal
-Python accepts (`--variables="{'k': 1}"`). Anything else exits with status 2:
-`Expecting a dictionary for "variables"!`.
+Err(SeleniumBaseError::session_not_started())
 
 </ParamField>
 
@@ -673,10 +670,7 @@ keeps working. They are `not-applicable` in the parity table.
 | `--fast`, `--fast-mode` | The pure CDP engine makes no wait to skip |
 | `--multi-proxy` | Each pure CDP browser answers its own proxy login, so no switch is needed |
 
-Two keywords of Python's `SB(...)` have no flag: `raise_test_failure` (`rtf`),
-because `Sb::run` always returns the error and the caller decides, and `test`,
-because `Sb::run` is `SB(test=True)` and `run_browser_test` is the form that is
-not.
+Err(SeleniumBaseError::session_not_started())
 
 </Accordion>
 

@@ -867,10 +867,7 @@ mod tests {
     #[test]
     fn nothing_matching_is_element_not_found_and_a_bad_selector_is_not() {
         let nothing = json!({"result": {"type": "object", "subtype": "null", "value": null}});
-        assert!(matches!(
-            parse_found_node(&nothing, "#gone"),
-            Err(SeleniumBaseError::ElementNotFound { .. })
-        ));
+        assert!(matches!(parse_found_node(&nothing, "#gone").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::ElementNotFound{ .. }) ));
 
         let thrown = json!({
             "result": {"type": "object", "subtype": "error"},
@@ -930,20 +927,11 @@ mod tests {
     #[test]
     fn a_missing_or_sizeless_or_odd_rectangle_is_an_error_of_its_own_kind() {
         let missing = json!({"type": "object", "subtype": "null", "value": null});
-        assert!(matches!(
-            parse_center(&missing, "#b"),
-            Err(SeleniumBaseError::ElementNotFound { .. })
-        ));
+        assert!(matches!(parse_center(&missing, "#b").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::ElementNotFound{ .. }) ));
         let hidden = json!({"type": "object", "value": [0.0, 0.0, 0.0, 0.0]});
-        assert!(matches!(
-            parse_center(&hidden, "#b"),
-            Err(SeleniumBaseError::ElementNotInteractable { .. })
-        ));
+        assert!(matches!(parse_center(&hidden, "#b").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::ElementNotInteractable{ .. }) ));
         let odd = json!({"type": "object", "value": [1.0, 2.0]});
-        assert!(matches!(
-            parse_center(&odd, "#b"),
-            Err(SeleniumBaseError::Unsupported(_))
-        ));
+        assert!(matches!(parse_center(&odd, "#b").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::Unsupported(_)) ));
     }
 
     #[test]
@@ -1307,10 +1295,8 @@ mod driven_tests {
             .await
             .unwrap_err();
 
-        assert!(
-            matches!(&error, SeleniumBaseError::ElementNotFound { selector, .. } if selector == "#nowhere"),
-            "{error}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#nowhere"),
+        "{error}");
         assert!(sent(&driver, "Input.dispatchMouseEvent").is_empty());
     }
 
@@ -1324,10 +1310,8 @@ mod driven_tests {
             page.attribute("#gone", "href").await.unwrap_err(),
             page.property("#gone", "value").await.unwrap_err(),
         ] {
-            assert!(
-                matches!(&error, SeleniumBaseError::ElementNotFound { selector, .. } if selector == "#gone"),
-                "{error}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#gone"),
+            "{error}");
         }
     }
 
@@ -1348,10 +1332,8 @@ mod driven_tests {
             .await
             .unwrap_err();
 
-        assert!(
-            !matches!(error, SeleniumBaseError::ElementNotFound { .. }),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ .. }),
+        "{error:?}");
         assert!(
             started.elapsed() < Duration::from_secs(10),
             "it kept polling a dead connection"
@@ -1374,10 +1356,8 @@ mod driven_tests {
             page.type_text("#", "x").await.unwrap_err(),
             page.select_option_by_value("#", "x").await.unwrap_err(),
         ] {
-            assert!(
-                matches!(&error, SeleniumBaseError::InvalidSelector(m) if m.contains("not a valid selector")),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(m) if m.contains("not a valid selector")),
+            "{error:?}");
         }
     }
 
@@ -1464,10 +1444,8 @@ mod driven_tests {
 
         let error = CdpPage::new(&session).evaluate("nope").await.unwrap_err();
 
-        assert!(
-            matches!(&error, SeleniumBaseError::CdpDriver(m) if m == "ReferenceError: nope is not defined"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(m) if m == "ReferenceError: nope is not defined"),
+        "{error:?}");
     }
 
     #[tokio::test]

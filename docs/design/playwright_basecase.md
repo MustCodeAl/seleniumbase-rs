@@ -15,13 +15,7 @@ The owner's words:
 > really they should be able to use the same BaseCase API, and the Playwright API should only
 > include APIs that are specific to Playwright and aren't covered by the BaseCase API.
 
-In this project "the BaseCase API" already runs on both engines: the capability traits
-`BrowserApi`, `ElementApi`, `AssertionApi` and `ScreenshotApi` are implemented by `BaseCase`
-(WebDriver) and by `sb_cdp::Page` (pure CDP), "so a helper written once over the traits runs on
-either engine" (`src/api/traits.rs:1-6`; the traits at `traits.rs:37-105`, the `BaseCase` impls
-at `traits.rs:107-189`, the `Page` impls at `traits.rs:197-290`; re-exported at `src/lib.rs:193`).
-Beyond the traits, `BaseCase` and `sb_cdp::Page` both carry the SeleniumBase extras the Python
-Stealthy Playwright examples call (`solve_captcha`, `sleep`, waits, assertions).
+Err(SeleniumBaseError::session_not_started())
 
 So the redesign is: the user drives the stealthy browser with our API, as on every other page of
 the docs, and asks for the rustwright page only for what our API does not do. The bridge wraps
@@ -32,12 +26,9 @@ still gets the real rustwright `Page`, but it is not the main road.
 
 ## 2. Today's public API (crate `seleniumbase-rs-playwright`)
 
-Crate root, `crates/playwright/src/lib.rs`: `pub use rustwright;` (:68),
-`pub use session::PlaywrightSession;` (:69), `pub use stealthy::StealthyPlaywright;` (:70).
-`rustwright = "0.3"` (`crates/playwright/Cargo.toml:23`).
+Err(SeleniumBaseError::session_not_started())
 
-`PlaywrightSession` (`crates/playwright/src/session.rs:52`, fields: a `rustwright::Browser` and
-one active `rustwright::Page`; a hand-written `Debug` at :58):
+Err(SeleniumBaseError::session_not_started())
 
 | Item | Signature | Line | What it does |
 |---|---|---|---|
@@ -57,12 +48,9 @@ one active `rustwright::Page`; a hand-written `Debug` at :58):
 | `screenshot` | `pub async fn screenshot(&self, path: &Path) -> Result<(), SeleniumBaseError>` | :264 | wraps rustwright `screenshot` |
 | `close` | `pub async fn close(&self) -> Result<(), SeleniumBaseError>` | :281 | detaches; the browser keeps running |
 
-Private: `blocking` (:295, `spawn_blocking` with panics turned into errors) and
-`classify_element_error` (:307, rustwright errors to `ElementNotFound`, `ElementNotInteractable`,
-`WaitTimeout`, `BrowserDisconnected`, else `Playwright`). Unit tests at :342 (error mapping),
-:372 (refused endpoint), :388 (panicking work).
+Err(SeleniumBaseError::session_not_started())
 
-`StealthyPlaywright` (`crates/playwright/src/stealthy.rs:40`, `#[derive(Debug)]` at :39):
+Err(SeleniumBaseError::session_not_started())
 
 | Item | Signature | Line | What it does |
 |---|---|---|---|
@@ -73,16 +61,9 @@ Private: `blocking` (:295, `spawn_blocking` with panics turned into errors) and
 | `endpoint` | `pub fn endpoint(&self) -> DevToolsEndpoint` | :90 | `Browser::devtools_endpoint` |
 | `close` | `pub async fn close(self) -> Result<(), SeleniumBaseError>` | :100 | detach, then close the browser |
 
-Tests: `crates/playwright/tests/playwright_chrome.rs`, six `#[ignore]`d real-Chrome tests (:53
-fingerprint reaches the client, :84 attach sees the open page and leaves the browser running,
-:109 both APIs on one tab, :143 a Playwright page is as stealthy as the first, :176 missing
-element is `ElementNotFound`, :204 the wrapped actions). Example:
-`crates/playwright/examples/playwright_mode.rs` (`main` :54, `drive` :66), which drives the page
-through the wrapped `goto`, `get_text`, `evaluate` and `screenshot`.
+Err(SeleniumBaseError::session_not_started())
 
-The guide (`docs/help/playwright_mode.md`) and the reference (`docs/api/playwright.md`) teach
-those wrapped calls first: every Usage example (`playwright_mode.md:69-149`) and the "Page
-actions" section (`api/playwright.md:138-205`).
+Err(SeleniumBaseError::session_not_started())
 
 ## 3. What a user does in Playwright mode today, and what already covers it
 
@@ -173,12 +154,9 @@ playwright.close().await?;
 sb.quit().await?;
 ```
 
-The same works inside the test fixtures: `SbCdp::run` hands the test a `&Page`
-(`src/testing/fixture.rs:415`) and `Sb::run` a `&mut BaseCase` (`fixture.rs:264`), and either can
-be passed to `PlaywrightSidecar::attach`. No new fixture.
+Err(SeleniumBaseError::session_not_started())
 
-The rustwright calls above (`title(Default::default())`) are the ones the crate compiles today
-(`playwright_chrome.rs:232`); the docs use only calls the crate's own code or tests use.
+Err(SeleniumBaseError::session_not_started())
 
 ### 4.2 The bridge's new surface
 
@@ -224,8 +202,7 @@ impl BaseCase {
 // with the same method on `BrowserSession` (src/browser/session/cdp.rs), which BaseCase forwards to.
 ```
 
-- A direct CDP attachment (`BrowserConfig::with_cdp_url`, `config.rs:424`) answers its page's
-  `browser().devtools_endpoint()` (`session/cdp.rs:61` holds that page).
+- Err(SeleniumBaseError::session_not_started())
 - A WebDriver Chromium session reads `debuggerAddress` from its capabilities with
   `proxy_auth::debugger_address` (`src/browser/proxy_auth.rs:98`, already used for proxy logins
   at `session/connect.rs:186`) and resolves the WebSocket address with `sb_cdp::endpoint::resolve`
@@ -245,13 +222,7 @@ a second tab is open. `attach` gets two hints from the target and picks one rust
 | `sb_cdp::Page` | `page.browser().devtools_endpoint()` | `Page::id()`, "the tab's DevTools target id" (`page.rs:95`) | `Page::url()` (`page.rs:626`) | `Page::timeout()` (`page.rs:112`) |
 | `BaseCase` | `BaseCase::devtools_endpoint()` (new) | `BaseCase::get_current_window_handle()` (`base_case_impl_extra.rs:965`), when it answers | `BaseCase::get_current_url()` (`base_case.rs:1207`, works on both engines, `session/navigation.rs:54-60`) | `BaseCase::timeout_secs()` (`base_case.rs:324`) |
 
-The timeout goes into rustwright's `ConnectOptions::new(..).timeout(..)`, which the crate already
-calls (`session.rs:375`). The pick is a pure function, `pick_page(candidates, hints)`: a page
-whose target id equals the id hint wins; else the one page whose URL equals the URL hint; else
-`SeleniumBaseError::Playwright` naming the open URLs. It never guesses. Whether rustwright 0.3's
-Rust `Page` reports its target id, and whether a chromedriver window handle equals the target id,
-are checked in step 2 (rust-analyzer `hover` on `rustwright::Page`) and in the Chrome test; the
-URL hint covers both if not.
+Err(SeleniumBaseError::session_not_started())
 
 ### 4.4 Names, and the project patterns they follow
 
@@ -279,10 +250,7 @@ Rust crate:
   `Playwright.request` for rustwright's **Python** API. Its `rust-native/README.md` shows only
   `chromium().launch`, `new_page`, `goto(url, None)` and `title(None)`, and the Node README says
   tracing and locators are not bridged there.
-- The crate pins `rustwright = "0.3"` and calls `goto(&url, GotoOptions::default())` and
-  `title(Default::default())` (`session.rs:186`, `playwright_chrome.rs:232`), not the
-  `None` arguments of that README: the Rust surface moves between versions, which is another
-  reason not to wrap it.
+- Err(SeleniumBaseError::session_not_started())
 - rustwright's README says its own stealth is partial and promises no undetectability. The
   stealth is the browser's; the guide says to attach late and detach early.
 
@@ -303,10 +271,7 @@ So the guide says: anything in section 3 marked Playwright-only is reached with 
 | `StealthyPlaywright` and `launch`, `cdp`, `playwright`, `playwright_mut`, `endpoint`, `close` (`stealthy.rs:40-105`) | removed: `Browser::launch` plus `attach`; `Browser::devtools_endpoint` for the endpoint |
 | `crates/playwright/src/session.rs`, `stealthy.rs` | `sidecar.rs`, `target.rs` |
 
-Kept: `blocking` (`session.rs:295`) and its panic test (:388), the refused-endpoint test (:372,
-now through `connect`), `SeleniumBaseError::Playwright` (`src/error.rs:84`), the crate name,
-`publish = false`, the example name `playwright_mode` (so the `Dockerfile` skeleton needs no
-change).
+Err(SeleniumBaseError::session_not_started())
 
 ## 5. Docs plan
 
@@ -332,9 +297,8 @@ The guide leads with our API on the stealthy browser and brings Playwright in se
 - `docs/api/cdp-uc.md`: a row for `devtools_endpoint()` next to `activate_cdp_mode()` (:26).
 - `docs/stealth/advanced/playwright.md` (:21-33): our page opens the site and the sidecar
   evaluates `navigator.platform`.
-- `docs/tutorials/headless.md` (:51, :105): the rows name `Browser::launch` and
-  `PlaywrightSidecar::attach`.
-- `README.md` (:431-442), `CLAUDE.md` (:46, :86), `context7.json` (:4, :35): the new names.
+- Err(SeleniumBaseError::session_not_started())
+- Err(SeleniumBaseError::session_not_started())
 - `docs/changelog.md` and `CHANGELOG.md`: a "Breaking" entry.
 - `parity/api.toml` `[cdp."get_endpoint_url"]` (:2297-2300): note that `BaseCase::devtools_endpoint`
   is the `SB()` format; regenerate `docs/parity.md`.

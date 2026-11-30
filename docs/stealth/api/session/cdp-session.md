@@ -182,12 +182,12 @@ pub async fn build(self) -> Result<CdpSession, SessionError>
 ```
 
 
-- `launch_options`: The launch options of the browser, a built `LaunchOptions`. The scraper adds its fingerprint to a copy of them (`LaunchOptions::with_fingerprint`), so a setting made here (a user agent, say) wins over the fingerprint's.
+- Err(SeleniumBaseError::session_not_started())
 - `user_data_dir`: Persistent Chrome profile directory on the launch options passed to Chrome.
 - `geo_proxies`: Adds proxies, each with the country it exits in. The country decides the language and the time zone the browser presents while it leaves through that proxy.
 - `proxy_rotation`: How the pool picks an egress when one is needed: at the start and at each rotation. Takes core's `seleniumbase_rs::config::proxy_list::RotationStrategy`.
 - `max_challenge_attempts`: How many loads of one URL a fetch may make before it gives up. Zero is read as one.
-- `mitigation`: The whole mitigation policy: when to rotate, how long to cool down, and how long a solved challenge is waited for (its `solve` options: `SolveOptions::new().verify_timeout(..)`; the default policy waits `DEFAULT_VERIFY_TIMEOUT`, 30 s). The attempts set by `max_challenge_attempts` still apply on top.
+- Err(SeleniumBaseError::session_not_started())
 - `ledger`: Where what is learned about each site is kept between fetches.
 - `event_sink`: Where the scraper reports what it does.
 - `geo_resolver`: How the country, time zone and language of an egress are found.

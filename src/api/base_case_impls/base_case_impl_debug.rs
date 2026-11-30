@@ -208,11 +208,9 @@ mod debug_prompt_tests {
             .await
             .unwrap_err();
 
-        assert!(
-            matches!(&error, SeleniumBaseError::TestLifecycle(text)
-                if text == "stopped at the debug prompt"),
-            "unexpected error: {error}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::TestLifecycle(text)
+            if text == "stopped at the debug prompt"),
+                    "unexpected error: {error}");
         assert!(sb.time_limit.unwrap() >= Duration::from_secs(60) + Duration::from_millis(50));
     }
 

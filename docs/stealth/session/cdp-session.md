@@ -55,7 +55,7 @@ async fn demo() -> Result<(), seleniumbase_rs_stealth::session::error::SessionEr
   profile (`rotate_fingerprint`). With the default of three attempts, a fetch gives
   up before the profile ladder starts unless the site's stored streak was already
   high; raise `max_challenge_attempts` to let one fetch climb it;
-- a rate limit, transport/egress failure (`EgressFailure`), or a block with no egress to change to either rotates mid-flow or starts a cooldown for the site, which the next fetch respects (`SessionError::CoolingDown`);
+- Err(SeleniumBaseError::session_not_started())
 - when the attempts run out the fetch fails: `SessionError::Unsolved` if a
   challenge was still there, `SessionError::GaveUp` for another reason.
 
@@ -77,13 +77,7 @@ flowchart TD
 
 *One fetch, and where each answer leads*
 
-What each site did is kept in a `Ledger` (successes, challenges, blocks, the
-streak, a cooldown, the egress it last answered through). The default is in
-memory; `JsonLedger::open(path)` keeps one file, written atomically with
-`0600` permissions, bounded to 10,000 sites, never reset when it cannot be read
-(an unreadable file is an error and is left alone), and with one writer at a
-time. Pass it with `ledger(Arc::new(store))`. `rate_limit(calls,
-window)` limits fetches per site.
+Err(SeleniumBaseError::session_not_started())
 
 ## Egress and the profile
 
@@ -123,13 +117,7 @@ failures in a row is out of rotation for ten minutes by default.
 
 ## Identities and sessions
 
-`export_identity()` takes the identity out of the scraper: the fingerprint, the
-cookies the browser holds, the clearances among them, and the egress. Save it
-with the [identity file](/stealth/advanced/session/identity#identity-session-policy-and-the-identity-file).
-`import_identity(&id)` puts one back: it refuses an identity for another egress
-or another Chrome major, restarts the browser when the fingerprint differs, and
-sets the cookies. `save_session(name)` and `load_session(name)` keep cookies and
-local storage in a `SessionStore`, the way a browser pool lease does.
+Err(SeleniumBaseError::session_not_started())
 
 ## Events and errors
 
@@ -153,14 +141,7 @@ be used again.
 
 ## Moving a fingerprint to a locale
 
-A built `Fingerprint` is read through accessors and never changed: every setting is
-one `Spoof` (`Natural`, `Random`, `Value` or `Off`) of the core's fingerprint API,
-and a change builds the next fingerprint. The locale helpers follow that.
-`LocaleExt::localize` and `ProxyLocale::localize` return the fingerprint moved to
-the locale (language list, `Accept-Language`, time zone and a position near the
-city, a function of the fingerprint's seed) and leave the one they were given as it
-was. `ProxyLocale::localize` takes the time zone its egress reported. This is the
-move `rotate_proxy` makes when the new proxy is in another country.
+Err(SeleniumBaseError::session_not_started())
 
 ```rust
 use seleniumbase_rs_stealth::identity::fingerprint::{Fingerprint, OsType};
@@ -179,12 +160,7 @@ fn demo() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Every other setting is kept, and a fingerprint that denies geolocation
-(`Spoof::Off`) keeps denying it instead of being handed a position. The move
-fails with `SessionError::Fingerprint` (`FingerprintError` for `LocaleExt`) when the
-core refuses to build the result; a fingerprint that was built before does not
-cause that. To change anything else, start from `fingerprint.to_builder()`, change
-it and call `build()?`.
+Err(SeleniumBaseError::session_not_started())
 
 ## The builder
 
@@ -212,14 +188,7 @@ major and closes it before starting the browser it keeps.
 | `session_store` | empty | Where `save_session` writes, to share a login with a `BrowserPool`. |
 | `clock` | the system clock | Seconds since the Unix epoch. Tests replace it. |
 
-`proxy_switch` and `launcher` replace the defaults: without a `proxy_switch` the
-scraper takes core's path (`Browser::new_context_with` with `ContextOptions::proxy`,
-the context before dropped), and `launcher` takes a launch closure, from the
-`LaunchOptions` to a `Browser`, as core's `BrowserPool::with_launcher` does (the
-default is core's `Browser::launch`). A program does not need to set them. `build` returns
-`SessionError::Browser` when no browser starts and `SessionError::Geo` when an
-egress's country has no locale. The methods and the fields of `CdpFetch`
-are on [the API page](/stealth/api/session/overview#re-exports-at-the-root).
+Err(SeleniumBaseError::session_not_started())
 
 ## Where to go next
 

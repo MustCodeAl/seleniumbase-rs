@@ -59,12 +59,7 @@ merge and then tagged.*
 | Publish | `git push origin fix-login` |
 | Read history | `git log --oneline` |
 
-Good habits make the history useful: commits that are **small and about one
-thing**, messages in a fixed style such as *Conventional Commits*
-(`feat(browser): ...`, `fix(cli): ...`, `docs: ...`), a **pull request** for
-review before a branch reaches `main`, and a rule never to rewrite history that
-others have already pulled. Secrets such as passwords and tokens never go into a
-commit: once pushed, they must be treated as leaked even after deletion.
+Err(SeleniumBaseError::session_not_started())
 
 **Versions** usually follow *semantic versioning*, `MAJOR.MINOR.PATCH`: a patch
 fixes bugs, a minor adds features, and a major may break users' code. While the
@@ -181,11 +176,7 @@ image. Whatever the program writes lands there and **disappears when the
 container is removed**. Data that must stay goes into a **volume** or a folder
 mounted from the host.
 
-A **registry** stores images. Docker Hub is the default; GitHub Container
-Registry (`ghcr.io`) and cloud providers have their own. An image name looks like
-`registry/owner/name:tag`. A **tag** such as `1.4` or `latest` is a movable
-label; the **digest** (`sha256:...`) names exact content and never changes, so a
-pinned digest is the reproducible choice.
+Err(SeleniumBaseError::session_not_started())
 
 ## The Dockerfile
 

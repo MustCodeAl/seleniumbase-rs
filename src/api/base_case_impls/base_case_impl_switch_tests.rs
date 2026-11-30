@@ -323,11 +323,9 @@ mod tests_switching {
             .await
             .expect_err("there is no such frame");
 
-        assert!(
-            matches!(&error, SeleniumBaseError::WaitTimeout(message)
-                if message.contains("Frame {nothing} was not visible after 1s")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(message)
+            if message.contains("Frame {nothing} was not visible after 1s")),
+                    "{error:?}");
         assert_eq!(path(&fake), Vec::<usize>::new());
     }
 
@@ -341,11 +339,9 @@ mod tests_switching {
             .timeout(Duration::from_secs(1))
             .await
             .expect_err("a selector waits for a displayed frame");
-        assert!(
-            matches!(&error, SeleniumBaseError::WaitTimeout(message)
-                if message.contains("was not visible")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(message)
+            if message.contains("was not visible")),
+                    "{error:?}");
 
         sb.switch_to_frame("iframe#shy")
             .invisible(true)
@@ -411,10 +407,8 @@ mod tests_switching {
             .await
             .expect_err("the steps fail");
 
-        assert!(
-            matches!(&error, SeleniumBaseError::AssertionFailed(message) if message == "boom"),
-            "the steps' own error comes back: {error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::AssertionFailed(message) if message == "boom"),
+        "the steps' own error comes back: {error:?}");
         assert_eq!(path(&fake), Vec::<usize>::new(), "the frame is left anyway");
     }
 
@@ -457,7 +451,7 @@ mod tests_switching {
             .await
             .expect_err("there is no such frame");
 
-        assert!(matches!(error, SeleniumBaseError::WaitTimeout(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error:?}");
         assert!(!ran.load(std::sync::atomic::Ordering::SeqCst));
     }
 
@@ -490,12 +484,10 @@ mod tests_switching {
             .await
             .expect_err("the driver refuses the frame");
 
-        assert!(
-            matches!(&error, SeleniumBaseError::WaitTimeout(message)
-                if message.contains("Frame {sealed} was not visible after 1s")
-                    && message.contains("last error")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(message)
+            if message.contains("Frame {sealed} was not visible after 1s")
+                && message.contains("last error")),
+                    "{error:?}");
         assert_eq!(path(&fake), Vec::<usize>::new());
     }
 
@@ -575,11 +567,9 @@ mod tests_switching {
                 .timeout(Duration::from_secs(1))
                 .await
                 .expect_err("there is no such window");
-            assert!(
-                matches!(&error, SeleniumBaseError::WaitTimeout(message)
-                    if message.contains(&format!("Window {{{window}}} was not present after 1s"))),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::WaitTimeout(message)
+                if message.contains(&format!("Window {{{window}}} was not present after 1s"))),
+                            "{error:?}");
         }
         assert_eq!(current_window(&fake), "w1", "the browser stayed where it was");
     }
@@ -621,7 +611,7 @@ mod tests_switching {
             ["keys: typed", "dismiss"]
         );
         let error = alert.accept().await.expect_err("the alert is closed");
-        assert!(matches!(error, SeleniumBaseError::WebDriver(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::WebDriver(_)), "{error:?}");
     }
 
     #[tokio::test]
@@ -634,11 +624,9 @@ mod tests_switching {
             .timeout(Duration::from_secs(1))
             .await
             .expect_err("no alert is open");
-        assert!(
-            matches!(&error, SeleniumBaseError::WaitTimeout(message)
-                if message.contains("Alert was not present after 1s")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(message)
+            if message.contains("Alert was not present after 1s")),
+                    "{error:?}");
 
         let browser = Arc::clone(&fake);
         tokio::spawn(async move {

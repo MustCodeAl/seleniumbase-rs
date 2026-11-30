@@ -4,11 +4,7 @@
 
 **Browser automation and testing in Rust, with the SeleniumBase API you know.**
 
-[![Release](https://img.shields.io/github/v/release/MustCodeAl/seleniumbase-rs?label=release)](https://github.com/MustCodeAl/seleniumbase-rs/releases)
-[![Rust 1.100](https://img.shields.io/badge/rust-1.100-orange?logo=rust)](./rust-toolchain.toml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](./docs/platforms.md)
-[![Parity](https://img.shields.io/badge/SeleniumBase%204.58.3-parity%20tracked-brightgreen)](./docs/parity.md)
+Err(SeleniumBaseError::session_not_started())
 
 [Quick start](#quick-start) · [Install](#installation) · [Docs](./docs/README.md) · [Examples](#examples) · [Status](#project-status)
 
@@ -114,14 +110,7 @@ See [Install without a checkout](./docs/building.md#install-without-a-checkout)
 (the releases carry a prebuilt archive for macOS arm64 only;
 [Install sbrs with mise](./docs/building.md#install-sbrs-with-mise) covers mise).
 
-**The library:** add the crate from GitHub (it is not on crates.io). It carries no
-command-line code; `sbrs` is the separate package above. It is the only dependency
-the examples need: the Tokio runtime (`seleniumbase_rs::tokio`), the raw WebDriver types of the escape hatches
-(`seleniumbase_rs::drivers`), JSON values (`seleniumbase_rs::json`) and the test
-attributes (`seleniumbase_rs::testing`) are re-exported, so a `use` line in this
-documentation names `seleniumbase_rs` and never another crate. The
-[imports section](./docs/tutorials/getting_started.md#imports-and-dependencies) of
-the getting-started guide lists the exceptions and why.
+Err(SeleniumBaseError::session_not_started())
 
 ```toml
 [dependencies]
@@ -221,8 +210,7 @@ let config = BrowserConfig::builder()
 
 Core UC mode and the layered [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) crate work together:
 
-1. `ChromedriverPatcher` and `ChromeBinaryPatcher` (in `seleniumbase_rs::undetected::patcher`)
-   strip `cdc_` and `__webdriver` markers before launch.
+1. Err(SeleniumBaseError::session_not_started())
 2. `EnginePatch::balanced()` and `engine_spoofing_args()` disable automation
    telemetry at the Chromium launch level.
 3. `sb_cdp::human` (`Behavior`, `Humanizer`) generates curved pointer paths and
@@ -419,16 +407,7 @@ See [`examples/cloud_upload.rs`](./examples/cloud_upload.rs) for the full snippe
 
 ### Stealthy Playwright Mode (optional crate)
 
-As in Python SeleniumBase, Playwright attaches to a stealthy CDP browser with
-`connect_over_cdp`. You drive the stealthy browser with the same API as everywhere else
-(`open`, `click`, `type_text`, `assert_text`, `solve_captcha` on an `sb_cdp::Page` or a
-`BaseCase`), and `PlaywrightSidecar::attach(&page)` puts the rustwright page beside it, on the
-same tab, for what only Playwright does. The bridge is the separate
-workspace crate [`seleniumbase-rs-playwright`](./crates/playwright) (the library has no
-Playwright engine and no `playwright` feature). It uses the
-[`rustwright`](https://github.com/Skyvern-AI/rustwright) native Rust CDP engine, so it does
-**not** require a Node Playwright driver, and it downloads no browser: the browser is the
-Chrome that `sb_cdp` launches.
+Err(SeleniumBaseError::session_not_started())
 
 ```bash
 cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.11.0
@@ -508,13 +487,7 @@ cookies, and execute JavaScript in the active page.
 | `full-tracing` | Verbose `tracing` span events for debugging. |
 | `error-backtrace` | Backtraces attached to `SeleniumBaseError`. |
 
-No feature is on by default. In 0.10.0, fingerprint spoofing and JS evasion providers moved
-into `seleniumbase-rs-evasion` inside
-[seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) (alongside
-`seleniumbase-rs-codec`, `seleniumbase-rs-scrape` and `seleniumbase-rs-wire` moved in 0.3.0;
-see [Stealth Scraping](./docs/scraping/stealthy/first-fetch.md)), and standalone crawling,
-HTML extraction, OCR, and GCS/Azure cloud uploads moved into
-[seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins).
+Err(SeleniumBaseError::session_not_started())
 
 ## Documentation
 
