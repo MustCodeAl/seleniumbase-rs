@@ -430,7 +430,10 @@ pub fn ensure_supported(&self) -> Result<(), SeleniumBaseError>
 
 <ResponseField name="return" type="Result<(), SeleniumBaseError>">
 
-Err(SeleniumBaseError::session_not_started())
+`Ok(())` when the build has the feature `plugins` or the selection is empty;
+otherwise `SeleniumBaseError::InvalidConfig` naming what was asked for and
+saying to rebuild with `--features plugins-builtin` (or `--features plugins`
+for the API alone), or to remove the `[plugins]` table and `SB_PLUGINS`.
 
 </ResponseField>
 
@@ -818,7 +821,15 @@ to name the plugin yourself.
 
 </ResponseField>
 
-Err(SeleniumBaseError::session_not_started())
+Refuses a plugin named **only** by the settings file of the current folder
+(`PluginSource::ProjectFile`) when it lists `launch.proxy`, `artifacts.write`
+or a `host.*` capability, in `capabilities` or `optional`, either in its
+descriptor's metadata (`describe()`) or in the metadata of the plugin built
+with its options from `selection`: an option can add a capability, as the
+crawler's `state_file` and the batcher's `resume_file` add `host.fs.*` for
+their file. `--plugin`, `SB_PLUGINS` and a file named with
+`--config` count as the operator choosing. A name the registry does not have is
+left to `check_selection_with`.
 
 ## apply_to_config
 

@@ -52,7 +52,23 @@ export const LayoutRow = ({ icon, name, note, highlight = false, button = false 
   </div>
 )
 
-Err(SeleniumBaseError::session_not_started())
+export const LayoutFolderIcon = ({ kind }) => (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+    {kind === "empty" ? (
+      <path fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" d="M2 4.2A1.2 1.2 0 0 1 3.2 3h3.1c.32 0 .62.13.85.35L8.4 4.6h4.4A1.2 1.2 0 0 1 14 5.8v6a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8z" />
+    ) : kind === "open" ? (
+      <g fill="currentColor">
+        <path opacity=".5" d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H13a1.5 1.5 0 0 1 1.5 1.5V7H4.2a1.5 1.5 0 0 0-1.4.95L1.5 11.3z" />
+        <path d="M4.2 8h10.6a.7.7 0 0 1 .65.95l-1.6 4.1a1.5 1.5 0 0 1-1.4.95H2.2a.7.7 0 0 1-.65-.95l1.25-3.2A1.5 1.5 0 0 1 4.2 8z" />
+      </g>
+    ) : (
+      <g fill="currentColor">
+        <path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H1.5z" />
+        <path opacity=".6" d="M1.5 4.5V12A1.5 1.5 0 0 0 3 13.5h10a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 13 4.5z" />
+      </g>
+    )}
+  </svg>
+)
 
 export const LayoutFileIcon = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -71,7 +87,9 @@ export const LayoutDir = ({ name, note, open = false, highlight = false, childre
         {children}
       </div>
     </details>
-  Err(SeleniumBaseError::session_not_started())
+  ) : (
+    <LayoutRow icon={<span className={highlight ? "" : "lt-fold"} style={{ display: "flex" }}><LayoutFolderIcon kind="empty" /></span>} name={name} note={note} highlight={highlight} />
+  )
 
 export const layoutIconColor = (name) => {
   const n = String(name).toLowerCase()
@@ -87,11 +105,13 @@ export const layoutIconColor = (name) => {
   return "gray"
 }
 
-Err(SeleniumBaseError::session_not_started())
+export const LayoutFile = ({ name, note, highlight = false }) => (
+  <LayoutRow icon={<span className={highlight ? "" : "lt-ic-" + layoutIconColor(name)} style={{ display: "flex" }}><LayoutFileIcon /></span>} name={name} note={note} highlight={highlight} />
+)
 
 {/* layout-tree-component:end */}
 
-Err(SeleniumBaseError::session_not_started())
+`sbrs-dev plugin new` generates a ready-to-build Rust plugin crate with tests, optional CLI entry points, CI or container configurations, and AI coding assistant rules. When run with no `<NAME>` (with the `tui` feature enabled), it launches an interactive terminal wizard by default. The same generator is exposed programmatically in `seleniumbase_rs::cli::plugin_scaffold` and as a read-only inspection tool on the `dev` MCP server (`sbrs-mcp --server dev`).
 
 For low-level `Plugin` trait hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`) in a standalone `seleniumbase-rs-plugin` crate, see [Writing your own plugin](/plugins/writing-your-own).
 
@@ -236,8 +256,8 @@ sbrs-dev plugin new table-parser --ai-agent codex --ide vscode
 ### Generated files in detail
 
 - **`Cargo.toml`**: Edition `2024`, MIT license, `seleniumbase-rs` (`features = ["plugins-builtin"]` plus any `--backend` feature), `tokio`, `serde`, `serde_json`, `tracing`, `tracing-subscriber`, `thiserror`, and `[dev-dependencies]` with `seleniumbase-rs` (`features = ["testing", "test-util"]`). Adds `[[bin]]` pointing to `src/main.rs` when `--template cli` or `--focus cli` is active.
-- Err(SeleniumBaseError::session_not_started())
-- Err(SeleniumBaseError::session_not_started())
+- **`src/lib.rs`**: Defines a `#[derive(Debug, Clone)]` controller struct named in `PascalCase` (for example, `my-plugin` produces `pub struct MyPlugin`), implementing `Default`, `new()`, `configure_launch(&self, builder: &mut LaunchOptions) -> Result<()>`, `configure_context(&self, options: &mut ContextOptions) -> Result<()>`, and `pub async fn execute(&self, page: &Page) -> Result<()>`.
+- **`src/main.rs`** (CLI mode only): Initializes `tracing_subscriber`, constructs the plugin controller, launches a `sb_cdp::Browser`, opens a `Page`, runs `plugin.execute(&page).await?`, and closes the browser cleanly.
 - **`tests/plugin_test.rs`**: Async `#[tokio::test]` verifying constructor and `Debug` invariants.
 - **Dev environment files**:
   - `mise`: `.mise.toml` pinning `rust = "1.100.1"`, `[tool_alias] sbrs`, `fmt`, `lint`, `build`, `test`, `check`, and `run`/`verify` tasks.
@@ -297,7 +317,7 @@ pub fn scaffold_plugin(
 ```
 
 - **`render_plugin_files(&opts)`**: Pure in-memory generator. Validates `opts.name` and returns `(files, instructions)` where `files` is a `Vec<(PathBuf, String)>` of relative/target paths and file contents. Performs no filesystem I/O.
-- Err(SeleniumBaseError::session_not_started())
+- **`scaffold_plugin(&opts)`**: Checks that the target directory does not already exist with entries (returning `PluginScaffoldError::DirectoryNotEmpty`), calls `render_plugin_files`, creates parent directories, writes every file to disk, and returns a `ScaffoldResult`.
 
 ### Example
 

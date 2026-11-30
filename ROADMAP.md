@@ -1,6 +1,10 @@
 # Roadmap
 
-Err(SeleniumBaseError::session_not_started())
+What is done, what is missing, and what to build next, in order. Update the
+status lines as work lands. The goal is feature parity with the latest Python
+[SeleniumBase](https://github.com/seleniumbase/SeleniumBase) (4.58.3) and
+[seleniumbase-mcp](https://github.com/seleniumbase/seleniumbase-mcp), designed
+the way a Rust library would be, not copied from Python's architecture.
 
 Design rules that apply to everything below:
 
@@ -113,13 +117,13 @@ Built: `parity/upstream.toml`, `tools/parity/extract_api.py`,
 `docs/parity.md`, `mise run parity-*` tasks and a weekly `upstream-watch`
 workflow (untested: Actions are billing-locked).
 
-Err(SeleniumBaseError::session_not_started())
+Current state against 4.58.3 (`mise run parity-docs` has the full table): 1103 entries are implemented, 207 composed from existing Rust APIs, 55 not applicable with a stated reason and none `planned` (since the test options landed: of the 263 pytest options 239 are implemented and 24 are accepted and ignored). An audit of the entries marked done (three reviewers, two skeptics per finding) found 26 whose Rust did less than, or something other than, the Python method. The methods were fixed where the change was modest (`press_keys`, `select_all`, `set_text`, the deferred asserts, `switch_to_frame_of_element`, `select_option_by_index`, `bring_to_front`, `find_text`, `highlight`, `ad_block`, `check_window` (now the tag-structure levels, as Python 4.55.2 does), and others), and the entries were re-marked where it was not. A second audit of the composed and not-applicable entries found 34 that said more than the Rust does. Fixed in the code: text selectors (`Selector::containing_text`, and `:contains()` in any selector), `Page::evaluate` dropping a final `return`, `goto_if_not_url`, `active_element`, `Locator::{all_waiting, viewport_rect, click_and_hold, flash_with}`, `Browser::{debugging_host, grant_all_permissions, grant_permissions_for}` with all 23 permissions, `Emulation::locale` setting the language, a real test time limit and `set_default_timeout`, the start page opening with `BaseCase::new`, skipped tests, `sbrs version`, `obfuscate` and `unobfuscate`. Re-marked: the ad-block options (the WebDriver engine then only turned images off; they are `composed` now, see below), `--esc-end`, `--rec-sb-cdp` and `gui_click_captcha` became `planned`; the settings file, the failure-artifact options, `skip` and `--rec-sb-mgr` became `composed`; `enable_ws` and `sbrs download` became not applicable; and many notes now say what differs. No entry is `planned` now (the `--reuse-session` options, `caseplans`, `case-plans`, `behave-gui`, `gui-behave` and `gui_click_captcha` were the last, and are done, see below; `--esc-end` and its aliases are done since: `BrowserConfig::with_esc_end`, checked against a mock WebDriver and in Chrome 155 by `tests/esc_end_chrome.rs`; so are `--rec-sb-cdp` and `rec_sb_cdp`: `ActionRecorder::to_cdp_script` writes a recording as pure CDP code for 51 recorded actions, and `tests/recorder_cdp_compiles.rs` compiles the program written for all of them):
 
-- Err(SeleniumBaseError::session_not_started())
-- Err(SeleniumBaseError::session_not_started())
+- `BaseCase` (0). `install_addon` is done, with `uninstall_addon`: they send geckodriver's `moz/addon` commands to a Firefox session, tested against a mock WebDriver and against a real geckodriver 0.37.1 and Firefox 153 ESR in Docker (`docker/firefox-check`: the request bodies sent by `curl`, and `tests/install_addon_firefox.rs`, which is ignored, from `BaseCase`). `generate_referral`, `generate_referral_chain`, `generate_traffic` and `generate_traffic_chain` are done: real click-throughs that send a `Referer`, checked in Chrome 155 (`tests/generate_referral_chrome.rs`). So is `set_content_to_frame`, which swaps the page for an iframe's content (`tests/set_content_to_frame_chrome.rs`).
+- pytest options (0). `--reuse-session`, `--reuse_session`, `--rs` and `--rcs` (with `--reuse-class-session` and `--reuse_class_session`, until then marked not applicable) are done: `BrowserConfig::with_reuse_session` and `with_reuse_module_session` share browsers through a process-wide registry of WebDriver sessions that each test attaches to from its own Tokio runtime, cleaned between tests and closed by an idle reaper (`browser::reuse`). A test binary has no end-of-run hook; on macOS and Linux the browser of its last tests still ends with it, because every driver and browser the crate starts is in a process group that a watcher ends when the starting program exits (also when it is killed). On Windows it outlives the binary unless `shutdown_reused_sessions()` is called.
 - `SB()` arguments (0).
 - `sbrs` (0). `caseplans`, `case-plans`, `behave-gui` and `gui-behave` are done as terminal apps (feature `tui`), tested as state machines and as exact `TestBackend` screens; they have not been run in a real terminal by an automated test, since a `tui` build takes over the terminal.
-- Err(SeleniumBaseError::session_not_started())
+- CDP engine (0). `gui_click_captcha` is done: `Page::gui_click_captcha` moves the operating system's pointer to the checkbox along a human path (feature `gui`); the screen arithmetic, the vendor offsets and the DevTools calls are tested against a mock, and **it has never moved the real pointer or been tried on a live CAPTCHA**. `download_file`, `assert_downloaded_file` and `save_file_as` are done: `Page::download_file`, `download_by_click`, `save_file_as` and `assert_downloaded_file` follow the browser's own download events (`tests/sb_cdp_download.rs` against a mock, `tests/sb_cdp_download_chrome.rs` in Chrome 155).
 
 The nine ad-block options are `composed`, not finished: a Chromium WebDriver session refuses the page's own requests to the listed hosts (checked in Chrome 155, `tests/ad_block_chrome.rs`), but a frame of another site still loads and makes its own requests, a URL that names a port is not matched, and Firefox and Safari block nothing. Covering frames needs another mechanism, such as intercepting requests with the Fetch domain (chromedriver gives no event stream for it) or a browser-wide host-resolver rule; neither has been tried.
 
@@ -188,7 +192,13 @@ step 2.
    - Done: per-context proxy routing with per-session password handling
      (`ContextOptions`, `acquire_with`), verified on real Chrome against a
      password-protected proxy.
-   - Err(SeleniumBaseError::session_not_started())
+   - Done: WebRTC leak shielding. A probe (`Page::webrtc_report`) that
+     classifies the candidates a page can gather, and a relay-only shield
+     (`Page::shield_webrtc`, `LaunchOptionsBuilder::shield_webrtc`). Verified on
+     real Chrome 155: the default gathers two `.local` host candidates, and so
+     does every value of Chrome's own `--force-webrtc-ip-handling-policy`; the
+     shield gathers none. `sb_cdp` reuses the existing `WebRtcPolicy` for the
+     flag rather than defining its own.
 4. **Hardware and profile randomisation (done).**
    `Fingerprint::randomized(os, seed)` draws a whole machine (a plausible GPU
    or Apple chip with the cores, memory and screens that machine ships with) and a
@@ -274,7 +284,23 @@ Two read-only audits covered `src/api/**`, `src/evasion/*`,
 below was found by reading the code; none was run or confirmed against Chrome**,
 so check each with a test before fixing it.
 
-Err(SeleniumBaseError::session_not_started())
+Fixed and tested (these were confirmed by reading and are covered by unit
+tests): a payload's Chrome switches that run programs, load code or reroute
+traffic are refused (`evasion::evasions::permitted_switch`, applied to the
+WebDriver, Playwright and profile paths); `folder_id` can no longer leave
+`./profile-data`; start pages are limited to five web pages; derived `Debug`
+on `StealthOptions` and both `ProxyConfig` types no longer prints proxy
+passwords; the CDP reactor no longer spins at 100% CPU after the socket closes
+and keeps a request's own headers when it overrides one; mobile defaults no
+longer override a caller's user agent and window size; `--no-sandbox` is
+Linux-only and `--disable-gpu` headless-only (WebDriver path, not run against a
+real driver). Also fixed: file names a caller supplies (`save_page_source`,
+the cookie files, `save_data_as`, `append_data_to_file`, the downloads helpers)
+can no longer climb out of their folder, through `artifacts::confined_path`,
+with a test that fails if a bare `filename` is joined onto a directory again;
+the shadow DOM script builders now close their function (checked by running
+them in a real Chrome); the HTML report escapes what tests print and is written
+atomically.
 
 Fixed since, with tests: `master_qa.rs` no longer treats closed input as "yes"
 (and escapes `|` and newlines in its Markdown table); the Python importer writes
@@ -289,7 +315,18 @@ patcher keeps its first `.orig` backup, replaces the binary with a rename
 instead of writing into it, and keeps its permissions; the `cdc_` cleanup script
 in `uc.rs` can run twice (checked in a real Chrome).
 
-Err(SeleniumBaseError::session_not_started())
+Also added, on request: if macOS will not start chromedriver, the launcher now
+fixes the file and starts it again (`browser::driver_access`). A missing
+execute permission is added; the `com.apple.quarantine` flag is removed; and a
+driver killed as it starts, which is what Apple Silicon does to a binary whose
+signature no longer matches (what patching does to it), is signed again ad hoc.
+Patching a chromedriver on macOS signs it again straight away. Checked on this
+machine by altering a copy of the installed chromedriver 152, which macOS
+killed, and starting it through `launch_chromedriver()`. Not changed: the
+Chrome browser patcher still removes the signature
+(`strip_binary_signature`), which probably leaves an arm64 Chrome copy unable to
+start; that needs the same ad hoc signing and a test against a real patched
+Chrome.
 
 Fixed since, with tests (the four `src/api` fixes were also run in a real
 Chrome by the agent that made them): `dialog.rs` `prompt()` asks for text
@@ -318,13 +355,37 @@ Open, most serious first:
 - `tour.rs` splices unescaped text into HTML and JavaScript (not re-checked;
   `chart.rs` and `presentation.rs` are fixed above).
 
-Err(SeleniumBaseError::session_not_started())
+The first-wave agents' finished work is all merged and gated: artifacts, shadow
+DOM and the report; the CLI scaffolding; the `sbrs test`, `grid-hub` and
+`grid-node` commands with the config and resources work; the graceful shutdown
+handler (SIGTERM and SIGINT close browsers); and the one retry/polling API in
+`utilities::retry`. That last one replaced `common::{decorators,exceptions}`,
+which are deleted (0.6.0 removed every deprecated item). Merging the shutdown
+handler also exposed a stack overflow in `sbrs` (its large `run` future was
+copied on the 8 MiB main stack in debug builds); the future is now boxed.
 
-Err(SeleniumBaseError::session_not_started())
+Performance harnesses are in `benches/` (`cargo bench --bench cpu`, `--bench
+cdp_latency`); results and what they led to are in `docs/benchmarks.md`. Two
+changes came from them and are covered by tests against a real Chrome: every
+tab is told it has focus (a click on a tab that was not frontmost used to wait
+for the 30 s command timeout), and a click sends its move, press and release
+together (33.4 ms to 0.48 ms; eight tabs from 239 to 3,223 clicks a second).
+There is still no comparison with Python SeleniumBase, because it is not
+installed here. Not yet looked at: pipelining `drag`'s steps, the combined
+visibility-and-centre evaluate for locators (worth about 0.1 ms), and the
+WebDriver path, which was not measured at all.
 
 ## 6. Stealth scraping: moved
 
-Err(SeleniumBaseError::session_not_started())
+The stealth scraping layer left this crate in 0.3.0 (2026-10-15). Its remaining
+work (the security review fixes, the final gates, headed and wider testing,
+WebSocket and HTTP/1.1 details, measuring more systems, the known `btls` and
+`wreq` gaps, listed in this section up to 0.2.x) belongs to
+[seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth),
+where the crates `seleniumbase-rs-codec`, `seleniumbase-rs-scrape` and
+`seleniumbase-rs-wire` live. The design history is
+`docs/design/stealth_parity_plan.md`. What stays here is keeping the public
+items those crates import (`sb_cdp`, `evasion::randomize`) stable.
 
 ## 7. Plugin framework (in progress)
 
@@ -339,7 +400,21 @@ page gets (puppeteer-extra and Zorilla are examples of the ecosystem). Design an
   `SeleniumBaseError::Plugin`), with `LaunchOptionsBuilder::extension` and
   `preference` so every launch setting a plugin changes reaches the browser.
   Guide: `docs/tutorials/plugins.md`. Tested against the mocked browser only.
-- Err(SeleniumBaseError::session_not_started())
+- **Done:** phase 3, the WebDriver engine (`BrowserConfig::with_plugins`): the
+  set is checked and `before_launch` runs in `BrowserSession::connect` (and so
+  `BaseCase::new`), the settings going back into the configuration (Chromium
+  arguments, capability prefs, extension folders, proxy, headless; Firefox
+  arguments and preferences); `on_browser`, the packages and
+  `on_page_created` for the first window and each window opened with
+  `switch_to_new_window` or `BaseCase::open_new_window`, and
+  `apply_plugins_to_window` for a pop-up; `on_close` at quit and drop; the
+  hooks again on `reconnect`. Chromium browsers use chromedriver's DevTools
+  channel; Firefox and Safari refuse `send`, and their page scripts run again
+  after each `open`. Also `sb_cdp::Page::add_script_tag`, `add_style_tag`,
+  `add_init_script` and `remove_init_script`, and `PageHandle` for
+  `sb_cdp::Page`. Tested against the mock WebDriver and the mocked browser,
+  and once each in Chrome 155 headless on macOS
+  (`tests/webdriver_plugins_chrome.rs`, `tests/sb_cdp_page_inject_chrome.rs`).
 - **Done:** the built-in plugins by name (ADR 005, phase 1): one cargo feature
   each, the `[plugins]` table and `SB_PLUGINS` (`docs/plugins/selecting.md`), and
   on the command line `--plugin` and `--plugin-opt`, `sbrs plugin list|info`,

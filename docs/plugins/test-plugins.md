@@ -31,7 +31,7 @@ flowchart LR
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: build a `Plugins` set, for example `Plugins::new().with(ScreenshotOnFailurePlugin::new("latest_logs"))`, and run each test through `plugins.run_browser_test(name, BrowserConfig::default(), async |sb| { .. }).await?`, or `plugins.run_cdp_test(name, LaunchOptions::default(), async |page| { .. }).await?` for the pure CDP engine. The bundled plugins are `ScreenshotOnFailurePlugin`, `PageSourceOnFailurePlugin`, `ReportPlugin::json` and `::html`, and `ResultStorePlugin` (feature `turso`). A custom plugin implements `TestPlugin`; every hook is optional. A hook that returns an error is logged as a warning and never changes how the test turns out.
 
 </Visibility>
 

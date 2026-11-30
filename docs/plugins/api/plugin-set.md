@@ -396,7 +396,8 @@ As `check_with`.
 
 </ResponseField>
 
-Err(SeleniumBaseError::session_not_started())
+`check_with(context, &HostInfo::cdp())`: the check on a host that supports
+every capability.
 
 ## PluginSet::check_with
 
@@ -414,7 +415,8 @@ The browser about to start.
 
 <ParamField body="host" type="&HostInfo" required>
 
-Err(SeleniumBaseError::session_not_started())
+What the host supports: `HostInfo::cdp()`, `HostInfo::webdriver(family)` or
+`HostInfo::embedded()`. See [HostInfo](/plugins/api/capabilities#hostinfo).
 
 </ParamField>
 
@@ -507,7 +509,10 @@ plugin's change right after its hook:
 | The profile changed | never allowed | `the profile is read-only for plugins` |
 | A sealed `proxy`, `webrtc_policy` or `headless` set to another value | never allowed | `PluginError::Sealed` |
 
-Err(SeleniumBaseError::session_not_started())
+A field is sealed by the first plugin that changes it while its metadata holds
+the matching seal (`Seals::PROXY`, `Seals::WEBRTC`, `Seals::HEADLESS`); a later
+plugin may set the same value again, not another one. See
+[Seals](/plugins/api/metadata#seals).
 
 ## PluginSet::on_browser
 

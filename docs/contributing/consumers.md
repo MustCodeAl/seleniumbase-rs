@@ -35,7 +35,9 @@ that repository imports nothing from here. Its contract is what this crate uses 
 * **Nothing that starts a browser.** The contract files need no Chrome. The ones that run
   something run the mock transport, the library, or the `sbrs` binary.
 
-Err(SeleniumBaseError::session_not_started())
+Features follow the consumer. The stealth layer takes this crate with its default features,
+which are none, so what it uses of `test-util` (`Browser::new_mocked`, `MockCtrl`) is behind that
+feature in the file. The plugins contract is behind `plugins`, as the plugin API is.
 
 ## Run the check
 

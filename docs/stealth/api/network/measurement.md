@@ -83,7 +83,9 @@ pub struct WireMeasurement {
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+One measured browser on one operating system: everything a client must send to
+look like it. `OsType` and `ClientHints` are the core's
+(`seleniumbase_rs_stealth::identity::fingerprint`).
 
 <ResponseField name="kind" type="Browser" required>
 

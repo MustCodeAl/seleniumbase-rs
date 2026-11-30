@@ -94,8 +94,16 @@ A page can open an `RTCPeerConnection` without asking, and the candidates it
 gathers describe the machine's network. That is how a proxy or VPN gets
 bypassed.
 
-- Err(SeleniumBaseError::session_not_started())
-- Err(SeleniumBaseError::session_not_started())
+- **The shield** (`LaunchOptionsBuilder::shield_webrtc(true)`, or
+  `page.shield_webrtc()` for a tab that is already open) makes every
+  `RTCPeerConnection` relay-only and drops its STUN servers. Nothing is
+  gathered. Pages that need a WebRTC call to connect will not, unless they
+  bring a TURN relay.
+- **Chrome's own flag**: `webrtc_policy(WebRtcPolicy::...)` on the launch
+  options, or a fingerprint's WebRTC policy, which becomes
+  `--force-webrtc-ip-handling-policy` only when the fingerprint masks WebRTC.
+  None of its values removes the `.local` candidates, so use the shield when a
+  page should learn nothing.
 - **Checking it**: `page.webrtc_report()` gathers candidates the way a tracking
   script would, with no STUN server, and `is_clean()` says whether it found
   none.

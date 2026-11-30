@@ -254,7 +254,9 @@ A hook such as [`on_browser`](/plugins/api/plugin-trait) gets no
 [`TaskContext`](/plugins/api/tasks), so this is where a plugin gets a clock to
 wait with. The default body is `None`.
 
-Err(SeleniumBaseError::session_not_started())
+The set enforces [`Capability::Clock`](/plugins/api/capabilities): a plugin that
+does not hold it gets `None`. The clock is the plugin set's, when the set has one
+(`PluginSetBuilder::with_timer`), else the host handle's own.
 
 ## PageHandle
 
@@ -405,4 +407,9 @@ impl PageHandle for Page {
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+A tab of the pure CDP engine is a `PageHandle` too, so a program can hand one
+of its own tabs to code written against the plugin API. It behaves as the tabs
+the hooks receive, guard included. `Page` also has inherent methods named
+`evaluate` and `add_init_script`, which differ (the inherent
+`add_init_script` returns an identifier and does not run the script in the
+current document), so call the trait's with `PageHandle::evaluate(&page, ...)`.

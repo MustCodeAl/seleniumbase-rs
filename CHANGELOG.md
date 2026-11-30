@@ -1,6 +1,10 @@
 # Changelog
 
-Err(SeleniumBaseError::session_not_started())
+All notable changes to `seleniumbase-rs`. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). The target is feature parity with
+Python SeleniumBase 4.58.3 and `seleniumbase-mcp` (`ROADMAP.md` has the open
+work, `docs/parity.md` the per-API status).
 
 ## [Unreleased]
 
@@ -30,18 +34,18 @@ Err(SeleniumBaseError::session_not_started())
 
 ### Changed
 
-- Err(SeleniumBaseError::session_not_started())
+- **Session & CLI helper refactoring (`src/sb_cdp/browser.rs`, `src/browser/session/bidi.rs`, `src/browser/session/emulation.rs`, `crates/cli/src/sbrs.rs`)**: Split `prepare_session` into `apply_emulation_overrides` and `apply_network_policies` (removing `#[allow(clippy::too_many_lines)]`), deduplicated BiDi subscription streams via `bidi_listen_event`, shared `apply_cdp_commands` across `apply_mobile_emulation` and `apply_launch_emulation`, and broke `sbrs.rs` `run`, `run_page_action`, `run_doctor`, `prepare_browser_run`, `try_run_offline_command`, and `run_plugin` into focused helpers.
 
 ## [0.11.1] - 2026-11-28
 
 ### Changed
 
 - **`crates/cli/src/sbrs.rs`**: Extracted `run()` helpers (`load_settings`, `push_common_browser_options`, `prepare_browser_run`, and per-command handlers) for readability and maintainability.
-- Err(SeleniumBaseError::session_not_started())
+- **GitLab & GitHub CI release setup (`.gitlab-ci.yml`, `scripts/upload_to_github.sh`, `.github/workflows/ci.yml`, `mise.toml`, `crates/cli/tests/chrome/main.rs`, `crates/playwright/tests/playwright_chrome.rs`, `tests/chrome/`)**: Enabled automatic `msrv` and `chrome` runs on branch and MR pipelines (keeping `chrome:undetected` manual), updated `release:binaries` to cross-compile both `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` archives and emit `SHA256SUMS-linux` (with `upload_to_github.sh` reading the fallback version from `Cargo.toml` instead of `v0.9.4` and matching `SHA256SUMS*`), removed stale `azure`/`gcp`/`ocr` feature references (including `.github/workflows/ci.yml`), removed `cli_fingerprint_chrome` and deleted `Fingerprint` builder calls (`playwright_chrome` now verifies `timezone` emulation across `PlaywrightSidecar`), and updated `sb_cdp_captcha_chrome::a_zero_interstitial_timeout_leaves_a_script_challenge_at_once` and `recorder_frames_chrome::a_link_that_opens_a_tab_is_a_click_and_then_the_page_it_opened` to match `WaitTimeout` and `switch_to_new_window()` behavior.
 
 ### Fixed
 
-- Err(SeleniumBaseError::session_not_started())
+- **`sb_cdp` & `BrowserSession` (`src/sb_cdp/browser.rs`, `src/sb_cdp/gui_captcha.rs`, `src/sb_cdp/intercept.rs`, `src/browser/session/page.rs`)**: Preserved tab opening order in `Browser::list_pages` when `Target.activateTarget` reorders `Target.getTargets`, preserved `navigator.userAgent` instead of sending an empty `userAgent` in `Emulation.setUserAgentOverride` when `.platform()` or `.lang()` is set without `.user_agent()`, fixed stale `crate::evasion` imports to `sb_cdp::human` / `undetected::reactor`, and routed `BrowserSession::cookie` through `cookies()` (`Network.getCookies`) on Chromium to avoid `same_site` mismatches.
 - **Recorder Mode & CLI tests (`src/api/recorder/js/recorder.js`, `src/api/base_case_impls/base_case_impl_recorder.rs`, `crates/cli/`)**: Marked internal iframe-inspection popout tabs (`__sb_recorder_frame_*`) so `note_new_tab` does not emit `n_tab` (`switch_to_new_window()`), ignored inherited `sessionStorage` actions from prior tabs when computing `tab_open_row` timestamps, and retried Linux `ExecutableFileBusy` (`ETXTBSY`) when warming stand-in test scripts.
 - **Docs (`src/cli/plugin_manager.rs`)**: Replaced broken private intra-doc link ``[`CATALOG`]`` so `RUSTDOCFLAGS="-D warnings" cargo doc` builds cleanly.
 
@@ -63,13 +67,13 @@ Err(SeleniumBaseError::session_not_started())
 
 ### Changed
 
-- Err(SeleniumBaseError::session_not_started())
+- **BREAKING: Core Split (`seleniumbase-rs-stealth`)**: Moved fingerprint spoofing, profile payloads, mimic specimens, capture/comparison, and JS evasion providers out of `seleniumbase-rs` core into the unified 4-layer [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) companion crate (`identity`, `client`, `network`, `session`, plus standalone `h3d/` for HTTP/3). Core retains `seleniumbase_rs::undetected` (`patcher`, `dprocess`, `reactor`, `uc`) and `seleniumbase_rs::sb_cdp::human` (`behavior`, `humanize`).
 - **BREAKING: Moved Optional Pipelines to Plugins**: Moved `crawler`, `extract`, `ocr`, and `cloud` modules out of core into [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins) (`seleniumbase-rs-plugin-crawler`, `seleniumbase-rs-plugin-extractor`, `seleniumbase-rs-plugin-ocr`, `seleniumbase-rs-plugin-cloud-logging`).
 - **BREAKING: CLI Fingerprint Subcommand Removed**: Removed the `sbrs fingerprint` subcommand and core MCP fingerprint tools (`check_fingerprint`, `capture_fingerprint`, `compare_fingerprint`, `explain_fingerprint`, `validate_fingerprint`, `diff_fingerprints`, `patch_fingerprint`) from core (`--fingerprint FILE` / `SB_FINGERPRINT` file validation remains in `sbrs` and `Settings`).
 
 ### Added
 
-- Err(SeleniumBaseError::session_not_started())
+- **`LaunchOptions::plugins()`**: Added public getter returning the configured `PluginSet` on `sb_cdp::LaunchOptions` (feature `plugins`), enabling downstream crates such as `seleniumbase-rs-stealth` to layer plugins while preserving caller-specified plugins.
 
 ## [0.9.4] - 2026-11-26
 
@@ -136,7 +140,7 @@ Err(SeleniumBaseError::session_not_started())
 - **Advanced Fingerprinting & Native Low-Level Browser Impersonation**:
   - Native browser spoofing enhancements across prototype chains, WebIDL getters, binary markers, error stack scrubbing, deterministic media/canvas/audio noise, and hardware-coherent profiles:
     - Added `DomRectProvider` (`"dom_rect"`, priority 58) with deterministic ~`1e-4` px micro-jitter on `Element` and `Range` `getBoundingClientRect`/`getClientRects`, extended `CanvasNoiseProvider` to `measureText` (`TextMetrics` bounds) and `OffscreenCanvas`/`OffscreenCanvasRenderingContext2D`, extended `AudioNoiseProvider` to `AnalyserNode` byte/float readouts and prototype `baseLatency`/`outputLatency`/`maxChannelCount`, fixed WebGL2 `MAX_ARRAY_TEXTURE_LAYERS` (`35071`) with uniform/component/texel-offset enums, desktop vs. Apple/mobile GPU caps, and `readPixels` 1-LSB jitter, expanded `CdpMarkerProvider` eval frame filtering without adding `Error.prepareStackTrace`, and set `Screen.prototype.isExtended` plus `ClientHints` `wow64`/`formFactors`.
-    - Err(SeleniumBaseError::session_not_started())
+    - Added `firefox_user_agent(os, major)`, `gecko_oscpu(os)`, `gecko_build_id()`, `chromium_user_agent_for_os`, and `edge_user_agent_for_os` in `evasion::randomize`, expanded weighted Chromium/platform/GPU/device tables, and added `ClientHints` coherence checks in `Fingerprint::validate()`.
   - Display characteristics & media features: `ColorGamut`, `HdrMode`, `dynamic_range` (`Standard` / `High`), `pointer` (`Fine` / `Coarse`), and `hover` emulation across CDP `Emulation.setEmulatedMedia`.
   - WebGL 1/2 parameter tables, ANGLE D3D11 / Metal / Mesa extension matrices, and shader precision format emulation (`getShaderPrecisionFormat`).
   - Web Audio sample rate alignment (`48000` Hz for macOS/Windows, `44100` Hz for Linux) and buffer perturbation on `OfflineAudioContext.prototype.startRendering` and `AudioBuffer`.
@@ -160,53 +164,53 @@ Err(SeleniumBaseError::session_not_started())
 - **Crawler WARC Streaming & ISO 28500 Support**:
   - WARC 1.1 streaming compression / decompression reader and writer (`src/crawler/warc.rs`).
 - **AI & LLM Structured Extraction (`markdown()`, `fill_form()`)**:
-  - Err(SeleniumBaseError::session_not_started())
+  - `BaseCase::markdown()`, `Page::markdown()`, and `Locator::markdown()`: Automated HTML-to-clean-Markdown extraction tailored for LLMs and RAG pipelines. Automatically strips noise elements (`nav`, `footer`, `script`, `style`, `aside`, `form`, SVG icons) and formats semantic article content into token-efficient Markdown headings, lists, tables, and code blocks.
   - `extract::html_to_markdown` & `extract::html_to_markdown_with`: Zero-allocation Markdown conversion engine configured via `MarkdownOptions` (`strip_links`, `strip_images`, `max_characters`).
-  - Err(SeleniumBaseError::session_not_started())
+  - `BaseCase::fill_form(&data)` & `Page::fill_form(&data)`: Strongly typed automated form filling from any Serde-serializable struct via `extract::FormData`, automatically matching and populating `input[name]`, `input[id]`, `textarea`, and `select` elements without manual element typing boilerplate.
 - **Autonomous Crawler Enhancements (`robots.txt`, `sitemap.xml`, `Spider`)**:
-  - Err(SeleniumBaseError::session_not_started())
+  - `RobotsPolicy` (`seleniumbase_rs::crawler::RobotsPolicy`): RFC 9309 compliant `robots.txt` parser supporting `User-agent`, `Allow`, `Disallow`, `Crawl-delay`, and `Sitemap` directives, with zero-copy string borrowing (`Cow<'a, str>`), `RobotsPolicy::parse(text)`, `fetch_robots_txt(&client, base_url)`, and `is_allowed(ua, path)`.
   - `sitemap::parse_sitemap_urls` & `sitemap::fetch_sitemap_urls`: High-performance parsing and HTTP fetching of standard XML sitemaps and sitemap index files without heavy external XML dependencies.
-  - Err(SeleniumBaseError::session_not_started())
+  - `Spider` (`seleniumbase_rs::crawler::Spider`): Breadth-first recursive link crawler with depth boundaries (`max_depth`), domain fencing (`allowed_domains`), URL pattern whitelists/blacklists, link deduplication via `HashSet`, and integrated `RobotsPolicy` compliance.
   - `Crawler::crawl_spider`: Autonomous recursive spider execution engine traversing the spider's discovered frontier across pooled browser contexts.
 - **W3C WebDriver BiDi Bidirectional Event Subscriptions**:
-  - Err(SeleniumBaseError::session_not_started())
+  - `BaseCase::bidi_listen_logs()` and `BrowserSession::bidi_listen_logs()`: Subscribes directly to W3C WebDriver BiDi `log.entryAdded` events over thirtyfour's BiDi connection, streaming browser console logs, JavaScript errors, and runtime diagnostics to an asynchronous `EventStream`.
   - `BaseCase::bidi_forward_logs(sender)`: Spawns an asynchronous forwarding task pushing live BiDi log entries directly into a `tokio::sync::mpsc::UnboundedSender`.
-  - Err(SeleniumBaseError::session_not_started())
+  - `BaseCase::bidi_listen_network()` and `BrowserSession::bidi_listen_network()`: Subscribes to real-time BiDi network events (`network.responseCompleted`) for bidirectional telemetry without polling.
 - **Behavioral Stealth & Per-Lease Context Fingerprints**:
-  - Err(SeleniumBaseError::session_not_started())
+  - `BrowserPool` per-lease fingerprinting: `ContextOptionsBuilder::fingerprint(Option<Fingerprint>)` applies randomized or custom fingerprints per browser context lease in `BrowserPool::acquire_with(&options)`, enabling isolated, multi-identity scraping without browser restarts.
   - `BaseCase::human_click(selector)`: Humanized mouse interaction calculating randomized Bézier trajectories, acceleration/deceleration speed curves, and natural target overshoots.
   - `BaseCase::human_type(selector, text)`: Human-paced typing emulation simulating realistic inter-keystroke delays (Gaussian distributions with 50-120ms intervals and natural jitter), defeating behavioral keystroke timing detectors.
 - **Zero-Copy Streaming HAR & JSONL Network Dumper**:
   - `HarStreamWriter`: Zero-allocation, streaming network event dumper for CDP capture sessions. Flushes CDP network request and response payloads directly to disk using `tokio::io::BufWriter` in streaming HAR chunks or JSON Lines (JSONL).
-  - Err(SeleniumBaseError::session_not_started())
+  - `Page::stream_to_jsonl(path)` & `Page::stream_to_jsonl_with(path, opts)`: Direct disk streaming preventing RAM bloat on multi-gigabyte browser capture sessions.
   - `Page::start_har_stream(writer)`: Flexible stream dumper attachment supporting arbitrary async write destinations (`AsyncWrite`).
-- Err(SeleniumBaseError::session_not_started())
+- **High-Throughput Concurrent Crawler Pipeline (`seleniumbase_rs::crawler`)**:
   - Tokio-native asynchronous web crawling engine (`CrawlerBuilder`, `Crawler`) featuring bounded concurrency, token-bucket rate limiting, automatic exponential backoff retries, per-page CDP context isolation, and structured result aggregation (`CrawlItem<T>`).
-- Err(SeleniumBaseError::session_not_started())
+- **Type-Safe Structured Data Extraction (`seleniumbase_rs::extract`)**:
   - `PageMetadata`: Zero-overhead parsing of SEO metadata, `OpenGraph` tags, Twitter Cards, canonical URL, and custom meta properties directly into strongly typed models via `sb.metadata()` and `page.metadata()`.
-  - Err(SeleniumBaseError::session_not_started())
+  - `extract_json_ld<T: DeserializeOwned>()`: Direct deserialization of Schema.org JSON-LD scripts (including nested `@graph` arrays) into typed Rust structs via `sb.json_ld::<T>()` and `page.json_ld::<T>()`.
   - `TableData`: Automated HTML table parsing extracting structured columns and rows, with `.to_records::<T: DeserializeOwned>()` mapping rows directly into typed structs without manual DOM traversal.
 - **Resilient / Auto-Healing Locators (`ResilientLocator`)**:
   - Fallback locator cascade resolving selector drift dynamically: prioritizes candidate selectors, automatically selects the first matching element in the DOM, caches the working selector in-memory for instant subsequent lookups, and emits structured `tracing::warn!` diagnostics on drift. Accessible via `page.resilient_locator(&[sel1, sel2, ...])`.
 - **SeleniumBase Method Parity & UC Helpers**:
   - Implemented `r#type(selector, text)`, `uc_open(url)`, `uc_open_with_tab(url)`, and `skip(reason)` aliases on `BaseCase`, strictly adhering to Rust API naming guidelines (C-GETTER) without unidiomatic `get_` prefixes (e.g. `text`, `title`, `current_url`, `page_source`, `attribute`, `property`, `cookies`, `value`, etc.).
-  - Err(SeleniumBaseError::session_not_started())
+  - Added zero-argument `uc_gui_click_captcha()` with automated candidate detection (`.cf-turnstile`, `#challenge-stage`, Turnstile iframes, checkbox) and CDP `Page::gui_click_captcha` delegation, plus `uc_gui_press_keys(keys)`.
 - **Python Selenium WebDriver Parity Types & Helpers**:
-  - Err(SeleniumBaseError::session_not_started())
+  - `Keys`: Full W3C / Selenium special keyboard key constants (`Keys::ENTER`, `Keys::TAB`, `Keys::BACKSPACE`, `Keys::ESCAPE`, `Keys::SPACE`, `Keys::ARROW_UP`, `Keys::ARROW_DOWN`, `Keys::ARROW_LEFT`, `Keys::ARROW_RIGHT`, `Keys::HOME`, `Keys::END`, `Keys::PAGE_UP`, `Keys::PAGE_DOWN`, `Keys::INSERT`, `Keys::DELETE`, `Keys::SHIFT`, `Keys::CONTROL`, `Keys::ALT`, `Keys::META`/`COMMAND`, `Keys::F1`..`Keys::F12`, and `Keys::NUMPAD0`..`NUMPAD9`, `ADD`, `SUBTRACT`, etc.) with `Keys::to_key(ch)`.
   - Expanded `sb_cdp::Key` enum and pure CDP keyboard PUA dispatch: automatically resolves and dispatches native keypress events for all special keys.
   - `Select`: Select element wrapper matching Python Selenium's `selenium.webdriver.support.select.Select`: provides `select_by_visible_text`, `select_by_value`, `select_by_index`, `options`, `all_selected_options`, `first_selected_option`, and multi-select deselectors `deselect_all`, `deselect_by_visible_text`, `deselect_by_value`, `deselect_by_index`.
   - `Color`: CSS color parser and converter matching Python Selenium's `selenium.webdriver.support.color.Color`: parses hex strings (`#rgb`, `#rrggbb`, `#rgba`, `#rrggbbaa`), `rgb(...)`, `rgba(...)`, and CSS named colors (`red`, `blue`, `transparent`, etc.), converting to `.hex()`, `.rgb()`, and `.rgba()`.
   - `Alert` crate root re-export: Exposed `Alert` dialog helper (`text`, `accept`, `dismiss`, `send_keys`) directly at `seleniumbase_rs::Alert`.
   - `BaseCase::back` & `BaseCase::forward`: Added navigation aliases matching Python WebDriver's `driver.back()` and `driver.forward()`.
-- Err(SeleniumBaseError::session_not_started())
-- Err(SeleniumBaseError::session_not_started())
-- Err(SeleniumBaseError::session_not_started())
+- **Complete 8 Locator Strategy Types and By Namespace**: Added full support for the 8 standard W3C WebDriver / Selenium locator strategies (`By::ID = "id"`, `By::NAME = "name"`, `By::XPATH = "xpath"`, `By::LINK_TEXT = "link text"`, `By::PARTIAL_LINK_TEXT = "partial link text"`, `By::TAG_NAME = "tag name"`, `By::CLASS_NAME = "class name"`, `By::CSS_SELECTOR = "css selector"`). Added `By` enum and associated constants, tuple conversions `(By, value)` and `(&str, value)` on `Selector` and `SelectorRef`, native pure CDP DOM resolution in `helper.js` for ID, name, tag name, and class name, compile-time `selector!` macro expansions (`id`, `name`, `tag`, `class`, etc.), and re-exported `By` at crate root.
+- **Upstream Sync to 4.56.5 & Parity Hardening**: Bumped upstream SeleniumBase pin to 4.56.5 (`UPSTREAM_SELENIUMBASE_VERSION = "4.56.5"`, commit `c5b23d06eb8d5f35df8bfd32158fe2ec3fc8da6e`), implemented `BaseCase::assert_element_absent(selector)`, and re-verified full parity across `parity/api.toml`, `parity/upstream-api.json`, and `docs/parity.md`.
+- **Super Stealth Typing Parity (SeleniumBase 4.58)**: Added automatic ShiftLeft keydown (virtual keycode 16, modifier 8) + lowercase `unmodifiedText` + ShiftLeft keyup emulation for uppercase characters in `sb_cdp::input` (`type_char` and `type_text`), matching real human typing events on modern anti-bot detectors.
 - **Documentation Centralization & Deepening**: Centralized and updated documentation across all 5 workspace repositories in `docs/`:
-  - Err(SeleniumBaseError::session_not_started())
+  - **Mimic & Specimen Spoofing**: Documented the 5th state of `Spoof` (`Spoof::Mimic(Specimen)`), four specimen kinds (`Build`, `Machine`, `Place`, `Rendering`), specimen constructors, JSON serialization, and coherence resolution in `docs/stealth/fingerprints.md` and `docs/api/stealth-settings.md`.
   - **Selectors & Lookup Rewriting**: Documented owned `Selector` vs borrowed `SelectorRef`, semantic constructors (`text`, `label`, `role`, `containing_text`), `selector.check()`, and transparent `:contains()` rewriting to relative XPath in `docs/tutorials/selectors.md`.
   - **Macro Catalog**: Documented convenience macros (`selector!`, `sb_test!`, `uc_config!`, `cdp_config!`, `sb_config!`, `fingerprint!`, action macros, and form/timeout helpers) with return type semantics in `docs/tutorials/utilities.md`.
   - **Native Fingerprint Profile JSON Parameters**: Documented full schema breakdown, atomic file creation, and size limits in `docs/stealth/profiles.md`.
-  - Err(SeleniumBaseError::session_not_started())
+  - **HTTP/3 Wire Integration**: Documented `H3Spec`, `WireProtocol::Http3`, and `HttpRequest::protocol(WireProtocol::Http3)` in `docs/stealth/advanced/http3.md`, `docs/scraping/stealthy/http-session.md`, and API reference pages.
   - **Plugin Enhancements**: Documented new browser execution, hydration wait (`wait_for`), scroll, action, and structured extraction parameters across `fetcher.md`, `extractor.md`, `crawler.md`, and `block-resources.md`.
 - **Release Profile Optimization**: Configured thin LTO, single codegen unit, and binary stripping in root `Cargo.toml` for maximized release performance and minimal binary footprint.
 
@@ -351,10 +355,10 @@ Err(SeleniumBaseError::session_not_started())
 ### Added
 
 - **W3C WebDriver BiDi Bidirectional Protocol Support**:
-  - Err(SeleniumBaseError::session_not_started())
+  - Added full WebDriver BiDi support via thirtyfour: `config.session.bidi` setting, `BrowserConfigBuilder::bidi(bool)`, `BrowserSession::bidi()`, and `BaseCase::bidi()`.
   - Re-exported `BiDi` directly at `seleniumbase_rs::BiDi`.
 - **Zero-Allocation Data Extraction Optimizations**:
-  - Err(SeleniumBaseError::session_not_started())
+  - Migrated `TableData`, `PageMetadata`, and `extract_json_ld` to statically pre-compiled selectors (`std::sync::LazyLock`), eliminating per-call selector compilation.
   - Replaced intermediate `Vec<&str>` allocations and multiple string copies with single-pass chunk streaming and pre-allocated collection capacities.
 - **Toolchain Bump to Rust 1.100**:
   - Updated MSRV to Rust 1.100 across workspace manifests, toolchain configurations, and companion projects in preparation for stable `std::alloc::Allocator` arena architectures.
@@ -1234,8 +1238,16 @@ Err(SeleniumBaseError::session_not_started())
   `0`, `no`, `off`; blank is unset; anything else is an error naming the variable).
 
 
-- Err(SeleniumBaseError::session_not_started())
-- Err(SeleniumBaseError::session_not_started())
+- `BaseCase::devtools_endpoint()` (and `BrowserSession::devtools_endpoint()`): the DevTools
+  endpoint of the browser a case drives, Python's `get_endpoint_url()` for the `SB(uc=True)`
+  format. A WebDriver Chromium session answers the `debuggerAddress` its driver reported (probed
+  at `/json/version` for the WebSocket address); a direct CDP attachment answers its browser's.
+  Firefox, Safari and a grid that hides the address get `Unsupported`. The Playwright bridge's
+  `PlaywrightSidecar::attach(&sb)` uses it.
+- `PlaywrightSidecar` and the sealed `PlaywrightTarget` (`sb_cdp::Page`, `BaseCase`) in the crate
+  `seleniumbase-rs-playwright`: rustwright attached beside a handle of this project, on the tab
+  that handle is on, with `attach(&target)`, `connect(&endpoint)`, `run(closure)`, `page()`,
+  `browser()`, `is_connected()` and `close()`. See the breaking entry above.
 - `LaunchOptions::fingerprint()` returns the fingerprint the options were built with, and
   `with_fingerprint`, `with_headless`, `with_proxy`, `with_args` and `with_url` make built
   options again with one setting changed (each returns a `Result`: the combination is checked
@@ -2105,7 +2117,13 @@ Err(SeleniumBaseError::session_not_started())
   pin in `Cargo.toml` is checked there too (both lines the same `rev`, an ancestor of the plugins
   repository's `main`). See `docs/contributing/consumers.md`.
 
-- Err(SeleniumBaseError::session_not_started())
+- **The pure CDP engine reads `::shadow` selectors.** `page.locator("my-app::shadow button")`
+  finds the button in the open shadow root of `my-app`, one `::shadow` for each root, in every
+  method of the locator and so in its waits and expectations; a step of a chain reads it too, and
+  a selector that ends on `::shadow` is an `InvalidSelector`. The text of a container that only
+  slots its content is now the slotted text, as WebDriver's element text gives it. Python's CDP
+  mode has no `::shadow` selector, so this goes beyond it. A page script cannot enter a closed
+  root; the WebDriver engine can.
 
 - **`sbrs extract-objects`, `inject-objects`, `objectify` and `revert-objects` work on Rust test
   files.** They are Python's page-object commands (`sbase extract-objects FILE.py`, ...): the
@@ -2390,7 +2408,14 @@ Err(SeleniumBaseError::session_not_started())
   run, and `core::junit` writes the JUnit XML CI systems read (`SB_JUNIT_XML`; failures, skips,
   unreported tests as errors, attachments in system-out). Every page works without a script or
   a CDN.
-- Err(SeleniumBaseError::session_not_started())
+- **A run's results across test binaries (`core::test_run`).** `TestRun` keeps one run's state in
+  `<root>/.sbrs_run/` under a file lock, so every test binary of a `cargo test` or nextest run
+  adds to the same report (`SB_RUN_ID`, else `NEXTEST_RUN_ID`, else the parent cargo process);
+  `RunFinalizer` records each attempt of an `sb` fixture test with the evidence it took, and
+  `finalize` marks unfinished tests unreported. `core::log_helper` has Python's log folder rules
+  and writers (`log_test_failure_data`, `log_page_source`, `log_screenshot`, `archive_logs_if_set`);
+  the `[report]` settings table and `SB_HTML`, `SB_JUNIT_XML`, `SB_ALLURE_DIR`, `SB_REPORT_DB` say
+  where reports go. `RunReporterPlugin` reports through the plugin runner.
 - **MCP page tools for AI agents, with refs.** The `cdp`, `driver` and `sb` servers gain
   `page_snapshot` (the page as a compact accessibility tree, or with `mode: "outline"` as the tag
   tree; interactive nodes carry a ref such as `[ref=e5]`), `read_page_text` (the main content as
@@ -2593,8 +2618,21 @@ Err(SeleniumBaseError::session_not_started())
   (`sbrs completions fig`) marks the global options `isPersistent` and keeps the file template of
   a path limited to extensions, and `docs/help/cli_reference.md` shows each command's examples in
   a `bash` block titled Examples and says the global options go before or after the command.
-- Err(SeleniumBaseError::session_not_started())
-- Err(SeleniumBaseError::session_not_started())
+- **One option table for a test run (`config::test_options`).** Every Python SeleniumBase
+  option, whether a pytest flag or an `SB(...)` keyword, is a row of `TEST_OPTIONS`: the `sbrs`
+  flags that spell it (`_` and `-` alike), the `SB_*` variable that carries it, and the
+  `Settings` field it lands in. `find_option("--dark")` finds a row by any spelling, and
+  `tests/test_options_table.rs` fails when `parity/api.toml` lists an option the table does not
+  spell. `Settings::load` reads the variables from the table, in the order and with the
+  messages it always had.
+- **`TestSettings` and `TestData` (`config::test_settings`), the `[test]` table of the settings
+  file.** `TestData` holds what a test reads: `env` (one of the 24 environments of Python
+  SeleniumBase, `test` by default, checked and lower-cased), `account`, `data`, `var1` to
+  `var3` and `variables`, a JSON object or a Python dictionary literal
+  (`TestData::parse_variables`). `TestSettings` holds the debug modes (`pdb`, `trace`,
+  `final_debug`), `reruns` and `reruns_delay`, `time_limit`, the evidence and report switches,
+  the recorder switches and `runner`. The settings stay on `LaunchSettings::test_data` for the
+  `sb` fixture.
 - **The rstest `sb` and `sb_cdp` fixtures (feature `testing`).** `#[rstest] #[tokio::test] async fn
   t(sb: Sb) -> Result<()> { sb.run(async |sb| { .. }).await }` runs a test on a WebDriver
   `BaseCase` (or `sb_cdp: SbCdp` on a pure CDP `Page`) with the whole run configuration: the
@@ -2974,7 +3012,9 @@ Err(SeleniumBaseError::session_not_started())
   - `Browser::close` on an attached browser detaches every session it attached
     (`Target.detachFromTarget`), resets the permissions and the download behaviour it set, never
     sends `Browser.close`, and makes every handle of that browser fail with `BrowserDisconnected`.
-  - Err(SeleniumBaseError::session_not_started())
+  - `BrowserSession::reconnect` (`BaseCase::reconnect`) on a direct CDP attachment attaches to the
+    endpoint of the configuration again; it started a local chromedriver and Chrome before, and
+    `quit` then skipped stopping them.
   - `BrowserSession::webdriver()` is new: the session and `BaseCase` methods that need a
     WebDriver return `Unsupported` (naming the CDP attachment) or `SessionNotStarted` instead of
     panicking. `driver()` still panics; the recorder helpers still call it.
@@ -3724,7 +3764,9 @@ call, are listed first.
 
 - **`api::cdp_page::CdpPage` is stricter and truer to Python's `sb.cdp`** (and
   the `BaseCase::cdp_*` methods on it):
-  - Err(SeleniumBaseError::session_not_started())
+  - `evaluate` (`BaseCase::cdp_evaluate`) returns the value instead of the raw
+    CDP result object `{"type": ..., "value": ...}`, drops a final `return`, and
+    a script that throws is `CdpDriver` (it was `Unsupported`).
   - `click` (`cdp_click`) waits up to 7 seconds for the element, scrolls it
     into view, and fails when the browser refuses an input event; it used to
     discard those errors and click an element below the fold off screen.
@@ -3897,7 +3939,10 @@ call, are listed first.
   `list_evasion_providers` lists, are now the 27 a browser session runs
   (`session_registry`), not the 29 of `default_registry`. `build_fingerprint`
   returns the new JSON shape (`screen: {width, height}`, no `flags`).
-- Err(SeleniumBaseError::session_not_started())
+- `Fingerprint::default()` equals `Fingerprint::builder().build()`, and JSON
+  without an `os_type` takes it from the user agent. A `Value(true)` or
+  `Value(false)` for Bluetooth now changes `getAvailability()` on a browser that
+  has Web Bluetooth.
 - **The companion repository** [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
   takes this crate from git and still uses the old API (field writes such as
   `fp.timezone = ..`, `fp.flags.*`). Its `scrape` and `mimic` crates must move to
@@ -4804,7 +4849,10 @@ listed first under *Fixed*.
   Explorer, Chrome for Testing and `chrome-headless-shell`, typed launch
   switches, capability overrides, Firefox preferences and CDP event capture
   (`browser::options`). `sbase install` picks the chromedriver version.
-- Err(SeleniumBaseError::session_not_started())
+- **`RunSettings`** (`BaseCase::set_run_settings`): demo mode, slow and fast
+  runs, message duration, skipping JavaScript waits, recording `sleep`, and
+  resetting a visual baseline; `ActionRecorder::to_gherkin` and
+  `save_recording_as_feature` export a recording as a Gherkin feature.
 - **`sbase translate`** writes a JSON scenario's actions in another language, and
   the pure CDP `Page` gained `post_message`, `activate_messenger` and
   `set_messenger_theme`.
@@ -5264,7 +5312,11 @@ listed first under *Fixed*.
   did not understand: `//div[2]` became `div` and an `or` became an AND. An id with
   a backslash or a line break no longer produces invalid CSS in `Selector::Id`,
   and `..` and `../` count as XPath.
-- Err(SeleniumBaseError::session_not_started())
+- `normalize_page_url` (`open`, `Page::goto`, the scrape and impersonation fetches)
+  matches schemes without regard to case, so `HTTPS://EXAMPLE.COM` is left alone,
+  and refuses a file path and a scheme a browser cannot open (`ftp:`, `mailto:`,
+  `javascript:`) with a message that says so, instead of turning them into an
+  `https://` host.
 - `Page::close` (pure CDP) waits, for at most two seconds, until the browser no
   longer lists the tab; `Browser::list_pages` right after a close could still show
   it, which made a real-Chrome test fail one run in five.

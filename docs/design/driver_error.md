@@ -8,7 +8,22 @@ Status: implemented on `lane/thirtyfour`, with every recommendation of the open 
 thirtyfour type left in the public API), after [the cookie note](/design/cookie_type). This one
 is `SeleniumBaseError::WebDriver`, which any call of the WebDriver engine can return.
 
-Err(SeleniumBaseError::session_not_started())
+The note was written before the code and is kept as it was; a few things turned out differently.
+`FatalError` is a case of thirtyfour 0.38.1 (the crate's own test builds one), and it is
+`Other`, as the table says. `DriverError::new` serves the tests and `explain_error`
+(`src/mcp/dev/diagnose.rs`), and there the kind comes from the words of the message
+(`driver_kind_of`), the one place that still reads words: the error the text came from is gone.
+The reason of the two variants the conversion makes (`BrowserDisconnected`, `InvalidSelector`)
+and of the `ElementNotInteractable` that `Element::failed` makes is the driver's message on one
+line, without the page data and the stack trace (`summary`), where the full text stays the
+`message()`. `Element::find` names the chain it looked for (`#cart >> .row`), not the element it
+searched in, and `BrowserSession::get_cookie` reads the kind through the crate-private
+`driver_kind`, as `shadow_find` does, because both hold thirtyfour's error and not ours.
+`SeleniumBaseError::WebDriver` has no `#[source]`, as the snippet shows: the thirtyfour error is
+the source of the `DriverError`, one step down, and it is not boxed a second time (`WebDriverError`
+is a box already), so `source().downcast_ref::<WebDriverError>()` finds it. Problem 2 holds for
+the waits that poll through `poll_until_found`; `BaseCase::wait_for_element_present` has a loop
+of its own that ignores every error until its timeout, and is not changed here.
 
 ## The problem
 
@@ -20,12 +35,23 @@ The variant holds thirtyfour's error (`src/error.rs:74-76`):
 WebDriver(#[from] thirtyfour::error::WebDriverError),
 ```
 
-Err(SeleniumBaseError::session_not_started())
+A test that wants to know what the driver said has to name thirtyfour: `as_inner()` gives
+`drivers::WebDriverErrorInner` (`src/drivers.rs:35`), thirtyfour's own `#[non_exhaustive]`
+enum. Context7 (`/websites/rs_thirtyfour`, `error.rs`) lists 31 cases on docs.rs's latest
+page; `Cargo.lock:6950-6951` resolves thirtyfour 0.38.1, and the crate's tests also build a
+`FatalError` (`error.rs:1156`) that the page does not list, so the lane checks the cases
+against 0.38.1 with rust-analyzer before writing the table below into code.
 
 Who builds and reads it. A literal search for `SeleniumBaseError::WebDriver` finds 57 lines:
 3 in the element note and 54 in code.
 
-- Err(SeleniumBaseError::session_not_started())
+- **39 build it in library code**, as `.map_err(SeleniumBaseError::WebDriver)` or
+  `SeleniumBaseError::WebDriver(error)`: `src/browser/session/page.rs` 9,
+  `session/navigation.rs` 6, `base_case_impl_extra.rs` 7, `base_case_impl_links.rs` 4,
+  `src/api/switching.rs` 4 (the alert methods, `:404-453`), `base_case_impl_window.rs` 3,
+  `base_case_impl_switching.rs` 2 (`:30`, `:55`), `session/cdp.rs` 2,
+  `base_case_impl_media.rs` 1 and `base_case_impl_storage.rs` 1. One more builds it under an
+  alias from a message: `src/mcp/dev/diagnose.rs:334-336` (`UnknownResponse(0, text)`).
 - **2 read it**: `Element::failed` (`src/browser/element.rs:103-121`) turns thirtyfour's
   `StaleElementReference` into `StaleElement` with the selector, and `concerns_page`
   (`src/mcp/failure.rs:120-136`) counts it as a page problem. `error.rs` itself matches it in
@@ -37,7 +63,10 @@ Who builds and reads it. A literal search for `SeleniumBaseError::WebDriver` fin
 - Beside them, `#[from]` turns every `?` on a thirtyfour result into this variant. Those sites
   cannot be counted by text, and the proposal keeps them compiling.
 
-Err(SeleniumBaseError::session_not_started())
+Two more places look into thirtyfour's enum: `shadow_find::is_missing` checks `NoSuchElement`
+(`src/browser/shadow_find.rs:85-87`), and `webdriver_hint` guesses the case from the words
+of the message (`error.rs:967-991`: "no such element", "stale element", "click intercepted",
+"session not created", "invalid session", "timeout").
 
 Three behaviours are wrong because the variant is opaque:
 

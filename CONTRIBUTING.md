@@ -69,7 +69,12 @@ several checkouts share compiled dependencies:
 export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 ```
 
-Err(SeleniumBaseError::session_not_started())
+Do not run two heavy cargo commands at once in the same target directory (cargo
+serialises them with a lock), and do not share one `CARGO_TARGET_DIR` between
+several checkouts of this repository: they overwrite each other's compiled
+library and doctests then fail with "extern location does not exist".
+[mr-boxington](https://mr-boxington.jdx.dev) (below) avoids both problems: each
+checkout gets its own target and they share compiled work through its cache.
 
 ## Development Environment
 
@@ -349,7 +354,17 @@ cargo deny --workspace check && cargo audit            # when Cargo.lock changed
 mdbook build                                           # when docs changed
 ```
 
-Err(SeleniumBaseError::session_not_started())
+Count failures from the exit code and the `test result:` lines, not from a
+filtered search of the output. The repository is a workspace of two packages, the
+library `seleniumbase-rs` and the command line `seleniumbase-rs-cli`
+(`crates/cli`), and the commands above cover both (`default-members`). Use
+`-p seleniumbase-rs` for the library alone, with its own default features: the
+command line turns `pdf` and `mcp-server` on, and a build of both unifies them.
+A change that touches a `Cargo.toml` must keep the `Dockerfile` skeleton step in
+step: a new `[[bin]]`, `[[bench]]`, `[[example]]` or `[[test]]`, in either
+manifest, must be listed there, and `tests/dockerfile_skeleton.rs` fails if it
+is not. `tests/library_manifest.rs` fails if a binary or a command-line crate
+(`usage`, or the clap crates it replaced) comes back into the library package.
 
 `cargo deny check` gates advisories, licenses, banned crates, and dependency
 sources against `deny.toml`. Every advisory that is ignored there carries a
@@ -394,7 +409,15 @@ Every job takes its tools from mise: the Rust toolchain, cargo-deny, Python and 
 versions `mise.toml` pins, the ones `mise install` gives you locally. The Rust jobs install mise
 on the `rust` image and run cargo through `mise exec`; `docs` runs on mise's own image.
 
-Err(SeleniumBaseError::session_not_started())
+GitLab's security scanners (an Ultimate feature, which the group has through the Open Source
+plan) add four jobs that report and never stop the pipeline: `secret_detection`,
+`dependency-scanning` (it reads `Cargo.lock`), `gitlab-advanced-sast-ext` (the Rust files:
+GitLab Advanced SAST supports Rust in beta, and its Semgrep-based analyzer has no Rust rules)
+and `gitlab-advanced-sast` (the JavaScript, Python, TypeScript and Ruby files). Read their
+findings in the Security tab of the pipeline and in the security widget of the merge request;
+`cargo deny` and `cargo audit` in `supply-chain` stay the gate for advisories.
+[CI on GitLab](docs/contributing/ci.md) explains each scanner and its variables, and how a
+future `fuzz/` crate plugs into GitLab's coverage-guided fuzzing.
 
 Two more jobs are manual and never start by themselves. `msrv` runs `cargo check` with the
 `gui` and `tui` features on the Rust version of `Cargo.toml`, and fails when that version

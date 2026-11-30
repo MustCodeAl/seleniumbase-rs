@@ -65,6 +65,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <Tip>
 
-Err(SeleniumBaseError::session_not_started())
+Most detection is resolved by a coherent [fingerprint](/stealth/identity/fingerprints) or `StealthLayer::balanced` / `StealthLayer::strict` ([Policies & levels](/stealth/identity/policies)), the right engine ([CDP Mode](/stealth/core/cdp-mode) or [UC mode](/stealth/core/uc-mode)), and an address that fits ([Proxies and network](/stealth/network/proxies)). Check those and [Troubleshooting](/stealth/troubleshooting) before adding BoringSSL wire impersonation.
 
 </Tip>

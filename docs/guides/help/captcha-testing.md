@@ -35,7 +35,7 @@ site's terms, and it is out of scope here.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: test a CAPTCHA widget against your own application with the vendors' published test keys (reCAPTCHA v2, hCaptcha and Cloudflare Turnstile; Google documents none for v3 or Enterprise). Use the test keys only in the test deployment. Click the widget with `Page::solve_captcha()` or `BaseCase::solve_captcha()`, read the token from the hidden field (`g-recaptcha-response`, `h-captcha-response` or `cf-turnstile-response`), then submit. `solve_captcha` is a click helper, not a solver. The keys were compared with the vendors' pages on 2026-10-15: check them again before you rely on them.
 
 </Visibility>
 
@@ -310,9 +310,35 @@ behind it, so the token is what a test can check:
 
 ### What `solve_captcha` does
 
-Err(SeleniumBaseError::session_not_started())
+`Page::solve_captcha()` (and `BaseCase::solve_captcha()` in the `cdp` or `uc` mode, which does the same
+over chromedriver) looks for the first visible widget among Cloudflare Turnstile,
+reCAPTCHA, hCaptcha, Friendly Captcha and DataDome, in that order, in the page,
+its open shadow roots and the frames it may read; scrolls it to the middle of the
+window and waits until it has stood still; then moves a trusted pointer to it
+along a curved, timed path, rests on the box and presses within a few pixels of
+the checkbox, 28 pixels in from the widget's left edge at half its height (the
+DataDome slider is pressed 30 pixels in and dragged to 30 pixels from the right
+edge). The widgets live in cross-origin frames whose insides it cannot inspect,
+so it reads what your page shows instead: a token in the widget's hidden
+response field, the clearance cookie, or a page that moved on to one with no
+widget. If the page has the field and no token comes within five seconds it
+presses again after a short, growing wait, up to three presses, and then fails
+with `SeleniumBaseError::Captcha`. A page with no response field cannot show a
+result, so the widget is pressed once and the answer is "not verified" (see
+`solve_captcha_with` and `Solved::evidence`; pass `SolveOptions::success_marker`
+to name something your page shows when it worked).
 
-Err(SeleniumBaseError::session_not_started())
+It returns `Some(Captcha::...)` for the widget it pressed, `None` when no
+supported widget is visible and the page shows no sign of one on its way (a page
+that is marked as a challenge but has not drawn the widget yet is waited for, up
+to `SolveOptions::locate_timeout`, 6 seconds by default; a challenge page that
+shows no widget at all, such as "Just a moment...", is waited out first, up to
+`SolveOptions::interstitial_timeout`, 20 seconds by default), and an error when the
+script that looks for the widget fails or the browser refuses the input. The
+script can fail while the page is still navigating ("Execution context was
+destroyed"), so such an error need not end a test that has just submitted a form
+or followed a link: wait for the page to load and call it again. Wait for the
+widget's frame first, as the listings below do, and check the token afterwards.
 
 With the `gui` feature, `Page::gui_click_captcha()` makes the same press with the
 machine's own pointer; test widgets do not need it (see
@@ -552,7 +578,7 @@ challenge:
 
 **Likely cause.** The wrong site key (not a test key), or the click came before the widget was ready.
 
-Err(SeleniumBaseError::session_not_started())
+**Fix.** `solve_captcha` already presses again (up to three presses) when the token field stays empty, and fails with `SeleniumBaseError::Captcha` if it never fills: raise the attempts or `SolveOptions::verify_timeout` if the widget is slow; check the key in the page source; take a screenshot (`save_screenshot`) to see the widget.
 
 </Accordion>
 

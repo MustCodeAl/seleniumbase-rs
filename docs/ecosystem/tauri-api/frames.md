@@ -3,7 +3,12 @@ title: "Frames"
 description: "Enter same-origin frames of the Tauri app's page and leave them: POST /frame and POST /frame/parent."
 ---
 
-Err(SeleniumBaseError::session_not_started())
+Only a frame of the same origin as the app's page can be entered (an
+`<iframe srcdoc>` or one of the app's own pages): the plugin works through page
+script, which cannot reach into another origin, so a cross-origin or sandboxed
+frame answers `404 no such frame`. Paths follow
+`http://127.0.0.1:4445/{token}`; see the
+[overview](/ecosystem/tauri-api/overview) for the reply format and the errors.
 
 <RequestExample>
 

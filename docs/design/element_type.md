@@ -3,16 +3,41 @@ title: "Design: an element type of our own for the WebDriver engine"
 sidebarTitle: "An element type of our own"
 ---
 
-Err(SeleniumBaseError::session_not_started())
+Status: implemented on `lane/element-type`, with every recommendation accepted. Written
+before the code (branch `lane/design-element`, from `90ca478e`), and kept as it was, so the
+text below describes the plan; two things turned out differently. The conversion of a
+`Selector` to a `By` is `shadow_find::by_of` (with `checked`, which the `BaseCase` sites call
+where they called `SelectorRef::auto(css).to_by()?`), and the suspected bug of
+`From<&str> for Selector` (`:contains` turned into XPath before `::shadow` is looked for) does
+not occur: the CSS-to-XPath converter reads `::` as an empty pseudo-class name and refuses, so a
+shadow selector stays CSS (a test pins it).
+Every line number below is from that commit. What `thirtyfour` does was read on Context7
+(`/websites/rs_thirtyfour`, the `WebElement` pages); what those pages did not show is either
+taken from code this crate already compiles (cited) or marked "to verify". The call-site counts
+are literal-text counts over the indexed sources (a `.method(` search per name), not a
+type-resolved caller graph.
 
-Err(SeleniumBaseError::session_not_started())
+A review of the branch changed four more things, which the text below does not show. A search from
+an `Element` stays inside it: an XPath that starts at the root of the page (`//td`) is refused,
+since the WebDriver would search the whole page from any element, and a `:contains()` selector is
+read as `.//p[...]`; an `<iframe>` element is not entered (its frame is a different document).
+`drivers::Key`, thirtyfour's, is removed, so `Key` has one meaning, the pure CDP engine's
+(open question 5). `BaseCase::get_parent` and `get_element_at_x_y` name their elements
+(`#a >> ..`, `element at (10, 20)`) where a temporary marker selector had been the name. Python's
+`locator` is mapped to `find_element` by hand in the importer, since its parity row is `composed`.
 
-Err(SeleniumBaseError::session_not_started())
+Three follow-up fixes came after (the `element-followups` lane): `BaseCase::get_text` gives a
+field's value (open question 11 below); a union is refused when any branch starts at the root
+(`.//a | //b`, `(.//a | //b)[1]`, a branch that calls `id()`); and the XPath of `Selector::role`,
+`text`, `label` and `containing_text` starts with `.//`, so they work from an `Element`.
 
 
 ## Goal
 
-Err(SeleniumBaseError::session_not_started())
+`BaseCase` and `BrowserSession` hand users `thirtyfour::WebElement` (through the re-export
+`seleniumbase_rs::drivers::WebElement`, `src/drivers.rs:45-48`) and take `thirtyfour::By`. Users
+should use this project's API, docs and examples should import only our crates, and names
+should follow this project's patterns. So:
 
 * the WebDriver engine returns an element type of its own, `seleniumbase_rs::Element`, whose
   methods carry the names of the pure CDP engine's `sb_cdp::Locator` where the idea is the same;
@@ -67,9 +92,19 @@ Breaking changes are fine (no users yet, no shims).
 | `wait_for_link_text(text, secs)` | `base_case_impl_extra.rs:1656-1670` | `WebElement` | `parity/api.toml:1875` | 2: `base_case_impl_driver_tests.rs:678`, `:685` |
 | `wait_for_partial_link_text(text, secs)` | `base_case_impl_extra.rs:1678-1694` | `WebElement` | `parity/api.toml:1895` | 2: `base_case_impl_driver_tests.rs:680`, `:686` |
 
-Err(SeleniumBaseError::session_not_started())
+That is 37 code call sites in this repository, 7 of which call a `thirtyfour` method on the
+result and so change with the type: `base_case_impl_mouse.rs:173-175` (`scroll_into_view`,
+`click`), `:253` (`tag_name`), `:261-265` (`find(By)`, `click`); `base_case_impl_parity.rs:210`
+(`rect`); `mcp/webdriver.rs:303-307` (`outer_html`), `:414-422` (`is_displayed`, `click`);
+`base_case_impl_text_tests.rs:279` (`element_id`). The other 30 use `.len()`, `.is_err()`,
+`.unwrap()` or `let _ =` and compile unchanged.
 
-Err(SeleniumBaseError::session_not_started())
+`docs/design/bon_builders.md:538-541` counted 13 such signatures in `src/api/`; three of those
+are private (`base_case_impl_extra.rs:580-585`, `base_case_impl_highlight.rs:148-157`,
+`base_case_impl_shadow.rs:23-30`), and it missed seven public ones (`find_elements`,
+`get_element_at_x_y`, `get_parent`, `find_link_text`, `find_partial_link_text`,
+`find_visible_elements`, `select_all`): 17 public in all, the same 17 that
+`src/mcp/dev/api_index.json` lists (lines 223-230, 264-265, 292, 307, 406, 501, 609, 624, 629).
 
 ### `BrowserSession`: 26 public methods take a `By`, 6 of them return a `WebElement`
 
@@ -104,11 +139,16 @@ All in `src/browser/session/`. Their callers are `BaseCase` internals (counted p
 | `wait_for_text(locator, text, secs)` | `waits.rs:130` | | test `waits.rs:272` only |
 | `switch_to_frame(locator)` | `navigation.rs:68` | | 1 (`_dom.rs:128`) |
 
-Err(SeleniumBaseError::session_not_started())
+71 call sites in `src/api/` (the counts above), nearly all of the form
+`let by = SelectorRef::auto(css).to_by()?;` followed by `self.session.method(by, ..)`.
 
 ### `SelectorRef`: 2 public methods return a `By`
 
-Err(SeleniumBaseError::session_not_started())
+`SelectorRef::auto_by(text)` (`src/utils/selectors.rs:212-214`) and `SelectorRef::to_by(self)`
+(`:226-253`). 66 calls in `src/api/` (the `let by = ...` lines above) and one in
+`src/browser/shadow_find.rs:110`; the unit tests in `selectors.rs:996-1211`; the pages
+`docs/tutorials/selectors.md:63-74`, `docs/api/crate-root.md:57` and
+`docs/DEVELOPER_GUIDE.md:1361`; the test `crates/own-imports/tests/drivers_and_json_from_our_crate.rs:20-24`.
 
 ### Other thirtyfour types in public signatures (not this lane)
 
@@ -128,7 +168,12 @@ thirtyfour type.
 
 ### Private code that passes `WebElement` around
 
-Err(SeleniumBaseError::session_not_started())
+These change with the type but are not API: `poll_until_found`'s `first_found`
+(`base_case_impl_common.rs:103`), `element_from_script_result` (`base_case_impl_extra.rs:632-660`),
+`visible_element`, `run_on_element`, `animate_highlight` (`base_case_impl_highlight.rs:148-184`),
+`shadow_element` (`base_case_impl_shadow.rs:23-30`), `attribute_or_property`, `js_click_element`
+(`session/elements.rs:191-217`), `shown_text` (`session/waits.rs:173`), and the whole of
+`src/browser/shadow_find.rs`.
 
 ## What thirtyfour gives (Context7, and the code that already compiles)
 
@@ -138,9 +183,20 @@ From the Context7 pages for `thirtyfour::WebElement`: it is `Clone` (its `Elemen
 `value`, `click`, `clear`, `send_keys`, `tag_name`, `rect` (an `ElementRect`), `find_all(By)`,
 `get_shadow_root`, `parent` and `is_clickable`.
 
-Err(SeleniumBaseError::session_not_started())
+Methods this crate already calls, so they exist in 0.37 as this crate resolves it:
+`is_displayed` (`base_case_impl_extra.rs:599`), `is_enabled`, `is_selected`
+(`session/elements.rs:255`, `:264`), `prop` (`:226`), `to_json` (`:82`), `outer_html`
+(`mcp/webdriver.rs:304`), `scroll_into_view` (`base_case_impl_mouse.rs:173`), `find`
+(`:262`), `enter_frame` (`session/navigation.rs:70`), `element_id` and `from_json`
+(`shadow_find.rs:74`, `:76`), `components::SelectElement` (`elements.rs:114`), and the action
+chain's `move_to_element_center`, `drag_and_drop_element`, `double_click_element`,
+`context_click_element` (`elements.rs:101`, `:141`, `:234`, `:245`).
 
-Err(SeleniumBaseError::session_not_started())
+To verify: whether `WebElement` implements `Debug` (the pages did not show it; `Element`
+writes its own, so nothing depends on it). `Send + Sync` follows from code that compiles:
+`impl ElementApi for BaseCase` (`src/api/traits.rs`), whose trait declares every method as
+`-> impl Future<Output = ..> + Send`, needs `Send` futures, and `get_attribute` reaches `BrowserSession::get_attribute`, which holds a `WebElement`
+and a `&WebElement` across an `.await` (`session/elements.rs:173-174`, `:196-199`).
 
 ## The proposed type
 
@@ -214,7 +270,11 @@ across the engines) and to the `BaseCase` method that does the same by selector.
 | `as_webdriver_element()` | The raw element, borrowed | none | none | the escape hatch |
 | `into_webdriver_element()` | The raw element, owned | none | none | the escape hatch |
 
-Err(SeleniumBaseError::session_not_started())
+`press` and `select_option` take the pure CDP engine's own `Key` (`src/sb_cdp/input.rs:221-251`)
+and `SelectBy` (`src/sb_cdp/types.rs:133-143`), so the two engines share one key type and one
+option chooser (open question 5). `Element::attribute` means what `Locator::attribute` means,
+the markup's attribute; `BaseCase::get_attribute` keeps Selenium's property-first answer
+(`session/elements.rs:177-201`) under its own, different, Python name.
 
 Left out on purpose: `nth`, `first`, `last`, `visible`, `strict`, `with_timeout`, `wait_for`,
 `count`, `expect` (lazy-locator ideas: an `Element` is one node already found); `fill`,
@@ -337,7 +397,11 @@ W3C shadow root can be searched, not clicked or read. Two choices:
 
 ## Implementation steps
 
-Err(SeleniumBaseError::session_not_started())
+One commit each, test first. `MockWebDriver` (`base_case_impl_common.rs:740-845`) is
+`#[cfg(test)]` inside the library, so the `Element` tests are unit tests in
+`src/browser/element.rs`, reached as the session tests reach it
+(`crate::api::base_case::webdriver_support`, `session/lifecycle.rs:204`); its `element(id)`
+helper (`:762`) builds the element reference a mock lookup answers with.
 
 1. **`feat(browser): an Element type for the WebDriver engine`.** The struct, `new`,
    `Clone`/`Debug`/`Display`, the escape hatch, the reading methods (`text`, `html`, `tag`,

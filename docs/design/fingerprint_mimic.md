@@ -81,9 +81,19 @@ No data should be copied twice. These already exist:
 
 ### How Random stays coherent
 
-Err(SeleniumBaseError::session_not_started())
+`build()` takes the OS (the given one, else the one the user agent names, else Windows,
+`fingerprint.rs:1876-1884`), then one seeded `randomize::draw` decides a machine and a place
+(`randomize.rs:1039-1063`, `Profile` and `Draw` at `:1003-1031`), and every `Random` setting is
+read from that one draw ([How Random stays coherent](/stealth/identity/fingerprints#how-random-stays-coherent)).
+So a random GPU is one the OS reports, a random position lies in the time zone's city, and
+random Client Hints name the major the user agent names. `validate()` (`fingerprint.rs:978-1073`)
+checks platform against OS, user agent against OS, touch points, locale against languages,
+the GPU's graphics API against the OS (`check_graphics`, `:1078-1114`), Mobile Safari against a
+`Chrome/` token (`check_browser_persona`, `:1117-1123`) and locale against time zone
+(`check_place`, `:1127-1143`).
 
-Err(SeleniumBaseError::session_not_started())
+`BrowserType` (`fingerprint.rs:66-81`) already names the claimed browser: `Chromium`,
+`Firefox` ("conceptual; WebDriver mode uses Chromium", `:75`) and `MobileSafari`.
 
 ### Who reads and writes a Spoof
 
@@ -100,7 +110,11 @@ Err(SeleniumBaseError::session_not_started())
 - **The MCP `check_fingerprint` tool** parses a fingerprint or a profile payload and returns the
   coherence report and a summary (`src/mcp/dev/diagnose.rs:894-939`). The summary reads
   `.value()` (`:872-883`), so a setting in any other state shows as `null`.
-- Err(SeleniumBaseError::session_not_started())
+- **The stealth crates** only build with the states (`.geolocation(Spoof::Off)` and
+  `Spoof::Natural` in `crates/scrape/src/egress/geo.rs:383` and `:396`, `.proxy(Spoof::Natural)`
+  in `crates/scrape/src/passport/identity.rs:180`, `.user_agent(Spoof::Natural)` in
+  `crates/wire/src/client/tests.rs:110`); a literal search finds no `match` on `Spoof` there.
+  The core contract `tests/contract_stealth.rs:51-63` imports `Spoof`.
 
 ### How a fingerprint reaches each browser
 
@@ -113,7 +127,10 @@ Err(SeleniumBaseError::session_not_started())
 | WebDriver, Firefox (geckodriver) | Gecko | **none**: CDP and UC mode are refused for a browser that is not Chromium-based (`src/browser/session/launch.rs:24-30`), and no other path injects | none | Firefox preferences take the user agent and language of `BrowserConfig`, not of the fingerprint (`src/browser/session/capabilities.rs:180-210`) |
 | WebDriver, Safari | WebKit | **none** (CDP refused, as above) | none | only the page load strategy (`capabilities.rs:64-68`, `:91-101`) |
 
-Err(SeleniumBaseError::session_not_started())
+So a fingerprint reaches only Chromium today. The session script is written for Chromium: it
+leaves plugins, MIME types and the network report to Chrome (`SESSION_OMITTED_PROVIDERS`,
+`providers/mod.rs:285`), and `window.chrome` stubs are a policy switch (`chrome_runtime`,
+`policy.rs:130`). Whether msedgedriver answers thirtyfour's CDP command endpoint is _to verify_.
 
 **The Firefox path that is missing.** WebDriver BiDi is the standard way to inject into Firefox:
 
@@ -136,7 +153,11 @@ Err(SeleniumBaseError::session_not_started())
 
 ## The name
 
-Err(SeleniumBaseError::session_not_started())
+The fifth state is **`Mimic`**: the setting shows what a named real browser build, machine or
+place shows. The name says what the state does. "Preset" would have been a third meaning: it
+already names the whole-fingerprint presets (`Fingerprint::windows_desktop()` and the rest,
+`sbrs fingerprint export --preset`, `sbrs fingerprint presets`) and the policy presets
+(`StealthPolicy::balanced()`, `docs/design/fingerprint-api-v2.md:84`).
 
 "mimic" must then have one meaning. Today it has three:
 
@@ -149,7 +170,7 @@ Err(SeleniumBaseError::session_not_started())
    (`src/profile_payloads/profile.rs:1268-1275`, test `:1564-1572`,
    `docs/tutorials/browser_profiles.md:63-65` and `:81`). It is another tool's word in its own
    payload format, not a name of ours: it stays an accepted input, and the page says so.
-3. Err(SeleniumBaseError::session_not_started())
+3. The English verb in prose (`DOCS.md:80`, `src/evasion/humanize.rs:187`), which is fine.
 
 ## The proposal
 
@@ -166,7 +187,10 @@ pub enum Spoof<T> {
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+A `Specimen` is the name of one real thing whose values were recorded or published. It has
+four kinds, each named in this project's own words (the randomizer already "draws a machine
+and a place", `randomize.rs:1018-1038`; Client Hints "name a real build",
+`docs/stealth/fingerprints.md:155-161`):
 
 | Kind | One of | What it holds | Where its rows come from |
 |---|---|---|---|
@@ -180,8 +204,14 @@ Err(SeleniumBaseError::session_not_started())
 - **Names** are lower case with hyphens, as the stealth crate names its measured files
   (`chrome-155-macos`, `WireMeasurement::file_stem`, `measurement.rs:301`), and unique across
   the four kinds, so a name says its kind. A test checks it.
-- Err(SeleniumBaseError::session_not_started())
-- Err(SeleniumBaseError::session_not_started())
+- **Setting one.** `.screen(Machine::MACBOOK_AIR_13_M3)`, `.user_agent(Build::CHROME_156_WINDOWS)`,
+  `.timezone(Place::DE_BERLIN)`, `.canvas(Rendering::CHROME_156_WINDOWS_UHD_620)`, or
+  `Spoof::Mimic(..)` written out. The `From` impls are per concrete value type (`Spoof<ScreenSize>`,
+  `Spoof<u32>`, `Spoof<String>`, ...): a blanket `impl<T> From<Machine> for Spoof<T>` would
+  overlap with `From<T> for Spoof<T>` at `T = Machine`.
+- **Setting all.** `Fingerprint::builder().mimic(Rendering::CHROME_156_WINDOWS_UHD_620)` sets
+  every setting its build and machine record, and the claimed browser (below); a setting given
+  afterwards still wins, and is checked. `Fingerprint::mimic(name)` is the same, built.
 - **A file** writes the name, never the values: `"screen": {"mimic": "macbook-air-13-m3"}`.
   The object form cannot be taken for a value of any setting, string settings included (a
   `"mimic:..."` string would be one more reserved spelling for them). A name the crate does not
@@ -215,9 +245,17 @@ choice for the whole fingerprint: the existing `browser_type`, `os_type` and `co
 4. a canvas or audio mimic with canvas or audio noise on: noise breaks the exact output a
    mimic exists to show.
 
-Err(SeleniumBaseError::session_not_started())
+When `browser_type` was not set, the first `Build` or `Rendering` sets it, as a user agent sets
+the OS today. `validate()` reports a `Value` or `Random` that contradicts a mimic (a
+`1920x1080` screen next to `Machine::IPHONE_15`) as an error, as it reports a platform that
+contradicts the OS. This follows "consistency before coverage": a mimic that does not fit is
+refused, not applied in part.
 
-Err(SeleniumBaseError::session_not_started())
+**The claimed engine against the running one.** The fingerprint does not know which browser
+will run it; the launch does. A claimed engine that is not the running engine (a Chrome build in
+Firefox) is a cross-engine claim. It is refused at launch unless the policy opts in
+(`StealthPolicy::cross_engine(true)`), and the coherence report then lists what cannot be
+hidden (see [A Chrome canvas in Firefox](#a-chrome-canvas-in-firefox)).
 
 **A mimic can remove an API.** When the claimed build has no such API, the setting's mimic
 removes it, as `Off` does, also for settings that have no `Off` of their own: `device_memory`
@@ -255,7 +293,14 @@ engine other than the running one; it needs the Firefox path and the policy opt-
 | `proxy` | none: it is ours, not a browser's | | | | refused |
 | `webrtc` (addresses) | none: addresses belong to the network | | | | refused |
 
-Err(SeleniumBaseError::session_not_started())
+The policy switches stay policy: the WebRTC IP-handling policy, `grant_permissions`, canvas and
+audio noise, `native_tostring`, `headless_fixes`. Under a `Build` mimic, what depends on the
+engine follows the build, not a switch: the `window.chrome` stubs, plugins and MIME types, the
+permission answers and `canPlayType` (the `chrome_runtime`, `plugins`, `permissions` and
+`media_codecs` providers, `builtin.rs:247`, `:433`, `:388`, `:1374`). Two values have no setting
+and get none: `navigator.webdriver` is always `false` (`webdriver` provider, `builtin.rs:184-211`),
+which every real browser says; Do Not Track (read by the capture, `capture.js:72`) is part of
+the build's fresh-profile record.
 
 ### 4. Natural, Random, Value, Off and Mimic
 
@@ -415,7 +460,11 @@ A staged mix, replay first:
 | Docs | `docs/stealth/fingerprints.md` ("One setting, five states", the settings table, a "Mimic" section), `docs/api/stealth-settings.md`, `docs/adr/001-stealth-architecture.md:19`, `docs/design/fingerprint-api-v2.md:57` (a note that it grew), `docs/glossary.md` (`Spoof`, and new entries `Mimic`, `Specimen`, `Rendering`), `docs/stealth/advanced/providers.md:79`, `docs/tutorials/pure_cdp.md:739`, `docs/stealth/profiles.md:36`, `docs/tutorials/browser_profiles.md:433`, `docs/stealth/introduction.md` (what reaches which browser), CHANGELOG under Breaking (`Spoof` gains a variant) |
 | Generated | `tools/docs_layout_tree.py` (the new module), `mise run layout-tree` |
 
-Err(SeleniumBaseError::session_not_started())
+**The Firefox lane (second lane)** adds thirtyfour's `bidi` feature in both manifests (then
+`cargo deny check`), `webSocketUrl` in `apply_firefox_capabilities` (`capabilities.rs:107-126`),
+a BiDi branch in `BrowserSession::apply_fingerprint` (`session/fingerprint.rs:18-34`), lifts the
+refusal in `validate_mode_support` (`launch.rs:24-30`) for the fingerprint path only, and an
+`#[ignore]`d test in the `firefox_geckodriver` binary.
 
 ## Tests
 

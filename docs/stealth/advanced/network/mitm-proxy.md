@@ -17,7 +17,13 @@ Summary for AI exports: `network::tls_server` makes an ephemeral P-256 certifica
 
 ## The ephemeral-CA TLS server
 
-Err(SeleniumBaseError::session_not_started())
+`network::tls_server` is the building block under `capture_h2` and under
+[`MitmProxy`](#mitmproxy). `EphemeralCa::generate()` creates a P-256
+certificate authority in memory for the life of one process. `leaf_for(host,
+now)` issues a leaf for one DNS name or IP address (never a wildcard), cached in
+a count-bounded <Tooltip tip="Least recently used: when the cache is full, the entry used longest ago is dropped.">LRU</Tooltip>. `acceptor(&[ALPN_HTTP1])` builds the BoringSSL server
+context (TLS 1.2 and 1.3, no session resumption), and `accept` runs one
+handshake and refuses the connection when the client's <Tooltip tip="Server Name Indication: the host name a client states in its TLS handshake.">SNI</Tooltip> names another host.
 
 ```rust
 use std::time::SystemTime;
@@ -279,13 +285,20 @@ counts (`connections`, `tunnels`, `unauthorized`, `refused`, `forwarded`,
 
 ### WebSocket
 
-Err(SeleniumBaseError::session_not_started())
+A page's `wss://` WebSocket reaches the proxy as a `CONNECT` whose TLS the proxy
+ends, followed by the opening handshake (`GET` with `Upgrade: websocket` and
+`Connection: Upgrade`, RFC 6455). The proxy:
 
 <Steps>
 
 <Step title="Checks the handshake" icon="circle-check">
 
-Err(SeleniumBaseError::session_not_started())
+It checks the handshake like any request (the token, the destination, `Host`,
+the Chrome major), and that it is a whole handshake: a bodiless HTTP/1.1 `GET`
+with both `Upgrade: websocket` and `Connection: upgrade`. Half of one
+(`Connection: upgrade` without `Upgrade`, or the other way round), another
+method, HTTP/1.0 or a body is an empty `400`; an upgrade to anything else
+(`h2c`, `TLS/1.2`, a list) is an empty `502`.
 
 </Step>
 
@@ -351,7 +364,11 @@ plain-text request gets an empty `502` (`400` for half an upgrade) and the
 tunnel is closed, and bytes that start neither way close it unanswered: plain
 text is relayed only after an upgrade the site accepted, as for `wss://`.
 
-Err(SeleniumBaseError::session_not_started())
+A
+handshake outside a tunnel (an absolute-form `http://` request, which Chrome does
+not send for `ws://`) is an empty `502`. Through an egress, the plain handshake
+leaves the way any `http://` request does, so an HTTP egress has to relay the
+upgrade itself; that is not tested.
 
 #### The priming page
 
@@ -365,7 +382,19 @@ in a cache that every tab of the browser context shares, and every later
 `CONNECT` carries them, a WebSocket's included: one tab's navigation, then a
 WebSocket as another tab's first request, goes through.
 
-Err(SeleniumBaseError::session_not_started())
+So the proxy owns one page, `mitm.prime_url()`: `https://sb-mitm.invalid/`
+(`network::mitm::PRIME_HOST`, under the reserved `.invalid` name) and a path
+of 128 random bits. After the token check, a `GET` of exactly that is answered by
+the proxy itself with an empty page that is never cached (`mitm.stats().primed`
+counts it). Any other request for that host, Chrome's `favicon.ico` included,
+gets an empty `404`. Nothing for that host goes upstream and the event sink hears
+nothing of it. The path holds no token; it is random so that a page that was not
+given it only ever sees the `404`. `configure_launch` makes the priming page the
+start page, so `Browser::launch` loads it in the first tab before it returns, and
+a WebSocket may then be a new tab's first request. A start page you set before
+`configure_launch` is kept (an `http(s)://` one takes the credentials just as
+well; an `about:` or `data:` one does not), and one set after it replaces the
+priming page.
 
 A browser context keeps a cache of its own, and one created after the launch
 does not share the default context's (measured). Before a WebSocket in a context
@@ -474,7 +503,11 @@ Only the first test compares the browser with the measured
 
 ## How these types are imported
 
-Err(SeleniumBaseError::session_not_started())
+`MitmProxy`, `MitmOptions`, `MitmStats`, `MitmError`, `EphemeralCa`, `CaOptions`,
+`Leaf` and `TlsServerError` are re-exported at `seleniumbase_rs_stealth::network`.
+The module paths used above (`network::mitm`, `network::tls_server`) are the same
+types. The feature is `wire`; without it the module does not exist, and the first
+build compiles BoringSSL.
 
 ## Where to go next
 

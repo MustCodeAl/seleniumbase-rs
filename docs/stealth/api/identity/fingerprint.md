@@ -6,9 +6,9 @@ description: "Unified fingerprint module in seleniumbase-rs-stealth::identity: P
 
 <Badge color="orange">Stealth module</Badge> <Badge color="green">no unsafe</Badge>
 
-Err(SeleniumBaseError::session_not_started())
+The unified `fingerprint` module lives in `seleniumbase_rs_stealth::identity::fingerprint` (`src/identity/fingerprint/`), and the 42-surface `script` and `apply` modules live in `seleniumbase_rs_stealth::client` (`src/client/script.rs`, `src/client/apply.rs`). Import them when core's basic undetected mode is not enough and you need correlated multi-surface fingerprint synthesis, statistical sampling, or selective 42-surface script injection.
 
-## Err(SeleniumBaseError::session_not_started())
+## Core Models (`identity::fingerprint::profile`)
 
 ### `ProfileFingerprint`
 
@@ -28,7 +28,7 @@ let rebuilt = profile.to_fingerprint()?;
 assert!(rebuilt.validate().is_coherent());
 ```
 
-## Err(SeleniumBaseError::session_not_started())
+## Seeded & Constrained Generation (`identity::fingerprint::generator`)
 
 ### `FingerprintGenerator`
 
@@ -49,7 +49,7 @@ println!("Core Fingerprint: {:?}", bundle.fingerprint);
 
 ### Constrained Generation (`FingerprintOptions`)
 
-Err(SeleniumBaseError::session_not_started())
+Use `FingerprintOptions::builder()` (`FingerprintOptionsBuilder`) with `FingerprintGenerator::generate_with(&options)` to constrain generated personas without manual post-editing:
 
 - `ScreenConstraints` (min/max width and height, DPR, HDR mode, color depth)
 - `ConnectionOverride` (effective type, RTT, downlink, save-data)
@@ -75,7 +75,7 @@ let generated = FingerprintGenerator::generate_with(&opts);
 assert!(generated.display.width >= 1440);
 ```
 
-## Err(SeleniumBaseError::session_not_started())
+## Bayesian Sampling, Headers & Converters (`identity::fingerprint::bayesian`)
 
 The `identity::fingerprint::bayesian` submodule draws hardware-correlated personas from realistic joint distributions and converts them into protocol payloads:
 
@@ -101,7 +101,7 @@ assert!(audit_coherence(&generated).is_clean());
 assert!(!headers.is_empty());
 ```
 
-## Err(SeleniumBaseError::session_not_started())
+## 42-Surface Script Bundling (`client::script`)
 
 `StealthScriptBundle` compiles self-contained IIFE evasion scripts designed for `Page.addScriptToEvaluateOnNewDocument` (pure CDP) or script evaluation (WebDriver). Use `StealthScriptOptions` (`all()`, `strict()`, `balanced()`, `minimal()`, or per-surface boolean toggles) with `new_with`, `from_profile_with`, or `from_generated_with`:
 
@@ -116,7 +116,7 @@ let balanced =
 assert!(!balanced.script().is_empty());
 ```
 
-## Err(SeleniumBaseError::session_not_started())
+## Applying Stealth at Launch or Per Page (`client::apply`)
 
 ### `StealthLayer`
 

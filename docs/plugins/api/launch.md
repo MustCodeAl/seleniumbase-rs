@@ -166,7 +166,12 @@ pub struct LaunchSettings {
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+The start-up settings a plugin may change in
+[`before_launch`](/plugins/api/plugin-trait). After each plugin,
+`PluginSet::before_launch` compares the settings with what they were and refuses
+a change the plugin may not make, as `PluginError::Capability` or
+`PluginError::Sealed`. Outside the crate, start from `LaunchSettings::default()`
+and assign the fields.
 
 <ParamField body="args" type="Vec<String>">
 
@@ -265,7 +270,9 @@ holds `launch.args`, `launch.prefs`, `launch.headless`, `launch.proxy` and
 | WebDriver, Firefox | The arguments and preferences of the Firefox options; headless | Arguments and preferences. Host rules, WebRTC policy, features, QUIC, extensions and a proxy are refused; a preference must be a boolean, a whole number or text |
 | WebDriver, Safari | Headless only, always `false` | Any change of arguments, preferences, extensions, proxy, headless or the Chromium-only fields is refused |
 
-Err(SeleniumBaseError::session_not_started())
+A refusal on Firefox or Safari is `SeleniumBaseError::Plugin` (`a plugin's
+before_launch asked for what Firefox cannot do here: ...`). The guide has the
+details per browser: [The WebDriver engine](/plugins/guide#the-webdriver-engine).
 
 ## LaunchSettings::profile
 

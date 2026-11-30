@@ -12,11 +12,24 @@ the set reads that once, when the plugin is added. Items are in
 [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)
 at `0666904475f4f1f422f8f426f169f6a0e533e824` (crate 0.1.3).
 
-Err(SeleniumBaseError::session_not_started())
+Rules run without calling the plugin: block a URL, or add request headers.
+`observe` filters name the responses [`Plugin::on_response`](#pluginon_response)
+sees. `intercept` filters name the requests
+[`Plugin::on_request`](#pluginon_request) may block. The host asks
+[`PluginSet::interest`](#pluginsetinterest) which requests to pause, so the
+browser stops only the matching ones.
 
-Err(SeleniumBaseError::session_not_started())
+What a plugin may declare follows its capabilities. Rules and intercept
+filters need [`Capability::NetIntercept`](/plugins/api/capabilities). Observe
+filters need `Capability::NetObserve`. Response bodies need
+`Capability::NetBodies`. The headers `Cookie`, `Authorization`,
+`Proxy-Authorization` and `Set-Cookie` need `Capability::NetSensitive`;
+without it their values read [`REDACTED`](#redacted).
 
-Err(SeleniumBaseError::session_not_started())
+A document load the page starts itself is a request with
+[`RequestView::navigation`](#requestview) set. A navigation the program
+starts (`Page::goto`, the MCP `navigate` tool) is a
+[navigation hook](/plugins/api/navigation), not this one.
 
 <RequestExample>
 
@@ -613,7 +626,12 @@ The names of the DevTools events the plugin wants in
 [`on_protocol_event`](#pluginon_protocol_event), such as `Log.entryAdded`.
 The default is none.
 
-Err(SeleniumBaseError::session_not_started())
+Events in the `Target` and `Browser` domains name other tabs. They are
+delivered only when the plugin holds `Capability::Cdp` for that domain.
+`Capability::Cdp` for `Target` or `Browser` is critical, so
+[`PluginSet::with`](/plugins/api/plugin-set) does not grant it;
+[`PluginSet::with_trusted`](/plugins/api/plugin-set) does.
+`Capability::Raw(RawKind::Cdp)` covers every domain.
 
 ## Plugin::on_request
 

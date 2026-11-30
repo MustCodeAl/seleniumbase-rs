@@ -23,7 +23,7 @@ browser, interacts with a page, asserts on the result, and cleans up.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: add `seleniumbase-rs` to `Cargo.toml` (it re-exports the Tokio runtime as `seleniumbase_rs::tokio`), build a `BrowserConfig`, create `BaseCase::new(config).await?`, call `open`, `click`, `type_text` and the `assert_*` methods, then `quit`. Rust 1.100 or newer and a Chromium-based browser are required. Import from `seleniumbase_rs`, not from the crates it is built on. Tokio: `use seleniumbase_rs::tokio;` before `#[tokio::main]` or `#[tokio::test]`. rstest (feature `testing`): `use seleniumbase_rs::testing::{fixture, rstest};`. Gherkin (feature `bdd`): `use seleniumbase_rs::testing::bdd::{given, scenario, scenarios, skip, then, when};` plus `use seleniumbase_rs::testing::rstest;`, and `rstest-bdd = "0.6"` in the manifest (never named in code). Elements: `BaseCase::find_element` returns `seleniumbase_rs::Element`; the raw WebDriver types of the escape hatches: `use seleniumbase_rs::drivers::{WebDriver, WebDriverError, WebElement};` (`WebElement` for `Element::as_webdriver_element`, `WebDriver` for `BrowserSession::webdriver`, `WebDriverError` for the calls made on them); extra capabilities: `CapabilityOverrides::from_text` with `BrowserConfigBuilder::capabilities`. There is one `Key`, `use seleniumbase_rs::Key;`, which `Element::press` and `Locator::press` take; `drivers` has no `Key`. Cookies, from either engine: `use seleniumbase_rs::{Cookie, SameSite};`. JSON: `use seleniumbase_rs::json::{json, Value};`. Test plugins: `use seleniumbase_rs::plugins::observer::async_trait;`. Plugin crates, your own `serde` derives and your own `tracing` spans still need those crates.
 
 </Visibility>
 
@@ -139,7 +139,8 @@ welcome message, and close.
 
 - `BrowserConfig::default()` returns a default configuration pointing at
   `http://localhost:4444` with <Tooltip tip="The browser runs without a visible window.">headless</Tooltip> mode enabled.
-- Err(SeleniumBaseError::session_not_started())
+- `mode(DriverMode::Uc)` enables Undetected Chromedriver mode, which
+  applies anti-detection evasions.
 - `headless(false)` runs the browser with a visible window so you can watch
   the test. In CI you usually want `true`.
 - `BaseCase::new(config).await?` creates the browser session. If no WebDriver
@@ -155,7 +156,8 @@ welcome message, and close.
 
 ## Configuration
 
-Err(SeleniumBaseError::session_not_started())
+`BrowserConfig` is a plain struct with `with_*` builder methods. These are the
+settings most programs touch (all are in `seleniumbase_rs::BrowserConfig`):
 
 | Setting | Builder | Default |
 |---|---|---|
@@ -179,7 +181,10 @@ An explicit `cdp_url` takes precedence over discovery. Direct attachments use
 `BaseCase::cdp_*` methods; the app keeps running after `quit()`. See the
 [Tauri CDP reference](/ecosystem/tauri-api/cdp) for configuration and limits.
 
-Err(SeleniumBaseError::session_not_started())
+Two constructors build the starting point. `BrowserConfig::default()` uses the
+defaults above and reads no environment variable. `BrowserConfig::from_env()`
+returns a `Result` and reads the `SB_*` variables, which suits a deployed test
+run because the same binary then needs no code change per environment:
 
 <ParamField body="SB_WEBDRIVER_URL" type="string" default="http://localhost:4444">
 
@@ -283,7 +288,9 @@ the error is printed and the exit status is non-zero.
 
 ## The same page without a driver
 
-Err(SeleniumBaseError::session_not_started())
+The pure CDP engine (`seleniumbase_rs::sb_cdp`) talks to Chrome directly, so
+there is no chromedriver to download or start. It runs on the same Tokio
+runtime:
 
 ```rust,no_run src/main.rs
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
@@ -374,7 +381,16 @@ needs no second crate.
 | A JSON value or the `json!` macro | `use seleniumbase_rs::json::{json, Value};` | `serde_json = "1"` |
 | `#[async_trait]` for a `TestPlugin` or `PageEvidence` | `use seleniumbase_rs::plugins::observer::async_trait;` | `async-trait = "0.1"` |
 
-Err(SeleniumBaseError::session_not_started())
+`seleniumbase_rs::drivers` holds the three raw `thirtyfour` types of the escape
+hatches and nothing else: `WebElement`, `WebDriver` and `WebDriverError`.
+[`BaseCase::find_element`](/api/traits) returns a `seleniumbase_rs::Element`,
+whose methods take the same selector strings as `BaseCase`: `row.find(".remove")`.
+`Element::as_webdriver_element()` gives the `drivers::WebElement` behind it, and
+`BrowserSession::webdriver()` gives the `drivers::WebDriver` behind a session (an
+error, not a panic, for a session that has none), for a `thirtyfour` call the
+element or the session has no method for; the calls on them fail with a
+`drivers::WebDriverError`, which `?` turns into a `SeleniumBaseError`. A program
+that needs more of `thirtyfour` than those three lists the crate itself.
 
 #### Why a macro needs an import you never name
 
@@ -472,7 +488,7 @@ in that crate, and the import keeps working beside it.
 
 **Cause.** The browser binary path is wrong.
 
-Err(SeleniumBaseError::session_not_started())
+**Solution.** Use `BrowserConfigBuilder::browser_binary_path`, or build the config with `BrowserConfig::from_env()` and set `SB_CHROME_BIN` (`BrowserConfig::default()` reads no variables).
 
 </Accordion>
 

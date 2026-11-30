@@ -31,7 +31,15 @@ fn demo() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+What the jar enforces: `Secure` cookies need a secure origin (https or wss, or a
+loopback host), `__Secure-` and `__Host-` prefixes, `SameSite=None` needs
+`Secure`, and a `Domain` on a public suffix or an IP address is refused. Lifetimes
+are capped at 400 days. A cookie it refuses comes back as
+`SetCookieOutcome::Ignored(IgnoreReason)` with the reason. The jar is bounded: 180
+cookies and 256 KiB per site, 3000 cookies in all, and a path or domain over its
+limit is refused. `Debug` prints counts only, and a jar read back from a file is
+checked against the same rules, so an edited file cannot smuggle in a cookie the
+jar would never store.
 
 `CookieJar::from_cdp(&cookies, now)` and `to_cdp(now)` convert to and from the
 cookies a CDP browser reports, which is how `CdpSession` moves an identity
@@ -39,7 +47,13 @@ between runs.
 
 ## Identity, session policy and the identity file
 
-Err(SeleniumBaseError::session_not_started())
+An `Identity` (`scrape::passport::identity`) is what a scrape session
+presents to a site: the `Fingerprint`, a reference to the measured browser its
+wire behaviour comes from (`WireMeasurementRef`), the cookies it earned (and the
+local storage of one origin) as a core `Session` (`identity.session`;
+`cookie_jar(now)` gives an HTTP client the same cookies as a jar), the client
+hints each origin asked for, the clearances found in the jar, and the proxy
+those cookies were earned through (`identity.proxy`).
 
 ```rust
 use seleniumbase_rs_stealth::session::passport::identity::{WireMeasurementRef, Identity};
@@ -84,13 +98,25 @@ egress key only. A clearance records the cookie's name, never its value.
 
 <Accordion title="The identity file is private" icon="lock">
 
-Err(SeleniumBaseError::session_not_started())
+It holds cookies, which are credentials. It
+is written atomically (a synced temporary file renamed over the target) with
+mode `0600` on Unix, and an older file with wider permissions is replaced. It
+is read only if group and others have no access (`IdentityFileError::Permissions`
+names the fix: `chmod 600`, or delete it). The file is not corrected for you,
+because wider permissions mean the cookies may already have been read. The
+schema is read first, so a file from another version is reported as that
+(`IdentityError::Schema`); a parse error says where it failed (line and
+column) and in which way, never the value it met, which may be a cookie. The
+file is limited to 16 MiB. One process writes a file at a time; there is no
+lock between processes. On systems other than Unix there is no mode to check.
 
 </Accordion>
 
 </AccordionGroup>
 
-Err(SeleniumBaseError::session_not_started())
+`EscalationPolicy` (`scrape::passport::policy`) decides when a session should move
+between plain HTTP and the browser, as a pure function of the mode, the identity,
+the site's state and the time:
 
 ```rust
 use seleniumbase_rs_stealth::session::challenge::mitigation::FetchKind;
@@ -157,7 +183,14 @@ the streak of challenges the site has shown, whether another egress exists, and
 
 <Warning>
 
-Err(SeleniumBaseError::session_not_started())
+A solve is the browser waiting for the vendor's clearance cookie, after clicking
+a widget if there is one (`cdp::solve_widget`, which uses the core's
+`Page::solve_captcha_with`: it presses along a human path and again, up to three
+times, when the page shows no result). A widget that never clears is a failed
+attempt, which the policy judges like a script challenge that stands, not an
+error. It is an attempt, not a
+guarantee: sites change their pages, and no solver here promises to pass any
+service.
 
 </Warning>
 

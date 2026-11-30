@@ -80,7 +80,14 @@ the page, like a private room. The page's CSS and the page's selectors do not
 reach in. A shadow root is **open** (reachable from script as
 `element.shadowRoot`) or **closed** (unreachable).
 
-Err(SeleniumBaseError::session_not_started())
+**Why it matters.** A selector such as `my-app input` stops at `my-app` and never
+finds the input inside. Search boxes, date pickers, video players and design
+systems from large companies are often built this way. Both engines of
+seleniumbase-rs pierce shadow roots with a `::shadow` combinator in any
+selector (`my-app::shadow input`). The WebDriver engine asks the browser driver
+for each root and so enters closed roots too; the pure CDP engine works through
+page scripts and enters open roots only. Details and examples are in
+[Selectors and the DOM](/concepts/selectors-and-the-dom#shadow-dom-and-web-components).
 
 ## WebSockets and Server-Sent Events
 

@@ -26,7 +26,7 @@ open.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: control verbosity with `RUST_LOG`, for example `RUST_LOG=seleniumbase_rs=debug cargo test`. `sbrs` and `sbrs-mcp` also read `SB_LOG_LEVEL` and `SB_LOG_FORMAT` (`pretty` or `json`); without a valid `SB_LOG_LEVEL` they use `RUST_LOG`, then `info`. In your own program call `init_tracing()`. On a terminal a log line is `12:34:56  INFO module: message key=value` with a coloured level and dim context; the span context (`new:connect:`), the crate name and the milliseconds show only when `SB_LOG_LEVEL` or `RUST_LOG` chose a filter. There is no colour when standard error is not a terminal, with `NO_COLOR` set, with `TERM=dumb` or with `SB_LOG_FORMAT=json`; `seleniumbase_rs::common::color` holds the decision and the palette. Error events carry `error.category`, `error.transient` and `error.hint`; `ResultExt::log_err` logs an error and passes it through. `full-tracing` adds timing histograms. Debug modes: `sbrs test --pdb` stops in a `[POST MORTEM]` prompt after the last attempt of a failed test, `--trace` in a `[TRACE]` prompt before the body, `--final-debug` (also `--ftrace`, `--fdebug`, `--final-trace`) in a `[FINAL TRACE]` prompt after each test, all with the browser open. `sb.breakpoint("message")` (on `Page`: `page.breakpoint("message")`) pauses at that line. Type `c` and Enter to go on, `q` to stop the test. Any of the three flags makes `sbrs test` run `cargo test -- --test-threads 1 --nocapture` and refuses `--runner nextest` with status 2. Where standard input is not a terminal (CI, a pipe, nextest) a prompt is skipped with a warning in the log; `SB_BREAKPOINTS=0` skips `breakpoint` calls silently.
 
 </Visibility>
 
@@ -142,7 +142,11 @@ output:
 
 ### Quiet by default, detailed when you ask
 
-Err(SeleniumBaseError::session_not_started())
+By default a line leaves out what makes a terminal noisy: the span context that
+`#[instrument]` puts in front of every line logged inside a function (`new:connect:`),
+the crate name in front of the module path and the fraction of the second.
+Choosing a filter, with `SB_LOG_LEVEL` or `RUST_LOG`, is asking for detail, and the
+line shows all of it:
 
 ```text
 12:35:01.482  INFO new:connect: seleniumbase_rs::browser::session: browser session connected
@@ -162,7 +166,13 @@ sequence, is what you get:
 - when `TERM` is `dumb`;
 - with `SB_LOG_FORMAT=json`, which writes one JSON object per line and never colours.
 
-Err(SeleniumBaseError::session_not_started())
+The banners that `sbrs mkrec` prints on standard output (`* RECORDING initialized:`,
+`>>> RECORDING SAVED as:`, `*** RECORDING COPIED to:`) follow the same rule for
+standard output and use the colours of `sbase mkrec`. The
+[debug prompts](/guides/write-tests/rust-test-tooling#debug-prompts) (`--pdb`, `--trace`, `breakpoint`) follow the
+same rule for standard error. In your own code, the module
+`seleniumbase_rs::common::color` holds the decision (`use_color`) and the palette
+(`Style`, `palette`) that the log lines and the banners use.
 
 
 ## Spans in the library

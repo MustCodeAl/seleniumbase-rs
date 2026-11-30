@@ -6,11 +6,11 @@ description: "Practical guide to avoiding bot detection with seleniumbase-rs and
 
 Websites distinguish automated browsers from people at two boundaries: what a page reads inside the browser (`navigator.webdriver`, User-Agent and Client Hints, platform, screen geometry, WebGL/WebGPU, canvas and audio noise, timezone, geolocation, fonts, and input timing) and what the network sees before any page loads (TLS `ClientHello`, HTTP/2 `SETTINGS`, HTTP/3 QUIC parameters, and header order). Patching a single flag such as `navigator.webdriver` is no longer enough.
 
-Err(SeleniumBaseError::session_not_started())
+`seleniumbase-rs` ships core undetected launching (`sb_cdp`, `DriverMode::Uc`, binary patching, and human-paced input) out of the box with zero BoringSSL compilation. When a target needs full persona synthesis, selective JS/CDP masking, proxy rotation, session persistence, or TLS/HTTP2 wire alignment, add [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) (it re-exports all of `seleniumbase-rs`, so one dependency is enough).
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: Practical guide and overview of bot-detection evasion using `seleniumbase-rs` (Core `sb_cdp`, `DriverMode::Uc`, `undetected::patcher`, `sb_cdp::human::behavior`) and `seleniumbase-rs-stealth` (`identity` fingerprints and specimens, `client` `StealthLayer` levels `minimal`/`balanced`/`strict`, 42-surface `StealthScriptBundle`, `network` `ProxyPool`/`WireFormat`/`MitmProxy`/`http3`, `session` `CdpSession`/`HttpSession`/`HybridSession`).
 
 </Visibility>
 
@@ -22,7 +22,7 @@ Most targets are satisfied by Steps 1 through 6 with zero BoringSSL compilation;
 
 Plain WebDriver launches Chrome through `chromedriver`, setting `navigator.webdriver = true`, adding `--enable-automation`, and injecting `$cdc_` markers into the document.
 
-Err(SeleniumBaseError::session_not_started())
+Prefer either the **Pure CDP engine** (`sb_cdp`, which talks directly to Chrome over a single WebSocket with no `chromedriver` binary) or **UC mode** (`DriverMode::Uc`, which strips automation switches and detaches cleanly on reconnect):
 
 <CodeGroup>
 
@@ -183,7 +183,7 @@ async fn human_search(page: &Page) -> Result<(), seleniumbase_rs_stealth::Seleni
 
 ### 7. Containerize persistent sessions and align wire TLS when required
 
-- Err(SeleniumBaseError::session_not_started())
+- Reuse authenticated state cleanly across isolated runs with the [`browser` plugin](/plugins/builtin/browser), `BrowserPool::acquire()`, or `browser.new_context_with(...)`.
 - When a target enforces JA3/JA4/peetprint or HTTP/2 fingerprinting, enable `features = ["network"]` (or `features = ["http3"]`) and combine Chrome behind `MitmProxy` with `HybridSession` ([Stealthy scraping](/stealth/session/overview)).
 
 ---
@@ -241,6 +241,6 @@ seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs
 
 * Identity and client masking alone do not alter the OS-level TLS or HTTP/2 handshake; enable `network` or `http3` for wire-level impersonation ([Stealthy scraping](/stealth/session/overview)).
 * Dimensions such as WebGL vendor/renderer, canvas/audio noise, media devices, fonts, and battery remain JavaScript-based even with `native_spoofing(true)`.
-* Err(SeleniumBaseError::session_not_started())
+* Chromium source patching is never performed; binary patchers (`undetected::patcher`) only replace equal-length byte markers inside existing binaries.
 
 </Warning>

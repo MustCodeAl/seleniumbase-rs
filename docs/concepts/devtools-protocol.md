@@ -4,7 +4,12 @@ sidebarTitle: "DevTools Protocol"
 description: "What the Chrome DevTools Protocol is (targets, sessions, domains, commands and events), how the driverless engine in src/sb_cdp speaks it, how that differs from WebDriver, and what sbrs devtools opens."
 ---
 
-Err(SeleniumBaseError::session_not_started())
+The Chrome DevTools Protocol (CDP) is the JSON protocol Chrome's own developer
+tools use. The panels are one client of it. The pure CDP engine
+(`seleniumbase_rs::sb_cdp`) is another: it starts Chrome and talks to it
+directly, with no chromedriver. The panels themselves, Console helpers and
+Copy as cURL, are on [DevTools and CDP](/concepts/cdp). This page is the
+protocol and the way this crate speaks it.
 
 <Info>
 
@@ -99,9 +104,20 @@ The client is `src/sb_cdp/client.rs`.
   for a large `Network.getResponseBody`, and a message over the limit closes
   the connection for every tab.
 
-Err(SeleniumBaseError::session_not_started())
+`Browser` (`src/sb_cdp/browser.rs`) is the browser target. `Browser::launch`
+starts Chrome with a debugging port and waits until the endpoint is published
+(20 seconds unless `startup_timeout` says otherwise). `Browser::execute` sends
+a command with no session id. `Browser::default_page` attaches to the first
+page target and returns a `Page`. `Browser::new_context` creates an isolated
+browser context and a tab inside it.
 
-Err(SeleniumBaseError::session_not_started())
+`Page` (`src/sb_cdp/page.rs`) is one session. `Page::execute(method, params)`
+sends a command on that session. `Page::goto` listens for the load event
+before it sends `Page.navigate`, then reads `errorText` and `loaderId` from
+the reply. A navigation that only changes the `#fragment` has no `loaderId`
+and fires no load event, so it returns at once. `Page::mouse` and
+`Page::keyboard` send `Input.dispatchMouseEvent` and `Input.dispatchKeyEvent`.
+`Page::events` is the event stream for that session.
 
 `Browser::new_mocked` (feature `test-util`) uses the same `Client` with a
 `Link::Mock` instead of a socket, so page-driving code can be tested without

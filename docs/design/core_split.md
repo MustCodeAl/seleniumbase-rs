@@ -18,7 +18,15 @@ accepted that answer as the brief for this note:
 - **plugins** (`seleniumbase-rs-plugins`) takes the extras beyond Python, such as the GCP and
   Azure uploaders.
 
-Err(SeleniumBaseError::session_not_started())
+This note checks that rule against the code and against Python, and corrects it in eight places
+([The short answer](#the-short-answer)). Code facts were read at `lane/design-split` (`4c81bf21`)
+and are cited as `file:line`. Python facts were read in the SeleniumBase checkout and are cited
+by path under `seleniumbase/` (this crate tracks 4.55.2, `src/lib.rs:44`; the checkout's index
+was last synced 14 days ago). Plugin API facts were read on the plugins repository's `main`
+(`c12d2ee`); core pins `0666904` (`Cargo.toml:155-156`), two commits older, which by their
+subjects changed only the lock file and `rust-version`. Line counts are tokei's code lines:
+comments and doc comments are left out, and the unit tests inside a file are counted. Anything
+marked _to verify_ was not checked.
 
 ## The short answer
 
@@ -64,13 +72,24 @@ The rule holds, with eight corrections:
    14,500 the fingerprint move takes out of a default build ([Leanness](#leanness)). It is
    outside the owner's question (open question 13).
 
-Err(SeleniumBaseError::session_not_started())
+The GCP and Azure uploaders move as the rule says: Python has neither (`seleniumbase/plugins/`
+has `s3_logging_plugin.py` and no other uploader), and nothing in `src/` calls them; only
+`docs/tutorials/cloud_integrations.md:98` and `:131` teach them. S3 stays: the test run uses it
+(`src/testing/report.rs:137`), as Python's `--with-s3-logging` does.
 
 ## What exists
 
 ### What a default build compiles
 
-Err(SeleniumBaseError::session_not_started())
+The library's default features are empty (`Cargo.toml:169-172`), so a build of the library
+alone (`-p seleniumbase-rs`) compiles every module no feature gates. These are gated: `mcp`
+(`mcp-server`), `ocr`, `plugin_host` (`plugins`), `storage` (`turso`), `testing` (`testing`,
+`bdd`) and `visual` (`src/lib.rs:77-193`), and in `plugins/` the S3, Azure and GCP uploaders
+(`src/plugins/mod.rs:11-21`). Of the 183,195 Rust lines of `src/`, 26,249 are in those gated
+modules, so a default build compiles at most 156,946 (the `gui` and `tui` parts inside `api/`
+and `cli/` are not subtracted). `evasion` and `profile_payloads` are always compiled
+(`src/lib.rs:147`, `:152`). The command line turns `pdf`, `mcp-server`, `mcp-client` and
+`plugins-builtin` on (`crates/cli/Cargo.toml:79`).
 
 ### Inventory
 
@@ -130,7 +149,10 @@ elsewhere.
 | `capture.rs` | 1,036 | `CapturedFingerprint` and the probe | none | stealth |
 | `mod.rs` | 31 | re-exports | none | goes with the module |
 
-Err(SeleniumBaseError::session_not_started())
+Two items of `evasion::fingerprint` are core's: `WebRtcPolicy` (used by `src/sb_cdp/webrtc.rs:40`,
+`src/plugin_host/convert.rs:7` and `LaunchOptionsBuilder::webrtc_policy`, `builder.rs:84`) moves
+to `browser::options`; `default_tracker_hosts` is used by a test of the ad-block list only
+(`src/config/ad_block_list.rs:445`) and goes with the fingerprint.
 
 ### How the fingerprint is wired in today
 
@@ -173,7 +195,7 @@ it goes where `Fingerprint` goes.
 
 UC mode (`seleniumbase/undetected/`):
 
-- Err(SeleniumBaseError::session_not_started())
+- patches chromedriver at start (`__init__.py:133`; `patcher.py`, `Patcher` `:17-317`);
 - deletes the `cdc_` properties before each `get` and each new window
   (`__init__.py:381-465`);
 - launches Chrome detached (`dprocess.py`) and listens to CDP events (`reactor.py`);
@@ -190,7 +212,7 @@ CDP mode (`undetected/cdp_driver/`, `core/sb_cdp.py`):
   headless user agent), a fixed ad-block list, the geolocation, the CSP bypass and a phone's
   metrics (`browser.py:450-525`);
 - writes the WebRTC preferences into every profile (`config.py:427-431`);
-- Err(SeleniumBaseError::session_not_started())
+- solves captchas and moves the mouse through pyautogui (`core/sb_cdp.py:2678`, `:2911`).
 
 Nothing in the package randomizes an identity, injects a fingerprint script, noises a canvas or
 compares a fingerprint.
@@ -265,9 +287,14 @@ and gives it back through ADR 004:
 - its own command line and MCP tools for what `sbrs fingerprint` and the fingerprint tools do
   today (open questions 8 and 9).
 
-Err(SeleniumBaseError::session_not_started())
+The plugin must implement the trait core calls. Two revisions of `seleniumbase-rs-plugin` are two
+traits (`Cargo.toml:148-153`), so stealth imports the API through core's re-export,
+`seleniumbase_rs::plugin_api` (feature `plugins`, `src/lib.rs:110-121`), and never names the
+API crate itself.
 
-Err(SeleniumBaseError::session_not_started())
+What a program writes after the split (illustrative: the crate name and `Stealth::new` are
+proposals; `PluginSet::new().with` and `.plugins` exist, `docs/adr/004-plugin-framework.md:115-118`,
+`builder.rs:303`):
 
 ```rust
 use seleniumbase_rs::plugin_api::PluginSet;
@@ -312,7 +339,9 @@ adds the new crate, so a user of the facade keeps most root paths.
    (`plugin_host`), so `--plugin stealth` cannot work in core's binary unless core depends on
    stealth (open question 8).
 
-Err(SeleniumBaseError::session_not_started())
+Already enough: protocol commands (`PageHandle::send`, `BrowserHandle::send`,
+`Capability::Cdp`), the proxy, the WebRTC policy and QUIC in `LaunchSettings`, contexts, and
+options from the settings file.
 
 ### 5. The plugins repository
 
@@ -347,7 +376,15 @@ Err(SeleniumBaseError::session_not_started())
 | `plugins::gcp_logging_plugin`, `azure_logging_plugin`, features `gcp`, `azure` | the plugins repository |
 | `ocr::Ocr`, feature `ocr` | the plugins repository |
 
-Err(SeleniumBaseError::session_not_started())
+Docs: 122 pages under `docs/` name a fingerprint (a count of files, not of the pages to change).
+The ones that teach the moved API: `docs/stealth/` (`fingerprints`, `policies`, `profiles`,
+`evasions`, `human-input`, `introduction`, `cdp-mode`, `proxies`, `troubleshooting`),
+`docs/stealth/advanced/` (`binary-patching`, `providers`, `playwright`), `docs/tutorials/`
+(`uc_mode`, `pure_cdp`, `browser_profiles`, `cloud_integrations`), `docs/api/crate-root.md`,
+`docs/ABI_API.md:70`, `docs/glossary.md`, `docs/help/common_problems.md:74`,
+`docs/DEVELOPER_GUIDE.md:1105`, `docs/adr/001-stealth-architecture.md`. They stay in this site
+under Stealth, which already documents the stealth repository (`docs/stealth/api/`), with their
+paths changed.
 
 ## Consumers and their contracts
 
@@ -384,7 +421,11 @@ lines of JavaScript). The command line, whose default build has `mcp-server`, al
 `src/mcp/fingerprint.rs` (1,136), most of `src/mcp/stealth.rs` (118),
 `crates/cli/src/fingerprint.rs` (215) and part of `src/mcp/dev/diagnose.rs` (1,440 in all).
 
-Err(SeleniumBaseError::session_not_started())
+Dependencies: no normal dependency leaves a default build. The moved code uses serde, rand,
+base64 and regex, which stay; `rand_distr` stays with human input (`humanize.rs:86-91`). The
+dev-dependency `schemars` leaves: only the fingerprint schema uses it (`Cargo.toml:254-256`; no
+use outside `src/evasion/`). The plugins moves take the features `gcp`, `azure` (with
+`object_store/azure`) and `ocr` (with ocrs and rten), none of which a default build compiles.
 
 Compile units: the library is one crate, so no unit leaves a default build's graph; the gain is
 the time that crate itself takes, which grows with its lines. It was not measured: this note ran
@@ -392,7 +433,13 @@ no cargo.
 
 ## Edge and Firefox
 
-Err(SeleniumBaseError::session_not_started())
+**Edge.** Python's UC mode does not run on Edge (`plugins/sb_manager.py:804-814`,
+`core/browser_launcher.py:4614`). Ours accepts UC with Edge: `validate_mode_support` refuses only
+a browser that is not Chromium-based (`src/browser/session/launch.rs:24-30`), and
+`is_chromium_based` is true for Edge (`src/browser/config.rs:82-87`). The session then runs an
+msedgedriver that nothing patches. That msedgedriver carries the same `cdc_` markers as
+chromedriver is the lead's statement and is _to verify_ (a byte search of a downloaded
+msedgedriver settles it).
 
 - Core follows Python: UC mode with Edge is refused with Python's reason, in
   `validate_mode_support` (open question 6).
@@ -402,7 +449,9 @@ Err(SeleniumBaseError::session_not_started())
   and `webdriver_url` (`src/browser/options/session.rs:123`, `:183`). Whether the UC launch
   arguments then reach Edge through that path is _to verify_.
 
-Err(SeleniumBaseError::session_not_started())
+**Firefox.** Neither Python mode runs on Firefox, and no fingerprint reaches Firefox here either:
+the UC and CDP modes refuse it (`launch.rs:24-30`), and the plugin host runs scripts there only
+after each navigation (`src/browser/plugin_hooks.rs:743-772`). After the split:
 
 - core: thirtyfour's `bidi` feature, `webSocketUrl` in the Firefox capabilities, and
   `script.addPreloadScript` behind `PageHandle::add_init_script` on the WebDriver host (hook 4).
@@ -488,7 +537,9 @@ they run one after another. Lanes 6 and 10 run beside them.
   (`StealthPlan::new(..).commands()`, `init_script()`, and the launch layer) into fixture files.
   Stealth's plugin must give the same, so the move is shown to change nothing.
 - **Lane 4:** the whole suite, unchanged, and `mise run contracts` with the new paths.
-- Err(SeleniumBaseError::session_not_started())
+- **Lane 5:** mock-transport tests (`Browser::new_mocked`) that the time zone, geolocation and
+  platform reach `Emulation.setTimezoneOverride`, `Emulation.setGeolocationOverride` and
+  `Network.setUserAgentOverride` in Python's order, written first.
 - **Lane 6:** the plugin-testing fakes for each new hook; host tests that a plugin's user agent
   reaches one `--user-agent` and loses to the program's own; that a `RUN_FIRST` script is
   installed before every package; that WebDriver `block_urls` merges with the ad-block list; an

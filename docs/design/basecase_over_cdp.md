@@ -11,7 +11,9 @@ Code it changes: `src/browser/element.rs`, `src/browser/session/`, `src/api/base
 
 ## 1. Goal
 
-Err(SeleniumBaseError::session_not_started())
+On a `BaseCase` whose browser is a direct DevTools attachment (`BrowserConfig::with_cdp_url`,
+`with_cdp_discovery`: the stealthy browser, a Tauri or Electron window), the whole `BaseCase` API is
+the API, as Python SeleniumBase's CDP Mode gives `sb.cdp` the methods of `sb`:
 
 - a method with a CDP form runs through the pure CDP engine (`sb_cdp::Page`, `Locator`,
   `Browser`);
@@ -74,7 +76,8 @@ A direct attachment is a `BrowserSession` with `external_page: Option<sb_cdp::Pa
 
 ## 6. Tests
 
-- Err(SeleniumBaseError::session_not_started())
+- Offline: a mock session (`Browser::new_mocked`, `MockCtrl`) behind `BaseCase::with_session`; each
+  group asserts the protocol commands sent and how the answers become results and errors.
 - Chrome: headless, one binary at a time (`tests/chrome/basecase_cdp_chrome.rs`), a local fixture
   page (`tests/fixtures`): a `Browser::launch` browser, then `BaseCase::new` with `with_cdp_url`
   on its endpoint.

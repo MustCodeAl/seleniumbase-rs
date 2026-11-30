@@ -179,7 +179,10 @@ check configurable, not by trying to win a score.
 The library has one narrow feature. It is described here as it is in the code
 (`src/sb_cdp/captcha.rs` and the folder beside it).
 
-Err(SeleniumBaseError::session_not_started())
+`Page::solve_captcha()` in the pure CDP engine and `BaseCase::solve_captcha()`
+in the WebDriver engine (in its `cdp` or `uc` mode, which have the DevTools
+connection the pointer events go over) run **the same solver**, one step after
+the other:
 
 1. **Locate.** One script looks for the first visible widget among five kinds,
    in this order: Cloudflare Turnstile, reCAPTCHA, hCaptcha, Friendly Captcha
@@ -260,7 +263,13 @@ further press up to 8 seconds and is spread by a quarter either way.
 `retry_policy(RetryPolicy)` is the other schedule: the policy's own base delay,
 times its factor for each press, up to its cap, with no spread.
 
-Err(SeleniumBaseError::session_not_started())
+**Rounds.** The steps above are one round. `rounds(n)` allows more of them: a
+round that spent its presses without a result is followed by `cooldown(wait)`
+(none by default) and a new round, which finds the widget again, because a
+widget that failed is often drawn anew and another challenge may follow.
+`Solved::rounds` says how many were made; `Solved::attempts` and the error
+count the presses of all of them. If the widget is gone when a later round
+begins, that is a result (`Evidence::WidgetGone`).
 
 `rotate_proxy_after(n)` and `rotate_fingerprint_after(n)` name the number of
 rounds in a row without a result after which the proxy, or the fingerprint, is
@@ -292,7 +301,15 @@ What it does **not** do, and says so in its own documentation:
 - It does not change the page. Python's version rewrites `center` and `right` in
   the page's classes and styles to `left`; this one only looks.
 
-Err(SeleniumBaseError::session_not_started())
+The same solver is the MCP tool `solve_captcha` in both the `cdp` and the
+WebDriver servers. Its description says the same: it tries to pass a widget "by
+clicking its checkbox (Cloudflare Turnstile, reCAPTCHA, hCaptcha, FriendlyCaptcha)
+or dragging its slider (DataDome)", does nothing if none is found, and success is
+not guaranteed. It answers `Attempted to solve a ... CAPTCHA: ` and what happened
+(`cleared after 1 press: the response field holds a token`, or `pressed (1 press);
+nothing on the page shows whether it cleared`), or `No supported CAPTCHA was
+found on the page.` From the command line, `sbrs solve-captcha` does the same on
+the page that `--url` opens.
 
 ### How it is tested, and how to check it on a live site
 

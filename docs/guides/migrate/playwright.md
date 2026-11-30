@@ -28,7 +28,7 @@ Treat the output as a first draft and review every `TODO`.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: `sbrs import-playwright FILE --output tests/FILE.rs` converts Playwright tests and scripts (JavaScript, TypeScript and Python) into Rust tests for the pure CDP engine, with one `#[tokio::test]` per Playwright test. A statement it does not convert stays as a `// TODO(playwright): <statement>` comment and is reported with its line. Exit status: 0 when everything was read, 1 when a statement could not be read, 6 when the file cannot be read, 2 for a source it refuses.
 
 </Visibility>
 
@@ -114,7 +114,13 @@ async fn shop_orders() -> Result<(), Box<dyn std::error::Error>> {
 
 </CodeGroup>
 
-Err(SeleniumBaseError::session_not_started())
+Group titles become a prefix of the test name; two tests with the same name
+get `_2`, `_3`. Hooks are inlined into every test of their group, in order. A
+skipped test gets `#[ignore = "..."]`. The file ends with a `support` module:
+`launch_options()`, which runs headless when `SB_HEADLESS` says so (as the rest
+of this crate does), and the few helpers the tests use. The generated tests
+need `seleniumbase-rs` alone: it re-exports the Tokio runtime
+(`seleniumbase_rs::tokio`), which the generated files import. Run them headless with `SB_HEADLESS=true cargo test`.
 
 ## The mappings
 
@@ -203,7 +209,10 @@ page.locator(r#"[data-testid="total"]"#);
 | `.filter({ hasText })` | `.locator(Selector::has_text(text))` |
 | `frameLocator(css).locator(css)` | `page.locator(frame).locator(css)`: the engine searches inside frames of any origin, `data:` and sandboxed frames and frames of another site included |
 
-Err(SeleniumBaseError::session_not_started())
+The text matches follow Playwright: whitespace collapsed, and without `exact`
+a substring match that ignores case (ASCII letters only, since it is done in
+XPath 1.0). `matching` is a `TextMatching`: `TextMatching::Exact` is Playwright's
+`exact: true`, `TextMatching::Contains` (the default) is the substring match.
 
 ### Actions
 
@@ -385,7 +394,14 @@ with the `Error` severity, and make the command exit with status 1.
 
 <Info>
 
-Err(SeleniumBaseError::session_not_started())
+These have no effect on the generated test and are left out without a `TODO`:
+`import`/`require` lines, the launch call and its options (the test launches
+with `support::launch_options()`), `newContext()` without options (with
+options, a `TODO` says they are not carried over), `context.close()` and
+`browser.close()` (the test closes its browser), `test.describe.configure()`,
+`test.slow()`, `test.setTimeout()`, and the `delay` option of typing.
+Comments inside a test are kept; blank lines and comments outside tests are
+not.
 
 </Info>
 

@@ -8,7 +8,14 @@ this feature builds BoringSSL and needs cmake and a C/C++ toolchain.
 
 <Badge color="orange">Experimental</Badge>
 
-Err(SeleniumBaseError::session_not_started())
+`session::HttpSession` (`session::http::HttpSession`) sends plain HTTP requests that look like
+the Chrome a browser page came from. A browser spends a second or more on a page;
+a request spends milliseconds. Once a page has earned its cookies (a login, a
+passed check), an `HttpSession` carries them on: the measured TLS `ClientHello`
+and HTTP/2 start, the header names, order and spelling of that Chrome on that
+system, and the user agent, client hints and `Accept-Language` of the page or
+identity. A browser or system that was not measured is refused, not
+approximated.
 
 <Visibility for="agents">
 
@@ -84,7 +91,11 @@ async fn demo(session: HttpSession) -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-- Err(SeleniumBaseError::session_not_started())
+- `GET` and `HEAD` carry the headers of a navigation (`RequestShape::Document`),
+  every other method those of a script's request (`RequestShape::Fetch`);
+  `.shape(..)` chooses. `.header`, `.body`, `.json`, `.form`, `.timeout` and
+  `.protocol(WireProtocol)` complete the request. `Method` is `wreq::Method`, re-exported.
+  `.protocol(WireProtocol::Http3)` or `WireProtocol::Http2` routes traffic via the chosen protocol version.
 - The profile owns `User-Agent`, `Sec-CH-UA*`, `Accept-Language`,
   `Accept-Encoding`, `Cookie` and `priority`, and the connection owns `Host`,
   `Content-Length` and the like. Setting one is `HttpError::ReservedHeader`, not

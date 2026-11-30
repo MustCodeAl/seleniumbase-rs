@@ -146,7 +146,16 @@ Whether a challenge solved in the browser sends the session back to HTTP once th
 
 </ParamField>
 
-Err(SeleniumBaseError::session_not_started())
+The fingerprint a session presents is drawn once from its seed:
+`Fingerprint::randomized_with_major(os, seed, major)` gives a coherent persona
+for this machine's operating system that claims the measured Chrome major, and
+it is then moved to the language and time zone of the egress country. Like every
+randomized identity it carries `StealthPolicy::balanced()`: the WebRTC leak
+policy `DisableNonProxiedUdp`, seeded canvas and audio noise, the `window.chrome`
+stubs and the headless fixes (see the
+[fingerprint tutorial](/stealth/introduction)). The fingerprint
+only changes when you rotate the profile or the egress, or pass your own with
+`fingerprint(..)`, which must claim the measured Chrome.
 
 ## Building one
 
@@ -253,7 +262,12 @@ boundary it maps to `SeleniumBaseError`.
 
 <Check>
 
-Err(SeleniumBaseError::session_not_started())
+`tests/hybrid_session.rs` runs the real HTTP leg against a loopback TLS shop
+that trusts only its own ephemeral authority, with a scripted browser
+(`Browser::new_mocked`, feature `test-util`): every transition of the state
+machine and its events, export and restore, rotating the profile and the egress,
+and that secrets stay out of output. The MITM proxy is started and the browser
+is launched behind it, but the traffic of a browser is not made.
 
 `tests/hybrid_session_chrome.rs` runs the story with the real Chrome 155 on
 macOS, headless (`#[ignore]`d): the session asks over HTTP and meets a script

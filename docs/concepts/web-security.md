@@ -317,7 +317,10 @@ Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-r4nd0m'; i
 | `frame-src`, `frame-ancestors` | Which pages may be framed, and who may frame this one |
 | `form-action`, `base-uri` | Where forms may post and what `base` may be set to |
 
-Err(SeleniumBaseError::session_not_started())
+A source is a host (`https://cdn.example.com`), a scheme (`https:`) or a keyword
+in quotes: `'self'` (the page's own origin), `'none'`, `'unsafe-inline'`
+(allow any inline script or style, which removes most of the protection) and
+`'unsafe-eval'` (allow `eval`).
 
 **Nonces and hashes** are how a strict policy still allows the page's own inline
 code. The server makes a fresh random value for each response, puts it in the

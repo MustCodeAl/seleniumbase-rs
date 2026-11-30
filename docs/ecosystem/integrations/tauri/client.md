@@ -19,7 +19,7 @@ give it a fingerprint, read [Drive your app's own webview](/ecosystem/integratio
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: add `seleniumbase-rs` to the app's `src-tauri/Cargo.toml` (Rust 1.100 or newer), write an `async` `#[tauri::command]` that takes owned arguments and returns `Result<String, String>`, build `LaunchOptions::builder().headless(true).build()`, call `Browser::launch(options).await`, drive `browser.default_page().await` with `goto`, `title` and `locator`, and call `browser.close().await`. Register the command with `.invoke_handler(tauri::generate_handler![...])`. The window calls it with `window.__TAURI__.core.invoke`, which needs `app.withGlobalTauri` in `tauri.conf.json`. Chrome or Chromium must be installed on the machine that runs the app. The plugin `tauri-plugin-sbrs-automation` is not needed for this.
 
 </Visibility>
 
@@ -230,7 +230,15 @@ left out here to keep the example short.
 
 ## A complete app
 
-Err(SeleniumBaseError::session_not_started())
+The [Tauri profile manager](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation/tree/main/examples/tauri-profile-manager)
+is an example app built this way. Each profile is its own browser identity,
+driven through a WebDriver container, or through a Chrome the app launches
+itself over pure CDP. A pure CDP launch applies, in order, the profile's proxy,
+fingerprint, locale, geolocation and screen size, its saved cookies, and the
+start URL, and it fails with the step named if one fails. The same app opens a
+profile in a window of its own: that is the
+[stealth feature](/ecosystem/integrations/tauri/browser#give-your-shipped-webview-a-fingerprint)
+of the plugin.
 
 ## Troubleshooting
 

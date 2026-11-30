@@ -15,8 +15,8 @@ Since v0.10.0, crawling, XML sitemap parsing, and WARC 1.1 archiving live in `se
 `seleniumbase-rs-plugin-crawler` provides:
 
 - **Scope-fenced `Crawler` plugin**: Breadth-first link crawler running on CDP (`sbrs plugin run crawler` or attached to a `PluginSet`) with `robots.txt` evaluation, `include`/`exclude` globs, depth/page limits, resumable `state_file`, and `on_test_end` broken-link verification.
-- Err(SeleniumBaseError::session_not_started())
-- Err(SeleniumBaseError::session_not_started())
+- **XML Sitemap Discovery (`sitemap::parse_sitemap_urls`)**: Zero-dependency extraction of `<loc>` entries from `sitemap.xml` documents and sitemap indexes.
+- **ISO 28500 WARC 1.1 Archiving (`warc::{WarcWriter, WarcRecordType}`)**: Streaming WARC archive writer for storing crawled HTTP requests, responses, and metadata.
 
 <Info>
 
@@ -31,7 +31,7 @@ Since v0.10.0, crawling, XML sitemap parsing, and WARC 1.1 archiving live in `se
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: Since v0.10.0, crawling moved out of `seleniumbase-rs` core into `seleniumbase-rs-plugin-crawler` (see `/plugins/crawler`). It exports `Crawler`, `CrawlerConfig`, `Scope`, `Expect`, `Report`, `Broken`, `JsError`, `sitemap::parse_sitemap_urls`, and `warc::{WarcWriter, WarcRecordType}`. Run it from the CLI with `sbrs plugin run crawler --input crawl.json --out pages.jsonl` or register `Crawler::new(config)?` in a `PluginSet`.
 
 </Visibility>
 
@@ -71,7 +71,7 @@ sbrs plugin run crawler --input crawl.json --out pages.jsonl
 
 ### In Rust with `PluginSet`
 
-Err(SeleniumBaseError::session_not_started())
+Construct `Crawler` directly from `CrawlerConfig` (or `Crawler::configure(&json_value)`) and register it on `PluginSet::strict()`:
 
 ```rust
 use seleniumbase_rs_plugin::PluginSet;
@@ -107,7 +107,7 @@ While a crawl runs:
 
 ---
 
-## Err(SeleniumBaseError::session_not_started())
+## XML Sitemap Discovery (`sitemap::parse_sitemap_urls`)
 
 `seleniumbase_rs_plugin_crawler::sitemap::parse_sitemap_urls` extracts `<loc>` entries from standard XML sitemaps and sitemap indexes without pulling in an XML parser crate:
 
@@ -136,7 +136,7 @@ Feed discovered URLs into `CrawlerConfig::start` or a `crawl.json` input file (`
 
 ---
 
-## Err(SeleniumBaseError::session_not_started())
+## ISO 28500 WARC 1.1 Archiving (`warc::WarcWriter`)
 
 Archive captured crawl payloads in standard WARC 1.1 format using `WarcWriter` and `WarcRecordType`:
 

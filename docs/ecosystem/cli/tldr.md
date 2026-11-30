@@ -9,7 +9,12 @@ explains them.
 
 <Note>
 
-Err(SeleniumBaseError::session_not_started())
+Global options (`--headless`, `--browser`, `--uc`, `--proxy`, `--plugin`, `--url`, ...) go before or
+after the command, once each: `sbrs --headless smoke https://example.com` and
+`sbrs smoke https://example.com --headless` are the same. Each command starts its own browser and
+closes it when it is done, so a command that acts on a page needs it: `--url URL` (or
+`SB_START_PAGE`), as in `sbrs --url https://example.com get-text --css h1`. `open`, `smoke`,
+`download-file`, `print-pdf`, `pdf-text` and `assert-pdf-text` take their own URL and refuse `--url`.
 
 </Note>
 

@@ -93,7 +93,8 @@ A query language for the tree, older and stronger than CSS.
 | `//input[@id="user"]/parent::form` | The parent of that input |
 | `(//a)[2]` | The second link in the whole document |
 
-Err(SeleniumBaseError::session_not_started())
+XPath can go up (`parent::`, `ancestor::`) and can match on text, which CSS
+cannot. It is longer, more brittle to layout changes and slower to read.
 
 </Tab>
 
@@ -412,7 +413,11 @@ fallback. `is_xpath_selector` and `is_link_text_selector` expose the checks.
 
 </Steps>
 
-Err(SeleniumBaseError::session_not_started())
+For more than a string, every selector parameter (`BaseCase`, `CdpDriver`, the traits, the pure CDP engine) also takes a `Selector`. It has
+constructors for each kind (`Selector::css`, `xpath`, `link_text`,
+`partial_link_text`) and for what people read (`containing_text`, `text`,
+`has_text`, `label` and `role`, which finds an element by its accessible role
+and name). `xpath_to_css` converts a simple XPath expression into CSS.
 
 A `Locator` (`page.locator("form#login")`) holds a selector and does not look
 anything up until you act. You narrow it with `locator()` on the result,
@@ -447,7 +452,8 @@ sb.click("link=Help").await?;
 
 ### Prefixes, the Selector enum and role selectors
 
-Err(SeleniumBaseError::session_not_started())
+Every method that takes a selector reads a plain string and works out its kind
+from how it begins (`SelectorRef::auto` in `src/utils/selectors.rs`):
 
 | The string begins with | Kind |
 |---|---|
@@ -456,7 +462,10 @@ Err(SeleniumBaseError::session_not_started())
 | `partial_link=`, `partial_link_text=`, `partial_text=`, `p_link=`, `p_link_text=` or `p_text=` | Link text, containing |
 | Anything else | CSS |
 
-Err(SeleniumBaseError::session_not_started())
+The prefixes are matched exactly, so `LINK=Home` is CSS. To state the kind
+yourself, use the `SelectorRef` enum (`Css`, `XPath`, `LinkText`, `PartialLinkText`
+and `Id`; an `Id` needs no escaping, which helps with ids such as `:r1:`) or the
+owning type `Selector`, which every selector parameter takes (`sb.click(Selector::css("//not-xpath"))`, `Page::locator`). A method keeps the kind you state and does not read the text again; `"//x".parse::<Selector>()` is the strict form for text from outside, which refuses an empty selector.
 
 `Selector` also has constructors for the stable strategies above. They build
 XPath for you, as approximations of Playwright's `getByText`, `getByLabel` and
@@ -474,7 +483,11 @@ Their limits are written in their documentation: `aria-labelledby` is not
 followed, and roles that depend on context, hidden elements and states such as
 `checked` are not covered.
 
-Err(SeleniumBaseError::session_not_started())
+The XPath they build starts at the context node (`.//`), so a page gives every
+match of the document, and an `Element` or a step below another `Locator` gives
+the matches inside it: `panel.find(Selector::role("button", Some("Save"), TextMatching::Contains))`
+does not find the Save button outside the panel. A label that names a control with
+`for` is still looked for in the whole document.
 
 <Tabs>
 

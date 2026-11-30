@@ -38,7 +38,7 @@ Inspectors on `StealthLayer`: `bundle()`, `plan()`, `profile()`, `fingerprint()`
 
 ## `StealthPlan`
 
-Err(SeleniumBaseError::session_not_started())
+`StealthPlan::new(&fp)` builds the exact ordered CDP payload for any Chromium CDP transport (`sb_cdp::Page`, `BaseCase`, or embedded Tauri WebView2/CEF):
 
 | Method | Return | Purpose |
 |---|---|---|

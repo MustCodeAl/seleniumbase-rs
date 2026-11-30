@@ -25,7 +25,7 @@ files, and more. This page covers the most common workflows.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: `sbrs` is the command line of the `seleniumbase-rs-cli` package (`cargo install --path crates/cli`). The options of `sbrs` itself (`--uc`, `--cdp`, `--headless`, `--browser`, `--proxy`, `--proxy-list`, `--url`, ...) are global: write them before or after the subcommand, but each one once. A command that acts on a page takes it from `--url URL` (`SB_START_PAGE` or the `start_page` key of the settings file also work) and stops with status 2, before a browser starts, when it has none; `open`, `smoke`, `download-file`, `print-pdf`, `pdf-text` and `assert-pdf-text` take a URL of their own and refuse `--url`. The generators take the file as an argument: `mkfile FILE`, `mkpres FILE --es`, `mkchart FILE`, `mkrec FILE --url URL`, `print FILE -n`, `translate FILE --es` (the language is a flag), `convert FILE.py`. The page-object commands are `extract-objects`, `inject-objects`, `revert-objects` and `objectify`. `install DRIVER [VERSION]` (alias `get`) needs the driver name, and `-p` copies the driver to `SB_DRIVER_PATH_DIR`, else `/usr/local/bin`. `proxy` runs a local forward proxy and `download server` fetches the Selenium Server jar. A wrong command line prints the page of the command it reached and then `error: ...`, with status 2. Also on this page: `cdp`, `devtools`, `plugin`, `screenshot`, `save-source`, `assert-element`, `wait-for-text`, `patch-chromedriver`, `patch-chrome`, `doctor`, `prompt`, `test`, `encrypt`, `decrypt`, `report`, `run-scenario`, `mkdir`, `methods`, `options`, `behave-options`, `import-python`, `import-playwright`, `import-puppeteer` and `completions`. Every command and flag is in the [CLI reference](/ecosystem/cli/reference).
 
 </Visibility>
 
@@ -59,7 +59,13 @@ section whose lines you can copy.
 
 ## When a command is wrong
 
-Err(SeleniumBaseError::session_not_started())
+A command line that `sbrs` cannot use does not get a lone `Usage:` line. It gets
+the page of the deepest command the words reached (what it does, `Usage:`, its
+arguments and flags, `Examples:`), a blank line, and last the error, so the
+error is the line above your prompt. The exit status is 2 and no browser has
+started. A name that is not a command gets the list of commands by group
+instead (about 30 lines at a width of 80), so there is no 100-line page to scroll
+back through.
 
 <CodeGroup>
 
@@ -692,7 +698,12 @@ sbrs test --example basic_test             # run one example instead
 sbrs --headless --browser firefox -n 4 test -- --nocapture
 ```
 
-Err(SeleniumBaseError::session_not_started())
+Only options you actually pass are exported (`SB_HEADLESS`, `SB_BROWSER`,
+`SB_MODE`, `SB_PROXY`, ...), so the config file and your own `SB_*` variables
+still apply to everything else. A test sees them when it loads its settings
+with `Settings::load()`. `-n` becomes `--test-threads`, and the exit status
+is Cargo's. `--dashboard`, `--html`, `--junit-xml` and `--alluredir` write the
+reports of the run; see [Reports of a run](/guides/write-tests/rust-test-tooling#reports-of-a-run).
 
 ## Proxies from a list
 
@@ -1067,7 +1078,16 @@ Recorder `.json` export) into Rust tests for the pure CDP engine:
 ./target/debug/sbrs import-puppeteer ./recordings/checkout.json  # Recorder export
 ```
 
-Err(SeleniumBaseError::session_not_started())
+`import-pw` and `import-pptr` are short names for the two commands. The
+language comes from the file extension (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts`,
+`.py`, `.json`), else from the content; `--language js|ts|python` (Puppeteer:
+`js|ts|json`) overrides it. Each `test()`/`it()` becomes one `#[tokio::test]`
+named after its `describe` and test titles; a script without titles (codegen
+output, a plain script) becomes one test named after the file, or after
+`--test-name`. Without `--output` the Rust goes to standard output; one line
+per statement that became a `TODO(playwright)` or `TODO(puppeteer)` comment
+goes to standard error. As with `import-python`, the exit status tells what
+happened:
 
 | Case | Exit status |
 |---|---|
@@ -1195,7 +1215,10 @@ man_page` writes them again.
 for (the "native shell completions" setting, on by default), so once the Bash,
 Zsh or Fish completion above is installed, `sbrs` completes in Warp too.
 
-Err(SeleniumBaseError::session_not_started())
+Warp's built-in specs, [inshellisense](https://github.com/microsoft/inshellisense)
+and Amazon Q read Fig completion specs
+([withfig/autocomplete](https://github.com/withfig/autocomplete)).
+`sbrs completions fig` writes one:
 
 ```bash
 ./target/debug/sbrs completions fig > sbrs.ts

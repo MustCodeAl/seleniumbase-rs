@@ -25,7 +25,7 @@ a plugin; a build with it reads them and leaves the selection to the program.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: the official plugins (`shield`, `block-resources`, `crx`, `fetcher`, `extractor`, `batcher`, `crawler`, `browser`, `imap`, `tor`) are turned on by name, with no code. On the command line, `--plugin NAME` and `--plugin-opt NAME.KEY=VALUE` are global options, so they go before the command or after it, and both repeat (`sbrs --plugin shield open https://example.com`); `VALUE` is a TOML value, so `'shield.level="strict"'` is quoted. Other sources are `SB_PLUGINS=shield,block-resources` and `enable = [...]` in the `[plugins]` table of `sbase_config.toml`. Precedence, highest first: the command line, `SB_PLUGINS`, the settings file. In Rust, turn on the feature (`plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-imap`, `plugin-tor` or `plugins-builtin`) and use `plugins_named` or `plugin_selection`. A wrong name or option stops the run before a browser starts, with exit status 2. `sbrs plugin list` and `sbrs plugin info NAME` show the plugins and what they may do.
 
 </Visibility>
 
@@ -69,7 +69,16 @@ built-in plugins.
 
 <Note>
 
-Err(SeleniumBaseError::session_not_started())
+[browser](/plugins/builtin/browser) and [crx](/plugins/builtin/crx) both load extensions, and `browser` declares that it cannot
+share a set with `crx`: naming both builds the set, and the check every launch
+makes refuses it with ``plugin `browser` cannot be combined with plugin `crx` ``,
+before a browser starts. Name one of them. `browser` takes `extension_zip` (`.zip`
+or `.crx` files), `extension_dir` (unpacked folders), `wait_for_workers` /
+`worker_timeout_secs`, and session persistence (`session`, `save_on_close`,
+`session_dir`, `interactive`, `pause_message`). Both declare `host.fs.write:temp`
+(`browser` also `host.fs.read`, for the paths it is given), so a settings file
+in the current folder cannot turn either on by itself: name it with `--plugin`
+or `SB_PLUGINS`, as [explained below](#what-a-project-file-may-not-turn-on-alone).
 
 `imap` waits for a verification mail in a mailbox you own (or a test inbox) and
 reads its code or link. It needs a host, a user and the NAME of the environment
@@ -266,7 +275,16 @@ sbrs::invalid_config
   help: Review the configuration values passed to the builder, the command line or the environment; `sbrs doctor` checks the browser setup.
 ```
 
-Err(SeleniumBaseError::session_not_started())
+`--plugin NAME`, `SB_PLUGINS` and a file named with `--config` count as the
+person choosing. The other powers a plugin can declare (`launch.args`,
+`launch.network`, `launch.extensions`, `page.script`, `cdp:*`) are not held back:
+the settings file can already set an extension folder itself. Of the plugins
+that load extensions, `crx` declares one: `host.fs.write:temp`, to unpack an
+extension into the temporary folder, and `browser` declares it too. So a settings
+file in the current folder cannot turn `crx` or `browser` on by itself; name it
+with `--plugin crx` or `SB_PLUGINS=crx` (`browser` likewise). A settings file of
+the person (in their home folder), which would be trusted like `--config`, is
+not built yet.
 
 Every active plugin is logged at `INFO` with the place that turned it on, so a
 file in the folder cannot switch one on unseen:
@@ -420,7 +438,12 @@ let options = LaunchOptions::builder()
 Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 ```
 
-Err(SeleniumBaseError::session_not_started())
+`plugins_named` and `plugin_selection` only record the names. `build()` resolves
+them and reports a mistake as `SeleniumBaseError::Plugin`. Named plugins are
+added after the set given to `plugins(...)`, and run in the order their phases
+give (privacy plugins run after the others). On the WebDriver engine,
+`BrowserConfigBuilder::plugins_named` and `plugin_selection` do the same and
+return the error at once, because a configuration has no `build()`.
 
 A program with plugins of its own builds a registry:
 

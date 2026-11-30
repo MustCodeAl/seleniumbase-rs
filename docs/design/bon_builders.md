@@ -47,7 +47,9 @@ setter names on builders, `with_*` on an owned value that is not a builder, one 
 
 ## What bon generates (read on Context7)
 
-* Err(SeleniumBaseError::session_not_started())
+* `#[derive(bon::Builder)]` on a struct gives `Type::builder()`, a setter per member and
+  `build()`. `#[bon::bon]` on an `impl` with `#[builder]` on `fn new` gives the same names for a
+  constructor function (guide, overview).
 * A member of type `Option<T>` is optional: the setter takes `T`, and a `maybe_` setter takes
   `Option<T>`. `#[builder(default)]` and `#[builder(default = expr)]` make any other type
   optional, with the same pair of setters (guide, optional members).
@@ -88,7 +90,13 @@ None of the pages read starts a builder from an existing value: a builder starts
 
 ### BrowserConfig
 
-Err(SeleniumBaseError::session_not_started())
+`src/browser/config.rs`. A struct with 24 public fields (`:176-277`), serde
+`Deserialize`/`Serialize` with per-field attributes and a flattened `launch: LaunchSettings`
+(`:275-276`; `LaunchSettings` has 20 fields, `src/browser/options/mod.rs:84-173`), a hand-written
+`Debug` that hides a password in the proxy, the PAC URL and the WebDriver URL (`:291-337`), and a
+`Default` taken from `RuntimeConfig::default()` (`:339-343`, `:356-384`: headless on,
+`auto_start_driver` on, the WebDriver URL and Chrome binary of the runtime defaults).
+`from_env` (`:351-354`) reads the `SB_*` variables.
 
 The 80 consuming setters, by what they do besides setting a field:
 
@@ -110,9 +118,17 @@ Besides them: `validate` 659, the predicates `is_cdp_enabled` 692, `is_uc_enable
 
 ### LaunchOptions and LaunchOptionsBuilder
 
-Err(SeleniumBaseError::session_not_started())
+`LaunchOptions` (`src/sb_cdp/launch.rs:183-238`) has 32 crate-private fields, some of them worked
+out from the builder's (`source` from `use_chromium` and `executable_path`, `mode` from
+`incognito` and `guest`, `device` from `mobile`, `device_metrics` and the user agent, `proxy` and
+`proxy_pac_url` parsed, `identity` the fingerprint's `StealthPlan`). Its `Default` assembles an
+unchecked default builder (`:240-244`); its getters are `cdp_url` 249, `cdp_target` 257,
+`is_headless` 269, `proxy` 275, `url` 281, `user_agent` 287, `lang` 293 and `browser_args` 302.
+`LaunchOptions::builder()` is at `:263`.
 
-Err(SeleniumBaseError::session_not_started())
+`LaunchOptionsBuilder` has 36 fields (`:473-516`), a `Default` that reads `SB_NO_SANDBOX`
+(`:537`) and sets a 20-second start-up timeout (`:548`, constant at `:34`), and 42 public setters
+in three files:
 
 | Kind | Count | Methods (line) |
 |---|---|---|
@@ -123,7 +139,12 @@ Err(SeleniumBaseError::session_not_started())
 | Turn a `LaunchSwitch` on or off | 6 | `switch` (builders.rs 203: `Incognito`, `Guest` and `NoSandbox` go to their own fields, twelve go to the set, `Enable3dApis` is ignored, the rest are logged), `dark_mode` 89, `devtools` 96, `disable_web_security` 104, `swiftshader` 111, `maximize` 119 |
 | Read a `BrowserConfig` | 1 | `browser_config` (bridge.rs 139-231): about 25 settings; splits `extension_dir` at commas, normalises the locale and adds it as a preference, prefixes `--` to bare extra arguments, marks the proxy for Python's stricter check (`checked_proxy`), probes the remote debugging port (`TcpListener::bind`, bridge.rs 81-92), applies the fingerprint last; "settings made on the builder after this call replace the ones read here" |
 
-Err(SeleniumBaseError::session_not_started())
+`build` (`:972-1008`) refuses a fingerprint with mobile emulation (`:973-978`), checks what an
+attached browser cannot take (`check_attachable`, `:1018-1036`), parses the PAC URL (`:982-986`),
+refuses incognito with guest (`:988-992`) and `use_chromium` with an executable (`:993-997`),
+parses the proxy (`:998-1002`, `bridge::parse_proxy`), resolves the named plugins
+(`:1041-1050`), then assembles (`:1053-1120`: the phone, the mobile user agent, the preferences
+the switches imply under the caller's own, `WebContentsForceDark` for dark mode).
 
 ## What the typestate meets in our call sites
 
@@ -154,7 +175,9 @@ builder field, and everything a method sets for another has to move into `build`
 * Only the 22 "set one field" setters are what bon generates. The other 58 set a field of
   `launch` or a switch, set two fields, convert their argument, add to a list, return a `Result`,
   or are another name for a setter.
-* Err(SeleniumBaseError::session_not_started())
+* `#[builder(default)]` would use each field's `Default`, which is not `BrowserConfig::default()`
+  (`RuntimeConfig` sets headless and `auto_start_driver` on, `:356-384`) unless every field gets
+  its own `default = ...`.
 * The project's own naming note already calls `BrowserConfig::with_proxy` "a consuming setter on
   an owned value that is not a builder" (stealth `docs/design/stealth_names.md:233-236`).
 
@@ -164,7 +187,10 @@ open question 3.
 
 ### LaunchOptions with bon
 
-Err(SeleniumBaseError::session_not_started())
+The derive goes on `LaunchOptions` itself, which then holds what the caller set, plus one
+crate-private `resolved` field that `build` fills. `LaunchOptionsBuilder` keeps its name (bon's
+default for `LaunchOptions` is `LaunchOptionsBuilder`), so `LaunchOptions::builder()` and
+`.build()?` stay as they are.
 
 ```rust
 #[derive(Debug, Clone, bon::Builder)]
@@ -355,7 +381,8 @@ fn args<S: launch_options_builder::IsComplete>(builder: LaunchOptionsBuilder<S>)
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+The order of the fingerprint stops mattering (`src/mcp/cdp/session.rs:104-111`, whose comment
+"Applied first: the settings made below replace the fingerprint's own" goes):
 
 ```rust
 // After: an explicit url or user agent wins over the fingerprint's in any order.
@@ -366,7 +393,8 @@ let options = LaunchOptions::builder()
     .build()?;
 ```
 
-Err(SeleniumBaseError::session_not_started())
+Stealth's rotation (`crates/scrape/src/runtime/browser_scraper/builder.rs:295`, also
+`rotate.rs:199` and `crates/wire/src/stealth_session/browser.rs:55`) and its Decision 2:
 
 ```rust
 // Before: `launch` is a stored LaunchOptionsBuilder
@@ -496,9 +524,23 @@ Consumers, after the tag (their own lanes):
 
 ## The stealth follow-up and `get_shadow_root`
 
-Err(SeleniumBaseError::session_not_started())
+**(a) Stealth's builders and the fingerprint.** Decision 2 of the stealth naming note
+(`docs/design/stealth_names.md:212-214` there) has the stealth builders read the first fingerprint
+from the `LaunchOptionsBuilder` given to `launch_options`, and drop their own setter. Today the
+builder cannot be read (it stores only the `StealthPlan`, `launch.rs:493`, `:649`). A bon getter
+does not help: it is callable only once the state says the member was set, and a builder handed
+to `launch_options` has a state the stealth code does not know. Hence step 1
+(`LaunchOptions::fingerprint()`) and stealth holding built options. Without bon, step 1 plus a
+plain getter on the builder would do.
 
-Err(SeleniumBaseError::session_not_started())
+**(b) `get_shadow_root`.** It still returns a thirtyfour type: `BaseCase::get_shadow_root`
+(`src/api/base_case.rs:2083-2095`) returns `crate::drivers::WebElement`, the re-export of
+`thirtyfour::WebElement` (`src/drivers.rs:45-47`). It is not alone: 13 signatures in `src/api/`
+return that type (`src/api/base_case.rs:2087`, `:2293`, `:3576`, `:3584`;
+`src/api/base_case_impls/base_case_impl_extra.rs:544`, `:559`, `:573`, `:585`, `:1629`, `:1660`,
+`:1682`; `base_case_impl_highlight.rs:152`; `base_case_impl_shadow.rs:27`). A shadow-root type of
+our own for one of them would leave the element the next call returns foreign. It is open
+question 6.
 
 ## Open questions
 

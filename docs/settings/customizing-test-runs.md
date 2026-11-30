@@ -28,7 +28,15 @@ Summary for AI exports: a run is configured by the `BrowserConfig` builder, a gl
 
 ## BrowserConfig builder
 
-Err(SeleniumBaseError::session_not_started())
+The most direct way to configure a run is the `BrowserConfig` builder.
+`BrowserConfig::builder()` starts from the default configuration, every setter
+returns the builder so calls can be chained, and `build()` returns the
+`BrowserConfig` (it refuses an empty Selenium Grid server name and a plugin name
+that does not exist). A default configuration is headless, reads no environment
+variables, and starts a chromedriver for you when none is running at the default
+WebDriver URL. To change a configuration you already hold, such as
+`Settings::to_browser_config()` or `BrowserConfig::from_env()`, start from
+`config.into_builder()`.
 
 ```rust,no_run
 use seleniumbase_rs::{tokio, BaseCase, BrowserConfig, DriverMode};
@@ -87,7 +95,12 @@ second), the field `remote_webdriver_timeout_seconds`.
 
 <Badge color="blue">Chromium WebDriver sessions</Badge>
 
-Err(SeleniumBaseError::session_not_started())
+`ad_block` makes a Chromium WebDriver session (Chrome, Chromium, Edge, Brave,
+Comet, Opera, Chrome for Testing, `chrome-headless-shell`) refuse every request
+to a listed advertising or tracking host and its subdomains. Once the session is
+connected it sends the hosts to the browser with `Network.setBlockedURLs`
+through chromedriver's DevTools channel. The list is the built-in
+`AdBlockList::builtin()`, or your own:
 
 ```rust
 use seleniumbase_rs::config::ad_block_list::AdBlockList;
@@ -107,7 +120,7 @@ URL patterns is refused when the session starts. Limits:
   with and for each window it switches to (`switch_to_window`,
   `switch_to_new_window`); a window reached any other way needs
   `BrowserSession::apply_ad_block()`.
-- Err(SeleniumBaseError::session_not_started())
+- A URL that names a port (`https://ads.example.com:8443/`) is not matched.
 - A frame of another site is not stopped from loading, and what it requests is
   not blocked (checked in Chrome 155). A frame of the page's own site is blocked
   like the page. Ad frames are usually of another site, so this blocks the
@@ -123,7 +136,12 @@ URL patterns is refused when the session starts. Limits:
 
 ### Launch settings
 
-Err(SeleniumBaseError::session_not_started())
+The Python SeleniumBase options that shape how a browser or its driver starts
+live in `BrowserConfig::browser` (a `BrowserSettings`, what both engines start) and
+`BrowserConfig::session` (a `SessionSettings`, what only a WebDriver session reads), and have
+builder methods of their own. Each value type reads the text the Python command line takes, so
+`"1280,720".parse::<WindowSize>()` and `"eager".parse::<PageLoadStrategy>()`
+work.
 
 | Method | Python option | Effect |
 |---|---|---|
@@ -157,11 +175,25 @@ when missing; Opera, Safari and Internet Explorer need their own driver
 
 <Badge color="blue">WebDriver engine (`BaseCase`) only</Badge>
 
-Err(SeleniumBaseError::session_not_started())
+`esc_end(true)` lets the person watching a headed run stop the test: `BaseCase`
+puts a key listener in the page, and the first `open`, `click`, `click_link_text`,
+`highlight`, `wait_for_element_visible`, `wait_for_ready_state_complete`, `type_text`,
+`update_text` or `press_keys` after ESC was pressed returns
+`SeleniumBaseError::Skipped` instead of doing its work. `run_browser_test`
+counts that as a skipped test, not a failure. A new page loses the listener, so
+`open`, `refresh`, `go_back`, `go_forward`, `click`, `click_link_text` and
+`wait_for_ready_state_complete` put it back. The listener is added with
+`addEventListener`, so the page keeps its own key handlers. Only the WebDriver
+engine (`BaseCase`) has the option.
 
 ### Sharing a browser between tests
 
-Err(SeleniumBaseError::session_not_started())
+`reuse_session(true)` (`--reuse-session`, `--reuse_session`, `--rs`,
+`SB_REUSE_SESSION`) keeps a browser open from one test to the next, as Python's
+option does. `BaseCase::new` attaches to a browser that an earlier test of the
+same process started with the same configuration (everything but the start
+page) and has given back, and `BaseCase::quit`, `run_browser_test` or dropping
+the case gives it back open instead of closing it:
 
 ```rust,no_run
 use seleniumbase_rs::{run_browser_test, tokio, BrowserConfig};
@@ -193,9 +225,24 @@ started, and each test attaches with a client of its own.
 - `new_driver` browsers are never shared.
 - `BaseCase::session_id()` tells which browser a test has.
 
-Err(SeleniumBaseError::session_not_started())
+`reuse_module_session(true)` (`--rcs`, `--reuse-class-session`,
+`SB_REUSE_CLASS_SESSION`) shares a browser only among the tests of one Rust
+module, which plays the part of Python's test class. The module is read from
+the name libtest gives the thread a test runs on: `login::tests::valid_password`
+is in `login::tests`, and every test at the root of an integration test file is
+in the root module. `reuse_class_session("Login")` shares one among the
+tests that pass the same name instead.
 
-Err(SeleniumBaseError::session_not_started())
+Idle browsers are closed, with their chromedriver, by a background thread once
+no test has held them for five seconds (`seleniumbase_rs::browser::reuse::set_idle_timeout`,
+or `SB_REUSE_IDLE_SECS` in whole seconds), by
+`seleniumbase_rs::shutdown_reused_sessions()`, and by
+`common::shutdown::drain_cleanups`, which `sbrs` calls before it exits. A Rust
+test binary has no hook that runs after its last test, and it usually exits
+sooner than the idle timeout. On macOS and Linux the browser of the last tests
+still ends with the binary: every chromedriver and browser this crate starts
+belongs to a process group that a small watcher ends when the program that
+started it exits, also when that program is killed.
 
 <Warning>
 
@@ -256,7 +303,10 @@ reads one specific file by the same rule.
 
 <Note>
 
-Err(SeleniumBaseError::session_not_started())
+`timeout_seconds` becomes the default wait of every `BaseCase` made from
+`settings.to_browser_config()` (`BaseCase::new`, so `run_browser_test` and the
+plugin runner too); `sb.set_timeout(..)` changes it later. `window_width` and
+`window_height` set the browser window when both are present.
 
 </Note>
 
@@ -295,7 +345,25 @@ export SB_BROWSER=chrome
 export SB_TIMEOUT=20
 ```
 
-Err(SeleniumBaseError::session_not_started())
+`Settings::load` and `Settings::from_env` read the variable of every row of the
+[option table](/settings/test-options), each written into the setting its row names (a path of
+the grouped settings, such as `browser.proxy.server`), over the settings file.
+The long-standing ones are `SB_BROWSER`, `SB_HEADLESS`, `SB_TIMEOUT`,
+`SB_REMOTE_WEBDRIVER_TIMEOUT`, `SB_PROXY`, `SB_PROXY_PAC_URL`,
+`SB_WINDOW_WIDTH`, `SB_WINDOW_HEIGHT`, `SB_USER_DATA_DIR`, `SB_EXTENSION_DIR`,
+`SB_LOCALE`, `SB_USER_AGENT`, `SB_MODE`, `SB_AD_BLOCK`, `SB_REUSE_SESSION`,
+`SB_REUSE_CLASS_SESSION`, `SB_MOBILE`, `SB_THREADS`, `SB_ESC_END`,
+`SB_REC_SB_CDP`, `SB_WEBDRIVER_URL` and `SB_CHROME_BIN`; every other option of
+Python's pytest plugin has one too (`SB_DARK_MODE`, `SB_ENV`, `SB_RERUNS`, ...),
+and `sbrs options` prints each with its settings key. Booleans accept
+`true`/`false`, `1`/`0`, `yes`/`no` and `on`/`off`. There is no automatic name
+mapping: a variable that is not in the table, such as `SB_LOGGING__LOG_LEVEL`,
+does nothing. See [Settings and Global Configuration](/settings/overview)
+for the table, including the separate runtime variables (`SB_LOG_LEVEL`,
+`SB_LOG_FORMAT`, ...), which `RuntimeConfig::from_env()` reads, and
+`BrowserConfig::from_env()`, which reads only `SB_WEBDRIVER_URL`,
+`SB_CHROME_BIN` and `SB_REMOTE_WEBDRIVER_TIMEOUT`, by the same rule as `Settings` (a blank
+value is unset):
 
 ```bash Terminal
 export SB_WEBDRIVER_URL=http://localhost:4444/wd/hub
@@ -392,7 +460,7 @@ modes tutorial](/guides/configure-runs/tracing#debug-modes).
 For a test that builds its configuration with `Settings::load` and then adjusts
 it, later sources win:
 
-1. Err(SeleniumBaseError::session_not_started())
+1. Built-in defaults (`Settings::default()`).
 2. Global config file (`sbase_config.toml`, `.sbase_config.toml` or `.sbase_config`).
 3. Environment variables (`SB_*`).
 4. Programmatic changes, such as `BrowserConfig` builder calls.

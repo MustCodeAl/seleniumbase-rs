@@ -94,7 +94,8 @@ pub struct Ja3 {
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+A JA3 fingerprint: the five fields, GREASE removed, in wire order. It implements
+`Display` (the JA3 string) and `FromStr` (as `Ja3::parse`).
 
 <ResponseField name="version" type="u16">
 

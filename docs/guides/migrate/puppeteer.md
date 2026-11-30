@@ -15,7 +15,12 @@ sidebarTitle: "From Puppeteer"
   launch the browser and assign `page`, and node's `assert` or chai's `expect`;
 - the Chrome DevTools Recorder's JSON export (the `@puppeteer/replay` format).
 
-Err(SeleniumBaseError::session_not_started())
+It shares its tokenizer, parser, escaping and Rust writer with
+[`sbrs import-playwright`](/guides/migrate/playwright), so the generated file
+has the same shape: one `#[tokio::test]` per test (a script or a recording is
+one test), each launching a browser and driving its page with `Page` and
+`Locator` calls. What is not converted stays in place as a
+`// TODO(puppeteer): <statement>` comment and a diagnostic with its line.
 
 <Visibility for="agents">
 
@@ -72,7 +77,9 @@ From Rust, call `seleniumbase_rs::utilities::importer::import_puppeteer`.
 
 <Tip>
 
-Err(SeleniumBaseError::session_not_started())
+Run the generated tests headless with `SB_HEADLESS=true cargo test`. They need
+`seleniumbase-rs` alone: it re-exports the Tokio runtime
+(`seleniumbase_rs::tokio`), which the generated files import.
 
 </Tip>
 
@@ -291,7 +298,12 @@ one this crate can use is taken: CSS first, then `xpath/`, then `aria/`, then
 
 <Info>
 
-Err(SeleniumBaseError::session_not_started())
+`require`/`import` lines, `puppeteer.launch()` and its options (the test
+launches with `support::launch_options()`, headless when `SB_HEADLESS` is
+set), `browser.close()` and `page.close()`, `this.timeout()` and
+`jest.setTimeout()`, and the `delay` option of typing are left out without a
+`TODO`. Comments inside a test
+are kept; blank lines and comments outside tests are not.
 
 </Info>
 

@@ -293,7 +293,14 @@ setting and why. `.seed(u64)` makes the draw repeatable. Without it the draw use
 fresh entropy, and the seed it used is kept in the fingerprint (`fp.seed()`), so
 `fp.to_builder().build()` reproduces it.
 
-Err(SeleniumBaseError::session_not_started())
+`build()` also fills three values the caller left out: `languages`, from a given
+locale (the table's list for a known locale, else the locale and its language),
+`keyboard_layout`, from a given locale whose language has a layout everybody
+uses (German QWERTZ, French AZERTY except in Canada and Switzerland, English and
+most others QWERTY; `KeyboardLayout::for_locale` is the one table), and
+`navigator.platform` and the operating-system persona, from a recognised user
+agent. A value you set is never replaced, and `validate()` warns when a layout you
+set is not the one the locale has.
 
 ## Consistency
 
@@ -317,7 +324,18 @@ async fn check(page: &Page) -> Result<(), seleniumbase_rs_stealth::SeleniumBaseE
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+`CapturedFingerprint::contradictions()` returns every pair of surfaces of one
+capture that disagree, loudest first, as a `Contradiction`: the rule (a short
+name such as `webgpu_vs_webgl`), the two surfaces as a page reads them, their
+two values, the persona rule they break, why, and a `Severity` (`high`: a value
+that names the other machine or that every detector reads; `medium`; `low`: a
+quiet preference). The persona is the one the capture's own user agent names,
+so no expected fingerprint is needed: `compare_to` answers whether the page
+matches a fingerprint, `contradictions` whether it matches itself. The rules
+are the ones open-source consistency detectors apply (fpscanner, CreepJS, BotD,
+FingerprintJS, fp-collect, ThumbmarkJS); the inventory
+with the sources and the ranked gaps is
+[Fingerprint consistency](/design/fingerprint_consistency).
 
 The same list is returned by `CapturedFingerprint::contradictions()` in `seleniumbase_rs_stealth::identity::capture`. A rule whose
 readings the capture lacks says nothing: a page whose policy blocked a worker is
@@ -356,7 +374,11 @@ What stays open, because no script or protocol command can close it honestly:
 - an API the host's Chrome lacks (`api_missing_vs_persona`): a stub a page can
   call is a lie the call reveals.
 
-Err(SeleniumBaseError::session_not_started())
+A desktop persona's launch window is a maximized browser window, so its viewport
+is never the whole screen (`viewport_is_screen`) and `screen.availHeight` is
+less than `screen.height` (`no_taskbar`). `StealthPolicy::native_only()` runs no
+script, so `availHeight` stays the screen's and `no_taskbar` shows; the presets
+use `balanced()`.
 
 ## What is spoofed
 
@@ -409,7 +431,7 @@ conditions), for the values the fingerprint holds:
 
 When managing high-throughput browser fleets with `BrowserPool`, restarting browser processes to rotate fingerprints introduces unacceptable latency.
 
-Err(SeleniumBaseError::session_not_started())
+Instead, configure per-lease fingerprints by applying `PageFingerprintExt::apply_fingerprint` (from `seleniumbase_rs_stealth::client`) to each leased page:
 
 ```rust
 use seleniumbase_rs_stealth::identity::fingerprint::{Fingerprint, OsType};

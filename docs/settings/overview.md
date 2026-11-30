@@ -32,7 +32,7 @@ and a CLI flag wins over everything else.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: settings resolve from lowest to highest priority: built-in defaults, the global config file (`sbase_config.toml`, `.sbase_config.toml` or `.sbase_config` in the current directory), `SB_*` environment variables, a programmatic `BrowserConfig`, and CLI flags when using `sbrs`. `Settings::load()` reads the global file and applies the variables; `Settings::from_file(path)` reads the file alone; `settings.to_browser_config()` makes the `BrowserConfig`. `BrowserConfig::default()` reads no variables, while `BrowserConfig::from_env()` reads the runtime ones such as `SB_WEBDRIVER_URL` and `SB_CHROME_BIN`.
 
 </Visibility>
 
@@ -97,11 +97,21 @@ junit_xml = "reports/report.xml"
 reruns = 2
 ```
 
-Err(SeleniumBaseError::session_not_started())
+The aliases of an option work in a table as they do at the top level (`ftrace` for
+`final_debug`), and a key that is no setting of the table is an error that names the table:
+`[test] rerun = 2` is refused, where it used to be dropped without a word. One setting written
+twice (`demo = true` and `[run] demo_mode = true`) is refused too. `[test]` still reads the
+report keys it held (`html`, `dashboard`, `databases`, ...) and `rec_sleep`; they land in
+`settings.report` and `settings.run`. A settings file cannot set `settings_file`: that setting
+names the file (`--settings-file`, `SB_SETTINGS_FILE`).
 
 ## The nested form
 
-Err(SeleniumBaseError::session_not_started())
+A settings file may also write the settings the way `Settings` serializes them: the tables
+`[browser]` and `[session]`, and the tables and maps inside them (`browser.proxy`,
+`browser.chromium`, `browser.switches`, `session.grid`), beside the flat keys of other settings.
+A file written from a serialized `Settings` (`toml::to_string(&settings)`,
+`serde_json::to_string(&settings)`) loads back equal, in TOML and in JSON.
 
 ```toml sbase_config.toml
 headless = true                 # a flat key
@@ -217,7 +227,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+`Settings::load()` reads the global config file and `Settings::load_from(path)`
+reads the file you name; both apply the environment variables on top.
+`Settings::from_file` reads the file alone. All three refuse a `browser` or
+`mode` that is not a known name (`SB_BROWSER=chrom` is an error, not Chrome),
+and a `window_width` without a `window_height`.
 
 ## Environment variables
 
@@ -320,7 +334,12 @@ commands and the `--url` and `--token-file` flags.
 
 ## Runtime environment variables
 
-Err(SeleniumBaseError::session_not_started())
+In addition to `Settings`, the crate reads `SB_*` runtime configuration for
+library behavior (`RuntimeConfig`). Three of the variables below are settings of the browser,
+rows of the option table: `Settings` and `BrowserConfig::from_env()` read them, both by the one
+rule of the table (a blank value is unset), and `RuntimeConfig` does not hold them. The others
+are read by the same rule: trimmed, and a blank value is unset (`SB_CHROMEDRIVER_PORT=" 9515"`
+is the port 9515).
 
 <ParamField body="SB_WEBDRIVER_URL" type="string" default="http://localhost:4444">
 
@@ -449,7 +468,9 @@ A `BrowserConfig` keeps what it holds in groups, and a field is read through its
 | `session` | `SessionSettings` | what only a WebDriver session reads: the driver mode, the server, the Grid, reuse, capabilities | `config.session.mode`, `config.session.webdriver_url()`, `config.session.reuse` |
 | `run` | `RunSettings` | demo, slow and timeout settings of the run | `config.run_settings()` |
 
-Err(SeleniumBaseError::session_not_started())
+The pure CDP engine (`LaunchOptionsBuilder::browser_config`) reads `browser` whole and ignores
+`session`. `BrowserSettings::default()` opens a window, as Python does; a default `BrowserConfig`
+is headless. Replace a whole group with `browser_settings` and `session_settings`.
 
 `BrowserConfig` also supports `from_env()` to load runtime variables directly:
 
@@ -481,7 +502,15 @@ let config = BrowserConfig::builder().proxy(entry.spec()).build()?;
 
 `ProxyEntry`'s `Debug` and `Display` never show a password; only `spec()` does.
 
-Err(SeleniumBaseError::session_not_started())
+`pick(site)` chooses by the list's `RotationStrategy`, set with `rotation`: in
+turn (`RoundRobin`, the default), at random (`Random { seed }`, where a seed
+repeats the same order and `None` is `random`'s pick), the proxy with the fewest
+reported failures (`LeastFailures`), or the same proxy for the same site
+(`StickyPerSite`). `report(entry, outcome)` records what a request through a
+proxy met (`ProxyOutcome::Success`, `ConnectFailed`, `Challenged`, `Blocked`), and
+`quarantine(after_failures, rest)` rests a proxy that failed that many times in
+a row. `pick_other(current, site)` never returns `current`, so a rotation really
+moves:
 
 ```rust
 use std::time::Duration;
@@ -494,7 +523,16 @@ let entry = proxies.pick(Some("shop.example")).expect("a proxy that is not resti
 proxies.report(entry, ProxyOutcome::ConnectFailed);
 ```
 
-Err(SeleniumBaseError::session_not_started())
+A proxy rests until a moment that the list reads from the clock. A caller that keeps
+its own clock (a proxy pool that holds Unix seconds, or a test that moves time by
+hand) uses the forms that take the time as a `std::time::SystemTime`, the last
+argument: `pick_at(site, now)`, `pick_other_at(current, site, now)` and
+`report_at(entry, outcome, now)`. `pick`, `pick_other` and `report` are the same
+calls with the time of the clock. `pick_where(accept, site)` and
+`pick_where_at(accept, site, now)` choose only among the proxies a closure over the
+entry allows (the proxies named for one country, say), and a site that stuck to a
+proxy the closure refuses moves to one it allows. The list stays `Send + Sync`, so
+one list serves threads whichever clock drives it:
 
 ```rust
 use std::time::{Duration, UNIX_EPOCH};
@@ -518,7 +556,13 @@ cycle leaves a gap and the others keep their order. A rest is held to a hundred 
 
 
 
-Err(SeleniumBaseError::session_not_started())
+`AdBlockList` is a set of hosts to refuse, with their subdomains.
+`AdBlockList::builtin()` is the crate's starter list of advertising and
+tracking hosts, `AdBlockList::parse` reads the host rules of a hosts file or
+an Adblock Plus list (and counts the rules it cannot express), and
+`url_patterns()` gives the patterns for the DevTools command
+`Network.setBlockedURLs`. `is_blocked(url)` matches on the parsed host, so a
+blocked name inside a query string does not block the page.
 
 A Chromium WebDriver session sends such a list to the browser when
 `BrowserConfig::ad_block` is on: the built-in list, or yours through
@@ -529,9 +573,9 @@ what you asked for. See [Blocking ads](/settings/customizing-test-runs#blocking-
 
 ## Stealth and fingerprint settings
 
-Err(SeleniumBaseError::session_not_started())
+Since 0.10.0, fingerprint and stealth delivery types (`Fingerprint`, `Spoof`, `Specimen`, `StealthPolicy`) live in `seleniumbase_rs_stealth::identity`, and browser application (`StealthLayer`, extension traits, evasion providers) lives in `seleniumbase_rs_stealth::client` inside [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). Core `seleniumbase-rs` keeps Layer 0 undetected helpers and configuration loading (`[fingerprint]` in `sbase_config.toml`, `SB_FINGERPRINT`, and `sbrs --fingerprint FILE`).
 
-Err(SeleniumBaseError::session_not_started())
+A `Fingerprint` is what the browser claims. Each setting is one `Spoof<T>`: leave the browser's own value, draw a coherent random value, pass a literal value, disable the API, or mimic a recorded `Specimen`. A `StealthPolicy` controls how those claims are delivered and which protections run beside them without changing any setting. UC mode (`DriverMode::Uc`) is separate and does not build a fingerprint by itself; see [CDP and UC helpers](/api/cdp-uc#uc-mode).
 
 ### Loading fingerprints from config, env, or CLI
 
@@ -578,7 +622,7 @@ In JSON, a `Spoof` is `"natural"`, `"random"`, `"off"`, `{"mimic": "<specimen-na
 
 ### `Fingerprint` and `FingerprintBuilder`
 
-Err(SeleniumBaseError::session_not_started())
+Build a `Fingerprint` with `Fingerprint::builder()`, a fixed preset (`windows_desktop()`, `edge_desktop()`, `macos_desktop()`, `linux_desktop()`, `android_mobile()`, `ios_mobile_safari()`), or a seeded draw (`Fingerprint::randomized(os, seed)` / `randomized_with_major(os, seed, major)`). Use `to_builder()` to fork an existing fingerprint, `validate()` for a `CoherenceReport`, and `is_masked(dimension)` to test whether a `Dimension` is active.
 
 Each builder setter accepts `impl Into<Spoof<T>>` (later calls replace earlier ones). `build()` validates invalid `Off`/`Random` states, draws every `Random` from one seed, derives `languages` and `keyboard_layout` from `locale` and `platform` from a recognized user agent when omitted, and applies `StealthPolicy`:
 
@@ -622,7 +666,7 @@ Read accessors on `Fingerprint` mirror the setting names (`&Spoof<T>`), plus `we
 | `StealthPolicy::balanced()` | Preset default: `DisableNonProxiedUdp`, persistent canvas and audio noise, `chrome_runtime`, `headless_fixes`. |
 | `StealthPolicy::max()` | `balanced()`, plus tracker blocking, granted permissions, and `QuicMode::Disabled`. |
 
-Err(SeleniumBaseError::session_not_started())
+For full Layer 1 and Layer 2 API references (including `BayesianSampler`, `StealthLayer` levels, the 42-surface `StealthScriptBundle`, and the 32 priority-ordered JS `EvasionProvider` passes), see [Stealth API: identity](/stealth/api/identity/overview) and [Stealth API: client](/stealth/api/client/overview).
 
 ## Best practices
 

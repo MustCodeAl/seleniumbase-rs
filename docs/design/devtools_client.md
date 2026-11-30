@@ -60,7 +60,10 @@ Two things are wrong besides the types:
 
 ### Python parity
 
-Err(SeleniumBaseError::session_not_started())
+Python's `execute_cdp_cmd(script, *args, **kwargs)` calls Selenium's
+`driver.execute_cdp_cmd` (`base_case.py:3554-3557`); this crate's is
+`BaseCase::execute_cdp_cmd` (`parity/api.toml:597-599`). SeleniumBase hands out no DevTools
+object of its own, so there is no Python name to follow for the client.
 
 ### Consumers
 
@@ -96,7 +99,9 @@ None. Stealth, the plugins, the Tauri plugin and the companion name neither `Cdp
 4. **A refused command is `CdpDriver`** with the browser's message, as on the pure CDP engine.
    `Unsupported` stays for a session that has no DevTools at all (`session/cdp.rs:41-45`,
    `:298-304`).
-5. Err(SeleniumBaseError::session_not_started())
+5. **One name for one call**: `CdpClient::execute(&self, method: &str, params: Value) ->
+   Result<Value, SeleniumBaseError>`, as `Page::execute`. `execute_with_params` and
+   `send_command` go, and the callers of the old `execute(method)` pass `json!({})`.
 
 ## What the lane touches
 

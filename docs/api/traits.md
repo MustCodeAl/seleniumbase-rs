@@ -12,7 +12,18 @@ Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...)
 
 ## Capability traits
 
-Err(SeleniumBaseError::session_not_started())
+`seleniumbase_rs::{BrowserApi, ElementApi, AssertionApi, ScreenshotApi}` are
+four small traits (defined in `src/api/traits.rs`) whose methods are native
+`async fn`s, with no `#[async_trait]` and no boxed future. The future every method
+returns is `Send`, so a helper written over the traits can be handed to
+`tokio::spawn`. Both engines
+implement all four: `BaseCase` (WebDriver) and `sb_cdp::Page` (pure CDP). A helper
+written over the traits runs on either engine. None of them names an engine
+type; to keep an element handle, use `BaseCase::find_element` (an
+`Element`) or `Page::locator(..)`. Every method returns
+`seleniumbase_rs::Result<T>`. Selector strings are the same on both engines:
+CSS by default, XPath for `//...`, link text for `link=...` (see the
+[Selectors guide](/guides/write-tests/selectors)). A selector parameter is `impl Into<Selector> + Send`: a string, or a `Selector` built with `css`, `xpath`, `link_text` or `partial_link_text` to skip the guess.
 
 ```rust,no_run
 use seleniumbase_rs::{AssertionApi, BrowserApi, ElementApi};
@@ -30,7 +41,12 @@ where
 
 ### Implementing the traits, spawning, and `dyn`
 
-Err(SeleniumBaseError::session_not_started())
+A type implements a trait with a plain `async fn` for each method. The trait
+declares each one as `fn name(..) -> impl Future<Output = ..> + Send`, and an
+`async fn` in the `impl` fills that in, so the compiler refuses an
+implementation whose future is not `Send` (one that holds a `std::sync::MutexGuard`
+across an `.await`, say). Code that is generic over a trait can rely on the
+`Send` bound without naming it:
 
 ```rust,no_run
 use seleniumbase_rs::tokio::{self, task::JoinHandle};
@@ -88,7 +104,8 @@ own over `BaseCase` and `sb_cdp::Page` that implements the traits by matching.
 
 <Note>
 
-Err(SeleniumBaseError::session_not_started())
+The trait method `assert_text(expected, css)` takes the text first, like
+`BaseCase::assert_text(text, selector)` and Python's `assert_text`.
 
 </Note>
 

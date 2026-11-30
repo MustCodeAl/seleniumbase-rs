@@ -8,7 +8,11 @@ Code: `src/sb_cdp/trace.rs` and the folder `src/sb_cdp/trace/`.
 
 ## Goal
 
-Err(SeleniumBaseError::session_not_started())
+Run a test, then open one HTML file and see what happened: a timeline of the
+actions the test took, a screenshot and a DOM snapshot after each, the page's
+console, and the network. The recording is opt-in (`Page::start_trace`), costs
+nothing when it is off, and the viewer is a single self-contained file: no CDN,
+no request to anywhere.
 
 Not in this change: a command that opens it (`sbrs trace show` belongs in
 `crates/cli`, which another lane owns), a trace of several tabs at once, a
@@ -98,7 +102,10 @@ the rest of the engine does and asks the page:
 
 ## Recording actions
 
-Err(SeleniumBaseError::session_not_started())
+`Browser` keeps the running traces, by tab id (`Inner::traces`). A trace is
+registered by `Page::start_trace` and removed by `stop` or by dropping the
+recorder, so every handle to the tab sees it, and nothing refers back to the
+`Page` (no reference cycle).
 
 A `Locator` action is its public method wrapped once:
 
@@ -112,7 +119,13 @@ result. With one it notes the start, awaits the body, notes the end and the
 result, and then captures. A capture failure is swallowed (and counted in
 `trace.json`); it never turns a successful action into an error.
 
-Err(SeleniumBaseError::session_not_started())
+Locator methods that call another (`fill` clears the field first, `check`
+clicks) call the private, untraced step, so one call is one record. The actions
+traced: `click`, `double_click`, `right_click`, `hover`, `click_and_hold`,
+`drag_to`, `focus`, `clear`, `fill`, `send_keys`, `type_text`, `set_value`,
+`press`, `select_option`, `check`, `uncheck`, `set_checked`, `submit`,
+`scroll_into_view`, and `Page::goto`. Reads (`text`, `count`, ...) and the
+assertions are not.
 
 ## Files
 
@@ -196,7 +209,13 @@ messages. The trace is opened in a browser, so the viewer is the attack surface.
 
 ## Tests
 
-- Err(SeleniumBaseError::session_not_started())
+- Mock transport (`Browser::new_mocked`, `MockCtrl`, feature `test-util`):
+  an action is recorded in order with its result; a failing action records the
+  error and still fails; with no trace, a click sends no screenshot command and
+  no `__sbtrace` script, and a stopped trace leaves none behind; typed
+  text and request bodies are not in any file; limits (`max_actions`,
+  `max_bytes`); the path refusals; the engine still sends none of the five
+  `enable` commands during a trace.
 - Unit tests (`trace.rs`, `trace/viewer.rs`): the JSON escaping of `</script>`,
   `<!--`, U+2028 inside the embedded data; a hostile console line and a hostile
   selector produce a file in which the only `<script` openings are the data

@@ -51,7 +51,23 @@ export const LayoutRow = ({ icon, name, note, highlight = false, button = false 
   </div>
 )
 
-Err(SeleniumBaseError::session_not_started())
+export const LayoutFolderIcon = ({ kind }) => (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+    {kind === "empty" ? (
+      <path fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" d="M2 4.2A1.2 1.2 0 0 1 3.2 3h3.1c.32 0 .62.13.85.35L8.4 4.6h4.4A1.2 1.2 0 0 1 14 5.8v6a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8z" />
+    ) : kind === "open" ? (
+      <g fill="currentColor">
+        <path opacity=".5" d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H13a1.5 1.5 0 0 1 1.5 1.5V7H4.2a1.5 1.5 0 0 0-1.4.95L1.5 11.3z" />
+        <path d="M4.2 8h10.6a.7.7 0 0 1 .65.95l-1.6 4.1a1.5 1.5 0 0 1-1.4.95H2.2a.7.7 0 0 1-.65-.95l1.25-3.2A1.5 1.5 0 0 1 4.2 8z" />
+      </g>
+    ) : (
+      <g fill="currentColor">
+        <path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H1.5z" />
+        <path opacity=".6" d="M1.5 4.5V12A1.5 1.5 0 0 0 3 13.5h10a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 13 4.5z" />
+      </g>
+    )}
+  </svg>
+)
 
 export const LayoutFileIcon = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -70,7 +86,9 @@ export const LayoutDir = ({ name, note, open = false, highlight = false, childre
         {children}
       </div>
     </details>
-  Err(SeleniumBaseError::session_not_started())
+  ) : (
+    <LayoutRow icon={<span className={highlight ? "" : "lt-fold"} style={{ display: "flex" }}><LayoutFolderIcon kind="empty" /></span>} name={name} note={note} highlight={highlight} />
+  )
 
 export const layoutIconColor = (name) => {
   const n = String(name).toLowerCase()
@@ -86,11 +104,18 @@ export const layoutIconColor = (name) => {
   return "gray"
 }
 
-Err(SeleniumBaseError::session_not_started())
+export const LayoutFile = ({ name, note, highlight = false }) => (
+  <LayoutRow icon={<span className={highlight ? "" : "lt-ic-" + layoutIconColor(name)} style={{ display: "flex" }}><LayoutFileIcon /></span>} name={name} note={note} highlight={highlight} />
+)
 
 {/* layout-tree-component:end */}
 
-Err(SeleniumBaseError::session_not_started())
+`seleniumbase-rs` does not ship its own test runner. `cargo test` is the one
+runner and [rstest](https://docs.rs/rstest) supplies the fixtures: with the
+`testing` feature the library adds `sb` (WebDriver) and `sb_cdp` (pure CDP),
+which do what Python's `sb` fixture does with the pytest options. `sbrs test`
+is `cargo test` (or `cargo nextest run`) with pytest's flags. This keeps tests
+idiomatic and lets you use the full Rust testing ecosystem.
 
 This page maps common testing concepts from Python and JavaScript to Rust, shows
 the recommended test shape, and explains how to organize a growing suite.
@@ -517,7 +542,11 @@ a warning in the log, so a flag left in a command never hangs a run.
 
 ## Seeing how every attempt ended
 
-Err(SeleniumBaseError::session_not_started())
+Implement `seleniumbase_rs::testing::Finalizer` and register it with
+`sb.finalizer(Arc::new(MyFinalizer))` to be told, once per attempt and with the
+page still open, how the attempt ended (`Outcome::Passed`, `Failed` or
+`Skipped`), how long it took and which attempt it was. The dashboard, the
+results database and the recorder plug in this way.
 
 <Note>
 `run_browser_test` and `run_cdp_test` stay the explicit forms that read no
@@ -599,7 +628,9 @@ async fn fill_email<E: ElementApi>(sb: &mut E, email: &str) -> Result<(), seleni
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+Both `BaseCase` (WebDriver) and `sb_cdp::Page` (Pure CDP) implement the traits,
+so the same helper runs on either. `ElementApi` no longer has `find_element`,
+because its element return type, a WebDriver `Element`, tied the trait to WebDriver.
 
 </View>
 

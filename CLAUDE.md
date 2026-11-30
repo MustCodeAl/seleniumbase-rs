@@ -31,7 +31,27 @@ fix a line here when the code stops matching it. Human contributors want
 
 ## What this is
 
-Err(SeleniumBaseError::session_not_started())
+A Rust port of Python SeleniumBase (tracks 4.58.3; `parity/api.toml` records the
+status of every Python API, `parity/upstream.toml` the upstream version,
+`docs/UPSTREAM_SYNC.md` the process). Crate `seleniumbase-rs`, MIT, edition 2024,
+`rust-version = "1.100"` (the newest stable; the `msrv` CI job and the
+`Dockerfile` base image must move with it). The repository is a Cargo workspace
+(`default-members` = both packages): the library `seleniumbase-rs` at the root has
+no binary and no command-line crate; the binaries `sbrs` (CLI) and `sbrs-mcp`
+(MCP server) are the package `seleniumbase-rs-cli` in `crates/cli`, which turns
+`pdf`, `mcp-server`, `mcp-client` and `plugins-builtin` on by default and forwards `tui`, `gui`
+and `turso`. The
+library's default features are empty; `gui`, `tui`, `turso`,
+`plugins`, `ocr`, `visual`, `pdf` are opt-in. The library has no Playwright
+engine (no `playwright` feature, no `rustwright` dependency): Stealthy Playwright Mode
+is the workspace crate `crates/playwright` (`seleniumbase-rs-playwright`, rustwright
+attached to a stealthy `sb_cdp` browser; a member, not a default member). The
+experimental stealth layer (evasion/fingerprinting, wire formats, `BrowserScraper`, `HttpSession`,
+`MitmProxy`, `StealthSession`; formerly the features `scrape` and `impersonate`, plus `evasion` and
+`profile_payloads` moved in 0.10.0) lives in the workspace
+[seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
+(crates `seleniumbase-rs-evasion`, `-codec`, `-scrape`, `-wire`), which uses only the
+public API of this crate: keep items it imports public (`sb_cdp`, `undetected`).
 
 ## Two engines
 
@@ -65,7 +85,7 @@ Err(SeleniumBaseError::session_not_started())
 | `crates/playwright/` | Package `seleniumbase-rs-playwright`, not a default member and `publish = false`: Stealthy Playwright Mode as in Python SeleniumBase. `PlaywrightSidecar` attaches rustwright (the Rust Playwright port, re-exported as `seleniumbase_rs_playwright::rustwright`) beside an `sb_cdp::Page` or a `BaseCase` (the sealed `PlaywrightTarget`, `attach(&target)`: the tab is picked by target id, then by a unique URL, else refused) or to any `DevToolsEndpoint` (`connect(&endpoint)`); `run(closure)` gives the closure the rustwright page. The stealthy browser is driven with the BaseCase API; the bridge wraps no Playwright call (`BaseCase::devtools_endpoint()` is Python's `get_endpoint_url()`). It is a bridge, not a `Plugin`. Run it with `cargo test -p seleniumbase-rs-playwright`; the Chrome tests are `#[ignore]`d (`--test playwright_chrome -- --ignored --test-threads=1`); the Dockerfile skeleton copies its manifest. |
 
 
-Err(SeleniumBaseError::session_not_started())
+| rest | `error.rs` (`SeleniumBaseError`), `cookie.rs` (`Cookie` and `SameSite`, the one cookie type of both engines; `sb_cdp::{Cookie, SameSite}` and the crate root name it), `macros.rs`, `artifacts.rs`, `core/` (`test_run`, `report_helper`, `log_helper`, and the `dashboard`, `junit` and `allure` reports), `js_code/`, `resources/`, `ocr.rs` (`ocr` feature), `tracing_util.rs` (the crate logs with `tracing`). |
 
 Elsewhere: `tests/` (integration tests of the library; `tests/golden` is compiled into the
 library through `include_str!`, `tests/support` is shared with `crates/cli/tests`), `benches/` (`cdp_latency`, `cpu`, and `alloc`/`alloc_sites` for allocations), `examples/`
@@ -119,7 +139,7 @@ binaries with `cargo install --path crates/cli`.
   command-line crate in the library's `[dependencies]` fails
   `tests/offline/library_manifest.rs`; it belongs in `crates/cli/Cargo.toml`.
 - A new Python-parity API gets an entry in `parity/api.toml`.
-- Err(SeleniumBaseError::session_not_started())
+- Strictly adhere to Rust API guidelines and design rules R1-R50 (`docs/design/api_guidelines_audit.md` and `.agents/rules/api-guidelines.md`): getters drop `get_` (e.g. `text`, `title`, `current_url`, `page_source`, `attribute`, `property`, `cookies`, `value`), never add unidiomatic `get_*` prefixes to `BaseCase` or pure CDP engine (C-GETTER / Decision D2). Always consult `parity/api.toml` and `docs/parity.md` (or https://mustcodeal-seleniumbase-rs.docs7.io/parity) where Python names are already mapped to idiomatic Rust items. Never add redundant `get_*` aliases. Builders use separate types without `with_` prefixes; typed errors keep sources; no `unwrap()` in production; no smart pointers in public signatures; value types implement standard traits (`FromStr`, `Display`, `Debug`, `Clone`, `Eq`, `Hash`) and conversions follow C-CONV.
 - A public item a consumer imports needs its `tests/contract_*.rs` updated in the same commit (`mise run contracts`, `docs/contributing/consumers.md`).
 - Tutorials in `docs/tutorials/` are not compiled; keep their code true by hand.
 - The user docs of the stealth crates live on the core site under `docs/stealth`

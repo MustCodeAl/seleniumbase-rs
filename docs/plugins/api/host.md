@@ -305,7 +305,12 @@ browser's headless state read from its user agent; then `on_browser` runs, and
 every tab the library attaches to gets the packages and `on_page_created`.
 Nothing is launched, so `before_launch` does not run.
 
-Err(SeleniumBaseError::session_not_started())
+For URL-based attachment with a fingerprint, use the existing launch builder
+with `.cdp_url(endpoint).fingerprint(&fingerprint).plugins(plugins)` and call
+`Browser::launch`. The host performs the same attach checks, prepares existing
+windows, and runs the usual page and close hooks. `BrowserConfigBuilder::plugins`
+also carries its set into a direct CDP session through `browser_config`.
+See [Tauri CDP attachment](/ecosystem/tauri-api/cdp).
 
 ## BrowserConfigBuilder::plugins
 
@@ -330,7 +335,14 @@ The builder.
 
 </ResponseField>
 
-Err(SeleniumBaseError::session_not_started())
+`BrowserSession::connect`, and so `BaseCase::new`, checks the set against the
+browser, lets `before_launch` change the start-up settings before the browser
+starts, then calls `on_browser` and gives the first window the packages and
+`on_page_created`; quitting calls `on_close`. A refusal or a failing hook stops
+the session with `SeleniumBaseError::Plugin`. Plugins cannot be combined with
+`reuse_session` (`SeleniumBaseError::InvalidConfig`), and do not run with
+Internet Explorer. What each browser accepts is in
+[The WebDriver engine](/plugins/guide#the-webdriver-engine).
 
 ## BrowserConfigBuilder::plugins_named
 
@@ -417,7 +429,10 @@ is on, in the order `shield`, `block-resources`, `crx`, `fetcher`, `extractor`,
 
 </ResponseField>
 
-Err(SeleniumBaseError::session_not_started())
+The names that `plugins_named`, `plugin_selection` (of either builder), the
+settings file, `SB_PLUGINS` and `sbrs --plugin`
+accept come from this registry only. Add your own with
+`builtin_registry().with(Descriptor::of::<P>())` and build with `build_with`.
 
 ## plugin_host::build
 

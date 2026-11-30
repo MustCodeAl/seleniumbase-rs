@@ -8,14 +8,14 @@ description: "Unified API reference for Layer 3 of seleniumbase-rs-stealth (sele
 
 `seleniumbase_rs_stealth::network` (`src/network/` in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)) is Layer 3 of the stealth stack. It combines two compile-time tiers under one module path:
 
-1. Err(SeleniumBaseError::session_not_started())
-2. Err(SeleniumBaseError::session_not_started())
+1. **Pure Rust wire specs and proxy routing (`network-spec`, enabled by default through `session`, zero BoringSSL)**: `network::spec` (TLS `ClientHello`, JA3, JA4, peetprint, Akamai HTTP/2, HTTP/2 frames and HPACK, `TlsSpec`, `H2Spec`, `H3Spec`, `HeaderSpec`, `WireMeasurement`, and IANA registries) plus `network::proxy` (`ProxyPool`, `ProxyRoute`, `GeoResolver`, `StaticGeoResolver`, `RedactedUrl`, and `ProxySwitch`). Zero sockets, zero files, `#![forbid(unsafe_code)]`, and bounded parsers that return errors on truncated or hostile bytes instead of panicking.
+2. **BoringSSL wire engine and HTTP/3 (`features = ["network"]` and `features = ["http3"]`)**: `network::wire` (`WireFormat`, `WireFormatBuilder`, `WireProtocol`), `network::convert`, `network::mitm` (`MitmProxy`, `MitmOptions`), `network::tls_server` (`EphemeralCa`, `LeafCert`), `network::capture::h2`, and `network::http3` (`Http3Client`, `Http3Pool`, `Http3Options`, `Http3Request`, `Http3Response`, `Alt-Svc` HTTP/3 upgrades through the standalone `sbrs-h3d` helper in `h3d/`). Enabling `network` also unlocks the wire-backed sessions in Layer 4 (`session::HttpSession` and `session::HybridSession`).
 
 A browser or system that was not measured is refused. Today the embedded table (`src/network/spec/measured/*.json`) holds one measured entry: Chrome 155.0.8059.40 on macOS. See [Limits](/stealth/advanced/session/limits).
 
 ## When to use which tier
 
-- Err(SeleniumBaseError::session_not_started())
+- **Default (`session`, includes `network-spec`, zero BoringSSL)**: Use when you need proxy pools, geo-aligned egress routing, wire-format parsing (JA3/JA4/Akamai/`ClientHello`), or real-Chrome scraping (`session::CdpSession`) without BoringSSL or cmake build costs.
 - **`features = ["network"]` (BoringSSL/wreq)**: Use when the target judges the wire handshake, not only the page. `session::HttpSession::from_page` continues a Chrome tab as plain HTTP, `from_identity` starts synchronously from a `session::Identity`, `network::MitmProxy` puts a real Chrome behind the measured handshake, and `session::HybridSession` moves one identity between HTTP and Chrome.
 - **`features = ["http3"]` (BoringSSL + `sbrs-h3d`)**: Adds `network::http3` client/pool and `Alt-Svc` HTTP/3 upgrades.
 
@@ -63,7 +63,7 @@ Chrome 155.0.8059.40 t13d1517h2_8daaf6152771_cb7bf5808d99
 
 </ResponseExample>
 
-Err(SeleniumBaseError::session_not_started())
+`HttpSession::from_page(&Page, Option<network::ProxyRoute>, HttpSessionOptions)` is async. `None` uses the page's context proxy, or a direct connection when that context has none. A proxy Chrome was launched with is not on the page: `from_page` returns `HttpError::BrowserProxy` unless that egress is passed, or `HttpSessionOptions::browser_proxy_exits_directly(true)` declares that the proxy leaves from this machine. Every signature is on [HttpSession](/stealth/api/network/http-session).
 
 ## Depend on it
 
@@ -101,7 +101,7 @@ Building `network` or `http3` compiles BoringSSL through wreq, so the build host
 
 <ParamField body="test-fixtures" type="feature" default="off">
 
-Err(SeleniumBaseError::session_not_started())
+Turns on the `ClientHello` byte builders used in unit tests (`network::spec::client_hello::fixtures`, hidden from generated docs). Test support only; no release build turns it on.
 
 </ParamField>
 
@@ -139,7 +139,7 @@ Err(SeleniumBaseError::session_not_started())
 
 ## Re-exports
 
-### Err(SeleniumBaseError::session_not_started())
+### At `seleniumbase_rs_stealth::network` (and `network::spec`)
 
 | Re-export | Source module | Feature |
 |---|---|---|
@@ -161,7 +161,7 @@ Err(SeleniumBaseError::session_not_started())
 
 ## Browsers and errors
 
-Err(SeleniumBaseError::session_not_started())
+The wire spec layer uses core's `seleniumbase_rs::browser::config::Browser` (`Browser::Chrome` is the measured browser). A browser or OS without a recorded measurement returns `WireMeasurementError::NotMeasured` in `network::spec`, wrapped as `WireFormatError::Measurement` and, from `HttpSession`, as `HttpError::WireFormat`. A Chrome major version other than the measured one returns `HttpError::VersionMismatch`; the stack never borrows another system's wire values.
 
 ## Sub-pages
 

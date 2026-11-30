@@ -124,7 +124,7 @@ async fn human_submit_with_playwright(
 
 ## 4. Using UC Mode (`BaseCase`) with `PlaywrightSidecar`
 
-Err(SeleniumBaseError::session_not_started())
+If your suite uses `BaseCase` (`DriverMode::Uc`) instead of pure CDP, attach `PlaywrightSidecar::attach(&sb)` after applying `BrowserConfigFingerprintExt::with_stealth(&layer)`:
 
 ```rust,no_run
 use seleniumbase_rs_playwright::PlaywrightSidecar;

@@ -8,7 +8,7 @@ description: "API reference for seleniumbase_rs_stealth::client::{script, provid
 
 `client::script` and `client::providers` give fine-grained control over every JavaScript surface injected into pages and Web Workers.
 
-## Err(SeleniumBaseError::session_not_started())
+## 42-surface bundle (`client::script`)
 
 `StealthScriptBundle` compiles one self-contained IIFE script with shared native `Function.prototype.toString` helpers and deterministic seeds derived from the identity:
 
@@ -35,7 +35,7 @@ let bundle = StealthScriptBundle::from_generated_with(&generated, &opts);
 assert!(!bundle.script().is_empty());
 ```
 
-## Err(SeleniumBaseError::session_not_started())
+## Pluggable passes (`client::providers`)
 
 | Symbol | Purpose |
 |---|---|

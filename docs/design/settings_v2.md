@@ -3,7 +3,11 @@ title: "Design: settings regrouped and layered with figment"
 sidebarTitle: "Settings with figment"
 ---
 
-Err(SeleniumBaseError::session_not_started())
+Status: design note, written before the code (branch `lane/design-settings`, from `90ca478e`).
+Every line number below is from that commit. Implemented on `lane/settings-v2`, and corrected after its review on `lane/settings-v3`: the pins (step 1), the report table (step 2), the run group (step 3), the `browser` and `session` groups of `BrowserConfig` (step 4: `BrowserSettings`, `SessionSettings`, `GridSettings`, one Grid address function), the `SB_NO_SANDBOX` rule, and findings 1, 2, 3, 7, 8, 9, 11 and 13, finding 4 (`to_launch_options` goes through `to_browser_config`) and finding 10 (the higher source decides between the spellings of the window size and of the language; done by the layering: each source gives one spelling and figment merges the sources key by key), step 5 (`Settings` holds the core: `Settings::browser` and `session` are `BrowserSettings` and `SessionSettings`, the field column of the option table is the dotted path, a row kind writes one entry of `browser.switches`, `config::text` reads the text of a variable or of a flat file key into the typed field, `with_launch_options`, `check_launch_values` and `base_browser_config` are gone, and `check_config` lists the paths with their variables, open question 13); step 6 (the settings are layered with figment: `SettingsFile` and `EnvVars` are crate-private providers over one `Figment`, `SettingsOverrides` is its pairs, `RuntimeConfig` drops the three shared fields and every variable of the table has one reader, errors name their source, `check` sorts by row) and step 7 (the docs pages, the CHANGELOG, the parity notes); and, on `lane/settings-v4`, the follow-ups of the review (a value equal to its default overrides a lower source, the nested `[browser]` and `[session]` tables of a settings file, the redaction of a refused file value, one trim rule; see "As implemented in the follow-up"); not done, by decision: the `key` column of the table (the key of a row is looked up by its variable in `FLAT_KEYS`), `OptionValue` (kept, as the reader of the text of one field), and the part of finding 12 that is not the `LaunchSettings` rename. What figment does was
+read on Context7 (the pages are listed under [Sources](#sources)); what those pages did not say is
+marked "to verify". Statements about today's behaviour come from reading the code; none was run,
+and each one that matters gets a test in [step 1](#implementation-steps) before anything moves.
 
 ## Goal
 
@@ -21,7 +25,10 @@ The owner's goals, as given:
 5. Break the Rust API freely (no users yet, no shims). Names follow this project's patterns: one
    name, one meaning; plain setter names on builders, `with_*` on owned values.
 
-Err(SeleniumBaseError::session_not_started())
+The comparison found two more types that overlap the four, and they are in the tables too:
+`ReportSettings` (`src/core/test_run.rs:132-159`), which repeats 11 of the fields of
+`TestSettings`, and `RuntimeConfig` (`src/config/runtime.rs:15-46`), which reads three of the
+variables of `Settings` a second time.
 
 ## The answer in short
 
@@ -46,7 +53,10 @@ Err(SeleniumBaseError::session_not_started())
 
 ### Where the settings are read
 
-* Err(SeleniumBaseError::session_not_started())
+* `Settings::load` (`settings.rs:818-820`) and `load_from` (`:829-831`) call `load_with`
+  (`:897-911`): the file named by `SB_SETTINGS_FILE` or found by `global_file_with` (`:801-809`:
+  `sbase_config.toml`, `.sbase_config.toml`, `.sbase_config`), then `apply_overrides`
+  (`:1058-1072`), then `validate` (`:670-695`), the plugin check and the fingerprint check.
 * The file is read by `parse_settings` (`src/config/browser_options.rs:197-219`): TOML for a
   `.toml` name, JSON otherwise. `canonical_entries` (`:173-190`) renames each top-level key with
   `settings_key` (`:137-159`): a key may use dashes or underscores, any case, and any flag or
@@ -59,12 +69,16 @@ Err(SeleniumBaseError::session_not_started())
   not). Each value is written by `OptionValue::assign` (`:173-256`) for the field's type; a blank
   value counts as unset; a value that does not parse becomes a `SettingsProblem` (`:275-289`),
   named with its flag by `named` (`settings.rs:1165-1178`).
-* Err(SeleniumBaseError::session_not_started())
+* `SB_PLUGINS` is read apart (`settings.rs:1127`, `:1131-1134`): it replaces the `enable` list of
+  the `[plugins]` table and keeps the plugin options; an empty value means no plugin.
 * `Settings::check` (`:921-973`) reads everything leniently and reports every problem.
 * `SettingsOverrides` (`:301-347`) is what the command line asked for: 18 typed fields and
   `options`, the other flags as `(SB_*, text)` pairs (`try_apply`, `:436-439`; `env`,
   `:449-480`).
-* Err(SeleniumBaseError::session_not_started())
+* `to_browser_config` (`:980-988`) is `base_browser_config` (`:992-1045`) plus
+  `with_launch_options` (`launch_map.rs:44-216`), which parses the text fields and calls the
+  `with_*` builders of `BrowserConfig`. `to_launch_options` (`launch_map.rs:261-339`) builds pure
+  CDP options from the same fields by a second, shorter mapping.
 
 ### Findings
 
@@ -133,7 +147,13 @@ Read from the code, not run; step 1 turns each into a test.
 
 ## The field table
 
-Err(SeleniumBaseError::session_not_started())
+Columns: the field and its line; its type; its default; the variable; the settings-file keys (the
+first is the field, then every spelling `settings_key` accepts: the row's flags and `SB(...)`
+names, with dashes or underscores, any case); where it overlaps; and its path after the regroup
+([layout](#the-proposed-layout)). Abbreviations: **BC** `BrowserConfig`, **LS**
+`BrowserConfig::launch` (`LaunchSettings`), **L** `Layer`, **RS** `RunSettings`, **RC**
+`RuntimeConfig`, **TS** `TestSettings`, **RP** `ReportSettings`. "Derived" marks a new path that
+several inputs write ([derived mappings](#derived-mappings)).
 
 ### Settings (`src/config/settings.rs`)
 
@@ -231,7 +251,10 @@ The defaults are `Settings::default()` (`:533-622`): `browser` is `"chrome"`, ev
 
 ### TestSettings and TestData (`src/config/test_settings.rs`)
 
-Err(SeleniumBaseError::session_not_started())
+Every default is the type's `Default` (`reruns` 0, `reruns_delay` 0.0, `env` `None`, read as `test`
+by `TestData::env`, `:98-100`). The keys sit in the `[test]` table, the `TestData` ones directly
+(`#[serde(flatten)]`, `:180`); no alias is accepted there (finding 2). The variables are the rows
+at `test_options.rs:494-529`.
 
 | Field (line) | Type | Variable | File key | Overlaps | New path |
 |---|---|---|---|---|---|
@@ -289,7 +312,11 @@ Default: `Default` (every switch off, every path `None`; `db_path` falls back to
 
 ### BrowserConfig (`src/browser/config.rs:175-277`)
 
-Err(SeleniumBaseError::session_not_started())
+No loader reads a `BrowserConfig` from a settings file: it derives serde (`:175`), and the 8
+sites that deserialize one are tests (`config.rs:1332-1776`, `tests/offline/sb_cdp_attach.rs:324`
+and `:739`). So it has no file key. The defaults are
+`from_runtime_config(&RuntimeConfig::default())` (`:339-343`, `:356-384`); `from_env` (`:351-354`)
+reads the variables of `RuntimeConfig`.
 
 | Field (line) | Type | Default | Variable | Overlaps | New place |
 |---|---|---|---|---|---|
@@ -318,7 +345,8 @@ Err(SeleniumBaseError::session_not_started())
 | `remote_webdriver_timeout_seconds` (269) | `Option<u64>` | RC | `SB_REMOTE_WEBDRIVER_TIMEOUT` (`from_env`) | Settings, same name | `session.remote_webdriver_timeout_seconds` |
 | `launch` (276) | `LaunchSettings` | empty | none | below | split into `browser`, `session`, `run`, `test_data` |
 
-Err(SeleniumBaseError::session_not_started())
+`BrowserConfig::launch`, `LaunchSettings` (`src/browser/options/mod.rs:84-173`, `#[serde(default)]`,
+flattened into `BrowserConfig`). Every default changes nothing (`:82-83`).
 
 | Field (line) | Type | Fed by Settings | Read by Layer (`bridge.rs`) | New place |
 |---|---|---|---|---|
@@ -346,7 +374,10 @@ Err(SeleniumBaseError::session_not_started())
 
 ### Layer and LaunchOptions (`src/sb_cdp/launch/layers.rs`, `src/sb_cdp/launch.rs`)
 
-Err(SeleniumBaseError::session_not_started())
+A `Layer` is all unset by default (`#[derive(Default)]`, `layers.rs:72`); `assemble` (`:452-543`)
+gives the `LaunchOptions` defaults. No `Layer` field has a variable except `no_sandbox`
+(`SB_NO_SANDBOX`, `:382`, finding 6) and none has a file key; a `Settings` reaches them through
+`BrowserConfig` or through `to_launch_options`.
 
 | Field (line) | Type | From `BrowserConfig` (`bridge.rs`) | Builder setter (`builder.rs`) | `LaunchOptions` field (`launch.rs`) and default |
 |---|---|---|---|---|
@@ -383,7 +414,8 @@ Err(SeleniumBaseError::session_not_started())
 | `host_resolver_rules` (106) | `Vec<String>` | `launch.host_resolver_rules` | `host_resolver_rules` (`:514`) | `host_resolver_rules` (218) |
 | `selection` (109, feature) | `PluginSelection` | none (Settings `plugins` through `to_launch_options`, `launch_map.rs:334-337`) | `plugins_named`, `plugin_selection` (`:330`, `:364`) | `plugins` |
 
-Err(SeleniumBaseError::session_not_started())
+`LaunchOptions` alone holds `identity`, `given` (the layers, `:210`), `device`, `source`, `mode`,
+`no_sandbox` and `disable_quic` (`:226`, set by plugins only).
 
 ### RuntimeConfig (`src/config/runtime.rs:15-46`)
 
@@ -637,7 +669,14 @@ Figment::new()
   replace `OptionValue` (`test_options.rs:173-256`) and the `parse` calls of `with_launch_options`
   (`launch_map.rs:98-118`), so a value is refused in one place, when it is read.
 
-Err(SeleniumBaseError::session_not_started())
+To verify on docs.rs before step 6: how a provider builds a nested `Dict` and a string `Value`
+(the pages show `Value::serialize` and the internal `nest`, not a public constructor), whether
+`Metadata::named` takes an owned `String` (the `Env` impl sets `md.name` itself), the crate's
+current version, MSRV and licence, and which default features can be turned off (none of figment's
+format features is needed); that `merge` merges nested dictionaries key by key (the pages say
+only that `merge` prefers the incoming value and `admerge` concatenates arrays; `SB_PLUGINS` and
+`session.capabilities` rely on it); and that a `#[serde(flatten)]` field (`TestSettings::data`)
+extracts through figment's deserializer.
 
 ### How the variables map to paths
 
@@ -683,7 +722,14 @@ Every row of the table names its variable and gains its path (the column "New pa
 | `SB_REPORT_DB` | `report.db` |
 | `SB_SETTINGS_FILE` | none: it chooses the file before figment runs |
 
-Err(SeleniumBaseError::session_not_started())
+The settings-file keys follow the same rows. The ones that change group: every `[test]` key of the
+report (`save_screenshot`, `no_screenshot`, `list_fail_page`, `archive_logs`,
+`archive_downloads`, `dashboard`, `dash_title`, `html`, `junit_xml`, `allure_dir`,
+`with_db_reporting`, `database_env`, `with_s3_logging`, `databases`) goes to `report`; `[test]
+recorder`, `rec_behave`, `rec_print`, `rec_sb_mgr` go to `browser.switches`; `[test] rec_sleep` to
+`run.record_sleep`; `[report] list_fail_pages` to `report.list_fail_page`. The table row gains a
+`key` column for the file key (today's `field`, `test_options.rs:88-90`), and `field` becomes the
+new path; `sbrs options` prints the key, as `key_cell` (`browser_options.rs:283-289`) does.
 
 ### Derived mappings
 
@@ -1054,4 +1100,6 @@ pages of the repository; no version was given):
 * [providers-Data-Format.md](https://github.com/sergiobenitez/figment/blob/master/_autodocs/api-reference/providers-Data-Format.md):
   `Data::required`, false by default.
 
-Err(SeleniumBaseError::session_not_started())
+And serde (library `/websites/serde_rs`): [container attributes](https://serde.rs/container-attrs.html),
+[field attributes](https://serde.rs/field-attrs.html) and
+[struct flattening](https://serde.rs/attr-flatten.html), for `flatten` and `deny_unknown_fields`.

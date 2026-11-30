@@ -165,7 +165,10 @@ flowchart LR
 
 *From markup to a screen reader. The browser does the middle steps.*
 
-Err(SeleniumBaseError::session_not_started())
+The accessibility tree is a filtered copy of the [DOM](/concepts/selectors-and-the-dom):
+it leaves out what has no meaning for a person (a purely decorative `div`, an
+element hidden with `display: none`) and adds what the DOM only implies. Take
+this markup:
 
 ```html
 <nav aria-label="Main">
@@ -414,7 +417,12 @@ different ground.
 
 #### Role and label selectors
 
-Err(SeleniumBaseError::session_not_started())
+`Selector::role(role, name, matching)` builds a selector for an ARIA role with an
+optional accessible name, the counterpart of Playwright's `getByRole`.
+`Selector::label(text, matching)` finds a form control by its label, as
+`getByLabel` does. `matching` is a `TextMatching`: `Contains` (the text of the page
+contains the text, ASCII case ignored) or `Exact` (the whole text, case and all),
+Playwright's `exact` option.
 
 <Warning>
 

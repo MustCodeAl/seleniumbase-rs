@@ -5,11 +5,17 @@ sidebarTitle: "Overview"
 
 <Badge color="orange">Experimental</Badge>
 
-Err(SeleniumBaseError::session_not_started())
+The scraping tools of the
+[seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
+repository, for sites that block automated clients. The stealth they use is
+described in the Stealth sections: [Fingerprints](/stealth/identity/fingerprints),
+[Proxies and network](/stealth/network/proxies), [Wire formats](/stealth/advanced/network/wire-formats)
+and [MitmProxy](/stealth/advanced/network/mitm-proxy). Plain scraping comes first in
+[Scraping](/plugins/overview#scraping).
 
 <Note>
 
-Err(SeleniumBaseError::session_not_started())
+Depend on `seleniumbase-rs-stealth`, and only that. It is a single layered library crate re-exporting all of `seleniumbase-rs` alongside four layers: `identity` (always on), `client`, `network::spec`, `network::proxy`, and `session::CdpSession` by default (zero BoringSSL), plus BoringSSL `network` (`WireFormat`, `MitmProxy`, `EphemeralCa`) and `session::{HttpSession, HybridSession}` when you enable `features = ["network"]` (and `features = ["http3"]` for `sbrs-h3d`). `cargo run --example <name>` runs an example inside the [stealth repository](https://github.com/MustCodeAl/seleniumbase-rs-stealth), not in this one.
 
 </Note>
 
@@ -27,7 +33,7 @@ with a first fetch, is the [tutorial](/stealth/session/first-fetch).
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: depend on the single `seleniumbase-rs-stealth` crate by Git, and on nothing else from this layer. It re-exports all of `seleniumbase-rs` alongside four layers: `identity` (always on), `client`, `network`, and `session`. The default `session` feature enables `identity`, `client`, `network::spec`, `network::proxy`, and `session::CdpSession` with zero BoringSSL or cmake. Enable `features = ["network"]` for `network::{WireFormat, MitmProxy, EphemeralCa}` and `session::{HttpSession, HybridSession}` (and `features = ["http3"]` for `network::http3` + `h3d/`). Import `session::CdpSession` directly from `seleniumbase_rs_stealth::session`. Wire impersonation is experimental and measured only for Chrome 155.0.8059.40 on macOS (captured 2026-10-11). An unmeasured pair is `NotMeasured`, not a guess.
 
 </Visibility>
 
@@ -111,11 +117,35 @@ services.
 
 ### TLS, JA4 and HTTP/2 emulation through a MITM proxy
 
-Err(SeleniumBaseError::session_not_started())
+`MitmProxy::start` binds a proxy on `127.0.0.1` for a real Chrome. It ends
+Chrome's TLS with a leaf certificate of an in-memory CA (`EphemeralCa`),
+which Chrome trusts through `--ignore-certificate-errors-spki-list` with the
+leaf key pin (never `--ignore-certificate-errors`; the CA is not installed
+anywhere). It then replays each request through the impersonating wreq client,
+so the site sees the measured `ClientHello` (and so the measured JA4),
+the measured HTTP/2 SETTINGS and their order, the connection window, the PRIORITY
+frames, the HEADERS priority, the pseudo-header order, and the header order and
+spelling, plus Chrome's `priority` header from the measured table. Bodies are
+streamed both ways within size limits. A `wss://` or `ws://` WebSocket handshake
+is relayed with the measured WebSocket `ClientHello`. By default the proxy
+refuses loopback, private and cloud-metadata destinations. Chrome's own TLS
+handshake ends at the proxy, so the proxy is the one the site sees. The page
+for it is [MitmProxy](/stealth/advanced/network/mitm-proxy).
 
 ### A plain HTTP client without a browser
 
-Err(SeleniumBaseError::session_not_started())
+`profile.client_builder()` takes a `WireFormat` and returns a
+`wreq::ClientBuilder` (or a `WireFormatError`) with the measured TLS and HTTP/2
+options and header order set; you add proxies, a trust store and timeouts, then
+build it. `WireFormat::apply` writes the identity headers of one
+request. `WireFormatBuilder` layers your own JA3, `JA4_r` or `JA4_ro`,
+peetprint, Akamai string and header set over a measured base, and refuses what
+the stack cannot send before a client exists. On top of it, `HttpSession` sends
+requests with that client, keeps an RFC 6265 cookie jar (with the public suffix
+list), follows redirects by hand, enforces limits (time, body size, redirects,
+requests per window and site) and detects challenges on every reply. It does not
+run JavaScript or solve challenges. A request body is held in memory; the reply
+is read as a stream and capped. The page for it is [HttpSession](/stealth/advanced/session/http-session).
 
 ### Dual-mode sessions
 
@@ -148,17 +178,65 @@ through `Runtime.evaluate`. `session::CdpSession` enables only `Network`.
 
 ### Stealth overrides in the page
 
-Err(SeleniumBaseError::session_not_started())
+A set of 32 built-in evasion providers (`seleniumbase_rs_stealth::client::providers`)
+and the 42-surface `StealthScriptBundle` (`client::script`) write one script that runs before any page script
+(`Page.addScriptToEvaluateOnNewDocument`), applied by `PageFingerprintExt::apply_fingerprint`,
+`LaunchOptionsFingerprintExt::with_fingerprint`, or `LaunchOptionsFingerprintExt::with_stealth(&StealthLayer::default())`. Replaced methods go on their prototype
+and replaced getters on the prototype that owns them, so
+`Object.getOwnPropertyNames` is unchanged. `Function.prototype.toString` is
+masked (`NativeToStringProvider`) so patched functions report `[native code]`.
+Canvas noise (`toDataURL`, `toBlob`, `getImageData`) and audio noise
+(`AudioBuffer.getChannelData`, `copyFromChannel`,
+`AnalyserNode.getFloatFrequencyData`) are a function of the fingerprint seed and
+the position, so reading the same canvas twice gives the same bytes. Other
+providers cover WebGL, navigator, plugins, permissions, WebRTC, time zone and
+locale, geolocation and more. The guide in this crate is
+[Fingerprint & Stealth Profiles](/stealth/introduction).
 
 ### Challenge detection and mitigation
 
-Err(SeleniumBaseError::session_not_started())
+`challenge::detect` reads a response and returns a `Detection` with a
+`ChallengeKind` (`None`, `JsChallenge`, `Interactive`, `Blocked`,
+`RateLimited`) and evidence naming the `ProtectionVendor` (Cloudflare, DataDome,
+PerimeterX, Akamai, Imperva, Kasada, AWS WAF). A header, a widget or a bare
+403 is evidence only; the verdict needs an interstitial marker.
+`MitigationPolicy::decide` is a pure function that turns a detection and the
+attempt context into one `Mitigation`: `Proceed`, `Retry`, `Escalate`, `Solve`,
+`RotateProxy`, `RotateFingerprint`, `Cooldown` or `GiveUp`. The defaults are
+3 attempts per URL, a new egress after 2 challenges in a row, a new profile
+after 3, a 900 second cooldown after a block, 60 seconds after a rate limit
+without `Retry-After`, and a `Retry-After` capped at 3600 seconds, with
+`RetryPolicy::network()` for backoff. `CdpSession::solve_challenge` is the
+solving step: for a challenge with a widget it moves the pointer onto the page
+and calls `Page::solve_captcha` (a click or a drag on Turnstile, reCAPTCHA,
+hCaptcha, Friendly Captcha or the DataDome slider; the site decides whether it
+is accepted), then waits for the vendor's clearance cookie or for the page to
+stop being a challenge, bounded by a timeout. A script challenge is only waited
+for. There is no connection to a solving service. The page for it is
+[Identity and cookies](/stealth/advanced/session/identity#challenge-detection-and-mitigation).
 
 ### Proxy pool, rotation and locale from the proxy's country
 
-Err(SeleniumBaseError::session_not_started())
+`ProxyPool` holds `(proxy, country)` pairs and picks by `RotationStrategy`
+(`RoundRobin`, `Random`, `LeastFailures`, `StickyPerSite`), quarantining a proxy
+after repeated failures. Changing egress opens a new browser context behind the
+new proxy (core's `Browser::new_context_with` with `ContextOptions::proxy`) and drops the old one with its cookies, so the
+browser is not relaunched. That holds when the new proxy is in a country whose
+language and time zone the profile already presents; for another country the
+browser is started again, because the fingerprint is written into every
+document before its scripts run. The country comes from the proxy spec, and
+`StaticGeoResolver` maps it through a built-in table of locales (no network
+lookup): language list, `Accept-Language`, time zone and a position near the city,
+derived from the fingerprint seed.
 
-Err(SeleniumBaseError::session_not_started())
+A built `Fingerprint` is never changed (fingerprint API v2), so moving one to a
+locale builds the next one. `LocaleExt::localize` and `ProxyLocale::localize`
+return the fingerprint in that locale (language list, `Accept-Language`, time zone
+and a position near the city, from the fingerprint's seed) and leave the one they
+were given as it was. Every other setting is kept, and a fingerprint that denies
+geolocation (`Spoof::Off`) keeps denying it. The old name was `localize`: it
+was removed because a call on a shared reference would have compiled, dropped
+the `Result` and left the fingerprint in its real locale.
 
 ```rust
 use seleniumbase_rs_stealth::identity::fingerprint::{Fingerprint, OsType};
@@ -175,7 +253,17 @@ fn demo() -> Result<(), Box<dyn std::error::Error>> {
 
 ### Profile and identity rotation
 
-Err(SeleniumBaseError::session_not_started())
+`CdpSession::rotate_fingerprint` draws a new fingerprint from a derived seed for
+the same operating system, in the locale of the current egress, and restarts the
+browser with it (cookies start empty; what is known of each site stays).
+`export_identity` and `import_identity` move an `Identity` out of and into
+a scraper; an identity is only accepted through the egress it names, and for
+the same Chrome version. The identity file is written atomically with mode
+`0600` and is refused on read if others can access it. An identity file written
+before fingerprint API v2, with the flat layout (`screen_width`, `flags`), no
+longer loads: `identity_file::load` reports it as a corrupt file, and the error
+names no value from it. Make a new identity. The page for it is
+[Identity and cookies](/stealth/advanced/session/identity).
 
 ### Session state behind a store trait
 
@@ -189,7 +277,13 @@ file at a time. `CdpSession` bounds the file it opens to 10,000 sites.
 
 ### Observability
 
-Err(SeleniumBaseError::session_not_started())
+The scraper reports typed events (`SessionEvent`: request, challenge detected
+and solved, action chosen, mode changed, egress and profile rotated,
+clearance expiring, cooldown started, identity exported and restored) to an
+`EventSink`. URLs and proxies are redacted by construction. Three sinks ship:
+`NoopEventSink`, `CollectingEventSink` and `TracingEventSink`, which writes to
+the `tracing` crate (not `log`), on the target `seleniumbase_rs_stealth::session`. The
+proxy also keeps counters (`MitmStats`).
 
 ### Human-like input
 
@@ -211,7 +305,11 @@ The entire `seleniumbase-rs-stealth` crate declares `#![forbid(unsafe_code)]`, a
 
 ### TLS stack and licences
 
-Err(SeleniumBaseError::session_not_started())
+The `network` feature uses wreq `=6.0.0-rc.31` (Apache-2.0) over `btls` and `tokio-btls`
+`=0.5.6`, which build BoringSSL (`btls-sys`) and need `cmake` and a C/C++
+toolchain. The core crate uses `reqwest` with `rustls` and `ring` for its own
+HTTP (the WebDriver engine, downloads), and the CDP engine talks to Chrome over
+a plain WebSocket; `network::spec` and `network::wire` also use `ring` for hashing. `seleniumbase-rs-stealth` is MIT licensed (`Cargo.toml` and `LICENSE`); BoringSSL carries its own licences.
 
 <Info>
 
@@ -294,7 +392,7 @@ use seleniumbase_rs_stealth::network::{MitmProxy, WireFormat};
 use seleniumbase_rs_stealth::session::{CdpSession, HttpSession, HybridSession};
 ```
 
-Err(SeleniumBaseError::session_not_started())
+Do not add a second copy of `seleniumbase-rs` pointing at a different revision or path, or shared types (`sb_cdp::Page`, `LaunchOptions`, `BrowserConfig`) will disagree. The crate does not forward core's optional features (`mcp-server`, `turso`, and the rest). The TLS and HTTP/2 spec errors are `TlsSpecError` and `H2SpecError` under `seleniumbase_rs_stealth::network::spec`.
 
 ## The four layers
 

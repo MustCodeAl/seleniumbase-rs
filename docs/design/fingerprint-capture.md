@@ -26,7 +26,12 @@ second file format.
 
 ## What a capture reads
 
-Err(SeleniumBaseError::session_not_started())
+One embedded script (`src/evasion/js/capture.js`) reads, in the page, what a
+detection script could read. The same script runs on both engines: the pure CDP
+engine evaluates it as an `async` function (`Page::capture_fingerprint`), the
+WebDriver engine runs it as an asynchronous script (`BaseCase::capture_fingerprint`).
+Rust maps the answer in `evasion::capture`, in one place, so both engines produce the
+same fingerprint from the same readings.
 
 | Reading | Setting it answers |
 |---|---|
@@ -42,7 +47,11 @@ Err(SeleniumBaseError::session_not_started())
 | `enumerateDevices()` counts | `media_devices`; no API reads `Off` |
 | `getBattery()`, `navigator.connection`, `speechSynthesis.getVoices()`, `navigator.bluetooth` | `battery`, `connection`, `speech_voices`, `bluetooth`; an API that is not there reads `Off` |
 
-Err(SeleniumBaseError::session_not_started())
+An answered setting is a `Value` (or `Off` for an API that is not there). A setting
+the page could not answer stays `Natural`. The persona comes from the user agent
+(`os_type`, `browser_type`) and `core_version` from its Chrome major, so the
+fingerprint claims the Chrome that was measured. The policy is
+`StealthPolicy::balanced()`, as in every preset.
 
 `accept_languages` cannot be read by a page, but Chrome builds the header from
 `navigator.languages` by a fixed rule (`en-US,en;q=0.9`), so a Chromium capture sets
@@ -89,7 +98,13 @@ value. Language lists compare without their quality values (`en-US,en;q=0.9` equ
 `en-US,en`), a WebGL half that `a` leaves out is not compared, and media devices
 compare by count.
 
-Err(SeleniumBaseError::session_not_started())
+`compare_to` is the check "does this live page present this fingerprint": capture,
+then diff, with two differences. A setting the fingerprint claims that the capture
+could not answer (`accept_languages`, `geolocation`, `fonts`, `proxy`, `webrtc`, and
+any reading that failed) is listed as **unverifiable**, never as a match. And the
+battery and the connection compare by presence, because their numbers move.
+`FingerprintComparison::presents()` is true when nothing differs, and
+`is_verified()` when nothing differs and nothing is unverifiable.
 
 ## The browser extension
 
@@ -104,7 +119,9 @@ written the way the extension writes it (`tests/fixtures/fingerprint/companion_p
 pinned on the extension's side by its `tests/fingerprint.test.ts`), so a change to either
 format fails a test.
 
-Err(SeleniumBaseError::session_not_started())
+A page that is not a secure context (`about:blank`, a `data:` URL, plain `http`) cannot answer
+the settings whose APIs need one (`client_hints`, `media_devices`, `battery`, `bluetooth`);
+`capture` lists them as not answered. Give it an `https://` page to read them.
 
 
 ## JSON Schema

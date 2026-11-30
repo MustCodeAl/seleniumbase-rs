@@ -292,7 +292,7 @@ The macro quits for you, so do not call `sb_quit!` inside it.
 
 ### `uc_config!`
 
-Err(SeleniumBaseError::session_not_started())
+Returns a `Result` of a `BrowserConfig` with UC mode enabled (`BrowserConfig::builder().mode(..).build()`).
 
 ```rust
 use seleniumbase_rs::uc_config;
@@ -302,7 +302,7 @@ let config = uc_config!()?;
 
 ### `cdp_config!`
 
-Err(SeleniumBaseError::session_not_started())
+Returns a `Result` of a `BrowserConfig` with CDP mode enabled (`BrowserConfig::builder().mode(..).build()`).
 
 ```rust
 use seleniumbase_rs::cdp_config;
@@ -312,7 +312,8 @@ let config = cdp_config!()?;
 
 ### `sb_config!`
 
-Err(SeleniumBaseError::session_not_started())
+Builds a `BrowserConfig` (a `Result`, as `BrowserConfigBuilder::build` returns it) using common field
+permutations. Fields can be chained in any order supported by the macro.
 
 ```rust
 use seleniumbase_rs::{sb_config, Browser, DriverMode};

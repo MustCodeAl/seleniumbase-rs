@@ -31,4 +31,4 @@ Implement `CheckoutFlow` for your runner:
 
 ## Encrypted profile storage
 
-Err(SeleniumBaseError::session_not_started())
+`CheckoutProfile::save(path, encryption_key)` writes owner-only `0600` files (plaintext JSON when `encryption_key` is `None`, or AES-256-GCM ciphertext with a random 12-byte nonce when `Some(&[u8; 32])`), and `CheckoutProfile::load(path, encryption_key)` restores them. Sensitive billing, address, and email fields are redacted in `Debug` output.

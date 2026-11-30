@@ -335,19 +335,32 @@ The pure CDP engine (`src/sb_cdp/input.rs`) sends input through the DevTools
 
 <Step title="A click" icon="hand-pointer">
 
-Err(SeleniumBaseError::session_not_started())
+`Page::mouse()` returns a `Mouse`. `Mouse::click(at)` sends three
+`Input.dispatchMouseEvent` commands in order: `mouseMoved` to the point, then
+`mousePressed` and `mouseReleased` with the left `Button`. They go out together
+in one ordered batch, and the page sees the same sequence as a person's click.
+`double_click` and `right_click` repeat or change the button, and `drag`,
+`wheel` and `move_to` cover the rest.
 
 </Step>
 
 <Step title="A key press" icon="keyboard">
 
-Err(SeleniumBaseError::session_not_started())
+`Page::keyboard()` returns a `Keyboard`. `Keyboard::press(Key)` sends a
+`keyDown` (a `rawKeyDown` for keys that produce no text) and a `keyUp` through
+`Input.dispatchKeyEvent`. `Key` has `Enter`, `Tab`, `Escape`, `Backspace`,
+`Delete`, the arrows, `Home`, `End`, `PageUp` and `PageDown`. Enter also carries
+the character, which is what submits a form.
 
 </Step>
 
 <Step title="Typing text" icon="font">
 
-Err(SeleniumBaseError::session_not_started())
+`Keyboard::type_text(text)` presses **one key per character**, with an 8 ms
+pause between them, so the page sees a `keydown`, `input` and `keyup` for each
+letter as a person's typing would give. `Keyboard::insert_text(text)` sends the
+whole string at once with `Input.insertText`, as a paste does: much faster, but
+with no per-character key events.
 
 </Step>
 
@@ -383,7 +396,12 @@ person.click(&page.locator("button[type=submit]")).await?;
 
 ### Running your own JavaScript
 
-Err(SeleniumBaseError::session_not_started())
+Sometimes you need to read something the DOM does not expose, or call a function
+of the page. `Page::evaluate("document.title")` runs a script in the page and
+returns its value, and `Page::execute("Runtime.evaluate", ...)` sends the raw
+command (see [Any CDP command](/concepts/cdp#how-seleniumbase-rs-uses-it)). The
+script runs in the page's own world, with the page's globals, and is bound by the
+page's rules: if the page redefined a function, your script sees the change.
 
 ### Calling Web APIs from a test
 

@@ -339,7 +339,13 @@ sent.
 
 <ResponseField name="with_ja4_raw" type="method">
 
-Err(SeleniumBaseError::session_not_started())
+Replaces the ciphers, extensions and signature algorithms with a `JA4_r`
+(`Ja4Order::Sorted`) or `JA4_ro` (`Ja4Order::Original`). The sorted form carries
+no order: the ids keep the order they have in `self`, new ones follow in
+ascending order, and `permute_extensions` is kept. The original-order form pins
+ciphers and extensions and turns permutation off. The TLS version and the first
+ALPN name come from the `a` section; groups and the other bodies come from
+`self`. `Ja4Mismatch` when the result would not reproduce `raw`.
 
 </ResponseField>
 

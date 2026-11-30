@@ -170,7 +170,7 @@ pub fn new() -> Self
 
 <ResponseField name="return" type="RecordingPage">
 
-Err(SeleniumBaseError::session_not_started())
+A fake tab of the pure CDP engine (`Engine::Cdp`); also `RecordingPage::default()`.
 
 </ResponseField>
 
@@ -275,7 +275,12 @@ impl Default for RecordingBrowser { /* RecordingBrowser::new() */ }
 impl BrowserHandle for RecordingBrowser { /* ... */ }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+A fake browser that records what a plugin asks of it. `engine()` and
+`family()` report what it was made with; `send(method, params)` records
+`Call::Send(method, params)` and answers the reply set for `method`, or `null`.
+Without a script the worker query answers
+`PluginError::NotSupported("extension_workers")`, as a host without the query
+does, and `clock()` answers `None`.
 
 ## RecordingBrowser::new
 

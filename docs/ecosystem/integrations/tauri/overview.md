@@ -14,7 +14,7 @@ ways. Pick the one that matches your job and follow its guide.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: three guides. Driver (`/ecosystem/tauri-driver`): a Rust test drives a Tauri app's window through the plugin's WebDriver endpoint. Client (`/ecosystem/tauri-client`): a Tauri app's own Rust code uses the `seleniumbase-rs` library to start and drive a separate browser, called from the window with `invoke`. Browser (`/ecosystem/tauri-browser`): a test attaches to the app's own Chromium webview (CEF or WebView2) over CDP with the plugin's `cdp` feature, or a shipped app gives its webview a fingerprint with the plugin's `stealth` feature. The route-by-route WebDriver reference is under `/ecosystem/tauri-api`.
 
 </Visibility>
 

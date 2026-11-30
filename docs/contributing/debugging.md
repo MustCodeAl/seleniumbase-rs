@@ -25,7 +25,7 @@ has for each, from turning on the logs to reproducing a failure without Chrome.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: logs go to standard error. `sbrs` and `sbrs-mcp` read the filter from `SB_LOG_LEVEL`, else `RUST_LOG`, else `info`, and `SB_LOG_FORMAT=pretty|json`. A program installs logging with `seleniumbase_rs::init_tracing()` or `init_tracing_from_runtime(&RuntimeConfig::from_env()?)`. Debug features: `tokio-console` (build with `RUSTFLAGS="--cfg tokio_unstable"`) and `full-tracing`; `error-backtrace` is declared but nothing reads it. Run headed with `BrowserConfigBuilder::headless(false)`, `LaunchOptions::builder().headless(false)` or `sbrs --headed`. Save evidence with `Plugins` and `ScreenshotOnFailurePlugin` / `PageSourceOnFailurePlugin`. Reproduce without Chrome with `Browser::new_mocked()` (feature `test-util`). Check the setup with `sbrs doctor`. Pick log targets by module path, such as `RUST_LOG=info,seleniumbase_rs::browser=debug`. The MCP debugging tools are `diagnose_environment`, `diagnose_selector`, `get_console_messages`, `get_failed_requests` and `capture_debug_bundle`. To step through a test, build it with `CARGO_PROFILE_DEV_DEBUG=2` (the repository's check environment sets `0`, which leaves out the debug information a debugger needs) and start `rust-lldb` on the test binary, or use a CodeLLDB launch configuration with a `cargo` property.
 
 </Visibility>
 
@@ -101,7 +101,11 @@ standard error is a terminal and `TERM` is not `dumb`; a pipe, a file and
 
 </ParamField>
 
-Err(SeleniumBaseError::session_not_started())
+On a terminal a line reads `12:34:56  INFO browser::session: message path=/tmp/x`,
+with a coloured level, a dim time and module path, and file paths and steps
+highlighted. By default it has no span context (`new:connect:`), no crate name and no
+milliseconds; choosing a filter with `SB_LOG_LEVEL` or `RUST_LOG` brings them back.
+[Tracing and logs](/guides/configure-runs/tracing#what-a-log-line-looks-like) shows both forms.
 
 <CodeGroup>
 
@@ -328,7 +332,11 @@ use seleniumbase_rs::plugins::page_source::PageSourceOnFailurePlugin;
 use seleniumbase_rs::plugins::screen_shots::ScreenshotOnFailurePlugin;
 use seleniumbase_rs::{BrowserConfig, Result};
 
-Err(SeleniumBaseError::session_not_started())
+#[tokio::test]
+async fn login_works() -> Result<()> {
+    let mut plugins = Plugins::new()
+        .with(ScreenshotOnFailurePlugin::new("latest_logs"))
+        .with(PageSourceOnFailurePlugin::new("latest_logs"));
 
     plugins
         .run_browser_test("login_works", BrowserConfig::default(), async |sb| {
@@ -428,7 +436,7 @@ Pushes a protocol event to everything listening, as the browser would.
 - Run the existing mock tests with
   `cargo test --features test-util --test offline sb_cdp_mock`. In this repository a
   test file that uses the mock starts with `#![cfg(feature = "test-util")]`.
-- Err(SeleniumBaseError::session_not_started())
+- `page.with_timeout(Duration::from_millis(150))` makes the failure paths quick.
 - The crate's own unit tests have a WebDriver counterpart, `MockWebDriver` in
   `src/api/base_case_impls/base_case_impl_common.rs`. It is `#[cfg(test)]`, so
   only those unit tests can use it.
@@ -448,7 +456,10 @@ let har = recorder.finish().await?;
 har.save("latest_logs/example.har")?;
 ```
 
-Err(SeleniumBaseError::session_not_started())
+Chrome's and Firefox's developer tools and HAR viewers open the file.
+`start_har_with(HarOptions::new().content(true))` keeps the response bodies too.
+A HAR holds cookies, so treat it like the session it came from. See
+[Recording a HAR](/guides/browser-engines/pure-cdp#recording-a-har).
 
 ## Check the setup
 
@@ -517,7 +528,12 @@ problem is the driver or the WebDriver session.
 
 </Steps>
 
-Err(SeleniumBaseError::session_not_started())
+Before it starts a driver, the launcher makes the file runnable
+(`browser::driver_access::make_runnable`): it sets a missing execute bit,
+removes the macOS quarantine flag and, after a patch on macOS, signs the binary
+again ad hoc. Firefox and Edge use geckodriver and msedgedriver; see
+[Operating systems](/guides/get-started/building#firefox-and-edge) and
+[Troubleshooting](/guides/help/common-problems).
 
 ## The MCP server's logs
 
@@ -734,7 +750,11 @@ take seconds. Tests that fake `java` or another script run it once with
 
 <Accordion title="Chrome will not start as root or in a container" icon="docker">
 
-Err(SeleniumBaseError::session_not_started())
+It needs `--no-sandbox` there. The WebDriver engine always passes it on Linux.
+For the pure CDP engine, set `SB_NO_SANDBOX=true` (`false`, `0`, `no`, `off` keep the sandbox) or call
+`LaunchOptionsBuilder::no_sandbox(true)`. The real-Chrome tests of this
+repository pass it when `CI` is set. In Docker, also start the container with
+`--shm-size=1g`.
 
 </Accordion>
 

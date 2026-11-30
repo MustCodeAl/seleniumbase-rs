@@ -160,9 +160,14 @@ at the lines the scan names.
 Rows 5–9, 12–13, 18–28, 37–47, 56–57, 59–62, 67/69, 70–71 and 74–77 are each one finding per sink;
 write one row per finding in the note (81 rows), so the count matches the report.
 
-Err(SeleniumBaseError::session_not_started())
+**Fingerprint docs.** In `docs/stealth/fingerprints.md`, next to where it shows loading a file
+(`Fingerprint::load`), add: "A fingerprint file is configuration, like a settings file: it can name
+a proxy and the proxy's login, so load only files you made or have read."
 
-Err(SeleniumBaseError::session_not_started())
+**Registry.** `docs/SUMMARY.md`: after `  - [Security hardening plan](design/security_hardening_plan.md)`
+add `  - [Triage of the GitLab Advanced SAST findings](design/security_triage.md)`. `docs/docs.json`:
+after `"design/security_hardening_plan"` add `"design/security_triage"` (one-line edits: add the comma,
+then `insert_at` the new line).
 
 **CHANGELOG** (`### Security` of `[Unreleased]`, line 302):
 
@@ -182,7 +187,13 @@ Then `rtk python3 -I tools/docs7_changelog.py`.
 
 **Files.** `src/utils/selectors.rs`, `CHANGELOG.md`.
 
-Err(SeleniumBaseError::session_not_started())
+**Decision.** A depth bound, not an explicit worklist. A worklist removes the stack frames but
+keeps the work quadratic (each level splits the rest of the string again: 10,000 parentheses are
+about a hundred million character steps). A bound of 64 groups makes both the stack and the time linear.
+Past the bound the branch counts as *starting at the root*, which is the safe answer for both
+callers: `Step::confine` then filters matches to the element's scope (a relative XPath's matches are
+inside it anyway), and `Element::lookup` refuses the selector. No XPath a person writes nests 64
+groups.
 
 **Code** (replaces lines 1040–1066; keep the doc comment of `xpath_root_branch` and add the last
 paragraph):
@@ -311,7 +322,8 @@ fn same_digest(left: &[u8; 32], right: &[u8; 32]) -> bool {
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+`subtle`'s slice `ct_eq` returns early only when the lengths differ (its docs), which two
+`[u8; 32]` never do; `bool::from(Choice)` is the conversion the docs name for the end of a check.
 
 **Tests.** Keep `the_token_is_a_bearer_credential_and_must_match_exactly` (it already covers the
 right token, a wrong one, wrong lengths, a missing header and a wrong scheme). Add:
@@ -353,7 +365,9 @@ so in the commit body.
 **Files.** `Cargo.toml`, `crates/cli/Cargo.toml`, `src/mcp/mod.rs`, `src/mcp/http.rs`,
 `src/mcp/client.rs`, `crates/cli/src/mcp_server.rs`, `docs/tutorials/mcp_server.md`, `CHANGELOG.md`.
 
-Err(SeleniumBaseError::session_not_started())
+**Dependencies.** Library: `rtk cargo add secrecy@0.10.3 --optional`, and `"dep:secrecy"` in
+`mcp-server` (which `mcp-client` includes). CLI: `rtk cargo add -p seleniumbase-rs-cli secrecy@0.10.3`
+(a direct dependency: `crypto.rs` needs it in step 6 even in a build without `mcp-server`).
 
 **Public API** (breaking; no shims):
 
@@ -482,11 +496,18 @@ never written to a log or by `Debug`, and its memory is wiped when the server en
 `cli_aliases.rs:61`, `cli_e2e.rs:539`, docs listed below, `parity/api.toml`,
 `tools/parity/seed_manifest.py`, `CHANGELOG.md`.
 
-Err(SeleniumBaseError::session_not_started())
+**Dependencies** (both unconditional: `common::encryption` is always compiled):
+`rtk cargo add argon2@0.6 --no-default-features --features alloc,zeroize` and
+`rtk cargo add zeroize@1`. `cargo add` refuses a feature that does not exist; if `zeroize` is not a
+feature of `argon2` 0.6, drop it (our key buffer is wiped by `Zeroizing` either way) and say so.
+`argon2` 0.6.0 needs Rust 1.85; the crate is on 1.99.
 
 **Decisions.**
 
-* Err(SeleniumBaseError::session_not_started())
+* **KDF.** argon2id (`Algorithm::Argon2id`, `Version::V0x13`), 19 MiB (19,456 KiB), 2 passes, one
+  lane, a 32-byte key: OWASP's minimum for argon2id. `Params::DEFAULT_T_COST` (2) and
+  `DEFAULT_P_COST` (1) of `argon2` 0.6.0 agree; docs.rs does not render `DEFAULT_M_COST`, so the plan
+  writes the memory cost itself.
 * **The costs travel in the token, bounded.** Tests and later tuning need other costs, and a fixed
   cost per format version would make every test derive a 19 MiB key in an unoptimized build. A token
   is untrusted, so decryption refuses more than 64 MiB or 8 passes, and less than argon2's minimum of
@@ -518,7 +539,7 @@ Err(SeleniumBaseError::session_not_started())
 * **The profile vault keeps PBKDF2.** `src/storage/vault.rs` (`turso`) stores its salt and iteration
   count in its own header and calls `derive_key`; moving it needs a vault schema version. `derive_key`,
   `PBKDF2_ITERATIONS` and `SALT_LEN` stay, documented as the vault's.
-* Err(SeleniumBaseError::session_not_started())
+* `aes_encrypt` and `aes_decrypt` (raw-key, public, `Aad::empty`) are not passphrase tokens and stay.
 
 **Code** (`src/common/encryption.rs`; `encrypt_with_iterations` and `TOKEN_PREFIX = "sbenc1"` go):
 
@@ -664,9 +685,15 @@ fn refusal_of(token: &str) -> SeleniumBaseError;
 `seal_in_place_append_tag` and `open_in_place` of ring 0.17 with rust-analyzer: the existing
 `aes_encrypt` already passes `&mut Vec<u8>` to the first.
 
-Err(SeleniumBaseError::session_not_started())
+**CLI.** `crates/cli/src/sbrs.rs::wrong_passphrase` matches `SeleniumBaseError::Authentication(_)` in
+place of `Unsupported(_)` (message unchanged). `crates/cli/src/crypto.rs::tests::tokens` filters on
+`"sbenc2:"`. The three offline tests assert `token.starts_with("sbenc2:")`.
 
-Err(SeleniumBaseError::session_not_started())
+**Tests first** (replace the five passphrase tests at `encryption.rs:220-288`; keep the `xor_*`,
+`aes_*` and `an_empty_passphrase_is_refused` tests). Test helpers:
+`const CHEAP: TokenCost = TokenCost { memory_kib: 8, passes: 1 };`, plus
+`body_of(token) -> Vec<u8>` and `token_of(&[u8]) -> String`, which strip or add the prefix and
+the base64.
 
 1. `a_token_round_trips_and_two_encryptions_of_one_text_differ`: two `encrypt_with_cost(..., CHEAP)`
    tokens differ and both decrypt to the text.
@@ -869,8 +896,9 @@ Core holds no IMAP password; this is for `seleniumbase-rs-plugins` (the `imap` p
 `seleniumbase-rs-plugins-builtin`). Its source is not in this repository and was not read, so the
 list says what to look for, not what is there:
 
-* Err(SeleniumBaseError::session_not_started())
-* Err(SeleniumBaseError::session_not_started())
+* Read the password with `std::env::var(password_env).map(SecretString::from)` and keep it in the
+  built plugin (`Imap`) as `secrecy::SecretString`; expose it only to build the login command.
+* Wipe the buffer the login command is written into (`zeroize::Zeroizing<Vec<u8>>` or `String`).
 * `Debug` of `Imap` and `ImapConfig` must not show the password (`password_env` is a name and may be
   shown); a test that formats both with `{:?}` and looks for a known password.
 * An error of a failed login must not quote the command it sent.

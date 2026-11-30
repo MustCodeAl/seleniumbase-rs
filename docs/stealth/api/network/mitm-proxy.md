@@ -48,7 +48,7 @@ pub const DEFAULT_MAX_WEBSOCKET_BYTES: u64 = 512 * 1024 * 1024;
 
 
 - `PROXY_USER`: The user name the browser gives the proxy; the proxy's token is the password.
-- Err(SeleniumBaseError::session_not_started())
+- `PRIME_HOST`: The host of the proxy's priming page ([`MitmProxy::prime_url`]). Under `.invalid` (RFC 6761), so it never names a real site.
 - `PROXY_EVERYTHING_ARG`: The Chrome switch that removes the implicit bypass of loopback hosts, so `localhost` and `127.0.0.1` go through the proxy as well.
 - `DISABLE_QUIC_ARG`: The Chrome switch that turns QUIC off, so every connection is TCP through the proxy.
 - `DEFAULT_MAX_CONNECTIONS`: How many browser connections are served at once by default.
@@ -211,7 +211,7 @@ pub async fn shutdown(self, grace: Duration)
 - `port`: The loopback port the proxy listens on.
 - `local_addr`: The loopback address the proxy listens on; its IP is always `127.0.0.1`.
 - `proxy_url`: `http://sb:&lt;token&gt;@127.0.0.1:&lt;port&gt;`, for a launch or a client that sets its own proxy. It holds the token: pass it on, never print it.
-- Err(SeleniumBaseError::session_not_started())
+- `browser_proxy`: The proxy for a browser context (`ContextOptions::proxy`). Its `Debug` hides the token.
 - `launch_args`: The Chrome switches the proxy needs besides `--proxy-server`: the leaf pin (never the CA pin), [`PROXY_EVERYTHING_ARG`] and [`DISABLE_QUIC_ARG`].
 - `configure_launch`: Points a Chrome launch (built `LaunchOptions`) at this proxy: the proxy with its token (answered over `Fetch.authRequired`, never put on the command line), [`MitmProxy::launch_args`], and [`MitmProxy::prime_url`] as the start page, so that the browser holds the proxy's credentials before any WebSocket.
 - `stats`: The counts so far.

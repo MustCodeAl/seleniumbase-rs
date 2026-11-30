@@ -186,7 +186,7 @@ A match on `BrowserFamily`, `PluginError` or a WebRTC policy has a wildcard arm.
 
 <Accordion title="3. The host was always the CDP engine" icon="circle-check">
 
-Err(SeleniumBaseError::session_not_started())
+`check_with(&LaunchContext, &HostInfo)`: `HostInfo::cdp()` for the pure CDP engine, `HostInfo::webdriver(family)` for chromedriver, geckodriver and Safari. A server that answers `browserName: tauri` is re-checked as `HostInfo::embedded()` once the session exists, and a plugin that needs more than a webview gives ends the session.
 
 </Accordion>
 
@@ -224,7 +224,9 @@ A test reads `FORBIDDEN_SWITCHES` of `src/evasion/evasions.rs` and fails if one 
 
 ### How these were checked
 
-Err(SeleniumBaseError::session_not_started())
+On the scripted mock browser of the pure CDP engine (`Browser::launch_mocked`)
+and on a mock WebDriver server. They show which commands the host sends, in
+which order, and what a plugin is refused.
 
 <Warning>
 

@@ -6,7 +6,7 @@ description: "Quick-start guide and v0.9.4 to v0.10.0 import migration map for L
 
 <Badge color="orange">Stealth module</Badge> <Badge color="blue">Crate: seleniumbase-rs-stealth</Badge> <Badge color="green">no unsafe</Badge>
 
-Err(SeleniumBaseError::session_not_started())
+Core `seleniumbase-rs` ships lightweight stealth primitives (`undetected::patcher`, `undetected::dprocess`, `undetected::reactor`, and `sb_cdp::human`). When a target needs full fingerprint synthesis, multi-surface JavaScript masking, or coherent protocol overrides beyond core UC mode, import [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth).
 
 `seleniumbase-rs-stealth` is a single layered library crate (plus the standalone `h3d/` binary for HTTP/3). It re-exports all of `seleniumbase-rs` alongside four layers:
 
@@ -17,7 +17,7 @@ Err(SeleniumBaseError::session_not_started())
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: `seleniumbase-rs-stealth` is a single layered companion crate (not a user-facing plugin) re-exporting all of `seleniumbase-rs` alongside `identity`, `client`, `network`, and `session`. Layer 1 (`identity`, always on with `default-features = false`) owns the unified `fingerprint` module (`Fingerprint`, `FingerprintBuilder`, `ProfileFingerprint`, `FingerprintGenerator`, `FingerprintOptions`, `GeneratedFingerprint`, `BayesianSampler`, `HeaderGenerator`, `FingerprintConverter`, `audit_coherence`, `CoherenceReport`, `CoherenceAudit`, `FingerprintComparison`, `Contradiction`, `schemas/fingerprint.schema.json`), `spoof` (`Spoof`), `policy` (`StealthPolicy`), `mimic` (`Specimen`), `profile_payloads::ProfileParams`, `capture` (`CapturedFingerprint`), and the `fingerprint!` macro. Layer 2 (`client`, pure Rust, zero BoringSSL) owns 42-surface `script` (`StealthScriptBundle`, `StealthScriptOptions`), 32 `providers` (`EvasionRegistry`, `default_registry`, `session_registry`), `evasions` (`bootstrap_script`, `session_script`, `safe_cdp_overrides`, `launch_args`), `uc`, `apply` (`StealthPlan`, `StealthLayer` with `Default`/`balanced`/`strict`/`minimal`, `LaunchOptionsFingerprintExt`, `BrowserConfigFingerprintExt`, `PageFingerprintExt`, `BaseCaseFingerprintExt`), and core Layer-0 re-exports (`patcher`, `dprocess`, `reactor`, `behavior`, `humanize`, `cdp`).
 
 </Visibility>
 
@@ -46,7 +46,7 @@ seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs
 
 <Note>
 
-Err(SeleniumBaseError::session_not_started())
+If you also list `seleniumbase-rs` directly in your manifest (for example to enable `turso`), use the plain git URL `https://github.com/MustCodeAl/seleniumbase-rs` so Cargo resolves both dependencies to one copy of `seleniumbase-rs` and shared types (`sb_cdp::Page`, `LaunchOptions`, `BrowserConfig`) match.
 
 </Note>
 
@@ -73,9 +73,9 @@ The crate also exports the `fingerprint!` macro (`fingerprint!(windows)`, `macos
 | `client::uc` | Undetected-Chrome helpers layered with fingerprint support |
 | Core re-exports | `patcher`, `dprocess`, `reactor` (from `seleniumbase_rs::undetected`), `behavior`, `humanize` (from `seleniumbase_rs::sb_cdp::human`), and `cdp` (from `seleniumbase_rs::browser::devtools`) |
 
-## Err(SeleniumBaseError::session_not_started())
+## Applying stealth (`client::apply`)
 
-Err(SeleniumBaseError::session_not_started())
+You do not need to wire plugins or `PluginSet` manually. Import the module extension traits from `seleniumbase_rs_stealth::client` and layer a `Fingerprint` (from `seleniumbase_rs_stealth::identity`) or `StealthLayer` onto `LaunchOptions` (pure CDP), `BrowserConfig` (WebDriver / UC), or an active `Page` / `BaseCase`.
 
 ### Pure CDP (`LaunchOptionsFingerprintExt`)
 
@@ -133,7 +133,7 @@ let config = BrowserConfig::builder()
 
 ### `StealthPlan`
 
-Err(SeleniumBaseError::session_not_started())
+`StealthPlan::new(&fp)` builds the ordered protocol plan for any CDP transport (WebSocket `sb_cdp::Page`, `BaseCase::execute_cdp_with_params`, or an embedded Tauri CEF/WebView2 channel):
 
 | Method | Description |
 |---|---|

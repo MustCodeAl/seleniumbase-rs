@@ -22,9 +22,18 @@ escape-hatch types. This note also settles the session's own escape hatch, which
 - `webdriver(&self) -> Result<&WebDriver, SeleniumBaseError>` answers those cases with
   `Unsupported` (naming the CDP attachment) or `SessionNotStarted`.
 
-Err(SeleniumBaseError::session_not_started())
+Callers: `.webdriver()` is on 104 lines, all in `src/`; as its doc comment says, every
+WebDriver-backed method of the session and of `BaseCase` goes through it. `.driver()` is on
+3 lines, all in the tests that need a Firefox or an Edge driver
+(`tests/firefox_geckodriver.rs:88`, `:90`, `tests/edge_msedgedriver.rs:67`). No consumer calls
+either (stealth, the plugins, the Tauri plugin and the companion), and no contract file names
+them. The crate's rule is that errors are `SeleniumBaseError` and `unwrap()` is for tests
+(`CLAUDE.md`, Conventions); a public `expect` is the same panic.
 
-Err(SeleniumBaseError::session_not_started())
+Python's raw driver is `self.driver` (`base_case.py:118` and on), Selenium's `WebDriver`. This
+crate's `BaseCase` has no accessor for it: no public method outside `BrowserSession` returns a
+`&WebDriver` (a literal search of `&WebDriver` in `src/`). The `BaseCase` escape hatch is the
+element's (`Element::as_webdriver_element`).
 
 ### What `drivers` holds
 

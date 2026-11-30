@@ -9,7 +9,17 @@ below.
 
 ## What this is
 
-Err(SeleniumBaseError::session_not_started())
+`seleniumbase-rs` is a Rust port of Python SeleniumBase 4.58.3 and of its MCP
+server (crate `seleniumbase-rs`, MIT, Rust 1.100, not on crates.io). Two engines:
+WebDriver (`src/browser`, `src/api`, built on `thirtyfour`) and a pure CDP engine
+(`src/sb_cdp`). MCP servers live in `src/mcp`. The
+library has no binary: the CLI (`sbrs`, `sbrs-mcp`) is the workspace package
+`seleniumbase-rs-cli` in `crates/cli` (helpers in the library's `src/cli`).
+Optional features of the library are off by default. The experimental
+stealth scraping layer (wire fingerprints, TLS and HTTP/2 impersonation) is not
+here: since 0.3.0 it lives in
+[seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
+and depends on this crate's public API.
 
 ## Read first
 
@@ -71,13 +81,13 @@ item that exists in the version of this crate the stealth crate depends on.
 - **Check external APIs against their documentation**, not memory (crates,
   protocols, browser flags).
 - **Follow strict Rust API Guidelines and parity mappings (R1 - R50 from `docs/design/api_guidelines_audit.md`):**
-  - Err(SeleniumBaseError::session_not_started())
+  - **No `get_` getters (R3 / C-GETTER / D2):** Never add a `get_` prefix to getters on `BaseCase`, `Element`, `Page`, or any other type. A getter is `foo()` or `foo_mut()`, never `get_foo()`. Python SeleniumBase getters (`get_text`, `get_title`, `get_current_url`, `get_cookies`, `get_attribute`, etc.) are mapped to Rust methods without `get_` (`text`, `title`, `current_url`, `cookies`, `attribute`, etc.). Check `parity/api.toml` and `docs/why-rust/parity.md` (or https://mustcodeal-seleniumbase-rs.docs7.io/why-rust/parity) first — Python methods are already tracked and mapped to their idiomatic Rust equivalents. Never add redundant `get_*` aliases that violate Rust API conventions.
   - **Standard conversions & traits (R2, R9, R10 / C-CONV, C-COMMON-TRAITS):** `as_` for cheap borrow, `to_` for costly conversion, `into_` for consuming (C-CONV). Value types must implement standard traits: `FromStr`, `Display`, `Debug`, `Clone`, `PartialEq`, `Eq`, `Hash`.
   - **Constructors & builders (R4, R5, R34 / C-CTOR, C-BUILDER):** Constructors are `new()`, `try_new()` for fallible. Builders are separate types whose setters match field names (no `with_`), and `.build()` validates and returns `Result`.
   - **Strong typing (R6, R7, R13 / C-NEWTYPE, C-CUSTOM-TYPE):** Use enums or newtypes rather than bare `bool` or string primitives. Add `#[non_exhaustive]` on public types that may grow.
   - **Trait design (R11, R12, R32, R39 / C-SEALED, C-DEREF):** Sealed traits when not intended for outside implementation; never use `Deref` for inheritance; native `async fn` in traits; use closed enums and pattern matching over open visitor traits.
   - **Errors & Panics (R14, R15, R16, R33 / C-GOOD-ERR):** Return typed `Result<T, SeleniumBaseError>` keeping sources (`#[source]`); never `Result<_, String>`; no `unwrap()` in production; no panic continuation (`catch_unwind`) or silent lock recovery; library code never calls `std::process::exit`.
-  - Err(SeleniumBaseError::session_not_started())
+  - **Memory, RAII & Signatures (R17, R27, R28, R35, R45-R47):** No `unsafe` in library code (`// SAFETY:` comment mandatory in tests); `Drop` must not block or fail silently; no `Arc`/`Rc`/`Box<dyn Trait>` in public signatures (services are cheap `Clone` handles); use `checked_`/`saturating_` arithmetic.
   - **Clean documentation & output (R18, R21, R24, R25):** Every public item has documentation (`# Errors`, `# Panics`, `# Examples`); one canonical path per item (no glob imports); no `println!`/`eprintln!` in library code (use `tracing`); all code must pass `cargo clippy` with zero warnings.
 - **Match the neighbours:** `thiserror` errors in the library, a doc comment on every
   public item, `tracing` instead of `println!`. `src/lib.rs` turns on
@@ -168,7 +178,15 @@ written script on macOS is normal: warm it once in tests that fake executables.
 
 ## Using this crate from an agent
 
-Err(SeleniumBaseError::session_not_started())
+If you are driving a browser rather than editing the crate, use the MCP servers
+(`sbrs-mcp --server cdp`): page inspection, selector diagnosis, console
+and network views, an accessibility audit, a debug bundle, and an export of the
+session as a Rust test. Load the browserless `dev` server next to it
+(`sbrs-mcp --server dev`): it finds API methods, converts Python tests, explains
+`sbrs` commands, errors and settings, and installs drivers. `sbrs-mcp install
+claude-code` (or `codex`, `cursor`, ...) registers both servers with a client. The
+workflow is in `docs/tutorials/vibe_coding.md`; `llms.txt` lists the docs worth
+reading.
 
 ## Writing browser tests with seleniumbase-rs
 

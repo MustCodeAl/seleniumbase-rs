@@ -27,7 +27,7 @@ to `info`.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: run `sbrs doctor` first; it reports the Chrome and chromedriver it finds and whether their major versions match. `BaseCase::new` auto-starts `downloaded_drivers/chromedriver` only for the default WebDriver URL (`http://localhost:4444`) when `auto_start_driver` is on; a driver you start yourself and pass with `--webdriver` is never replaced. In a container or as root, set `SB_NO_SANDBOX=1` and run headless. Settings variables use the `SB_` prefix, not `SBASE_`. Debug logging: `RUST_LOG=seleniumbase_rs=debug` in your own program, `SB_LOG_LEVEL` for `sbrs` and `sbrs-mcp`. `sbrs` exit status: 1 a check or test failed, 2 wrong input, 3 element or wait, 4 browser or driver, 5 network or site, 6 local file or database, 7 MCP server, 130 or 143 stopped by Ctrl-C or SIGTERM.
 
 </Visibility>
 
@@ -78,7 +78,12 @@ Pass `engine_spoofing_args()` through `BrowserConfigBuilder::extra_args` or
 
 <Step title="Use a coherent fingerprint" icon="fingerprint">
 
-Err(SeleniumBaseError::session_not_started())
+A Windows user agent with a macOS WebGL vendor or a mobile screen on a desktop
+platform is suspicious. Build a
+[`Fingerprint`](/stealth/introduction), keep the values
+consistent, and check it with `Fingerprint::validate()`, whose
+`CoherenceReport::is_coherent()` is `false` when the values contradict each
+other.
 
 </Step>
 
@@ -98,7 +103,8 @@ still tell headless from headed. See [Headless detected](#headless-detected).
 
 <Step title="Drop chromedriver altogether" icon="bolt">
 
-Err(SeleniumBaseError::session_not_started())
+The [pure CDP engine](/guides/browser-engines/pure-cdp) (`seleniumbase_rs::sb_cdp`)
+launches Chrome directly, so there is no driver binary to leak markers.
 
 </Step>
 
@@ -106,7 +112,9 @@ Err(SeleniumBaseError::session_not_started())
 
 ## chromedriver executable not found
 
-Err(SeleniumBaseError::session_not_started())
+`BaseCase::new` starts a chromedriver for you when the WebDriver URL is the
+default (`http://localhost:4444`) and `auto_start_driver` is on (it is by
+default).
 
 ```mermaid
 flowchart TD
@@ -145,7 +153,12 @@ drivers of Firefox and Edge (see the
 
 <Note>
 
-Err(SeleniumBaseError::session_not_started())
+For Chrome the auto-start does not look at your `PATH` or at `CHROMEDRIVER_PATH`;
+those are consulted only by `sbrs doctor`, which prints which chromedriver it
+finds (`CHROMEDRIVER_PATH`, then `downloaded_drivers/`, then `PATH`), its major
+version next to Chrome's (`Version: 155 (matches Chrome 155)`, or
+`Version: 151, but Chrome is 155` with a hint to run `sbrs install`), and whether
+it still has automation markers.
 
 </Note>
 
@@ -165,7 +178,15 @@ has a matching one.
 
 ## chromedriver is killed or refused on macOS
 
-Err(SeleniumBaseError::session_not_started())
+macOS can refuse a driver that has the `com.apple.quarantine` flag or whose
+code signature no longer matches its contents (which is what patching does).
+The crate repairs this itself: after downloading, and again if the system
+refuses to start the driver, it adds the execute permission, removes the
+quarantine flag and, for a binary the system killed as it started, signs it
+again ad hoc (`codesign --force --sign -`). `ChromedriverPatcher::patch` also
+signs the patched file again on macOS. The same repair is available as
+`seleniumbase_rs::browser::driver_access::make_runnable(path, CodeSignature::Resign)` (or `CodeSignature::Keep`). If a
+driver you supply still will not start, run the two steps by hand:
 
 ```bash
 xattr -d com.apple.quarantine /path/to/chromedriver
@@ -272,7 +293,9 @@ the path in `LaunchOptions`.
 
 ## Chrome will not start in a container
 
-Err(SeleniumBaseError::session_not_started())
+Chrome often cannot start its sandbox as root or inside Docker. Set
+`SB_NO_SANDBOX=1` (or `LaunchOptionsBuilder::no_sandbox(true)` in the pure CDP
+engine) and run headless (`SB_HEADLESS=true`).
 
 <Warning>
 
@@ -340,7 +363,11 @@ Every `SeleniumBaseError` has a hint: the likely cause and the fix
 (`lnk=Home` for `link=Home`), a prefix from another tool (`css=`, `xpath=`,
 `id=`, `name=`), XPath without its leading `//`, or unbalanced brackets.
 
-Err(SeleniumBaseError::session_not_started())
+`sbrs` and `sbrs-mcp` print a failure for people, on standard error, as a
+[miette](https://docs.rs/miette) diagnostic: a code that names the kind of
+failure, the message, and the hint as a `help:` line. Colour and box-drawing
+characters appear only on a terminal (never with `NO_COLOR` set, or with
+`TERM=dumb`); a pipe or a file gets the plain form below.
 
 ```text
 sbrs::invalid_config
@@ -439,8 +466,14 @@ export SB_WEBDRIVER_URL=http://localhost:9515
 
 Where a variable is read depends on how you build the configuration:
 
-- Err(SeleniumBaseError::session_not_started())
-- Err(SeleniumBaseError::session_not_started())
+- `BrowserConfig::default()` reads **no** variables. `BrowserConfig::from_env()`
+  reads the runtime ones (`SB_WEBDRIVER_URL`, `SB_CHROME_BIN`,
+  `SB_REMOTE_WEBDRIVER_TIMEOUT`, and so on).
+- `Settings::load()`, `Settings::load_from(path)` and `Settings::from_env()`
+  read the settings ones, `SB_WEBDRIVER_URL` and `SB_CHROME_BIN` among them
+  (`SB_BROWSER`, `SB_HEADLESS`, `SB_TIMEOUT`, and the rest of the list in
+  [Customizing Test Runs](/settings/customizing-test-runs)). `sbrs test` passes the
+  flags you give it to the tests as such variables.
 - The `sbrs` binary reads the settings ones. Its browser commands (`open`,
   `smoke`, and the rest) start from the config file (`--config FILE`, else the
   global one), apply the settings variables on top, and then its own flags,

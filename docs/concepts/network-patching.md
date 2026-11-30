@@ -28,8 +28,8 @@ If an automated request claims to be **Chrome 157 on Windows** in its `User-Agen
 
 Wire impersonation starts from **empirical captures** rather than guessed defaults:
 
-- Err(SeleniumBaseError::session_not_started())
-- Err(SeleniumBaseError::session_not_started())
+- **`network::spec`** stores embedded JSON measurements (`measurement::get(Browser::Chrome, os)`) recorded from real browser binaries, capturing the exact `ClientHello` field order, extension permutation behavior, GREASE placement, HTTP/2 SETTINGS, `WINDOW_UPDATE`, pseudo-header sequence, and request-shape headers (document navigation vs subresource `fetch()`).
+- **`WireFormat` (`network::wire`)** layers customizations (`WireFormatBuilder::ja3`, `ja4_r`, `ja4_ro`, `peetprint`, `akamai`, `client_headers`) on top of a measured base profile.
 
 <Warning>
 
@@ -45,7 +45,7 @@ On every TLS 1.2 / 1.3 handshake, the stack aligns:
 
 - **Cipher suite list & order** including TLS 1.3 suites and GREASE values (RFC 8701).
 - **TLS extension table** including `server_name`, `extended_master_secret`, `renegotiation_info`, `supported_groups`, `ec_point_formats`, `session_ticket`, `application_layer_protocol_negotiation`, `status_request`, `signature_algorithms`, `signed_certificate_timestamp`, `key_share`, `psk_key_exchange_modes`, `supported_versions`, `compress_certificate` (Brotli), `application_settings` (ALPS), and extension shuffling when `permute_extensions(true)` is active.
-- Err(SeleniumBaseError::session_not_started())
+- **Fingerprints derived directly from bytes**: JA3, JA4 / `JA4_o` / `JA4_r` / `JA4_ro`, and `peetprint` can both be *parsed* (`Ja3::parse`, `str::parse::<Ja4>()`) and *verified* in local loopback tests (`tests/impersonate_wire.rs`).
 
 ### 2. HTTP/2 frame & header shaping (`H2Spec` & `HeaderSpec`)
 
@@ -53,14 +53,14 @@ HTTP/2 fingerprinting (popularized by Akamai) checks frame metadata before inspe
 
 - **`SETTINGS` frame IDs and emission order** (e.g., `HEADER_TABLE_SIZE`, `ENABLE_PUSH`, `MAX_CONCURRENT_STREAMS`, `INITIAL_WINDOW_SIZE`, `MAX_HEADER_LIST_SIZE`, `NO_RFC7540_PRIORITIES`).
 - **Connection-level `WINDOW_UPDATE` increment** and optional `PRIORITY` trees.
-- Err(SeleniumBaseError::session_not_started())
+- **Pseudo-header order** (`:method`, `:authority`, `:scheme`, `:path`) vs request headers sorted by request shape (`RequestShape::Document` vs `RequestShape::Fetch`), preserving header casing and `Sec-Fetch-*` semantics.
 
 ### 3. HTTP/3 and QUIC (`H3Spec`)
 
-Err(SeleniumBaseError::session_not_started())
+Modern CDNs negotiate HTTP/3 over UDP (`Alt-Svc: h3=":443"`), exposing two additional passive vectors:
 
 - **QUIC transport parameters in wire order** (`max_idle_timeout`, `initial_max_data`, `initial_max_stream_data_*`, `active_connection_id_limit`, etc.).
-- Err(SeleniumBaseError::session_not_started())
+- **HTTP/3 `SETTINGS` frame entries** (`QPACK_MAX_TABLE_CAPACITY`, `MAX_FIELD_SECTION_SIZE`, `QPACK_BLOCKED_STREAMS`, `ENABLE_CONNECT_PROTOCOL`, `H3_DATAGRAM`) alongside pseudo-header ordering (`:method`, `:authority`, `:scheme`, `:path`), driven via `Http3Client` (`WireProtocol::Http3`).
 
 ## Loopback MitM interception (`MitmProxy`)
 
@@ -81,7 +81,7 @@ sequenceDiagram
     MitM-->>Chrome: Response forwarded; Set-Cookie synced to CookieJar
 ```
 
-- Err(SeleniumBaseError::session_not_started())
+- **Zero persistent trust store mutation**: `EphemeralCa::generate()` holds the signing key strictly in memory for the run, and `MitmProxy::configure_launch(LaunchOptions)` attaches `--proxy-server` plus `--ignore-certificate-errors-spki-list` hashed strictly for the ephemeral root SPKI (never blanket certificate disabling).
 - **DNS leak safety**: hostnames travel through the proxy tunnel rather than resolving on the local OS DNS stack when combined with `ProxyRoute` SOCKS5/HTTP routing.
 - **Strict secret redaction**: `ProxyRoute` credentials (`username`/`password`) are masked via `RedactedUrl` and `Secret`, preventing accidental leaks in `EventSink` logs, `TracingEventSink`, or persisted `JsonLedger` state.
 

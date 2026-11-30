@@ -10,7 +10,7 @@ Methods are listed as `name(arguments)`. End an async call with `.await?`. `Mous
 
 </Note>
 
-Err(SeleniumBaseError::session_not_started())
+`Mouse` and `Keyboard` send trusted input events (`isTrusted`). A `Point` is viewport coordinates: `Point::new(x, y)` with `x` and `y` as `f64`. Positions are CSS pixels.
 
 Prefer a [Locator](/api/pure-cdp/locator) (`click`, `fill`, `type_text`, `press`) when the target is an element. Use the pointer and keyboard when you already have a point, or when focus is already in the right field.
 
@@ -31,7 +31,7 @@ Prefer a [Locator](/api/pure-cdp/locator) (`click`, `fill`, `type_text`, `press`
 
 ## Keyboard
 
-Err(SeleniumBaseError::session_not_started())
+`press` presses and releases one key. `type_text` types one character at a time, so the page sees a key press for each; a newline presses Enter and a tab presses Tab. `type_char` is one character, with the same newline and tab rule. For uppercase ASCII characters, `type_char` and `type_text` emulate real human Shift typing (SeleniumBase super stealth typing parity): they dispatch `ShiftLeft` (`rawKeyDown`, virtual keycode 16, modifier 8) before the character, emit the character key event with `modifiers: 8` and `unmodifiedText` set to lowercase, and dispatch `ShiftLeft` (`keyUp`) immediately after.
 
 `insert_text` inserts the whole string in one step, as a paste would, and produces no per-character key events. `Locator::fill` uses `insert_text`; `Locator::type_text` and `Locator::send_keys` use `type_text`.
 

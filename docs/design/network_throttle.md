@@ -9,7 +9,28 @@ thirtyfour type left in the public API), after [the cookie note](/design/cookie_
 [the error note](/design/driver_error). This one is thirtyfour's `NetworkConditions`, which
 thirtyfour itself has deprecated.
 
-Err(SeleniumBaseError::session_not_started())
+The note was written before the code and is kept as it was; these things turned out differently
+or were added. The line numbers it quotes were those of an earlier revision. It says `Emulation::offline` "is
+tested", but the test it names only checks that no detectable domain is enabled and never read the
+parameters; they are read now (`protocol_params`, and `tests/offline/sb_cdp_mobile.rs`). Context7
+again showed neither `Network.emulateNetworkConditions` nor a deprecation of it, only
+`Network.overrideNetworkState` and `Network.emulateNetworkConditionsByRule`, so open question 4
+stays at "keep it"; what was seen instead is Chrome 157 with its chromedriver, in the plain
+WebDriver mode: a latency of 400 ms made a local page load in 426 ms where it took 70 ms, an offline
+tab failed the load with `net::ERR_INTERNET_DISCONNECTED`, and the default put it back to 70 ms.
+Four things are the code's own: a crate-private `NetworkThrottle::commands()` (the two commands in
+order) beside `protocol_params`, so both engines send them from one place; a session attached over
+CDP (`cdp_url`) throttles its own tab, which the note did not mention; the session finds a browser
+without a DevTools channel from the `browserName` its driver reported (`firefox`, `safari` and
+`internet explorer`, as lower-case prefixes), because it keeps no browser kind; and the session
+words a refused command as `CdpDriver` itself, because `CdpClient` still words every refusal as
+`Unsupported` until [the DevTools client lane](/design/devtools_client). The example keeps
+`DriverMode::Cdp`, because `clear_browser_cache`, which it calls between the loads, still needs the
+CDP client. The `expect(deprecated)` of `src/evasion/cdp.rs` stays for `ChromeDevTools`, with its
+reason reworded. `docs/ABI_API.md` still listed `Key` among the `drivers` items, which an earlier
+lane had removed; that line is corrected together with the `NetworkConditions` one, and the
+`docs_current` test now names `set_network_conditions`, `NetworkConditions` and
+`drivers::ConnectionType` as gone.
 
 ## The problem
 
@@ -69,7 +90,13 @@ Four things are wrong besides the type:
   WebDriver session's settings, with the DevTools commands built in one place
   (`DeviceMetrics::emulation_commands`, `device.rs:90-122`).
 
-Err(SeleniumBaseError::session_not_started())
+The protocol (Context7, `/websites/chromedevtools_github_io_devtools-protocol_tot`):
+`Network.overrideNetworkState` ("Override the state of navigator.onLine and
+navigator.connection": `offline`, `latency`, `downloadThroughput`, `uploadThroughput`,
+`connectionType`) and `Network.emulateNetworkConditionsByRule` (conditions per URL pattern)
+exist beside `Network.emulateNetworkConditions`, the command this crate already sends. The
+pages Context7 returned did not show `Network.emulateNetworkConditions` itself, so whether the
+protocol now marks it deprecated is to verify (open question 4).
 
 ### Python parity
 

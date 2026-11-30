@@ -51,7 +51,23 @@ export const LayoutRow = ({ icon, name, note, highlight = false, button = false 
   </div>
 )
 
-Err(SeleniumBaseError::session_not_started())
+export const LayoutFolderIcon = ({ kind }) => (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+    {kind === "empty" ? (
+      <path fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" d="M2 4.2A1.2 1.2 0 0 1 3.2 3h3.1c.32 0 .62.13.85.35L8.4 4.6h4.4A1.2 1.2 0 0 1 14 5.8v6a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8z" />
+    ) : kind === "open" ? (
+      <g fill="currentColor">
+        <path opacity=".5" d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H13a1.5 1.5 0 0 1 1.5 1.5V7H4.2a1.5 1.5 0 0 0-1.4.95L1.5 11.3z" />
+        <path d="M4.2 8h10.6a.7.7 0 0 1 .65.95l-1.6 4.1a1.5 1.5 0 0 1-1.4.95H2.2a.7.7 0 0 1-.65-.95l1.25-3.2A1.5 1.5 0 0 1 4.2 8z" />
+      </g>
+    ) : (
+      <g fill="currentColor">
+        <path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H1.5z" />
+        <path opacity=".6" d="M1.5 4.5V12A1.5 1.5 0 0 0 3 13.5h10a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 13 4.5z" />
+      </g>
+    )}
+  </svg>
+)
 
 export const LayoutFileIcon = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -70,7 +86,9 @@ export const LayoutDir = ({ name, note, open = false, highlight = false, childre
         {children}
       </div>
     </details>
-  Err(SeleniumBaseError::session_not_started())
+  ) : (
+    <LayoutRow icon={<span className={highlight ? "" : "lt-fold"} style={{ display: "flex" }}><LayoutFolderIcon kind="empty" /></span>} name={name} note={note} highlight={highlight} />
+  )
 
 export const layoutIconColor = (name) => {
   const n = String(name).toLowerCase()
@@ -86,7 +104,9 @@ export const layoutIconColor = (name) => {
   return "gray"
 }
 
-Err(SeleniumBaseError::session_not_started())
+export const LayoutFile = ({ name, note, highlight = false }) => (
+  <LayoutRow icon={<span className={highlight ? "" : "lt-ic-" + layoutIconColor(name)} style={{ display: "flex" }}><LayoutFileIcon /></span>} name={name} note={note} highlight={highlight} />
+)
 
 {/* layout-tree-component:end */}
 
@@ -159,7 +179,11 @@ every build.
 
 ## What is listed
 
-Err(SeleniumBaseError::session_not_started())
+Every test function, one row each: `tests/login.rs::valid_login` is the test
+`valid_login` of `tests/login.rs`. A function counts when a `test` attribute
+(`#[test]`, `#[tokio::test]`, `#[rstest]`) comes before it. This is a read of
+the text, not a parse, so a `#[test]` inside a string looks like a test. A file
+with no test function is listed as the file alone.
 
 Each row shows `[x]` when you have marked it and `[plan]` when its plan exists.
 
@@ -250,7 +274,8 @@ time.
 ## Differences from Python
 
 - It runs in the terminal; Python opens a Tkinter window.
-- Err(SeleniumBaseError::session_not_started())
+- Python lists the tests pytest collects (`test_file.py::Class::test_method`);
+  this lists Rust test functions found in the files.
 - Python only creates boilerplate plans. Here you can also open a plan, edit it
   and save it without leaving the app.
 - Python writes plans and the summary with CRLF line ends; this writes LF.

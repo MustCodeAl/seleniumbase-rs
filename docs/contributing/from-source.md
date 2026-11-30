@@ -53,7 +53,23 @@ export const LayoutRow = ({ icon, name, note, highlight = false, button = false 
   </div>
 )
 
-Err(SeleniumBaseError::session_not_started())
+export const LayoutFolderIcon = ({ kind }) => (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+    {kind === "empty" ? (
+      <path fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" d="M2 4.2A1.2 1.2 0 0 1 3.2 3h3.1c.32 0 .62.13.85.35L8.4 4.6h4.4A1.2 1.2 0 0 1 14 5.8v6a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8z" />
+    ) : kind === "open" ? (
+      <g fill="currentColor">
+        <path opacity=".5" d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H13a1.5 1.5 0 0 1 1.5 1.5V7H4.2a1.5 1.5 0 0 0-1.4.95L1.5 11.3z" />
+        <path d="M4.2 8h10.6a.7.7 0 0 1 .65.95l-1.6 4.1a1.5 1.5 0 0 1-1.4.95H2.2a.7.7 0 0 1-.65-.95l1.25-3.2A1.5 1.5 0 0 1 4.2 8z" />
+      </g>
+    ) : (
+      <g fill="currentColor">
+        <path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H1.5z" />
+        <path opacity=".6" d="M1.5 4.5V12A1.5 1.5 0 0 0 3 13.5h10a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 13 4.5z" />
+      </g>
+    )}
+  </svg>
+)
 
 export const LayoutFileIcon = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -72,7 +88,9 @@ export const LayoutDir = ({ name, note, open = false, highlight = false, childre
         {children}
       </div>
     </details>
-  Err(SeleniumBaseError::session_not_started())
+  ) : (
+    <LayoutRow icon={<span className={highlight ? "" : "lt-fold"} style={{ display: "flex" }}><LayoutFolderIcon kind="empty" /></span>} name={name} note={note} highlight={highlight} />
+  )
 
 export const layoutIconColor = (name) => {
   const n = String(name).toLowerCase()
@@ -88,7 +106,9 @@ export const layoutIconColor = (name) => {
   return "gray"
 }
 
-Err(SeleniumBaseError::session_not_started())
+export const LayoutFile = ({ name, note, highlight = false }) => (
+  <LayoutRow icon={<span className={highlight ? "" : "lt-ic-" + layoutIconColor(name)} style={{ display: "flex" }}><LayoutFileIcon /></span>} name={name} note={note} highlight={highlight} />
+)
 
 {/* layout-tree-component:end */}
 
@@ -625,7 +645,14 @@ the results database is checked by `cargo check --features turso --all-targets`.
 
 ## Downloads without the network
 
-Err(SeleniumBaseError::session_not_started())
+The default test run needs no network. The tests of the downloads (chromedriver and the Chrome
+for Testing browsers, geckodriver, msedgedriver, the Selenium Server jar) run against a local
+[httpmock](https://docs.rs/httpmock) server: every download function has a crate-private variant
+that takes the addresses it reads (`Listings` in `browser/downloader.rs`, `Sources` in
+`browser/chrome_for_testing.rs`, `Hosts` in `browser/driver_install.rs`, `download_server_from`
+in `cli/scripts/sb_grid.rs`), and the public function calls it with the published ones, so the
+public API is the same. The tests that do reach the internet (`sbrs install` and
+`sbrs download server` run as the real binary, the Edge and Firefox driver tests) stay `#[ignore]`d.
 
 ## Checks for a release
 

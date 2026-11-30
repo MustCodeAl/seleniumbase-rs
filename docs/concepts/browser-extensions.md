@@ -83,7 +83,10 @@ see its. They share the DOM and events, not the objects.
 
 <Step title="Extension pages" icon="window-maximize">
 
-Err(SeleniumBaseError::session_not_started())
+HTML pages that belong to the extension: the popup that opens from the toolbar
+button, the side panel (Chrome's `sidePanel`, Firefox's sidebar), an options
+page, a page in the DevTools window. They have a `chrome-extension://` address
+(`moz-extension://` in Firefox) and the extension's permissions.
 
 </Step>
 

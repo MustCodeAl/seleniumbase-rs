@@ -15,7 +15,7 @@ and how to validate the generated Rust. It also has a table that maps each
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: `sbrs import-python FILE.py --output FILE.rs` converts a Python SeleniumBase or Selenium WebDriver test into Rust tests in the form `sbrs mkfile` writes: `#[rstest] #[tokio::test] async fn name(sb: Sb) -> Result<()> { sb.run(async |sb| { .. }).await }` (feature `testing`). Each `def test_*` method, `test_*` function, `with SB(...)` block or script is its own Rust test; `@parameterized.expand` and `@pytest.mark.parametrize` become `#[case]`s, `setUp` and `tearDown` run at the start and end of each test. A script that uses `sb_cdp.Chrome()`, `sb.cdp.*` or `activate_cdp_mode()` becomes a pure CDP test (`sb_cdp: SbCdp`, `Page` and `Locator` calls). Python variables, f-strings, `%` formatting, `for`, `if`/`elif`/`else`, `while`, `try`/`except` and `with self.frame_switch(..)` are translated; a text assertion without a selector looks at `html`, as in Python. Options: `--source` (`auto`, `selenium-base`, `selenium`), `--test-name` and `--output`. The output is a first draft: what it cannot translate becomes a `TODO` comment and a diagnostic. Review it, run `cargo fmt` and compile it before trusting it. The table "From sbase to sbrs" maps every `sbase` command to its `sbrs` command and says where they differ.
 
 </Visibility>
 
@@ -157,7 +157,15 @@ Values and statements are translated too:
   keeps its body under `if false`, with a `TODO`, so the body does not run until
   you decide.
 
-Err(SeleniumBaseError::session_not_started())
+A script that drives CDP Mode (`sb = sb_cdp.Chrome()`, `with SB(uc=True) as sb:`
+with `sb.activate_cdp_mode()`, or `sb.cdp.*` calls) becomes a pure CDP test:
+`sb_cdp: SbCdp` and `Page` and `Locator` calls (`page.locator("#a").click()`,
+`page.locator("h1").expect().to_contain_text(..)`,
+`page.locator(a).drag_to(&page.locator(b))`), with the `SelectBy`, `State` and
+`Scroll` imports it needs. `sb.quit()` is dropped, `open_new_tab` and
+`switch_to_tab(n)` rebind `page`, and `find_element(..).query_selector_all(..)`
+becomes `locator(..).all_waiting()`. The options of `SB(uc=True, ...)` are kept in
+a comment: set the matching settings (`sbase_config.toml` or `SB_*`).
 
 </Tab>
 

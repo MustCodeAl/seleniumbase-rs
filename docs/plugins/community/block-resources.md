@@ -16,13 +16,13 @@ so it needs a Chromium-based browser.
 
 Plugin name: `block-resources` (community plugin crate `seleniumbase-rs-plugin-block-resources`). Needs a Chromium browser.
 
-Err(SeleniumBaseError::session_not_started())
+Constructors: `BlockResources::images_and_fonts()`, `BlockResources::media()`, `BlockResources::stylesheets()`, `BlockResources::all()`, `BlockResources::kinds(...)`, `BlockResources::new(kinds, patterns)`, and `BlockResources::patterns(...)`.
 
 </Card>
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: block-resources is a standalone community plugin (`seleniumbase-rs-plugin-block-resources`, name `block-resources`, not part of `seleniumbase-rs-plugins-builtin`) for Chromium browsers (`Requirements::CHROMIUM_ONLY`). It combines declarative `Plugin::network` `NetRule::block` filters on CDP `ResourceKind` (catching dynamic CDN URLs without file extensions) with `Network.setBlockedURLs` URL patterns on every tab. Options in `[plugins.block-resources]`: `preset` (`"images-and-fonts"`, `"media"`, `"stylesheets"`, `"all"`), `strip` / `kinds` (`image`, `font`, `media`, `stylesheet`/`css`, `script`, `xhr`, `fetch`, `websocket`, `other`), and `patterns` (URL wildcard list). Constructors: `BlockResources::new(kinds, patterns)`, `images_and_fonts()`, `media()`, `stylesheets()`, `all()`, `kinds(...)`, and `patterns(...)`.
 
 </Visibility>
 
@@ -75,7 +75,12 @@ Configure through `[plugins.block-resources]` in `sbase_config.toml` or `--plugi
 
 ## How it works
 
-Err(SeleniumBaseError::session_not_started())
+The plugin is named `block-resources` and requires a Chromium browser
+(`Requirements::CHROMIUM_ONLY`). It declares `Capability::NetIntercept` rules via
+`Plugin::network` for configured `ResourceKind` values and URL patterns, and in
+`on_page_created` sends `Network.enable` and `Network.setBlockedURLs` when URL
+patterns are set. A failed command stops the tab, and the error names the plugin
+and the hook.
 
 ```mermaid
 sequenceDiagram

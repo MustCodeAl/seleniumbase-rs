@@ -4,7 +4,12 @@ sidebarTitle: "Metadata"
 description: "Reference for Metadata, what a plugin declares about itself (category, version, summary, capabilities, ordering edges, phase, seals and budgets), and for Category, Phase, Seals and Budgets."
 ---
 
-Err(SeleniumBaseError::session_not_started())
+A plugin says what it is and what it needs by returning a `Metadata` from
+`Plugin::metadata` (and, for a configurable plugin, from
+`Configurable::describe`). The set orders, checks, grants and audits plugins
+from it. Items are in `seleniumbase_rs_plugin`, defined in
+`crates/seleniumbase-rs-plugin/src/metadata.rs`. The design is on
+[Plugin architecture](/plugins/architecture).
 
 <RequestExample>
 
@@ -196,7 +201,10 @@ pub fn legacy() -> Self
 
 <ResponseField name="return" type="Metadata">
 
-Err(SeleniumBaseError::session_not_started())
+An undeclared plugin: `category: None` and `capabilities:
+CapabilitySet::legacy()` (`launch.args`, `launch.prefs`, `launch.headless`,
+`launch.proxy`, `launch.extensions`, `page.script:*`, `page.evaluate`,
+`raw:cdp`), the rest as in `new`.
 
 </ResponseField>
 
@@ -610,7 +618,11 @@ impl Seals {
 impl std::ops::BitOr for Seals { type Output = Self; }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+The scalar launch fields a plugin may seal against later change, combined with
+`|`. When a plugin whose metadata holds a seal changes that field in
+`before_launch`, a later plugin may set it again to the same value but not to
+another one (`PluginError::Sealed`). Two plugins that seal one field to
+different values cannot run together.
 
 <ResponseField name="Seals" type="flags">
 

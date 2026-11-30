@@ -251,7 +251,8 @@ Signature algorithms in wire order; empty when the extension is absent.
 
 </ResponseField>
 
-Err(SeleniumBaseError::session_not_started())
+`a()` is the `a` section; `raw(order)` is `JA4_r` for `Ja4Order::Sorted` and
+`JA4_ro` for `Ja4Order::Original`; `ja4(order)` is `JA4` or `JA4_o`.
 
 ## `Ja4Order`
 
@@ -342,7 +343,9 @@ pub enum Ja4Section {
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+A section of a fingerprint, named in errors and mismatches (`TlsSpec` overlays
+report `TlsSpecError::Ja4Mismatch(Ja4Section)`). Its `Display` is `a`, `ciphers`,
+`extensions` and `signature algorithms`.
 
 ## `Ja4Error`
 

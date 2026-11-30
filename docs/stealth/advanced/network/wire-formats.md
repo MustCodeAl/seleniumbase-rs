@@ -12,7 +12,7 @@ this feature builds BoringSSL and needs cmake and a C/C++ toolchain.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: every wire value comes from a capture tool and is stored as JSON in `src/network/spec/measured`. Today the only entry is Chrome 155.0.8059.40 on macOS (captured 2026-10-11); any other system is refused with `NotMeasured`. `seleniumbase_rs_stealth::network::spec` parses the TLS `ClientHello`, JA3, JA4, peetprint and Akamai strings. `seleniumbase_rs_stealth::network` turns a measured `WireFormat` into a wreq client, and `WireFormat::builder()` layers your own inputs over it, refusing what BoringSSL and wreq cannot send.
 
 </Visibility>
 
@@ -65,7 +65,9 @@ and commits the result.
 
 The same rule shows up higher up:
 
-- Err(SeleniumBaseError::session_not_started())
+- `WireFormat::for_system(Browser::Chrome, OsType::Windows)` and
+  `WireFormat::from_fingerprint` of a Windows `Fingerprint` return
+  `WireFormatError::WireMeasurement(WireMeasurementError::NotMeasured { .. })`.
 - `WireFormat::from_fingerprint` of a fingerprint whose user agent
   claims another Chrome major than the measured one returns
   `WireFormatError::VersionMismatch`: Chrome 155's handshake under a Chrome 153
@@ -90,7 +92,10 @@ To add the new version:
 
 <Step title="Update Chrome" icon="download">
 
-Err(SeleniumBaseError::session_not_started())
+Update Chrome. The tools start their own browser (the system Chrome, or the
+one `--chrome PATH` names), headed. Leave `--headless` off: a headless
+Chrome reports a different identity, so `capture_hints` refuses it
+(`CaptureError::Headless`) and the others do not measure its identity.
 
 </Step>
 
@@ -198,7 +203,11 @@ Compare JA4 when you compare a browser with a client.
 
 </Tip>
 
-Err(SeleniumBaseError::session_not_started())
+The spec types sit on top of the parsers. A `TlsSpec`
+(`TlsSpec::from_client_hello`) is the whole TLS profile as plain data, and an
+`H2Spec` (alias `H2Spec`; `H2Spec::from_capture`, `H2Spec::from_akamai`) is
+the HTTP/2 start. Each has `check_reproducible()`, which says whether the
+BoringSSL and wreq stack can send it, and names what it cannot.
 
 ## An impersonating client
 
@@ -240,7 +249,12 @@ async fn demo() -> Result<(), Box<dyn std::error::Error>> {
 - Cookies, redirects, body limits and the hand-over from a browser are not part
   of this client. That is what [`HttpSession`](/stealth/advanced/session/http-session) is for.
 
-Err(SeleniumBaseError::session_not_started())
+Other ways to get a profile: `WireFormat::for_system(kind, os)`,
+`WireFormat::from_fingerprint(&fp)` (a Chromium identity that claims
+the measured major; its `User-Agent`, languages and client hints are the
+fingerprint's, the hints computed from its Chrome major unless it sets its own)
+and `WireFormat::random(seed)`. To change the `Accept-Language`, localize the
+fingerprint first (`LocaleExt::localize`) and build the profile from the result.
 
 ## Custom inputs
 
@@ -285,7 +299,13 @@ client exists.
 
 ### What is refused
 
-Err(SeleniumBaseError::session_not_started())
+BoringSSL and wreq cannot emit everything a browser can. Anything they cannot
+reproduce is refused with a named error before a client exists, and
+`tests/impersonate_wire.rs` proves on the wire that an accepted input arrives as
+given. The errors are variants of `WireFormatError`: `Tls(..)` wraps
+`network::spec::tls_spec::TlsSpecError`, `Http2(..)` wraps `network::spec::h2_spec::H2SpecError`,
+`Convert(..)` wraps the rules that belong to the client stack itself. A string that
+is not well formed at all is `Ja3(..)`, `Ja4(..)`, `Peetprint(..)` or `Akamai(..)`.
 
 | Input | Refused | Error |
 |---|---|---|
@@ -330,11 +350,17 @@ fingerprint from the one you named.
 
 ## HTTP/3 and QUIC profiles
 
-Err(SeleniumBaseError::session_not_started())
+When connecting to origins that advertise HTTP/3 (`WireProtocol::Http3`), `seleniumbase_rs_stealth::network::spec::H3Spec` captures QUIC transport parameter ordering, HTTP/3 `SETTINGS` frames, and pseudo-header ordering (`:method`, `:authority`, `:scheme`, `:path`), while `seleniumbase_rs_stealth::network::Http3Client` (`Http3Options`, `Http3Request`, `Http3Response`) sends requests over QUIC. Enable HTTP/3 capture/sending support with the `http3` feature on the stealth wire layer; see [HTTP/3 and QUIC](/stealth/advanced/network/http3) for options and subprocess requirements, and [Network patching](/concepts/network-patching) for how TLS, HTTP/2, HTTP/3, and MitM layers work together.
 
 ## Where these types live
 
-Err(SeleniumBaseError::session_not_started())
+The parsers and the measured table are `seleniumbase_rs_stealth::network::spec`, on by
+default. `WireFormat`, `WireFormatBuilder`, `WireProtocol`, and
+`WireFormat::client_builder` are re-exported at `seleniumbase_rs_stealth::network`, which
+needs `features = ["network"]`. The module paths used above
+(`network::wire`, `codec::tls_spec`) are the same types. The item pages are
+[Stealth API: network](/stealth/api/network/overview), [WireMeasurement](/stealth/api/network/measurement),
+[TlsSpec](/stealth/api/network/tls-spec) and [WireFormat](/stealth/api/network/wire-format).
 
 <Columns cols={2}>
 

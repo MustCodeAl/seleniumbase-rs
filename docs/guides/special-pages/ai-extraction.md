@@ -14,14 +14,14 @@ Since v0.10.0, structured DOM extraction, HTML-to-Markdown conversion, JSON-LD p
 
 `seleniumbase-rs-plugin-extractor` provides two layers:
 
-- Err(SeleniumBaseError::session_not_started())
-- Err(SeleniumBaseError::session_not_started())
+- **In-browser plugin (`Extractor`)**: Discovers repeating cards, JSON-LD blocks, and tables on a live CDP page (`Extractor::discover`, `Extractor::extract`) or runs batch jobs via `sbrs plugin run extractor`.
+- **Pure offline HTML & AI helpers (`html`, `ai`)**: Convert captured HTML into clean Markdown (`html_to_markdown`, `html_to_markdown_with`, `MarkdownOptions`), parse page metadata (`PageMetadata`), JSON-LD (`extract_json_ld`, `extract_json_ld_raw`), HTML tables (`TableData`), and typed form payloads (`FormData`), plus optional provider-agnostic LLM prompt builders (`features = ["ai"]`: `AiPromptBuilder`, `object_schema`, `parse_ai_response`, `parse_ai_records`).
 
 <Info>
 
 **What you will learn**
 
-- Err(SeleniumBaseError::session_not_started())
+- How to convert HTML fetched from `Page::content()` or `BaseCase::page_source()` into token-efficient Markdown.
 - How to configure `MarkdownOptions` to strip links, drop images, or cap output characters.
 - How to extract `PageMetadata`, Schema.org JSON-LD, and HTML tables offline.
 - How to serialize typed Rust structs with `FormData` and build JSON-Schema LLM prompts with `AiPromptBuilder`.

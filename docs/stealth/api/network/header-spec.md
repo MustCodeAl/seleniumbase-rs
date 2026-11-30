@@ -6,9 +6,21 @@ description: "Header names, order and values per request shape in seleniumbase-r
 
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: network::spec</Badge>
 
-Err(SeleniumBaseError::session_not_started())
+A `HeaderSpec` says which headers a request carries, in which order, with which
+capitalisation, for two request shapes: a top-level navigation
+(`RequestShape::Document`) and a script-issued request (`RequestShape::Fetch`).
+Most values are literal. The ones that belong to the caller's identity are
+placeholders, resolved at request time from a `ClientHeaders`: the `User-Agent`,
+`Accept-Language`, the client hints and the cookie. Because the caller supplies
+them, any of them can change without touching the spec, and any header can be
+replaced by name with `ClientHeaders::override_header` or `HeaderSpec::with_header`.
 
-Err(SeleniumBaseError::session_not_started())
+A spec is built from a captured header list (`HeaderSpec::from_captured`), or
+written by hand as plain data and checked with `HeaderSpec::validate`. Names keep
+the capitalisation they were captured with (HTTP/1 shows it); an HTTP/2 sender
+lowercases them. The HTTP/2 `priority` header is not part of the lists: it depends
+on what the request is for, so it is looked up by the `Sec-Fetch-Dest` value with
+`priority_for` and goes last in the header block.
 
 <RequestExample>
 

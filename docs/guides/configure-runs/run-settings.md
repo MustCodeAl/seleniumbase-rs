@@ -26,13 +26,17 @@ lists the limits.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: `RunSettings` carries the run-wide knobs of Python's pytest options as plain data, built with `RunSettings::builder()` and its setters `demo_mode`, `slow_mode`, `demo_sleep`, `message_duration`, `default_timeout`, `skip_js_waits`, `record_sleep` and `reset_visual_baseline`, then `build()`. Pass the result with `BrowserConfigBuilder::run_settings` or `BaseCase::set_run_settings`. `RunSettings::default()` changes nothing. Nothing reads them from the command line, the environment or a config file. Keep demo and slow mode out of CI.
 
 </Visibility>
 
 ## The settings
 
-Err(SeleniumBaseError::session_not_started())
+`RunSettings` and `PauseKind` are at the crate root (`seleniumbase_rs::RunSettings`;
+the module is `seleniumbase_rs::api::run_settings`). Every setting below is a
+setter of `RunSettingsBuilder`: `RunSettings::builder()` starts from the default
+(or `settings.into_builder()` from settings you hold), each setter takes and
+returns the builder, and `build()` returns the `RunSettings`.
 
 <ParamField body="demo_mode" type="bool" default="off">
 
@@ -70,7 +74,7 @@ How long `post_message` and its relatives keep a message on the page, to the mil
 
 Python option: none (Rust only; `SB_TIMEOUT` sets it from the environment).
 
-Err(SeleniumBaseError::session_not_started())
+The default wait of the `BaseCase`, as `set_timeout` sets it, in whole seconds (a part of a second rounds up). `BaseCase::new` (and so `run_browser_test` and `Plugins::run_browser_test`) starts with it; `set_run_settings` does not change the timeout, `set_timeout` does.
 
 </ParamField>
 
@@ -129,7 +133,12 @@ assert_eq!(settings.message_duration(), Duration::from_millis(2550));
 
 ## A complete test
 
-Err(SeleniumBaseError::session_not_started())
+This test is for watching. It needs a visible browser, so it sets
+`headless(false)`. The settings go in the configuration, so they apply from
+the first action: a `BaseCase` made from a configuration (`BaseCase::new`, and
+so `run_browser_test` and `Plugins::run_browser_test`) starts with the
+`BrowserConfigBuilder::run_settings` it carries. To change them later, call
+`set_run_settings` on the case.
 
 ```rust,no_run
 use std::time::Duration;
@@ -209,7 +218,11 @@ fn run_settings_from_env() -> RunSettings {
 }
 ```
 
-Err(SeleniumBaseError::session_not_started())
+Then build the configuration with
+`BrowserConfig::builder().run_settings(run_settings_from_env()).build()?` (or call
+`sb.set_run_settings(run_settings_from_env())` on a `BaseCase` you made with
+`BaseCase::new`).
+Run the test with `MY_DEMO=1 cargo test login_for_a_demo -- --nocapture`.
 
 ## Which calls honour which setting
 

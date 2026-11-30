@@ -12,7 +12,7 @@ In `v0.10.0`, the GCS and Azure uploaders moved out of `seleniumbase-rs` core in
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: `seleniumbase-rs-plugin-cloud-logging` (plugin name `"cloud-logging"`) provides `GcsUploader` (`SB_GCS_BUCKET`, `GCS_ACCESS_TOKEN`), `AzureBlobUploader` (`AZURE_BLOB_URL` SAS PUT URL), `CloudLoggingPlugin`, `CloudLoggingConfig` (`provider`: `"gcs"` or `"azure"`, `artifact_path`, `object_name`), `CloudProvider`, and `CloudUploadError`. Uploads run directly via `upload(...)`, automatically on `Plugin::on_close`, or on demand through `Task::run`. Declares `Capability::Task`, `Capability::HostNet(NetScope::Any)`, and `Capability::HostFsRead(PathScope::RunOutput)`.
 
 </Visibility>
 
@@ -71,7 +71,7 @@ async fn upload_to_azure() -> seleniumbase_rs_plugin_cloud_logging::Result<()> {
 
 - **Configuration (`[plugins.cloud-logging]`)**:
   - `provider`: `"gcs"` (default) or `"azure"`.
-  - Err(SeleniumBaseError::session_not_started())
+  - `artifact_path`: optional local file path uploaded automatically in `on_close` (or used as default by `Task::run`).
   - `object_name`: optional GCS object name (defaults to the local filename when omitted).
-- Err(SeleniumBaseError::session_not_started())
+- **Capabilities**: `Capability::Task`, `Capability::HostNet(NetScope::Any)`, `Capability::HostFsRead(PathScope::RunOutput)`.
 - **Error type**: `CloudUploadError` (`MissingEnv`, `InvalidTarget`, `Io`, `Upload { status, body }`, `Request`).

@@ -24,7 +24,7 @@ starts.
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: fetcher is a built-in core plugin (feature `plugin-fetcher`, name `fetcher`) for Chromium on the pure CDP engine. Options live in `[plugins.fetcher]`: `strip` (resource kinds to fail: `stylesheet`, `image`, `media`, `font`, `script`, `xhr`, `fetch`, `websocket`, `other`; default empty), `block` (URL patterns to fail, `*` and `?`), `capture` (URL patterns whose responses are recorded), `headers` (request headers to add), `header_urls` (the URLs the headers go to; empty means every request), `referrer_policy` (optional global `ReferrerPolicy` string), `referrer_rules` (optional `ReferrerRuleSet` mapping URL globs to replacement `Referer` headers or `no-referrer`), `max_body_bytes` (2 MiB, at most 64 MiB) and `max_captures` (500, at most 100000). An unknown option is an error. Its task, run with `sbrs plugin run fetcher --input FILE`, takes `{urls, delay_ms?, warm_up?}` or job objects `{url, max_bytes?, mode?, js_render?, wait_for?, wait_ms?, scroll_y?, actions?, extract?, markdown?, screenshot?}` (at most 10000 URLs, a pause of at most 60000 ms, `warm_up` true by default). In `"fetch"` mode it runs `fetch(url, {credentials: "include"})` inside one tab; in `"navigate"` mode (or when DOM options such as `wait_for`, `scroll_y`, `screenshot`, `actions`, `extract`, or `markdown` are given) it opens and renders the page before extracting data. It records one line per job and the summary `{total, ok, failed, captured}`. The records of `capture` are read in Rust with `Fetcher::captured()` or `take_captured()`. The headers `Cookie`, `Authorization`, `Proxy-Authorization` and `Set-Cookie` read `[redacted]` in a record. Only http and https addresses without credentials are accepted. The plugin's own tests use fakes, so its behaviour in a real Chrome is not shown by them.
 
 </Visibility>
 
@@ -117,7 +117,9 @@ let options = LaunchOptions::builder()
 Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 ```
 
-Err(SeleniumBaseError::session_not_started())
+`build()` reports a mistake in the name or the options as
+`SeleniumBaseError::Plugin`. To read the records of `capture`, keep a handle on
+the plugin; see [Records](#records).
 
 </Tab>
 
@@ -145,7 +147,10 @@ fail) go in `[plugins.fetcher]`; see [Options](#options).
 
 ### Record what a page loads
 
-Err(SeleniumBaseError::session_not_started())
+Many pages fetch their data as JSON. The `capture` option records the responses
+of the addresses you name (`capture = ["*/api/*"]`), and Rust code reads them
+with `Fetcher::captured()` or `take_captured()`. To keep everything a tab
+loads, record a HAR file ([Recording a HAR](/guides/browser-engines/pure-cdp#recording-a-har)).
 
 ### Change what pages load
 

@@ -349,7 +349,14 @@ extensions it supports (the `ClientHello`, including the server name it wants in
 the SNI field and the protocols it offers in ALPN), the server picks, and they
 agree on keys. From then on everything is encrypted.
 
-Err(SeleniumBaseError::session_not_started())
+The server also proves who it is with a **certificate**: a signed statement
+"this key belongs to `shop.example.com`", issued by a certificate authority
+(CA) the browser trusts. The browser checks the chain of signatures up to a
+trusted root, the name against the address, and the dates. If a check fails,
+the page does not load and Chrome reports an error such as
+`net::ERR_CERT_AUTHORITY_INVALID` (unknown signer) or
+`net::ERR_CERT_DATE_INVALID` (expired). **HSTS** is a header that tells the
+browser to refuse plain HTTP for a site from then on.
 
 For tests against your own server with a self-signed certificate:
 
@@ -506,7 +513,11 @@ for seen in interception.log() {
 interception.stop().await?; // stops intercepting and resumes normal traffic
 ```
 
-Err(SeleniumBaseError::session_not_started())
+A `Response` is built with `Response::new(status, body)`, `Response::json`,
+`Response::html`, and `.header(name, value)`. A modifying rule can also use
+`remove_header`, `redirect_to`, `change_method` and `replace_body`. Every
+`Seen` pairs the `Request` (its `url`, `method`, `resource_type` and `headers`)
+with the `Outcome`.
 
 <Tip>
 
@@ -537,7 +548,12 @@ println!("{} requests", har.log.entries.len());
 har.save("example.har")?; // HAR 1.2 JSON; to_json() gives the same as a String
 ```
 
-Err(SeleniumBaseError::session_not_started())
+`Page::start_har()` records with the defaults. By default response bodies up
+to `DEFAULT_MAX_CONTENT_BYTES` (1 MiB) are stored; `HarOptions::max_content_bytes`
+changes that, up to the hard limit `MAX_CONTENT_BYTES` (64 MiB), and
+`HarOptions::content(false)` leaves bodies out. The `Har` type models the
+whole HAR 1.2 structure (`log`, `pages`, `entries`, each with `request`,
+`response`, `cache` and `timings`).
 
 <Warning>
 

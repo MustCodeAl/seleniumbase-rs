@@ -12,7 +12,7 @@ In `v0.10.0`, OCR support moved out of `seleniumbase-rs` core (`src/ocr.rs`) int
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: `seleniumbase-rs-plugin-ocr` (plugin name `"ocr"`) exports `OCR_MODELS` (pinned filenames and SHA-256 digests for `text-detection.rten` and `text-recognition.rten`), `resolve_models_dir(explicit)` (honoring `SB_OCR_MODELS` or the platform cache directory), `validate_png_header(bytes)`, `sha256_hex(bytes)`, `OcrConfig`, `OcrPlugin`, and `OcrError`. Declares `Capability::Task` and `Capability::HostFsRead(PathScope::RunOutput)`.
 
 </Visibility>
 

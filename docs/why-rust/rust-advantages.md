@@ -83,7 +83,9 @@ browsers start and reuses them, so ten tasks do not open ten Chromes. See
 
 ## One helper for both engines
 
-Err(SeleniumBaseError::session_not_started())
+`BrowserApi`, `ElementApi`, `AssertionApi` and `ScreenshotApi` are traits that
+both `BaseCase` (WebDriver) and `sb_cdp::Page` (pure CDP) implement. Write a
+helper once against the traits and call it with either engine:
 
 ```rust,ignore src/helpers.rs
 use seleniumbase_rs::{AssertionApi, BrowserApi, ElementApi};
@@ -113,7 +115,11 @@ Choices are enums, not strings, so a typo does not compile:
 | `by="text"` | `SelectBy::Text("Large")`, `SelectBy::Index(2)` | does not compile |
 | `"random"` | `Spoof::Random`, `Spoof::Value(..)`, `Spoof::Off` | does not compile |
 
-Err(SeleniumBaseError::session_not_started())
+Values that only make sense together are checked when you build them:
+`LaunchOptions::builder()...build()?` and `Fingerprint::builder()...build()?`
+return an error that names the problem (such as `Off` on a setting that cannot
+be turned off) before any browser starts. See
+[Design: fingerprint API v2](/design/fingerprint-api-v2).
 
 ## Tests are Cargo tests
 

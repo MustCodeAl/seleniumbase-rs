@@ -4,7 +4,7 @@ sidebarTitle: "Keys"
 description: "W3C WebDriver and Python Selenium keyboard key constants and engine mapping (Keys)."
 ---
 
-# Err(SeleniumBaseError::session_not_started())
+# Keyboard Keys (`seleniumbase_rs::Keys`)
 
 The `Keys` struct defines special keyboard key constants matching W3C WebDriver specification and Python Selenium's `selenium.webdriver.common.keys.Keys`.
 
@@ -67,7 +67,7 @@ async fn search_with_enter(sb: Sb) -> Result<()> {
 
 ### Pure CDP Mode (`sb_cdp`)
 
-Err(SeleniumBaseError::session_not_started())
+In pure CDP mode, special key constants are automatically resolved into native keyboard events (`Key::Enter`, `Key::Tab`, etc.):
 
 ```rust
 use seleniumbase_rs::testing::{rstest, sb_cdp, SbCdp};
@@ -87,7 +87,7 @@ async fn press_special_key(sb_cdp: SbCdp) -> Result<()> {
 }
 ```
 
-### Err(SeleniumBaseError::session_not_started())
+### Code Point Mapping (`Keys::to_key`)
 
 `Keys::to_key(ch: char) -> Option<Key>` converts a single character (including Unicode PUA characters) to the underlying engine's `Key` representation:
 

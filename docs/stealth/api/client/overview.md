@@ -6,7 +6,7 @@ description: "API reference for Layer 2 of seleniumbase-rs-stealth (seleniumbase
 
 <Badge color="blue">Layer 2: client</Badge> <Badge color="green">Pure Rust (zero BoringSSL)</Badge> <Badge color="green">no unsafe</Badge>
 
-Err(SeleniumBaseError::session_not_started())
+`seleniumbase_rs_stealth::client` (`src/client/` in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth), feature `client`) is Layer 2 of the stealth stack. It turns a Layer 1 [`identity`](/stealth/api/identity/overview) into launch flags, CDP protocol overrides, and self-contained JavaScript init scripts, and attaches them directly to pure CDP (`LaunchOptions`, `sb_cdp::Page`) or WebDriver/UC (`BrowserConfig`, `BaseCase`).
 
 It is pure Rust, compiles with zero BoringSSL or cmake, and keeps the core `Plugin` hook adapter `pub(crate)` internal so callers configure stealth with ergonomic methods rather than manually assembling `PluginSet`s.
 
@@ -108,9 +108,9 @@ Refine any `StealthLayer` with `.with_script_options(&options)`. Inspect it with
 
 Every field on `StealthScriptOptions` has a matching `const fn` builder setter (for example `.canvas_noise(true)`, `.worker_spoofing(false)`, `.beacon_guard(true)`).
 
-## Err(SeleniumBaseError::session_not_started())
+## Engine extension traits (`client::apply`)
 
-Err(SeleniumBaseError::session_not_started())
+Import these traits from `seleniumbase_rs_stealth::client` (or `seleniumbase_rs_stealth::client::apply`):
 
 | Trait | Implemented on | Methods |
 |---|---|---|
@@ -121,7 +121,7 @@ Err(SeleniumBaseError::session_not_started())
 
 ## `StealthPlan`
 
-Err(SeleniumBaseError::session_not_started())
+`StealthPlan::new(&fp)` computes the ordered CDP commands for any transport (`sb_cdp::Page`, `BaseCase::execute_cdp_with_params`, or embedded CEF/WebView2):
 
 | Method | Description |
 |---|---|

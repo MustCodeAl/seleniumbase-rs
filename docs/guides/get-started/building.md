@@ -53,7 +53,23 @@ export const LayoutRow = ({ icon, name, note, highlight = false, button = false 
   </div>
 )
 
-Err(SeleniumBaseError::session_not_started())
+export const LayoutFolderIcon = ({ kind }) => (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+    {kind === "empty" ? (
+      <path fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" d="M2 4.2A1.2 1.2 0 0 1 3.2 3h3.1c.32 0 .62.13.85.35L8.4 4.6h4.4A1.2 1.2 0 0 1 14 5.8v6a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8z" />
+    ) : kind === "open" ? (
+      <g fill="currentColor">
+        <path opacity=".5" d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H13a1.5 1.5 0 0 1 1.5 1.5V7H4.2a1.5 1.5 0 0 0-1.4.95L1.5 11.3z" />
+        <path d="M4.2 8h10.6a.7.7 0 0 1 .65.95l-1.6 4.1a1.5 1.5 0 0 1-1.4.95H2.2a.7.7 0 0 1-.65-.95l1.25-3.2A1.5 1.5 0 0 1 4.2 8z" />
+      </g>
+    ) : (
+      <g fill="currentColor">
+        <path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.38a1.5 1.5 0 0 1 1.06.44L8.5 4H1.5z" />
+        <path opacity=".6" d="M1.5 4.5V12A1.5 1.5 0 0 0 3 13.5h10a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 13 4.5z" />
+      </g>
+    )}
+  </svg>
+)
 
 export const LayoutFileIcon = () => (
   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -72,7 +88,9 @@ export const LayoutDir = ({ name, note, open = false, highlight = false, childre
         {children}
       </div>
     </details>
-  Err(SeleniumBaseError::session_not_started())
+  ) : (
+    <LayoutRow icon={<span className={highlight ? "" : "lt-fold"} style={{ display: "flex" }}><LayoutFolderIcon kind="empty" /></span>} name={name} note={note} highlight={highlight} />
+  )
 
 export const layoutIconColor = (name) => {
   const n = String(name).toLowerCase()
@@ -88,7 +106,9 @@ export const layoutIconColor = (name) => {
   return "gray"
 }
 
-Err(SeleniumBaseError::session_not_started())
+export const LayoutFile = ({ name, note, highlight = false }) => (
+  <LayoutRow icon={<span className={highlight ? "" : "lt-ic-" + layoutIconColor(name)} style={{ display: "flex" }}><LayoutFileIcon /></span>} name={name} note={note} highlight={highlight} />
+)
 
 {/* layout-tree-component:end */}
 
@@ -100,7 +120,7 @@ workspace layout, the checks, the real-Chrome tests and build problems), see
 
 <Visibility for="agents">
 
-Err(SeleniumBaseError::session_not_started())
+Summary for AI exports: install Rust 1.100 (rustup), a C compiler and Google Chrome, then clone the repository and run `cargo build --bin sbrs` and `sbrs doctor`. Without a checkout, use `brew install mustcodeal/tap/sbrs` or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --locked`. Release v0.11.0 carries prebuilt archives for five platforms (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), which `cargo binstall` and mise's `github:` backend install directly (see [Install sbrs with mise](#install-sbrs-with-mise)). The library has no default features; the command-line package `seleniumbase-rs-cli` turns on `pdf` and `mcp-server`. With `[tool_alias] sbrs = "github:MustCodeAl/seleniumbase-rs"` in `mise.toml`, `mise ls-remote sbrs` lists the release versions and `mise use -g sbrs@0.11.0` installs `sbrs` and `sbrs-mcp` onto `PATH`; or build from source with `cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.11.0`. mise installs no completions; the archive holds them in `completions/` under `mise where sbrs`, and `sbrs completions <shell>` writes them for any install.
 
 </Visibility>
 
@@ -409,7 +429,9 @@ completions <shell>` (see [the CLI page](/ecosystem/cli/usage)).
 
 ### mise
 
-Err(SeleniumBaseError::session_not_started())
+[mise](https://mise.jdx.dev) installs both binaries with its built-in `github:`
+backend (downloading the prebuilt archive for macOS, Linux, or Windows), or via
+`cargo:` when building from source. Add a `[tool_alias]` so `sbrs` resolves cleanly:
 
 ```toml ~/.config/mise/config.toml
 [tool_alias]
@@ -453,7 +475,11 @@ package `seleniumbase-rs`:
 
 ## Install sbrs with mise
 
-Err(SeleniumBaseError::session_not_started())
+[mise](https://mise.jdx.dev) can install, pin and upgrade `sbrs` and `sbrs-mcp`
+without a checkout of this repository. Its built-in `github:` backend downloads
+prebuilt release archives across macOS (Apple Silicon and Intel), Linux (`x86_64`
+and `aarch64`), and Windows (`x86_64`). Add the `sbrs` alias once so you can use
+`sbrs` directly as the tool name:
 
 ```toml ~/.config/mise/config.toml
 [tool_alias]
@@ -923,7 +949,13 @@ non-root `sbrs` user of the image with the sandbox on was not tried.
 
 <Badge color="blue">Checked by hand: Windows 11</Badge>
 
-Err(SeleniumBaseError::session_not_started())
+**Status:** on Windows 11 x64 (Rust 1.99, Chrome 154 and 155, Edge 155, Firefox
+153) formatting, clippy, the whole test suite and the real-browser tests pass,
+and the Tauri example builds its `.msi` and setup `.exe`. (The stealth layer,
+then the `impersonate` feature, built and passed there too; it now lives in
+[seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
+with its CMake, NASM and LLVM requirements.) Install steps:
+[Building and installing](#what-you-need).
 
 **What works differently**
 

@@ -48,7 +48,14 @@ The engine-spoofing arguments are on
 
 ## Evasion scripts
 
-Err(SeleniumBaseError::session_not_started())
+`evasions::session_script(&fingerprint)` is the script a session that drives a
+real Chrome runs before any page script. The pure CDP engine and the WebDriver
+sessions both use it, so one fingerprint gives the same page-side identity in
+either. `evasions::bootstrap_script` is the full set, for a browser that lacks
+`navigator.plugins`, `mimeTypes` and `navigator.connection`. Both are
+assembled from the [evasion providers](/stealth/advanced/client/providers) in
+priority order. WebDriver sessions also run `evasions::cdc_scrub()` on every
+navigation, which removes the `cdc_` markers chromedriver leaves on `window`.
 
 ```rust
 use seleniumbase_rs_stealth::client::evasions;
@@ -63,7 +70,8 @@ assert!(!overrides.is_empty());
 
 ## Native-level (CDP) spoofing
 
-Err(SeleniumBaseError::session_not_started())
+When a session has a CDP connection (`DriverMode::Uc`, `DriverMode::Cdp`, or the
+Pure CDP engine), a fingerprint is applied in two layers:
 
 1. The evasion script, assembled from the providers below and registered with
    `Page.addScriptToEvaluateOnNewDocument`. Page scripts can *in principle*

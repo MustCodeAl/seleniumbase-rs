@@ -10,7 +10,10 @@ launcher, `src/browser/mise_driver.rs`) and taken out again, because `sbrs`
 already installs chromedriver and matches it to the installed Chrome, so the
 plugin only duplicated that. This page stays as the record of the design.
 
-Err(SeleniumBaseError::session_not_started())
+A [mise](https://mise.jdx.dev) plugin that installs, upgrades and removes
+chromedriver. Versions come from the Chrome for Testing JSON this crate already
+uses. How to use it: [Manage chromedriver with mise](/guides/get-started/building#manage-chromedriver-with-mise).
+This page records what was chosen and why, and what is left.
 
 ## A tool plugin
 
@@ -21,7 +24,12 @@ mise has several Lua plugin shapes. Pages used here:
 - [Backend plugins](https://mise.jdx.dev/backend-plugin-development.html) (a family of tools under one prefix)
 - [Plugin Lua reference](https://mise.jdx.dev/plugin-lua-modules.html) (the modules, `RUNTIME`, and which hook files decide the type)
 
-Err(SeleniumBaseError::session_not_started())
+The first draft of this page chose a backend plugin (`sbrs:chromedriver` and
+`sbrs:uc-chromedriver`), because it counted two tools. Only one is built, and
+mise's pages say to write a tool plugin for one tool and a backend plugin for a
+family. A tool plugin also gives mise the download: the plugin returns a URL,
+and mise fetches the archive, unpacks it and runs nothing from it. A backend
+plugin installs by itself, and mise does not look at what it downloads.
 
 | Hook | File | What it does here |
 | --- | --- | --- |
@@ -83,7 +91,7 @@ program, which keeps the shell prompt fast. The launcher itself does not read
 A `uc-chromedriver` tool would do two steps, in order:
 
 1. `sbrs install chromedriver <version>`, which is the crate's own download into `downloaded_drivers/`.
-2. Err(SeleniumBaseError::session_not_started())
+2. The crate's patcher, `seleniumbase_rs::evasion::patcher::patch_chromedriver` (`src/evasion/patcher.rs`), which calls `ChromedriverPatcher::new(path).patch(EnginePatch::all())`.
 
 Lua cannot call that function. `sbrs patch-chromedriver --path FILE` patches a
 file in place, and a file in mise's install folder must not be patched in place:
