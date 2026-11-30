@@ -32,6 +32,7 @@ fn driver_version_from_capabilities(capabilities: &Value) -> Option<String> {
 /// `https` URL with a host name, `localhost` or an IPv4 address (and an
 /// optional port and path), or one of the browser schemes `about:`, `blob:`,
 /// `chrome:`, `data:`, `edge:` and `file:`.
+#[expect(clippy::expect_used, reason = "a constant pattern: a bad one is a bug, not an input error")]
 fn is_valid_url_text(url: &str) -> bool {
     // Python's pattern from `page_utils.is_valid_url`, case-insensitive.
     static HTTP_URL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();

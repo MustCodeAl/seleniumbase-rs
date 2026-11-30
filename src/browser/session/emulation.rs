@@ -131,7 +131,10 @@ impl BrowserSession {
 
 /// The URL patterns of the `Network.setBlockedURLs` commands in `commands`,
 /// each once.
-#[allow(dead_code)]
+#[cfg_attr(
+    not(feature = "plugins"),
+    expect(dead_code, reason = "only the plugin hooks call it")
+)]
 pub(crate) fn blocked_patterns<M: AsRef<str>>(commands: &[(M, Value)]) -> Vec<String> {
     let mut urls: Vec<String> = Vec::new();
     for (_, params) in commands

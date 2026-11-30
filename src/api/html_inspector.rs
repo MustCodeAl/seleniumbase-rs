@@ -751,6 +751,10 @@ fn element_selector(element: &ElementRef<'_>) -> String {
     steps.join(" > ")
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "called with the inspector's constant selectors: a bad one is a bug, not an input error"
+)]
 fn selector(value: &str) -> Selector {
     Selector::parse(value).expect("built-in inspector selector must compile")
 }

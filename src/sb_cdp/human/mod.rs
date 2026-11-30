@@ -24,12 +24,12 @@
 //! # }
 //! ```
 
-#[allow(
+#[expect(
     clippy::pedantic,
     reason = "moved from evasion; pedantic cleanup tracked separately"
 )]
 pub mod behavior;
-#[allow(
+#[expect(
     clippy::pedantic,
     reason = "moved from evasion; pedantic cleanup tracked separately"
 )]

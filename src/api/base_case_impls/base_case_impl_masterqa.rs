@@ -17,8 +17,8 @@ impl BaseCase {
 
     /// Starts a new MasterQA verification session.
     pub fn start_qa_session(&mut self, title: &str) -> &mut MasterQaSession {
-        self.qa_session = Some(MasterQaSession::new(title));
-        self.qa_session.as_mut().unwrap()
+        self.qa_session.insert(MasterQaSession::new(title))
+
     }
 
     /// Prompts the user for a manual verification step and records it in the

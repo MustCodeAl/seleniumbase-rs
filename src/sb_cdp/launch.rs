@@ -205,7 +205,7 @@ pub struct LaunchOptions {
     pub(crate) webrtc: Option<WebRtcPolicy>,
     pub(crate) shield_webrtc: bool,
     /// What every tab is made to look like, if a fingerprint was given.
-    #[allow(dead_code, reason = "retained for stealth plugin hook")]
+    #[expect(dead_code, reason = "retained for stealth plugin hook")]
     pub(crate) identity: Option<()>,
     /// The settings these options were made from, kept so that one of them can change and the
     /// options be made again ([`into_builder`](Self::into_builder)). The fields above are

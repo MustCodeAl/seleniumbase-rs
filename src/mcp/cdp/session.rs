@@ -78,7 +78,7 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
     ]
 }
 
-#[allow(
+#[expect(
     clippy::large_futures,
     reason = "Browser::launch and attach in async block"
 )]

@@ -1228,7 +1228,7 @@ impl StreamRecordingState {
     }
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "internal streaming recorder helper"
 )]
@@ -1296,7 +1296,7 @@ async fn record_stream(
     .await
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "internal streaming recorder helper"
 )]

@@ -41,7 +41,7 @@ pub fn proxy_auth_manifest() -> String {
         "host_permissions": ["<all_urls>"],
         "background": { "service_worker": "background.js" },
     });
-    serde_json::to_string_pretty(&manifest).expect("a JSON value serialises")
+    format!("{manifest:#}")
 }
 
 /// The extension's `background.js`, which answers with `username` and
@@ -66,8 +66,8 @@ pub fn proxy_auth_manifest() -> String {
 /// ```
 #[must_use]
 pub fn proxy_auth_background_js(username: &str, password: &str) -> String {
-    let username = serde_json::to_string(username).expect("a string serialises");
-    let password = serde_json::to_string(password).expect("a string serialises");
+    let username = serde_json::Value::from(username).to_string();
+    let password = serde_json::Value::from(password).to_string();
     format!(
         r#"const credentials = {{ username: {username}, password: {password} }};
 const answered = new Set();
@@ -218,7 +218,7 @@ mod tests {
     fn credentials_are_written_as_json_string_literals() {
         let hostile = "p\"w\\d\n</script>';alert(1);//\u{2028}";
         let script = proxy_auth_background_js("us\"er", hostile);
-        let literal = serde_json::to_string(hostile).expect("a string serialises");
+        let literal = serde_json::Value::from(hostile).to_string();
         assert!(script.contains(&format!("password: {literal}")), "{script}");
         assert!(script.contains(r#"username: "us\"er""#), "{script}");
         // The raw characters never reach the script unescaped.

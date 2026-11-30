@@ -69,7 +69,10 @@ impl Settings {
                 "the pure CDP engine starts Chrome or Chromium; set chrome_bin to run {browser}"
             )));
         }
-        #[cfg_attr(not(feature = "plugins"), allow(unused_mut))]
+        #[cfg_attr(
+            not(feature = "plugins"),
+            expect(unused_mut, reason = "only the plugins feature changes the config")
+        )]
         let mut config = self.to_browser_config();
         #[cfg(feature = "plugins")]
         {

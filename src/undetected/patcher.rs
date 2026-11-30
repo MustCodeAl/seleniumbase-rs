@@ -1074,7 +1074,6 @@ fn patch_to_cached_copy(
     Ok(())
 }
 
-#[allow(clippy::collapsible_if)]
 fn find_companion_binary_for(source: &Path) -> Option<PathBuf> {
     let parent = source.parent()?;
     if parent.file_name().and_then(|n| n.to_str()) == Some("MacOS")
@@ -1261,54 +1260,34 @@ struct MarkerPatterns {
     debug_flag_markers: Regex,
 }
 
+/// Compiles one of this module's constant patterns.
+#[expect(
+    clippy::expect_used,
+    reason = "the patterns are constants: a bad one is a bug, not an input error"
+)]
+fn static_regex(pattern: &str) -> Regex {
+    Regex::new(pattern).expect("a constant pattern compiles")
+}
+
 fn marker_patterns() -> &'static MarkerPatterns {
     static PATTERNS: std::sync::OnceLock<MarkerPatterns> = std::sync::OnceLock::new();
     PATTERNS.get_or_init(|| MarkerPatterns {
-        cdc_properties: Regex::new(r"window\.cdc_[a-zA-Z0-9]{22}_")
-            .expect("valid static cdc_properties regex"),
-        cdc_prefixes: Regex::new(r#"['\"]?\$cdc_[a-zA-Z0-9]{22}_['\"]?"#)
-            .expect("valid static cdc_prefixes regex"),
-        cdc_blocks: Regex::new(r"\{window\.cdc.*?;\}").expect("valid static cdc_blocks regex"),
-        webdriver_markers: Regex::new(r"__webdriver|__selenium|__driver")
-            .expect("valid static webdriver_markers regex"),
-        extra_driver_globals: Regex::new(
-            r"__fxdriver|__nightmare|_phantom|callPhantom|calledSelenium|\$wdc_|__lastWatir",
-        )
-        .expect("valid static extra_driver_globals regex"),
-        dom_automation: Regex::new(r"domAutomationController|domAutomation")
-            .expect("valid static dom_automation regex"),
-        chrome_driver_versions: Regex::new(r"(?:Chrome|Edge)Driver/\d+\.\d+\.\d+\.\d+")
-            .expect("valid static chrome_driver_versions regex"),
-        headless_user_agent: Regex::new(r"HeadlessChrome")
-            .expect("valid static headless_user_agent regex"),
-        navigator_webdriver: Regex::new(r"navigator\.webdriver\s*=\s*(!0|true)")
-            .expect("valid static navigator_webdriver regex"),
-        automation_flags: Regex::new(
-            r"kAutomationControlled|AutomationControlled|enable-automation|webdriver-active",
-        )
-        .expect("valid static automation_flags regex"),
-        cdp_isolation_markers: Regex::new(
-            r"__puppeteer_evaluation_script__|__playwright_evaluation_script__",
-        )
-        .expect("valid static cdp_isolation_markers regex"),
-        source_urls: Regex::new(
-            r"//[#@]\s*sourceURL\s*=[^\n\r\x00]*(?:webdriver|cdc_|pptr:|puppeteer|playwright)[^\n\r\x00]*",
-        )
-        .expect("valid static source_urls regex"),
-        testing_brand_markers: Regex::new(r"Chrome for Testing|HeadlessChrome|HeadlessEdg")
-            .expect("valid static testing_brand_markers regex"),
-        software_renderer_markers: Regex::new(
-            r"Google SwiftShader|SwiftShader|Mesa OffScreen|llvmpipe",
-        )
-        .expect("valid static software_renderer_markers regex"),
-        automation_bindings: Regex::new(
-            r"__playwright__binding__|__pwInitScripts|_Selenium_IDE_Recorder|__lastWatirAlert|__lastWatirConfirm|__lastWatirPrompt|\$chrome_asyncScriptInfo|__\$webdriverAsyncExecutor|callPhantom",
-        )
-        .expect("valid static automation_bindings regex"),
-        debug_flag_markers: Regex::new(
-            r"--enable-automation|--test-type|--remote-debugging-port|--remote-debugging-pipe",
-        )
-        .expect("valid static debug_flag_markers regex"),
+        cdc_properties: static_regex(r"window\.cdc_[a-zA-Z0-9]{22}_"),
+        cdc_prefixes: static_regex(r#"['\"]?\$cdc_[a-zA-Z0-9]{22}_['\"]?"#),
+        cdc_blocks: static_regex(r"\{window\.cdc.*?;\}"),
+        webdriver_markers: static_regex(r"__webdriver|__selenium|__driver"),
+        extra_driver_globals: static_regex(r"__fxdriver|__nightmare|_phantom|callPhantom|calledSelenium|\$wdc_|__lastWatir"),
+        dom_automation: static_regex(r"domAutomationController|domAutomation"),
+        chrome_driver_versions: static_regex(r"(?:Chrome|Edge)Driver/\d+\.\d+\.\d+\.\d+"),
+        headless_user_agent: static_regex(r"HeadlessChrome"),
+        navigator_webdriver: static_regex(r"navigator\.webdriver\s*=\s*(!0|true)"),
+        automation_flags: static_regex(r"kAutomationControlled|AutomationControlled|enable-automation|webdriver-active"),
+        cdp_isolation_markers: static_regex(r"__puppeteer_evaluation_script__|__playwright_evaluation_script__"),
+        source_urls: static_regex(r"//[#@]\s*sourceURL\s*=[^\n\r\x00]*(?:webdriver|cdc_|pptr:|puppeteer|playwright)[^\n\r\x00]*"),
+        testing_brand_markers: static_regex(r"Chrome for Testing|HeadlessChrome|HeadlessEdg"),
+        software_renderer_markers: static_regex(r"Google SwiftShader|SwiftShader|Mesa OffScreen|llvmpipe"),
+        automation_bindings: static_regex(r"__playwright__binding__|__pwInitScripts|_Selenium_IDE_Recorder|__lastWatirAlert|__lastWatirConfirm|__lastWatirPrompt|\$chrome_asyncScriptInfo|__\$webdriverAsyncExecutor|callPhantom"),
+        debug_flag_markers: static_regex(r"--enable-automation|--test-type|--remote-debugging-port|--remote-debugging-pipe"),
     })
 }
 
@@ -1603,10 +1582,7 @@ fn scrub_cdc_property_assignments(mut content: Vec<u8>) -> (Vec<u8>, usize) {
     let mut count = 0usize;
 
     let re_assign = RE_ASSIGN.get_or_init(|| {
-        Regex::new(
-            r"window\.cdc_[a-zA-Z0-9]{22}_(Array|Promise|Symbol|Object|Proxy|JSON|Window|Document)\s*=\s*window\.(Array|Promise|Symbol|Object|Proxy|JSON|Window|Document);",
-        )
-        .expect("valid static cdc_assign regex")
+        static_regex(r"window\.cdc_[a-zA-Z0-9]{22}_(Array|Promise|Symbol|Object|Proxy|JSON|Window|Document)\s*=\s*window\.(Array|Promise|Symbol|Object|Proxy|JSON|Window|Document);")
     });
     content = re_assign
         .replace_all(&content, |caps: &regex::bytes::Captures| {
@@ -1616,10 +1592,7 @@ fn scrub_cdc_property_assignments(mut content: Vec<u8>) -> (Vec<u8>, usize) {
         .into_owned();
 
     let re_or = RE_OR.get_or_init(|| {
-        Regex::new(
-            r"window\.cdc_[a-zA-Z0-9]{22}_(Array|Promise|Symbol|Object|Proxy|JSON|Window|Document)\s*\|\|",
-        )
-        .expect("valid static cdc_or regex")
+        static_regex(r"window\.cdc_[a-zA-Z0-9]{22}_(Array|Promise|Symbol|Object|Proxy|JSON|Window|Document)\s*\|\|")
     });
     content = re_or
         .replace_all(&content, |caps: &regex::bytes::Captures| {
@@ -1635,9 +1608,7 @@ fn randomize_cdc_string_prefix(mut content: Vec<u8>) -> (Vec<u8>, usize) {
     static RE_TOKEN: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     let mut count = 0usize;
 
-    let re_stmt = RE_STMT.get_or_init(|| {
-        Regex::new(r#"['\"]\$cdc_[a-zA-Z0-9]{22}_['\"];"#).expect("valid static cdc_stmt regex")
-    });
+    let re_stmt = RE_STMT.get_or_init(|| static_regex(r#"['\"]\$cdc_[a-zA-Z0-9]{22}_['\"];"#));
     content = re_stmt
         .replace_all(&content, |caps: &regex::bytes::Captures| {
             count += 1;
@@ -1663,9 +1634,7 @@ fn randomize_cdc_string_prefix(mut content: Vec<u8>) -> (Vec<u8>, usize) {
         })
         .into_owned();
 
-    let re_token = RE_TOKEN.get_or_init(|| {
-        Regex::new(r"\$cdc_[a-zA-Z0-9]{22}_").expect("valid static cdc_token regex")
-    });
+    let re_token = RE_TOKEN.get_or_init(|| static_regex(r"\$cdc_[a-zA-Z0-9]{22}_"));
     content = re_token
         .replace_all(&content, |caps: &regex::bytes::Captures| {
             count += 1;
@@ -1689,8 +1658,7 @@ fn randomize_cdc_string_prefix(mut content: Vec<u8>) -> (Vec<u8>, usize) {
 
 fn replace_cdc_blocks(content: Vec<u8>) -> (Vec<u8>, usize) {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    let re = RE
-        .get_or_init(|| Regex::new(r"\{window\.cdc.*?;\}").expect("valid static cdc_block regex"));
+    let re = RE.get_or_init(|| static_regex(r"\{window\.cdc.*?;\}"));
     let mut count = 0usize;
     let out = re
         .replace_all(&content, |caps: &regex::bytes::Captures| {
@@ -1709,10 +1677,7 @@ fn replace_cdc_blocks(content: Vec<u8>) -> (Vec<u8>, usize) {
 
 fn scrub_chrome_version_strings(content: Vec<u8>) -> (Vec<u8>, usize) {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    let re = RE.get_or_init(|| {
-        Regex::new(r"(?:Chrome|Edge)Driver/\d+\.\d+\.\d+\.\d+")
-            .expect("valid static driver_version regex")
-    });
+    let re = RE.get_or_init(|| static_regex(r"(?:Chrome|Edge)Driver/\d+\.\d+\.\d+\.\d+"));
     let mut count = 0usize;
     let out = re
         .replace_all(&content, |caps: &regex::bytes::Captures| {
@@ -1725,10 +1690,7 @@ fn scrub_chrome_version_strings(content: Vec<u8>) -> (Vec<u8>, usize) {
 
 fn patch_navigator_webdriver_assignments(content: Vec<u8>) -> (Vec<u8>, usize) {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    let re = RE.get_or_init(|| {
-        Regex::new(r"(navigator\.webdriver\s*=\s*)(!0|true)")
-            .expect("valid static navigator.webdriver regex")
-    });
+    let re = RE.get_or_init(|| static_regex(r"(navigator\.webdriver\s*=\s*)(!0|true)"));
     let mut count = 0usize;
     let out = re
         .replace_all(&content, |caps: &regex::bytes::Captures| {
@@ -1748,10 +1710,7 @@ fn patch_navigator_webdriver_assignments(content: Vec<u8>) -> (Vec<u8>, usize) {
 fn scrub_source_urls(content: Vec<u8>) -> (Vec<u8>, usize) {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     let re = RE.get_or_init(|| {
-        Regex::new(
-            r"//[#@]\s*sourceURL\s*=[^\n\r\x00]*(?:webdriver|cdc_|pptr:|puppeteer|playwright)[^\n\r\x00]*",
-        )
-        .expect("valid static sourceURL regex")
+        static_regex(r"//[#@]\s*sourceURL\s*=[^\n\r\x00]*(?:webdriver|cdc_|pptr:|puppeteer|playwright)[^\n\r\x00]*")
     });
     let mut count = 0usize;
     let out = re

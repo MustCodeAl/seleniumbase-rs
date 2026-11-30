@@ -1,3 +1,8 @@
+# `src/lib.rs` turns on `unwrap_used` and `expect_used` for the library; tests may still use both.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+
+
 # Words that look like identifiers to `clippy::doc_markdown` but are names.
 doc-valid-idents = [
     "DevTools", "WebSocket", "SeleniumBase", "WebDriver", "XPath", "JavaScript",

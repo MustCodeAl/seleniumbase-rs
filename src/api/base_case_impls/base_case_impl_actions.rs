@@ -76,25 +76,25 @@ impl BaseCase {
             );
 
             let dist = ((target.x - start.x).powi(2) + (target.y - start.y).powi(2)).sqrt();
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small positive number of milliseconds or steps, rounded")]
             let steps = ((dist / 12.0).round() as u32).clamp(12, 30);
             let seed = rng.next_u64();
             let path = bezier_mouse_path(start, target, steps, seed);
 
             for pt in path {
                 let _ = self.dispatch_mouse("mouseMoved", pt.x, pt.y, 0).await;
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small positive number of milliseconds or steps, rounded")]
                 let step_ms = rng.range(8.0, 16.0).round() as u64;
                 tokio::time::sleep(Duration::from_millis(step_ms)).await;
             }
 
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small positive number of milliseconds or steps, rounded")]
             let rest_ms = rng.range(40.0, 90.0).round() as u64;
             tokio::time::sleep(Duration::from_millis(rest_ms)).await;
 
             let _ = self.dispatch_mouse("mousePressed", target.x, target.y, 1).await;
 
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small positive number of milliseconds or steps, rounded")]
             let dwell_ms = rng.range(50.0, 110.0).round() as u64;
             tokio::time::sleep(Duration::from_millis(dwell_ms)).await;
 

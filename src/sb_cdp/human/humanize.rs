@@ -104,7 +104,7 @@ impl Rng {
             let nanos = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |elapsed| elapsed.as_nanos());
-            #[allow(
+            #[expect(
                 clippy::cast_possible_truncation,
                 reason = "fallback seed only needs low 64 bits of current timestamp"
             )]

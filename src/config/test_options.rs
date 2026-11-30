@@ -484,7 +484,6 @@ macro_rules! option_table {
 
         /// Writes every row whose variable `var` reports into `settings`;
         /// a value that does not parse goes to `problems`, in table order.
-        #[allow(clippy::too_many_lines)]
         fn apply_rows(
             settings: &mut Settings,
             var: &dyn Fn(&str) -> Option<String>,

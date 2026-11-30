@@ -39,7 +39,7 @@ impl thirtyfour::common::command::FormatRequestData for GeckoAddonCommand {
             Self::Uninstall { id } => ("uninstall", serde_json::json!({ "id": id })),
         };
         thirtyfour::RequestData {
-            method: "POST".parse().expect("POST is an HTTP method"),
+            method: http::Method::POST,
             uri: format!("/session/{session_id}/moz/addon/{action}").into(),
             body: Some(body),
         }

@@ -368,7 +368,7 @@ impl Humanizer {
             (lerp(from, to, 1.0 / 3.0), lerp(from, to, 2.0 / 3.0))
         };
 
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "total_ms and SAMPLE_MS are positive finite values"
@@ -383,7 +383,7 @@ impl Humanizer {
 
         let mut steps = Vec::with_capacity(count);
         for (index, weight) in weights.iter().enumerate() {
-            #[allow(
+            #[expect(
                 clippy::cast_precision_loss,
                 reason = "sample index and count fit well within f64 mantissa"
             )]
@@ -619,7 +619,7 @@ fn adjacent_key(ch: char, rng: &mut Rng) -> char {
     let mut keys = Vec::new();
     for (row, (letters, offset)) in ROWS.iter().enumerate() {
         for (column, key) in letters.chars().enumerate() {
-            #[allow(
+            #[expect(
                 clippy::cast_precision_loss,
                 reason = "keyboard column and row indices are small integers"
             )]
@@ -636,7 +636,7 @@ fn adjacent_key(ch: char, rng: &mut Rng) -> char {
         .filter(|(key, (x, y))| *key != lower && (x - here.0).hypot(y - here.1) < 1.3)
         .map(|(key, _)| *key)
         .collect();
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "rng.next_f64() is in [0.0, 1.0) and neighbours.len() is small"

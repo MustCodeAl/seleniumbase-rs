@@ -420,6 +420,10 @@ fn io_kind(message: &str) -> std::io::ErrorKind {
 
 /// A JSON error at the line and column a message names (`line 3 column 7`),
 /// or at the start when it names none, so the hint quotes the right place.
+#[expect(
+    clippy::expect_used,
+    reason = "the input ends in a lone closing brace, which never parses: this is how serde_json's error is built"
+)]
 fn json_error(message: &str) -> serde_json::Error {
     let number_after = |label: &str| {
         message

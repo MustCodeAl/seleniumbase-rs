@@ -254,7 +254,7 @@ enum Waited {
 
 /// Find an unused TCP port on localhost.
 pub(crate) fn find_free_port() -> Result<u16, SeleniumBaseError> {
-    let addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
+    let addr = SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, 0));
     let listener = TcpListener::bind(addr).map_err(|e| {
         SeleniumBaseError::browser_launch("127.0.0.1:0", format!("bind failed: {e}"))
     })?;

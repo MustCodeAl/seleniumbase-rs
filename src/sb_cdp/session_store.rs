@@ -200,7 +200,7 @@ impl SessionStore {
     }
 
     /// Removes and returns the session saved as `name`.
-    #[allow(
+    #[expect(
         clippy::must_use_candidate,
         reason = "removing is the point; the old session is a bonus"
     )]
@@ -233,7 +233,7 @@ impl SessionStore {
 
     /// Drops cookies that have expired by `now` (Unix seconds) from every
     /// session, and returns how many were dropped.
-    #[allow(
+    #[expect(
         clippy::must_use_candidate,
         reason = "pruning is the point; the count is a bonus"
     )]

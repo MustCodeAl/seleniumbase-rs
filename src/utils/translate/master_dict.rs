@@ -77,7 +77,10 @@ impl Entry {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one argument per language of the table"
+)]
 const fn row(
     en: &'static str,
     zh: &'static str,

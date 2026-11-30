@@ -59,7 +59,9 @@ pub fn aes_decrypt(ciphertext: &str, key: &[u8]) -> Result<String, SeleniumBaseE
         ));
     }
     let (nonce_bytes, cipher) = data.split_at(12);
-    let nonce_bytes: [u8; 12] = nonce_bytes.try_into().unwrap();
+    let nonce_bytes: [u8; 12] = nonce_bytes
+        .try_into()
+        .map_err(|_| SeleniumBaseError::InvalidConfig("ciphertext too short".to_string()))?;
     let nonce = Nonce::assume_unique_for_key(nonce_bytes);
     let unbound = UnboundKey::new(&AES_256_GCM, key)
         .map_err(|e| SeleniumBaseError::Unsupported(format!("AES key setup failed: {e}")))?;

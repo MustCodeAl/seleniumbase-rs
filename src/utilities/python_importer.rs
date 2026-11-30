@@ -551,6 +551,10 @@ fn render_action(action: &Action) -> String {
     }
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "called with the importer's constant patterns: a bad one is a bug, not an input error"
+)]
 fn regex(pattern: &str) -> Regex {
     Regex::new(pattern).expect("importer regex must compile")
 }

@@ -48,7 +48,9 @@
 
 // Every public type has `Debug` (C-DEBUG, M-PUBLIC-DEBUG); the gate builds with `-D warnings`.
 #![warn(missing_debug_implementations)]
-#![allow(clippy::map_unwrap_or)]
+#![cfg_attr(not(test), warn(clippy::unwrap_used, clippy::expect_used))]
+// Every lint exception says why; prefer `#[expect]`, which fails once the exception is no longer needed.
+#![cfg_attr(not(test), warn(clippy::allow_attributes_without_reason))]
 
 /// The version of Python SeleniumBase whose API this crate tracks.
 ///

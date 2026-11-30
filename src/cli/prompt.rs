@@ -142,6 +142,10 @@ pub struct PromptFormat {
 }
 
 impl Default for PromptFormat {
+    #[expect(
+        clippy::expect_used,
+        reason = "DEFAULT_FORMAT is a constant: a bad one is a bug, not an input error"
+    )]
     fn default() -> Self {
         DEFAULT_FORMAT.parse().expect("the default format is valid")
     }

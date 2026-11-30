@@ -59,6 +59,10 @@ pub fn parse_ide_file<P: AsRef<Path>>(path: P) -> Result<Vec<IdeCommand>, IdePar
 }
 
 /// Compiles `pattern` once and reuses it.
+#[expect(
+    clippy::expect_used,
+    reason = "called with constant patterns: a bad one is a bug, not an input error"
+)]
 fn cached(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
     cell.get_or_init(|| Regex::new(pattern).expect("the pattern is a constant and valid"))
 }

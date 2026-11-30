@@ -176,12 +176,20 @@ impl<C: TestCase + 'static> Scenario<C> {
     }
 
     /// The case the steps use.
+    #[expect(
+        clippy::expect_used,
+        reason = "the case is only taken when the scenario is dropped"
+    )]
     pub(crate) fn case(&self) -> &C {
         self.case
             .as_ref()
             .expect("the case is only taken when the scenario is dropped")
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the case is only taken when the scenario is dropped"
+    )]
     pub(crate) fn case_mut(&mut self) -> &mut C {
         self.case
             .as_mut()
