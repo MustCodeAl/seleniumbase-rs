@@ -12,7 +12,7 @@ below.
 `seleniumbase-rs` is a Rust port of Python SeleniumBase 4.58.3 and of its MCP
 server (crate `seleniumbase-rs`, MIT, Rust 1.100, not on crates.io). Two engines:
 WebDriver (`src/browser`, `src/api`, built on `thirtyfour`) and a pure CDP engine
-(`src/sb_cdp`). Stealth lives in `src/evasion`; MCP servers in `src/mcp`. The
+(`src/sb_cdp`). MCP servers live in `src/mcp`. The
 library has no binary: the CLI (`sbrs`, `sbrs-mcp`) is the workspace package
 `seleniumbase-rs-cli` in `crates/cli` (helpers in the library's `src/cli`).
 Optional features of the library are off by default. The experimental
@@ -35,8 +35,16 @@ export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 cargo fmt --all -- --check
 cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings
 cargo test --features "mcp-server test-util testing bdd"
-cargo check --features turso --all-targets
+cargo clippy -p seleniumbase-rs --all-targets --features "mcp-server test-util testing bdd allure tui plugins turso" -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"
+cargo deny check
 ```
+
+These are the gate. A change is done, and a commit may be pushed, only when every one exits 0
+on that exact commit. `cargo doc` with `-D warnings` is part of it: a broken intra-doc link fails
+the release. In seleniumbase-rs-stealth the doc check runs with `--all-features` (its sessions
+`HttpSession` and `HybridSession` sit behind the `network` feature), and a link may only name an
+item that exists in the version of this crate the stealth crate depends on.
 
 - Run the narrowest test while you work (`cargo test --lib <filter>`,
   `cargo test -p seleniumbase-rs --test offline <module>::`); run the whole set once, at the end.
@@ -81,10 +89,14 @@ cargo check --features turso --all-targets
   - **Errors & Panics (R14, R15, R16, R33 / C-GOOD-ERR):** Return typed `Result<T, SeleniumBaseError>` keeping sources (`#[source]`); never `Result<_, String>`; no `unwrap()` in production; no panic continuation (`catch_unwind`) or silent lock recovery; library code never calls `std::process::exit`.
   - **Memory, RAII & Signatures (R17, R27, R28, R35, R45-R47):** No `unsafe` in library code (`// SAFETY:` comment mandatory in tests); `Drop` must not block or fail silently; no `Arc`/`Rc`/`Box<dyn Trait>` in public signatures (services are cheap `Clone` handles); use `checked_`/`saturating_` arithmetic.
   - **Clean documentation & output (R18, R21, R24, R25):** Every public item has documentation (`# Errors`, `# Panics`, `# Examples`); one canonical path per item (no glob imports); no `println!`/`eprintln!` in library code (use `tracing`); all code must pass `cargo clippy` with zero warnings.
-- **Match the neighbours:** `thiserror` errors in the library, no `unwrap()`
-  outside tests, a doc comment on every public item, `tracing` instead of
-  `println!`. `src/mcp` and `src/sb_cdp` use the pedantic lint set: an `#[allow]`
-  needs `reason = "..."`, and a function over 100 lines fails.
+- **Match the neighbours:** `thiserror` errors in the library, a doc comment on every
+  public item, `tracing` instead of `println!`. `src/lib.rs` turns on
+  `clippy::unwrap_used` and `clippy::expect_used` for everything outside `cfg(test)`, and
+  `clippy::allow_attributes_without_reason`: return an error or use an infallible form, and
+  where a panic can only be a bug (a constant regex) say so with
+  `#[expect(clippy::expect_used, reason = "...")]`. Prefer `#[expect(lint, reason)]` to
+  `#[allow]`: it fails once the exception is no longer needed. `src/mcp` and `src/sb_cdp` also
+  use the pedantic lint set, where a function over 100 lines fails.
 - **Do not edit generated files by hand:** `docs/why-rust/parity.md` is generated from
   `parity/api.toml` (`mise run parity-docs`).
 - **A new `[[bin]]`, `[[bench]]`, `[[example]]` or `[[test]]`**, in either
@@ -113,6 +125,9 @@ cargo check --features turso --all-targets
   `not-applicable` a reason specific to that API.
 - Do not weaken or delete an assertion, or add a `sleep`, to make a test pass.
   Fix the cause.
+- Before you write a status (the fix lanes of `docs/design/api_guidelines_audit.md`,
+  `ROADMAP.md`, `CHANGELOG.md`, a hand-off note), check each claim in the code: a lane is
+  "done" only when the code shows it. Say "not checked" rather than guess.
 
 ## Boundaries
 
@@ -129,6 +144,31 @@ cargo check --features turso --all-targets
   tests (see `CONTRIBUTING.md`).
 - The stealth work is written as our own code; do not add a dependency on the
   projects it takes ideas from, and do not copy their code or folder layout.
+
+## Releases
+
+Only when the owner asks for one.
+
+1. Bump `version` in `[workspace.package]` of `Cargo.toml` (both packages share it), add the
+   `CHANGELOG.md` section, and write the generated files again:
+   `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs --bin sbrs-mcp -- usage_spec man_page`.
+2. Run the whole gate (the commands above) on that exact commit.
+3. `git fetch --all`, check that `origin/main` (GitHub) and `gitlab/main` (GitLab) are ancestors of
+   the commit, fast-forward `main` on both, and check that local and remote match.
+4. Tag `vX.Y.Z` (annotated) on that commit and push the tag to both remotes.
+5. GitLab builds the binaries from the tag: `release:binaries` (Linux x86_64 and arm64),
+   `release:macos` (arm64 and x86_64) and `release:windows` (x86_64). `release:github` then
+   attaches them to the GitHub release of the tag through the protected CI variable `GH_PAT`.
+   GitHub Actions has not run since the account was locked for billing (November 2026), so do
+   not rely on `.github/workflows/release.yml`. Check the result:
+   `gh release view vX.Y.Z -R MustCodeAl/seleniumbase-rs`.
+6. seleniumbase-rs-stealth releases the same version the same way. Its gate is `cargo fmt --all
+   -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`,
+   `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features` and
+   `cargo deny --all-features check`.
+
+Only `main` and release tags go to GitHub. A lane branch stays local, or goes to GitLab to be
+gated there.
 
 ## Machine limits
 
