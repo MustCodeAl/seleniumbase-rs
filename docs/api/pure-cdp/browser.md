@@ -36,6 +36,7 @@ With the `test-util` feature, `new_mocked()` returns `(Browser, MockCtrl)` and `
 |--------|-------------|
 | `debugging_host()` | Host the DevTools endpoint is on. |
 | `debugging_port()` | Port the DevTools endpoint is on. |
+| `devtools_port()` | Alias for `debugging_port()`: port of the DevTools HTTP/WebSocket endpoint. |
 | `http_url()` | HTTP URL of the endpoint, such as `http://127.0.0.1:9222`. |
 | `websocket_url()` | WebSocket URL of the browser target. |
 | `devtools_endpoint()` | The endpoint as a `DevToolsEndpoint`. |

@@ -8,6 +8,8 @@ work, `docs/parity.md` the per-API status).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-29
+
 ### Changed
 
 - **Breaking: `ActionRecorder::try_record`** returns the typed error `UnsupportedAction`
@@ -20,9 +22,13 @@ work, `docs/parity.md` the per-API status).
 
 ### Added
 
-- **Release archives for macOS and Windows from GitLab**: `release:macos` (arm64 and x86_64) and
-  `release:windows` (x86_64) build on GitLab's hosted runners, and `release:github` uploads them
-  with the Linux archives to the GitHub release of the tag.
+- **`sb_cdp::Browser::devtools_port`**: Added `devtools_port(&self) -> u16` alias alongside `debugging_port()`.
+- **Plugin & stealth feature documentation**: Documented moved referrer rules (`ReferrerPolicy`, `ReferrerRule`, `ReferrerRuleSet`) in `fetcher`/`browser`, encrypted persistence (`SBRSBRW1`) and `ProfileSet` in `browser`, `HostQueue` / `qps_per_host` / `429 Retry-After` pacing in `batcher`, `LinkGraphStore` in `crawler`, Tauri `devtools_port()` / `DevToolsChannel::{intercept, apply_referrer_rules}`, and added pages for `json-capture`, `proxy-health`, `response-cache`, and `checkout`.
+- **Release archives for macOS and Windows from GitLab**: `release:macos` (arm64 and x86_64) and `release:windows` (x86_64) build on GitLab's hosted runners, and `release:github` uploads them with the Linux archives to the GitHub release of the tag.
+
+### Removed
+
+- **Non-core referrer rules moved out of `sb_cdp::intercept`**: Moved `ReferrerPolicy`, `ReferrerRule`, and `ReferrerRuleSet` out of `seleniumbase-rs` core into `seleniumbase-rs-plugin-fetcher` (with profile-bound rules in `seleniumbase-rs-plugin-browser`).
 
 ## [0.11.2] - 2026-11-29
 

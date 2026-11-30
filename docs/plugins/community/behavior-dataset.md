@@ -60,3 +60,36 @@ Beyond offline batch synthesis, `BehaviorDatasetPlugin::explore_page` and `SiteE
 - **Kinematic Input Dispatch**: Dispatches curved Bézier pointer movements, clicks, wheel scroll nudges, and human typing directly via CDP `Input.dispatchMouseEvent` and `Input.dispatchKeyEvent`, with automatic script fallback.
 - **Session Telemetry (`SiteVisitSummary`, `SiteExplorationReport`)**: Records live action sequences (`SiteActionStep`), step timings, and full `BehaviorEvent` timelines with kinematics for direct ML training extraction.
 - **Configurable Exploration Options**: `url`, `max_steps`, `max_pages`, `same_origin_only`, `dispatch_live_inputs`, and `typing_samples`. Samples record `DatasetSample::{page_url, action_path, target_selectors}`.
+
+```rust Testing a live site with SiteExplorer and BehaviorDatasetPlugin
+use seleniumbase_rs_plugin::PageHandle;
+use seleniumbase_rs_plugin_behavior_dataset::{
+    BehaviorDatasetPlugin, DatasetConfig, ExportFormat, PersonaKind, SiteExplorer,
+};
+
+async fn explore_live_site(page: &dyn PageHandle) -> Result<(), Box<dyn std::error::Error>> {
+    page.navigate("https://example.com").await?;
+
+    let config = DatasetConfig {
+        url: Some("https://example.com".to_owned()),
+        personas: vec![PersonaKind::CarefulReader],
+        max_pages: 2,
+        max_steps: 12,
+        same_origin_only: true,
+        dispatch_live_inputs: true,
+        export_format: ExportFormat::JsonlSamples,
+        ..DatasetConfig::default()
+    };
+
+    // Option 1: direct SiteExplorer
+    let explorer = SiteExplorer::new(config.clone())?;
+    let report = explorer.explore_page(page).await?;
+    println!("visited={} steps={}", report.visits.len(), report.steps.len());
+
+    // Option 2: via BehaviorDatasetPlugin
+    let plugin = BehaviorDatasetPlugin::new(config.clone())?;
+    let plugin_report = plugin.explore_page(page, &config).await?;
+    assert!(!plugin_report.sample.events.is_empty());
+    Ok(())
+}
+```

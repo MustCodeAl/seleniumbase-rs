@@ -11,7 +11,7 @@ Browser extension loading (`.crx`, `.zip`, unpacked folders) lives in the [`crx`
 
 <Visibility for="agents">
 
-Summary for AI exports: `browser` (`seleniumbase-rs-plugin-browser`) is a built-in plugin for containerized persistent browser sessions. It persists cookies, per-origin `localStorage` and `sessionStorage`, open tab URLs, and container identity (`country`, `locale`, `timezone`, `geolocation`, `user_agent`, sticky proxy index) to `<session_dir>/<session>.json` (atomic `0600` owner-only writes, v2 JSON format with v1 cookie-only backward compatibility) with `ttl_secs` expiry, geolocation targeting across 40 built-in country profiles, IP auto-rotation (`sticky`, `round-robin`, `per-context`) across launches and isolated contexts, headed interactive sign-in capture, and a multi-step dynamic SPA flow/extraction task (`sbrs plugin run browser`). Does not load extensions and does not conflict with `crx`.
+Summary for AI exports: `browser` (`seleniumbase-rs-plugin-browser`) is a built-in plugin for containerized persistent browser sessions. It persists cookies, per-origin `localStorage` and `sessionStorage`, open tab URLs, container identity (`country`, `locale`, `timezone`, `geolocation`, `user_agent`, `user_data_dir`, referrer rules, sticky proxy index) to `<session_dir>/<session>.json` (atomic `0600` owner-only writes, plaintext JSON or AES-256-GCM encrypted with `SBRSBRW1` header when `encryption_key` is set) with `ttl_secs` expiry, 40 built-in country profiles (`geo::catalog()`), IP auto-rotation (`sticky`, `round-robin`, `per-context`), `ProfileSet` bulk provisioning with `(user_agent, canvas, webgl, timezone, screen)` `BucketSignature` anti-collision checks, `save_profile` / `load_profile` / `delete_profile` / `list_profiles`, headed interactive sign-in capture, and a multi-step dynamic SPA flow/extraction task (`sbrs plugin run browser`). Does not load extensions and does not conflict with `crx`.
 
 </Visibility>
 
@@ -127,6 +127,10 @@ sbrs --plugin browser \
 | `timezone` | `string` | derived / `None` | Explicit IANA timezone (`Emulation.setTimezoneOverride`) |
 | `geolocation` | `[f64, f64]` | derived / `None` | Explicit `[latitude, longitude]` (`Emulation.setGeolocationOverride`) |
 | `user_agent` | `string` | `None` | Explicit `User-Agent` override kept with container identity |
+| `user_data_dir` | `path` | `None` | Chromium `--user-data-dir` path persisted with the container profile |
+| `encryption_key` | `[u8; 32]` (builder/runtime) | `None` | 256-bit AES-GCM key (`SBRSBRW1` envelope) via `SessionConfigBuilder::encryption_key` or `BrowserSession::with_encryption_key` |
+| `referrer_policy` | `string` | `None` | Default HTTP `Referrer-Policy` header applied to outgoing requests (`net.intercept`) |
+| `referrer_rules` | `ProfileReferrerRule[]` | `[]` | Per-pattern `Referer` / `Referrer-Policy` rules (`ProfileReferrerRule::new(url_match, replace_with).with_policy(..)`) |
 | `proxies` | `string[]` or CSV `string` | `[]` | Proxy pool (`http://`, `https://`, `socks5://`, `socks5h://`); credentials redacted in logs and `Debug` |
 | `rotation` | `"sticky" \| "round-robin" \| "per-context"` | `"sticky"` | How exit proxies rotate across launches and isolated contexts |
 | `interactive` | `bool` | `false` | Headed manual sign-in mode for `sbrs plugin run browser`, capturing cookies, storage, and open tabs |
@@ -135,5 +139,14 @@ sbrs --plugin browser \
 ## Container storage & security
 
 - Container files are written atomically via temp sibling + `fsync` + `rename` with `0600` owner-only permissions on Unix (capped at 8 MiB, 5,000 cookies, 128 origins, 32 open tabs).
-- Format v2 stores cookies, per-origin `localStorage`/`sessionStorage`, open tabs, `identity`, and `expires_at_ms`. Legacy v1 cookie-only files load transparently.
-- Cookie values, storage values, and proxy credentials are never included in `Debug`, logs, or error messages.
+- Format v2 stores cookies, per-origin `localStorage`/`sessionStorage`, open tabs, `identity`, `user_data_dir`, referrer settings, and `expires_at_ms`. Legacy v1 cookie-only files load transparently.
+- Passing `with_encryption_key([u8; 32])` (or `.encryption_key(...)` on `SessionConfigBuilder`) encrypts saved profiles with AES-256-GCM (`SBRSBRW1` prefix + 12-byte random nonce). Use `save_profile`, `load_profile`, `delete_profile`, and `list_profiles` to manage profile files explicitly.
+- Cookie values, storage values, encryption keys, and proxy credentials are never included in `Debug`, logs, or error messages.
+
+## Bulk provisioning with `ProfileSet`
+
+`ProfileSet::provision(prefix, count, base_seed)` creates distinct profile entries whose `BucketSignature` tuples `(user_agent, canvas, webgl, timezone, screen)` are checked against collisions, and attaches optional shared settings before saving or converting into plugins:
+
+- `entries() -> &[ProfileEntry]` inspects each provisioned profile, `config`, `fingerprint`, and `buckets`.
+- `with_proxies(proxies)`, `with_user_data_dirs(root)`, `with_session_dir(dir)`, `with_encryption_key(key)`, `with_referrer_policy(policy)`, `with_referrer_rules(rules)`, and `with_ttl_secs(secs)` configure the set uniformly.
+- `save_all()` persists every profile to disk and `into_plugins()` builds one `BrowserSession` plugin per entry. `geo::catalog()` exposes all built-in country locale definitions.

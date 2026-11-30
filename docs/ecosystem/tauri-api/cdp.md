@@ -156,8 +156,10 @@ are kept in the plugin, so its minimum Rust version stays 1.88.
 | `arg(self, arg: impl Into<String>) -> Self` | Appends an additional argument. |
 | `chromium_args(&self) -> Vec<String>` | The loopback debugging switches, the opt-in stealth flags, then the additional arguments; nothing at all when the automation gate is off. |
 | `port(&self) -> Option<u16>` | The port these settings use, for an app that turns on CEF's remote debugging itself; `None` when the gate is off or the port asked for is in use. |
+| `devtools_port(&self) -> Option<u16>` | Alias for `port(&self)` returning the resolved DevTools debugging port. |
 | `unsafe apply_env(&self) -> Vec<String>` | Appends the arguments to `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` and returns them for CEF initialization; changes nothing when the gate is off. |
 | `cdp::enabled_port() -> Option<u16>` | The port the launch settings turned on in this process, which the plugin reports. |
+| `cdp::devtools_port() -> Option<u16>` | Alias for `cdp::enabled_port()` returning the active DevTools debugging port for this process. |
 
 With the automation gate on (a debug build, or `SBRS_AUTOMATION` set to `1`,
 `true` or `on`; any other value turns it off), `chromium_args()` includes
