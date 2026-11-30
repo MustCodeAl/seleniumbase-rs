@@ -8,6 +8,15 @@ work, `docs/parity.md` the per-API status).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: the library half of the command line and the importers are behind the new `cli`
+  feature** (off by default; `mcp-server`, `tui` and the `sbrs` crate turn it on). A crate that only
+  drives a browser no longer compiles `seleniumbase_rs::cli` (about 23k lines) or
+  `utilities::{importer, python_importer, selenium_ide}` (about 21k lines). `cli::commands` and
+  the recorder's Gherkin outline stay always compiled, because the core uses them. Add
+  `features = ["cli"]` to use the other paths.
+
 ## [0.12.0] - 2026-11-29
 
 ### Changed
