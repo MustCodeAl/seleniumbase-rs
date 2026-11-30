@@ -3,7 +3,7 @@
   "url": "https://context7.com/gitlab_seleniumbaserust/seleniumbase-rs",
   "public_key": "pk_QXZkKIYx9nt5ZG9Y0e8VO",
   "projectTitle": "seleniumbase-rs",
-  "description": "Rust port of Python SeleniumBase for browser automation and testing: BaseCase on WebDriver (Chrome, Edge, Firefox, Safari, with drivers downloaded automatically), a driverless Chrome DevTools Protocol engine (sb_cdp: Browser, Page, Locator), undetected-Chrome and stealth modes, Stealthy Playwright Mode (crate seleniumbase-rs-playwright), an MCP server (sbrs-mcp), the sbrs CLI, and importers that turn Playwright, Puppeteer and Python SeleniumBase tests into Rust.",
+  "description": "Rust port of Python SeleniumBase for browser automation and testing: BaseCase on WebDriver (Chrome, Edge, Firefox, Safari, with drivers downloaded automatically), a driverless Chrome DevTools Protocol engine (sb_cdp: Browser, Page, Locator), undetected-Chrome and stealth modes, Stealthy Playwright Mode (crate seleniumbase-rs-playwright), an MCP server (sbrs-mcp), the sbrs CLI, built-in and community browser plugins, and importers that turn Playwright, Puppeteer and Python SeleniumBase tests into Rust.",
   "branch": "main",
   "folders": [
     "docs",
@@ -21,7 +21,8 @@
     "tools",
     "docker",
     ".claude",
-    ".github"
+    ".github",
+    ".tokensave"
   ],
   "excludeFiles": [
     "CHANGELOG.md",
@@ -35,7 +36,8 @@
   ],
   "rules": [
     "The crate is seleniumbase-rs (imported as seleniumbase_rs); default features are empty. Enable mcp-server for the MCP server and tui for terminal apps.",
-    "Browser fingerprinting, JS evasion providers, wire impersonation (TLS/H2/H3), MitmProxy, and anti-bot sessions live in seleniumbase-rs-stealth across four layers: identity, client, network, and session (plus h3d/).",
+    "Full fingerprinting, JS evasions, TLS/H2/H3 wire specs, MitmProxy, and CdpSession/HttpSession/HybridSession live in seleniumbase-rs-stealth across four layers: identity, client, network, and session.",
+    "Built-in browser plugins (shield, crx, fetcher, extractor, batcher, crawler, browser, json-capture, proxy-health, response-cache) live in seleniumbase-rs-plugins.",
     "Use BaseCase with a BrowserConfig (BrowserConfig::builder() with browser, headless, mode, proxy, then build()) for SeleniumBase-style tests on WebDriver, and sb_cdp::Browser, Page and Locator to drive Chrome over the DevTools Protocol without a driver.",
     "Every browser call is async: run it on a Tokio runtime with #[tokio::main] or #[tokio::test], after use seleniumbase_rs::tokio; (the crate re-exports Tokio, so no tokio dependency is needed).",
     "Import everything from seleniumbase_rs without adding thirtyfour, serde_json, rstest, or tokio directly to Cargo.toml.",
@@ -47,12 +49,15 @@
     "Selectors are strings: CSS by default, XPath when they start with / or (, and :contains(text) works inside any selector.",
     "Errors are SeleniumBaseError; match on its variants rather than on message text.",
     "Call quit() on a BaseCase and close() on an sb_cdp::Browser when done; dropping the last Browser handle kills the process it launched.",
-    "docs/parity.md maps each Python SeleniumBase method to its Rust name and says whether it is implemented, composed from other calls, or not applicable.",
-    "Install it from GitHub, not crates.io: seleniumbase-rs = { git = \"https://github.com/MustCodeAl/seleniumbase-rs\" }; it needs Rust 1.100 and a C compiler, and docs/building.md lists the system packages each platform and feature needs.",
-    "chromedriver, msedgedriver and geckodriver are downloaded to match the installed browser when a session starts; sbrs install <driver> fetches one ahead of time, and the sb_cdp engine needs none.",
-    "To migrate tests, sbrs import-playwright, sbrs import-puppeteer and sbrs import-python write Rust tests; statements they cannot convert stay as TODO comments with their line numbers."
+    "docs/why-rust/parity.md maps each Python SeleniumBase method to its Rust name and says whether it is implemented, composed, or not applicable.",
+    "Install from GitHub: seleniumbase-rs = { git = \"https://github.com/MustCodeAl/seleniumbase-rs\" }; requires Rust 1.100 and a C compiler (see docs/guides/get-started/building.md).",
+    "chromedriver, msedgedriver and geckodriver download automatically when a session starts; sbrs install <driver> fetches one ahead of time, and sb_cdp needs none.",
+    "To migrate tests, sbrs import-playwright, sbrs import-puppeteer and sbrs import-python write Rust tests; unmapped lines stay as TODO comments."
   ],
   "previousVersions": [
+    {
+      "tag": "v0.11.2"
+    },
     {
       "tag": "v0.11.1"
     },
