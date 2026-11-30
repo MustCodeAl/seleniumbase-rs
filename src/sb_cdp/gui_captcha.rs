@@ -425,6 +425,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::ErrorKind;
     use crate::sb_cdp::{Browser, MockCtrl};
 
     fn bounds(x: i64, y: i64, width: i64, height: i64) -> WindowBounds {
