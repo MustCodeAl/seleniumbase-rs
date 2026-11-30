@@ -8,6 +8,10 @@ work, `docs/parity.md` the per-API status).
 
 ## [Unreleased]
 
+### Breaking
+
+- **MCP bearer tokens are `SecretString` (`src/mcp/mod.rs`, `src/mcp/http.rs`, `src/mcp/client.rs`)**: `mcp::HttpOptions::token` is `Option<SecretString>`, `mcp::generate_token` returns a `SecretString`, and `mcp::client::Target::Http::bearer` is `Option<SecretString>`; `Target` no longer implements `PartialEq` and `Eq`. `seleniumbase_rs::mcp` re-exports `SecretString` and `ExposeSecret` (read a token with `expose_secret()`). `HttpOptionsBuilder::token` still takes a string. `Debug` never shows a token, and its memory is wiped when it is dropped.
+
 ### Security
 
 - **Constant-time bearer digest comparison (`src/mcp/http.rs`)**: The MCP HTTP server compares the SHA-256 digests of the sent and the expected bearer token with `subtle`'s constant-time equality (`ConstantTimeEq`), in place of a hand-written XOR loop; both digests are 32 bytes, so a token of another length takes the same path.
