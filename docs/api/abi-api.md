@@ -69,8 +69,8 @@ The most common types are re-exported from the crate root for convenience:
 | `Result<T>`, `SeleniumBaseError`, `ResultExt`, `DriverError`, `DriverErrorKind` | yes |
 | `import_python`, `ImportDiagnostic`, `ImportOptions`, `ImportResult`, `ImportSeverity`, `PythonSource` | yes |
 
-`#[macro_export]` macros such as `selector!`, `sb_test!`, `sb_open!`, and
-`uc_config!` are also imported from the crate root:
+The two `#[macro_export]` macros, `selector!` and `sb_test!`, are also imported from the crate
+root:
 
 ```rust
 use seleniumbase_rs::{selector, sb_test, sb_open, uc_config};

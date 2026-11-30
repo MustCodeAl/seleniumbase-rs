@@ -1676,8 +1676,7 @@ impl BaseCase {
 
     /// Waits up to the configured default timeout for `css` to become visible.
     ///
-    /// Use [`set_timeout`](BaseCase::set_timeout) or the [`sb_with_timeout!`](crate::sb_with_timeout)
-    /// macro to adjust the default.
+    /// Use [`set_timeout`](BaseCase::set_timeout) to adjust the default.
     pub async fn wait_for_element_visible_default(
         &self,
         selector: impl Into<Selector>,

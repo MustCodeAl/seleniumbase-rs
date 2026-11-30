@@ -33,7 +33,7 @@ last raised. Raise it deliberately and keep the `msrv` CI job and the
 | `src/browser/` | `BrowserConfig`, `BrowserSession`, launcher/downloader. |
 | `src/evasion/` | Anti-detection: CDP wrappers, evasions, fingerprint profiles, binary patcher, reactor. |
 | `src/profile_payloads/` | External browser profile JSON parsing and conversion. |
-| `src/macros.rs` | User-facing macros (`selector!`, `sb_test!`, `sb_click!`, `fingerprint!`, etc.). |
+| `src/macros.rs` | The two user-facing macros, `selector!` and `sb_test!`. |
 | `src/testing/` | Feature `testing`: the rstest `sb` and `sb_cdp` fixtures for `cargo test` (reruns, time limit, evidence on failure, debug prompts); `testing/bdd` (feature `bdd`) runs Gherkin scenarios through rstest-bdd. |
 | `src/utilities/` | Python importer, Selenium IDE parser, Grid helpers. |
 | `src/mcp/` | The MCP servers (`cdp`, `driver`, `sb` and the browserless `dev`) and their tools; `src/mcp/dev/` holds the `dev` server. |

@@ -17,6 +17,16 @@ work, `docs/parity.md` the per-API status).
   the recorder's Gherkin outline stay always compiled, because the core uses them. Add
   `features = ["cli"]` to use the other paths.
 
+### Removed
+
+- **Breaking: 22 macros** (audit decision D3): the `sb_*` action macros (`sb_open!`, `sb_click!`,
+  `sb_type!`, `sb_assert_*!`, `sb_fill_form!`, `sb_with_timeout!`, ...), `sb_config!`, `uc_config!`,
+  `cdp_config!` and the broken `fingerprint!` (its `Fingerprint` moved to seleniumbase-rs-stealth in
+  0.10.0). Each was one method call, and the optional message argument turned a `Result` into a
+  panic. Call the method (`sb.click("#go").await?`) or the builder
+  (`BrowserConfig::builder().mode(DriverMode::Uc).build()?`). `selector!` and `sb_test!` stay; the
+  `macros_demo` example is gone.
+
 ## [0.12.0] - 2026-11-29
 
 ### Changed
