@@ -3425,6 +3425,10 @@ impl BaseCase {
     }
 
     /// Block common ad elements on the current page.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn block_ads(&mut self) -> Result<(), SeleniumBaseError> {
         let selectors = [
             "[id*='google_ads']",
@@ -3444,6 +3448,11 @@ impl BaseCase {
     }
 
     /// Assert that the current URL equals `expected`, waiting up to the default timeout.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] when the URL is still not `expected` after
+    /// the default timeout.
     pub async fn assert_url(&self, expected: &str) -> Result<(), SeleniumBaseError> {
         let timeout = std::time::Duration::from_secs(self.default_wait_secs());
         let started = std::time::Instant::now();
@@ -3469,6 +3478,10 @@ impl BaseCase {
     }
 
     /// Return the unique absolute links on the current page.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn unique_links(&self) -> Result<Vec<String>, SeleniumBaseError> {
         let script = r#"
             return Array.from(document.querySelectorAll('a[href]'))
@@ -3485,6 +3498,12 @@ impl BaseCase {
     }
 
     /// Fail if any link on the page returns HTTP 404.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] when a link answers a `HEAD` request with
+    /// 404, [`ErrorKind::Unsupported`] when the HTTP client cannot be built, and the
+    /// errors of [`unique_links`](Self::unique_links).
     pub async fn assert_no_404_errors(&mut self) -> Result<(), SeleniumBaseError> {
         let links = self.unique_links().await?;
         crate::install_tls_provider();
@@ -3516,6 +3535,10 @@ impl BaseCase {
     }
 
     /// Alias for `assert_no_404_errors`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`assert_no_404_errors`](Self::assert_no_404_errors).
     pub async fn assert_no_broken_links(&mut self) -> Result<(), SeleniumBaseError> {
         self.assert_no_404_errors().await
     }
@@ -3658,6 +3681,11 @@ impl BaseCase {
     }
 
     /// Get the `src` URL of an image element.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] when the element has no `src` attribute,
+    /// and the errors of [`attribute`](Self::attribute).
     pub async fn image_url(
         &mut self,
         selector: impl Into<Selector>,
@@ -3674,6 +3702,11 @@ impl BaseCase {
     /// Extracts the domain (scheme, host and a port that is not the scheme's
     /// default) from `url`, as Python's `get_domain_url(url)` does: `http://localhost:8080` for
     /// `http://localhost:8080/a/b?c=d`. A string that is not an http(s) URL comes back as is.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] when `url` starts with `http://` or
+    /// `https://` but cannot be parsed as a URL.
     pub fn domain_url(&self, url: &str) -> Result<String, SeleniumBaseError> {
         if !(url.starts_with("http://") || url.starts_with("https://")) {
             return Ok(url.to_owned());
@@ -3689,6 +3722,11 @@ impl BaseCase {
     }
 
     /// Convert a simple XPath expression to an approximate CSS selector.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] when `xpath` is empty or uses a form that
+    /// has no CSS equivalent here.
     pub fn convert_xpath_to_css(&self, xpath: &str) -> Result<String, SeleniumBaseError> {
         crate::utils::selectors::xpath_to_css(xpath)
     }
@@ -3732,11 +3770,20 @@ impl BaseCase {
     }
 
     /// Return whether a JavaScript alert is currently present.
+    ///
+    /// # Errors
+    ///
+    /// Never fails in practice: a missing alert, or a session that cannot be asked, gives
+    /// `Ok(false)`.
     pub async fn is_alert_present(&self) -> Result<bool, SeleniumBaseError> {
         Ok(self.session.alert_text().await.is_ok())
     }
 
     /// Get the browser user agent string.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn user_agent(&self) -> Result<String, SeleniumBaseError> {
         match self.execute_script("return navigator.userAgent;").await? {
             Value::String(ua) => Ok(ua),
@@ -3747,6 +3794,10 @@ impl BaseCase {
     /// Get the browser locale code: `navigator.language`, else the first of
     /// `navigator.languages`, as Python's `get_locale_code` does. The empty
     /// string if the browser reports neither; no locale is made up.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn locale_code(&self) -> Result<String, SeleniumBaseError> {
         match self
             .execute_script("return navigator.language || navigator.languages[0];")
@@ -3758,6 +3809,11 @@ impl BaseCase {
     }
 
     /// Return whether the element is clickable (visible and enabled).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] when `selector` cannot be used. An element
+    /// that is not found gives `Ok(false)`, not an error.
     pub async fn is_element_clickable(
         &self,
         selector: impl Into<Selector>,
@@ -3775,6 +3831,11 @@ impl BaseCase {
     }
 
     /// Return whether the element is enabled.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] when `selector` cannot be used, and
+    /// [`ErrorKind::ElementNotFound`] when no element matches it.
     pub async fn is_element_enabled(
         &self,
         selector: impl Into<Selector>,
@@ -3822,6 +3883,11 @@ impl BaseCase {
     }
 
     /// Return whether `text` exactly matches the visible text of the element.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] when `selector` cannot be used. An element
+    /// that is not found gives `Ok(false)`, not an error.
     pub async fn is_exact_text_visible(
         &self,
         text: &str,
@@ -3846,6 +3912,11 @@ impl BaseCase {
 
     /// Return whether the element has any non-empty visible text.
     /// The text of an `<input>` or a `<textarea>` is its value, as in Python.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] when `selector` cannot be used. An element
+    /// that is not found gives `Ok(false)`, not an error.
     pub async fn is_non_empty_text_visible(
         &self,
         selector: impl Into<Selector>,
@@ -3868,6 +3939,10 @@ impl BaseCase {
     }
 
     /// Alias for `assert_element_absent`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`assert_element_absent`](Self::assert_element_absent).
     pub async fn assert_element_not_present(
         &self,
         selector: impl Into<Selector>,
@@ -3878,6 +3953,11 @@ impl BaseCase {
 
     /// Asserts that every selector in `selectors` is in the DOM, waiting for
     /// each up to the default timeout.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`assert_element_present`](Self::assert_element_present) for the
+    /// first selector that fails.
     pub async fn assert_elements_present(
         &self,
         selectors: &[&str],
@@ -3889,6 +3969,11 @@ impl BaseCase {
     }
 
     /// Wait until any of the provided selectors is visible, then return it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WaitTimeout`] when none of `selectors` is visible within
+    /// `timeout_secs`.
     pub async fn wait_for_any_of_elements_visible(
         &self,
         selectors: &[&str],
@@ -3912,6 +3997,10 @@ impl BaseCase {
     }
 
     /// Assert that at least one of the selectors is visible.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] when none of `selectors` is visible.
     pub async fn assert_any_of_elements_visible(
         &self,
         selectors: &[&str],
@@ -3927,6 +4016,11 @@ impl BaseCase {
     }
 
     /// Return the inner text of the element.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] when `selector` cannot be used, and
+    /// [`ErrorKind::ElementNotFound`] when no element matches it.
     pub async fn text_content(
         &mut self,
         selector: impl Into<Selector>,
@@ -4041,6 +4135,11 @@ impl BaseCase {
 
     // --- Session storage helpers ---
 
+    /// Stores `value` under `key` in the page's `sessionStorage`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn set_session_storage_item(
         &self,
         key: &str,
@@ -4056,12 +4155,20 @@ impl BaseCase {
     }
 
     /// The value stored under `key` in the page's `sessionStorage` (`null` when it is missing).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn session_storage_item(&self, key: &str) -> Result<Value, SeleniumBaseError> {
         let script = format!("return window.sessionStorage.getItem({});", quote(key));
         self.execute_script(&script).await
     }
 
     /// Removes `key` from the page's `sessionStorage`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn remove_session_storage_item(&self, key: &str) -> Result<(), SeleniumBaseError> {
         let script = format!("window.sessionStorage.removeItem({});", quote(key));
         self.execute_script(&script).await?;
@@ -4069,6 +4176,10 @@ impl BaseCase {
     }
 
     /// Removes every item from the page's `sessionStorage`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn clear_session_storage(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script("window.sessionStorage.clear();")
             .await?;
@@ -4076,6 +4187,10 @@ impl BaseCase {
     }
 
     /// The keys in the page's `sessionStorage`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn session_storage_keys(&self) -> Result<Vec<String>, SeleniumBaseError> {
         match self
             .execute_script("return Object.keys(window.sessionStorage);")
@@ -4090,6 +4205,10 @@ impl BaseCase {
     }
 
     /// Every key of the page's `sessionStorage` with its value.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn session_storage_items(
         &self,
     ) -> Result<HashMap<String, String>, SeleniumBaseError> {
@@ -4111,6 +4230,10 @@ impl BaseCase {
     }
 
     /// The keys in the page's `localStorage`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn local_storage_keys(&self) -> Result<Vec<String>, SeleniumBaseError> {
         match self
             .execute_script("return Object.keys(window.localStorage);")
@@ -4125,6 +4248,10 @@ impl BaseCase {
     }
 
     /// Every key of the page's `localStorage` with its value.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn local_storage_items(&self) -> Result<HashMap<String, String>, SeleniumBaseError> {
         let script = r#"
             const items = {};
@@ -4146,46 +4273,84 @@ impl BaseCase {
     // --- Navigation aliases ---
 
     /// Alias of `open` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`open`](Self::open).
     pub async fn get(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         self.open(url).await
     }
 
     /// Alias of `open` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`open`](Self::open).
     pub async fn goto(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         self.open(url).await
     }
 
     /// Alias of `open` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`open`](Self::open).
     pub async fn go_to(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         self.open(url).await
     }
 
     /// Alias of `open` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`open`](Self::open).
     pub async fn open_url(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         self.open(url).await
     }
 
     /// Alias of `open` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`open`](Self::open).
     pub async fn visit(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         self.open(url).await
     }
 
     /// Alias of `open` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`open`](Self::open).
     pub async fn visit_url(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         self.open(url).await
     }
 
     /// Alias of `refresh` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`refresh`](Self::refresh).
     pub async fn reload(&mut self) -> Result<(), SeleniumBaseError> {
         self.refresh().await
     }
 
     /// Alias of `refresh` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`refresh`](Self::refresh).
     pub async fn reload_page(&mut self) -> Result<(), SeleniumBaseError> {
         self.refresh().await
     }
 
     /// Open `url` only if the current URL is not already `url`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] when `url` is empty, looks like a path or
+    /// names a scheme that cannot be opened, and the errors of [`open`](Self::open) when the
+    /// page has to be opened.
     pub async fn open_if_not_url(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         let normalized = crate::utils::urls::normalize_page_url(url)?;
         let started = std::time::Instant::now();
@@ -4226,6 +4391,10 @@ impl BaseCase {
     }
 
     /// Alias of `open_if_not_url` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`open_if_not_url`](Self::open_if_not_url).
     pub async fn goto_if_not_url(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         self.open_if_not_url(url).await
     }
@@ -4233,6 +4402,10 @@ impl BaseCase {
     // --- Input aliases ---
 
     /// Alias of `type_text` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`type_text`](Self::type_text).
     pub async fn input(
         &mut self,
         selector: impl Into<Selector>,
@@ -4243,6 +4416,10 @@ impl BaseCase {
     }
 
     /// Alias of `type_text` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`type_text`](Self::type_text).
     pub async fn fill(
         &mut self,
         selector: impl Into<Selector>,
@@ -4253,6 +4430,10 @@ impl BaseCase {
     }
 
     /// Alias of `type_text` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`type_text`](Self::type_text).
     pub async fn write(
         &mut self,
         selector: impl Into<Selector>,
@@ -4263,6 +4444,10 @@ impl BaseCase {
     }
 
     /// Alias of `select_option_by_text` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`select_option_by_text`](Self::select_option_by_text).
     pub async fn select(
         &mut self,
         selector: impl Into<Selector>,
@@ -4273,6 +4458,10 @@ impl BaseCase {
     }
 
     /// Alias of `context_click` (Python parity).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`context_click`](Self::context_click).
     pub async fn right_click(
         &mut self,
         selector: impl Into<Selector>,
@@ -4282,6 +4471,10 @@ impl BaseCase {
     }
 
     /// Alias to find an element that can be used for further chaining.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`find_element`](Self::find_element).
     pub async fn element(
         &mut self,
         selector: impl Into<Selector>,
@@ -4291,6 +4484,10 @@ impl BaseCase {
     }
 
     /// Alias for `wait_for_element_visible`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`wait_for_element_visible`](Self::wait_for_element_visible).
     pub async fn wait_for_selector(
         &self,
         selector: impl Into<Selector>,
@@ -4303,6 +4500,10 @@ impl BaseCase {
     /// Waits up to `timeout_secs` for `css` to be in the DOM. The same as
     /// [`wait_for_element_present`](Self::wait_for_element_present), as in
     /// Python.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`wait_for_element_present`](Self::wait_for_element_present).
     pub async fn wait_for_query_selector(
         &self,
         selector: impl Into<Selector>,
