@@ -1163,13 +1163,11 @@ fn digest(text: &str) -> [u8; 32] {
     out
 }
 
-/// Whether two digests are equal, looking at every byte whatever they hold.
+/// Whether two digests are equal, in time that does not depend on where they differ.
 fn same_digest(left: &[u8; 32], right: &[u8; 32]) -> bool {
-    let difference = left
-        .iter()
-        .zip(right)
-        .fold(0_u8, |seen, (a, b)| seen | (a ^ b));
-    std::hint::black_box(difference) == 0
+    use subtle::ConstantTimeEq as _;
+
+    left[..].ct_eq(&right[..]).into()
 }
 
 /// The credential of an `Authorization: Bearer` header.
@@ -1575,6 +1573,17 @@ mod tests {
             "",
         ] {
             assert_eq!(with(value), Err(Refusal::Unauthorized), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn equal_digests_are_the_same_and_one_changed_byte_is_not() {
+        let token = digest("s3cret");
+        assert!(same_digest(&token, &digest("s3cret")));
+        for at in [0, 15, 31] {
+            let mut other = token;
+            other[at] ^= 1;
+            assert!(!same_digest(&token, &other), "byte {at}");
         }
     }
 

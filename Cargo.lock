@@ -5929,6 +5929,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serial_test",
+ "subtle",
  "syn 3.0.10",
  "sysinfo",
  "tar",
