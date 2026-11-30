@@ -130,7 +130,19 @@ Verdicts:
 
 ## Dependencies
 
-Filled after running `cargo deny check` and `cargo audit` in the final dependency step.
+Checked after adding `argon2`, `zeroize`, `subtle`, and `secrecy`:
+
+- `cargo deny check` — exited `0` (`advisories ok, bans ok, licenses ok, sources ok`).
+- `cargo audit` — exited `0` (`1591` advisories loaded, `875` crate dependencies scanned, no vulnerabilities found).
+
+Crates added or promoted to direct dependencies:
+
+- `argon2` `0.6.0` (`MIT OR Apache-2.0`, pulling `blake2` `0.11.0`, `base64ct` `1.8.3`, `cpufeatures` `0.3.1`, `digest` `0.11.3`)
+- `secrecy` `0.10.3` (`MIT OR Apache-2.0`)
+- `subtle` `2.6.1` (`BSD-3-Clause`, already in `Cargo.lock`)
+- `zeroize` `1.9.1` (`MIT OR Apache-2.0`, already in `Cargo.lock`)
+
+`cargo deny check` reports `duplicate` version warnings on `cpufeatures` (`0.2.17` and `0.3.1`) and `digest` (`0.10.7` and `0.11.3`) from mixing RustCrypto pre-releases (`argon2` `0.6` vs older transitive crypto crates), alongside existing workspace duplicates (`allocator-api2`, `rand`, `windows-*`, etc.).
 
 ## Owner actions
 
