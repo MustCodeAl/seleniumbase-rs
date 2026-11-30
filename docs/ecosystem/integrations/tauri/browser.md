@@ -329,6 +329,11 @@ it.
 `goto`, locators and human input. Preparing it installs the library's page
 helper script in the webview's documents. The stealth alone does not.
 
+To filter requests or rewrite referrer headers on the webview without leaving `stealth::DevToolsChannel`:
+
+- `channel.intercept(rules).await?` installs interception `Rule`s (`re-exported as stealth::Rule`) and returns the live `Interception` guard (`stealth::Interception`). Keep that guard alive for the lifetime of the window (as `examples/tauri-profile-manager` does in `OpenWindows`).
+- `channel.apply_referrer_rules(&pairs, policy).await?` compiles `(url_match, replace_with)` pairs plus an optional `Referrer-Policy` string into page interception rules. The profile manager example also persists per-profile `user_data_dir` and `referrer_rules` and reads `cdp::devtools_port()`.
+
 </Step>
 
 </Steps>

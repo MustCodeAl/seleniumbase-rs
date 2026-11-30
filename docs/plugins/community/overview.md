@@ -15,6 +15,7 @@ Community plugins can be distributed as independent crates (discovered on GitHub
 | Crate / Plugin | Repository | What it provides |
 |---|---|---|
 | [`block-resources`](/plugins/community/block-resources) | `MustCodeAl/seleniumbase-rs-plugins` | Declarative CDP resource blocking for images, fonts, media, stylesheets, and scripts to cut bandwidth and speed up loads |
+| [`checkout`](/plugins/community/checkout) | `MustCodeAl/seleniumbase-rs-plugins` | Stateful `CheckoutFlow` pipeline with AES-256-GCM encrypted `0600` `CheckoutProfile` storage and mid-flow proxy-swap stage retries |
 | [`imap`](/plugins/community/imap) | `MustCodeAl/seleniumbase-rs-plugins` | Read-only IMAP mailbox watcher extracting verification codes and magic links (`wait_for_email`) with env-var credentials |
 | [`antibot-detector`](/plugins/community/antibot-detector) | `MustCodeAl/seleniumbase-rs-plugins` | Multi-signal detection for Cloudflare, DataDome, Akamai, Kasada, PerimeterX, Imperva, AWS WAF, FingerprintJS, reCAPTCHA, and hCaptcha |
 | [`behavior-dataset`](/plugins/community/behavior-dataset) | `MustCodeAl/seleniumbase-rs-plugins` | Live-site user journey explorer (`SiteExplorer`) and synthetic human kinematic ML dataset exporter (JSON, JSONL, CSV) |
@@ -60,6 +61,10 @@ See [Writing your own](/plugins/writing-your-own) for the step-by-step plugin tr
 
 <Card title="behavior-dataset" icon="wave-square" color="#693acf" href="/plugins/community/behavior-dataset">
   Generate labeled synthetic human vs baseline trajectories for ML training.
+</Card>
+
+<Card title="checkout" icon="cart-shopping" color="#199f43" href="/plugins/community/checkout">
+  Stateful checkout flow with encrypted 0600 profile persistence and mid-flow proxy retries.
 </Card>
 
 <Card title="cloud-logging" icon="cloud-arrow-up" color="#d47628" href="/plugins/community/cloud-logging">
