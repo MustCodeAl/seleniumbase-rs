@@ -126,7 +126,10 @@ async fn a_label_click_typing_a_password_and_enter_become_the_calls_of_a_test() 
     assert!(
         calls
             .iter()
-            .any(|c| c.0 == "js_click" && c.1.contains("agree-label")),
+            // `js_click` when the checkbox change comes right after the click (16 ms, as in
+            // Python's recorder), `click` when a slow machine reports the change first; the
+            // box is toggled once either way.
+            .any(|c| matches!(c.0.as_str(), "click" | "js_click") && c.1.contains("agree-label")),
         "{calls:?}"
     );
     assert!(
