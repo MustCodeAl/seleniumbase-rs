@@ -1,7 +1,7 @@
 ---
-title: "client (StealthLayer, 42-Surface Script Bundle, 32 JS Providers, StealthPlan)"
+title: "client (StealthLayer, 42-Surface Script Bundle, 34 JS Providers, StealthPlan)"
 sidebarTitle: "client"
-description: "API reference for Layer 2 of seleniumbase-rs-stealth (seleniumbase_rs_stealth::client): StealthLayer presets (minimal, balanced, strict, default), StealthScriptBundle and StealthScriptOptions across 42 JS surfaces, 32 EvasionProviders, StealthPlan CDP overrides, and engine extension traits."
+description: "API reference for Layer 2 of seleniumbase-rs-stealth (seleniumbase_rs_stealth::client): StealthLayer presets (minimal, balanced, strict, default), StealthScriptBundle and StealthScriptOptions across 42 JS surfaces (plus beacon_guard), 34 EvasionProviders, StealthPlan CDP overrides, and engine extension traits."
 ---
 
 <Badge color="blue">Layer 2: client</Badge> <Badge color="green">Pure Rust (zero BoringSSL)</Badge> <Badge color="green">no unsafe</Badge>
@@ -130,6 +130,7 @@ Import these traits from `seleniumbase_rs_stealth::client` (or `seleniumbase_rs_
 | `plan.commands()` | Iterates `(method, &Value)` pairs in execution order. |
 | `plan.overrides()` | Iterates protocol overrides after the init script. |
 | `plan.permission_grant(context)` | Returns optional `Browser.grantPermissions` parameters for `context` (`None` for the default context). |
+| `plan.inject_script(page).await` | Evaluates the init script and protocol overrides onto a `PageScriptTarget` (`Page` or `BaseCase`). |
 
 ## Module map
 
@@ -137,7 +138,7 @@ Import these traits from `seleniumbase_rs_stealth::client` (or `seleniumbase_rs_
 |---|---|---|
 | `client::apply` | `StealthLayer`, `StealthPlan`, `PageScriptTarget`, `LaunchOptionsFingerprintExt`, `BrowserConfigFingerprintExt`, `PageFingerprintExt`, `BaseCaseFingerprintExt`. | [Apply & StealthLayer](/stealth/api/client/apply) |
 | `client::script` | 42-surface `StealthScriptBundle` (`new`, `new_with`, `from_profile`, `from_profile_with`, `from_generated`, `from_generated_with`, `script()`) and `StealthScriptOptions`. | [Scripts & providers](/stealth/api/client/script-providers) |
-| `client::providers` | 32 built-in JS `EvasionProvider` passes (`EvasionRegistry`, `default_registry()`, `session_registry(&fp)`, `EvasionConfig`, `EvasionContext`, `SESSION_OMITTED_PROVIDERS`). | [Scripts & providers](/stealth/api/client/script-providers) |
+| `client::providers` | 34 built-in JS `EvasionProvider` passes (`EvasionRegistry`, `default_registry()`, `session_registry(&fp)`, `EvasionConfig`, `EvasionContext`, `SESSION_OMITTED_PROVIDERS`). | [Scripts & providers](/stealth/api/client/script-providers) |
 | `client::evasions` | `bootstrap_script(&fp)`, `session_script(&fp)`, `safe_cdp_overrides(&fp)`, `launch_args(&fp)`, `cdc_scrub()`, `window_size(&fp)`. | [Evasions, UC & core](/stealth/api/client/evasions-uc) |
 | `client::uc` | Undetected-Chrome launch helpers (`UC_STEALTH_SCRIPT`) paired with fingerprint settings. | [Evasions, UC & core](/stealth/api/client/evasions-uc) |
 | Layer 0 core re-exports | `client::patcher`, `client::dprocess`, `client::reactor`, `client::behavior`, `client::humanize`, `client::cdp`. | [Evasions, UC & core](/stealth/api/client/evasions-uc) |

@@ -52,6 +52,7 @@ assert!(fp.validate().is_coherent());
 | `capture_async_script()` | Wraps `CAPTURE_JS` for WebDriver `execute_async_script` callbacks |
 | `CapturedFingerprint::from_probe(&json, timestamp)` | Parses probe readings into `captured.fingerprint`, `captured.probe` (`ProbeInfo`), and `unmapped` |
 | `captured.contradictions()` | Reports self-contradictions inside what the live tab exposes to websites |
+| `captured.unanswered()` | Returns `(setting, reason)` pairs the page could not answer |
 
 ```rust
 use seleniumbase_rs_stealth::identity::capture::CapturedFingerprint;

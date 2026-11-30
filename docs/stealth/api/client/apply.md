@@ -47,6 +47,7 @@ Inspectors on `StealthLayer`: `bundle()`, `plan()`, `profile()`, `fingerprint()`
 | `plan.commands()` | `impl ExactSizeIterator<Item = (&str, &Value)>` | All CDP `(method, params)` pairs in order |
 | `plan.overrides()` | `impl ExactSizeIterator<Item = (&str, &Value)>` | Protocol overrides after the init script |
 | `plan.permission_grant(context)` | `Option<Value>` | Optional `Browser.grantPermissions` request |
+| `plan.inject_script(page).await` | `Result<(), SeleniumBaseError>` | Sends init script and protocol overrides via any `PageScriptTarget` (`sb_cdp::Page`, `BaseCase`) |
 
 ## Launch & live-page extension traits
 
