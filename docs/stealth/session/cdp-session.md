@@ -55,10 +55,11 @@ async fn demo() -> Result<(), seleniumbase_rs_stealth::session::error::SessionEr
   profile (`rotate_fingerprint`). With the default of three attempts, a fetch gives
   up before the profile ladder starts unless the site's stored streak was already
   high; raise `max_challenge_attempts` to let one fetch climb it;
-- a rate limit or a block with no egress to change to starts a cooldown for the
-  site, which the next fetch respects (`SessionError::CoolingDown`);
+- a rate limit, transport/egress failure (`EgressFailure`), or a block with no egress to change to either rotates mid-flow or starts a cooldown for the site, which the next fetch respects (`SessionError::CoolingDown`);
 - when the attempts run out the fetch fails: `SessionError::Unsolved` if a
   challenge was still there, `SessionError::GaveUp` for another reason.
+
+Every `CdpFetch` also carries `egress: EgressReport` (`proxy`, `country`, `fingerprint_seed`, `rotation_cause`), and `session.proxy_country()` / `session.egress_report()` read the active egress state directly. Persistent encrypted profile bundles (`save_profile`, `ProfileSet`) live in [`seleniumbase-rs-plugin-browser`](/plugins/builtin/browser), and multi-URL per-host batch pacing (`qps_per_host`, `HostQueue`) lives in [`seleniumbase-rs-plugin-batcher`](/plugins/builtin/batcher).
 
 In short:
 
@@ -197,6 +198,7 @@ major and closes it before starting the browser it keeps.
 | Method | Default | What it sets |
 |---|---|---|
 | `launch_options` | the platform's | A built `LaunchOptions`. A user agent set here wins over the fingerprint's. |
+| `user_data_dir` | none | Persistent Chrome user data directory on the underlying `LaunchOptions`. |
 | `geo_proxies` | none | `(spec, country)` pairs. A bad spec is `SessionError::Proxy` and never echoes the password. |
 | `proxy_rotation` | `RoundRobin` | Also `Random { seed }`, `LeastFailures`, `StickyPerSite`. |
 | `max_challenge_attempts` | 3 | Zero is read as one. The default gives up before the profile ladder starts. |

@@ -57,10 +57,32 @@ pub struct CdpFetch {
     pub attempts: u32,
     pub solved: Option<ChallengeKind>,
     pub proxy: Option<ProxyKey>,
+    pub egress: EgressReport,
 }
 ```
 
-A page fetched through a real browser.
+A page fetched through a real browser, including `egress` (`EgressReport { proxy, country, fingerprint_seed, rotation_cause }`).
+
+### `EgressReport` & `RotationCause`
+
+<Badge color="blue" shape="pill">struct / enum</Badge>
+
+```rust
+pub enum RotationCause {
+    Initial,
+    ChallengeMitigation,
+    EgressFailure,
+    RateLimited,
+    Manual,
+}
+
+pub struct EgressReport {
+    pub proxy: Option<ProxyKey>,
+    pub country: Option<CountryCode>,
+    pub fingerprint_seed: u64,
+    pub rotation_cause: RotationCause,
+}
+```
 
 ### `CdpSession`
 
@@ -83,6 +105,8 @@ pub fn browser(&self) -> &Browser
 pub fn fingerprint(&self) -> &Fingerprint
 pub fn seed(&self) -> u64
 pub fn proxy_route(&self) -> Option<&ProxyKey>
+pub fn proxy_country(&self) -> Option<CountryCode>
+pub fn egress_report(&self) -> EgressReport
 pub fn session_store(&self) -> &SessionStore
 pub async fn close(self) -> Result<(), SessionError>
 pub async fn fetch(&mut self, url: &str) -> Result<CdpFetch, SessionError>
@@ -102,6 +126,8 @@ pub async fn load_session(&self, name: &str) -> Result<bool, SessionError>
 - `fingerprint`: The fingerprint the browser presents.
 - `seed`: The noise seed of the profile in use.
 - `proxy_route`: The proxy the browser leaves through; `None` for the direct connection.
+- `proxy_country`: Exit country code of the active proxy route, if known.
+- `egress_report`: Snapshot `EgressReport` with the active proxy key, country, fingerprint seed, and most recent `RotationCause`.
 - `session_store`: The sessions saved with `save_session`.
 - `close`: Closes the browser. A scraper that is dropped instead leaves the browser to its own drop.
 - `fetch`: Fetches `url` through the browser, solving challenges on the way.
@@ -131,6 +157,7 @@ Configures a [`CdpSession`]; see [`CdpSession::builder`].
 
 ```rust
 pub fn launch_options(mut self, launch: LaunchOptions) -> Self
+pub fn user_data_dir(mut self, dir: impl Into<std::path::PathBuf>) -> Result<Self, SessionError>
 pub fn geo_proxies<I, S>(mut self, proxies: I) -> Result<Self, SessionError>
     where
         I: IntoIterator<Item = (S, CountryCode)>,
@@ -156,6 +183,7 @@ pub async fn build(self) -> Result<CdpSession, SessionError>
 
 
 - `launch_options`: The launch options of the browser, a built `LaunchOptions`. The scraper adds its fingerprint to a copy of them (`LaunchOptions::with_fingerprint`), so a setting made here (a user agent, say) wins over the fingerprint's.
+- `user_data_dir`: Persistent Chrome profile directory on the launch options passed to Chrome.
 - `geo_proxies`: Adds proxies, each with the country it exits in. The country decides the language and the time zone the browser presents while it leaves through that proxy.
 - `proxy_rotation`: How the pool picks an egress when one is needed: at the start and at each rotation. Takes core's `seleniumbase_rs::config::proxy_list::RotationStrategy`.
 - `max_challenge_attempts`: How many loads of one URL a fetch may make before it gives up. Zero is read as one.

@@ -75,6 +75,7 @@ mod host_tests {
 
         assert_eq!(browser.debugging_host(), "10.0.0.5");
         assert_eq!(browser.debugging_port(), 9222);
+        assert_eq!(browser.devtools_port(), 9222);
         assert_eq!(browser.http_url(), "http://10.0.0.5:9222");
     }
 
@@ -772,6 +773,12 @@ impl Browser {
     #[must_use]
     pub fn debugging_port(&self) -> u16 {
         self.inner.port
+    }
+
+    /// Alias for [`debugging_port`](Self::debugging_port): the DevTools HTTP/WebSocket port.
+    #[must_use]
+    pub fn devtools_port(&self) -> u16 {
+        self.debugging_port()
     }
 
     /// The machine the DevTools endpoint is on: `127.0.0.1` for a browser this

@@ -24,7 +24,7 @@ plugin before a browser starts.
 
 <Visibility for="agents">
 
-Summary for AI exports: batcher is a built-in environment plugin (feature `plugin-batcher`, name `batcher`) for Chromium on the pure CDP engine. Options live in `[plugins.batcher]`: `concurrency` (2, from 1 to 32), `chunk_size` (25, from 1 to 10000), `job_timeout_secs` (60, from 1 to 3600), `retries` (1, from 0 to 3), `backoff_ms` (500, at most 60000, doubled at each retry, no jitter), `runner` (`open`, or the name of a plugin with a job runner: `fetcher` or `extractor`), `max_jobs` (10000, from 1 to 1000000), `ordered` (false), `warm_up` (unset: on for the `fetcher` runner, off for the others) and `resume_file` (none). An unknown option or a value out of range is an error. Its task, run with `sbrs plugin run batcher --input FILE`, takes `{jobs: [...]}`; the shape of a job is the runner's. It runs the jobs in chunks, each chunk in a browser context of its own, each job in a tab of its own, and records one line `{chunk, index, job, outcome}` for each job with `outcome` `{status: "ok", attempts, result}`, `{status: "failed", attempts, error, denied?}` or `{status: "skipped"}`; the summary is `{total, ok, failed, skipped, retried, chunks}`. With `resume_file` it writes down the finished jobs by a hash and skips them in a second run. A job that a plugin refused is never retried. With `runner` set to a plugin, that plugin must be in the set (`--plugin fetcher`). The plugin's own tests use fakes; nothing in it is shown to work in a real Chrome.
+Summary for AI exports: batcher is a built-in environment plugin (feature `plugin-batcher`, name `batcher`) for Chromium on the pure CDP engine. Options live in `[plugins.batcher]`: `concurrency` (2, from 1 to 32), `chunk_size` (25, from 1 to 10000), `job_timeout_secs` (60, from 1 to 3600), `retries` (1, from 0 to 3), `backoff_ms` (500, at most 60000, doubled at each retry, no jitter), `jitter_ms` (0), `rate_limit_per_sec` (optional global rate limit, 1 to 1000), `qps_per_host` (optional per-host QPS limit via `HostQueue`, 1 to 1000, honoring HTTP `429 Retry-After` cooldowns), `runner` (`open`, or the name of a plugin with a job runner: `fetcher` or `extractor`), `max_jobs` (10000, from 1 to 1000000), `ordered` (false), `warm_up` (unset: on for the `fetcher` runner, off for the others) and `resume_file` (none). An unknown option or a value out of range is an error. Its task, run with `sbrs plugin run batcher --input FILE`, takes `{jobs: [...]}`; the shape of a job is the runner's. It runs the jobs in chunks, each chunk in a browser context of its own, each job in a tab of its own, and records one line `{chunk, index, job, outcome}` for each job with `outcome` `{status: "ok", attempts, result}`, `{status: "failed", attempts, error, denied?}` or `{status: "skipped"}`; the summary is `{total, ok, failed, skipped, retried, chunks}`. With `resume_file` it writes down the finished jobs by a hash and skips them in a second run. A job that a plugin refused is never retried. With `runner` set to a plugin, that plugin must be in the set (`--plugin fetcher`). The plugin's own tests use fakes; nothing in it is shown to work in a real Chrome.
 
 </Visibility>
 
@@ -209,7 +209,8 @@ These are checked before a browser context is made, and each message starts with
 
 - A time limit, a failing hook and a browser error are tried again, up to
   `retries` times. The pause before the first retry is `backoff_ms`, each later
-  one is twice as long, at most a minute. There is no jitter.
+  one is twice as long, at most a minute. There is no jitter unless `jitter_ms` is set.
+- When `qps_per_host` is set, `HostQueue` (`MAX_PACED_HOSTS = 4096`) spaces jobs per target hostname (`extract_host`) and records `429 Retry-After` headers (`parse_retry_after`) as per-host cooldown retries without halting unrelated hosts.
 - A job that a plugin's policy refused is never tried again: a navigation a plugin
   cancelled, or a request it blocked (`ERR_BLOCKED_BY_CLIENT`). Neither is a bad
   job (a URL that is not http or https, a key the runner does not know).
@@ -277,6 +278,12 @@ How often a failed job is tried again, from 0 to 3.
 
 The pause before the first retry, from 0 to 60000. Each later retry waits twice
 as long, at most a minute.
+
+</ParamField>
+
+<ParamField body="qps_per_host" type="integer" default="none">
+
+Optional per-host query-per-second limit (`1` to `1000`), enforced via `HostQueue` independently of global `concurrency` and `rate_limit_per_sec`. Honors HTTP `429 Retry-After` cooldowns per host.
 
 </ParamField>
 

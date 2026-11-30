@@ -1305,7 +1305,10 @@
                   "plugins/builtin/fetcher",
                   "plugins/builtin/extractor",
                   "plugins/builtin/batcher",
-                  "plugins/builtin/crawler"
+                  "plugins/builtin/crawler",
+                  "plugins/builtin/json-capture",
+                  "plugins/builtin/proxy-health",
+                  "plugins/builtin/response-cache"
                 ]
               },
               {
@@ -1313,6 +1316,7 @@
                 "pages": [
                   "plugins/community/overview",
                   "plugins/community/block-resources",
+                  "plugins/community/checkout",
                   "plugins/community/imap",
                   "plugins/community/antibot-detector",
                   "plugins/community/behavior-dataset",

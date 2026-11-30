@@ -5,19 +5,19 @@ title: "Changelog"
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
-## Latest release: v0.11.2
+## Latest release: v0.12.0
 
 <Columns cols={3}>
 
-<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.11.2">
-  v0.11.2 on GitHub.
+<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.12.0">
+  v0.12.0 on GitHub.
 </Card>
 
-<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.11.2.zip">
+<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.12.0.zip">
   The source of this release as a zip archive.
 </Card>
 
-<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.11.2.tar.gz">
+<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.12.0.tar.gz">
   The source of this release as a tarball.
 </Card>
 
@@ -26,13 +26,39 @@ Semantic Versioning.
 Install the prebuilt binaries (`mise`, `cargo binstall`, or the release archives) or build the command line from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.11.2 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.12.0 seleniumbase-rs-cli
 ```
 
 ## All releases
 
 <Update label="Unreleased" description="Next release" tags={[]}>
 
+
+</Update>
+
+<Update label="2026-11-29" description="v0.12.0" tags={["New", "Breaking"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.12.0) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.12.0.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.12.0.tar.gz)
+
+### Changed
+
+- **Breaking: `ActionRecorder::try_record`** returns the typed error `UnsupportedAction`
+  (`reason()` gives the text) instead of a `String`.
+- **Breaking: `TestRun` no longer dereferences to its hidden `RunState`.**
+- **No `unwrap` or `expect` in the library outside tests**: `src/lib.rs` warns on
+  `clippy::unwrap_used`, `clippy::expect_used` and `clippy::allow_attributes_without_reason`.
+  Constant regexes compile through one helper per module, and every lint exception is an
+  `#[expect(..., reason = "...")]`.
+
+### Added
+
+- **`sb_cdp::Browser::devtools_port`**: Added `devtools_port(&self) -> u16` alias alongside `debugging_port()`.
+- **Plugin & stealth feature documentation**: Documented moved referrer rules (`ReferrerPolicy`, `ReferrerRule`, `ReferrerRuleSet`) in `fetcher`/`browser`, encrypted persistence (`SBRSBRW1`) and `ProfileSet` in `browser`, `HostQueue` / `qps_per_host` / `429 Retry-After` pacing in `batcher`, `LinkGraphStore` in `crawler`, Tauri `devtools_port()` / `DevToolsChannel::{intercept, apply_referrer_rules}`, and added pages for `json-capture`, `proxy-health`, `response-cache`, and `checkout`.
+- **Release archives for macOS and Windows from GitLab**: `release:macos` (arm64 and x86_64) and `release:windows` (x86_64) build on GitLab's hosted runners, and `release:github` uploads them with the Linux archives to the GitHub release of the tag.
+
+### Removed
+
+- **Non-core referrer rules moved out of `sb_cdp::intercept`**: Moved `ReferrerPolicy`, `ReferrerRule`, and `ReferrerRuleSet` out of `seleniumbase-rs` core into `seleniumbase-rs-plugin-fetcher` (with profile-bound rules in `seleniumbase-rs-plugin-browser`).
 
 </Update>
 
