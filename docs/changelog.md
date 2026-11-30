@@ -31,7 +31,7 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.12.0 
 
 ## All releases
 
-<Update label="Unreleased" description="Next release" tags={[]}>
+<Update label="Unreleased" description="Next release" tags={["New", "Breaking"]}>
 
 ### Breaking
 
@@ -45,6 +45,25 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.12.0 
 - **SAST triage (`docs/design/security_triage.md`)**: The 81 findings of GitLab Advanced SAST (pipeline 3039131874) were triaged and verified against the code: none is a vulnerability.
 - **`sbrs encrypt` tokens derive their key with Argon2id (`src/common/encryption.rs`, `crates/cli/src/sbrs.rs`)**: `encrypt_with_passphrase` now makes tokens of format 2, `sbenc2:` followed by the URL-safe Base64 (no padding) of the costs, the salt, the nonce and the AES-256-GCM ciphertext. The key comes from Argon2id (RustCrypto `argon2` 0.6) at OWASP's minimum cost for it (19 MiB of memory, 2 passes, one lane; Password Storage Cheat Sheet) over the passphrase and a random 16-byte salt, in place of PBKDF2-HMAC-SHA256. The prefix, the costs and the salt are authenticated with the ciphertext, and a token that asks for more than 64 MiB or 8 passes (or less than Argon2's minimum) is refused before any key is derived. `decrypt_with_passphrase` still reads tokens of the first format (`sbenc1:`, PBKDF2, 1 to 10,000,000 iterations): nothing writes them any more, and encrypting the text again moves it to Argon2id. A token of a newer format is refused with a message that says so. A wrong passphrase or a modified token is now `SeleniumBaseError::Authentication` (it was `Unsupported`); `sbrs decrypt` prints the same message as before.
 - **Keys are wiped when they are dropped (`src/common/encryption.rs`, `src/storage/vault.rs`)**: The derived token key, the PBKDF2 key (`derive_key` returns `Zeroizing<[u8; 32]>`), the profile vault's `VaultKey` and the buffers the text is sealed and opened in are held in `zeroize::Zeroizing`. The profile vault keeps PBKDF2-HMAC-SHA256 (600,000 iterations) and its header; moving it to Argon2id needs a vault schema version.
+
+
+### Changed
+
+- **Breaking: the library half of the command line and the importers are behind the new `cli`
+  feature** (off by default; `mcp-server`, `tui` and the `sbrs` crate turn it on). A crate that only
+  drives a browser no longer compiles `seleniumbase_rs::cli` (about 23k lines) or
+  `utilities::{importer, python_importer, selenium_ide}` (about 21k lines). `cli::commands` stays
+  always compiled, because the core uses it. Add `features = ["cli"]` to use the other paths.
+
+### Removed
+
+- **Breaking: 22 macros** (audit decision D3): the `sb_*` action macros (`sb_open!`, `sb_click!`,
+  `sb_type!`, `sb_assert_*!`, `sb_fill_form!`, `sb_with_timeout!`, ...), `sb_config!`, `uc_config!`,
+  `cdp_config!` and the broken `fingerprint!` (its `Fingerprint` moved to seleniumbase-rs-stealth in
+  0.10.0). Each was one method call, and the optional message argument turned a `Result` into a
+  panic. Call the method (`sb.click("#go").await?`) or the builder
+  (`BrowserConfig::builder().mode(DriverMode::Uc).build()?`). `selector!` and `sb_test!` stay; the
+  `macros_demo` example is gone.
 
 </Update>
 

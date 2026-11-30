@@ -23,9 +23,7 @@
 //!
 //! ## Helpers
 //!
-//! Convenience macros such as [`selector!`], [`sb_test!`], [`sb_open!`],
-//! [`sb_click!`], [`sb_type!`], [`sb_wait_for!`], and [`uc_config!`] live in
-//! the [`macros`] module.
+//! The two macros, [`selector!`] and [`sb_test!`], live in the [`macros`] module.
 //!
 //! ## Stealth and wire impersonation
 //!
@@ -254,6 +252,7 @@ pub use undetected::{
     EnginePatch, MarkerCounts, PatchPreset, patch_chromedriver,
 };
 #[doc(inline)]
+#[cfg(feature = "cli")]
 pub use utilities::python_importer::{
     ImportDiagnostic, ImportOptions, ImportResult, ImportSeverity, PythonSource, import_python,
 };

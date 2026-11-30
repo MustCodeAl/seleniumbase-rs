@@ -12,7 +12,7 @@ options are a `PluginSelection`; the launch builders and
 ([Host](/plugins/api/host)). The user guide is
 [Choosing plugins](/plugins/selecting). `PluginSelection` and `PLUGINS_ENV`
 are always compiled, so a settings file with a `[plugins]` table parses in
-every build; the items marked "Feature: plugins" need that feature.
+every build; `cli::plugin_cmd` requires the `cli` feature (enabled by `crates/cli`, `mcp-server`, and `tui`), and the items marked "Feature: plugins" need that feature.
 
 <RequestExample>
 

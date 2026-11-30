@@ -22,6 +22,24 @@ work, `docs/parity.md` the per-API status).
 - **Keys are wiped when they are dropped (`src/common/encryption.rs`, `src/storage/vault.rs`)**: The derived token key, the PBKDF2 key (`derive_key` returns `Zeroizing<[u8; 32]>`), the profile vault's `VaultKey` and the buffers the text is sealed and opened in are held in `zeroize::Zeroizing`. The profile vault keeps PBKDF2-HMAC-SHA256 (600,000 iterations) and its header; moving it to Argon2id needs a vault schema version.
 
 
+### Changed
+
+- **Breaking: the library half of the command line and the importers are behind the new `cli`
+  feature** (off by default; `mcp-server`, `tui` and the `sbrs` crate turn it on). A crate that only
+  drives a browser no longer compiles `seleniumbase_rs::cli` (about 23k lines) or
+  `utilities::{importer, python_importer, selenium_ide}` (about 21k lines). `cli::commands` stays
+  always compiled, because the core uses it. Add `features = ["cli"]` to use the other paths.
+
+### Removed
+
+- **Breaking: 22 macros** (audit decision D3): the `sb_*` action macros (`sb_open!`, `sb_click!`,
+  `sb_type!`, `sb_assert_*!`, `sb_fill_form!`, `sb_with_timeout!`, ...), `sb_config!`, `uc_config!`,
+  `cdp_config!` and the broken `fingerprint!` (its `Fingerprint` moved to seleniumbase-rs-stealth in
+  0.10.0). Each was one method call, and the optional message argument turned a `Result` into a
+  panic. Call the method (`sb.click("#go").await?`) or the builder
+  (`BrowserConfig::builder().mode(DriverMode::Uc).build()?`). `selector!` and `sb_test!` stay; the
+  `macros_demo` example is gone.
+
 ## [0.12.0] - 2026-11-29
 
 ### Changed

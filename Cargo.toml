@@ -112,6 +112,10 @@ required-features = ["gui"]
 name = "pdf_example"
 required-features = ["pdf"]
 
+[[example]]
+name = "selenium_ide"
+required-features = ["cli"]
+
 # Timing harnesses without a framework: `cargo bench --bench cdp_latency`
 # drives a real Chrome, `cargo bench --bench cpu` needs no browser.
 [[bench]]
@@ -234,8 +238,12 @@ secrecy = { version = "0.10.3", optional = true }
 # Nothing is on by default: a headless browser pool needs neither the terminal UI
 # nor the desktop automation stacks, and `gui` links GTK and X11 on Linux.
 default = []
+# The library half of the `sbrs` command line (`seleniumbase_rs::cli`: scaffolding, the scripts
+# and their reports, plugin management). Off by default, so a crate that only drives a browser
+# does not compile it; `crates/cli`, `mcp-server` and `tui` turn it on.
+cli = []
 # Interactive Commander TUI (`sbrs commander`).
-tui = ["dep:ratatui", "dep:crossterm"]
+tui = ["dep:ratatui", "dep:crossterm", "cli"]
 # Native OS dialogs and GUI automation (enigo/rfd).
 gui = ["dep:enigo", "dep:rfd"]
 # Extra tracing integrations (timing histograms, actix actor instrumentation).
@@ -246,7 +254,7 @@ tokio-console = ["dep:console-subscriber", "tokio/tracing"]
 # Capture a backtrace for every SeleniumBaseError (useful for debugging).
 error-backtrace = []
 s3 = ["dep:object_store", "object_store/aws"]
-mcp-server = ["dep:rmcp", "dep:axum", "dep:subtle", "dep:secrecy"]
+mcp-server = ["dep:rmcp", "dep:axum", "cli", "dep:subtle", "dep:secrecy"]
 # `mcp::client`: an MCP client (`McpClient`) for the servers of this crate and any other one,
 # over a child process's stdio or streamable HTTP. `sbrs-mcp tools|call|...` is built on it.
 # The first two of rmcp's features are the client and the child process; the third is the HTTP
