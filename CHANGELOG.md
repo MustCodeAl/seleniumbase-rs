@@ -8,6 +8,15 @@ work, `docs/parity.md` the per-API status).
 
 ## [Unreleased]
 
+### Added
+
+- **Kani proofs** run by a scheduled or manual GitLab `kani` job. For every input up to their size
+  bound, they prove:
+  - a downloaded file's name (`download_file_name`) stays in the download folder: never empty,
+    never `.` or `..`, and no separator, colon or control character;
+  - an escaped HTML attribute value holds no quote or angle bracket;
+  - selector classification never panics.
+
 ## [0.12.0] - 2026-11-29
 
 ### Changed

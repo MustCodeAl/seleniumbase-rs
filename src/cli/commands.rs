@@ -503,6 +503,48 @@ fn html_attr_escape(value: &str) -> String {
         .replace('>', "&gt;")
 }
 
+/// Kani proofs, run by the GitLab `kani` job (`cargo kani`); a normal build never compiles them.
+#[cfg(kani)]
+mod proofs {
+    use super::{download_file_name, html_attr_escape};
+
+    /// The longest input the proofs explore: every UTF-8 text of up to this many bytes.
+    const MAX_BYTES: usize = 6;
+
+    fn any_str(bytes: &[u8; MAX_BYTES]) -> Option<&str> {
+        let len: usize = kani::any();
+        kani::assume(len <= MAX_BYTES);
+        std::str::from_utf8(&bytes[..len]).ok()
+    }
+
+    /// Whatever URL it is given, a download's file name stays in the download folder: it is
+    /// never empty, never `.` or `..`, and has no path separator, drive colon or control
+    /// character.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn a_download_file_name_stays_in_its_folder() {
+        let bytes: [u8; MAX_BYTES] = kani::any();
+        let Some(url) = any_str(&bytes) else { return };
+        let name = download_file_name(url);
+        assert!(!name.is_empty());
+        assert!(name != "." && name != "..");
+        assert!(!name.contains(['/', '\\', ':']));
+        assert!(!name.chars().any(char::is_control));
+    }
+
+    /// An escaped attribute value holds no quote or angle bracket, so it cannot end the
+    /// attribute or open a tag.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn an_escaped_attribute_cannot_break_out() {
+        let bytes: [u8; MAX_BYTES] = kani::any();
+        let Some(value) = any_str(&bytes) else { return };
+        let escaped = html_attr_escape(value);
+        assert!(!escaped.contains(['"', '<', '>']));
+    }
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;

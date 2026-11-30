@@ -1631,6 +1631,35 @@ fn branch_starts_at_the_root(branch: &str) -> bool {
             .is_some_and(|call| call.trim_start().starts_with('('))
 }
 
+/// Kani proofs, run by the GitLab `kani` job (`cargo kani`); a normal build never compiles them.
+#[cfg(kani)]
+mod proofs {
+    use super::{SelectorRef, is_link_text_selector, is_partial_link_text_selector, is_xpath_selector};
+
+    /// The longest selector the proofs explore: every UTF-8 text of up to this many bytes.
+    const MAX_BYTES: usize = 6;
+
+    fn any_str(bytes: &[u8; MAX_BYTES]) -> Option<&str> {
+        let len: usize = kani::any();
+        kani::assume(len <= MAX_BYTES);
+        std::str::from_utf8(&bytes[..len]).ok()
+    }
+
+    /// Reading any selector text classifies it without panicking (Kani checks every panic,
+    /// overflow and out-of-bounds index on the way).
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn any_selector_text_is_classified_without_panicking() {
+        let bytes: [u8; MAX_BYTES] = kani::any();
+        let Some(text) = any_str(&bytes) else { return };
+        let _ = SelectorRef::auto(text);
+        let _ = is_xpath_selector(text);
+        let _ = is_link_text_selector(text);
+        let _ = is_partial_link_text_selector(text);
+    }
+}
+
+
 #[cfg(test)]
 mod tests_xpath_branches {
     use super::*;
