@@ -19,9 +19,9 @@ publish = false
 workspace = true
 
 [dev-dependencies]
-seleniumbase-rs = { path = "../..", features = ["testing", "bdd", "test-util"] }
+seleniumbase-rs = { workspace = true, features = ["testing", "bdd", "test-util"] }
 # The Gherkin macros (`given`, `scenario`, ... re-exported by `seleniumbase_rs::testing::bdd`)
 # look the runtime crate up in the manifest of the crate they expand in (through
 # proc-macro-crate) and panic when it is missing, so this line cannot be dropped. No test
 # file names it.
-rstest-bdd = "0.6"
+rstest-bdd.workspace = true
