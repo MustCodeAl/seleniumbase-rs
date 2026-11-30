@@ -16,7 +16,7 @@ use super::page::Page;
 use super::trace;
 
 use super::types::{ElementInfo, OffsetFrom, Point, Rect, SelectBy, State};
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 use crate::utils::selectors::{Selector, xpath_root_branch};
 
 /// One step of a locator chain: find within the previous step's matches.
@@ -180,7 +180,7 @@ impl Locator {
     /// A plain locator acts on the first match, which is the wrong element when
     /// a selector turns out to be too loose. A strict one works like Playwright's
     /// strict mode: every action, every read of one element and every wait returns
-    /// [`SeleniumBaseError::StrictModeViolation`], which says how many matched, as
+    /// [`ErrorKind::StrictModeViolation`], which says how many matched, as
     /// soon as it sees more than one, without waiting for the timeout. No match
     /// at all waits and fails as usual.
     ///
@@ -524,7 +524,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if the selector is invalid.
+    /// Returns [`ErrorKind::InvalidSelector`] if the selector is invalid.
     pub async fn count(&self) -> Result<usize, SeleniumBaseError> {
         let (count, _) = self
             .eval(
@@ -559,7 +559,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if it does not in time.
+    /// Returns [`ErrorKind::WaitTimeout`] if it does not in time.
     pub async fn wait_for(&self, state: State) -> Result<(), SeleniumBaseError> {
         let reached = self
             .page
@@ -581,7 +581,7 @@ impl Locator {
     /// connection keeps its own error.
     async fn wait_present(&self) -> Result<(), SeleniumBaseError> {
         match self.wait_for(State::Present).await {
-            Err(SeleniumBaseError::WaitTimeout(_)) => {
+            Err(error) if matches!(error.kind(), ErrorKind::WaitTimeout(_)) => {
                 Err(SeleniumBaseError::element_not_found(self.to_string()))
             }
             other => other,
@@ -618,7 +618,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if the selector is invalid.
+    /// Returns [`ErrorKind::InvalidSelector`] if the selector is invalid.
     pub async fn all(&self) -> Result<Vec<Self>, SeleniumBaseError> {
         Ok((0..self.count().await?)
             .map(|index| self.nth(index))
@@ -635,7 +635,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if the selector is invalid.
+    /// Returns [`ErrorKind::InvalidSelector`] if the selector is invalid.
     pub async fn all_waiting(&self) -> Result<Vec<Self>, SeleniumBaseError> {
         let every = Self {
             strict: false,
@@ -657,7 +657,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in time.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in time.
     pub async fn info(&self) -> Result<ElementInfo, SeleniumBaseError> {
         self.wait_present().await?;
         let value = self.with_element("return __sbcdp.info(el);").await?;
@@ -668,7 +668,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if the selector is invalid.
+    /// Returns [`ErrorKind::InvalidSelector`] if the selector is invalid.
     pub async fn infos(&self) -> Result<Vec<ElementInfo>, SeleniumBaseError> {
         let (value, _) = self
             .eval(
@@ -688,7 +688,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in time.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in time.
     pub async fn text(&self) -> Result<String, SeleniumBaseError> {
         self.wait_present().await?;
         let value = self.with_element("return __sbcdp.fieldText(el);").await?;
@@ -699,7 +699,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in time.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in time.
     pub async fn html(&self) -> Result<String, SeleniumBaseError> {
         self.wait_present().await?;
         let value = self.with_element("return el.outerHTML;").await?;
@@ -710,7 +710,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in time.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in time.
     pub async fn attribute(
         &self,
         name: impl AsRef<str>,
@@ -727,7 +727,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in time.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in time.
     pub async fn bounding_box(&self) -> Result<Rect, SeleniumBaseError> {
         Ok(self.info().await?.rect)
     }
@@ -741,7 +741,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in time.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in time.
     pub async fn viewport_rect(&self) -> Result<Rect, SeleniumBaseError> {
         self.wait_present().await?;
         let rect = self
@@ -762,7 +762,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if the selector is invalid.
+    /// Returns [`ErrorKind::InvalidSelector`] if the selector is invalid.
     pub async fn is_visible(&self) -> Result<bool, SeleniumBaseError> {
         self.is_in_state(State::Visible).await
     }
@@ -771,7 +771,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if the selector is invalid.
+    /// Returns [`ErrorKind::InvalidSelector`] if the selector is invalid.
     pub async fn exists(&self) -> Result<bool, SeleniumBaseError> {
         self.is_in_state(State::Present).await
     }
@@ -780,7 +780,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in time.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in time.
     pub async fn is_checked(&self) -> Result<bool, SeleniumBaseError> {
         self.wait_present().await?;
         Ok(self.with_element("return !!el.checked;").await? == Value::Bool(true))
@@ -790,7 +790,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in time.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in time.
     pub async fn is_selected(&self) -> Result<bool, SeleniumBaseError> {
         self.wait_present().await?;
         Ok(self
@@ -803,7 +803,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in time.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in time.
     pub async fn is_enabled(&self) -> Result<bool, SeleniumBaseError> {
         self.wait_present().await?;
         Ok(self.with_element("return !el.disabled;").await? == Value::Bool(true))
@@ -820,8 +820,8 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] or
-    /// [`SeleniumBaseError::ElementNotInteractable`] if the element does not
+    /// Returns [`ErrorKind::ElementNotFound`] or
+    /// [`ErrorKind::ElementNotInteractable`] if the element does not
     /// become ready in time.
     pub async fn click(&self) -> Result<(), SeleniumBaseError> {
         self.traced("click", trace::no_detail, self.click_step())
@@ -1044,7 +1044,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if there is no such
+    /// Returns [`ErrorKind::InvalidSelector`] if there is no such
     /// option.
     pub async fn select_option(&self, by: SelectBy<'_>) -> Result<(), SeleniumBaseError> {
         self.traced("select_option", || Some(format!("{by:?}")), async {
@@ -1110,7 +1110,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotInteractable`] if the element is
+    /// Returns [`ErrorKind::ElementNotInteractable`] if the element is
     /// not inside a form.
     pub async fn submit(&self) -> Result<(), SeleniumBaseError> {
         self.traced("submit", trace::no_detail, async {
@@ -1132,7 +1132,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in time.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in time.
     pub async fn scroll_into_view(&self) -> Result<(), SeleniumBaseError> {
         self.traced("scroll_into_view", trace::no_detail, async {
             self.wait_present().await?;
@@ -1154,7 +1154,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if the selector is invalid.
+    /// Returns [`ErrorKind::InvalidSelector`] if the selector is invalid.
     pub async fn set_attribute(
         &self,
         name: impl AsRef<str>,
@@ -1178,7 +1178,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if the selector is invalid.
+    /// Returns [`ErrorKind::InvalidSelector`] if the selector is invalid.
     pub async fn remove(&self) -> Result<(), SeleniumBaseError> {
         self.check_strict().await?;
         self.eval(
@@ -1194,7 +1194,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in time.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in time.
     pub async fn flash(&self) -> Result<(), SeleniumBaseError> {
         self.wait_present().await?;
         self.with_element("__sbcdp.flash(el); return null;").await?;
@@ -1210,7 +1210,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in time.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in time.
     pub async fn flash_with(
         &self,
         color: &str,
@@ -1230,8 +1230,8 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches in
-    /// time, or [`SeleniumBaseError::CdpDriver`] if the browser cannot capture.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches in
+    /// time, or [`ErrorKind::CdpDriver`] if the browser cannot capture.
     pub async fn screenshot(&self) -> Result<Vec<u8>, SeleniumBaseError> {
         self.scroll_into_view().await?;
         let rect = self.bounding_box().await?;
@@ -1343,7 +1343,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if the selector is
+    /// Returns [`ErrorKind::InvalidSelector`] if the selector is
     /// invalid, or the browser's error if it fails.
     pub async fn click_if_visible(&self) -> Result<bool, SeleniumBaseError> {
         self.click_if_visible_with_timeout(Duration::ZERO).await
@@ -1361,16 +1361,20 @@ impl Locator {
     ) -> Result<bool, SeleniumBaseError> {
         match self.with_timeout(timeout).wait_for(State::Visible).await {
             Ok(()) => {}
-            Err(SeleniumBaseError::WaitTimeout(_)) => return Ok(false),
+            Err(error) if matches!(error.kind(), ErrorKind::WaitTimeout(_)) => return Ok(false),
             Err(error) => return Err(error),
         }
         // It was visible a moment ago; do not wait again if it is gone now.
         match self.with_timeout(Duration::ZERO).click().await {
             Ok(()) => Ok(true),
-            Err(
-                SeleniumBaseError::ElementNotFound { .. }
-                | SeleniumBaseError::ElementNotInteractable { .. },
-            ) => Ok(false),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    ErrorKind::ElementNotFound { .. } | ErrorKind::ElementNotInteractable { .. }
+                ) =>
+            {
+                Ok(false)
+            }
             Err(error) => Err(error),
         }
     }
@@ -1385,8 +1389,8 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches, or
-    /// [`SeleniumBaseError::CdpDriver`] if the page cannot be measured.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches, or
+    /// [`ErrorKind::CdpDriver`] if the page cannot be measured.
     pub async fn screen_rect(&self) -> Result<Rect, SeleniumBaseError> {
         let element = self.bounding_box().await?;
         let metrics: [f64; 6] = self
@@ -1403,7 +1407,7 @@ impl Locator {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches.
     pub async fn urls(&self) -> Result<Vec<String>, SeleniumBaseError> {
         let base = url::Url::parse(&self.page.url().await?).ok();
         let mut found = vec![self.info().await?];

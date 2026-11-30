@@ -70,7 +70,7 @@ pub fn base64_encode(input: &str) -> String {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] if `input` is not valid Base64 or does
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `input` is not valid Base64 or does
 /// not decode to UTF-8.
 ///
 /// ```
@@ -99,7 +99,7 @@ pub fn obfuscate(input: &str) -> String {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] if `input` is not Base64 text that
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `input` is not Base64 text that
 /// decodes to UTF-8. Text that was never obfuscated but happens to be valid
 /// Base64 decodes to something else without an error: there is no check value.
 pub fn unobfuscate(input: &str) -> Result<String, SeleniumBaseError> {

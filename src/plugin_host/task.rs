@@ -28,8 +28,8 @@ use crate::sb_cdp::{Browser, LaunchOptions};
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] when no plugin of the set called `name` offers a task
-/// (the message lists the ones that do), and [`SeleniumBaseError::Plugin`] when it offers one
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when no plugin of the set called `name` offers a task
+/// (the message lists the ones that do), and [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) when it offers one
 /// without holding the capability for it.
 ///
 /// # Examples
@@ -66,7 +66,7 @@ pub fn check_task(set: &PluginSet, name: &str) -> Result<(), SeleniumBaseError> 
 /// # Errors
 ///
 /// What [`check_task`], the launch and the task return, as [`SeleniumBaseError`]: the plugin's
-/// name is in [`SeleniumBaseError::Plugin`] when the task fails or panics.
+/// name is in [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) when the task fails or panics.
 pub async fn run_task(
     options: LaunchOptions,
     name: &str,
@@ -101,7 +101,7 @@ pub async fn run_task_until(
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] naming the plugin when it has no task or lacks the capability
+/// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) naming the plugin when it has no task or lacks the capability
 /// for one, when the task fails, and when it panics.
 ///
 /// # Examples

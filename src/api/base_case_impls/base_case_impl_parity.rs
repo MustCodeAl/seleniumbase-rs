@@ -33,7 +33,7 @@ pub enum CookieExpiry {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if `name` is not usable; see
+/// Returns [`ErrorKind::InvalidConfig`] if `name` is not usable; see
 /// [`crate::artifacts::saved_cookies_file_name`].
 fn saved_cookies_path(base: &Path, name: &str) -> Result<PathBuf, SeleniumBaseError> {
     Ok(base
@@ -45,7 +45,7 @@ fn saved_cookies_path(base: &Path, name: &str) -> Result<PathBuf, SeleniumBaseEr
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if the file cannot be read or
+/// Returns [`ErrorKind::InvalidConfig`] if the file cannot be read or
 /// is not JSON.
 fn read_saved_cookies(path: &Path) -> Result<Value, SeleniumBaseError> {
     let text = std::fs::read_to_string(path).map_err(|e| {
@@ -94,7 +94,7 @@ fn prepare_cookie(cookie: &mut Cookie, origin: &str, expiry: CookieExpiry, now: 
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] naming `path` if the entry is not an object
+/// Returns [`ErrorKind::InvalidConfig`] naming `path` if the entry is not an object
 /// with a string `name` and `value`, or holds a field that is not a cookie's.
 fn saved_cookie(entry: Value, path: &Path) -> Result<Cookie, SeleniumBaseError> {
     if !entry.is_object() {
@@ -141,7 +141,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] naming the selector and the
+    /// Returns [`ErrorKind::WaitTimeout`] naming the selector and the
     /// state it never reached.
     async fn await_ready(&self, css: &Selector, ready: Ready) -> Result<(), SeleniumBaseError> { self.await_ready_within(css, ready, self.default_wait_secs())
         .await }
@@ -170,7 +170,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if the element is missing.
+    /// Returns [`ErrorKind::ElementNotFound`] if the element is missing.
     pub async fn fast_type(&mut self, selector: impl Into<Selector>, text: &str) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let (body, enter) = match text.strip_suffix('\n') {
@@ -356,7 +356,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if the default browser has
+    /// Returns [`ErrorKind::InvalidConfig`] if the default browser has
     /// been quit.
     pub async fn switch_to_default_driver(&mut self) -> Result<(), SeleniumBaseError> {
         self.switch_to_driver(DriverId::DEFAULT).await
@@ -368,7 +368,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if requests are still
+    /// Returns [`ErrorKind::WaitTimeout`] if requests are still
     /// pending after `timeout_secs`.
     pub async fn wait_for_angularjs(&self, timeout_secs: u64) -> Result<(), SeleniumBaseError> {
         const SCRIPT: &str = "if (typeof angular === 'undefined') return true; \
@@ -395,7 +395,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `name` is not a usable
+    /// Returns [`ErrorKind::InvalidConfig`] if `name` is not a usable
     /// file name or the file is missing or is not JSON.
     pub fn saved_cookies(&self, name: &str) -> Result<serde_json::Value, SeleniumBaseError> {
         read_saved_cookies(&saved_cookies_path(&std::env::current_dir()?, name)?)
@@ -407,7 +407,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `name` is not a usable
+    /// Returns [`ErrorKind::InvalidConfig`] if `name` is not a usable
     /// file name, and the I/O error if the file exists but cannot be removed.
     pub async fn delete_saved_cookies(&self, name: &str) -> Result<(), SeleniumBaseError> {
         let path = saved_cookies_path(&std::env::current_dir()?, name)?;
@@ -657,7 +657,7 @@ mod tests_cookies {
                 .load_cookies_from_path(&file, CookieExpiry::Saved)
                 .await
                 .expect_err(name);
-            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(ref m) if m.contains(name)),
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m) if m.contains(name)),
             "{error:?}");
         }
         assert!(added(&driver).is_empty(), "nothing was added");
@@ -688,7 +688,7 @@ mod tests_cookies {
                 .load_cookies_from_path(&file, CookieExpiry::Saved)
                 .await
                 .expect_err(name);
-            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(ref m) if m.contains(name)),
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m) if m.contains(name)),
             "{error:?}");
             assert!(added(&driver).is_empty(), "{name} added a cookie");
         }

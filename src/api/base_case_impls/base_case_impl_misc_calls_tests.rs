@@ -83,13 +83,13 @@ mod tests_misc_calls {
     async fn click_nth_visible_element_refuses_zero_and_too_big_a_number() {
         let mut sb = without_driver();
         let error = sb.click_nth_visible_element("p", 0).await.unwrap_err();
-        let ErrorKind::InvalidConfig(message) = error.into_kind() else { panic!("expected InvalidConfig, got {error:?}"); };
+        let ErrorKind::InvalidConfig(message) = error.kind() else { panic!("expected InvalidConfig, got {error:?}"); };
         assert!(message.contains("counts from 1"), "{message}");
 
         let driver = page();
         let mut sb = driver.base_case().await;
         let error = sb.click_nth_visible_element("p", 3).await.unwrap_err();
-        let ErrorKind::AssertionFailed(message) = error.into_kind() else { panic!("expected AssertionFailed, got {error:?}"); };
+        let ErrorKind::AssertionFailed(message) = error.kind() else { panic!("expected AssertionFailed, got {error:?}"); };
         assert!(message.contains("click number 3"), "{message}");
         assert!(driver.requests("/element/c/click").is_empty());
     }

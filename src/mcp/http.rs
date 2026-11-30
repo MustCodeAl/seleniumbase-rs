@@ -176,7 +176,7 @@ impl HttpOptions {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] (exit status 2) for a path
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) (exit status 2) for a path
     /// that is not an absolute URL path, a session cap of 0, an idle time of 0,
     /// an empty token or one with spaces, an origin or host that does not
     /// parse, a `listen` address that is not loopback while no token is set, and no token at all unless [`no_token`](HttpOptionsBuilder::no_token) was called.
@@ -334,7 +334,7 @@ impl HttpOptionsBuilder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] (exit status 2) for the
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) (exit status 2) for the
     /// reasons [`HttpOptions::validate`] lists.
     pub fn build(self) -> Result<HttpOptions, SeleniumBaseError> {
         self.options.validate()?;
@@ -347,7 +347,7 @@ impl HttpOptionsBuilder {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Mcp`] if the system gives no random bytes.
+/// Returns [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) if the system gives no random bytes.
 pub fn generate_token() -> Result<secrecy::SecretString, SeleniumBaseError> {
     use ring::rand::SecureRandom;
     use std::fmt::Write as _;
@@ -707,8 +707,8 @@ impl HttpServer {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if the options fail
-    /// [`HttpOptions::validate`], and [`SeleniumBaseError::Mcp`] if the address
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the options fail
+    /// [`HttpOptions::validate`], and [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) if the address
     /// cannot be bound.
     pub async fn bind_with<S, F>(
         options: HttpOptions,
@@ -836,7 +836,7 @@ impl HttpServer {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Mcp`] if the listener fails.
+    /// Returns [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) if the listener fails.
     pub async fn serve<F>(self, shutdown: F) -> Result<(), SeleniumBaseError>
     where
         F: Future<Output = ()> + Send + 'static,
@@ -895,10 +895,10 @@ impl HttpServer {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] for options that fail
-/// [`HttpOptions::validate`] (nothing is bound then), [`SeleniumBaseError::Mcp`]
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for options that fail
+/// [`HttpOptions::validate`] (nothing is bound then), [`ErrorKind::Mcp`](crate::ErrorKind::Mcp)
 /// if the address cannot be bound or the listener fails, and
-/// [`SeleniumBaseError::Unsupported`] if the signal handlers cannot be
+/// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the signal handlers cannot be
 /// installed.
 pub async fn serve_http(
     profile: Profile,

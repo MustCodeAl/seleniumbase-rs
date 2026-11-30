@@ -13,11 +13,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
-use seleniumbase_rs::SeleniumBaseError;
 use seleniumbase_rs::mcp::{
     Args, Closeable, Ctx, Effect, Host, HttpOptions, HttpOptionsBuilder, HttpServer, Output,
     Profile, Schema, Settings, Started, ToolDef,
 };
+use seleniumbase_rs::{ErrorKind, SeleniumBaseError};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -458,7 +458,7 @@ async fn an_address_that_is_taken_is_an_mcp_error() {
     )
     .await
     .expect_err("the port is in use");
-    assert!(matches!(error.kind(), ErrorKind::Mcp{ .. }), "{error:?}");
+    assert!(matches!(error.kind(), ErrorKind::Mcp { .. }), "{error:?}");
     assert!(error.to_string().contains("http"), "{error}");
 }
 

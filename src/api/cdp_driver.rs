@@ -75,7 +75,7 @@ impl CdpDriver {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the endpoint cannot be
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the endpoint cannot be
     /// reached, does not describe a DevTools browser, or no tab can be
     /// attached to.
     pub async fn start_async(&mut self, host: &str, port: u16) -> Result<(), SeleniumBaseError> {
@@ -88,7 +88,7 @@ impl CdpDriver {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if no tab can be attached to.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if no tab can be attached to.
     pub async fn attach(&mut self, browser: Browser) -> Result<(), SeleniumBaseError> {
         let page = browser.default_page().await?;
         self.page = Some(page);
@@ -126,14 +126,15 @@ impl CdpDriver {
     /// The tab commands are sent to.
     fn page(&self) -> Result<&Page, SeleniumBaseError> {
         self.page
-            .as_ref().ok_or_else(SeleniumBaseError::session_not_started)
+            .as_ref()
+            .ok_or_else(SeleniumBaseError::session_not_started)
     }
 
     /// Navigates to `url` and waits for the page to load.
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] before
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) before
     /// [`start_async`](Self::start_async), or an error from the browser.
     pub async fn get(&self, url: &str) -> Result<(), SeleniumBaseError> {
         self.page()?.goto(url).await
@@ -152,8 +153,8 @@ impl CdpDriver {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches, and
-    /// [`SeleniumBaseError::InvalidSelector`] if the page rejects the selector.
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches, and
+    /// [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the page rejects the selector.
     pub async fn find(&self, selector: impl Into<Selector>) -> Result<CdpNode, SeleniumBaseError> {
         // `querySelector` reads CSS only: a selector of another kind is told so by
         // the page, as it always was.
@@ -196,8 +197,8 @@ impl CdpDriver {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] or
-    /// [`SeleniumBaseError::ElementNotInteractable`] if the element does not
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) or
+    /// [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable) if the element does not
     /// become ready in time.
     pub async fn click(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         self.page()?.locator(selector).click().await
@@ -224,7 +225,7 @@ impl CdpDriver {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the script throws.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the script throws.
     pub async fn evaluate(&self, expression: &str) -> Result<Value, SeleniumBaseError> {
         self.page()?.evaluate(expression).await
     }
@@ -233,8 +234,8 @@ impl CdpDriver {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser cannot capture,
-    /// or [`SeleniumBaseError::Io`] if the file cannot be written.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser cannot capture,
+    /// or [`ErrorKind::Io`](crate::ErrorKind::Io) if the file cannot be written.
     pub async fn screenshot(&self, path: &Path) -> Result<(), SeleniumBaseError> {
         let bytes = self.page()?.screenshot().await?;
         std::fs::write(path, bytes)?;
@@ -245,6 +246,7 @@ impl CdpDriver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
     use base64::Engine;
 
     /// A driver attached to a mocked browser.
@@ -268,9 +270,24 @@ mod tests {
     async fn a_driver_that_was_not_started_says_so() {
         let driver = CdpDriver::new();
         assert!(!driver.is_started());
-        assert!(matches!(driver.get("http://example.test/").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
-        assert!(matches!(driver.evaluate("1").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
-        assert!(matches!(driver.find("a").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
+        assert!(matches!(
+            driver
+                .get("http://example.test/")
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
+        ));
+        assert!(matches!(
+            driver
+                .evaluate("1")
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
+        ));
+        assert!(matches!(
+            driver.find("a").await.map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
+        ));
     }
 
     #[tokio::test]
@@ -373,8 +390,10 @@ mod tests {
         );
 
         let error = driver.find("#missing").await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#missing"),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#missing"),
+            "{error:?}"
+        );
     }
 
     #[tokio::test]
@@ -392,8 +411,10 @@ mod tests {
 
         let error = driver.find("[").await.unwrap_err();
 
-        assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+            "{error:?}"
+        );
         let message = error.to_string();
         assert!(message.contains("not a valid selector"), "{message}");
         assert!(message.contains('['), "{message}");
@@ -452,7 +473,13 @@ mod tests {
         let (mut driver, _mock) = attached().await;
         driver.stop().await.unwrap();
         assert!(!driver.is_started());
-        assert!(matches!(driver.get("http://example.test/").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
+        assert!(matches!(
+            driver
+                .get("http://example.test/")
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
+        ));
         // Stopping twice is harmless.
         driver.stop().await.unwrap();
     }
@@ -514,7 +541,13 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(id["result"]["value"], "go");
-        assert!(matches!(driver.find("#nothing-here").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::ElementNotFound{ .. }) ));
+        assert!(matches!(
+            driver
+                .find("#nothing-here")
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::ElementNotFound { .. })
+        ));
 
         driver.type_text("#txt", "ada").await.unwrap();
         driver.click("#go").await.unwrap();

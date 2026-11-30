@@ -56,7 +56,7 @@ impl BaseCase {
     }
 
     /// Ends the test if ESC was pressed since the listener was installed:
-    /// returns [`SeleniumBaseError::Skipped`]. Does nothing unless
+    /// marks the case skipped and returns an error for early exit. Does nothing unless
     /// [`esc_end`](Self::esc_end) is on.
     ///
     /// A script that fails is read as "not pressed", so a closed page or an
@@ -70,7 +70,7 @@ impl BaseCase {
             .await
             .is_ok_and(|seen| seen.as_str() == Some("yes"));
         if pressed {
-            return Err(SeleniumBaseError::skipped("ESC was pressed in the browser (--esc-end)".to_owned()));
+            return self.skip_test("ESC was pressed in the browser (--esc-end)");
         }
         Ok(())
     }
@@ -133,8 +133,8 @@ mod tests_esc_end {
         script.contains("addEventListener(\"keydown\"")
     }
 
-    fn is_skip(result: Result<(), SeleniumBaseError>) -> bool {
-        matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::Skipped(message)) if message.contains("ESC"))
+    fn is_skip(sb: &BaseCase, result: Result<(), SeleniumBaseError>) -> bool {
+        result.is_err() && sb.skip_reason().is_some_and(|message| message.contains("ESC"))
     }
 
     #[tokio::test]
@@ -199,7 +199,7 @@ mod tests_esc_end {
         escape.store(true, Ordering::SeqCst);
         let result = sb.wait_for_ready_state_complete().await;
 
-        assert!(is_skip(result));
+        assert!(is_skip(&sb, result));
         let polls = scripts(&driver)
             .iter()
             .filter(|script| script.contains("readyState"))
@@ -212,7 +212,8 @@ mod tests_esc_end {
         let driver = page(&pressed(true));
         let mut sb = case(&driver, true).await;
 
-        assert!(is_skip(sb.click("#a").await));
+        let clicked = sb.click("#a").await;
+        assert!(is_skip(&sb, clicked));
 
         assert!(driver.requests("/element/e1/click").is_empty());
     }
@@ -222,7 +223,8 @@ mod tests_esc_end {
         let driver = page(&pressed(true));
         let mut sb = case(&driver, true).await;
 
-        assert!(is_skip(sb.type_text("#a", "hello").await));
+        let typed = sb.type_text("#a", "hello").await;
+        assert!(is_skip(&sb, typed));
 
         assert!(driver.requests("/element/e1/value").is_empty());
     }
@@ -232,9 +234,12 @@ mod tests_esc_end {
         let driver = page(&pressed(true));
         let mut sb = case(&driver, true).await;
 
-        assert!(is_skip(sb.highlight("#a").await));
-        assert!(is_skip(sb.wait_for_element_visible("#a", 1).await));
-        assert!(is_skip(sb.click_link_text("Home").await));
+        let highlighted = sb.highlight("#a").await;
+        assert!(is_skip(&sb, highlighted));
+        let waited = sb.wait_for_element_visible("#a", 1).await;
+        assert!(is_skip(&sb, waited));
+        let link = sb.click_link_text("Home").await;
+        assert!(is_skip(&sb, link));
         assert!(driver.requests("/element").is_empty(), "no element was looked up");
     }
 

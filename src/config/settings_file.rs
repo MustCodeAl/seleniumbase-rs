@@ -56,7 +56,7 @@ impl SettingsFile {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] when the file cannot be read, is not TOML (JSON for
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when the file cannot be read, is not TOML (JSON for
     /// a name that does not end in `.toml`), holds a key that is no setting, or names a setting
     /// twice. A value that is refused is not an error here: it is kept (see
     /// [`refused`](Self::refused)), so that [`Settings::check`](crate::Settings::check) can list
@@ -190,7 +190,7 @@ impl SettingsFile {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] for the first value that is refused, naming the file
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for the first value that is refused, naming the file
     /// and the key as the file wrote it.
     pub(crate) fn settings(&self) -> Result<Settings, SeleniumBaseError> {
         if let Some(first) = self.refused.first() {
@@ -383,9 +383,9 @@ fn file_name(path: &Path) -> String {
 
 /// The text of an `InvalidConfig` error without the words that the error type puts before it.
 fn inner_message(error: &SeleniumBaseError) -> String {
-    match error {
-        SeleniumBaseError::InvalidConfig(text) => text.clone(),
-        other => other.to_string(),
+    match error.kind() {
+        crate::error::ErrorKind::InvalidConfig(text) => text.clone(),
+        _ => error.to_string(),
     }
 }
 

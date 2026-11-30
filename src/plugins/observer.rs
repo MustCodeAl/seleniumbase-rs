@@ -62,7 +62,7 @@ pub trait PageEvidence: Sync {
 
     /// The current page's URL.
     ///
-    /// The default is an [`Unsupported`](SeleniumBaseError::Unsupported)
+    /// The default is an [`Unsupported`](crate::ErrorKind::Unsupported)
     /// error, for page types that cannot tell; reports then leave it out.
     async fn current_url(&self) -> Result<String> {
         Err(SeleniumBaseError::unsupported(
@@ -365,7 +365,7 @@ impl Plugins {
     /// # Errors
     ///
     /// Returns the test's error, the browser's launch or cleanup error, or both
-    /// combined into [`SeleniumBaseError::TestLifecycle`].
+    /// combined into [`ErrorKind::TestLifecycle`](crate::ErrorKind::TestLifecycle).
     pub async fn run_browser_test<F>(
         &mut self,
         name: &str,
@@ -404,7 +404,7 @@ impl Plugins {
     /// # Errors
     ///
     /// Returns the test's error, the browser's launch or close error, or both
-    /// combined into [`SeleniumBaseError::TestLifecycle`].
+    /// combined into [`ErrorKind::TestLifecycle`](crate::ErrorKind::TestLifecycle).
     pub async fn run_cdp_test<F>(
         &mut self,
         name: &str,
@@ -507,6 +507,7 @@ pub(crate) async fn write_evidence(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     #[test]
     fn a_test_name_becomes_a_safe_file_stem() {
@@ -624,17 +625,17 @@ mod tests {
             Err(SeleniumBaseError::assertion_failed("boom".to_owned()))
         })
         .await;
-        assert!(matches!(outcome.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::AssertionFailed (_)) ) );
+        assert!(matches!(
+            outcome.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::AssertionFailed(_))
+        ));
         assert_eq!(recorder.lines(), ["failed t", "finished t ok=false"]);
     }
 
     #[tokio::test]
     async fn a_skipped_cdp_test_is_not_a_failure_for_the_plugins() {
         let recorder = Recorder::default();
-        let outcome = cdp_run(&recorder, async |_: &Page| {
-            Err(SeleniumBaseError::skipped("later".to_owned()))
-        })
-        .await;
+        let outcome = cdp_run(&recorder, async |page: &Page| page.skip_test("later")).await;
         assert!(outcome.is_ok());
         assert_eq!(recorder.lines(), ["finished t ok=true"]);
     }

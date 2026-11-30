@@ -6,7 +6,7 @@
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::AssertionFailed`] naming both when the data is
+/// Returns [`ErrorKind::AssertionFailed`] naming both when the data is
 /// not in the file, and the error of reading it otherwise.
 fn check_downloaded_data(
     folder: &Path,
@@ -54,8 +54,8 @@ fn folder_has_match(folder: &Path, re: &Regex) -> Result<bool, SeleniumBaseError
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] for a regex that does not
-/// compile and [`SeleniumBaseError::AssertionFailed`] if no file matches when
+/// Returns [`ErrorKind::InvalidConfig`] for a regex that does not
+/// compile and [`ErrorKind::AssertionFailed`] if no file matches when
 /// the timeout ends.
 async fn wait_for_downloaded_name(
     folder: &Path,
@@ -82,7 +82,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `filename` is not a plain
+    /// Returns [`ErrorKind::InvalidConfig`] if `filename` is not a plain
     /// file name (no directory part, no `..`), so it cannot reach a file
     /// outside the downloads folder.
     pub fn path_of_downloaded_file(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
@@ -113,8 +113,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a regex that does not
-    /// compile and [`SeleniumBaseError::AssertionFailed`] if no file matches
+    /// Returns [`ErrorKind::InvalidConfig`] for a regex that does not
+    /// compile and [`ErrorKind::AssertionFailed`] if no file matches
     /// when the timeout ends.
     pub async fn assert_downloaded_file_regex(&self, regex: &str) -> Result<(), SeleniumBaseError> {
         wait_for_downloaded_name(&default_download_dir(), regex, self.default_wait_secs()).await?;
@@ -130,7 +130,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] if the file does not
+    /// Returns [`ErrorKind::AssertionFailed`] if the file does not
     /// arrive or does not hold the data.
     pub async fn assert_data_in_downloaded_file(
         &self,

@@ -66,8 +66,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `number` is 0, since the
-    /// count starts at 1, and [`SeleniumBaseError::AssertionFailed`] if fewer
+    /// Returns [`ErrorKind::InvalidConfig`] if `number` is 0, since the
+    /// count starts at 1, and [`ErrorKind::AssertionFailed`] if fewer
     /// than `number` visible elements match.
     pub fn click_nth_visible_element<'a>(
         &'a mut self,
@@ -217,14 +217,14 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] for a `css` the search
+    /// Returns [`ErrorKind::InvalidSelector`] for a `css` the search
     /// inside the parent refuses (an empty one, or an XPath that starts at the
     /// root of the page: write `.//td`),
-    /// [`SeleniumBaseError::ElementNotFound`] if either element is
-    /// missing, [`SeleniumBaseError::StaleElement`] if the page replaced the
-    /// parent or the child before the click, [`SeleniumBaseError::ElementNotInteractable`]
+    /// [`ErrorKind::ElementNotFound`] if either element is
+    /// missing, [`ErrorKind::StaleElement`] if the page replaced the
+    /// parent or the child before the click, [`ErrorKind::ElementNotInteractable`]
     /// if the driver refuses the click, as when another element intercepts it, and
-    /// [`SeleniumBaseError::WebDriver`] for any other failure of the driver.
+    /// [`ErrorKind::WebDriver`] for any other failure of the driver.
     pub async fn nested_click(&mut self, parent_selector: impl Into<Selector>, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
             self.nested_click_selected(&parent_selector.into(), selector.into()).await
         }
@@ -261,7 +261,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Captcha`] if the widget was pressed the
+    /// Returns [`ErrorKind::Captcha`] if the widget was pressed the
     /// allowed number of times and the page never showed it cleared, and an
     /// error if the page script or a DevTools command fails.
     pub async fn solve_captcha(

@@ -17,7 +17,7 @@
 use std::path::PathBuf;
 
 use seleniumbase_rs::api::run_settings::RunSettings;
-use seleniumbase_rs::{BaseCase, BrowserConfig, SeleniumBaseError};
+use seleniumbase_rs::{BaseCase, BrowserConfig, ErrorKind, SeleniumBaseError};
 
 /// Serializes browser sessions so parallel tests do not race to bind
 /// chromedriver's default port when auto-starting the driver.
@@ -50,9 +50,13 @@ async fn run(sb: &BaseCase, script: &str) {
 
 /// Whether `check_window(name, level)` fails with a difference.
 async fn differs(sb: &mut BaseCase, level: u8) -> bool {
-    match sb.check_window("home", level).await {
+    match sb
+        .check_window("home", level)
+        .await
+        .map_err(SeleniumBaseError::into_kind)
+    {
         Ok(()) => false,
-        Err(SeleniumBaseError::AssertionFailed(_)) => true,
+        Err(seleniumbase_rs::ErrorKind::AssertionFailed(_)) => true,
         Err(other) => panic!("level {level} failed for another reason: {other:?}"),
     }
 }
@@ -132,7 +136,12 @@ async fn check_window_compares_the_structure_of_the_page_and_not_its_pixels() {
 
     // Level 0 is a dry run, and a level that is not 0 to 3 is refused.
     assert!(!differs(&mut sb, 0).await, "a dry run does not fail");
-    assert!(matches!(sb.check_window("home", 4).await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
+    assert!(matches!(
+        sb.check_window("home", 4)
+            .await
+            .map_err(SeleniumBaseError::into_kind),
+        Err(ErrorKind::InvalidConfig(_))
+    ));
 
     // A reset makes the page as it is now the baseline.
     sb.set_run_settings(RunSettings::builder().reset_visual_baseline(true).build());

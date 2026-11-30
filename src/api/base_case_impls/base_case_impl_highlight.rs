@@ -26,7 +26,8 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns the wait error if the element is not visible within the timeout,
-    /// and [`SeleniumBaseError::Skipped`] if ESC was pressed (`--esc-end`).
+    /// or [`ErrorKind::TestLifecycle`] after
+    /// skipping the test if ESC was pressed (`--esc-end`).
     ///
     /// # Examples
     ///
@@ -190,7 +191,7 @@ impl BaseCase {
         .run_highlight(css, loops, scroll, demo::DEFAULT_TIMEOUT)
         .await
     {
-        Err(skipped) if skipped.is_skipped() => Err(skipped),
+        Err(skipped) if self.is_skipped() => Err(skipped),
         _ => Ok(()),
     } }
 

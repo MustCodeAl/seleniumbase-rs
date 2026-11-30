@@ -35,9 +35,9 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Unsupported`] for a session that is not
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) for a session that is not
     /// connected. A command the browser refuses through the client is
-    /// [`SeleniumBaseError::CdpDriver`].
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver).
     pub fn devtools(&self) -> Result<CdpClient, SeleniumBaseError> {
         let driver = self.driver.as_ref().ok_or_else(|| {
             SeleniumBaseError::unsupported("the session has no browser driver".to_owned())
@@ -56,11 +56,11 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::SessionNotStarted`] after [`quit`](Self::quit).
-    /// [`SeleniumBaseError::Unsupported`] when the driver reported no
+    /// [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) after [`quit`](Self::quit).
+    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when the driver reported no
     /// `debuggerAddress` (Firefox, Safari, a grid that hides it), as
     /// [`devtools`](Self::devtools) does for a session that is not connected.
-    /// [`SeleniumBaseError::CdpDriver`] when that address does not answer or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when that address does not answer or
     /// advertises no WebSocket.
     pub async fn devtools_endpoint(&self) -> Result<DevToolsEndpoint, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
@@ -69,9 +69,11 @@ impl BrowserSession {
         let capabilities =
             serde_json::to_value(self.webdriver()?.handle().capabilities()).unwrap_or(Value::Null);
         let address = proxy_auth::debugger_address(&capabilities).ok_or_else(|| {
-            SeleniumBaseError::unsupported("the driver reported no DevTools address (debuggerAddress): only a Chromium \
+            SeleniumBaseError::unsupported(
+                "the driver reported no DevTools address (debuggerAddress): only a Chromium \
              session has an endpoint to share"
-                .to_owned())
+                    .to_owned(),
+            )
         })?;
         let address = if address.contains("://") {
             address
@@ -181,9 +183,9 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Unsupported`] if DevTools refuses the command,
-    /// [`SeleniumBaseError::WebDriver`] if the driver refuses to list the cookies, and
-    /// [`SeleniumBaseError::CdpDriver`] if DevTools answers without a list of cookies.
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if DevTools refuses the command,
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) if the driver refuses to list the cookies, and
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if DevTools answers without a list of cookies.
     pub async fn cookies(&self) -> Result<Vec<Cookie>, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             let url = page.url().await?;
@@ -191,7 +193,9 @@ impl BrowserSession {
                 .execute("Network.getCookies", json!({ "urls": [url] }))
                 .await?;
             let cookies = response["cookies"].as_array().ok_or_else(|| {
-                SeleniumBaseError::cdp_driver("Network.getCookies answered no list of cookies".to_owned())
+                SeleniumBaseError::cdp_driver(
+                    "Network.getCookies answered no list of cookies".to_owned(),
+                )
             })?;
             return Ok(cookies.iter().map(Cookie::from_protocol).collect());
         }
@@ -199,7 +203,9 @@ impl BrowserSession {
             let url = self.webdriver()?.current_url().await?;
             let response = cdp.cookies(url.as_str()).await?;
             let cookies = response["cookies"].as_array().ok_or_else(|| {
-                SeleniumBaseError::cdp_driver("Network.getCookies answered no list of cookies".to_owned())
+                SeleniumBaseError::cdp_driver(
+                    "Network.getCookies answered no list of cookies".to_owned(),
+                )
             })?;
             return Ok(cookies.iter().map(Cookie::from_protocol).collect());
         }
@@ -220,10 +226,12 @@ impl BrowserSession {
     /// Returns the driver's error when it keeps no `performance` log.
     pub async fn cdp_events(&self) -> Result<Vec<CdpEvent>, SeleniumBaseError> {
         if self.external_page.is_some() {
-            return Err(SeleniumBaseError::unsupported("cdp_events reads the performance log of a driver, which a direct CDP attachment \
+            return Err(SeleniumBaseError::unsupported(
+                "cdp_events reads the performance log of a driver, which a direct CDP attachment \
              has none of: subscribe to the tab's protocol events with `Page::events()` \
              (`BaseCase::devtools_endpoint()` reaches the browser)"
-                .to_owned()));
+                    .to_owned(),
+            ));
         }
 
         let entries = self.webdriver()?.get_log("performance").await?;
@@ -264,10 +272,10 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Unsupported`], naming the browser, for Firefox, Safari and Internet
+    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported), naming the browser, for Firefox, Safari and Internet
     /// Explorer, whose drivers have no DevTools channel.
-    /// [`SeleniumBaseError::CdpDriver`] if the browser refuses a command.
-    /// [`SeleniumBaseError::SessionNotStarted`] after [`quit`](Self::quit).
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses a command.
+    /// [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) after [`quit`](Self::quit).
     pub async fn set_network_throttle(
         &self,
         throttle: &NetworkThrottle,
@@ -383,7 +391,9 @@ impl BrowserSession {
     /// The session's DevTools client, kept for the CDP and UC modes.
     pub(super) fn cdp_client(&self) -> Result<&CdpClient, SeleniumBaseError> {
         self.cdp.as_ref().ok_or_else(|| {
-            SeleniumBaseError::unsupported("CDP is unavailable for this session. Enable mode cdp or uc.".to_owned())
+            SeleniumBaseError::unsupported(
+                "CDP is unavailable for this session. Enable mode cdp or uc.".to_owned(),
+            )
         })
     }
 }
@@ -391,6 +401,7 @@ impl BrowserSession {
 #[cfg(test)]
 mod endpoint_tests {
     use super::*;
+    use crate::error::ErrorKind;
     use crate::sb_cdp::Browser;
 
     #[tokio::test]
@@ -415,8 +426,10 @@ mod endpoint_tests {
 
         let error = session.devtools_endpoint().await.expect_err("no session");
 
-        assert!(matches!(error.kind(), ErrorKind::SessionNotStarted),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::SessionNotStarted),
+            "{error:?}"
+        );
     }
 }
 
@@ -425,6 +438,7 @@ mod endpoint_tests {
 /// it answers when it cannot send them.
 #[cfg(test)]
 mod network_throttle_tests {
+    use crate::error::ErrorKind;
     use std::time::Duration;
 
     use super::*;
@@ -566,8 +580,7 @@ mod network_throttle_tests {
             .await
             .expect_err("the browser refuses");
 
-        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)),
-        "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
         session.quit().await.expect("quits");
     }
 
@@ -584,8 +597,10 @@ mod network_throttle_tests {
                 .await
                 .expect_err("no DevTools channel");
 
-            assert!(matches!(error.kind(), ErrorKind::Unsupported(reason) if reason.contains(browser_name)),
-            "{browser_name}: {error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::Unsupported(reason) if reason.contains(browser_name)),
+                "{browser_name}: {error:?}"
+            );
             assert!(devtools_commands(&driver).is_empty(), "{browser_name}");
             session.quit().await.expect("quits");
         }
@@ -627,7 +642,9 @@ mod network_throttle_tests {
             .await
             .expect_err("no session");
 
-        assert!(matches!(error.kind(), ErrorKind::SessionNotStarted),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::SessionNotStarted),
+            "{error:?}"
+        );
     }
 }

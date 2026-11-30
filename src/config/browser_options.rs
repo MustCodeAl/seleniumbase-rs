@@ -684,8 +684,8 @@ mod tests {
     }
 
     fn message(error: SeleniumBaseError) -> String {
-        match error {
-            SeleniumBaseError::InvalidConfig(message) => message,
+        match error.into_kind() {
+            crate::error::ErrorKind::InvalidConfig(message) => message,
             other => other.to_string(),
         }
     }

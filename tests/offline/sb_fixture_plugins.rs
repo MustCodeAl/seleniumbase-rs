@@ -18,7 +18,7 @@ use seleniumbase_rs::plugin_api::{
 };
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, MockCtrl};
 use seleniumbase_rs::testing::SbCdp;
-use seleniumbase_rs::{Result, SeleniumBaseError, Settings};
+use seleniumbase_rs::{ErrorKind, Result, SeleniumBaseError, Settings};
 use serde_json::json;
 
 const PNG: &[u8] = b"\x89PNG-from-the-mock";
@@ -203,8 +203,10 @@ async fn a_plugin_that_fails_a_passed_test_fails_it_with_its_message_and_leaves_
 
     let error = result.unwrap_err();
     let text = error.to_string();
-    assert!(matches!(error.kind(), ErrorKind::AssertionFailed(_)),
-    "{error:?}");
+    assert!(
+        matches!(error.kind(), ErrorKind::AssertionFailed(_)),
+        "{error:?}"
+    );
     assert!(text.contains("a plugin failed the test"), "{text}");
     assert!(
         text.contains("2 broken links") && text.contains("the page took 9 s"),
@@ -226,8 +228,8 @@ async fn a_test_that_failed_keeps_its_own_error_and_the_plugins_still_hear_it() 
     let result = fixture(logs.path(), |_| {})
         .run_with_browser(
             async || browsers.launch().await,
-            async |_page| {
-                Err(SeleniumBaseError::assertion_failed("the cart is empty".into()))
+            async |_page| -> seleniumbase_rs::Result<()> {
+                Err(SeleniumBaseError::assertion_failed("the cart is empty"))
             },
         )
         .await;
@@ -252,7 +254,7 @@ async fn a_skipped_test_is_reported_to_the_plugins_as_skipped_and_stays_a_skip()
     let result = fixture(logs.path(), |_| {})
         .run_with_browser(
             async || browsers.launch().await,
-            async |_page| Err(SeleniumBaseError::skipped("not today".into())),
+            async |page| page.skip_test("not today"),
         )
         .await;
 

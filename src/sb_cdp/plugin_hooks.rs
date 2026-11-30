@@ -40,7 +40,7 @@ use super::launch::{LaunchOptions, Proxy};
 use super::page::Page;
 use super::sync::locked;
 use crate::browser::options::ProxyBypassList;
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 use crate::plugin_host::TokioTimer;
 use crate::plugin_host::{convert, guard};
 
@@ -73,7 +73,7 @@ pub(super) fn connect_context(version: &Value) -> LaunchContext {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] when a plugin refuses the browser.
+/// [`ErrorKind::Plugin`] when a plugin refuses the browser.
 pub(super) fn for_attach(
     plugins: &PluginSet,
     version: &Value,
@@ -138,7 +138,7 @@ pub(super) fn settings_of(options: &LaunchOptions) -> LaunchSettings {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] when a plugin set a proxy that cannot
+/// [`ErrorKind::InvalidConfig`] when a plugin set a proxy that cannot
 /// be parsed, or a WebRTC policy this version cannot apply.
 pub(super) fn apply_settings(
     options: &mut LaunchOptions,
@@ -212,7 +212,7 @@ pub(super) fn apply_settings(
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] when a plugin is refused or its hook fails,
+/// [`ErrorKind::Plugin`] when a plugin is refused or its hook fails,
 /// and what [`apply_settings`] returns.
 pub(super) async fn before_launch(
     mut options: LaunchOptions,
@@ -234,7 +234,7 @@ pub(super) async fn before_launch(
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] for the first hook that fails.
+/// [`ErrorKind::Plugin`] for the first hook that fails.
 pub(super) async fn on_browser(
     plugins: &PluginSet,
     browser: &Browser,
@@ -250,7 +250,7 @@ pub(super) async fn on_browser(
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] for the first package or hook that fails.
+/// [`ErrorKind::Plugin`] for the first package or hook that fails.
 pub(super) async fn on_page_created(
     plugins: &PluginSet,
     page: &Page,
@@ -321,7 +321,7 @@ pub(super) async fn deliver_event(browser: &Browser, event: CdpEvent) {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] naming the plugin when it has no task or does
+/// [`ErrorKind::Plugin`] naming the plugin when it has no task or does
 /// not hold the capability for one, when the task fails, and when it panics.
 #[expect(
     clippy::disallowed_methods,
@@ -368,7 +368,7 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> &str {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] when a plugin cancels the navigation or its
+/// [`ErrorKind::Plugin`] when a plugin cancels the navigation or its
 /// hook fails (nothing is sent to the browser then), and what the navigation
 /// itself returns.
 pub(super) async fn navigate(
@@ -400,10 +400,10 @@ async fn outcome_of(
     result: &Result<(), SeleniumBaseError>,
 ) -> NavOutcome {
     match result {
-        Err(SeleniumBaseError::Navigation { reason, .. }) => {
-            NavOutcome::new(url).failed(reason.clone())
-        }
-        Err(error) => NavOutcome::new(url).failed(error.to_string()),
+        Err(error) => NavOutcome::new(url).failed(match error.kind() {
+            ErrorKind::Navigation { reason, .. } => reason.clone(),
+            _ => error.to_string(),
+        }),
         Ok(()) => match document_status(page).await {
             Some(status) => NavOutcome::new(url).status(status),
             None => NavOutcome::new(url),
@@ -432,9 +432,9 @@ async fn document_status(page: &Page) -> Option<u16> {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] for the first hook that fails or rule that
+/// [`ErrorKind::Plugin`] for the first hook that fails or rule that
 /// is broken (no context is made then), and
-/// [`SeleniumBaseError::InvalidConfig`] when a plugin set a proxy that cannot
+/// [`ErrorKind::InvalidConfig`] when a plugin set a proxy that cannot
 /// be parsed.
 pub(super) async fn before_context(
     browser: &Browser,
@@ -454,7 +454,7 @@ pub(super) async fn before_context(
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] for the first hook that fails.
+/// [`ErrorKind::Plugin`] for the first hook that fails.
 pub(super) async fn on_context_created(
     browser: &Browser,
     context: &BrowserContext,
@@ -934,8 +934,10 @@ mod tests {
         let mut settings = settings_of(&options);
         settings.proxy = Some("user:pass@".to_owned());
         let error = apply_settings(&mut options, settings).unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{error:?}"
+        );
     }
 
     #[test]
@@ -991,8 +993,10 @@ mod tests {
                 .await
                 .unwrap_err();
 
-            assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "tor"),
-            "{error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "tor"),
+                "{error:?}"
+            );
             assert!(error.to_string().contains("--proxy-"), "{error}");
         }
     }
@@ -1053,8 +1057,10 @@ mod tests {
 
         let error = before_launch(options).await.unwrap_err();
 
-        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "launch-only"),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "launch-only"),
+            "{error:?}"
+        );
     }
 
     #[tokio::test]
@@ -1283,8 +1289,10 @@ mod tests {
 
             let error = before_launch(kept).await.unwrap_err();
 
-            assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "shield"),
-            "{error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "shield"),
+                "{error:?}"
+            );
             assert!(error.to_string().contains("persistent profile"), "{error}");
 
             let allowed = options(

@@ -72,7 +72,9 @@ impl ResilientLocator {
         Fut: Future<Output = Result<T, SeleniumBaseError>>,
     {
         if self.candidates.is_empty() {
-            return Err(SeleniumBaseError::invalid_selector("no candidate selectors provided".to_string()));
+            return Err(SeleniumBaseError::invalid_selector(
+                "no candidate selectors provided".to_string(),
+            ));
         }
 
         let cached_idx = self.cached_index.load(Ordering::Relaxed);
@@ -121,7 +123,9 @@ impl ResilientLocator {
         }
 
         Err(first_error.unwrap_or_else(|| {
-            SeleniumBaseError::invalid_selector("all resilient locator candidates failed".to_string())
+            SeleniumBaseError::invalid_selector(
+                "all resilient locator candidates failed".to_string(),
+            )
         }))
     }
 

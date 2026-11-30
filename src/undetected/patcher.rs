@@ -165,7 +165,7 @@ impl BinaryPatchRule {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] when `needle` is empty or its
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) when `needle` is empty or its
     /// byte length differs from `replacement`.
     pub fn try_new(
         needle: impl Into<Vec<u8>>,
@@ -199,7 +199,7 @@ impl BinaryPatchRule {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] when `needle` is empty or its byte length
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) when `needle` is empty or its byte length
     /// differs from `replacement`.
     pub fn ascii(needle: &str, replacement: &str) -> Result<Self, SeleniumBaseError> {
         Self::try_new(needle.as_bytes().to_vec(), replacement.as_bytes().to_vec())
@@ -209,7 +209,7 @@ impl BinaryPatchRule {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] when `needle` is empty.
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) when `needle` is empty.
     pub fn neutralize(needle: impl AsRef<[u8]>) -> Result<Self, SeleniumBaseError> {
         let needle = needle.as_ref().to_vec();
         let spaces = vec![b' '; needle.len()];
@@ -223,7 +223,7 @@ impl BinaryPatchRule {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] when `needle` is empty.
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) when `needle` is empty.
     pub fn neutralize_nul(needle: impl AsRef<[u8]>) -> Result<Self, SeleniumBaseError> {
         let needle = needle.as_ref().to_vec();
         let nuls = vec![0u8; needle.len()];
@@ -234,7 +234,7 @@ impl BinaryPatchRule {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] when either hex string is invalid,
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) when either hex string is invalid,
     /// empty, or has mismatched byte lengths.
     pub fn from_hex(needle_hex: &str, replacement_hex: &str) -> Result<Self, SeleniumBaseError> {
         let needle = decode_hex_bytes(needle_hex)?;
@@ -384,7 +384,7 @@ impl BinaryMarkerReport {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] if the file cannot be read.
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) if the file cannot be read.
     pub fn inspect(path: impl AsRef<Path>) -> Result<Self, SeleniumBaseError> {
         let path = path.as_ref();
         let content = fs::read(path).map_err(|e| {
@@ -718,7 +718,7 @@ impl<P: AsRef<Path>> ChromedriverPatcher<P> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] if reading, backing up, writing,
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) if reading, backing up, writing,
     /// or re-signing the binary fails.
     pub fn patch(&self, spec: EnginePatch) -> Result<(), SeleniumBaseError> {
         let path = self.path.as_ref();
@@ -767,7 +767,7 @@ impl<P: AsRef<Path>> ChromedriverPatcher<P> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] when no `.orig` backup exists or
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) when no `.orig` backup exists or
     /// restoring the file fails.
     pub fn restore(&self) -> Result<(), SeleniumBaseError> {
         let path_str = self.path.as_ref().display().to_string();
@@ -801,7 +801,7 @@ impl<P: AsRef<Path>> ChromedriverPatcher<P> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] if the binary cannot be read.
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) if the binary cannot be read.
     pub fn inspect(&self) -> Result<BinaryMarkerReport, SeleniumBaseError> {
         BinaryMarkerReport::inspect(self.path.as_ref())
     }
@@ -810,7 +810,7 @@ impl<P: AsRef<Path>> ChromedriverPatcher<P> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] if reading the binary fails.
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) if reading the binary fails.
     pub fn needs_patch(&self) -> Result<bool, SeleniumBaseError> {
         let path_str = self.path.as_ref().display().to_string();
         let content = fs::read(self.path.as_ref()).map_err(|e| {
@@ -826,7 +826,7 @@ impl<P: AsRef<Path>> ChromedriverPatcher<P> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] if reading the binary fails.
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) if reading the binary fails.
     pub fn verify_clean(&self) -> Result<bool, SeleniumBaseError> {
         Ok(!self.needs_patch()?)
     }
@@ -873,7 +873,7 @@ impl ChromeBinaryPatcher {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] when no cache directory is known
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) when no cache directory is known
     /// or reading source binary metadata fails.
     pub fn patched_path(&self) -> Result<PathBuf, SeleniumBaseError> {
         self.patched_path_for(&EnginePatch::chrome_binary())
@@ -887,7 +887,7 @@ impl ChromeBinaryPatcher {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] when no cache directory is known
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) when no cache directory is known
     /// or reading source binary metadata fails.
     pub fn patched_path_for(&self, spec: &EnginePatch) -> Result<PathBuf, SeleniumBaseError> {
         let base = self
@@ -936,7 +936,7 @@ impl ChromeBinaryPatcher {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] if reading the binary fails.
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) if reading the binary fails.
     pub fn inspect(&self) -> Result<BinaryMarkerReport, SeleniumBaseError> {
         BinaryMarkerReport::inspect(&self.source)
     }
@@ -955,7 +955,7 @@ impl ChromeBinaryPatcher {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Patcher`] if reading either binary fails.
+    /// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) if reading either binary fails.
     pub fn inspect_bundle(&self) -> Result<Vec<BinaryMarkerReport>, SeleniumBaseError> {
         let mut reports = vec![self.inspect()?];
         if let Some(companion) = self.find_companion_binary() {
@@ -1726,7 +1726,7 @@ fn scrub_source_urls(content: Vec<u8>) -> (Vec<u8>, usize) {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Patcher`] if patching `path` fails.
+/// Returns [`ErrorKind::Patcher`](crate::ErrorKind::Patcher) if patching `path` fails.
 pub fn patch_chromedriver<P: AsRef<Path>>(path: P) -> Result<(), SeleniumBaseError> {
     ChromedriverPatcher::new(path).patch(EnginePatch::all())
 }

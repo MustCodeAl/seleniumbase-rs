@@ -100,7 +100,7 @@ impl GridCommand {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if neither is given, saying
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if neither is given, saying
 /// where to get a jar (nothing is downloaded).
 pub fn resolve_jar(
     explicit: Option<&Path>,

@@ -32,7 +32,7 @@ const VIEWER_CSS: &str = include_str!("viewer.css");
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Json`] if the value cannot be serialised.
+/// [`ErrorKind::Json`](crate::ErrorKind::Json) if the value cannot be serialised.
 pub(super) fn script_json(value: &Value) -> Result<String, SeleniumBaseError> {
     let json = serde_json::to_string(value)?;
     let mut safe = String::with_capacity(json.len());
@@ -65,7 +65,7 @@ fn policy() -> String {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Json`] if the data cannot be serialised.
+/// [`ErrorKind::Json`](crate::ErrorKind::Json) if the data cannot be serialised.
 pub(super) fn render(data: &Value) -> Result<String, SeleniumBaseError> {
     let policy = policy();
     let data = script_json(data)?;

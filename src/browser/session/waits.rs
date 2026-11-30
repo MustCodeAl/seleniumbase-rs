@@ -19,8 +19,8 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] at once for a selector
-    /// that can never match, and [`SeleniumBaseError::WaitTimeout`] naming the
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) at once for a selector
+    /// that can never match, and [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) naming the
     /// selector if nothing matches in time.
     pub async fn wait_for_element(
         &self,
@@ -44,8 +44,8 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] at once for a selector
-    /// that can never match, and [`SeleniumBaseError::WaitTimeout`] naming the
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) at once for a selector
+    /// that can never match, and [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) naming the
     /// selector if it is not visible in time.
     pub async fn wait_for_element_visible(
         &self,
@@ -74,8 +74,8 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] at once for a selector
-    /// that can never match, and [`SeleniumBaseError::WaitTimeout`] naming the
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) at once for a selector
+    /// that can never match, and [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) naming the
     /// selector if it is not clickable in time.
     pub async fn wait_for_element_clickable(
         &self,
@@ -108,8 +108,8 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] at once for a selector
-    /// that can never match, and [`SeleniumBaseError::WaitTimeout`] naming the
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) at once for a selector
+    /// that can never match, and [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) naming the
     /// selector if it is still there when the time is up.
     pub async fn wait_for_element_absent(
         &self,
@@ -139,8 +139,8 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] at once for a selector
-    /// that can never match, and [`SeleniumBaseError::WaitTimeout`] naming the
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) at once for a selector
+    /// that can never match, and [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) naming the
     /// text and the selector if the text does not appear in time.
     pub async fn wait_for_text(
         &self,
@@ -174,7 +174,7 @@ impl BrowserSession {
     }
 }
 
-/// The error of a wait that ran out of time: a [`SeleniumBaseError::WaitTimeout`]
+/// The error of a wait that ran out of time: a [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout)
 /// that names what was waited for and for how long.
 fn timed_out(what: String, timeout_secs: u64) -> SeleniumBaseError {
     SeleniumBaseError::wait_timeout(
@@ -228,8 +228,8 @@ mod wait_tests {
     /// The message of the `WaitTimeout` in `result`; panics with what came
     /// instead.
     fn message_of_the_timeout<T: std::fmt::Debug>(result: Result<T, SeleniumBaseError>) -> String {
-        match result {
-            Err(SeleniumBaseError::WaitTimeout(message)) => message,
+        match result.map_err(SeleniumBaseError::into_kind) {
+            Err(crate::error::ErrorKind::WaitTimeout(message)) => message,
             other => panic!("expected a WaitTimeout, got {other:?}"),
         }
     }

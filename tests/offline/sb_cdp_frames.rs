@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use seleniumbase_rs::SeleniumBaseError;
+use seleniumbase_rs::ErrorKind;
 use seleniumbase_rs::sb_cdp::{Browser, Call, MockCtrl, Page};
 use serde_json::{Value, json};
 
@@ -191,8 +191,13 @@ async fn a_strict_locator_counts_the_matches_of_every_frame_it_cannot_read() {
         .await
         .unwrap_err();
 
-    assert!(matches!(error.kind(), ErrorKind::StrictModeViolation{ count: 2, .. }),
-    "unexpected error: {error}");
+    assert!(
+        matches!(
+            error.kind(),
+            ErrorKind::StrictModeViolation { count: 2, .. }
+        ),
+        "unexpected error: {error}"
+    );
     assert!(mouse_events(&mock).is_empty(), "nothing may be clicked");
 }
 
@@ -438,8 +443,10 @@ async fn a_frame_that_holds_no_match_gives_not_found_and_clicks_nothing() {
     assert!(!button.is_visible().await.unwrap());
     assert!(button.infos().await.unwrap().is_empty());
     let error = button.click().await.unwrap_err();
-    assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ .. }),
-    "unexpected error: {error}");
+    assert!(
+        matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
+        "unexpected error: {error}"
+    );
     assert!(mouse_events(&mock).is_empty(), "nothing may be clicked");
 }
 

@@ -93,7 +93,7 @@ pub fn is_shadow_selector(selector: &str) -> bool {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidSelector`] if the selector ends on the
+/// [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector ends on the
 /// combinator or has an empty piece.
 ///
 /// # Examples

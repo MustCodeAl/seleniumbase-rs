@@ -15,7 +15,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Unsupported`] if the recorder's lock is
+    /// Returns [`ErrorKind::Unsupported`] if the recorder's lock is
     /// poisoned.
     pub fn export_recording_as_cdp_rust(&self) -> Result<String, SeleniumBaseError> {
         let recorder = self

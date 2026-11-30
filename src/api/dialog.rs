@@ -79,7 +79,7 @@ pub fn show_prompt(title: &str, message: &str, default: Option<&str>) -> Option<
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Gui`] when there is no way to ask: no dialog
+/// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) when there is no way to ask: no dialog
 /// program is available and standard input is not a terminal.
 pub fn try_prompt(
     title: &str,

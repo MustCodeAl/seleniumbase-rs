@@ -62,8 +62,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::TestLifecycle`] when the person quits the
-    /// prompt (`q`), and [`SeleniumBaseError::Io`] when the terminal cannot be
+    /// Returns [`ErrorKind::TestLifecycle`] when the person quits the
+    /// prompt (`q`), and [`ErrorKind::Io`] when the terminal cannot be
     /// read or written.
     #[track_caller]
         pub fn breakpoint<'a>(

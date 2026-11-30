@@ -26,7 +26,7 @@
 use std::path::Path;
 
 use seleniumbase_rs::api::base_case::AddonLifetime;
-use seleniumbase_rs::{BaseCase, Browser, BrowserConfig, SeleniumBaseError};
+use seleniumbase_rs::{BaseCase, Browser, BrowserConfig, ErrorKind, SeleniumBaseError};
 
 /// The id the add-on below gives itself, and so the id geckodriver answers with.
 const ADDON_ID: &str = "sbrs-rust-check@example.org";
@@ -75,8 +75,13 @@ async fn a_real_geckodriver_installs_and_removes_an_add_on() {
     let missing = sb
         .install_addon("/no/such/addon.xpi", AddonLifetime::Temporary)
         .await;
-    assert!(matches!(missing.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidConfig(_)) ),
-    "{missing:?}");
+    assert!(
+        matches!(
+            missing.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::InvalidConfig(_))
+        ),
+        "{missing:?}"
+    );
 
     let id = sb
         .install_addon(&folder, AddonLifetime::Temporary)
@@ -89,8 +94,13 @@ async fn a_real_geckodriver_installs_and_removes_an_add_on() {
         .expect("geckodriver removes the add-on");
     // It is gone, so geckodriver refuses a second removal.
     let again = sb.uninstall_addon(&id).await;
-    assert!(matches!(again.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::WebDriver(_)) ),
-    "{again:?}");
+    assert!(
+        matches!(
+            again.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::WebDriver(_))
+        ),
+        "{again:?}"
+    );
 
     sb.quit().await.expect("the session ends");
 }

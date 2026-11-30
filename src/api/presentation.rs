@@ -187,7 +187,7 @@ impl FromStr for PresentationTheme {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) with Python's text,
     /// `Theme {NAME} not found! Valid themes: [...]`.
     fn from_str(name: &str) -> Result<Self, Self::Err> {
         let lower = name.to_lowercase();
@@ -263,7 +263,7 @@ impl FromStr for Transition {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) with Python's text,
     /// `Transition {NAME} not found! Valid transitions: [...]`.
     fn from_str(name: &str) -> Result<Self, Self::Err> {
         let lower = name.to_lowercase();
@@ -517,7 +517,7 @@ impl Presentation {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `filename` does not end
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `filename` does not end
     /// in `.html` (Python's text, `Presentation file must end in ".html"!`) or
     /// has a directory part, and an I/O error if the file cannot be written.
     pub fn save(
@@ -576,7 +576,9 @@ impl Presentation {
 /// plain file name, so it cannot leave the folder it is saved to.
 pub(crate) fn check_filename(filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
     if !filename.as_ref().to_string_lossy().ends_with(".html") {
-        return Err(SeleniumBaseError::invalid_config("Presentation file must end in \".html\"!".to_owned()));
+        return Err(SeleniumBaseError::invalid_config(
+            "Presentation file must end in \".html\"!".to_owned(),
+        ));
     }
     bare_file_name(&filename).map(|_| ())
 }

@@ -136,8 +136,10 @@ async fn an_action_on_a_missing_element_times_out_and_names_it() {
         .expect_err("there is no such element");
 
     let message = error.to_string();
-    assert!(matches!(error.kind(), seleniumbase_rs::ErrorKind::WaitTimeout{ .. }),
-    "{message}");
+    assert!(
+        matches!(error.kind(), seleniumbase_rs::ErrorKind::WaitTimeout { .. }),
+        "{message}"
+    );
     assert!(message.contains("#nope"), "{message}");
     sb.quit().await.expect("quit");
 }

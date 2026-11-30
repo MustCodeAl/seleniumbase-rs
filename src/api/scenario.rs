@@ -125,7 +125,7 @@ impl Scenario {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Json`] if the text is not valid JSON, has
+    /// Returns [`ErrorKind::Json`](crate::ErrorKind::Json) if the text is not valid JSON, has
     /// no `name` or `steps`, or contains a step whose `action` is unknown or
     /// that lacks one of its arguments. The message names the offending field.
     pub fn from_json(json: &str) -> Result<Self, SeleniumBaseError> {
@@ -472,7 +472,7 @@ async fn run_steps(runner: &mut impl StepRunner, scenario: &Scenario) -> RunSumm
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] naming the path if the file
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the path if the file
 /// cannot be written.
 pub fn write_dashboard<P: AsRef<std::path::Path>>(
     summary: &RunSummary,

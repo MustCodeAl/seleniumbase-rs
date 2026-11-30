@@ -532,7 +532,7 @@ pub fn text(name: &str) -> Option<String> {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] naming the variable, the flag it stands for and the
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the variable, the flag it stands for and the
 /// value, when the value is not a `T`.
 pub fn parse<T>(name: &str) -> Result<Option<T>, SeleniumBaseError>
 where
@@ -551,7 +551,7 @@ where
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] naming the variable and the value, when the value is
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the variable and the value, when the value is
 /// none of those.
 pub fn switch(name: &str) -> Result<Option<bool>, SeleniumBaseError> {
     EnvVars::process().switch(name)

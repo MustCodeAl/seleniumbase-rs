@@ -312,9 +312,9 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Gui`] if the browser is headless or its
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if the browser is headless or its
     /// window is minimised, since there is no window on the screen to click,
-    /// and [`SeleniumBaseError::CdpDriver`] if the page or the window cannot
+    /// and [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page or the window cannot
     /// be measured.
     pub async fn gui_captcha_plan(&self) -> Result<Option<ClickPlan>, SeleniumBaseError> {
         let found = self.evaluate(Captcha::locate_script()).await?;
@@ -372,9 +372,9 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Gui`] if there is no desktop session, the
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if there is no desktop session, the
     /// system refuses the input, the browser is headless or minimised, or the
-    /// checkbox is off the main display, and [`SeleniumBaseError::CdpDriver`]
+    /// checkbox is off the main display, and [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver)
     /// if the page cannot be measured.
     ///
     /// # Examples

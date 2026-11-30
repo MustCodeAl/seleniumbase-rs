@@ -56,6 +56,7 @@ mod script_import_options;
 mod selector;
 mod translate;
 
+use crate::error::ErrorKind;
 use std::collections::HashSet;
 use std::fmt;
 use std::path::Path;
@@ -173,9 +174,9 @@ impl fmt::Display for ScriptLanguage {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Unsupported`] for a source larger than
+/// Returns [`ErrorKind::Unsupported`] for a source larger than
 /// [`MAX_SOURCE_BYTES`] or a Recorder JSON file, and
-/// [`SeleniumBaseError::Parse`] when the source cannot be tokenized (a string
+/// [`ErrorKind::Parse`] when the source cannot be tokenized (a string
 /// or comment that is never closed). Statements the importer does not convert
 /// are not errors: they become `TODO`s and diagnostics.
 pub fn import_playwright(
@@ -231,8 +232,12 @@ fn import(
     }
     let python = language == ScriptLanguage::Python;
     let dialect = if python { Dialect::Python } else { Dialect::Js };
-    let lexed = lexer::tokenize(source, dialect).map_err(|error| SeleniumBaseError::from(ErrorKind::Parse { input: format!("line {}: {}", error.line, error.message),
-    expected: format!("{} the importer can read", language.name()), }))?;
+    let lexed = lexer::tokenize(source, dialect).map_err(|error| {
+        SeleniumBaseError::from(ErrorKind::Parse {
+            input: format!("line {}: {}", error.line, error.message),
+            expected: format!("{} the importer can read", language.name()),
+        })
+    })?;
     let mut translator = Translator::new(flavor, python, source);
     let mut tests = Vec::new();
     let mut file_todos = Vec::new();
@@ -254,14 +259,20 @@ fn import(
     let fallback = emit::test_ident(&options.test_name, "imported_test");
 
     if language == ScriptLanguage::RecorderJson {
-        let value = parser::parse_value(&lexed).map_err(|message| SeleniumBaseError::from(ErrorKind::Parse { input: message,
-        expected: "a Chrome Recorder JSON export".to_owned(), }))?;
+        let value = parser::parse_value(&lexed).map_err(|message| {
+            SeleniumBaseError::from(ErrorKind::Parse {
+                input: message,
+                expected: "a Chrome Recorder JSON export".to_owned(),
+            })
+        })?;
         let spans = recorder::step_spans(&lexed);
         translator.begin();
         translator.bind_page("page");
         let title = recorder::translate(&value, &spans, &mut translator).map_err(|message| {
-            SeleniumBaseError::from(ErrorKind::Parse { input: message,
-            expected: "a Chrome Recorder JSON export".to_owned(), })
+            SeleniumBaseError::from(ErrorKind::Parse {
+                input: message,
+                expected: "a Chrome Recorder JSON export".to_owned(),
+            })
         })?;
         let lines = translator.finish();
         let name = title.map_or_else(|| fallback.clone(), |t| emit::test_ident(&t, &fallback));

@@ -203,7 +203,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if the case never opened a
+    /// Returns [`ErrorKind::InvalidConfig`] if the case never opened a
     /// browser by that id or it has been quit; nothing changes.
     pub async fn switch_to_driver(&mut self, id: DriverId) -> Result<(), SeleniumBaseError> {
         self.drivers.switch(id, &mut self.session)?;
@@ -217,7 +217,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for [`DriverId::DEFAULT`],
+    /// Returns [`ErrorKind::InvalidConfig`] for [`DriverId::DEFAULT`],
     /// which [`quit`](Self::quit) closes, and for a browser that does not exist
     /// or was quit already.
     pub async fn quit_extra_driver(&mut self, id: DriverId) -> Result<(), SeleniumBaseError> {

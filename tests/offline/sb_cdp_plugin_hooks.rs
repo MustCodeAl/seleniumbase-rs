@@ -12,7 +12,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use seleniumbase_rs::SeleniumBaseError;
+use seleniumbase_rs::ErrorKind;
 use seleniumbase_rs::plugin_api::{
     BrowserHandle, Budgets, Capability, Category, ContextHandle, ContextId, ContextSettings,
     Metadata, NavDecision, NavOutcome, Navigation, PageHandle, Plugin, PluginError, PluginSet,
@@ -145,7 +145,9 @@ async fn a_plugin_that_cancels_a_navigation_stops_it_before_the_browser_hears_of
 
     let error = page.goto("https://prod.example/pay").await.unwrap_err();
 
-    let ErrorKind::Plugin { plugin, reason, .. } = error.kind() else { panic!("expected a plugin error, got {error:?}"); };
+    let ErrorKind::Plugin { plugin, reason, .. } = error.kind() else {
+        panic!("expected a plugin error, got {error:?}");
+    };
     assert_eq!(plugin, "fence");
     assert!(
         reason.contains("cancelled by plugin fence: tests must not touch production"),
@@ -193,8 +195,10 @@ async fn a_navigation_that_fails_is_reported_to_the_plugins_with_the_browsers_re
 
     let error = page.goto("https://gone.example/").await.unwrap_err();
 
-    assert!(matches!(error.kind(), ErrorKind::Navigation{ .. }),
-    "{error:?}");
+    assert!(
+        matches!(error.kind(), ErrorKind::Navigation { .. }),
+        "{error:?}"
+    );
     assert_eq!(
         entries(&log)[1],
         "after https://gone.example/ status=None error=Some(\"net::ERR_NAME_NOT_RESOLVED\")"
@@ -277,8 +281,10 @@ async fn goto_if_not_url_runs_the_hooks_only_when_it_navigates() {
         .goto_if_not_url("https://prod.example/pay")
         .await
         .unwrap_err();
-    assert!(matches!(error.kind(), ErrorKind::Plugin{ .. }),
-    "{error:?}");
+    assert!(
+        matches!(error.kind(), ErrorKind::Plugin { .. }),
+        "{error:?}"
+    );
     assert_eq!(entries(&log), ["before https://prod.example/pay Program"]);
     assert!(navigations(&mock).is_empty());
 }
@@ -315,8 +321,10 @@ async fn a_navigation_hook_that_runs_out_of_time_stops_the_navigation() {
 
     let error = page.goto("https://ok.example/").await.unwrap_err();
 
-    assert!(matches!(error.kind(), ErrorKind::Plugin{ reason, .. } if reason.contains("timed out")),
-    "{error:?}");
+    assert!(
+        matches!(error.kind(), ErrorKind::Plugin{ reason, .. } if reason.contains("timed out")),
+        "{error:?}"
+    );
     assert!(navigations(&mock).is_empty());
 }
 
@@ -335,8 +343,10 @@ async fn a_tab_a_plugin_stopped_on_its_way_to_its_first_page_is_closed() {
         .await
         .unwrap_err();
 
-    assert!(matches!(error.kind(), ErrorKind::Plugin{ .. }),
-    "{error:?}");
+    assert!(
+        matches!(error.kind(), ErrorKind::Plugin { .. }),
+        "{error:?}"
+    );
     assert_eq!(closed_targets(&mock), ["T2"], "the half-made tab is closed");
 }
 
@@ -494,8 +504,10 @@ async fn a_stopped_context_is_disposed_of(fail: Fail, expected: &str) {
 
     let error = browser.new_context().await.unwrap_err();
 
-    assert!(matches!(error.kind(), ErrorKind::Plugin{ reason, .. } if reason.contains(expected)),
-    "expected `{expected}` in {error:?}");
+    assert!(
+        matches!(error.kind(), ErrorKind::Plugin{ reason, .. } if reason.contains(expected)),
+        "expected `{expected}` in {error:?}"
+    );
     let disposed = mock.calls_to("Target.disposeBrowserContext");
     assert_eq!(disposed.len(), 1, "the half-made context is disposed of");
     assert_eq!(disposed[0].params["browserContextId"], "C1");
@@ -551,8 +563,10 @@ async fn a_plugin_that_refuses_in_before_context_makes_no_context() {
 
     let error = browser.new_context().await.unwrap_err();
 
-    assert!(matches!(error.kind(), ErrorKind::Plugin{ .. }),
-    "{error:?}");
+    assert!(
+        matches!(error.kind(), ErrorKind::Plugin { .. }),
+        "{error:?}"
+    );
     assert!(mock.calls_to("Target.createBrowserContext").is_empty());
 }
 
@@ -1179,9 +1193,11 @@ async fn a_redirect_to_a_file_is_refused_and_nothing_is_sent() {
 
     let error = page.goto("https://ok.example/").await.unwrap_err();
 
-    assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, reason, .. }
+    assert!(
+        matches!(error.kind(), ErrorKind::Plugin{ plugin, reason, .. }
         if plugin == "file-redirector" && reason.contains("refused")),
-            "{error:?}");
+        "{error:?}"
+    );
     assert!(navigations(&mock).is_empty());
 }
 

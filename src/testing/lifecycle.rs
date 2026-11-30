@@ -39,7 +39,7 @@ use tokio::time::Instant;
 
 use super::deadline::{Deadline, exceeded_message};
 use super::evidence::{self, Subject};
-use crate::api::runner::{Ended, drive_with};
+use crate::api::runner::{Ended, SkippableCase, drive_with};
 use crate::artifacts::{LATEST_LOGS_DIR, logs_root};
 use crate::browser::options::LaunchSwitch;
 
@@ -57,8 +57,16 @@ pub enum Outcome<'a> {
     Passed,
     /// The test failed: an error, a panic or a time limit that ran out.
     Failed(&'a SeleniumBaseError),
-    /// The test skipped itself; the error is the skip and holds its reason.
-    Skipped(&'a SeleniumBaseError),
+    /// The test skipped itself, with its reason.
+    Skipped(&'a str),
+}
+
+impl Outcome<'_> {
+    /// Whether this outcome is a skipped test rather than a pass or failure.
+    #[must_use]
+    pub fn is_skipped(&self) -> bool {
+        matches!(self, Self::Skipped(_))
+    }
 }
 
 /// A finished attempt of a test, handed to every [`Finalizer`] before the
@@ -163,7 +171,7 @@ impl Plan {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a negative or
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a negative or
     /// non-finite `reruns_delay` or `time_limit`. A time limit of `0` is no
     /// limit, as in Python.
     pub fn from_settings(settings: &Settings, test_id: &str, driver: &'static str) -> Result<Self> {
@@ -219,7 +227,7 @@ pub(crate) struct TestPlugins<'a> {
 /// The open browser of one attempt, as the lifecycle needs it.
 ///
 /// The case is also the page the evidence and the prompts look at.
-pub(crate) trait TestCase: PromptPage + Send {
+pub(crate) trait TestCase: PromptPage + SkippableCase + Send {
     /// Closes the browser (or hands a reused one back).
     async fn close(&mut self) -> Result<()>;
 
@@ -429,8 +437,9 @@ impl Lifecycle<'_> {
             async |case: &C, error: &SeleniumBaseError| {
                 self.take_failure(case, error, started, last, &retry).await;
             },
-            async |case: &mut C, ended: &Result<()>| {
-                self.finish(case, ended, started, attempt, &retry).await
+            async |case: &mut C, ended: &Result<()>, skipped: Option<&str>| {
+                self.finish(case, ended, skipped, started, attempt, &retry)
+                    .await
             },
         )
         .await;
@@ -538,6 +547,7 @@ impl Lifecycle<'_> {
         &self,
         case: &mut C,
         ended: &Result<()>,
+        skipped: Option<&str>,
         started: Instant,
         attempt: u32,
         retry: &Cell<bool>,
@@ -547,7 +557,7 @@ impl Lifecycle<'_> {
         // verdict that fails it makes it a failure like any other: evidence, the report line
         // and the rerun all see it.
         #[cfg(feature = "plugins")]
-        let plugin_failure = self.plugin_verdict(&*case, ended).await;
+        let plugin_failure = self.plugin_verdict(&*case, ended, skipped).await;
         #[cfg(not(feature = "plugins"))]
         let plugin_failure: Option<SeleniumBaseError> = None;
         if let Some(error) = &plugin_failure {
@@ -555,11 +565,11 @@ impl Lifecycle<'_> {
                 .await;
         }
         {
-            let outcome = match (&plugin_failure, ended) {
-                (Some(error), _) => Outcome::Failed(error),
-                (None, Ok(())) => Outcome::Passed,
-                (None, Err(error)) if error.is_skipped() => Outcome::Skipped(error),
-                (None, Err(error)) => Outcome::Failed(error),
+            let outcome = match (&plugin_failure, skipped, ended) {
+                (Some(error), _, _) => Outcome::Failed(error),
+                (None, Some(reason), _) => Outcome::Skipped(reason),
+                (None, None, Ok(())) => Outcome::Passed,
+                (None, None, Err(error)) => Outcome::Failed(error),
             };
             if matches!(outcome, Outcome::Passed) && plan.save_screenshot && !plan.no_screenshot {
                 evidence::take_pass(&plan.logs_dir, &self.subject(started), &*case).await;
@@ -620,12 +630,13 @@ impl Lifecycle<'_> {
         &self,
         case: &C,
         ended: &Result<()>,
+        skipped: Option<&str>,
     ) -> Option<SeleniumBaseError> {
         let plugins = case.test_plugins()?;
-        let outcome = match ended {
-            Ok(()) => TestOutcome::Passed,
-            Err(error) if error.is_skipped() => TestOutcome::Skipped,
-            Err(error) => TestOutcome::Failed(error.to_string()),
+        let outcome = match (skipped, ended) {
+            (Some(_), _) => TestOutcome::Skipped,
+            (None, Ok(())) => TestOutcome::Passed,
+            (None, Err(error)) => TestOutcome::Failed(error.to_string()),
         };
         let verdict = crate::plugin_host::test_end(
             plugins.set,
@@ -635,7 +646,9 @@ impl Lifecycle<'_> {
         )
         .await;
         match (verdict, ended) {
-            (TestVerdict::Fail(message), Ok(())) => Some(SeleniumBaseError::assertion_failed(format!("a plugin failed the test: {message}"))),
+            (TestVerdict::Fail(message), Ok(())) => Some(SeleniumBaseError::assertion_failed(
+                format!("a plugin failed the test: {message}"),
+            )),
             (TestVerdict::Fail(message), Err(_)) => {
                 tracing::info!(
                     test = %self.plan.test_id,
@@ -651,6 +664,7 @@ impl Lifecycle<'_> {
 
 #[cfg(test)]
 mod tests {
+    use crate::error::ErrorKind;
     use std::collections::HashSet;
     use std::panic::AssertUnwindSafe;
     use std::sync::Mutex;
@@ -680,6 +694,13 @@ mod tests {
         events: Arc<Events>,
         deadline: Option<Arc<Deadline>>,
         close_fails: bool,
+        skip_reason: Option<String>,
+    }
+
+    impl SkippableCase for FakeCase {
+        fn take_skip_reason(&mut self) -> Option<String> {
+            self.skip_reason.take()
+        }
     }
 
     #[async_trait]
@@ -846,13 +867,16 @@ mod tests {
                     async |attempt: u32| {
                         self.events.push(format!("launch {attempt}"));
                         if self.launch_fails_first && attempt == 1 {
-                            return Err(SeleniumBaseError::from(ErrorKind::BrowserLaunch { binary: "chrome".to_owned(),
-                            reason: "no display".to_owned(), }));
+                            return Err(SeleniumBaseError::from(ErrorKind::BrowserLaunch {
+                                binary: "chrome".to_owned(),
+                                reason: "no display".to_owned(),
+                            }));
                         }
                         Ok(FakeCase {
                             events: Arc::clone(&self.events),
                             deadline: None,
                             close_fails: self.close_fails,
+                            skip_reason: None,
                         })
                     },
                     body,
@@ -921,8 +945,13 @@ mod tests {
         let result = rig
             .run(async |_: &mut FakeCase| fails("the title is wrong"))
             .await;
-        assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::AssertionFailed (_)) ) ,
-        "{result:?}");
+        assert!(
+            matches!(
+                result.as_ref().map_err(SeleniumBaseError::kind),
+                Err(ErrorKind::AssertionFailed(_))
+            ),
+            "{result:?}"
+        );
         assert_eq!(
             rig.files(),
             names(&[SCREENSHOT_FILE, PAGE_SOURCE_FILE, BASIC_INFO_FILE])
@@ -1000,7 +1029,10 @@ mod tests {
         let mut rig = Rig::new();
         rig.plan.reruns = 2;
         let result = rig
-            .run(async |_: &mut FakeCase| Err(SeleniumBaseError::skipped("no browser".to_owned())))
+            .run(async |case: &mut FakeCase| {
+                case.skip_reason = Some("no browser".to_owned());
+                fails("skipped")
+            })
             .await;
         assert!(result.is_ok(), "{result:?}");
         let launches = rig
@@ -1309,8 +1341,10 @@ mod tests {
 
         let _ = rig
             .run(async |_: &mut FakeCase| {
-                Err(SeleniumBaseError::from(ErrorKind::ElementNotFound { selector: "#go".to_owned(),
-                strategy: "css".to_owned(), }))
+                Err(SeleniumBaseError::from(ErrorKind::ElementNotFound {
+                    selector: "#go".to_owned(),
+                    strategy: "css".to_owned(),
+                }))
             })
             .await;
 

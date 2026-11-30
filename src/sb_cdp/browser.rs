@@ -23,7 +23,7 @@ use crate::browser::options::{LaunchSwitch, PacUrl};
 use crate::browser::virtual_display::XvfbProcess;
 use crate::common::orphan_guard::OrphanGuard;
 
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// How long to wait for `Browser.close` to end the process before killing it.
 const GRACEFUL_CLOSE: Duration = Duration::from_secs(3);
@@ -318,10 +318,10 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::BrowserLaunch`] when no browser can be
-    /// started, or [`SeleniumBaseError::CdpDriver`] when it starts but cannot
+    /// Returns [`ErrorKind::BrowserLaunch`] when no browser can be
+    /// started, or [`ErrorKind::CdpDriver`] when it starts but cannot
     /// be controlled. A plugin that refuses, or whose hook fails, stops the
-    /// launch with [`SeleniumBaseError::Plugin`], and the launch is not
+    /// launch with [`ErrorKind::Plugin`], and the launch is not
     /// retried.
     pub async fn launch(options: LaunchOptions) -> Result<Self, SeleniumBaseError> {
         if let Some(address) = options.cdp_url().map(str::to_owned) {
@@ -347,7 +347,7 @@ impl Browser {
                 Ok(browser) => return Ok(browser),
                 // A plugin that refused would refuse again, and its hooks may
                 // already have acted: only a browser that failed is retried.
-                Err(error) if attempt < 2 && !matches!(error.kind(), ErrorKind::Plugin{ .. }) => {
+                Err(error) if attempt < 2 && !matches!(error.kind(), ErrorKind::Plugin { .. }) => {
                     tracing::event!(
                         name: "cdp.browser.launch.retry",
                         tracing::Level::WARN,
@@ -442,7 +442,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the endpoint cannot be
+    /// Returns [`ErrorKind::CdpDriver`] if the endpoint cannot be
     /// reached or does not describe a DevTools browser.
     pub async fn connect(host: &str, port: u16) -> Result<Self, SeleniumBaseError> {
         Self::attach(host, port, LaunchOptions::default()).await
@@ -460,7 +460,7 @@ impl Browser {
     /// # Errors
     ///
     /// What [`connect`](Self::connect) returns, and
-    /// [`SeleniumBaseError::Plugin`] when a plugin refuses or `on_browser`
+    /// [`ErrorKind::Plugin`] when a plugin refuses or `on_browser`
     /// fails.
     #[cfg(feature = "plugins")]
     pub async fn connect_with_plugins(
@@ -678,7 +678,7 @@ impl Browser {
     /// # Errors
     ///
     /// What [`launch`](Self::launch) returns for the same steps, such as
-    /// [`SeleniumBaseError::Plugin`] when a plugin refuses or a hook fails.
+    /// [`ErrorKind::Plugin`] when a plugin refuses or a hook fails.
     #[cfg(any(test, feature = "test-util"))]
     pub async fn launch_mocked(
         options: LaunchOptions,
@@ -853,7 +853,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`] if the browser rejects it.
     pub async fn execute(&self, method: &str, params: Value) -> Result<Value, SeleniumBaseError> {
         self.inner.client.send(method, params, None).await
     }
@@ -866,7 +866,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`] if the browser cannot be queried.
     pub async fn list_pages(&self) -> Result<Vec<PageInfo>, SeleniumBaseError> {
         if self.inner.client.is_channel() {
             return Ok(vec![self.channel_page_info().await?]);
@@ -919,7 +919,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser cannot be queried
+    /// Returns [`ErrorKind::CdpDriver`] if the browser cannot be queried
     /// or a tab cannot be attached to.
     pub async fn pages(&self) -> Result<Vec<Page>, SeleniumBaseError> {
         let infos = self.list_pages().await?;
@@ -937,7 +937,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if no tab can be attached to.
+    /// Returns [`ErrorKind::CdpDriver`] if no tab can be attached to.
     pub async fn default_page(&self) -> Result<Page, SeleniumBaseError> {
         match self.list_pages().await?.into_iter().next() {
             Some(info) => self.page(&info.id).await,
@@ -949,10 +949,12 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no tab is open.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no tab is open.
     pub async fn newest_page(&self) -> Result<Page, SeleniumBaseError> {
         let infos = self.list_pages().await?;
-        let newest = infos.last().ok_or_else(SeleniumBaseError::session_not_started)?;
+        let newest = infos
+            .last()
+            .ok_or_else(SeleniumBaseError::session_not_started)?;
         self.page(&newest.id).await
     }
 
@@ -960,7 +962,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the tab cannot be created.
+    /// Returns [`ErrorKind::CdpDriver`] if the tab cannot be created.
     pub async fn new_page(&self) -> Result<Page, SeleniumBaseError> {
         self.open_target(None, false, None).await
     }
@@ -971,7 +973,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// As [`new_page`](Self::new_page), and [`SeleniumBaseError::Navigation`]
+    /// As [`new_page`](Self::new_page), and [`ErrorKind::Navigation`]
     /// if the page cannot be loaded.
     pub async fn new_page_at(&self, url: impl AsRef<str>) -> Result<Page, SeleniumBaseError> {
         self.open_target(Some(url.as_ref()), false, None).await
@@ -981,7 +983,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the window cannot be created.
+    /// Returns [`ErrorKind::CdpDriver`] if the window cannot be created.
     pub async fn new_window(&self) -> Result<Page, SeleniumBaseError> {
         self.open_target(None, true, None).await
     }
@@ -993,7 +995,7 @@ impl Browser {
     /// # Errors
     ///
     /// As [`new_window`](Self::new_window), and
-    /// [`SeleniumBaseError::Navigation`] if the page cannot be loaded.
+    /// [`ErrorKind::Navigation`] if the page cannot be loaded.
     pub async fn new_window_at(&self, url: impl AsRef<str>) -> Result<Page, SeleniumBaseError> {
         self.open_target(Some(url.as_ref()), true, None).await
     }
@@ -1032,7 +1034,7 @@ impl Browser {
         let session = match self.session_for(id).await {
             Ok(session) => session,
             Err(error) => {
-                if matches!(error.kind(), ErrorKind::Plugin{ .. }) {
+                if matches!(error.kind(), ErrorKind::Plugin { .. }) {
                     self.forget_page(id);
 
                     // A tab its plugins did not prepare is neither handed out
@@ -1055,7 +1057,7 @@ impl Browser {
         if let Some(url) = url
             && let Err(error) = page.goto(url).await
         {
-            if matches!(error.kind(), ErrorKind::Plugin{ .. }) {
+            if matches!(error.kind(), ErrorKind::Plugin { .. }) {
                 // A tab a plugin stopped on its way to its first page is
                 // neither handed out nor left open.
                 let _ = self
@@ -1072,7 +1074,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if there is no such tab.
+    /// Returns [`ErrorKind::CdpDriver`] if there is no such tab.
     pub async fn page(&self, id: &str) -> Result<Page, SeleniumBaseError> {
         let session = self.session_for(id).await?;
         Ok(Page::new(self.clone(), id.into(), session, DEFAULT_TIMEOUT))
@@ -1087,8 +1089,8 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for an empty selector, and
-    /// [`SeleniumBaseError::CdpDriver`] if no tab matches or the tab cannot be
+    /// Returns [`ErrorKind::InvalidConfig`] for an empty selector, and
+    /// [`ErrorKind::CdpDriver`] if no tab matches or the tab cannot be
     /// attached to.
     pub async fn select_page(&self, selector: &str) -> Result<Page, SeleniumBaseError> {
         if selector.is_empty() {
@@ -1149,8 +1151,8 @@ impl Browser {
                         .insert(frame_id.to_owned(), Arc::clone(&session));
                     return Ok(Some(session));
                 }
-                Err(SeleniumBaseError::cdp_driver(message))
-                    if message.contains("No target with given id") => {}
+                Err(error) if matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("No target with given id")) =>
+                    {}
                 Err(other) => return Err(other),
             }
         }
@@ -1572,7 +1574,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects them.
+    /// Returns [`ErrorKind::CdpDriver`] if the browser rejects them.
     pub async fn grant_permissions(
         &self,
         permissions: &[Permission],
@@ -1592,7 +1594,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects them.
+    /// Returns [`ErrorKind::CdpDriver`] if the browser rejects them.
     pub async fn grant_permissions_for(
         &self,
         origin: &str,
@@ -1613,7 +1615,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects them.
+    /// Returns [`ErrorKind::CdpDriver`] if the browser rejects them.
     pub async fn grant_all_permissions(&self) -> Result<(), SeleniumBaseError> {
         self.grant_permissions(&Permission::ALL).await
     }
@@ -1622,7 +1624,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] on a protocol error.
+    /// Returns [`ErrorKind::CdpDriver`] on a protocol error.
     pub async fn reset_permissions(&self) -> Result<(), SeleniumBaseError> {
         self.execute("Browser.resetPermissions", json!({})).await?;
         Ok(())
@@ -1637,8 +1639,8 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if `dir` cannot be created, or
-    /// [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::Io`] if `dir` cannot be created, or
+    /// [`ErrorKind::CdpDriver`] if the browser rejects it.
     pub async fn set_download_dir(&self, dir: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         self.start_downloads_in(dir.as_ref()).await?;
         Ok(())
@@ -1755,7 +1757,7 @@ impl Browser {
     /// (`Target.detachFromTarget`), which ends the emulation, injected scripts
     /// and request interception those sessions set, and the permissions and
     /// download behaviour this handle set are reset. Afterwards every handle of
-    /// this browser fails with [`SeleniumBaseError::BrowserDisconnected`]. A
+    /// this browser fails with [`ErrorKind::BrowserDisconnected`]. A
     /// script that already ran in a page stays until the page navigates.
     /// The plugins' `before_close` and `on_close` hooks run first, once; their errors are logged,
     /// not returned.

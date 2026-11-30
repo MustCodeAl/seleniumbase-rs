@@ -1,8 +1,8 @@
 //! A real-browser check of `--esc-end` (`BrowserConfigBuilder::esc_end`).
 //!
 //! With the setting on, `BaseCase` puts a key listener in the page, and the
-//! first call after a person presses ESC in the browser returns
-//! `SeleniumBaseError::Skipped` instead of doing its work. The test presses
+//! first call after a person presses ESC in the browser skips the test and
+//! fails with [`SeleniumBaseError`] instead of doing its work. The test presses
 //! ESC through chromedriver's key actions, which Chrome delivers as a real
 //! `keydown` event.
 //!
@@ -15,7 +15,7 @@
 //! Set `SB_WEBDRIVER_URL` to use a remote grid instead of the chromedriver that
 //! `BaseCase` starts on port 9515.
 
-use seleniumbase_rs::{BaseCase, BrowserConfig, SeleniumBaseError};
+use seleniumbase_rs::{BaseCase, BrowserConfig};
 
 /// Serializes browser sessions so parallel tests do not race to bind
 /// chromedriver's default port when auto-starting the driver.
@@ -68,15 +68,20 @@ async fn pressing_escape_in_the_page_ends_the_test() {
         .click("#go")
         .await
         .expect_err("the click is stopped by ESC");
-    assert!(matches!(error.kind(), ErrorKind::Skipped(message) if message.contains("ESC")),
-    "{error:?}");
+    assert!(
+        sb.skip_reason()
+            .is_some_and(|message| message.contains("ESC")),
+        "{error:?}"
+    );
     assert_eq!(
         sb.title().await.unwrap(),
         "start",
         "the stopped click did not click"
     );
-    assert!(matches!(sb.wait_for_ready_state_complete().await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::Skipped(_)) ),
-    "every place that looks for ESC keeps reporting it");
+    assert!(
+        sb.wait_for_ready_state_complete().await.is_err() && sb.is_skipped(),
+        "every place that looks for ESC keeps reporting it"
+    );
 
     sb.quit().await.expect("quit");
 }

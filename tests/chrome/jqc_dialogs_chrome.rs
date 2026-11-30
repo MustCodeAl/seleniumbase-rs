@@ -22,7 +22,7 @@
 #![cfg(feature = "test-util")]
 
 use seleniumbase_rs::api::jqc::{JqcColor, JqcTheme};
-use seleniumbase_rs::{BaseCase, BrowserConfig, SeleniumBaseError};
+use seleniumbase_rs::{BaseCase, BrowserConfig, ErrorKind};
 
 /// Serializes browser sessions so parallel tests do not race to bind
 /// chromedriver's default port when auto-starting the driver.
@@ -230,7 +230,9 @@ async fn nobody_answering_ends_with_the_time_limit() {
         .await
         .expect_err("nobody answers, so the time limit ends the wait");
 
-    let ErrorKind::TestLifecycle(message) = error.kind() else { panic!("expected a time limit error, got {error:?}"); };
+    let ErrorKind::TestLifecycle(message) = error.kind() else {
+        panic!("expected a time limit error, got {error:?}");
+    };
     assert!(message.contains("time limit"), "{message}");
     sb.quit().await.expect("quit");
 }

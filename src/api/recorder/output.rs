@@ -199,8 +199,8 @@ fn seen_before(path: &Path) -> bool {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] when `target.file_stem` is
-/// empty or has a path separator, and [`SeleniumBaseError::Io`] when a file
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `target.file_stem` is
+/// empty or has a path separator, and [`ErrorKind::Io`](crate::ErrorKind::Io) when a file
 /// cannot be written.
 ///
 /// # Examples
@@ -405,6 +405,7 @@ fn write_feature(
 mod tests {
     use super::*;
     use crate::api::recorder::RecordedCommand;
+    use crate::error::ErrorKind;
 
     fn temp(name: &str) -> PathBuf {
         let folder =
@@ -592,8 +593,10 @@ mod tests {
         let target = RecordingTarget::new("../x", "X", "t").in_folder(temp("bad"));
         let error = write_recording(&[], &target, &RecordingOptions::default(), &mut Vec::new())
             .unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{error:?}"
+        );
     }
 
     #[test]

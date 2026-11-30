@@ -147,8 +147,8 @@ impl std::str::FromStr for Profile {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Mcp`] if the transport fails to start or
-/// breaks, and [`SeleniumBaseError::Unsupported`] if the signal handlers
+/// Returns [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) if the transport fails to start or
+/// breaks, and [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the signal handlers
 /// cannot be installed.
 pub async fn serve(profile: Profile) -> Result<(), SeleniumBaseError> {
     serve_with(profile, Settings::from_env()).await

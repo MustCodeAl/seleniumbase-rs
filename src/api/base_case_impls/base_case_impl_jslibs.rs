@@ -124,7 +124,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Download`] if the page cannot load jQuery,
+    /// Returns [`ErrorKind::Download`] if the page cannot load jQuery,
     /// for example when it is offline.
     pub async fn activate_jquery(&self) -> Result<(), SeleniumBaseError> {
         self.load_page_resource(
@@ -142,7 +142,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Download`] if the page cannot load a part.
+    /// Returns [`ErrorKind::Download`] if the page cannot load a part.
     pub async fn activate_jquery_confirm(&self) -> Result<(), SeleniumBaseError> {
         self.activate_jquery().await?;
         self.load_page_resource(PageResource::Stylesheet, JQUERY_CONFIRM_CSS_URL, None)
@@ -196,7 +196,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`], with Python's message, if
+    /// Returns [`ErrorKind::InvalidConfig`], with Python's message, if
     /// the theme, the colour or the width is not valid.
     pub fn set_jqc_theme(
         &mut self,
@@ -240,10 +240,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Awaiting the call returns [`SeleniumBaseError::InvalidConfig`] if there
+    /// Awaiting the call returns [`ErrorKind::InvalidConfig`] if there
     /// is no button, a colour or an option is not valid, or the dialog closed
     /// without an answer because the page went away, and
-    /// [`SeleniumBaseError::Download`] if the page cannot load jquery-confirm.
+    /// [`ErrorKind::Download`] if the page cannot load jquery-confirm.
     pub fn jqc_button_input<'a, B: Into<JqcButton>>(
         &'a self,
         message: &'a str,
@@ -343,7 +343,7 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns an error if the page cannot load Messenger, and
-    /// [`SeleniumBaseError::InvalidConfig`] if it is still not there
+    /// [`ErrorKind::InvalidConfig`] if it is still not there
     /// afterwards.
     pub async fn set_messenger_theme(
         &self,
@@ -372,7 +372,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `color` is not a plain
+    /// Returns [`ErrorKind::InvalidConfig`] if `color` is not a plain
     /// CSS value (for example `#336699` or `rgb(10, 20, 30)`).
     pub async fn set_messenger_color(&self, color: &str) -> Result<(), SeleniumBaseError> {
         let css = format!(

@@ -7,12 +7,12 @@
 // it.
 
 mod tests_form_signatures {
+    use crate::error::ErrorKind;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
 
     use super::webdriver_support::{element, MockWebDriver, Reply};
-    use super::SeleniumBaseError;
     use serde_json::{json, Value};
 
     /// A page with a selected radio button `#on` and an unselected one `#off`,
@@ -164,11 +164,11 @@ mod tests_form_set_value {
 
 
 mod tests_form_clicks {
+    use crate::error::ErrorKind;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
     use super::webdriver_support::{element, MockWebDriver, Reply};
-    use super::SeleniumBaseError;
     use serde_json::{json, Value};
 
     /// A driver that has no element for the first `missing` lookups and the
@@ -338,7 +338,7 @@ mod tests_form_toggles {
 
 
 mod tests_form_attributes {
-    use super::SeleniumBaseError;
+    use crate::error::ErrorKind;
 
     use super::webdriver_support::{element, MockWebDriver, Reply};
     use serde_json::{json, Value};

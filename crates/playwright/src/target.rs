@@ -99,10 +99,9 @@ impl private::TargetAttachment for BaseCase {
 
 #[cfg(test)]
 mod tests {
-    use seleniumbase_rs::BrowserConfig;
     use seleniumbase_rs::json::json;
     use seleniumbase_rs::sb_cdp::Browser;
-    use seleniumbase_rs::tokio;
+    use seleniumbase_rs::{BrowserConfig, ErrorKind, tokio};
 
     use super::*;
 
@@ -140,7 +139,9 @@ mod tests {
             .await
             .expect_err("a case with no browser has no endpoint");
 
-        assert!(matches!(error.kind(), ErrorKind::SessionNotStarted),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::SessionNotStarted),
+            "{error:?}"
+        );
     }
 }

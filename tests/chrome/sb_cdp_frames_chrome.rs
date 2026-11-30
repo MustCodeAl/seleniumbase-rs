@@ -29,7 +29,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
-use seleniumbase_rs::SeleniumBaseError;
+use seleniumbase_rs::ErrorKind;
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, Page};
 
 const INDEX: &str = include_str!("../fixtures/frames/index.html");
@@ -195,8 +195,10 @@ async fn works_inside(page: &Page, frame: &str, who: &str) {
         .click()
         .await
         .unwrap_err();
-    assert!(matches!(missing.kind(), ErrorKind::ElementNotFound{ .. }),
-    "{frame}: {missing:?}");
+    assert!(
+        matches!(missing.kind(), ErrorKind::ElementNotFound { .. }),
+        "{frame}: {missing:?}"
+    );
 
     inside("#btn").expect().to_be_visible().await.unwrap();
     inside("#log")
@@ -308,7 +310,10 @@ async fn frames_are_found_by_their_parent_only_when_the_parent_matches() {
         .locator("#btn")
         .with_timeout(Duration::from_millis(300));
     assert!(!nowhere.exists().await.unwrap());
-    assert!(matches!(nowhere.click().await.unwrap_err().into_kind(), ErrorKind::ElementNotFound{ .. }));
+    assert!(matches!(
+        nowhere.click().await.unwrap_err().into_kind(),
+        ErrorKind::ElementNotFound { .. }
+    ));
     // The frames reached with one locator each, the way Python reads
     // `nested_click("iframe#myFrame3", ".fBox")`.
     for frame in ["iframe#data", "iframe#oopif"] {

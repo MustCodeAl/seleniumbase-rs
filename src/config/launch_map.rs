@@ -38,7 +38,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a browser the engine cannot start, for
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a browser the engine cannot start, for
     /// `incognito` together with `guest_mode`, and for a value that does not parse; and the
     /// error of a fingerprint file that cannot be read.
     ///

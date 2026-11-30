@@ -58,7 +58,7 @@ const FETCH_BYTES_TIMEOUT: Duration = Duration::from_secs(30);
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Network`] if the request fails or the answer
+/// Returns [`ErrorKind::Network`] if the request fails or the answer
 /// is not a success status.
 async fn fetch_bytes(url: &str, agent: &str) -> Result<Vec<u8>, SeleniumBaseError> {
     let failed = |e: reqwest::Error| SeleniumBaseError::network(url, 0, e.to_string());
@@ -132,7 +132,7 @@ fn default_download_dir() -> PathBuf {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::WaitTimeout`] if it is still missing then.
+/// Returns [`ErrorKind::WaitTimeout`] if it is still missing then.
 async fn wait_for_file(path: &Path, timeout_secs: u64) -> Result<(), SeleniumBaseError> {
     poll_until_true(
         timeout_secs,
@@ -146,7 +146,7 @@ async fn wait_for_file(path: &Path, timeout_secs: u64) -> Result<(), SeleniumBas
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::AssertionFailed`] naming `css` and `index`
+/// Returns [`ErrorKind::AssertionFailed`] naming `css` and `index`
 /// for anything but `"ok"`.
 fn select_index_outcome(status: &Value, css: &Selector, index: usize) -> Result<(), SeleniumBaseError> {
     let problem = match status.as_str() {
@@ -307,7 +307,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] naming both when it is
+    /// Returns [`ErrorKind::AssertionFailed`] naming both when it is
     /// not.
     pub fn assert_in<I, C>(&self, item: I, container: &C) -> Result<(), SeleniumBaseError>
         where
@@ -327,7 +327,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] naming both when it is.
+    /// Returns [`ErrorKind::AssertionFailed`] naming both when it is.
     pub fn assert_not_in<I, C>(&self, item: I, container: &C) -> Result<(), SeleniumBaseError>
         where
             I: std::fmt::Debug,
@@ -517,7 +517,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the element does not show
+    /// Returns [`ErrorKind::WaitTimeout`] if the element does not show
     /// that text when the timeout ends.
     pub async fn find_exact_text(&self,
     text: &str, selector: impl Into<Selector>) -> Result<Element, SeleniumBaseError> {
@@ -535,7 +535,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the element does not show
+    /// Returns [`ErrorKind::WaitTimeout`] if the element does not show
     /// that text when the timeout ends.
     pub async fn find_text(&self, text: &str, selector: impl Into<Selector>) -> Result<Element, SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -551,7 +551,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the element shows no text
+    /// Returns [`ErrorKind::WaitTimeout`] if the element shows no text
     /// when the timeout ends.
     pub async fn find_non_empty_text(&self, selector: impl Into<Selector>) -> Result<Element, SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -716,7 +716,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] naming the attribute and the
+    /// Returns [`ErrorKind::WaitTimeout`] naming the attribute and the
     /// selector if it is still absent after the timeout.
     pub fn wait_for_attribute<'a>(
         &'a mut self,
@@ -769,7 +769,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] naming the attribute and the
+    /// Returns [`ErrorKind::WaitTimeout`] naming the attribute and the
     /// selector if it is still present after the timeout.
     pub fn wait_for_attribute_not_present<'a>(
         &'a mut self,
@@ -857,7 +857,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] if `css` is not a
+    /// Returns [`ErrorKind::AssertionFailed`] if `css` is not a
     /// `<select>`, has no option at `index`, or that option is disabled; the
     /// selection is left as it was.
     pub async fn select_option_by_index(&mut self, selector: impl Into<Selector>, index: usize,) -> Result<(), SeleniumBaseError> {
@@ -975,7 +975,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the element does not
+    /// Returns [`ErrorKind::WaitTimeout`] if the element does not
     /// become visible.
     pub async fn bring_to_front(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -1059,7 +1059,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] if no frame of the
+    /// Returns [`ErrorKind::AssertionFailed`] if no frame of the
     /// current document holds the element; the frame context is then as it
     /// was.
     pub async fn switch_to_frame_of_element(&mut self, selector: impl Into<Selector>) -> Result<Option<String>, SeleniumBaseError> {
@@ -1232,7 +1232,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] if the file is not there
+    /// Returns [`ErrorKind::AssertionFailed`] if the file is not there
     /// when the timeout ends.
     pub async fn assert_downloaded_file(&self, filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         let path = crate::artifacts::confined_path(&default_download_dir(), &filename)?;
@@ -1262,7 +1262,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] naming the file if it has not
+    /// Returns [`ErrorKind::WaitTimeout`] naming the file if it has not
     /// arrived after the timeout; the first tab is current again either way.
     pub async fn download_file_in_browser(
         &mut self,
@@ -1305,7 +1305,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Network`] if the request fails or the answer
+    /// Returns [`ErrorKind::Network`] if the request fails or the answer
     /// is not a success status, and an error if the file name is not a plain one
     /// or the file cannot be written.
     pub fn download_file<'a>(&'a self, file_url: &'a str) -> DownloadFile<'a> {
@@ -1444,7 +1444,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the element does not show
+    /// Returns [`ErrorKind::WaitTimeout`] if the element does not show
     /// up and the WebDriver error if the offset is outside the page.
     pub fn click_with_offset<'a>(
         &'a mut self,
@@ -1623,7 +1623,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the element does not show
+    /// Returns [`ErrorKind::WaitTimeout`] if the element does not show
     /// up and the WebDriver error if the drag fails.
     pub fn drag_and_drop_with_offset<'a>(
         &'a mut self,
@@ -1688,9 +1688,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] at once, without
+    /// Returns [`ErrorKind::InvalidSelector`] at once, without
     /// waiting, if a selector is empty. Returns
-    /// [`SeleniumBaseError::WaitTimeout`] naming the selectors if none matches
+    /// [`ErrorKind::WaitTimeout`] naming the selectors if none matches
     /// after the timeout.
     pub async fn wait_for_any_of_elements_present(
         &self,
@@ -1721,7 +1721,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] naming the text if no such
+    /// Returns [`ErrorKind::WaitTimeout`] naming the text if no such
     /// link appears.
     pub async fn wait_for_link_text(
         &self,
@@ -1743,7 +1743,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] naming the text if no such
+    /// Returns [`ErrorKind::WaitTimeout`] naming the text if no such
     /// link appears.
     pub async fn wait_for_partial_link_text(
         &self,
@@ -1768,7 +1768,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] naming the text if the
+    /// Returns [`ErrorKind::WaitTimeout`] naming the text if the
     /// element does not show it in time.
     pub async fn wait_for_exact_text(&self,
     text: &str, selector: impl Into<Selector>, timeout_secs: u64,) -> Result<(), SeleniumBaseError> {
@@ -1781,7 +1781,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] naming `substring` and the
+    /// Returns [`ErrorKind::WaitTimeout`] naming `substring` and the
     /// last title seen if the title never contains it.
     pub async fn wait_for_title(
         &mut self,

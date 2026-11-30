@@ -72,14 +72,16 @@ impl RawAction {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] when `json` is not a JSON
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `json` is not a JSON
     /// array of arrays that each hold a text kind, two arguments and a time.
     pub fn parse_list(json: &str) -> Result<Vec<Self>, SeleniumBaseError> {
         let value: Value = serde_json::from_str(json).map_err(|error| {
             SeleniumBaseError::invalid_config(format!("recorded actions are not JSON: {error}"))
         })?;
         let Value::Array(items) = value else {
-            return Err(SeleniumBaseError::invalid_config("recorded actions are not a JSON array".to_owned()));
+            return Err(SeleniumBaseError::invalid_config(
+                "recorded actions are not a JSON array".to_owned(),
+            ));
         };
         items.into_iter().map(Self::try_from).collect()
     }
@@ -165,6 +167,7 @@ impl From<RawAction> for Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
     use serde_json::json;
 
     #[test]
@@ -217,8 +220,10 @@ mod tests {
             r#"["click"]"#,
         ] {
             let error = RawAction::parse_list(bad).unwrap_err();
-            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-            "{bad}: {error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+                "{bad}: {error:?}"
+            );
         }
     }
 }

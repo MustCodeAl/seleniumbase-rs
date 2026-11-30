@@ -32,7 +32,9 @@ pub(super) fn validate_mode_support(config: &BrowserConfig) -> Result<(), Seleni
     if config.is_uc_enabled()
         && (config.browser.kind == Browser::ChromeHeadlessShell || headless1_uses_shell(config))
     {
-        return Err(SeleniumBaseError::invalid_config("chrome-headless-shell cannot run the undetected (UC) mode".to_owned()));
+        return Err(SeleniumBaseError::invalid_config(
+            "chrome-headless-shell cannot run the undetected (UC) mode".to_owned(),
+        ));
     }
     Ok(())
 }

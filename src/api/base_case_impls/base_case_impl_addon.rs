@@ -102,13 +102,13 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Unsupported`] unless the session is a
+    /// Returns [`ErrorKind::Unsupported`] unless the session is a
     /// Firefox one (Chromium browsers load their extensions at launch, through
     /// [`extension_dir`](crate::BrowserConfigBuilder::extension_dir)), and
-    /// [`SeleniumBaseError::InvalidConfig`] if `path` is empty, goes up through
+    /// [`ErrorKind::InvalidConfig`] if `path` is empty, goes up through
     /// `..`, does not exist, or is neither an `.xpi` file nor a directory;
     /// nothing is sent to the driver in these cases. A refusal by geckodriver
-    /// (a broken add-on, say) is a [`SeleniumBaseError::WebDriver`].
+    /// (a broken add-on, say) is a [`ErrorKind::WebDriver`].
     ///
     /// # Examples
     ///
@@ -140,9 +140,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Unsupported`] unless the session is a
-    /// Firefox one, [`SeleniumBaseError::InvalidConfig`] if `id` is empty (nothing
-    /// is sent), and [`SeleniumBaseError::WebDriver`] if geckodriver refuses.
+    /// Returns [`ErrorKind::Unsupported`] unless the session is a
+    /// Firefox one, [`ErrorKind::InvalidConfig`] if `id` is empty (nothing
+    /// is sent), and [`ErrorKind::WebDriver`] if geckodriver refuses.
     pub async fn uninstall_addon(&self, id: &str) -> Result<(), SeleniumBaseError> {
         self.require_firefox("uninstall_addon")?;
         if id.trim().is_empty() {

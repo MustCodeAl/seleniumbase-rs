@@ -212,7 +212,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Parse`] if either page is not a URL that
+    /// Returns [`ErrorKind::Parse`] if either page is not a URL that
     /// [`is_valid_url`](Self::is_valid_url) accepts, before anything is sent
     /// to the browser, and the usual wait and driver errors for the steps.
     ///
@@ -284,8 +284,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if fewer than two pages are
-    /// given and [`SeleniumBaseError::Parse`] if any is not a valid URL; both
+    /// Returns [`ErrorKind::InvalidConfig`] if fewer than two pages are
+    /// given and [`ErrorKind::Parse`] if any is not a valid URL; both
     /// are checked before the first click.
     pub async fn generate_referral_chain(&mut self, pages: &[&str]) -> Result<(), SeleniumBaseError> {
         if pages.len() < 2 {
@@ -330,7 +330,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] for XPath that has no CSS
+    /// Returns [`ErrorKind::InvalidSelector`] for XPath that has no CSS
     /// equivalent and for link text (`link=Home`), which CSS cannot select.
     pub fn convert_to_css_selector(&self, selector: &str) -> Result<String, SeleniumBaseError> {
         match SelectorRef::auto(selector) {
@@ -472,8 +472,34 @@ impl BaseCase {
     }
 
     /// Marks the current test as skipped with `message`.
+    ///
+    /// # Errors
+    ///
+    /// Always returns an error so the caller exits early with `?`; test runners
+    /// ([`run_browser_test`](crate::run_browser_test), `Sb::run`) read [`skip_reason`](Self::skip_reason)
+    /// and record the test as skipped rather than failed.
     pub fn skip_test(&self, message: &str) -> Result<(), SeleniumBaseError> {
-        Err(SeleniumBaseError::skipped(message.to_owned()))
+        *crate::common::poison::locked(&self.skip_reason) = Some(message.to_owned());
+        Err(SeleniumBaseError::test_lifecycle(format!(
+            "test skipped: {message}"
+        )))
+    }
+
+    /// Whether [`skip_test`](Self::skip_test), `--esc-end`, or a recorder quit marked this case skipped.
+    #[must_use]
+    pub fn is_skipped(&self) -> bool {
+        crate::common::poison::locked(&self.skip_reason).is_some()
+    }
+
+    /// The reason this case was skipped, if [`is_skipped`](Self::is_skipped) is true.
+    #[must_use]
+    pub fn skip_reason(&self) -> Option<String> {
+        crate::common::poison::locked(&self.skip_reason).clone()
+    }
+
+    /// Takes and clears any skip reason recorded on this case.
+    pub(crate) fn take_skip_reason(&mut self) -> Option<String> {
+        crate::common::poison::locked(&self.skip_reason).take()
     }
 }
 

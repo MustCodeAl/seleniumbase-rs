@@ -13,7 +13,7 @@ use crate::config::settings_file::SettingsFile;
 use crate::config::test_settings::{TestData, TestSettings};
 use crate::core::test_run::ReportSettings;
 
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The variable that names the fingerprint file to apply to every browser.
 pub const FINGERPRINT_ENV: &str = "SB_FINGERPRINT";
@@ -182,7 +182,7 @@ impl SettingsOverrides {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a value that does not parse (naming
+    /// Returns [`ErrorKind::InvalidConfig`] for a value that does not parse (naming
     /// its variable) and for a result that is not valid.
     ///
     /// # Examples
@@ -309,7 +309,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a window width without a height
+    /// Returns [`ErrorKind::InvalidConfig`] for a window width without a height
     /// (or the other way round)
     /// or one of zero pixels.
     pub fn validate(&self) -> Result<(), SeleniumBaseError> {
@@ -336,7 +336,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] naming the file and the reason.
+    /// [`ErrorKind::InvalidConfig`] naming the file and the reason.
     pub fn check_fingerprint(&self) -> Result<(), SeleniumBaseError> {
         let Some(path) = self.fingerprint.file.as_deref() else {
             return Ok(());
@@ -373,7 +373,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] if the settings file cannot be read or its
+    /// [`ErrorKind::InvalidConfig`] if the settings file cannot be read or its
     /// `[fingerprint]` table is not valid.
     pub fn resolve_fingerprint_file<P: AsRef<Path>>(
         config: Option<P>,
@@ -449,7 +449,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if the file cannot be read
+    /// Returns [`ErrorKind::InvalidConfig`] if the file cannot be read
     /// or parsed, or a variable or the result is not valid.
     pub fn load() -> Result<Self, SeleniumBaseError> {
         Self::load_with(None::<&Path>, |name| std::env::var(name).ok())
@@ -481,7 +481,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] if the file cannot be read or is
+    /// [`ErrorKind::InvalidConfig`] if the file cannot be read or is
     /// not valid TOML (JSON for a name that does not end in `.toml`), or its
     /// `[plugins]` table is not a plugin selection.
     pub fn load_plugin_selection<P: AsRef<Path>>(
@@ -782,7 +782,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a value that does not parse (naming
+    /// Returns [`ErrorKind::InvalidConfig`] for a value that does not parse (naming
     /// its variable) and for a result that is not valid.
     ///
     /// # Examples
@@ -871,7 +871,9 @@ pub struct SettingsProblem {
 /// does not: `SB_HEADLESS (--headless): cannot parse bool: maybe`.
 pub(crate) fn named(problem: SettingsProblem) -> SeleniumBaseError {
     let SettingsProblem { source, error } = problem;
-    let ErrorKind::InvalidConfig(text) = error.kind() else { return error; };
+    let ErrorKind::InvalidConfig(text) = error.kind() else {
+        return error;
+    };
     if !source.starts_with("SB_") || text.contains(&source) {
         return error;
     }
@@ -2090,8 +2092,10 @@ mod tests {
         })
         .unwrap_err();
 
-        assert!(matches!(not_there.kind(), ErrorKind::InvalidConfig(_)),
-        "{not_there:?}");
+        assert!(
+            matches!(not_there.kind(), ErrorKind::InvalidConfig(_)),
+            "{not_there:?}"
+        );
         assert!(
             not_there.to_string().contains("missing.json"),
             "{not_there}"

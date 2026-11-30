@@ -70,7 +70,9 @@ pub(super) async fn prepare(
             }
             Ok(())
         }
-        _ => Err(SeleniumBaseError::database("the database's metadata is incomplete".to_owned())),
+        _ => Err(SeleniumBaseError::database(
+            "the database's metadata is incomplete".to_owned(),
+        )),
     }
 }
 

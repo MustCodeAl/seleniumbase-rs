@@ -60,7 +60,7 @@ impl BeautifulSoup {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if `selector` is not a
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if `selector` is not a
     /// valid CSS selector.
     pub fn find(
         &self,
@@ -78,7 +78,7 @@ impl BeautifulSoup {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if `selector` is not a
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if `selector` is not a
     /// valid CSS selector.
     pub fn find_all(
         &self,
@@ -96,7 +96,7 @@ impl BeautifulSoup {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if `selector` is not a
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if `selector` is not a
     /// valid CSS selector.
     pub fn text(&self, selector: impl Into<Selector>) -> Result<Option<String>, SeleniumBaseError> {
         Ok(self.find(selector)?.map(|e| e.text))
@@ -106,7 +106,7 @@ impl BeautifulSoup {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if `selector` is not a
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if `selector` is not a
     /// valid CSS selector.
     pub fn attribute(
         &self,
@@ -192,6 +192,7 @@ impl SoupNode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     #[test]
     fn find_elements_and_text() {
@@ -225,8 +226,10 @@ mod tests {
             soup.attribute("p[", "id").map(|_| ()),
         ] {
             let error = result.unwrap_err();
-            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(message) if message.contains("'p['")),
-            "{error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidSelector(message) if message.contains("'p['")),
+                "{error:?}"
+            );
         }
     }
 

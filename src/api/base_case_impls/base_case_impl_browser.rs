@@ -168,7 +168,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Unsupported`] if the session reports no
+    /// Returns [`ErrorKind::Unsupported`] if the session reports no
     /// driver version, as a Firefox session does not.
     pub fn chromedriver_version(&self) -> Result<String, SeleniumBaseError> {
         if self.session.pure_cdp_page().is_some() {

@@ -175,7 +175,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] for an XPath selector
+    /// Returns [`ErrorKind::InvalidSelector`] for an XPath selector
     /// that has no CSS equivalent.
     pub fn add_tour_step<'a>(&'a mut self, message: &'a str) -> AddTourStep<'a> {
         AddTourStep {
@@ -207,13 +207,13 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Tour {NAME} does not exist!`, if there is no such tour, and another for
     /// a tour without steps. If the element of the first step is not in the
     /// page after 7 seconds, an error message is shown and the error is
     /// `Tour Error: {'SELECTOR'} was not found! Exiting due to failure on
     /// first tour step!`. A library that cannot be loaded is a
-    /// [`SeleniumBaseError::Download`].
+    /// [`ErrorKind::Download`].
     pub fn play_tour(&self) -> PlayTour<'_> {
         PlayTour {
             sb: self,
@@ -239,7 +239,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Tour {NAME} does not exist!`, if there is no such tour,
     /// `Tour file must end in ".js"!` for another file name, and an error if
     /// the file cannot be written.
@@ -261,7 +261,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Expecting a hex value color that starts with "#"!`, for a colour that
     /// is not `#` and three or six hex digits. Neither colour is changed then.
     pub fn set_introjs_colors(

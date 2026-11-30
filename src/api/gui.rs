@@ -175,7 +175,7 @@ impl Gui {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Gui`] if there is no desktop session to
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if there is no desktop session to
     /// send input to, or the operating system refuses it.
     pub fn new() -> Result<Self, SeleniumBaseError> {
         let enigo = Enigo::new(&Settings::default())?;
@@ -228,7 +228,7 @@ impl Gui {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Gui`] for an unknown key name or if the
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) for an unknown key name or if the
     /// system rejects the input.
     pub fn press_key(&mut self, key: &str) -> Result<(), SeleniumBaseError> {
         let k = Self::key_from_str(key)
@@ -244,7 +244,7 @@ impl Gui {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Gui`] for an unknown key name (before any
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) for an unknown key name (before any
     /// key is pressed) or if the system rejects the input. Modifiers already
     /// pressed are released before an input error is returned.
     pub fn press_keys(&mut self, keys: &[&str]) -> Result<(), SeleniumBaseError> {
@@ -470,7 +470,9 @@ mod tests {
             &[Key::Control, Key::Shift],
             &[Key::Unicode('a')],
         );
-        assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::Gui (m)) if m.contains("Unicode('a')")) );
+        assert!(
+            matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::Gui (m)) if m.contains("Unicode('a')"))
+        );
         assert_eq!(
             device.log,
             [

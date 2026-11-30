@@ -64,7 +64,7 @@ impl RuntimeConfig {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for the first variable
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for the first variable
     /// that does not parse. A program that would rather keep the good
     /// variables and report the bad ones uses
     /// [`from_env_lenient`](Self::from_env_lenient).

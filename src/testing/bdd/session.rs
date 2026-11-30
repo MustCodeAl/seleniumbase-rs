@@ -30,6 +30,8 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use async_trait::async_trait;
+
+use crate::api::runner::SkippableCase;
 use serde_json::Value;
 use tokio::sync::oneshot;
 
@@ -89,6 +91,14 @@ impl<C: PromptPage> PromptPage for Slot<C> {
 
     async fn evaluate(&self, expression: &str) -> Result<Value> {
         self.case()?.evaluate(expression).await
+    }
+}
+
+impl<C: TestCase> SkippableCase for Slot<C> {
+    fn take_skip_reason(&mut self) -> Option<String> {
+        self.inner
+            .as_mut()
+            .and_then(SkippableCase::take_skip_reason)
     }
 }
 
@@ -167,7 +177,9 @@ impl<C: TestCase + 'static> Scenario<C> {
                 Err(error)
             }
             Err(_) => Err(match thread.join() {
-                Err(_) => SeleniumBaseError::test_lifecycle("the scenario's browser thread panicked".to_owned()),
+                Err(_) => SeleniumBaseError::test_lifecycle(
+                    "the scenario's browser thread panicked".to_owned(),
+                ),
                 Ok(_) => lost(),
             }),
         }
@@ -200,7 +212,9 @@ impl<C: TestCase + 'static> Drop for Scenario<C> {
         let failed = std::thread::panicking();
         if let (Some(case), Some(back)) = (self.case.take(), self.back.take()) {
             let verdict = if failed {
-                Err(SeleniumBaseError::assertion_failed(take_last_panic().unwrap_or_else(|| "the scenario failed".to_owned())))
+                Err(SeleniumBaseError::assertion_failed(
+                    take_last_panic().unwrap_or_else(|| "the scenario failed".to_owned()),
+                ))
             } else {
                 Ok(())
             };

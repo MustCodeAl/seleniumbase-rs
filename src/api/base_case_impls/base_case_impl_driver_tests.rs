@@ -597,7 +597,12 @@ mod tests_wait_errors {
     /// instead (an `AssertionFailed` is what these waits used to return).
     fn timed_out<T: std::fmt::Debug>(result: Result<T, SeleniumBaseError>) -> String {
         match result {
-            Err(SeleniumBaseError::WaitTimeout(message)) => message,
+            Err(error) if matches!(error.kind(), ErrorKind::WaitTimeout(_)) => {
+                let ErrorKind::WaitTimeout(message) = error.into_kind() else {
+                    unreachable!()
+                };
+                message
+            }
             other => panic!("expected a WaitTimeout, got {other:?}"),
         }
     }
@@ -889,7 +894,10 @@ mod tests_element_names {
             assert!(!shown.contains("sb-find-mark"), "{shown}");
         }
         match parent.is_visible().await {
-            Err(SeleniumBaseError::StaleElement { selector }) => assert_eq!(selector, "#a >> .."),
+            Err(error) => match error.kind() {
+                ErrorKind::StaleElement { selector } => assert_eq!(selector, "#a >> .."),
+                other => panic!("expected StaleElement, got {other:?}"),
+            },
             other => panic!("expected StaleElement, got {other:?}"),
         }
     }
@@ -959,7 +967,7 @@ mod tests_ready_state {
 
         let (waited, lasted) = wait_on_a_loading_page(&sb).await;
 
-        let Err(ErrorKind::WaitTimeout(message)) = waited.map_err(SeleniumBaseError::into_kind) else { panic!("expected a WaitTimeout, got {waited:?}"); };
+        let Err(ErrorKind::WaitTimeout(message)) = waited.as_ref().map_err(SeleniumBaseError::kind) else { panic!("expected a WaitTimeout, got {waited:?}"); };
         assert!(message.contains("readyState"), "{message}");
         assert!(lasted >= Duration::from_secs(1), "gave up after {lasted:?}");
     }
@@ -1102,7 +1110,7 @@ mod tests_page_load_hooks {
         ]));
         let sb = case(&driver, RunSettings::builder().check_js(true).build()).await;
         let error = sb.wait_for_ready_state_complete().await.unwrap_err();
-        let ErrorKind::AssertionFailed(message) = error.into_kind() else { panic!("expected an assertion failure, got {error:?}"); };
+        let ErrorKind::AssertionFailed(message) = error.kind() else { panic!("expected an assertion failure, got {error:?}"); };
         assert!(message.contains("Uncaught TypeError"), "{message}");
     }
 

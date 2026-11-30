@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use seleniumbase_rs::{BaseCase, BrowserConfig, SeleniumBaseError};
+use seleniumbase_rs::{BaseCase, BrowserConfig, ErrorKind, SeleniumBaseError};
 
 fn case() -> BaseCase {
     BaseCase::without_session(BrowserConfig::default())
@@ -71,8 +71,10 @@ async fn a_test_inside_its_time_limit_is_left_alone() {
     // An empty address is refused for being empty, not for the time.
     let error = sb.open("").await.unwrap_err();
 
-    assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-    "unexpected error: {error}");
+    assert!(
+        matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "unexpected error: {error}"
+    );
 }
 
 #[tokio::test]
@@ -84,8 +86,10 @@ async fn a_limit_of_zero_removes_the_limit() {
 
     let error = sb.open("").await.unwrap_err();
 
-    assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-    "unexpected error: {error}");
+    assert!(
+        matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "unexpected error: {error}"
+    );
 }
 
 #[tokio::test]

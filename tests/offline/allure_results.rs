@@ -99,16 +99,16 @@ async fn a_passing_a_failing_and_a_skipped_test_each_get_a_result() {
     recorder.finish(&Ok(())).unwrap();
 
     let mut recorder = run.start(TestId::named("shop::checkout")).unwrap();
-    let failed: Result<()> = Err(SeleniumBaseError::assertion_failed("the title is not Home\nsecond line".to_owned()));
+    let failed: Result<()> = Err(SeleniumBaseError::assertion_failed(
+        "the title is not Home\nsecond line".to_owned(),
+    ));
     recorder
         .on_failure(failed.as_ref().unwrap_err(), &Page)
         .await;
     recorder.finish(&failed).unwrap();
 
     let recorder = run.start(TestId::named("shop::coupon")).unwrap();
-    recorder
-        .finish(&Err(SeleniumBaseError::skipped("no coupon today".to_owned())))
-        .unwrap();
+    recorder.skip("no coupon today").unwrap();
 
     let dir = root.path().join("allure-results");
     let all = results(&dir);
@@ -202,7 +202,9 @@ async fn a_test_that_ends_on_another_error_is_broken_not_failed() {
 
     let recorder = run.start(TestId::named("shop::config")).unwrap();
     recorder
-        .finish(&Err(SeleniumBaseError::invalid_config("no such file".to_owned())))
+        .finish(&Err(SeleniumBaseError::invalid_config(
+            "no such file".to_owned(),
+        )))
         .unwrap();
 
     let all = results(&root.path().join("allure-results"));

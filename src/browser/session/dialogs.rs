@@ -165,7 +165,9 @@ impl DialogWatch {
 
 /// WebDriver's answer for an alert command with no alert open.
 fn no_such_alert() -> SeleniumBaseError {
-    SeleniumBaseError::cdp_driver("no such alert: no JavaScript dialog is open on this page".to_owned())
+    SeleniumBaseError::cdp_driver(
+        "no such alert: no JavaScript dialog is open on this page".to_owned(),
+    )
 }
 
 /// The dialogs of the tab a direct CDP attachment drives, and the tab to answer

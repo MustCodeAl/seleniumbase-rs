@@ -16,7 +16,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     ///
     /// # Examples
@@ -43,7 +43,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     ///
     /// # Examples
@@ -73,7 +73,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     ///
     /// # Examples
@@ -100,7 +100,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     pub async fn bidi_listen_network_with_buffer(
         &self,
@@ -113,7 +113,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     pub async fn bidi_listen_requests(
         &self,
@@ -125,7 +125,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     pub async fn bidi_listen_responses(
         &self,
@@ -138,7 +138,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active.
     /// Returns [`SeleniumBaseError`] if registering the intercept fails.
     ///
     /// # Examples
@@ -167,7 +167,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active.
     /// Returns [`SeleniumBaseError`] if the BiDi command fails.
     pub async fn bidi_continue_request(
         &self,
@@ -180,7 +180,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active.
     /// Returns [`SeleniumBaseError`] if the BiDi command fails.
     pub async fn bidi_continue_response(
         &self,
@@ -193,7 +193,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active.
     /// Returns [`SeleniumBaseError`] if the BiDi command fails.
     pub async fn bidi_fail_request(
         &self,

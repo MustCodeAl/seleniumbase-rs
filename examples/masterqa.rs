@@ -65,6 +65,8 @@ async fn verify_by_hand(sb: &mut BaseCase, url: String) -> Result<()> {
     if passed {
         Ok(())
     } else {
-        Err(SeleniumBaseError::assertion_failed("at least one manual verification failed".to_owned()))
+        Err(SeleniumBaseError::assertion_failed(
+            "at least one manual verification failed".to_owned(),
+        ))
     }
 }

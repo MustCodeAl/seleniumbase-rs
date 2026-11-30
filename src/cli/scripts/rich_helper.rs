@@ -227,7 +227,7 @@ pub fn format_error_report(error: &(dyn Error + 'static), color: bool) -> String
 ///
 /// The first of this crate's errors in the chain decides, through
 /// [`SeleniumBaseError::exit_code`]; otherwise an I/O error uses the same code
-/// as [`SeleniumBaseError::Io`], and anything else is 1.
+/// as [`ErrorKind::Io`](crate::ErrorKind::Io), and anything else is 1.
 #[must_use]
 pub fn exit_code_for(error: &(dyn Error + 'static)) -> u8 {
     if let Some(error) = own_error(error) {

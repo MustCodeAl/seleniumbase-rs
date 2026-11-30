@@ -32,7 +32,7 @@ impl BrowserSession {
     /// # Errors
     ///
     /// Returns the browser's refusal if it rejects a command, and
-    /// [`SeleniumBaseError::Unsupported`] if the session is not connected.
+    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the session is not connected.
     pub async fn apply_ad_block(&self) -> Result<(), SeleniumBaseError> {
         if self.ad_block.is_empty() {
             return Ok(());
@@ -88,7 +88,7 @@ impl BrowserSession {
     /// # Errors
     ///
     /// Returns the browser's refusal if it rejects a command, and
-    /// [`SeleniumBaseError::Unsupported`] if the session is not connected.
+    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the session is not connected.
     async fn apply_cdp_commands(
         &self,
         commands: &[(&'static str, Value)],
@@ -123,7 +123,7 @@ impl BrowserSession {
     /// # Errors
     ///
     /// Returns the browser's refusal if it rejects a command, and
-    /// [`SeleniumBaseError::Unsupported`] if the session is not connected.
+    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the session is not connected.
     pub async fn apply_launch_emulation(&self) -> Result<(), SeleniumBaseError> {
         self.apply_cdp_commands(&self.emulation).await
     }
@@ -163,7 +163,7 @@ pub(super) fn fingerprint_blocklist(_config: &BrowserConfig) -> Vec<String> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] for a list that needs more
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a list that needs more
 /// patterns than the browser is given.
 pub(super) fn ad_block_commands(
     config: &BrowserConfig,
@@ -279,6 +279,7 @@ pub(super) fn launch_emulation_commands(config: &BrowserConfig) -> Vec<(&'static
 /// `webdriver_support` (no browser): which DevTools commands a session sends.
 #[cfg(test)]
 mod ad_block_tests {
+    use crate::error::ErrorKind;
     use serde_json::json;
 
     use super::test_support::{config_for, devtools_commands};
@@ -411,7 +412,10 @@ mod ad_block_tests {
             .ad_block_list(AdBlockList::from_hosts(hosts).unwrap())
             .build()
             .expect("a valid config");
-        assert!(matches!(ad_block_commands(&config).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
+        assert!(matches!(
+            ad_block_commands(&config).map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::InvalidConfig(_))
+        ));
     }
 
     #[tokio::test]
@@ -579,8 +583,13 @@ mod ad_block_tests {
 
         let connected = BrowserSession::connect(config).await;
 
-        assert!(matches!(connected.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::CdpDriver (_)) ) ,
-        "a block that is not in place must not look like one that is");
+        assert!(
+            matches!(
+                connected.as_ref().map_err(SeleniumBaseError::kind),
+                Err(ErrorKind::CdpDriver(_))
+            ),
+            "a block that is not in place must not look like one that is"
+        );
     }
 
     #[tokio::test]
@@ -597,7 +606,10 @@ mod ad_block_tests {
 
         let connected = BrowserSession::connect(config).await;
 
-        assert!(matches!(connected.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidConfig (_)) ) );
+        assert!(matches!(
+            connected.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::InvalidConfig(_))
+        ));
         assert!(
             driver.requests("/session").is_empty(),
             "no session was opened for a configuration that cannot work"

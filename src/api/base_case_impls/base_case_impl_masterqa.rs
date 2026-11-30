@@ -38,7 +38,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if there is no QA session,
+    /// Returns [`ErrorKind::InvalidConfig`] if there is no QA session,
     /// and an I/O error if the file cannot be written.
     pub fn save_qa_report(&self) -> Result<std::path::PathBuf, SeleniumBaseError> {
         let session = self.active_qa_session()?;
@@ -51,7 +51,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if there is no QA session,
+    /// Returns [`ErrorKind::InvalidConfig`] if there is no QA session,
     /// and an I/O error if the file cannot be written.
     pub fn save_qa_report_to<P: AsRef<Path>>(
         &self,

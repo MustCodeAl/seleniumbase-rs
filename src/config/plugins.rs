@@ -187,7 +187,7 @@ impl PluginSelection {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] for a plugin name that is empty or
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a plugin name that is empty or
     /// has a space or a comma in it, an option that is not `NAME.KEY=VALUE`
     /// with a TOML `VALUE`, an option of a plugin that nothing turns on, and
     /// the same option given twice.
@@ -293,7 +293,7 @@ impl PluginSelection {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] with the cargo feature that turns
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) with the cargo feature that turns
     /// plugin support on.
     pub fn ensure_supported(&self) -> Result<(), SeleniumBaseError> {
         if cfg!(feature = "plugins") || self.is_empty() {
@@ -392,6 +392,8 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    #[cfg(not(feature = "plugins"))]
+    use crate::error::ErrorKind;
 
     #[test]
     fn a_toml_table_has_the_names_in_order_and_one_options_table_per_plugin() {
@@ -636,8 +638,12 @@ mod tests {
     }
 
     fn flag_error(selection: &mut PluginSelection, plugins: &[&str], options: &[&str]) -> String {
-        match selection.apply_flags(plugins, options).unwrap_err() {
-            SeleniumBaseError::InvalidConfig(message) => message,
+        match selection
+            .apply_flags(plugins, options)
+            .unwrap_err()
+            .into_kind()
+        {
+            crate::error::ErrorKind::InvalidConfig(message) => message,
             other => panic!("expected an invalid configuration, got {other:?}"),
         }
     }
@@ -770,10 +776,12 @@ mod tests {
             PluginSelection::new().options("shield", json!({})),
         ] {
             let error = selection.ensure_supported().unwrap_err();
-            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(message)
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidConfig(message)
                 if message.contains("--features plugins-builtin")
                     && message.contains("shield")),
-                            "{error:?}");
+                "{error:?}"
+            );
         }
     }
 }

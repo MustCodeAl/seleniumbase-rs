@@ -33,7 +33,7 @@ impl Cookies {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser cannot be queried.
     pub async fn all(&self) -> Result<Vec<Cookie>, SeleniumBaseError> {
         let response = self
             .page
@@ -48,7 +48,7 @@ impl Cookies {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects them.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects them.
     pub async fn set(&self, cookies: &[Cookie]) -> Result<(), SeleniumBaseError> {
         let cookies: Vec<_> = cookies.iter().map(Cookie::to_protocol).collect();
         self.page
@@ -61,7 +61,7 @@ impl Cookies {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] on a protocol error.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on a protocol error.
     pub async fn clear(&self) -> Result<(), SeleniumBaseError> {
         self.page
             .execute("Network.clearBrowserCookies", json!({}))
@@ -73,7 +73,7 @@ impl Cookies {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page cannot be queried.
     pub async fn header(&self) -> Result<String, SeleniumBaseError> {
         Ok(self
             .page
@@ -91,8 +91,8 @@ impl Cookies {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a bad `filter`, and
-    /// [`SeleniumBaseError::Io`] if the file cannot be written.
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a bad `filter`, and
+    /// [`ErrorKind::Io`](crate::ErrorKind::Io) if the file cannot be written.
     pub async fn save(
         &self,
         path: impl AsRef<Path>,
@@ -109,8 +109,8 @@ impl Cookies {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if the file cannot be read, and
-    /// [`SeleniumBaseError::Json`] if it is not a cookie file.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the file cannot be read, and
+    /// [`ErrorKind::Json`](crate::ErrorKind::Json) if it is not a cookie file.
     pub async fn load(
         &self,
         path: impl AsRef<Path>,
@@ -172,7 +172,7 @@ impl Storage {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page denies access.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page denies access.
     pub async fn get(&self, key: impl AsRef<str>) -> Result<Option<String>, SeleniumBaseError> {
         let key = serde_json::to_string(key.as_ref())?;
         let value = self
@@ -186,7 +186,7 @@ impl Storage {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page denies access.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page denies access.
     pub async fn set(
         &self,
         key: impl AsRef<str>,
@@ -204,7 +204,7 @@ impl Storage {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page denies access.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page denies access.
     pub async fn remove(&self, key: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         let key = serde_json::to_string(key.as_ref())?;
         self.page
@@ -217,7 +217,7 @@ impl Storage {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page denies access.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page denies access.
     pub async fn clear(&self) -> Result<(), SeleniumBaseError> {
         self.page
             .evaluate(format!("{}.clear()", self.object()))
@@ -229,7 +229,7 @@ impl Storage {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page denies access.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page denies access.
     pub async fn entries(&self) -> Result<BTreeMap<String, String>, SeleniumBaseError> {
         self.page
             .evaluate_as(format!(
@@ -317,7 +317,7 @@ impl Window {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser cannot be queried.
     pub async fn bounds(&self) -> Result<WindowBounds, SeleniumBaseError> {
         Ok(self.locate().await?.1)
     }
@@ -338,7 +338,7 @@ impl Window {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn set_bounds(
         &self,
         x: i64,
@@ -356,7 +356,7 @@ impl Window {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn maximize(&self) -> Result<(), SeleniumBaseError> {
         self.apply(json!({ "windowState": "maximized" })).await
     }
@@ -365,7 +365,7 @@ impl Window {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn minimize(&self) -> Result<(), SeleniumBaseError> {
         self.apply(json!({ "windowState": "minimized" })).await
     }
@@ -374,7 +374,7 @@ impl Window {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn fullscreen(&self) -> Result<(), SeleniumBaseError> {
         self.apply(json!({ "windowState": "fullscreen" })).await
     }
@@ -383,7 +383,7 @@ impl Window {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn restore(&self) -> Result<(), SeleniumBaseError> {
         self.apply(json!({ "windowState": "normal" })).await
     }
@@ -438,7 +438,7 @@ impl Emulation {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] for an unknown timezone.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) for an unknown timezone.
     pub async fn timezone(&self, id: &str) -> Result<(), SeleniumBaseError> {
         self.page
             .execute("Emulation.setTimezoneOverride", json!({ "timezoneId": id }))
@@ -457,7 +457,7 @@ impl Emulation {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] for an unknown locale.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) for an unknown locale.
     pub async fn locale(&self, locale: &str) -> Result<(), SeleniumBaseError> {
         self.page
             .execute("Emulation.setLocaleOverride", json!({ "locale": locale }))
@@ -485,7 +485,7 @@ impl Emulation {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn geolocation(
         &self,
         latitude: f64,
@@ -505,7 +505,7 @@ impl Emulation {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn user_agent(
         &self,
         user_agent: &str,
@@ -525,7 +525,7 @@ impl Emulation {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn offline(&self, offline: bool) -> Result<(), SeleniumBaseError> {
         self.network_throttle(&NetworkThrottle {
             offline,
@@ -542,7 +542,7 @@ impl Emulation {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn network_throttle(
         &self,
         throttle: &NetworkThrottle,
@@ -621,7 +621,7 @@ impl Emulation {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn device_metrics(
         &self,
         metrics: DeviceMetrics,
@@ -646,7 +646,7 @@ impl Emulation {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn clear_device_metrics(&self) -> Result<(), SeleniumBaseError> {
         self.page
             .execute("Emulation.clearDeviceMetricsOverride", json!({}))
@@ -659,7 +659,7 @@ impl Emulation {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn touch(&self, enabled: bool) -> Result<(), SeleniumBaseError> {
         let params = if enabled {
             json!({ "enabled": true, "maxTouchPoints": 5 })
@@ -680,7 +680,7 @@ impl Emulation {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn color_scheme(&self, scheme: ColorScheme) -> Result<(), SeleniumBaseError> {
         self.page
             .execute(

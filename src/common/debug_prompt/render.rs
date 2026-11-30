@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 use super::PromptKind;
 use crate::common::color::{Color, Style, palette, sanitize};
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 use crate::utils::selectors::is_lookup_selector;
 
 /// Lines shown on each side of the line of a breakpoint.
@@ -130,7 +130,7 @@ impl SourceSpot {
 /// use seleniumbase_rs::common::debug_prompt::Failure;
 /// use seleniumbase_rs::SeleniumBaseError;
 ///
-/// let failure = Failure::from_error(&SeleniumBaseError::StaleElement {
+/// let failure = Failure::from_error(&ErrorKind::StaleElement {
 ///     selector: "#go".to_owned(),
 /// });
 /// assert_eq!(failure.label(), "stale element");
@@ -149,18 +149,18 @@ impl Failure {
     /// or the address it is about, when it has one.
     #[must_use]
     pub fn from_error(error: &SeleniumBaseError) -> Self {
-        let (selector, url) = match error {
-            SeleniumBaseError::ElementNotFound { selector, .. }
-            | SeleniumBaseError::ElementNotInteractable { selector, .. }
-            | SeleniumBaseError::StrictModeViolation { selector, .. }
-            | SeleniumBaseError::StaleElement { selector } => {
+        let (selector, url) = match error.kind() {
+            ErrorKind::ElementNotFound { selector, .. }
+            | ErrorKind::ElementNotInteractable { selector, .. }
+            | ErrorKind::StrictModeViolation { selector, .. }
+            | ErrorKind::StaleElement { selector } => {
                 // `#cart >> .row` says where an element came from; it is no text of the test.
                 (is_lookup_selector(selector).then(|| selector.clone()), None)
             }
-            SeleniumBaseError::InvalidSelector(selector) => (Some(selector.clone()), None),
-            SeleniumBaseError::Navigation { url, .. }
-            | SeleniumBaseError::Network { url, .. }
-            | SeleniumBaseError::Download { url, .. } => (None, Some(url.clone())),
+            ErrorKind::InvalidSelector(selector) => (Some(selector.clone()), None),
+            ErrorKind::Navigation { url, .. }
+            | ErrorKind::Network { url, .. }
+            | ErrorKind::Download { url, .. } => (None, Some(url.clone())),
             _ => (None, None),
         };
         Self {
@@ -884,6 +884,7 @@ pub(super) fn code_block(kind: PromptKind, scene: &Scene, long: bool, color: boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
     use crate::error::SeleniumBaseError;
 
     /// A small test, the way a person writes one. Line numbers matter: the
@@ -914,8 +915,10 @@ mod tests {
     }
 
     fn element_gone() -> Failure {
-        Failure::from_error(&SeleniumBaseError::from(ErrorKind::ElementNotFound { selector: "#go".to_owned(),
-        strategy: "css".to_owned(), }))
+        Failure::from_error(&SeleniumBaseError::from(ErrorKind::ElementNotFound {
+            selector: "#go".to_owned(),
+            strategy: "css".to_owned(),
+        }))
     }
 
     // ---- where the pause happened ----
@@ -941,8 +944,10 @@ mod tests {
             "the message is the error as it is shown"
         );
 
-        let navigation = Failure::from_error(&SeleniumBaseError::from(ErrorKind::Navigation { url: "https://example.com/gone".to_owned(),
-        reason: "net::ERR_NAME_NOT_RESOLVED".to_owned(), }));
+        let navigation = Failure::from_error(&SeleniumBaseError::from(ErrorKind::Navigation {
+            url: "https://example.com/gone".to_owned(),
+            reason: "net::ERR_NAME_NOT_RESOLVED".to_owned(),
+        }));
         assert_eq!(navigation.label(), "navigation");
         assert_eq!(navigation.selector(), None);
         assert_eq!(navigation.url(), Some("https://example.com/gone"));
@@ -956,7 +961,9 @@ mod tests {
         // `#cart >> .row` and `element at (1, 2)` are what an element is called, not
         // text a test line holds: they are no needle for the source, and no selector.
         for name in ["#cart >> .row", "element at (1, 2)"] {
-            let stale = Failure::from_error(&SeleniumBaseError::from(ErrorKind::StaleElement { selector: name.to_owned(), }));
+            let stale = Failure::from_error(&SeleniumBaseError::from(ErrorKind::StaleElement {
+                selector: name.to_owned(),
+            }));
             assert_eq!(stale.selector(), None, "{name}");
             assert_eq!(stale.message(), format!("stale element reference: {name}"));
         }

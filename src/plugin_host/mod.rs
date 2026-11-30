@@ -21,8 +21,8 @@
 //! lifecycle calls so that plugins hear when a test starts and ends and may fail it.
 //!
 //! An unknown name, options for a plugin that is not enabled, options the
-//! plugin does not accept, and a name enabled twice are all errors
-//! ([`SeleniumBaseError::Plugin`]) before any browser starts. Nothing is
+//! plugin does not accept, and a name enabled twice are all plugin errors
+//! ([`Plugin`](crate::ErrorKind::Plugin)) before any browser starts. Nothing is
 //! silently ignored.
 //!
 //! # Examples
@@ -107,7 +107,7 @@ pub fn builtin_registry() -> Registry {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] for an unknown name, options of a plugin that
+/// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for an unknown name, options of a plugin that
 /// is not enabled, options the plugin refuses, or a name enabled twice.
 pub fn build(selection: &PluginSelection) -> Result<PluginSet, SeleniumBaseError> {
     build_with(&builtin_registry(), selection)
@@ -228,6 +228,7 @@ fn named(name: &str, error: PluginError) -> SeleniumBaseError {
 
 #[cfg(test)]
 mod tests {
+    use crate::error::ErrorKind;
     use std::sync::Arc;
 
     use seleniumbase_rs_plugin::{
@@ -377,8 +378,10 @@ mod tests {
             assert!(text.contains(feature), "{feature} in {text}");
         }
         let error = build_with(&registry(), &selection).unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "sheild"),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "sheild"),
+            "{error:?}"
+        );
     }
 
     #[test]
@@ -404,8 +407,10 @@ mod tests {
             .enable("dummy")
             .options("dummy", json!({ "mdoe": "strict" }));
         let error = build_with(&registry(), &typo).unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "dummy"),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "dummy"),
+            "{error:?}"
+        );
         assert!(error.to_string().contains("mdoe"), "{error}");
     }
 
@@ -417,8 +422,10 @@ mod tests {
 
         let error = build_with(&registry(), &selection).unwrap_err();
 
-        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "enabled"),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "enabled"),
+            "{error:?}"
+        );
         assert!(error.to_string().contains("not in `enable`"), "{error}");
     }
 
@@ -449,8 +456,10 @@ mod tests {
 
         let error = build_with(&registry(), &selection).unwrap_err();
 
-        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "dummy"),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "dummy"),
+            "{error:?}"
+        );
         assert!(error.to_string().contains("already in the set"), "{error}");
     }
 
@@ -545,8 +554,10 @@ mod tests {
             json!({ "worker_timeout_secs": 5 }),
         ] {
             let error = built(bad).unwrap_err();
-            assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "browser"),
-            "{error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "browser"),
+                "{error:?}"
+            );
         }
     }
 
@@ -569,8 +580,10 @@ mod tests {
 
                 // `host` has no default: the plugin's own message, under the plugin's name.
                 let error = build(&PluginSelection::new().enable("imap")).unwrap_err();
-                assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "imap"),
-                "{error:?}");
+                assert!(
+                    matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "imap"),
+                    "{error:?}"
+                );
                 assert!(
                     error.to_string().contains("imap: `host` is required"),
                     "{error}"
@@ -635,8 +648,10 @@ mod tests {
         };
 
         let error = wrong(json!({ "socks": "10.0.0.5:9050" }));
-        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "tor"),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "tor"),
+            "{error:?}"
+        );
         let text = error.to_string();
         assert!(
             text.contains("`socks` must be a loopback address"),
@@ -673,8 +688,10 @@ mod tests {
         ] {
             let error =
                 SeleniumBaseError::from(set.check(&launch(family, connecting)).unwrap_err());
-            assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "tor"),
-            "{family:?} connecting={connecting}: {error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "tor"),
+                "{family:?} connecting={connecting}: {error:?}"
+            );
         }
 
         // The CDP engine gives the plugin what it needs; the WebDriver engine offers no browser
@@ -710,8 +727,10 @@ mod tests {
 
             // The check every launch makes refuses it, naming both plugins.
             let error = SeleniumBaseError::from(set.check(&context).unwrap_err());
-            assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "browser"),
-            "{error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "browser"),
+                "{error:?}"
+            );
             let text = error.to_string();
             assert!(
                 text.contains("`browser` cannot be combined with plugin `crx`"),

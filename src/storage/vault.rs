@@ -45,7 +45,7 @@ use zeroize::Zeroizing;
 
 use super::db;
 use crate::common::encryption::{PBKDF2_ITERATIONS, SALT_LEN, derive_key};
-use crate::error::{Result, ErrorKind, SeleniumBaseError};
+use crate::error::{Result, SeleniumBaseError};
 
 const KIND: &str = "vault";
 const SCHEMA_VERSION: i64 = 1;
@@ -102,9 +102,9 @@ impl ProfileVault {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for an empty passphrase,
-    /// [`SeleniumBaseError::Authentication`] if the passphrase does not open an
-    /// existing vault, and [`SeleniumBaseError::Database`] if the file is not a
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for an empty passphrase,
+    /// [`ErrorKind::Authentication`](crate::ErrorKind::Authentication) if the passphrase does not open an
+    /// existing vault, and [`ErrorKind::Database`](crate::ErrorKind::Database) if the file is not a
     /// vault or the database fails.
     pub async fn open(path: impl AsRef<Path>, passphrase: &str) -> Result<Self> {
         Self::on(
@@ -176,9 +176,9 @@ impl ProfileVault {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for an empty or oversized
-    /// collection or id, [`SeleniumBaseError::Json`] if `value` cannot be
-    /// serialised, and [`SeleniumBaseError::Database`] if it cannot be stored.
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for an empty or oversized
+    /// collection or id, [`ErrorKind::Json`](crate::ErrorKind::Json) if `value` cannot be
+    /// serialised, and [`ErrorKind::Database`](crate::ErrorKind::Database) if it cannot be stored.
     pub async fn put<T: Serialize>(&self, collection: &str, id: &str, value: &T) -> Result<()> {
         check_name("collection", collection)?;
         check_name("id", id)?;
@@ -204,7 +204,7 @@ impl ProfileVault {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Database`] if the stored bytes fail their
+    /// Returns [`ErrorKind::Database`](crate::ErrorKind::Database) if the stored bytes fail their
     /// integrity check (they were modified, or moved from another id) or no
     /// longer deserialise as `T`.
     pub async fn get<T: DeserializeOwned>(&self, collection: &str, id: &str) -> Result<Option<T>> {
@@ -247,7 +247,7 @@ impl ProfileVault {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Database`] if the delete fails.
+    /// Returns [`ErrorKind::Database`](crate::ErrorKind::Database) if the delete fails.
     pub async fn delete(&self, collection: &str, id: &str) -> Result<bool> {
         let removed = self
             .conn
@@ -267,8 +267,8 @@ impl ProfileVault {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for an empty passphrase and
-    /// [`SeleniumBaseError::Database`] if a document fails its integrity check
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for an empty passphrase and
+    /// [`ErrorKind::Database`](crate::ErrorKind::Database) if a document fails its integrity check
     /// or the rewrite fails.
     pub async fn change_passphrase(&mut self, new_passphrase: &str) -> Result<()> {
         if new_passphrase.is_empty() {
@@ -492,6 +492,7 @@ mod tests {
     use serde::Deserialize;
 
     use super::*;
+    use crate::error::ErrorKind;
 
     /// Few enough PBKDF2 rounds that tests do not wait on the key derivation.
     const FAST: u32 = 1_000;
@@ -785,7 +786,9 @@ mod tests {
         }
 
         assert!(matches!(
-            on_disk(&path, "old").await.unwrap_err().kind(),            ErrorKind::Authentication(_)        ));
+            on_disk(&path, "old").await.unwrap_err().kind(),
+            ErrorKind::Authentication(_)
+        ));
         let reopened = on_disk(&path, "new").await.unwrap();
         assert_eq!(reopened.list::<Profile>("profiles").await.unwrap().len(), 2);
         assert_eq!(

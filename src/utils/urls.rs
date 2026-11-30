@@ -55,7 +55,7 @@ fn foreign_scheme(url: &str) -> Option<&str> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] when `url` is empty, looks like
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `url` is empty, looks like
 /// a path, names an unsupported scheme, or is still not a valid URL after
 /// `https://` has been prepended.
 ///
@@ -76,7 +76,9 @@ fn foreign_scheme(url: &str) -> Option<&str> {
 pub fn normalize_page_url(url: &str) -> Result<String, SeleniumBaseError> {
     let trimmed = url.trim();
     if trimmed.is_empty() {
-        return Err(SeleniumBaseError::invalid_config("URL cannot be empty".to_owned()));
+        return Err(SeleniumBaseError::invalid_config(
+            "URL cannot be empty".to_owned(),
+        ));
     }
     if looks_like_a_page_url(trimmed) {
         return Ok(trimmed.to_owned());

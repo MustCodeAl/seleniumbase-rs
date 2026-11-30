@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use super::page::{Page, is_navigation_race};
 use super::types::Point;
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The name of the isolated world made in a frame of the tab's own process.
 const WORLD: &str = "sbcdp";
@@ -185,7 +185,7 @@ impl Page {
                 Some(context) => (Arc::clone(&outer.session), Some(context)),
                 None => return Ok(None),
             },
-            Err(SeleniumBaseError::cdp_driver(_)) => {
+            Err(error) if matches!(error.kind(), ErrorKind::CdpDriver(_)) => {
                 match self.browser().frame_session(frame).await? {
                     Some(session) => (session, None),
                     None => return Ok(None),

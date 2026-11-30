@@ -99,7 +99,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Presentation {NAME} does not exist!`, if there is no presentation of
     /// that name, `Presentation file must end in ".html"!` for another file
     /// name, and an error if the file cannot be written. The page loads

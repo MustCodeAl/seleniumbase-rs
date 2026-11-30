@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use url::{Host, Url};
 
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The port a Selenium Grid hub listens on unless told otherwise.
 pub const DEFAULT_HUB_PORT: u16 = 4444;
@@ -339,14 +339,16 @@ impl GridStatus {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Parse`] if the JSON has no `value.ready`
+    /// Returns [`ErrorKind::Parse`] if the JSON has no `value.ready`
     /// boolean, which means it did not come from a Selenium Grid.
     pub fn from_json(json: &Value) -> Result<Self, SeleniumBaseError> {
         let value = &json["value"];
-        let ready = value["ready"]
-            .as_bool()
-            .ok_or_else(|| SeleniumBaseError::from(ErrorKind::Parse { input: json.to_string(),
-            expected: "a Selenium Grid /status reply with value.ready".to_owned(), }))?;
+        let ready = value["ready"].as_bool().ok_or_else(|| {
+            SeleniumBaseError::from(ErrorKind::Parse {
+                input: json.to_string(),
+                expected: "a Selenium Grid /status reply with value.ready".to_owned(),
+            })
+        })?;
         let nodes = value["nodes"].as_array().map_or(&[][..], Vec::as_slice);
         let slots = nodes
             .iter()
@@ -409,7 +411,7 @@ pub async fn fetch_status(grid: &GridUrl) -> Result<GridStatus, SeleniumBaseErro
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::WaitTimeout`] if the Grid is not ready after
+/// Returns [`ErrorKind::WaitTimeout`] if the Grid is not ready after
 /// `timeout`.
 pub async fn wait_until_ready(
     grid: &GridUrl,
@@ -424,10 +426,13 @@ pub async fn wait_until_ready(
             Err(error) => error.to_string(),
         };
         if Instant::now() >= deadline {
-            return Err(SeleniumBaseError::wait_timeout(format!(
-                "the Selenium Grid at {} was not ready after {timeout:?} ({last_problem})",
-                grid.origin()
-            ), None));
+            return Err(SeleniumBaseError::wait_timeout(
+                format!(
+                    "the Selenium Grid at {} was not ready after {timeout:?} ({last_problem})",
+                    grid.origin()
+                ),
+                None,
+            ));
         }
         tokio::time::sleep(interval).await;
     }
@@ -708,8 +713,7 @@ mod tests {
         .await
         .unwrap_err();
 
-        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)),
-        "{error}");
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error}");
         assert!(error.to_string().contains("not ready: starting"), "{error}");
     }
 
@@ -727,7 +731,6 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)),
-        "{error}");
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error}");
     }
 }

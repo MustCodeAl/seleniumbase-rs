@@ -88,7 +88,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if no such link appears.
+    /// Returns [`ErrorKind::WaitTimeout`] if no such link appears.
     pub async fn wait_for_link_text_present(
         &self,
         text: &str,
@@ -106,7 +106,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if no such link appears.
+    /// Returns [`ErrorKind::WaitTimeout`] if no such link appears.
     pub async fn wait_for_partial_link_text_present(
         &self,
         text: &str,
@@ -124,7 +124,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if no such link is displayed
+    /// Returns [`ErrorKind::WaitTimeout`] if no such link is displayed
     /// in time.
     pub async fn wait_for_link_text_visible(
         &self,
@@ -185,7 +185,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Network`] if the request gets no answer.
+    /// Returns [`ErrorKind::Network`] if the request gets no answer.
     pub async fn link_status_code(&self, url: &str) -> Result<u16, SeleniumBaseError> {
         http_status_code(url).await
     }

@@ -102,7 +102,9 @@ async fn main() -> Result<()> {
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '='))
     {
-        return Err(SeleniumBaseError::invalid_config("TOTP_SECRET must be base32 text".to_owned()));
+        return Err(SeleniumBaseError::invalid_config(
+            "TOTP_SECRET must be base32 text".to_owned(),
+        ));
     }
 
     let page = LOGIN_PAGE.replace("__SECRET__", &secret);

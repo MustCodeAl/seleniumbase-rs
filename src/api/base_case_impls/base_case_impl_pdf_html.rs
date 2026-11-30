@@ -25,7 +25,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Unsupported`] if the session has no CDP
+    /// Returns [`ErrorKind::Unsupported`] if the session has no CDP
     /// connection or the response has no PDF data, and an I/O error if the file
     /// cannot be written.
     pub async fn print_to_pdf(&self, filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
@@ -139,7 +139,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] listing the errors, or a
+    /// Returns [`ErrorKind::AssertionFailed`] listing the errors, or a
     /// WebDriver error if the browser has no log to read (only Chromium-based
     /// browsers do).
     pub async fn assert_no_js_errors(&self) -> Result<(), SeleniumBaseError> {
@@ -183,7 +183,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] for a selector it cannot
+    /// Returns [`ErrorKind::InvalidSelector`] for a selector it cannot
     /// convert, rather than an XPath expression that is not valid.
     ///
     /// # Examples

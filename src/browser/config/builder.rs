@@ -118,8 +118,8 @@ impl BrowserConfigBuilder {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] when [`grid`](Self::grid) was given an empty server
-    /// name; [`SeleniumBaseError::Plugin`] for a name `plugins_named` or
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when [`grid`](Self::grid) was given an empty server
+    /// name; [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for a name `plugins_named` or
     /// `plugin_selection` (feature `plugins`) was given that this build does not have,
     /// options a plugin refuses, or a plugin that is in the set already. The first setting that
     /// fails, in the order the setters were called, is the error.
@@ -494,9 +494,10 @@ impl BrowserConfigBuilder {
     ///
     /// `BaseCase` puts a key listener in the page and, before it clicks,
     /// highlights, waits for a page to be ready or waits for an element to be
-    /// visible, looks whether ESC was pressed; if so the call returns
-    /// [`SeleniumBaseError::Skipped`], which `run_browser_test` treats as a
-    /// skipped test and not a failure.
+    /// visible, looks whether ESC was pressed; if so the call skips the test
+    /// via [`BaseCase::skip_test`](crate::BaseCase::skip_test) and returns an
+    /// [`ErrorKind::TestLifecycle`](crate::ErrorKind::TestLifecycle) error,
+    /// which `run_browser_test` treats as a skipped test and not a failure.
     pub fn esc_end(self, on: bool) -> Self {
         self.switch(LaunchSwitch::EscEnd, on)
     }
@@ -819,7 +820,7 @@ impl BrowserConfigBuilder {
     /// extensions, proxy, headless) before the browser starts, then calls
     /// `on_browser` and gives the first window the packages and
     /// `on_page_created`; quitting calls `on_close`. A refusal or a failing
-    /// hook stops the session with [`SeleniumBaseError::Plugin`]. What each
+    /// hook stops the session with [`ErrorKind::Plugin`](crate::ErrorKind::Plugin). What each
     /// browser can do is in the Browser Plugins guide: Chromium browsers get
     /// the DevTools Protocol, Firefox and Safari do not.
     ///
@@ -856,7 +857,7 @@ impl BrowserConfigBuilder {
     /// each plugin gets its default options. Use
     /// [`plugin_selection`](Self::plugin_selection) to give options.
     ///
-    /// [`build`](Self::build) returns [`SeleniumBaseError::Plugin`] for a name this build does
+    /// [`build`](Self::build) returns [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for a name this build does
     /// not have (the message lists the ones it has), or a plugin that is in the set already.
     ///
     /// # Examples
@@ -888,7 +889,7 @@ impl BrowserConfigBuilder {
     /// [`plugins`](Self::plugins): the `[plugins]` table of the
     /// settings file and `SB_PLUGINS`, as `Settings::plugins` holds them.
     ///
-    /// [`build`](Self::build) returns [`SeleniumBaseError::Plugin`] for an unknown name,
+    /// [`build`](Self::build) returns [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for an unknown name,
     /// options a plugin refuses, or a plugin that is in the set already.
     ///
     /// # Examples
@@ -918,6 +919,7 @@ impl BrowserConfigBuilder {
 mod tests {
     use super::*;
     use crate::browser::options::DEFAULT_WEBDRIVER_URL;
+    use crate::error::ErrorKind;
 
     fn config_of(builder: BrowserConfigBuilder) -> BrowserConfig {
         builder.build().expect("a valid config")
@@ -1156,8 +1158,10 @@ mod tests {
                 .grid(GridProtocol::Http, name, 4444)
                 .build()
                 .expect_err("an empty Selenium Grid server name");
-            assert!(matches!(error.kind(), ErrorKind::InvalidConfig{ .. }),
-            "{error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidConfig { .. }),
+                "{error:?}"
+            );
             assert!(
                 error.to_string().contains("Selenium Grid server name"),
                 "{error}"
@@ -1238,15 +1242,19 @@ mod tests {
             .plugins_named(["no-such-plugin"])
             .build()
             .expect_err("both settings fail");
-        assert!(matches!(grid_first.kind(), ErrorKind::InvalidConfig{ .. }),
-        "{grid_first:?}");
+        assert!(
+            matches!(grid_first.kind(), ErrorKind::InvalidConfig { .. }),
+            "{grid_first:?}"
+        );
         let plugins_first = BrowserConfig::builder()
             .plugins_named(["no-such-plugin"])
             .grid(GridProtocol::Http, "", 4444)
             .build()
             .expect_err("both settings fail");
-        assert!(matches!(plugins_first.kind(), ErrorKind::Plugin{ .. }),
-        "{plugins_first:?}");
+        assert!(
+            matches!(plugins_first.kind(), ErrorKind::Plugin { .. }),
+            "{plugins_first:?}"
+        );
     }
 
     #[cfg(feature = "plugins")]
@@ -1267,8 +1275,10 @@ mod tests {
     fn an_unknown_plugin_name_is_refused_when_the_configuration_is_built() {
         let builder = BrowserConfig::builder().plugins_named(["no-such-plugin"]);
         let error = builder.build().expect_err("an unknown plugin");
-        assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "no-such-plugin"),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "no-such-plugin"),
+            "{error:?}"
+        );
         assert!(error.to_string().contains("known:"), "{error}");
     }
 

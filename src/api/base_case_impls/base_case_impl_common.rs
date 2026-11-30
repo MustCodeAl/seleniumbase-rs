@@ -56,7 +56,7 @@ enum Polled<T> {
 /// returns `Err` does not end the wait unless the error is permanent (see
 /// [`is_permanent_wait_error`]): a page that is mid-navigation or a stale
 /// element can recover. When the wait times out, the returned
-/// [`SeleniumBaseError::WaitTimeout`] carries `failure`, the time waited, what
+/// [`ErrorKind::WaitTimeout`] carries `failure`, the time waited, what
 /// the last check saw and the last error it reported, so a broken check is
 /// not mistaken for a condition that never held.
 async fn poll_until_found<T, F, Fut>(
@@ -161,7 +161,7 @@ fn link_check_client() -> Result<&'static reqwest::Client, SeleniumBaseError> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Network`] when the request cannot be made or
+/// Returns [`ErrorKind::Network`] when the request cannot be made or
 /// gets no answer, for example for a refused connection or a URL that is not
 /// HTTP(S).
 async fn http_status_code(url: &str) -> Result<u16, SeleniumBaseError> {
@@ -245,7 +245,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] if the element is not
+    /// Returns [`ErrorKind::AssertionFailed`] if the element is not
     /// there when the timeout ends.
     pub async fn assert_element_present(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -282,7 +282,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] when none is present, and
+    /// Returns [`ErrorKind::AssertionFailed`] when none is present, and
     /// the error itself when a selector is invalid or the lookup fails, rather
     /// than counting it as "not present".
     pub async fn assert_any_of_elements_present(
@@ -307,7 +307,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] if the text is still the
+    /// Returns [`ErrorKind::AssertionFailed`] if the text is still the
     /// text of the element when the timeout ends.
     pub async fn assert_exact_text_not_visible(&self,
     text: &str, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
@@ -351,7 +351,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the element is still
+    /// Returns [`ErrorKind::WaitTimeout`] if the element is still
     /// present after the timeout.
     pub async fn wait_for_element_not_present(&self, selector: impl Into<Selector>, timeout_secs: u64,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -369,7 +369,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the text is not visible
+    /// Returns [`ErrorKind::WaitTimeout`] if the text is not visible
     /// after the timeout.
     pub async fn wait_for_exact_text_visible(&self,
     text: &str, selector: impl Into<Selector>, timeout_secs: u64,) -> Result<(), SeleniumBaseError> {
@@ -388,7 +388,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the text is still visible
+    /// Returns [`ErrorKind::WaitTimeout`] if the text is still visible
     /// after the timeout.
     pub async fn wait_for_exact_text_not_visible(&self,
     text: &str, selector: impl Into<Selector>, timeout_secs: u64,) -> Result<(), SeleniumBaseError> {
@@ -405,7 +405,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the element has no visible
+    /// Returns [`ErrorKind::WaitTimeout`] if the element has no visible
     /// text after the timeout.
     pub async fn wait_for_non_empty_text(&self, selector: impl Into<Selector>, timeout_secs: u64,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -430,7 +430,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the text is not visible
+    /// Returns [`ErrorKind::WaitTimeout`] if the text is not visible
     /// after the timeout.
     pub async fn wait_for_text_visible(&self,
     text: &str, selector: impl Into<Selector>, timeout_secs: u64,) -> Result<(), SeleniumBaseError> {
@@ -450,7 +450,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the text is still visible
+    /// Returns [`ErrorKind::WaitTimeout`] if the text is still visible
     /// after the timeout.
     pub async fn wait_for_text_not_visible(&self,
     text: &str, selector: impl Into<Selector>, timeout_secs: u64,) -> Result<(), SeleniumBaseError> {
@@ -523,7 +523,7 @@ mod tests_common {
             Err(SeleniumBaseError::from(ErrorKind::StaleElement { selector: "x".to_owned(), }))
         })
         .await;
-        let Err(ErrorKind::WaitTimeout(message)) = result.map_err(SeleniumBaseError::into_kind) else { panic!("expected a timeout, got {result:?}"); };
+        let Err(ErrorKind::WaitTimeout(message)) = result.as_ref().map_err(SeleniumBaseError::kind) else { panic!("expected a timeout, got {result:?}"); };
         assert!(message.contains("Element 'x' was not visible after 1s"), "{message}");
         assert!(message.contains("stale element reference"), "{message}");
     }
@@ -583,7 +583,7 @@ mod tests_common {
             })
         })
         .await;
-        let Err(ErrorKind::WaitTimeout(message)) = result.map_err(SeleniumBaseError::into_kind) else { panic!("expected a timeout, got {result:?}"); };
+        let Err(ErrorKind::WaitTimeout(message)) = result.as_ref().map_err(SeleniumBaseError::kind) else { panic!("expected a timeout, got {result:?}"); };
         assert!(message.starts_with("Title did not contain 'B' after 1s ("), "{message}");
         // The check that ran last is the one named, not the first.
         let runs = calls.load(Ordering::SeqCst);
@@ -1013,7 +1013,7 @@ mod tests_with_a_driver {
             .assert_no_js_errors()
             .await
             .unwrap_err();
-        let ErrorKind::AssertionFailed(message) = error.into_kind() else { panic!("expected an assertion failure, got {error:?}"); };
+        let ErrorKind::AssertionFailed(message) = error.kind() else { panic!("expected an assertion failure, got {error:?}"); };
         assert!(
             message.contains("Uncaught TypeError") && message.contains("localhost:8080/page"),
             "{message}"
@@ -1118,7 +1118,7 @@ mod devtools_endpoint_tests {
     
             let error = sb.devtools_endpoint().await.expect_err("no WebSocket");
     
-            let ErrorKind::cdp_driver(reason) = error.into_kind() else { panic!("expected a CdpDriver error, got {error:?}"); };
+            let ErrorKind::CdpDriver(reason) = error.kind() else { panic!("expected a CdpDriver error, got {error:?}"); };
             assert!(reason.contains("webSocketDebuggerUrl"), "{reason}");
         }
     

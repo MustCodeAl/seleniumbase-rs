@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use seleniumbase_rs::SeleniumBaseError;
+use seleniumbase_rs::ErrorKind;
 use seleniumbase_rs::sb_cdp::human::Behavior;
 use seleniumbase_rs::sb_cdp::{Browser, Captcha, Evidence, MockCtrl, Page, Point, SolveOptions};
 use serde_json::{Value, json};
@@ -151,8 +151,8 @@ async fn a_widget_that_never_clears_fails_with_a_typed_error_after_three_presses
 
     let error = page.solve_captcha().await.unwrap_err();
 
-    match &error {
-        SeleniumBaseError::Captcha {
+    match error.kind() {
+        ErrorKind::Captcha {
             captcha,
             attempts,
             reason,
@@ -215,7 +215,10 @@ async fn rotations_set_on_the_options_are_carried_and_the_rounds_run_all_the_sam
     let error = page.solve_captcha_with(&options).await.unwrap_err();
 
     // A page has no proxy and no fingerprint to change: the rounds run, then the error.
-    assert!(matches!(error.kind(), ErrorKind::Captcha{ attempts: 3, .. }));
+    assert!(matches!(
+        error.kind(),
+        ErrorKind::Captcha { attempts: 3, .. }
+    ));
     assert_eq!(presses.load(Ordering::SeqCst), 3);
     assert!(options.proxy_rotation_due(1));
     assert!(options.fingerprint_rotation_due(2));

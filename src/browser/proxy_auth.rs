@@ -43,7 +43,7 @@ const OPTION_KEYS: [&str; 2] = ["goog:chromeOptions", "ms:edgeOptions"];
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] when the proxy or the PAC URL is not
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when the proxy or the PAC URL is not
 /// valid, or when the WebDriver server is not on this machine: the message
 /// never shows the password.
 pub(crate) fn login_for(config: &BrowserConfig) -> Result<Option<Credentials>, SeleniumBaseError> {
@@ -137,7 +137,7 @@ impl ProxyAuthSidecar {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] when the address is not `host:port` or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when the address is not `host:port` or
     /// the browser does not answer there. The message never shows the
     /// credentials.
     pub(crate) async fn attach(

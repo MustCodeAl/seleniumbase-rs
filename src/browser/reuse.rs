@@ -148,7 +148,7 @@ pub fn crumbs() -> bool {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] for a value that is not one of
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a value that is not one of
 /// `1`, `true`, `yes`, `on`, `0`, `false`, `no` or `off` (in any case).
 pub fn parse_crumbs(value: Option<&str>) -> Result<bool, SeleniumBaseError> {
     let Some(text) = value.map(str::trim).filter(|text| !text.is_empty()) else {
@@ -404,7 +404,7 @@ pub fn idle_timeout() -> Duration {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if the text is not a whole
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the text is not a whole
 /// number of seconds.
 pub fn parse_idle_timeout(value: Option<&str>) -> Result<Duration, SeleniumBaseError> {
     let Some(text) = value.map(str::trim).filter(|text| !text.is_empty()) else {
@@ -1204,6 +1204,7 @@ mod tests {
 /// of `webdriver_support`.
 #[cfg(test)]
 mod tests_with_a_driver {
+    use crate::error::ErrorKind;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use super::*;
@@ -1411,9 +1412,11 @@ mod tests_with_a_driver {
             assert!(!parse_crumbs(Some(off)).unwrap(), "{off}");
         }
         let error = parse_crumbs(Some("maybe")).unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m)
+        assert!(
+            matches!(error.kind(), ErrorKind::InvalidConfig(m)
             if m.contains("SB_CRUMBS") && m.contains("maybe")),
-                    "{error:?}");
+            "{error:?}"
+        );
         set_crumbs(true);
         assert!(crumbs(), "the setting of the process wins");
     }

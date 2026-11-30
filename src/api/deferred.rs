@@ -51,7 +51,7 @@
 
 use crate::api::base_case::BaseCase;
 use crate::api::page_scripts::TextMatch;
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 use crate::utils::selectors::Selector;
 
 /// A single deferred assertion.
@@ -110,17 +110,23 @@ impl AssertTarget for BaseCase {
     async fn assert_element(&mut self, css: &Selector) -> Result<(), SeleniumBaseError> {
         BaseCase::wait_for_element_visible(self, css, DEFERRED_WAIT_SECS)
             .await
-            .map_err(|error| match error.kind() { ErrorKind::InvalidSelector(_) => error, _ => SeleniumBaseError::assertion_failed(format!(
-                "element '{css}' was not visible after {DEFERRED_WAIT_SECS}s"
-            )), })
+            .map_err(|error| match error.kind() {
+                ErrorKind::InvalidSelector(_) => error,
+                _ => SeleniumBaseError::assertion_failed(format!(
+                    "element '{css}' was not visible after {DEFERRED_WAIT_SECS}s"
+                )),
+            })
     }
 
     async fn assert_element_present(&mut self, css: &Selector) -> Result<(), SeleniumBaseError> {
         BaseCase::wait_for_element_present(self, css, DEFERRED_WAIT_SECS)
             .await
-            .map_err(|error| match error.kind() { ErrorKind::InvalidSelector(_) => error, _ => SeleniumBaseError::assertion_failed(format!(
-                "element '{css}' was not present after {DEFERRED_WAIT_SECS}s"
-            )), })
+            .map_err(|error| match error.kind() {
+                ErrorKind::InvalidSelector(_) => error,
+                _ => SeleniumBaseError::assertion_failed(format!(
+                    "element '{css}' was not present after {DEFERRED_WAIT_SECS}s"
+                )),
+            })
     }
 
     async fn assert_text(&mut self, text: &str, css: &Selector) -> Result<(), SeleniumBaseError> {
@@ -140,9 +146,12 @@ impl AssertTarget for BaseCase {
     async fn assert_non_empty_text(&mut self, css: &Selector) -> Result<(), SeleniumBaseError> {
         BaseCase::wait_for_non_empty_text(self, css, DEFERRED_WAIT_SECS)
             .await
-            .map_err(|error| match error.kind() { ErrorKind::InvalidSelector(_) => error, _ => SeleniumBaseError::assertion_failed(format!(
-                "element '{css}' showed no text after {DEFERRED_WAIT_SECS}s"
-            )), })
+            .map_err(|error| match error.kind() {
+                ErrorKind::InvalidSelector(_) => error,
+                _ => SeleniumBaseError::assertion_failed(format!(
+                    "element '{css}' showed no text after {DEFERRED_WAIT_SECS}s"
+                )),
+            })
     }
 
     async fn current_url(&mut self) -> Option<String> {
@@ -301,7 +310,7 @@ impl DeferredAsserts {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] listing every failure,
+    /// Returns [`ErrorKind::AssertionFailed`] listing every failure,
     /// each with the URL of the page it was evaluated on.
     pub async fn process(&mut self, sb: &mut BaseCase) -> Result<(), SeleniumBaseError> {
         self.run_queued(sb).await;

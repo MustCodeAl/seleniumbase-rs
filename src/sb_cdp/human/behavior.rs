@@ -196,7 +196,7 @@ impl BehaviorBuilder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if the typing speed is not
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the typing speed is not
     /// in `5..=400` words per minute, the variability is not in `0.0..=1.5`,
     /// the typo rate is not in `0.0..=0.2`, the pointer speed is not in
     /// `0.1..=5.0`, or the overshoot chance is not in `0.0..=1.0`.
@@ -656,6 +656,7 @@ fn adjacent_key(ch: char, rng: &mut Rng) -> char {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     fn person(seed: u64) -> Humanizer {
         Humanizer::new(Behavior::builder().seed(seed).build().unwrap())
@@ -1158,8 +1159,13 @@ mod tests {
             Behavior::builder().pointer_speed(f64::NAN),
             Behavior::builder().overshoot(1.5),
         ] {
-            assert!(matches!(builder.build().map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ),
-            "{builder:?}");
+            assert!(
+                matches!(
+                    builder.build().map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidConfig(_))
+                ),
+                "{builder:?}"
+            );
         }
         assert!(Behavior::builder().build().is_ok());
     }

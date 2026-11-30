@@ -37,7 +37,7 @@ const CSS: &str = "css selector";
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidSelector`] if it crosses a shadow root but
+/// [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if it crosses a shadow root but
 /// cannot be cut, for instance because it ends on one.
 pub(crate) fn pieces(by: &By) -> Result<Option<Vec<String>>, SeleniumBaseError> {
     let wire: WireSelector = by.clone().into();
@@ -140,7 +140,7 @@ async fn last_root<'a>(
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidSelector`] if the text is empty or blank, or if
+/// [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the text is empty or blank, or if
 /// a CSS selector crosses a shadow root but cannot be cut.
 pub(crate) fn by_of(selector: &Selector) -> Result<By, SeleniumBaseError> {
     selector.to_by()
@@ -202,6 +202,7 @@ pub(crate) async fn find_all(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     #[test]
     fn only_a_css_locator_that_crosses_a_root_is_cut() {
@@ -269,8 +270,13 @@ mod tests {
             Selector::partial_link_text("\t"),
             Selector::css("app ::shadow"),
         ] {
-            assert!(matches!(by_of(&selector).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidSelector(_)) ),
-            "{selector:?}");
+            assert!(
+                matches!(
+                    by_of(&selector).map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidSelector(_))
+                ),
+                "{selector:?}"
+            );
             assert!(checked(selector.clone()).is_err(), "{selector:?}");
         }
         assert_eq!(checked("#a").unwrap(), Selector::css("#a"));

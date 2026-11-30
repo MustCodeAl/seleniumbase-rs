@@ -57,9 +57,9 @@ const MAX_UNPACKED_BYTES: u64 = 64 * 1024 * 1024;
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if `archive` is not a zip file,
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `archive` is not a zip file,
 /// if an entry's path climbs out of `dest` with `..`, or if the archive
-/// unpacks to more than 64 MiB; [`SeleniumBaseError::Io`] if a file cannot be
+/// unpacks to more than 64 MiB; [`ErrorKind::Io`](crate::ErrorKind::Io) if a file cannot be
 /// written. Files already unpacked when an error occurs are left in place. An
 /// entry with an absolute path is unpacked inside `dest`, as if the path were
 /// relative.
@@ -138,6 +138,7 @@ fn is_archiver_litter(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use crate::error::ErrorKind;
     use std::collections::BTreeSet;
     use std::io::Write;
 
@@ -345,8 +346,10 @@ mod tests {
         let outer = tempfile::tempdir().expect("a temporary folder");
         let dest = outer.path().join("extension");
         let error = extract_extension(&archive, &dest).expect_err("path traversal is refused");
-        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{error:?}"
+        );
         assert!(!outer.path().join("escaped.txt").exists());
     }
 
@@ -364,8 +367,10 @@ mod tests {
         let archive = zip_of(&[("big.bin", &[0_u8; 4096])]);
         let dest = tempfile::tempdir().expect("a temporary folder");
         let error = extract_with_limit(&archive, dest.path(), 1000).expect_err("over the limit");
-        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{error:?}"
+        );
         // The limit counts what is written, so an archive at the limit passes.
         extract_with_limit(&archive, dest.path(), 4096).expect("exactly the limit");
     }
@@ -375,8 +380,10 @@ mod tests {
         let dest = tempfile::tempdir().expect("a temporary folder");
         let error =
             extract_extension(b"this is not a zip file", dest.path()).expect_err("not an archive");
-        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{error:?}"
+        );
     }
 
     #[test]

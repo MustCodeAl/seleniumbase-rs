@@ -488,7 +488,7 @@ impl<'a> SelectorRef<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] when `selector` is empty
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) when `selector` is empty
     /// or contains only whitespace.
     pub(crate) fn auto_by(selector: &'a str) -> Result<WebDriverBy, SeleniumBaseError> {
         Self::auto(selector).to_by()
@@ -502,7 +502,7 @@ impl<'a> SelectorRef<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] when the text is empty
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) when the text is empty
     /// or contains only whitespace.
     pub(crate) fn to_by(self) -> Result<WebDriverBy, SeleniumBaseError> {
         match self {
@@ -715,7 +715,7 @@ impl Selector {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidSelector`] when the rule above refuses it.
+    /// [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) when the rule above refuses it.
     pub fn check(&self) -> Result<(), SeleniumBaseError> {
         if self.as_str().trim().is_empty() {
             return Err(empty_selector());
@@ -1143,7 +1143,7 @@ impl FromStr for Selector {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidSelector`] if the text is empty or blank, or is
+    /// [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the text is empty or blank, or is
     /// CSS that ends on a `::shadow` combinator.
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let selector = Self::from(text);
@@ -1550,7 +1550,7 @@ impl<'a> XPathReader<'a> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidSelector`] when `xpath` is empty or is
+/// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) when `xpath` is empty or is
 /// not one of the forms above.
 ///
 /// # Examples
@@ -1566,7 +1566,9 @@ impl<'a> XPathReader<'a> {
 pub fn xpath_to_css(xpath: &str) -> Result<String, SeleniumBaseError> {
     let trimmed = xpath.trim();
     if trimmed.is_empty() {
-        return Err(SeleniumBaseError::invalid_selector("empty xpath".to_owned()));
+        return Err(SeleniumBaseError::invalid_selector(
+            "empty xpath".to_owned(),
+        ));
     }
     XPathReader { rest: trimmed }
         .path()
@@ -1788,6 +1790,7 @@ mod tests_xpath_branches {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     fn variant_name(by: WebDriverBy) -> String {
         format!("{by:?}")
@@ -2028,9 +2031,11 @@ mod tests {
             "a ::shadow b ::shadow  ",
         ] {
             let error = SelectorRef::auto(selector).to_by().unwrap_err();
-            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(m)
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidSelector(m)
                 if m.contains("cannot end on a shadow root")),
-                            "{selector:?}: {error}");
+                "{selector:?}: {error}"
+            );
         }
     }
 
@@ -2059,8 +2064,10 @@ mod tests {
             SelectorRef::PartialLinkText(""),
         ] {
             let error = selector.to_by().unwrap_err();
-            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
-            "{selector:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+                "{selector:?}"
+            );
         }
         assert!(SelectorRef::auto_by("link=").is_err());
         assert!(SelectorRef::auto_by("p_text=  ").is_err());
@@ -2315,8 +2322,10 @@ mod tests {
     fn from_str_refuses_a_blank_selector() {
         for text in ["", "   ", "\t\n", "link=", "p_text=  "] {
             let error = text.parse::<Selector>().unwrap_err();
-            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
-            "{text:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+                "{text:?}"
+            );
         }
     }
 
@@ -2328,9 +2337,11 @@ mod tests {
             "a ::shadow b ::shadow  ",
         ] {
             let error = text.parse::<Selector>().unwrap_err();
-            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(m)
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidSelector(m)
                 if m.contains("cannot end on a shadow root")),
-                            "{text:?}: {error}");
+                "{text:?}: {error}"
+            );
         }
     }
 
@@ -2362,8 +2373,13 @@ mod tests {
             Selector::partial_link_text("\n"),
             Selector::css("app ::shadow"),
         ] {
-            assert!(matches!(selector.check().map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidSelector(_)) ),
-            "{selector:?}");
+            assert!(
+                matches!(
+                    selector.check().map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidSelector(_))
+                ),
+                "{selector:?}"
+            );
         }
         for selector in [
             Selector::css("#a"),
@@ -2619,8 +2635,10 @@ mod tests {
             "//a[@href!='x']",
         ] {
             let error = xpath_to_css(xpath).unwrap_err();
-            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
-            "{xpath:?} -> {error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+                "{xpath:?} -> {error:?}"
+            );
         }
     }
 
@@ -3203,7 +3221,9 @@ pub(crate) fn css_to_relative_xpath(css: &str) -> Result<String, SeleniumBaseErr
 /// The work of [`css_to_xpath`] and [`css_to_relative_xpath`].
 fn convert(css: &str, relative: bool) -> Result<String, SeleniumBaseError> {
     if css.trim().is_empty() {
-        return Err(SeleniumBaseError::invalid_selector("cannot convert an empty CSS selector to XPath".to_owned()));
+        return Err(SeleniumBaseError::invalid_selector(
+            "cannot convert an empty CSS selector to XPath".to_owned(),
+        ));
     }
     CssParser::new(css, relative).list()
 }
@@ -3211,6 +3231,7 @@ fn convert(css: &str, relative: bool) -> Result<String, SeleniumBaseError> {
 #[cfg(test)]
 mod tests_css_to_xpath {
     use super::*;
+    use crate::error::ErrorKind;
 
     fn xpath(css: &str) -> String {
         css_to_xpath(css).unwrap_or_else(|e| panic!("{css}: {e}"))
@@ -3318,8 +3339,13 @@ mod tests_css_to_xpath {
             "a,",
         ] {
             let result = css_to_xpath(css);
-            assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidSelector (_)) ) ,
-            "{css:?} should be rejected, got {result:?}");
+            assert!(
+                matches!(
+                    result.as_ref().map_err(SeleniumBaseError::kind),
+                    Err(ErrorKind::InvalidSelector(_))
+                ),
+                "{css:?} should be rejected, got {result:?}"
+            );
         }
     }
 }

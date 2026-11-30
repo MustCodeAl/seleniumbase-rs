@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::error::SeleniumBaseError;
+use crate::error::ErrorKind;
 
 /// The test the golden files start from.
 const FORM_ORIGINAL: &str =
@@ -383,8 +383,10 @@ fn a_page_objects_file_this_command_did_not_write_is_refused() {
     ] {
         let error = extract_text("sb.click(\"#a\");", Some(text)).unwrap_err();
 
-        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-        "{text}");
+        assert!(
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{text}"
+        );
         assert!(error.to_string().contains("page_objects.rs"), "{error}");
     }
 }
@@ -842,8 +844,10 @@ fn files_that_cannot_be_used_are_refused_before_anything_is_written() {
             revert_objects(file, false).unwrap_err(),
             objectify(file, false).unwrap_err(),
         ] {
-            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-            "{error}");
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+                "{error}"
+            );
         }
     }
     let missing = dir.path().join("missing.rs");

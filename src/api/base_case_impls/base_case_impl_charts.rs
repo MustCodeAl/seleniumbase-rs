@@ -90,7 +90,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Chart {NAME} does not exist!`, if there is no chart of that name.
     pub fn add_series_to_chart(&mut self) -> AddSeries<'_> {
         AddSeries {
@@ -106,7 +106,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Chart {NAME} does not exist!`, if there is no chart of that name, and
     /// `Expecting a numeric value for "value"!` if `value` is not a number
     /// (NaN or infinite).
@@ -130,7 +130,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's texts,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's texts,
     /// `Chart {NAME} does not exist!` and `Chart file must end in ".html"!`,
     /// and an error if the file cannot be written.
     pub fn save_chart(&self) -> SaveChart<'_> {
@@ -172,7 +172,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Chart {NAME} does not exist!`, if there is no chart of that name.
     pub fn extract_chart(&self) -> ExtractChart<'_> {
         ExtractChart {

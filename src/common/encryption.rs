@@ -5,7 +5,9 @@ use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use ring::rand::{SecureRandom, SystemRandom};
 use zeroize::Zeroizing;
 
-use crate::error::ErrorKind, SeleniumBaseError;
+#[cfg(test)]
+use crate::error::ErrorKind;
+use crate::error::SeleniumBaseError;
 
 /// Scrambles `plaintext` by XOR-ing it with the repeating `key`, then writes it as Base64.
 ///
@@ -25,7 +27,7 @@ pub fn xor_obfuscate(plaintext: &str, key: &str) -> String {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if `ciphertext` is not Base64 or the result is
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `ciphertext` is not Base64 or the result is
 /// not UTF-8 (a wrong key usually gives the latter).
 pub fn xor_deobfuscate(ciphertext: &str, key: &str) -> Result<String, SeleniumBaseError> {
     let bytes = base64::engine::general_purpose::STANDARD
@@ -47,8 +49,8 @@ pub fn xor_deobfuscate(ciphertext: &str, key: &str) -> Result<String, SeleniumBa
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if `key` is not 32 bytes, and
-/// [`SeleniumBaseError::Unsupported`] if the key or the random number generator cannot be used.
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `key` is not 32 bytes, and
+/// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the key or the random number generator cannot be used.
 pub fn aes_encrypt(plaintext: &str, key: &[u8]) -> Result<String, SeleniumBaseError> {
     let key: &[u8; 32] = key
         .try_into()
@@ -73,8 +75,8 @@ pub fn aes_encrypt(plaintext: &str, key: &[u8]) -> Result<String, SeleniumBaseEr
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if `key` is not 32 bytes, `ciphertext` is not
-/// Base64 or is too short, or the result is not UTF-8, and [`SeleniumBaseError::Unsupported`] if
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `key` is not 32 bytes, `ciphertext` is not
+/// Base64 or is too short, or the result is not UTF-8, and [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if
 /// the key is wrong or the data was modified.
 pub fn aes_decrypt(ciphertext: &str, key: &[u8]) -> Result<String, SeleniumBaseError> {
     let key: &[u8; 32] = key
@@ -411,7 +413,7 @@ fn decrypt_legacy(rest: &str, passphrase: &str) -> Result<String, SeleniumBaseEr
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] for an empty passphrase.
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for an empty passphrase.
 pub fn encrypt_with_passphrase(
     plaintext: &str,
     passphrase: &str,
@@ -423,11 +425,11 @@ pub fn encrypt_with_passphrase(
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if the token is malformed, is in a format newer
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the token is malformed, is in a format newer
 /// than this one, or asks for more key-derivation work than a token may (more than 64 MiB or 8
 /// passes; more than 10,000,000 PBKDF2 iterations in the first format), all before any key is
 /// derived; and
-/// [`SeleniumBaseError::Authentication`] if the passphrase is wrong or the token was modified.
+/// [`ErrorKind::Authentication`](crate::ErrorKind::Authentication) if the passphrase is wrong or the token was modified.
 pub fn decrypt_with_passphrase(token: &str, passphrase: &str) -> Result<String, SeleniumBaseError> {
     let token = token.trim();
     if let Some(encoded) = token.strip_prefix(TOKEN_PREFIX) {
@@ -500,7 +502,10 @@ mod tests {
     #[test]
     fn aes_requires_32_byte_key() {
         let result = aes_encrypt("x", b"short");
-        assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidConfig(_))));
+        assert!(matches!(
+            result.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::InvalidConfig(_))
+        ));
     }
 
     #[test]
@@ -563,7 +568,8 @@ mod tests {
     fn the_wrong_passphrase_is_an_authentication_error() {
         let token = encrypt_with_cost("hello", "right", CHEAP).unwrap();
         assert!(matches!(
-            decrypt_with_passphrase(&token, "wrong").map_err(SeleniumBaseError::into_kind),            Err(ErrorKind::Authentication(_))
+            decrypt_with_passphrase(&token, "wrong").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::Authentication(_))
         ));
     }
 
@@ -573,7 +579,8 @@ mod tests {
         let body = body_of(&token);
         let refused = |changed: &[u8]| {
             matches!(
-                decrypt_with_passphrase(&token_of(changed), "pass"),
+                decrypt_with_passphrase(&token_of(changed), "pass")
+                    .map_err(SeleniumBaseError::into_kind),
                 Err(ErrorKind::Authentication(_))
             )
         };
@@ -613,14 +620,16 @@ mod tests {
     fn a_token_of_the_first_format_keeps_its_wrong_passphrase_and_tamper_checks() {
         let token = legacy_token("hello", "right", 1_000);
         assert!(matches!(
-            decrypt_with_passphrase(&token, "wrong").map_err(SeleniumBaseError::into_kind),            Err(ErrorKind::Authentication(_))
+            decrypt_with_passphrase(&token, "wrong").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::Authentication(_))
         ));
         let (head, sealed) = token.rsplit_once(':').unwrap();
         let mut bytes = sealed.as_bytes().to_vec();
         bytes[10] = if bytes[10] == b'A' { b'B' } else { b'A' };
         let tampered = format!("{head}:{}", String::from_utf8(bytes).unwrap());
         assert!(matches!(
-            decrypt_with_passphrase(&tampered, "right").map_err(SeleniumBaseError::into_kind),            Err(ErrorKind::Authentication(_))
+            decrypt_with_passphrase(&tampered, "right").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::Authentication(_))
         ));
     }
 
@@ -635,7 +644,8 @@ mod tests {
             "hunter2"
         );
         assert!(matches!(
-            decrypt_with_passphrase(KEPT, "correct house").map_err(SeleniumBaseError::into_kind),            Err(ErrorKind::Authentication(_))
+            decrypt_with_passphrase(KEPT, "correct house").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::Authentication(_))
         ));
     }
 
@@ -672,7 +682,8 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    decrypt_with_passphrase(bad, "x").map_err(SeleniumBaseError::into_kind),                    Err(ErrorKind::InvalidConfig(_))
+                    decrypt_with_passphrase(bad, "x").map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidConfig(_))
                 ),
                 "{bad:?}"
             );
@@ -698,7 +709,8 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    decrypt_with_passphrase(&with_costs(memory, passes), "x"),
+                    decrypt_with_passphrase(&with_costs(memory, passes), "x")
+                        .map_err(SeleniumBaseError::into_kind),
                     Err(ErrorKind::InvalidConfig(_))
                 ),
                 "{memory} KiB and {passes} passes"
@@ -711,7 +723,8 @@ mod tests {
             let hostile = format!("{LEGACY_PREFIX}{iterations}:{salt}:{sealed}");
             assert!(
                 matches!(
-                    decrypt_with_passphrase(&hostile, "x").map_err(SeleniumBaseError::into_kind),                    Err(ErrorKind::InvalidConfig(_))
+                    decrypt_with_passphrase(&hostile, "x").map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidConfig(_))
                 ),
                 "{iterations} iterations"
             );
@@ -721,7 +734,8 @@ mod tests {
     #[test]
     fn an_empty_passphrase_is_refused() {
         assert!(matches!(
-            encrypt_with_passphrase("x", "").map_err(SeleniumBaseError::into_kind),            Err(ErrorKind::InvalidConfig(_))
+            encrypt_with_passphrase("x", "").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::InvalidConfig(_))
         ));
     }
 }

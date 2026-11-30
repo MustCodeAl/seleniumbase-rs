@@ -315,9 +315,10 @@ fn read(
     {
         // A value a type refuses (a window size, a driver mode) says what it expected and
         // not where it came from; as an `InvalidConfig` it gets the variable and the flag.
-        let error = match error {
-            error @ SeleniumBaseError::InvalidConfig(_) => error,
-            other => SeleniumBaseError::invalid_config(other.to_string()),
+        let error = if matches!(error.kind(), crate::error::ErrorKind::InvalidConfig(_)) {
+            error
+        } else {
+            SeleniumBaseError::invalid_config(error.to_string())
         };
         problems.push(SettingsProblem {
             source: env.to_owned(),

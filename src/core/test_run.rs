@@ -1224,12 +1224,7 @@ impl TestRecorder {
     /// `no_screenshot`) and `page_source.html` in the test's folder. Each item
     /// is given at most five seconds, and one that fails is left out. With
     /// `list_fail_page` it prints `=> Fail Page: <url>`.
-    ///
-    /// A skip is not a failure; this does nothing for one.
     pub async fn on_failure(&mut self, error: &SeleniumBaseError, page: &dyn PageEvidence) {
-        if error.is_skipped() {
-            return;
-        }
         let settings = self.run.settings().clone();
         let url = within(page.current_url()).await;
         let title = within(page.page_title()).await;
@@ -1270,9 +1265,6 @@ impl TestRecorder {
         url: Option<String>,
         title: Option<String>,
     ) {
-        if error.is_skipped() {
-            return;
-        }
         let mut details = FailureDetails::from_error(error);
         details.url = url;
         details.title = title;
@@ -1319,10 +1311,6 @@ impl TestRecorder {
 
     /// Records how the test ended and rewrites the outputs of the run.
     ///
-    /// An error with [`is_skipped`](SeleniumBaseError::is_skipped) is recorded
-    /// as skipped, with its reason, and writes `skip_reason.txt`. Any other
-    /// error is a failure.
-    ///
     /// # Errors
     ///
     /// Returns an error if the run's files cannot be written. That never
@@ -1330,9 +1318,17 @@ impl TestRecorder {
     pub fn finish(self, outcome: &Result<()>) -> Result<()> {
         match outcome {
             Ok(()) => self.finish_with(Ended::Passed),
-            Err(SeleniumBaseError::Skipped(reason)) => self.finish_with(Ended::Skipped(reason)),
             Err(error) => self.finish_with(Ended::Failed(error)),
         }
+    }
+
+    /// Records a test that asked to skip with `reason`, writing `skip_reason.txt`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the run's files cannot be written.
+    pub fn skip(self, reason: &str) -> Result<()> {
+        self.finish_with(Ended::Skipped(reason))
     }
 
     /// Like [`finish`](Self::finish), for an outcome that is only borrowed.
@@ -1539,13 +1535,7 @@ impl RunFinalizer {
                 recorder.note_failure(error, url, title);
                 recorder.finish_with(Ended::Failed(error))
             }
-            Outcome::Skipped(error) => {
-                let reason = match error {
-                    SeleniumBaseError::Skipped(reason) => reason.clone(),
-                    other => other.to_string(),
-                };
-                recorder.finish_with(Ended::Skipped(&reason))
-            }
+            Outcome::Skipped(reason) => recorder.finish_with(Ended::Skipped(reason)),
             _ => recorder.finish_with(Ended::Passed),
         };
         if let Err(error) = finished {
@@ -1589,6 +1579,7 @@ impl crate::testing::Finalizer for RunFinalizer {
 
 #[cfg(all(test, feature = "testing"))]
 mod finalizer_tests {
+    use crate::error::ErrorKind;
     use async_trait::async_trait;
     use serde_json::Value;
 
@@ -1640,11 +1631,10 @@ mod finalizer_tests {
         let root = tempfile::tempdir().unwrap();
         let run = run(root.path());
         let error = SeleniumBaseError::assertion_failed("title".to_owned());
-        let skip = SeleniumBaseError::skipped("no browser".to_owned());
         let cases = [
             ("f::passes", Outcome::Passed),
             ("f::fails", Outcome::Failed(&error)),
-            ("f::skips", Outcome::Skipped(&skip)),
+            ("f::skips", Outcome::Skipped("no browser")),
         ];
         for (name, outcome) in cases {
             let finalizer = RunFinalizer::new(run.clone(), TestId::named(name));
@@ -1712,8 +1702,10 @@ mod finalizer_tests {
         let run = run(root.path());
         let finalizer = RunFinalizer::new(run.clone(), TestId::named("f::no_browser"));
         finalizer.begin("f.no_browser").await;
-        let error = SeleniumBaseError::from(ErrorKind::BrowserLaunch { binary: "chrome".to_owned(),
-        reason: "no display".to_owned(), });
+        let error = SeleniumBaseError::from(ErrorKind::BrowserLaunch {
+            binary: "chrome".to_owned(),
+            reason: "no display".to_owned(),
+        });
         finalizer.launch_failed(&end(Outcome::Failed(&error))).await;
 
         let results = run.snapshot().unwrap().results;

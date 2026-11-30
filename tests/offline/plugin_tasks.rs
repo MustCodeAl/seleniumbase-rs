@@ -10,7 +10,6 @@
 
 use std::sync::{Arc, Mutex};
 
-use seleniumbase_rs::SeleniumBaseError;
 use seleniumbase_rs::common::shutdown::{Outcome, Shutdown, Signal};
 use seleniumbase_rs::plugin_api::{
     BrowserHandle, Capability, Category, Metadata, NoPrompt, Plugin, PluginError, PluginSet,
@@ -18,6 +17,7 @@ use seleniumbase_rs::plugin_api::{
 };
 use seleniumbase_rs::plugin_host::{run_task_on, run_task_until};
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, MockCtrl};
+use seleniumbase_rs::{ErrorKind, SeleniumBaseError};
 use serde_json::{Value, json};
 
 /// What the hooks of the plugins in one test saw, in order.
@@ -178,7 +178,9 @@ async fn a_task_that_fails_names_its_plugin_keeps_its_results_and_closes_the_bro
         .await
         .unwrap_err();
 
-    let ErrorKind::Plugin { plugin, reason, .. } = error.kind() else { panic!("expected a plugin error, got {error:?}"); };
+    let ErrorKind::Plugin { plugin, reason, .. } = error.kind() else {
+        panic!("expected a plugin error, got {error:?}");
+    };
     assert_eq!(plugin, "worker");
     assert!(reason.contains("the site is down"), "{reason}");
     assert_eq!(sink.all().len(), 1, "what it recorded before it failed");
@@ -195,7 +197,9 @@ async fn a_task_that_panics_is_an_error_and_the_browser_still_closes() {
         .await
         .unwrap_err();
 
-    let ErrorKind::Plugin { plugin, reason, .. } = error.kind() else { panic!("expected a plugin error, got {error:?}"); };
+    let ErrorKind::Plugin { plugin, reason, .. } = error.kind() else {
+        panic!("expected a plugin error, got {error:?}");
+    };
     assert_eq!(plugin, "worker");
     assert!(
         reason.contains("its task panicked: a bug in the task"),
@@ -235,8 +239,10 @@ async fn a_name_without_a_task_is_refused_before_any_browser_starts() {
     .await
     .unwrap_err();
 
-    assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-    "{error:?}");
+    assert!(
+        matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{error:?}"
+    );
     assert_eq!(error.exit_code(), 2);
     let text = error.to_string();
     assert!(
@@ -272,7 +278,9 @@ async fn a_plugin_whose_task_lacks_the_capability_is_refused_before_any_browser_
     .await
     .unwrap_err();
 
-    let ErrorKind::Plugin { plugin, reason, .. } = error.kind() else { panic!("expected a plugin error, got {error:?}"); };
+    let ErrorKind::Plugin { plugin, reason, .. } = error.kind() else {
+        panic!("expected a plugin error, got {error:?}");
+    };
     assert_eq!(plugin, "sneaky");
     assert!(reason.contains("task"), "{reason}");
     assert!(sink.all().is_empty(), "the task never ran");

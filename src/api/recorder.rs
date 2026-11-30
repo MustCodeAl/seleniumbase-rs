@@ -277,9 +277,9 @@ impl ActionRecorder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `name` is empty or
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `name` is empty or
     /// contains a path separator (the file always goes directly into `dir`),
-    /// and [`SeleniumBaseError::Io`] if the file cannot be written.
+    /// and [`ErrorKind::Io`](crate::ErrorKind::Io) if the file cannot be written.
     pub fn save_recording_as_test(
         &self,
         dir: &Path,
@@ -427,8 +427,8 @@ impl ActionRecorder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `name` is empty or
-    /// contains a path separator, and [`SeleniumBaseError::Io`] if the file
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `name` is empty or
+    /// contains a path separator, and [`ErrorKind::Io`](crate::ErrorKind::Io) if the file
     /// cannot be written.
     pub fn save_recording_as_feature(
         &self,
@@ -483,8 +483,8 @@ impl ActionRecorder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `name` is empty or
-    /// contains a path separator, and [`SeleniumBaseError::Io`] if the file
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `name` is empty or
+    /// contains a path separator, and [`ErrorKind::Io`](crate::ErrorKind::Io) if the file
     /// cannot be written.
     pub fn save_recording_as_cdp_test(
         &self,
@@ -694,7 +694,7 @@ pub const RSTEST_PRELUDE: &str =
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] when the variable is not set.
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when the variable is not set.
 pub fn recorded_secret() -> Result<String, SeleniumBaseError> {
     std::env::var(SECRET_VARIABLE).map_err(|_| {
         SeleniumBaseError::invalid_config(format!(
@@ -870,8 +870,8 @@ impl RecorderSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if the file cannot be read, and
-    /// [`SeleniumBaseError::InvalidConfig`] if it is not a recording.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the file cannot be read, and
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if it is not a recording.
     pub fn load(path: &Path) -> Result<Vec<RecordedAction>, SeleniumBaseError> {
         let raw = std::fs::read_to_string(path)?;
         if is_yaml_path(path) {
@@ -901,7 +901,7 @@ impl RecorderSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] naming the line that is
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the line that is
     /// not understood.
     pub fn parse_yaml(raw: &str) -> Result<Vec<RecordedAction>, SeleniumBaseError> {
         let bad = |number: usize, why: &str| {
@@ -991,7 +991,7 @@ impl RecorderSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`], before anything runs, when
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig), before anything runs, when
     /// the recording types a password and `SB_RECORDED_SECRET` is not set.
     pub async fn replay(
         sb: &mut BaseCase,
@@ -1035,6 +1035,7 @@ struct RstestRecordingCompiles;
 mod tests {
     use super::command::{ALIASES, CALLABLE_NAMES};
     use super::*;
+    use crate::error::ErrorKind;
 
     #[test]
     fn the_page_script_records_the_top_frame_of_a_document_once() {
@@ -2118,8 +2119,10 @@ mod tests {
             let error = ActionRecorder::default()
                 .save_recording_as_test(&inside, name)
                 .unwrap_err();
-            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-            "{name:?}: {error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+                "{name:?}: {error:?}"
+            );
         }
         assert!(!dir.path().join("escape.rs").exists());
         assert!(

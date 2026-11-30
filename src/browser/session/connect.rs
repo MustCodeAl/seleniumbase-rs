@@ -31,7 +31,7 @@ impl BrowserSession {
     /// `BrowserConfigBuilder::plugins`) the set is checked and `before_launch`
     /// runs before the browser is asked for; once it runs, `on_browser` and,
     /// for its window, the packages and `on_page_created`. A refusal or a hook
-    /// that fails stops the session with [`SeleniumBaseError::Plugin`] and
+    /// that fails stops the session with [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) and
     /// closes a browser that was started.
     #[instrument(skip(config))]
     pub async fn connect(config: BrowserConfig) -> Result<Self, SeleniumBaseError> {

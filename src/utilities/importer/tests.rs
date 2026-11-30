@@ -1427,8 +1427,10 @@ fn very_long_lines_and_deep_nesting() {
 fn a_file_over_2_mb_is_refused() {
     let big = format!("// {}\n", "x".repeat(MAX_SOURCE_BYTES));
     let error = import_playwright(&big, &ScriptImportOptions::default()).unwrap_err();
-    assert!(matches!(error.kind(), ErrorKind::Unsupported(_)),
-    "{error:?}");
+    assert!(
+        matches!(error.kind(), ErrorKind::Unsupported(_)),
+        "{error:?}"
+    );
     assert!(error.to_string().contains("2 MB"), "{error}");
 }
 
@@ -1439,7 +1441,6 @@ fn an_unclosed_string_names_its_line() {
         &ScriptImportOptions::default(),
     )
     .unwrap_err();
-    assert!(matches!(error.kind(), ErrorKind::Parse{ .. }),
-    "{error:?}");
+    assert!(matches!(error.kind(), ErrorKind::Parse { .. }), "{error:?}");
     assert!(error.to_string().contains("line 2"), "{error}");
 }

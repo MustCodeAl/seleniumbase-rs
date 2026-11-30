@@ -65,7 +65,7 @@ impl ContextOptionsBuilder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if the options are contradictory.
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the options are contradictory.
     pub fn build(self) -> Result<ContextOptions, SeleniumBaseError> {
         Ok(ContextOptions {
             proxy: self.proxy,
@@ -164,7 +164,7 @@ impl ContextOptions {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] when a plugin set a proxy that
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when a plugin set a proxy that
     /// cannot be parsed.
     pub(super) fn with_settings(
         mut self,
@@ -247,7 +247,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser refuses.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
     pub async fn new_context(&self) -> Result<BrowserContext, SeleniumBaseError> {
         self.new_context_with(ContextOptions::default()).await
     }
@@ -262,8 +262,8 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser refuses, and
-    /// [`SeleniumBaseError::Plugin`] when a plugin refuses.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses, and
+    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) when a plugin refuses.
     pub async fn new_context_with(
         &self,
         options: ContextOptions,
@@ -281,7 +281,7 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser refuses.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
     async fn create_context(
         &self,
         options: ContextOptions,
@@ -340,7 +340,7 @@ impl BrowserContext {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the tab cannot be created,
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the tab cannot be created,
     /// for example because the context was disposed.
     pub async fn new_page(&self) -> Result<Page, SeleniumBaseError> {
         self.open_page(None).await
@@ -351,7 +351,7 @@ impl BrowserContext {
     ///
     /// # Errors
     ///
-    /// As [`new_page`](Self::new_page), and [`SeleniumBaseError::Navigation`]
+    /// As [`new_page`](Self::new_page), and [`ErrorKind::Navigation`](crate::ErrorKind::Navigation)
     /// if the page cannot be loaded.
     pub async fn new_page_at(&self, url: impl AsRef<str>) -> Result<Page, SeleniumBaseError> {
         self.open_page(Some(url.as_ref())).await
@@ -380,7 +380,7 @@ impl BrowserContext {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser refuses, for
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses, for
     /// example because the context is already gone.
     pub async fn dispose(&self) -> Result<(), SeleniumBaseError> {
         let outcome = self
@@ -493,6 +493,7 @@ mod route_tests {
 
 #[cfg(all(test, feature = "plugins"))]
 mod settings_tests {
+    use crate::error::ErrorKind;
     use seleniumbase_rs_plugin::ContextSettings;
 
     use super::*;
@@ -540,8 +541,10 @@ mod settings_tests {
 
         let error = ContextOptions::from_settings(ContextSettings::new().proxy("user:pass@"))
             .expect_err("a proxy that cannot be parsed");
-        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{error:?}"
+        );
     }
 
     #[test]

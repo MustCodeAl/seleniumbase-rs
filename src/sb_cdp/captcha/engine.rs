@@ -570,7 +570,7 @@ fn vanished(hand: &Hand, round: u32, started: Instant) -> Option<Solved> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Captcha`] when the widget was pressed the
+/// Returns [`ErrorKind::Captcha`](crate::ErrorKind::Captcha) when the widget was pressed the
 /// allowed number of times and the page, which could show a result, never
 /// did. Errors of the browser (a script that fails to run, input it refuses)
 /// are returned as they are.
@@ -680,6 +680,7 @@ async fn run_round<S: Surface>(
 
 #[cfg(test)]
 mod tests {
+    use crate::error::ErrorKind;
     use std::sync::Mutex;
 
     use serde_json::json;
@@ -962,8 +963,10 @@ mod tests {
         // Not `Ok(None)`, which would tell the caller that the page shows no captcha while the
         // browser is still on the challenge page.
         let error = solve(&tab, &options).await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::WaitTimeout(_)),
+            "{error:?}"
+        );
         assert!(
             started.elapsed() >= Duration::from_secs(3)
                 && started.elapsed() < Duration::from_secs(10),
@@ -980,8 +983,10 @@ mod tests {
         let options = quick().interstitial_timeout(Duration::ZERO);
         let started = Instant::now();
         let error = solve(&tab, &options).await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::WaitTimeout(_)),
+            "{error:?}"
+        );
         assert!(
             started.elapsed() >= Duration::from_millis(500)
                 && started.elapsed() < Duration::from_secs(1),
@@ -1016,8 +1021,7 @@ mod tests {
         let tab = Scripted::new(|ask, _| plain(ask).unwrap_or_else(navigating));
         let started = Instant::now();
         let error = solve(&tab, &quick()).await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)),
-        "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
         assert!(started.elapsed() < Duration::from_millis(100));
     }
 
@@ -1038,8 +1042,7 @@ mod tests {
         let options = quick().interstitial_timeout(Duration::from_secs(3));
         let started = Instant::now();
         let error = solve(&tab, &options).await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)),
-        "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
         assert!(started.elapsed() >= Duration::from_secs(3));
     }
 
@@ -1061,8 +1064,7 @@ mod tests {
         let options = quick().interstitial_timeout(Duration::from_secs(3));
         let started = Instant::now();
         let error = solve(&tab, &options).await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)),
-        "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
         assert!(
             started.elapsed() < Duration::from_secs(1),
             "waited {:?}",
@@ -1091,8 +1093,10 @@ mod tests {
         let options = quick().interstitial_timeout(Duration::from_secs(3));
         let started = Instant::now();
         let error = solve(&tab, &options).await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)),
-        "the page is still a challenge page: {error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::WaitTimeout(_)),
+            "the page is still a challenge page: {error:?}"
+        );
         assert!(
             started.elapsed() <= Duration::from_secs(4),
             "waited {:?}",
@@ -1224,8 +1228,8 @@ mod tests {
             other => plain(other).unwrap(),
         });
         let error = solve(&tab, &quick()).await.unwrap_err();
-        match &error {
-            SeleniumBaseError::Captcha {
+        match error.kind() {
+            ErrorKind::Captcha {
                 captcha,
                 attempts,
                 reason,
@@ -1249,7 +1253,10 @@ mod tests {
             other => plain(other).unwrap(),
         });
         let error = solve(&tab, &quick().attempts(1)).await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::Captcha{ attempts: 1, .. }));
+        assert!(matches!(
+            error.kind(),
+            ErrorKind::Captcha { attempts: 1, .. }
+        ));
         assert_eq!(tab.presses(), 1);
     }
 
@@ -1352,7 +1359,10 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::Captcha{ attempts: 1, .. }));
+        assert!(matches!(
+            error.kind(),
+            ErrorKind::Captcha { attempts: 1, .. }
+        ));
         assert!(
             started.elapsed() < Duration::from_secs(60),
             "no round is to come, so nothing cools down: {:?}",
@@ -1373,8 +1383,8 @@ mod tests {
             .cooldown(Duration::from_secs(10));
         let started = Instant::now();
         let error = solve(&tab, &options).await.unwrap_err();
-        match &error {
-            SeleniumBaseError::Captcha { attempts, .. } => assert_eq!(*attempts, 6),
+        match error.kind() {
+            ErrorKind::Captcha { attempts, .. } => assert_eq!(*attempts, 6),
             other => panic!("expected a CAPTCHA error, got {other:?}"),
         }
         assert_eq!(tab.presses(), 6);
@@ -1460,8 +1470,8 @@ mod tests {
         let tab = tab_with_no_field();
         let options = quick().attempts(2).clearance_cookie("site_ok");
         let error = solve(&tab, &options).await.unwrap_err();
-        match &error {
-            SeleniumBaseError::Captcha {
+        match error.kind() {
+            ErrorKind::Captcha {
                 attempts, reason, ..
             } => {
                 assert_eq!(*attempts, 2);
@@ -1478,7 +1488,7 @@ mod tests {
         tab.cookies.lock().unwrap().push("site_ok".to_owned());
         let options = quick().attempts(1).clearance_cookie("site_ok");
         let error = solve(&tab, &options).await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::Captcha{ .. }));
+        assert!(matches!(error.kind(), ErrorKind::Captcha { .. }));
     }
 
     #[tokio::test(start_paused = true)]
@@ -1515,8 +1525,10 @@ mod tests {
             other => plain(other).unwrap(),
         });
         let error = solve(&tab, &quick().attempts(1)).await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::Captcha{ .. }),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::Captcha { .. }),
+            "{error:?}"
+        );
     }
 
     #[tokio::test(start_paused = true)]

@@ -69,7 +69,7 @@ pub(crate) fn missing_tour(name: &str) -> SeleniumBaseError {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidSelector`] for an XPath that has no CSS
+/// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) for an XPath that has no CSS
 /// equivalent: the tour libraries take CSS only.
 pub(crate) fn normalize_selector(selector: &str) -> Result<String, SeleniumBaseError> {
     if let Some(name) = selector
@@ -789,7 +789,7 @@ impl IntroJsColors {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) with Python's text,
     /// `Expecting a hex value color that starts with "#"!`, for a colour that
     /// is not `#` and three or six hex digits.
     pub fn new(
@@ -801,7 +801,9 @@ impl IntroJsColors {
                 if is_hex_color(color) {
                     Ok(color.to_owned())
                 } else {
-                    Err(SeleniumBaseError::invalid_config("Expecting a hex value color that starts with \"#\"!".to_owned()))
+                    Err(SeleniumBaseError::invalid_config(
+                        "Expecting a hex value color that starts with \"#\"!".to_owned(),
+                    ))
                 }
             }
             _ => Ok(default.to_owned()),
@@ -1018,7 +1020,7 @@ impl Tour {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a tour without steps.
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a tour without steps.
     pub(crate) fn plan(
         &self,
         name: &str,

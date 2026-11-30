@@ -14,7 +14,7 @@ use seleniumbase_rs::config::test_settings::{TestData, TestSettings};
 use seleniumbase_rs::core::test_run::ReportSettings;
 use seleniumbase_rs::sb_cdp::Browser;
 use seleniumbase_rs::testing::{SbCdp, sb_cdp};
-use seleniumbase_rs::{Result, SeleniumBaseError, Settings};
+use seleniumbase_rs::{ErrorKind, Result, SeleniumBaseError, Settings};
 use serde_json::json;
 
 const PNG: &[u8] = b"\x89PNG-from-the-mock";
@@ -171,12 +171,19 @@ async fn a_failing_test_leaves_the_three_files_and_closes_the_browser() {
         .run_with_browser(
             async || browsers.launch().await,
             async |_page| {
-                Err(SeleniumBaseError::assertion_failed("the cart is empty".to_owned()))
+                Err(SeleniumBaseError::assertion_failed(
+                    "the cart is empty".to_owned(),
+                ))
             },
         )
         .await;
-    assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::AssertionFailed(_)) ),
-    "{result:?}");
+    assert!(
+        matches!(
+            result.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::AssertionFailed(_))
+        ),
+        "{result:?}"
+    );
     let folder = logs.path().join(&id);
     assert_eq!(
         names(&folder),
@@ -308,11 +315,16 @@ async fn a_launch_that_fails_is_reported() {
     let result = fixture
         .run_with_browser(
             async || -> Result<Browser> {
-                Err(SeleniumBaseError::from(ErrorKind::BrowserLaunch { binary: "chrome".to_owned(),
-                reason: "no display".to_owned(), }))
+                Err(SeleniumBaseError::from(ErrorKind::BrowserLaunch {
+                    binary: "chrome".to_owned(),
+                    reason: "no display".to_owned(),
+                }))
             },
             async |_page| Ok(()),
         )
         .await;
-    assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::BrowserLaunch{ .. }) ));
+    assert!(matches!(
+        result.as_ref().map_err(SeleniumBaseError::kind),
+        Err(ErrorKind::BrowserLaunch { .. })
+    ));
 }

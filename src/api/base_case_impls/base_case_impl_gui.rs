@@ -260,8 +260,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the element does not
-    /// become visible, and [`SeleniumBaseError::Gui`] if the native click
+    /// Returns [`ErrorKind::WaitTimeout`] if the element does not
+    /// become visible, and [`ErrorKind::Gui`] if the native click
     /// fails.
     pub async fn uc_gui_handle_captcha(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();

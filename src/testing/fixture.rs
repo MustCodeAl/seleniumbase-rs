@@ -30,7 +30,7 @@ use crate::config::settings::Settings;
 use crate::config::test_settings::TestData;
 use crate::core::log_helper::TestId;
 use crate::core::test_run::TestRun;
-use crate::error::{Result, SeleniumBaseError};
+use crate::error::{ErrorKind, Result, SeleniumBaseError};
 use crate::sb_cdp::{Browser, Page};
 
 /// What `Sb` and `SbCdp` share: the settings (or why they could not be read),
@@ -47,9 +47,9 @@ impl Config {
     fn from_env() -> Self {
         // The id is read here, on the thread the harness named after the test.
         let test = TestId::current();
-        let settings = Settings::load().map_err(|error| match error {
-            SeleniumBaseError::InvalidConfig(message) => message,
-            other => other.to_string(),
+        let settings = Settings::load().map_err(|error| match error.kind() {
+            ErrorKind::InvalidConfig(message) => message.clone(),
+            _ => error.to_string(),
         });
         Self::with(settings, test)
     }
@@ -236,7 +236,7 @@ impl Sb {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] when the settings file or
+    /// Returns [`ErrorKind::InvalidConfig`] when the settings file or
     /// an `SB_*` variable is wrong.
     pub fn settings(&self) -> Result<&Settings> {
         self.config.settings()
@@ -399,7 +399,7 @@ impl SbCdp {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] when the settings file or
+    /// Returns [`ErrorKind::InvalidConfig`] when the settings file or
     /// an `SB_*` variable is wrong.
     pub fn settings(&self) -> Result<&Settings> {
         self.config.settings()

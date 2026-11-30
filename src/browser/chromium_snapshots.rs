@@ -80,7 +80,7 @@ impl SnapshotPlatform {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Unsupported`] for a system the bucket has
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) for a system the bucket has
     /// no build for.
     pub fn for_system(os: &str, arch: &str) -> Result<Self, SeleniumBaseError> {
         let (folder, browser_archive, driver_archive) = match (os, arch) {

@@ -15,7 +15,7 @@ use seleniumbase_rs::core::report_helper::{TestResult, TestStatus};
 use seleniumbase_rs::core::test_run::{ReportSettings, RunKey, TestRun};
 use seleniumbase_rs::sb_cdp::Browser;
 use seleniumbase_rs::testing::SbCdp;
-use seleniumbase_rs::{Result, SeleniumBaseError, Settings};
+use seleniumbase_rs::{ErrorKind, Result, SeleniumBaseError, Settings};
 use serde_json::json;
 
 const PNG: &[u8] = b"\x89PNG-from-the-mock";
@@ -107,7 +107,9 @@ async fn a_failed_test_is_recorded_with_its_evidence_in_pythons_layout() {
         .run_with_browser(
             async || mocked().await,
             async |_page| {
-                Err(SeleniumBaseError::assertion_failed("the cart is empty".to_owned()))
+                Err(SeleniumBaseError::assertion_failed(
+                    "the cart is empty".to_owned(),
+                ))
             },
         )
         .await;
@@ -206,7 +208,7 @@ async fn a_skip_is_a_skipped_row_with_its_reason() {
     let _ = fixture(&run, |_| {})
         .run_with_browser(
             async || mocked().await,
-            async |_page| Err(SeleniumBaseError::skipped("no network".to_owned())),
+            async |page| page.skip_test("no network"),
         )
         .await;
     let recorded = only(&run);
@@ -221,8 +223,10 @@ async fn a_browser_that_does_not_start_is_a_failed_test() {
     let result = fixture(&run, |_| {})
         .run_with_browser(
             async || -> Result<Browser> {
-                Err(SeleniumBaseError::from(ErrorKind::BrowserLaunch { binary: "chrome".to_owned(),
-                reason: "no display".to_owned(), }))
+                Err(SeleniumBaseError::from(ErrorKind::BrowserLaunch {
+                    binary: "chrome".to_owned(),
+                    reason: "no display".to_owned(),
+                }))
             },
             async |_page| Ok(()),
         )

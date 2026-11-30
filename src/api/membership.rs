@@ -100,7 +100,7 @@ text_contains!(str, String);
 mod tests {
     use crate::api::base_case::BaseCase;
     use crate::browser::config::BrowserConfig;
-    use crate::error::SeleniumBaseError;
+    use crate::error::ErrorKind;
 
     fn case() -> BaseCase {
         BaseCase::without_session(BrowserConfig::default())
@@ -151,8 +151,10 @@ mod tests {
     fn the_failure_names_the_item_and_the_container() {
         let sb = case();
         let error = sb.assert_in("xyz", "hello").unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::AssertionFailed(message)
+        assert!(
+            matches!(error.kind(), ErrorKind::AssertionFailed(message)
             if message.contains("xyz") && message.contains("hello")),
-                    "{error:?}");
+            "{error:?}"
+        );
     }
 }

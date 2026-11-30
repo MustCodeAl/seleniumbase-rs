@@ -107,7 +107,7 @@ pub const DEMO_PAGE: &str = r##"<!doctype html>
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::AssertionFailed`] when `condition` is false.
+/// Returns [`ErrorKind::AssertionFailed`](seleniumbase_rs::ErrorKind::AssertionFailed) when `condition` is false.
 pub fn ensure(condition: bool, expectation: &str) -> seleniumbase_rs::Result<()> {
     if condition {
         Ok(())

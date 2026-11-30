@@ -17,7 +17,7 @@ use base64::prelude::*;
 use serde_json::{Value, json};
 
 use crate::browser::session::BrowserSession;
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 use crate::js_code::quote;
 use crate::sb_cdp::without_final_return;
 use crate::utils::selectors::Selector;
@@ -91,14 +91,14 @@ impl CdpNode {
 /// Only [`click`](Self::click) waits for its element (7 seconds, or the
 /// timeout of [`click_with_timeout`](Self::click_with_timeout)). The reads,
 /// the typing and the selects look once and fail with
-/// [`SeleniumBaseError::ElementNotFound`]; call
+/// [`ErrorKind::ElementNotFound`]; call
 /// [`wait_for_element_present`](Self::wait_for_element_present) before them
 /// for an element that may not be there yet.
 ///
 /// A selector parameter is `impl Into<Selector>`: a string, or a
 /// [`Selector`]. The page is queried with `document.querySelector`, so only
 /// a CSS selector finds anything; an XPath expression is handed to the
-/// browser as it is and refused as [`SeleniumBaseError::InvalidSelector`].
+/// browser as it is and refused as [`ErrorKind::InvalidSelector`].
 #[derive(Debug)]
 pub struct CdpPage<'a> {
     session: &'a BrowserSession,
@@ -129,8 +129,8 @@ impl<'a> CdpPage<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches and
-    /// [`SeleniumBaseError::InvalidSelector`] if the browser rejects the
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches and
+    /// [`ErrorKind::InvalidSelector`] if the browser rejects the
     /// selector.
     pub async fn find_element(
         &self,
@@ -155,7 +155,7 @@ impl<'a> CdpPage<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if the browser rejects
+    /// Returns [`ErrorKind::InvalidSelector`] if the browser rejects
     /// the selector.
     pub async fn find_all(
         &self,
@@ -191,8 +191,8 @@ impl<'a> CdpPage<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if the element is still
-    /// absent when `timeout` expires, [`SeleniumBaseError::InvalidSelector`]
+    /// Returns [`ErrorKind::ElementNotFound`] if the element is still
+    /// absent when `timeout` expires, [`ErrorKind::InvalidSelector`]
     /// at once for a selector the browser rejects, and any other error (a lost
     /// connection, say) at once too: waiting longer would not change it.
     pub async fn wait_for_element_present(
@@ -218,7 +218,7 @@ impl<'a> CdpPage<'a> {
                 // Only an element that is not there yet is worth waiting for.
                 // Waiting longer cannot make a selector valid or bring back a
                 // lost connection.
-                Err(SeleniumBaseError::ElementNotFound { .. }) => {}
+                Err(err) if matches!(err.kind(), ErrorKind::ElementNotFound { .. }) => {}
                 Err(other) => return Err(other),
             }
             if Instant::now() >= deadline {
@@ -237,8 +237,8 @@ impl<'a> CdpPage<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches,
-    /// [`SeleniumBaseError::ElementNotInteractable`] if the element has no
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches,
+    /// [`ErrorKind::ElementNotInteractable`] if the element has no
     /// size, as with `display: none`, and the browser's error if it refuses
     /// an input event.
     pub async fn click(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
@@ -381,8 +381,8 @@ impl<'a> CdpPage<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches and
-    /// [`SeleniumBaseError::InvalidSelector`] for a selector the browser
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches and
+    /// [`ErrorKind::InvalidSelector`] for a selector the browser
     /// rejects.
     pub async fn text(&self, selector: impl Into<Selector>) -> Result<String, SeleniumBaseError> {
         let selector = selector.into();
@@ -397,7 +397,7 @@ impl<'a> CdpPage<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches.
     pub async fn attribute(
         &self,
         selector: impl Into<Selector>,
@@ -416,7 +416,7 @@ impl<'a> CdpPage<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches.
     pub async fn property(
         &self,
         selector: impl Into<Selector>,
@@ -450,7 +450,7 @@ impl<'a> CdpPage<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the script throws.
+    /// Returns [`ErrorKind::CdpDriver`] if the script throws.
     pub async fn evaluate(&self, expression: &str) -> Result<Value, SeleniumBaseError> {
         let result = self.evaluate_raw(&without_final_return(expression)).await?;
         Ok(result.get("value").cloned().unwrap_or(Value::Null))
@@ -505,8 +505,8 @@ impl<'a> CdpPage<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] when the dropdown is
-    /// missing and [`SeleniumBaseError::InvalidSelector`] when it has no such
+    /// Returns [`ErrorKind::ElementNotFound`] when the dropdown is
+    /// missing and [`ErrorKind::InvalidSelector`] when it has no such
     /// option.
     pub async fn select_option_by_text(
         &self,
@@ -527,8 +527,8 @@ impl<'a> CdpPage<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] when the dropdown is
-    /// missing and [`SeleniumBaseError::InvalidSelector`] when it has no
+    /// Returns [`ErrorKind::ElementNotFound`] when the dropdown is
+    /// missing and [`ErrorKind::InvalidSelector`] when it has no
     /// option with that value.
     pub async fn select_option_by_value(
         &self,
@@ -549,8 +549,8 @@ impl<'a> CdpPage<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] when the dropdown is
-    /// missing and [`SeleniumBaseError::InvalidSelector`] when it has no
+    /// Returns [`ErrorKind::ElementNotFound`] when the dropdown is
+    /// missing and [`ErrorKind::InvalidSelector`] when it has no
     /// option at `index`.
     pub async fn select_option_by_index(
         &self,
@@ -676,7 +676,9 @@ fn parse_center(result: &Value, selector: &str) -> Result<(f64, f64), SeleniumBa
         .map(|items| items.iter().filter_map(Value::as_f64).collect())
         .unwrap_or_default();
     let &[left, top, width, height] = numbers.as_slice() else {
-        return Err(SeleniumBaseError::unsupported("Invalid element rectangle".to_owned()));
+        return Err(SeleniumBaseError::unsupported(
+            "Invalid element rectangle".to_owned(),
+        ));
     };
     if width <= 0.0 && height <= 0.0 {
         return Err(SeleniumBaseError::element_not_interactable(
@@ -814,6 +816,7 @@ fn extract_string_value(result: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
     use serde_json::json;
 
     #[test]
@@ -867,7 +870,10 @@ mod tests {
     #[test]
     fn nothing_matching_is_element_not_found_and_a_bad_selector_is_not() {
         let nothing = json!({"result": {"type": "object", "subtype": "null", "value": null}});
-        assert!(matches!(parse_found_node(&nothing, "#gone").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::ElementNotFound{ .. }) ));
+        assert!(matches!(
+            parse_found_node(&nothing, "#gone").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::ElementNotFound { .. })
+        ));
 
         let thrown = json!({
             "result": {"type": "object", "subtype": "error"},
@@ -875,8 +881,8 @@ mod tests {
                 "description": "SyntaxError: '#' is not a valid selector.",
             }},
         });
-        match parse_found_node(&thrown, "#") {
-            Err(SeleniumBaseError::InvalidSelector(reason)) => {
+        match parse_found_node(&thrown, "#").map_err(SeleniumBaseError::into_kind) {
+            Err(ErrorKind::InvalidSelector(reason)) => {
                 assert!(reason.contains("not a valid selector"), "{reason}");
             }
             other => panic!("expected InvalidSelector, got {other:?}"),
@@ -927,11 +933,20 @@ mod tests {
     #[test]
     fn a_missing_or_sizeless_or_odd_rectangle_is_an_error_of_its_own_kind() {
         let missing = json!({"type": "object", "subtype": "null", "value": null});
-        assert!(matches!(parse_center(&missing, "#b").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::ElementNotFound{ .. }) ));
+        assert!(matches!(
+            parse_center(&missing, "#b").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::ElementNotFound { .. })
+        ));
         let hidden = json!({"type": "object", "value": [0.0, 0.0, 0.0, 0.0]});
-        assert!(matches!(parse_center(&hidden, "#b").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::ElementNotInteractable{ .. }) ));
+        assert!(matches!(
+            parse_center(&hidden, "#b").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::ElementNotInteractable { .. })
+        ));
         let odd = json!({"type": "object", "value": [1.0, 2.0]});
-        assert!(matches!(parse_center(&odd, "#b").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::Unsupported(_)) ));
+        assert!(matches!(
+            parse_center(&odd, "#b").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::Unsupported(_))
+        ));
     }
 
     #[test]
@@ -1128,6 +1143,7 @@ mod tests {
 /// browser): which commands it sends and how it reads the answers.
 #[cfg(test)]
 mod driven_tests {
+    use crate::error::ErrorKind;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -1295,8 +1311,10 @@ mod driven_tests {
             .await
             .unwrap_err();
 
-        assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#nowhere"),
-        "{error}");
+        assert!(
+            matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#nowhere"),
+            "{error}"
+        );
         assert!(sent(&driver, "Input.dispatchMouseEvent").is_empty());
     }
 
@@ -1310,8 +1328,10 @@ mod driven_tests {
             page.attribute("#gone", "href").await.unwrap_err(),
             page.property("#gone", "value").await.unwrap_err(),
         ] {
-            assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#gone"),
-            "{error}");
+            assert!(
+                matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#gone"),
+                "{error}"
+            );
         }
     }
 
@@ -1332,8 +1352,10 @@ mod driven_tests {
             .await
             .unwrap_err();
 
-        assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ .. }),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
+            "{error:?}"
+        );
         assert!(
             started.elapsed() < Duration::from_secs(10),
             "it kept polling a dead connection"
@@ -1356,8 +1378,10 @@ mod driven_tests {
             page.type_text("#", "x").await.unwrap_err(),
             page.select_option_by_value("#", "x").await.unwrap_err(),
         ] {
-            assert!(matches!(error.kind(), ErrorKind::InvalidSelector(m) if m.contains("not a valid selector")),
-            "{error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidSelector(m) if m.contains("not a valid selector")),
+                "{error:?}"
+            );
         }
     }
 
@@ -1444,8 +1468,10 @@ mod driven_tests {
 
         let error = CdpPage::new(&session).evaluate("nope").await.unwrap_err();
 
-        assert!(matches!(error.kind(), ErrorKind::CdpDriver(m) if m == "ReferenceError: nope is not defined"),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::CdpDriver(m) if m == "ReferenceError: nope is not defined"),
+            "{error:?}"
+        );
     }
 
     #[tokio::test]
@@ -1482,9 +1508,9 @@ mod driven_tests {
                     .unwrap_err(),
                 page.select_option_by_index("select", 9).await.unwrap_err(),
             ] {
-                match (expected, &error) {
-                    ("not found", SeleniumBaseError::ElementNotFound { .. })
-                    | ("no option", SeleniumBaseError::InvalidSelector(_)) => {}
+                match (expected, error.kind()) {
+                    ("not found", ErrorKind::ElementNotFound { .. })
+                    | ("no option", ErrorKind::InvalidSelector(_)) => {}
                     _ => panic!("{expected}, but got {error:?}"),
                 }
             }

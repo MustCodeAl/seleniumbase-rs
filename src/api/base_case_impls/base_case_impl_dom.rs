@@ -105,7 +105,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the iframe does not appear
+    /// Returns [`ErrorKind::WaitTimeout`] if the iframe does not appear
     /// within the default wait, and the driver's error if it cannot be entered.
     /// The page is left as it was in both cases.
     ///
@@ -392,7 +392,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Network`] if the script cannot be
+    /// Returns [`ErrorKind::Network`] if the script cannot be
     /// downloaded or the server answers with an error status.
     pub async fn add_js_code_from_link(&self, url: &str) -> Result<(), SeleniumBaseError> {
         let code = fetch_text(url).await?;
@@ -432,7 +432,7 @@ impl BaseCase {
 
     /// Returns the element at the given viewport coordinates, or `None` if there is
     /// none. The [`Element`] is called `element at (x, y)`, which its `Display` and a
-    /// [`SeleniumBaseError::StaleElement`] show.
+    /// [`ErrorKind::StaleElement`] show.
     pub async fn element_at_x_y(
             &mut self,
             x: i64,
@@ -500,7 +500,7 @@ const FETCH_TEXT_TIMEOUT: Duration = Duration::from_secs(30);
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Network`] if the request fails or the answer
+/// Returns [`ErrorKind::Network`] if the request fails or the answer
 /// is not a success status.
 async fn fetch_text(url: &str) -> Result<String, SeleniumBaseError> {
     let failed = |e: reqwest::Error| SeleniumBaseError::network(url, 0, e.to_string());

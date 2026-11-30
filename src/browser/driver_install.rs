@@ -95,7 +95,7 @@ pub(crate) const MSEDGEDRIVER_NAMES: [&str; 2] = ["msedgedriver", "msedgedriver.
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Unsupported`] for a system geckodriver publishes
+/// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) for a system geckodriver publishes
 /// no build for.
 pub fn geckodriver_asset(os: &str, arch: &str) -> Result<&'static str, SeleniumBaseError> {
     match (os, arch) {
@@ -162,7 +162,7 @@ fn tag_from_release_url(url: &str) -> Option<String> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Unsupported`] for a system Microsoft publishes
+/// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) for a system Microsoft publishes
 /// no msedgedriver for.
 pub fn edgedriver_platform(os: &str, arch: &str) -> Result<&'static str, SeleniumBaseError> {
     match (os, arch) {

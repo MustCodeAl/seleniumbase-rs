@@ -257,7 +257,7 @@ impl Human {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects the
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects the
     /// input.
     pub async fn move_to(&self, to: Point, target_width: f64) -> Result<(), SeleniumBaseError> {
         let from = self.pointer().await?;
@@ -310,7 +310,7 @@ impl Human {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects the
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects the
     /// input.
     pub async fn click_at(&self, aim: Point, tolerance: f64) -> Result<Point, SeleniumBaseError> {
         let from = self.pointer().await?;
@@ -329,7 +329,7 @@ impl Human {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects the
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects the
     /// input.
     pub async fn drag(
         &self,
@@ -372,7 +372,7 @@ impl Human {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects the
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects the
     /// input.
     pub async fn type_focused(&self, text: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         let plan = locked(&self.state).person.typing_plan(text.as_ref());
@@ -392,7 +392,7 @@ impl Human {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects the
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects the
     /// input.
     pub async fn scroll_by(&self, dy: f64) -> Result<(), SeleniumBaseError> {
         let at = self.pointer().await?;

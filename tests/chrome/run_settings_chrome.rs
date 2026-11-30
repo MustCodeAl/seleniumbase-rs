@@ -16,7 +16,7 @@
 use std::time::{Duration, Instant};
 
 use seleniumbase_rs::api::run_settings::RunSettings;
-use seleniumbase_rs::{BaseCase, BrowserConfig, SeleniumBaseError};
+use seleniumbase_rs::{BaseCase, BrowserConfig, ErrorKind};
 
 /// Serializes browser sessions so parallel tests do not race to bind
 /// chromedriver's default port when auto-starting the driver.
@@ -59,7 +59,9 @@ async fn check_js_fails_the_open_of_a_page_that_throws() {
         .open(BROKEN_PAGE)
         .await
         .expect_err("the open finds the script error");
-    let ErrorKind::AssertionFailed(message) = error.kind() else { panic!("expected an assertion failure, got {error:?}"); };
+    let ErrorKind::AssertionFailed(message) = error.kind() else {
+        panic!("expected an assertion failure, got {error:?}");
+    };
     assert!(message.contains("boom from the page"), "{message}");
 
     sb.open(CLEAN_PAGE)
