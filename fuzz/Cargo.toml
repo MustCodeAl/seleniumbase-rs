@@ -1,0 +1,48 @@
+# Fuzz targets for the parsers that read untrusted input: the Python and Playwright importers,
+# Selenium IDE files and selector strings. Run with cargo-fuzz on a nightly toolchain:
+#   cargo +nightly fuzz run import_python -- -max_total_time=120
+# GitLab runs every target in the manual or scheduled `fuzz` job; nothing here runs in the gate.
+# It is its own workspace, so the library's workspace and Cargo.lock do not include it.
+[package]
+name = "seleniumbase-rs-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+seleniumbase-rs = { path = ".." }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "import_python"
+path = "fuzz_targets/import_python.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "import_playwright"
+path = "fuzz_targets/import_playwright.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "selenium_ide"
+path = "fuzz_targets/selenium_ide.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "selector"
+path = "fuzz_targets/selector.rs"
+test = false
+doc = false
+bench = false
