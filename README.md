@@ -308,7 +308,6 @@ See [CLI Usage](./docs/tutorials/cli_usage.md) for every command and option.
 | Shadow DOM | `cargo run --example shadow_dom` |
 | Stealth options | `cargo run --example stealth_options` |
 | Engine patching | `cargo run --example engine_patching` |
-| Macros demo | `cargo run --example macros_demo` |
 | Recorder | `cargo run --bin sbrs -- mkrec my_test.rs --url https://seleniumbase.io/demo_page` |
 | Screenshots & source | `cargo run --example screenshots` |
 | PDF parsing | `cargo run --example pdf_example` |

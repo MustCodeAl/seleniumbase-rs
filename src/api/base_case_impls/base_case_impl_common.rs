@@ -363,7 +363,7 @@ impl BaseCase {
         .await
     }
 
-    /// Waits up to `timeout_secs` for the element `css` to be displayed with
+    /// Waits up to `timeout_secs` for the element at `selector` to be displayed with
     /// exactly `text` as its text. The text comes first and the selector
     /// second, as in Python's `wait_for_exact_text_visible(text, selector)`.
     ///
@@ -423,7 +423,7 @@ impl BaseCase {
         self.wait_for_non_empty_text(css, timeout_secs).await
     }
 
-    /// Waits up to `timeout_secs` for the element `css` to be displayed and
+    /// Waits up to `timeout_secs` for the element at `selector` to be displayed and
     /// contain `text`. Pass `"body"` for the text anywhere on the page. The
     /// text comes first and the selector second, as in Python's
     /// `wait_for_text_visible(text, selector)`.
@@ -443,8 +443,8 @@ impl BaseCase {
         .await
     }
 
-    /// Waits up to `timeout_secs` for `text` to not be visible in the element
-    /// `css` (also when the element is gone). The text comes first and the
+    /// Waits up to `timeout_secs` for `text` to not be visible in the element at
+    /// `selector` (also when the element is gone). The text comes first and the
     /// selector second, as in Python's `wait_for_text_not_visible(text,
     /// selector)`.
     ///

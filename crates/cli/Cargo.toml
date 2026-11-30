@@ -45,7 +45,7 @@ path = "src/sbrs_dev.rs"
 
 [dependencies]
 # The library; every other dependency below is one only the binaries use.
-seleniumbase-rs = { path = "../.." }
+seleniumbase-rs = { workspace = true, features = ["cli"] }
 # The command line parser: derives that generate the parser, the help, the shell
 # completions and the usage spec (`completions/sbrs.usage.kdl`) from one declaration.
 # Under its own name, because since 7.0 the derives write their code against `::usage_rs`
@@ -60,27 +60,28 @@ usage-dynamic = "7.4"
 
 # `preserve_order`: `sbrs-mcp install` rewrites a client's JSON config and must keep the order
 # of its keys.
-serde_json = { version = "1.0", features = ["preserve_order"] }
-tokio = { version = "1.53", features = ["macros", "rt-multi-thread", "time", "signal", "sync", "process", "net", "io-util", "fs"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "signal", "sync", "process", "net", "io-util", "fs"] }
 # `sbrs install` downloads with `reqwest::get`; the TLS provider is the library's.
-reqwest = { version = "0.13", default-features = false }
-tempfile = { version = "3.27", default-features = false }
-dirs = "7.0"
+reqwest.workspace = true
+tempfile.workspace = true
+dirs.workspace = true
 # The type of the times the library hands over (`RunSummary::started_at`); the same version.
-jiff = "0.2.38"
+jiff.workspace = true
 # The report of a command that failed (`src/diagnostic.rs`): the graphical handler, without its
 # terminal probes, because `rich_helper::use_color` already decides the colour and the wrapping.
 miette = { version = "7.6", default-features = false, features = ["fancy-no-syscall"] }
 
 # The warning for an invalid `SB_*` variable, written once logging works.
-tracing = "0.1"
+tracing.workspace = true
 # `sbrs-mcp install`: edits a client's config.toml (Codex) and keeps its comments and
 # other tables, and finds the `claude`, `codex` and `code` programs on PATH.
 toml_edit = "0.25"
-which = "8.0"
+which.workspace = true
 # `sbrs encrypt` and `sbrs decrypt` with no argument on a terminal: reads the text and the
 # passphrase without echo.
 rpassword = "7.5"
+secrecy = "0.10.3"
 
 [features]
 # The prebuilt binaries and `cargo install` carry PDF text extraction, the MCP
@@ -128,12 +129,12 @@ tokio-console = ["seleniumbase-rs/tokio-console"]
 # link it. The same release train as `usage-rs` above.
 usage_lib = { package = "usage-lib", version = "7.4", default-features = false, features = ["markdown", "manpage"] }
 # The `report` module's test (feature `turso`) matches a timestamp.
-regex = "1.13"
+regex.workspace = true
 # `cli_scaffold` parses what `sbrs mkfile` and `sbrs mkdir` write.
-syn = { version = "3", features = ["full", "visit"] }
+syn.workspace = true
 # Lists processes for the tests' leftover-process checks on every system (Windows
 # has no `pgrep`); only its process part.
-sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+sysinfo.workspace = true
 # `#[serial(chrome)]` on the tests that start a real Chrome, so they need no
 # `--test-threads=1`; the group is the library's (see its dev-dependencies).
-serial_test = "4"
+serial_test.workspace = true

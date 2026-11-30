@@ -45,7 +45,7 @@ fn a_secret_survives_an_encrypt_and_decrypt_round_trip() {
     let encrypted = run(&["encrypt", "my p@ssw0rd"], Some("correct horse"), None);
     assert!(encrypted.status.success(), "{}", stderr(&encrypted));
     let token = stdout(&encrypted);
-    assert!(token.starts_with("sbenc1:"), "{token}");
+    assert!(token.starts_with("sbenc2:"), "{token}");
     assert!(
         !token.contains("p@ssw0rd"),
         "the token must not contain the secret"
@@ -54,6 +54,18 @@ fn a_secret_survives_an_encrypt_and_decrypt_round_trip() {
     let decrypted = run(&["decrypt", &token], Some("correct horse"), None);
     assert!(decrypted.status.success(), "{}", stderr(&decrypted));
     assert_eq!(stdout(&decrypted), "my p@ssw0rd");
+}
+
+#[test]
+fn a_token_of_the_first_format_still_decrypts() {
+    // The first token format (`sbenc1:`, PBKDF2), as an earlier `sbrs encrypt` printed it.
+    let token =
+        "sbenc1:1000:BwcHBwcHBwcHBwcHBwcHBw==:llYNJRdwC3uS4ciQmL77K2zlUrjP4URT8iB/NqXsptcn5ZU=";
+
+    let decrypted = run(&["decrypt", token], Some("correct horse"), None);
+
+    assert!(decrypted.status.success(), "{}", stderr(&decrypted));
+    assert_eq!(stdout(&decrypted), "hunter2");
 }
 
 #[test]

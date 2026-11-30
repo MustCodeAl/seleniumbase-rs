@@ -1602,6 +1602,10 @@ pub(crate) fn xpath_union_branches(xpath: &str) -> Vec<&str> {
     branches
 }
 
+/// How many groups deep [`xpath_root_branch`] looks. A branch inside more groups than this
+/// counts as starting at the root: the answer that keeps a search inside its element.
+const MAX_GROUP_DEPTH: usize = 64;
+
 /// The first branch of the XPath `xpath` (trimmed) that starts at the root of
 /// the document, or `None` if every branch starts at the context node.
 ///
@@ -1612,23 +1616,62 @@ pub(crate) fn xpath_union_branches(xpath: &str) -> Vec<&str> {
 /// from, so they match outside it. A `//` or a `|` inside a predicate or a
 /// string does not count: `.//a[//b]` and `.//a[@title='x | //y']` start at the
 /// context node.
+///
+/// A branch nested in more than [`MAX_GROUP_DEPTH`] groups counts as starting at the root,
+/// so a hostile selector costs linear time and a bounded stack.
 pub(crate) fn xpath_root_branch(xpath: &str) -> Option<&str> {
     xpath_union_branches(xpath)
         .into_iter()
         .map(str::trim)
-        .find(|branch| branch_starts_at_the_root(branch))
+        .find(|branch| branch_starts_at_the_root(branch, 0))
 }
 
 /// Whether `branch`, trimmed, starts at the root of the document (see
-/// [`xpath_root_branch`]).
-fn branch_starts_at_the_root(branch: &str) -> bool {
+/// [`xpath_root_branch`]); `depth` is the number of groups around it.
+fn branch_starts_at_the_root(branch: &str, depth: usize) -> bool {
     if let Some(group) = branch.strip_prefix('(') {
-        return xpath_root_branch(group).is_some();
+        if depth >= MAX_GROUP_DEPTH {
+            return true;
+        }
+        return xpath_union_branches(group)
+            .into_iter()
+            .map(str::trim)
+            .any(|inner| branch_starts_at_the_root(inner, depth + 1));
     }
     branch.starts_with('/')
         || branch
             .strip_prefix("id")
             .is_some_and(|call| call.trim_start().starts_with('('))
+}
+
+/// Kani proofs, run by the GitLab `kani` job (`cargo kani`); a normal build never compiles them.
+#[cfg(kani)]
+mod proofs {
+    use super::{
+        SelectorRef, is_link_text_selector, is_partial_link_text_selector, is_xpath_selector,
+    };
+
+    /// The longest selector the proofs explore: every UTF-8 text of up to this many bytes.
+    const MAX_BYTES: usize = 6;
+
+    fn any_str(bytes: &[u8; MAX_BYTES]) -> Option<&str> {
+        let len: usize = kani::any();
+        kani::assume(len <= MAX_BYTES);
+        std::str::from_utf8(&bytes[..len]).ok()
+    }
+
+    /// Reading any selector text classifies it without panicking (Kani checks every panic,
+    /// overflow and out-of-bounds index on the way).
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn any_selector_text_is_classified_without_panicking() {
+        let bytes: [u8; MAX_BYTES] = kani::any();
+        let Some(text) = any_str(&bytes) else { return };
+        let _ = SelectorRef::auto(text);
+        let _ = is_xpath_selector(text);
+        let _ = is_link_text_selector(text);
+        let _ = is_partial_link_text_selector(text);
+    }
 }
 
 #[cfg(test)]
@@ -1713,6 +1756,32 @@ mod tests_xpath_branches {
         ] {
             assert_eq!(xpath_root_branch(xpath), None, "{xpath}");
         }
+    }
+
+    #[test]
+    fn ten_thousand_nested_groups_are_read_on_a_small_stack() {
+        let deep = |inner: &str| format!("{}{inner}{}", "(".repeat(10_000), ")".repeat(10_000));
+        let (root, relative) = (deep("//a"), deep(".//a"));
+        let answers = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                (
+                    xpath_root_branch(&root).map(str::len),
+                    xpath_root_branch(&relative).map(str::len),
+                )
+            })
+            .expect("a thread")
+            .join()
+            .expect("the check returns");
+        // Past the bound a branch counts as starting at the root, the answer that confines.
+        assert_eq!(answers, (Some(20_003), Some(20_004)));
+    }
+
+    #[test]
+    fn a_branch_in_more_groups_than_the_bound_counts_as_starting_at_the_root() {
+        let nested = |depth: usize| format!("{}.//a{}", "(".repeat(depth), ")".repeat(depth));
+        assert_eq!(xpath_root_branch(&nested(MAX_GROUP_DEPTH)), None);
+        assert!(xpath_root_branch(&nested(MAX_GROUP_DEPTH + 1)).is_some());
     }
 }
 

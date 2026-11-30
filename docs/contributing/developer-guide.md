@@ -287,6 +287,7 @@ presentations, and optional stealth/CDP integrations.
 <LayoutFile name="docs7_changelog.py" note="writes docs/changelog.md from CHANGELOG.md" />
 </LayoutDir>
 <LayoutDir name="docker" note="the Linux verification image (Dockerfile.verify, verify-linux.sh) and firefox-check/" />
+<LayoutDir name="fuzz" note="cargo-fuzz targets for the importers, Selenium IDE files and selectors" />
 <LayoutDir name=".config" note="configuration of tools">
 <LayoutFile name="nextest.toml" note="the nextest configuration and its chrome test group" />
 </LayoutDir>

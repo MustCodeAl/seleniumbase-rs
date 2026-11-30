@@ -41,10 +41,11 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use turso::{Connection, Database};
+use zeroize::Zeroizing;
 
 use super::db;
 use crate::common::encryption::{PBKDF2_ITERATIONS, SALT_LEN, derive_key};
-use crate::error::{Result, SeleniumBaseError};
+use crate::error::{Result, ErrorKind, SeleniumBaseError};
 
 const KIND: &str = "vault";
 const SCHEMA_VERSION: i64 = 1;
@@ -64,11 +65,14 @@ const CHECK_PLAINTEXT: &[u8] = b"seleniumbase-rs profile vault";
 /// Nonce bytes that start every sealed document.
 const NONCE_LEN: usize = 12;
 
+/// Bytes of the AES-GCM tag, which ends every sealed document.
+const TAG_LEN: usize = 16;
+
 /// The longest collection or id accepted, in bytes.
 const MAX_NAME_LEN: usize = 256;
 
-/// A 256-bit key that never prints itself.
-struct VaultKey([u8; 32]);
+/// A 256-bit key that never prints itself and is wiped when it is dropped.
+struct VaultKey(Zeroizing<[u8; 32]>);
 
 impl fmt::Debug for VaultKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -122,7 +126,9 @@ impl ProfileVault {
 
     async fn on(database: Database, passphrase: &str, new_iterations: u32) -> Result<Self> {
         if passphrase.is_empty() {
-            return Err(SeleniumBaseError::invalid_config("the vault passphrase must not be empty".to_owned()));
+            return Err(SeleniumBaseError::invalid_config(
+                "the vault passphrase must not be empty".to_owned(),
+            ));
         }
         let conn = database.connect()?;
         db::prepare(&conn, KIND, SCHEMA_VERSION, SCHEMA).await?;
@@ -139,10 +145,14 @@ impl ProfileVault {
         match check {
             Some(sealed) => {
                 let opened = open_sealed(&key, CHECK_AAD, &sealed).map_err(|_| {
-                    SeleniumBaseError::authentication("that passphrase does not open this vault".to_owned())
+                    SeleniumBaseError::authentication(
+                        "that passphrase does not open this vault".to_owned(),
+                    )
                 })?;
-                if opened != CHECK_PLAINTEXT {
-                    return Err(SeleniumBaseError::authentication("that passphrase does not open this vault".to_owned()));
+                if opened.as_slice() != CHECK_PLAINTEXT {
+                    return Err(SeleniumBaseError::authentication(
+                        "that passphrase does not open this vault".to_owned(),
+                    ));
                 }
             }
             None => {
@@ -172,7 +182,7 @@ impl ProfileVault {
     pub async fn put<T: Serialize>(&self, collection: &str, id: &str, value: &T) -> Result<()> {
         check_name("collection", collection)?;
         check_name("id", id)?;
-        let json = serde_json::to_vec(value)?;
+        let json = Zeroizing::new(serde_json::to_vec(value)?);
         let sealed = seal(&self.key, &doc_aad(collection, id), &json)?;
         self.conn
             .execute(
@@ -262,7 +272,9 @@ impl ProfileVault {
     /// or the rewrite fails.
     pub async fn change_passphrase(&mut self, new_passphrase: &str) -> Result<()> {
         if new_passphrase.is_empty() {
-            return Err(SeleniumBaseError::invalid_config("the vault passphrase must not be empty".to_owned()));
+            return Err(SeleniumBaseError::invalid_config(
+                "the vault passphrase must not be empty".to_owned(),
+            ));
         }
         let mut docs = Vec::new();
         let mut rows = self
@@ -357,22 +369,26 @@ fn seal(key: &VaultKey, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
     SystemRandom::new().fill(&mut nonce).map_err(|_| {
         SeleniumBaseError::unsupported("the system random number generator failed".to_owned())
     })?;
-    let mut sealed = plaintext.to_vec();
+    // Sized so that appending the tag does not reallocate and leave a copy of the document
+    // behind; the buffer is wiped when it is dropped.
+    let mut sealed = Zeroizing::new(Vec::with_capacity(plaintext.len() + TAG_LEN));
+    sealed.extend_from_slice(plaintext);
     sealing
         .seal_in_place_append_tag(
             Nonce::assume_unique_for_key(nonce),
             Aad::from(aad),
-            &mut sealed,
+            &mut *sealed,
         )
         .map_err(|_| SeleniumBaseError::unsupported("encryption failed".to_owned()))?;
-    let mut out = nonce.to_vec();
-    out.append(&mut sealed);
+    let mut out = Vec::with_capacity(NONCE_LEN + sealed.len());
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(&sealed);
     Ok(out)
 }
 
 /// Opens what [`seal`] produced; fails if the key, the binding or any byte is
 /// wrong.
-fn open_sealed(key: &VaultKey, aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>> {
+fn open_sealed(key: &VaultKey, aad: &[u8], sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let opening = aead_key(key)?;
     let (nonce, body) = sealed
         .split_at_checked(NONCE_LEN)
@@ -381,19 +397,23 @@ fn open_sealed(key: &VaultKey, aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>> {
         .try_into()
         .ok()
         .ok_or_else(|| SeleniumBaseError::unsupported("sealed data is too short".to_owned()))?;
-    let mut buffer = body.to_vec();
-    let plain = opening
+    let mut buffer = Zeroizing::new(body.to_vec());
+    let plain_len = opening
         .open_in_place(
             Nonce::assume_unique_for_key(nonce),
             Aad::from(aad),
-            &mut buffer,
+            &mut buffer[..],
         )
-        .map_err(|_| SeleniumBaseError::unsupported("decryption failed".to_owned()))?;
-    Ok(plain.to_vec())
+        .map_err(|_| SeleniumBaseError::unsupported("decryption failed".to_owned()))?
+        .len();
+    // The document is at the front of the buffer: cut the tag off, and the whole buffer is
+    // wiped when the caller drops it.
+    buffer.truncate(plain_len);
+    Ok(buffer)
 }
 
 fn aead_key(key: &VaultKey) -> Result<LessSafeKey> {
-    UnboundKey::new(&AES_256_GCM, &key.0)
+    UnboundKey::new(&AES_256_GCM, &key.0[..])
         .map(LessSafeKey::new)
         .map_err(|_| SeleniumBaseError::unsupported("the vault key is unusable".to_owned()))
 }
@@ -440,12 +460,16 @@ async fn read_header(conn: &Connection) -> Result<Option<Header>> {
     match (salt, iterations) {
         (Some(salt), Some(iterations)) => {
             if !(1..=10_000_000).contains(&iterations) {
-                return Err(SeleniumBaseError::database("the vault's work factor is out of range".to_owned()));
+                return Err(SeleniumBaseError::database(
+                    "the vault's work factor is out of range".to_owned(),
+                ));
             }
             Ok(Some((salt, iterations, check)))
         }
         (None, None) => Ok(None),
-        _ => Err(SeleniumBaseError::database("the vault header is incomplete".to_owned())),
+        _ => Err(SeleniumBaseError::database(
+            "the vault header is incomplete".to_owned(),
+        )),
     }
 }
 
@@ -577,8 +601,10 @@ mod tests {
             ("c", long.as_str()),
         ] {
             let error = vault.put(collection, id, &1).await.unwrap_err();
-            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-            "{error}");
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+                "{error}"
+            );
         }
     }
 
@@ -588,8 +614,10 @@ mod tests {
             .await
             .unwrap_err();
 
-        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-        "{error}");
+        assert!(
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{error}"
+        );
     }
 
     #[tokio::test]
@@ -652,8 +680,10 @@ mod tests {
         drop(reopened);
 
         let error = on_disk(&path, "wrong").await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::Authentication(_)),
-        "{error}");
+        assert!(
+            matches!(error.kind(), ErrorKind::Authentication(_)),
+            "{error}"
+        );
         assert!(
             !error.to_string().contains("wrong"),
             "the guess is not echoed"
@@ -726,15 +756,15 @@ mod tests {
 
     #[tokio::test]
     async fn sealing_the_same_document_twice_gives_different_bytes() {
-        let key = VaultKey([7; 32]);
+        let key = VaultKey(Zeroizing::new([7; 32]));
 
         let a = seal(&key, b"aad", b"same").unwrap();
         let b = seal(&key, b"aad", b"same").unwrap();
 
         assert_ne!(a, b, "a nonce is never reused");
-        assert_eq!(open_sealed(&key, b"aad", &a).unwrap(), b"same");
+        assert_eq!(open_sealed(&key, b"aad", &a).unwrap().as_slice(), b"same");
         assert!(open_sealed(&key, b"other", &a).is_err());
-        assert!(open_sealed(&VaultKey([8; 32]), b"aad", &a).is_err());
+        assert!(open_sealed(&VaultKey(Zeroizing::new([8; 32])), b"aad", &a).is_err());
         assert!(open_sealed(&key, b"aad", &a[..NONCE_LEN]).is_err());
         assert!(open_sealed(&key, b"aad", &[]).is_err());
     }
@@ -754,7 +784,8 @@ mod tests {
             assert_eq!(vault.list::<Profile>("profiles").await.unwrap().len(), 2);
         }
 
-        assert!(matches!(on_disk(&path, "old").await.unwrap_err().into_kind(), ErrorKind::Authentication(_)));
+        assert!(matches!(
+            on_disk(&path, "old").await.unwrap_err().kind(),            ErrorKind::Authentication(_)        ));
         let reopened = on_disk(&path, "new").await.unwrap();
         assert_eq!(reopened.list::<Profile>("profiles").await.unwrap().len(), 2);
         assert_eq!(

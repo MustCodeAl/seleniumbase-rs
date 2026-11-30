@@ -288,7 +288,7 @@ fn parse_listen(text: &str) -> Result<SocketAddr, SeleniumBaseError> {
 /// loopback listener that was given none.
 struct Http {
     options: HttpOptions,
-    generated: Option<String>,
+    generated: Option<secrecy::SecretString>,
 }
 
 /// Prints a made token once and writes it to `mcp-token` in the output folder,
@@ -387,23 +387,28 @@ impl Environment {
 }
 
 /// The bearer token: the first line of `--token-file`, else `SB_MCP_TOKEN`, else none.
-fn http_token(file: Option<(&str, &str)>) -> Result<Option<String>, SeleniumBaseError> {
+fn http_token(
+    file: Option<(&str, &str)>,
+) -> Result<Option<secrecy::SecretString>, SeleniumBaseError> {
+    use secrecy::{ExposeSecret as _, SecretString};
     // `how` is what named the file: the flag or its variable.
     if let Some((file, how)) = file {
-        let text = std::fs::read_to_string(file).map_err(|error| {
+        let text = SecretString::from(std::fs::read_to_string(file).map_err(|error| {
             SeleniumBaseError::invalid_config(format!("cannot read {how} {file}: {error}"))
-        })?;
+        })?);
         warn_if_shared(file);
-        let token = text.trim();
+        let token = text.expose_secret().trim();
         if token.is_empty() {
             return Err(SeleniumBaseError::invalid_config(format!(
                 "{how} {file} is empty"
             )));
         }
-        return Ok(Some(token.to_owned()));
+        return Ok(Some(SecretString::from(token)));
     }
-    match std::env::var(TOKEN_VAR) {
-        Ok(value) if !value.trim().is_empty() => Ok(Some(value.trim().to_owned())),
+    match std::env::var(TOKEN_VAR).map(SecretString::from) {
+        Ok(value) if !value.expose_secret().trim().is_empty() => {
+            Ok(Some(SecretString::from(value.expose_secret().trim())))
+        }
         Ok(_) | Err(std::env::VarError::NotPresent) => Ok(None),
         Err(std::env::VarError::NotUnicode(_)) => Err(SeleniumBaseError::invalid_config(format!(
             "{TOKEN_VAR} is not valid UTF-8"
@@ -444,8 +449,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .into_builder()
         .plugin_selection(choice.selection().clone())
         .build();
-    if let Some(token) = http.as_ref().and_then(|http| http.generated.as_deref()) {
-        announce_token(token, settings.output_dir());
+    if let Some(token) = http.as_ref().and_then(|http| http.generated.as_ref()) {
+        use secrecy::ExposeSecret as _;
+        announce_token(token.expose_secret(), settings.output_dir());
     }
     let runtime = tokio::runtime::Runtime::new()?;
     let outcome = runtime.block_on(async {
@@ -577,5 +583,18 @@ mod tests {
                 longs.join("/--")
             );
         }
+    }
+
+    #[test]
+    fn a_token_file_is_trimmed_and_kept_secret() {
+        use secrecy::ExposeSecret as _;
+        let dir = tempfile::tempdir().expect("temp dir");
+        let file = dir.path().join("token");
+        std::fs::write(&file, "  abc-token\n").expect("write token");
+        let path = file.to_str().expect("utf-8 path");
+        let result = http_token(Some((path, "--token-file"))).expect("read token");
+        assert_eq!(result.as_ref().expect("token").expose_secret(), "abc-token");
+        let shown = format!("{result:?}");
+        assert!(!shown.contains("abc-token"), "{shown}");
     }
 }
