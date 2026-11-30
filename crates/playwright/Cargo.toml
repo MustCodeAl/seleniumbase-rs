@@ -20,7 +20,7 @@ publish = false
 workspace = true
 
 [dependencies]
-seleniumbase-rs.workspace = true
+seleniumbase-rs = { path = "../.." }
 # The Rust Playwright port. Its calls block, so the crate runs them on Tokio's blocking pool.
 # The default features of `rustwright` are the engine itself (no Python bindings).
 rustwright = "0.3"
