@@ -335,8 +335,10 @@ async fn a_lost_connection_is_not_reported_as_a_missing_element() {
 
     let error = page.locator("#name").text().await.unwrap_err();
 
-    assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ .. }),
-    "a dead connection said: {error}");
+    assert!(
+        !matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
+        "a dead connection said: {error}"
+    );
 }
 
 #[test_log::test(tokio::test)]

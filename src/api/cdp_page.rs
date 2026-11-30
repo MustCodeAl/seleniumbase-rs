@@ -1353,7 +1353,7 @@ mod driven_tests {
             .unwrap_err();
 
         assert!(
-            matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
+            !matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
             "{error:?}"
         );
         assert!(

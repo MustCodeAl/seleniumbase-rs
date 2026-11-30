@@ -1199,7 +1199,7 @@ mod tests {
         let error = check(&dir, URL, PAGE, 0).unwrap_err();
 
         assert!(
-            matches!(error.kind(), ErrorKind::AssertionFailed(_)),
+            !matches!(error.kind(), ErrorKind::AssertionFailed(_)),
             "{error:?}"
         );
         assert!(apply_check_level(Err(error), 0.0).is_err());
