@@ -217,8 +217,9 @@ assert_eq!(decrypt_with_passphrase(&token, &passphrase)?, "my-password");
 `sbrs encrypt` and `sbrs decrypt` wrap the two functions above. The passphrase
 comes from the environment variable `SB_ENCRYPTION_KEY` and is never an
 argument, so it stays out of shell history and process listings; the command
-fails with a message when it is unset or empty. The text comes from the
-argument or, when omitted, from standard input.
+fails with a message when it is unset or empty. `sbrs` holds the passphrase and
+the texts it reads without echo as secrets, wiped from memory when they are
+dropped. The text comes from the argument or, when omitted, from standard input.
 
 ```bash
 export SB_ENCRYPTION_KEY='a long passphrase from your secret store'

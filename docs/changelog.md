@@ -39,6 +39,7 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.12.0 
 
 ### Security
 
+- **`sbrs encrypt` and `sbrs decrypt` secrets (`crates/cli/src/crypto.rs`, `crates/cli/src/sbrs.rs`)**: Both commands hold the passphrase and the texts read without echo as `SecretString`s, wiped from memory when they are dropped.
 - **Constant-time bearer digest comparison (`src/mcp/http.rs`)**: The MCP HTTP server compares the SHA-256 digests of the sent and the expected bearer token with `subtle`'s constant-time equality (`ConstantTimeEq`), in place of a hand-written XOR loop; both digests are 32 bytes, so a token of another length takes the same path.
 - **Bounded XPath group recursion (`src/utils/selectors.rs`)**: A selector with thousands of nested XPath groups, such as one an MCP client sends, no longer overflows the stack and ends the process: the check of whether an XPath starts at the root of the page looks `64` groups deep (`MAX_GROUP_DEPTH`), and a branch nested deeper counts as starting at the root, so the search stays inside its element.
 - **SAST triage (`docs/design/security_triage.md`)**: The 81 findings of GitLab Advanced SAST (pipeline 3039131874) were triaged and verified against the code: none is a vulnerability.

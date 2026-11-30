@@ -2640,9 +2640,9 @@ async fn resolve_pdf(
 ///
 /// It is read from the environment and not from an argument, so it does not
 /// end up in shell history or a process listing.
-fn encryption_passphrase() -> Result<String, Box<dyn std::error::Error>> {
+fn encryption_passphrase() -> Result<secrecy::SecretString, Box<dyn std::error::Error>> {
     match std::env::var("SB_ENCRYPTION_KEY") {
-        Ok(passphrase) if !passphrase.is_empty() => Ok(passphrase),
+        Ok(passphrase) if !passphrase.is_empty() => Ok(secrecy::SecretString::from(passphrase)),
         _ => Err("set the SB_ENCRYPTION_KEY environment variable to the passphrase to use".into()),
     }
 }
@@ -4923,14 +4923,20 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
         } => run_patch_chrome_cmd(&path, cache_dir, inspect, preset, with_companions)?,
         Commands::Version => println!("sbrs {VERSION}"),
         Commands::Encrypt { text } => {
+            use secrecy::ExposeSecret as _;
             let passphrase = encryption_passphrase()?;
-            let text = text_or_stdin(text)?;
-            println!("{}", encrypt_with_passphrase(&text, &passphrase)?);
+            let text = secrecy::SecretString::from(text_or_stdin(text)?);
+            println!(
+                "{}",
+                encrypt_with_passphrase(text.expose_secret(), passphrase.expose_secret())?
+            );
         }
         Commands::Decrypt { token } => {
+            use secrecy::ExposeSecret as _;
             let passphrase = encryption_passphrase()?;
             let token = text_or_stdin(token)?;
-            let plain = decrypt_with_passphrase(&token, &passphrase).map_err(wrong_passphrase)?;
+            let plain = decrypt_with_passphrase(&token, passphrase.expose_secret())
+                .map_err(wrong_passphrase)?;
             println!("{plain}");
         }
         Commands::Doctor(options) => run_doctor(&options).await?,

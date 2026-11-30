@@ -14,6 +14,7 @@ use std::error::Error;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::time::Duration;
 
+use secrecy::{ExposeSecret, SecretString};
 use seleniumbase_rs::common::encryption::{decrypt_with_passphrase, encrypt_with_passphrase};
 use seleniumbase_rs::common::shutdown::Shutdown;
 
@@ -23,8 +24,8 @@ type Failure = Box<dyn Error + Send + Sync>;
 
 /// Where the prompts read from.
 pub(crate) trait Input {
-    /// A line read without echo, or `None` at the end of the input.
-    fn hidden(&mut self) -> io::Result<Option<String>>;
+    /// A line read without echo, held as a secret, or `None` at the end of the input.
+    fn hidden(&mut self) -> io::Result<Option<SecretString>>;
     /// A line read with echo, or `None` at the end of the input.
     fn visible(&mut self) -> io::Result<Option<String>>;
 }
@@ -33,9 +34,9 @@ pub(crate) trait Input {
 struct Terminal;
 
 impl Input for Terminal {
-    fn hidden(&mut self) -> io::Result<Option<String>> {
+    fn hidden(&mut self) -> io::Result<Option<SecretString>> {
         match rpassword::read_password() {
-            Ok(line) => Ok(Some(line)),
+            Ok(line) => Ok(Some(SecretString::from(line))),
             // Ctrl-D ends the input; Ctrl-C reaches the read as an interruption.
             Err(error)
                 if matches!(
@@ -80,7 +81,8 @@ pub(crate) async fn interactive(kind: Kind) -> Result<(), Box<dyn Error>> {
     let mut session = tokio::task::spawn_blocking(move || {
         let key = std::env::var("SB_ENCRYPTION_KEY")
             .ok()
-            .filter(|key| !key.is_empty());
+            .filter(|key| !key.is_empty())
+            .map(SecretString::from);
         let (mut out, mut err) = (io::stdout(), io::stderr());
         match kind {
             Kind::Encrypt => encrypt_loop(&mut Terminal, &mut out, &mut err, key),
@@ -121,7 +123,7 @@ fn ask_passphrase(
     input: &mut impl Input,
     err: &mut impl Write,
     verify: bool,
-) -> Result<Option<String>, Failure> {
+) -> Result<Option<SecretString>, Failure> {
     loop {
         writeln!(
             err,
@@ -130,7 +132,7 @@ fn ask_passphrase(
         let Some(first) = input.hidden()? else {
             return Ok(None);
         };
-        if first.is_empty() {
+        if first.expose_secret().is_empty() {
             writeln!(
                 err,
                 "*** ERROR: The passphrase cannot be empty! .. Please try again!"
@@ -144,7 +146,7 @@ fn ask_passphrase(
         let Some(second) = input.hidden()? else {
             return Ok(None);
         };
-        if first == second {
+        if first.expose_secret() == second.expose_secret() {
             return Ok(Some(first));
         }
         writeln!(
@@ -170,7 +172,7 @@ pub(crate) fn encrypt_loop(
     input: &mut impl Input,
     out: &mut impl Write,
     err: &mut impl Write,
-    passphrase: Option<String>,
+    passphrase: Option<SecretString>,
 ) -> Result<(), Failure> {
     let key = match passphrase {
         Some(key) => key,
@@ -188,14 +190,14 @@ pub(crate) fn encrypt_loop(
         let Some(again) = input.hidden()? else {
             return exiting(out);
         };
-        if text != again {
+        if text.expose_secret() != again.expose_secret() {
             writeln!(
                 err,
                 "*** ERROR: Passwords don't match! .. Please try again!"
             )?;
             continue;
         }
-        let token = encrypt_with_passphrase(&text, &key)?;
+        let token = encrypt_with_passphrase(text.expose_secret(), key.expose_secret())?;
         writeln!(out, "\nHere is the obfuscated password:\n{token}")?;
         writeln!(out, "\nInside a test, use the following to decrypt it:\n")?;
         writeln!(
@@ -217,7 +219,7 @@ pub(crate) fn decrypt_loop(
     input: &mut impl Input,
     out: &mut impl Write,
     err: &mut impl Write,
-    passphrase: Option<String>,
+    passphrase: Option<SecretString>,
 ) -> Result<(), Failure> {
     let key = match passphrase {
         Some(key) => key,
@@ -238,7 +240,7 @@ pub(crate) fn decrypt_loop(
         if token.is_empty() {
             continue;
         }
-        match decrypt_with_passphrase(token, &key) {
+        match decrypt_with_passphrase(token, key.expose_secret()) {
             Ok(text) => writeln!(out, "\nHere is the unobfuscated string/password:\n{text}")?,
             Err(error) => writeln!(err, "error: {}", crate::wrong_passphrase(error))?,
         }
@@ -276,8 +278,8 @@ mod tests {
     }
 
     impl Input for Script {
-        fn hidden(&mut self) -> io::Result<Option<String>> {
-            Ok(self.hidden.pop_front().flatten())
+        fn hidden(&mut self) -> io::Result<Option<SecretString>> {
+            Ok(self.hidden.pop_front().flatten().map(SecretString::from))
         }
 
         fn visible(&mut self) -> io::Result<Option<String>> {
@@ -293,7 +295,7 @@ mod tests {
 
     fn run(script: &mut Script, passphrase: Option<&str>, decrypt: bool) -> Printed {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let key = passphrase.map(str::to_owned);
+        let key = passphrase.map(SecretString::from);
         let result = if decrypt {
             decrypt_loop(script, &mut out, &mut err, key)
         } else {
@@ -516,11 +518,14 @@ mod tests {
             "{}",
             printed.err
         );
-        assert!(
-            !printed.err.contains("Verify passphrase"),
-            "{}",
-            printed.err
-        );
+        assert!(!printed.err.contains("Verify passphrase"), "{}", printed.err);
         assert!(printed.out.contains("plain-secret"), "{}", printed.out);
+    }
+
+    #[test]
+    fn what_is_read_without_echo_is_a_secret() {
+        fn secret(_: &io::Result<Option<secrecy::SecretString>>) {}
+        let mut script = Script::hidden(&["p4ss"]);
+        secret(&script.hidden());
     }
 }
