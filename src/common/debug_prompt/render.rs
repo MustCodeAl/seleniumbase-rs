@@ -130,9 +130,7 @@ impl SourceSpot {
 /// use seleniumbase_rs::common::debug_prompt::Failure;
 /// use seleniumbase_rs::SeleniumBaseError;
 ///
-/// let failure = Failure::from_error(&ErrorKind::StaleElement {
-///     selector: "#go".to_owned(),
-/// });
+/// let failure = Failure::from_error(&SeleniumBaseError::stale_element("#go"));
 /// assert_eq!(failure.label(), "stale element");
 /// assert_eq!(failure.selector(), Some("#go"));
 /// ```
