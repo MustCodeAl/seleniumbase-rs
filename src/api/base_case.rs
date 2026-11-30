@@ -573,7 +573,7 @@ impl BaseCase {
         }
     }
 
-    /// Waits up to `timeout` seconds for the element `css` to become invisible.
+    /// Waits up to `timeout` seconds for the element at `selector` to become invisible.
     pub async fn wait_for_element_not_visible(
         &mut self,
         selector: impl Into<Selector>,
@@ -1162,7 +1162,7 @@ impl BaseCase {
         Ok(())
     }
 
-    /// Returns the visible text of the element `css`, or the value of an `<input>` or a `<textarea>`.
+    /// Returns the visible text of the element at `selector`, or the value of an `<input>` or a `<textarea>`.
     pub async fn text(&self, selector: impl Into<Selector>) -> Result<String, SeleniumBaseError> {
         self.text_inner(&selector.into()).await
     }
@@ -1335,7 +1335,7 @@ impl BaseCase {
         self.session.element_present(selector).await
     }
 
-    /// Asserts that the element `css` is displayed, waiting up to the default
+    /// Asserts that the element at `selector` is displayed, waiting up to the default
     /// timeout ([`set_timeout`](Self::set_timeout)) for it, as Python's
     /// `assert_element` does. Use
     /// [`assert_element_present`](Self::assert_element_present) for an element
@@ -1606,7 +1606,7 @@ impl BaseCase {
             .await
     }
 
-    /// Returns the value of `attribute_name` on the element `css`, if there is
+    /// Returns the value of `attribute_name` on the element at `selector`, if there is
     /// one: the HTML attribute, and when the element has none the DOM property
     /// of that name, as Selenium's (and so Python's) `get_attribute` does. So
     /// the `value` of a `<select>` is the chosen option's value, and the
@@ -1709,7 +1709,7 @@ impl BaseCase {
             .await
     }
 
-    /// Waits up to `timeout_secs` for the element `css` to be displayed and
+    /// Waits up to `timeout_secs` for the element at `selector` to be displayed and
     /// contain `text`. The same as
     /// [`wait_for_text_visible`](Self::wait_for_text_visible), as in Python,
     /// where `wait_for_text(text, selector)` is its alias.
@@ -2399,7 +2399,7 @@ impl BaseCase {
         Ok(())
     }
 
-    /// Asserts that the element `css` is displayed. The same as
+    /// Asserts that the element at `selector` is displayed. The same as
     /// [`assert_element`](Self::assert_element), as in Python.
     pub async fn assert_element_visible(
         &self,
@@ -3561,7 +3561,7 @@ impl BaseCase {
         Ok(options)
     }
 
-    /// Sets the `value` property of the element `css` with a script, as
+    /// Sets the `value` property of the element at `selector` with a script, as
     /// Python's `set_value` does: no key events fire, so it is fast and does not
     /// trigger a page that listens for keys.
     ///
@@ -3610,7 +3610,7 @@ impl BaseCase {
         Ok(())
     }
 
-    /// Sets the text of the element `css` with a script: the `value` of an
+    /// Sets the text of the element at `selector` with a script: the `value` of an
     /// `<input>` or `<textarea>` (firing `input` and `change`, as a user's
     /// typing would), the `textContent` of any other element. Waits for the
     /// element to exist first. Corresponds to Python's `set_text`; unlike
@@ -3926,7 +3926,7 @@ impl BaseCase {
         Ok(elem.rendered_text().await.unwrap_or_default())
     }
 
-    /// Types `text` into the element `css`, one key at a time, so the page
+    /// Types `text` into the element at `selector`, one key at a time, so the page
     /// sees every key press. A trailing newline presses Enter instead of
     /// being typed. Corresponds to Python's `press_keys(selector, text)`.
     ///
