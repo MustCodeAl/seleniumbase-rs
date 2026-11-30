@@ -49,8 +49,8 @@
     "To migrate tests, sbrs import-playwright, sbrs import-puppeteer and sbrs import-python write Rust tests; unmapped lines stay as TODO comments."
   ],
   "previousVersions": [
+    { "tag": "v0.12.0" },
     { "tag": "v0.11.2" },
-    { "tag": "v0.11.1" },
-    { "tag": "v0.11.0" }
+    { "tag": "v0.11.1" }
   ]
 }
