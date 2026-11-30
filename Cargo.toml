@@ -24,19 +24,19 @@ repository = "https://github.com/MustCodeAl/seleniumbase-rs"
 # a package adds its own features with `{ workspace = true, features = [...] }`.
 [workspace.dependencies]
 seleniumbase-rs = { path = "." }
-dirs.workspace = true
-jiff.workspace = true
-regex.workspace = true
+dirs = "7.0"
+jiff = "0.2.38"
+regex = "1.13"
 reqwest = { version = "0.13", default-features = false }
 rstest-bdd = "0.6"
-serde_json.workspace = true
-serial_test.workspace = true
-syn.workspace = true
-sysinfo.workspace = true
-tempfile.workspace = true
+serde_json = "1.0"
+serial_test = "4"
+syn = { version = "3", features = ["full", "visit"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+tempfile = { version = "3.27", default-features = false }
 tokio = "1.53"
-tracing.workspace = true
-which.workspace = true
+tracing = "0.1"
+which = "8.0"
 
 
 [workspace.lints.rust]
