@@ -13,7 +13,7 @@ use crate::config::settings_file::SettingsFile;
 use crate::config::test_settings::{TestData, TestSettings};
 use crate::core::test_run::ReportSettings;
 
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The variable that names the fingerprint file to apply to every browser.
 pub const FINGERPRINT_ENV: &str = "SB_FINGERPRINT";
@@ -182,7 +182,7 @@ impl SettingsOverrides {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a value that does not parse (naming
+    /// Returns [`ErrorKind::InvalidConfig`] for a value that does not parse (naming
     /// its variable) and for a result that is not valid.
     ///
     /// # Examples
@@ -242,14 +242,14 @@ struct FingerprintOnly {
 /// otherwise), without checking the rest of the file.
 fn parse_fingerprint_table(path: &Path) -> Result<FingerprintSettings, SeleniumBaseError> {
     let content = fs::read_to_string(path)
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("failed to read settings: {e}")))?;
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("failed to read settings: {e}")))?;
     let file: FingerprintOnly = if path.extension().is_some_and(|ext| ext == "toml") {
         toml::from_str(&content).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to parse TOML settings: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to parse TOML settings: {e}"))
         })?
     } else {
         serde_json::from_str(&content).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to parse settings: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to parse settings: {e}"))
         })?
     };
     Ok(file.fingerprint)
@@ -259,14 +259,14 @@ fn parse_fingerprint_table(path: &Path) -> Result<FingerprintSettings, SeleniumB
 /// otherwise), without checking the rest of the file.
 fn parse_plugins_table(path: &Path) -> Result<PluginSelection, SeleniumBaseError> {
     let content = fs::read_to_string(path)
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("failed to read settings: {e}")))?;
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("failed to read settings: {e}")))?;
     let file: PluginsOnly = if path.extension().is_some_and(|ext| ext == "toml") {
         toml::from_str(&content).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to parse TOML settings: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to parse TOML settings: {e}"))
         })?
     } else {
         serde_json::from_str(&content).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to parse settings: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to parse settings: {e}"))
         })?
     };
     Ok(file.plugins)
@@ -309,7 +309,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a window width without a height
+    /// Returns [`ErrorKind::InvalidConfig`] for a window width without a height
     /// (or the other way round)
     /// or one of zero pixels.
     pub fn validate(&self) -> Result<(), SeleniumBaseError> {
@@ -319,7 +319,7 @@ impl Settings {
             && (size.width == 0 || size.height == 0)
         {
             let side = |pixels: u32| (pixels > 0).then_some(pixels);
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "window_width and window_height must both be set, and above zero: ({:?}, {:?})",
                 side(size.width),
                 side(size.height)
@@ -336,25 +336,25 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] naming the file and the reason.
+    /// [`ErrorKind::InvalidConfig`] naming the file and the reason.
     pub fn check_fingerprint(&self) -> Result<(), SeleniumBaseError> {
         let Some(path) = self.fingerprint.file.as_deref() else {
             return Ok(());
         };
         let raw = fs::read_to_string(path).map_err(|error| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "the fingerprint of the settings ({}): {error}",
                 path.display()
             ))
         })?;
         let parsed: serde_json::Value = serde_json::from_str(&raw).map_err(|error| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "the fingerprint of the settings ({}): {error}",
                 path.display()
             ))
         })?;
         if !parsed.is_object() {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "the fingerprint of the settings ({}): expected a JSON object",
                 path.display()
             )));
@@ -373,7 +373,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] if the settings file cannot be read or its
+    /// [`ErrorKind::InvalidConfig`] if the settings file cannot be read or its
     /// `[fingerprint]` table is not valid.
     pub fn resolve_fingerprint_file<P: AsRef<Path>>(
         config: Option<P>,
@@ -449,7 +449,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if the file cannot be read
+    /// Returns [`ErrorKind::InvalidConfig`] if the file cannot be read
     /// or parsed, or a variable or the result is not valid.
     pub fn load() -> Result<Self, SeleniumBaseError> {
         Self::load_with(None::<&Path>, |name| std::env::var(name).ok())
@@ -481,7 +481,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] if the file cannot be read or is
+    /// [`ErrorKind::InvalidConfig`] if the file cannot be read or is
     /// not valid TOML (JSON for a name that does not end in `.toml`), or its
     /// `[plugins]` table is not a plugin selection.
     pub fn load_plugin_selection<P: AsRef<Path>>(
@@ -722,7 +722,7 @@ impl Settings {
         } = env;
 
         let mut settings = layers::extract(&[below, &layer])
-            .map_err(|error| SeleniumBaseError::InvalidConfig(layers::describe(&error)))?;
+            .map_err(|error| SeleniumBaseError::invalid_config(layers::describe(&error)))?;
         if plugins_named {
             // The variable names the plugins, so the options of the others go with them.
             settings.plugins.prune_unused();
@@ -782,7 +782,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a value that does not parse (naming
+    /// Returns [`ErrorKind::InvalidConfig`] for a value that does not parse (naming
     /// its variable) and for a result that is not valid.
     ///
     /// # Examples
@@ -871,7 +871,7 @@ pub struct SettingsProblem {
 /// does not: `SB_HEADLESS (--headless): cannot parse bool: maybe`.
 pub(crate) fn named(problem: SettingsProblem) -> SeleniumBaseError {
     let SettingsProblem { source, error } = problem;
-    let SeleniumBaseError::InvalidConfig(text) = &error else {
+    let ErrorKind::InvalidConfig(text) = error.kind() else {
         return error;
     };
     if !source.starts_with("SB_") || text.contains(&source) {
@@ -881,14 +881,14 @@ pub(crate) fn named(problem: SettingsProblem) -> SeleniumBaseError {
         .iter()
         .find(|row| row.env == source && row.kind.is_flag() && row.kind.reads_env())
         .map_or_else(String::new, |row| format!(" (--{})", row.long));
-    SeleniumBaseError::InvalidConfig(format!("{source}{flag}: {text}"))
+    SeleniumBaseError::invalid_config(format!("{source}{flag}: {text}"))
 }
 
 pub(crate) fn parse_bool(value: &str) -> Result<bool, SeleniumBaseError> {
     match value.to_lowercase().as_str() {
         "true" | "1" | "yes" | "on" => Ok(true),
         "false" | "0" | "no" | "off" => Ok(false),
-        _ => Err(SeleniumBaseError::InvalidConfig(format!(
+        _ => Err(SeleniumBaseError::invalid_config(format!(
             "cannot parse bool: {value}"
         ))),
     }
@@ -2093,7 +2093,7 @@ mod tests {
         .unwrap_err();
 
         assert!(
-            matches!(not_there, SeleniumBaseError::InvalidConfig(_)),
+            matches!(not_there.kind(), ErrorKind::InvalidConfig(_)),
             "{not_there:?}"
         );
         assert!(

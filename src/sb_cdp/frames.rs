@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use super::page::{Page, is_navigation_race};
 use super::types::Point;
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The name of the isolated world made in a frame of the tab's own process.
 const WORLD: &str = "sbcdp";
@@ -92,13 +92,13 @@ impl Scope {
 /// Whether the page helper gave up on a chain because a frame on its way is
 /// closed to a script, and the frame has to be entered through the protocol.
 pub(super) fn is_frames_request(error: &SeleniumBaseError) -> bool {
-    matches!(error, SeleniumBaseError::CdpDriver(message) if message.contains("sbcdp:frames"))
+    matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("sbcdp:frames"))
 }
 
 /// Whether `error` says a frame, its session or its context went away while it
 /// was being used, which looking again may get past.
 pub(super) fn is_frame_gone(error: &SeleniumBaseError) -> bool {
-    matches!(error, SeleniumBaseError::CdpDriver(message)
+    matches!(error.kind(), ErrorKind::CdpDriver(message)
         if is_navigation_race(message)
             || message.contains("Session with given id not found")
             || message.contains("No frame for given id")
@@ -185,7 +185,7 @@ impl Page {
                 Some(context) => (Arc::clone(&outer.session), Some(context)),
                 None => return Ok(None),
             },
-            Err(SeleniumBaseError::CdpDriver(_)) => {
+            Err(error) if matches!(error.kind(), ErrorKind::CdpDriver(_)) => {
                 match self.browser().frame_session(frame).await? {
                     Some(session) => (session, None),
                     None => return Ok(None),

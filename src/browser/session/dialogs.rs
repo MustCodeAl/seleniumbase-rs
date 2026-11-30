@@ -119,7 +119,7 @@ impl DialogWatch {
                 true
             }
             Some(dialog) => {
-                result = Err(SeleniumBaseError::CdpDriver(format!(
+                result = Err(SeleniumBaseError::cdp_driver(format!(
                     "element not interactable: the open {} is not a prompt",
                     dialog.kind
                 )));
@@ -150,7 +150,7 @@ impl DialogWatch {
         action: impl Future<Output = Result<T, SeleniumBaseError>>,
     ) -> Result<Option<T>, SeleniumBaseError> {
         if let Some(open) = self.current() {
-            return Err(SeleniumBaseError::CdpDriver(format!(
+            return Err(SeleniumBaseError::cdp_driver(format!(
                 "unexpected alert open: {{Alert text : {}}}",
                 open.message
             )));
@@ -165,7 +165,7 @@ impl DialogWatch {
 
 /// WebDriver's answer for an alert command with no alert open.
 fn no_such_alert() -> SeleniumBaseError {
-    SeleniumBaseError::CdpDriver(
+    SeleniumBaseError::cdp_driver(
         "no such alert: no JavaScript dialog is open on this page".to_owned(),
     )
 }

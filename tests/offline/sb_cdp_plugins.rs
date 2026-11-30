@@ -176,10 +176,8 @@ async fn a_failing_on_page_created_fails_the_new_tab_and_closes_it() {
 
     let error = browser.new_page().await.unwrap_err();
 
-    assert!(
-        matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "fails-on-tab"),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "fails-on-tab"),
+    "{error:?}");
     let message = error.to_string();
     assert!(
         message.contains("on_page_created") && message.contains("no stealth for this tab"),
@@ -197,10 +195,8 @@ async fn a_plugin_that_fails_on_the_first_tab_fails_the_launch() {
 
     let error = launch(fails_from(1), &mock).await.unwrap_err();
 
-    assert!(
-        matches!(error, SeleniumBaseError::Plugin { .. }),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::Plugin{ .. }),
+    "{error:?}");
     assert!(
         mock.calls_to("Target.closeTarget").is_empty(),
         "a tab the library did not open is left alone"
@@ -380,10 +376,8 @@ async fn a_failed_launch_tells_the_plugins_once_that_it_ended() {
 
     let error = launch(plugins, &mock).await.unwrap_err();
 
-    assert!(
-        matches!(error, SeleniumBaseError::Plugin { .. }),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::Plugin{ .. }),
+    "{error:?}");
     assert_eq!(
         closes.load(Ordering::SeqCst),
         1,
@@ -451,10 +445,8 @@ async fn a_requirement_the_launch_does_not_meet_stops_it_before_any_command() {
         .await
         .unwrap_err();
 
-    assert!(
-        matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "needs-window"),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "needs-window"),
+    "{error:?}");
     assert!(error.to_string().contains("headless"), "{error}");
     assert!(mock.calls().is_empty(), "{:?}", mock.calls());
     assert_eq!(error.category(), "plugin");
@@ -866,10 +858,8 @@ async fn a_plugin_cannot_take_over_request_interception() {
 
             let error = launch(plugins, &mock).await.unwrap_err();
 
-            assert!(
-                matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "sends-raw"),
-                "{method} (tab: {on_tab}): {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "sends-raw"),
+            "{method} (tab: {on_tab}): {error:?}");
             assert!(error.to_string().contains(method), "{error}");
             assert!(
                 mock.calls_to(method).is_empty(),

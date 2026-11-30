@@ -2202,14 +2202,14 @@ enum Commands {
 fn wrong_passphrase(
     error: seleniumbase_rs::SeleniumBaseError,
 ) -> seleniumbase_rs::SeleniumBaseError {
-    match error {
-        seleniumbase_rs::SeleniumBaseError::Authentication(_) => {
+    match error.kind() {
+        seleniumbase_rs::ErrorKind::Authentication(_) => {
             seleniumbase_rs::SeleniumBaseError::invalid_config(
                 "decryption failed: the passphrase in SB_ENCRYPTION_KEY is wrong, or the token \
                  was modified",
             )
         }
-        other => other,
+        _ => error,
     }
 }
 
@@ -2247,8 +2247,8 @@ async fn solve_captcha_and_expect(
     wait: u64,
 ) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
     if !sb.is_cdp_mode_active() {
-        return Err(seleniumbase_rs::SeleniumBaseError::Unsupported(
-            "solve-captcha presses with DevTools input events: add --cdp or --uc".to_owned(),
+        return Err(seleniumbase_rs::SeleniumBaseError::unsupported(
+            "solve-captcha presses with DevTools input events: add --cdp or --uc",
         ));
     }
 
@@ -2265,7 +2265,7 @@ async fn solve_captcha_and_expect(
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(wait);
         while sb.execute_script(&script).await? != Value::Bool(true) {
             if std::time::Instant::now() >= deadline {
-                return Err(seleniumbase_rs::SeleniumBaseError::AssertionFailed(
+                return Err(seleniumbase_rs::SeleniumBaseError::assertion_failed(
                     format!(
                         "the text '{text}' is not on the page {wait} seconds after the CAPTCHA"
                     ),
@@ -2278,7 +2278,7 @@ async fn solve_captcha_and_expect(
     if let Some(name) = expect_cookie {
         let cookies = sb.cookies().await?;
         if !cookies.iter().any(|cookie| cookie.name == name) {
-            return Err(seleniumbase_rs::SeleniumBaseError::AssertionFailed(
+            return Err(seleniumbase_rs::SeleniumBaseError::assertion_failed(
                 format!("the browser holds no cookie named '{name}'"),
             ));
         }

@@ -165,7 +165,7 @@ impl FromStr for JqcTheme {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] with Python's message when the
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) with Python's message when the
     /// name is not one of the seven themes.
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let lower = text.to_lowercase();
@@ -259,7 +259,7 @@ impl FromStr for JqcColor {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] with Python's message when the
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) with Python's message when the
     /// name is not one of the seven colours.
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         Self::named(text).ok_or_else(|| {
@@ -308,7 +308,7 @@ impl FromStr for JqcWidth {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] when the width is zero or
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when the width is zero or
     /// negative, is not a number, or does not end in `%` or `px`.
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let text = text.trim();
@@ -541,7 +541,7 @@ pub(crate) fn closed_without_answer() -> SeleniumBaseError {
 }
 
 fn invalid(message: impl Into<String>) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(message.into())
+    SeleniumBaseError::invalid_config(message.into())
 }
 
 /// Python's `repr` of a list of strings, as its messages print the choices.
@@ -1006,8 +1006,8 @@ mod tests {
     use crate::browser::config::BrowserConfig;
 
     fn message_of<T: std::fmt::Debug>(result: Result<T, SeleniumBaseError>) -> String {
-        match result {
-            Err(SeleniumBaseError::InvalidConfig(message)) => message,
+        match result.map_err(SeleniumBaseError::into_kind) {
+            Err(crate::error::ErrorKind::InvalidConfig(message)) => message,
             other => panic!("expected an InvalidConfig, got {other:?}"),
         }
     }

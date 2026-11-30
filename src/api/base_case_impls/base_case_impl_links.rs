@@ -88,7 +88,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if no such link appears.
+    /// Returns [`ErrorKind::WaitTimeout`] if no such link appears.
     pub async fn wait_for_link_text_present(
         &self,
         text: &str,
@@ -106,7 +106,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if no such link appears.
+    /// Returns [`ErrorKind::WaitTimeout`] if no such link appears.
     pub async fn wait_for_partial_link_text_present(
         &self,
         text: &str,
@@ -124,7 +124,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if no such link is displayed
+    /// Returns [`ErrorKind::WaitTimeout`] if no such link is displayed
     /// in time.
     pub async fn wait_for_link_text_visible(
         &self,
@@ -175,7 +175,7 @@ impl BaseCase {
     pub async fn href_from_link_text(&mut self, text: &str) -> Result<String, SeleniumBaseError> {
         self.link_attribute(text, "href")
             .await?
-            .ok_or_else(|| SeleniumBaseError::AssertionFailed(format!("Link '{}' has no href", text)))
+            .ok_or_else(|| SeleniumBaseError::assertion_failed(format!("Link '{}' has no href", text)))
     }
 
     /// Returns the HTTP status code for `url`.
@@ -185,7 +185,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Network`] if the request gets no answer.
+    /// Returns [`ErrorKind::Network`] if the request gets no answer.
     pub async fn link_status_code(&self, url: &str) -> Result<u16, SeleniumBaseError> {
         http_status_code(url).await
     }
@@ -193,7 +193,7 @@ impl BaseCase {
     /// Asserts that a link with exact `text` exists.
     pub async fn assert_link(&mut self, text: &str) -> Result<(), SeleniumBaseError> {
         if !self.is_link_text_present(text).await? {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Link '{}' was not found",
                 text
             )));
@@ -205,7 +205,7 @@ impl BaseCase {
     pub async fn assert_link_status_code_is_not_404(&self, url: &str) -> Result<(), SeleniumBaseError> {
         let code = http_status_code(url).await?;
         if code == 404 {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "Link '{}' returned 404",
                 url
             )));

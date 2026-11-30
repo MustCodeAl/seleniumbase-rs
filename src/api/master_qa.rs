@@ -238,7 +238,7 @@ impl MasterQA {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if the `latest_report` folder cannot be
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the `latest_report` folder cannot be
     /// made or cleaned.
     pub fn new(sb: BaseCase) -> Result<Self, SeleniumBaseError> {
         let latest = ensure_latest_report_dir()?;
@@ -307,7 +307,7 @@ impl MasterQA {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if a file or folder of the report
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if a file or folder of the report
     /// cannot be written or moved.
     pub async fn finish(
         mut self,

@@ -19,8 +19,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if nothing matches and
-    /// [`SeleniumBaseError::InvalidSelector`] if the browser rejects the selector.
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches and
+    /// [`ErrorKind::InvalidSelector`] if the browser rejects the selector.
     pub async fn cdp_find_element(&self, selector: impl Into<Selector>) -> Result<CdpNode, SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).find_element(&selector.to_string()).await
@@ -34,7 +34,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if the browser rejects the selector.
+    /// Returns [`ErrorKind::InvalidSelector`] if the browser rejects the selector.
     pub async fn cdp_find_all(&self, selector: impl Into<Selector>) -> Result<Vec<CdpNode>, SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).find_all(&selector.to_string()).await

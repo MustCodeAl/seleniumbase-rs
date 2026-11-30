@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 
 use crate::api::html::BeautifulSoup;
 use crate::artifacts::{confined_path, safe_stem};
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// How long demo mode and slow mode pause after an action unless
 /// [`RunSettingsBuilder::demo_sleep`] says otherwise (Python's
@@ -509,12 +509,12 @@ impl RunSettings {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] for any other value.
+/// Returns [`ErrorKind::InvalidConfig`] for any other value.
 pub(crate) fn check_level(level: f64) -> Result<u8, SeleniumBaseError> {
     (0..=3)
         .find(|&allowed| f64::from(allowed) == level)
         .ok_or_else(|| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "Parameter \"level\" must be set to 0, 1, 2, or 3, not {level}!"
             ))
         })
@@ -525,7 +525,7 @@ pub(crate) fn check_level(level: f64) -> Result<u8, SeleniumBaseError> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if `name` is not a plain name.
+/// Returns [`ErrorKind::InvalidConfig`] if `name` is not a plain name.
 pub(crate) fn baseline_dir(name: &str) -> Result<PathBuf, SeleniumBaseError> {
     let name = if name.is_empty() { "default" } else { name };
     confined_path(&test_baseline_folder(), name)
@@ -642,13 +642,13 @@ fn first_difference(saved: &[Value], current: &[Value]) -> Option<String> {
 
 fn write_baseline(dir: &Path, file: &str, bytes: &[u8]) -> Result<(), SeleniumBaseError> {
     std::fs::write(dir.join(file), bytes).map_err(|e| {
-        SeleniumBaseError::InvalidConfig(format!("failed to write {file} of the baseline: {e}"))
+        SeleniumBaseError::invalid_config(format!("failed to write {file} of the baseline: {e}"))
     })
 }
 
 fn read_baseline(dir: &Path, file: &str) -> Result<String, SeleniumBaseError> {
     std::fs::read_to_string(dir.join(file)).map_err(|e| {
-        SeleniumBaseError::InvalidConfig(format!("failed to read {file} of the baseline: {e}"))
+        SeleniumBaseError::invalid_config(format!("failed to read {file} of the baseline: {e}"))
     })
 }
 
@@ -657,7 +657,7 @@ fn read_baseline(dir: &Path, file: &str) -> Result<String, SeleniumBaseError> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::AssertionFailed`] for a difference and another
+/// Returns [`ErrorKind::AssertionFailed`] for a difference and another
 /// error if the baseline cannot be read or written.
 pub(crate) fn check_page_structure(
     dir: &Path,
@@ -670,7 +670,7 @@ pub(crate) fn check_page_structure(
     let current = tag_levels(html)?;
     if reset || !BASELINE_FILES.iter().all(|file| dir.join(file).is_file()) {
         std::fs::create_dir_all(dir).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to create the baseline folder: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to create the baseline folder: {e}"))
         })?;
         write_baseline(dir, "baseline.png", png)?;
         write_baseline(dir, "page_url.txt", url.as_bytes())?;
@@ -681,10 +681,10 @@ pub(crate) fn check_page_structure(
     }
     write_baseline(dir, "latest.png", png)?;
     if domain(read_baseline(dir, "page_url.txt")?.trim()) != domain(url) {
-        return Err(SeleniumBaseError::AssertionFailed(
+        return Err(SeleniumBaseError::assertion_failed(
             "Page Domain Mismatch Failure: Current Page Domain doesn't match the Page Domain \
-             of the Baseline! Can't compare two completely different sites! Reset the \
-             baseline with RunSettingsBuilder::reset_visual_baseline."
+         of the Baseline! Can't compare two completely different sites! Reset the \
+         baseline with RunSettingsBuilder::reset_visual_baseline."
                 .to_owned(),
         ));
     }
@@ -709,7 +709,7 @@ pub(crate) fn check_page_structure(
     if failures.is_empty() {
         Ok(())
     } else {
-        Err(SeleniumBaseError::AssertionFailed(failures.join("\n")))
+        Err(SeleniumBaseError::assertion_failed(failures.join("\n")))
     }
 }
 
@@ -728,10 +728,13 @@ pub(crate) fn apply_check_level(
     level: f64,
 ) -> Result<(), SeleniumBaseError> {
     match result {
-        Err(SeleniumBaseError::AssertionFailed(difference)) if level <= 0.0 => {
-            tracing::warn!(%difference, "check_window found a difference at level 0 (a dry run)");
-            Ok(())
-        }
+        Err(error) if level <= 0.0 => match error.kind() {
+            ErrorKind::AssertionFailed(difference) => {
+                tracing::warn!(%difference, "check_window found a difference at level 0 (a dry run)");
+                Ok(())
+            }
+            _ => Err(error),
+        },
         other => other,
     }
 }
@@ -739,9 +742,10 @@ pub(crate) fn apply_check_level(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     fn difference() -> Result<(), SeleniumBaseError> {
-        Err(SeleniumBaseError::AssertionFailed(
+        Err(SeleniumBaseError::assertion_failed(
             "Visual regression detected for 'home'".to_owned(),
         ))
     }
@@ -757,7 +761,7 @@ mod tests {
         for level in [1.0, 2.0, 3.0] {
             let error = apply_check_level(difference(), level).unwrap_err();
             assert!(
-                matches!(error, SeleniumBaseError::AssertionFailed(_)),
+                matches!(error.kind(), ErrorKind::AssertionFailed(_)),
                 "level {level}: {error:?}"
             );
         }
@@ -766,12 +770,12 @@ mod tests {
 
     #[test]
     fn level_zero_still_fails_when_the_baseline_cannot_be_read() {
-        let unreadable = Err(SeleniumBaseError::InvalidConfig(
+        let unreadable = Err(SeleniumBaseError::invalid_config(
             "failed to read baseline: denied".to_owned(),
         ));
         assert!(matches!(
-            apply_check_level(unreadable, 0.0),
-            Err(SeleniumBaseError::InvalidConfig(_))
+            apply_check_level(unreadable, 0.0).map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::InvalidConfig(_))
         ));
     }
 
@@ -1035,9 +1039,9 @@ mod tests {
 
     /// Whether the check at `level` fails with a difference.
     fn differs(html: &str, level: u8) -> bool {
-        match check(&baseline(), URL, html, level) {
+        match check(&baseline(), URL, html, level).map_err(SeleniumBaseError::into_kind) {
             Ok(()) => false,
-            Err(SeleniumBaseError::AssertionFailed(_)) => true,
+            Err(ErrorKind::AssertionFailed(_)) => true,
             Err(other) => panic!("not a difference: {other:?}"),
         }
     }
@@ -1195,7 +1199,7 @@ mod tests {
         let error = check(&dir, URL, PAGE, 0).unwrap_err();
 
         assert!(
-            !matches!(error, SeleniumBaseError::AssertionFailed(_)),
+            !matches!(error.kind(), ErrorKind::AssertionFailed(_)),
             "{error:?}"
         );
         assert!(apply_check_level(Err(error), 0.0).is_err());
@@ -1208,7 +1212,10 @@ mod tests {
         }
         for level in [-1.0, 0.5, 4.0, f64::NAN, f64::INFINITY] {
             assert!(
-                matches!(check_level(level), Err(SeleniumBaseError::InvalidConfig(_))),
+                matches!(
+                    check_level(level).map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidConfig(_))
+                ),
                 "{level}"
             );
         }

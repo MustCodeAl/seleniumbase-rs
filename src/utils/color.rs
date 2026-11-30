@@ -85,7 +85,7 @@ impl Color {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Parse`] if the string cannot be parsed as a color.
+    /// Returns [`ErrorKind::Parse`](crate::ErrorKind::Parse) if the string cannot be parsed as a color.
     pub fn from_string(value: &str) -> Result<Self, SeleniumBaseError> {
         let trimmed = value.trim().to_ascii_lowercase();
 

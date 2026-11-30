@@ -118,7 +118,7 @@ pub fn killed_by_the_system(status: ExitStatus) -> bool {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::BrowserLaunch`] if the program cannot be
+/// Returns [`ErrorKind::BrowserLaunch`](crate::ErrorKind::BrowserLaunch) if the program cannot be
 /// started even after the repair.
 pub fn spawn_repairing(
     binary: &Path,

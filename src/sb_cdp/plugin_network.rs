@@ -82,7 +82,7 @@ const BODY_CEILING: usize = 16 * 1024 * 1024;
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::CdpDriver`] if the browser refuses `Fetch.enable`.
+/// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses `Fetch.enable`.
 pub(super) async fn start_router(
     browser: &Browser,
     target: &str,
@@ -189,7 +189,7 @@ impl NetRouter {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] if the browser refuses.
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
     pub(super) async fn apply(&self) -> Result<(), SeleniumBaseError> {
         let handles_auth = self.auth.handles_auth(&self.tab.session);
         let everything = handles_auth || locked(&self.user).is_some();

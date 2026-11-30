@@ -5,7 +5,7 @@
 //! binaries only print them and the logic is tested without a process. A
 //! mistake in what the person typed (an unknown plugin, an option the plugin
 //! refuses, an option of a plugin nothing turns on) is
-//! [`SeleniumBaseError::InvalidConfig`], which `sbrs` reports with exit status
+//! [`ErrorKind::InvalidConfig`], which `sbrs` reports with exit status
 //! 2, as it does for every other value that does not parse.
 //!
 //! Without the feature `plugins` there is nothing to list: [`list`] says so,
@@ -32,6 +32,8 @@ use std::path::Path;
 use crate::browser::config::BrowserConfig;
 use crate::config::plugins::{PLUGINS_ENV, PluginSelection};
 use crate::config::settings::Settings;
+#[cfg(any(feature = "plugins", doc))]
+use crate::error::ErrorKind;
 use crate::error::SeleniumBaseError;
 
 /// What a build without the built-in plugins says, in place of a list.
@@ -46,7 +48,7 @@ const NO_PLUGINS: &str = "this build has no built-in plugin; rebuild with \
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] naming the mistake. For an unknown
+/// [`ErrorKind::InvalidConfig`] naming the mistake. For an unknown
 /// name it lists the known ones.
 ///
 /// # Examples
@@ -153,7 +155,7 @@ impl PluginChoice {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] for a file that cannot be read, and for a flag
+    /// [`ErrorKind::InvalidConfig`] for a file that cannot be read, and for a flag
     /// that is not a plugin name or `NAME.KEY=VALUE`, or sets an option of a plugin that
     /// nothing turns on.
     pub fn load<P, N, O>(
@@ -253,7 +255,7 @@ impl PluginChoice {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] naming the mistake.
+    /// [`ErrorKind::InvalidConfig`] naming the mistake.
     pub fn check(&self) -> Result<(), SeleniumBaseError> {
         check_selection(&self.selection)?;
         #[cfg(feature = "plugins")]
@@ -285,8 +287,8 @@ impl PluginChoice {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] when this build cannot run plugins, and
-/// [`SeleniumBaseError::Plugin`] for an unknown name or options a plugin refuses.
+/// [`ErrorKind::InvalidConfig`] when this build cannot run plugins, and
+/// [`ErrorKind::Plugin`] for an unknown name or options a plugin refuses.
 pub fn apply_to_config(
     config: BrowserConfig,
     selection: &PluginSelection,
@@ -322,7 +324,7 @@ pub fn list(selection: &PluginSelection) -> String {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] when this build has no plugin called
+/// [`ErrorKind::InvalidConfig`] when this build has no plugin called
 /// `name`; the message lists the ones it has.
 pub fn info(name: &str, selection: &PluginSelection) -> Result<String, SeleniumBaseError> {
     #[cfg(feature = "plugins")]
@@ -406,7 +408,7 @@ fn operator_powers(
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] naming the plugin, the capabilities and how to name
+/// [`ErrorKind::InvalidConfig`] naming the plugin, the capabilities and how to name
 /// the plugin yourself.
 #[cfg(feature = "plugins")]
 pub fn check_origins_with(
@@ -640,14 +642,14 @@ fn unknown(name: &str, registry: &Registry) -> SeleniumBaseError {
 /// plugin error, as a usage error: exit status 2 and no advice about hooks.
 #[cfg(feature = "plugins")]
 fn as_usage_error(error: SeleniumBaseError) -> SeleniumBaseError {
-    match error {
-        SeleniumBaseError::Plugin { plugin, reason, .. } if plugin.is_empty() => {
-            SeleniumBaseError::invalid_config(reason)
+    match error.kind() {
+        ErrorKind::Plugin { plugin, reason } if plugin.is_empty() => {
+            SeleniumBaseError::invalid_config(reason.clone())
         }
-        SeleniumBaseError::Plugin { plugin, reason, .. } => {
+        ErrorKind::Plugin { plugin, reason } => {
             SeleniumBaseError::invalid_config(format!("plugin `{plugin}`: {reason}"))
         }
-        other => other,
+        _ => error,
     }
 }
 
@@ -780,7 +782,7 @@ fn no_task(name: &str, registry: &Registry) -> SeleniumBaseError {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] when no built-in plugin called `name` offers a task (the
+/// [`ErrorKind::InvalidConfig`] when no built-in plugin called `name` offers a task (the
 /// message lists the ones that do), when a plugin or its options are refused, and what
 /// [`Settings::to_launch_options`] returns.
 #[cfg(feature = "plugins")]
@@ -827,7 +829,7 @@ pub fn task_launch_options_with(
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] when the input cannot be read or is not JSON.
+/// [`ErrorKind::InvalidConfig`] when the input cannot be read or is not JSON.
 ///
 /// # Examples
 ///
@@ -897,7 +899,7 @@ impl JsonlSink {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] when the file cannot be created.
+    /// [`ErrorKind::InvalidConfig`] when the file cannot be created.
     pub fn open(path: Option<&Path>) -> Result<Self, SeleniumBaseError> {
         let Some(path) = path else {
             return Ok(Self::new(std::io::stdout()));

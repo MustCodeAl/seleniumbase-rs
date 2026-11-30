@@ -277,9 +277,9 @@ impl ActionRecorder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `name` is empty or
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `name` is empty or
     /// contains a path separator (the file always goes directly into `dir`),
-    /// and [`SeleniumBaseError::Io`] if the file cannot be written.
+    /// and [`ErrorKind::Io`](crate::ErrorKind::Io) if the file cannot be written.
     pub fn save_recording_as_test(
         &self,
         dir: &Path,
@@ -427,8 +427,8 @@ impl ActionRecorder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `name` is empty or
-    /// contains a path separator, and [`SeleniumBaseError::Io`] if the file
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `name` is empty or
+    /// contains a path separator, and [`ErrorKind::Io`](crate::ErrorKind::Io) if the file
     /// cannot be written.
     pub fn save_recording_as_feature(
         &self,
@@ -483,8 +483,8 @@ impl ActionRecorder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `name` is empty or
-    /// contains a path separator, and [`SeleniumBaseError::Io`] if the file
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `name` is empty or
+    /// contains a path separator, and [`ErrorKind::Io`](crate::ErrorKind::Io) if the file
     /// cannot be written.
     pub fn save_recording_as_cdp_test(
         &self,
@@ -517,7 +517,7 @@ fn check_file_name(name: &str) -> Result<(), SeleniumBaseError> {
         || name.contains(['/', '\\'])
         || name.contains('\0')
     {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "'{name}' is not a usable test file name: it must be non-empty and contain no path separator"
         )));
     }
@@ -694,10 +694,10 @@ pub const RSTEST_PRELUDE: &str =
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] when the variable is not set.
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when the variable is not set.
 pub fn recorded_secret() -> Result<String, SeleniumBaseError> {
     std::env::var(SECRET_VARIABLE).map_err(|_| {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "the recording holds a password; set {SECRET_VARIABLE} to type it"
         ))
     })
@@ -737,7 +737,7 @@ fn revealed(text: &str) -> Result<String, SeleniumBaseError> {
         return Ok(text.to_owned());
     };
     let secret = std::env::var(SECRET_VARIABLE).map_err(|_| {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "the recording holds a password; set {SECRET_VARIABLE} to type it"
         ))
     })?;
@@ -816,7 +816,7 @@ impl RecorderSession {
     /// Serializes the recording as pretty-printed JSON.
     pub fn to_json(&self) -> Result<String, SeleniumBaseError> {
         serde_json::to_string_pretty(&self.actions).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to serialize recording: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to serialize recording: {e}"))
         })
     }
 
@@ -870,8 +870,8 @@ impl RecorderSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if the file cannot be read, and
-    /// [`SeleniumBaseError::InvalidConfig`] if it is not a recording.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the file cannot be read, and
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if it is not a recording.
     pub fn load(path: &Path) -> Result<Vec<RecordedAction>, SeleniumBaseError> {
         let raw = std::fs::read_to_string(path)?;
         if is_yaml_path(path) {
@@ -901,11 +901,11 @@ impl RecorderSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] naming the line that is
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the line that is
     /// not understood.
     pub fn parse_yaml(raw: &str) -> Result<Vec<RecordedAction>, SeleniumBaseError> {
         let bad = |number: usize, why: &str| {
-            SeleniumBaseError::InvalidConfig(format!("recording line {number}: {why}"))
+            SeleniumBaseError::invalid_config(format!("recording line {number}: {why}"))
         };
         let mut items: Vec<WireAction> = Vec::new();
         for (index, text) in raw.lines().enumerate() {
@@ -950,7 +950,7 @@ impl RecorderSession {
             }
         }
         if let Some(position) = items.iter().position(|item| item.name.is_empty()) {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "recording item {} has no name",
                 position + 1
             )));
@@ -966,7 +966,7 @@ impl RecorderSession {
             return Ok(actions);
         }
         let recorder: ActionRecorder = serde_json::from_str(raw).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to parse recorded actions: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to parse recorded actions: {e}"))
         })?;
         Ok(recorder.actions)
     }
@@ -991,7 +991,7 @@ impl RecorderSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`], before anything runs, when
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig), before anything runs, when
     /// the recording types a password and `SB_RECORDED_SECRET` is not set.
     pub async fn replay(
         sb: &mut BaseCase,
@@ -1035,6 +1035,7 @@ struct RstestRecordingCompiles;
 mod tests {
     use super::command::{ALIASES, CALLABLE_NAMES};
     use super::*;
+    use crate::error::ErrorKind;
 
     #[test]
     fn the_page_script_records_the_top_frame_of_a_document_once() {
@@ -2119,7 +2120,7 @@ mod tests {
                 .save_recording_as_test(&inside, name)
                 .unwrap_err();
             assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
+                matches!(error.kind(), ErrorKind::InvalidConfig(_)),
                 "{name:?}: {error:?}"
             );
         }

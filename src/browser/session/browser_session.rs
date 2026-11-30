@@ -88,22 +88,22 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Unsupported`], naming the engine, on a direct CDP
+    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported), naming the engine, on a direct CDP
     /// attachment (`cdp_url` or `cdp_discovery`): the driver does not exist
     /// there, so use the `cdp_*` methods or
     /// [`pure_cdp_page`](Self::pure_cdp_page).
-    /// [`SeleniumBaseError::SessionNotStarted`] after [`quit`](Self::quit), or
+    /// [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) after [`quit`](Self::quit), or
     /// after a [`reconnect`](Self::reconnect) that could not start the new
     /// browser.
     pub fn webdriver(&self) -> Result<&WebDriver, SeleniumBaseError> {
         match self.driver.as_ref() {
             Some(driver) => Ok(driver),
-            None if self.external_page.is_some() => Err(SeleniumBaseError::Unsupported(
+            None if self.external_page.is_some() => Err(SeleniumBaseError::unsupported(
                 "this needs the WebDriver engine, but the session is a direct CDP attachment \
-                     (cdp_url): use the cdp_* methods or pure_cdp_page()"
+                 (cdp_url): use the cdp_* methods or pure_cdp_page()"
                     .to_owned(),
             )),
-            None => Err(SeleniumBaseError::SessionNotStarted),
+            None => Err(SeleniumBaseError::session_not_started()),
         }
     }
 

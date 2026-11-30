@@ -90,10 +90,8 @@ async fn a_script_that_throws_is_a_protocol_error() {
 
     let error = page.capture_fingerprint().await.unwrap_err();
 
-    assert!(
-        matches!(error, SeleniumBaseError::CdpDriver(_)),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)),
+    "{error:?}");
     assert!(error.to_string().contains("ReferenceError: x"), "{error}");
 }
 
@@ -103,10 +101,8 @@ async fn readings_of_another_version_are_a_stealth_error_not_a_fingerprint() {
 
     let error = page.capture_fingerprint().await.unwrap_err();
 
-    assert!(
-        matches!(error, SeleniumBaseError::Stealth { .. }),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::Stealth{ .. }),
+    "{error:?}");
 }
 
 #[test_log::test(tokio::test)]

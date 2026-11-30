@@ -57,9 +57,9 @@ const MAX_UNPACKED_BYTES: u64 = 64 * 1024 * 1024;
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if `archive` is not a zip file,
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `archive` is not a zip file,
 /// if an entry's path climbs out of `dest` with `..`, or if the archive
-/// unpacks to more than 64 MiB; [`SeleniumBaseError::Io`] if a file cannot be
+/// unpacks to more than 64 MiB; [`ErrorKind::Io`](crate::ErrorKind::Io) if a file cannot be
 /// written. Files already unpacked when an error occurs are left in place. An
 /// entry with an absolute path is unpacked inside `dest`, as if the path were
 /// relative.
@@ -83,16 +83,16 @@ pub fn extract_extension(archive: &[u8], dest: &Path) -> Result<(), SeleniumBase
 
 fn extract_with_limit(archive: &[u8], dest: &Path, limit: u64) -> Result<(), SeleniumBaseError> {
     let mut zip = zip::ZipArchive::new(Cursor::new(archive)).map_err(|error| {
-        SeleniumBaseError::InvalidConfig(format!("the extension is not a readable zip: {error}"))
+        SeleniumBaseError::invalid_config(format!("the extension is not a readable zip: {error}"))
     })?;
     fs::create_dir_all(dest)?;
     let mut written: u64 = 0;
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index).map_err(|error| {
-            SeleniumBaseError::InvalidConfig(format!("entry {index} of the extension: {error}"))
+            SeleniumBaseError::invalid_config(format!("entry {index} of the extension: {error}"))
         })?;
         let Some(relative) = entry.enclosed_name() else {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "the extension has an entry that leaves its folder: {}",
                 entry.name().map_or_else(
                     |error| format!("<unreadable name: {error}>"),
@@ -120,7 +120,7 @@ fn extract_with_limit(archive: &[u8], dest: &Path, limit: u64) -> Result<(), Sel
         )?;
         written += copied;
         if written > limit {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "the extension unpacks to more than {limit} bytes"
             )));
         }
@@ -138,6 +138,7 @@ fn is_archiver_litter(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use crate::error::ErrorKind;
     use std::collections::BTreeSet;
     use std::io::Write;
 
@@ -346,7 +347,7 @@ mod tests {
         let dest = outer.path().join("extension");
         let error = extract_extension(&archive, &dest).expect_err("path traversal is refused");
         assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
             "{error:?}"
         );
         assert!(!outer.path().join("escaped.txt").exists());
@@ -367,7 +368,7 @@ mod tests {
         let dest = tempfile::tempdir().expect("a temporary folder");
         let error = extract_with_limit(&archive, dest.path(), 1000).expect_err("over the limit");
         assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
             "{error:?}"
         );
         // The limit counts what is written, so an archive at the limit passes.
@@ -380,7 +381,7 @@ mod tests {
         let error =
             extract_extension(b"this is not a zip file", dest.path()).expect_err("not an archive");
         assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
             "{error:?}"
         );
     }

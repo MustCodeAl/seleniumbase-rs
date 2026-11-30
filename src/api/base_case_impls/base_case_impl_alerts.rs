@@ -6,7 +6,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if no alert opens in time.
+    /// Returns [`ErrorKind::WaitTimeout`] if no alert opens in time.
     ///
     /// # Examples
     ///
@@ -28,7 +28,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if no alert appears in time.
+    /// Returns [`ErrorKind::WaitTimeout`] if no alert appears in time.
     pub async fn wait_for_and_switch_to_alert(
         &self,
         timeout_secs: u64,

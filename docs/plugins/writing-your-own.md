@@ -233,7 +233,7 @@ sequenceDiagram
 | `on_close` | nothing | Once per launch, when the browser closes or is dropped | The error is logged, and the other plugins still run |
 
 Errors fail closed: a plugin that did not run must not leave a browser without
-what it adds. They come back as `SeleniumBaseError::Plugin`, which names the
+what it adds. They come back as `ErrorKind::Plugin`, which names the
 plugin and the hook. At each point, plugins run in the order of their phase,
 then of their `requires`, `after` and `before` edges, then in the order they
 were added. The exact points for each engine are in
@@ -1351,7 +1351,7 @@ To make a plugin known by name, put `Descriptor::of::<P>()` into a `Registry`.
 `Registry::build(&PluginSpec)` builds one plugin from a name and options, and
 `Registry::plugin_set(&[PluginSpec])` builds a strict set. `plugin_host::build_with`
 does the same from a `PluginSelection` and reports a mistake as
-`SeleniumBaseError::Plugin`.
+`ErrorKind::Plugin`.
 
 ## Worked example: block-resources
 

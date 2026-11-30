@@ -152,13 +152,13 @@ impl DeferredSpec {
     pub fn parse(raw: &str) -> Result<Self, SeleniumBaseError> {
         let trimmed = raw.trim();
         let (kind, rest) = trimmed.split_once('=').ok_or_else(|| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "invalid assertion spec '{trimmed}': expected <kind>=<value>"
             ))
         })?;
         let rest = rest.trim();
         if rest.is_empty() {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "invalid assertion spec '{trimmed}': missing value"
             )));
         }
@@ -166,14 +166,14 @@ impl DeferredSpec {
             "element" => Ok(Self::Element(rest.to_owned())),
             "text" => {
                 let (selector, expected) = split_text_spec(rest).ok_or_else(|| {
-                    SeleniumBaseError::InvalidConfig(format!(
+                    SeleniumBaseError::invalid_config(format!(
                         "invalid assertion spec '{trimmed}': expected text=<selector>:<expected>"
                     ))
                 })?;
                 let selector = selector.trim();
                 let expected = expected.trim();
                 if selector.is_empty() || expected.is_empty() {
-                    return Err(SeleniumBaseError::InvalidConfig(format!(
+                    return Err(SeleniumBaseError::invalid_config(format!(
                         "invalid assertion spec '{trimmed}': selector and text are required"
                     )));
                 }
@@ -181,7 +181,7 @@ impl DeferredSpec {
             }
             "title" => Ok(Self::Title(rest.to_owned())),
             "url" => Ok(Self::Url(rest.to_owned())),
-            other => Err(SeleniumBaseError::InvalidConfig(format!(
+            other => Err(SeleniumBaseError::invalid_config(format!(
                 "unknown assertion kind '{other}': expected element, text, title, or url"
             ))),
         }
@@ -211,7 +211,7 @@ pub fn parse_deferred_specs(raw: &[String]) -> Result<Vec<DeferredSpec>, Seleniu
     if errors.is_empty() {
         Ok(specs)
     } else {
-        Err(SeleniumBaseError::InvalidConfig(errors.join("; ")))
+        Err(SeleniumBaseError::invalid_config(errors.join("; ")))
     }
 }
 
@@ -240,7 +240,7 @@ pub fn parse_deferred_spec_json(raw: &str) -> Result<Vec<DeferredSpec>, Selenium
     }
 
     let invalid = |e: serde_json::Error| {
-        SeleniumBaseError::InvalidConfig(format!("failed to parse deferred spec file: {e}"))
+        SeleniumBaseError::invalid_config(format!("failed to parse deferred spec file: {e}"))
     };
     let entries = if raw.trim_start().starts_with('[') {
         serde_json::from_str::<Vec<String>>(raw).map_err(invalid)?

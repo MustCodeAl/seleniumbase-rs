@@ -323,7 +323,7 @@ so it reads what your page shows instead: a token in the widget's hidden
 response field, the clearance cookie, or a page that moved on to one with no
 widget. If the page has the field and no token comes within five seconds it
 presses again after a short, growing wait, up to three presses, and then fails
-with `SeleniumBaseError::Captcha`. A page with no response field cannot show a
+with `ErrorKind::Captcha`. A page with no response field cannot show a
 result, so the widget is pressed once and the answer is "not verified" (see
 `solve_captcha_with` and `Solved::evidence`; pass `SolveOptions::success_marker`
 to name something your page shows when it worked).
@@ -359,7 +359,7 @@ use seleniumbase_rs::{tokio, SeleniumBaseError};
 /// drawn, and a press that early is lost. `solve_captcha` knows: it reads the
 /// widget's response field, waits up to five seconds for a token after each
 /// press, and presses again (up to three times) when none came. It fails with
-/// `SeleniumBaseError::Captcha` if none ever does.
+/// `ErrorKind::Captcha` if none ever does.
 async fn press_until_token(
     page: &Page,
     widget: Captcha,
@@ -463,9 +463,10 @@ async fn wait_for_token(sb: &mut BaseCase, css: &str, seconds: u32) -> Result<St
         }
         sb.sleep(0.25).await;
     }
-    Err(SeleniumBaseError::WaitTimeout(format!(
-        "no token in {css} after {seconds} seconds"
-    )))
+    Err(SeleniumBaseError::wait_timeout(
+        format!("no token in {css} after {seconds} seconds"),
+        None,
+    ))
 }
 
 #[tokio::test]
@@ -578,7 +579,7 @@ challenge:
 
 **Likely cause.** The wrong site key (not a test key), or the click came before the widget was ready.
 
-**Fix.** `solve_captcha` already presses again (up to three presses) when the token field stays empty, and fails with `SeleniumBaseError::Captcha` if it never fills: raise the attempts or `SolveOptions::verify_timeout` if the widget is slow; check the key in the page source; take a screenshot (`save_screenshot`) to see the widget.
+**Fix.** `solve_captcha` already presses again (up to three presses) when the token field stays empty, and fails with `ErrorKind::Captcha` if it never fills: raise the attempts or `SolveOptions::verify_timeout` if the widget is slow; check the key in the page source; take a screenshot (`save_screenshot`) to see the widget.
 
 </Accordion>
 

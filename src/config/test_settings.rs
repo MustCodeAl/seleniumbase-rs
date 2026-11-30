@@ -100,7 +100,7 @@ impl TestData {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] naming the 24 choices when
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the 24 choices when
     /// `text` is not one of [`VALID_ENVS`] (any letter case).
     ///
     /// # Examples
@@ -117,7 +117,7 @@ impl TestData {
         if VALID_ENVS.contains(&env.as_str()) {
             Ok(env)
         } else {
-            Err(SeleniumBaseError::InvalidConfig(format!(
+            Err(SeleniumBaseError::invalid_config(format!(
                 "invalid value '{}' for --env (SB_ENV): choose from {}",
                 text.trim(),
                 VALID_ENVS.join(", ")
@@ -132,7 +132,7 @@ impl TestData {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] when the text is not a
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when the text is not a
     /// dictionary.
     ///
     /// # Examples
@@ -147,9 +147,9 @@ impl TestData {
     /// ```
     pub fn parse_variables(text: &str) -> Result<Map<String, Value>, SeleniumBaseError> {
         let refusal = || {
-            SeleniumBaseError::InvalidConfig(
+            SeleniumBaseError::invalid_config(
                 "Expecting a dictionary for \"variables\"!\n\
-                 Eg. --variables='{\"KEY1\":\"VALUE\",\"KEY2\":123}'"
+             Eg. --variables='{\"KEY1\":\"VALUE\",\"KEY2\":123}'"
                     .to_owned(),
             )
         };

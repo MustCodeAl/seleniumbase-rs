@@ -153,7 +153,7 @@ impl AdBlockList {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for the first entry that
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for the first entry that
     /// is not a valid host name; see [`add_host`](Self::add_host).
     pub fn from_hosts<I, S>(hosts: I) -> Result<Self, SeleniumBaseError>
     where
@@ -215,7 +215,7 @@ impl AdBlockList {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if the file cannot be read.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the file cannot be read.
     pub fn from_file(path: impl AsRef<Path>) -> Result<ParsedList, SeleniumBaseError> {
         Ok(Self::parse(&std::fs::read_to_string(path)?))
     }
@@ -257,7 +257,7 @@ impl AdBlockList {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `host` is not a plain
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `host` is not a plain
     /// host name with at least two labels: a URL, a path, a port, an address,
     /// or an empty string is refused rather than quietly never matching.
     pub fn add_host(&mut self, host: &str) -> Result<bool, SeleniumBaseError> {
@@ -345,7 +345,7 @@ impl AdBlockList {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if more than
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if more than
     /// [`MAX_URL_PATTERNS`] patterns are left, naming the count. The list is
     /// not cut short: trim it, or block fewer hosts.
     pub fn bounded_url_patterns(&self) -> Result<Vec<String>, SeleniumBaseError> {
@@ -442,6 +442,7 @@ fn normalize_host(raw: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     #[test]
     fn a_host_blocks_itself_and_its_subdomains() {
@@ -733,7 +734,10 @@ mod tests {
         );
 
         let over = hosts(MAX_URL_PATTERNS / 2 + 1);
-        let Err(SeleniumBaseError::InvalidConfig(message)) = over.bounded_url_patterns() else {
+        let Err(ErrorKind::InvalidConfig(message)) = over
+            .bounded_url_patterns()
+            .map_err(SeleniumBaseError::into_kind)
+        else {
             panic!("a list over the limit must be refused");
         };
         assert!(

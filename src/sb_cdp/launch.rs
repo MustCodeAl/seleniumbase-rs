@@ -69,7 +69,7 @@ impl Proxy {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if the server part is empty.
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the server part is empty.
     pub fn parse(spec: &str) -> Result<Self, SeleniumBaseError> {
         // A scheme prefix such as "http://" stays on the server part.
         let (scheme, rest) = match spec.split_once("://") {
@@ -844,6 +844,7 @@ fn parse_endpoint(content: &str) -> Option<(u16, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
     use serde_json::json;
 
     fn args_for(builder: LaunchOptionsBuilder) -> Vec<String> {
@@ -862,7 +863,7 @@ mod tests {
             .unwrap_err();
 
         assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "no-such-plugin"),
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "no-such-plugin"),
             "{error:?}"
         );
         assert!(error.to_string().contains("known:"), "{error}");
@@ -896,7 +897,7 @@ mod tests {
             .build()
             .unwrap_err();
         assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "shield"),
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "shield"),
             "{error:?}"
         );
 
@@ -1215,7 +1216,7 @@ mod tests {
         std::fs::write(&file, "not json").unwrap();
         let error = write_preferences(damaged.path(), &prefs).unwrap_err();
         assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
             "{error:?}"
         );
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "not json");
@@ -1274,8 +1275,8 @@ mod tests {
             .build()
             .unwrap();
         assert!(matches!(
-            resolve_binary(&options),
-            Err(SeleniumBaseError::BrowserLaunch { .. })
+            resolve_binary(&options).map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::BrowserLaunch { .. })
         ));
     }
 }

@@ -54,7 +54,7 @@ fn addon_path(path: &Path) -> Result<String, SeleniumBaseError> {
     use std::path::Component;
 
     let refuse =
-        |why: &str| SeleniumBaseError::InvalidConfig(format!("the add-on path {path:?} {why}"));
+        |why: &str| SeleniumBaseError::invalid_config(format!("the add-on path {path:?} {why}"));
     if path.to_string_lossy().trim().is_empty() {
         return Err(refuse("is empty"));
     }
@@ -102,13 +102,13 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Unsupported`] unless the session is a
+    /// Returns [`ErrorKind::Unsupported`] unless the session is a
     /// Firefox one (Chromium browsers load their extensions at launch, through
     /// [`extension_dir`](crate::BrowserConfigBuilder::extension_dir)), and
-    /// [`SeleniumBaseError::InvalidConfig`] if `path` is empty, goes up through
+    /// [`ErrorKind::InvalidConfig`] if `path` is empty, goes up through
     /// `..`, does not exist, or is neither an `.xpi` file nor a directory;
     /// nothing is sent to the driver in these cases. A refusal by geckodriver
-    /// (a broken add-on, say) is a [`SeleniumBaseError::WebDriver`].
+    /// (a broken add-on, say) is a [`ErrorKind::WebDriver`].
     ///
     /// # Examples
     ///
@@ -140,16 +140,14 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Unsupported`] unless the session is a
-    /// Firefox one, [`SeleniumBaseError::InvalidConfig`] if `id` is empty (nothing
-    /// is sent), and [`SeleniumBaseError::WebDriver`] if geckodriver refuses.
+    /// Returns [`ErrorKind::Unsupported`] unless the session is a
+    /// Firefox one, [`ErrorKind::InvalidConfig`] if `id` is empty (nothing
+    /// is sent), and [`ErrorKind::WebDriver`] if geckodriver refuses.
     pub async fn uninstall_addon(&self, id: &str) -> Result<(), SeleniumBaseError> {
         self.require_firefox("uninstall_addon")?;
         if id.trim().is_empty() {
-            return Err(SeleniumBaseError::InvalidConfig(
-                "uninstall_addon needs the id that install_addon returned, not an empty one"
-                    .to_owned(),
-            ));
+            return Err(SeleniumBaseError::invalid_config("uninstall_addon needs the id that install_addon returned, not an empty one"
+                .to_owned()));
         }
         self.session.webdriver()?
             .cmd(GeckoAddonCommand::Uninstall { id: id.to_owned() })
@@ -162,7 +160,7 @@ impl BaseCase {
         if self.config.browser.kind == crate::browser::config::Browser::Firefox {
             return Ok(());
         }
-        Err(SeleniumBaseError::Unsupported(format!(
+        Err(SeleniumBaseError::unsupported(format!(
             "{what} needs a Firefox session, because add-ons are installed through geckodriver; \
              this one is {}. A Chromium browser loads its extensions at launch, with \
              BrowserConfigBuilder::extension_dir or extension_archive.",
@@ -289,9 +287,7 @@ mod tests_addon {
         let uninstall = sb.uninstall_addon(ADDON_ID).await.expect_err("not Firefox");
 
         for error in [install, uninstall] {
-            let SeleniumBaseError::Unsupported(message) = &error else {
-                panic!("expected Unsupported, got {error:?}");
-            };
+            let ErrorKind::Unsupported(message) = error.kind() else { panic!("expected Unsupported, got {error:?}"); };
             assert!(
                 message.contains("Firefox") && message.contains("chrome"),
                 "{message}"
@@ -323,10 +319,8 @@ mod tests_addon {
             let error = sb.install_addon(path, AddonLifetime::Temporary)
                 .await
                 .expect_err(&format!("{path:?} ({why}) is refused"));
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
-                "{path:?}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{path:?}: {error:?}");
         }
         // The one that is fine is not refused for being near the others.
         sb.install_addon(&file, AddonLifetime::Temporary).await.expect("installs");
@@ -340,10 +334,8 @@ mod tests_addon {
 
         for id in ["", "   "] {
             let error = sb.uninstall_addon(id).await.expect_err("needs an id");
-            assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+            "{error:?}");
         }
         assert!(addon_requests(&driver).is_empty());
     }
@@ -363,14 +355,10 @@ mod tests_addon {
             .await
             .expect_err("refused");
 
-        assert!(
-            matches!(install, SeleniumBaseError::WebDriver(_)),
-            "{install:?}"
-        );
-        assert!(
-            matches!(uninstall, SeleniumBaseError::WebDriver(_)),
-            "{uninstall:?}"
-        );
+        assert!(matches!(install.kind(), ErrorKind::WebDriver(_)),
+        "{install:?}");
+        assert!(matches!(uninstall.kind(), ErrorKind::WebDriver(_)),
+        "{uninstall:?}");
     }
 
     #[test]

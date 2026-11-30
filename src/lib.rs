@@ -234,7 +234,7 @@ pub use config::{LogFormat, RuntimeConfig};
 #[doc(inline)]
 pub use cookie::{Cookie, SameSite};
 #[doc(inline)]
-pub use error::{DriverError, DriverErrorKind, Result, ResultExt, SeleniumBaseError};
+pub use error::{DriverError, DriverErrorKind, ErrorKind, Result, ResultExt, SeleniumBaseError};
 #[doc(inline)]
 pub use sb_cdp::ResilientLocator;
 #[doc(inline)]

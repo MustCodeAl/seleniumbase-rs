@@ -19,9 +19,9 @@ const COMMENTED: &str = include_str!("../../../../tests/cli_objects_compile/comm
 /// What `extract-objects` writes for it.
 const OBJECTS: &str = include_str!("../../../../tests/cli_objects_compile/page_objects.rs");
 
-/// The exit status of `SeleniumBaseError::InvalidConfig`.
+/// The exit status of `ErrorKind::InvalidConfig`.
 const INVALID: i32 = 2;
-/// The exit status of a file that cannot be read (`SeleniumBaseError::Io`).
+/// The exit status of a file that cannot be read (`ErrorKind::Io`).
 const IO_FAILURE: i32 = 6;
 
 fn run(dir: &Path, args: &[&str]) -> Output {

@@ -105,7 +105,7 @@ impl Shutdown {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Unsupported`] if the operating system
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the operating system
     /// refuses the handler.
     pub fn install() -> Result<Self, SeleniumBaseError> {
         Ok(Self {
@@ -187,7 +187,7 @@ impl Os {
         use tokio::signal::unix::{SignalKind, signal};
         let handler = |kind, name| {
             signal(kind).map_err(|e| {
-                SeleniumBaseError::Unsupported(format!("failed to install {name} handler: {e}"))
+                SeleniumBaseError::unsupported(format!("failed to install {name} handler: {e}"))
             })
         };
         Ok(Self {
@@ -236,7 +236,7 @@ impl Os {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Unsupported`] if the handler cannot be
+/// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the handler cannot be
 /// installed.
 pub async fn wait_for_shutdown_signal() -> Result<Signal, SeleniumBaseError> {
     Ok(Shutdown::install()?.recv().await)
@@ -249,7 +249,7 @@ pub async fn wait_for_shutdown_signal() -> Result<Signal, SeleniumBaseError> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Unsupported`] if the handlers cannot be
+/// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the handlers cannot be
 /// installed, in which case `work` has not started.
 pub async fn run_until_shutdown<F: Future>(
     work: F,
@@ -289,7 +289,7 @@ pub fn timeout_from_env() -> Duration {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if the text is not a whole
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the text is not a whole
 /// number of seconds.
 pub fn parse_timeout(value: Option<&str>) -> Result<Duration, SeleniumBaseError> {
     let Some(text) = value.map(str::trim).filter(|text| !text.is_empty()) else {

@@ -123,7 +123,7 @@ mod tests_cookie_calls {
     async fn any_other_driver_error_is_still_an_error() {
         let sb = page_with_sid().base_case().await;
         let error = sb.cookie("broken").await.unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::WebDriver(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::WebDriver(_)), "{error:?}");
     }
 
     #[tokio::test]
@@ -283,7 +283,7 @@ mod tests_cookie_calls {
 
         let error = sb.cookies().await.unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::CdpDriver(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
     }
 
     #[tokio::test]

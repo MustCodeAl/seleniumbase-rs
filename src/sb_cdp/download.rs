@@ -36,7 +36,7 @@ use serde_json::Value;
 use super::client::Events;
 use super::page::Page;
 use crate::artifacts::{bare_file_name, confined_path};
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 use crate::js_code::quote;
 
 /// `path` without the `\\?\` prefix `canonicalize` gives on Windows
@@ -194,10 +194,10 @@ async fn follow(
                     match event.params["state"].as_str() {
                         Some("completed") => return saved_file(dir, download, &event.params),
                         Some("canceled") => {
-                            return Err(SeleniumBaseError::Download {
+                            return Err(SeleniumBaseError::from(ErrorKind::Download {
                                 url: download.source.clone(),
                                 reason: "the browser cancelled the download".to_owned(),
-                            });
+                            }));
                         }
                         _ => {}
                     }
@@ -228,13 +228,13 @@ fn saved_file(
     if path.is_file() {
         Ok(path)
     } else {
-        Err(SeleniumBaseError::Download {
+        Err(SeleniumBaseError::from(ErrorKind::Download {
             url: download.source.clone(),
             reason: format!(
                 "the browser reported the download as finished, but there is no file at {}",
                 path.display()
             ),
-        })
+        }))
     }
 }
 
@@ -279,10 +279,10 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Download`] if the page cannot fetch the
+    /// Returns [`ErrorKind::Download`] if the page cannot fetch the
     /// address (a status above 399, a network error, CORS) or the browser
-    /// cancels the download, [`SeleniumBaseError::WaitTimeout`] if the download
-    /// does not begin or does not end in time, and [`SeleniumBaseError::Io`] if
+    /// cancels the download, [`ErrorKind::WaitTimeout`] if the download
+    /// does not begin or does not end in time, and [`ErrorKind::Io`] if
     /// `dir` cannot be created.
     ///
     /// # Examples
@@ -313,7 +313,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `path` does not end in a
+    /// Returns [`ErrorKind::InvalidConfig`] if `path` does not end in a
     /// plain file name, before the browser is asked for anything, and the
     /// errors of [`download_file`](Self::download_file) otherwise.
     pub async fn save_file_as(
@@ -323,7 +323,7 @@ impl Page {
     ) -> Result<PathBuf, SeleniumBaseError> {
         let path = path.as_ref();
         let name = path.file_name().and_then(OsStr::to_str).ok_or_else(|| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "{} does not end in a file name",
                 path.display()
             ))
@@ -357,9 +357,9 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the click starts no
+    /// Returns [`ErrorKind::WaitTimeout`] if the click starts no
     /// download in time (a link to a page or an image is displayed, not
-    /// downloaded) or the download does not end, [`SeleniumBaseError::Download`]
+    /// downloaded) or the download does not end, [`ErrorKind::Download`]
     /// if the browser cancels it, and the errors of
     /// [`Locator::click`](super::Locator::click) if the element cannot be clicked.
     pub async fn download_by_click(
@@ -385,9 +385,9 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `name` is not a plain
+    /// Returns [`ErrorKind::InvalidConfig`] if `name` is not a plain
     /// file name (it cannot name a file outside the folder), and
-    /// [`SeleniumBaseError::WaitTimeout`] naming the file and the folder if it
+    /// [`ErrorKind::WaitTimeout`] naming the file and the folder if it
     /// is not there after `timeout`.
     pub async fn assert_downloaded_file(
         &self,
@@ -427,12 +427,9 @@ impl Page {
         // Listen first: the download can begin before the script returns.
         let events = self.browser().events();
         if let Err(error) = self.evaluate(fetch_script(url, name)).await {
-            return Err(match error {
-                SeleniumBaseError::CdpDriver(reason) => SeleniumBaseError::Download {
-                    url: url.to_owned(),
-                    reason,
-                },
-                other => other,
+            return Err(match error.kind() {
+                ErrorKind::CdpDriver(reason) => SeleniumBaseError::download(url, reason),
+                _ => error,
             });
         }
         finished_download(

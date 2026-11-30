@@ -205,7 +205,7 @@ windows:
   window. The fingerprint reaches a window when the automation opens or picks
   it. The app's other windows are left as they are.
 - **A proxy is refused.** `proxy`, `proxy_pac_url` and a fingerprint's proxy make
-  the build fail with `SeleniumBaseError::InvalidConfig`. Configure the proxy in
+  the build fail with `ErrorKind::InvalidConfig`. Configure the proxy in
   the app before it starts.
 - **A user agent or locale needs a fingerprint.** On their own they are launch
   flags, which cannot reach a running app, so they are refused.
@@ -216,7 +216,7 @@ windows:
 The [CDP reference](/ecosystem/tauri-api/cdp#what-attaching-changes-in-the-app)
 has the full list. A method that needs a driver (`chromedriver_version`,
 `cdp_events`, `install_addon`, Recorder Mode) answers
-`SeleniumBaseError::Unsupported` and names the alternative.
+`ErrorKind::Unsupported` and names the alternative.
 
 <Warning>
 

@@ -394,7 +394,6 @@ expression: text
               "authentication",
               "mcp",
               "python_migration",
-              "skipped",
               "test_lifecycle",
               "database",
               "plugin",

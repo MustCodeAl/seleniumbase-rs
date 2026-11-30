@@ -76,9 +76,9 @@ impl Mismatches {
     pub fn finish(self, outcome: Result<()>) -> Result<()> {
         match (outcome, self.report()) {
             (Ok(()), None) => Ok(()),
-            (Ok(()), Some(report)) => Err(SeleniumBaseError::AssertionFailed(report)),
+            (Ok(()), Some(report)) => Err(SeleniumBaseError::assertion_failed(report)),
             (Err(error), None) => Err(error),
-            (Err(error), Some(report)) => Err(SeleniumBaseError::AssertionFailed(format!(
+            (Err(error), Some(report)) => Err(SeleniumBaseError::assertion_failed(format!(
                 "{error}\nBefore that, {report}"
             ))),
         }

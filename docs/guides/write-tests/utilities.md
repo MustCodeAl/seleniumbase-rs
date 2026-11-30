@@ -56,13 +56,13 @@ flowchart LR
   A["Action: click, type_text, text, ..."] --> B{"Element ready?"}
   B -- "yes" --> C["Act"]
   B -- "not yet" --> D["Poll again"] --> B
-  B -- "timeout passed (10 s by default)" --> E["SeleniumBaseError::WaitTimeout"]
+  B -- "timeout passed (10 s by default)" --> E["ErrorKind::WaitTimeout"]
 ```
 
 *What an action does while it waits.*
 
 If the element never gets there, the action fails with
-`SeleniumBaseError::WaitTimeout`, which names the selector and the state it was
+`ErrorKind::WaitTimeout`, which names the selector and the state it was
 waiting for. You do not need a manual wait before every action, but explicit
 waits are still useful for precise timing or for waiting on dynamic state.
 

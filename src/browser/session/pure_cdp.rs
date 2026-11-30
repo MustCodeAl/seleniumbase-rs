@@ -160,7 +160,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// The engine's error, or [`SeleniumBaseError::SessionNotStarted`] after
+    /// The engine's error, or [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) after
     /// [`quit`](Self::quit).
     pub async fn window_handles(&self) -> Result<Vec<String>, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
@@ -302,7 +302,7 @@ impl BrowserSession {
     /// # Errors
     ///
     /// The driver's error if the element is not a frame; on a direct CDP
-    /// attachment, [`SeleniumBaseError::InvalidSelector`] for an element that
+    /// attachment, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) for an element that
     /// is neither an `<iframe>` nor a `<frame>`.
     pub(crate) async fn enter_frame_element(
         &self,
@@ -320,7 +320,7 @@ impl BrowserSession {
             .as_locator()
             .filter(|_| tag == "iframe" || tag == "frame")
         else {
-            return Err(SeleniumBaseError::InvalidSelector(format!(
+            return Err(SeleniumBaseError::invalid_selector(format!(
                 "'{element}' is a <{tag}>, not an <iframe> or a <frame>, so the session cannot \
                      switch into it"
             )));
@@ -333,7 +333,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// The driver's error, or [`SeleniumBaseError::SessionNotStarted`] after
+    /// The driver's error, or [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) after
     /// [`quit`](Self::quit).
     pub async fn switch_to_parent_frame(&self) -> Result<(), SeleniumBaseError> {
         if self.external_page.is_some() {
@@ -348,8 +348,8 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::ElementNotFound`] if nothing matches,
-    /// [`SeleniumBaseError::InvalidSelector`] if the selector cannot match.
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches,
+    /// [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector cannot match.
     pub(super) async fn cdp_find(
         &self,
         page: &Page,
@@ -368,7 +368,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidSelector`] if the selector cannot match.
+    /// [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector cannot match.
     pub(super) async fn cdp_find_all(
         &self,
         page: &Page,

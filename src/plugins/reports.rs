@@ -181,11 +181,10 @@ fn to_result(test: &str, elapsed: Duration, outcome: &Result<()>) -> TestResult 
     }
 }
 
-/// How `outcome` ended: a skip is not a failure.
+/// How `outcome` ended.
 fn status_of(outcome: &Result<()>) -> TestStatus {
     match outcome {
         Ok(()) => TestStatus::Passed,
-        Err(error) if error.is_skipped() => TestStatus::Skipped,
         Err(_) => TestStatus::Failed,
     }
 }

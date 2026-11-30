@@ -433,7 +433,7 @@ impl BaseCase {
         if elements.len() == count {
             Ok(())
         } else {
-            Err(SeleniumBaseError::AssertionFailed(format!(
+            Err(SeleniumBaseError::assertion_failed(format!(
                 "expected {count} elements for '{selector}', found {}",
                 elements.len()
             )))
@@ -1358,7 +1358,7 @@ Add a parser test and a round-trip coherence test.
 </Steps>
 
 Keep parser logic defensive: unknown fields should not fail; invalid values
-should produce `SeleniumBaseError::InvalidConfig` with the field name.
+should produce `ErrorKind::InvalidConfig` with the field name.
 
 ## Test patterns
 

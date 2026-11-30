@@ -148,7 +148,7 @@ impl PoolOptionsBuilder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if a count is zero or above
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if a count is zero or above
     /// 256, or the timeout is zero.
     pub fn build(self) -> Result<PoolOptions, SeleniumBaseError> {
         for (name, value) in [
@@ -157,13 +157,13 @@ impl PoolOptionsBuilder {
             ("retire_after", self.retire_after),
         ] {
             if !(1..=256).contains(&value) {
-                return Err(SeleniumBaseError::InvalidConfig(format!(
+                return Err(SeleniumBaseError::invalid_config(format!(
                     "{name} must be between 1 and 256, got {value}"
                 )));
             }
         }
         if self.acquire_timeout.is_zero() {
-            return Err(SeleniumBaseError::InvalidConfig(
+            return Err(SeleniumBaseError::invalid_config(
                 "acquire_timeout must be greater than zero".to_owned(),
             ));
         }
@@ -351,8 +351,8 @@ impl BrowserPool {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if no slot frees up in time,
-    /// [`SeleniumBaseError::BrowserDisconnected`] if the pool is closed, and
+    /// Returns [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if no slot frees up in time,
+    /// [`ErrorKind::BrowserDisconnected`](crate::ErrorKind::BrowserDisconnected) if the pool is closed, and
     /// any error from launching a browser or opening its context.
     pub async fn acquire(&self) -> Result<Lease, SeleniumBaseError> {
         self.acquire_with(ContextOptions::default()).await
@@ -494,7 +494,7 @@ impl Lease {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the tab cannot be created.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the tab cannot be created.
     pub async fn new_page(&self) -> Result<Page, SeleniumBaseError> {
         self.context.new_page().await
     }
@@ -503,7 +503,7 @@ impl Lease {
     ///
     /// # Errors
     ///
-    /// As [`new_page`](Self::new_page), and [`SeleniumBaseError::Navigation`]
+    /// As [`new_page`](Self::new_page), and [`ErrorKind::Navigation`](crate::ErrorKind::Navigation)
     /// if the page cannot be loaded.
     pub async fn new_page_at(&self, url: impl AsRef<str>) -> Result<Page, SeleniumBaseError> {
         self.context.new_page_at(url).await
@@ -514,7 +514,7 @@ impl Lease {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser cannot be read.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser cannot be read.
     pub async fn save_session(&self, name: impl Into<String>) -> Result<(), SeleniumBaseError> {
         let mut session = Session::new(self.page.cookies().all().await?);
         let origin: String = self.page.evaluate_as("location.origin").await?;
@@ -539,7 +539,7 @@ impl Lease {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser refuses.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
     pub async fn load_session(&self, name: &str) -> Result<bool, SeleniumBaseError> {
         let Some(session) = self.shared.sessions.load(name) else {
             return Ok(false);

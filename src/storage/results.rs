@@ -201,9 +201,9 @@ impl ResultStore {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Database`] if the file cannot be opened,
+    /// Returns [`ErrorKind::Database`](crate::ErrorKind::Database) if the file cannot be opened,
     /// is not a results database, or was written by a newer release, and
-    /// [`SeleniumBaseError::Io`] if its directory cannot be created.
+    /// [`ErrorKind::Io`](crate::ErrorKind::Io) if its directory cannot be created.
     pub async fn open(path: impl AsRef<Path>) -> Result<Self> {
         Self::on(db::open_file(path.as_ref()).await?).await
     }
@@ -212,7 +212,7 @@ impl ResultStore {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Database`] if the database cannot start.
+    /// Returns [`ErrorKind::Database`](crate::ErrorKind::Database) if the database cannot start.
     pub async fn in_memory() -> Result<Self> {
         Self::on(db::open_memory().await?).await
     }
@@ -230,7 +230,7 @@ impl ResultStore {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Database`] if the run cannot be stored.
+    /// Returns [`ErrorKind::Database`](crate::ErrorKind::Database) if the run cannot be stored.
     pub async fn start_run(&self, info: &RunInfo) -> Result<RunId> {
         self.conn
             .execute(
@@ -245,11 +245,11 @@ impl ResultStore {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Database`] if `run` does not exist or the
+    /// Returns [`ErrorKind::Database`](crate::ErrorKind::Database) if `run` does not exist or the
     /// result cannot be stored.
     pub async fn record(&self, run: RunId, result: &TestResult) -> Result<()> {
         if self.run(run).await?.is_none() {
-            return Err(SeleniumBaseError::Database(format!(
+            return Err(SeleniumBaseError::database(format!(
                 "there is no run {run}"
             )));
         }
@@ -317,7 +317,7 @@ impl ResultStore {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Database`] if the query fails.
+    /// Returns [`ErrorKind::Database`](crate::ErrorKind::Database) if the query fails.
     pub async fn run(&self, id: RunId) -> Result<Option<RunSummary>> {
         let mut found = self.summaries(Some(id), 1).await?;
         Ok(found.pop())
@@ -327,7 +327,7 @@ impl ResultStore {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Database`] if the query fails.
+    /// Returns [`ErrorKind::Database`](crate::ErrorKind::Database) if the query fails.
     pub async fn runs(&self, limit: usize) -> Result<Vec<RunSummary>> {
         self.summaries(None, limit).await
     }
@@ -364,7 +364,7 @@ impl ResultStore {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Database`] if the query fails.
+    /// Returns [`ErrorKind::Database`](crate::ErrorKind::Database) if the query fails.
     pub async fn results(&self, run: RunId) -> Result<Vec<TestResult>> {
         let mut rows = self
             .conn
@@ -396,7 +396,7 @@ impl ResultStore {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Database`] if the query fails.
+    /// Returns [`ErrorKind::Database`](crate::ErrorKind::Database) if the query fails.
     pub async fn flaky_tests(&self, runs: usize) -> Result<Vec<FlakyTest>> {
         let mut rows = self
             .conn
@@ -463,7 +463,7 @@ fn now_ms() -> i64 {
 
 fn from_ms(ms: i64) -> Result<Timestamp> {
     Timestamp::from_millisecond(ms)
-        .map_err(|_| SeleniumBaseError::Database(format!("{ms} is not a valid time")))
+        .map_err(|_| SeleniumBaseError::database(format!("{ms} is not a valid time")))
 }
 
 fn saturating_i64(n: usize) -> i64 {
@@ -473,12 +473,13 @@ fn saturating_i64(n: usize) -> i64 {
 fn count(row: &turso::Row, idx: usize) -> Result<u32> {
     u32::try_from(db::integer(row, idx)?)
         .ok()
-        .ok_or_else(|| SeleniumBaseError::Database(format!("column {idx} is not a valid count")))
+        .ok_or_else(|| SeleniumBaseError::database(format!("column {idx} is not a valid count")))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     fn result(name: &str, passed: bool) -> TestResult {
         TestResult {
@@ -515,7 +516,7 @@ mod tests {
     #[test]
     fn a_time_no_calendar_holds_is_a_database_error() {
         let error = from_ms(i64::MAX).unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::Database(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::Database(_)), "{error:?}");
         assert!(error.to_string().contains("is not a valid time"), "{error}");
     }
 
@@ -628,7 +629,7 @@ mod tests {
             .await
             .unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::Database(_)), "{error}");
+        assert!(matches!(error.kind(), ErrorKind::Database(_)), "{error}");
         assert!(error.to_string().contains("no run 99"), "{error}");
     }
 

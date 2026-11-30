@@ -5,6 +5,8 @@ use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use ring::rand::{SecureRandom, SystemRandom};
 use zeroize::Zeroizing;
 
+#[cfg(test)]
+use crate::error::ErrorKind;
 use crate::error::SeleniumBaseError;
 
 /// Scrambles `plaintext` by XOR-ing it with the repeating `key`, then writes it as Base64.
@@ -25,19 +27,19 @@ pub fn xor_obfuscate(plaintext: &str, key: &str) -> String {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if `ciphertext` is not Base64 or the result is
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `ciphertext` is not Base64 or the result is
 /// not UTF-8 (a wrong key usually gives the latter).
 pub fn xor_deobfuscate(ciphertext: &str, key: &str) -> Result<String, SeleniumBaseError> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(ciphertext)
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("bad base64: {e}")))?;
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("bad base64: {e}")))?;
     let plain: Vec<u8> = bytes
         .iter()
         .zip(key.bytes().cycle())
         .map(|(&a, b)| a ^ b)
         .collect();
     String::from_utf8(plain)
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("invalid utf8: {e}")))
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("invalid utf8: {e}")))
 }
 
 /// Encrypts `plaintext` with AES-256-GCM under the raw 32-byte `key` and a random nonce.
@@ -47,23 +49,23 @@ pub fn xor_deobfuscate(ciphertext: &str, key: &str) -> Result<String, SeleniumBa
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if `key` is not 32 bytes, and
-/// [`SeleniumBaseError::Unsupported`] if the key or the random number generator cannot be used.
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `key` is not 32 bytes, and
+/// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the key or the random number generator cannot be used.
 pub fn aes_encrypt(plaintext: &str, key: &[u8]) -> Result<String, SeleniumBaseError> {
     let key: &[u8; 32] = key
         .try_into()
-        .map_err(|_| SeleniumBaseError::InvalidConfig("AES key must be 32 bytes".to_string()))?;
+        .map_err(|_| SeleniumBaseError::invalid_config("AES key must be 32 bytes".to_string()))?;
     let unbound = UnboundKey::new(&AES_256_GCM, key)
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("AES key setup failed: {e}")))?;
+        .map_err(|e| SeleniumBaseError::unsupported(format!("AES key setup failed: {e}")))?;
     let key = LessSafeKey::new(unbound);
     let rng = SystemRandom::new();
     let mut nonce_bytes = [0u8; 12];
     rng.fill(&mut nonce_bytes)
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("rng failed: {e}")))?;
+        .map_err(|e| SeleniumBaseError::unsupported(format!("rng failed: {e}")))?;
     let nonce = Nonce::assume_unique_for_key(nonce_bytes);
     let mut in_out = plaintext.as_bytes().to_vec();
     key.seal_in_place_append_tag(nonce, Aad::empty(), &mut in_out)
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("encryption failed: {e}")))?;
+        .map_err(|e| SeleniumBaseError::unsupported(format!("encryption failed: {e}")))?;
     let mut output = nonce_bytes.to_vec();
     output.extend_from_slice(&in_out);
     Ok(base64::engine::general_purpose::STANDARD.encode(&output))
@@ -73,35 +75,35 @@ pub fn aes_encrypt(plaintext: &str, key: &[u8]) -> Result<String, SeleniumBaseEr
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if `key` is not 32 bytes, `ciphertext` is not
-/// Base64 or is too short, or the result is not UTF-8, and [`SeleniumBaseError::Unsupported`] if
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `key` is not 32 bytes, `ciphertext` is not
+/// Base64 or is too short, or the result is not UTF-8, and [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if
 /// the key is wrong or the data was modified.
 pub fn aes_decrypt(ciphertext: &str, key: &[u8]) -> Result<String, SeleniumBaseError> {
     let key: &[u8; 32] = key
         .try_into()
-        .map_err(|_| SeleniumBaseError::InvalidConfig("AES key must be 32 bytes".to_string()))?;
+        .map_err(|_| SeleniumBaseError::invalid_config("AES key must be 32 bytes".to_string()))?;
     let data = base64::engine::general_purpose::STANDARD
         .decode(ciphertext)
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("bad base64: {e}")))?;
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("bad base64: {e}")))?;
     if data.len() < 12 {
-        return Err(SeleniumBaseError::InvalidConfig(
+        return Err(SeleniumBaseError::invalid_config(
             "ciphertext too short".to_string(),
         ));
     }
     let (nonce_bytes, cipher) = data.split_at(12);
     let nonce_bytes: [u8; 12] = nonce_bytes
         .try_into()
-        .map_err(|_| SeleniumBaseError::InvalidConfig("ciphertext too short".to_string()))?;
+        .map_err(|_| SeleniumBaseError::invalid_config("ciphertext too short".to_string()))?;
     let nonce = Nonce::assume_unique_for_key(nonce_bytes);
     let unbound = UnboundKey::new(&AES_256_GCM, key)
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("AES key setup failed: {e}")))?;
+        .map_err(|e| SeleniumBaseError::unsupported(format!("AES key setup failed: {e}")))?;
     let key = LessSafeKey::new(unbound);
     let mut in_out = cipher.to_vec();
     let plain = key
         .open_in_place(nonce, Aad::empty(), &mut in_out)
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("decryption failed: {e}")))?;
+        .map_err(|e| SeleniumBaseError::unsupported(format!("decryption failed: {e}")))?;
     String::from_utf8(plain.to_vec())
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("invalid utf8: {e}")))
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("invalid utf8: {e}")))
 }
 
 /// Prefix that marks a token made by [`encrypt_with_passphrase`], so the format
@@ -126,7 +128,7 @@ pub(crate) fn derive_key(
     iterations: u32,
 ) -> Result<Zeroizing<[u8; 32]>, SeleniumBaseError> {
     let iterations = std::num::NonZeroU32::new(iterations).ok_or_else(|| {
-        SeleniumBaseError::InvalidConfig("iterations must be non-zero".to_string())
+        SeleniumBaseError::invalid_config("iterations must be non-zero".to_string())
     })?;
     let mut key = Zeroizing::new([0_u8; 32]);
     ring::pbkdf2::derive(
@@ -214,7 +216,7 @@ impl TokenCost {
 
 /// The error of a text that is not a token this module made.
 fn not_a_token() -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig("not a token made by `sbrs encrypt`".to_string())
+    SeleniumBaseError::invalid_config("not a token made by `sbrs encrypt`".to_string())
 }
 
 /// Why `token`, which starts with neither known prefix, is refused.
@@ -225,7 +227,7 @@ fn refusal_of(token: &str) -> SeleniumBaseError {
         .and_then(|(version, _)| version.parse::<u32>().ok())
         .is_some_and(|version| version > TOKEN_VERSION);
     if newer {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "this token is in a format newer than the format {TOKEN_VERSION} this \
              seleniumbase-rs reads: upgrade seleniumbase-rs"
         ))
@@ -241,11 +243,11 @@ fn token_key(
     cost: TokenCost,
 ) -> Result<Zeroizing<[u8; 32]>, SeleniumBaseError> {
     let params = argon2::Params::new(cost.memory_kib, cost.passes, ARGON2ID_LANES, Some(32))
-        .map_err(|error| SeleniumBaseError::InvalidConfig(format!("argon2id costs: {error}")))?;
+        .map_err(|error| SeleniumBaseError::invalid_config(format!("argon2id costs: {error}")))?;
     let kdf = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
     let mut key = Zeroizing::new([0_u8; 32]);
     kdf.hash_password_into(passphrase.as_bytes(), salt, &mut key[..])
-        .map_err(|error| SeleniumBaseError::InvalidConfig(format!("argon2id failed: {error}")))?;
+        .map_err(|error| SeleniumBaseError::invalid_config(format!("argon2id failed: {error}")))?;
     Ok(key)
 }
 
@@ -253,7 +255,7 @@ fn token_key(
 fn sealing_key(key: &[u8; 32]) -> Result<LessSafeKey, SeleniumBaseError> {
     UnboundKey::new(&AES_256_GCM, key)
         .map(LessSafeKey::new)
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("AES key setup failed: {e}")))
+        .map_err(|e| SeleniumBaseError::unsupported(format!("AES key setup failed: {e}")))
 }
 
 /// The associated data of a token: its prefix, costs and salt, so a changed header fails like a
@@ -279,13 +281,13 @@ fn open_text(
             &mut buffer[..],
         )
         .map_err(|_| {
-            SeleniumBaseError::Authentication(
+            SeleniumBaseError::authentication(
                 "the passphrase is wrong, or the token was modified".to_owned(),
             )
         })?;
     std::str::from_utf8(plain)
         .map(str::to_owned)
-        .map_err(|_| SeleniumBaseError::InvalidConfig("the token does not hold text".to_owned()))
+        .map_err(|_| SeleniumBaseError::invalid_config("the token does not hold text".to_owned()))
 }
 
 /// [`encrypt_with_passphrase`] at `cost`; the tests use a cheap one.
@@ -295,16 +297,16 @@ fn encrypt_with_cost(
     cost: TokenCost,
 ) -> Result<String, SeleniumBaseError> {
     if passphrase.is_empty() {
-        return Err(SeleniumBaseError::InvalidConfig(
+        return Err(SeleniumBaseError::invalid_config(
             "the passphrase must not be empty".to_string(),
         ));
     }
     if !cost.is_allowed() {
-        return Err(SeleniumBaseError::InvalidConfig(
+        return Err(SeleniumBaseError::invalid_config(
             "the token costs are outside what a token may ask".to_string(),
         ));
     }
-    let rng_failed = |e| SeleniumBaseError::Unsupported(format!("rng failed: {e}"));
+    let rng_failed = |e| SeleniumBaseError::unsupported(format!("rng failed: {e}"));
     let mut salt = [0_u8; SALT_LEN];
     let mut nonce = [0_u8; NONCE_LEN];
     let rng = SystemRandom::new();
@@ -328,7 +330,7 @@ fn encrypt_with_cost(
             Aad::from(aad.as_slice()),
             &mut *sealed,
         )
-        .map_err(|e| SeleniumBaseError::Unsupported(format!("encryption failed: {e}")))?;
+        .map_err(|e| SeleniumBaseError::unsupported(format!("encryption failed: {e}")))?;
     body.extend_from_slice(&sealed);
     Ok(format!("{TOKEN_PREFIX}{}", URL_SAFE_NO_PAD.encode(&body)))
 }
@@ -355,7 +357,7 @@ fn decrypt_current(encoded: &str, passphrase: &str) -> Result<String, SeleniumBa
     };
     // Before any memory is allocated or time spent: the costs come from the token.
     if !cost.is_allowed() {
-        return Err(SeleniumBaseError::InvalidConfig(
+        return Err(SeleniumBaseError::invalid_config(
             "this token asks for key-derivation costs a token may not have: 8 KiB to 64 MiB and \
              1 to 8 passes"
                 .to_string(),
@@ -411,7 +413,7 @@ fn decrypt_legacy(rest: &str, passphrase: &str) -> Result<String, SeleniumBaseEr
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] for an empty passphrase.
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for an empty passphrase.
 pub fn encrypt_with_passphrase(
     plaintext: &str,
     passphrase: &str,
@@ -423,11 +425,11 @@ pub fn encrypt_with_passphrase(
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if the token is malformed, is in a format newer
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the token is malformed, is in a format newer
 /// than this one, or asks for more key-derivation work than a token may (more than 64 MiB or 8
 /// passes; more than 10,000,000 PBKDF2 iterations in the first format), all before any key is
 /// derived; and
-/// [`SeleniumBaseError::Authentication`] if the passphrase is wrong or the token was modified.
+/// [`ErrorKind::Authentication`](crate::ErrorKind::Authentication) if the passphrase is wrong or the token was modified.
 pub fn decrypt_with_passphrase(token: &str, passphrase: &str) -> Result<String, SeleniumBaseError> {
     let token = token.trim();
     if let Some(encoded) = token.strip_prefix(TOKEN_PREFIX) {
@@ -500,7 +502,10 @@ mod tests {
     #[test]
     fn aes_requires_32_byte_key() {
         let result = aes_encrypt("x", b"short");
-        assert!(matches!(result, Err(SeleniumBaseError::InvalidConfig(_))));
+        assert!(matches!(
+            result.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::InvalidConfig(_))
+        ));
     }
 
     #[test]
@@ -563,8 +568,8 @@ mod tests {
     fn the_wrong_passphrase_is_an_authentication_error() {
         let token = encrypt_with_cost("hello", "right", CHEAP).unwrap();
         assert!(matches!(
-            decrypt_with_passphrase(&token, "wrong"),
-            Err(SeleniumBaseError::Authentication(_))
+            decrypt_with_passphrase(&token, "wrong").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::Authentication(_))
         ));
     }
 
@@ -574,8 +579,9 @@ mod tests {
         let body = body_of(&token);
         let refused = |changed: &[u8]| {
             matches!(
-                decrypt_with_passphrase(&token_of(changed), "pass"),
-                Err(SeleniumBaseError::Authentication(_))
+                decrypt_with_passphrase(&token_of(changed), "pass")
+                    .map_err(SeleniumBaseError::into_kind),
+                Err(ErrorKind::Authentication(_))
             )
         };
         // One bit of the salt, the nonce, the ciphertext and the tag.
@@ -614,16 +620,16 @@ mod tests {
     fn a_token_of_the_first_format_keeps_its_wrong_passphrase_and_tamper_checks() {
         let token = legacy_token("hello", "right", 1_000);
         assert!(matches!(
-            decrypt_with_passphrase(&token, "wrong"),
-            Err(SeleniumBaseError::Authentication(_))
+            decrypt_with_passphrase(&token, "wrong").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::Authentication(_))
         ));
         let (head, sealed) = token.rsplit_once(':').unwrap();
         let mut bytes = sealed.as_bytes().to_vec();
         bytes[10] = if bytes[10] == b'A' { b'B' } else { b'A' };
         let tampered = format!("{head}:{}", String::from_utf8(bytes).unwrap());
         assert!(matches!(
-            decrypt_with_passphrase(&tampered, "right"),
-            Err(SeleniumBaseError::Authentication(_))
+            decrypt_with_passphrase(&tampered, "right").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::Authentication(_))
         ));
     }
 
@@ -638,8 +644,8 @@ mod tests {
             "hunter2"
         );
         assert!(matches!(
-            decrypt_with_passphrase(KEPT, "correct house"),
-            Err(SeleniumBaseError::Authentication(_))
+            decrypt_with_passphrase(KEPT, "correct house").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::Authentication(_))
         ));
     }
 
@@ -647,7 +653,7 @@ mod tests {
     fn a_token_of_a_newer_format_is_refused() {
         let error = decrypt_with_passphrase("sbenc3:AAAA", "x").unwrap_err();
         assert!(
-            matches!(&error, SeleniumBaseError::InvalidConfig(message) if message.contains("newer")),
+            matches!(error.kind(), ErrorKind::InvalidConfig(message) if message.contains("newer")),
             "{error:?}"
         );
     }
@@ -676,8 +682,8 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    decrypt_with_passphrase(bad, "x"),
-                    Err(SeleniumBaseError::InvalidConfig(_))
+                    decrypt_with_passphrase(bad, "x").map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidConfig(_))
                 ),
                 "{bad:?}"
             );
@@ -703,8 +709,9 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    decrypt_with_passphrase(&with_costs(memory, passes), "x"),
-                    Err(SeleniumBaseError::InvalidConfig(_))
+                    decrypt_with_passphrase(&with_costs(memory, passes), "x")
+                        .map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidConfig(_))
                 ),
                 "{memory} KiB and {passes} passes"
             );
@@ -716,8 +723,8 @@ mod tests {
             let hostile = format!("{LEGACY_PREFIX}{iterations}:{salt}:{sealed}");
             assert!(
                 matches!(
-                    decrypt_with_passphrase(&hostile, "x"),
-                    Err(SeleniumBaseError::InvalidConfig(_))
+                    decrypt_with_passphrase(&hostile, "x").map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidConfig(_))
                 ),
                 "{iterations} iterations"
             );
@@ -727,8 +734,8 @@ mod tests {
     #[test]
     fn an_empty_passphrase_is_refused() {
         assert!(matches!(
-            encrypt_with_passphrase("x", ""),
-            Err(SeleniumBaseError::InvalidConfig(_))
+            encrypt_with_passphrase("x", "").map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::InvalidConfig(_))
         ));
     }
 }

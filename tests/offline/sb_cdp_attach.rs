@@ -450,10 +450,8 @@ async fn closing_an_attached_browser_detaches_its_sessions_and_leaves_the_app_op
 
     // Every handle of the closed browser fails, instead of driving the app.
     let error = browser.new_page().await.unwrap_err();
-    assert!(
-        matches!(error, SeleniumBaseError::BrowserDisconnected { .. }),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::BrowserDisconnected{ .. }),
+    "{error:?}");
     let error = page.title().await.unwrap_err().to_string();
     assert!(error.contains("closed"), "{error}");
     // A second close is harmless.
@@ -476,10 +474,8 @@ fn a_proxy_cannot_be_set_on_an_attached_browser() {
     ] {
         let error = builder.build().unwrap_err();
         let text = error.to_string();
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)) && text.contains("proxy"),
-            "{text}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_))&& text.contains("proxy"),
+        "{text}");
         assert!(
             !text.contains("hunter2") && !text.contains("alice"),
             "{text}"
@@ -501,10 +497,8 @@ async fn base_case_refuses_a_proxy_on_an_attached_app_before_it_connects() {
         .build()
         .expect("a valid config");
     let error = BaseCase::new(config).await.expect_err("a proxy is refused");
-    assert!(
-        matches!(error, SeleniumBaseError::InvalidConfig(_)),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+    "{error:?}");
     assert!(!error.to_string().contains("hunter2"), "{error}");
     assert!(server.calls().is_empty());
     assert_eq!(server.connections.load(Ordering::SeqCst), 0);
@@ -520,10 +514,8 @@ fn a_user_agent_or_locale_needs_a_fingerprint_on_an_attached_browser() {
         LaunchOptions::builder().cdp_url(url).lang("de-DE"),
     ] {
         let error = builder.build().unwrap_err();
-        assert!(
-            matches!(&error, SeleniumBaseError::InvalidConfig(text) if text.contains("fingerprint")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(text) if text.contains("fingerprint")),
+        "{error:?}");
     }
     // A fingerprint applies its own user agent and locale to the tabs it prepares.
     LaunchOptions::builder()
@@ -548,10 +540,8 @@ async fn base_case_refuses_a_user_agent_on_an_attached_app_before_it_connects() 
         .expect("a valid config");
     config.browser.user_agent = Some("Custom/1.0".to_owned());
     let error = BaseCase::new(config).await.expect_err("refused");
-    assert!(
-        matches!(error, SeleniumBaseError::InvalidConfig(_)),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+    "{error:?}");
     assert_eq!(server.connections.load(Ordering::SeqCst), 0);
 }
 
@@ -592,10 +582,8 @@ async fn a_call_that_needs_a_webdriver_on_a_cdp_attachment_is_an_error_not_a_pan
         session.webdriver().unwrap_err(),
         session.cdp_events().await.unwrap_err(),
     ] {
-        assert!(
-            matches!(&error, SeleniumBaseError::Unsupported(text) if text.contains("CDP")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::Unsupported(text) if text.contains("CDP")),
+        "{error:?}");
     }
     // The title is the page's own, not a driver's.
 
@@ -603,10 +591,8 @@ async fn a_call_that_needs_a_webdriver_on_a_cdp_attachment_is_an_error_not_a_pan
 
     let mut case = BaseCase::with_session(config, session);
     let error = case.chromedriver_version().unwrap_err();
-    assert!(
-        matches!(&error, SeleniumBaseError::Unsupported(text) if text.contains("browser_version")),
-        "the error names the alternative: {error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::Unsupported(text) if text.contains("browser_version")),
+    "the error names the alternative: {error:?}");
     case.quit().await.unwrap();
 }
 
@@ -699,15 +685,11 @@ async fn a_window_is_picked_by_its_target_id_or_by_part_of_its_url() {
     assert_second_window_is_the_only_one_touched(&server);
 
     let error = browser.select_page("nothing-has-this").await.unwrap_err();
-    assert!(
-        matches!(&error, SeleniumBaseError::CdpDriver(text) if text.contains("nothing-has-this")),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::CdpDriver(text) if text.contains("nothing-has-this")),
+    "{error:?}");
     let error = browser.select_page("").await.unwrap_err();
-    assert!(
-        matches!(error, SeleniumBaseError::InvalidConfig(_)),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+    "{error:?}");
     browser.close().await.unwrap();
 }
 
@@ -856,10 +838,7 @@ mod plugins {
             }
         }
         let error = case.cdp_open("https://blocked.example/").await.unwrap_err();
-        assert!(matches!(
-            error,
-            seleniumbase_rs::SeleniumBaseError::Plugin { .. }
-        ));
+        assert!(matches!(error.kind(), seleniumbase_rs::ErrorKind::Plugin{ .. }));
         assert!(!server
             .calls()
             .iter()
@@ -892,10 +871,7 @@ mod plugins {
             .build()
             .unwrap();
         let error = Browser::launch(options).await.unwrap_err();
-        assert!(matches!(
-            error,
-            seleniumbase_rs::SeleniumBaseError::Plugin { .. }
-        ));
+        assert!(matches!(error.kind(), seleniumbase_rs::ErrorKind::Plugin{ .. }));
         assert!(server.calls().is_empty());
     }
 }

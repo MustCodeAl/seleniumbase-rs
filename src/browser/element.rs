@@ -22,7 +22,7 @@ use thirtyfour::prelude::{By, WebDriver, WebElement};
 
 use crate::browser::session::shown_text;
 use crate::browser::shadow_find;
-use crate::error::{DriverErrorKind, SeleniumBaseError};
+use crate::error::{DriverErrorKind, ErrorKind, SeleniumBaseError};
 use crate::sb_cdp::{Key, Locator, Rect, SelectBy};
 use crate::utils::selectors::{CHAIN_SEPARATOR, Selector, xpath_root_branch};
 
@@ -37,7 +37,7 @@ const ATTRIBUTE: &str = "return arguments[0].getAttribute(arguments[1]);";
 /// It is the node the browser had when it was found, not a way to find it
 /// again: it does not wait and it does not look a second time. When the page
 /// replaces the node, the element is stale and its methods fail with
-/// [`SeleniumBaseError::StaleElement`], which names the selector the element
+/// [`ErrorKind::StaleElement`], which names the selector the element
 /// was found by. To work on whatever the selector matches now, use the
 /// selector (`BaseCase::click("#go")`) or the pure CDP engine's
 /// [`Locator`](crate::sb_cdp::Locator), which finds again on every use.
@@ -104,25 +104,24 @@ impl DriverElement {
     }
 
     /// The error for a failed command on this element: the driver's
-    /// stale-reference answer becomes [`SeleniumBaseError::StaleElement`] and its
-    /// not-interactable answers become [`SeleniumBaseError::ElementNotInteractable`],
+    /// stale-reference answer becomes [`ErrorKind::StaleElement`] and its
+    /// not-interactable answers become [`ErrorKind::ElementNotInteractable`],
     /// both naming the selector, which the raw error cannot name, and any other
     /// error is passed on.
     fn failed(&self, error: impl Into<SeleniumBaseError>) -> SeleniumBaseError {
-        match error.into() {
-            SeleniumBaseError::WebDriver(driver) => match driver.kind() {
-                DriverErrorKind::StaleElement => SeleniumBaseError::StaleElement {
-                    selector: self.selector.to_string(),
-                },
-                DriverErrorKind::ElementNotInteractable => {
-                    SeleniumBaseError::element_not_interactable(
-                        self.selector.to_string(),
-                        driver.summary(),
-                    )
-                }
-                _ => SeleniumBaseError::WebDriver(driver),
-            },
-            other => other,
+        let error = error.into();
+        let ErrorKind::WebDriver(driver) = error.kind() else {
+            return error;
+        };
+        match driver.kind() {
+            DriverErrorKind::StaleElement => {
+                SeleniumBaseError::stale_element(self.selector.to_string())
+            }
+            DriverErrorKind::ElementNotInteractable => SeleniumBaseError::element_not_interactable(
+                self.selector.to_string(),
+                driver.summary(),
+            ),
+            _ => error,
         }
     }
 
@@ -130,7 +129,7 @@ impl DriverElement {
     /// no longer matches anything (a temporary marker) and so cannot name it.
     ///
     /// The name is shown by `Display` and `Debug` and carried by
-    /// [`SeleniumBaseError::StaleElement`]; it need not be a selector (see
+    /// [`ErrorKind::StaleElement`]; it need not be a selector (see
     /// `utils::selectors::is_lookup_selector`).
     pub(crate) fn named(self, name: String) -> Self {
         Self {
@@ -164,7 +163,7 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element,
+    /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
     pub async fn text(&self) -> Result<String, SeleniumBaseError> {
         shown_text(&self.inner)
@@ -180,7 +179,7 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element,
+    /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
     pub(crate) async fn rendered_text(&self) -> Result<String, SeleniumBaseError> {
         self.inner.text().await.map_err(|error| self.failed(error))
@@ -192,7 +191,7 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element,
+    /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
     pub async fn html(&self) -> Result<String, SeleniumBaseError> {
         self.inner
@@ -205,7 +204,7 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element,
+    /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
     pub async fn tag(&self) -> Result<String, SeleniumBaseError> {
         self.inner
@@ -225,7 +224,7 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element,
+    /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
     pub async fn attribute(
         &self,
@@ -246,7 +245,7 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element,
+    /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
     pub async fn property(
         &self,
@@ -264,7 +263,7 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element,
+    /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
     pub async fn bounding_box(&self) -> Result<Rect, SeleniumBaseError> {
         let rect = self
@@ -286,7 +285,7 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element,
+    /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
     pub async fn is_visible(&self) -> Result<bool, SeleniumBaseError> {
         self.inner
@@ -301,7 +300,7 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element,
+    /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
     pub async fn is_enabled(&self) -> Result<bool, SeleniumBaseError> {
         self.inner
@@ -316,7 +315,7 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element,
+    /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
     pub async fn is_selected(&self) -> Result<bool, SeleniumBaseError> {
         self.inner
@@ -383,7 +382,7 @@ fn wire_key(key: Key) -> WireKey {
 ///
 /// None of them waits for the element to be ready, since an `Element` is
 /// already found: an element that is covered, hidden or disabled fails with
-/// [`SeleniumBaseError::ElementNotInteractable`]. [`BaseCase`](crate::BaseCase) methods by
+/// [`ErrorKind::ElementNotInteractable`]. [`BaseCase`](crate::BaseCase) methods by
 /// selector wait first.
 impl DriverElement {
     /// Clicks the element.
@@ -393,8 +392,8 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element,
-    /// [`SeleniumBaseError::ElementNotInteractable`] if the driver refuses the click, as when
+    /// [`ErrorKind::StaleElement`] if the page replaced the element,
+    /// [`ErrorKind::ElementNotInteractable`] if the driver refuses the click, as when
     /// another element intercepts it, or the driver's error.
     pub async fn click(&self) -> Result<(), SeleniumBaseError> {
         self.inner.click().await.map_err(|error| self.failed(error))
@@ -510,7 +509,7 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] for an index above `u32::MAX`, the
+    /// [`ErrorKind::InvalidConfig`] for an index above `u32::MAX`, the
     /// driver's error, `no such element`, if the `<select>` has no such
     /// option; and see [`click`](Self::click).
     pub async fn select_option(&self, by: SelectBy<'_>) -> Result<(), SeleniumBaseError> {
@@ -522,7 +521,7 @@ impl DriverElement {
             SelectBy::Value(value) => select.select_by_value(value).await,
             SelectBy::Index(index) => {
                 let index = u32::try_from(index).map_err(|_| {
-                    SeleniumBaseError::InvalidConfig(format!(
+                    SeleniumBaseError::invalid_config(format!(
                         "option index {index} is too large (at most {})",
                         u32::MAX
                     ))
@@ -609,7 +608,7 @@ impl DriverElement {
         if let Selector::XPath(xpath) = &*selector.lookup_form()
             && let Some(branch) = xpath_root_branch(xpath)
         {
-            return Err(SeleniumBaseError::InvalidSelector(format!(
+            return Err(SeleniumBaseError::invalid_selector(format!(
                 "'{selector}' has a branch that starts at the root of the page, '{branch}', so \
                          it matches the whole page from inside an element too: write it from the \
                          element (`.//td`) to search inside this one, or look it up from the page with \
@@ -618,7 +617,7 @@ impl DriverElement {
         }
 
         if shadow_find::pieces(&by)?.is_some() {
-            return Err(SeleniumBaseError::InvalidSelector(format!(
+            return Err(SeleniumBaseError::invalid_selector(format!(
                 "'{selector}' crosses a shadow root, which a search inside an element does not \
                  enter: look it up from the page, as `BaseCase::find_element` does"
             )));
@@ -652,11 +651,11 @@ impl DriverElement {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::ElementNotFound`] naming the chain (`#cart >> .row`) if nothing matches,
-    /// [`SeleniumBaseError::InvalidSelector`] for an empty selector, an XPath
+    /// [`ErrorKind::ElementNotFound`] naming the chain (`#cart >> .row`) if nothing matches,
+    /// [`ErrorKind::InvalidSelector`] for an empty selector, an XPath
     /// that starts at the root of the page, or one that crosses a shadow root,
     /// and
-    /// [`SeleniumBaseError::StaleElement`] if this element went stale.
+    /// [`ErrorKind::StaleElement`] if this element went stale.
     pub async fn find(
         &self,
         selector: impl Into<Selector>,
@@ -742,7 +741,7 @@ impl DriverElement {
 /// - On a WebDriver session it is the node the browser found at one moment, as
 ///   Python's `WebElement` is: it does not look again and it does not wait, so
 ///   it goes stale when the page replaces the node, and its methods then fail
-///   with [`SeleniumBaseError::StaleElement`], which names the selector the
+///   with [`ErrorKind::StaleElement`], which names the selector the
 ///   element was found by.
 /// - On a direct DevTools attachment (`BrowserConfigBuilder::cdp_url`) it is a
 ///   `Locator` under a name: it looks again on every use, so it never goes
@@ -822,9 +821,9 @@ impl fmt::Display for Element {
 
 /// The error for a request that mixes the two engines.
 fn mixed_engines() -> SeleniumBaseError {
-    SeleniumBaseError::Unsupported(
+    SeleniumBaseError::unsupported(
         "the two elements belong to different engines (one WebDriver, one CDP): find both \
-         with the same session"
+     with the same session"
             .to_owned(),
     )
 }
@@ -848,7 +847,7 @@ impl Element {
     /// no longer matches anything (a temporary marker) and so cannot name it.
     ///
     /// The name is shown by `Display` and `Debug` and carried by
-    /// [`SeleniumBaseError::StaleElement`]; it need not be a selector (see
+    /// [`ErrorKind::StaleElement`]; it need not be a selector (see
     /// `utils::selectors::is_lookup_selector`).
     pub(crate) fn named(self, name: String) -> Self {
         match self.engine {
@@ -864,7 +863,7 @@ impl Element {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element,
+    /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the engine's error for a script that fails.
     pub(crate) async fn run_script(
         &self,
@@ -955,7 +954,7 @@ impl Element {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::StaleElement`] if the page replaced the element
+    /// [`ErrorKind::StaleElement`] if the page replaced the element
     /// (WebDriver), or the engine's error.
     pub async fn text(&self) -> Result<String, SeleniumBaseError> {
         match &self.engine {
@@ -1225,7 +1224,7 @@ impl Element {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] for an index above `u32::MAX`
+    /// [`ErrorKind::InvalidConfig`] for an index above `u32::MAX`
     /// (WebDriver), the engine's error if the `<select>` has no such option;
     /// and see [`click`](Self::click).
     pub async fn select_option(&self, by: SelectBy<'_>) -> Result<(), SeleniumBaseError> {
@@ -1272,7 +1271,7 @@ impl Element {
     /// # Errors
     ///
     /// See [`click`](Self::click); a stale `target` is reported with the
-    /// selector of the element being dragged. [`SeleniumBaseError::Unsupported`]
+    /// selector of the element being dragged. [`ErrorKind::Unsupported`]
     /// when the two elements are of different engines.
     pub async fn drag_to(&self, target: &Element) -> Result<(), SeleniumBaseError> {
         match (&self.engine, &target.engine) {
@@ -1303,9 +1302,9 @@ impl Element {
     /// # Errors
     ///
     /// The engine's `no such element` error if nothing matches,
-    /// [`SeleniumBaseError::InvalidSelector`] for an empty selector, a
+    /// [`ErrorKind::InvalidSelector`] for an empty selector, a
     /// WebDriver XPath that starts at the root of the page, or one that
-    /// crosses a shadow root, and [`SeleniumBaseError::StaleElement`] if this
+    /// crosses a shadow root, and [`ErrorKind::StaleElement`] if this
     /// element went stale (WebDriver).
     pub async fn find(&self, selector: impl Into<Selector>) -> Result<Element, SeleniumBaseError> {
         match &self.engine {
@@ -1360,6 +1359,7 @@ impl Element {
 /// What an element answers, against the mock WebDriver in `webdriver_support`.
 #[cfg(test)]
 mod tests {
+    use crate::error::ErrorKind;
     use serde_json::{Value, json};
     use thirtyfour::prelude::By;
 
@@ -1645,7 +1645,7 @@ mod tests {
         // Nothing matches, and the error names the chain.
         let error = cart.find(".//td").await.unwrap_err();
         assert!(
-            matches!(&error, SeleniumBaseError::ElementNotFound { selector, .. } if selector == "#a >> .//td"),
+            matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#a >> .//td"),
             "{error:?}"
         );
         cart.find("link=Edit").await.unwrap_err();
@@ -1697,7 +1697,7 @@ mod tests {
                 cart.find(xpath).await.unwrap_err(),
                 cart.find_all(xpath).await.unwrap_err(),
             ] {
-                let SeleniumBaseError::InvalidSelector(message) = &error else {
+                let ErrorKind::InvalidSelector(message) = error.kind() else {
                     panic!("{xpath:?}: expected InvalidSelector, got {error:?}");
                 };
                 assert!(message.contains(".//td"), "{xpath:?}: {message}");
@@ -1731,7 +1731,7 @@ mod tests {
                 cart.find(selector.clone()).await.unwrap_err(),
                 cart.find_all(selector.clone()).await.unwrap_err(),
             ] {
-                let SeleniumBaseError::InvalidSelector(message) = &error else {
+                let ErrorKind::InvalidSelector(message) = error.kind() else {
                     panic!("{selector}: expected InvalidSelector, got {error:?}");
                 };
                 // It names the branch, and keeps the hint.
@@ -1766,7 +1766,7 @@ mod tests {
             // The mock finds nothing; what matters is that the driver is asked.
             let error = cart.find(selector.clone()).await.unwrap_err();
             assert!(
-                matches!(error, SeleniumBaseError::ElementNotFound { .. }),
+                matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
                 "{selector}: {error:?}"
             );
             let all = cart.find_all(selector.clone()).await.unwrap();
@@ -1877,8 +1877,12 @@ mod tests {
         let rows = cart.find_all(".row").await.unwrap();
 
         // The mock says `r1` is stale and `r2` is not; both are `#a >> .row`.
-        match rows[0].is_visible().await {
-            Err(SeleniumBaseError::StaleElement { selector }) => {
+        match rows[0]
+            .is_visible()
+            .await
+            .map_err(SeleniumBaseError::into_kind)
+        {
+            Err(ErrorKind::StaleElement { selector }) => {
                 assert_eq!(selector, "#a >> .row");
             }
             other => panic!("expected StaleElement, got {other:?}"),
@@ -1895,8 +1899,8 @@ mod tests {
             gone.find(".row").await.unwrap_err(),
             gone.find_all(".row").await.unwrap_err(),
         ] {
-            match error {
-                SeleniumBaseError::StaleElement { selector } => assert_eq!(selector, "#b"),
+            match error.kind() {
+                ErrorKind::StaleElement { selector } => assert_eq!(selector, "#b"),
                 other => panic!("expected StaleElement, got {other:?}"),
             }
         }
@@ -1910,7 +1914,7 @@ mod tests {
         for selector in ["", "  ", "host ::shadow", "host::shadow .row"] {
             let error = cart.find(selector).await.unwrap_err();
             assert!(
-                matches!(error, SeleniumBaseError::InvalidSelector(_)),
+                matches!(error.kind(), ErrorKind::InvalidSelector(_)),
                 "{selector:?}: {error:?}"
             );
             cart.find_all(selector).await.unwrap_err();
@@ -2043,7 +2047,7 @@ mod tests {
 
         // The selector is fine and the argument is not, so not `InvalidSelector`.
         assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
             "{error:?}"
         );
         assert_eq!(error.exit_code(), 2);
@@ -2198,8 +2202,8 @@ mod tests {
         selector: &str,
         result: Result<T, SeleniumBaseError>,
     ) {
-        match result {
-            Err(SeleniumBaseError::StaleElement { selector: named }) => {
+        match result.map_err(SeleniumBaseError::into_kind) {
+            Err(ErrorKind::StaleElement { selector: named }) => {
                 assert_eq!(named, selector, "{what}");
             }
             other => panic!("{what}: expected StaleElement, got {other:?}"),
@@ -2262,21 +2266,31 @@ mod tests {
         });
         let (_session, link) = found(&driver, "#a").await;
 
-        match link.is_visible().await {
-            Err(SeleniumBaseError::StaleElement { selector }) => assert_eq!(selector, "#a"),
+        match link
+            .is_visible()
+            .await
+            .map_err(SeleniumBaseError::into_kind)
+        {
+            Err(ErrorKind::StaleElement { selector }) => assert_eq!(selector, "#a"),
             other => panic!("expected StaleElement, got {other:?}"),
         }
         // A refusal as not interactable is told apart, and names the selector too.
-        match link.is_enabled().await {
-            Err(SeleniumBaseError::ElementNotInteractable { selector, .. }) => {
+        match link
+            .is_enabled()
+            .await
+            .map_err(SeleniumBaseError::into_kind)
+        {
+            Err(ErrorKind::ElementNotInteractable { selector, .. }) => {
                 assert_eq!(selector, "#a")
             }
             other => panic!("expected ElementNotInteractable, got {other:?}"),
         }
         // Any other driver error is passed on as it is.
         assert!(matches!(
-            link.is_selected().await,
-            Err(SeleniumBaseError::WebDriver(_))
+            link.is_selected()
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::WebDriver(_))
         ));
     }
 }

@@ -38,7 +38,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if there is no QA session,
+    /// Returns [`ErrorKind::InvalidConfig`] if there is no QA session,
     /// and an I/O error if the file cannot be written.
     pub fn save_qa_report(&self) -> Result<std::path::PathBuf, SeleniumBaseError> {
         let session = self.active_qa_session()?;
@@ -51,7 +51,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if there is no QA session,
+    /// Returns [`ErrorKind::InvalidConfig`] if there is no QA session,
     /// and an I/O error if the file cannot be written.
     pub fn save_qa_report_to<P: AsRef<Path>>(
         &self,
@@ -63,10 +63,8 @@ impl BaseCase {
     /// The active QA session, or the error that says there is none.
     fn active_qa_session(&self) -> Result<&MasterQaSession, SeleniumBaseError> {
         self.qa_session.as_ref().ok_or_else(|| {
-            SeleniumBaseError::InvalidConfig(
-                "there is no QA session to report: call start_qa_session or manual_verify first"
-                    .to_owned(),
-            )
+            SeleniumBaseError::invalid_config("there is no QA session to report: call start_qa_session or manual_verify first"
+                .to_owned())
         })
     }
 }
@@ -99,7 +97,7 @@ impl BaseCase {
         let script = jqc::masterqa_dialog_script(count, question);
         match self.run_jqc_dialog(&script, jqc::FOCUS_BOX).await {
             Ok(answer) => Ok(answer.button == jqc::MASTERQA_PASS),
-            Err(SeleniumBaseError::Download { .. }) => {
+            Err(error) if matches!(error.kind(), ErrorKind::Download { .. }) => {
                 self.masterqa_confirm(question, crate::api::master_qa::MAX_IDLE_TIME_BEFORE_QUIT)
                     .await
             }
@@ -146,9 +144,9 @@ impl BaseCase {
                 } else {
                     max_idle.as_secs_f64().to_string()
                 };
-                return Err(SeleniumBaseError::WaitTimeout(format!(
+                return Err(SeleniumBaseError::wait_timeout(format!(
                     "{seconds} seconds passed without human action! Stopping..."
-                )));
+                ), None));
             }
             tokio::time::sleep(MASTERQA_ALERT_POLL).await;
         }
@@ -281,14 +279,8 @@ mod tests_masterqa {
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("qa.md");
 
-        assert!(matches!(
-            sb.save_qa_report_to(&target),
-            Err(SeleniumBaseError::InvalidConfig(_))
-        ));
-        assert!(matches!(
-            sb.save_qa_report(),
-            Err(SeleniumBaseError::InvalidConfig(_))
-        ));
+        assert!(matches!(sb.save_qa_report_to(&target).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
+        assert!(matches!(sb.save_qa_report().map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
         assert!(!target.exists());
     }
 

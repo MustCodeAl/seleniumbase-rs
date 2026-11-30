@@ -156,7 +156,7 @@ async fn update_profile_settings(sb_cdp: SbCdp) -> Result<()> {
                 bio: "Building browser automation with seleniumbase-rs.",
             };
             let form = FormData::from_serializable(&settings)
-                .map_err(|e| seleniumbase_rs::SeleniumBaseError::Other(e.to_string()))?;
+                .map_err(|e| seleniumbase_rs::SeleniumBaseError::invalid_config(e.to_string()))?;
 
             for (name, value) in form.fields() {
                 page.locator(format!("[name='{name}']")).type_text(value).await?;

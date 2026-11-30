@@ -527,7 +527,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot load one of
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page cannot load one of
     /// the files.
     pub async fn activate_messenger(&self) -> Result<(), SeleniumBaseError> {
         self.evaluate(activate_script()).await?;
@@ -544,7 +544,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot load
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page cannot load
     /// Messenger.
     pub async fn set_messenger_theme(
         &self,
@@ -565,7 +565,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot load
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page cannot load
     /// Messenger.
     pub async fn post_message(
         &self,

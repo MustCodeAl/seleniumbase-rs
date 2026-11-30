@@ -361,7 +361,7 @@ async fn demo(sb: &mut BaseCase) -> Result<(), SeleniumBaseError> {
 }
 ```
 
-It fails with `SeleniumBaseError::Captcha`, saying what it saw, when the page
+It fails with `ErrorKind::Captcha`, saying what it saw, when the page
 could show a result and never did. It is not a solver of puzzles, and Cloudflare
 may follow with a harder challenge. From the command line:
 

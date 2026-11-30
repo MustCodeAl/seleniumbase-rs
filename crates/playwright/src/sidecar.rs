@@ -16,9 +16,9 @@ use std::fmt;
 use std::time::Duration;
 
 use rustwright::{Browser, ConnectOptions, Error as RwError, Page, chromium};
-use seleniumbase_rs::SeleniumBaseError;
 use seleniumbase_rs::sb_cdp::DevToolsEndpoint;
 use seleniumbase_rs::tokio;
+use seleniumbase_rs::{ErrorKind, SeleniumBaseError};
 
 use crate::target::{PlaywrightTarget, TabHints, attachment_of};
 
@@ -104,12 +104,12 @@ impl PlaywrightSidecar {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Playwright`] if nothing answers at the endpoint, if the browser
+    /// [`ErrorKind::Playwright`](seleniumbase_rs::ErrorKind::Playwright) if nothing answers at the endpoint, if the browser
     /// cannot be controlled, or if no single open page is the target's tab (two tabs that
     /// cannot be told apart are refused, with the URLs that are open, rather than guessed).
     /// The target's own errors: for a [`BaseCase`](seleniumbase_rs::BaseCase),
-    /// [`SeleniumBaseError::Unsupported`] when its browser has no DevTools endpoint to share
-    /// (Firefox, Safari) and [`SeleniumBaseError::SessionNotStarted`] after `quit`.
+    /// [`ErrorKind::Unsupported`](seleniumbase_rs::ErrorKind::Unsupported) when its browser has no DevTools endpoint to share
+    /// (Firefox, Safari) and [`ErrorKind::SessionNotStarted`](seleniumbase_rs::ErrorKind::SessionNotStarted) after `quit`.
     pub async fn attach(target: &impl PlaywrightTarget) -> Result<Self, SeleniumBaseError> {
         let attachment = attachment_of(target).await?;
         Self::open(
@@ -128,7 +128,7 @@ impl PlaywrightSidecar {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Playwright`] if nothing answers at the endpoint or the browser
+    /// [`ErrorKind::Playwright`](seleniumbase_rs::ErrorKind::Playwright) if nothing answers at the endpoint or the browser
     /// cannot be controlled.
     pub async fn connect(endpoint: &DevToolsEndpoint) -> Result<Self, SeleniumBaseError> {
         Self::open(endpoint, None, Pick::First).await
@@ -188,10 +188,10 @@ impl PlaywrightSidecar {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::BrowserDisconnected`] when the connection or the page is gone,
-    /// [`SeleniumBaseError::WaitTimeout`] when a rustwright call times out, and
-    /// [`SeleniumBaseError::Playwright`] with the text of the rustwright error for anything
-    /// else. A panic in `work` is a [`SeleniumBaseError::Playwright`] too.
+    /// [`ErrorKind::BrowserDisconnected`](seleniumbase_rs::ErrorKind::BrowserDisconnected) when the connection or the page is gone,
+    /// [`ErrorKind::WaitTimeout`](seleniumbase_rs::ErrorKind::WaitTimeout) when a rustwright call times out, and
+    /// [`ErrorKind::Playwright`](seleniumbase_rs::ErrorKind::Playwright) with the text of the rustwright error for anything
+    /// else. A panic in `work` is a [`ErrorKind::Playwright`](seleniumbase_rs::ErrorKind::Playwright) too.
     pub async fn run<T, F>(&self, work: F) -> Result<T, SeleniumBaseError>
     where
         F: FnOnce(Page) -> Result<T, RwError> + Send + 'static,
@@ -207,7 +207,7 @@ impl PlaywrightSidecar {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Playwright`] if the connection does not close cleanly.
+    /// [`ErrorKind::Playwright`](seleniumbase_rs::ErrorKind::Playwright) if the connection does not close cleanly.
     pub async fn close(&self) -> Result<(), SeleniumBaseError> {
         let browser = self.browser.clone();
         blocking(move || {
@@ -293,7 +293,7 @@ fn pick_page(candidates: &[Candidate], hints: &TabHints) -> Result<usize, Seleni
 
 /// Runs `work` on Tokio's blocking pool, where rustwright's blocking calls belong.
 ///
-/// A task that panics or is cancelled is reported as a [`SeleniumBaseError::Playwright`].
+/// A task that panics or is cancelled is reported as a [`ErrorKind::Playwright`](seleniumbase_rs::ErrorKind::Playwright).
 async fn blocking<T, F>(work: F) -> Result<T, SeleniumBaseError>
 where
     F: FnOnce() -> Result<T, SeleniumBaseError> + Send + 'static,
@@ -319,13 +319,15 @@ fn classify_run_error(error: &RwError) -> SeleniumBaseError {
         RwError::ActionTimeout(_) | RwError::Timeout(_) => {
             SeleniumBaseError::wait_timeout(format!("a Playwright call: {error}"), None)
         }
-        RwError::ActionFailure(failure) => match classify_run_error(failure.cause()) {
-            // The failure's own text says which action it was; keep it.
-            SeleniumBaseError::Playwright(_) => {
+        RwError::ActionFailure(failure) => {
+            let mapped = classify_run_error(failure.cause());
+            if matches!(mapped.kind(), ErrorKind::Playwright(_)) {
+                // The failure's own text says which action it was; keep it.
                 SeleniumBaseError::playwright(format!("page call failed: {error}"))
+            } else {
+                mapped
             }
-            mapped => mapped,
-        },
+        }
         other => SeleniumBaseError::playwright(format!("page call failed: {other}")),
     }
 }
@@ -351,8 +353,8 @@ mod tests {
     }
 
     fn playwright_text(error: SeleniumBaseError) -> String {
-        match error {
-            SeleniumBaseError::Playwright(text) => text,
+        match error.into_kind() {
+            ErrorKind::Playwright(text) => text,
             other => panic!("expected a Playwright error, got {other:?}"),
         }
     }
@@ -429,8 +431,8 @@ mod tests {
         for error in [RwError::Closed, RwError::Disconnected, RwError::PageCrashed] {
             assert!(
                 matches!(
-                    classify_run_error(&error),
-                    SeleniumBaseError::BrowserDisconnected { .. }
+                    classify_run_error(&error).into_kind(),
+                    ErrorKind::BrowserDisconnected { .. }
                 ),
                 "{error:?}"
             );
@@ -440,8 +442,8 @@ mod tests {
     #[test]
     fn a_timeout_is_a_wait_timeout() {
         assert!(matches!(
-            classify_run_error(&RwError::Timeout(30_000)),
-            SeleniumBaseError::WaitTimeout(_)
+            classify_run_error(&RwError::Timeout(30_000)).into_kind(),
+            ErrorKind::WaitTimeout(_)
         ));
     }
 
@@ -451,7 +453,7 @@ mod tests {
         let not_visible =
             classify_run_error(&RwError::Actionability(ActionabilityError::NotVisible));
         assert!(
-            matches!(not_visible, SeleniumBaseError::Playwright(_)),
+            matches!(not_visible.kind(), ErrorKind::Playwright(_)),
             "{not_visible:?}"
         );
 
@@ -474,7 +476,7 @@ mod tests {
                 .expect_err("there is no browser to attach to");
 
         assert!(
-            matches!(&error, SeleniumBaseError::Playwright(text) if text.starts_with("attach failed")),
+            matches!(error.kind(), ErrorKind::Playwright(text) if text.starts_with("attach failed")),
             "{error:?}"
         );
     }
@@ -485,7 +487,7 @@ mod tests {
             blocking(|| panic!("rustwright blew up")).await;
 
         assert!(
-            matches!(&outcome, Err(SeleniumBaseError::Playwright(text)) if text.contains("blocking task failed")),
+            matches!(outcome.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::Playwright(text)) if text.contains("blocking task failed")),
             "{outcome:?}"
         );
     }

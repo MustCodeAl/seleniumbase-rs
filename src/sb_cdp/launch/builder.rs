@@ -28,7 +28,7 @@ impl LaunchOptionsBuilder {
     ///
     /// The browser belongs to the app, so what cannot be applied to it is
     /// refused by [`build`](Self::build) with
-    /// [`SeleniumBaseError::InvalidConfig`]: a proxy or PAC file (a
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig): a proxy or PAC file (a
     /// fingerprint's proxy too), and a user agent or locale without a
     /// fingerprint, which applies both to the windows it prepares.
     ///
@@ -343,7 +343,7 @@ impl LaunchOptionsBuilder {
     /// the settings file and `SB_PLUGINS`, as `Settings::plugins` holds them.
     ///
     /// [`build`](Self::build) reports an unknown name, options a plugin
-    /// refuses and a plugin named twice as [`SeleniumBaseError::Plugin`].
+    /// refuses and a plugin named twice as [`ErrorKind::Plugin`](crate::ErrorKind::Plugin).
     ///
     /// # Examples
     ///
@@ -592,7 +592,7 @@ impl LaunchOptionsBuilder {
     /// With a `cdp_url` the browser is attached to, not launched, and only
     /// what can reach a running app is taken: a proxy, a PAC file, and a user
     /// agent or locale without a fingerprint make [`build`](Self::build) fail
-    /// with [`InvalidConfig`](SeleniumBaseError::InvalidConfig), instead of
+    /// with [`InvalidConfig`](crate::ErrorKind::InvalidConfig), instead of
     /// being dropped without a word.
     ///
     /// # Examples
@@ -628,12 +628,12 @@ impl LaunchOptionsBuilder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] when `incognito` and
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `incognito` and
     /// `guest` are both set, when `use_chromium` is combined with an explicit
     /// executable path, when a fingerprint is combined with mobile emulation,
     /// when the proxy or the PAC address cannot be parsed, or when an
     /// attached browser ([`cdp_url`](Self::cdp_url)) is given what only a
-    /// launch can use, and [`SeleniumBaseError::Plugin`] when a plugin named
+    /// launch can use, and [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) when a plugin named
     /// with `plugins_named` or `plugin_selection` (feature `plugins`) is
     /// unknown, refuses its options or is named twice.
     pub fn build(self) -> Result<LaunchOptions, SeleniumBaseError> {
