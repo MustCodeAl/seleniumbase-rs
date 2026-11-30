@@ -252,6 +252,7 @@ pub use undetected::{
     EnginePatch, MarkerCounts, PatchPreset, patch_chromedriver,
 };
 #[doc(inline)]
+#[cfg(feature = "cli")]
 pub use utilities::python_importer::{
     ImportDiagnostic, ImportOptions, ImportResult, ImportSeverity, PythonSource, import_python,
 };
