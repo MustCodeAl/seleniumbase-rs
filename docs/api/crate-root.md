@@ -103,6 +103,7 @@ Binary patching and undetected-Chrome launch helpers stay in core (`seleniumbase
 
 ### Python migration
 
+Feature `cli` (off by default; `crates/cli`, `mcp-server`, and `tui` enable it).
 `import_python(source: &str, options: &ImportOptions) -> ImportResult` converts
 common Python SeleniumBase or Selenium statements into a Rust test.
 `ImportOptions` has `source: PythonSource` (`Auto` by default, `SeleniumBase` or
@@ -116,14 +117,14 @@ diagnostic.
 ### Modules
 
 The remaining public API sits in modules: `api`, `artifacts`,
-`browser` (including `browser::options::StealthOptions` and `WebRtcPolicy`), `cli`, `common`, `config`, `core`, `drivers` (the raw `WebDriver`,
+`browser` (including `browser::options::StealthOptions` and `WebRtcPolicy`), `cli` (`commands` and `scripts::gherkin_outline`; the rest of `cli` and `cli::scripts` needs `cli`), `common`, `config`, `core`, `drivers` (the raw `WebDriver`,
 `WebElement` and `WebDriverError` of the escape hatches), `error`, `js_code`, `json` (`json!` and `Value`), `macros`,
 `tokio` (the runtime, re-exported so `#[tokio::main]` needs no `tokio` line; see
 [Imports and dependencies](/guides/get-started/getting-started#imports-and-dependencies)),
 `plugins` (test-reporting plugins, including `s3` feature), `resources`,
 `sb_cdp` (the [pure CDP engine](/guides/browser-engines/pure-cdp), including `sb_cdp::human::{behavior, humanize}`), `tracing_util`,
 `undetected` (`patcher`, `dprocess`, `reactor`, `uc`),
-`utilities`, `utils`; and, behind features, `mcp` (`mcp-server`),
+`utilities` (`grid_server`, `retry`, `selenium_grid`; `importer`, `python_importer`, and `selenium_ide` need `cli`), `utils`; and, behind features, `mcp` (`mcp-server`),
 `plugin_api` (`plugins`, the browser plugin API), `builtin_plugins` (any of
 `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`,
 `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-imap`, `plugin-tor` or `plugins-builtin`: the

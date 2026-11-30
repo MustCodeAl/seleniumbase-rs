@@ -112,6 +112,10 @@ required-features = ["gui"]
 name = "pdf_example"
 required-features = ["pdf"]
 
+[[example]]
+name = "selenium_ide"
+required-features = ["cli"]
+
 # Timing harnesses without a framework: `cargo bench --bench cdp_latency`
 # drives a real Chrome, `cargo bench --bench cpu` needs no browser.
 [[bench]]
