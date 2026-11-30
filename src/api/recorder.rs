@@ -186,6 +186,24 @@ impl RecordedAction {
     }
 }
 
+/// Why [`ActionRecorder::try_record`] refused an action: it cannot be turned into a line of
+/// Rust.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{reason}")]
+#[non_exhaustive]
+pub struct UnsupportedAction {
+    reason: String,
+}
+
+impl UnsupportedAction {
+    /// What is wrong, as the person who typed the action should read it: an unknown name (with
+    /// the closest known one when there is one), or a missing or malformed argument.
+    #[must_use]
+    pub fn reason(&self) -> &str {
+        &self.reason
+    }
+}
+
 /// Collector and code generator for recorded actions.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct ActionRecorder {
@@ -217,8 +235,8 @@ impl ActionRecorder {
     /// Returns why the action cannot be generated: an unknown name (with the
     /// closest known one when there is one), or a missing or malformed argument.
     /// The recording is left unchanged.
-    pub fn try_record(&mut self, command: RecordedCommand) -> Result<(), String> {
-        rust_call(&command)?;
+    pub fn try_record(&mut self, command: RecordedCommand) -> Result<(), UnsupportedAction> {
+        rust_call(&command).map_err(|reason| UnsupportedAction { reason })?;
         self.actions.push(RecordedAction::new(command));
         Ok(())
     }
@@ -1979,14 +1997,18 @@ mod tests {
         let reason = recorder
             .try_record(RecordedCommand::from_parts("clik", Some("#a"), None))
             .unwrap_err();
-        assert_eq!(reason, "unknown action \"clik\"; did you mean \"click\"?");
+        assert_eq!(
+            reason.reason(),
+            "unknown action \"clik\"; did you mean \"click\"?"
+        );
         assert!(recorder.actions.is_empty(), "a refused action is not kept");
 
         let reason = recorder
             .try_record(RecordedCommand::from_parts("levitate", Some("#a"), None))
             .unwrap_err();
         assert_eq!(
-            reason, "unknown action \"levitate\"",
+            reason.reason(),
+            "unknown action \"levitate\"",
             "nothing is near enough to guess"
         );
     }
@@ -2001,7 +2023,9 @@ mod tests {
             recorder
                 .try_record(RecordedCommand::from_parts("click", None, None))
                 .unwrap_err(),
-            "click has no target"
+            UnsupportedAction {
+                reason: "click has no target".to_owned()
+            }
         );
         assert!(
             recorder

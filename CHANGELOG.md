@@ -8,6 +8,22 @@ work, `docs/parity.md` the per-API status).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: `ActionRecorder::try_record`** returns the typed error `UnsupportedAction`
+  (`reason()` gives the text) instead of a `String`.
+- **Breaking: `TestRun` no longer dereferences to its hidden `RunState`.**
+- **No `unwrap` or `expect` in the library outside tests**: `src/lib.rs` warns on
+  `clippy::unwrap_used`, `clippy::expect_used` and `clippy::allow_attributes_without_reason`.
+  Constant regexes compile through one helper per module, and every lint exception is an
+  `#[expect(..., reason = "...")]`.
+
+### Added
+
+- **Release archives for macOS and Windows from GitLab**: `release:macos` (arm64 and x86_64) and
+  `release:windows` (x86_64) build on GitLab's hosted runners, and `release:github` uploads them
+  with the Linux archives to the GitHub release of the tag.
+
 ## [0.11.2] - 2026-11-29
 
 ### Changed

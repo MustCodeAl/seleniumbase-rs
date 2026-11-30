@@ -638,20 +638,12 @@ pub struct RunState {
     sinks: Mutex<Vec<Arc<dyn RunSink>>>,
 }
 
-impl std::ops::Deref for TestRun {
-    type Target = RunState;
-
-    fn deref(&self) -> &RunState {
-        &self.state
-    }
-}
-
 impl fmt::Debug for TestRun {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TestRun")
-            .field("root", &self.root)
-            .field("key", &self.key)
-            .field("settings", &self.settings)
+            .field("root", &self.state.root)
+            .field("key", &self.state.key)
+            .field("settings", &self.state.settings)
             .finish_non_exhaustive()
     }
 }
@@ -772,36 +764,36 @@ impl TestRun {
     /// The folder the run's files are under.
     #[must_use]
     pub fn root(&self) -> &Path {
-        &self.root
+        &self.state.root
     }
 
     /// The settings of this process's side of the run.
     #[must_use]
     pub fn settings(&self) -> &ReportSettings {
-        &self.settings
+        &self.state.settings
     }
 
     /// The folder with the logs of the run.
     #[must_use]
     pub fn logs_dir(&self) -> PathBuf {
-        self.root.join(LATEST_LOGS_DIR)
+        self.state.root.join(LATEST_LOGS_DIR)
     }
 
     fn state_dir(&self) -> PathBuf {
-        self.root.join(RUN_DIR)
+        self.state.root.join(RUN_DIR)
     }
 
     /// Hears about every test that starts or ends from now on.
     pub fn add_sink(&self, sink: Arc<dyn RunSink>) {
-        crate::common::poison::locked(&self.sinks).push(sink);
+        crate::common::poison::locked(&self.state.sinks).push(sink);
     }
 
     fn sinks(&self) -> Vec<Arc<dyn RunSink>> {
-        crate::common::poison::locked(&self.sinks).clone()
+        crate::common::poison::locked(&self.state.sinks).clone()
     }
 
     fn joins(&self, run: &RunFile) -> bool {
-        match self.key.as_str() {
+        match self.state.key.as_str() {
             Some(key) => {
                 // A process id comes round again after a while: an old run is not this one.
                 let age = seconds_since(&run.updated_at);
@@ -828,8 +820,8 @@ impl TestRun {
         let asked_before = existing
             .as_ref()
             .is_some_and(|previous| previous.settings.archive_logs && !previous.archived);
-        let archive = OldFiles::archive_if(self.settings.archive_logs || asked_before);
-        let archived = log_folder_setup(&self.root, archive)
+        let archive = OldFiles::archive_if(self.state.settings.archive_logs || asked_before);
+        let archived = log_folder_setup(&self.state.root, archive)
             .map_err(|error| io_error("cannot prepare", &self.logs_dir(), &error))?;
         if let Some(target) = &archived {
             // The state of the run those logs belong to goes with them.
@@ -842,26 +834,26 @@ impl TestRun {
         let now = now_string();
         let mut run = RunFile {
             v: FORMAT_VERSION,
-            key: self.key.as_str().map_or_else(
+            key: self.state.key.as_str().map_or_else(
                 || format!("recent-{}", Timestamp::now().as_millisecond()),
                 str::to_owned,
             ),
-            title: self.settings.title(),
+            title: self.state.settings.title(),
             started_at: now.clone(),
             updated_at: now,
             finalized_at: None,
             archived: false,
-            settings: self.settings.clone(),
+            settings: self.state.settings.clone(),
             warnings: Vec::new(),
         };
-        if self.settings.allure_dir.is_some() && !cfg!(feature = "allure") {
+        if self.state.settings.allure_dir.is_some() && !cfg!(feature = "allure") {
             run.warnings.push(
                 "SB_ALLURE_DIR is set, but seleniumbase-rs was built without the \"allure\" \
                  feature; add features = [\"allure\"] to its dependency"
                     .to_owned(),
             );
         }
-        let snapshot = fold(&run, &[], &self.root);
+        let snapshot = fold(&run, &[], &self.state.root);
         let written = self.write_outputs(&snapshot);
         merge_warnings(&mut run.warnings, written.warnings);
         write_run_file(&dir, &run)
@@ -874,12 +866,12 @@ impl TestRun {
         let options = |path: &Path| PageOptions {
             title: snapshot.title.clone(),
             live: false,
-            pie: self.settings.dashboard,
+            pie: self.state.settings.dashboard,
             page_dir: path
                 .parent()
-                .map_or_else(|| self.root.clone(), Path::to_path_buf),
+                .map_or_else(|| self.state.root.clone(), Path::to_path_buf),
         };
-        let settings = &self.settings;
+        let settings = &self.state.settings;
         let mut put = |name: &str,
                        path: PathBuf,
                        write: &dyn Fn(&Path) -> io::Result<()>,
@@ -897,7 +889,7 @@ impl TestRun {
         let mut html = None;
         let mut junit = None;
         if settings.dashboard {
-            let path = self.root.join(DASHBOARD_FILE);
+            let path = self.state.root.join(DASHBOARD_FILE);
             let page = options(&path);
             put(
                 "dashboard",
@@ -908,9 +900,10 @@ impl TestRun {
         }
         // When the report is the dashboard's file, the dashboard stays: it becomes the final page.
         if let Some(file) = settings.html.as_ref().filter(|file| {
-            !settings.dashboard || self.root.join(file) != self.root.join(DASHBOARD_FILE)
+            !settings.dashboard
+                || self.state.root.join(file) != self.state.root.join(DASHBOARD_FILE)
         }) {
-            let path = self.root.join(file);
+            let path = self.state.root.join(file);
             let page = options(&path);
             put(
                 "HTML report",
@@ -920,7 +913,7 @@ impl TestRun {
             );
         }
         if let Some(file) = &settings.junit_xml {
-            let path = self.root.join(file);
+            let path = self.state.root.join(file);
             put(
                 "JUnit XML",
                 path,
@@ -948,7 +941,7 @@ impl TestRun {
         }
         append_event(&dir, event)?;
         run.updated_at = now_string();
-        let snapshot = fold(&run, &read_events(&dir)?, &self.root);
+        let snapshot = fold(&run, &read_events(&dir)?, &self.state.root);
         let written = self.write_outputs(&snapshot);
         merge_warnings(&mut run.warnings, written.warnings);
         write_run_file(&dir, &run)
@@ -957,7 +950,7 @@ impl TestRun {
     fn no_run(&self) -> SeleniumBaseError {
         SeleniumBaseError::InvalidConfig(format!(
             "there is no test run in {} (looked for {}); the folder was removed during the run",
-            self.root.display(),
+            self.state.root.display(),
             self.state_dir().join(RUN_FILE).display()
         ))
     }
@@ -1004,7 +997,7 @@ impl TestRun {
         let Some(run) = read_run_file(&dir)? else {
             return Err(self.no_run());
         };
-        Ok(fold(&run, &read_events(&dir)?, &self.root))
+        Ok(fold(&run, &read_events(&dir)?, &self.state.root))
     }
 
     /// Records the results of the run in the results database
@@ -1024,17 +1017,17 @@ impl TestRun {
     pub async fn record_to_database(&self) -> Result<Option<crate::storage::RunId>> {
         use crate::storage::{ResultStore, RunInfo};
 
-        if !self.settings.with_db_reporting {
+        if !self.state.settings.with_db_reporting {
             return Ok(None);
         }
         let snapshot = self.snapshot()?;
-        let path = self.root.join(self.settings.db_path());
+        let path = self.state.root.join(self.state.settings.db_path());
         if let Some(parent) = path.parent() {
             tokio::fs::create_dir_all(parent).await?;
         }
         let store = ResultStore::open(&path).await?;
         let mut info = RunInfo::new(snapshot.title.clone());
-        if let Some(environment) = &self.settings.database_env {
+        if let Some(environment) = &self.state.settings.database_env {
             info = info.environment(environment.clone());
         }
         let run = store.start_run(&info).await?;
@@ -1069,7 +1062,7 @@ impl TestRun {
             }
         };
         #[cfg(not(feature = "turso"))]
-        if self.settings.with_db_reporting {
+        if self.state.settings.with_db_reporting {
             outcome.warnings.push(
                 "with_db_reporting is on, but seleniumbase-rs was built without the \"turso\" \
                  feature; add features = [\"turso\"] to its dependency"
@@ -1102,12 +1095,12 @@ impl TestRun {
         };
         run.finalized_at.get_or_insert_with(now_string);
         run.updated_at = now_string();
-        let snapshot = fold(&run, &read_events(&dir)?, &self.root);
+        let snapshot = fold(&run, &read_events(&dir)?, &self.state.root);
         let written = self.write_outputs(&snapshot);
         merge_warnings(&mut run.warnings, written.warnings);
         let mut archived = None;
-        if (run.settings.archive_logs || self.settings.archive_logs) && !run.archived {
-            match archive_logs_if_set(&self.root, OldFiles::Archive) {
+        if (run.settings.archive_logs || self.state.settings.archive_logs) && !run.archived {
+            match archive_logs_if_set(&self.state.root, OldFiles::Archive) {
                 Ok(Some(target)) => {
                     for name in [RUN_FILE, RESULTS_FILE] {
                         let _ = fs::copy(dir.join(name), target.join(name));
@@ -1122,7 +1115,7 @@ impl TestRun {
                 }
             }
         }
-        if let Err(error) = clear_empty_logs(&self.root) {
+        if let Err(error) = clear_empty_logs(&self.state.root) {
             let warning = format!("latest_logs: {error}");
             merge_warnings(&mut run.warnings, vec![warning]);
         }
@@ -1132,11 +1125,9 @@ impl TestRun {
             dashboard: written.dashboard.clone(),
             html: written.html.or_else(|| {
                 // A report in the dashboard's file is that file, as the final page.
-                let same_file = self
-                    .settings
-                    .html
-                    .as_ref()
-                    .is_some_and(|file| self.root.join(file) == self.root.join(DASHBOARD_FILE));
+                let same_file = self.state.settings.html.as_ref().is_some_and(|file| {
+                    self.state.root.join(file) == self.state.root.join(DASHBOARD_FILE)
+                });
                 written.dashboard.filter(|_| same_file)
             }),
             junit_xml: written.junit_xml,
@@ -1239,7 +1230,7 @@ impl TestRecorder {
         if error.is_skipped() {
             return;
         }
-        let settings = self.run.settings.clone();
+        let settings = self.run.settings().clone();
         let url = within(page.current_url()).await;
         let title = within(page.page_title()).await;
         self.browser = within_label(page.browser_label()).await;
@@ -1265,7 +1256,7 @@ impl TestRecorder {
         if settings.list_fail_page
             && let Some(url) = &url
         {
-            (self.run.console)(&format!("\n=> Fail Page: {url}\n"));
+            (self.run.state.console)(&format!("\n=> Fail Page: {url}\n"));
         }
         self.failure = Some(details);
     }
@@ -1299,7 +1290,7 @@ impl TestRecorder {
     /// Takes the screenshot of a passing test when `save_screenshot` is on and
     /// `no_screenshot` is not.
     pub async fn on_success(&mut self, page: &dyn PageEvidence) {
-        let settings = &self.run.settings;
+        let settings = self.run.settings();
         if !settings.save_screenshot || settings.no_screenshot {
             return;
         }
