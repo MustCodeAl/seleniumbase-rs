@@ -195,6 +195,7 @@ seleniumbase-rs/               # the workspace root
 ├── scripts/                   # helper scripts
 ├── tools/                     # scripts for the docs, the parity manifests, the Linux check and the release archives
 ├── docker/                    # the Linux verification image (Dockerfile.verify, verify-linux.sh) and firefox-check/
+├── fuzz/                      # cargo-fuzz targets for the importers, Selenium IDE files and selectors
 ├── .config/                   # configuration of tools
 ├── .agents/                   # local assistant skills and automation definitions
 ├── .github/                   # GitHub Actions
