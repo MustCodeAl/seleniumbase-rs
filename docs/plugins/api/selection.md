@@ -338,7 +338,7 @@ The values of every `--plugin-opt NAME.KEY=VALUE`, in order.
 
 <ResponseField name="return" type="Result<(), SeleniumBaseError>">
 
-`SeleniumBaseError::InvalidConfig` for a plugin name that is empty or holds a
+`ErrorKind::InvalidConfig` for a plugin name that is empty or holds a
 space, a tab or a comma; an option that is not `NAME.KEY=VALUE` with a TOML
 `VALUE`; an option of a plugin that nothing turns on; and the same option given
 twice.
@@ -431,7 +431,7 @@ pub fn ensure_supported(&self) -> Result<(), SeleniumBaseError>
 <ResponseField name="return" type="Result<(), SeleniumBaseError>">
 
 `Ok(())` when the build has the feature `plugins` or the selection is empty;
-otherwise `SeleniumBaseError::InvalidConfig` naming what was asked for and
+otherwise `ErrorKind::InvalidConfig` naming what was asked for and
 saying to rebuild with `--features plugins-builtin` (or `--features plugins`
 for the API alone), or to remove the `[plugins]` table and `SB_PLUGINS`.
 
@@ -490,7 +490,7 @@ A settings file (TOML for a name that ends in `.toml`, JSON otherwise), or
 <ResponseField name="return" type="Result<PluginSelection, SeleniumBaseError>">
 
 The `[plugins]` table of the file, with `SB_PLUGINS` on top. With `None`
-and no settings file in the folder, the table is empty. `SeleniumBaseError::InvalidConfig` when the
+and no settings file in the folder, the table is empty. `ErrorKind::InvalidConfig` when the
 file cannot be read or parsed, or its table is not a plugin selection.
 
 </ResponseField>
@@ -576,7 +576,7 @@ The `--plugin-opt` values.
 
 <ResponseField name="return" type="Result<PluginChoice, SeleniumBaseError>">
 
-The choice, or `SeleniumBaseError::InvalidConfig` for a file that cannot be
+The choice, or `ErrorKind::InvalidConfig` for a file that cannot be
 read and for a flag `apply_flags` refuses.
 
 </ResponseField>
@@ -643,7 +643,7 @@ pub fn check(&self) -> Result<(), SeleniumBaseError>
 <ResponseField name="return" type="Result<(), SeleniumBaseError>">
 
 `check_selection`, then (feature `plugins`) `check_origins_with` against the
-built-in registry; `SeleniumBaseError::InvalidConfig` naming the mistake.
+built-in registry; `ErrorKind::InvalidConfig` naming the mistake.
 
 </ResponseField>
 
@@ -743,7 +743,7 @@ The selection to check.
 
 <ResponseField name="return" type="Result<(), SeleniumBaseError>">
 
-`SeleniumBaseError::InvalidConfig` (exit status 2) naming the mistake.
+`ErrorKind::InvalidConfig` (exit status 2) naming the mistake.
 
 </ResponseField>
 
@@ -777,7 +777,7 @@ The selection to check.
 
 <ResponseField name="return" type="Result<(), SeleniumBaseError>">
 
-`SeleniumBaseError::InvalidConfig` for an unknown name (``no plugin named
+`ErrorKind::InvalidConfig` for an unknown name (``no plugin named
 `NAME` (known: ...); `sbrs plugin list` shows them``), and for every error
 `plugin_host::build_with` returns, as ``plugin `NAME`: REASON``.
 
@@ -816,7 +816,7 @@ what the built plugin declares.
 
 <ResponseField name="return" type="Result<(), SeleniumBaseError>">
 
-`SeleniumBaseError::InvalidConfig` naming the plugin, the capabilities and how
+`ErrorKind::InvalidConfig` naming the plugin, the capabilities and how
 to name the plugin yourself.
 
 </ResponseField>
@@ -857,7 +857,7 @@ The plugins to give it.
 <ResponseField name="return" type="Result<BrowserConfig, SeleniumBaseError>">
 
 `BrowserConfigBuilder::plugin_selection` with the feature `plugins`; without it,
-`SeleniumBaseError::InvalidConfig` for a non-empty selection instead of leaving
+`ErrorKind::InvalidConfig` for a non-empty selection instead of leaving
 it out of the program.
 
 </ResponseField>
@@ -937,7 +937,7 @@ What is turned on, with the options in effect.
 <ResponseField name="return" type="Result<String, SeleniumBaseError>">
 
 What `sbrs plugin info NAME` prints: `info_with` of the built-in registry.
-Without the feature, always `SeleniumBaseError::InvalidConfig`.
+Without the feature, always `ErrorKind::InvalidConfig`.
 
 </ResponseField>
 
@@ -973,7 +973,7 @@ What is turned on, with the options in effect.
 
 <ResponseField name="return" type="Result<String, SeleniumBaseError>">
 
-The description, or `SeleniumBaseError::InvalidConfig` for a name the registry
+The description, or `ErrorKind::InvalidConfig` for a name the registry
 does not have, listing the ones it has.
 
 </ResponseField>

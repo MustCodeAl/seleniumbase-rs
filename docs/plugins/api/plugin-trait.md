@@ -475,7 +475,7 @@ pub enum PluginError {
 
 Why a plugin, or the set, refused to go on. It implements `std::error::Error`
 and `Display`; seleniumbase-rs turns it into
-[`SeleniumBaseError::Plugin`](/plugins/api/host)
+[`ErrorKind::Plugin`](/plugins/api/host)
 with `From`. The `Display` text of each variant is shown below, with each
 field in capitals.
 

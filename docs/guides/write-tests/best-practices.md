@@ -452,7 +452,7 @@ sb.sleep(3.0).await; // too long when fast, too short when slow
 
 To change how long everything waits, set the default once (`sb.set_timeout(30).await?`)
 or narrow it for one locator (`page.locator(..).with_timeout(Duration::from_secs(30))`).
-A wait that runs out fails with `SeleniumBaseError::WaitTimeout`, which names the
+A wait that runs out fails with `ErrorKind::WaitTimeout`, which names the
 selector and the state it waited for. [Waits and Assertions](/guides/write-tests/utilities#waits-and-assertions)
 lists every wait.
 

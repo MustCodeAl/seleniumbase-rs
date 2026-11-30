@@ -59,7 +59,7 @@ pub async fn connect(endpoint: &DevToolsEndpoint) -> Result<Self, SeleniumBaseEr
 - `attach(&target)` attaches to the browser of `target` and works on the tab `target` is on. The target is an `sb_cdp::Page` or a `BaseCase`. A user of `sb_cdp::Browser` calls `default_page()` first. The attach waits as long as the target waits by default (`Page::timeout()`, `BaseCase::timeout_secs()`).
 - `connect(&endpoint)` attaches to any Chromium's DevTools endpoint (`seleniumbase_rs::sb_cdp::DevToolsEndpoint`) and works on the first page it lists, or on a new one if it has none. It is for a browser that no handle of this project drives; with a handle, `attach` picks the right tab. `Browser::devtools_endpoint()` and `BaseCase::devtools_endpoint()` give the endpoint of a browser this project drives, and `Browser::connect(host, port)` attaches the pure CDP engine to one that something else started.
 
-Both fail with `SeleniumBaseError::Playwright` if nothing answers at the endpoint, the browser cannot be controlled, or the attach times out. `attach` also returns the errors of the target: `Unsupported` for a `BaseCase` whose browser has no DevTools endpoint to share (Firefox, Safari, a grid that hides it), and `SessionNotStarted` for a `BaseCase` after `quit`.
+Both fail with `ErrorKind::Playwright` if nothing answers at the endpoint, the browser cannot be controlled, or the attach times out. `attach` also returns the errors of the target: `Unsupported` for a `BaseCase` whose browser has no DevTools endpoint to share (Firefox, Safari, a grid that hides it), and `SessionNotStarted` for a `BaseCase` after `quit`.
 
 ```rust,no_run
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
@@ -146,7 +146,7 @@ The sidecar must be on the tab its target is on, not on whichever page the brows
 | `sb_cdp::Page` | `Page::id()`, the tab's DevTools target id | `Page::url()` |
 | `BaseCase` | `BaseCase::current_window_handle()`, when the session has one | `BaseCase::current_url()` |
 
-A page whose target id is the id hint wins. Otherwise the one page whose URL is the URL hint is taken. If neither picks exactly one page, `attach` returns `SeleniumBaseError::Playwright` naming the URLs that are open: it never guesses, because a silent wrong tab is worse than an error. Two tabs on the same URL are therefore refused unless the id tells them apart: attach beside the `sb_cdp::Page` of the tab, or give the tabs different URLs. For a `BaseCase` on a direct CDP attachment (`BrowserConfigBuilder::cdp_url`) there is no window handle, so the URL decides. A chromedriver window handle is compared with the target id as it is; when it is not equal, the URL hint decides.
+A page whose target id is the id hint wins. Otherwise the one page whose URL is the URL hint is taken. If neither picks exactly one page, `attach` returns `ErrorKind::Playwright` naming the URLs that are open: it never guesses, because a silent wrong tab is worse than an error. Two tabs on the same URL are therefore refused unless the id tells them apart: attach beside the `sb_cdp::Page` of the tab, or give the tabs different URLs. For a `BaseCase` on a direct CDP attachment (`BrowserConfigBuilder::cdp_url`) there is no window handle, so the URL decides. A chromedriver window handle is compared with the target id as it is; when it is not equal, the URL hint decides.
 
 ### Handles
 
@@ -212,7 +212,7 @@ async fn main() -> seleniumbase_rs::Result<()> {
 pub async fn close(&self) -> Result<(), SeleniumBaseError>
 ```
 
-Detaches this client. The browser and its tabs stay; whoever started the browser shuts it down (for one from `sb_cdp`, its own `close`). Closing a sidecar whose connection has already ended, for instance after `Browser::close`, is `Ok`. It fails with `SeleniumBaseError::Playwright` if the connection does not close cleanly.
+Detaches this client. The browser and its tabs stay; whoever started the browser shuts it down (for one from `sb_cdp`, its own `close`). Closing a sidecar whose connection has already ended, for instance after `Browser::close`, is `Ok`. It fails with `ErrorKind::Playwright` if the connection does not close cleanly.
 
 ## PlaywrightTarget
 

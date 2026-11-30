@@ -139,7 +139,7 @@ proxy only as a `ProxyKey`, so a password or token cannot reach a sink by
 construction. The default sink, `TracingEventSink`, writes each event to
 `tracing` on the target `seleniumbase_rs_stealth::session`; `CollectingEventSink` keeps
 the newest events for tests. Errors are `SessionError`, whose URLs are redacted
-too, and which map to `SeleniumBaseError::Stealth` at the crate boundary.
+too, and which map to `ErrorKind::Stealth` at the crate boundary.
 
 ## Lifetime
 

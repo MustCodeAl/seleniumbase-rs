@@ -174,7 +174,7 @@ otherwise:
 
 <Accordion title="1. The API enums are `#[non_exhaustive]`" icon="circle-check">
 
-A match on `BrowserFamily`, `PluginError` or a WebRTC policy has a wildcard arm. `PluginError` variants that name a plugin (`Unsupported`, `Capability`, `Undeclared`, `Conflict`, `Sealed`) now carry its name into `SeleniumBaseError::Plugin`, and the hint explains the new refusals.
+A match on `BrowserFamily`, `PluginError` or a WebRTC policy has a wildcard arm. `PluginError` variants that name a plugin (`Unsupported`, `Capability`, `Undeclared`, `Conflict`, `Sealed`) now carry its name into `ErrorKind::Plugin`, and the hint explains the new refusals.
 
 </Accordion>
 

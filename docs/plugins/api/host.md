@@ -1,7 +1,7 @@
 ---
 title: "The seleniumbase-rs Host"
 sidebarTitle: "Host"
-description: "Reference for the host side of the plugin API in seleniumbase-rs: the plugins features, the plugin_api and builtin_plugins re-exports, the launch builders of both engines, Browser::connect_with_plugins, plugin_host::builtin_registry, build and build_with, the request guard, and SeleniumBaseError::Plugin."
+description: "Reference for the host side of the plugin API in seleniumbase-rs: the plugins features, the plugin_api and builtin_plugins re-exports, the launch builders of both engines, Browser::connect_with_plugins, plugin_host::builtin_registry, build and build_with, the request guard, and ErrorKind::Plugin."
 ---
 
 <Badge color="blue">Feature: plugins</Badge>
@@ -255,7 +255,7 @@ The options, with the named plugins built and added to the set.
 With the feature `plugins`, `build` resolves the names of `plugins_named` and
 `plugin_selection` through `builtin_registry()` and reports an unknown name,
 options a plugin refuses, options for a plugin that is not enabled, and a
-plugin named twice as `SeleniumBaseError::Plugin`. When no name was given, the
+plugin named twice as `ErrorKind::Plugin`. When no name was given, the
 set of `plugins` is kept as it is. Otherwise an empty set becomes strict, and a
 set that already holds plugins keeps its own strictness.
 
@@ -294,7 +294,7 @@ The plugins.
 <ResponseField name="return" type="Result<Browser, SeleniumBaseError>">
 
 The attached browser. What `Browser::connect` returns, and
-`SeleniumBaseError::Plugin` when a plugin refuses or `on_browser` fails.
+`ErrorKind::Plugin` when a plugin refuses or `on_browser` fails.
 
 </ResponseField>
 
@@ -339,8 +339,8 @@ The builder.
 browser, lets `before_launch` change the start-up settings before the browser
 starts, then calls `on_browser` and gives the first window the packages and
 `on_page_created`; quitting calls `on_close`. A refusal or a failing hook stops
-the session with `SeleniumBaseError::Plugin`. Plugins cannot be combined with
-`reuse_session` (`SeleniumBaseError::InvalidConfig`), and do not run with
+the session with `ErrorKind::Plugin`. Plugins cannot be combined with
+`reuse_session` (`ErrorKind::InvalidConfig`), and do not run with
 Internet Explorer. What each browser accepts is in
 [The WebDriver engine](/plugins/guide#the-webdriver-engine).
 
@@ -365,7 +365,7 @@ Names of built-in plugins, each with its default options.
 <ResponseField name="return" type="BrowserConfigBuilder">
 
 The builder with the plugins added after those of `plugins`. `build` returns
-`SeleniumBaseError::Plugin` for a name this build does not have (the message
+`ErrorKind::Plugin` for a name this build does not have (the message
 lists the ones it has) or a plugin already in the set.
 
 </ResponseField>
@@ -391,7 +391,7 @@ Plugin names and options, such as `Settings::plugins`.
 <ResponseField name="return" type="BrowserConfigBuilder">
 
 The builder with the plugins added after those it holds. `build` returns
-`SeleniumBaseError::Plugin` for an unknown name, options a plugin refuses,
+`ErrorKind::Plugin` for an unknown name, options a plugin refuses,
 options for a plugin that is not enabled, or a plugin already in the set.
 
 </ResponseField>
@@ -486,7 +486,7 @@ set when the selection names nothing.
 
 Each plugin gets the default grants of `PluginSet::with_shared`: what it
 declares, except Critical capabilities. Nothing is silently ignored; each of
-these is `SeleniumBaseError::Plugin` naming the plugin, before any browser
+these is `ErrorKind::Plugin` naming the plugin, before any browser
 starts:
 
 | Mistake | Reason |
@@ -540,9 +540,9 @@ wrapping it in `Target.sendMessageToTarget` is not stopped yet; see
 
 </AccordionGroup>
 
-## SeleniumBaseError::Plugin
+## ErrorKind::Plugin
 
-<Badge color="orange">enum variant</Badge> `seleniumbase_rs::SeleniumBaseError::Plugin`
+<Badge color="orange">enum variant</Badge> `seleniumbase_rs::ErrorKind::Plugin`
 
 ```rust
 #[error("plugin error: {reason}")]
@@ -557,7 +557,7 @@ it was preparing was stopped. The launch builders, both engines and
 `plugin_host` report every plugin refusal, hook failure and naming mistake
 as this variant; a value a plugin set that the engine cannot use (a proxy that
 does not parse, a WebRTC policy it does not know) is
-`SeleniumBaseError::InvalidConfig`.
+`ErrorKind::InvalidConfig`.
 
 <ParamField body="plugin" type="String">
 
@@ -585,7 +585,7 @@ What went wrong, as the plugin set reported it.
 | `Cycle`, `Config`, `Other`, and variants added later | empty |
 
 The command-line helpers report a mistake the person typed as
-`SeleniumBaseError::InvalidConfig` instead, with exit status 2
+`ErrorKind::InvalidConfig` instead, with exit status 2
 ([Selection](/plugins/api/selection)).
 
 ## SeleniumBaseError::plugin
@@ -610,6 +610,6 @@ What went wrong.
 
 <ResponseField name="return" type="SeleniumBaseError">
 
-`SeleniumBaseError::Plugin { plugin, reason }`.
+`ErrorKind::Plugin { plugin, reason }`.
 
 </ResponseField>

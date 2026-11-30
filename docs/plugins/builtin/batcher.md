@@ -115,7 +115,7 @@ Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 ```
 
 `build()` reports a mistake in the name or the options as
-`SeleniumBaseError::Plugin`. To run the task from Rust, use
+`ErrorKind::Plugin`. To run the task from Rust, use
 `plugin_host::run_task(options, "batcher", &input, &sink, &prompt)`.
 
 </Tab>
