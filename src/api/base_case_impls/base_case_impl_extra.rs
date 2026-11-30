@@ -521,7 +521,7 @@ impl BaseCase {
     }
 
     /// Waits up to the default timeout ([`set_timeout`](Self::set_timeout))
-    /// for the element `css` to be displayed with exactly `text` as its text
+    /// for the element at `selector` to be displayed with exactly `text` as its text
     /// (ignoring whitespace at the ends), and returns it. The text comes first
     /// and the selector second, as in Python's `find_exact_text(text,
     /// selector)`; pass `"body"` to look at the whole page.
@@ -539,7 +539,7 @@ impl BaseCase {
     }
 
     /// Waits up to the default timeout ([`set_timeout`](Self::set_timeout))
-    /// for the element `css` to be displayed with text that contains `text`,
+    /// for the element at `selector` to be displayed with text that contains `text`,
     /// and returns it. Text that is hidden (`display: none`) does not count.
     /// The text comes first and the selector second, as in Python's
     /// `find_text(text, selector)`; pass `"body"` to look at the whole page.
@@ -556,7 +556,7 @@ impl BaseCase {
     }
 
     /// Waits up to the default timeout ([`set_timeout`](Self::set_timeout))
-    /// for the element `css` to be displayed with text that is not blank, and
+    /// for the element at `selector` to be displayed with text that is not blank, and
     /// returns it. Corresponds to Python's `find_non_empty_text(selector)`;
     /// pass `"body"` to look at the whole page.
     /// The text of an `<input>` or a `<textarea>` is its value, as in Python.
@@ -696,7 +696,7 @@ impl BaseCase {
     // Attribute helpers
     // ========================================================================
 
-    /// Returns true if the element `css` has the attribute `attribute`.
+    /// Returns true if the element at `selector` has the attribute `attribute`.
     pub async fn is_attribute_present(&self, selector: impl Into<Selector>, attribute: &str,) -> Result<bool, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if self.is_shadow_selector(css.as_str()) {
@@ -795,7 +795,7 @@ impl BaseCase {
     // Scroll helpers
     // ========================================================================
 
-    /// Scrolls the element `css` into view using `scrollIntoView()`.
+    /// Scrolls the element at `selector` into view using `scrollIntoView()`.
     pub async fn scroll_into_view(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.record_selector("scroll_into_view", css, None);
@@ -813,7 +813,7 @@ impl BaseCase {
         self.scroll_into_view(css).await
     }
 
-    /// Scrolls to element `css` with smooth behavior.
+    /// Scrolls to the element at `selector` with smooth behavior.
     pub async fn slow_scroll_to(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.record_selector("slow_scroll_to", css, None);
@@ -979,7 +979,7 @@ impl BaseCase {
 
     
 
-    /// Raises the z-index of the element `css` to 999999 once it is visible.
+    /// Raises the z-index of the element at `selector` to 999999 once it is visible.
     /// Use it when a click fails with "Other element would receive the
     /// click". Corresponds to Python's `bring_to_front(selector)`. To bring
     /// the browser window forward, see
@@ -1059,7 +1059,7 @@ impl BaseCase {
         }
 
 
-    /// Switches into the `<iframe>` or `<frame>` that holds the element `css`
+    /// Switches into the `<iframe>` or `<frame>` that holds the element at `selector`
     /// and returns the frame's `name` (or its `id`, or an empty string if it
     /// has neither). Returns `None`, and switches nothing, when the element is
     /// in the current document. Corresponds to Python's
@@ -1773,7 +1773,7 @@ impl BaseCase {
         .await
     }
 
-    /// Waits up to `timeout_secs` for the element `css` to be displayed with
+    /// Waits up to `timeout_secs` for the element at `selector` to be displayed with
     /// exactly `text` as its text. The same as
     /// [`wait_for_exact_text_visible`](Self::wait_for_exact_text_visible), as
     /// in Python, where `wait_for_exact_text(text, selector)` is its alias.
