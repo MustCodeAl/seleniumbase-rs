@@ -65,9 +65,6 @@ pub use http::{
     DEFAULT_IDLE, DEFAULT_LISTEN, DEFAULT_MAX_SESSIONS, DEFAULT_PATH, HttpOptions,
     HttpOptionsBuilder, HttpServer, TOKEN_VAR, generate_token, serve_http,
 };
-/// The type of the bearer token (`HttpOptions::token`, `generate_token`,
-/// `client::Target::Http`) and the trait whose `expose_secret` reads it.
-pub use secrecy::{ExposeSecret, SecretString};
 pub use progress::{Progress, ProgressSink, ProgressUpdate};
 pub use prompts::{PromptArg, PromptDef, Render};
 pub use resources::{
@@ -75,6 +72,9 @@ pub use resources::{
     ResourceDef, ResourceError, ResourceFuture, SESSION_URI,
 };
 pub use schema::{Prop, Schema};
+/// The type of the bearer token (`HttpOptions::token`, `generate_token`,
+/// `client::Target::Http`) and the trait whose `expose_secret` reads it.
+pub use secrecy::{ExposeSecret, SecretString};
 pub use tool::{Args, Effect, Output, ToolDef, ToolError, ToolFuture};
 
 use std::time::Duration;

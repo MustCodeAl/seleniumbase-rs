@@ -593,10 +593,7 @@ mod tests {
         std::fs::write(&file, "  abc-token\n").expect("write token");
         let path = file.to_str().expect("utf-8 path");
         let result = http_token(Some((path, "--token-file"))).expect("read token");
-        assert_eq!(
-            result.as_ref().expect("token").expose_secret(),
-            "abc-token"
-        );
+        assert_eq!(result.as_ref().expect("token").expose_secret(), "abc-token");
         let shown = format!("{result:?}");
         assert!(!shown.contains("abc-token"), "{shown}");
     }

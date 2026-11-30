@@ -518,7 +518,11 @@ mod tests {
             "{}",
             printed.err
         );
-        assert!(!printed.err.contains("Verify passphrase"), "{}", printed.err);
+        assert!(
+            !printed.err.contains("Verify passphrase"),
+            "{}",
+            printed.err
+        );
         assert!(printed.out.contains("plain-secret"), "{}", printed.out);
     }
 
