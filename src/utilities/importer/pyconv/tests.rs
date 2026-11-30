@@ -1028,6 +1028,58 @@ fn f_strings_and_adjacent_literals_are_read() {
 }
 
 #[test]
+fn template_strings_are_read_like_f_strings() {
+    // PEP 750 (Python 3.14): `t"..."` and the raw `tr"..."`.
+    let stmts = parse("x = t\"a {b} c\"\ny = tr'\\d{n}'\n");
+    let StmtKind::Assign { value, .. } = &stmts[0].kind else {
+        panic!("{:?}", stmts[0]);
+    };
+    let Expr::FStr(parts) = value else {
+        panic!("{value:?}");
+    };
+    assert_eq!(parts.len(), 3);
+    assert!(
+        matches!(&stmts[1].kind, StmtKind::Assign { value: Expr::FStr(_), .. }),
+        "{:?}",
+        stmts[1]
+    );
+}
+
+#[test]
+fn an_except_clause_may_name_several_types_without_parentheses() {
+    // PEP 758 (Python 3.14).
+    let stmts = parse("try:\n    a()\nexcept A, B:\n    b()\nexcept C as e:\n    c()\n");
+    let StmtKind::Try { handlers, .. } = &stmts[0].kind else {
+        panic!("{:?}", stmts[0]);
+    };
+    assert_eq!(handlers.len(), 2);
+    assert!(
+        matches!(&handlers[0].ty, Some(Expr::Tuple(types)) if types.len() == 2),
+        "{:?}",
+        handlers[0].ty
+    );
+    assert_eq!(handlers[1].name.as_deref(), Some("e"));
+}
+
+#[test]
+fn a_lazy_import_is_read_as_an_import() {
+    // PEP 810 (Python 3.15): `lazy` is a soft keyword and still a name elsewhere.
+    let stmts = parse("lazy import os\nlazy from a import b\nlazy = 1\n");
+    assert!(
+        matches!(&stmts[0].kind, StmtKind::Import(text) if text.trim() == "import os"),
+        "{:?}",
+        stmts[0]
+    );
+    assert!(
+        matches!(&stmts[1].kind, StmtKind::Import(text) if text.trim() == "from a import b"),
+        "{:?}",
+        stmts[1]
+    );
+    assert!(matches!(&stmts[2].kind, StmtKind::Assign { .. }), "{:?}", stmts[2]);
+}
+
+#[test]
+
 fn operators_nest_by_precedence() {
     let stmts = parse("x = a + b * c == d and not e\n");
     let StmtKind::Assign { value, .. } = &stmts[0].kind else {

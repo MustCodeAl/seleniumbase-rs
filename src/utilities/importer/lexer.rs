@@ -682,7 +682,7 @@ impl<'a> Lexer<'a> {
         let rest = self.rest();
         let prefix_len = rest
             .chars()
-            .take_while(|c| matches!(c.to_ascii_lowercase(), 'r' | 'b' | 'u' | 'f'))
+            .take_while(|c| matches!(c.to_ascii_lowercase(), 'r' | 'b' | 'u' | 'f' | 't'))
             .take(2)
             .count();
         let quote = rest[prefix_len..].chars().next()?;
@@ -692,7 +692,7 @@ impl<'a> Lexer<'a> {
         let prefix = rest[..prefix_len].to_ascii_lowercase();
         let valid = matches!(
             prefix.as_str(),
-            "" | "r" | "b" | "u" | "f" | "rb" | "br" | "fr" | "rf"
+            "" | "r" | "b" | "u" | "f" | "t" | "rb" | "br" | "fr" | "rf" | "tr" | "rt"
         );
         valid.then_some((prefix_len, quote))
     }
@@ -702,7 +702,8 @@ impl<'a> Lexer<'a> {
         let start = self.pos;
         let prefix = self.rest()[..prefix_len].to_ascii_lowercase();
         let raw = prefix.contains('r');
-        let formatted = prefix.contains('f');
+        // A template string (`t"..."`, PEP 750, Python 3.14) has the placeholders of an f-string.
+        let formatted = prefix.contains('f') || prefix.contains('t');
         for _ in 0..prefix_len {
             self.bump();
         }

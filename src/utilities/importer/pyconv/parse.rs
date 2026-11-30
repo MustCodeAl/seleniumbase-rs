@@ -414,6 +414,14 @@ impl Parser<'_> {
                 }
                 Ok(StmtKind::Raise(Some(value)))
             }
+            // PEP 810 (Python 3.15): `lazy import` and `lazy from ... import`. `lazy` is a soft
+            // keyword, so it stays a name everywhere else.
+            "lazy" if self.is_kw_at(1, "import") || self.is_kw_at(1, "from") => {
+                self.pos += 1;
+                let from = self.pos;
+                self.skip_line();
+                Ok(StmtKind::Import(self.source_since(from)))
+            }
             "import" | "from" => {
                 let from = self.pos;
                 self.skip_line();
@@ -610,6 +618,22 @@ impl Parser<'_> {
         Ok(Expr::Tuple(items))
     }
 
+    /// The types an `except` clause names: one expression, or several separated by commas
+    /// without parentheses (PEP 758, Python 3.14), read as a tuple.
+    fn except_types(&mut self) -> PResult<Expr> {
+        let first = self.expr()?;
+        if !self.is_punct(",") {
+            return Ok(first);
+        }
+        let mut types = vec![first];
+        while self.is_punct(",") {
+            self.pos += 1;
+            types.push(self.expr()?);
+        }
+        Ok(Expr::Tuple(types))
+    }
+
+
     fn try_stmt(&mut self, col: usize) -> PResult<StmtKind> {
         self.pos += 1;
         let body = self.suite(col)?;
@@ -619,11 +643,7 @@ impl Parser<'_> {
             if self.is_punct("*") {
                 self.pos += 1;
             }
-            let ty = if self.is_punct(":") {
-                None
-            } else {
-                Some(self.expr()?)
-            };
+            let ty = if self.is_punct(":") { None } else { Some(self.except_types()?) };
             let name = if self.is_kw("as") {
                 self.pos += 1;
                 Some(self.expect_name()?)
