@@ -261,7 +261,7 @@ partly 29, not met 7, not checked 23).
 | M-MACRO-LAST-RESORT | not met | 27 | 27 exported macros; those read are mostly a single method call (F7). Google ranks macros after functions too; D3 cuts the `sb_*` macros to `sb_test!`. |
 | M-MACRO-MAIN-CRATE | partly | 1 | `sb_test!` expands to `#[tokio::test]`, which needs `tokio` in scope. |
 | M-MACROS-DONT-LIE | partly | 2 or more | `sb_open!` returns a `Result` or panics by arity (F7). |
-| M-CARGO-WORKSPACE | partly | 1 | `[workspace.package]` is used; no `[workspace.dependencies]`, no `[workspace.lints]` (F1, F13). |
+| M-CARGO-WORKSPACE | partly | 1 | `[workspace.package]` and `[workspace.lints]` are used; no `[workspace.dependencies]` (F1, F13). |
 | M-CRATES-FLAT-FOLDER | not met | 1 | The library is the root package, the others sit in `crates/`. Decided in `docs/design/core_split.md` (D6). |
 | M-CRATES-IN-WORKSPACE | met | 0 | All three members are listed. |
 | M-LATEST-EDITION | met | 0 | Edition 2024 (`Cargo.toml:18`). |
@@ -1149,7 +1149,7 @@ Rust API Guidelines, M Pragmatic Rust, G Google's guide). Status on 2026-11-29 (
 15, 16 (native `async fn`; owner decision: `BaseCase` keeps Python's parameter order, `sb_cdp`'s
 receiver form is the Rust-native order), 19 (the owned type is named `Selector`, the borrowed one
 `SelectorRef`; 36 methods forward to a non-generic body), 20 and 22; partly: 10 (traits sealed, but
-`Deref` remains on `TestRun` and `Session<S>`); not started: 1 (no `[workspace.lints]`), 4 (no
+`Deref` remains on `TestRun` and `Session<S>`) and 1 (`[workspace.lints]` exists; the library also denies `unwrap` and `expect` outside tests, and every lint exception gives a reason); not started: 4 (no
 `[workspace.dependencies]`), 14 (the `sb_*`, `uc_config!`, `cdp_config!` and `sb_config!` macros
 remain), 17, 18 (`SeleniumBaseError` is one flat enum with `Skipped`) and 21. Every
 lane ends with the repository's gate (`cargo fmt --check`, clippy with `-D warnings`, the tests,
