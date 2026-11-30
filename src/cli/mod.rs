@@ -13,4 +13,5 @@ pub mod plugin_scaffold;
 pub mod prompt;
 #[cfg(feature = "cli")]
 pub mod scaffold;
+/// Subcommand script implementations backing `sbrs` generators, runners, and TUIs.
 pub mod scripts;

@@ -8,6 +8,8 @@
 
 use std::path::Path;
 
+use crate::common::html_escape as escape_html;
+
 /// The file with one row per check, kept in the archive folder.
 pub(crate) const RESULTS_TABLE: &str = "results_table.csv";
 
@@ -175,22 +177,6 @@ pub(crate) fn results_text(counts: &Counts, nobody_watched: bool) -> String {
         });
     }
     text
-}
-
-/// `text` as HTML text or as a quoted attribute value.
-fn escape_html(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => escaped.push_str("&amp;"),
-            '<' => escaped.push_str("&lt;"),
-            '>' => escaped.push_str("&gt;"),
-            '"' => escaped.push_str("&quot;"),
-            '\'' => escaped.push_str("&#39;"),
-            other => escaped.push(other),
-        }
-    }
-    escaped
 }
 
 /// The address shown for `url` in the failure table.

@@ -371,6 +371,38 @@ pub(crate) fn canonical_entries(
         }
     }
 
+    canonicalize_subtables(
+        file,
+        &mut top,
+        &mut seen,
+        &mut text,
+        &mut groups,
+        &mut written,
+    )?;
+    check_nested_overlaps(nested, &text, &mut top)?;
+
+    for (group, fields) in groups {
+        if !fields.is_empty() {
+            top.insert(group.to_owned(), Value::Object(fields));
+        }
+    }
+    Ok(FileEntries {
+        groups: top,
+        text,
+        written,
+    })
+}
+
+/// Checks `[test]`, `[report]`, and `[run]` subtables like top-level keys and routes each entry
+/// to its canonical group.
+fn canonicalize_subtables(
+    file: &Path,
+    top: &mut Map<String, Value>,
+    seen: &mut Vec<(String, String)>,
+    text: &mut Vec<TextEntry>,
+    groups: &mut BTreeMap<&'static str, Map<String, Value>>,
+    written: &mut BTreeMap<String, String>,
+) -> Result<(), SeleniumBaseError> {
     // The keys of `[test]`, `[report]` and `[run]` are checked as the top-level ones are, and
     // each goes to the group that holds its setting now: `[test] html` is `[report] html`.
     for table in ["test", "report", "run"] {
@@ -413,6 +445,16 @@ pub(crate) fn canonical_entries(
             None => {}
         }
     }
+    Ok(())
+}
+
+/// Rejects nested `[browser]`/`[session]` tables that duplicate flat keys, then inserts them into
+/// `top`.
+fn check_nested_overlaps(
+    nested: Vec<(&'static str, String, Value)>,
+    text: &[TextEntry],
+    top: &mut Map<String, Value>,
+) -> Result<(), SeleniumBaseError> {
     // A nested table is read by serde as it is written, like the tables above. A setting that
     // it gives and a flat key gives too is written twice.
     for (group, key, table) in nested {
@@ -421,7 +463,7 @@ pub(crate) fn canonical_entries(
         };
         let mut leaves = Vec::new();
         nested_leaves(group, "", &key, &table, &mut leaves);
-        for (row, flat_key, _) in &text {
+        for (row, flat_key, _) in text {
             for path in written_paths(row) {
                 if let Some((_, spelled)) = leaves.iter().find(|(leaf, _)| overlaps(leaf, &path)) {
                     return Err(same_setting(flat_key, spelled, &path));
@@ -430,17 +472,7 @@ pub(crate) fn canonical_entries(
         }
         top.insert(group.to_owned(), Value::Object(table));
     }
-
-    for (group, fields) in groups {
-        if !fields.is_empty() {
-            top.insert(group.to_owned(), Value::Object(fields));
-        }
-    }
-    Ok(FileEntries {
-        groups: top,
-        text,
-        written,
-    })
+    Ok(())
 }
 
 /// A setting a file gives as a flat key that is read as the text of its variable: the row,

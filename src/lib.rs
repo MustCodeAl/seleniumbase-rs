@@ -51,8 +51,6 @@
 #![cfg_attr(not(test), warn(clippy::allow_attributes_without_reason))]
 
 /// The version of Python SeleniumBase whose API this crate tracks.
-///
-/// Kept in step with `parity/upstream.toml`; see `docs/UPSTREAM_SYNC.md`.
 pub const UPSTREAM_SELENIUMBASE_VERSION: &str = "4.58.3";
 
 pub mod api;
@@ -62,8 +60,7 @@ pub mod browser;
 pub mod cli;
 pub mod common;
 pub mod config;
-// The Microsoft Pragmatic Rust Guidelines lint set, held to for this module (it held for
-// the cookie type while it lived in `sb_cdp`).
+// The Microsoft Pragmatic Rust Guidelines lint set, held to for this module.
 #[warn(
     clippy::pedantic,
     clippy::allow_attributes_without_reason,
@@ -102,7 +99,7 @@ pub mod macros;
     unused_lifetimes
 )]
 pub mod mcp;
-/// The plugin API of ADR 004, the crate `seleniumbase-rs-plugin` (feature
+/// The plugin API crate `seleniumbase-rs-plugin` (feature
 /// `plugins`): the `Plugin` trait, `PluginSet`, `LaunchSettings` and the
 /// `BrowserHandle` and `PageHandle` traits.
 ///

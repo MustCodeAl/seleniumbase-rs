@@ -266,41 +266,35 @@ fn quoted(text: &str) -> (&str, &str) {
     inner.split_once('\'').unwrap_or((inner, ""))
 }
 
+const DRIVER_KIND_NEEDLES: &[(&str, DriverErrorKind)] = &[
+    ("no such element", DriverErrorKind::ElementNotFound),
+    ("stale element", DriverErrorKind::StaleElement),
+    ("click intercepted", DriverErrorKind::ElementNotInteractable),
+    ("not interactable", DriverErrorKind::ElementNotInteractable),
+    ("no such frame", DriverErrorKind::FrameNotFound),
+    ("no such window", DriverErrorKind::WindowNotFound),
+    ("no such alert", DriverErrorKind::AlertNotFound),
+    ("no such cookie", DriverErrorKind::CookieNotFound),
+    ("javascript error", DriverErrorKind::ScriptFailed),
+    ("session not created", DriverErrorKind::BrowserLaunch),
+    ("only supports", DriverErrorKind::BrowserLaunch),
+    ("invalid argument", DriverErrorKind::InvalidArgument),
+    ("invalid session", DriverErrorKind::Unreachable),
+    ("disconnected", DriverErrorKind::Unreachable),
+    ("timeout", DriverErrorKind::TimedOut),
+    ("timed out", DriverErrorKind::TimedOut),
+];
+
 /// The kind of driver failure that `text` describes, from the words the driver used.
 ///
 /// This is the one place that reads the words: the error the text came from is gone, and the
 /// text is all there is to tell its advice from.
 fn driver_kind_of(text: &str) -> DriverErrorKind {
-    use DriverErrorKind as Kind;
     let text = text.to_lowercase();
-    let says = |words: &[&str]| words.iter().any(|word| text.contains(word));
-    if says(&["no such element"]) {
-        Kind::ElementNotFound
-    } else if says(&["stale element"]) {
-        Kind::StaleElement
-    } else if says(&["click intercepted", "not interactable"]) {
-        Kind::ElementNotInteractable
-    } else if says(&["no such frame"]) {
-        Kind::FrameNotFound
-    } else if says(&["no such window"]) {
-        Kind::WindowNotFound
-    } else if says(&["no such alert"]) {
-        Kind::AlertNotFound
-    } else if says(&["no such cookie"]) {
-        Kind::CookieNotFound
-    } else if says(&["javascript error"]) {
-        Kind::ScriptFailed
-    } else if says(&["session not created", "only supports"]) {
-        Kind::BrowserLaunch
-    } else if says(&["invalid argument"]) {
-        Kind::InvalidArgument
-    } else if says(&["invalid session", "disconnected"]) {
-        Kind::Unreachable
-    } else if says(&["timeout", "timed out"]) {
-        Kind::TimedOut
-    } else {
-        Kind::Other
-    }
+    DRIVER_KIND_NEEDLES
+        .iter()
+        .find_map(|&(needle, kind)| text.contains(needle).then_some(kind))
+        .unwrap_or(DriverErrorKind::Other)
 }
 
 /// The error of `category` that `rest` (the message after the category's

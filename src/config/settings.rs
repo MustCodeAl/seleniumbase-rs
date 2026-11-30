@@ -238,45 +238,50 @@ struct FingerprintOnly {
     fingerprint: FingerprintSettings,
 }
 
-/// The `[fingerprint]` table of the settings file `path` (TOML for a `.toml` name, JSON
-/// otherwise), without checking the rest of the file.
-fn parse_fingerprint_table(path: &Path) -> Result<FingerprintSettings, SeleniumBaseError> {
+/// Reads `path` as TOML (when `.toml`) or JSON and deserializes `T`.
+fn parse_settings_table<T: serde::de::DeserializeOwned>(
+    path: &Path,
+) -> Result<T, SeleniumBaseError> {
     let content = fs::read_to_string(path)
         .map_err(|e| SeleniumBaseError::invalid_config(format!("failed to read settings: {e}")))?;
-    let file: FingerprintOnly = if path.extension().is_some_and(|ext| ext == "toml") {
+    if path.extension().is_some_and(|ext| ext == "toml") {
         toml::from_str(&content).map_err(|e| {
             SeleniumBaseError::invalid_config(format!("failed to parse TOML settings: {e}"))
-        })?
+        })
     } else {
         serde_json::from_str(&content).map_err(|e| {
             SeleniumBaseError::invalid_config(format!("failed to parse settings: {e}"))
-        })?
-    };
-    Ok(file.fingerprint)
+        })
+    }
+}
+
+/// The `[fingerprint]` table of the settings file `path` (TOML for a `.toml` name, JSON
+/// otherwise), without checking the rest of the file.
+fn parse_fingerprint_table(path: &Path) -> Result<FingerprintSettings, SeleniumBaseError> {
+    Ok(parse_settings_table::<FingerprintOnly>(path)?.fingerprint)
 }
 
 /// The `[plugins]` table of the settings file `path` (TOML for a `.toml` name, JSON
 /// otherwise), without checking the rest of the file.
 fn parse_plugins_table(path: &Path) -> Result<PluginSelection, SeleniumBaseError> {
-    let content = fs::read_to_string(path)
-        .map_err(|e| SeleniumBaseError::invalid_config(format!("failed to read settings: {e}")))?;
-    let file: PluginsOnly = if path.extension().is_some_and(|ext| ext == "toml") {
-        toml::from_str(&content).map_err(|e| {
-            SeleniumBaseError::invalid_config(format!("failed to parse TOML settings: {e}"))
-        })?
-    } else {
-        serde_json::from_str(&content).map_err(|e| {
-            SeleniumBaseError::invalid_config(format!("failed to parse settings: {e}"))
-        })?
-    };
-    Ok(file.plugins)
+    Ok(parse_settings_table::<PluginsOnly>(path)?.plugins)
 }
 
 impl Settings {
+    /// Creates settings with default values.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Reads settings from `path` (TOML when `.toml`, JSON otherwise), without
+    /// reading environment variables on top.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if the file cannot be read or
+    /// parsed, its values or fingerprint file are invalid, or it enables a
+    /// plugin that this build does not support.
     pub fn from_file<P: AsRef<Path>>(path: P) -> Result<Self, SeleniumBaseError> {
         let settings = Self::parse_file(path)?;
         settings.plugins.ensure_supported()?;
@@ -405,6 +410,14 @@ impl Settings {
         }
     }
 
+    /// Builds settings from defaults with `SB_*` environment variables applied on
+    /// top.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if a variable cannot be parsed, the
+    /// resulting settings or fingerprint file are invalid, or a requested plugin
+    /// is not supported by this build.
     pub fn from_env() -> Result<Self, SeleniumBaseError> {
         Self::apply_overrides(Self::default(), |name| std::env::var(name).ok())
     }
@@ -655,6 +668,7 @@ impl Settings {
     /// Settings that came from a file or the environment are checked already.
     /// For one built by hand, call [`validate`](Self::validate) first: a
     /// window with one side only is dropped here.
+    #[must_use]
     pub fn to_browser_config(&self) -> BrowserConfig {
         self.apply_process_wide();
         let mut config = BrowserConfig {

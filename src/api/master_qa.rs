@@ -68,20 +68,28 @@ use std::path::Path;
 /// A single manual verification step.
 #[derive(Clone, Debug)]
 pub struct QaStep {
+    /// 1-based step number within the session.
     pub id: usize,
+    /// Prompt or verification question shown to the reviewer.
     pub question: String,
+    /// Whether the reviewer marked this step as passed.
     pub passed: bool,
+    /// Optional failure notes entered by the reviewer.
     pub notes: Option<String>,
 }
 
 /// Stateful manual QA session that records verification steps.
 #[derive(Clone, Debug, Default)]
 pub struct MasterQaSession {
+    /// Title used as the top-level heading of the Markdown report.
     pub title: String,
+    /// Recorded verification steps in the order they were run.
     pub steps: Vec<QaStep>,
 }
 
 impl MasterQaSession {
+    /// Creates an empty manual QA session with the given report `title`.
+    #[must_use]
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -119,15 +127,20 @@ impl MasterQaSession {
         passed
     }
 
+    /// Returns `true` if at least one step was recorded and every step passed.
+    #[must_use]
     pub fn all_passed(&self) -> bool {
         !self.steps.is_empty() && self.steps.iter().all(|s| s.passed)
     }
 
+    /// Returns the number of recorded steps that passed.
+    #[must_use]
     pub fn passed_count(&self) -> usize {
         self.steps.iter().filter(|s| s.passed).count()
     }
 
     /// Generates a Markdown test-case management report.
+    #[must_use]
     pub fn to_markdown(&self) -> String {
         let mut md = format!("# {}\n\n", self.title);
         md.push_str("| Step | Question | Result | Notes |\n");
@@ -427,7 +440,7 @@ impl MasterQA {
     async fn show_results(&mut self, page: &Path) {
         let url = format!("file://{}", page.display());
         if let Err(error) = self.sb.open(&url).await {
-            eprintln!("MasterQA could not show the results page: {error}");
+            tracing::warn!("MasterQA could not show the results page: {error}");
             return;
         }
         if self.auto_close_results {

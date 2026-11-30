@@ -178,7 +178,6 @@ fn row(command: &RecordedCommand) -> Option<(Form, &'static str, &str, &str)> {
 /// action or a missing or malformed argument. An action that exists but has no
 /// pure CDP call says so and quotes the `BaseCase` call it was.
 pub(super) fn cdp_call(action: &RecordedAction) -> Result<CdpCall, String> {
-    use RecordedCommand as C;
     let command = &action.command;
     if command
         .value()
@@ -192,36 +191,45 @@ pub(super) fn cdp_call(action: &RecordedAction) -> Result<CdpCall, String> {
     }
 
     if let Some((form, text, target, value)) = row(command) {
-        return Ok(match form {
-            Plain => CdpCall::statement(text),
-            Scrolling => CdpCall::importing(text.to_owned(), "Scroll"),
-            OnPage => CdpCall::statement(format!("page.{text}({}).await?;", literal(target))),
-            OnTarget => CdpCall::statement(format!("{}.{text}.await?;", locator(target))),
-            WithValue => CdpCall::statement(format!(
-                "{}.{text}({}).await?;",
-                locator(target),
-                literal(value)
-            )),
-            Link => {
-                let selector = format!("{text}{target}");
-                CdpCall::statement(format!("{}.click().await?;", locator(&selector)))
-            }
-            Wait => CdpCall::importing(
-                format!("{}.wait_for(State::{text}).await?;", locator(target)),
-                "State",
-            ),
-            Select => CdpCall::importing(
-                format!(
-                    "{}.select_option(SelectBy::{text}({})).await?;",
-                    locator(target),
-                    literal(value)
-                ),
-                "SelectBy",
-            ),
-        });
+        return Ok(row_call(form, text, target, value));
     }
 
-    // The actions that do more with their arguments than a row can say.
+    cdp_special_call(command)
+}
+
+fn row_call(form: Form, text: &str, target: &str, value: &str) -> CdpCall {
+    match form {
+        Plain => CdpCall::statement(text),
+        Scrolling => CdpCall::importing(text.to_owned(), "Scroll"),
+        OnPage => CdpCall::statement(format!("page.{text}({}).await?;", literal(target))),
+        OnTarget => CdpCall::statement(format!("{}.{text}.await?;", locator(target))),
+        WithValue => CdpCall::statement(format!(
+            "{}.{text}({}).await?;",
+            locator(target),
+            literal(value)
+        )),
+        Link => {
+            let selector = format!("{text}{target}");
+            CdpCall::statement(format!("{}.click().await?;", locator(&selector)))
+        }
+        Wait => CdpCall::importing(
+            format!("{}.wait_for(State::{text}).await?;", locator(target)),
+            "State",
+        ),
+        Select => CdpCall::importing(
+            format!(
+                "{}.select_option(SelectBy::{text}({})).await?;",
+                locator(target),
+                literal(value)
+            ),
+            "SelectBy",
+        ),
+    }
+}
+
+/// Pure CDP statements for actions whose arguments need custom formatting or checks.
+fn cdp_special_call(command: &RecordedCommand) -> Result<CdpCall, String> {
+    use RecordedCommand as C;
     match command {
         C::SelectOptionByIndex { selector, index } => Ok(CdpCall::importing(
             format!(
@@ -379,16 +387,17 @@ mod tests {
         );
     }
 
-    /// Each supported action, the arguments that make it generate, and what it
-    /// becomes. A raw string with `##` holds the `"#` of a CSS id.
-    #[rustfmt::skip]
-    #[allow(clippy::type_complexity)]
-    fn expected() -> Vec<(
+    type ExpectedCdpCase = (
         &'static str,
         Option<&'static str>,
         Option<&'static str>,
         Vec<&'static str>,
-    )> {
+    );
+
+    /// Each supported action, the arguments that make it generate, and what it
+    /// becomes. A raw string with `##` holds the `"#` of a CSS id.
+    #[rustfmt::skip]
+    fn expected() -> Vec<ExpectedCdpCase> {
             vec![
                 ("open", Some("https://example.com/a?b=1"), None, vec![r##"page.goto("https://example.com/a?b=1").await?;"##]),
                 ("goto", Some("https://example.com/a?b=1"), None, vec![r##"page.goto("https://example.com/a?b=1").await?;"##]),

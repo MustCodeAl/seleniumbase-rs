@@ -24,6 +24,8 @@ pub struct Rng {
 }
 
 impl Rng {
+    /// Creates a deterministic PRNG seeded with `seed`.
+    #[must_use]
     pub fn new(seed: u64) -> Self {
         Self {
             state: seed ^ 0x9E37_79B9_7F4A_7C15,

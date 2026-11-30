@@ -196,7 +196,7 @@ pub enum ErrorKind {
     #[error("database error: {0}")]
     Database(String),
 
-    /// A plugin (feature `plugins`, ADR 004) refused to go on, or one of its
+    /// A plugin (feature `plugins`) refused to go on, or one of its
     /// hooks failed, so the launch or the tab it was preparing was stopped. An error
     /// converted from a plugin error keeps it as the [`source`](std::error::Error::source).
     #[error("plugin error: {reason}")]
@@ -619,6 +619,7 @@ impl SeleniumBaseError {
     /// let cause = std::error::Error::source(&error).expect("the cause is kept");
     /// assert_eq!(cause.to_string(), "disk full");
     /// ```
+    #[must_use]
     pub fn new<E>(kind: ErrorKind, source: E) -> Self
     where
         E: std::error::Error + Send + Sync + 'static,
@@ -733,7 +734,7 @@ impl SeleniumBaseError {
         .into()
     }
 
-    /// Construct a backwards-compatible wait-timeout error.
+    /// Construct a wait-timeout error.
     pub fn wait_timeout(operation: impl Into<String>, duration: Option<Duration>) -> Self {
         let op = operation.into();
         match duration {
@@ -904,11 +905,13 @@ impl SeleniumBaseError {
     // ------------------------------------------------------------------
 
     /// Returns true if this error represents a recoverable transient condition.
+    #[must_use]
     pub fn is_transient(&self) -> bool {
         self.innermost().kind.is_transient()
     }
 
     /// Returns true if the error is an element-related failure.
+    #[must_use]
     pub fn is_element_error(&self) -> bool {
         self.innermost().kind.is_element_error()
     }
@@ -931,6 +934,7 @@ impl SeleniumBaseError {
     }
 
     /// Returns a short, stable category tag for metrics / dashboards.
+    #[must_use]
     pub fn category(&self) -> &'static str {
         self.innermost().kind.category()
     }
@@ -1008,6 +1012,7 @@ impl SeleniumBaseError {
     /// let hint = SeleniumBaseError::element_not_found("lnk=Home").hint().unwrap();
     /// assert!(hint.contains("link="), "{hint}");
     /// ```
+    #[must_use]
     pub fn hint(&self) -> Option<String> {
         Some(self.innermost().kind.hint())
     }

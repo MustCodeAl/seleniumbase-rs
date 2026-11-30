@@ -43,6 +43,32 @@ work, `docs/parity.md` the per-API status).
   drives a browser no longer compiles `seleniumbase_rs::cli` (about 23k lines) or
   `utilities::{importer, python_importer, selenium_ide}` (about 21k lines). `cli::commands` stays
   always compiled, because the core uses it. Add `features = ["cli"]` to use the other paths.
+- **Code health & complexity refactoring**:
+  - Split large command, replay, and translation dispatchers into focused helpers and lookup tables
+    across `src/api/recorder/command.rs` (`RecordedCommand::parse` and `RecordedCommand::parts`),
+    `src/api/recorder/rust_call.rs` (`rust_call` and `call`), `src/api/recorder/cdp.rs`
+    (`cdp_call`), `src/api/recorder/generate.rs` (`gherkin_step`), `src/mcp/export.rs`
+    (`replay`), `src/utilities/importer/pyconv/cdp.rs` (`cdp_call`),
+    `src/utilities/importer/translate.rs` (`page_method`, `locator_action`, `locator_matcher`),
+    `src/config/browser_options.rs` (`canonical_entries`), `src/common/debug_prompt.rs`
+    (`DebugPrompt::pause_in` / `run_command`), and `src/mcp/dev/diagnose.rs` (`driver_kind_of` flat
+    `DRIVER_KIND_NEEDLES` table).
+  - Deduplicated shared helpers: `common::html_escape` (`src/common/mod.rs`, shared across `chart`,
+    `jqc`, `master_qa::report`, `report_helper`, and `sb_cdp::messenger`),
+    `parse_settings_table` (`src/config/settings.rs`), `select_option_script` (`src/api/cdp_page.rs`),
+    and `python_literal_to_json` / `python_dict_to_json` (`src/config/text.rs`, removing copies in
+    `test_settings.rs` and `capabilities.rs`).
+  - Removed dead code (`LaunchOptions::identity` in `src/sb_cdp/launch.rs` and
+    `preset_candidates` in `crates/cli/src/runtime_values.rs`), narrowed crate-internal items to
+    `pub(crate)` (`PageSlot`, `BROWSER_BINARY_VAR`, `MAX_SECONDS`), switched `MasterQA::show_results`
+    error fallback (`src/api/master_qa.rs`) from `eprintln!` to `tracing::warn!`, replaced
+    unreasoned `#[allow(...)]` attributes (`src/browser/driver_access.rs`, `src/api/recorder/cdp.rs`,
+    `crates/cli/src/sbrs.rs`), added `#[must_use]` on pure constructors/getters/predicates
+    (`SeleniumBaseError`, `Cookie::new`, `BrowserConfig`, `Settings`, `MasterQaSession`,
+    `Rng::new`), documented `BaseCase` (`src/api/base_case.rs`), `MasterQaSession` / `QaStep`,
+    `Settings::{new, from_file, from_env}`, `BrowserConfig` predicates, `BrowserSession::{bidi_listen_requests, apply_mobile_emulation}`,
+    `Rng::new`, and `src/cli/scripts/mod.rs` / `src/cli/mod.rs` (including `# Errors` sections),
+    and removed stale design-history prose in `src/lib.rs` and `src/error.rs`.
 
 ### Removed
 

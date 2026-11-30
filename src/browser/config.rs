@@ -420,6 +420,8 @@ impl BrowserConfig {
         Ok(())
     }
 
+    /// Whether a DevTools connection is configured or implied by the driver mode.
+    #[must_use]
     pub fn is_cdp_enabled(&self) -> bool {
         self.cdp_url.is_some()
             || self.cdp_discovery
@@ -427,10 +429,14 @@ impl BrowserConfig {
             || self.session.driver_mode() == DriverMode::Uc
     }
 
+    /// Whether the session uses undetected (`UC`) mode.
+    #[must_use]
     pub fn is_uc_enabled(&self) -> bool {
         self.session.driver_mode() == DriverMode::Uc
     }
 
+    /// Whether the WebDriver server URL is still the local default.
+    #[must_use]
     pub fn is_default_webdriver_url(&self) -> bool {
         self.session.is_default_webdriver_url()
     }

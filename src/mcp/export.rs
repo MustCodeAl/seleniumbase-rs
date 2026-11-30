@@ -112,32 +112,98 @@ fn skip(reason: &str) -> Replay {
     Replay::Skip(reason.to_owned())
 }
 
+/// Tool names that map directly to a recorded action with fixed fields.
+const SIMPLE_REPLAY: &[(&str, &str, Option<&str>)] = &[
+    ("open_url", "open", Some("url")),
+    (
+        "click_visible_elements",
+        "click_visible_elements",
+        Some("selector"),
+    ),
+    ("click_link", "click_link_text", Some("link_text")),
+    ("double_click", "double_click", Some("selector")),
+    ("context_click", "context_click", Some("selector")),
+    ("clear_input", "clear", Some("selector")),
+    ("submit", "submit", Some("selector")),
+    ("go_back", "go_back", None),
+    ("go_forward", "go_forward", None),
+    ("refresh_page", "refresh", None),
+    ("scroll_into_view", "scroll_into_view", Some("selector")),
+    ("scroll_to_top", "scroll_to_top", None),
+    ("scroll_to_bottom", "scroll_to_bottom", None),
+    (
+        "wait_for_element",
+        "wait_for_element_visible",
+        Some("selector"),
+    ),
+    (
+        "assert_element",
+        "wait_for_element_visible",
+        Some("selector"),
+    ),
+    (
+        "wait_for_element_present",
+        "wait_for_element_present",
+        Some("selector"),
+    ),
+    (
+        "assert_element_present",
+        "wait_for_element_present",
+        Some("selector"),
+    ),
+    (
+        "wait_for_element_not_visible",
+        "wait_for_element_not_visible",
+        Some("selector"),
+    ),
+    (
+        "assert_element_not_visible",
+        "wait_for_element_not_visible",
+        Some("selector"),
+    ),
+    (
+        "wait_for_element_absent",
+        "wait_for_element_absent",
+        Some("selector"),
+    ),
+    ("assert_title", "assert_title", Some("title")),
+    ("delete_all_cookies", "delete_all_cookies", None),
+    ("maximize_window", "maximize_window", None),
+    ("open_new_tab", "open_new_tab", Some("url")),
+    ("switch_to_newest_tab", "switch_to_newest_window", None),
+    ("switch_to_default_window", "switch_to_default_window", None),
+    ("switch_to_frame", "switch_to_frame", Some("selector")),
+    (
+        "switch_to_default_content",
+        "switch_to_default_content",
+        None,
+    ),
+];
+
 /// What a successful call of `tool` with `arguments` becomes in a test.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one arm per tool reads best as one table"
-)]
 pub(crate) fn replay(tool: &str, arguments: &Map<String, Value>, effect: Effect) -> Replay {
+    if let Some((_, action, key)) = SIMPLE_REPLAY.iter().find(|(name, _, _)| *name == tool) {
+        return one(action, key.and_then(|k| text(arguments, k)), None);
+    }
+    if let Some(result) = replay_interaction(tool, arguments)
+        .or_else(|| replay_waits_and_state(tool, arguments))
+        .or_else(|| replay_ignored(tool))
+    {
+        return result;
+    }
+    if matches!(effect, Effect::Act | Effect::Set | Effect::Mixed) {
+        Replay::Skip(format!("{tool} has no recorded equivalent"))
+    } else {
+        Replay::Leave
+    }
+}
+
+/// Element interactions, inputs, selects, hovers, drags, and scrolling tools.
+fn replay_interaction(tool: &str, arguments: &Map<String, Value>) -> Option<Replay> {
     let arg = |name: &str| text(arguments, name);
     let selector = arg("selector");
-    let html = || Some(arg("selector").unwrap_or_else(|| "html".to_owned()));
-    match tool {
-        "open_url" => one("open", arg("url"), None),
-        "click_element" => {
-            if arguments.contains_key("nth") || flag(arguments, "all_matches") {
-                skip("clicking one match of several by position has no recorded equivalent")
-            } else if flag(arguments, "only_if_visible") {
-                skip("a click that may be skipped has no recorded equivalent")
-            } else if arg("parent_selector").is_some() {
-                skip("a click inside a container has no recorded equivalent")
-            } else {
-                one("click", selector, None)
-            }
-        }
-        "click_visible_elements" => one("click_visible_elements", selector, None),
-        "click_link" => one("click_link_text", arg("link_text"), None),
-        "double_click" => one("double_click", selector, None),
-        "context_click" => one("context_click", selector, None),
+    Some(match tool {
+        "click_element" => replay_click(arguments, selector),
         "type_text" => match arg("mode").as_deref() {
             Some("append") => one("add_text", selector, arg("text")),
             Some("clear_only") => one("clear", selector, None),
@@ -149,8 +215,6 @@ pub(crate) fn replay(tool: &str, arguments: &Map<String, Value>, effect: Effect)
             }
             _ => one("type_text", selector, arg("text")),
         },
-        "clear_input" => one("clear", selector, None),
-        "submit" => one("submit", selector, None),
         "choose_file" => one("choose_file", selector, arg("file_path")),
         "select_option" => {
             let action = match arg("by").as_deref() {
@@ -181,47 +245,52 @@ pub(crate) fn replay(tool: &str, arguments: &Map<String, Value>, effect: Effect)
             step("click", arg("click_selector"), None),
         ]),
         "drag_and_drop" => one("drag_and_drop", arg("drag_selector"), arg("drop_selector")),
+        "focus_element" => match arg("action").as_deref() {
+            Some("focus") => skip("giving focus has no recorded equivalent"),
+            Some("highlight") => Replay::Leave,
+            _ => one("scroll_to", selector, None),
+        },
+        "scroll_page" => match arg("direction").as_deref() {
+            Some("top") => one("scroll_to_top", None, None),
+            Some("bottom") => one("scroll_to_bottom", None, None),
+            _ => skip("scrolling by a share of the window has no recorded equivalent"),
+        },
+        _ => return None,
+    })
+}
+
+fn replay_click(arguments: &Map<String, Value>, selector: Option<String>) -> Replay {
+    if arguments.contains_key("nth") || flag(arguments, "all_matches") {
+        skip("clicking one match of several by position has no recorded equivalent")
+    } else if flag(arguments, "only_if_visible") {
+        skip("a click that may be skipped has no recorded equivalent")
+    } else if text(arguments, "parent_selector").is_some() {
+        skip("a click inside a container has no recorded equivalent")
+    } else {
+        one("click", selector, None)
+    }
+}
+
+/// Assertions, conditions, navigation history, cookies, storage, windows, and tabs.
+fn replay_waits_and_state(tool: &str, arguments: &Map<String, Value>) -> Option<Replay> {
+    let arg = |name: &str| text(arguments, name);
+    let html = || Some(arg("selector").unwrap_or_else(|| "html".to_owned()));
+    Some(match tool {
+        "wait_for_condition" => wait_for_condition(arguments),
+        "wait_for_text" | "assert_text" => one("assert_text", html(), arg("text")),
+        "assert_exact_text" => one("assert_exact_text", html(), arg("text")),
+        "assert_condition" => assert_condition(arguments),
         "manage_history" => match arg("action").as_deref() {
             Some("back") => one("go_back", None, None),
             Some("forward") => one("go_forward", None, None),
             Some("reload") => one("refresh", None, None),
             _ => Replay::Leave,
         },
-        "go_back" => one("go_back", None, None),
-        "go_forward" => one("go_forward", None, None),
-        "refresh_page" => one("refresh", None, None),
-        "focus_element" => match arg("action").as_deref() {
-            Some("focus") => skip("giving focus has no recorded equivalent"),
-            Some("highlight") => Replay::Leave,
-            _ => one("scroll_to", selector, None),
-        },
-        "scroll_into_view" => one("scroll_into_view", selector, None),
-        "scroll_to_top" => one("scroll_to_top", None, None),
-        "scroll_to_bottom" => one("scroll_to_bottom", None, None),
-        "scroll_page" => match arg("direction").as_deref() {
-            Some("top") => one("scroll_to_top", None, None),
-            Some("bottom") => one("scroll_to_bottom", None, None),
-            _ => skip("scrolling by a share of the window has no recorded equivalent"),
-        },
-        "wait_for_condition" => wait_for_condition(arguments),
-        "wait_for_element" | "assert_element" => one("wait_for_element_visible", selector, None),
-        "wait_for_element_present" | "assert_element_present" => {
-            one("wait_for_element_present", selector, None)
-        }
-        "wait_for_element_not_visible" | "assert_element_not_visible" => {
-            one("wait_for_element_not_visible", selector, None)
-        }
-        "wait_for_element_absent" => one("wait_for_element_absent", selector, None),
-        "wait_for_text" | "assert_text" => one("assert_text", html(), arg("text")),
-        "assert_exact_text" => one("assert_exact_text", html(), arg("text")),
-        "assert_title" => one("assert_title", arg("title"), None),
-        "assert_condition" => assert_condition(arguments),
         "manage_cookies" => match arg("action").as_deref() {
             Some("clear") => one("delete_all_cookies", None, None),
             Some("load") => skip("loading saved cookies needs the cookie file next to the test"),
             _ => Replay::Leave,
         },
-        "delete_all_cookies" => one("delete_all_cookies", None, None),
         "manage_storage" => match (arg("action").as_deref(), arg("storage").as_deref()) {
             (Some("set"), Some("session")) => {
                 skip("setting sessionStorage has no recorded equivalent")
@@ -241,7 +310,6 @@ pub(crate) fn replay(tool: &str, arguments: &Map<String, Value>, effect: Effect)
             Some("minimize") => skip("minimising the window has no recorded equivalent"),
             _ => Replay::Leave,
         },
-        "maximize_window" => one("maximize_window", None, None),
         "manage_tabs" => match arg("action").as_deref() {
             Some("open_new_tab") => one("open_new_tab", arg("url"), None),
             Some("switch_to_newest_tab") => one("switch_to_newest_window", None, None),
@@ -250,22 +318,20 @@ pub(crate) fn replay(tool: &str, arguments: &Map<String, Value>, effect: Effect)
             }
             _ => Replay::Leave,
         },
-        "open_new_tab" => one("open_new_tab", arg("url"), None),
-        "switch_to_newest_tab" => one("switch_to_newest_window", None, None),
-        "switch_to_default_window" => one("switch_to_default_window", None, None),
-        "switch_to_frame" => one("switch_to_frame", selector, None),
-        "switch_to_default_content" => one("switch_to_default_content", None, None),
+        _ => return None,
+    })
+}
+
+fn replay_ignored(tool: &str) -> Option<Replay> {
+    Some(match tool {
         "run_javascript" | "execute_script" | "evaluate" => {
             skip("scripts are not replayed; add the call by hand if the test needs it")
         }
         "sleep" => skip("a fixed pause; wait for a condition instead"),
         "enter_mfa_code" => skip("a one-time code cannot be replayed"),
         "start_browser" | "close_browser" | "highlight" | "flash" => Replay::Leave,
-        _ if matches!(effect, Effect::Act | Effect::Set | Effect::Mixed) => {
-            Replay::Skip(format!("{tool} has no recorded equivalent"))
-        }
-        _ => Replay::Leave,
-    }
+        _ => return None,
+    })
 }
 
 /// `wait_for_condition` of the Pure CDP server.

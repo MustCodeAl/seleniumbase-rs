@@ -274,7 +274,7 @@ impl BrowserSession {
         Ok(rx)
     }
 
-    /// Subscribes exclusively to outgoing request events (`network.beforeRequestSent`).
+    /// Subscribes to WebDriver BiDi events of type `E` over a bounded channel.
     ///
     /// # Errors
     ///
@@ -310,6 +310,12 @@ impl BrowserSession {
         Ok(rx)
     }
 
+    /// Subscribes exclusively to outgoing request events (`network.beforeRequestSent`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
+    /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     pub async fn bidi_listen_requests(
         &self,
     ) -> Result<Receiver<BeforeRequestSent>, SeleniumBaseError> {

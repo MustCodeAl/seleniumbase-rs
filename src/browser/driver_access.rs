@@ -208,7 +208,10 @@ fn ad_hoc_sign(path: &Path) -> Result<bool, SeleniumBaseError> {
 }
 
 #[cfg(not(target_os = "macos"))]
-#[allow(clippy::unnecessary_wraps)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "matches the macOS ad_hoc_sign signature"
+)]
 fn ad_hoc_sign(_path: &Path) -> Result<bool, SeleniumBaseError> {
     Ok(false)
 }
