@@ -544,7 +544,6 @@ mod proofs {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

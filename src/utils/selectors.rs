@@ -1647,7 +1647,9 @@ fn branch_starts_at_the_root(branch: &str, depth: usize) -> bool {
 /// Kani proofs, run by the GitLab `kani` job (`cargo kani`); a normal build never compiles them.
 #[cfg(kani)]
 mod proofs {
-    use super::{SelectorRef, is_link_text_selector, is_partial_link_text_selector, is_xpath_selector};
+    use super::{
+        SelectorRef, is_link_text_selector, is_partial_link_text_selector, is_xpath_selector,
+    };
 
     /// The longest selector the proofs explore: every UTF-8 text of up to this many bytes.
     const MAX_BYTES: usize = 6;
@@ -1671,7 +1673,6 @@ mod proofs {
         let _ = is_partial_link_text_selector(text);
     }
 }
-
 
 #[cfg(test)]
 mod tests_xpath_branches {
