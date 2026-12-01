@@ -31,7 +31,11 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.13.0 
 
 ## All releases
 
-<Update label="Unreleased" description="Next release" tags={["Fix"]}>
+<Update label="Unreleased" description="Next release" tags={["New", "Fix"]}>
+
+### Changed
+
+- **Importer and CLI dispatch table refactoring (`src/utilities/importer/`, `crates/cli/src/`)**: Replaced large match/branch chains with declarative lookup tables and focused helpers in `pyconv::expr::{render_call, builtin, value_method, index}`, `pyconv::stmt::{stmt, with_stmt}`, `recorder::step_lines`, `translate::{assert_value, page_matcher, locator_matcher}`, `test_args::plan`, and `mcp_install::client::{user_path, project_path}`, preserving all behavior and adding unit tests.
 
 ### Fixed
 
