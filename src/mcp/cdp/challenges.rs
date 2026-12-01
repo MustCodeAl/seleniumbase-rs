@@ -20,6 +20,7 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
 async fn solve_captcha(ctx: Ctx<Cdp>, _args: Args) -> Result<Output, ToolError> {
     let session = ctx.session().await?;
     let solved = session
+        .inner()
         .page
         .solve_captcha_with(&crate::sb_cdp::SolveOptions::default())
         .await?;

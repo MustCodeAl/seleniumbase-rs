@@ -95,8 +95,8 @@ where
     let selector = args.selector_text("selector")?;
     let timeout = args.seconds_or("timeout", 5.0)?;
     let mut case = ctx.session().await?;
-    ready(&case, selector, timeout).await?;
-    Ok(act(&mut case, selector, &args).await?.into())
+    ready(case.inner(), selector, timeout).await?;
+    Ok(act(case.inner_mut(), selector, &args).await?.into())
 }
 
 /// Runs a tool that needs the session but no element.
@@ -105,7 +105,7 @@ where
     F: AsyncFnOnce(&mut BaseCase) -> Result<String, SeleniumBaseError>,
 {
     let mut case = ctx.session().await?;
-    Ok(act(&mut case).await?.into())
+    Ok(act(case.inner_mut()).await?.into())
 }
 
 // ----------------------------------------------------------------------
@@ -200,9 +200,10 @@ pub(super) fn page_info_tool() -> ToolDef<BaseCase> {
 }
 
 async fn get_page_info(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
-    let Some(mut case) = ctx.try_session().await else {
+    let Some(mut guard) = ctx.try_session().await else {
         return Ok(json!({ "running": false }).into());
     };
+    let case = guard.inner_mut();
     let info = async {
         Ok::<_, SeleniumBaseError>(json!({
             "running": true,
@@ -224,7 +225,7 @@ async fn get_page_info(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolEr
 
 pub(super) async fn open_url(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let url = args.str("url")?;
-    ctx.session().await?.open(url).await?;
+    ctx.session().await?.inner_mut().open(url).await?;
     Ok(format!("Navigated to {url}").into())
 }
 
@@ -279,13 +280,13 @@ pub(super) async fn get_page_source(ctx: Ctx<BaseCase>, _args: Args) -> Result<O
 pub(super) async fn get_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text_or("selector", "body")?;
     let case = ctx.session().await?;
-    Ok(case.text(selector).await?.into())
+    Ok(case.inner().text(selector).await?.into())
 }
 
 pub(super) async fn get_element_html(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
     let mut case = ctx.session().await?;
-    let element = case.find_element(selector).await?;
+    let element = case.inner_mut().find_element(selector).await?;
     Ok(element.html().await?.into())
 }
 
@@ -294,7 +295,8 @@ pub(super) async fn get_attribute(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
     let attribute = args.str("attribute")?;
     let mut case = ctx.session().await?;
     Ok(Output::Json(
-        case.attribute(selector, attribute)
+        case.inner_mut()
+            .attribute(selector, attribute)
             .await?
             .map_or(Value::Null, Value::String),
     ))
@@ -307,7 +309,7 @@ pub(super) async fn find_elements_count(
     let selector = args.selector_text("selector")?;
     let mut case = ctx.session().await?;
     Ok(Output::Json(json!(
-        case.find_elements(selector).await?.len()
+        case.inner_mut().find_elements(selector).await?.len()
     )))
 }
 
@@ -318,7 +320,7 @@ pub(super) async fn is_element_present(
     let selector = args.selector_text("selector")?;
     let case = ctx.session().await?;
     Ok(Output::Json(Value::Bool(
-        case.is_element_present(selector).await?,
+        case.inner().is_element_present(selector).await?,
     )))
 }
 
@@ -329,7 +331,7 @@ pub(super) async fn is_element_visible(
     let selector = args.selector_text("selector")?;
     let case = ctx.session().await?;
     Ok(Output::Json(Value::Bool(
-        case.is_element_visible(selector).await?,
+        case.inner().is_element_visible(selector).await?,
     )))
 }
 
@@ -340,7 +342,7 @@ pub(super) async fn is_element_clickable(
     let selector = args.selector_text("selector")?;
     let case = ctx.session().await?;
     Ok(Output::Json(Value::Bool(
-        case.is_element_clickable(selector).await?,
+        case.inner().is_element_clickable(selector).await?,
     )))
 }
 
@@ -349,14 +351,16 @@ pub(super) async fn is_text_visible(ctx: Ctx<BaseCase>, args: Args) -> Result<Ou
     let selector = args.selector_text_or("selector", "html")?;
     let case = ctx.session().await?;
     Ok(Output::Json(Value::Bool(
-        case.is_text_visible(text, selector).await?,
+        case.inner().is_text_visible(text, selector).await?,
     )))
 }
 
 pub(super) async fn is_selected(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
     let case = ctx.session().await?;
-    Ok(Output::Json(Value::Bool(case.is_selected(selector).await?)))
+    Ok(Output::Json(Value::Bool(
+        case.inner().is_selected(selector).await?,
+    )))
 }
 
 // ----------------------------------------------------------------------
@@ -373,7 +377,7 @@ pub(super) async fn click_element(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
 
 pub(super) async fn click_if_visible(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    ctx.session().await?.click_if_visible(selector).await?;
+    ctx.session().await?.inner_mut().click_if_visible(selector).await?;
     Ok(format!("click_if_visible ran for {selector}").into())
 }
 
@@ -383,7 +387,8 @@ pub(super) async fn click_visible_elements(
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
     let limit = args.opt_usize("limit")?.unwrap_or(0);
-    let mut case = ctx.session().await?;
+    let mut guard = ctx.session().await?;
+    let case = guard.inner_mut();
     if limit == 0 {
         case.click_visible_elements(selector).await?;
     } else {
@@ -412,6 +417,7 @@ pub(super) async fn click_nth_visible_element(
         .ok_or_else(|| ToolError::invalid("number", "counts from 1"))?;
     ctx.session()
         .await?
+        .inner_mut()
         .click_nth_visible_element(selector, number)
         .await?;
     Ok(format!("Clicked visible element #{number} matching {selector}").into())
@@ -419,7 +425,7 @@ pub(super) async fn click_nth_visible_element(
 
 pub(super) async fn click_link(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let text = args.str("link_text")?;
-    ctx.session().await?.click_link_text(text).await?;
+    ctx.session().await?.inner_mut().click_link_text(text).await?;
     Ok(format!("Clicked link with text '{text}'").into())
 }
 
@@ -433,7 +439,7 @@ pub(super) async fn double_click(ctx: Ctx<BaseCase>, args: Args) -> Result<Outpu
 
 pub(super) async fn context_click(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    ctx.session().await?.context_click(selector).await?;
+    ctx.session().await?.inner_mut().context_click(selector).await?;
     Ok(format!("Right-clicked {selector}").into())
 }
 
@@ -533,21 +539,33 @@ fn rename(mut args: Args, from: &str, to: &str) -> Args {
 pub(super) async fn hover_and_click(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let hover = args.str("hover_selector")?;
     let click = args.str("click_selector")?;
-    ctx.session().await?.hover_and_click(hover, click).await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .hover_and_click(hover, click)
+        .await?;
     Ok(format!("Hovered {hover} then clicked {click}").into())
 }
 
 pub(super) async fn drag_and_drop(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let drag = args.str("drag_selector")?;
     let drop = args.str("drop_selector")?;
-    ctx.session().await?.drag_and_drop(drag, drop).await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .drag_and_drop(drag, drop)
+        .await?;
     Ok(format!("Dragged {drag} onto {drop}").into())
 }
 
 pub(super) async fn nested_click(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let parent = args.str("parent_selector")?;
     let selector = args.selector_text("selector")?;
-    ctx.session().await?.nested_click(parent, selector).await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .nested_click(parent, selector)
+        .await?;
     Ok(format!("Clicked {selector} inside {parent}").into())
 }
 
@@ -579,7 +597,7 @@ pub(super) async fn wait_for_element(
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
     let timeout = args.seconds_or("timeout", default_timeout)?;
-    ready(&*ctx.session().await?, selector, timeout).await?;
+    ready(ctx.session().await?.inner(), selector, timeout).await?;
     Ok(format!("Element {selector} appeared.").into())
 }
 
@@ -591,6 +609,7 @@ pub(super) async fn wait_for_element_present(
     let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
     ctx.session()
         .await?
+        .inner()
         .wait_for_element_present(selector, timeout)
         .await?;
     Ok(format!("Element {selector} is present.").into())
@@ -604,6 +623,7 @@ pub(super) async fn wait_for_element_not_visible(
     let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
     ctx.session()
         .await?
+        .inner_mut()
         .wait_for_element_not_visible(selector, timeout)
         .await?;
     Ok(format!("Element {selector} is no longer visible.").into())
@@ -617,6 +637,7 @@ pub(super) async fn wait_for_element_absent(
     let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
     ctx.session()
         .await?
+        .inner()
         .wait_for_element_absent(selector, timeout)
         .await?;
     Ok(format!("Element {selector} is now absent.").into())
@@ -628,6 +649,7 @@ pub(super) async fn wait_for_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
     let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
     ctx.session()
         .await?
+        .inner()
         .wait_for_text(text, selector, timeout)
         .await?;
     Ok(format!("Text '{text}' appeared in {selector}.").into())
@@ -636,8 +658,9 @@ pub(super) async fn wait_for_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
 pub(super) async fn assert_element(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
     let timeout = args.seconds_or("timeout", 5.0)?;
-    let case = ctx.session().await?;
-    ready(&case, selector, timeout).await?;
+    let guard = ctx.session().await?;
+    let case = guard.inner();
+    ready(case, selector, timeout).await?;
     case.assert_element(selector).await?;
     Ok(format!("Confirmed {selector} is visible.").into())
 }
@@ -648,7 +671,8 @@ pub(super) async fn assert_element_present(
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
     let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
-    let case = ctx.session().await?;
+    let guard = ctx.session().await?;
+    let case = guard.inner();
     case.wait_for_element_present(selector, timeout).await?;
     case.assert_element_present(selector).await?;
     Ok(format!("Confirmed {selector} is present.").into())
@@ -660,7 +684,8 @@ pub(super) async fn assert_element_not_visible(
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
     let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
-    let mut case = ctx.session().await?;
+    let mut guard = ctx.session().await?;
+    let case = guard.inner_mut();
     case.wait_for_element_not_visible(selector, timeout).await?;
     case.assert_element_not_visible(selector).await?;
     Ok(format!("Confirmed {selector} is not visible.").into())
@@ -670,7 +695,8 @@ pub(super) async fn assert_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output
     let text = args.str("text")?;
     let selector = nonempty(&args, "selector")?.unwrap_or("html");
     let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
-    let case = ctx.session().await?;
+    let guard = ctx.session().await?;
+    let case = guard.inner();
     case.wait_for_text(text, selector, timeout).await?;
     case.assert_text(text, selector).await?;
     Ok(format!("Confirmed '{text}' is present in {selector}.").into())
@@ -680,7 +706,8 @@ pub(super) async fn assert_exact_text(ctx: Ctx<BaseCase>, args: Args) -> Result<
     let text = args.str("text")?;
     let selector = args.selector_text_or("selector", "html")?;
     let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
-    let case = ctx.session().await?;
+    let guard = ctx.session().await?;
+    let case = guard.inner();
     case.wait_for_exact_text_visible(text, selector, timeout)
         .await?;
     case.assert_exact_text(text, selector).await?;
@@ -689,13 +716,13 @@ pub(super) async fn assert_exact_text(ctx: Ctx<BaseCase>, args: Args) -> Result<
 
 pub(super) async fn assert_title(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let title = args.str("title")?;
-    ctx.session().await?.assert_title(title).await?;
+    ctx.session().await?.inner().assert_title(title).await?;
     Ok(format!("Confirmed title is '{title}'.").into())
 }
 
 pub(super) async fn assert_url(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let url = args.str("url")?;
-    ctx.session().await?.assert_url(url).await?;
+    ctx.session().await?.inner().assert_url(url).await?;
     Ok(format!("Confirmed URL is '{url}'.").into())
 }
 
@@ -704,7 +731,11 @@ pub(super) async fn assert_url_contains(
     args: Args,
 ) -> Result<Output, ToolError> {
     let substring = args.str("substring")?;
-    ctx.session().await?.assert_url_contains(substring).await?;
+    ctx.session()
+        .await?
+        .inner()
+        .assert_url_contains(substring)
+        .await?;
     Ok(format!("Confirmed URL contains '{substring}'.").into())
 }
 
@@ -712,7 +743,11 @@ pub(super) async fn assert_no_404_errors(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
-    ctx.session().await?.assert_no_404_errors().await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .assert_no_404_errors()
+        .await?;
     Ok("Confirmed no broken (404) links.".into())
 }
 
@@ -720,7 +755,7 @@ pub(super) async fn assert_no_js_errors(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
-    ctx.session().await?.assert_no_js_errors().await?;
+    ctx.session().await?.inner().assert_no_js_errors().await?;
     Ok("Confirmed no JS errors.".into())
 }
 
@@ -729,14 +764,14 @@ pub(super) async fn assert_no_js_errors(
 // ----------------------------------------------------------------------
 
 pub(super) async fn get_cookies(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
-    json_output(ctx.session().await?.cookies().await?)
+    json_output(ctx.session().await?.inner().cookies().await?)
 }
 
 pub(super) async fn delete_all_cookies(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
-    ctx.session().await?.delete_all_cookies().await?;
+    ctx.session().await?.inner_mut().delete_all_cookies().await?;
     Ok("All cookies deleted.".into())
 }
 
@@ -747,7 +782,11 @@ pub(super) async fn save_cookies(ctx: Ctx<BaseCase>, args: Args) -> Result<Outpu
             .await
             .map_err(SeleniumBaseError::from)?;
     }
-    ctx.session().await?.save_cookies_to_path(&path).await?;
+    ctx.session()
+        .await?
+        .inner()
+        .save_cookies_to_path(&path)
+        .await?;
     Ok(format!("Cookies saved to {name}").into())
 }
 
@@ -760,6 +799,7 @@ pub(super) async fn load_cookies(ctx: Ctx<BaseCase>, args: Args) -> Result<Outpu
     }
     ctx.session()
         .await?
+        .inner_mut()
         .load_cookies_from_path(&path, crate::CookieExpiry::Saved)
         .await?;
     Ok(format!("Cookies loaded from {name}").into())
@@ -771,7 +811,11 @@ pub(super) async fn get_local_storage_item(
 ) -> Result<Output, ToolError> {
     let key = args.str("key")?;
     Ok(Output::Json(
-        ctx.session().await?.local_storage_item(key).await?,
+        ctx.session()
+            .await?
+            .inner()
+            .local_storage_item(key)
+            .await?,
     ))
 }
 
@@ -782,6 +826,7 @@ pub(super) async fn set_local_storage_item(
     let (key, value) = (args.str("key")?, args.str("value")?);
     ctx.session()
         .await?
+        .inner()
         .set_local_storage_item(key, value)
         .await?;
     Ok(format!("Set localStorage[{key:?}]").into())
@@ -793,7 +838,11 @@ pub(super) async fn get_session_storage_item(
 ) -> Result<Output, ToolError> {
     let key = args.str("key")?;
     Ok(Output::Json(
-        ctx.session().await?.session_storage_item(key).await?,
+        ctx.session()
+            .await?
+            .inner()
+            .session_storage_item(key)
+            .await?,
     ))
 }
 
@@ -804,6 +853,7 @@ pub(super) async fn set_session_storage_item(
     let (key, value) = (args.str("key")?, args.str("value")?);
     ctx.session()
         .await?
+        .inner()
         .set_session_storage_item(key, value)
         .await?;
     Ok(format!("Set sessionStorage[{key:?}]").into())
@@ -815,17 +865,21 @@ pub(super) async fn set_session_storage_item(
 
 pub(super) async fn scroll_into_view(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    ctx.session().await?.scroll_into_view(selector).await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .scroll_into_view(selector)
+        .await?;
     Ok(format!("Scrolled {selector} into view.").into())
 }
 
 pub(super) async fn scroll_to_top(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
-    ctx.session().await?.scroll_to_top().await?;
+    ctx.session().await?.inner_mut().scroll_to_top().await?;
     Ok("Scrolled to top.".into())
 }
 
 pub(super) async fn scroll_to_bottom(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
-    ctx.session().await?.scroll_to_bottom().await?;
+    ctx.session().await?.inner_mut().scroll_to_bottom().await?;
     Ok("Scrolled to bottom.".into())
 }
 
@@ -835,7 +889,8 @@ async fn scroll_by_percent(ctx: Ctx<BaseCase>, args: Args, up: bool) -> Result<O
     if amount < 0 {
         return Err(ToolError::invalid("amount", "cannot be negative"));
     }
-    let case = ctx.session().await?;
+    let guard = ctx.session().await?;
+    let case = guard.inner();
     let height = case
         .execute_script("return window.innerHeight;")
         .await?
@@ -861,24 +916,28 @@ pub(super) async fn scroll_down(ctx: Ctx<BaseCase>, args: Args) -> Result<Output
 }
 
 pub(super) async fn get_window_rect(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
-    let (x, y, width, height) = ctx.session().await?.window_rect().await?;
+    let (x, y, width, height) = ctx.session().await?.inner().window_rect().await?;
     Ok(json!({ "x": x, "y": y, "width": width, "height": height }).into())
 }
 
 pub(super) async fn maximize_window(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
-    ctx.session().await?.maximize_window().await?;
+    ctx.session().await?.inner_mut().maximize_window().await?;
     Ok("Window maximized.".into())
 }
 
 pub(super) async fn minimize_window(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
-    ctx.session().await?.minimize_window().await?;
+    ctx.session().await?.inner().minimize_window().await?;
     Ok("Window minimized.".into())
 }
 
 pub(super) async fn open_new_tab(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let switch_to = args.bool_or("switch_to", true)?;
-    let mut case = ctx.session().await?;
-    case.open_new_tab().switch_to(switch_to).await?;
+    let mut guard = ctx.session().await?;
+    guard
+        .inner_mut()
+        .open_new_tab()
+        .switch_to(switch_to)
+        .await?;
     Ok(format!("Opened new tab (switch_to={switch_to})").into())
 }
 
@@ -886,7 +945,11 @@ pub(super) async fn switch_to_newest_tab(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
-    ctx.session().await?.switch_to_newest_window().await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .switch_to_newest_window()
+        .await?;
     Ok("Switched to newest tab.".into())
 }
 
@@ -894,13 +957,21 @@ pub(super) async fn switch_to_default_window(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
-    ctx.session().await?.switch_to_default_window().await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .switch_to_default_window()
+        .await?;
     Ok("Switched to default (first) tab.".into())
 }
 
 pub(super) async fn switch_to_frame(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text_or("selector", "iframe")?;
-    ctx.session().await?.switch_to_frame(selector).await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .switch_to_frame(selector)
+        .await?;
     Ok(format!("Switched into frame {selector}").into())
 }
 
@@ -908,7 +979,11 @@ pub(super) async fn switch_to_default_content(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
-    ctx.session().await?.switch_to_default_content().await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .switch_to_default_content()
+        .await?;
     Ok("Switched back to main page.".into())
 }
 
@@ -918,7 +993,8 @@ pub(super) async fn switch_to_default_content(
 
 pub(super) async fn activate_cdp_mode(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let url = nonempty(&args, "url")?;
-    let mut case = ctx.session().await?;
+    let mut guard = ctx.session().await?;
+    let case = guard.inner_mut();
     case.activate_cdp_mode().await?;
     if let Some(url) = url {
         case.open(url).await?;
@@ -930,6 +1006,7 @@ pub(super) async fn solve_captcha(ctx: Ctx<BaseCase>, _args: Args) -> Result<Out
     let solved = ctx
         .session()
         .await?
+        .inner_mut()
         .solve_captcha_with(&crate::sb_cdp::SolveOptions::default())
         .await?;
     Ok(match solved {
@@ -941,12 +1018,16 @@ pub(super) async fn solve_captcha(ctx: Ctx<BaseCase>, _args: Args) -> Result<Out
 
 pub(super) async fn get_mfa_code(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let key = args.str("totp_key")?;
-    Ok(ctx.session().await?.mfa_code(key)?.into())
+    Ok(ctx.session().await?.inner().mfa_code(key)?.into())
 }
 
 pub(super) async fn enter_mfa_code(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let (selector, key) = (args.selector_text("selector")?, args.str("totp_key")?);
-    ctx.session().await?.enter_mfa_code(selector, key).await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .enter_mfa_code(selector, key)
+        .await?;
     Ok(format!("Entered MFA code into {selector}").into())
 }
 
@@ -961,7 +1042,7 @@ async fn save_screenshot_as(
     name: &str,
 ) -> Result<Output, ToolError> {
     let path = ctx.settings().output_path(folder, name)?;
-    let bytes = ctx.session().await?.screenshot_as_png().await?;
+    let bytes = ctx.session().await?.inner().screenshot_as_png().await?;
     write_file(&path, &bytes).await?;
     Ok(format!("Screenshot saved as {name}").into())
 }
@@ -985,7 +1066,7 @@ pub(super) async fn save_page_source(ctx: Ctx<BaseCase>, args: Args) -> Result<O
     let path = ctx
         .settings()
         .output_path(nonempty(&args, "folder")?, name)?;
-    let source = ctx.session().await?.page_source().await?;
+    let source = ctx.session().await?.inner().page_source().await?;
     write_file(&path, source.as_bytes()).await?;
     Ok(format!("Page source saved as {name}").into())
 }
@@ -1000,7 +1081,7 @@ pub(super) async fn print_to_pdf(ctx: Ctx<BaseCase>, args: Args) -> Result<Outpu
             .await
             .map_err(SeleniumBaseError::from)?;
     }
-    ctx.session().await?.print_to_pdf(&path).await?;
+    ctx.session().await?.inner().print_to_pdf(&path).await?;
     Ok(format!("Page saved as PDF: {name}").into())
 }
 
@@ -1052,6 +1133,7 @@ pub(super) async fn evaluate(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, T
     let response = ctx
         .session()
         .await?
+        .inner()
         .execute_cdp_with_params(
             "Runtime.evaluate",
             json!({ "expression": expression, "returnByValue": true, "awaitPromise": true }),
@@ -1070,7 +1152,7 @@ pub(super) async fn evaluate(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, T
 pub(super) async fn execute_script(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let script = args.str("script")?;
     Ok(Output::Json(
-        ctx.session().await?.execute_script(script).await?,
+        ctx.session().await?.inner().execute_script(script).await?,
     ))
 }
 
@@ -1093,6 +1175,7 @@ pub(super) async fn flash(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, Tool
     let duration = args.seconds_or("duration", 1.0)?;
     ctx.session()
         .await?
+        .inner_mut()
         .flash(selector)
         .duration(duration)
         .await?;
@@ -1101,7 +1184,11 @@ pub(super) async fn flash(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, Tool
 
 pub(super) async fn sleep(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let seconds = args.seconds_or("seconds", 0.0)?;
-    ctx.session().await?.sleep(seconds.as_secs_f64()).await;
+    ctx.session()
+        .await?
+        .inner()
+        .sleep(seconds.as_secs_f64())
+        .await;
     Ok(format!("Slept {}s", seconds.as_secs_f64()).into())
 }
 

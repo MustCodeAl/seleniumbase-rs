@@ -189,7 +189,7 @@ pub(super) fn verify<S: DevSession>(ctx: Ctx<S>, entry: RefEntry) -> RefFuture {
             .iter()
             .map(|fragment| tagged(fragment))
             .collect();
-        if parts.len() > 1 && session.engine() == "cdp" {
+        if parts.len() > 1 && session.inner().engine() == "cdp" {
             return Ok(RefProbe {
                 count: 0,
                 role: String::new(),
@@ -202,7 +202,7 @@ pub(super) fn verify<S: DevSession>(ctx: Ctx<S>, entry: RefEntry) -> RefFuture {
                 ),
             });
         }
-        let answer = page_op(&mut *session, "verify_ref", &json!({ "parts": parts })).await?;
+        let answer = page_op(session.inner_mut(), "verify_ref", &json!({ "parts": parts })).await?;
         Ok(RefProbe {
             count: answer["count"]
                 .as_u64()
@@ -223,7 +223,7 @@ pub(super) fn verify<S: DevSession>(ctx: Ctx<S>, entry: RefEntry) -> RefFuture {
 /// Runs one page operation. A scope the page rejects is the caller's mistake.
 async fn run<S: DevSession>(ctx: &Ctx<S>, op: &str, args: &Value) -> Result<Value, ToolError> {
     let mut session = ctx.session().await?;
-    let answer = page_op(&mut *session, op, args).await?;
+    let answer = page_op(session.inner_mut(), op, args).await?;
     drop(session);
     match answer.get("error").and_then(Value::as_str) {
         Some(error) => Err(ToolError::invalid("scope", error)),
