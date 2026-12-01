@@ -214,7 +214,6 @@ mod imports {
         // The identity file and the wire measurements spell a browser with `as_str`.
         let _ = seleniumbase_rs::browser::config::Browser::Chrome.as_str();
         let _ = goto_is_called_with_a_str;
-        let _ = seleniumbase_rs::BrowserSession::attach_page;
         let _: Option<seleniumbase_rs::sb_cdp::BrowserPool> = None;
         let _: Option<seleniumbase_rs::sb_cdp::SessionStore> = None;
         let _: Option<seleniumbase_rs::browser::options::BrowserSettings> = None;
@@ -224,6 +223,7 @@ mod imports {
     #[cfg(feature = "test-util")]
     fn mocked_paths_in_code() {
         let _ = seleniumbase_rs::sb_cdp::Browser::new_mocked;
+        let _ = seleniumbase_rs::BrowserSession::attach_page;
     }
 }
 
@@ -384,12 +384,11 @@ mod calls {
 
     /// `src/identity/profile_payloads/profile.rs` and `src/client/apply.rs`.
     async fn the_base_case_and_session(
-        page: Page,
+        session: BrowserSession,
         script: &str,
         width: u32,
         height: u32,
     ) -> Result<(), SeleniumBaseError> {
-        let session = BrowserSession::attach_page(page);
         let mut sb = BaseCase::with_session(BrowserConfig::default(), session);
         sb.execute_script(script).await?;
         let _: Value = sb.execute_async_script(script).await?;
@@ -772,11 +771,13 @@ mod calls {
         }
     }
 
-    /// The mock browser the stealth tests drive pages with (needs `test-util`).
+    /// The mock browser and `BrowserSession::attach_page` the stealth tests drive pages with
+    /// (needs `test-util`).
     #[cfg(feature = "test-util")]
     #[test]
     fn the_mock_browser_the_stealth_tests_use() {
         let (browser, mock): (Browser, seleniumbase_rs::sb_cdp::MockCtrl) = Browser::new_mocked();
+        let _attach: fn(Page) -> BrowserSession = BrowserSession::attach_page;
         let _ = (browser, mock);
     }
 }
