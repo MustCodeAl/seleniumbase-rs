@@ -377,7 +377,11 @@ pub(super) async fn click_element(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
 
 pub(super) async fn click_if_visible(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    ctx.session().await?.inner_mut().click_if_visible(selector).await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .click_if_visible(selector)
+        .await?;
     Ok(format!("click_if_visible ran for {selector}").into())
 }
 
@@ -425,7 +429,11 @@ pub(super) async fn click_nth_visible_element(
 
 pub(super) async fn click_link(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let text = args.str("link_text")?;
-    ctx.session().await?.inner_mut().click_link_text(text).await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .click_link_text(text)
+        .await?;
     Ok(format!("Clicked link with text '{text}'").into())
 }
 
@@ -439,7 +447,11 @@ pub(super) async fn double_click(ctx: Ctx<BaseCase>, args: Args) -> Result<Outpu
 
 pub(super) async fn context_click(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    ctx.session().await?.inner_mut().context_click(selector).await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .context_click(selector)
+        .await?;
     Ok(format!("Right-clicked {selector}").into())
 }
 
@@ -771,7 +783,11 @@ pub(super) async fn delete_all_cookies(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
-    ctx.session().await?.inner_mut().delete_all_cookies().await?;
+    ctx.session()
+        .await?
+        .inner_mut()
+        .delete_all_cookies()
+        .await?;
     Ok("All cookies deleted.".into())
 }
 
@@ -811,11 +827,7 @@ pub(super) async fn get_local_storage_item(
 ) -> Result<Output, ToolError> {
     let key = args.str("key")?;
     Ok(Output::Json(
-        ctx.session()
-            .await?
-            .inner()
-            .local_storage_item(key)
-            .await?,
+        ctx.session().await?.inner().local_storage_item(key).await?,
     ))
 }
 

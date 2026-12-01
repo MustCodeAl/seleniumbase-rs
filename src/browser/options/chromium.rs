@@ -339,6 +339,11 @@ impl StealthOptions {
 
     /// Returns the full list of Chrome/Edge launch arguments that these options
     /// would produce.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if
+    /// applying the capabilities or launch flags fails.
     pub fn args(&self) -> Result<Vec<String>, SeleniumBaseError> {
         use thirtyfour::BrowserCapabilitiesHelper;
         use thirtyfour::DesiredCapabilities;
@@ -422,6 +427,7 @@ fn apply_undetected_args<C: ChromiumLikeCapabilities>(
 }
 
 /// Returns the default list of undetected-chrome launch arguments.
+#[must_use]
 pub fn default_uc_args() -> Vec<String> {
     UC_ARGS.iter().map(|s| (*s).to_owned()).collect()
 }

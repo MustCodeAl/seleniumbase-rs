@@ -23,6 +23,10 @@ A step matches its text without the keyword, for example `I open {url:string}`.
 /// Asks for a feature on the terminal and writes `features/<name>.feature`.
 ///
 /// See [`run_gui_in`] for what is asked and checked.
+///
+/// # Errors
+///
+/// Returns any I/O or validation error reported by [`run_gui_in`].
 pub fn run_gui() -> io::Result<PathBuf> {
     let stdin = io::stdin();
     let stdout = io::stdout();
@@ -41,6 +45,12 @@ pub fn run_gui() -> io::Result<PathBuf> {
 /// - An existing feature file is never replaced (the error is
 ///   [`io::ErrorKind::AlreadyExists`]), and an existing `README.md` in the
 ///   folder is left as it is.
+///
+/// # Errors
+///
+/// Returns [`io::ErrorKind::InvalidInput`] for an invalid feature stem,
+/// [`io::ErrorKind::UnexpectedEof`] on premature EOF, [`io::ErrorKind::AlreadyExists`]
+/// if the target already exists, or any I/O failure.
 pub fn run_gui_in(
     features_dir: &Path,
     mut input: impl BufRead,

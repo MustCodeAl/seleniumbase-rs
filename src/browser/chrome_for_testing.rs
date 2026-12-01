@@ -622,8 +622,11 @@ pub async fn install_chrome_for_testing(
 }
 
 /// Downloads `chrome-headless-shell` (`--chs`) into `downloaded_drivers/chs/`,
-/// replacing an earlier download, and returns its program. Errors as
-/// [`install_chrome_for_testing`] does.
+/// replacing an earlier download, and returns its program.
+///
+/// # Errors
+///
+/// Errors as [`install_chrome_for_testing`] does.
 pub async fn install_chrome_headless_shell(
     version: &DriverVersion,
     proxy: Option<&str>,

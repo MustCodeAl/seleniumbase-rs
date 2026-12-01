@@ -200,12 +200,7 @@ async fn get_failed_requests<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<O
     let clear = args.bool_or("clear", false)?;
     let limit = bounded(&args, "limit", 100, 500)?;
     let mut session = ctx.session().await?;
-    let timeline = page_op(
-        session.inner_mut(),
-        "resources",
-        &json!({ "limit": limit }),
-    )
-    .await?;
+    let timeline = page_op(session.inner_mut(), "resources", &json!({ "limit": limit })).await?;
     let watching = if watch {
         session.inner_mut().watch_network().await?
     } else {

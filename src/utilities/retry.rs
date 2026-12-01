@@ -72,6 +72,7 @@ impl Default for RetryPolicy {
 
 impl RetryPolicy {
     /// A conservative policy suitable for WebDriver element lookups.
+    #[must_use]
     pub fn webdriver() -> Self {
         Self {
             max_attempts: 3,
@@ -82,6 +83,7 @@ impl RetryPolicy {
     }
 
     /// A policy for network-level operations such as downloads.
+    #[must_use]
     pub fn network() -> Self {
         Self {
             max_attempts: 5,
@@ -93,6 +95,7 @@ impl RetryPolicy {
 
     /// The defaults of Python SeleniumBase's `retry_on_exception`: six
     /// attempts, a one second pause that doubles up to 32 seconds.
+    #[must_use]
     pub fn seleniumbase() -> Self {
         Self {
             max_attempts: 6,
@@ -105,6 +108,7 @@ impl RetryPolicy {
     /// A policy that waits the same `interval` between every attempt and never
     /// gives up by itself. It is meant for [`poll_until`], whose deadline ends
     /// the loop.
+    #[must_use]
     pub fn every(interval: Duration) -> Self {
         Self {
             max_attempts: usize::MAX,
@@ -115,11 +119,13 @@ impl RetryPolicy {
     }
 
     /// The number of attempts the policy allows, which is never less than one.
+    #[must_use]
     pub fn attempts(&self) -> usize {
         self.max_attempts.max(1)
     }
 
     /// Delay before attempt `n` (1-indexed). The first attempt has no delay.
+    #[must_use]
     pub fn delay_for_attempt(&self, attempt: usize) -> Duration {
         if attempt <= 1 {
             return Duration::ZERO;
@@ -153,6 +159,11 @@ impl RetryPolicy {
     /// # Ok(())
     /// # }
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns the error from the final attempt of `op` once retries are exhausted
+    /// or `is_transient(&err)` returns `false`.
     pub async fn retry<F, Fut, T, E>(
         &self,
         mut op: F,
@@ -185,6 +196,11 @@ impl RetryPolicy {
     ///
     /// It sleeps the calling thread between attempts, so do not call it from
     /// async code; use [`retry`](Self::retry) there.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error from the final attempt of `op` once retries are exhausted
+    /// or `is_transient(&err)` returns `false`.
     pub fn retry_blocking<F, T, E>(
         &self,
         mut op: F,
@@ -296,6 +312,7 @@ pub struct RateLimiter {
 impl RateLimiter {
     /// A limiter that allows `max_calls` per `window`. A `max_calls` of zero is
     /// treated as one.
+    #[must_use]
     pub fn new(max_calls: usize, window: Duration) -> Self {
         let max_calls = max_calls.max(1);
         Self {
@@ -306,6 +323,7 @@ impl RateLimiter {
     }
 
     /// A limiter that allows `max_calls` per second.
+    #[must_use]
     pub fn per_second(max_calls: usize) -> Self {
         Self::new(max_calls, Duration::from_secs(1))
     }

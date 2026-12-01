@@ -95,6 +95,7 @@ impl PdfReader {
     }
 
     /// The number of pages.
+    #[must_use]
     pub fn page_count(&self) -> usize {
         self.document.get_pages().len()
     }

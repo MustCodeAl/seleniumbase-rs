@@ -686,6 +686,7 @@ impl SeleniumBaseError {
     }
 
     /// Construct a no-session error: an operation needed a browser that was not started.
+    #[must_use]
     pub fn session_not_started() -> Self {
         ErrorKind::SessionNotStarted.into()
     }
@@ -1590,6 +1591,10 @@ pub trait ResultExt<T, E>: private::ResultTarget + Sized {
     ///
     /// The message is `{context}: {error}`. [`Error::source`](std::error::Error::source)
     /// is the original error.
+    ///
+    /// # Errors
+    ///
+    /// Always wraps any `Err(error)` from `self` in [`ErrorKind::Context`].
     fn sb_context(self, context: impl Into<String>) -> Result<T>;
     /// Log any error with structured tracing fields and return the original
     /// error.

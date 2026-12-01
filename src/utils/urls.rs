@@ -14,6 +14,7 @@ const PAGE_URL_PREFIXES: [&str; 8] = [
 ///
 /// Schemes are matched without regard to case, as browsers do, so
 /// `HTTPS://example.com` counts.
+#[must_use]
 pub fn looks_like_a_page_url(url: &str) -> bool {
     PAGE_URL_PREFIXES.iter().any(|prefix| {
         url.get(..prefix.len())

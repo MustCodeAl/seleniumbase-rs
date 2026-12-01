@@ -175,6 +175,12 @@ mod driver_process_tests {
 /// flag is removed and a binary whose signature no longer matches (the system
 /// kills it as it starts) is signed again. See
 /// [`driver_access`](crate::browser::driver_access).
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::DriverNotFound`](crate::ErrorKind::DriverNotFound) or
+/// [`ErrorKind::BrowserLaunch`](crate::ErrorKind::BrowserLaunch) if the binary
+/// cannot be located, repaired, or started.
 pub async fn launch_chromedriver() -> Result<DriverProcess, SeleniumBaseError> {
     let binary = ensure_chromedriver_binary().await?;
     launch_chromedriver_at(&binary, None).await
@@ -185,6 +191,12 @@ pub async fn launch_chromedriver() -> Result<DriverProcess, SeleniumBaseError> {
 ///
 /// `display` is the X display (such as `:99`) that the browser the driver starts
 /// opens its window on; `None` leaves the environment as it is.
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::BrowserLaunch`](crate::ErrorKind::BrowserLaunch) or
+/// [`ErrorKind::Io`](crate::ErrorKind::Io) if allocating a port, repairing the
+/// binary, or spawning `chromedriver` fails.
 pub async fn launch_chromedriver_at(
     binary: &Path,
     display: Option<&str>,

@@ -149,7 +149,11 @@ async fn focus_element(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     )?;
     let timeout = args.seconds_or("timeout", 5.0)?;
     let session = ctx.session().await?;
-    let element = session.inner().page.locator(&selector).with_timeout(timeout);
+    let element = session
+        .inner()
+        .page
+        .locator(&selector)
+        .with_timeout(timeout);
     match action {
         "scroll_to_element" => element.scroll_into_view().await?,
         "focus" => element.focus().await?,

@@ -308,6 +308,7 @@ fn xpath_string_literal(text: &str) -> String {
 /// assert!(!is_xpath_selector("div > a"));
 /// assert!(!is_xpath_selector("[name=q]"));
 /// ```
+#[must_use]
 pub fn is_xpath_selector(selector: &str) -> bool {
     let trimmed = selector.trim_start();
     if trimmed.starts_with('/')
@@ -328,6 +329,7 @@ pub fn is_xpath_selector(selector: &str) -> bool {
 /// Returns `true` when `selector` uses a link-text prefix.
 ///
 /// The prefix is matched exactly: `LINK=Home` and ` link=Home` are CSS.
+#[must_use]
 pub fn is_link_text_selector(selector: &str) -> bool {
     LINK_TEXT_PREFIXES
         .iter()
@@ -335,6 +337,7 @@ pub fn is_link_text_selector(selector: &str) -> bool {
 }
 
 /// Returns `true` when `selector` uses a partial-link-text prefix.
+#[must_use]
 pub fn is_partial_link_text_selector(selector: &str) -> bool {
     PARTIAL_LINK_TEXT_PREFIXES
         .iter()
@@ -364,6 +367,7 @@ impl<'a> SelectorRef<'a> {
     /// assert_eq!(SelectorRef::auto("link=Home"), SelectorRef::LinkText("Home"));
     /// assert_eq!(SelectorRef::auto("p_text=Hom"), SelectorRef::PartialLinkText("Hom"));
     /// ```
+    #[must_use]
     pub fn auto(selector: &'a str) -> Self {
         for prefix in PARTIAL_LINK_TEXT_PREFIXES {
             if let Some(rest) = selector.strip_prefix(prefix) {
@@ -972,6 +976,7 @@ impl Selector {
     /// assert!(xpath.starts_with(".//*[@role='button' or (not(@role) and (self::button"));
     /// assert!(xpath.contains("'sign in'"));
     /// ```
+    #[must_use]
     pub fn role(role: &str, name: Option<&str>, matching: TextMatching) -> Self {
         let role = role.trim();
         let mut xpath = String::from(".//*");

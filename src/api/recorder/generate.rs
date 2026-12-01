@@ -151,6 +151,7 @@ fn typed(row: &RawAction) -> String {
 /// assert_eq!(actions[1].command.name(), "type_text");
 /// assert_eq!(actions[1].command.value().as_deref(), Some("rust\n"));
 /// ```
+#[must_use]
 pub fn to_actions(sorted: &[RawAction], mode: DriverMode) -> Vec<RecordedAction> {
     let mut actions: Vec<RecordedAction> = Vec::new();
     for action in sorted.iter().filter_map(|row| action(row, mode)) {

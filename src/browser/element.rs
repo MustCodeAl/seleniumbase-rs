@@ -145,13 +145,13 @@ impl DriverElement {
 
     /// The raw `thirtyfour` element, for a call this type has no method for.
     #[must_use]
-    pub fn as_webdriver_element(&self) -> &WebElement {
+    pub(crate) fn as_webdriver_element(&self) -> &WebElement {
         &self.inner
     }
 
     /// The raw `thirtyfour` element, owned.
     #[must_use]
-    pub fn into_webdriver_element(self) -> WebElement {
+    pub(crate) fn into_webdriver_element(self) -> WebElement {
         self.inner
     }
 
@@ -165,7 +165,7 @@ impl DriverElement {
     ///
     /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
-    pub async fn text(&self) -> Result<String, SeleniumBaseError> {
+    pub(crate) async fn text(&self) -> Result<String, SeleniumBaseError> {
         shown_text(&self.inner)
             .await
             .map_err(|error| self.failed(error))
@@ -193,7 +193,7 @@ impl DriverElement {
     ///
     /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
-    pub async fn html(&self) -> Result<String, SeleniumBaseError> {
+    pub(crate) async fn html(&self) -> Result<String, SeleniumBaseError> {
         self.inner
             .outer_html()
             .await
@@ -206,7 +206,7 @@ impl DriverElement {
     ///
     /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
-    pub async fn tag(&self) -> Result<String, SeleniumBaseError> {
+    pub(crate) async fn tag(&self) -> Result<String, SeleniumBaseError> {
         self.inner
             .tag_name()
             .await
@@ -226,7 +226,7 @@ impl DriverElement {
     ///
     /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
-    pub async fn attribute(
+    pub(crate) async fn attribute(
         &self,
         name: impl AsRef<str>,
     ) -> Result<Option<String>, SeleniumBaseError> {
@@ -247,7 +247,7 @@ impl DriverElement {
     ///
     /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
-    pub async fn property(
+    pub(crate) async fn property(
         &self,
         name: impl AsRef<str>,
     ) -> Result<Option<String>, SeleniumBaseError> {
@@ -265,7 +265,7 @@ impl DriverElement {
     ///
     /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
-    pub async fn bounding_box(&self) -> Result<Rect, SeleniumBaseError> {
+    pub(crate) async fn bounding_box(&self) -> Result<Rect, SeleniumBaseError> {
         let rect = self
             .inner
             .rect()
@@ -287,7 +287,7 @@ impl DriverElement {
     ///
     /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
-    pub async fn is_visible(&self) -> Result<bool, SeleniumBaseError> {
+    pub(crate) async fn is_visible(&self) -> Result<bool, SeleniumBaseError> {
         self.inner
             .is_displayed()
             .await
@@ -302,7 +302,7 @@ impl DriverElement {
     ///
     /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
-    pub async fn is_enabled(&self) -> Result<bool, SeleniumBaseError> {
+    pub(crate) async fn is_enabled(&self) -> Result<bool, SeleniumBaseError> {
         self.inner
             .is_enabled()
             .await
@@ -317,7 +317,7 @@ impl DriverElement {
     ///
     /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// or the driver's error.
-    pub async fn is_selected(&self) -> Result<bool, SeleniumBaseError> {
+    pub(crate) async fn is_selected(&self) -> Result<bool, SeleniumBaseError> {
         self.inner
             .is_selected()
             .await
@@ -395,7 +395,7 @@ impl DriverElement {
     /// [`ErrorKind::StaleElement`] if the page replaced the element,
     /// [`ErrorKind::ElementNotInteractable`] if the driver refuses the click, as when
     /// another element intercepts it, or the driver's error.
-    pub async fn click(&self) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn click(&self) -> Result<(), SeleniumBaseError> {
         self.inner.click().await.map_err(|error| self.failed(error))
     }
 
@@ -406,7 +406,7 @@ impl DriverElement {
     /// # Errors
     ///
     /// See [`click`](Self::click).
-    pub async fn double_click(&self) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn double_click(&self) -> Result<(), SeleniumBaseError> {
         self.driver
             .action_chain()
             .double_click_element(&self.inner)
@@ -422,7 +422,7 @@ impl DriverElement {
     /// # Errors
     ///
     /// See [`click`](Self::click).
-    pub async fn right_click(&self) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn right_click(&self) -> Result<(), SeleniumBaseError> {
         self.driver
             .action_chain()
             .context_click_element(&self.inner)
@@ -438,7 +438,7 @@ impl DriverElement {
     /// # Errors
     ///
     /// See [`click`](Self::click).
-    pub async fn hover(&self) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn hover(&self) -> Result<(), SeleniumBaseError> {
         self.driver
             .action_chain()
             .move_to_element_center(&self.inner)
@@ -454,7 +454,7 @@ impl DriverElement {
     /// # Errors
     ///
     /// See [`click`](Self::click).
-    pub async fn clear(&self) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn clear(&self) -> Result<(), SeleniumBaseError> {
         self.inner.clear().await.map_err(|error| self.failed(error))
     }
 
@@ -467,7 +467,7 @@ impl DriverElement {
     /// # Errors
     ///
     /// See [`click`](Self::click).
-    pub async fn send_keys(&self, text: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn send_keys(&self, text: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         self.inner
             .send_keys(text.as_ref())
             .await
@@ -482,7 +482,7 @@ impl DriverElement {
     /// # Errors
     ///
     /// See [`click`](Self::click).
-    pub async fn type_text(&self, text: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn type_text(&self, text: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         self.clear().await?;
         self.send_keys(text).await
     }
@@ -495,7 +495,7 @@ impl DriverElement {
     /// # Errors
     ///
     /// See [`click`](Self::click).
-    pub async fn press(&self, key: Key) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn press(&self, key: Key) -> Result<(), SeleniumBaseError> {
         self.inner
             .send_keys(wire_key(key))
             .await
@@ -512,7 +512,7 @@ impl DriverElement {
     /// [`ErrorKind::InvalidConfig`] for an index above `u32::MAX`, the
     /// driver's error, `no such element`, if the `<select>` has no such
     /// option; and see [`click`](Self::click).
-    pub async fn select_option(&self, by: SelectBy<'_>) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn select_option(&self, by: SelectBy<'_>) -> Result<(), SeleniumBaseError> {
         let select = SelectElement::new(&self.inner)
             .await
             .map_err(|error| self.failed(error))?;
@@ -540,7 +540,7 @@ impl DriverElement {
     ///
     /// The driver's error if the element is not inside a form; and see
     /// [`click`](Self::click).
-    pub async fn submit(&self) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn submit(&self) -> Result<(), SeleniumBaseError> {
         self.driver
             .execute(
                 "arguments[0].closest('form').submit()",
@@ -559,7 +559,7 @@ impl DriverElement {
     /// # Errors
     ///
     /// See [`click`](Self::click).
-    pub async fn scroll_into_view(&self) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn scroll_into_view(&self) -> Result<(), SeleniumBaseError> {
         self.inner
             .scroll_into_view()
             .await
@@ -574,7 +574,7 @@ impl DriverElement {
     ///
     /// See [`click`](Self::click); a stale `target` is reported with the
     /// selector of the element being dragged.
-    pub async fn drag_to(&self, target: &DriverElement) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn drag_to(&self, target: &DriverElement) -> Result<(), SeleniumBaseError> {
         self.driver
             .action_chain()
             .drag_and_drop_element(&self.inner, &target.inner)
@@ -656,7 +656,7 @@ impl DriverElement {
     /// that starts at the root of the page, or one that crosses a shadow root,
     /// and
     /// [`ErrorKind::StaleElement`] if this element went stale.
-    pub async fn find(
+    pub(crate) async fn find(
         &self,
         selector: impl Into<Selector>,
     ) -> Result<DriverElement, SeleniumBaseError> {
@@ -676,7 +676,7 @@ impl DriverElement {
     /// # Errors
     ///
     /// As [`find`](Self::find), except that nothing matching is an empty list.
-    pub async fn find_all(
+    pub(crate) async fn find_all(
         &self,
         selector: impl Into<Selector>,
     ) -> Result<Vec<DriverElement>, SeleniumBaseError> {
@@ -703,7 +703,7 @@ impl DriverElement {
     ///
     /// The driver's error if there is no parent, as on the document element;
     /// and see [`find`](Self::find).
-    pub async fn parent(&self) -> Result<DriverElement, SeleniumBaseError> {
+    pub(crate) async fn parent(&self) -> Result<DriverElement, SeleniumBaseError> {
         let parent = self
             .inner
             .parent()

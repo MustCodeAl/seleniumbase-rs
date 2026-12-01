@@ -174,7 +174,11 @@ impl Plan {
     /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a negative or
     /// non-finite `reruns_delay` or `time_limit`. A time limit of `0` is no
     /// limit, as in Python.
-    pub fn from_settings(settings: &Settings, test_id: &str, driver: &'static str) -> Result<Self> {
+    pub(crate) fn from_settings(
+        settings: &Settings,
+        test_id: &str,
+        driver: &'static str,
+    ) -> Result<Self> {
         let test = &settings.test;
         let seconds = |name: &str, value: f64| {
             Duration::try_from_secs_f64(value).map_err(|_| {
@@ -210,7 +214,7 @@ impl Plan {
 
     /// How many attempts a test may have: its reruns and the first run.
     #[must_use]
-    pub fn attempts(&self) -> u32 {
+    pub(crate) fn attempts(&self) -> u32 {
         self.reruns.saturating_add(1)
     }
 }

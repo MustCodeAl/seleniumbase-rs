@@ -60,6 +60,7 @@ pub struct ImportResult {
 
 impl ImportResult {
     /// Returns true when no error-level diagnostics were emitted.
+    #[must_use]
     pub fn is_complete(&self) -> bool {
         !self
             .diagnostics
@@ -100,6 +101,7 @@ enum Locator {
 ///
 /// Dynamic Python, custom helpers, and unsupported locators remain visible as
 /// source-located `TODO` comments and diagnostics.
+#[must_use]
 pub fn import_python(source: &str, options: &ImportOptions) -> ImportResult {
     let detected_source = detect_source(source, options.source);
     if detected_source == PythonSource::SeleniumBase {

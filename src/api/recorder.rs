@@ -78,6 +78,7 @@ pub const SHIFT_ESC_JS: &str = include_str!("recorder/js/shift_esc.js");
 /// does in a frame is seen from the top frame, where the focus leaves the page.
 /// A CAPTCHA widget (reCAPTCHA, hCaptcha, Turnstile) in a frame is one
 /// `captcha` action instead, which the generators write as a comment.
+#[must_use]
 pub fn recorder_injection() -> String {
     format!(
         "if (!document.__sbRecorderHooked) {{\n\
@@ -246,6 +247,7 @@ impl ActionRecorder {
     /// An action the generator cannot turn into a call (an unknown name, or one
     /// missing an argument) becomes a `// skipped: ...` comment, so a gap in
     /// the program is never silent.
+    #[must_use]
     pub fn to_rust_script(&self) -> String {
         let mut out = String::from(
             "use seleniumbase_rs::{tokio, BaseCase, BrowserConfig};\n\n#[tokio::main]\nasync fn main() -> Result<(), Box<dyn std::error::Error>> {\n    let mut sb = BaseCase::new(BrowserConfig::default()).await?;\n",
@@ -259,6 +261,7 @@ impl ActionRecorder {
     ///
     /// See [`to_rust_script`](Self::to_rust_script) for actions that cannot be
     /// generated.
+    #[must_use]
     pub fn to_rust_test(&self, test_name: &str) -> String {
         let fn_name = rust_identifier(test_name);
         let mut out = String::from(
@@ -303,6 +306,7 @@ impl ActionRecorder {
     /// An action with no such step (or text that has a line break or both
     /// kinds of quote, or typing no text, which the step cannot match) becomes
     /// a `# skipped:` comment, so a gap is never silent.
+    #[must_use]
     pub fn to_gherkin(&self, feature_name: &str) -> String {
         let title: String = feature_name
             .chars()
@@ -331,6 +335,7 @@ impl ActionRecorder {
     /// were harvested, and `mode` is the driver mode of the session:
     /// [`DriverMode::Uc`] writes Python's `--uc` output, any other mode the
     /// plain one.
+    #[must_use]
     pub fn from_raw_actions(
         raw: Vec<RawAction>,
         start_ms: i64,
@@ -367,6 +372,7 @@ impl ActionRecorder {
     /// assert!(test.contains("async fn test_recording(sb: Sb) -> Result<()> {"));
     /// assert!(test.contains("        sb.goto(\"https://example.com\").await?;"));
     /// ```
+    #[must_use]
     pub fn to_rstest_test(&self, test_name: &str, mode: DriverMode) -> String {
         let secret = format!("std::env::var({})?", literal(SECRET_VARIABLE));
         let mut body = String::new();
@@ -419,6 +425,7 @@ impl ActionRecorder {
     /// assert!(feature.starts_with("Feature: RecorderTest\n\n  Scenario: test_recording\n"));
     /// assert!(feature.contains("    Given Open \"https://example.com\"\n    And Click \"a\"\n"));
     /// ```
+    #[must_use]
     pub fn to_gherkin_scenario(&self, feature: &str, scenario: &str, mode: DriverMode) -> String {
         generate::gherkin_scenario(&self.actions, feature, scenario, mode)
     }
@@ -467,6 +474,7 @@ impl ActionRecorder {
     /// assert!(program.contains("page.goto(\"https://example.com\").await?;"));
     /// assert!(program.contains("page.locator(\"#go\").click().await?;"));
     /// ```
+    #[must_use]
     pub fn to_cdp_script(&self) -> String {
         cdp::program(&self.actions, "#[tokio::main]\nasync fn main()")
     }
@@ -474,6 +482,7 @@ impl ActionRecorder {
     /// Generates a `#[tokio::test]` async function for the pure CDP engine from
     /// the recording. See [`to_cdp_script`](Self::to_cdp_script) for the calls
     /// and for actions that cannot be generated.
+    #[must_use]
     pub fn to_cdp_test(&self, test_name: &str) -> String {
         let entry = format!("#[tokio::test]\nasync fn {}()", rust_identifier(test_name));
         cdp::program(&self.actions, &entry)
@@ -636,6 +645,7 @@ pub struct ReplayStep {
 
 impl ReplayStep {
     /// Returns `true` when the step completed without an error.
+    #[must_use]
     pub fn passed(&self) -> bool {
         self.error.is_none()
     }
@@ -655,16 +665,19 @@ pub struct ReplayReport {
 
 impl ReplayReport {
     /// Returns the number of steps that failed.
+    #[must_use]
     pub fn failed(&self) -> usize {
         self.steps.iter().filter(|step| !step.passed()).count()
     }
 
     /// Returns the number of steps that passed.
+    #[must_use]
     pub fn passed(&self) -> usize {
         self.steps.iter().filter(|step| step.passed()).count()
     }
 
     /// Returns `true` when every replayed step succeeded.
+    #[must_use]
     pub fn is_success(&self) -> bool {
         self.failed() == 0
     }
@@ -771,31 +784,37 @@ pub struct RecorderSession {
 
 impl RecorderSession {
     /// Creates an empty recording session.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Creates a session pre-populated with previously recorded actions.
+    #[must_use]
     pub fn from_actions(actions: Vec<RecordedAction>) -> Self {
         Self { actions }
     }
 
     /// Returns the recorded actions in capture order.
+    #[must_use]
     pub fn actions(&self) -> &[RecordedAction] {
         &self.actions
     }
 
     /// Consumes the session and returns the recorded actions.
+    #[must_use]
     pub fn into_actions(self) -> Vec<RecordedAction> {
         self.actions
     }
 
     /// Returns `true` when nothing has been recorded yet.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.actions.is_empty()
     }
 
     /// Returns the number of recorded actions.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.actions.len()
     }
@@ -807,6 +826,7 @@ impl RecorderSession {
 
     /// Converts the recording into an [`ActionRecorder`] so it can be exported
     /// as Rust source.
+    #[must_use]
     pub fn to_action_recorder(&self) -> ActionRecorder {
         ActionRecorder {
             actions: self.actions.clone(),
@@ -814,6 +834,11 @@ impl RecorderSession {
     }
 
     /// Serializes the recording as pretty-printed JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if
+    /// serialization fails.
     pub fn to_json(&self) -> Result<String, SeleniumBaseError> {
         serde_json::to_string_pretty(&self.actions).map_err(|e| {
             SeleniumBaseError::invalid_config(format!("failed to serialize recording: {e}"))
@@ -821,6 +846,7 @@ impl RecorderSession {
     }
 
     /// Serializes the recording as a YAML action list.
+    #[must_use]
     pub fn to_yaml(&self) -> String {
         if self.actions.is_empty() {
             return "[]\n".to_owned();
@@ -842,6 +868,12 @@ impl RecorderSession {
 
     /// Writes the recording to `path`. A `.rs` extension writes a Rust test named after the file, a `.yaml`/`.yml` extension selects YAML,
     /// anything else writes JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if creating directories
+    /// or writing `path` fails, or [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig)
+    /// if JSON serialization fails.
     pub fn save(&self, path: &Path) -> Result<PathBuf, SeleniumBaseError> {
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
@@ -961,6 +993,11 @@ impl RecorderSession {
     /// Parses a recorded action list from JSON text.
     ///
     /// Both a bare array and an object with an `actions` key are accepted.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if
+    /// `raw` is not valid recorded-actions JSON.
     pub fn parse_json(raw: &str) -> Result<Vec<RecordedAction>, SeleniumBaseError> {
         if let Ok(actions) = serde_json::from_str::<Vec<RecordedAction>>(raw) {
             return Ok(actions);

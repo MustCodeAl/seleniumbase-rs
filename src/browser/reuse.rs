@@ -557,6 +557,7 @@ fn shutdown(registry: &Mutex<Registry>) -> usize {
 /// It does the blocking work on a thread of its own, so async code may call it,
 /// though [`drain_cleanups`](crate::common::shutdown::drain_cleanups), which
 /// calls it, is the better fit there.
+#[must_use]
 pub fn shutdown_reused_sessions() -> usize {
     shutdown(global())
 }

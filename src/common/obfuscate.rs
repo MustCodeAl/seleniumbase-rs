@@ -36,6 +36,7 @@ use crate::error::SeleniumBaseError;
 ///
 /// assert_eq!(rot13("Hello, World! 123 é"), "Uryyb, Jbeyq! 123 é");
 /// ```
+#[must_use]
 pub fn rot13(input: &str) -> String {
     input
         .chars()
@@ -59,6 +60,7 @@ pub fn rot13(input: &str) -> String {
 ///
 /// assert_eq!(base64_encode("hello"), "aGVsbG8=");
 /// ```
+#[must_use]
 pub fn base64_encode(input: &str) -> String {
     base64::engine::general_purpose::STANDARD.encode(input.as_bytes())
 }
@@ -91,6 +93,7 @@ pub fn base64_decode(input: &str) -> Result<String, SeleniumBaseError> {
 ///
 /// **Not encryption:** see the [module documentation](self). The output is
 /// deterministic, so equal inputs give equal outputs.
+#[must_use]
 pub fn obfuscate(input: &str) -> String {
     base64_encode(&rot13(input))
 }

@@ -165,6 +165,10 @@ impl MasterQaSession {
     }
 
     /// Writes the Markdown report to a file.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if creating or writing `path` fails.
     pub fn save_markdown<P: AsRef<Path>>(
         &self,
         path: P,

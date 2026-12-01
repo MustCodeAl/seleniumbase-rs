@@ -37,6 +37,10 @@ pub(crate) const LISTINGS: Listings<'static> = Listings {
 /// [`download_chrome_driver_for`] when the installed Chrome is known.
 ///
 /// On a terminal the archive shows a progress bar. A pipe prints nothing.
+///
+/// # Errors
+///
+/// Returns the errors of [`download_chrome_driver_for`].
 pub async fn download_chrome_driver() -> Result<PathBuf, SeleniumBaseError> {
     download_chrome_driver_for(None).await
 }

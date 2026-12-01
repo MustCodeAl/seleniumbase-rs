@@ -321,6 +321,10 @@ impl BrowserConfig {
     /// This is the preferred constructor for deployable applications because
     /// it honors `SB_WEBDRIVER_URL`, `SB_CHROME_BIN` and `SB_REMOTE_WEBDRIVER_TIMEOUT`, which it
     /// reads as `Settings` reads them (a blank value is unset), without code changes per environment.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`from_vars`](Self::from_vars).
     pub fn from_env() -> Result<Self, SeleniumBaseError> {
         Self::from_vars(|name| std::env::var(name).ok())
     }

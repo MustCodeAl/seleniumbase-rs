@@ -202,7 +202,12 @@ pub(super) fn verify<S: DevSession>(ctx: Ctx<S>, entry: RefEntry) -> RefFuture {
                 ),
             });
         }
-        let answer = page_op(session.inner_mut(), "verify_ref", &json!({ "parts": parts })).await?;
+        let answer = page_op(
+            session.inner_mut(),
+            "verify_ref",
+            &json!({ "parts": parts }),
+        )
+        .await?;
         Ok(RefProbe {
             count: answer["count"]
                 .as_u64()

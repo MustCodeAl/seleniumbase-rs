@@ -138,6 +138,7 @@ impl BrowserSession {
 
     /// Creates a disconnected session for test-only use. Any WebDriver call will
     /// panic, so this must only be used when the caller never touches the driver.
+    #[must_use]
     pub fn disconnected() -> Self {
         Self {
             driver: None,

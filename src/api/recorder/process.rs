@@ -106,6 +106,7 @@ fn gap(rows: &[RawAction], later: usize, earlier: usize) -> i64 {
 /// // A page reached by a click is `f_url`: "go there unless already there".
 /// assert_eq!(kinds, ["begin", "click", "f_url"]);
 /// ```
+#[must_use]
 pub fn process(raw: Vec<RawAction>, start_ms: i64, origins_to_save: &[String]) -> Vec<RawAction> {
     let mut by_key: BTreeMap<String, RawAction> = BTreeMap::new();
     for action in raw {
