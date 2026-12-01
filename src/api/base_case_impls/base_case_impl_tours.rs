@@ -340,8 +340,12 @@ impl BaseCase {
             return Ok(());
         }
         let message = format!("Tour Error: {{'{selector}'}} was not found!");
+        let html_message = format!(
+            "Tour Error: {{'{}'}} was not found!",
+            crate::common::html_escape(selector)
+        );
         // The message is for a person; the error below is for the test.
-        let _ = self.post_error_message(&message).await;
+        let _ = self.post_error_message(&html_message).await;
         Err(SeleniumBaseError::wait_timeout(format!(
             "{message} Exiting due to failure on first tour step!"
         ), None))
@@ -431,7 +435,10 @@ impl BaseCase {
                      function (node) { node.remove(); });",
                 )
                 .await;
-            let message = format!("Tour Error: {{'{element}'}} was not found!");
+            let message = format!(
+                "Tour Error: {{'{}'}} was not found!",
+                crate::common::html_escape(element)
+            );
             let _ = self.post_error_message(&message).await;
         }
         self.execute_script(Library::Shepherd.advance_script())
@@ -1109,5 +1116,33 @@ mod tests_tours {
             .unwrap();
         assert!(written.ends_with("tours_exported/my_tour.js"), "{}", written.display());
         assert!(std::fs::read_to_string(written).unwrap().contains("example.test/start?x=1"));
+    }
+
+    #[tokio::test]
+    async fn missing_first_step_selector_is_html_escaped_in_page_error_banner() {
+        let driver = tour_page(Arc::default(), 0, false);
+        let mut sb = driver.base_case().await.somebody_watching();
+        sb.set_run_settings(
+            RunSettings::builder()
+                .timeout_multiplier(0.1)
+                .message_duration(Duration::from_millis(30))
+                .build(),
+        );
+        sb.add_tour_step("Look")
+            .selector(r#"[data-x="<img src=x onerror=alert(1)>"]"#)
+            .await
+            .unwrap();
+        let _ = sb.play_tour().await.unwrap_err();
+        let scripts = executed(&driver);
+        assert!(
+            scripts
+                .iter()
+                .any(|s| s.contains("&lt;img src=x onerror=alert(1)&gt;")),
+            "{scripts:?}"
+        );
+        assert!(
+            !scripts.iter().any(|s| s.contains("<img src=x")),
+            "{scripts:?}"
+        );
     }
 }

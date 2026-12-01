@@ -33,6 +33,15 @@ impl BrowserSession {
     /// for its window, the packages and `on_page_created`. A refusal or a hook
     /// that fails stops the session with [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) and
     /// closes a browser that was started.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for invalid settings,
+    /// [`ErrorKind::BrowserLaunch`](crate::ErrorKind::BrowserLaunch) if the browser or driver cannot
+    /// be started, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if connecting to the session or proxy
+    /// fails, and [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) if a plugin (feature `plugins`)
+    /// refuses or fails during launch.
     #[instrument(skip(config))]
     pub async fn connect(config: BrowserConfig) -> Result<Self, SeleniumBaseError> {
         if config.cdp_url.is_some() || config.cdp_discovery {

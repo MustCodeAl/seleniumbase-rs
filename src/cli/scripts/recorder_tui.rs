@@ -13,8 +13,8 @@
 //! * **Replay** runs `sbrs replay recordings/NAME_rec.json` in a fresh
 //!   browser, with nothing to compile.
 //!
-//! The form ([`RecorderForm`]) checks the answers and builds the command lines;
-//! the state machine ([`RecorderApp`]) handles keys; [`Env`] starts the
+//! The form (`RecorderForm`) checks the answers and builds the command lines;
+//! the state machine (`RecorderApp`) handles keys; `Env` starts the
 //! processes. Only the last one touches the terminal, so the rest is tested
 //! with plain values.
 

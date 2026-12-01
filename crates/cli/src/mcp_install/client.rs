@@ -85,6 +85,58 @@ pub enum Kind {
     Toml,
 }
 
+const ALIASES: &[(&str, Client)] = &[
+    ("claude-code", Client::ClaudeCode),
+    ("gemini-cli", Client::GeminiCli),
+    ("github-copilot", Client::Copilot),
+    ("factory-droid", Client::Droid),
+    ("augment", Client::AugmentCode),
+    ("roo", Client::RooCode),
+    ("mistral-vibe", Client::Vibe),
+];
+
+/// Clients whose user path (`$HOME/<dir>/<file>`) and project path (`$CWD/<dir>/<file>`) match.
+const DOT_CLIENTS: &[(Client, &str, &str)] = &[
+    (Client::AugmentCode, ".augment", "config.json"),
+    (Client::Cursor, ".cursor", "mcp.json"),
+    (Client::Droid, ".factory", "mcp.json"),
+    (Client::GeminiCli, ".gemini", "settings.json"),
+    (Client::Hermes, ".hermes", "config.json"),
+    (Client::Kilo, ".kilo", "config.json"),
+    (Client::Kimi, ".kimi", "mcp.json"),
+    (Client::Kiro, ".kiro", "settings.json"),
+    (Client::Omp, ".omp", "mcp.json"),
+    (Client::Openclaw, ".openclaw", "config.json"),
+    (Client::Pi, ".pi", "mcp.json"),
+    (Client::Plank, ".plank", "config.json"),
+    (Client::Qwen, ".qwen", "mcp.json"),
+    (Client::Vibe, ".vibe", "config.json"),
+];
+
+/// Clients with a fixed relative path under `$HOME` that differs from their project path.
+const HOME_USER_PATHS: &[(Client, &str)] = &[
+    (Client::Antigravity, ".gemini/antigravity/settings.json"),
+    (Client::ClaudeCode, ".claude.json"),
+    (Client::Copilot, ".config/github-copilot/mcp.json"),
+];
+
+/// VS Code extension clients whose user config lives inside `Code/User/globalStorage/<id>/settings/`.
+const VSCODE_EXTENSION_CLIENTS: &[(Client, &str)] = &[
+    (Client::Cline, "saoudrizwan.claude-dev"),
+    (Client::RooCode, "rooveterinaryinc.roo-cline"),
+];
+
+/// Project paths (relative to `env.cwd`) that differ from [`DOT_CLIENTS`].
+const PROJECT_PATHS: &[(Client, &str)] = &[
+    (Client::Antigravity, ".antigravity/mcp.json"),
+    (Client::ClaudeCode, ".mcp.json"),
+    (Client::Copilot, ".github/copilot-mcp.json"),
+    (Client::Grok, ".grok/config.toml"),
+    (Client::Trae, ".trae/mcp.json"),
+    (Client::Vscode, ".vscode/mcp.json"),
+    (Client::Warp, ".warp/mcp.json"),
+];
+
 impl Client {
     /// Every client, in the order `clients` lists them.
     pub const ALL: [Self; 27] = [
@@ -185,16 +237,10 @@ impl Client {
 
     /// The client called `id`, if there is one.
     pub fn from_id(id: &str) -> Option<Self> {
-        match id {
-            "claude-code" => Some(Self::ClaudeCode),
-            "gemini-cli" => Some(Self::GeminiCli),
-            "github-copilot" => Some(Self::Copilot),
-            "factory-droid" => Some(Self::Droid),
-            "augment" => Some(Self::AugmentCode),
-            "roo" => Some(Self::RooCode),
-            "mistral-vibe" => Some(Self::Vibe),
-            _ => Self::ALL.into_iter().find(|client| client.id() == id),
-        }
+        ALIASES
+            .iter()
+            .find_map(|&(alias, client)| (alias == id).then_some(client))
+            .or_else(|| Self::ALL.into_iter().find(|client| client.id() == id))
     }
 
     /// The names of all the clients, for a message.
@@ -345,10 +391,24 @@ impl Client {
 
     /// The user-level config file, or `None` where the client has none.
     pub fn user_path(self, env: &Env) -> Option<PathBuf> {
+        if let Some((dir, file)) = dot_client_path(self) {
+            return Some(env.home.join(dir).join(file));
+        }
+        if let Some(rel) = lookup_entry(self, HOME_USER_PATHS) {
+            return Some(join_rel(&env.home, rel));
+        }
+        if let Some(ext_id) = lookup_entry(self, VSCODE_EXTENSION_CLIENTS) {
+            return Some(
+                app_support_base(env)
+                    .join("Code")
+                    .join("User")
+                    .join("globalStorage")
+                    .join(ext_id)
+                    .join("settings")
+                    .join("cline_mcp_settings.json"),
+            );
+        }
         Some(match self {
-            Self::Antigravity => env.home.join(".gemini").join("antigravity").join("settings.json"),
-            Self::AugmentCode => env.home.join(".augment").join("config.json"),
-            Self::ClaudeCode => env.home.join(".claude.json"),
             // Documented for macOS and Windows only; Linux builds are not covered.
             Self::ClaudeDesktop => match env.os {
                 Os::Mac | Os::Windows => env
@@ -357,44 +417,19 @@ impl Client {
                     .join("claude_desktop_config.json"),
                 Os::Linux => return None,
             },
-            Self::Cline => match env.os {
-                Os::Mac => env.home.join("Library/Application Support/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json"),
-                Os::Windows => env.config_dir.join("Code").join("User").join("globalStorage").join("saoudrizwan.claude-dev").join("settings").join("cline_mcp_settings.json"),
-                Os::Linux => env.home.join(".config").join("Code").join("User").join("globalStorage").join("saoudrizwan.claude-dev").join("settings").join("cline_mcp_settings.json"),
-            },
             Self::Codex => env.codex_home.join("config.toml"),
-            Self::Copilot => env.home.join(".config").join("github-copilot").join("mcp.json"),
-            Self::Cursor => env.home.join(".cursor").join("mcp.json"),
-            Self::Droid => env.home.join(".factory").join("mcp.json"),
-            Self::GeminiCli => env.home.join(".gemini").join("settings.json"),
             Self::Grok => env.grok_home.join("config.toml"),
-            Self::Hermes => env.home.join(".hermes").join("config.json"),
-            Self::Kilo => env.home.join(".kilo").join("config.json"),
-            Self::Kimi => env.home.join(".kimi").join("mcp.json"),
-            Self::Kiro => env.home.join(".kiro").join("settings.json"),
-            Self::Omp => env.home.join(".omp").join("mcp.json"),
             Self::Opencode => opencode_file(&env.home.join(".config").join("opencode")),
-            Self::Openclaw => env.home.join(".openclaw").join("config.json"),
-            Self::Pi => env.home.join(".pi").join("mcp.json"),
-            Self::Plank => env.home.join(".plank").join("config.json"),
-            Self::Qwen => env.home.join(".qwen").join("mcp.json"),
-            Self::RooCode => match env.os {
-                Os::Mac => env.home.join("Library/Application Support/Code/User/globalStorage/rooveterinaryinc.roo-cline/settings/cline_mcp_settings.json"),
-                Os::Windows => env.config_dir.join("Code").join("User").join("globalStorage").join("rooveterinaryinc.roo-cline").join("settings").join("cline_mcp_settings.json"),
-                Os::Linux => env.home.join(".config").join("Code").join("User").join("globalStorage").join("rooveterinaryinc.roo-cline").join("settings").join("cline_mcp_settings.json"),
-            },
-            Self::Trae => match env.os {
-                Os::Mac => env.home.join("Library/Application Support/Trae/User/mcp.json"),
-                Os::Windows => env.config_dir.join("Trae").join("User").join("mcp.json"),
-                Os::Linux => env.home.join(".config").join("Trae").join("User").join("mcp.json"),
-            },
-            Self::Vibe => env.home.join(".vibe").join("config.json"),
+            Self::Trae => join_rel(&app_support_base(env), "Trae/User/mcp.json"),
             Self::Vscode => env.config_dir.join("Code").join("User").join("mcp.json"),
-            Self::Warp => match env.os {
-                Os::Mac => env.home.join("Library/Application Support/dev.warp.Warp-Stable/mcp.json"),
-                Os::Windows => env.config_dir.join("warp").join("mcp.json"),
-                Os::Linux => env.home.join(".config").join("warp-terminal").join("mcp.json"),
-            },
+            Self::Warp => {
+                let rel = match env.os {
+                    Os::Mac => "dev.warp.Warp-Stable/mcp.json",
+                    Os::Windows => "warp/mcp.json",
+                    Os::Linux => "warp-terminal/mcp.json",
+                };
+                join_rel(&app_support_base(env), rel)
+            }
             Self::Zed => match env.os {
                 Os::Windows => env.config_dir.join("Zed").join("settings.json"),
                 Os::Linux => env
@@ -405,38 +440,22 @@ impl Client {
                     .join("settings.json"),
                 Os::Mac => env.home.join(".config").join("zed").join("settings.json"),
             },
+            _ => return None,
         })
     }
 
     /// The project-level config file in the working folder, or `None` where there is none.
     pub fn project_path(self, env: &Env) -> Option<PathBuf> {
-        Some(match self {
-            Self::Antigravity => env.cwd.join(".antigravity").join("mcp.json"),
-            Self::AugmentCode => env.cwd.join(".augment").join("config.json"),
-            Self::ClaudeCode => env.cwd.join(".mcp.json"),
-            Self::Copilot => env.cwd.join(".github").join("copilot-mcp.json"),
-            Self::Cursor => env.cwd.join(".cursor").join("mcp.json"),
-            Self::Droid => env.cwd.join(".factory").join("mcp.json"),
-            Self::GeminiCli => env.cwd.join(".gemini").join("settings.json"),
-            Self::Grok => env.cwd.join(".grok").join("config.toml"),
-            Self::Hermes => env.cwd.join(".hermes").join("config.json"),
-            Self::Kilo => env.cwd.join(".kilo").join("config.json"),
-            Self::Kimi => env.cwd.join(".kimi").join("mcp.json"),
-            Self::Kiro => env.cwd.join(".kiro").join("settings.json"),
-            Self::Omp => env.cwd.join(".omp").join("mcp.json"),
-            Self::Opencode => opencode_file(&env.cwd),
-            Self::Openclaw => env.cwd.join(".openclaw").join("config.json"),
-            Self::Pi => env.cwd.join(".pi").join("mcp.json"),
-            Self::Plank => env.cwd.join(".plank").join("config.json"),
-            Self::Qwen => env.cwd.join(".qwen").join("mcp.json"),
-            Self::Trae => env.cwd.join(".trae").join("mcp.json"),
-            Self::Vibe => env.cwd.join(".vibe").join("config.json"),
-            Self::Vscode => env.cwd.join(".vscode").join("mcp.json"),
-            Self::Warp => env.cwd.join(".warp").join("mcp.json"),
-            Self::ClaudeDesktop | Self::Cline | Self::Codex | Self::RooCode | Self::Zed => {
-                return None;
-            }
-        })
+        if let Some((dir, file)) = dot_client_path(self) {
+            return Some(env.cwd.join(dir).join(file));
+        }
+        if let Some(rel) = lookup_entry(self, PROJECT_PATHS) {
+            return Some(join_rel(&env.cwd, rel));
+        }
+        match self {
+            Self::Opencode => Some(opencode_file(&env.cwd)),
+            _ => None,
+        }
     }
 
     /// Whether this client is installed on the machine `env` describes.
@@ -452,6 +471,34 @@ impl Client {
         }
         self.program()
             .is_some_and(|program| env.find_program(program).is_some())
+    }
+}
+
+fn dot_client_path(client: Client) -> Option<(&'static str, &'static str)> {
+    DOT_CLIENTS
+        .iter()
+        .find_map(|&(candidate, dir, file)| (candidate == client).then_some((dir, file)))
+}
+
+fn lookup_entry(client: Client, table: &[(Client, &'static str)]) -> Option<&'static str> {
+    table
+        .iter()
+        .find_map(|&(candidate, value)| (candidate == client).then_some(value))
+}
+
+fn join_rel(base: &std::path::Path, rel: &str) -> PathBuf {
+    let mut path = base.to_path_buf();
+    for segment in rel.split('/') {
+        path.push(segment);
+    }
+    path
+}
+
+fn app_support_base(env: &Env) -> PathBuf {
+    match env.os {
+        Os::Mac => env.home.join("Library").join("Application Support"),
+        Os::Windows => env.config_dir.clone(),
+        Os::Linux => env.home.join(".config"),
     }
 }
 
@@ -680,5 +727,56 @@ mod tests {
             Client::Vibe.user_path(&env),
             Some(PathBuf::from("/r/home/.vibe/config.json"))
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn app_support_clients_follow_each_systems_layout() {
+        let root = std::path::Path::new("/r");
+        let mac = Env::rooted(root, Os::Mac);
+        let windows = Env::rooted(root, Os::Windows);
+        let linux = Env::rooted(root, Os::Linux);
+
+        assert_eq!(
+            Client::Cline.user_path(&mac),
+            Some(PathBuf::from(
+                "/r/home/Library/Application Support/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json"
+            ))
+        );
+        assert_eq!(
+            Client::RooCode.user_path(&windows),
+            Some(PathBuf::from(
+                "/r/AppData/Roaming/Code/User/globalStorage/rooveterinaryinc.roo-cline/settings/cline_mcp_settings.json"
+            ))
+        );
+        assert_eq!(
+            Client::Trae.user_path(&linux),
+            Some(PathBuf::from("/r/home/.config/Trae/User/mcp.json"))
+        );
+        assert_eq!(
+            Client::Warp.user_path(&mac),
+            Some(PathBuf::from(
+                "/r/home/Library/Application Support/dev.warp.Warp-Stable/mcp.json"
+            ))
+        );
+        assert_eq!(
+            Client::Warp.user_path(&windows),
+            Some(PathBuf::from("/r/AppData/Roaming/warp/mcp.json"))
+        );
+        assert_eq!(
+            Client::Warp.user_path(&linux),
+            Some(PathBuf::from("/r/home/.config/warp-terminal/mcp.json"))
+        );
+        for os in [Os::Mac, Os::Windows, Os::Linux] {
+            let env = Env::rooted(root, os);
+            for client in Client::ALL {
+                let expected_some = !(client == Client::ClaudeDesktop && os == Os::Linux);
+                assert_eq!(
+                    client.user_path(&env).is_some(),
+                    expected_some,
+                    "{client:?} on {os:?}"
+                );
+            }
+        }
     }
 }

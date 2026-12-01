@@ -424,12 +424,12 @@ impl AllureSink {
         Self::with_sources(dir, Arc::new(now_ms), Arc::new(random_uuid))
     }
 
-    /// Like [`new`](Self::new), reading the time from `now` and the uuids from
+    /// Like [`try_new`](Self::try_new), reading the time from `now` and the uuids from
     /// `new_id`; tests use fixed ones to get the same files every time.
     ///
     /// # Errors
     ///
-    /// As [`new`](Self::new).
+    /// As [`try_new`](Self::try_new).
     pub fn with_sources(dir: impl Into<PathBuf>, now: Clock, new_id: IdSource) -> io::Result<Self> {
         let dir = dir.into();
         fs::create_dir_all(&dir)?;

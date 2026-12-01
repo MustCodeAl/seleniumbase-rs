@@ -1,4 +1,4 @@
-//! Interactive TUI wizard (`sbrs-dev plugin new`) built on [`tui_kit`].
+//! Interactive TUI wizard (`sbrs-dev plugin new`) built on `tui_kit`.
 //!
 //! Guides plugin authors through selecting template, backend, architectural
 //! focus, integrations, headless default, dev environment, AI agent rules, IDE,

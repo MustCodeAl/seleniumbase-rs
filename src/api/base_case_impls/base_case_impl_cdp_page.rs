@@ -6,6 +6,12 @@ use crate::api::cdp_page::{CdpNode, CdpPage};
 
 impl BaseCase {
     /// Navigates to `url` using CDP `Page.navigate`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] /
+    /// [`ErrorKind::Navigation`] if navigation fails.
     pub async fn cdp_open(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         CdpPage::new(&self.session).open(url).await
     }
@@ -43,6 +49,15 @@ impl BaseCase {
     /// Clicks the center of the first element matching `selector` using CDP
     /// input events. The selector is a CSS selector, as for every `cdp_*`
     /// method; XPath and `link=` forms are for [`click`](Self::click).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if locating the element
+    /// fails, [`ErrorKind::ElementNotInteractable`] if
+    /// the element has no clickable box, [`ErrorKind::Unsupported`]
+    /// when CDP is unavailable, or [`ErrorKind::CdpDriver`] if the
+    /// click command fails.
     pub async fn cdp_click(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         self.record_selector("cdp_click", selector, None);
@@ -50,6 +65,13 @@ impl BaseCase {
     }
 
     /// Focuses the element matching `selector`, clears it, and types `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if locating the element
+    /// fails, [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if focusing or typing fails.
     pub async fn cdp_type(&mut self, selector: impl Into<Selector>, text: &str) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).type_text(&selector.to_string(), text).await
@@ -60,6 +82,13 @@ impl BaseCase {
     ///
     /// Faster than [`cdp_type`][Self::cdp_type], but it emits no per-character
     /// key events, so it is the wrong choice under stealth.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if locating the element
+    /// fails, [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if inserting the text fails.
     pub async fn cdp_fast_type(&mut self, selector: impl Into<Selector>, text: &str,) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).fast_type(&selector.to_string(), text).await
@@ -79,12 +108,26 @@ impl BaseCase {
 
     /// Returns the text of the first element matching `selector`: an input's or a textarea's
     /// value, as Python's `sb.cdp.get_text` gives it, else the rendered text.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if the element is not
+    /// found, [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if reading the text fails.
     pub async fn cdp_get_text(&self, selector: impl Into<Selector>) -> Result<String, SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).text(&selector.to_string()).await
     }
 
     /// Returns the named HTML attribute of the first matching element.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if the element is not
+    /// found, [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if reading the attribute fails.
     pub async fn cdp_get_attribute(&self, selector: impl Into<Selector>, attribute: &str,) -> Result<Option<String>, SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).attribute(&selector.to_string(), attribute)
@@ -92,6 +135,13 @@ impl BaseCase {
     }
 
     /// Returns the named DOM property of the first matching element.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if the element is not
+    /// found, [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if reading the property fails.
     pub async fn cdp_get_property(&self, selector: impl Into<Selector>, property: &str,) -> Result<Option<String>, SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).property(&selector.to_string(), property)
@@ -99,36 +149,74 @@ impl BaseCase {
     }
 
     /// Returns the current page title via CDP.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if evaluating the title fails.
     pub async fn cdp_get_title(&self) -> Result<String, SeleniumBaseError> {
         CdpPage::new(&self.session).title().await
     }
 
     /// Returns the current page URL via CDP.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if evaluating the URL fails.
     pub async fn cdp_get_url(&self) -> Result<String, SeleniumBaseError> {
         CdpPage::new(&self.session).url().await
     }
 
     /// Evaluates `expression` in the page context via CDP `Runtime.evaluate`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if evaluation fails or throws.
     pub async fn cdp_evaluate(&self, expression: &str) -> Result<Value, SeleniumBaseError> {
         CdpPage::new(&self.session).evaluate(expression).await
     }
 
     /// Navigates back in browser history via CDP.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if navigating back fails.
     pub async fn cdp_go_back(&mut self) -> Result<(), SeleniumBaseError> {
         CdpPage::new(&self.session).go_back().await
     }
 
     /// Navigates forward in browser history via CDP.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if navigating forward fails.
     pub async fn cdp_go_forward(&mut self) -> Result<(), SeleniumBaseError> {
         CdpPage::new(&self.session).go_forward().await
     }
 
     /// Reloads the current page via CDP.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if reloading fails.
     pub async fn cdp_refresh(&mut self) -> Result<(), SeleniumBaseError> {
         CdpPage::new(&self.session).refresh().await
     }
 
     /// Selects the `<option>` with matching visible text.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` or
+    /// the option is invalid, [`ErrorKind::ElementNotFound`] if
+    /// the `<select>` or option is not found, [`ErrorKind::Unsupported`]
+    /// when CDP is unavailable, or [`ErrorKind::CdpDriver`] if the
+    /// selection script fails.
     pub async fn cdp_select_option_by_text(&mut self, selector: impl Into<Selector>, text: &str,) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).select_option_by_text(&selector.to_string(), text)
@@ -136,6 +224,14 @@ impl BaseCase {
     }
 
     /// Selects the `<option>` with the given value.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` or
+    /// the option is invalid, [`ErrorKind::ElementNotFound`] if
+    /// the `<select>` or option is not found, [`ErrorKind::Unsupported`]
+    /// when CDP is unavailable, or [`ErrorKind::CdpDriver`] if the
+    /// selection script fails.
     pub async fn cdp_select_option_by_value(&mut self, selector: impl Into<Selector>, value: &str,) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).select_option_by_value(&selector.to_string(), value)
@@ -144,6 +240,14 @@ impl BaseCase {
 
     /// Selects the `<option>` at `index` (zero-based) inside the `<select>`
     /// matching `selector`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is
+    /// invalid, [`ErrorKind::ElementNotFound`] if the
+    /// `<select>` or index is not found, [`ErrorKind::Unsupported`]
+    /// when CDP is unavailable, or [`ErrorKind::CdpDriver`] if the
+    /// selection script fails.
     pub async fn cdp_select_option_by_index(&mut self, selector: impl Into<Selector>, index: usize,) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).select_option_by_index(&selector.to_string(), index)

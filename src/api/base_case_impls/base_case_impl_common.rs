@@ -198,6 +198,11 @@ impl BaseCase {
     // =====================================================================
 
     /// Fails the test immediately with `message`.
+    ///
+    /// # Errors
+    ///
+    /// Always returns [`ErrorKind::AssertionFailed`] containing
+    /// `message`.
     pub fn fail(&self, message: &str) -> Result<(), SeleniumBaseError> {
         Err(SeleniumBaseError::assertion_failed(message.to_owned()))
     }
@@ -234,6 +239,10 @@ impl BaseCase {
     }
 
     /// Alias for `property`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`property`](Self::property).
     pub async fn property_value(&mut self, selector: impl Into<Selector>, property: &str,) -> Result<Option<String>, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.property(css, property).await
@@ -260,6 +269,12 @@ impl BaseCase {
 
     /// Asserts that every selector in `selectors` is displayed, waiting for
     /// each up to the default timeout, as Python's `assert_elements` does.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if any selector is
+    /// not displayed before the timeout, or the underlying lookup error if a selector is invalid
+    /// or the session fails.
     pub async fn assert_elements(&self, selectors: &[&str]) -> Result<(), SeleniumBaseError> {
         for css in selectors {
             self.assert_element(*css).await?;
@@ -268,6 +283,12 @@ impl BaseCase {
     }
 
     /// Asserts that every selector in `selectors` is visible.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if any selector is
+    /// not visible before the timeout, or the underlying lookup error if a selector is invalid or
+    /// the session fails.
     pub async fn assert_elements_visible(
         &mut self,
         selectors: &[&str],
@@ -325,6 +346,13 @@ impl BaseCase {
     }
 
     /// Asserts that `css` has non-empty visible text.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if the element has
+    /// no non-empty visible text, or [`ErrorKind::InvalidSelector`]
+    /// / [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if querying the element fails.
     pub async fn assert_non_empty_text(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if !self.is_non_empty_text_visible(css).await? {
@@ -418,6 +446,10 @@ impl BaseCase {
     }
 
     /// Alias for `wait_for_non_empty_text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`wait_for_non_empty_text`](Self::wait_for_non_empty_text).
     pub async fn wait_for_non_empty_text_visible(&self, selector: impl Into<Selector>, timeout_secs: u64,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.wait_for_non_empty_text(css, timeout_secs).await

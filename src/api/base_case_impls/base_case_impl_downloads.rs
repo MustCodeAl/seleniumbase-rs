@@ -96,11 +96,22 @@ impl BaseCase {
     }
 
     /// Returns true if any downloaded file matches `regex`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if `regex` does not
+    /// compile, or [`ErrorKind::Io`] if reading the downloads directory
+    /// fails.
     pub fn is_downloaded_file_regex_present(&self, regex: &str) -> Result<bool, SeleniumBaseError> {
         folder_has_match(&default_download_dir(), &regex_or_err(regex)?)
     }
 
     /// Reads the contents of `filename` from the downloads folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if `filename` is not
+    /// a plain file name, or [`ErrorKind::Io`] if reading the file fails.
     pub fn data_from_downloaded_file(&self, filename: impl AsRef<Path>) -> Result<String, SeleniumBaseError> {
         let path = self.path_of_downloaded_file(filename)?;
         Ok(fs::read_to_string(&path)?)
@@ -142,6 +153,11 @@ impl BaseCase {
     }
 
     /// Deletes `filename` from the downloads folder if it exists.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if `filename` is not
+    /// a plain file name, or [`ErrorKind::Io`] if deleting the file fails.
     pub fn delete_downloaded_file_if_present(&self, filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         let path = self.path_of_downloaded_file(filename)?;
         if path.exists() {

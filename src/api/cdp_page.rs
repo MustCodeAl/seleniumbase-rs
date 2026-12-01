@@ -116,6 +116,12 @@ impl<'a> CdpPage<'a> {
     }
 
     /// Navigates to `url` via `Page.navigate`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the session is not started, navigation fails
+    /// ([`ErrorKind::Navigation`]), or the underlying CDP command fails
+    /// ([`ErrorKind::CdpDriver`]).
     pub async fn open(&self, url: &str) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.session.pure_cdp_page() {
             return page.goto(url).await;
@@ -285,6 +291,12 @@ impl<'a> CdpPage<'a> {
     /// produces the trusted key events that pages listening for real keyboard
     /// input expect. Use [`fast_type`][Self::fast_type] when throughput
     /// matters more than realism.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches `selector`,
+    /// [`ErrorKind::InvalidSelector`] if the browser rejects `selector`, or
+    /// [`ErrorKind::CdpDriver`] if focusing or dispatching key events fails.
     pub async fn type_text(
         &self,
         selector: impl Into<Selector>,
@@ -317,6 +329,12 @@ impl<'a> CdpPage<'a> {
     /// way to fill a field, but it does not emit per-character key events, so
     /// pages that watch for realistic typing can tell the difference. Prefer
     /// [`type_text`][Self::type_text] when running in a stealth context.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`] if nothing matches `selector`,
+    /// [`ErrorKind::InvalidSelector`] if the browser rejects `selector`, or
+    /// [`ErrorKind::CdpDriver`] if focusing or inserting text fails.
     pub async fn fast_type(
         &self,
         selector: impl Into<Selector>,
@@ -431,12 +449,22 @@ impl<'a> CdpPage<'a> {
     }
 
     /// Returns `document.title`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] (or [`ErrorKind::SessionNotStarted`])
+    /// if evaluating `document.title` via CDP fails.
     pub async fn title(&self) -> Result<String, SeleniumBaseError> {
         let result = self.evaluate_raw("document.title").await?;
         Ok(extract_string_value(&result).unwrap_or_default())
     }
 
     /// Returns `window.location.href`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] (or [`ErrorKind::SessionNotStarted`])
+    /// if evaluating `window.location.href` via CDP fails.
     pub async fn url(&self) -> Result<String, SeleniumBaseError> {
         let result = self.evaluate_raw("window.location.href").await?;
         Ok(extract_string_value(&result).unwrap_or_default())
@@ -484,18 +512,33 @@ impl<'a> CdpPage<'a> {
     }
 
     /// Navigates back via `history.back()`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] (or [`ErrorKind::SessionNotStarted`])
+    /// if evaluating `history.back()` via CDP fails.
     pub async fn go_back(&self) -> Result<(), SeleniumBaseError> {
         self.evaluate_raw("history.back()").await?;
         Ok(())
     }
 
     /// Navigates forward via `history.forward()`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] (or [`ErrorKind::SessionNotStarted`])
+    /// if evaluating `history.forward()` via CDP fails.
     pub async fn go_forward(&self) -> Result<(), SeleniumBaseError> {
         self.evaluate_raw("history.forward()").await?;
         Ok(())
     }
 
     /// Reloads the current page via `location.reload()`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] (or [`ErrorKind::SessionNotStarted`])
+    /// if evaluating `location.reload()` via CDP fails.
     pub async fn refresh(&self) -> Result<(), SeleniumBaseError> {
         self.evaluate_raw("location.reload()").await?;
         Ok(())
@@ -569,6 +612,12 @@ impl<'a> CdpPage<'a> {
 
     /// Captures a PNG screenshot via `Page.captureScreenshot` and writes it to
     /// `path`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] if the CDP screenshot command fails,
+    /// [`ErrorKind::Unsupported`] if the response has no valid base64 PNG data,
+    /// or [`ErrorKind::Io`] if writing `path` fails.
     pub async fn screenshot(&self, path: &Path) -> Result<(), SeleniumBaseError> {
         let response = self
             .execute("Page.captureScreenshot", json!({"format": "png"}))

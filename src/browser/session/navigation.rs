@@ -11,6 +11,14 @@ impl BrowserSession {
     ///
     /// On Firefox and Safari, the scripts browser plugins added for every
     /// document run again in the new one (feature `plugins`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::Navigation`](crate::ErrorKind::Navigation),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if navigation fails, and
+    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) if a plugin hook (feature `plugins`) fails.
     pub async fn goto(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             self.leave_frames();
@@ -26,6 +34,12 @@ impl BrowserSession {
     }
 
     /// Navigates back in browser history.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the navigation fails.
     pub async fn back(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             self.leave_frames();
@@ -36,6 +50,12 @@ impl BrowserSession {
     }
 
     /// Navigates forward in browser history.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the navigation fails.
     pub async fn forward(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             self.leave_frames();
@@ -46,6 +66,12 @@ impl BrowserSession {
     }
 
     /// Reloads the current page.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reloading fails.
     pub async fn refresh(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             self.leave_frames();
@@ -56,6 +82,12 @@ impl BrowserSession {
     }
 
     /// Returns the current page title.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the title fails.
     pub async fn current_title(&self) -> Result<String, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             return page.title().await;
@@ -65,6 +97,12 @@ impl BrowserSession {
     }
 
     /// Returns the current page URL as a string.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the URL fails.
     pub async fn current_url(&self) -> Result<String, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             return page.url().await;
@@ -74,6 +112,12 @@ impl BrowserSession {
     }
 
     /// Returns the full HTML source of the current page.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if fetching the page source fails.
     pub async fn page_source(&self) -> Result<String, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             return page.content().await;
@@ -82,6 +126,14 @@ impl BrowserSession {
     }
 
     /// Switches context into the frame `selector` finds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if the frame cannot be
+    /// located, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if switching frames fails.
     pub async fn switch_to_frame(
         &mut self,
         selector: impl Into<Selector>,
@@ -91,6 +143,12 @@ impl BrowserSession {
     }
 
     /// Switches context back to the top-level document.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) if the driver command
+    /// fails.
     pub async fn switch_to_default_content(&mut self) -> Result<(), SeleniumBaseError> {
         if self.external_page.is_some() {
             self.leave_frames();
@@ -101,6 +159,12 @@ impl BrowserSession {
     }
 
     /// WebDriver interaction: `maximize_window`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if maximizing the window fails.
     pub async fn maximize_window(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             return page.window().maximize().await;
@@ -112,11 +176,23 @@ impl BrowserSession {
     }
 
     /// WebDriver interaction: `set_window_size`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if resizing the window fails.
     pub async fn set_window_size(&self, width: u32, height: u32) -> Result<(), SeleniumBaseError> {
         self.set_window_rect(0, 0, width, height).await
     }
 
     /// Returns the current window size as `(width, height)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the window geometry fails.
     pub async fn window_size(&self) -> Result<(u32, u32), SeleniumBaseError> {
         let (_, _, width, height) = self.window_rect().await?;
         Ok((width as u32, height as u32))
@@ -126,6 +202,13 @@ impl BrowserSession {
     ///
     /// A session that blocks ads makes the window refuse the ad hosts too; see
     /// [`apply_ad_block`](Self::apply_ad_block).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if switching windows or re-applying
+    /// session emulation fails.
     pub async fn switch_to_window(&self, handle: &str) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             let tab = page.browser().page(handle).await?;
@@ -143,6 +226,14 @@ impl BrowserSession {
     /// A session that blocks ads makes the new window refuse the ad hosts too;
     /// see [`apply_ad_block`](Self::apply_ad_block). Browser plugins (feature
     /// `plugins`) give it their packages and `on_page_created`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if opening or switching to the new
+    /// window fails, and [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) if a plugin hook (feature
+    /// `plugins`) fails.
     pub async fn switch_to_new_window(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             let tab = page.browser().new_page().await?;

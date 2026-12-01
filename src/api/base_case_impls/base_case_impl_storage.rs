@@ -12,17 +12,35 @@ fn cookie_header<'a>(cookies: impl IntoIterator<Item = (&'a str, &'a str)>) -> S
 
 impl BaseCase {
     /// Deletes all cookies for the current domain.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if deleting cookies fails.
     pub async fn clear_all_cookies(&self) -> Result<(), SeleniumBaseError> {
             self.session.delete_all_cookies().await
         }
 
     /// Clears all local storage.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if running the script fails.
     pub async fn delete_local_storage(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script("window.localStorage.clear();").await?;
         Ok(())
     }
 
     /// Clears all session storage.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if running the script fails.
     pub async fn delete_session_storage(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script("window.sessionStorage.clear();").await?;
         Ok(())

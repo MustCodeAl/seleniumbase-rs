@@ -112,6 +112,12 @@ impl BrowserSession {
     /// bot-detection tell. See [`CdpClient::enable_default_domains`].
     ///
     /// [`CdpClient::enable_default_domains`]: crate::browser::devtools::CdpClient::enable_default_domains
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP or UC mode is not
+    /// enabled, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling the domains
+    /// fails.
     pub async fn activate_cdp_mode(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             for method in crate::browser::devtools::DEFAULT_DOMAIN_COMMANDS {
@@ -125,6 +131,12 @@ impl BrowserSession {
     }
 
     /// Executes a CDP command without parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP or UC mode is not
+    /// enabled, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects
+    /// the command.
     pub async fn execute_cdp(&self, method: &str) -> Result<Value, SeleniumBaseError> {
         if self.external_page.is_some() {
             return self.execute_cdp_with_params(method, json!({})).await;
@@ -134,6 +146,12 @@ impl BrowserSession {
     }
 
     /// Executes a CDP command with JSON parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP or UC mode is not
+    /// enabled, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects
+    /// the command.
     pub async fn execute_cdp_with_params(
         &self,
         method: &str,
@@ -147,6 +165,12 @@ impl BrowserSession {
     }
 
     /// Clears the browser cache via CDP.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP or UC mode is not
+    /// enabled, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if clearing the cache
+    /// fails.
     pub async fn clear_browser_cache(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             page.execute("Network.clearBrowserCache", json!({})).await?;
@@ -160,6 +184,12 @@ impl BrowserSession {
     ///
     /// A session without a DevTools connection (plain WebDriver mode) clears the
     /// cookies of the current domain through WebDriver instead.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if clearing cookies fails.
     pub async fn clear_browser_cookies(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             return page.cookies().clear().await;
@@ -242,6 +272,12 @@ impl BrowserSession {
     }
 
     /// Dispatches a CDP mouse click at `(x, y)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP or UC mode is not
+    /// enabled, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if dispatching the mouse
+    /// events fails.
     pub async fn cdp_mouse_click(&self, x: f64, y: f64) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             return page.mouse().click(crate::sb_cdp::Point { x, y }).await;
@@ -251,6 +287,12 @@ impl BrowserSession {
     }
 
     /// Inserts `text` via CDP without element focus.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP or UC mode is not
+    /// enabled, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if dispatching keyboard
+    /// input fails.
     pub async fn cdp_type_text(&self, text: &str) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             return page.keyboard().insert_text(text).await;
@@ -311,6 +353,12 @@ impl BrowserSession {
     }
 
     /// Sets the browser geolocation via CDP.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP or UC mode is not
+    /// enabled, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the geolocation override
+    /// command fails.
     pub async fn set_geolocation(
         &self,
         latitude: f64,
@@ -328,6 +376,12 @@ impl BrowserSession {
     }
 
     /// Sets the browser timezone via CDP.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP or UC mode is not
+    /// enabled, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the timezone override
+    /// command fails.
     pub async fn set_timezone(&self, timezone_id: &str) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             return page.emulation().timezone(timezone_id).await;
@@ -337,6 +391,12 @@ impl BrowserSession {
     }
 
     /// Applies UC stealth patches and user-agent overrides.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP or UC mode is not
+    /// enabled, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling domains,
+    /// injecting stealth scripts, or overriding the user agent fails.
     pub async fn enable_uc_mode(&self, config: &BrowserConfig) -> Result<(), SeleniumBaseError> {
         let cdp = self.cdp_client()?;
         cdp.enable_default_domains().await?;

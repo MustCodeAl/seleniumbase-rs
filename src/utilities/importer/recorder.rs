@@ -156,10 +156,45 @@ pub(super) fn translate(
     Ok(title)
 }
 
-fn step_lines(step: &Expr, translator: &mut Translator<'_>) -> Result<Vec<String>, String> {
-    let Expr::Object(entries) = step else {
-        return Err("a step that is not an object is not converted".to_owned());
-    };
+#[derive(Clone, Copy)]
+enum StepKind {
+    SetViewport,
+    Navigate,
+    Click(&'static str),
+    Hover,
+    Change,
+    KeyDown,
+    NoOp,
+    Scroll,
+    WaitForElement,
+    WaitForExpression,
+}
+
+const STEP_TABLE: &[(&str, StepKind)] = &[
+    ("setViewport", StepKind::SetViewport),
+    ("navigate", StepKind::Navigate),
+    ("click", StepKind::Click("click")),
+    ("doubleClick", StepKind::Click("doubleClick")),
+    ("hover", StepKind::Hover),
+    ("change", StepKind::Change),
+    ("keyDown", StepKind::KeyDown),
+    // The key was pressed and released on `keyDown`.
+    ("keyUp", StepKind::NoOp),
+    ("close", StepKind::NoOp),
+    ("scroll", StepKind::Scroll),
+    ("waitForElement", StepKind::WaitForElement),
+    ("waitForExpression", StepKind::WaitForExpression),
+];
+
+const CLICK_METHODS: &[(&str, Option<&str>, &str)] = &[
+    ("click", None, "click"),
+    ("click", Some("primary"), "click"),
+    ("click", Some("secondary"), "right_click"),
+    ("doubleClick", None, "double_click"),
+    ("doubleClick", Some("primary"), "double_click"),
+];
+
+fn validate_step_context(entries: &[(String, Expr)]) -> Result<&str, String> {
     let kind = text_field(entries, "type")?;
     if let Some(target) = field(entries, "target")
         && !matches!(target, Expr::Str(t) if t == "main")
@@ -171,103 +206,247 @@ fn step_lines(step: &Expr, translator: &mut Translator<'_>) -> Result<Vec<String
     {
         return Err("a step inside a frame is not converted".to_owned());
     }
-    let locator = |translator: &mut Translator<'_>| -> Result<String, String> {
-        let steps = choose_selector(entries)?;
-        translator.locator(&steps)
+    Ok(kind)
+}
+
+fn step_locator(
+    entries: &[(String, Expr)],
+    translator: &mut Translator<'_>,
+) -> Result<String, String> {
+    let steps = choose_selector(entries)?;
+    translator.locator(&steps)
+}
+
+fn step_viewport(
+    entries: &[(String, Expr)],
+    _translator: &mut Translator<'_>,
+) -> Result<Vec<String>, String> {
+    if matches!(field(entries, "isMobile"), Some(Expr::Bool(true))) {
+        return Err("a mobile viewport is not converted".to_owned());
+    }
+    let width = number_field(entries, "width").and_then(whole);
+    let height = number_field(entries, "height").and_then(whole);
+    let (Some(width), Some(height)) = (width, height) else {
+        return Err("a viewport without a whole width and height is not converted".to_owned());
     };
-    let mut lines = match kind {
-        "setViewport" => {
-            if matches!(field(entries, "isMobile"), Some(Expr::Bool(true))) {
-                return Err("a mobile viewport is not converted".to_owned());
-            }
-            let width = number_field(entries, "width").and_then(whole);
-            let height = number_field(entries, "height").and_then(whole);
-            let (Some(width), Some(height)) = (width, height) else {
-                return Err(
-                    "a viewport without a whole width and height is not converted".to_owned(),
-                );
-            };
-            vec![format!(
-                "page.window().set_bounds(0, 0, {width}, {height}).await?;"
-            )]
+    Ok(vec![format!(
+        "page.window().set_bounds(0, 0, {width}, {height}).await?;"
+    )])
+}
+
+fn step_click(
+    kind: &str,
+    entries: &[(String, Expr)],
+    translator: &mut Translator<'_>,
+) -> Result<Vec<String>, String> {
+    let target = step_locator(entries, translator)?;
+    let button = match field(entries, "button") {
+        None => None,
+        Some(Expr::Str(b)) => Some(b.as_str()),
+        Some(_) => return Err("this kind of click is not converted".to_owned()),
+    };
+    let method = CLICK_METHODS
+        .iter()
+        .find_map(|&(k, b, m)| (k == kind && b == button).then_some(m))
+        .ok_or_else(|| "this kind of click is not converted".to_owned())?;
+    Ok(vec![format!("{target}.{method}().await?;")])
+}
+
+fn step_hover(
+    entries: &[(String, Expr)],
+    translator: &mut Translator<'_>,
+) -> Result<Vec<String>, String> {
+    Ok(vec![format!(
+        "{}.hover().await?;",
+        step_locator(entries, translator)?
+    )])
+}
+
+fn step_change(
+    entries: &[(String, Expr)],
+    translator: &mut Translator<'_>,
+) -> Result<Vec<String>, String> {
+    let value = text_field(entries, "value")?;
+    let target = step_locator(entries, translator)?;
+    translator.needs.helpers.insert(Helper::Change);
+    Ok(vec![format!(
+        "support::change(&{target}, {}).await?;",
+        rust_str(value)
+    )])
+}
+
+fn step_key_down(
+    entries: &[(String, Expr)],
+    translator: &mut Translator<'_>,
+) -> Result<Vec<String>, String> {
+    Ok(vec![translator.key(text_field(entries, "key")?)?])
+}
+
+fn step_scroll(
+    entries: &[(String, Expr)],
+    translator: &mut Translator<'_>,
+) -> Result<Vec<String>, String> {
+    if field(entries, "selectors").is_some() {
+        return Ok(vec![format!(
+            "{}.scroll_into_view().await?;",
+            step_locator(entries, translator)?
+        )]);
+    }
+    let y = number_field(entries, "y").unwrap_or(0.0);
+    let y = float(y).ok_or("a scroll offset that is not a number")?;
+    translator.needs.sb_cdp.insert("Scroll");
+    Ok(vec![format!("page.scroll(Scroll::To({y})).await?;")])
+}
+
+fn step_wait_for_element(
+    entries: &[(String, Expr)],
+    translator: &mut Translator<'_>,
+) -> Result<Vec<String>, String> {
+    let count = number_field(entries, "count").unwrap_or(1.0);
+    let operator = match field(entries, "operator") {
+        Some(Expr::Str(op)) => op.as_str(),
+        _ => ">=",
+    };
+    if !(count == 1.0 && operator == ">=") {
+        return Err("waiting for a count of elements is not converted".to_owned());
+    }
+    let visible = !matches!(field(entries, "visible"), Some(Expr::Bool(false)));
+    let state = if visible { "Visible" } else { "Present" };
+    let target = step_locator(entries, translator)?;
+    translator.needs.sb_cdp.insert("State");
+    Ok(vec![format!("{target}.wait_for(State::{state}).await?;")])
+}
+
+fn step_wait_for_expression(
+    entries: &[(String, Expr)],
+    _translator: &mut Translator<'_>,
+) -> Result<Vec<String>, String> {
+    let expression = text_field(entries, "expression")?;
+    Ok(vec![format!(
+        "page.wait_for_function({}).await?;",
+        rust_str(expression)
+    )])
+}
+
+fn has_navigation_event(entries: &[(String, Expr)]) -> bool {
+    let Some(Expr::Array(events)) = field(entries, "assertedEvents") else {
+        return false;
+    };
+    events.iter().any(|event| match event {
+        Expr::Object(event) => {
+            matches!(field(event, "type"), Some(Expr::Str(t)) if t == "navigation")
         }
-        "navigate" => {
+        _ => false,
+    })
+}
+
+fn step_lines(step: &Expr, translator: &mut Translator<'_>) -> Result<Vec<String>, String> {
+    let Expr::Object(entries) = step else {
+        return Err("a step that is not an object is not converted".to_owned());
+    };
+    let kind = validate_step_context(entries)?;
+    let step_kind = STEP_TABLE
+        .iter()
+        .find_map(|&(step_type, step_kind)| (step_type == kind).then_some(step_kind))
+        .ok_or_else(|| format!("the Recorder step type {kind:?} is not converted"))?;
+    let mut lines = match step_kind {
+        StepKind::Navigate => {
             let url = text_field(entries, "url")?;
             return Ok(vec![format!("page.goto({}).await?;", rust_str(url))]);
         }
-        "click" | "doubleClick" => {
-            let target = locator(translator)?;
-            let method = match (kind, field(entries, "button")) {
-                ("click", None) => "click",
-                ("click", Some(Expr::Str(b))) if b == "primary" => "click",
-                ("click", Some(Expr::Str(b))) if b == "secondary" => "right_click",
-                ("doubleClick", None) => "double_click",
-                ("doubleClick", Some(Expr::Str(b))) if b == "primary" => "double_click",
-                _ => return Err("this kind of click is not converted".to_owned()),
-            };
-            vec![format!("{target}.{method}().await?;")]
-        }
-        "hover" => vec![format!("{}.hover().await?;", locator(translator)?)],
-        "change" => {
-            let value = text_field(entries, "value")?;
-            let target = locator(translator)?;
-            translator.needs.helpers.insert(Helper::Change);
-            vec![format!(
-                "support::change(&{target}, {}).await?;",
-                rust_str(value)
-            )]
-        }
-        "keyDown" => vec![translator.key(text_field(entries, "key")?)?],
-        // The key was pressed and released on `keyDown`.
-        "keyUp" | "close" => Vec::new(),
-        "scroll" => {
-            if field(entries, "selectors").is_some() {
-                vec![format!(
-                    "{}.scroll_into_view().await?;",
-                    locator(translator)?
-                )]
-            } else {
-                let y = number_field(entries, "y").unwrap_or(0.0);
-                let y = float(y).ok_or("a scroll offset that is not a number")?;
-                translator.needs.sb_cdp.insert("Scroll");
-                vec![format!("page.scroll(Scroll::To({y})).await?;")]
-            }
-        }
-        "waitForElement" => {
-            let count = number_field(entries, "count").unwrap_or(1.0);
-            let operator = match field(entries, "operator") {
-                Some(Expr::Str(op)) => op.as_str(),
-                _ => ">=",
-            };
-            if !(count == 1.0 && operator == ">=") {
-                return Err("waiting for a count of elements is not converted".to_owned());
-            }
-            let visible = !matches!(field(entries, "visible"), Some(Expr::Bool(false)));
-            let state = if visible { "Visible" } else { "Present" };
-            let target = locator(translator)?;
-            translator.needs.sb_cdp.insert("State");
-            vec![format!("{target}.wait_for(State::{state}).await?;")]
-        }
-        "waitForExpression" => {
-            let expression = text_field(entries, "expression")?;
-            vec![format!(
-                "page.wait_for_function({}).await?;",
-                rust_str(expression)
-            )]
-        }
-        other => return Err(format!("the Recorder step type {other:?} is not converted")),
+        StepKind::SetViewport => step_viewport(entries, translator)?,
+        StepKind::Click(click_kind) => step_click(click_kind, entries, translator)?,
+        StepKind::Hover => step_hover(entries, translator)?,
+        StepKind::Change => step_change(entries, translator)?,
+        StepKind::KeyDown => step_key_down(entries, translator)?,
+        StepKind::NoOp => Vec::new(),
+        StepKind::Scroll => step_scroll(entries, translator)?,
+        StepKind::WaitForElement => step_wait_for_element(entries, translator)?,
+        StepKind::WaitForExpression => step_wait_for_expression(entries, translator)?,
     };
     // A step that was recorded to cause a navigation waits for the new page.
-    if let Some(Expr::Array(events)) = field(entries, "assertedEvents") {
-        let navigates = events.iter().any(|event| match event {
-            Expr::Object(event) => {
-                matches!(field(event, "type"), Some(Expr::Str(t)) if t == "navigation")
-            }
-            _ => false,
-        });
-        if navigates {
-            lines.push("page.wait_for_load().await?;".to_owned());
-        }
+    if has_navigation_event(entries) {
+        lines.push("page.wait_for_load().await?;".to_owned());
     }
     Ok(lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{ScriptImportOptions, import_puppeteer};
+
+    fn import_recording(steps: &str) -> super::super::ScriptImport {
+        let json = format!("{{\"title\": \"rec\", \"steps\": [{steps}]}}");
+        import_puppeteer(&json, &ScriptImportOptions::default()).expect("imports")
+    }
+
+    #[test]
+    fn recorder_step_table_handles_clicks_navigation_and_waits() {
+        let import = import_recording(
+            r##"
+            {"type": "navigate", "url": "https://x.test/", "assertedEvents": [{"type": "navigation"}]},
+            {"type": "click", "button": "secondary", "selectors": [["#ctx"]], "assertedEvents": [{"type": "navigation"}]},
+            {"type": "doubleClick", "selectors": [["#dbl"]]},
+            {"type": "scroll", "selectors": [["#bot"]]},
+            {"type": "scroll", "y": 120},
+            {"type": "waitForElement", "selectors": [["#hid"]], "visible": false},
+            {"type": "waitForExpression", "expression": "window.ready === true"},
+            {"type": "keyUp", "key": "Enter"},
+            {"type": "close"}
+            "##,
+        );
+        assert!(import.is_complete(), "{:?}", import.diagnostics);
+        assert_eq!(
+            import.rust.matches("page.wait_for_load().await?;").count(),
+            1,
+            "navigate must not emit a duplicate wait_for_load:\n{}",
+            import.rust
+        );
+        for line in [
+            "page.goto(\"https://x.test/\").await?;",
+            "page.locator(\"#ctx\").right_click().await?;",
+            "page.locator(\"#dbl\").double_click().await?;",
+            "page.locator(\"#bot\").scroll_into_view().await?;",
+            "page.scroll(Scroll::To(120.0)).await?;",
+            "page.locator(\"#hid\").wait_for(State::Present).await?;",
+            "page.wait_for_function(\"window.ready === true\").await?;",
+        ] {
+            assert!(
+                import.rust.lines().any(|l| l.trim() == line),
+                "missing `{line}` in:\n{}",
+                import.rust
+            );
+        }
+    }
+
+    #[test]
+    fn recorder_step_table_reports_unconverted_variants() {
+        let import = import_recording(
+            r##"
+            {"type": "doubleClick", "button": "secondary", "selectors": [["#dbl"]]},
+            {"type": "waitForElement", "selectors": [["#n"]], "count": 2},
+            {"type": "click", "target": "popup", "selectors": [["#x"]]},
+            {"type": "click", "frame": [0], "selectors": [["#x"]]},
+            {"type": "unknownStep"}
+            "##,
+        );
+        assert!(!import.is_complete());
+        let messages: Vec<&str> = import
+            .diagnostics
+            .iter()
+            .map(|d| d.message.as_str())
+            .collect();
+        for expected in [
+            "this kind of click is not converted",
+            "waiting for a count of elements is not converted",
+            "another tab or window",
+            "inside a frame",
+            "unknownStep",
+        ] {
+            assert!(
+                messages.iter().any(|m| m.contains(expected)),
+                "missing `{expected}` in {messages:?}"
+            );
+        }
+    }
 }
