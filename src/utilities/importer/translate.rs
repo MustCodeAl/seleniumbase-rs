@@ -3000,7 +3000,7 @@ impl<'s> Translator<'s> {
         }
         match name {
             "toHaveText" | "toContainText" => {
-                self.locator_text_matcher(locator, negate, name, &args)
+                self.locator_text_matcher(locator, negate, name, args)
             }
             "toHaveValue" => {
                 let options = args.options(1)?;
@@ -3018,7 +3018,7 @@ impl<'s> Translator<'s> {
                 )))
             }
             "toHaveAttribute" | "toHaveId" => {
-                self.locator_attr_matcher(locator, negate, name, &args)
+                self.locator_attr_matcher(locator, negate, name, args)
             }
             "toBeEnabled" | "toBeDisabled" => {
                 let options = args.options(0)?;
