@@ -435,6 +435,11 @@ fn support_module(helpers: &BTreeSet<Helper>) -> String {
 
 const LAUNCH_OPTIONS: &str = r#"    /// The launch options: headless when `SB_HEADLESS` says so, as for the rest
     /// of `seleniumbase-rs`; without it, the engine's default.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if reading `SB_HEADLESS` settings from the environment or
+    /// building the launch options fails.
     pub fn launch_options() -> Result<LaunchOptions, seleniumbase_rs::SeleniumBaseError> {
         let mut builder = LaunchOptions::builder();
         if std::env::var_os("SB_HEADLESS").is_some() {
@@ -446,6 +451,11 @@ const LAUNCH_OPTIONS: &str = r#"    /// The launch options: headless when `SB_HE
 
 const FIELD_VALUE: &str = r#"    /// The current value of a form field (`inputValue`). `Locator` has no
     /// reader for it, so the field is focused and the focused element read.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if focusing `field` or evaluating the JavaScript value
+    /// expression in the page fails.
     pub async fn field_value(field: &Locator) -> Result<String, Box<dyn std::error::Error>> {
         field.focus().await?;
         let value = field
@@ -458,6 +468,11 @@ const FIELD_VALUE: &str = r#"    /// The current value of a form field (`inputVa
 
 const EXPECT_FIELD_VALUE: &str = r#"    /// Waits until the field's value is `expected` (or, with `negate`, is
     /// not), as `toHaveValue` does.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if reading the field value fails or if the value does not
+    /// satisfy `expected` before `field.timeout()` elapses.
     pub async fn expect_field_value(
         field: &Locator,
         expected: &str,
@@ -483,6 +498,11 @@ const EXPECT_FIELD_VALUE: &str = r#"    /// Waits until the field's value is `ex
 
 const EXPECT_ENABLED: &str = r#"    /// Waits until the control is enabled (`true`) or disabled (`false`), as
     /// `toBeEnabled` and `toBeDisabled` do.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if querying `field.is_enabled()` fails or if the control
+    /// does not reach the expected state before `field.timeout()` elapses.
     pub async fn expect_enabled(
         field: &Locator,
         enabled: bool,
@@ -503,6 +523,11 @@ const EXPECT_ENABLED: &str = r#"    /// Waits until the control is enabled (`tru
 
 const SELECT_OPTION: &str = r#"    /// Chooses the option whose value is `wanted`, or else the one whose text
     /// is, as `selectOption("...")` does.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if selecting the option by both value and visible text
+    /// fails.
     pub async fn select_option(
         field: &Locator,
         wanted: &str,
@@ -517,6 +542,11 @@ const SELECT_OPTION: &str = r#"    /// Chooses the option whose value is `wanted
 const CHANGE: &str = r#"    /// Sets a field to `value` the way the Chrome Recorder's `change` step
     /// does: a `<select>` chooses the option with that value, anything else is
     /// filled.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if reading element metadata fails, selecting the option
+    /// fails on a `<select>`, or filling the field fails.
     pub async fn change(field: &Locator, value: &str) -> Result<(), Box<dyn std::error::Error>> {
         if field.info().await?.tag == "select" {
             field.select_option(SelectBy::Value(value)).await?;
@@ -530,6 +560,11 @@ const CHANGE: &str = r#"    /// Sets a field to `value` the way the Chrome Recor
 const SET_INPUT_FILES: &str = r#"    /// Puts the file at `path` into a file input, as `setInputFiles` does: the
     /// input is focused and the focused element handed to
     /// `DOM.setFileInputFiles`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `path` cannot be canonicalized, focusing `field` fails,
+    /// or any CDP evaluation or `DOM.setFileInputFiles` command fails.
     pub async fn set_input_files(
         field: &Locator,
         path: &str,

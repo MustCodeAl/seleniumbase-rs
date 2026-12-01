@@ -318,6 +318,10 @@ impl BaseCase {
     ///
     /// The timeout is capped by the time left of the optional test time limit
     /// ([`set_time_limit`](Self::set_time_limit)).
+    ///
+    /// # Errors
+    ///
+    /// Never fails; returns `Result` for async API consistency.
     pub async fn set_timeout(&mut self, secs: u64) -> Result<u64, SeleniumBaseError> {
         let old = self.timeout_secs;
         self.timeout_secs = secs;
@@ -332,6 +336,10 @@ impl BaseCase {
     /// Asserts that `text` is visible inside the element selected by `css`.
     /// The same as [`assert_text`](Self::assert_text), as in Python, where
     /// `assert_text_visible` is its alias.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`assert_text`](Self::assert_text).
     pub async fn assert_text_visible(
         &self,
         text: &str,
@@ -446,6 +454,11 @@ impl BaseCase {
 
     /// Asserts that the current page title equals `expected`, waiting up to
     /// the default timeout for it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if the page title does not equal
+    /// `expected` before the default timeout expires.
     pub async fn assert_title(&self, expected: &str) -> Result<(), SeleniumBaseError> {
         let timeout = std::time::Duration::from_secs(self.default_wait_secs());
         let started = std::time::Instant::now();
@@ -511,12 +524,22 @@ impl BaseCase {
     }
 
     /// Returns the current browser window position as `(x, y)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when reading the window rectangle.
     pub async fn window_position(&self) -> Result<(i64, i64), SeleniumBaseError> {
         let (x, y, _, _) = self.session.window_rect().await?;
         Ok((x, y))
     }
 
     /// Moves the browser window to `(x, y)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when reading or updating the window position.
     pub async fn set_window_position(&self, x: u32, y: u32) -> Result<(), SeleniumBaseError> {
         let (_, _, width, height) = self.session.window_rect().await?;
         self.session
@@ -532,16 +555,30 @@ impl BaseCase {
     }
 
     /// Closes the current browser window or tab.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when closing the window or tab.
     pub async fn close_window(&mut self) -> Result<(), SeleniumBaseError> {
         self.session.close_window().await
     }
 
     /// Switches the context to the parent frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when switching to the parent frame.
     pub async fn switch_to_parent_frame(&mut self) -> Result<(), SeleniumBaseError> {
         self.session.switch_to_parent_frame().await
     }
 
     /// Returns `true` if `css` is visible on the page.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid.
     pub async fn is_element_visible(
         &self,
         selector: impl Into<Selector>,
@@ -558,6 +595,10 @@ impl BaseCase {
     }
 
     /// Returns `true` if `text` is visible inside the element selected by `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid.
     pub async fn is_text_visible(
         &self,
         text: &str,
@@ -585,6 +626,13 @@ impl BaseCase {
     }
 
     /// Waits up to `timeout` seconds for the element at `selector` to become invisible.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::TestLifecycle`] if the test time limit has elapsed,
+    /// [`ErrorKind::InvalidSelector`] if `selector` is invalid, or
+    /// [`ErrorKind::WaitTimeout`] if the element remains visible after `timeout`
+    /// seconds.
     pub async fn wait_for_element_not_visible(
         &mut self,
         selector: impl Into<Selector>,
@@ -742,6 +790,10 @@ impl BaseCase {
     }
 
     /// Executes the `is_checked` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`property`](Self::property).
     pub async fn is_checked(
         &mut self,
         selector: impl Into<Selector>,
@@ -900,6 +952,11 @@ impl BaseCase {
     }
 
     /// Executes the `switch_to_default_window` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when listing or switching windows.
     pub async fn switch_to_default_window(&mut self) -> Result<(), SeleniumBaseError> {
         if self.session.pure_cdp_page().is_some() {
             let handles = self.session.window_handles().await?;
@@ -919,6 +976,11 @@ impl BaseCase {
     }
 
     /// Executes the `switch_to_newest_window` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when listing or switching windows.
     pub async fn switch_to_newest_window(&mut self) -> Result<(), SeleniumBaseError> {
         if self.session.pure_cdp_page().is_some() {
             let handles = self.session.window_handles().await?;
@@ -958,6 +1020,10 @@ impl BaseCase {
     }
 
     /// Executes the `active_element_css` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn active_element_css(&self) -> Result<String, SeleniumBaseError> {
         let script = r#"
             let el = document.activeElement;
@@ -992,6 +1058,12 @@ impl BaseCase {
     ///
     /// The element is looked for at least once, so an element that is already
     /// there is found even with a `timeout` of zero.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid, or
+    /// [`ErrorKind::WaitTimeout`] if no matching element appears in the DOM within
+    /// `timeout` seconds.
     pub async fn wait_for_element_present(
         &self,
         selector: impl Into<Selector>,
@@ -1056,6 +1128,12 @@ impl BaseCase {
     }
 
     /// Executes the `refresh` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the driver error when refreshing the page, or any failure from the
+    /// post-load hooks (such as [`ErrorKind::AssertionFailed`] when `check_js`
+    /// detects JavaScript errors).
     pub async fn refresh(&self) -> Result<(), SeleniumBaseError> {
         self.session.refresh().await?;
         self.run_page_load_hooks().await?;
@@ -1064,6 +1142,11 @@ impl BaseCase {
     }
 
     /// Navigates back in browser history.
+    ///
+    /// # Errors
+    ///
+    /// Returns the driver error when navigating back, or any failure from the
+    /// post-load hooks.
     pub async fn go_back(&self) -> Result<(), SeleniumBaseError> {
         self.session.back().await?;
         self.run_page_load_hooks().await?;
@@ -1073,11 +1156,20 @@ impl BaseCase {
     }
 
     /// Alias of [`go_back`](Self::go_back) (Python Selenium `driver.back()`).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`go_back`](Self::go_back).
     pub async fn back(&self) -> Result<(), SeleniumBaseError> {
         self.go_back().await
     }
 
     /// Navigates forward in browser history.
+    ///
+    /// # Errors
+    ///
+    /// Returns the driver error when navigating forward, or any failure from the
+    /// post-load hooks.
     pub async fn go_forward(&self) -> Result<(), SeleniumBaseError> {
         self.session.forward().await?;
         self.run_page_load_hooks().await?;
@@ -1087,11 +1179,22 @@ impl BaseCase {
     }
 
     /// Alias of [`go_forward`](Self::go_forward) (Python Selenium `driver.forward()`).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`go_forward`](Self::go_forward).
     pub async fn forward(&self) -> Result<(), SeleniumBaseError> {
         self.go_forward().await
     }
 
     /// Clicks the element selected by `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::TestLifecycle`] if the run was skipped or timed out,
+    /// [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element is not clickable in time, or the
+    /// driver error when clicking.
     #[instrument(skip(self, selector))]
     pub async fn click(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         self.click_inner(&selector.into()).await
@@ -1113,6 +1216,13 @@ impl BaseCase {
     }
 
     /// Executes the `type_text` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element does not become visible in time,
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed or Escape
+    /// skipped the run, or the driver error when typing.
     #[instrument(skip(self, selector, text))]
     pub async fn type_text(
         &mut self,
@@ -1139,6 +1249,13 @@ impl BaseCase {
     }
 
     /// Clears the value of the element selected by `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element does not become visible in time,
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed, or the driver
+    /// error when clearing the field.
     pub async fn clear(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         self.clear_inner(&selector.into()).await
     }
@@ -1151,6 +1268,12 @@ impl BaseCase {
     }
 
     /// Executes the `click_link_text` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::TestLifecycle`] if skipped via Escape,
+    /// [`ErrorKind::ElementNotFound`] if no link matches `link_text`, or the
+    /// driver error when clicking.
     pub async fn click_link_text(&mut self, link_text: &str) -> Result<(), SeleniumBaseError> {
         self.skip_if_esc().await?;
         let selector = Selector::link_text(link_text.to_owned());
@@ -1163,6 +1286,13 @@ impl BaseCase {
     }
 
     /// Submits the form containing the element selected by `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element does not appear in time,
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed, or the driver
+    /// error when submitting.
     pub async fn submit(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         self.submit_inner(&selector.into()).await
     }
@@ -1177,6 +1307,13 @@ impl BaseCase {
     }
 
     /// Returns the visible text of the element at `selector`, or the value of an `<input>` or a `<textarea>`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element does not appear in time,
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed, or the driver
+    /// error when reading the text.
     pub async fn text(&self, selector: impl Into<Selector>) -> Result<String, SeleniumBaseError> {
         self.text_inner(&selector.into()).await
     }
@@ -1188,6 +1325,13 @@ impl BaseCase {
     }
 
     /// Hovers over the element selected by `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element does not become visible in time,
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed or Escape
+    /// skipped the run, or the driver error when hovering.
     pub async fn hover(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         self.hover_inner(&selector.into()).await
     }
@@ -1201,6 +1345,10 @@ impl BaseCase {
     }
 
     /// Executes the `hover_and_click` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`hover`](Self::hover) or [`click`](Self::click).
     pub async fn hover_and_click(
         &mut self,
         hover_selector: impl Into<Selector>,
@@ -1221,6 +1369,13 @@ impl BaseCase {
     }
 
     /// Selects the `<option>` with visible text `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element does not appear in time,
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed or Escape
+    /// skipped the run, or the driver error when selecting the option.
     pub async fn select_option_by_text(
         &mut self,
         selector: impl Into<Selector>,
@@ -1246,6 +1401,13 @@ impl BaseCase {
     }
 
     /// Selects the `<option>` whose `value` matches.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element does not appear in time,
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed or Escape
+    /// skipped the run, or the driver error when selecting the option.
     pub async fn select_option_by_value(
         &mut self,
         selector: impl Into<Selector>,
@@ -1304,12 +1466,24 @@ impl BaseCase {
     }
 
     /// Switches context back to the top-level document.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when switching back to the top-level document.
     pub async fn switch_to_default_content(&mut self) -> Result<(), SeleniumBaseError> {
         self.record("switch_to_default_content", None, None);
         self.session.switch_to_default_content().await
     }
 
     /// Drags the source element onto the target element.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if either selector is invalid,
+    /// [`ErrorKind::WaitTimeout`] if either element does not become visible in
+    /// time, [`ErrorKind::TestLifecycle`] if the test time limit elapsed or
+    /// Escape skipped the run, or the driver error when performing the drag.
     pub async fn drag_and_drop(
         &mut self,
         source_selector: impl Into<Selector>,
@@ -1337,6 +1511,11 @@ impl BaseCase {
     }
 
     /// Returns `true` if `css` exists in the DOM.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid, or the
+    /// driver error when querying the DOM.
     pub async fn is_element_present(
         &self,
         selector: impl Into<Selector>,
@@ -1385,6 +1564,12 @@ impl BaseCase {
 
     /// Asserts that the element `selector` is absent from the DOM, waiting up to
     /// the default timeout for it to be removed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if the element is still present
+    /// when the default timeout expires, [`ErrorKind::InvalidSelector`] if
+    /// `selector` is invalid, or the driver error when querying the DOM.
     pub async fn assert_element_absent(
         &self,
         selector: impl Into<Selector>,
@@ -1405,16 +1590,31 @@ impl BaseCase {
     }
 
     /// Returns the current page title.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when reading the page title.
     pub async fn title(&self) -> Result<String, SeleniumBaseError> {
         self.session.current_title().await
     }
 
     /// Returns the current page URL.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when reading the current URL.
     pub async fn current_url(&self) -> Result<String, SeleniumBaseError> {
         self.session.current_url().await
     }
 
     /// Executes the `assert_url_contains` action, waiting up to the default timeout.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if the URL still does not contain
+    /// `expected` when the default timeout expires.
     pub async fn assert_url_contains(&self, expected: &str) -> Result<(), SeleniumBaseError> {
         let timeout = std::time::Duration::from_secs(self.default_wait_secs());
         let started = std::time::Instant::now();
@@ -1440,16 +1640,32 @@ impl BaseCase {
     }
 
     /// Executes the `page_source` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when reading the page source.
     pub async fn page_source(&self) -> Result<String, SeleniumBaseError> {
         self.session.page_source().await
     }
 
     /// Executes arbitrary JavaScript and returns the result.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver/CDP error when evaluating `script`.
     pub async fn execute_script(&self, script: &str) -> Result<Value, SeleniumBaseError> {
         self.session.execute_script(script).await
     }
 
     /// Activates CDP domains on the current session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] if the driver does not expose a CDP
+    /// connection, or [`ErrorKind::CdpDriver`] if attaching fails.
     pub async fn activate_cdp_mode(&self) -> Result<(), SeleniumBaseError> {
         self.session.activate_cdp_mode().await
     }
@@ -1473,16 +1689,33 @@ impl BaseCase {
     }
 
     /// Reconnects the underlying WebDriver session (useful in UC mode for a clean session).
+    ///
+    /// # Errors
+    ///
+    /// Returns the driver or browser launch error if disconnecting or
+    /// reconnecting the session fails.
     pub async fn reconnect(&mut self) -> Result<(), SeleniumBaseError> {
         self.session.reconnect(&self.config).await
     }
 
     /// Executes a CDP command without parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] if CDP is unavailable, or
+    /// [`ErrorKind::CdpDriver`] if the CDP command fails.
     pub async fn execute_cdp(&self, method: &str) -> Result<Value, SeleniumBaseError> {
         self.session.execute_cdp(method).await
     }
 
     /// Executes a CDP command with the given JSON parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] if CDP is unavailable, or
+    /// [`ErrorKind::CdpDriver`] if the CDP command fails.
     pub async fn execute_cdp_with_params(
         &self,
         method: &str,
@@ -1492,11 +1725,23 @@ impl BaseCase {
     }
 
     /// Clears the browser cache via CDP.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] if CDP is unavailable, or
+    /// [`ErrorKind::CdpDriver`] if clearing the cache fails.
     pub async fn clear_browser_cache(&self) -> Result<(), SeleniumBaseError> {
         self.session.clear_browser_cache().await
     }
 
     /// Clears all browser cookies via CDP.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] if CDP is unavailable, or
+    /// [`ErrorKind::CdpDriver`] if clearing cookies fails.
     pub async fn clear_browser_cookies(&self) -> Result<(), SeleniumBaseError> {
         self.session.clear_browser_cookies().await
     }
@@ -1531,6 +1776,12 @@ impl BaseCase {
     /// top-left corner of the visible part of the page (the viewport). The
     /// scroll position is not added: for an element's place on a page that may
     /// be scrolled, use [`cdp_click`](Self::cdp_click).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] if CDP is unavailable, or
+    /// [`ErrorKind::CdpDriver`] if dispatching the mouse events fails.
     pub async fn cdp_mouse_click(&self, x: f64, y: f64) -> Result<(), SeleniumBaseError> {
         self.session.cdp_mouse_click(x, y).await
     }
@@ -1539,6 +1790,12 @@ impl BaseCase {
     /// command. It sends no key events, so it is the wrong choice under
     /// stealth; [`cdp_type`](Self::cdp_type) types key by key. Unlike
     /// `cdp_type` it takes no selector and clears nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] if CDP is unavailable, or
+    /// [`ErrorKind::CdpDriver`] if `Input.insertText` fails.
     pub async fn cdp_insert_text(&self, text: &str) -> Result<(), SeleniumBaseError> {
         self.session.cdp_type_text(text).await
     }
@@ -1586,11 +1843,23 @@ impl BaseCase {
     }
 
     /// Sets the browser timezone via CDP (e.g. "America/New_York").
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] if CDP is unavailable, or
+    /// [`ErrorKind::CdpDriver`] if setting the timezone override fails.
     pub async fn set_timezone(&self, timezone_id: &str) -> Result<(), SeleniumBaseError> {
         self.session.set_timezone(timezone_id).await
     }
 
     /// Sets the browser geolocation via CDP.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] if CDP is unavailable, or
+    /// [`ErrorKind::CdpDriver`] if setting the geolocation override fails.
     pub async fn set_geolocation(
         &self,
         latitude: f64,
@@ -1632,6 +1901,13 @@ impl BaseCase {
     /// `false` (`selected`, `disabled`) gives `None`.
     ///
     /// Python raises when there is no such attribute; this returns `None`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element does not appear in time,
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed, or the driver
+    /// error when reading the attribute.
     pub async fn attribute(
         &mut self,
         selector: impl Into<Selector>,
@@ -1651,6 +1927,12 @@ impl BaseCase {
     }
 
     /// Executes the `property` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::ElementNotFound`] if no element matches, or the driver error
+    /// when reading the property.
     pub async fn property(
         &mut self,
         selector: impl Into<Selector>,
@@ -1669,6 +1951,13 @@ impl BaseCase {
     }
 
     /// Waits up to `timeout` seconds for `css` to become visible.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::TestLifecycle`] if skipped via Escape,
+    /// [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element does not become visible within
+    /// `timeout_secs`, or the underlying driver error.
     pub async fn wait_for_element_visible(
         &self,
         selector: impl Into<Selector>,
@@ -1695,6 +1984,11 @@ impl BaseCase {
     /// Waits up to the configured default timeout for `css` to become visible.
     ///
     /// Use [`set_timeout`](BaseCase::set_timeout) to adjust the default.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of
+    /// [`wait_for_element_visible`](Self::wait_for_element_visible).
     pub async fn wait_for_element_visible_default(
         &self,
         selector: impl Into<Selector>,
@@ -1705,6 +1999,12 @@ impl BaseCase {
     }
 
     /// Waits up to `timeout` seconds for `css` to be removed from the DOM.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element remains in the DOM after
+    /// `timeout_secs`, or the underlying driver error.
     pub async fn wait_for_element_absent(
         &self,
         selector: impl Into<Selector>,
@@ -1755,6 +2055,11 @@ impl BaseCase {
     }
 
     /// Executes the `assert_title_contains` action, waiting up to the default timeout.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if the page title still does not
+    /// contain `expected` when the default timeout expires.
     pub async fn assert_title_contains(&self, expected: &str) -> Result<(), SeleniumBaseError> {
         let timeout = std::time::Duration::from_secs(self.default_wait_secs());
         let started = std::time::Instant::now();
@@ -1986,6 +2291,11 @@ impl BaseCase {
     }
 
     /// Captures a screenshot and writes it to `path`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Screenshot`], [`ErrorKind::Io`], or the driver error
+    /// if capturing or writing the screenshot fails.
     pub async fn save_screenshot_to_path<P: AsRef<Path>>(
         &self,
         path: P,
@@ -1994,6 +2304,11 @@ impl BaseCase {
     }
 
     /// Returns the current screenshot as PNG bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Screenshot`] or the driver error if capturing the
+    /// screenshot fails.
     pub async fn screenshot_as_png(&self) -> Result<Vec<u8>, SeleniumBaseError> {
         self.session.screenshot_as_png().await
     }
@@ -2063,6 +2378,11 @@ impl BaseCase {
     }
 
     /// Executes the `recorded_actions` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] if the internal recorder mutex is
+    /// poisoned.
     pub fn recorded_actions(&self) -> Result<Vec<RecordedAction>, SeleniumBaseError> {
         let recorder = self
             .recorder
@@ -2105,6 +2425,11 @@ impl BaseCase {
     /// Returns the actions captured since [`start_recording`](Self::start_recording).
     ///
     /// When recording was never started, every recorded action is returned.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] if the internal recorder mutex is
+    /// poisoned.
     pub fn stop_recording(&self) -> Result<Vec<RecordedAction>, SeleniumBaseError> {
         let actions = self.recorded_actions()?;
         let start = self.recording_start.unwrap_or(0).min(actions.len());
@@ -2113,11 +2438,22 @@ impl BaseCase {
 
     /// Returns the current recording window as a [`RecorderSession`], ready to
     /// be serialized to JSON/YAML or replayed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] if the internal recorder mutex is
+    /// poisoned.
     pub fn recorder_session(&self) -> Result<RecorderSession, SeleniumBaseError> {
         Ok(RecorderSession::from_actions(self.stop_recording()?))
     }
 
     /// Replays a list of recorded actions against this test case.
+    ///
+    /// # Errors
+    ///
+    /// Returns any error produced by the replayed browser actions, or
+    /// [`ErrorKind::Unsupported`] if a recorded command is not supported for
+    /// replay.
     pub async fn replay_actions(
         &mut self,
         actions: &[RecordedAction],
@@ -2131,6 +2467,13 @@ impl BaseCase {
     /// calls the pure CDP engine instead, as
     /// [`export_recording_as_cdp_rust`](Self::export_recording_as_cdp_rust)
     /// writes it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] if the internal recorder mutex is
+    /// poisoned (or the errors of
+    /// [`export_recording_as_cdp_rust`](Self::export_recording_as_cdp_rust) when
+    /// CDP export mode is enabled).
     pub fn export_recording_as_rust(&self) -> Result<String, SeleniumBaseError> {
         if self.rec_sb_cdp() {
             return self.export_recording_as_cdp_rust();
@@ -2190,11 +2533,21 @@ impl BaseCase {
     }
 
     /// Executes the `execute_async_script` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver/CDP error when evaluating `script`.
     pub async fn execute_async_script(&self, script: &str) -> Result<Value, SeleniumBaseError> {
         self.session.execute_async_script(script).await
     }
 
     /// Maximizes the browser window.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when maximizing the window.
     pub async fn maximize_window(&self) -> Result<(), SeleniumBaseError> {
         self.record("maximize_window", None, None);
         self.session.maximize_window().await?;
@@ -2203,6 +2556,11 @@ impl BaseCase {
     }
 
     /// Resizes the browser window to `width` x `height`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when resizing the window.
     pub async fn set_window_size(&self, width: u32, height: u32) -> Result<(), SeleniumBaseError> {
         self.record(
             "set_window_size",
@@ -2215,6 +2573,11 @@ impl BaseCase {
     }
 
     /// Executes the `window_size` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when querying the window size.
     pub async fn window_size(&self) -> Result<(u32, u32), SeleniumBaseError> {
         self.session.window_size().await
     }
@@ -2247,6 +2610,13 @@ impl BaseCase {
     }
 
     /// Double-clicks the element selected by `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element is not clickable in time,
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed or Escape
+    /// skipped the run, or the driver error when double-clicking.
     pub async fn double_click(
         &mut self,
         selector: impl Into<Selector>,
@@ -2266,6 +2636,13 @@ impl BaseCase {
     }
 
     /// Right-clicks the element selected by `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element is not clickable in time,
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed or Escape
+    /// skipped the run, or the driver error when right-clicking.
     pub async fn context_click(
         &mut self,
         selector: impl Into<Selector>,
@@ -2285,6 +2662,12 @@ impl BaseCase {
     }
 
     /// Executes the `is_enabled` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::ElementNotFound`] if no element matches, or the driver error
+    /// when querying the enabled state.
     pub async fn is_enabled(
         &mut self,
         selector: impl Into<Selector>,
@@ -2317,6 +2700,12 @@ impl BaseCase {
     }
 
     /// Executes the `is_displayed` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::ElementNotFound`] if no element matches, or the driver error
+    /// when querying visibility.
     pub async fn is_displayed(
         &mut self,
         selector: impl Into<Selector>,
@@ -2330,29 +2719,53 @@ impl BaseCase {
     }
 
     /// Executes the `accept_alert` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error if no alert is present or accepting it fails.
     pub async fn accept_alert(&self) -> Result<(), SeleniumBaseError> {
         self.record("accept_alert", None, None);
         self.session.switch_to_alert_accept().await
     }
 
     /// Executes the `dismiss_alert` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error if no alert is present or dismissing it fails.
     pub async fn dismiss_alert(&self) -> Result<(), SeleniumBaseError> {
         self.record("dismiss_alert", None, None);
         self.session.switch_to_alert_dismiss().await
     }
 
     /// Executes the `alert_text` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error if no alert is present or reading its text fails.
     pub async fn alert_text(&self) -> Result<String, SeleniumBaseError> {
         self.session.alert_text().await
     }
 
     /// Executes the `type_alert_text` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error if no prompt alert is present or sending keys fails.
     pub async fn type_alert_text(&self, text: &str) -> Result<(), SeleniumBaseError> {
         self.record("type_alert_text", Some(text), None);
         self.session.type_alert_text(text).await
     }
 
     /// Executes the `set_local_storage_item` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn set_local_storage_item(
         &self,
         key: &str,
@@ -2368,12 +2781,20 @@ impl BaseCase {
     }
 
     /// Executes the `local_storage_item` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn local_storage_item(&self, key: &str) -> Result<Value, SeleniumBaseError> {
         let script = format!("return window.localStorage.getItem({});", quote(key));
         self.execute_script(&script).await
     }
 
     /// Executes the `remove_local_storage_item` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn remove_local_storage_item(&self, key: &str) -> Result<(), SeleniumBaseError> {
         let script = format!("window.localStorage.removeItem({});", quote(key));
         self.execute_script(&script).await?;
@@ -2381,12 +2802,20 @@ impl BaseCase {
     }
 
     /// Executes the `clear_local_storage` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn clear_local_storage(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script("window.localStorage.clear();").await?;
         Ok(())
     }
 
     /// Executes the `scroll_to_bottom` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn scroll_to_bottom(&self) -> Result<(), SeleniumBaseError> {
         self.record("scroll_to_bottom", None, None);
         self.execute_script("window.scrollTo(0, document.body.scrollHeight);")
@@ -2395,6 +2824,10 @@ impl BaseCase {
     }
 
     /// Executes the `scroll_to_top` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn scroll_to_top(&self) -> Result<(), SeleniumBaseError> {
         self.record("scroll_to_top", None, None);
         self.execute_script("window.scrollTo(0, 0);").await?;
@@ -2402,6 +2835,10 @@ impl BaseCase {
     }
 
     /// Executes the `scroll_to` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn scroll_to(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         self.scroll_to_inner(&selector.into()).await
     }
@@ -2418,6 +2855,10 @@ impl BaseCase {
 
     /// Asserts that the element at `selector` is displayed. The same as
     /// [`assert_element`](Self::assert_element), as in Python.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`assert_element`](Self::assert_element).
     pub async fn assert_element_visible(
         &self,
         selector: impl Into<Selector>,
@@ -2428,6 +2869,13 @@ impl BaseCase {
 
     /// Asserts that the element `selector` is not visible, waiting up to the default
     /// timeout for it to become hidden.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if the element remains visible
+    /// after the default timeout, [`ErrorKind::InvalidSelector`] if `selector`
+    /// is invalid, or [`ErrorKind::TestLifecycle`] if the test time limit has
+    /// elapsed.
     pub async fn assert_element_not_visible(
         &mut self,
         selector: impl Into<Selector>,
@@ -2454,6 +2902,11 @@ impl BaseCase {
     /// Clicks `css` if it is displayed now, and does nothing if it is not, as
     /// Python's `click_if_visible(selector)` does with its default
     /// `timeout=0`. To give an element time to show up, see
+    /// [`click_if_visible_with_timeout`](Self::click_if_visible_with_timeout).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of
     /// [`click_if_visible_with_timeout`](Self::click_if_visible_with_timeout).
     pub async fn click_if_visible(
         &mut self,
@@ -2505,6 +2958,12 @@ impl BaseCase {
     }
 
     /// Waits up to `timeout` seconds for `css` to become clickable.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element is not clickable within
+    /// `timeout_secs`, or the underlying driver error.
     pub async fn wait_for_element_clickable(
         &mut self,
         selector: impl Into<Selector>,
@@ -2597,6 +3056,11 @@ impl BaseCase {
     }
 
     /// Executes the `delete_cookie` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when deleting the cookie.
     pub async fn delete_cookie(&self, name: &str) -> Result<(), SeleniumBaseError> {
         self.record("delete_cookie", Some(name), None);
         self.session.delete_cookie(name).await
@@ -2632,6 +3096,11 @@ impl BaseCase {
     }
 
     /// Executes the `js_type` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script) (for
+    /// instance if no element matches `selector`).
     pub async fn js_type(
         &mut self,
         selector: impl Into<Selector>,
@@ -2652,6 +3121,11 @@ impl BaseCase {
     }
 
     /// Executes the `set_attribute` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script) (for
+    /// instance if no element matches `selector`).
     pub async fn set_attribute(
         &mut self,
         selector: impl Into<Selector>,
@@ -2684,6 +3158,11 @@ impl BaseCase {
     }
 
     /// Executes the `remove_attribute` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script) (for
+    /// instance if no element matches `selector`).
     pub async fn remove_attribute(
         &mut self,
         selector: impl Into<Selector>,
@@ -2709,6 +3188,13 @@ impl BaseCase {
     }
 
     /// Executes the `choose_file` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the file input is not found within 10
+    /// seconds, [`ErrorKind::AssertionFailed`] if `file_path` cannot be
+    /// canonicalized, or the driver error when sending the file path.
     pub async fn choose_file(
         &mut self,
         selector: impl Into<Selector>,
@@ -2740,12 +3226,22 @@ impl BaseCase {
     }
 
     /// Executes the `delete_all_cookies` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when deleting cookies.
     pub async fn delete_all_cookies(&mut self) -> Result<(), SeleniumBaseError> {
         self.record("delete_all_cookies", None, None);
         self.session.delete_all_cookies().await
     }
 
     /// Executes the `switch_to_new_window` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when opening or switching to a new window.
     pub async fn switch_to_new_window(&mut self) -> Result<(), SeleniumBaseError> {
         self.record("switch_to_new_window", None, None);
         self.session.switch_to_new_window().await
@@ -2757,6 +3253,12 @@ impl BaseCase {
     /// stale when the page replaces the node (see [`Element`]). A `host::shadow inner` selector
     /// finds the element inside the shadow root. For a `thirtyfour` call that `Element` has no
     /// method for, see [`Element::as_webdriver_element`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if no element appears within 10 seconds, or
+    /// the underlying driver error.
     pub async fn find_element(
         &mut self,
         selector: impl Into<Selector>,
@@ -2770,6 +3272,11 @@ impl BaseCase {
     }
 
     /// Returns all elements matching `css`, as [`Element`]s, possibly none.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid, or the
+    /// underlying driver error.
     pub async fn find_elements(
         &mut self,
         selector: impl Into<Selector>,
@@ -2786,6 +3293,12 @@ impl BaseCase {
     }
 
     /// Executes the `slow_click` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element is not clickable within 10
+    /// seconds, or the driver error when hovering or clicking.
     pub async fn slow_click(
         &mut self,
         selector: impl Into<Selector>,
@@ -2814,6 +3327,11 @@ impl BaseCase {
     /// Every browser the case opened is closed, those that
     /// [`new_driver`](Self::new_driver) added too. The first error is returned
     /// after all of them have been tried.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first error encountered while closing the active session or
+    /// any parked driver.
     #[instrument(skip(self))]
     pub async fn quit(&mut self) -> Result<(), SeleniumBaseError> {
         info!("quitting BaseCase");
@@ -2863,6 +3381,13 @@ impl BaseCase {
     /// Appends `text` to the element selected by `css`, waiting for it to be
     /// displayed first, as Python's `add_text` does. Unlike
     /// [`type_text`](Self::type_text) it does not clear the field.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element does not become visible in time,
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed or Escape
+    /// skipped the run, or the driver error when sending keys.
     pub async fn add_text(
         &mut self,
         selector: impl Into<Selector>,
@@ -2890,6 +3415,10 @@ impl BaseCase {
     /// Appends `text` to the element selected by `css`. The same as
     /// [`add_text`](Self::add_text), as in Python, where `send_keys` is its
     /// alias.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`add_text`](Self::add_text).
     pub async fn send_keys(
         &mut self,
         selector: impl Into<Selector>,
@@ -2899,6 +3428,11 @@ impl BaseCase {
     }
 
     /// Executes the `value` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`property`](Self::property) or
+    /// [`attribute`](Self::attribute).
     pub async fn value(
         &mut self,
         selector: impl Into<Selector>,
@@ -2916,6 +3450,11 @@ impl BaseCase {
     }
 
     /// Executes the `click_visible_elements` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid, or the
+    /// driver error when querying elements or clicking a visible match.
     pub async fn click_visible_elements(
         &mut self,
         selector: impl Into<Selector>,
@@ -2938,6 +3477,11 @@ impl BaseCase {
     }
 
     /// Executes the `wait_for_and_accept_alert` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WaitTimeout`] if no alert appears within `timeout`
+    /// seconds, or the driver error when accepting the alert.
     pub async fn wait_for_and_accept_alert(&self, timeout: u64) -> Result<(), SeleniumBaseError> {
         let start = std::time::Instant::now();
         let timeout_dur = Duration::from_secs(timeout);
@@ -2957,6 +3501,11 @@ impl BaseCase {
     }
 
     /// Executes the `wait_for_and_dismiss_alert` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WaitTimeout`] if no alert appears within `timeout`
+    /// seconds, or the driver error when dismissing the alert.
     pub async fn wait_for_and_dismiss_alert(&self, timeout: u64) -> Result<(), SeleniumBaseError> {
         let start = std::time::Instant::now();
         let timeout_dur = Duration::from_secs(timeout);
@@ -2976,6 +3525,11 @@ impl BaseCase {
     }
 
     /// Executes the `is_link_text_visible` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if building the link-text selector
+    /// fails.
     pub async fn is_link_text_visible(&self, link_text: &str) -> Result<bool, SeleniumBaseError> {
         let selector = shadow_find::checked(Selector::link_text(link_text))?;
         match self.session.find(selector).await {
@@ -2985,6 +3539,11 @@ impl BaseCase {
     }
 
     /// Executes the `is_partial_link_text_visible` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if building the partial-link-text
+    /// selector fails.
     pub async fn is_partial_link_text_visible(
         &self,
         partial_link_text: &str,
@@ -2997,6 +3556,12 @@ impl BaseCase {
     }
 
     /// Executes the `assert_link_text` action, waiting up to the default timeout.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WaitTimeout`] if a link with `link_text` is not
+    /// visible before the default timeout expires, [`ErrorKind::TestLifecycle`]
+    /// if skipped via Escape, or the underlying driver error.
     pub async fn assert_link_text(&self, link_text: &str) -> Result<(), SeleniumBaseError> {
         let selector = Selector::link_text(link_text);
         self.wait_for_element_visible(&selector, self.default_wait_secs())
@@ -3007,6 +3572,11 @@ impl BaseCase {
     }
 
     /// Executes the `click_partial_link_text` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`] if no matching link is found, or
+    /// the driver error when clicking.
     pub async fn click_partial_link_text(
         &mut self,
         partial_link_text: &str,
@@ -3020,6 +3590,10 @@ impl BaseCase {
     }
 
     /// Executes the `smooth_scroll_to` action.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn smooth_scroll_to(
         &mut self,
         selector: impl Into<Selector>,
@@ -3038,6 +3612,10 @@ impl BaseCase {
     }
 
     /// Executes the `uc_click` action (alias for human_click, often used in UC mode stealth).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`human_click`](Self::human_click).
     pub async fn uc_click(
         &mut self,
         selector: impl Into<Selector>,
@@ -3047,6 +3625,10 @@ impl BaseCase {
     }
 
     /// Executes the `uc_type` action (alias for human_type, often used in UC mode stealth).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`human_type`](Self::human_type).
     pub async fn uc_type(
         &mut self,
         selector: impl Into<Selector>,
@@ -3060,6 +3642,11 @@ impl BaseCase {
     ///
     /// Reconnecting can help evade detection schemes that fingerprint the
     /// WebDriver session state across navigations.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`reconnect`](Self::reconnect) or
+    /// [`open`](Self::open).
     pub async fn uc_open_with_reconnect(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         self.reconnect().await?;
         self.open(url).await?;
@@ -3071,6 +3658,11 @@ impl BaseCase {
     /// This is a best-effort anti-detection helper: it quits the current
     /// WebDriver session, creates a fresh one with the same config, and then
     /// navigates to `url`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the driver or browser launch error if closing or reopening the
+    /// session fails, or the errors of [`open`](Self::open).
     pub async fn uc_open_with_disconnect(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         // Only the active browser is replaced; the others stay open.
         self.session.quit().await?;
@@ -3082,6 +3674,11 @@ impl BaseCase {
 
     // --- JS Code Execution Helpers ---
 
+    /// Injects the active-CSS helper script into the current page.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn execute_active_css_js(&mut self) -> Result<(), SeleniumBaseError> {
         let js = crate::js_code::active_css_js::ACTIVE_CSS_JS;
         self.execute_script(js).await?;
@@ -3189,6 +3786,10 @@ impl BaseCase {
 
     /// Asks `statement` in the terminal and fails the test unless the answer is yes. For a box in
     /// the browser, see [`MasterQA`](crate::api::master_qa::MasterQA).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if the prompt is rejected.
     pub async fn verify(&mut self, statement: &str) -> Result<(), SeleniumBaseError> {
         if !MasterQaSession::new("Standalone verification").verify(statement) {
             return Err(SeleniumBaseError::assertion_failed(format!(
@@ -3204,6 +3805,12 @@ impl BaseCase {
     /// page's URL, for [`process_deferred_asserts`](Self::process_deferred_asserts)
     /// to report. Waits a couple of seconds for the element, as Python does.
     /// Corresponds to Python's `deferred_assert_element`.
+    ///
+    /// # Errors
+    ///
+    /// Never fails; records any element failure for
+    /// [`process_deferred_asserts`](Self::process_deferred_asserts) and returns
+    /// `Result` for async API consistency.
     pub async fn deferred_assert_element(
         &mut self,
         selector: impl Into<Selector>,
@@ -3218,6 +3825,12 @@ impl BaseCase {
     /// Checks now that `css` contains `text`, and records a failure, with the
     /// page's URL, for [`process_deferred_asserts`](Self::process_deferred_asserts)
     /// to report. Corresponds to Python's `deferred_assert_text`.
+    ///
+    /// # Errors
+    ///
+    /// Never fails; records any text failure for
+    /// [`process_deferred_asserts`](Self::process_deferred_asserts) and returns
+    /// `Result` for async API consistency.
     pub async fn deferred_assert_text(
         &mut self,
         text: &str,
@@ -3232,6 +3845,11 @@ impl BaseCase {
 
     /// Fails with every deferred assertion that failed since the last call, then starts a
     /// new list (Python's `process_deferred_asserts`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if one or more deferred assertions
+    /// failed.
     pub async fn process_deferred_asserts(&mut self) -> Result<(), SeleniumBaseError> {
         let mut deferred = std::mem::take(&mut self.deferred);
         let result = deferred.process(self).await;
@@ -3245,6 +3863,10 @@ impl BaseCase {
     /// [`type_text`](Self::type_text), as in Python, where `update_text` and
     /// `type` are one method: it waits for the element to be displayed, and a
     /// trailing newline presses Enter.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`type_text`](Self::type_text).
     pub async fn update_text(
         &mut self,
         selector: impl Into<Selector>,
@@ -3255,6 +3877,10 @@ impl BaseCase {
     }
 
     /// Focus the element matching `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn focus(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         self.focus_inner(&selector.into()).await
     }
@@ -3267,6 +3893,11 @@ impl BaseCase {
     }
 
     /// Minimize the browser window.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when minimizing the window.
     pub async fn minimize_window(&self) -> Result<(), SeleniumBaseError> {
         self.session.minimize_window().await?;
         self.demo_pause(PauseKind::Short).await;
@@ -3274,6 +3905,11 @@ impl BaseCase {
     }
 
     /// Set the window rectangle directly.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
+    /// driver error when updating the window rectangle.
     pub async fn set_window_rect(
         &self,
         x: i64,
@@ -3287,11 +3923,19 @@ impl BaseCase {
     }
 
     /// Reset window size to the default 1280x720.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`set_window_size`](Self::set_window_size).
     pub async fn reset_window_size(&self) -> Result<(), SeleniumBaseError> {
         self.set_window_size(1280, 720).await
     }
 
     /// Scroll vertically by `delta_y` pixels.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn scroll_by_y(&self, delta_y: i64) -> Result<(), SeleniumBaseError> {
         self.execute_script(&format!("window.scrollBy(0, {delta_y});"))
             .await?;
@@ -3326,6 +3970,12 @@ impl BaseCase {
     }
 
     /// Click the element matching the given XPath.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `xpath` is invalid,
+    /// [`ErrorKind::ElementNotFound`] if no element matches, or the driver error
+    /// when clicking.
     pub async fn click_xpath(&mut self, xpath: &str) -> Result<(), SeleniumBaseError> {
         self.record("click_xpath", Some(xpath), None);
         let selector = Selector::xpath(xpath);
@@ -3333,6 +3983,11 @@ impl BaseCase {
     }
 
     /// JavaScript-click the element only if it is present in the DOM.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`is_element_present`](Self::is_element_present) or
+    /// [`js_click`](Self::js_click).
     pub async fn js_click_if_present(
         &mut self,
         selector: impl Into<Selector>,
@@ -3345,6 +4000,10 @@ impl BaseCase {
     }
 
     /// JavaScript-click all elements matching `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn js_click_all(
         &mut self,
         selector: impl Into<Selector>,
@@ -3360,6 +4019,11 @@ impl BaseCase {
     }
 
     /// Click the element using jQuery if available, otherwise fall back to JS click.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::TestLifecycle`] if skipped via Escape, or the errors
+    /// of [`execute_script`](Self::execute_script).
     pub async fn jquery_click(
         &mut self,
         selector: impl Into<Selector>,
@@ -3380,6 +4044,10 @@ impl BaseCase {
     }
 
     /// Hide the element matching `css` by setting `display:none`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn hide_element(
         &mut self,
         selector: impl Into<Selector>,
@@ -3397,6 +4065,10 @@ impl BaseCase {
     }
 
     /// Show the element matching `css` by setting `display:block`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn show_element(
         &mut self,
         selector: impl Into<Selector>,
@@ -3414,6 +4086,10 @@ impl BaseCase {
     }
 
     /// Remove the element matching `css` from the DOM.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn remove_element(
         &mut self,
         selector: impl Into<Selector>,

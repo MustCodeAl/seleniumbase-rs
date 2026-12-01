@@ -13,6 +13,12 @@ pub fn find_chromedriver() -> Option<PathBuf> {
 }
 
 /// Starts `chromedriver` on `port` as a detached background process.
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::BrowserLaunch`](crate::ErrorKind::BrowserLaunch) if `chromedriver` is
+/// not found in `PATH` or cannot be spawned, or [`ErrorKind::Io`](crate::ErrorKind::Io) if
+/// repairing execute permissions on the binary fails.
 pub fn start_chromedriver(port: u16) -> Result<Child, SeleniumBaseError> {
     let binary = find_chromedriver().ok_or_else(|| {
         SeleniumBaseError::browser_launch(
@@ -24,6 +30,12 @@ pub fn start_chromedriver(port: u16) -> Result<Child, SeleniumBaseError> {
 }
 
 /// Starts `browser` with `args` as a detached background process.
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::BrowserLaunch`](crate::ErrorKind::BrowserLaunch) if `binary` fails to
+/// spawn (even after a permission/quarantine repair attempt), or
+/// [`ErrorKind::Io`](crate::ErrorKind::Io) if inspecting or updating file permissions fails.
 pub fn start_detached<P: AsRef<Path>>(
     binary: P,
     args: &[String],
@@ -42,6 +54,11 @@ pub fn start_detached<P: AsRef<Path>>(
 }
 
 /// Kills a child process started with the helpers above.
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::BrowserDisconnected`](crate::ErrorKind::BrowserDisconnected) if
+/// signalling `child` to terminate or waiting for it to exit fails.
 pub fn kill_process(child: &mut Child) -> Result<(), SeleniumBaseError> {
     let pid = child.id();
     child.kill().map_err(|e| {
