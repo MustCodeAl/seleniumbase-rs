@@ -20,7 +20,7 @@ pub(crate) fn webrtc_to_api(policy: WebRtcPolicy) -> ApiPolicy {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] for a policy newer than this crate
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a policy newer than this crate
 /// knows (the API's enum is `#[non_exhaustive]`).
 pub(crate) fn webrtc_from_api(
     policy: ApiPolicy,

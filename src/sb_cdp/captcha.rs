@@ -342,7 +342,7 @@ impl SolveOptions {
     /// than the two timeouts together, however often the page changes between the two states.
     ///
     /// When the time is up and the page is still a challenge page, the solver fails with
-    /// [`SeleniumBaseError::WaitTimeout`](crate::SeleniumBaseError::WaitTimeout) rather than
+    /// [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) rather than
     /// answering `None`, which would say that the page shows no captcha.
     ///
     /// 20 s by default. A page that is not an interstitial is never waited for this long. With
@@ -621,9 +621,9 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Captcha`] if the widget was pressed the
+    /// Returns [`ErrorKind::Captcha`](crate::ErrorKind::Captcha) if the widget was pressed the
     /// allowed number of times and the page never showed it cleared, and
-    /// [`SeleniumBaseError::CdpDriver`] if the browser rejects the input.
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects the input.
     pub async fn solve_captcha(&self) -> Result<Option<Captcha>, SeleniumBaseError> {
         Ok(self
             .solve_captcha_with(&SolveOptions::default())

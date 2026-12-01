@@ -178,9 +178,10 @@ when missing; Opera, Safari and Internet Explorer need their own driver
 `esc_end(true)` lets the person watching a headed run stop the test: `BaseCase`
 puts a key listener in the page, and the first `open`, `click`, `click_link_text`,
 `highlight`, `wait_for_element_visible`, `wait_for_ready_state_complete`, `type_text`,
-`update_text` or `press_keys` after ESC was pressed returns
-`SeleniumBaseError::Skipped` instead of doing its work. `run_browser_test`
-counts that as a skipped test, not a failure. A new page loses the listener, so
+`update_text` or `press_keys` after ESC was pressed skips the test via
+`BaseCase::skip_test` and returns a `TestLifecycle` error instead of doing its
+work. `run_browser_test` (and the `sb` / `sb_cdp` fixtures) counts that as a
+skipped test, not a failure. A new page loses the listener, so
 `open`, `refresh`, `go_back`, `go_forward`, `click`, `click_link_text` and
 `wait_for_ready_state_complete` put it back. The listener is added with
 `addEventListener`, so the page keeps its own key handlers. Only the WebDriver

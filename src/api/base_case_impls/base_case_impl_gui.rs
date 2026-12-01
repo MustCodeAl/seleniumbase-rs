@@ -48,7 +48,7 @@ fn screen_point(value: &Value) -> Result<(i32, i32), SeleniumBaseError> {
             .and_then(Value::as_f64)
             .map(|number| number.round() as i32)
             .ok_or_else(|| {
-                SeleniumBaseError::AssertionFailed(format!(
+                SeleniumBaseError::assertion_failed(format!(
                     "expected a number for '{name}' in the element position, got {value}"
                 ))
             })
@@ -260,8 +260,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the element does not
-    /// become visible, and [`SeleniumBaseError::Gui`] if the native click
+    /// Returns [`ErrorKind::WaitTimeout`] if the element does not
+    /// become visible, and [`ErrorKind::Gui`] if the native click
     /// fails.
     pub async fn uc_gui_handle_captcha(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();

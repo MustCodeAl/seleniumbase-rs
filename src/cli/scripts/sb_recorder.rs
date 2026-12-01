@@ -235,7 +235,8 @@ async fn wait_for_the_end(
     }
     match sb.recorder_breakpoint(BREAKPOINT_MESSAGE).await {
         // `q` at the prompt: stop, and keep what was recorded.
-        Ok(()) | Err(SeleniumBaseError::Skipped(_)) => Ok(()),
+        Ok(()) => Ok(()),
+        Err(_) if sb.is_skipped() => Ok(()),
         Err(other) => Err(other),
     }
 }
@@ -263,7 +264,7 @@ async fn wait_for_the_end(
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] for a bad file name, a browser
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a bad file name, a browser
 /// that is not Chromium-based, and the driver's error when the browser cannot
 /// be started or reached. `Ok` with no files in the outcome means nothing was
 /// recorded.
@@ -274,7 +275,7 @@ pub async fn run_mkrec(
 ) -> Result<MkrecOutcome, SeleniumBaseError> {
     options
         .check()
-        .map_err(|error| SeleniumBaseError::InvalidConfig(error.to_string()))?;
+        .map_err(|error| SeleniumBaseError::invalid_config(error.to_string()))?;
     writeln!(
         out,
         "\n{}\n",

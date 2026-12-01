@@ -58,7 +58,7 @@ fn obfuscate_and_unobfuscate_are_python_names_for_encrypt_and_decrypt() {
     let obfuscated = run(&["obfuscate", "my p@ssw0rd"], Some("correct horse"));
     assert!(obfuscated.status.success(), "{}", stderr(&obfuscated));
     let token = stdout(&obfuscated);
-    assert!(token.starts_with("sbenc1:"), "{token}");
+    assert!(token.starts_with("sbenc2:"), "{token}");
 
     // The same token comes back through either name.
     let by_alias = run(&["unobfuscate", &token], Some("correct horse"));

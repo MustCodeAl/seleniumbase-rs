@@ -83,7 +83,7 @@ element again and waits for it, so it keeps working when the page re-renders.
 
 A plain locator acts on the first match. `.strict()` works like Playwright's
 strict mode: `page.locator("button.save").strict().click()` returns
-`SeleniumBaseError::StrictModeViolation` (`strict mode violation: button.save
+`ErrorKind::StrictModeViolation` (`strict mode violation: button.save
 matched 2 elements`) at once instead of clicking one of them. Every action, read
 of one element and wait checks it; so do `set_attribute` and `remove`, which
 otherwise change every match. `count`, `infos`, `all` and `all_waiting` are about
@@ -225,7 +225,7 @@ async fn demo(page: Page) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 `download_file` names the file after the server's `Content-Disposition` header,
 or the end of the address, and replaces a file already of that name (Chrome
 does not number downloads that are controlled over DevTools). A bad status, a cancelled download or an address the
-page may not fetch (CORS) is `SeleniumBaseError::Download`; a download that
+page may not fetch (CORS) is `ErrorKind::Download`; a download that
 does not begin or end in time is `WaitTimeout`. The download methods and
 `browser.set_download_dir` choose the folder; until one is chosen the browser
 saves wherever it would by default, and `browser.download_dir()` (what
@@ -789,7 +789,7 @@ its open shadow roots and the frames it may read, waits for it to stand still,
 checks that the page shows it cleared (a token in the response field, the
 `cf_clearance` cookie, a page with no widget) and presses it again, up to three
 times, if the page could show a result and did not; then it fails with
-`SeleniumBaseError::Captcha`. `page.solve_captcha_with(&SolveOptions::new()...)`
+`ErrorKind::Captcha`. `page.solve_captcha_with(&SolveOptions::new()...)`
 returns a `Solved` that says how many presses it took and what showed it worked.
 [How CAPTCHAs work](/concepts/captchas) has the steps.
 

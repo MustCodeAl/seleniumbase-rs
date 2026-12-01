@@ -92,8 +92,8 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::TestLifecycle`] when the person quits the
-    /// prompt (`q`), and [`SeleniumBaseError::Io`] when the terminal cannot be
+    /// Returns [`ErrorKind::TestLifecycle`](crate::ErrorKind::TestLifecycle) when the person quits the
+    /// prompt (`q`), and [`ErrorKind::Io`](crate::ErrorKind::Io) when the terminal cannot be
     /// read or written.
     #[track_caller]
     pub fn breakpoint<'a>(
@@ -138,6 +138,7 @@ impl Page {
 
 #[cfg(test)]
 mod tests {
+    use crate::error::ErrorKind;
     use base64::prelude::*;
     use serde_json::json;
 
@@ -217,8 +218,8 @@ mod tests {
             .unwrap_err();
 
         assert!(
-            matches!(&error, SeleniumBaseError::TestLifecycle(text)
-                if text == "stopped at the debug prompt"),
+            matches!(error.kind(), ErrorKind::TestLifecycle(text)
+            if text == "stopped at the debug prompt"),
             "unexpected error: {error}"
         );
     }

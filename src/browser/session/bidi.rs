@@ -145,7 +145,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     ///
     /// # Examples
@@ -168,7 +168,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     ///
     /// # Examples
@@ -196,7 +196,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     ///
     /// # Examples
@@ -221,7 +221,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     pub async fn bidi_listen_network_with_buffer(
         &self,
@@ -274,11 +274,11 @@ impl BrowserSession {
         Ok(rx)
     }
 
-    /// Subscribes exclusively to outgoing request events (`network.beforeRequestSent`).
+    /// Subscribes to WebDriver BiDi events of type `E` over a bounded channel.
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     async fn bidi_listen_event<E>(&self, buffer: usize) -> Result<Receiver<E>, SeleniumBaseError>
     where
@@ -310,6 +310,12 @@ impl BrowserSession {
         Ok(rx)
     }
 
+    /// Subscribes exclusively to outgoing request events (`network.beforeRequestSent`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
+    /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     pub async fn bidi_listen_requests(
         &self,
     ) -> Result<Receiver<BeforeRequestSent>, SeleniumBaseError> {
@@ -321,7 +327,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
     /// Returns [`SeleniumBaseError`] if establishing BiDi or subscribing fails.
     pub async fn bidi_listen_responses(
         &self,
@@ -335,7 +341,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
     /// Returns [`SeleniumBaseError`] if registering the intercept fails.
     pub async fn bidi_add_intercept(
         &self,
@@ -353,7 +359,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
     /// Returns [`SeleniumBaseError`] if the BiDi command fails.
     pub async fn bidi_continue_request(&self, request: RequestId) -> Result<(), SeleniumBaseError> {
         let bidi = self.bidi().await?;
@@ -367,7 +373,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
     /// Returns [`SeleniumBaseError`] if the BiDi command fails.
     pub async fn bidi_continue_response(
         &self,
@@ -384,7 +390,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::SessionNotStarted`] if no session is active.
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
     /// Returns [`SeleniumBaseError`] if the BiDi command fails.
     pub async fn bidi_fail_request(&self, request: RequestId) -> Result<(), SeleniumBaseError> {
         let bidi = self.bidi().await?;
@@ -398,6 +404,7 @@ impl BrowserSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
     use serde_json::json;
     use thirtyfour::bidi::modules::log::LogLevel;
 
@@ -531,42 +538,60 @@ mod tests {
         let session = BrowserSession::disconnected();
 
         assert!(matches!(
-            session.bidi_listen_logs().await,
-            Err(SeleniumBaseError::SessionNotStarted)
+            session
+                .bidi_listen_logs()
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
         ));
         assert!(matches!(
-            session.bidi_listen_network().await,
-            Err(SeleniumBaseError::SessionNotStarted)
+            session
+                .bidi_listen_network()
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
         ));
         assert!(matches!(
-            session.bidi_listen_requests().await,
-            Err(SeleniumBaseError::SessionNotStarted)
+            session
+                .bidi_listen_requests()
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
         ));
         assert!(matches!(
-            session.bidi_listen_responses().await,
-            Err(SeleniumBaseError::SessionNotStarted)
+            session
+                .bidi_listen_responses()
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
         ));
         assert!(matches!(
-            session.bidi_add_intercept(vec![], None).await,
-            Err(SeleniumBaseError::SessionNotStarted)
+            session
+                .bidi_add_intercept(vec![], None)
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
         ));
         assert!(matches!(
             session
                 .bidi_continue_request(RequestId::from("r1".to_string()))
-                .await,
-            Err(SeleniumBaseError::SessionNotStarted)
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
         ));
         assert!(matches!(
             session
                 .bidi_continue_response(RequestId::from("r1".to_string()))
-                .await,
-            Err(SeleniumBaseError::SessionNotStarted)
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
         ));
         assert!(matches!(
             session
                 .bidi_fail_request(RequestId::from("r1".to_string()))
-                .await,
-            Err(SeleniumBaseError::SessionNotStarted)
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
         ));
     }
 }

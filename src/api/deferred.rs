@@ -51,7 +51,7 @@
 
 use crate::api::base_case::BaseCase;
 use crate::api::page_scripts::TextMatch;
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 use crate::utils::selectors::Selector;
 
 /// A single deferred assertion.
@@ -110,9 +110,9 @@ impl AssertTarget for BaseCase {
     async fn assert_element(&mut self, css: &Selector) -> Result<(), SeleniumBaseError> {
         BaseCase::wait_for_element_visible(self, css, DEFERRED_WAIT_SECS)
             .await
-            .map_err(|error| match error {
-                SeleniumBaseError::InvalidSelector(_) => error,
-                _ => SeleniumBaseError::AssertionFailed(format!(
+            .map_err(|error| match error.kind() {
+                ErrorKind::InvalidSelector(_) => error,
+                _ => SeleniumBaseError::assertion_failed(format!(
                     "element '{css}' was not visible after {DEFERRED_WAIT_SECS}s"
                 )),
             })
@@ -121,9 +121,9 @@ impl AssertTarget for BaseCase {
     async fn assert_element_present(&mut self, css: &Selector) -> Result<(), SeleniumBaseError> {
         BaseCase::wait_for_element_present(self, css, DEFERRED_WAIT_SECS)
             .await
-            .map_err(|error| match error {
-                SeleniumBaseError::InvalidSelector(_) => error,
-                _ => SeleniumBaseError::AssertionFailed(format!(
+            .map_err(|error| match error.kind() {
+                ErrorKind::InvalidSelector(_) => error,
+                _ => SeleniumBaseError::assertion_failed(format!(
                     "element '{css}' was not present after {DEFERRED_WAIT_SECS}s"
                 )),
             })
@@ -146,9 +146,9 @@ impl AssertTarget for BaseCase {
     async fn assert_non_empty_text(&mut self, css: &Selector) -> Result<(), SeleniumBaseError> {
         BaseCase::wait_for_non_empty_text(self, css, DEFERRED_WAIT_SECS)
             .await
-            .map_err(|error| match error {
-                SeleniumBaseError::InvalidSelector(_) => error,
-                _ => SeleniumBaseError::AssertionFailed(format!(
+            .map_err(|error| match error.kind() {
+                ErrorKind::InvalidSelector(_) => error,
+                _ => SeleniumBaseError::assertion_failed(format!(
                     "element '{css}' showed no text after {DEFERRED_WAIT_SECS}s"
                 )),
             })
@@ -310,7 +310,7 @@ impl DeferredAsserts {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] listing every failure,
+    /// Returns [`ErrorKind::AssertionFailed`] listing every failure,
     /// each with the URL of the page it was evaluated on.
     pub async fn process(&mut self, sb: &mut BaseCase) -> Result<(), SeleniumBaseError> {
         self.run_queued(sb).await;
@@ -397,7 +397,7 @@ impl DeferredAsserts {
         }
         let failures = std::mem::take(&mut self.failures);
         let lines: Vec<String> = failures.iter().map(ToString::to_string).collect();
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "{} deferred assertion(s) failed:\n{}",
             failures.len(),
             lines.join("\n")
@@ -488,7 +488,7 @@ mod tests {
                 .push(format!("exact text {text} in {css} on {}", self.url));
             match self.text_of(css) {
                 Some(content) if content == text => Ok(()),
-                _ => Err(SeleniumBaseError::AssertionFailed(format!(
+                _ => Err(SeleniumBaseError::assertion_failed(format!(
                     "exact text '{text}' not found in {css}"
                 ))),
             }
@@ -503,7 +503,7 @@ mod tests {
                 {
                     Ok(())
                 }
-                _ => Err(SeleniumBaseError::AssertionFailed(format!(
+                _ => Err(SeleniumBaseError::assertion_failed(format!(
                     "{css} has no visible text"
                 ))),
             }
@@ -522,7 +522,7 @@ mod tests {
                 .find(|(selector, _)| *selector == css.as_str())
             {
                 Some((_, content)) if content.contains(text) => Ok(()),
-                _ => Err(SeleniumBaseError::AssertionFailed(format!(
+                _ => Err(SeleniumBaseError::assertion_failed(format!(
                     "text '{text}' not found in {css}"
                 ))),
             }

@@ -238,7 +238,7 @@ mod tests {
     }
 
     fn boom() -> SeleniumBaseError {
-        SeleniumBaseError::AssertionFailed("boom".to_owned())
+        SeleniumBaseError::assertion_failed("boom".to_owned())
     }
 
     fn read(path: &Path) -> String {

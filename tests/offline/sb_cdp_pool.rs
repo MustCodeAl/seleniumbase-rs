@@ -268,10 +268,8 @@ async fn waiting_gives_up_after_the_timeout_and_a_freed_slot_is_usable_again() {
     let holder = pool.acquire().await.unwrap();
 
     let error = pool.acquire().await.unwrap_err();
-    assert!(
-        matches!(error, SeleniumBaseError::WaitTimeout { .. }),
-        "{error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::WaitTimeout{ .. }),
+    "{error}");
     assert!(error.to_string().contains("pool"), "{error}");
 
     holder.release().await;
@@ -330,10 +328,8 @@ async fn a_failed_launch_is_reported_and_does_not_leak_a_slot() {
     let pool = pool(&fleet, options(1, 1));
 
     let error = pool.acquire().await.unwrap_err();
-    assert!(
-        matches!(error, SeleniumBaseError::BrowserLaunch { .. }),
-        "{error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::BrowserLaunch{ .. }),
+    "{error}");
 
     // With one slot in total, a leaked permit would make this time out.
     pool.acquire()
@@ -353,10 +349,8 @@ async fn a_closed_pool_closes_its_browsers_and_refuses_new_leases() {
 
     assert!(!fleet.browser(0).is_connected());
     let error = pool.acquire().await.unwrap_err();
-    assert!(
-        matches!(error, SeleniumBaseError::BrowserDisconnected { .. }),
-        "{error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::BrowserDisconnected{ .. }),
+    "{error}");
     assert_eq!(pool.stats().await.browsers, 0);
 }
 
@@ -374,10 +368,7 @@ async fn closing_wakes_workers_that_were_waiting() {
     pool.close().await;
 
     let result = waiter.await.unwrap();
-    assert!(matches!(
-        result,
-        Err(SeleniumBaseError::BrowserDisconnected { .. })
-    ));
+    assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::BrowserDisconnected{ .. }) ));
 }
 
 fn session_cookie_reply() -> Value {
@@ -475,10 +466,8 @@ fn pool_options_reject_nonsense() {
         PoolOptions::builder().max_browsers(1000),
         PoolOptions::builder().acquire_timeout(Duration::ZERO),
     ] {
-        assert!(
-            matches!(builder.build(), Err(SeleniumBaseError::InvalidConfig(_))),
-            "{builder:?}"
-        );
+        assert!(matches!(builder.build().map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ),
+        "{builder:?}");
     }
     let ok = PoolOptions::builder()
         .max_browsers(3)

@@ -54,10 +54,10 @@ impl DevtoolsRequest {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] when the proxy cannot be
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when the proxy cannot be
     /// parsed, Chromium is combined with an explicit binary, or the request
     /// names plugins and this build cannot run any; and
-    /// [`SeleniumBaseError::Plugin`] for a plugin name this build does not have
+    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for a plugin name this build does not have
     /// or options a plugin refuses.
     pub fn launch_options(&self) -> Result<LaunchOptions, SeleniumBaseError> {
         self.plugins.ensure_supported()?;
@@ -103,7 +103,7 @@ impl DevtoolsRequest {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] naming the port when something
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the port when something
 /// already listens on it.
 pub fn ensure_port_is_free(port: u16) -> Result<(), SeleniumBaseError> {
     if port == 0 {

@@ -46,8 +46,8 @@ pub struct Translation {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Json`] if `json` is not JSON, or
-/// [`SeleniumBaseError::InvalidConfig`] if it has no `steps` list.
+/// Returns [`ErrorKind::Json`](crate::ErrorKind::Json) if `json` is not JSON, or
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if it has no `steps` list.
 pub fn translate_scenario(
     json: &str,
     language: Language,

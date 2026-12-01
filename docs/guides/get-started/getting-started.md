@@ -241,7 +241,7 @@ Per-request client timeout for a remote grid, in seconds. Unset by default.
 </ParamField>
 
 A value that does not parse (a non-number, or a `SB_LOG_FORMAT` other than
-`pretty` or `json`) makes `from_env` return `SeleniumBaseError::InvalidConfig`;
+`pretty` or `json`) makes `from_env` return `ErrorKind::InvalidConfig`;
 `from_env_lenient` keeps the good values and lists the bad ones.
 
 ## A complete example that needs no network
@@ -374,7 +374,7 @@ needs no second crate.
 | An element on the WebDriver engine | `use seleniumbase_rs::Element;` (a selector is a plain string; `Key` and `SelectBy` are at the crate root too) | `thirtyfour` |
 | The raw `thirtyfour` element behind an `Element`, or the driver behind a session | `use seleniumbase_rs::drivers::{WebDriver, WebElement};` (and `WebDriverError` for the calls made on them) | `thirtyfour` |
 | A browser cookie, from either engine | `use seleniumbase_rs::{Cookie, SameSite};` | `thirtyfour` |
-| Why the driver failed a command (no such alert, window or frame; a script that threw) | `use seleniumbase_rs::{DriverErrorKind, SeleniumBaseError};` and `SeleniumBaseError::WebDriver(error)` with `error.kind()` | `thirtyfour` |
+| Why the driver failed a command (no such alert, window or frame; a script that threw) | `use seleniumbase_rs::{DriverErrorKind, ErrorKind, SeleniumBaseError};` and `ErrorKind::WebDriver(error)` via `error.kind()` | `thirtyfour` |
 | A named key for `Element::press` or `Locator::press` | `use seleniumbase_rs::Key;` (one `Key` for both engines; `drivers` has none) | `thirtyfour` |
 | How the network behaves (slowed down, cut off), on either engine | `use seleniumbase_rs::NetworkThrottle;` (with `std::time::Duration` for the latency) | `thirtyfour` |
 | Extra capabilities of the WebDriver engine | `use seleniumbase_rs::browser::options::CapabilityOverrides;` with `BrowserConfigBuilder::capabilities` | `thirtyfour` |

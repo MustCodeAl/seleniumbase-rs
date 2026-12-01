@@ -60,7 +60,7 @@ impl BeautifulSoup {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if `selector` is not a
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if `selector` is not a
     /// valid CSS selector.
     pub fn find(
         &self,
@@ -78,7 +78,7 @@ impl BeautifulSoup {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if `selector` is not a
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if `selector` is not a
     /// valid CSS selector.
     pub fn find_all(
         &self,
@@ -96,7 +96,7 @@ impl BeautifulSoup {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if `selector` is not a
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if `selector` is not a
     /// valid CSS selector.
     pub fn text(&self, selector: impl Into<Selector>) -> Result<Option<String>, SeleniumBaseError> {
         Ok(self.find(selector)?.map(|e| e.text))
@@ -106,7 +106,7 @@ impl BeautifulSoup {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] if `selector` is not a
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if `selector` is not a
     /// valid CSS selector.
     pub fn attribute(
         &self,
@@ -129,13 +129,13 @@ fn parse_selector(selector: &Selector) -> Result<ScraperSelector, SeleniumBaseEr
         Selector::TagName(tag) => tag.clone(),
         Selector::ClassName(class) => format!(".{class}"),
         Selector::XPath(_) | Selector::LinkText(_) | Selector::PartialLinkText(_) => {
-            return Err(SeleniumBaseError::InvalidSelector(format!(
+            return Err(SeleniumBaseError::invalid_selector(format!(
                 "'{selector}': a BeautifulSoup selector is CSS; XPath and link text need a browser"
             )));
         }
     };
     ScraperSelector::parse(&css)
-        .map_err(|e| SeleniumBaseError::InvalidSelector(format!("'{selector}': {e}")))
+        .map_err(|e| SeleniumBaseError::invalid_selector(format!("'{selector}': {e}")))
 }
 
 /// A snapshot of a parsed element with owned data.
@@ -192,6 +192,7 @@ impl SoupNode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     #[test]
     fn find_elements_and_text() {
@@ -226,7 +227,7 @@ mod tests {
         ] {
             let error = result.unwrap_err();
             assert!(
-                matches!(&error, SeleniumBaseError::InvalidSelector(message) if message.contains("'p['")),
+                matches!(error.kind(), ErrorKind::InvalidSelector(message) if message.contains("'p['")),
                 "{error:?}"
             );
         }

@@ -86,13 +86,13 @@ where
     T::Err: std::fmt::Display,
 {
     text.parse()
-        .map_err(|error| SeleniumBaseError::InvalidConfig(format!("{name}: {error}")))
+        .map_err(|error| SeleniumBaseError::invalid_config(format!("{name}: {error}")))
 }
 
 fn parse_seconds(name: &str, text: &str) -> Result<f64, SeleniumBaseError> {
     match text.trim().parse::<f64>() {
         Ok(seconds) if seconds.is_finite() && seconds >= 0.0 => Ok(seconds),
-        _ => Err(SeleniumBaseError::InvalidConfig(format!(
+        _ => Err(SeleniumBaseError::invalid_config(format!(
             "{name}: expected a number of seconds, 0 or more, not '{text}'"
         ))),
     }
@@ -136,7 +136,7 @@ impl OptionValue for Option<Duration> {
     fn assign(&mut self, name: &str, text: &str) -> Result<(), SeleniumBaseError> {
         let seconds = parse_seconds(name, text)?;
         *self = Some(Duration::try_from_secs_f64(seconds).map_err(|_| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "{name}: expected a number of seconds, 0 or more, not '{text}'"
             ))
         })?);
@@ -472,6 +472,93 @@ pub(crate) fn text_of(value: &serde_json::Value) -> Option<String> {
     }
 }
 
+/// Python literal text as JSON text: single-quoted strings become double-quoted,
+/// `True`, `False` and `None` become `true`, `false` and `null`, and a comma
+/// before a closing bracket is dropped.
+pub(crate) fn python_literal_to_json(text: &str) -> String {
+    convert_python_literal(text, false)
+}
+
+/// The Python dictionary literal in `text` written as JSON, or `None` when the
+/// text holds no braces.
+///
+/// Takes everything from the first `{` to the last `}` and drops `#` comments.
+pub(crate) fn python_dict_to_json(text: &str) -> Option<String> {
+    let start = text.find('{')?;
+    let end = text.rfind('}')?;
+    (end >= start).then(|| convert_python_literal(&text[start..=end], true))
+}
+
+fn convert_python_literal(text: &str, strip_comments: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' | '"' => push_python_string(&mut out, &mut chars, c),
+            '#' if strip_comments => {
+                for skipped in chars.by_ref() {
+                    if skipped == '\n' {
+                        out.push('\n');
+                        break;
+                    }
+                }
+            }
+            '}' | ']' => {
+                let kept = out.trim_end().len();
+                if out[..kept].ends_with(',') {
+                    out.truncate(kept - 1);
+                }
+                out.push(c);
+            }
+            c if c.is_ascii_alphabetic() || c == '_' => {
+                let mut word = String::from(c);
+                while let Some(next) = chars.peek().copied() {
+                    if next.is_ascii_alphanumeric() || next == '_' {
+                        word.push(next);
+                        chars.next();
+                    } else {
+                        break;
+                    }
+                }
+                out.push_str(match word.as_str() {
+                    "True" => "true",
+                    "False" => "false",
+                    "None" => "null",
+                    other => other,
+                });
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+fn push_python_string(
+    out: &mut String,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: char,
+) {
+    out.push('"');
+    while let Some(inner) = chars.next() {
+        match inner {
+            '\\' => match chars.next() {
+                // `\'` is just an apostrophe in JSON.
+                Some('\'') => out.push('\''),
+                Some(escaped) => {
+                    out.push('\\');
+                    out.push(escaped);
+                }
+                None => out.push('\\'),
+            },
+            ch if ch == quote => break,
+            // A double quote inside a single-quoted string needs escaping in JSON.
+            '"' => out.push_str("\\\""),
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -555,5 +642,30 @@ mod tests {
         assert_eq!(text_of(&json!(true)).as_deref(), Some("true"));
         assert_eq!(text_of(&json!(["a"])), None);
         assert_eq!(text_of(&json!({"a": 1})), None);
+    }
+
+    #[test]
+    fn python_literal_converts_quotes_booleans_none_and_trailing_commas() {
+        let out = python_literal_to_json("{'a': True, 'b': False, 'c': None, 'd': [1, 2,],}");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&out).unwrap(),
+            serde_json::json!({"a": true, "b": false, "c": null, "d": [1, 2]})
+        );
+        // `#` outside strings is preserved when comment stripping is off.
+        assert_eq!(
+            python_literal_to_json("{'k': 1} # trailing"),
+            "{\"k\": 1} # trailing"
+        );
+    }
+
+    #[test]
+    fn python_dict_slices_braces_and_strips_comments() {
+        assert_eq!(python_dict_to_json("no braces here"), None);
+        let text = "# header\ncaps = {'name': 'it\\'s \"ok\"', # comment\n 'flag': True,}\n";
+        let out = python_dict_to_json(text).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&out).unwrap(),
+            serde_json::json!({"name": "it's \"ok\"", "flag": true})
+        );
     }
 }

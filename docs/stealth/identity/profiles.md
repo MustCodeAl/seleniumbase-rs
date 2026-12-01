@@ -200,7 +200,9 @@ A `Natural` setting is omitted in JSON output. Each setting field can be:
 
 Loading this file via `Fingerprint::load(path)` or `from_json(text)` validates all
 types, draws any `Random` settings coherently, resolves `Mimic` records, and applies
-the specified `StealthPolicy`:
+the specified `StealthPolicy`. A fingerprint file is configuration, like a settings
+file: it can name a proxy and the proxy's login, so load only files you made or
+have read:
 
 ```rust
 use seleniumbase_rs_stealth::identity::{Fingerprint, OsType};

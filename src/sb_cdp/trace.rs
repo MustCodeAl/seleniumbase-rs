@@ -521,7 +521,7 @@ async fn take_screenshot(page: &Page) -> Option<Vec<u8>> {
 /// and never follows a link that is already there.
 async fn write_new(path: &Path, bytes: &[u8]) -> Result<(), SeleniumBaseError> {
     let fail = |error: std::io::Error| {
-        SeleniumBaseError::Io(std::io::Error::new(
+        SeleniumBaseError::from(std::io::Error::new(
             error.kind(),
             format!("cannot write the trace file {}: {error}", path.display()),
         ))
@@ -543,7 +543,7 @@ fn refuse(path: &Path, why: &str) -> SeleniumBaseError {
 
 /// An I/O failure while preparing the trace folder.
 fn folder_error(path: &Path, error: &std::io::Error) -> SeleniumBaseError {
-    SeleniumBaseError::Io(std::io::Error::new(
+    SeleniumBaseError::from(std::io::Error::new(
         error.kind(),
         format!(
             "cannot prepare the trace folder {}: {error}",
@@ -943,10 +943,10 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `dir` is not a folder the
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `dir` is not a folder the
     /// trace may use (it must be absent, in a parent that exists, or an existing
     /// empty folder that is not a symbolic link) or if a trace already runs on
-    /// this tab, and [`SeleniumBaseError::CdpDriver`] if the browser refuses
+    /// this tab, and [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses
     /// the page script.
     pub async fn start_trace_with(
         &self,
@@ -1005,9 +1005,9 @@ impl TraceRecorder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if a file cannot be written (the
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if a file cannot be written (the
     /// folder, or a file in it, was changed meanwhile) and
-    /// [`SeleniumBaseError::Json`] if the data cannot be serialised. A failure
+    /// [`ErrorKind::Json`](crate::ErrorKind::Json) if the data cannot be serialised. A failure
     /// of the network log alone is not an error: the viewer says it is missing.
     pub async fn stop(mut self) -> Result<Trace, SeleniumBaseError> {
         self.unregister();
@@ -1071,6 +1071,7 @@ impl Drop for TraceRecorder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
     use crate::sb_cdp::{Browser, MockCtrl};
 
     const SECRET: &str = "hunter2-secret-value";
@@ -1276,7 +1277,10 @@ mod tests {
         let result = page.goto("https://admin:s3cret@staging.internal/").await;
         recorder.stop().await.unwrap();
 
-        assert!(matches!(result, Err(SeleniumBaseError::Navigation { .. })));
+        assert!(matches!(
+            result.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::Navigation { .. })
+        ));
         let file = json_file(&dir, "trace.json");
         let action = &file["actions"][0];
         assert_eq!(action["ok"], false);
@@ -1363,7 +1367,10 @@ mod tests {
 
         let second = page.start_trace(temp.path().join("other")).await;
 
-        assert!(matches!(second, Err(SeleniumBaseError::InvalidConfig(_))));
+        assert!(matches!(
+            second.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::InvalidConfig(_))
+        ));
         assert!(!temp.path().join("other").exists());
     }
 
@@ -1675,7 +1682,10 @@ mod tests {
         for path in refused {
             let result = page.start_trace(&path).await;
             assert!(
-                matches!(result, Err(SeleniumBaseError::InvalidConfig(_))),
+                matches!(
+                    result.as_ref().map_err(SeleniumBaseError::kind),
+                    Err(ErrorKind::InvalidConfig(_))
+                ),
                 "{} was not refused",
                 path.display()
             );

@@ -65,7 +65,7 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
         "async fn demo_page_flow()",
     ] {
         if !test.contains(expected) {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "the generated test is missing `{expected}`"
             )));
         }

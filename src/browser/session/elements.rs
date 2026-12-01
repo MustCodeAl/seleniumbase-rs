@@ -135,8 +135,8 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidSelector`] for an empty selector, or one that
-    /// crosses a shadow root and cannot be cut; [`SeleniumBaseError::ElementNotFound`],
+    /// [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) for an empty selector, or one that
+    /// crosses a shadow root and cannot be cut; [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound),
     /// naming the selector, if nothing matches.
     pub async fn find(&self, selector: impl Into<Selector>) -> Result<Element, SeleniumBaseError> {
         if let Some(page) = self.pure_cdp_page() {
@@ -158,7 +158,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidSelector`], as for [`find`](Self::find).
+    /// [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector), as for [`find`](Self::find).
     pub async fn find_all(
         &self,
         selector: impl Into<Selector>,
@@ -287,7 +287,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidSelector`] for a selector that can never
+    /// [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) for a selector that can never
     /// match.
     pub async fn is_displayed(
         &self,
@@ -313,6 +313,7 @@ impl BrowserSession {
 /// WebDriver in `webdriver_support`.
 #[cfg(test)]
 mod tests {
+    use crate::error::ErrorKind;
     use serde_json::{Value, json};
 
     use super::*;
@@ -422,7 +423,7 @@ mod tests {
         for selector in ["", "   ", "host ::shadow", "link="] {
             let error = session.find(selector).await.unwrap_err();
             assert!(
-                matches!(error, SeleniumBaseError::InvalidSelector(_)),
+                matches!(error.kind(), ErrorKind::InvalidSelector(_)),
                 "{selector:?}: {error:?}"
             );
             session.click(selector).await.unwrap_err();

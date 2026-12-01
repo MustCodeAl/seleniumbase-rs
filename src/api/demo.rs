@@ -680,7 +680,7 @@ impl<'a> IntoFuture for HighlightElements<'a> {
 /// has the [`color`](Self::color) `44CC88` (a hex colour without `#`), and the
 /// call returns after [`pause`](Self::pause) (none, so the next action starts
 /// during the flash). A colour that is not hex is an
-/// [`InvalidConfig`](SeleniumBaseError::InvalidConfig) error.
+/// [`InvalidConfig`](crate::ErrorKind::InvalidConfig) error.
 #[must_use = "nothing happens until the call is awaited"]
 #[derive(Debug)]
 pub struct Flash<'a> {

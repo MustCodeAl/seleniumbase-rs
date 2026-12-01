@@ -89,7 +89,7 @@ Why a geo lookup or a country code was refused.
 pub trait LocaleExt
 ```
 
-What the scrape layer adds to the core's [`Locale`].
+What the scrape layer adds to the core's [`Locale`] (sealed via `LocaleTarget` for `Locale`).
 
 ### `LocaleExt` methods
 

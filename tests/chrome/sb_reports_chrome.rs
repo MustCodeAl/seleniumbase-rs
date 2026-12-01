@@ -45,7 +45,7 @@ async fn a_failing_cdp_test_is_on_the_dashboard_with_the_evidence_of_a_real_page
                 TestStatus::Untested,
                 "the dashboard shows the test while its browser runs"
             );
-            Err(SeleniumBaseError::AssertionFailed("on purpose".to_owned()))
+            Err(SeleniumBaseError::assertion_failed("on purpose".to_owned()))
         })
         .await;
     assert!(result.is_err());

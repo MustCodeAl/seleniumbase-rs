@@ -237,7 +237,7 @@ impl ProxyList {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] naming the first bad line
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the first bad line
     /// (never its password), including a name that is used twice.
     pub fn parse(text: &str) -> Result<Self, SeleniumBaseError> {
         let mut list = Self::new();
@@ -258,7 +258,7 @@ impl ProxyList {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if the file cannot be read, or the
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the file cannot be read, or the
     /// error of [`parse`](Self::parse).
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self, SeleniumBaseError> {
         Self::parse(&std::fs::read_to_string(path)?)
@@ -268,7 +268,7 @@ impl ProxyList {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `spec` is not a valid
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `spec` is not a valid
     /// proxy, or if `name` is given and already in use or not a plain name.
     pub fn insert(&mut self, name: Option<&str>, spec: &str) -> Result<(), SeleniumBaseError> {
         if let Some(name) = name {
@@ -298,7 +298,7 @@ impl ProxyList {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `spec` is not a valid
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `spec` is not a valid
     /// proxy.
     pub fn add(&mut self, spec: &str) -> Result<(), SeleniumBaseError> {
         self.insert(None, spec)
@@ -318,7 +318,7 @@ impl ProxyList {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `value` is neither a
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `value` is neither a
     /// name in the list nor a valid proxy.
     pub fn resolve(&self, value: &str) -> Result<String, SeleniumBaseError> {
         let value = value.trim();

@@ -3,10 +3,10 @@ title: "Selenium IDE Migration"
 sidebarTitle: "Selenium IDE"
 ---
 
-<Badge color="orange">Legacy .html format</Badge>
+<Badge color="orange">Legacy .html format</Badge> <Badge color="blue">Feature: cli</Badge>
 
 If you have legacy Selenium IDE `.html` test cases, SeleniumBase for Rust can
-parse them into a list of commands that you can replay with `BaseCase`. This
+parse them into a list of commands that you can replay with `BaseCase` (enable `features = ["cli"]` in the library manifest for `utilities::selenium_ide`). This
 guide shows how to migrate those tests into Rust code.
 
 <Info>

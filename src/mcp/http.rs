@@ -90,8 +90,9 @@ pub struct HttpOptions {
     /// The URL path of the endpoint, such as `/mcp`.
     pub path: String,
     /// The bearer token every request must carry, if any. Required when
-    /// `listen` is not a loopback address.
-    pub token: Option<String>,
+    /// `listen` is not a loopback address. Held as a secret: `Debug` never
+    /// shows it, and its memory is wiped when it is dropped.
+    pub token: Option<secrecy::SecretString>,
     /// Origins, besides the loopback ones, that may send requests, written
     /// `scheme://host[:port]` (or `null`). A request with no `Origin` header is
     /// always let in: only browsers send one.
@@ -175,7 +176,7 @@ impl HttpOptions {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] (exit status 2) for a path
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) (exit status 2) for a path
     /// that is not an absolute URL path, a session cap of 0, an idle time of 0,
     /// an empty token or one with spaces, an origin or host that does not
     /// parse, a `listen` address that is not loopback while no token is set, and no token at all unless [`no_token`](HttpOptionsBuilder::no_token) was called.
@@ -192,7 +193,8 @@ impl HttpOptions {
         }
         check_path(&self.path)?;
         if let Some(token) = &self.token {
-            check_token(token)?;
+            use secrecy::ExposeSecret as _;
+            check_token(token.expose_secret())?;
         }
         for origin in &self.allow_origins {
             parse_origin(origin).map_err(|reason| {
@@ -290,7 +292,7 @@ impl HttpOptionsBuilder {
 
     /// Requires `Authorization: Bearer <token>` on every request.
     pub fn token(mut self, token: impl Into<String>) -> Self {
-        self.options.token = Some(token.into());
+        self.options.token = Some(secrecy::SecretString::from(token.into()));
         self
     }
 
@@ -332,7 +334,7 @@ impl HttpOptionsBuilder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] (exit status 2) for the
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) (exit status 2) for the
     /// reasons [`HttpOptions::validate`] lists.
     pub fn build(self) -> Result<HttpOptions, SeleniumBaseError> {
         self.options.validate()?;
@@ -345,8 +347,8 @@ impl HttpOptionsBuilder {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Mcp`] if the system gives no random bytes.
-pub fn generate_token() -> Result<String, SeleniumBaseError> {
+/// Returns [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) if the system gives no random bytes.
+pub fn generate_token() -> Result<secrecy::SecretString, SeleniumBaseError> {
     use ring::rand::SecureRandom;
     use std::fmt::Write as _;
     let mut bytes = [0u8; 32];
@@ -355,12 +357,13 @@ pub fn generate_token() -> Result<String, SeleniumBaseError> {
         .map_err(|_unspecified| {
             SeleniumBaseError::mcp("http", "the system gave no random bytes for a token")
         })?;
-    Ok(bytes
-        .iter()
-        .fold(String::with_capacity(64), |mut hex, byte| {
+    Ok(secrecy::SecretString::from(bytes.iter().fold(
+        String::with_capacity(64),
+        |mut hex, byte| {
             let _ = write!(hex, "{byte:02x}");
             hex
-        }))
+        },
+    )))
 }
 
 /// Why a request was turned away before it reached the MCP service.
@@ -416,7 +419,10 @@ impl Gate {
         );
         Self {
             path: options.path.clone(),
-            token_digest: options.token.as_deref().map(digest),
+            token_digest: options.token.as_ref().map(|token| {
+                use secrecy::ExposeSecret as _;
+                digest(token.expose_secret())
+            }),
             hosts,
             origins: options
                 .allow_origins
@@ -701,8 +707,8 @@ impl HttpServer {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if the options fail
-    /// [`HttpOptions::validate`], and [`SeleniumBaseError::Mcp`] if the address
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the options fail
+    /// [`HttpOptions::validate`], and [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) if the address
     /// cannot be bound.
     pub async fn bind_with<S, F>(
         options: HttpOptions,
@@ -830,7 +836,7 @@ impl HttpServer {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Mcp`] if the listener fails.
+    /// Returns [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) if the listener fails.
     pub async fn serve<F>(self, shutdown: F) -> Result<(), SeleniumBaseError>
     where
         F: Future<Output = ()> + Send + 'static,
@@ -889,10 +895,10 @@ impl HttpServer {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] for options that fail
-/// [`HttpOptions::validate`] (nothing is bound then), [`SeleniumBaseError::Mcp`]
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for options that fail
+/// [`HttpOptions::validate`] (nothing is bound then), [`ErrorKind::Mcp`](crate::ErrorKind::Mcp)
 /// if the address cannot be bound or the listener fails, and
-/// [`SeleniumBaseError::Unsupported`] if the signal handlers cannot be
+/// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the signal handlers cannot be
 /// installed.
 pub async fn serve_http(
     profile: Profile,
@@ -1163,13 +1169,11 @@ fn digest(text: &str) -> [u8; 32] {
     out
 }
 
-/// Whether two digests are equal, looking at every byte whatever they hold.
+/// Whether two digests are equal, in time that does not depend on where they differ.
 fn same_digest(left: &[u8; 32], right: &[u8; 32]) -> bool {
-    let difference = left
-        .iter()
-        .zip(right)
-        .fold(0_u8, |seen, (a, b)| seen | (a ^ b));
-    std::hint::black_box(difference) == 0
+    use subtle::ConstantTimeEq as _;
+
+    left[..].ct_eq(&right[..]).into()
 }
 
 /// The credential of an `Authorization: Bearer` header.
@@ -1241,11 +1245,16 @@ mod tests {
 
     #[test]
     fn a_made_token_is_long_random_hex() {
+        use secrecy::ExposeSecret as _;
         let first = generate_token().expect("random bytes");
         let second = generate_token().expect("random bytes");
-        assert_eq!(first.len(), 64);
-        assert!(first.chars().all(|c| c.is_ascii_hexdigit()), "{first}");
-        assert_ne!(first, second);
+        assert_eq!(first.expose_secret().len(), 64);
+        assert!(
+            first.expose_secret().chars().all(|c| c.is_ascii_hexdigit()),
+            "{}",
+            first.expose_secret()
+        );
+        assert_ne!(first.expose_secret(), second.expose_secret());
     }
 
     fn refused(builder: HttpOptionsBuilder) -> String {
@@ -1575,6 +1584,17 @@ mod tests {
             "",
         ] {
             assert_eq!(with(value), Err(Refusal::Unauthorized), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn equal_digests_are_the_same_and_one_changed_byte_is_not() {
+        let token = digest("s3cret");
+        assert!(same_digest(&token, &digest("s3cret")));
+        for at in [0, 15, 31] {
+            let mut other = token;
+            other[at] ^= 1;
+            assert!(!same_digest(&token, &other), "byte {at}");
         }
     }
 

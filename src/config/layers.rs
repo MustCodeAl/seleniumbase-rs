@@ -59,7 +59,7 @@ impl Layer {
     pub(crate) fn of_settings(settings: &Settings) -> Result<Self, SeleniumBaseError> {
         match Value::serialize(settings).map_err(unserializable)? {
             Value::Dict(_, dict) => Ok(Self::new(Metadata::named("code"), dict)),
-            other => Err(SeleniumBaseError::InvalidConfig(format!(
+            other => Err(SeleniumBaseError::invalid_config(format!(
                 "the settings serialize as {}, not as a table",
                 other.to_actual()
             ))),
@@ -277,7 +277,7 @@ fn forget_at(dict: &mut Dict, path: &[String]) -> bool {
 }
 
 fn unserializable(error: figment::Error) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(format!("the settings cannot be layered: {error}"))
+    SeleniumBaseError::invalid_config(format!("the settings cannot be layered: {error}"))
 }
 
 #[cfg(test)]

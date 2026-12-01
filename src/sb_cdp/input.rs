@@ -130,7 +130,7 @@ impl Mouse {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn move_to(&self, at: Point) -> Result<(), SeleniumBaseError> {
         self.dispatch("mouseMoved", at, None, 0, 0).await
     }
@@ -139,7 +139,7 @@ impl Mouse {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn down(&self, at: Point, button: Button) -> Result<(), SeleniumBaseError> {
         self.dispatch("mousePressed", at, Some(button), button.mask(), 1)
             .await
@@ -149,7 +149,7 @@ impl Mouse {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn up(&self, at: Point, button: Button) -> Result<(), SeleniumBaseError> {
         self.dispatch("mouseReleased", at, Some(button), 0, 1).await
     }
@@ -198,7 +198,7 @@ impl Mouse {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn click(&self, at: Point) -> Result<(), SeleniumBaseError> {
         self.click_n(at, Button::Left, 1).await
     }
@@ -207,7 +207,7 @@ impl Mouse {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn double_click(&self, at: Point) -> Result<(), SeleniumBaseError> {
         self.click_n(at, Button::Left, 2).await
     }
@@ -216,7 +216,7 @@ impl Mouse {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn right_click(&self, at: Point) -> Result<(), SeleniumBaseError> {
         self.click_n(at, Button::Right, 1).await
     }
@@ -225,7 +225,7 @@ impl Mouse {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn drag(&self, from: Point, to: Point) -> Result<(), SeleniumBaseError> {
         self.move_to(from).await?;
         self.down(from, Button::Left).await?;
@@ -245,7 +245,7 @@ impl Mouse {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn wheel(&self, at: Point, dx: f64, dy: f64) -> Result<(), SeleniumBaseError> {
         self.page
             .execute(
@@ -440,7 +440,7 @@ impl Keyboard {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn press(&self, key: Key) -> Result<(), SeleniumBaseError> {
         if matches!(key, Key::Enter | Key::Escape)
             && let Some(dialog) = self.page.take_open_dialog()
@@ -497,7 +497,7 @@ impl Keyboard {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn type_text(&self, text: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         if self.page.append_dialog_text(text.as_ref()) {
             return Ok(());
@@ -515,7 +515,7 @@ impl Keyboard {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn type_char(&self, ch: char) -> Result<(), SeleniumBaseError> {
         if let Some(key) = crate::utils::keys::Keys::to_key(ch) {
             return self.press(key).await;
@@ -600,7 +600,7 @@ impl Keyboard {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn insert_text(&self, text: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         if self.page.append_dialog_text(text.as_ref()) {
             return Ok(());

@@ -1117,7 +1117,7 @@ DevTools.
 <Accordion title="A plugin refuses the browser" icon="puzzle-piece">
 
 A plugin with `Requirements::HEADFUL` refuses a headless launch with a
-`SeleniumBaseError::Plugin` error. `sbrs plugin info NAME` lists what a plugin
+`ErrorKind::Plugin` error. `sbrs plugin info NAME` lists what a plugin
 needs. Run headed, or drop that plugin. See [Browser plugins](/plugins/guide).
 
 </Accordion>

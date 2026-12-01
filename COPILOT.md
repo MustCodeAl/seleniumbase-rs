@@ -33,7 +33,7 @@ last raised. Raise it deliberately and keep the `msrv` CI job and the
 | `src/browser/` | `BrowserConfig`, `BrowserSession`, launcher/downloader. |
 | `src/evasion/` | Anti-detection: CDP wrappers, evasions, fingerprint profiles, binary patcher, reactor. |
 | `src/profile_payloads/` | External browser profile JSON parsing and conversion. |
-| `src/macros.rs` | User-facing macros (`selector!`, `sb_test!`, `sb_click!`, `fingerprint!`, etc.). |
+| `src/macros.rs` | The two user-facing macros, `selector!` and `sb_test!`. |
 | `src/testing/` | Feature `testing`: the rstest `sb` and `sb_cdp` fixtures for `cargo test` (reruns, time limit, evidence on failure, debug prompts); `testing/bdd` (feature `bdd`) runs Gherkin scenarios through rstest-bdd. |
 | `src/utilities/` | Python importer, Selenium IDE parser, Grid helpers. |
 | `src/mcp/` | The MCP servers (`cdp`, `driver`, `sb` and the browserless `dev`) and their tools; `src/mcp/dev/` holds the `dev` server. |
@@ -50,7 +50,7 @@ last raised. Raise it deliberately and keep the `msrv` CI job and the
 - **Async runtime**: Tokio. Tests use `#[tokio::test]`.
 - **Selectors**: Use `crate::SelectorRef` (CSS, XPath, Id, LinkText, PartialLinkText).
 - **Stealth additions**: Add JS evasions to `src/evasion/evasions.rs`, flags to `src/evasion/fingerprint.rs`, launch args to `src/evasion/options.rs` or `src/evasion/patcher.rs::engine_spoofing_args`, and expose via crate root if user-facing.
-- **Macros**: `#[macro_export]` so they live at the crate root. Import as `use seleniumbase_rs::{selector, sb_click, ...};`.
+- **Macros**: `#[macro_export]` so they live at the crate root (`selector!`, `sb_test!`). Import as `use seleniumbase_rs::{selector, sb_test};`.
 - **MCP tools**: Add a `ToolDef` in `src/mcp/` (see "Adding an MCP Tool" in `CONTRIBUTING.md`).
 - **Documentation**: Every public API needs a rustdoc example. Every new feature needs a tutorial or help page and an entry in `docs/SUMMARY.md`.
 - **Feature flags**: `s3`, `azure`, `gcp`, `mcp-server`, `mcp-client`, `plugins`, `pdf`, `turso`, `tui`, `gui`, `ocr`, `visual`, `testing`, `bdd`, `allure`. Keep default builds minimal (the library's default features are empty).

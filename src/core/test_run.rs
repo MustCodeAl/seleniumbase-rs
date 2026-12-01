@@ -373,14 +373,14 @@ fn seconds_since(text: &str) -> i64 {
 }
 
 fn io_error(what: &str, path: &Path, error: &io::Error) -> SeleniumBaseError {
-    SeleniumBaseError::Io(io::Error::new(
+    SeleniumBaseError::from(io::Error::new(
         error.kind(),
         format!("{what} {}: {error}", path.display()),
     ))
 }
 
 fn too_new(path: &Path, version: u32) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(format!(
+    SeleniumBaseError::invalid_config(format!(
         "{} is in format {version}, which this seleniumbase-rs (format {FORMAT_VERSION}) cannot \
          read; upgrade it or delete the folder {}",
         path.display(),
@@ -396,7 +396,7 @@ fn read_run_file(dir: &Path) -> Result<Option<RunFile>> {
         Err(error) => return Err(io_error("cannot read", &path, &error)),
     };
     let broken = |error: serde_json::Error| {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "{} is not a run file ({error}); delete the folder {} to start a new run",
             path.display(),
             dir.display()
@@ -412,7 +412,7 @@ fn read_run_file(dir: &Path) -> Result<Option<RunFile>> {
 fn write_run_file(dir: &Path, run: &RunFile) -> Result<()> {
     let path = dir.join(RUN_FILE);
     let text = serde_json::to_string(run).map_err(|error| {
-        SeleniumBaseError::InvalidConfig(format!("cannot write {}: {error}", path.display()))
+        SeleniumBaseError::invalid_config(format!("cannot write {}: {error}", path.display()))
     })?;
     write_atomically(&path, text.as_bytes())
         .map_err(|error| io_error("cannot write", &path, &error))
@@ -453,7 +453,7 @@ fn append_event(dir: &Path, event: Event) -> Result<()> {
         event,
     })
     .map_err(|error| {
-        SeleniumBaseError::InvalidConfig(format!("cannot write {}: {error}", path.display()))
+        SeleniumBaseError::invalid_config(format!("cannot write {}: {error}", path.display()))
     })?;
     text.push('\n');
     let mut file = OpenOptions::new()
@@ -684,7 +684,7 @@ impl TestRun {
                 .map_err(|error| error.to_string())
             })
             .clone()
-            .map_err(|message| SeleniumBaseError::InvalidConfig(message.clone()))
+            .map_err(|message| SeleniumBaseError::invalid_config(message.clone()))
     }
 
     /// Opens the run of `key` under `root`: joins it when one with that key
@@ -744,7 +744,7 @@ impl TestRun {
         let root = root.into();
         let state = root.join(RUN_DIR);
         let Some(run) = read_run_file(&state)? else {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "there is no test run in {} (looked for {}); run tests that use the sb fixture first",
                 root.display(),
                 state.join(RUN_FILE).display()
@@ -948,7 +948,7 @@ impl TestRun {
     }
 
     fn no_run(&self) -> SeleniumBaseError {
-        SeleniumBaseError::InvalidConfig(format!(
+        SeleniumBaseError::invalid_config(format!(
             "there is no test run in {} (looked for {}); the folder was removed during the run",
             self.state.root.display(),
             self.state_dir().join(RUN_FILE).display()
@@ -1224,12 +1224,7 @@ impl TestRecorder {
     /// `no_screenshot`) and `page_source.html` in the test's folder. Each item
     /// is given at most five seconds, and one that fails is left out. With
     /// `list_fail_page` it prints `=> Fail Page: <url>`.
-    ///
-    /// A skip is not a failure; this does nothing for one.
     pub async fn on_failure(&mut self, error: &SeleniumBaseError, page: &dyn PageEvidence) {
-        if error.is_skipped() {
-            return;
-        }
         let settings = self.run.settings().clone();
         let url = within(page.current_url()).await;
         let title = within(page.page_title()).await;
@@ -1270,9 +1265,6 @@ impl TestRecorder {
         url: Option<String>,
         title: Option<String>,
     ) {
-        if error.is_skipped() {
-            return;
-        }
         let mut details = FailureDetails::from_error(error);
         details.url = url;
         details.title = title;
@@ -1319,10 +1311,6 @@ impl TestRecorder {
 
     /// Records how the test ended and rewrites the outputs of the run.
     ///
-    /// An error with [`is_skipped`](SeleniumBaseError::is_skipped) is recorded
-    /// as skipped, with its reason, and writes `skip_reason.txt`. Any other
-    /// error is a failure.
-    ///
     /// # Errors
     ///
     /// Returns an error if the run's files cannot be written. That never
@@ -1330,9 +1318,17 @@ impl TestRecorder {
     pub fn finish(self, outcome: &Result<()>) -> Result<()> {
         match outcome {
             Ok(()) => self.finish_with(Ended::Passed),
-            Err(SeleniumBaseError::Skipped(reason)) => self.finish_with(Ended::Skipped(reason)),
             Err(error) => self.finish_with(Ended::Failed(error)),
         }
+    }
+
+    /// Records a test that asked to skip with `reason`, writing `skip_reason.txt`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the run's files cannot be written.
+    pub fn skip(self, reason: &str) -> Result<()> {
+        self.finish_with(Ended::Skipped(reason))
     }
 
     /// Like [`finish`](Self::finish), for an outcome that is only borrowed.
@@ -1539,13 +1535,7 @@ impl RunFinalizer {
                 recorder.note_failure(error, url, title);
                 recorder.finish_with(Ended::Failed(error))
             }
-            Outcome::Skipped(error) => {
-                let reason = match error {
-                    SeleniumBaseError::Skipped(reason) => reason.clone(),
-                    other => other.to_string(),
-                };
-                recorder.finish_with(Ended::Skipped(&reason))
-            }
+            Outcome::Skipped(reason) => recorder.finish_with(Ended::Skipped(reason)),
             _ => recorder.finish_with(Ended::Passed),
         };
         if let Err(error) = finished {
@@ -1589,6 +1579,7 @@ impl crate::testing::Finalizer for RunFinalizer {
 
 #[cfg(all(test, feature = "testing"))]
 mod finalizer_tests {
+    use crate::error::ErrorKind;
     use async_trait::async_trait;
     use serde_json::Value;
 
@@ -1639,12 +1630,11 @@ mod finalizer_tests {
     async fn the_finalizer_records_how_an_attempt_ended() {
         let root = tempfile::tempdir().unwrap();
         let run = run(root.path());
-        let error = SeleniumBaseError::AssertionFailed("title".to_owned());
-        let skip = SeleniumBaseError::Skipped("no browser".to_owned());
+        let error = SeleniumBaseError::assertion_failed("title".to_owned());
         let cases = [
             ("f::passes", Outcome::Passed),
             ("f::fails", Outcome::Failed(&error)),
-            ("f::skips", Outcome::Skipped(&skip)),
+            ("f::skips", Outcome::Skipped("no browser")),
         ];
         for (name, outcome) in cases {
             let finalizer = RunFinalizer::new(run.clone(), TestId::named(name));
@@ -1684,7 +1674,7 @@ mod finalizer_tests {
         let status = || run.snapshot().unwrap().results[0].status;
         assert_eq!(status(), TestStatus::Untested);
 
-        let error = SeleniumBaseError::AssertionFailed("flaky".to_owned());
+        let error = SeleniumBaseError::assertion_failed("flaky".to_owned());
         let first = AttemptEnd {
             attempt: 1,
             attempts: 2,
@@ -1712,10 +1702,10 @@ mod finalizer_tests {
         let run = run(root.path());
         let finalizer = RunFinalizer::new(run.clone(), TestId::named("f::no_browser"));
         finalizer.begin("f.no_browser").await;
-        let error = SeleniumBaseError::BrowserLaunch {
+        let error = SeleniumBaseError::from(ErrorKind::BrowserLaunch {
             binary: "chrome".to_owned(),
             reason: "no display".to_owned(),
-        };
+        });
         finalizer.launch_failed(&end(Outcome::Failed(&error))).await;
 
         let results = run.snapshot().unwrap().results;
@@ -1742,7 +1732,7 @@ mod finalizer_tests {
         let folder = root.path().join("latest_logs/f.fails");
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("screenshot.png"), b"taken by the lifecycle").unwrap();
-        let error = SeleniumBaseError::AssertionFailed("title".to_owned());
+        let error = SeleniumBaseError::assertion_failed("title".to_owned());
 
         RunFinalizer::new(run.clone(), TestId::named("f::fails"))
             .finish(&end(Outcome::Failed(&error)), &Fake)

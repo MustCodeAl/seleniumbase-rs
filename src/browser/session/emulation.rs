@@ -32,13 +32,13 @@ impl BrowserSession {
     /// # Errors
     ///
     /// Returns the browser's refusal if it rejects a command, and
-    /// [`SeleniumBaseError::Unsupported`] if the session is not connected.
+    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the session is not connected.
     pub async fn apply_ad_block(&self) -> Result<(), SeleniumBaseError> {
         if self.ad_block.is_empty() {
             return Ok(());
         }
         let driver = self.driver.as_ref().ok_or_else(|| {
-            SeleniumBaseError::Unsupported("the session is not connected".to_owned())
+            SeleniumBaseError::unsupported("the session is not connected".to_owned())
         })?;
         // A WebDriver session of any mode can send DevTools commands; only the
         // CDP and UC modes keep a client for it.
@@ -88,7 +88,7 @@ impl BrowserSession {
     /// # Errors
     ///
     /// Returns the browser's refusal if it rejects a command, and
-    /// [`SeleniumBaseError::Unsupported`] if the session is not connected.
+    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the session is not connected.
     async fn apply_cdp_commands(
         &self,
         commands: &[(&'static str, Value)],
@@ -97,7 +97,7 @@ impl BrowserSession {
             return Ok(());
         }
         let driver = self.driver.as_ref().ok_or_else(|| {
-            SeleniumBaseError::Unsupported("the session is not connected".to_owned())
+            SeleniumBaseError::unsupported("the session is not connected".to_owned())
         })?;
         let own;
         let cdp = match self.cdp.as_ref() {
@@ -113,6 +113,12 @@ impl BrowserSession {
         Ok(())
     }
 
+    /// Applies mobile device metrics and user-agent emulation to the current window.
+    ///
+    /// # Errors
+    ///
+    /// Returns the browser's refusal if it rejects a command, and
+    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the session is not connected.
     pub async fn apply_mobile_emulation(&self) -> Result<(), SeleniumBaseError> {
         self.apply_cdp_commands(&self.mobile).await
     }
@@ -123,7 +129,7 @@ impl BrowserSession {
     /// # Errors
     ///
     /// Returns the browser's refusal if it rejects a command, and
-    /// [`SeleniumBaseError::Unsupported`] if the session is not connected.
+    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the session is not connected.
     pub async fn apply_launch_emulation(&self) -> Result<(), SeleniumBaseError> {
         self.apply_cdp_commands(&self.emulation).await
     }
@@ -163,7 +169,7 @@ pub(super) fn fingerprint_blocklist(_config: &BrowserConfig) -> Vec<String> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] for a list that needs more
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a list that needs more
 /// patterns than the browser is given.
 pub(super) fn ad_block_commands(
     config: &BrowserConfig,
@@ -279,6 +285,7 @@ pub(super) fn launch_emulation_commands(config: &BrowserConfig) -> Vec<(&'static
 /// `webdriver_support` (no browser): which DevTools commands a session sends.
 #[cfg(test)]
 mod ad_block_tests {
+    use crate::error::ErrorKind;
     use serde_json::json;
 
     use super::test_support::{config_for, devtools_commands};
@@ -412,8 +419,8 @@ mod ad_block_tests {
             .build()
             .expect("a valid config");
         assert!(matches!(
-            ad_block_commands(&config),
-            Err(SeleniumBaseError::InvalidConfig(_))
+            ad_block_commands(&config).map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::InvalidConfig(_))
         ));
     }
 
@@ -583,7 +590,10 @@ mod ad_block_tests {
         let connected = BrowserSession::connect(config).await;
 
         assert!(
-            matches!(connected, Err(SeleniumBaseError::CdpDriver(_))),
+            matches!(
+                connected.as_ref().map_err(SeleniumBaseError::kind),
+                Err(ErrorKind::CdpDriver(_))
+            ),
             "a block that is not in place must not look like one that is"
         );
     }
@@ -603,8 +613,8 @@ mod ad_block_tests {
         let connected = BrowserSession::connect(config).await;
 
         assert!(matches!(
-            connected,
-            Err(SeleniumBaseError::InvalidConfig(_))
+            connected.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::InvalidConfig(_))
         ));
         assert!(
             driver.requests("/session").is_empty(),

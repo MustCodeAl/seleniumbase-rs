@@ -373,21 +373,7 @@ pub(crate) async fn write_atomically_async(path: &Path, bytes: &[u8]) -> io::Res
     written
 }
 
-/// `s` safe to put in HTML text or in a quoted attribute.
-pub(crate) fn html_escape(s: &str) -> String {
-    let mut escaped = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '&' => escaped.push_str("&amp;"),
-            '<' => escaped.push_str("&lt;"),
-            '>' => escaped.push_str("&gt;"),
-            '"' => escaped.push_str("&quot;"),
-            '\'' => escaped.push_str("&#39;"),
-            _ => escaped.push(c),
-        }
-    }
-    escaped
-}
+pub(crate) use crate::common::html_escape;
 
 #[cfg(test)]
 mod tests {

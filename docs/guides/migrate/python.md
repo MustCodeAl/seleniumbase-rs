@@ -317,7 +317,7 @@ Review diagnostics printed by the importer.
 
 ## Programmatic API
 
-The same importer is available from Rust code through `import_python`,
+The same importer is available from Rust code with `features = ["cli"]` through `import_python`,
 `ImportOptions`, and `PythonSource`:
 
 ```rust,no_run

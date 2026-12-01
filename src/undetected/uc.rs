@@ -74,7 +74,7 @@ pub const CLEAR_CDC_SCRIPT: &str = r#"
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::CdpDriver`] if the CDP command fails.
+/// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the CDP command fails.
 pub async fn apply_uc_stealth(cdp: &CdpClient) -> Result<(), SeleniumBaseError> {
     cdp.execute(
         "Page.addScriptToEvaluateOnNewDocument",
@@ -88,7 +88,7 @@ pub async fn apply_uc_stealth(cdp: &CdpClient) -> Result<(), SeleniumBaseError> 
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::CdpDriver`] if `Runtime.evaluate` fails.
+/// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if `Runtime.evaluate` fails.
 pub async fn clear_cdc_properties(cdp: &CdpClient) -> Result<(), SeleniumBaseError> {
     cdp.execute(
         "Runtime.evaluate",
@@ -105,7 +105,7 @@ pub async fn clear_cdc_properties(cdp: &CdpClient) -> Result<(), SeleniumBaseErr
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::CdpDriver`] if the CDP command fails.
+/// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the CDP command fails.
 pub async fn override_user_agent(
     cdp: &CdpClient,
     user_agent: &str,
@@ -127,7 +127,7 @@ pub async fn override_user_agent(
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::CdpDriver`] if the CDP command fails.
+/// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the CDP command fails.
 pub async fn override_timezone(
     cdp: &CdpClient,
     timezone_id: &str,
@@ -144,7 +144,7 @@ pub async fn override_timezone(
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::CdpDriver`] if the CDP command fails.
+/// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the CDP command fails.
 pub async fn override_geolocation(
     cdp: &CdpClient,
     latitude: f64,

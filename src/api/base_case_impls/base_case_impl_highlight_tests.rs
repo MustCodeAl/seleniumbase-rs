@@ -145,7 +145,7 @@ mod tests_highlight {
             .timeout(Duration::ZERO)
             .await
             .expect_err("the element is not there");
-        assert!(matches!(error, SeleniumBaseError::WaitTimeout(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error:?}");
         sb.highlight_if_visible("#nope").await.unwrap();
         assert!(scripts(&driver).is_empty());
 
@@ -182,7 +182,7 @@ mod tests_highlight {
             .color("red; background:url(x)")
             .await
             .expect_err("not hex");
-        assert!(matches!(error, SeleniumBaseError::InvalidConfig(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)), "{error:?}");
         assert_eq!(scripts(&driver).len(), 1, "the bad colour reached no script");
     }
 

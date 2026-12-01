@@ -53,7 +53,7 @@ const MAX_NAME_ATTEMPTS: u32 = 1000;
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Io`] if the folder cannot be created, for
+/// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the folder cannot be created, for
 /// example because `latest_logs` is a file or the directory is read-only.
 pub fn ensure_latest_logs_dir() -> Result<PathBuf, SeleniumBaseError> {
     let path = logs_root().join(LATEST_LOGS_DIR);
@@ -123,7 +123,7 @@ pub(crate) fn deactivate_test_logs(thread: std::thread::ThreadId, dir: &Path) {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Io`] if the folder cannot be created.
+/// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the folder cannot be created.
 pub fn ensure_test_logs_dir() -> Result<PathBuf, SeleniumBaseError> {
     ensure_active_or_latest(active_test_logs(None))
 }
@@ -143,7 +143,7 @@ pub fn ensure_test_logs_dir() -> Result<PathBuf, SeleniumBaseError> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Io`] if the folder cannot be created.
+/// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the folder cannot be created.
 pub fn ensure_test_logs_dir_for(test_id: &str) -> Result<PathBuf, SeleniumBaseError> {
     ensure_active_or_latest(active_test_logs(Some(test_id)))
 }
@@ -181,7 +181,7 @@ fn ensure_active_or_latest(active: Option<PathBuf>) -> Result<PathBuf, SeleniumB
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Io`] if the folder cannot be created.
+/// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the folder cannot be created.
 pub fn ensure_latest_report_dir() -> Result<PathBuf, SeleniumBaseError> {
     let path = logs_root().join(LATEST_REPORT_DIR);
     ensure_dir(&path)?;
@@ -193,7 +193,7 @@ pub fn ensure_latest_report_dir() -> Result<PathBuf, SeleniumBaseError> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Io`] if a folder cannot be created or moved.
+/// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if a folder cannot be created or moved.
 pub fn archive_latest_report() -> Result<PathBuf, SeleniumBaseError> {
     let latest = logs_root().join(LATEST_REPORT_DIR);
     let seconds = SystemTime::now()
@@ -207,7 +207,7 @@ pub fn archive_latest_report() -> Result<PathBuf, SeleniumBaseError> {
     }
     if latest.is_dir() {
         fs::rename(&latest, &archive).map_err(|error| {
-            SeleniumBaseError::Io(io::Error::new(
+            SeleniumBaseError::from(io::Error::new(
                 error.kind(),
                 format!(
                     "failed to move {} to {}: {error}",
@@ -225,7 +225,7 @@ pub fn archive_latest_report() -> Result<PathBuf, SeleniumBaseError> {
 
 fn ensure_dir(path: &Path) -> Result<(), SeleniumBaseError> {
     fs::create_dir_all(path).map_err(|error| {
-        SeleniumBaseError::Io(io::Error::new(
+        SeleniumBaseError::from(io::Error::new(
             error.kind(),
             format!("failed to create the {} directory: {error}", path.display()),
         ))
@@ -241,7 +241,7 @@ fn ensure_dir(path: &Path) -> Result<(), SeleniumBaseError> {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] naming the offending value.
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the offending value.
 ///
 /// # Examples
 ///
@@ -268,7 +268,7 @@ pub fn bare_file_name(name: &(impl AsRef<Path> + ?Sized)) -> Result<&Path, Selen
     {
         Ok(path)
     } else {
-        Err(SeleniumBaseError::InvalidConfig(format!(
+        Err(SeleniumBaseError::invalid_config(format!(
             "a file name here must be a plain name with no directory part, not {path:?}"
         )))
     }
@@ -278,7 +278,7 @@ pub fn bare_file_name(name: &(impl AsRef<Path> + ?Sized)) -> Result<&Path, Selen
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if `name` is not a bare name.
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `name` is not a bare name.
 pub fn confined_path(dir: &Path, name: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
     Ok(dir.join(bare_file_name(&name)?))
 }
@@ -295,7 +295,7 @@ pub const SAVED_COOKIES_FOLDER: &str = "saved_cookies";
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if `requested` ends with a
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `requested` ends with a
 /// separator or has no file name (`""`, `.`, `..`).
 ///
 /// # Examples
@@ -310,7 +310,7 @@ pub const SAVED_COOKIES_FOLDER: &str = "saved_cookies";
 pub fn saved_cookies_file_name(requested: &str) -> Result<String, SeleniumBaseError> {
     let last = requested.rsplit(['/', '\\']).next().unwrap_or_default();
     if requested.ends_with(['/', '\\']) || matches!(last, "" | "." | "..") {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "{requested:?} is not a file name for cookies"
         )));
     }
@@ -455,7 +455,7 @@ fn next_stamp() -> (u128, u32) {
 /// # Errors
 ///
 /// Returns an I/O error if `dir` or the file cannot be created or written, or
-/// [`SeleniumBaseError::InvalidConfig`] if a thousand names are taken.
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if a thousand names are taken.
 pub async fn write_new_file(
     dir: &Path,
     stem: &str,
@@ -489,7 +489,7 @@ pub async fn write_new_file(
             Err(error) => return Err(error.into()),
         }
     }
-    Err(SeleniumBaseError::InvalidConfig(format!(
+    Err(SeleniumBaseError::invalid_config(format!(
         "more than {MAX_NAME_ATTEMPTS} files named like {} in {}",
         file_name(&stem, &extension),
         dir.display()
@@ -559,6 +559,7 @@ pub(crate) mod test_support {
 
 #[cfg(test)]
 mod tests {
+    use crate::error::ErrorKind;
     use std::collections::HashSet;
 
     use super::*;
@@ -733,7 +734,7 @@ mod tests {
 
         let error = ensure_dir(&file.join("logs")).unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::Io(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::Io(_)), "{error:?}");
         assert!(error.to_string().contains("failed to create"), "{error}");
     }
 

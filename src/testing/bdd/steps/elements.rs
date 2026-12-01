@@ -127,12 +127,12 @@ sb_steps! {
             "text" => sb.select_option_by_text(&selector, &text).await,
             "index" => {
                 let index = text.trim().parse::<usize>().map_err(|_| {
-                    SeleniumBaseError::InvalidConfig(format!("Not an option index: {text}"))
+                    SeleniumBaseError::invalid_config(format!("Not an option index: {text}"))
                 })?;
                 sb.select_option_by_index(&selector, index).await
             }
             "value" => sb.select_option_by_value(&selector, &text).await,
-            other => Err(SeleniumBaseError::Unsupported(format!("Unknown option: {other}"))),
+            other => Err(SeleniumBaseError::unsupported(format!("Unknown option: {other}"))),
         }
     }
         "Find {selector:string} and select {text:string} by {option}",

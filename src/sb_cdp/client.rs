@@ -120,8 +120,8 @@ impl Events {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if it does not arrive in
-    /// `timeout`, and [`SeleniumBaseError::BrowserDisconnected`] if the
+    /// Returns [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if it does not arrive in
+    /// `timeout`, and [`ErrorKind::BrowserDisconnected`](crate::ErrorKind::BrowserDisconnected) if the
     /// connection closes first.
     pub async fn wait_for(
         &mut self,
@@ -335,7 +335,7 @@ impl Client {
     }
 
     /// Ends the connection: every later command fails with
-    /// [`SeleniumBaseError::BrowserDisconnected`], and the browser drops the
+    /// [`ErrorKind::BrowserDisconnected`](crate::ErrorKind::BrowserDisconnected), and the browser drops the
     /// sessions this client attached. Closing twice is harmless.
     pub(crate) async fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);

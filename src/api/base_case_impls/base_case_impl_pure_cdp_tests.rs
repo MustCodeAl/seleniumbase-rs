@@ -128,10 +128,8 @@ mod tests_pure_cdp {
     
             let error = sb.find_element("#nowhere").await.unwrap_err();
     
-            assert!(
-                matches!(&error, SeleniumBaseError::WaitTimeout(message) if message.contains("#nowhere")),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::WaitTimeout(message) if message.contains("#nowhere")),
+            "{error:?}");
         }
     
         #[tokio::test]
@@ -145,10 +143,8 @@ mod tests_pure_cdp {
     
             let error = sb.session.find("#nowhere").await.unwrap_err();
     
-            assert!(
-                matches!(&error, SeleniumBaseError::ElementNotFound { selector, .. } if selector == "#nowhere"),
-                "{error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#nowhere"),
+            "{error:?}");
         }
 
     #[tokio::test]
@@ -213,7 +209,7 @@ mod tests_pure_cdp {
         assert!(!sb.is_element_visible("#go").await.unwrap());
         let error = sb.wait_for_element_clickable("#go", 1).await.unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::WaitTimeout(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error:?}");
         assert!(mouse(&mock).is_empty());
     }
 
@@ -285,10 +281,8 @@ mod tests_pure_cdp {
 
         let error = sb.switch_to_frame("#go").await.unwrap_err();
 
-        assert!(
-            matches!(&error, SeleniumBaseError::InvalidSelector(message) if message.contains("<div>")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidSelector(message) if message.contains("<div>")),
+        "{error:?}");
     }
 
     /// Two open tabs, `T1` and `T2`, as `Target.getTargets` lists them.
@@ -781,10 +775,8 @@ mod tests_pure_cdp {
             (events, "cdp_events", "Page::events"),
             (addon, "install_addon", "extension_dir"),
         ] {
-            assert!(
-                matches!(error, SeleniumBaseError::Unsupported(_)),
-                "{method}: {error:?}"
-            );
+            assert!(matches!(error.kind(), ErrorKind::Unsupported(_)),
+            "{method}: {error:?}");
             let text = error.to_string();
             assert!(
                 text.contains(method) && text.contains(alternative),

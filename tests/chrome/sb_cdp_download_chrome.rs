@@ -16,7 +16,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
-use seleniumbase_rs::SeleniumBaseError;
+use seleniumbase_rs::ErrorKind;
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, Page};
 
 const HOME: &str = r##"<!doctype html><html><head><title>Downloads</title></head><body>
@@ -170,7 +170,7 @@ async fn files_are_downloaded_by_address_by_click_and_under_a_chosen_name() {
         .await
         .expect_err("there is no such file");
     assert!(
-        matches!(missing, SeleniumBaseError::WaitTimeout(_)),
+        matches!(missing.kind(), ErrorKind::WaitTimeout(_)),
         "{missing:?}"
     );
 
@@ -190,7 +190,7 @@ async fn a_missing_file_and_a_click_that_downloads_nothing_are_reported() {
         .await
         .expect_err("the server answers 404");
     assert!(
-        matches!(&error, SeleniumBaseError::Download { reason, .. } if reason.contains("404")),
+        matches!(error.kind(), ErrorKind::Download{ reason, .. } if reason.contains("404")),
         "{error:?}"
     );
 
@@ -201,7 +201,7 @@ async fn a_missing_file_and_a_click_that_downloads_nothing_are_reported() {
         .await
         .expect_err("a link to a text file is not a download");
     assert!(
-        matches!(error, SeleniumBaseError::WaitTimeout(_)),
+        matches!(error.kind(), ErrorKind::WaitTimeout(_)),
         "{error:?}"
     );
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);

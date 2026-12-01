@@ -60,7 +60,7 @@ pub fn name_or_default(name: Option<&str>) -> &str {
 
 /// The error for a tour name that nothing was created under.
 pub(crate) fn missing_tour(name: &str) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(format!("Tour {{{name}}} does not exist!"))
+    SeleniumBaseError::invalid_config(format!("Tour {{{name}}} does not exist!"))
 }
 
 /// The CSS selector a tour step attaches to for `selector`, as Python's
@@ -69,7 +69,7 @@ pub(crate) fn missing_tour(name: &str) -> SeleniumBaseError {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidSelector`] for an XPath that has no CSS
+/// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) for an XPath that has no CSS
 /// equivalent: the tour libraries take CSS only.
 pub(crate) fn normalize_selector(selector: &str) -> Result<String, SeleniumBaseError> {
     if let Some(name) = selector
@@ -131,7 +131,7 @@ impl FromStr for ShepherdTheme {
             "default" => Ok(Self::Default),
             "square" => Ok(Self::Square),
             "square-dark" => Ok(Self::SquareDark),
-            _ => Err(SeleniumBaseError::InvalidConfig(format!(
+            _ => Err(SeleniumBaseError::invalid_config(format!(
                 "{text:?} is not a Shepherd theme (expected light, arrows, dark, default, \
                  square or square-dark)"
             ))),
@@ -180,7 +180,7 @@ impl FromStr for TourTheme {
             other => ShepherdTheme::from_str(other)
                 .map(Self::Shepherd)
                 .map_err(|_| {
-                    SeleniumBaseError::InvalidConfig(format!(
+                    SeleniumBaseError::invalid_config(format!(
                         "{text:?} is not a tour theme (expected bootstrap, driverjs, hopscotch, \
                      introjs, shepherd, or a Shepherd look: light, arrows, dark, default, \
                      square, square-dark)"
@@ -226,7 +226,7 @@ impl FromStr for TourAlignment {
             "bottom" => Ok(Self::Bottom),
             "left" => Ok(Self::Left),
             "right" => Ok(Self::Right),
-            _ => Err(SeleniumBaseError::InvalidConfig(format!(
+            _ => Err(SeleniumBaseError::invalid_config(format!(
                 "{text:?} is not an alignment (expected top, bottom, left or right)"
             ))),
         }
@@ -789,7 +789,7 @@ impl IntroJsColors {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) with Python's text,
     /// `Expecting a hex value color that starts with "#"!`, for a colour that
     /// is not `#` and three or six hex digits.
     pub fn new(
@@ -801,7 +801,7 @@ impl IntroJsColors {
                 if is_hex_color(color) {
                     Ok(color.to_owned())
                 } else {
-                    Err(SeleniumBaseError::InvalidConfig(
+                    Err(SeleniumBaseError::invalid_config(
                         "Expecting a hex value color that starts with \"#\"!".to_owned(),
                     ))
                 }
@@ -1020,7 +1020,7 @@ impl Tour {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a tour without steps.
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a tour without steps.
     pub(crate) fn plan(
         &self,
         name: &str,
@@ -1028,7 +1028,7 @@ impl Tour {
         colors: &IntroJsColors,
     ) -> Result<TourPlan, SeleniumBaseError> {
         if self.steps.is_empty() {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "Tour {{{name}}} has no steps! Add one with add_tour_step first."
             )));
         }

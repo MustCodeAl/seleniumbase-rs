@@ -178,7 +178,7 @@ fn warn_about_chromium_only_switches(launch: &BrowserSettings) {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] for a proxy or PAC address that
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a proxy or PAC address that
 /// does not parse, or that carries a login, which Firefox cannot be given.
 fn firefox_preferences_for(
     config: &BrowserConfig,

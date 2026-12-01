@@ -18,7 +18,7 @@ without enabling Runtime or the other detectable domains. The rest of `BaseCase`
 runs through the attached pure `Page` (see [Lifecycle and navigation](/api/lifecycle-navigation)).
 The UC-specific helpers and the ones that read a driver (`chromedriver_version`,
 `cdp_events`) have no driver to use on such a session: they return
-`SeleniumBaseError::Unsupported`, whose message names the CDP attachment,
+`ErrorKind::Unsupported`, whose message names the CDP attachment,
 instead of panicking. `reconnect()` re-attaches to the same endpoint and never
 starts a local browser or driver.
 

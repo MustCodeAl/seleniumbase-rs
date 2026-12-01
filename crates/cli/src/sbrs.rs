@@ -784,8 +784,10 @@ struct Cli {
     /// Precedence, highest first: the command line, then SB_PLUGINS (which replaces the names
     /// the file enables), then the settings file. `sbrs plugin list` shows the plugins this
     /// build has. `sbrs test` passes the names on to the tests as SB_PLUGINS.
-    #[allow(rustdoc::broken_intra_doc_links)]
-    // `[plugins]` is a TOML table in help text, not a link
+    #[allow(
+        rustdoc::broken_intra_doc_links,
+        reason = "`[plugins]` is a TOML table in help text, not a link"
+    )]
     // The flag is declared in `PluginFlags`: a completer needs an `Args` struct of its own.
     #[usage(flatten)]
     plugin_flags: plugin_flags::PluginFlags,
@@ -2202,14 +2204,14 @@ enum Commands {
 fn wrong_passphrase(
     error: seleniumbase_rs::SeleniumBaseError,
 ) -> seleniumbase_rs::SeleniumBaseError {
-    match error {
-        seleniumbase_rs::SeleniumBaseError::Unsupported(_) => {
+    match error.kind() {
+        seleniumbase_rs::ErrorKind::Authentication(_) => {
             seleniumbase_rs::SeleniumBaseError::invalid_config(
                 "decryption failed: the passphrase in SB_ENCRYPTION_KEY is wrong, or the token \
                  was modified",
             )
         }
-        other => other,
+        _ => error,
     }
 }
 
@@ -2247,8 +2249,8 @@ async fn solve_captcha_and_expect(
     wait: u64,
 ) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
     if !sb.is_cdp_mode_active() {
-        return Err(seleniumbase_rs::SeleniumBaseError::Unsupported(
-            "solve-captcha presses with DevTools input events: add --cdp or --uc".to_owned(),
+        return Err(seleniumbase_rs::SeleniumBaseError::unsupported(
+            "solve-captcha presses with DevTools input events: add --cdp or --uc",
         ));
     }
 
@@ -2265,7 +2267,7 @@ async fn solve_captcha_and_expect(
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(wait);
         while sb.execute_script(&script).await? != Value::Bool(true) {
             if std::time::Instant::now() >= deadline {
-                return Err(seleniumbase_rs::SeleniumBaseError::AssertionFailed(
+                return Err(seleniumbase_rs::SeleniumBaseError::assertion_failed(
                     format!(
                         "the text '{text}' is not on the page {wait} seconds after the CAPTCHA"
                     ),
@@ -2278,7 +2280,7 @@ async fn solve_captcha_and_expect(
     if let Some(name) = expect_cookie {
         let cookies = sb.cookies().await?;
         if !cookies.iter().any(|cookie| cookie.name == name) {
-            return Err(seleniumbase_rs::SeleniumBaseError::AssertionFailed(
+            return Err(seleniumbase_rs::SeleniumBaseError::assertion_failed(
                 format!("the browser holds no cookie named '{name}'"),
             ));
         }
@@ -2640,9 +2642,9 @@ async fn resolve_pdf(
 ///
 /// It is read from the environment and not from an argument, so it does not
 /// end up in shell history or a process listing.
-fn encryption_passphrase() -> Result<String, Box<dyn std::error::Error>> {
+fn encryption_passphrase() -> Result<secrecy::SecretString, Box<dyn std::error::Error>> {
     match std::env::var("SB_ENCRYPTION_KEY") {
-        Ok(passphrase) if !passphrase.is_empty() => Ok(passphrase),
+        Ok(passphrase) if !passphrase.is_empty() => Ok(secrecy::SecretString::from(passphrase)),
         _ => Err("set the SB_ENCRYPTION_KEY environment variable to the passphrase to use".into()),
     }
 }
@@ -4923,14 +4925,20 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
         } => run_patch_chrome_cmd(&path, cache_dir, inspect, preset, with_companions)?,
         Commands::Version => println!("sbrs {VERSION}"),
         Commands::Encrypt { text } => {
+            use secrecy::ExposeSecret as _;
             let passphrase = encryption_passphrase()?;
-            let text = text_or_stdin(text)?;
-            println!("{}", encrypt_with_passphrase(&text, &passphrase)?);
+            let text = secrecy::SecretString::from(text_or_stdin(text)?);
+            println!(
+                "{}",
+                encrypt_with_passphrase(text.expose_secret(), passphrase.expose_secret())?
+            );
         }
         Commands::Decrypt { token } => {
+            use secrecy::ExposeSecret as _;
             let passphrase = encryption_passphrase()?;
             let token = text_or_stdin(token)?;
-            let plain = decrypt_with_passphrase(&token, &passphrase).map_err(wrong_passphrase)?;
+            let plain = decrypt_with_passphrase(&token, passphrase.expose_secret())
+                .map_err(wrong_passphrase)?;
             println!("{plain}");
         }
         Commands::Doctor(options) => run_doctor(&options).await?,

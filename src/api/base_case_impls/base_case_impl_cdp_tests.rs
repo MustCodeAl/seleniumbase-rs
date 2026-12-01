@@ -138,7 +138,7 @@ mod tests_cdp_refusal {
             .await
             .unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::CdpDriver(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
         assert!(error.to_string().contains("Bogus.method"), "{error}");
         assert_eq!(error.exit_code(), 4);
     }

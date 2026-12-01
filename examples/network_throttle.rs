@@ -65,7 +65,7 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
     sb.set_network_throttle(&NetworkThrottle::default()).await?;
 
     if slow < ADDED_LATENCY {
-        return Err(SeleniumBaseError::AssertionFailed(format!(
+        return Err(SeleniumBaseError::assertion_failed(format!(
             "the throttled load took {slow:?}, less than the {ADDED_LATENCY:?} of added latency"
         )));
     }

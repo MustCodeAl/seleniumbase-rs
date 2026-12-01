@@ -545,14 +545,12 @@ mod tests {
         }
         .target()
         .unwrap();
-        assert_eq!(
-            spawn,
-            Target::Spawn {
-                program: PathBuf::from("/bin/server"),
-                args: vec!["--stdio".to_owned()],
-                env: Vec::new(),
-            }
-        );
+        let Target::Spawn { program, args, env } = spawn else {
+            panic!("a spawned server");
+        };
+        assert_eq!(program, PathBuf::from("/bin/server"));
+        assert_eq!(args, vec!["--stdio".to_owned()]);
+        assert!(env.is_empty());
         let own = Connect {
             server: Some(Profile::Cdp),
             ..Connect::default()

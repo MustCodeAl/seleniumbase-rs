@@ -97,10 +97,8 @@ async fn a_missing_element_is_reported_as_not_found_with_its_locator() {
 
     let error = page.locator("#nowhere").click().await.unwrap_err();
 
-    assert!(
-        matches!(&error, SeleniumBaseError::ElementNotFound { selector, .. } if selector == "#nowhere"),
-        "unexpected error: {error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#nowhere"),
+    "unexpected error: {error}");
     assert!(
         mock.calls_to("Input.dispatchMouseEvent").is_empty(),
         "nothing may be clicked when the element is missing"
@@ -114,10 +112,8 @@ async fn an_element_that_never_becomes_visible_is_not_interactable_rather_than_m
 
     let error = page.locator("#hidden").click().await.unwrap_err();
 
-    assert!(
-        matches!(error, SeleniumBaseError::ElementNotInteractable { .. }),
-        "unexpected error: {error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::ElementNotInteractable{ .. }),
+    "unexpected error: {error}");
 }
 
 #[test_log::test(tokio::test)]
@@ -154,10 +150,8 @@ async fn waiting_times_out_with_a_message_naming_the_locator_and_state() {
         .unwrap_err();
 
     let message = error.to_string();
-    assert!(
-        matches!(error, SeleniumBaseError::WaitTimeout { .. }),
-        "{message}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::WaitTimeout{ .. }),
+    "{message}");
     assert!(
         message.contains(".spinner") && message.contains("visible"),
         "{message}"
@@ -310,10 +304,8 @@ async fn an_unknown_dropdown_option_is_a_selector_error_naming_the_option() {
         .await
         .unwrap_err();
 
-    assert!(
-        matches!(&error, SeleniumBaseError::InvalidSelector(m) if m.contains("text=Mars")),
-        "{error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::InvalidSelector(m) if m.contains("text=Mars")),
+    "{error}");
 }
 
 #[test_log::test(tokio::test)]
@@ -327,15 +319,11 @@ async fn an_invalid_selector_is_a_selector_error_for_reads_and_for_clicks() {
     let broken = page.locator("div[");
 
     let read = broken.text().await.unwrap_err();
-    assert!(
-        matches!(&read, SeleniumBaseError::InvalidSelector(m) if m.contains("div[")),
-        "a read said: {read}"
-    );
+    assert!(matches!(read.kind(), ErrorKind::InvalidSelector(m) if m.contains("div[")),
+    "a read said: {read}");
     let click = broken.click().await.unwrap_err();
-    assert!(
-        matches!(&click, SeleniumBaseError::InvalidSelector(m) if m.contains("div[")),
-        "a click said: {click}"
-    );
+    assert!(matches!(click.kind(), ErrorKind::InvalidSelector(m) if m.contains("div[")),
+    "a click said: {click}");
     assert!(mock.calls_to("Input.dispatchMouseEvent").is_empty());
 }
 
@@ -348,7 +336,7 @@ async fn a_lost_connection_is_not_reported_as_a_missing_element() {
     let error = page.locator("#name").text().await.unwrap_err();
 
     assert!(
-        !matches!(error, SeleniumBaseError::ElementNotFound { .. }),
+        !matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
         "a dead connection said: {error}"
     );
 }
@@ -374,11 +362,9 @@ async fn a_failed_navigation_reports_the_url_and_the_browsers_reason() {
 
     let error = page.goto("https://no-such-host.invalid").await.unwrap_err();
 
-    assert!(
-        matches!(&error, SeleniumBaseError::Navigation { url, reason }
-            if url.contains("no-such-host") && reason.contains("ERR_NAME_NOT_RESOLVED")),
-        "{error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::Navigation{ url, reason }
+        if url.contains("no-such-host") && reason.contains("ERR_NAME_NOT_RESOLVED")),
+            "{error}");
 }
 
 #[test_log::test(tokio::test)]
@@ -418,10 +404,8 @@ async fn expectation_failures_say_what_was_expected_and_what_was_seen() {
         .unwrap_err();
 
     let message = error.to_string();
-    assert!(
-        matches!(error, SeleniumBaseError::AssertionFailed(_)),
-        "{message}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::AssertionFailed(_)),
+    "{message}");
     assert!(
         message.contains("Welcome") && message.contains("Goodbye"),
         "{message}"
@@ -892,10 +876,8 @@ async fn clicking_only_if_visible_still_reports_a_selector_that_is_invalid() {
 
     let error = page.locator("div[").click_if_visible().await.unwrap_err();
 
-    assert!(
-        matches!(error, SeleniumBaseError::InvalidSelector(_)),
-        "{error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+    "{error}");
 }
 
 #[test_log::test(tokio::test)]
@@ -1172,10 +1154,8 @@ async fn the_first_script_error_is_named_and_the_rest_counted() {
 
     let error = page.assert_no_js_errors().await.unwrap_err();
 
-    assert!(
-        matches!(error, SeleniumBaseError::AssertionFailed(_)),
-        "{error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::AssertionFailed(_)),
+    "{error}");
     assert!(
         error
             .to_string()
@@ -1281,10 +1261,8 @@ async fn a_screenshot_name_that_could_leave_the_logs_directory_is_refused() {
         let error = ScreenshotApi::save_screenshot(&page, bad)
             .await
             .unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
-            "{bad}: {error}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+        "{bad}: {error}");
     }
     assert!(
         mock.calls_to("Page.captureScreenshot").is_empty(),
@@ -1314,13 +1292,8 @@ async fn every_tab_is_told_it_has_focus_so_input_reaches_it() {
 /// Fails unless `result` is a strict-mode violation of two matches.
 #[track_caller]
 fn assert_two_matches<T: std::fmt::Debug>(what: &str, result: Result<T, SeleniumBaseError>) {
-    assert!(
-        matches!(
-            &result,
-            Err(SeleniumBaseError::StrictModeViolation { count: 2, .. })
-        ),
-        "{what} gave {result:?}"
-    );
+    assert!(matches!(result.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::StrictModeViolation{ count: 2, .. }) ),
+    "{what} gave {result:?}");
 }
 
 /// The scripts the page was asked to run that count matches for a strict locator.
@@ -1342,10 +1315,8 @@ async fn a_strict_locator_refuses_several_matches_and_says_how_many() {
 
     let error = page.locator("li").strict().click().await.unwrap_err();
 
-    assert!(
-        matches!(&error, SeleniumBaseError::StrictModeViolation { selector, count: 3 } if selector == "li"),
-        "unexpected error: {error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::StrictModeViolation{ selector, count: 3 } if selector == "li"),
+    "unexpected error: {error}");
     assert_eq!(
         error.to_string(),
         "strict mode violation: li matched 3 elements"
@@ -1393,10 +1364,8 @@ async fn a_strict_locator_with_no_match_is_still_not_found() {
 
     let error = page.locator("#nowhere").strict().click().await.unwrap_err();
 
-    assert!(
-        matches!(&error, SeleniumBaseError::ElementNotFound { selector, .. } if selector == "#nowhere"),
-        "unexpected error: {error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#nowhere"),
+    "unexpected error: {error}");
 }
 
 #[test_log::test(tokio::test)]

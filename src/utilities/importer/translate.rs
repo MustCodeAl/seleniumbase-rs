@@ -1380,22 +1380,32 @@ impl<'s> Translator<'s> {
             let locator = self.chain("page", &steps)?;
             return self.locator_action(&locator, name, &args.skip(1));
         }
-        match name {
-            "goto" => {
+        if let Some(res) = self.page_navigation_or_wait(name, &args) {
+            return res;
+        }
+        if let Some(res) = self.page_emulation_or_state(name, &args) {
+            return res;
+        }
+        Self::page_unsupported(name)
+    }
+
+    fn page_navigation_or_wait(&mut self, name: &str, args: &Args<'_>) -> Option<TResult<Ev>> {
+        Some(match name {
+            "goto" => (|| {
                 let url = self.text(args.need(0, "the URL")?)?;
                 let options = args.options(1)?;
                 check_options(name, &options, &["waitUntil", "timeout", "referer"])?;
                 Ok(code(format!("page.goto({url}).await?;")))
-            }
-            "reload" => self.page_plain(name, &args, "page.reload().await?;"),
-            "goBack" => self.page_plain(name, &args, "page.back().await?;"),
-            "goForward" => self.page_plain(name, &args, "page.forward().await?;"),
-            "waitForURL" | "waitForUrl" => {
+            })(),
+            "reload" => self.page_plain(name, args, "page.reload().await?;"),
+            "goBack" => self.page_plain(name, args, "page.back().await?;"),
+            "goForward" => self.page_plain(name, args, "page.forward().await?;"),
+            "waitForURL" | "waitForUrl" => (|| {
                 let options = args.options(1)?;
                 check_options(name, &options, &["timeout", "waitUntil"])?;
                 self.wait_for_url(args.need(0, "the URL")?)
-            }
-            "waitForLoadState" => {
+            })(),
+            "waitForLoadState" => (|| {
                 if let Some(state) = args.get(0) {
                     let state = self.literal_text(state, "load state")?;
                     if !matches!(state.as_str(), "load" | "domcontentloaded" | "networkidle") {
@@ -1403,16 +1413,16 @@ impl<'s> Translator<'s> {
                     }
                 }
                 Ok(code("page.wait_for_load().await?;".to_owned()))
-            }
+            })(),
             "waitForNavigation" | "waitForNetworkIdle" => {
                 Ok(code("page.wait_for_load().await?;".to_owned()))
             }
-            "waitForTimeout" => {
+            "waitForTimeout" => (|| {
                 let ms = self.number(args.need(0, "the time")?)?;
                 self.sleep_ms(ms)
-            }
-            "waitForSelector" | "waitForXPath" => self.wait_for_selector(name, &args),
-            "waitForFunction" => {
+            })(),
+            "waitForSelector" | "waitForXPath" => self.wait_for_selector(name, args),
+            "waitForFunction" => (|| {
                 let script = self.script(args.need(0, "the function")?)?;
                 if args.pos.len() > 1 || !args.kw.is_empty() {
                     return Err(
@@ -1420,51 +1430,15 @@ impl<'s> Translator<'s> {
                     );
                 }
                 Ok(code(format!("page.wait_for_function({script}).await?;")))
-            }
-            "setViewportSize" | "setViewport" => {
-                let options = if args.pos.is_empty() {
-                    args.kw.clone()
-                } else {
-                    args.options(0)?
-                };
-                check_options(
-                    name,
-                    &options,
-                    &[
-                        "width",
-                        "height",
-                        "deviceScaleFactor",
-                        "isMobile",
-                        "hasTouch",
-                        "isLandscape",
-                    ],
-                )?;
-                for (key, expected) in [
-                    ("deviceScaleFactor", Lit::Num(1.0)),
-                    ("isMobile", Lit::Bool(false)),
-                    ("hasTouch", Lit::Bool(false)),
-                    ("isLandscape", Lit::Bool(false)),
-                ] {
-                    if let Some(value) = option(&options, key) {
-                        match self.eval(value)? {
-                            Ev::Lit(lit) if lit == expected => {}
-                            _ => {
-                                return Err(format!(
-                                    "the `{key}` option of `{name}()` is not converted"
-                                ));
-                            }
-                        }
-                    }
-                }
-                let width = option(&options, "width").ok_or("a viewport without a width")?;
-                let height = option(&options, "height").ok_or("a viewport without a height")?;
-                let width = self.whole_number(width, "the width")?;
-                let height = self.whole_number(height, "the height")?;
-                Ok(code(format!(
-                    "page.window().set_bounds(0, 0, {width}, {height}).await?;"
-                )))
-            }
-            "setUserAgent" => {
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn page_emulation_or_state(&mut self, name: &str, args: &Args<'_>) -> Option<TResult<Ev>> {
+        Some(match name {
+            "setViewportSize" | "setViewport" => self.page_viewport(name, args),
+            "setUserAgent" => (|| {
                 let agent = self.text(args.need(0, "the user agent")?)?;
                 if args.pos.len() > 1 {
                     return Err("setUserAgent() with client hints is not converted".to_owned());
@@ -1472,15 +1446,15 @@ impl<'s> Translator<'s> {
                 Ok(code(format!(
                     "page.emulation().user_agent({agent}, None).await?;"
                 )))
-            }
-            "setDefaultTimeout" | "setDefaultNavigationTimeout" => {
+            })(),
+            "setDefaultTimeout" | "setDefaultNavigationTimeout" => (|| {
                 let ms = self.whole_number(args.need(0, "the timeout")?, "the timeout")?;
                 Ok(code(format!(
                     "let page = page.with_timeout(std::time::Duration::from_millis({ms}));"
                 )))
-            }
-            "screenshot" => self.screenshot("page", &args),
-            "pdf" => {
+            })(),
+            "screenshot" => self.screenshot("page", args),
+            "pdf" => (|| {
                 let options = args.options(0)?;
                 check_options(name, &options, &["path"])?;
                 match option(&options, "path") {
@@ -1490,11 +1464,11 @@ impl<'s> Translator<'s> {
                     }
                     None => Ok(code("page.pdf().await?;".to_owned())),
                 }
-            }
+            })(),
             "title" => Ok(Ev::Value("page.title().await?".to_owned(), Ty::Str)),
             "url" => Ok(Ev::Value("page.url().await?".to_owned(), Ty::Str)),
             "content" => Ok(Ev::Value("page.content().await?".to_owned(), Ty::Str)),
-            "evaluate" => {
+            "evaluate" => (|| {
                 if args.pos.len() > 1 || !args.kw.is_empty() {
                     return Err("evaluate() with arguments is not converted".to_owned());
                 }
@@ -1503,20 +1477,80 @@ impl<'s> Translator<'s> {
                     format!("page.evaluate({script}).await?"),
                     Ty::Json,
                 ))
-            }
+            })(),
             "bringToFront" => Ok(code("page.bring_to_front().await?;".to_owned())),
             "close" => Ok(Ev::Nothing),
             "setCookie" => {
                 let items: Vec<Expr> = args.pos.iter().map(|e| (*e).clone()).collect();
                 self.cookies(&items)
             }
-            "dragAndDrop" => {
+            "dragAndDrop" => (|| {
                 let from = self.selector(args.need(0, "the source")?)?;
                 let to = self.selector(args.need(1, "the target")?)?;
                 let from = self.chain("page", &from)?;
                 let to = self.chain("page", &to)?;
                 Ok(code(format!("{from}.drag_to(&{to}).await?;")))
+            })(),
+            "cookies" => Ok(Ev::Value(
+                "page.cookies().all().await?".to_owned(),
+                Ty::Json,
+            )),
+            "deleteCookie" | "clearCookies" => {
+                Ok(code("page.cookies().clear().await?;".to_owned()))
             }
+            "markdown" => Ok(Ev::Value("page.markdown().await?".to_owned(), Ty::Str)),
+            "fillForm" | "fill_form" => (|| {
+                let data = self.text(args.need(0, "the data")?)?;
+                Ok(code(format!("page.fill_form({data}).await?;")))
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn page_viewport(&mut self, name: &str, args: &Args<'_>) -> TResult<Ev> {
+        let options = if args.pos.is_empty() {
+            args.kw.clone()
+        } else {
+            args.options(0)?
+        };
+        check_options(
+            name,
+            &options,
+            &[
+                "width",
+                "height",
+                "deviceScaleFactor",
+                "isMobile",
+                "hasTouch",
+                "isLandscape",
+            ],
+        )?;
+        for (key, expected) in [
+            ("deviceScaleFactor", Lit::Num(1.0)),
+            ("isMobile", Lit::Bool(false)),
+            ("hasTouch", Lit::Bool(false)),
+            ("isLandscape", Lit::Bool(false)),
+        ] {
+            if let Some(value) = option(&options, key) {
+                match self.eval(value)? {
+                    Ev::Lit(lit) if lit == expected => {}
+                    _ => {
+                        return Err(format!("the `{key}` option of `{name}()` is not converted"));
+                    }
+                }
+            }
+        }
+        let width = option(&options, "width").ok_or("a viewport without a width")?;
+        let height = option(&options, "height").ok_or("a viewport without a height")?;
+        let width = self.whole_number(width, "the width")?;
+        let height = self.whole_number(height, "the height")?;
+        Ok(code(format!(
+            "page.window().set_bounds(0, 0, {width}, {height}).await?;"
+        )))
+    }
+
+    fn page_unsupported(name: &str) -> TResult<Ev> {
+        match name {
             "route" | "unroute" | "routeFromHAR" | "routeFromHar" | "setRequestInterception" => {
                 Err(format!(
                     "request interception (`{name}()`) is not converted"
@@ -1539,18 +1573,6 @@ impl<'s> Translator<'s> {
             }
             "createCDPSession" | "createCdpSession" | "target" => {
                 Err("CDP sessions are not converted".to_owned())
-            }
-            "cookies" => Ok(Ev::Value(
-                "page.cookies().all().await?".to_owned(),
-                Ty::Json,
-            )),
-            "deleteCookie" | "clearCookies" => {
-                Ok(code("page.cookies().clear().await?;".to_owned()))
-            }
-            "markdown" => Ok(Ev::Value("page.markdown().await?".to_owned(), Ty::Str)),
-            "fillForm" | "fill_form" => {
-                let data = self.text(args.need(0, "the data")?)?;
-                Ok(code(format!("page.fill_form({data}).await?;")))
             }
             "pause" => Err(
                 "page.pause() opens the Playwright inspector; there is nothing to convert it to"
@@ -1616,6 +1638,19 @@ impl<'s> Translator<'s> {
         }
     }
 
+    fn playwright_state(&mut self, value: Option<&Expr>) -> TResult<&'static str> {
+        match value {
+            None => Ok("Visible"),
+            Some(state) => match self.literal_text(state, "state")?.as_str() {
+                "attached" => Ok("Present"),
+                "detached" => Ok("Absent"),
+                "visible" => Ok("Visible"),
+                "hidden" => Ok("Hidden"),
+                other => Err(format!("the state {other:?} is not converted")),
+            },
+        }
+    }
+
     fn wait_for_selector(&mut self, name: &str, args: &Args<'_>) -> TResult<Ev> {
         let steps = if name == "waitForXPath" {
             let xpath = self.literal_text(args.need(0, "the XPath")?, "XPath")?;
@@ -1627,16 +1662,7 @@ impl<'s> Translator<'s> {
         let state = match self.flavor {
             Flavor::Playwright => {
                 check_options(name, &options, &["state", "timeout", "strict"])?;
-                match option(&options, "state") {
-                    None => "Visible",
-                    Some(state) => match self.literal_text(state, "state")?.as_str() {
-                        "attached" => "Present",
-                        "detached" => "Absent",
-                        "visible" => "Visible",
-                        "hidden" => "Hidden",
-                        other => return Err(format!("the state {other:?} is not converted")),
-                    },
-                }
+                self.playwright_state(option(&options, "state"))?
             }
             Flavor::Puppeteer => {
                 check_options(name, &options, &["visible", "hidden", "timeout"])?;
@@ -2000,8 +2026,23 @@ impl<'s> Translator<'s> {
     }
 
     fn locator_action(&mut self, locator: &str, name: &str, args: &Args<'_>) -> TResult<Ev> {
-        match name {
-            "click" | "tap" => {
+        if let Some(res) = self.locator_pointer_action(locator, name, args) {
+            return res;
+        }
+        if let Some(res) = self.locator_input_or_query(locator, name, args) {
+            return res;
+        }
+        Err(format!("`.{name}()` on a locator is not converted"))
+    }
+
+    fn locator_pointer_action(
+        &mut self,
+        locator: &str,
+        name: &str,
+        args: &Args<'_>,
+    ) -> Option<TResult<Ev>> {
+        Some(match name {
+            "click" | "tap" => (|| {
                 let options = args.options(0)?;
                 check_options(
                     name,
@@ -2023,22 +2064,68 @@ impl<'s> Translator<'s> {
                     _ => return Err("this kind of click is not converted".to_owned()),
                 };
                 Ok(code(format!("{target}.{method}().await?;")))
-            }
-            "dblclick" => {
+            })(),
+            "dblclick" => (|| {
                 let options = args.options(0)?;
                 check_options(name, &options, &["timeout", "delay", "noWaitAfter"])?;
                 let target = self.with_timeout(locator, &options)?;
                 Ok(code(format!("{target}.double_click().await?;")))
+            })(),
+            "check" | "uncheck" | "hover" | "focus" | "clear" => (|| {
+                let options = args.options(0)?;
+                check_options(name, &options, &["timeout", "force", "noWaitAfter"])?;
+                if option(&options, "force").is_some() {
+                    return Err(format!("`{name}({{ force }})` is not converted"));
+                }
+                let target = self.with_timeout(locator, &options)?;
+                Ok(code(format!("{target}.{name}().await?;")))
+            })(),
+            "setChecked" => (|| {
+                let checked = self.boolean(args.need(0, "the checked state")?)?;
+                Ok(code(format!("{locator}.set_checked({checked}).await?;")))
+            })(),
+            "selectOption" => self.select_option(locator, args),
+            "select" => (|| {
+                if args.pos.len() != 1 {
+                    return Err("selecting several options is not converted".to_owned());
+                }
+                let value = self.text(args.need(0, "the value")?)?;
+                self.needs.sb_cdp.insert("SelectBy");
+                Ok(code(format!(
+                    "{locator}.select_option(SelectBy::Value({value})).await?;"
+                )))
+            })(),
+            "blur" => Ok(code(format!(
+                "{locator}.page().evaluate(\"document.activeElement && document.activeElement.blur()\").await?;"
+            ))),
+            "scrollIntoViewIfNeeded" | "scrollIntoView" => {
+                Ok(code(format!("{locator}.scroll_into_view().await?;")))
             }
-            "fill" | "type" | "pressSequentially" => {
+            "dragTo" => (|| match self.eval(args.need(0, "the target")?)? {
+                Ev::Locator(target) => Ok(code(format!("{locator}.drag_to(&{target}).await?;"))),
+                _ => Err("dragTo() of something other than a locator is not converted".to_owned()),
+            })(),
+            "highlight" | "flash" => Ok(code(format!("{locator}.flash().await?;"))),
+            _ => return None,
+        })
+    }
+
+    fn locator_input_or_query(
+        &mut self,
+        locator: &str,
+        name: &str,
+        args: &Args<'_>,
+    ) -> Option<TResult<Ev>> {
+        Some(match name {
+            "fill" | "type" | "pressSequentially" => (|| {
                 let text = self.text(args.need(0, "the text")?)?;
                 let options = args.options(1)?;
                 check_options(name, &options, &["timeout", "delay", "noWaitAfter"])?;
                 let target = self.with_timeout(locator, &options)?;
                 let method = if name == "fill" { "fill" } else { "type_text" };
                 Ok(code(format!("{target}.{method}({text}).await?;")))
-            }
-            "press" => {
+            })(),
+            "press" => (|| {
                 let key = self.literal_text(args.need(0, "the key")?, "key")?;
                 let options = args.options(1)?;
                 check_options(name, &options, &["timeout", "delay", "noWaitAfter"])?;
@@ -2053,38 +2140,8 @@ impl<'s> Translator<'s> {
                         rust_str(&text)
                     ))),
                 }
-            }
-            "check" | "uncheck" | "hover" | "focus" | "clear" => {
-                let options = args.options(0)?;
-                check_options(name, &options, &["timeout", "force", "noWaitAfter"])?;
-                if option(&options, "force").is_some() {
-                    return Err(format!("`{name}({{ force }})` is not converted"));
-                }
-                let target = self.with_timeout(locator, &options)?;
-                Ok(code(format!("{target}.{name}().await?;")))
-            }
-            "setChecked" => {
-                let checked = self.boolean(args.need(0, "the checked state")?)?;
-                Ok(code(format!("{locator}.set_checked({checked}).await?;")))
-            }
-            "selectOption" => self.select_option(locator, args),
-            "select" => {
-                if args.pos.len() != 1 {
-                    return Err("selecting several options is not converted".to_owned());
-                }
-                let value = self.text(args.need(0, "the value")?)?;
-                self.needs.sb_cdp.insert("SelectBy");
-                Ok(code(format!(
-                    "{locator}.select_option(SelectBy::Value({value})).await?;"
-                )))
-            }
-            "blur" => Ok(code(format!(
-                "{locator}.page().evaluate(\"document.activeElement && document.activeElement.blur()\").await?;"
-            ))),
-            "scrollIntoViewIfNeeded" | "scrollIntoView" => {
-                Ok(code(format!("{locator}.scroll_into_view().await?;")))
-            }
-            "setInputFiles" | "uploadFile" => {
+            })(),
+            "setInputFiles" | "uploadFile" => (|| {
                 let path = match args.need(0, "the file")? {
                     Expr::Array(items) if items.len() == 1 => &items[0],
                     Expr::Array(_) => {
@@ -2101,24 +2158,15 @@ impl<'s> Translator<'s> {
                     "support::set_input_files(&{locator}, {}).await?;",
                     rust_str(&path)
                 )))
-            }
-            "waitFor" => {
+            })(),
+            "waitFor" => (|| {
                 let options = args.options(0)?;
                 check_options(name, &options, &["state", "timeout"])?;
-                let state = match option(&options, "state") {
-                    None => "Visible".to_owned(),
-                    Some(state) => match self.literal_text(state, "state")?.as_str() {
-                        "attached" => "Present".to_owned(),
-                        "detached" => "Absent".to_owned(),
-                        "visible" => "Visible".to_owned(),
-                        "hidden" => "Hidden".to_owned(),
-                        other => return Err(format!("the state {other:?} is not converted")),
-                    },
-                };
+                let state = self.playwright_state(option(&options, "state"))?;
                 let target = self.with_timeout(locator, &options)?;
                 self.needs.sb_cdp.insert("State");
                 Ok(code(format!("{target}.wait_for(State::{state}).await?;")))
-            }
+            })(),
             "wait" => {
                 self.needs.sb_cdp.insert("State");
                 Ok(code(format!("{locator}.wait_for(State::Visible).await?;")))
@@ -2134,13 +2182,13 @@ impl<'s> Translator<'s> {
                     Ty::Str,
                 ))
             }
-            "getAttribute" => {
+            "getAttribute" => (|| {
                 let attribute = self.text(args.need(0, "the attribute name")?)?;
                 Ok(Ev::Value(
                     format!("{locator}.attribute({attribute}).await?"),
                     Ty::OptStr,
                 ))
-            }
+            })(),
             "isVisible" => Ok(Ev::Value(
                 format!("{locator}.is_visible().await?"),
                 Ty::Bool,
@@ -2162,19 +2210,14 @@ impl<'s> Translator<'s> {
                 Ty::Bool,
             )),
             "count" => Ok(Ev::Value(format!("{locator}.count().await?"), Ty::Count)),
-            "evaluate" => {
+            "evaluate" => (|| {
                 if args.pos.len() > 1 {
                     return Err("evaluate() with arguments is not converted".to_owned());
                 }
                 self.element_read(locator, args.need(0, "the function")?, false)
-            }
-            "dragTo" => match self.eval(args.need(0, "the target")?)? {
-                Ev::Locator(target) => Ok(code(format!("{locator}.drag_to(&{target}).await?;"))),
-                _ => Err("dragTo() of something other than a locator is not converted".to_owned()),
-            },
-            "highlight" | "flash" => Ok(code(format!("{locator}.flash().await?;"))),
-            _ => Err(format!("`.{name}()` on a locator is not converted")),
-        }
+            })(),
+            _ => return None,
+        })
     }
 
     fn select_option(&mut self, locator: &str, args: &Args<'_>) -> TResult<Ev> {
@@ -2783,6 +2826,30 @@ impl<'s> Translator<'s> {
         }
     }
 
+    /// Evaluates an expected text/attribute/value argument for a locator matcher.
+    /// When `partial_err` is `Some(msg)`, partial regexes fail with `msg`; when `None`,
+    /// the returned `bool` indicates exactness (`default_exact` unless regex).
+    fn matcher_text(
+        &mut self,
+        expr: &Expr,
+        default_exact: bool,
+        partial_err: Option<&str>,
+        other_err: &str,
+    ) -> TResult<(String, bool)> {
+        match self.eval(expr)? {
+            Ev::Lit(Lit::Str(text)) => Ok((rust_str(&text), default_exact)),
+            Ev::Value(code_text, Ty::Str) => Ok((format!("&{code_text}"), default_exact)),
+            Ev::Lit(Lit::Regex { pattern, flags }) => {
+                let (text, exact) = regex_text(&pattern, &flags)?;
+                if !exact && let Some(msg) = partial_err {
+                    return Err(msg.to_owned());
+                }
+                Ok((rust_str(&text), exact))
+            }
+            _ => Err(other_err.to_owned()),
+        }
+    }
+
     fn locator_matcher(
         &mut self,
         locator: &str,
@@ -2791,8 +2858,6 @@ impl<'s> Translator<'s> {
         args: &Args<'_>,
     ) -> TResult<Ev> {
         let mut negate = negate;
-        // A state matcher's own option, `{ visible: false }` and the like,
-        // turns it round.
         let flip = |this: &mut Self, options: &[(String, &Expr)], key: &str| -> TResult<bool> {
             Ok(match option(options, key) {
                 Some(value) => !this.boolean(value)?,
@@ -2818,17 +2883,12 @@ impl<'s> Translator<'s> {
                 let options = args.options(1)?;
                 check_options(name, &options, &["timeout", "useInnerText"])?;
                 let timeout = self.expect_timeout(&options)?;
-                let (text, exact) = match self.eval(args.need(0, "the expected text")?)? {
-                    Ev::Lit(Lit::Str(text)) => (rust_str(&text), name == "toHaveText"),
-                    Ev::Value(code_text, Ty::Str) => {
-                        (format!("&{code_text}"), name == "toHaveText")
-                    }
-                    Ev::Lit(Lit::Regex { pattern, flags }) => {
-                        let (text, exact) = regex_text(&pattern, &flags)?;
-                        (rust_str(&text), exact)
-                    }
-                    _ => return Err(format!("this `{name}()` value is not converted")),
-                };
+                let (text, exact) = self.matcher_text(
+                    args.need(0, "the expected text")?,
+                    name == "toHaveText",
+                    None,
+                    &format!("this `{name}()` value is not converted"),
+                )?;
                 let method = if exact {
                     "to_have_text"
                 } else {
@@ -2843,20 +2903,12 @@ impl<'s> Translator<'s> {
                 let options = args.options(1)?;
                 check_options(name, &options, &["timeout"])?;
                 let target = self.with_timeout(locator, &options)?;
-                let value = match self.eval(args.need(0, "the expected value")?)? {
-                    Ev::Lit(Lit::Str(text)) => rust_str(&text),
-                    Ev::Value(code_text, Ty::Str) => format!("&{code_text}"),
-                    Ev::Lit(Lit::Regex { pattern, flags }) => {
-                        match regex_text(&pattern, &flags)? {
-                            (text, true) => rust_str(&text),
-                            (_, false) => return Err(
-                                "toHaveValue() with a partial regular expression is not converted"
-                                    .to_owned(),
-                            ),
-                        }
-                    }
-                    _ => return Err("this toHaveValue() value is not converted".to_owned()),
-                };
+                let (value, _) = self.matcher_text(
+                    args.need(0, "the expected value")?,
+                    true,
+                    Some("toHaveValue() with a partial regular expression is not converted"),
+                    "this toHaveValue() value is not converted",
+                )?;
                 self.needs.helpers.insert(Helper::ExpectFieldValue);
                 Ok(code(format!(
                     "support::expect_field_value(&{target}, {value}, {negate}).await?;"
@@ -2868,19 +2920,14 @@ impl<'s> Translator<'s> {
                 } else {
                     (self.text(args.need(0, "the attribute name")?)?, 1)
                 };
-                let value = match self.eval(args.need(value_at, "the expected value")?)? {
-                    Ev::Lit(Lit::Str(text)) => rust_str(&text),
-                    Ev::Value(code_text, Ty::Str) => format!("&{code_text}"),
-                    Ev::Lit(Lit::Regex { pattern, flags }) => match regex_text(&pattern, &flags)? {
-                        (text, true) => rust_str(&text),
-                        (_, false) => {
-                            return Err(format!(
-                                "`{name}()` with a partial regular expression is not converted"
-                            ));
-                        }
-                    },
-                    _ => return Err(format!("this `{name}()` value is not converted")),
-                };
+                let (value, _) = self.matcher_text(
+                    args.need(value_at, "the expected value")?,
+                    true,
+                    Some(&format!(
+                        "`{name}()` with a partial regular expression is not converted"
+                    )),
+                    &format!("this `{name}()` value is not converted"),
+                )?;
                 let options = args.options(value_at + 1)?;
                 check_options(name, &options, &["timeout"])?;
                 let timeout = self.expect_timeout(&options)?;

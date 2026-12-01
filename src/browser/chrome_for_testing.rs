@@ -305,10 +305,10 @@ fn build_of(
     what: &str,
 ) -> Result<Build, SeleniumBaseError> {
     let version = entry["version"].as_str().ok_or_else(|| {
-        SeleniumBaseError::Unsupported(format!("Chrome for Testing lists no build for {what}"))
+        SeleniumBaseError::unsupported(format!("Chrome for Testing lists no build for {what}"))
     })?;
     let url = listed_url(&entry["downloads"], artifact, platform).ok_or_else(|| {
-        SeleniumBaseError::Unsupported(format!(
+        SeleniumBaseError::unsupported(format!(
             "Chrome for Testing has no {} for {what} on {platform}",
             artifact.as_str()
         ))
@@ -658,7 +658,7 @@ pub(crate) async fn install_browser_from(
         Browser::ChromeForTesting => (Artifact::Chrome, CHROME_FOR_TESTING_DIR),
         Browser::ChromeHeadlessShell => (Artifact::ChromeHeadlessShell, CHROME_HEADLESS_SHELL_DIR),
         other => {
-            return Err(SeleniumBaseError::Unsupported(format!(
+            return Err(SeleniumBaseError::unsupported(format!(
                 "Chrome for Testing does not publish {other}"
             )));
         }

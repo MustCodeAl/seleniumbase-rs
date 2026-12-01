@@ -161,7 +161,7 @@ impl<'a> IntoFuture for HoverAndClick<'a> {
 ///
 /// It comes from [`BaseCase::click_nth_visible_element`]. The keywords are
 /// [`timeout`](Self::timeout) and [`scroll`](Self::scroll) (default on). A
-/// `number` of 0 is an [`SeleniumBaseError::InvalidConfig`] error: the count
+/// `number` of 0 is an [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) error: the count
 /// starts at 1, so a call written for the old 0-based count fails instead of
 /// clicking the wrong element.
 #[must_use = "nothing happens until the call is awaited"]

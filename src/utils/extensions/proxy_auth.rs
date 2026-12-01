@@ -104,7 +104,7 @@ chrome.webRequest.onErrorOccurred.addListener(forget, everything);
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Io`] if the folder or a file cannot be written.
+/// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the folder or a file cannot be written.
 ///
 /// # Examples
 ///
@@ -145,7 +145,7 @@ pub fn write_proxy_auth_extension(
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Io`] if the folder or a file cannot be written.
+/// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the folder or a file cannot be written.
 pub fn proxy_auth_extension(username: &str, password: &str) -> Result<PathBuf, SeleniumBaseError> {
     let dir = tempfile::Builder::new()
         .prefix("sb-proxy-auth-")

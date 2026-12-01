@@ -472,7 +472,7 @@ mod tests {
     #[test]
 
     fn a_cause_the_message_already_contains_is_not_repeated() {
-        let error = SeleniumBaseError::Io(std::io::Error::new(
+        let error = SeleniumBaseError::from(std::io::Error::new(
             std::io::ErrorKind::NotFound,
             "settings.toml is missing",
         ));

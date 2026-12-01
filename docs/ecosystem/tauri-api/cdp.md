@@ -231,7 +231,7 @@ windows:
   windows are left as they are.
 - **A proxy is refused.** The app's network settings are not the test's to
   change, so `proxy`, `proxy_pac_url` and a fingerprint's proxy make the build
-  fail with `SeleniumBaseError::InvalidConfig` (the login is never printed).
+  fail with `ErrorKind::InvalidConfig` (the login is never printed).
   Configure the proxy in the app before it starts.
 - **A user agent or locale needs a fingerprint.** On their own they are launch
   flags, which cannot reach a running app, so they are refused. A fingerprint
@@ -247,7 +247,7 @@ windows:
   not start a browser or a driver.
 
 The helpers that need a driver (`chromedriver_version`, `cdp_events`, `install_addon`,
-Recorder Mode) return `SeleniumBaseError::Unsupported` on such a session, naming the method
+Recorder Mode) return `ErrorKind::Unsupported` on such a session, naming the method
 and the alternative, instead of panicking (see [CDP and UC helpers](/api/cdp-uc)).
 
 <Warning>

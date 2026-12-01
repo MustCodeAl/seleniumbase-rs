@@ -58,7 +58,7 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
     sb.wait_for_element_visible(TEXT_BOX, 10)
         .await
         .map_err(|error| {
-            SeleniumBaseError::AssertionFailed(format!(
+            SeleniumBaseError::assertion_failed(format!(
                 "no text box appeared at {url} ({error}); a public site may be showing a \
                  consent page"
             ))

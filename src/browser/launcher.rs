@@ -277,7 +277,7 @@ pub(crate) fn port_is_free(port: u16) -> bool {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] for a named port that is busy,
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a named port that is busy,
 /// or the error of `pick`.
 pub(crate) fn choose_debug_port(
     port: u16,

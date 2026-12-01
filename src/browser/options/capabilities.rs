@@ -54,7 +54,8 @@ impl CapabilityOverrides {
     /// Returns an error if the text is neither, or is not an object.
     pub fn from_text(text: &str) -> Result<Self, SeleniumBaseError> {
         let parsed = serde_json::from_str::<Value>(text).or_else(|json_error| {
-            let converted = python_dict_to_json(text).ok_or_else(|| json_error.to_string())?;
+            let converted = crate::config::text::python_dict_to_json(text)
+                .ok_or_else(|| json_error.to_string())?;
             serde_json::from_str::<Value>(&converted).map_err(|error| {
                 format!("not JSON ({json_error}) and not a Python dictionary ({error})")
             })
@@ -203,83 +204,6 @@ fn shorten(text: &str) -> String {
         shown.push('…');
     }
     shown
-}
-
-/// The Python dictionary literal in `text` written as JSON, or `None` when the
-/// text holds no braces.
-///
-/// It takes everything from the first `{` to the last `}`, so
-/// `capabilities = {...}` and a bare dictionary both work. Single-quoted
-/// strings become double-quoted, `True`, `False` and `None` become `true`,
-/// `false` and `null`, `#` comments are dropped and a comma before a closing
-/// bracket is removed. It does not evaluate anything.
-fn python_dict_to_json(text: &str) -> Option<String> {
-    let start = text.find('{')?;
-    let end = text.rfind('}')?;
-    if end < start {
-        return None;
-    }
-    let mut out = String::with_capacity(end - start + 1);
-    let mut chars = text[start..=end].chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\'' | '"' => {
-                out.push('"');
-                while let Some(inner) = chars.next() {
-                    match inner {
-                        '\\' => match chars.next() {
-                            // `\'` is just an apostrophe in JSON.
-                            Some('\'') => out.push('\''),
-                            Some(escaped) => {
-                                out.push('\\');
-                                out.push(escaped);
-                            }
-                            None => break,
-                        },
-                        quote if quote == c => break,
-                        // The other quote needs escaping inside a JSON string.
-                        '"' => out.push_str("\\\""),
-                        other => out.push(other),
-                    }
-                }
-                out.push('"');
-            }
-            '#' => {
-                for skipped in chars.by_ref() {
-                    if skipped == '\n' {
-                        out.push('\n');
-                        break;
-                    }
-                }
-            }
-            '}' | ']' => {
-                let kept = out.trim_end().len();
-                if out[..kept].ends_with(',') {
-                    out.truncate(kept - 1);
-                }
-                out.push(c);
-            }
-            c if c.is_ascii_alphabetic() || c == '_' => {
-                let mut word = String::from(c);
-                while let Some(next) = chars.peek().copied() {
-                    if next.is_ascii_alphanumeric() || next == '_' {
-                        word.push(next);
-                        chars.next();
-                    } else {
-                        break;
-                    }
-                }
-                out.push_str(match word.as_str() {
-                    "True" => "true",
-                    "False" => "false",
-                    "None" => "null",
-                    other => other,
-                });
-            }
-            other => out.push(other),
-        }
-    }
-    Some(out)
 }
 
 #[cfg(test)]

@@ -742,18 +742,19 @@ out of shell history and process listings.
 
 ```bash
 export SB_ENCRYPTION_KEY='a long passphrase'
-sbrs encrypt 'my password'          # prints a token such as sbenc1:600000:...
+sbrs encrypt 'my password'          # prints a token such as sbenc2:...
 echo 'my password' | sbrs encrypt   # or read the text from standard input
-sbrs decrypt 'sbenc1:600000:...'    # prints: my password
+sbrs decrypt 'sbenc2:...'           # prints: my password
 ```
 
 <Info>
 
-Tokens use AES-256-GCM with a key derived from the passphrase (PBKDF2-HMAC-SHA256,
-600,000 iterations, a fresh random salt each time). A wrong passphrase or a
-modified token fails to decrypt. They are not interchangeable with Python
-SeleniumBase's `sbrs encrypt`, which is a reversible obfuscation with a fixed
-key.
+Tokens use AES-256-GCM with a key derived from the passphrase (Argon2id, 19 MiB
+of memory, 2 passes, one lane, a fresh random salt each time). A wrong
+passphrase or a modified token fails to decrypt. They are not interchangeable
+with Python SeleniumBase's `sbrs encrypt`, which is a reversible obfuscation
+with a fixed key. Tokens that earlier releases wrote (`sbenc1:`, PBKDF2) still
+decrypt; encrypt the text again to move it to Argon2id.
 
 </Info>
 

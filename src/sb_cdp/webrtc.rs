@@ -247,7 +247,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser refuses.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
     pub async fn shield_webrtc(&self) -> Result<(), SeleniumBaseError> {
         self.execute(
             "Page.addScriptToEvaluateOnNewDocument",
@@ -267,7 +267,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the probe cannot run, for
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the probe cannot run, for
     /// example because the page has no `RTCPeerConnection`.
     pub async fn webrtc_report(&self) -> Result<WebRtcReport, SeleniumBaseError> {
         let lines: Vec<String> = self.evaluate_as(PROBE).await?;

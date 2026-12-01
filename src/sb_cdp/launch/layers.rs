@@ -470,7 +470,6 @@ impl Layers {
             no_sandbox,
             webrtc,
             shield_webrtc: shield_webrtc.unwrap_or(false),
-            identity: None,
             extra_args,
             extensions,
             prefs: merged_prefs,

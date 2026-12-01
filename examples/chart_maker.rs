@@ -65,7 +65,7 @@ async fn main() -> Result<()> {
     for (path, expected) in [(&pie, "Safari"), (&bars, "Bug fixes")] {
         let html = fs::read_to_string(path)?;
         if !html.contains(expected) {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "{} does not contain '{expected}'",
                 path.display()
             )));

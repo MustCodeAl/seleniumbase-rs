@@ -56,14 +56,14 @@ impl SettingsFile {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] when the file cannot be read, is not TOML (JSON for
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when the file cannot be read, is not TOML (JSON for
     /// a name that does not end in `.toml`), holds a key that is no setting, or names a setting
     /// twice. A value that is refused is not an error here: it is kept (see
     /// [`refused`](Self::refused)), so that [`Settings::check`](crate::Settings::check) can list
     /// every one.
     pub(crate) fn read(path: &Path) -> Result<Self, SeleniumBaseError> {
         let content = fs::read_to_string(path).map_err(|e| {
-            SeleniumBaseError::InvalidConfig(format!("failed to read settings: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to read settings: {e}"))
         })?;
         Self::parse(path, &content)
     }
@@ -77,7 +77,7 @@ impl SettingsFile {
             "failed to parse settings"
         };
         let failed = |error: &dyn std::fmt::Display| {
-            SeleniumBaseError::InvalidConfig(format!("{what}: {error}"))
+            SeleniumBaseError::invalid_config(format!("{what}: {error}"))
         };
         let parsed = if toml {
             toml::from_str::<toml::Table>(content)
@@ -102,7 +102,7 @@ impl SettingsFile {
                 row,
                 problem: SettingsProblem {
                     source: path.display().to_string(),
-                    error: SeleniumBaseError::InvalidConfig(format!(
+                    error: SeleniumBaseError::invalid_config(format!(
                         "{what}: {name}: {key}: {message}"
                     )),
                 },
@@ -190,16 +190,16 @@ impl SettingsFile {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] for the first value that is refused, naming the file
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for the first value that is refused, naming the file
     /// and the key as the file wrote it.
     pub(crate) fn settings(&self) -> Result<Settings, SeleniumBaseError> {
         if let Some(first) = self.refused.first() {
-            return Err(SeleniumBaseError::InvalidConfig(inner_message(
+            return Err(SeleniumBaseError::invalid_config(inner_message(
                 &first.problem.error,
             )));
         }
         extract(&[&self.layer]).map_err(|error| {
-            SeleniumBaseError::InvalidConfig(format!("{}: {}", self.what, self.refusal(&error)))
+            SeleniumBaseError::invalid_config(format!("{}: {}", self.what, self.refusal(&error)))
         })
     }
 
@@ -223,7 +223,7 @@ impl SettingsFile {
                     .unwrap_or(usize::MAX),
                 problem: SettingsProblem {
                     source: self.path.display().to_string(),
-                    error: SeleniumBaseError::InvalidConfig(format!(
+                    error: SeleniumBaseError::invalid_config(format!(
                         "{}: {}",
                         self.what,
                         self.refusal(&error)
@@ -383,9 +383,9 @@ fn file_name(path: &Path) -> String {
 
 /// The text of an `InvalidConfig` error without the words that the error type puts before it.
 fn inner_message(error: &SeleniumBaseError) -> String {
-    match error {
-        SeleniumBaseError::InvalidConfig(text) => text.clone(),
-        other => other.to_string(),
+    match error.kind() {
+        crate::error::ErrorKind::InvalidConfig(text) => text.clone(),
+        _ => error.to_string(),
     }
 }
 

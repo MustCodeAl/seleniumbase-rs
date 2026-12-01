@@ -109,6 +109,7 @@ hidden: true
     - [HTTP/3 spec](stealth/api/network/h3-spec.md)
     - [Header spec](stealth/api/network/header-spec.md)
     - [Wire format](stealth/api/network/wire-format.md)
+    - [HTTP/3 client & capture](stealth/api/network/http3.md)
     - [Measurement](stealth/api/network/measurement.md)
     - [Capture HTTP/2](stealth/api/network/capture-h2.md)
     - [Convert](stealth/api/network/convert.md)
@@ -238,6 +239,7 @@ hidden: true
   - [API rules audit: Rust API Guidelines, Pragmatic Rust, Google, Idiomatic Rust Snippets, ANSSI](design/api_guidelines_audit.md)
   - [Dependency review of the five repositories](design/dependency_review.md)
   - [Security hardening plan](design/security_hardening_plan.md)
+  - [Triage of the GitLab Advanced SAST findings](design/security_triage.md)
 
 - [ABI & API Stability](api/abi-api.md)
 - [Architecture Decision Records](adr/001-stealth-architecture.md)

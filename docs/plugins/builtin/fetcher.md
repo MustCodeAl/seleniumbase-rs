@@ -118,7 +118,7 @@ Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 ```
 
 `build()` reports a mistake in the name or the options as
-`SeleniumBaseError::Plugin`. To read the records of `capture`, keep a handle on
+`ErrorKind::Plugin`. To read the records of `capture`, keep a handle on
 the plugin; see [Records](#records).
 
 </Tab>

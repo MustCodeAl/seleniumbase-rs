@@ -40,7 +40,7 @@ pub const OUTPUT_DIR_VAR: &str = "SB_MCP_OUTPUT_DIR";
 /// The variable that names the browser executable every `start_browser` of the
 /// Pure CDP server spawns; unset, the installed Chrome (or Chromium) is used.
 /// The operator's choice: no tool argument may name a program to run.
-pub const BROWSER_BINARY_VAR: &str = "SB_CHROME_BIN";
+pub(crate) const BROWSER_BINARY_VAR: &str = "SB_CHROME_BIN";
 
 /// The executable [`BROWSER_BINARY_VAR`] names, if it is set and not empty.
 fn browser_binary_from_env() -> Option<PathBuf> {

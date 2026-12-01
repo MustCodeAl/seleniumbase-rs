@@ -761,7 +761,7 @@ mod tests {
         )
         .unwrap();
         let test = rust_test("shop::checkout", "shop.checkout");
-        let error = SeleniumBaseError::AssertionFailed("title".to_owned());
+        let error = SeleniumBaseError::assertion_failed("title".to_owned());
         let mut result = TestResult::new(
             test.display.clone(),
             TestStatus::Failed,
@@ -904,8 +904,8 @@ mod tests {
             });
             AllureStatus::of(&finished(&test, &result, error, logs.path()))
         };
-        let assertion = SeleniumBaseError::AssertionFailed("x".to_owned());
-        let config = SeleniumBaseError::InvalidConfig("x".to_owned());
+        let assertion = SeleniumBaseError::assertion_failed("x".to_owned());
+        let config = SeleniumBaseError::invalid_config("x".to_owned());
 
         assert_eq!(status(TestStatus::Passed, None, None), AllureStatus::Passed);
         assert_eq!(
@@ -947,7 +947,7 @@ mod tests {
     fn a_broken_test_is_written_as_broken_with_its_error() {
         let (dir, logs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let test = rust_test("t::slow", "t.slow");
-        let error = SeleniumBaseError::InvalidConfig("no such file".to_owned());
+        let error = SeleniumBaseError::invalid_config("no such file".to_owned());
         let result = TestResult::new("t::slow", TestStatus::Failed, 0.1, error.to_string());
         sink(dir.path()).finished(&finished(&test, &result, Some(&error), logs.path()));
 

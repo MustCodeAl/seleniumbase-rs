@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 const SBASE: &str = env!("CARGO_BIN_EXE_sbrs");
 
-/// The exit status for a failed local file operation (`SeleniumBaseError::Io`).
+/// The exit status for a failed local file operation (`ErrorKind::Io`).
 const IO_FAILURE: i32 = 6;
 
 fn command(dir: &Path, args: &[&str]) -> Command {

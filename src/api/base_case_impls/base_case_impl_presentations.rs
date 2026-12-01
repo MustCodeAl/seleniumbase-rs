@@ -8,7 +8,7 @@ use crate::api::presentation::{
 
 /// The error for a presentation name that nothing was created under.
 fn missing_presentation(name: &str) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(format!("Presentation {{{name}}} does not exist!"))
+    SeleniumBaseError::invalid_config(format!("Presentation {{{name}}} does not exist!"))
 }
 
 /// The name, file, notes and interval of `save_presentation` and
@@ -99,7 +99,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Presentation {NAME} does not exist!`, if there is no presentation of
     /// that name, `Presentation file must end in ".html"!` for another file
     /// name, and an error if the file cannot be written. The page loads
@@ -407,7 +407,7 @@ impl<'a> std::future::IntoFuture for BeginPresentation<'a> {
             }
             let path = self.sb.write_presentation(&self.options, Path::new(deck::SAVED_FOLDER), EndMarker::Add)?;
             let file = path.to_str().ok_or_else(|| {
-                SeleniumBaseError::InvalidConfig("the presentation path is not UTF-8".to_owned())
+                SeleniumBaseError::invalid_config("the presentation path is not UTF-8".to_owned())
             })?;
             self.sb.open_html_file(file).await?;
             self.sb
@@ -495,10 +495,8 @@ mod tests_presentations {
     async fn saving_or_beginning_a_presentation_that_does_not_exist_says_so() {
         let mut sb = case();
         let error = sb.save_presentation().name("nope").await.unwrap_err();
-        assert!(
-            matches!(&error, SeleniumBaseError::InvalidConfig(m) if m == "Presentation {nope} does not exist!"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m) if m == "Presentation {nope} does not exist!"),
+        "{error:?}");
         // The default name is checked too.
         let error = sb.save_presentation().await.unwrap_err();
         assert!(error.to_string().contains("Presentation {default} does not exist!"));

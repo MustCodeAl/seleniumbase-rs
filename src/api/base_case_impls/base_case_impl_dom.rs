@@ -72,7 +72,7 @@ impl BaseCase {
     pub async fn load_html_file(&mut self, path: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         let abs = std::fs::canonicalize(path)?;
         let url = url::Url::from_file_path(&abs)
-            .map_err(|_| SeleniumBaseError::InvalidConfig("invalid file path".to_owned()))?;
+            .map_err(|_| SeleniumBaseError::invalid_config("invalid file path".to_owned()))?;
         self.open(url.as_str()).await
     }
 
@@ -105,7 +105,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the iframe does not appear
+    /// Returns [`ErrorKind::WaitTimeout`] if the iframe does not appear
     /// within the default wait, and the driver's error if it cannot be entered.
     /// The page is left as it was in both cases.
     ///
@@ -392,7 +392,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Network`] if the script cannot be
+    /// Returns [`ErrorKind::Network`] if the script cannot be
     /// downloaded or the server answers with an error status.
     pub async fn add_js_code_from_link(&self, url: &str) -> Result<(), SeleniumBaseError> {
         let code = fetch_text(url).await?;
@@ -432,7 +432,7 @@ impl BaseCase {
 
     /// Returns the element at the given viewport coordinates, or `None` if there is
     /// none. The [`Element`] is called `element at (x, y)`, which its `Display` and a
-    /// [`SeleniumBaseError::StaleElement`] show.
+    /// [`ErrorKind::StaleElement`] show.
     pub async fn element_at_x_y(
             &mut self,
             x: i64,
@@ -500,7 +500,7 @@ const FETCH_TEXT_TIMEOUT: Duration = Duration::from_secs(30);
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Network`] if the request fails or the answer
+/// Returns [`ErrorKind::Network`] if the request fails or the answer
 /// is not a success status.
 async fn fetch_text(url: &str) -> Result<String, SeleniumBaseError> {
     let failed = |e: reqwest::Error| SeleniumBaseError::network(url, 0, e.to_string());
@@ -520,7 +520,7 @@ async fn fetch_text(url: &str) -> Result<String, SeleniumBaseError> {
 /// The origin of `url`, serialized the way `window.location.origin` does.
 fn origin_of_url(url: &str) -> Result<String, SeleniumBaseError> {
     let parsed = url::Url::parse(url)
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("invalid URL '{url}': {e}")))?;
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("invalid URL '{url}': {e}")))?;
     // Chrome reports a local file's origin as `file://`; the URL standard calls it opaque.
     if parsed.scheme() == "file" {
         return Ok("file://".to_owned());
@@ -566,9 +566,9 @@ mod tests_dom {
             "window.libLoaded = true;"
         );
         let error = fetch_text(&format!("{base}/gone.js")).await.unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::Network { .. }), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::Network{ .. }), "{error:?}");
         let unreachable = fetch_text("http://127.0.0.1:1/x.js").await.unwrap_err();
-        assert!(matches!(unreachable, SeleniumBaseError::Network { .. }), "{unreachable:?}");
+        assert!(matches!(unreachable.kind(), ErrorKind::Network{ .. }), "{unreachable:?}");
     }
 
     #[test]
@@ -597,7 +597,7 @@ mod tests_dom {
 
     #[test]
     fn origin_of_something_that_is_not_a_url_is_an_error() {
-        assert!(matches!(origin_of_url("not a url"), Err(SeleniumBaseError::InvalidConfig(_))));
+        assert!(matches!(origin_of_url("not a url").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
     }
 
     #[test]

@@ -64,7 +64,7 @@ impl RuntimeConfig {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for the first variable
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for the first variable
     /// that does not parse. A program that would rather keep the good
     /// variables and report the bad ones uses
     /// [`from_env_lenient`](Self::from_env_lenient).
@@ -149,7 +149,7 @@ fn parse_log_format(value: &str) -> Result<LogFormat, SeleniumBaseError> {
     match value.to_lowercase().as_str() {
         "pretty" => Ok(LogFormat::Pretty),
         "json" => Ok(LogFormat::Json),
-        _ => Err(SeleniumBaseError::InvalidConfig(format!(
+        _ => Err(SeleniumBaseError::invalid_config(format!(
             "SB_LOG_FORMAT must be 'pretty' or 'json', got: {value}"
         ))),
     }
@@ -158,13 +158,13 @@ fn parse_log_format(value: &str) -> Result<LogFormat, SeleniumBaseError> {
 fn parse_u64(value: &str, name: &str) -> Result<u64, SeleniumBaseError> {
     value
         .parse()
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("{name}: {e}")))
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("{name}: {e}")))
 }
 
 fn parse_u16(value: &str, name: &str) -> Result<u16, SeleniumBaseError> {
     value
         .parse()
-        .map_err(|e| SeleniumBaseError::InvalidConfig(format!("{name}: {e}")))
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("{name}: {e}")))
 }
 
 #[cfg(test)]

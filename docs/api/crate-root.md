@@ -50,9 +50,9 @@ APIs retain their feature gates.
 | Item | What it is |
 |---|---|
 | `Result<T>` | `std::result::Result<T, SeleniumBaseError>`. |
-| `SeleniumBaseError` | The one error type (a `thiserror` enum). Variants: `ElementNotFound`, `ElementNotInteractable`, `StaleElement`, `InvalidSelector`, `WaitTimeout`, `BrowserLaunch`, `BrowserDisconnected`, `SessionNotStarted`, `Navigation`, `WebDriver`, `CdpDriver`, `Playwright`, `Patcher`, `Stealth`, `Network`, `Download`, `Io`, `Json`, `Parse`, `InvalidConfig`, `AssertionFailed`, `Unsupported`, `Gui`, `Screenshot`, `Pdf`, `Authentication`, `Mcp`, `PythonMigration`, `Skipped`, `TestLifecycle`, `Database`, `DatabaseDriver`, `Plugin`, `Context`. |
-| `DriverError`, `DriverErrorKind` | What `SeleniumBaseError::WebDriver` holds: what the driver (chromedriver, geckodriver, msedgedriver) answered when it failed a command. `kind()` is a `#[non_exhaustive]` `DriverErrorKind` in this crate's words: `ElementNotFound`, `StaleElement`, `ElementNotInteractable` (also a click that was intercepted, an element in an invalid state, a move target out of bounds), `FrameNotFound`, `WindowNotFound`, `AlertNotFound`, `CookieNotFound`, `ScriptFailed`, `TimedOut`, `BrowserLaunch`, `InvalidArgument`, `Unreachable` and `Other`; `message()` is the driver's text, which `{}` prints. `TimedOut` is the driver's command or script running out of time, not `WaitTimeout`, which is a wait of this crate running out. Two answers need no context and have a variant of their own: the driver's `invalid session id` is `BrowserDisconnected` and its `invalid selector` is `InvalidSelector`, so the waits that poll through the crate's shared helper (`wait_for_any_of_elements_present`, `wait_for_title`, `switch_to_window` and others) end with them at once. The `thirtyfour` error is the `source()` and no public item names its type; `From<drivers::WebDriverError> for SeleniumBaseError` stays, so `?` turns the result of an escape hatch (`Element::as_webdriver_element`, `BrowserSession::webdriver`) into one. |
-| Error helpers | `is_transient()` is true for `BrowserDisconnected`, `Network`, `Download` and `WaitTimeout`. `is_skipped()`, `is_element_error()`, `category()` (a stable snake_case tag such as `wait_timeout`), `hint()` (`Option<String>`), `exit_code()` (`u8`), `log()` and `log_in_context(operation)` (a structured `tracing::error!`). Constructors such as `SeleniumBaseError::element_not_found(selector)`, `wait_timeout(operation, duration)`, `invalid_config(reason)`, `assertion_failed(reason)`. |
+| `SeleniumBaseError`, `ErrorKind` | The one error type (a struct holding an [`ErrorKind`] and an optional `source`). `ErrorKind` (`#[non_exhaustive]`) variants: `ElementNotFound`, `ElementNotInteractable`, `StaleElement`, `InvalidSelector`, `WaitTimeout`, `BrowserLaunch`, `BrowserDisconnected`, `SessionNotStarted`, `Navigation`, `WebDriver`, `CdpDriver`, `Playwright`, `Patcher`, `Stealth`, `Network`, `Download`, `Io`, `Json`, `Parse`, `InvalidConfig`, `AssertionFailed`, `Unsupported`, `Gui`, `Captcha`, `Screenshot`, `Pdf`, `Authentication`, `Mcp`, `PythonMigration`, `TestLifecycle`, `Database`, `Plugin`, `Context`. |
+| `DriverError`, `DriverErrorKind` | What `ErrorKind::WebDriver` holds: what the driver (chromedriver, geckodriver, msedgedriver) answered when it failed a command. `kind()` is a `#[non_exhaustive]` `DriverErrorKind` in this crate's words: `ElementNotFound`, `StaleElement`, `ElementNotInteractable` (also a click that was intercepted, an element in an invalid state, a move target out of bounds), `FrameNotFound`, `WindowNotFound`, `AlertNotFound`, `CookieNotFound`, `ScriptFailed`, `TimedOut`, `BrowserLaunch`, `InvalidArgument`, `Unreachable` and `Other`; `message()` is the driver's text, which `{}` prints. `TimedOut` is the driver's command or script running out of time, not `WaitTimeout`, which is a wait of this crate running out. Two answers need no context and have a variant of their own: the driver's `invalid session id` is `BrowserDisconnected` and its `invalid selector` is `InvalidSelector`, so the waits that poll through the crate's shared helper (`wait_for_any_of_elements_present`, `wait_for_title`, `switch_to_window` and others) end with them at once. The `thirtyfour` error is the `source()` and no public item names its type; `From<drivers::WebDriverError> for SeleniumBaseError` stays, so `?` turns the result of an escape hatch (`Element::as_webdriver_element`, `BrowserSession::webdriver`) into one. |
+| Error helpers | `kind()` (and `into_kind()`) return the [`ErrorKind`]. `is_transient()` is true for `BrowserDisconnected`, `Network`, `Download` and `WaitTimeout`. `is_element_error()`, `category()` (a stable snake_case tag such as `wait_timeout`), `hint()` (`Option<String>`), `exit_code()` (`u8`), `log()` and `log_in_context(operation)` (a structured `tracing::error!`). Constructors such as `SeleniumBaseError::element_not_found(selector)`, `wait_timeout(operation, duration)`, `invalid_config(reason)`, `assertion_failed(reason)`, `new(kind, source)`. |
 | `ResultExt<T, E>` | `E: Error + Send + Sync + 'static`. `sb_context(context)` turns the error into `Context` (`{context}: {error}`), and `source()` is the original error. A `SeleniumBaseError` cause keeps its category, exit code, hint and transient flag. `log_err()` logs it with `tracing::error!` and passes it through. |
 
 ### Retry, selectors and logging
@@ -79,12 +79,6 @@ Macros exported at the crate root for concise test writing, configuration, and i
 |---|---|
 | `selector!` | Builds a `SelectorRef` variant at compile time (`selector!(css, "#id")`, `selector!(xpath, "//div")`, `selector!(id, "name")`, `selector!(link, "text")`). |
 | `sb_test!` | Declares an async `#[tokio::test]` that launches a browser via `run_browser_test`, executes the test block, and guarantees clean browser termination via `quit()`. |
-| `uc_config!` | Builds a default `BrowserConfig` configured for undetected (UC) mode. |
-| `cdp_config!` | Builds a default `BrowserConfig` configured for pure CDP mode. |
-| `sb_config!` | Ergonomic macro for constructing `BrowserConfig` with chained settings (`mode`, `headless`, `browser`, etc.). |
-| `sb_fill_form!` | Fills sequential form fields with key-value pairs (`sb_fill_form!(sb, "#user" => "alice", "#pass" => "secret")`). |
-| `sb_with_timeout!` | Runs an asynchronous block with a temporary override of the default wait timeout. |
-| Action macros | Ergonomic wrappers calling `BaseCase` methods: `sb_open!`, `sb_click!`, `sb_type!`, `sb_hover!`, `sb_scroll_to!`, `sb_wait_for!`, `sb_wait_and_click!`, `sb_select!`, `sb_assert_text!`, `sb_assert_title!`, `sb_assert_title_contains!`, `sb_assert_url!`, `sb_assert_url_contains!`, `sb_assert_visible!`, `sb_assert_not_visible!`, `sb_screenshot!`, `sb_js!`, `sb_quit!`. |
 
 ### Charts and tours
 
@@ -103,6 +97,7 @@ Binary patching and undetected-Chrome launch helpers stay in core (`seleniumbase
 
 ### Python migration
 
+Feature `cli` (off by default; `crates/cli`, `mcp-server`, and `tui` enable it).
 `import_python(source: &str, options: &ImportOptions) -> ImportResult` converts
 common Python SeleniumBase or Selenium statements into a Rust test.
 `ImportOptions` has `source: PythonSource` (`Auto` by default, `SeleniumBase` or
@@ -116,14 +111,14 @@ diagnostic.
 ### Modules
 
 The remaining public API sits in modules: `api`, `artifacts`,
-`browser` (including `browser::options::StealthOptions` and `WebRtcPolicy`), `cli`, `common`, `config`, `core`, `drivers` (the raw `WebDriver`,
+`browser` (including `browser::options::StealthOptions` and `WebRtcPolicy`), `cli` (`commands` and `scripts::gherkin_outline`; the rest of `cli` and `cli::scripts` needs `cli`), `common`, `config`, `core`, `drivers` (the raw `WebDriver`,
 `WebElement` and `WebDriverError` of the escape hatches), `error`, `js_code`, `json` (`json!` and `Value`), `macros`,
 `tokio` (the runtime, re-exported so `#[tokio::main]` needs no `tokio` line; see
 [Imports and dependencies](/guides/get-started/getting-started#imports-and-dependencies)),
 `plugins` (test-reporting plugins, including `s3` feature), `resources`,
 `sb_cdp` (the [pure CDP engine](/guides/browser-engines/pure-cdp), including `sb_cdp::human::{behavior, humanize}`), `tracing_util`,
 `undetected` (`patcher`, `dprocess`, `reactor`, `uc`),
-`utilities`, `utils`; and, behind features, `mcp` (`mcp-server`),
+`utilities` (`grid_server`, `retry`, `selenium_grid`; `importer`, `python_importer`, and `selenium_ide` need `cli`), `utils`; and, behind features, `mcp` (`mcp-server`),
 `plugin_api` (`plugins`, the browser plugin API), `builtin_plugins` (any of
 `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`,
 `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-imap`, `plugin-tor` or `plugins-builtin`: the

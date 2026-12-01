@@ -15,10 +15,12 @@ Design rules that apply to everything below:
 - Every feature ships with tests. Browser-dependent tests are `#[ignore]` and
   named in the table below; everything else runs in plain `cargo test`.
 - Quality gate: `cargo fmt --all -- --check`, `cargo clippy --all-targets
-  --features "mcp-server test-util" -- -D warnings`, `cargo test --features
-  "mcp-server test-util"`, `cargo check --no-default-features`, `cargo deny
-  check`. The Playwright bridge is a workspace crate of its own and is gated apart:
-  `cargo clippy -p seleniumbase-rs-playwright --all-targets -- -D warnings` and
+  --features "mcp-server test-util testing bdd" -- -D warnings`, `cargo test --features
+  "mcp-server test-util testing bdd"`, `cargo clippy -p seleniumbase-rs --all-targets
+  --features "mcp-server test-util testing bdd allure tui plugins turso" -- -D warnings`,
+  `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`,
+  and `cargo deny --workspace check`. The Playwright bridge is a workspace crate of its own and is
+  gated apart: `cargo clippy -p seleniumbase-rs-playwright --all-targets -- -D warnings` and
   `cargo test -p seleniumbase-rs-playwright`.
 
 ## Done
@@ -27,41 +29,41 @@ Design rules that apply to everything below:
 | --- | --- |
 | Dependencies | All direct crates at their latest releases, except the two plugin crates (`seleniumbase-rs-plugin`, `seleniumbase-rs-plugins-builtin`): they are git dependencies pinned by `rev` (`Cargo.toml`, with `allow-git` in `deny.toml`) until they are on crates.io. |
 | Request interception and per-context proxies | `Page::intercept` with typed rules; `ContextOptions` and `BrowserPool::acquire_with` give a lease its own proxy, with the password answered per session. Verified on real Chrome. |
-| Fingerprint on Pure CDP, shared traits | `LaunchOptionsBuilder::fingerprint`, `Page::apply_fingerprint`, `Page::js_errors`, and the four capability traits implemented for `sb_cdp::Page`. Verified on real Chrome 155. |
-| Test plugins | `plugins::observer::{Plugins, TestPlugin, PageEvidence}`, with `ScreenshotOnFailurePlugin`, `PageSourceOnFailurePlugin`, `ReportPlugin` and `ResultStorePlugin`. Hooks run around a test and see the page on failure, with `BaseCase` and `sb_cdp::Page`. Tested without a browser and through the Pure CDP mock; the `BaseCase` runner is not yet run on a real driver. |
-| Turso storage (`turso` feature) | `ResultStore` and `sbrs report` for test-run history and flaky tests; `ProfileVault` for encrypted profiles. |
+| Shared engine traits and `sb_cdp` diagnostics | `Page::js_errors` and the four capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`) implemented for `sb_cdp::Page` and `BaseCase` (native `impl Future + Send`, sealed since `0.13.0`). Fingerprint spoofing (`LaunchOptionsBuilder::fingerprint`, `Page::apply_fingerprint`) moved to `seleniumbase-rs-stealth` in `0.10.0`. |
+| Test plugins | `plugins::observer::{Plugins, TestPlugin, PageEvidence}`, with `ScreenshotOnFailurePlugin`, `PageSourceOnFailurePlugin`, and `plugins::reports::{ReportPlugin, RunReporterPlugin, ResultStorePlugin}`. Hooks run around a test and see the page on failure, with `BaseCase` and `sb_cdp::Page`. Tested without a browser and through the Pure CDP mock; the `BaseCase` runner is not yet run on a real driver. |
+| Turso storage (`turso` feature) | `ResultStore` and `sbrs report` for test-run history and flaky tests; `ProfileVault` for encrypted profiles (`zeroize::Zeroizing` key/buffer handling added in `0.13.0`). |
 | Browser pool | `BrowserPool`, `Lease`, `BrowserContext`, `SessionStore`: bounded, fair, isolated, recycled, with in-memory session sharing. Verified on real Chrome. |
 | WebRTC leak shield | `Page::webrtc_report`, `Page::shield_webrtc`, `LaunchOptionsBuilder::{shield_webrtc, webrtc_policy}` (the existing `WebRtcPolicy`). Verified on real Chrome. |
-| Behavioural stealth engine | `evasion::behavior` (pure, seedable) and `Page::human` (click, type, scroll at a human pace). Verified on real Chrome. |
-| Profile randomisation | `Fingerprint::randomized(os, seed)`: a coherent identity (WebGL, hardware, locale, time zone, Client Hints, noise seed) for all five `OsType`s that passes `validate()` for every seed tried (1,500 per OS plus edge cases). Not yet run against a real fingerprinting page. |
-| Pure CDP engine (`sb_cdp`) | `Browser`, `Page`, `Locator`, input, cookies/storage/window/emulation, retrying assertions, mock browser, CAPTCHA solving, frames of any origin, `data:` and sandboxed frames and out-of-process frames included (`page.locator("#frame").locator("button")`, Python's `nested_click`). Verified on real Chrome (`tests/sb_cdp_chrome.rs`, `tests/sb_cdp_frames_chrome.rs`). |
-| MCP `cdp` server | The 24 tools of the Python server, 17 developer tools and 2 that only this engine has (`get_devtools_endpoint`, `run_plugin_task`), mock-tested (`tests/mcp_cdp.rs`) and verified on real Chrome (`tests/mcp_cdp_chrome.rs`). |
-| MCP `driver` / `sb` servers | `driver`: the 26 tools of the Python server plus 16 debugging tools (42, asserted in `tests/mcp_webdriver.rs`); `sb`: the 88 tools of the Python server plus 9 stealth tools and 17 developer tools; catalogue and offline behaviour tested (`tests/mcp_webdriver.rs`). |
-| MCP `dev` server | A fourth server with no browser (`mcp::Profile::Dev`, `mcp::dev::host`): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `check_fingerprint`, `diagnose_environment`. The `find_api` index is generated by a test (`src/mcp/dev/api_index.json`). |
-| `sbrs-mcp` binary | `--server cdp\|driver\|sb\|dev`, default `sb`, over stdio or streamable HTTP (`--listen`). `sbrs-mcp install\|uninstall\|clients` register the browser server (`seleniumbase`) and the `dev` server (`seleniumbase-dev`) with Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, opencode, VS Code and Zed (`crates/cli/src/mcp_install/`, tested against a temporary config folder, never a real client). With the `mcp-client` feature, which is on by default, `tools`, `call`, `batch`, `resources`, `read`, `prompts` and `prompt` call the tools of a server from the command line. |
-| `sbrs` CLI | `encrypt` and `decrypt` (AES-256-GCM, passphrase from `SB_ENCRYPTION_KEY`). Since 0.6.0 every command starts a fresh browser: a command that acts on a page needs a start page (`--url`, `--start-page`, `SB_START_PAGE`), a command that changes the profile needs `--user-data-dir`, the fifteen commands with no effect in a one-shot browser are gone, every option of `sbrs` is global, a command line that does not parse prints the command's page and then the error, and every command has an example. `sbrs fingerprint capture\|export\|check\|diff\|presets` reads, writes, checks and compares fingerprint files, and the global `--fingerprint FILE` (or `SB_FINGERPRINT`) makes every browser a command starts present one. |
+| Behavioural stealth engine | `sb_cdp::human::{behavior, humanize}` (pure, seedable) and `Page::human` (click, type, scroll at a human pace). Verified on real Chrome. |
+| Profile randomisation (moved in `0.10.0`) | Moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) (`Fingerprint::randomized` and presets). |
+| Pure CDP engine (`sb_cdp`) | `Browser`, `Page`, `Locator`, input, cookies/storage/window/emulation, retrying assertions, mock browser, CAPTCHA solving, frames of any origin, `data:` and sandboxed frames and out-of-process frames included (`page.locator("#frame").locator("button")`, Python's `nested_click`). Verified on real Chrome (`tests/chrome/sb_cdp_chrome.rs`, `tests/chrome/sb_cdp_frames_chrome.rs`). |
+| MCP `cdp` server | `40` pinned tools in `tests/offline/snapshots/offline__mcp_tool_lists__cdp.snap` (plus optional `wait_for_email` when `plugin-imap` is enabled), mock-tested (`tests/offline/mcp_cdp.rs`, `tests/offline/mcp_tool_lists.rs`) and verified on real Chrome (`tests/chrome/mcp_cdp_chrome.rs`). |
+| MCP `driver` / `sb` servers | `driver`: `39` pinned tools; `sb`: `103` pinned tools (with 1 core stealth tool `patch_chromedriver` plus developer tools); tool snapshots pinned in `tests/offline/mcp_tool_lists.rs`. |
+| MCP `dev` server | A fourth server with no browser (`mcp::Profile::Dev`, `mcp::dev::host`): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment` (12 tools). The `find_api` index is generated by a test (`src/mcp/dev/api_index.json`). |
+| `sbrs-mcp` and `sbrs-dev` binaries | `--server cdp\|driver\|sb\|dev`, default `sb`, over stdio or streamable HTTP (`--listen`). `sbrs-mcp install\|uninstall\|clients\|repair\|upgrade` manage the browser server (`seleniumbase`) and the `dev` server (`seleniumbase-dev`) across 27 AI clients (`crates/cli/src/mcp_install/`, tested against a temporary config folder, never a real client). With the `mcp-client` feature, which is on by default, `tools`, `call`, `batch`, `resources`, `read`, `prompts` and `prompt` call the tools of a server from the command line. `sbrs-dev` handles plugin authoring (`plugin new\|preview\|check`). |
+| `sbrs` CLI | `encrypt` and `decrypt` (Argon2id + AES-256-GCM `sbenc2:` tokens since `0.13.0`, reading `sbenc1:` legacy tokens, passphrase as `SecretString` from `SB_ENCRYPTION_KEY` or prompt). Every command starts a fresh browser (`--url`, `--start-page`, `SB_START_PAGE`, `--user-data-dir`, global options, `--fingerprint FILE` / `SB_FINGERPRINT`; `sbrs fingerprint` subcommand moved out in `0.10.0`). |
 | Debug prompt | `BaseCase::breakpoint`, `sb_cdp::Page::breakpoint` and `common::debug_prompt` pause a test with the browser open and read commands from the terminal; skipped when standard input is not a terminal. The `sb` and `sb_cdp` fixtures of the `testing` feature run the prompts of `--trace`, `--pdb` and `--final-debug` (`testing::lifecycle`); `run_browser_test` does not. |
-| Test runner | `sbrs test` runs `cargo test` or `cargo nextest` and takes every option of Python's pytest plugin (`config::test_options`), with `-k`, `-m`, `-n`, `-s`, `--co`, `--runner`, `--reruns`, `--time-limit`, the debug modes, the evidence and report options and `--all-scripts`; it empties or archives `latest_logs/` and `downloaded_files/` first. The `sb` and `sb_cdp` fixtures (feature `testing`) rerun, enforce the time limit and leave the evidence of a failure; Gherkin scenarios run through rstest-bdd (feature `bdd`) with the 98 built-in steps. `sbrs behave-options` maps behave's `-D` options. Pages: `docs/help/test_options.md`, `docs/tutorials/tracing.md`. |
-| BaseCase | Actions wait for their element; `nested_click`, `solve_captcha`, `fast_type`, `js_click_if_visible`, `get_gui_element_rect/center`, `jq_format`, `post_message`, `save_as_html_to_logs`, `save_teardown_screenshot`, `switch_to_default_driver`, `wait_for_angularjs`, `get_saved_cookies`. |
-| Toolchain and dependencies | Rust 1.99 (`rust-version`, the `Dockerfile` and the CI msrv job), `zip` 9.0 and a current lockfile. `cargo audit` reports no vulnerabilities (three unmaintained-crate warnings: `bincode` 1.3.3, `fxhash`, `ttf-parser` 0.25.1); `cargo deny check` passes. |
+| Test runner | `sbrs test` runs `cargo test` or `cargo nextest` and takes every option of Python's pytest plugin (`config::test_options`), with `-k`, `-m`, `-n`, `-s`, `--co`, `--runner`, `--reruns`, `--time-limit`, the debug modes, the evidence and report options and `--all-scripts`; it empties or archives `latest_logs/` and `downloaded_files/` first. The `sb` and `sb_cdp` fixtures (feature `testing`) rerun, enforce the time limit and leave the evidence of a failure; Gherkin scenarios run through rstest-bdd (feature `bdd`) with the 98 built-in steps. `sbrs behave-options` maps behave's `-D` options. Pages: `docs/guides/write-tests/rust-test-tooling.md`, `docs/guides/configure-runs/tracing.md`. |
+| BaseCase | Actions wait for their element; `nested_click`, `solve_captcha`, `fast_type`, `js_click_if_visible`, `gui_element_rect`/`gui_element_center`, `jq_format`, `post_message`, `save_as_html_to_logs`, `save_teardown_screenshot`, `switch_to_default_driver`, `wait_for_angularjs`, `saved_cookies` (`get_` prefixes removed for Rust idioms). |
+| Toolchain and dependencies | Rust 1.100 (`rust-version`, `rust-toolchain.toml`, `Dockerfile`, `mise.toml`), `zip` 9.0 and a current lockfile. `cargo audit` reports no vulnerabilities (`docs/design/security_triage.md`); `cargo deny --workspace check` passes (`deny.toml` carries 7 unmaintained-crate advisory ignores). |
 | Chromedriver that matches Chrome | `browser::driver_version` compares major versions. The launcher downloads the driver of Chrome's milestone when the cached one differs, and `sbrs install` and `sbrs doctor` make the same check. A replaced driver is written as a new file, because macOS kills a signed binary that is overwritten in place. Driver 155.0.8059.40 is installed here; the real-driver suites in section 1 are still to be run. |
-| Parity honesty audit | 26 manifest entries that did less than their Python method were fixed (with tests; the page scripts are in `src/api/page_scripts.rs`) or re-marked in `parity/api.toml`; the 196 composed CDP entries carry a real note each. Unit tests run without a browser; the real-browser checks are `#[ignore]`d in `src/api/page_scripts.rs` (pure CDP) and `tests/parity_honesty_chrome.rs` (chromedriver). |
-| Per-file review pass | Bugs found by reading were fixed, each with a test, across the book (`docs/`), `src/api` (the top-level modules and `base_case_impls`), `behave`, `cli`, `common`, `plugins`, the stealth page scripts, `utils/extensions` and the Playwright path. The CLI generators and recorders are run as the real binary in `crates/cli/tests/cli_generators.rs` and `crates/cli/tests/cli_objects.rs`. |
-| Recorder | Every action `BaseCase` records or the live recorder captures becomes a call in the generated Rust. What cannot be generated becomes a `// skipped:` comment that says why, and `ActionRecorder::try_record` refuses such an action and names the closest known one. |
+| Parity honesty audit | 26 manifest entries that did less than their Python method were fixed (with tests; the page scripts are in `src/api/page_scripts.rs`) or re-marked in `parity/api.toml`; the composed CDP entries carry a real note each. Unit tests run without a browser; the real-browser checks are `#[ignore]`d in `src/api/page_scripts.rs` (pure CDP) and `tests/chrome/parity_honesty_chrome.rs` (chromedriver). |
+| Per-file review pass | Bugs found by reading were fixed, each with a test, across the book (`docs/`), `src/api` (the top-level modules and `base_case_impls`), `cli`, `common`, `plugins`, the stealth page scripts, `utils/extensions` and the Playwright path. The CLI generators and recorders are run as the real binary in `crates/cli/tests/offline/cli_generators.rs` and `crates/cli/tests/offline/cli_objects.rs`. |
+| Recorder | Every action `BaseCase` records or the live recorder captures becomes a call in the generated Rust. What cannot be generated becomes a `// skipped:` comment that says why, and `ActionRecorder::try_record` refuses such an action (`UnsupportedAction`) and names the closest known one. |
 | Knowledge map and plans | `CLAUDE.md` (module map, checks, gotchas) and `docs/design/stealth_parity_plan.md` (20 work packages for the stealthscraper-rs feature set, JA3/JA4 and Akamai impersonation). |
-| Stealth scraping layer (moved out in 0.3.0) | Work packages 0 to 17 of the plan were built here as the features `scrape` and `impersonate` (wire parsers, the measured Chrome 155 table and capture tools, `ImpersonationProfile`, the cookie jar, `StealthIdentity`, challenge detection, the proxy pool, `BrowserScraper`, the ephemeral-CA TLS server, `HttpSession`, `MitmProxy`, `StealthSession`). On 2026-10-15 they moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) (crates `seleniumbase-rs-codec`, `-scrape`, `-wire`), which uses only this crate's public API. The hardening of the pure CDP page script (`session_registry`) stays here. |
+| Stealth scraping layer (moved out in 0.3.0) | Work packages 0 to 17 of the plan were built here as earlier stealth/wire features (`scrape`, `impersonate`). On 2026-10-15 they moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) (crates `seleniumbase-rs-codec`, `-scrape`, `-wire`), which uses only this crate's public API. |
 
 ## 1. Finish the parity upgrade
 
-Version 0.7.0 is the current release (see `CHANGELOG.md`); what follows is what is still open.
+Version 0.13.0 is the current release (see `CHANGELOG.md`); what follows is what is still open.
 
 1. **Verify the WebDriver MCP servers on a real driver.**
-   `tests/mcp_webdriver_chrome.rs` is written but unrun. The chromedriver now
+   `tests/chrome/mcp_webdriver_chrome.rs` is written but unrun. The chromedriver now
    matches Chrome (155; `sbrs install` fetches the right one), so run it,
-   `tests/browser_smoke.rs` and `tests/mcp_cdp_chrome.rs`, one binary at a
+   `tests/browser_smoke.rs` and `tests/chrome/mcp_cdp_chrome.rs`, one binary at a
    time, and fix whatever they find.
 2. **BaseCase actions wait (done; verify on a real driver).** `click`,
-   `type_text`, `get_text`, `hover`, `submit`, ... now poll for their element up
+   `type_text`, `text`, `hover`, `submit`, ... now poll for their element up
    to `set_timeout` (10 s default) and fail with `WaitTimeout` naming the
    selector. The three `tests/browser_smoke.rs` tests that prove it
    (`an_action_waits_for_an_element_that_appears_late` and two more) are
@@ -70,21 +72,21 @@ Version 0.7.0 is the current release (see `CHANGELOG.md`); what follows is what 
    waiting first.
 3. **BaseCase semantic differences (documented; decide which to remove).**
    The rest are recorded as `divergence` notes in `parity/api.toml` and shown
-   in `docs/parity.md`. `click_nth_visible_element` (now 1-based), `scroll_up`
+   in `docs/why-rust/parity.md`. `click_nth_visible_element` (now 1-based), `scroll_up`
    and `scroll_down` (an amount), `open_new_tab` (`switch_to`) and the arrow keys
    take Python's keywords, and `download_file` fetches over HTTP. The argument order of
    `assert_text`, `assert_exact_text` and `wait_for_text`, the cookie helpers
    (`saved_cookies/<name>.txt`), `find_text`, the deferred and delayed checks,
    the multi-driver methods and the title and URL macros no longer differ from
-   Python (see the Unreleased section of `CHANGELOG.md`). Changing any of the
+   Python (see `CHANGELOG.md`). Changing any of the
    rest shifts existing callers, so do it as a deliberate breaking release, not
    quietly.
 4. **Python names with no Rust counterpart (done).** Every one is classified
    in `parity/api.toml`: the unittest harness (`setUp`, `tearDown`,
    `setUpClass`, `tearDownClass`, `main`, `run`, `skip`, `has_exception`) is not
-   applicable; `get_google_auth_password` and `type` are composed. The
-   jquery-confirm dialogs `get_jqc_button_input`, `get_jqc_form_inputs` and
-   `get_jqc_text_input` are implemented as page dialogs (`api::jqc`).
+   applicable; `google_auth_password` and `type` are composed. The
+   jquery-confirm dialogs `jqc_button_input`, `jqc_form_inputs` and
+   `jqc_text_input` are implemented as page dialogs (`api::jqc`).
 5. **`sbrs` CLI gaps (done).** `caseplans` and `behave-gui` (and their
    aliases `case-plans` and `gui-behave`) are terminal apps, behind the `tui`
    feature, instead of the Tkinter Case Plans Generator and Behave Commander;
@@ -96,14 +98,14 @@ Version 0.7.0 is the current release (see `CHANGELOG.md`); what follows is what 
    one of the file-writing commands fails.
 6. **pytest-style options and settings.** Compare the Python `--option` list
    and `SB()`/`Driver()` kwargs with `BrowserConfig`/`RuntimeConfig`; add the
-   missing ones. 0.6.0 added the typed Chromium switches (`with_dark_mode`,
-   `with_guest_mode`, `with_incognito`, `with_devtools`, `with_headless1`,
-   `with_chromium_arg`, ...), mobile mode as a whole phone and `--start-page`;
+   missing ones. 0.6.0 added the typed Chromium switches (now field-named
+   `BrowserConfig::builder()` setters: `dark_mode`, `guest_mode`,
+   `incognito`, `devtools`, `headless1`, `chromium_arg`, ...), mobile mode as a whole phone and `--start-page`;
    `parity/api.toml` records the status of the rest. Every option of the pytest
    plugin is now a flag of `sbrs test`, a row of `config::test_options` with its
    `SB_*` variable and settings key, and an `implemented` entry in
    `parity/api.toml`; only the options that do nothing here stay `not-applicable`
-   (`docs/help/test_options.md` lists them).
+   (`docs/guides/write-tests/rust-test-tooling.md` / `docs/why-rust/parity.md`).
 7. **Pure CDP: verify the compositions.** Every `sb.cdp.*` method now has a
    mapping in `parity/api.toml`, checked to exist. Check that each composition
    behaves like the Python method (waits, visibility rules), with real-Chrome
@@ -113,37 +115,36 @@ Version 0.7.0 is the current release (see `CHANGELOG.md`); what follows is what 
 
 Built: `parity/upstream.toml`, `tools/parity/extract_api.py`,
 `tools/parity/seed_manifest.py`, `tools/parity/render_docs.py`,
-`parity/api.toml`, `tests/parity.rs`, `docs/UPSTREAM_SYNC.md`, the generated
-`docs/parity.md`, `mise run parity-*` tasks and a weekly `upstream-watch`
+`parity/api.toml`, `tests/offline/parity.rs`, `docs/contributing/upstream-sync.md`, the generated
+`docs/why-rust/parity.md`, `mise run parity-*` tasks and a weekly `upstream-watch`
 workflow (untested: Actions are billing-locked).
 
-Current state against 4.58.3 (`mise run parity-docs` has the full table): 1103 entries are implemented, 207 composed from existing Rust APIs, 55 not applicable with a stated reason and none `planned` (since the test options landed: of the 263 pytest options 239 are implemented and 24 are accepted and ignored). An audit of the entries marked done (three reviewers, two skeptics per finding) found 26 whose Rust did less than, or something other than, the Python method. The methods were fixed where the change was modest (`press_keys`, `select_all`, `set_text`, the deferred asserts, `switch_to_frame_of_element`, `select_option_by_index`, `bring_to_front`, `find_text`, `highlight`, `ad_block`, `check_window` (now the tag-structure levels, as Python 4.55.2 does), and others), and the entries were re-marked where it was not. A second audit of the composed and not-applicable entries found 34 that said more than the Rust does. Fixed in the code: text selectors (`Selector::containing_text`, and `:contains()` in any selector), `Page::evaluate` dropping a final `return`, `goto_if_not_url`, `active_element`, `Locator::{all_waiting, viewport_rect, click_and_hold, flash_with}`, `Browser::{debugging_host, grant_all_permissions, grant_permissions_for}` with all 23 permissions, `Emulation::locale` setting the language, a real test time limit and `set_default_timeout`, the start page opening with `BaseCase::new`, skipped tests, `sbrs version`, `obfuscate` and `unobfuscate`. Re-marked: the ad-block options (the WebDriver engine then only turned images off; they are `composed` now, see below), `--esc-end`, `--rec-sb-cdp` and `gui_click_captcha` became `planned`; the settings file, the failure-artifact options, `skip` and `--rec-sb-mgr` became `composed`; `enable_ws` and `sbrs download` became not applicable; and many notes now say what differs. No entry is `planned` now (the `--reuse-session` options, `caseplans`, `case-plans`, `behave-gui`, `gui-behave` and `gui_click_captcha` were the last, and are done, see below; `--esc-end` and its aliases are done since: `BrowserConfig::with_esc_end`, checked against a mock WebDriver and in Chrome 155 by `tests/esc_end_chrome.rs`; so are `--rec-sb-cdp` and `rec_sb_cdp`: `ActionRecorder::to_cdp_script` writes a recording as pure CDP code for 51 recorded actions, and `tests/recorder_cdp_compiles.rs` compiles the program written for all of them):
+Current state against 4.58.3 (`mise run parity-docs` has the full table): 1103 entries are implemented, 208 composed from existing Rust APIs, 55 not applicable with a stated reason and none `planned` (since the test options landed: of the 263 pytest options 239 are implemented and 24 are accepted and ignored). An audit of the entries marked done (three reviewers, two skeptics per finding) found 26 whose Rust did less than, or something other than, the Python method. The methods were fixed where the change was modest (`press_keys`, `select_all`, `set_text`, the deferred asserts, `switch_to_frame_of_element`, `select_option_by_index`, `bring_to_front`, `find_text`, `highlight`, `ad_block`, `check_window` (now the tag-structure levels, as Python 4.55.2 does), and others), and the entries were re-marked where it was not. A second audit of the composed and not-applicable entries found 34 that said more than the Rust does. Fixed in the code: text selectors (`Selector::containing_text`, and `:contains()` in any selector), `Page::evaluate` dropping a final `return`, `goto_if_not_url`, `active_element`, `Locator::{all_waiting, viewport_rect, click_and_hold, flash_with}`, `Browser::{debugging_host, grant_all_permissions, grant_permissions_for}` with all 23 permissions, `Emulation::locale` setting the language, a real test time limit and `set_default_timeout`, the start page opening with `BaseCase::new`, skipped tests, `sbrs version`, `obfuscate` and `unobfuscate`. Re-marked: the ad-block options (the WebDriver engine then only turned images off; they are `composed` now, see below), `--esc-end`, `--rec-sb-cdp` and `gui_click_captcha` became `planned`; the settings file, the failure-artifact options, `skip` and `--rec-sb-mgr` became `composed`; `enable_ws` and `sbrs download` became not applicable; and many notes now say what differs. No entry is `planned` now (the `--reuse-session` options, `caseplans`, `case-plans`, `behave-gui`, `gui-behave` and `gui_click_captcha` were the last, and are done, see below; `--esc-end` and its aliases are done since: `BrowserConfigBuilder::esc_end`, checked against a mock WebDriver and in Chrome 155 by `tests/chrome/esc_end_chrome.rs`; so are `--rec-sb-cdp` and `rec_sb_cdp`: `ActionRecorder::to_cdp_script` writes a recording as pure CDP code for 51 recorded actions, and `tests/offline/recorder_cdp_compiles.rs` compiles the program written for all of them):
 
-- `BaseCase` (0). `install_addon` is done, with `uninstall_addon`: they send geckodriver's `moz/addon` commands to a Firefox session, tested against a mock WebDriver and against a real geckodriver 0.37.1 and Firefox 153 ESR in Docker (`docker/firefox-check`: the request bodies sent by `curl`, and `tests/install_addon_firefox.rs`, which is ignored, from `BaseCase`). `generate_referral`, `generate_referral_chain`, `generate_traffic` and `generate_traffic_chain` are done: real click-throughs that send a `Referer`, checked in Chrome 155 (`tests/generate_referral_chrome.rs`). So is `set_content_to_frame`, which swaps the page for an iframe's content (`tests/set_content_to_frame_chrome.rs`).
-- pytest options (0). `--reuse-session`, `--reuse_session`, `--rs` and `--rcs` (with `--reuse-class-session` and `--reuse_class_session`, until then marked not applicable) are done: `BrowserConfig::with_reuse_session` and `with_reuse_module_session` share browsers through a process-wide registry of WebDriver sessions that each test attaches to from its own Tokio runtime, cleaned between tests and closed by an idle reaper (`browser::reuse`). A test binary has no end-of-run hook; on macOS and Linux the browser of its last tests still ends with it, because every driver and browser the crate starts is in a process group that a watcher ends when the starting program exits (also when it is killed). On Windows it outlives the binary unless `shutdown_reused_sessions()` is called.
+- `BaseCase` (0). `install_addon` is done, with `uninstall_addon`: they send geckodriver's `moz/addon` commands to a Firefox session, tested against a mock WebDriver and against a real geckodriver 0.37.1 and Firefox 153 ESR in Docker (`docker/firefox-check`: the request bodies sent by `curl`, and `tests/offline/install_addon_firefox.rs`). `generate_referral`, `generate_referral_chain`, `generate_traffic` and `generate_traffic_chain` are done: real click-throughs that send a `Referer`, checked in Chrome 155 (`tests/chrome/generate_referral_chrome.rs`). So is `set_content_to_frame`, which swaps the page for an iframe's content (`tests/chrome/set_content_to_frame_chrome.rs`).
+- pytest options (0). `--reuse-session`, `--reuse_session`, `--rs` and `--rcs` (with `--reuse-class-session` and `--reuse_class_session`, until then marked not applicable) are done: `BrowserConfigBuilder::reuse_session` and `reuse_module_session` share browsers through a process-wide registry of WebDriver sessions that each test attaches to from its own Tokio runtime, cleaned between tests and closed by an idle reaper (`browser::reuse`). A test binary has no end-of-run hook; on macOS and Linux the browser of its last tests still ends with it, because every driver and browser the crate starts is in a process group that a watcher ends when the starting program exits (also when it is killed). On Windows it outlives the binary unless `shutdown_reused_sessions()` is called.
 - `SB()` arguments (0).
 - `sbrs` (0). `caseplans`, `case-plans`, `behave-gui` and `gui-behave` are done as terminal apps (feature `tui`), tested as state machines and as exact `TestBackend` screens; they have not been run in a real terminal by an automated test, since a `tui` build takes over the terminal.
-- CDP engine (0). `gui_click_captcha` is done: `Page::gui_click_captcha` moves the operating system's pointer to the checkbox along a human path (feature `gui`); the screen arithmetic, the vendor offsets and the DevTools calls are tested against a mock, and **it has never moved the real pointer or been tried on a live CAPTCHA**. `download_file`, `assert_downloaded_file` and `save_file_as` are done: `Page::download_file`, `download_by_click`, `save_file_as` and `assert_downloaded_file` follow the browser's own download events (`tests/sb_cdp_download.rs` against a mock, `tests/sb_cdp_download_chrome.rs` in Chrome 155).
+- CDP engine (0). `gui_click_captcha` is done: `Page::gui_click_captcha` moves the operating system's pointer to the checkbox along a human path (feature `gui`); the screen arithmetic, the vendor offsets and the DevTools calls are tested against a mock, and **it has never moved the real pointer or been tried on a live CAPTCHA**. `download_file`, `assert_downloaded_file` and `save_file_as` are done: `Page::download_file`, `download_by_click`, `save_file_as` and `assert_downloaded_file` follow the browser's own download events (`tests/offline/sb_cdp_download.rs` against a mock, `tests/chrome/sb_cdp_download_chrome.rs` in Chrome 155).
 
-The nine ad-block options are `composed`, not finished: a Chromium WebDriver session refuses the page's own requests to the listed hosts (checked in Chrome 155, `tests/ad_block_chrome.rs`), but a frame of another site still loads and makes its own requests, a URL that names a port is not matched, and Firefox and Safari block nothing. Covering frames needs another mechanism, such as intercepting requests with the Fetch domain (chromedriver gives no event stream for it) or a browser-wide host-resolver rule; neither has been tried.
+The nine ad-block options are `composed`, not finished: a Chromium WebDriver session refuses the page's own requests to the listed hosts (checked in Chrome 155, `tests/chrome/ad_block_chrome.rs`), but a frame of another site still loads and makes its own requests, a URL that names a port is not matched, and Firefox and Safari block nothing. Covering frames needs another mechanism, such as intercepting requests with the Fetch domain (chromedriver gives no event stream for it) or a browser-wide host-resolver rule; neither has been tried.
 
 What is left beyond those is depth: the run-wide knobs (`RunSettings`) cover demo, slow and fast pauses on `open`, `click`, `type_text`, `update_text` and `press_keys` only; and the compositions still want the real-Chrome checks of item 7 above (each composed CDP entry now says how to write it in Rust, but its waits and visibility rules have not been compared with Python's one by one).
 
 ## 3. Documentation
 
 `sb_cdp` and MCP chapters in the book; a `.mcp.json` example for each
-`--server`; update `DEVELOPER_GUIDE.md`'s module map; the parity table from
-step 2.
+`--server`; keep `docs/contributing/developer-guide.md`'s module map and
+`docs/why-rust/parity.md` current (`sb_cdp`, MCP, CLI, and stealth API reference
+pages now live under `docs/`).
 
 ## 4. Quality and CI
 
-- Extend the Microsoft Pragmatic Rust Guidelines lint set (now on `sb_cdp` and
-  `mcp`) to the rest of the crate, module by module.
+- Extend the Microsoft Pragmatic Rust Guidelines lint set (enabled in `src/lib.rs` on `cookie`, `mcp`, `sb_cdp`, and `visual`, alongside `[workspace.lints]` in `Cargo.toml` and crate-wide `missing_debug_implementations`/`unwrap_used`/`expect_used`/`allow_attributes_without_reason`) to the rest of the crate, module by module.
 - GitHub Actions on the account are billing-locked, so no workflow has run
   since the layout change. Re-run them once billing is fixed, starting with the
   `ubuntu-latest` image change on 2026-10-19.
-- `cargo deny` reports one advisory-ignore entry that no longer matches; remove
-  it.
+- `cargo deny --workspace check` and `cargo audit` are clean (`docs/design/security_triage.md`).
 
 ## 5. After the parity upgrade
 
@@ -151,39 +152,41 @@ step 2.
 
 - Done: `storage::ResultStore` (runs, results, flaky-test detection), the
   `sbrs report` command, and `storage::ProfileVault` (profiles sealed with
-  AES-256-GCM, bound to their id, passphrase changeable in one transaction).
-  Covered by unit tests, `tests/cli_report.rs` and doctests. See
-  `docs/tutorials/results_and_profiles.md`.
+  AES-256-GCM, bound to their id, passphrase changeable in one transaction, with
+  `zeroize::Zeroizing` keys and buffers). Covered by unit tests,
+  `crates/cli/tests/offline/cli_report.rs` and doctests. See
+  `docs/guides/results-and-reports/results-and-profiles.md`.
 - Done: the Tauri example (`examples/tauri-profile-manager`, since moved to
   tauri-plugin-sbrs-automation) keeps profiles,
   tags and folders in a `ProfileVault` instead of clear-text JSON, migrating the
   old files only after reading every document back and comparing it. The vault
   passphrase comes from `SB_PROFILE_PASSPHRASE` or the OS keychain. It also has a
-  Pure CDP engine (isolated context, per-profile proxy, WebRTC shield) and a
-  Randomize action built on `Fingerprint::randomized`. Verified: the example's
-  tests and one real-Chrome launch. Not verified: the real keychain, the Tauri
-  window, and the WebDriver/Docker path.
-- To do: wire `record_outcome` into `run_browser_test` and the Python-style
-  `with_db_reporting` / `database_env` options (`Plugins::run_browser_test` and
-  `ResultStorePlugin` are the place, and now exist; what is left is a
-  `BrowserConfig`/environment switch that attaches them).
+  Pure CDP engine (isolated context, per-profile proxy, WebRTC shield). Verified:
+  the example's tests and one real-Chrome launch. Not verified: the real keychain,
+  the Tauri window, and the WebDriver/Docker path.
+- In progress: `with_db_reporting` and `database_env` (`SB_WITH_DB_REPORTING`,
+  `SB_DATABASE_ENV`) are now fields on `ReportSettings` (`src/core/test_run.rs`)
+  and flags in `config::test_options`, and `ResultStorePlugin`
+  (`src/plugins/reports.rs`) exists; remaining work is wiring automatic
+  `record_outcome` attachment via `BrowserConfig` / `run_browser_test`.
 - Known: the feature needs Rust 1.90 (`roaring`, via `turso_core`), which the
-  crate's `rust-version` (1.99) covers. `cfg_block`, also via `turso_core`,
-  declares no licence in its manifest; `cargo deny check` passes.
+  crate's `rust-version` (1.100) covers. `cfg_block`, also via `turso_core`,
+  declares no licence in its manifest; `cargo deny --workspace check` passes
+  (`[[licenses.clarify]]` in `deny.toml`).
 
 ### Five architecture improvements
 
-1. **Behavioural stealth engine (done).** `evasion::behavior` plans curved
+1. **Behavioural stealth engine (done).** `sb_cdp::human::behavior` plans curved
    pointer paths (Fitts's law, minimum-jerk speed, tremor, overshoot) and
-   Gaussian typing with optional typos; `Page::human` plays them on a page.
-   Still to do: a WebDriver `human_click` with a real pointer path (needs a
-   working driver to verify), and wiring `Fingerprint::humanize` through
-   `sb_cdp::Browser` once item 5 lands.
+   Gaussian typing with optional typos; `Page::human` plays them on a page, and
+   `BaseCase::human_click` / `human_type` delegate humanized interaction.
+   Still to do: wiring `HumanizeConfig` through the Pure CDP `human` engine
+   (fingerprint spoofing moved to `seleniumbase-rs-stealth` in `0.10.0`).
 2. **Async browser pool (done).** `BrowserPool`/`Lease` over isolated
    `BrowserContext`s, with an in-memory `SessionStore` for cookie and local-
-   storage sharing. Verified on real Chrome. Still to do: a `Fingerprint` per
-   lease (item 5; `Fingerprint::randomized` now supplies the identities), and a
-   per-lease proxy (item 3), both of which build on `BrowserContext`.
+   storage sharing. Verified on real Chrome. Per-lease proxy routing works via
+   `ContextOptions` (`acquire_with`); per-lease fingerprint injection now lives in
+   `seleniumbase-rs-stealth` / browser plugins (`0.10.0`).
 3. **CDP request interception (done).**
    - Done: `Page::intercept` with typed `Rule`s (block, fulfil, modify) and a
      request log, verified on real Chrome. The existing `CdpReactor` was checked
@@ -199,107 +202,49 @@ step 2.
      does every value of Chrome's own `--force-webrtc-ip-handling-policy`; the
      shield gathers none. `sb_cdp` reuses the existing `WebRtcPolicy` for the
      flag rather than defining its own.
-4. **Hardware and profile randomisation (done).**
-   `Fingerprint::randomized(os, seed)` draws a whole machine (a plausible GPU
-   or Apple chip with the cores, memory and screens that machine ships with) and a
-   whole place (locale, time zone, coordinates in that zone's city), then
-   derives the WebGL strings and PCI ids, user agent, `navigator` values, Client
-   Hints (built with Chromium's own decoy-brand algorithm) and a canvas/audio
-   noise seed from them. It supports all five `OsType`s, reuses the seedable
-   `humanize::Rng` (which gained `next_u64` and `pick`), and passes
-   `validate()` with no warnings for every seed tried: 1,500 per OS plus edge
-   cases such as `0` and `u64::MAX` (`tests/fingerprint_randomized.rs`). That
-   is a sample, not a proof over all 2^64 seeds. Limitations:
-   - The tables are plausible, not sampled from real traffic, and nothing has
-     been run against a real fingerprinting page or a live bot-detection
-     service.
-   - The user agent claims one of a fixed window of Chromium majors (154-156)
-     and a few Mobile Safari releases (18.1 to 26.0). Client Hints report a
-     real full version per major from `randomize::KNOWN_FULL_VERSIONS`: only
-     155.0.8059.40 was measured (Chrome 155 on macOS 27.0.1); 154 and 156 are
-     Google's published stable builds. Refresh the window and the table with
-     each release; a browser of another version contradicts the identity.
-     Safari 26.1 and later and Safari 27 are missing because the iOS version
-     Safari 26 freezes in its user agent was not confirmed for them.
-   - Fonts, media devices and the proxy are left unset.
-   - A seed maps to the same identity only within one crate version, because
-     adding a table row shifts the draws; persist the `Fingerprint`, not the
-     seed.
-   - Not wired into `sb_cdp::Browser` (item 5).
-5. **Integration (done).**
-   - `LaunchOptionsBuilder::fingerprint(&Fingerprint)` and
-     `Page::apply_fingerprint` make tabs match a fingerprint through the
-     existing `evasions::{bootstrap_script, safe_cdp_overrides}`. The proxy-password
-     header is never sent, permissions go to the tab's own context, and the
-     fingerprint's `cmd_params` are not passed to Chrome (flags can run
-     commands). Verified on real Chrome 155: a page reads the fingerprint's user
-     agent, platform, language, time zone, cores, screen and WebGL renderer.
-   - Found on the way: the CDP overrides granted `clipboardRead` and
-     `clipboardWrite`, which Chrome rejects (the name is `clipboardReadWrite`),
-     and the WebDriver path swallowed the error, so those permissions were never
-     granted. Fixed and tested against Chrome.
+4. **Hardware and profile randomisation (moved to `seleniumbase-rs-stealth` in `0.10.0`).**
+   `Fingerprint::randomized(os, seed)` and the hardware/locale generators moved
+   out of core into
+   [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
+   in `0.10.0` (core retains `sb_cdp::human::humanize::Rng`).
+5. **Integration (done in core; fingerprinting moved in `0.10.0`).**
    - `BrowserApi`, `ElementApi`, `AssertionApi` and `ScreenshotApi` are
-     implemented for `sb_cdp::Page`, and `ElementApi::find_element` (the
-     `thirtyfour::WebElement` leak) is removed from the trait; `BaseCase` keeps
-     its own. `Page::js_errors` and `assert_no_js_errors` back
+     implemented for `sb_cdp::Page` and `BaseCase` (sealed and using native
+     `impl Future + Send`), and `Page::js_errors` and `assert_no_js_errors` back
      `AssertionApi::assert_no_js_errors`.
-   - Still to do: a `Fingerprint` per pool lease (`ContextOptions`), wiring
-     `HumanizeConfig` through the Pure CDP `human` engine, and having the Tauri
-     example call `Page::apply_fingerprint` instead of its own copy.
-   - The `EvasionRegistry` is used through `bootstrap_script`; selecting
-     individual providers per tab is not exposed.
+   - Still to do: wiring `HumanizeConfig` through the Pure CDP `human` engine
+     and narrowing remaining core API audit gaps (`BrowserConfig`
+     `#[non_exhaustive]` + unconditional `plugins`, `Session<S>` `Deref`,
+     `traits.rs` `&mut self` reads, and Lane 17 root module tree cleanup in
+     `docs/design/api_guidelines_audit.md`).
 
-### Modules with no consumer (decide: wire in, keep as API, or delete)
+### Modules with no consumer (historical note; partially resolved)
 
-A scan found 23 source files whose public items are referenced from nowhere
-else in the crate, its tests, examples or docs, all unchanged since the first
-import on 2026-08-04. Four were the old plugin files, now rebuilt or removed;
-18 remain. Nothing here has been deleted, because some are intentional library
-surface. Decide each:
+`src/api/playwright.rs` (moved to `crates/playwright`), `src/behave/` (replaced
+by `testing::bdd` / `rstest-bdd`), and `src/evasion/` / `src/profile_payloads/`
+(moved to `seleniumbase-rs-stealth` in `0.10.0`) are gone from core.
+`src/plugins/driver_manager.rs` (`DriverStack`) and
+`src/utils/extensions/{ad_block,disable_csp,proxy_auth,recorder,sbase_ext}.rs`
+remain in `src/`.
 
-- `src/api/playwright.rs` (free functions for the `playwright` feature)
-- `src/plugins/driver_manager.rs` (`DriverStack`)
-- `src/utils/extensions/{ad_block,disable_csp,proxy_auth,recorder,sbase_ext}.rs`
+### Audit of older files
 
-The translate vocabulary is wired in since this list was written: `master_dict.rs`
-is read by the language modules and `sbrs translate` exists. `src/behave/` is gone:
-Gherkin runs through rstest-bdd (feature `bdd`). The rest of this list was not
-re-checked for 0.6.0.
-
-Now wired in and tested: `cli/scripts/{logo_helper,rich_helper,run}.rs` (the
-`sbrs test` command and the banner), `config/proxy_list.rs`,
-`config/ad_block_list.rs` (the WebDriver ad block of `BrowserSession`),
-`resources/assets.rs`, and `utilities/selenium_grid.rs` with the new
-`grid_server.rs` and `sbrs grid` (it starts a Selenium Server jar you supply;
-nothing is downloaded). It has not been run against a real Selenium Server jar
-or Java on this machine; the tests do not need one.
-
-The scan counts name mentions, so an item used only through a glob import or a
-macro would show up here wrongly; check before deleting.
-
-### Audit of the files untouched since 2026-08-04
-
-Two read-only audits covered `src/api/**`, `src/evasion/*`,
-`src/profile_payloads`, `tracing_util.rs` and `src/utilities`. **Every item
-below was found by reading the code; none was run or confirmed against Chrome**,
-so check each with a test before fixing it.
+Two read-only audits covered `src/api/**`, `tracing_util.rs`, `src/utilities`,
+and (before the `0.10.0` core split) `src/evasion/*` and `src/profile_payloads`.
+**Every item below was originally found by reading the code; none was run or
+confirmed against Chrome**, so check each with a test before fixing it.
 
 Fixed and tested (these were confirmed by reading and are covered by unit
-tests): a payload's Chrome switches that run programs, load code or reroute
-traffic are refused (`evasion::evasions::permitted_switch`, applied to the
-WebDriver, Playwright and profile paths); `folder_id` can no longer leave
-`./profile-data`; start pages are limited to five web pages; derived `Debug`
-on `StealthOptions` and both `ProxyConfig` types no longer prints proxy
-passwords; the CDP reactor no longer spins at 100% CPU after the socket closes
-and keeps a request's own headers when it overrides one; mobile defaults no
-longer override a caller's user agent and window size; `--no-sandbox` is
-Linux-only and `--disable-gpu` headless-only (WebDriver path, not run against a
-real driver). Also fixed: file names a caller supplies (`save_page_source`,
-the cookie files, `save_data_as`, `append_data_to_file`, the downloads helpers)
-can no longer climb out of their folder, through `artifacts::confined_path`,
-with a test that fails if a bare `filename` is joined onto a directory again;
-the shadow DOM script builders now close their function (checked by running
-them in a real Chrome); the HTML report escapes what tests print and is written
+tests): `folder_id` can no longer leave `./profile-data`; start pages are
+limited to five web pages; mobile defaults no longer override a caller's user
+agent and window size; `--no-sandbox` is Linux-only and `--disable-gpu`
+headless-only (WebDriver path, not run against a real driver). Also fixed: file
+names a caller supplies (`save_page_source`, the cookie files, `save_data_as`,
+`append_data_to_file`, the downloads helpers) can no longer climb out of their
+folder, through `artifacts::confined_path`, with a test that fails if a bare
+`filename` is joined onto a directory again; the shadow DOM script builders now
+close their function (checked by running them in a real Chrome); the HTML report
+escapes what tests print (now via `common::html_escape`) and is written
 atomically.
 
 Fixed since, with tests: `master_qa.rs` no longer treats closed input as "yes"
@@ -308,12 +253,10 @@ Fixed since, with tests: `master_qa.rs` no longer treats closed input as "yes"
 comment's apostrophes, and no longer mistakes a Selenium script that mentions
 `seleniumbase.io` for a SeleniumBase one; the Selenium IDE reader handles
 multi-line rows and entities; `tracing_util` builds its filter instead of
-changing `RUST_LOG`; `evasion/cdp.rs` reports a failed click or domain enable
-instead of returning `Ok` (WebDriver path, not run against a real driver); the
-tour export writes valid CSS and escapes the tour's name; the chromedriver
-patcher keeps its first `.orig` backup, replaces the binary with a rename
-instead of writing into it, and keeps its permissions; the `cdc_` cleanup script
-in `uc.rs` can run twice (checked in a real Chrome).
+changing `RUST_LOG`; the tour export writes valid CSS and escapes the tour's
+name; the chromedriver patcher keeps its first `.orig` backup, replaces the
+binary with a rename instead of writing into it, and keeps its permissions; the
+`cdc_` cleanup script in `uc.rs` can run twice (checked in a real Chrome).
 
 Also added, on request: if macOS will not start chromedriver, the launcher now
 fixes the file and starts it again (`browser::driver_access`). A missing
@@ -322,11 +265,7 @@ driver killed as it starts, which is what Apple Silicon does to a binary whose
 signature no longer matches (what patching does to it), is signed again ad hoc.
 Patching a chromedriver on macOS signs it again straight away. Checked on this
 machine by altering a copy of the installed chromedriver 152, which macOS
-killed, and starting it through `launch_chromedriver()`. Not changed: the
-Chrome browser patcher still removes the signature
-(`strip_binary_signature`), which probably leaves an arm64 Chrome copy unable to
-start; that needs the same ad hoc signing and a test against a real patched
-Chrome.
+killed, and starting it through `launch_chromedriver()`.
 
 Fixed since, with tests (the four `src/api` fixes were also run in a real
 Chrome by the agent that made them): `dialog.rs` `prompt()` asks for text
@@ -334,39 +273,30 @@ Chrome by the agent that made them): `dialog.rs` `prompt()` asks for text
 (`21fdbea`); the HTML inspector gives each issue a selector that matches its
 element (`ab4eda5`); deferred assertions check the page they were made for
 (`5c34b88`); chart series line up by label (`7069d42`); the presentation
-escapes its title (`01e5787`); `get_origin` keeps the port (`741f7b3`);
+escapes its title (`01e5787`); `origin()` keeps the port (`741f7b3`);
 `display_chart` and `begin_presentation` keep the file whose path they return
 (`a505a0f`).
 
-Open, most serious first:
+Open / remaining code-health items:
 
-- `patcher.rs` (the Chrome browser patcher): the cache key ignores the patch
-  set; the patched Chrome copy is written non-atomically and probably cannot
-  start on macOS or Linux because only the executable is copied (unverified).
+- `patcher.rs` (`undetected::patcher`, Chrome browser patcher): the cache key
+  ignores the patch set; the patched Chrome copy is written non-atomically and
+  probably cannot start on macOS or Linux because only the executable is copied
+  (unverified).
 - `uc.rs`: non-configurable `defineProperty` calls outside `try`.
-- Providers (`evasion/providers/builtin.rs`): the font check mishandles
-  shorthand such as `12px Arial`; the timezone provider patches only
-  `Intl.DateTimeFormat`, so `getTimezoneOffset` disagrees; canvas and audio
-  noise differ on every read despite the "deterministic" claim; page-visible
-  globals `__sbNative`, `__sbVendorId`, `__sbBlockedTrackers`. No provider's
-  JavaScript has ever been parsed or run in a test.
 - `html_inspector.rs`: radio-group issues may still come out in `HashMap`
   order (not re-checked after the selector fix).
 - `tour.rs` splices unescaped text into HTML and JavaScript (not re-checked;
   `chart.rs` and `presentation.rs` are fixed above).
-
-The first-wave agents' finished work is all merged and gated: artifacts, shadow
-DOM and the report; the CLI scaffolding; the `sbrs test`, `grid-hub` and
-`grid-node` commands with the config and resources work; the graceful shutdown
-handler (SIGTERM and SIGINT close browsers); and the one retry/polling API in
-`utilities::retry`. That last one replaced `common::{decorators,exceptions}`,
-which are deleted (0.6.0 removed every deprecated item). Merging the shutdown
-handler also exposed a stack overflow in `sbrs` (its large `run` future was
-copied on the 8 MiB main stack in debug builds); the future is now boxed.
+- Open API guidelines items tracked in `docs/design/api_guidelines_audit.md`
+  (`BrowserConfig` `#[non_exhaustive]` + unconditional `plugins`, `Session<S>`
+  `Deref`, `traits.rs` `&mut self` reads, `~450` remaining `# Errors` doc
+  sections, `clippy::pedantic` / `missing_docs` workspace expansion, and Lane 17
+  module tree narrowing).
 
 Performance harnesses are in `benches/` (`cargo bench --bench cpu`, `--bench
-cdp_latency`); results and what they led to are in `docs/benchmarks.md`. Two
-changes came from them and are covered by tests against a real Chrome: every
+cdp_latency`); results and what they led to are in `docs/why-rust/benchmarks.md`.
+Two changes came from them and are covered by tests against a real Chrome: every
 tab is told it has focus (a click on a tab that was not frontmost used to wait
 for the 30 s command timeout), and a click sends its move, press and release
 together (33.4 ms to 0.48 ms; eight tabs from 239 to 3,223 clicks a second).
@@ -377,15 +307,14 @@ WebDriver path, which was not measured at all.
 
 ## 6. Stealth scraping: moved
 
-The stealth scraping layer left this crate in 0.3.0 (2026-10-15). Its remaining
-work (the security review fixes, the final gates, headed and wider testing,
-WebSocket and HTTP/1.1 details, measuring more systems, the known `btls` and
-`wreq` gaps, listed in this section up to 0.2.x) belongs to
+The stealth scraping layer left this crate in 0.3.0 (2026-10-15), followed by
+`Fingerprint`, JS evasion providers, and profile randomization in 0.10.0
+(2026-11-26). Its remaining work belongs to
 [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth),
 where the crates `seleniumbase-rs-codec`, `seleniumbase-rs-scrape` and
 `seleniumbase-rs-wire` live. The design history is
 `docs/design/stealth_parity_plan.md`. What stays here is keeping the public
-items those crates import (`sb_cdp`, `evasion::randomize`) stable.
+items those crates import (`sb_cdp`, `undetected`) stable.
 
 ## 7. Plugin framework (in progress)
 
@@ -397,10 +326,10 @@ page gets (puppeteer-extra and Zorilla are examples of the ecosystem). Design an
 - **Done:** phase 1, the plugins repository; phase 2, the hook points of the
   Pure CDP engine behind the `plugins` feature (`LaunchOptionsBuilder::plugins`,
   hooks at launch, `connect_with_plugins`, every tab and close,
-  `SeleniumBaseError::Plugin`), with `LaunchOptionsBuilder::extension` and
+  `ErrorKind::Plugin`), with `LaunchOptionsBuilder::extension` and
   `preference` so every launch setting a plugin changes reaches the browser.
-  Guide: `docs/tutorials/plugins.md`. Tested against the mocked browser only.
-- **Done:** phase 3, the WebDriver engine (`BrowserConfig::with_plugins`): the
+  Guide: `docs/plugins/guide.md`. Tested against the mocked browser only.
+- **Done:** phase 3, the WebDriver engine (`BrowserConfigBuilder::plugins`): the
   set is checked and `before_launch` runs in `BrowserSession::connect` (and so
   `BaseCase::new`), the settings going back into the configuration (Chromium
   arguments, capability prefs, extension folders, proxy, headless; Firefox
@@ -414,7 +343,7 @@ page gets (puppeteer-extra and Zorilla are examples of the ecosystem). Design an
   `add_init_script` and `remove_init_script`, and `PageHandle` for
   `sb_cdp::Page`. Tested against the mock WebDriver and the mocked browser,
   and once each in Chrome 155 headless on macOS
-  (`tests/webdriver_plugins_chrome.rs`, `tests/sb_cdp_page_inject_chrome.rs`).
+  (`tests/chrome/webdriver_plugins_chrome.rs`, `tests/chrome/sb_cdp_page_inject_chrome.rs`).
 - **Done:** the built-in plugins by name (ADR 005, phase 1): one cargo feature
   each, the `[plugins]` table and `SB_PLUGINS` (`docs/plugins/selecting.md`), and
   on the command line `--plugin` and `--plugin-opt`, `sbrs plugin list|info`,
@@ -440,19 +369,21 @@ page gets (puppeteer-extra and Zorilla are examples of the ecosystem). Design an
   plugins, the real Bootstrap Tour and Hopscotch libraries for the two tour
   themes that fall back to the built-in tour today).
 
-## 8. Desktop, Launcher, Proxy & IDE Integrations (planned)
+## 8. Desktop, Launcher, Proxy & IDE Integrations
 
-- **Desktop GUI (Tauri):** desktop app matching Python SeleniumBase Commander / Behave Commander / Case Plans / Recorder workflows, built with Tauri (`tauri-profile-manager` pattern).
-- **Binary & Developer CLI split:** interactive TUI by default on `sbrs plugin new`, `sbrs-dev` developer-focused CLI, and full `sbrs plugin install|search|upgrade|uninstall|ls|enable|disable|directory` plugin store lifecycle (supporting local paths and remote registries), plus full-screen Ratatui debugger TUI for `sbrs record` breakpoints.
-- **Desktop Application Launchers for `sbrs` / `sbrs-mcp`:**
-  - Microsoft PowerToys Run / Command Palette extension (`https://learn.microsoft.com/en-us/windows/powertoys/`)
-  - Raycast extension (`https://www.raycast.com/developers`)
-  - KDE Plasma KRunner / Desktop Launcher integration (`https://kde.org/plasma-desktop/`)
-- **Security Proxies & Container Workflows:**
-  - Burp Suite integration (proxy routing, CA trust, extension / sitemap export)
-  - OWASP ZAP integration (active/passive scan bridge alongside the `owasp` plugin)
-  - Docker images & Compose recipes for headless browser grids, CI runners, and isolated test execution
-- **IDE Support (Usage & Plugin Development):** first-class integrations and starter workflows for VS Code, Cursor, Zed, JetBrains / CLion, Neovim, and Helix — both for running/debugging browser tests and for scaffolding/testing plugins.
+- **Done (`v0.11.0`):**
+  - **Desktop GUI (Tauri):** `apps/sbrs-desktop` (Tauri 3 Commander, Behave runner, Case Plans editor, and Recorder/`latest_logs/` viewer).
+  - **Binary & Developer CLI split:** `sbrs-dev` (`plugin new` interactive Ratatui wizard, `preview`, `check`), `sbrs plugin install|search|upgrade|uninstall|ls|enable|disable|directory`, and TUI debug/recorder mode (`debug_prompt` `tui` command, `recorder_tui`).
+- **Planned:**
+  - **Desktop Application Launchers for `sbrs` / `sbrs-mcp`:**
+    - Microsoft PowerToys Run / Command Palette extension (`https://learn.microsoft.com/en-us/windows/powertoys/`)
+    - Raycast extension (`https://www.raycast.com/developers`)
+    - KDE Plasma KRunner / Desktop Launcher integration (`https://kde.org/plasma-desktop/`)
+  - **Security Proxies & Container Workflows:**
+    - Burp Suite integration (proxy routing, CA trust, extension / sitemap export)
+    - OWASP ZAP integration (active/passive scan bridge alongside the `owasp` plugin)
+    - Docker images & Compose recipes for headless browser grids, CI runners, and isolated test execution
+  - **IDE Support (Usage & Plugin Development):** first-class integrations and starter workflows for VS Code, Cursor, Zed, JetBrains / CLion, Neovim, and Helix — both for running/debugging browser tests and for scaffolding/testing plugins.
 
 ## Publishing
 

@@ -377,7 +377,7 @@ impl<I: LineInput, W: Write + Send> DebugPrompt<I, W> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] when the input cannot be read or the
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) when the input cannot be read or the
     /// output cannot be written.
     pub async fn pause(
         &mut self,
@@ -403,7 +403,7 @@ impl<I: LineInput, W: Write + Send> DebugPrompt<I, W> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] when the input cannot be read or the
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) when the input cannot be read or the
     /// output cannot be written.
     pub async fn pause_in(
         &mut self,
@@ -415,92 +415,26 @@ impl<I: LineInput, W: Write + Send> DebugPrompt<I, W> {
     ) -> Result<PromptOutcome, SeleniumBaseError> {
         let _turn = TURN.lock().await;
         let folder = self.logs_dir.join(folder_name(test_id));
-        let color = self.color;
         let info = PageInfo::read(page).await;
-        let banner = banner(kind, test_id, message, &info, scene, color);
+        let banner = banner(kind, test_id, message, &info, scene, self.color);
         self.say(&banner)?;
+        let ctx = PauseContext {
+            kind,
+            test_id,
+            #[cfg(feature = "tui")]
+            message,
+            scene,
+            folder: &folder,
+        };
         let outcome = loop {
             let Some(line) = self.input.read_line().await? else {
                 self.say("\ninput closed: continuing\n")?;
                 break PromptOutcome::Continue;
             };
-            match parse(&line) {
-                Command::Continue => break PromptOutcome::Continue,
-                Command::Quit => break PromptOutcome::Quit,
-                Command::Retry if kind == PromptKind::PostMortem => break PromptOutcome::Retry,
-                Command::Retry => {
-                    self.say("retry is only possible after a failed test (--pdb)\n")?;
-                }
-                Command::Screenshot => {
-                    let report = save_screenshot(page, &folder).await;
-                    self.say(&format!("{}\n", sanitize(&report)))?;
-                }
-                Command::Source => {
-                    let report = save_source(page, &folder).await;
-                    self.say(&format!("{}\n", sanitize(&report)))?;
-                }
-                Command::Url => {
-                    let info = PageInfo::read(page).await;
-                    self.say(&format!("{}\n", info.line(color)))?;
-                }
-                Command::Js(expression) => {
-                    let report = evaluate(page, expression, true).await;
-                    self.say(&format!("{report}\n"))?;
-                }
-                Command::Print(expression) => {
-                    let report = evaluate(page, expression, false).await;
-                    self.say(&format!("{report}\n"))?;
-                }
-                Command::JsUsage => {
-                    self.say("usage: js <expression>   (p and pp take an expression too)\n")?;
-                }
-                Command::FindUsage => {
-                    self.say("usage: find <css selector>   (t [css] shows text, html [css] shows HTML)\n")?;
-                }
-                Command::Find(selector) => {
-                    let report = evaluate(page, &find_script(selector), true).await;
-                    self.say(&format!("{report}\n"))?;
-                }
-                Command::Text(selector) => {
-                    let report = evaluate(page, &text_script(selector, false), false).await;
-                    self.say(&format!("{report}\n"))?;
-                }
-                Command::Html(selector) => {
-                    let report = evaluate(page, &text_script(selector, true), false).await;
-                    self.say(&format!("{report}\n"))?;
-                }
-                Command::List => self.say(&listing(kind, scene, false, color))?,
-                Command::LongList => self.say(&listing(kind, scene, true, color))?,
-                Command::Where => {
-                    let info = PageInfo::read(page).await;
-                    self.say(&where_text(kind, test_id, &info, scene, color))?;
-                }
-                Command::Devtools => {
-                    let report = devtools_report(page, color).await;
-                    self.say(&report)?;
-                }
-                #[cfg(feature = "tui")]
-                Command::Tui => match run_tui_debugger(kind, test_id, message, scene, page).await {
-                    Ok(PromptOutcome::Continue) => break PromptOutcome::Continue,
-                    Ok(PromptOutcome::Quit) => break PromptOutcome::Quit,
-                    Ok(PromptOutcome::Retry) if kind == PromptKind::PostMortem => {
-                        break PromptOutcome::Retry;
-                    }
-                    Ok(PromptOutcome::Retry) => {
-                        self.say("retry is only possible after a failed test (--pdb)\n")?;
-                    }
-                    Err(err) => self.say(&format!("failed to open TUI debugger: {err}\n"))?,
-                },
-                Command::Help => self.say(&help(kind, color))?,
-                Command::Empty => {}
-                Command::Unknown(word) => {
-                    self.say(&format!(
-                        "unknown command '{}'; h shows the commands\n",
-                        sanitize(word)
-                    ))?;
-                }
+            if let Some(outcome) = self.run_command(parse(&line), page, &ctx).await? {
+                break outcome;
             }
-            self.say(&Style::PLAIN.bold().paint(COMMAND_PROMPT, color))?;
+            self.say(&Style::PLAIN.bold().paint(COMMAND_PROMPT, self.color))?;
         };
         if kind == PromptKind::RecorderBreakpoint && outcome == PromptOutcome::Continue {
             let report = save_screenshot(page, &folder).await;
@@ -509,12 +443,115 @@ impl<I: LineInput, W: Write + Send> DebugPrompt<I, W> {
         Ok(outcome)
     }
 
+    /// Executes one parsed prompt command and returns `Some(outcome)` when the
+    /// pause loop should finish.
+    async fn run_command(
+        &mut self,
+        command: Command<'_>,
+        page: &dyn PromptPage,
+        ctx: &PauseContext<'_>,
+    ) -> Result<Option<PromptOutcome>, SeleniumBaseError> {
+        let color = self.color;
+        match command {
+            Command::Continue => return Ok(Some(PromptOutcome::Continue)),
+            Command::Quit => return Ok(Some(PromptOutcome::Quit)),
+            Command::Retry if ctx.kind == PromptKind::PostMortem => {
+                return Ok(Some(PromptOutcome::Retry));
+            }
+            Command::Retry => {
+                self.say("retry is only possible after a failed test (--pdb)\n")?;
+            }
+            Command::Screenshot => {
+                let report = save_screenshot(page, ctx.folder).await;
+                self.say(&format!("{}\n", sanitize(&report)))?;
+            }
+            Command::Source => {
+                let report = save_source(page, ctx.folder).await;
+                self.say(&format!("{}\n", sanitize(&report)))?;
+            }
+            Command::Url => {
+                let info = PageInfo::read(page).await;
+                self.say(&format!("{}\n", info.line(color)))?;
+            }
+            Command::Js(expression) => {
+                let report = evaluate(page, expression, true).await;
+                self.say(&format!("{report}\n"))?;
+            }
+            Command::Print(expression) => {
+                let report = evaluate(page, expression, false).await;
+                self.say(&format!("{report}\n"))?;
+            }
+            Command::JsUsage => {
+                self.say("usage: js <expression>   (p and pp take an expression too)\n")?;
+            }
+            Command::FindUsage => {
+                self.say(
+                    "usage: find <css selector>   (t [css] shows text, html [css] shows HTML)\n",
+                )?;
+            }
+            Command::Find(selector) => {
+                let report = evaluate(page, &find_script(selector), true).await;
+                self.say(&format!("{report}\n"))?;
+            }
+            Command::Text(selector) => {
+                let report = evaluate(page, &text_script(selector, false), false).await;
+                self.say(&format!("{report}\n"))?;
+            }
+            Command::Html(selector) => {
+                let report = evaluate(page, &text_script(selector, true), false).await;
+                self.say(&format!("{report}\n"))?;
+            }
+            Command::List => self.say(&listing(ctx.kind, ctx.scene, false, color))?,
+            Command::LongList => self.say(&listing(ctx.kind, ctx.scene, true, color))?,
+            Command::Where => {
+                let info = PageInfo::read(page).await;
+                self.say(&where_text(ctx.kind, ctx.test_id, &info, ctx.scene, color))?;
+            }
+            Command::Devtools => {
+                let report = devtools_report(page, color).await;
+                self.say(&report)?;
+            }
+            #[cfg(feature = "tui")]
+            Command::Tui => {
+                match run_tui_debugger(ctx.kind, ctx.test_id, ctx.message, ctx.scene, page).await {
+                    Ok(PromptOutcome::Continue) => return Ok(Some(PromptOutcome::Continue)),
+                    Ok(PromptOutcome::Quit) => return Ok(Some(PromptOutcome::Quit)),
+                    Ok(PromptOutcome::Retry) if ctx.kind == PromptKind::PostMortem => {
+                        return Ok(Some(PromptOutcome::Retry));
+                    }
+                    Ok(PromptOutcome::Retry) => {
+                        self.say("retry is only possible after a failed test (--pdb)\n")?;
+                    }
+                    Err(err) => self.say(&format!("failed to open TUI debugger: {err}\n"))?,
+                }
+            }
+            Command::Help => self.say(&help(ctx.kind, color))?,
+            Command::Empty => {}
+            Command::Unknown(word) => {
+                self.say(&format!(
+                    "unknown command '{}'; h shows the commands\n",
+                    sanitize(word)
+                ))?;
+            }
+        }
+        Ok(None)
+    }
+
     /// Writes `text` in one piece, so a prompt of another process does not
     /// interleave with it, and flushes.
     fn say(&mut self, text: &str) -> io::Result<()> {
         self.output.write_all(text.as_bytes())?;
         self.output.flush()
     }
+}
+
+struct PauseContext<'a> {
+    kind: PromptKind,
+    test_id: &'a str,
+    #[cfg(feature = "tui")]
+    message: &'a str,
+    scene: &'a Scene,
+    folder: &'a Path,
 }
 
 #[cfg(feature = "tui")]
@@ -1001,6 +1038,7 @@ pub(crate) fn breakpoint_prompt() -> Option<DebugPrompt<TerminalInput, io::Stder
 
 #[cfg(test)]
 mod tests {
+    use crate::error::ErrorKind;
     use std::io::Cursor;
     use std::sync::Mutex;
 
@@ -1657,10 +1695,12 @@ mod tests {
         let (scene, path) = scene_in(dir.path(), &the_test(), 2);
         let scene = scene
             .into_builder()
-            .failure(Failure::from_error(&SeleniumBaseError::ElementNotFound {
-                selector: "#go".to_owned(),
-                strategy: "css".to_owned(),
-            }))
+            .failure(Failure::from_error(&SeleniumBaseError::from(
+                ErrorKind::ElementNotFound {
+                    selector: "#go".to_owned(),
+                    strategy: "css".to_owned(),
+                },
+            )))
             .build();
 
         let (_, text) = run_in(
@@ -1696,10 +1736,12 @@ mod tests {
     #[tokio::test]
     async fn the_coloured_post_mortem_highlights_the_error_the_selector_and_the_address() {
         let scene = Scene::builder()
-            .failure(Failure::from_error(&SeleniumBaseError::Navigation {
-                url: "https://example.com/gone".to_owned(),
-                reason: "net::ERR_NAME_NOT_RESOLVED".to_owned(),
-            }))
+            .failure(Failure::from_error(&SeleniumBaseError::from(
+                ErrorKind::Navigation {
+                    url: "https://example.com/gone".to_owned(),
+                    reason: "net::ERR_NAME_NOT_RESOLVED".to_owned(),
+                },
+            )))
             .build();
 
         let (_, text) = run_in(
@@ -1913,7 +1955,7 @@ mod tests {
         let page = StubPage::new("https://x.test/\x1b[2J", "T\x1b]0;pwned\x07");
         let scene = Scene::at(SourceSpot::new("gone.rs", 1, 1))
             .into_builder()
-            .failure(Failure::from_error(&SeleniumBaseError::AssertionFailed(
+            .failure(Failure::from_error(&SeleniumBaseError::assertion_failed(
                 "a\x1b[31mb".to_owned(),
             )))
             .build();
@@ -1928,7 +1970,7 @@ mod tests {
         let page = StubPage::new("https://x.test/\x1b[2J", "T\x1b]0;pwned\x07");
         let scene = Scene::at(SourceSpot::new("gone.rs", 1, 1))
             .into_builder()
-            .failure(Failure::from_error(&SeleniumBaseError::AssertionFailed(
+            .failure(Failure::from_error(&SeleniumBaseError::assertion_failed(
                 "a\x1b[31mb".to_owned(),
             )))
             .build();

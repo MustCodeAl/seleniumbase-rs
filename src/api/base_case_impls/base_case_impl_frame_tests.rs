@@ -283,10 +283,8 @@ mod tests_frame_swap {
             .await
             .expect_err("there is no such frame");
 
-        assert!(
-            matches!(&error, SeleniumBaseError::WaitTimeout(message) if message.contains("iframe#missing")),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::WaitTimeout(message) if message.contains("iframe#missing")),
+        "{error:?}");
         assert_eq!(scripts(&driver), Vec::<String>::new());
         assert_eq!(frame_moves(&driver), Vec::<bool>::new());
         assert_eq!(page_source(&fake), TOP_SOURCE);

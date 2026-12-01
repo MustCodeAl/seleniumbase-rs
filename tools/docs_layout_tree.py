@@ -621,6 +621,7 @@ LAYOUT = D(
       F("docs7_changelog.py", "writes docs/changelog.md from CHANGELOG.md"),
       check="dirs"),
     D("docker", "the Linux verification image (Dockerfile.verify, verify-linux.sh) and firefox-check/"),
+    D("fuzz", "cargo-fuzz targets for the importers, Selenium IDE files and selectors"),
     _folder(".cargo", "the cargo-audit policy",
       _file("audit.toml", "advisories ignored by cargo audit; rationales live in deny.toml")),
     D(".config", "configuration of tools",

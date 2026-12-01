@@ -41,7 +41,7 @@ drives the browser.
 
 <Visibility for="agents">
 
-Summary for AI exports: a browser plugin is a Rust crate that implements `Plugin` and runs hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`) around a browser launch. Turn plugins on with the `plugins` feature, build a `PluginSet`, and give it to `LaunchOptionsBuilder::plugins` (pure CDP engine) or `BrowserConfigBuilder::plugins` (`BaseCase`). Plugins fail closed: a refusal or a hook error stops the launch or the tab with `SeleniumBaseError::Plugin`. A plugin is Rust code that runs with your program's rights. Since plugin API 0.1.3 a plugin can also steer navigation (`before_navigate`, `after_navigate`), block or watch requests (`network`, `on_request`, `on_response`), change browser contexts (`before_context`), hear tests start and end (`on_test_start`, `on_test_end`) and offer a task run by name (`task`, `sbrs plugin run NAME`, the MCP tool `run_plugin_task`); those hooks need a capability declared in `metadata()`. A panic in a hook becomes `PluginError::Panicked`, and a set with a timer cuts a hook off at its time limit with `PluginError::Timeout`.
+Summary for AI exports: a browser plugin is a Rust crate that implements `Plugin` and runs hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`) around a browser launch. Turn plugins on with the `plugins` feature, build a `PluginSet`, and give it to `LaunchOptionsBuilder::plugins` (pure CDP engine) or `BrowserConfigBuilder::plugins` (`BaseCase`). Plugins fail closed: a refusal or a hook error stops the launch or the tab with `ErrorKind::Plugin`. A plugin is Rust code that runs with your program's rights. Since plugin API 0.1.3 a plugin can also steer navigation (`before_navigate`, `after_navigate`), block or watch requests (`network`, `on_request`, `on_response`), change browser contexts (`before_context`), hear tests start and end (`on_test_start`, `on_test_end`) and offer a task run by name (`task`, `sbrs plugin run NAME`, the MCP tool `run_plugin_task`); those hooks need a capability declared in `metadata()`. A panic in a hook becomes `PluginError::Panicked`, and a set with a timer cuts a hook off at its time limit with `PluginError::Timeout`.
 
 </Visibility>
 
@@ -521,7 +521,7 @@ folders must exist on the machine that runs the browser.
 
 Plugins fail closed. A refusal from the checks, or an error from
 `before_launch`, `on_browser`, a package or `on_page_created`, stops the launch
-or the tab and comes back as `SeleniumBaseError::Plugin`, which names the plugin
+or the tab and comes back as `ErrorKind::Plugin`, which names the plugin
 and the hook. A launch stopped by a plugin is not retried. A tab the library
 opened for `new_page` or `new_window` is closed again rather than handed out
 without what the plugin adds: a stealth or proxy plugin that did not run must
@@ -551,11 +551,11 @@ and a hook that would run its own hooks again (navigating inside
 On the WebDriver engine, a refusal, a launch setting the browser cannot take,
 or an error from `before_launch`, `on_browser`, a package or `on_page_created`
 for the first window stops `BaseCase::new` (or `BrowserSession::connect`) with
-`SeleniumBaseError::Plugin`, and a browser that had started is quit first. For
+`ErrorKind::Plugin`, and a browser that had started is quit first. For
 a window opened later, the error is what the call that opened it returns; the
 window stays open, so close it or stop the test. A value the browser cannot be
 given (an extension folder whose path holds a comma, a Firefox preference that
-is a fraction) is `SeleniumBaseError::InvalidConfig`, as is plugins with
+is a fraction) is `ErrorKind::InvalidConfig`, as is plugins with
 `reuse_session`. Errors from `on_close` are logged as
 `webdriver.plugin.close.failed`.
 

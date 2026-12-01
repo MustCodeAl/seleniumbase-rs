@@ -44,7 +44,7 @@ use crate::{BaseCase, BrowserConfig, Result, SeleniumBaseError};
 /// # Errors
 ///
 /// Returns the test's error, the browser's launch or cleanup error, or both
-/// combined into [`SeleniumBaseError::TestLifecycle`].
+/// combined into [`ErrorKind::TestLifecycle`](crate::ErrorKind::TestLifecycle).
 pub async fn run_browser_test<F>(config: BrowserConfig, test: F) -> Result<()>
 where
     F: AsyncFnOnce(&mut BaseCase) -> Result<()>,
@@ -75,7 +75,7 @@ where
 /// # Errors
 ///
 /// Returns the test's error, the browser's launch or close error, or both
-/// combined into [`SeleniumBaseError::TestLifecycle`].
+/// combined into [`ErrorKind::TestLifecycle`](crate::ErrorKind::TestLifecycle).
 pub async fn run_cdp_test<F>(options: LaunchOptions, test: F) -> Result<()>
 where
     F: AsyncFnOnce(&Page) -> Result<()>,
@@ -113,7 +113,7 @@ impl CdpCase {
             Ok(page) => Ok(Self { browser, page }),
             Err(error) => Err(match browser.close().await {
                 Ok(()) => error,
-                Err(cleanup) => SeleniumBaseError::TestLifecycle(format!(
+                Err(cleanup) => SeleniumBaseError::test_lifecycle(format!(
                     "no tab to test: '{error}'; cleanup failed with '{cleanup}'"
                 )),
             }),
@@ -161,17 +161,37 @@ impl Ended {
     }
 }
 
+/// Cases whose execution can record a skip reason outside [`SeleniumBaseError`].
+pub(crate) trait SkippableCase {
+    /// Takes and clears any skip reason recorded on this case.
+    fn take_skip_reason(&mut self) -> Option<String> {
+        None
+    }
+}
+
+impl SkippableCase for BaseCase {
+    fn take_skip_reason(&mut self) -> Option<String> {
+        BaseCase::take_skip_reason(self)
+    }
+}
+
+impl SkippableCase for CdpCase {
+    fn take_skip_reason(&mut self) -> Option<String> {
+        self.page.take_skip_reason()
+    }
+}
+
 /// The one test lifecycle: runs `test` on `case`, hands a failure that is not
 /// a skip to `evidence` while the browser is still open, then always runs
 /// `close`.
 ///
 /// A panic in `test` is caught so `close` still runs; it counts as a failure
 /// for `evidence` and is raised again by [`Ended::finish`].
-pub(crate) async fn drive_with<C>(
+pub(crate) async fn drive_with<C: SkippableCase>(
     case: &mut C,
     test: impl AsyncFnOnce(&mut C) -> Result<()>,
     evidence: impl AsyncFnOnce(&C, &SeleniumBaseError),
-    close: impl AsyncFnOnce(&mut C, &Result<()>) -> Result<()>,
+    close: impl AsyncFnOnce(&mut C, &Result<()>, Option<&str>) -> Result<()>,
 ) -> Ended {
     // Each closure's future is boxed, so it is not laid out inside this one:
     // nested in a test's future they made rustc overflow its query depth limit.
@@ -183,29 +203,34 @@ pub(crate) async fn drive_with<C>(
     let (test_result, panic) = match AssertUnwindSafe(running).catch_unwind().await {
         Ok(result) => (result, None),
         Err(payload) => {
-            let error = SeleniumBaseError::TestLifecycle(format!(
+            let error = SeleniumBaseError::test_lifecycle(format!(
                 "the test panicked: {}",
                 panic_message(payload.as_ref())
             ));
             (Err(error), Some(payload))
         }
     };
+    let skipped = if panic.is_none() && test_result.is_err() {
+        case.take_skip_reason()
+    } else {
+        None
+    };
     if let Err(error) = &test_result {
         // A skipped test did not fail: nothing to take evidence of.
-        if !error.is_skipped() {
+        if skipped.is_none() {
             Box::pin(evidence(&*case, error)).await;
         }
     }
-    let cleanup_result = Box::pin(close(&mut *case, &test_result)).await;
+    let cleanup_result = Box::pin(close(&mut *case, &test_result, skipped.as_deref())).await;
     Ended {
-        outcome: combine_outcomes(test_result, cleanup_result),
+        outcome: combine_outcomes(test_result, skipped.as_deref(), cleanup_result),
         panic,
     }
 }
 
 /// [`drive_with`] for a runner whose `close` does not look at how the test
 /// ended.
-pub(crate) async fn drive<C>(
+pub(crate) async fn drive<C: SkippableCase>(
     case: &mut C,
     test: impl AsyncFnOnce(&mut C) -> Result<()>,
     evidence: impl AsyncFnOnce(&C, &SeleniumBaseError),
@@ -215,7 +240,7 @@ pub(crate) async fn drive<C>(
         case,
         test,
         evidence,
-        async |case: &mut C, _ended: &Result<()>| close(case).await,
+        async |case: &mut C, _ended: &Result<()>, _skipped: Option<&str>| close(case).await,
     )
     .await
 }
@@ -232,41 +257,53 @@ fn panic_message(payload: &(dyn Any + Send)) -> &str {
 /// The result of a test whose browser was then closed: the test's own error if
 /// only it failed, the cleanup error if only that failed, and both if both did.
 /// A skip is not a failure; see [`run_browser_test`].
-pub(crate) fn combine_outcomes(test_result: Result<()>, cleanup_result: Result<()>) -> Result<()> {
-    match (test_result, cleanup_result) {
-        (Err(skipped), Ok(())) if skipped.is_skipped() => {
-            tracing::info!(reason = %skipped, "test skipped");
+pub(crate) fn combine_outcomes(
+    test_result: Result<()>,
+    skipped: Option<&str>,
+    cleanup_result: Result<()>,
+) -> Result<()> {
+    match (test_result, skipped, cleanup_result) {
+        (Err(_), Some(reason), Ok(())) => {
+            tracing::info!(reason, "test skipped");
             Ok(())
         }
-        (Ok(()), Ok(())) => Ok(()),
-        (Err(test_error), Ok(())) => Err(test_error),
-        (Ok(()), Err(cleanup_error)) => Err(cleanup_error),
-        (Err(test_error), Err(cleanup_error)) => Err(SeleniumBaseError::TestLifecycle(format!(
-            "test failed with '{test_error}'; cleanup failed with '{cleanup_error}'"
-        ))),
+        (Ok(()), _, Ok(())) => Ok(()),
+        (Err(test_error), _, Ok(())) => Err(test_error),
+        (Ok(()), _, Err(cleanup_error)) => Err(cleanup_error),
+        (Err(_), Some(reason), Err(cleanup_error)) => Err(SeleniumBaseError::test_lifecycle(
+            format!("test skipped ({reason}); cleanup failed with '{cleanup_error}'"),
+        )),
+        (Err(test_error), None, Err(cleanup_error)) => Err(SeleniumBaseError::test_lifecycle(
+            format!("test failed with '{test_error}'; cleanup failed with '{cleanup_error}'"),
+        )),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     fn failure(message: &str) -> Result<()> {
-        Err(SeleniumBaseError::AssertionFailed(message.to_owned()))
+        Err(SeleniumBaseError::assertion_failed(message.to_owned()))
     }
 
     /// A case that only remembers what happened to it.
     #[derive(Default)]
-    struct Log(Vec<&'static str>);
+    struct Log(Vec<&'static str>, Option<String>);
+
+    impl SkippableCase for Log {
+        fn take_skip_reason(&mut self) -> Option<String> {
+            self.1.take()
+        }
+    }
 
     async fn closed(log: &mut Log) -> Result<()> {
         log.0.push("closed");
         Ok(())
     }
 
-    async fn saw(log: &Log, error: &SeleniumBaseError) {
-        assert!(!error.is_skipped());
-        let _ = log;
+    async fn saw(_log: &Log, _error: &SeleniumBaseError) {
         EVIDENCE.with(|seen| *seen.borrow_mut() += 1);
     }
 
@@ -313,7 +350,10 @@ mod tests {
         let mut log = Log::default();
         let ended = drive(
             &mut log,
-            async |_: &mut Log| Err(SeleniumBaseError::Skipped("no browser".to_owned())),
+            async |log: &mut Log| {
+                log.1 = Some("no browser".to_owned());
+                failure("skipped")
+            },
             saw,
             closed,
         )
@@ -370,50 +410,56 @@ mod tests {
         let (browser, _mock) = Browser::new_mocked();
         let outcome = run_cdp_test_on(browser, async |_: &Page| failure("boom")).await;
         assert!(
-            matches!(outcome, Err(SeleniumBaseError::AssertionFailed(_))),
+            matches!(
+                outcome.as_ref().map_err(SeleniumBaseError::kind),
+                Err(ErrorKind::AssertionFailed(_))
+            ),
             "{outcome:?}"
         );
     }
 
     #[test]
     fn a_clean_test_and_cleanup_is_ok() {
-        assert!(combine_outcomes(Ok(()), Ok(())).is_ok());
+        assert!(combine_outcomes(Ok(()), None, Ok(())).is_ok());
     }
 
     #[test]
     fn a_skipped_test_is_not_a_failure() {
-        let skipped = Err(SeleniumBaseError::Skipped("no browser here".to_owned()));
-        assert!(combine_outcomes(skipped, Ok(())).is_ok());
+        assert!(combine_outcomes(failure("skipped"), Some("no browser here"), Ok(())).is_ok());
     }
 
     #[test]
     fn a_skipped_test_whose_cleanup_failed_still_fails() {
-        let skipped = Err(SeleniumBaseError::Skipped("no browser here".to_owned()));
-        let error = combine_outcomes(skipped, failure("stuck")).unwrap_err();
+        let error = combine_outcomes(
+            failure("skipped"),
+            Some("no browser here"),
+            failure("stuck"),
+        )
+        .unwrap_err();
         assert!(error.to_string().contains("stuck"), "{error}");
     }
 
     #[test]
     fn the_test_error_wins_when_only_the_test_failed() {
-        let error = combine_outcomes(failure("boom"), Ok(())).unwrap_err();
+        let error = combine_outcomes(failure("boom"), None, Ok(())).unwrap_err();
         assert!(
-            matches!(error, SeleniumBaseError::AssertionFailed(_)),
+            matches!(error.kind(), ErrorKind::AssertionFailed(_)),
             "{error}"
         );
     }
 
     #[test]
     fn the_cleanup_error_is_reported_when_only_cleanup_failed() {
-        let error = combine_outcomes(Ok(()), failure("stuck")).unwrap_err();
+        let error = combine_outcomes(Ok(()), None, failure("stuck")).unwrap_err();
         assert!(error.to_string().contains("stuck"), "{error}");
     }
 
     #[test]
     fn both_errors_are_kept_when_both_failed() {
-        let error = combine_outcomes(failure("boom"), failure("stuck")).unwrap_err();
+        let error = combine_outcomes(failure("boom"), None, failure("stuck")).unwrap_err();
         let shown = error.to_string();
         assert!(
-            matches!(error, SeleniumBaseError::TestLifecycle(_)),
+            matches!(error.kind(), ErrorKind::TestLifecycle(_)),
             "{shown}"
         );
         assert!(shown.contains("boom") && shown.contains("stuck"), "{shown}");

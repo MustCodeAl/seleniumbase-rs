@@ -265,12 +265,12 @@ holds `launch.args`, `launch.prefs`, `launch.headless`, `launch.proxy` and
 
 | Host | Fills in | Applies |
 |---|---|---|
-| Pure CDP | Every field from the `LaunchOptions`: extra arguments, preferences, extensions, the proxy's server, headless, host rules, features, QUIC, WebRTC policy, and the profile | Every field back into the options. A proxy that does not parse is `SeleniumBaseError::InvalidConfig`. `WebRtcPolicy::Default` adds no switch |
+| Pure CDP | Every field from the `LaunchOptions`: extra arguments, preferences, extensions, the proxy's server, headless, host rules, features, QUIC, WebRTC policy, and the profile | Every field back into the options. A proxy that does not parse is `ErrorKind::InvalidConfig`. `WebRtcPolicy::Default` adds no switch |
 | WebDriver, Chromium | `extra_args`; the `prefs` of `goog:chromeOptions` (`ms:edgeOptions` for Edge); the folders of `extension_dir`; the proxy without its password; headless. The other fields start empty | `args` become `extra_args`; host rules, features, WebRTC policy and QUIC become one switch each, merged with one already there; extensions become `extension_dir` (each path UTF-8 and without a comma) |
 | WebDriver, Firefox | The arguments and preferences of the Firefox options; headless | Arguments and preferences. Host rules, WebRTC policy, features, QUIC, extensions and a proxy are refused; a preference must be a boolean, a whole number or text |
 | WebDriver, Safari | Headless only, always `false` | Any change of arguments, preferences, extensions, proxy, headless or the Chromium-only fields is refused |
 
-A refusal on Firefox or Safari is `SeleniumBaseError::Plugin` (`a plugin's
+A refusal on Firefox or Safari is `ErrorKind::Plugin` (`a plugin's
 before_launch asked for what Firefox cannot do here: ...`). The guide has the
 details per browser: [The WebDriver engine](/plugins/guide#the-webdriver-engine).
 
@@ -432,7 +432,7 @@ A webview embedded in an app, such as Tauri's.
 </ResponseField>
 
 The WebDriver engine refuses plugins for Internet Explorer, which is none of
-these families, with `SeleniumBaseError::Plugin`.
+these families, with `ErrorKind::Plugin`.
 
 ## WebRtcPolicy
 
@@ -489,4 +489,4 @@ Send UDP only through the proxy:
 </ResponseField>
 
 A policy added to the API later, which this version of seleniumbase-rs cannot
-apply, is `SeleniumBaseError::InvalidConfig`.
+apply, is `ErrorKind::InvalidConfig`.

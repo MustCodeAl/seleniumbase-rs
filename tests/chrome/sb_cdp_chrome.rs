@@ -196,23 +196,13 @@ async fn a_strict_locator_refuses_several_matches_in_the_page_and_across_frames(
 
     let items = page.locator("#items li").strict();
     let error = items.click().await.unwrap_err();
-    assert!(
-        matches!(
-            &error,
-            SeleniumBaseError::StrictModeViolation { count: 4, .. }
-        ),
-        "unexpected error: {error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::StrictModeViolation{ count: 4, .. }),
+    "unexpected error: {error}");
     assert_eq!(items.first().text().await.unwrap(), "one");
     assert_eq!(items.count().await.unwrap(), 4);
     let visible = items.visible();
-    assert!(
-        matches!(
-            visible.text().await,
-            Err(SeleniumBaseError::StrictModeViolation { count: 3, .. })
-        ),
-        "only the visible ones count"
-    );
+    assert!(matches!(visible.text().await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::StrictModeViolation{ count: 3, .. }) ),
+    "only the visible ones count");
     assert_eq!(
         page.locator("#title").strict().text().await.unwrap(),
         "Welcome"
@@ -235,13 +225,8 @@ async fn a_strict_locator_refuses_several_matches_in_the_page_and_across_frames(
         .await
         .unwrap();
     let error = secret.text().await.unwrap_err();
-    assert!(
-        matches!(
-            &error,
-            SeleniumBaseError::StrictModeViolation { count: 2, .. }
-        ),
-        "unexpected error: {error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::StrictModeViolation{ count: 2, .. }),
+    "unexpected error: {error}");
 
     browser.close().await.unwrap();
 }
@@ -390,16 +375,12 @@ async fn hidden_elements_exist_but_refuse_to_be_clicked() {
             "{selector} is not visible"
         );
         let error = locator.click().await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::ElementNotInteractable { .. }),
-            "{selector}: {error}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::ElementNotInteractable{ .. }),
+        "{selector}: {error}");
     }
     let error = page.locator("#absent").click().await.unwrap_err();
-    assert!(
-        matches!(error, SeleniumBaseError::ElementNotFound { .. }),
-        "{error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ .. }),
+    "{error}");
     browser.close().await.unwrap();
 }
 
@@ -424,10 +405,8 @@ async fn chooses_dropdown_options_and_toggles_checkboxes() {
         .select_option(SelectBy::Text("Mars"))
         .await
         .unwrap_err();
-    assert!(
-        matches!(error, SeleniumBaseError::InvalidSelector(_)),
-        "{error}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+    "{error}");
 
     let agree = page.locator("#agree");
     agree.check().await.unwrap();
@@ -966,10 +945,8 @@ async fn a_context_can_have_its_own_password_protected_proxy_while_others_go_dir
     // A context beside it, with no proxy, cannot reach the host at all.
     let direct = browser.new_context().await.unwrap();
     let error = direct.new_page_at(url).await.unwrap_err();
-    assert!(
-        matches!(error, seleniumbase_rs::SeleniumBaseError::Navigation { .. }),
-        "the direct context must not reach the host: {error}"
-    );
+    assert!(matches!(error.kind(), seleniumbase_rs::ErrorKind::Navigation{ .. }),
+    "the direct context must not reach the host: {error}");
 
     // The proxy only ever served requests that carried the password.
     assert!(!served.lock().unwrap().is_empty());

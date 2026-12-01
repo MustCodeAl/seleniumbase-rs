@@ -41,7 +41,7 @@ async fn a_failing_test_leaves_a_real_screenshot_the_source_and_the_info() {
     let outcome = plugins
         .run_cdp_test("shop::checkout", options, async |page: &Page| {
             page.goto(PAGE).await?;
-            Err(SeleniumBaseError::AssertionFailed(
+            Err(SeleniumBaseError::assertion_failed(
                 "expected a cart".to_owned(),
             ))
         })

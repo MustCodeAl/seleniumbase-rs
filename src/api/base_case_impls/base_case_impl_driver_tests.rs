@@ -597,7 +597,12 @@ mod tests_wait_errors {
     /// instead (an `AssertionFailed` is what these waits used to return).
     fn timed_out<T: std::fmt::Debug>(result: Result<T, SeleniumBaseError>) -> String {
         match result {
-            Err(SeleniumBaseError::WaitTimeout(message)) => message,
+            Err(error) if matches!(error.kind(), ErrorKind::WaitTimeout(_)) => {
+                let ErrorKind::WaitTimeout(message) = error.into_kind() else {
+                    unreachable!()
+                };
+                message
+            }
             other => panic!("expected a WaitTimeout, got {other:?}"),
         }
     }
@@ -713,10 +718,8 @@ mod tests_wait_errors {
         )
         .await
         .expect("an empty selector is not worth waiting 30 seconds for");
-        assert!(
-            matches!(waited, Err(SeleniumBaseError::InvalidSelector(_))),
-            "{waited:?}"
-        );
+        assert!(matches!(waited.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidSelector (_)) ) ,
+        "{waited:?}");
     }
 
     #[tokio::test]
@@ -747,10 +750,8 @@ mod tests_wait_errors {
                 ends_at_once("click_xpath", sb.click_xpath(text)).await,
             ];
             for error in errors {
-                assert!(
-                    matches!(error, SeleniumBaseError::InvalidSelector(_)),
-                    "{text:?}: {error:?}"
-                );
+                assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+                "{text:?}: {error:?}");
             }
         }
         // The driver was never asked to look for nothing.
@@ -817,10 +818,8 @@ mod tests_driver_errors {
             .await
             .expect_err("nothing matches");
 
-        assert!(
-            matches!(&error, SeleniumBaseError::ElementNotFound { selector, .. } if selector == "#missing"),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#missing"),
+        "{error:?}");
         assert!(error.is_element_error());
         assert_eq!(error.exit_code(), 3);
     }
@@ -837,10 +836,8 @@ mod tests_driver_errors {
         .await
         .expect("a session that is gone is not worth waiting 30 seconds for");
 
-        assert!(
-            matches!(waited, Err(SeleniumBaseError::BrowserDisconnected { .. })),
-            "{waited:?}"
-        );
+        assert!(matches!(waited.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::BrowserDisconnected { .. }) ) ,
+        "{waited:?}");
     }
 
     #[tokio::test]
@@ -855,10 +852,8 @@ mod tests_driver_errors {
         .await
         .expect("a selector the browser refuses is not worth waiting 30 seconds for");
 
-        assert!(
-            matches!(waited, Err(SeleniumBaseError::InvalidSelector(_))),
-            "{waited:?}"
-        );
+        assert!(matches!(waited.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidSelector (_)) ) ,
+        "{waited:?}");
     }
 }
 
@@ -899,7 +894,10 @@ mod tests_element_names {
             assert!(!shown.contains("sb-find-mark"), "{shown}");
         }
         match parent.is_visible().await {
-            Err(SeleniumBaseError::StaleElement { selector }) => assert_eq!(selector, "#a >> .."),
+            Err(error) => match error.kind() {
+                ErrorKind::StaleElement { selector } => assert_eq!(selector, "#a >> .."),
+                other => panic!("expected StaleElement, got {other:?}"),
+            },
             other => panic!("expected StaleElement, got {other:?}"),
         }
     }
@@ -969,9 +967,7 @@ mod tests_ready_state {
 
         let (waited, lasted) = wait_on_a_loading_page(&sb).await;
 
-        let Err(SeleniumBaseError::WaitTimeout(message)) = waited else {
-            panic!("expected a WaitTimeout, got {waited:?}");
-        };
+        let Err(ErrorKind::WaitTimeout(message)) = waited.as_ref().map_err(SeleniumBaseError::kind) else { panic!("expected a WaitTimeout, got {waited:?}"); };
         assert!(message.contains("readyState"), "{message}");
         assert!(lasted >= Duration::from_secs(1), "gave up after {lasted:?}");
     }
@@ -985,10 +981,8 @@ mod tests_ready_state {
 
         let (waited, lasted) = wait_on_a_loading_page(&sb).await;
 
-        assert!(
-            matches!(waited, Err(SeleniumBaseError::WaitTimeout(_))),
-            "{waited:?}"
-        );
+        assert!(matches!(waited.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::WaitTimeout (_)) ) ,
+        "{waited:?}");
         assert!(lasted >= Duration::from_secs(1), "gave up after {lasted:?}");
     }
 
@@ -1116,9 +1110,7 @@ mod tests_page_load_hooks {
         ]));
         let sb = case(&driver, RunSettings::builder().check_js(true).build()).await;
         let error = sb.wait_for_ready_state_complete().await.unwrap_err();
-        let SeleniumBaseError::AssertionFailed(message) = error else {
-            panic!("expected an assertion failure, got {error:?}");
-        };
+        let ErrorKind::AssertionFailed(message) = error.kind() else { panic!("expected an assertion failure, got {error:?}"); };
         assert!(message.contains("Uncaught TypeError"), "{message}");
     }
 
@@ -1272,7 +1264,7 @@ mod tests_page_load_hooks {
         let waited = tokio::time::timeout(Duration::from_secs(10), sb.wait_for_ready_state_complete())
             .await
             .expect("the wait ran past ten seconds: it ignores the scaled timeout");
-        assert!(matches!(waited, Err(SeleniumBaseError::WaitTimeout(_))), "{waited:?}");
+        assert!(matches!(waited.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::WaitTimeout (_)) ) , "{waited:?}");
         assert!(
             started.elapsed() >= Duration::from_secs(2),
             "gave up after {:?}",

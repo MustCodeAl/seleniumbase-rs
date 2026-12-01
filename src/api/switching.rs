@@ -265,7 +265,7 @@ impl<'a> FrameSwitch<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the frame does not appear
+    /// Returns [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the frame does not appear
     /// in time; `steps` is not run then. Otherwise returns the error of
     /// `steps`, or, when `steps` succeeded, the error of leaving the frame.
     ///
@@ -428,7 +428,7 @@ impl Alert {
     ///
     /// # Errors
     ///
-    /// A [`SeleniumBaseError::WebDriver`] of kind [`AlertNotFound`](crate::DriverErrorKind::AlertNotFound) if no alert is open.
+    /// A [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) of kind [`AlertNotFound`](crate::DriverErrorKind::AlertNotFound) if no alert is open.
     pub async fn text(&self) -> Result<String, SeleniumBaseError> {
         match &self.backend {
             Backend::WebDriver(driver) => driver
@@ -443,7 +443,7 @@ impl Alert {
     ///
     /// # Errors
     ///
-    /// A [`SeleniumBaseError::WebDriver`] of kind [`AlertNotFound`](crate::DriverErrorKind::AlertNotFound) if no alert is open.
+    /// A [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) of kind [`AlertNotFound`](crate::DriverErrorKind::AlertNotFound) if no alert is open.
     pub async fn accept(&self) -> Result<(), SeleniumBaseError> {
         self.record("accept_alert", None);
         match &self.backend {
@@ -458,7 +458,7 @@ impl Alert {
     ///
     /// # Errors
     ///
-    /// A [`SeleniumBaseError::WebDriver`] of kind [`AlertNotFound`](crate::DriverErrorKind::AlertNotFound) if no alert is open.
+    /// A [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) of kind [`AlertNotFound`](crate::DriverErrorKind::AlertNotFound) if no alert is open.
     pub async fn dismiss(&self) -> Result<(), SeleniumBaseError> {
         self.record("dismiss_alert", None);
         match &self.backend {
@@ -474,7 +474,7 @@ impl Alert {
     ///
     /// # Errors
     ///
-    /// A [`SeleniumBaseError::WebDriver`] of kind [`AlertNotFound`](crate::DriverErrorKind::AlertNotFound) if no prompt is open.
+    /// A [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) of kind [`AlertNotFound`](crate::DriverErrorKind::AlertNotFound) if no prompt is open.
     pub async fn send_keys(&self, text: &str) -> Result<(), SeleniumBaseError> {
         self.record("type_alert_text", Some(text));
         match &self.backend {

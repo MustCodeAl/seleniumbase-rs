@@ -10,7 +10,7 @@
 //! cargo test --test chrome cdp_page_chrome -- --ignored
 //! ```
 
-use seleniumbase_rs::{BaseCase, BrowserConfig, DriverMode, SeleniumBaseError};
+use seleniumbase_rs::{BaseCase, BrowserConfig, DriverMode, ErrorKind, SeleniumBaseError};
 
 /// The `%` and `#` characters a data URL cannot hold are left out of it.
 const PAGE: &str = "data:text/html,<html><head><title>CDP page</title></head>\
@@ -53,12 +53,16 @@ async fn the_cdp_helpers_click_read_select_and_report_what_is_missing() {
         None
     );
     assert!(matches!(
-        sb.cdp_get_text("#nope").await,
-        Err(SeleniumBaseError::ElementNotFound { .. })
+        sb.cdp_get_text("#nope")
+            .await
+            .map_err(SeleniumBaseError::into_kind),
+        Err(ErrorKind::ElementNotFound { .. })
     ));
     assert!(matches!(
-        sb.cdp_get_attribute("#nope", "id").await,
-        Err(SeleniumBaseError::ElementNotFound { .. })
+        sb.cdp_get_attribute("#nope", "id")
+            .await
+            .map_err(SeleniumBaseError::into_kind),
+        Err(ErrorKind::ElementNotFound { .. })
     ));
     assert_eq!(
         sb.cdp_get_property("#planet", "value").await.unwrap(),
@@ -74,8 +78,10 @@ async fn the_cdp_helpers_click_read_select_and_report_what_is_missing() {
         Some("mars".to_owned())
     );
     assert!(matches!(
-        sb.cdp_select_option_by_value("#planet", "venus").await,
-        Err(SeleniumBaseError::InvalidSelector(_))
+        sb.cdp_select_option_by_value("#planet", "venus")
+            .await
+            .map_err(SeleniumBaseError::into_kind),
+        Err(ErrorKind::InvalidSelector(_))
     ));
     assert_eq!(
         sb.cdp_get_property("#planet", "value").await.unwrap(),
@@ -83,16 +89,20 @@ async fn the_cdp_helpers_click_read_select_and_report_what_is_missing() {
         "a value the dropdown lacks must not change it"
     );
     assert!(matches!(
-        sb.cdp_select_option_by_value("#nodropdown", "earth").await,
-        Err(SeleniumBaseError::ElementNotFound { .. })
+        sb.cdp_select_option_by_value("#nodropdown", "earth")
+            .await
+            .map_err(SeleniumBaseError::into_kind),
+        Err(ErrorKind::ElementNotFound { .. })
     ));
     sb.cdp_select_option_by_text("#planet", "Earth")
         .await
         .unwrap();
     sb.cdp_select_option_by_index("#planet", 1).await.unwrap();
     assert!(matches!(
-        sb.cdp_select_option_by_index("#planet", 9).await,
-        Err(SeleniumBaseError::InvalidSelector(_))
+        sb.cdp_select_option_by_index("#planet", 9)
+            .await
+            .map_err(SeleniumBaseError::into_kind),
+        Err(ErrorKind::InvalidSelector(_))
     ));
 
     // Scripts: a value comes back, a final `return` is dropped, a throw is an error.
@@ -103,10 +113,9 @@ async fn the_cdp_helpers_click_read_select_and_report_what_is_missing() {
             .unwrap(),
         21
     );
-    assert!(matches!(
-        sb.cdp_evaluate("throw new Error('boom')").await,
-        Err(SeleniumBaseError::CdpDriver(message)) if message.contains("boom")
-    ));
+    assert!(
+        matches!(sb.cdp_evaluate("throw new Error('boom')").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::CdpDriver(message)) if message.contains("boom"))
+    );
 
     sb.quit().await.unwrap();
 }

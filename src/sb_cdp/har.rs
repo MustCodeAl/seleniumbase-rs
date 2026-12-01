@@ -175,7 +175,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser refuses to
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses to
     /// report network traffic.
     pub async fn start_har(&self) -> Result<HarRecorder, SeleniumBaseError> {
         self.start_har_with(HarOptions::default()).await
@@ -189,7 +189,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser refuses to
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses to
     /// report network traffic.
     pub async fn start_har_with(
         &self,
@@ -229,8 +229,8 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if creating the file at `path` fails, or
-    /// [`SeleniumBaseError::CdpDriver`] if enabling network capture fails.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the file at `path` fails, or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling network capture fails.
     ///
     /// # Examples
     ///
@@ -258,8 +258,8 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if creating the file at `path` fails, or
-    /// [`SeleniumBaseError::CdpDriver`] if enabling network capture fails.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the file at `path` fails, or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling network capture fails.
     ///
     /// # Examples
     ///
@@ -289,7 +289,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if enabling network capture fails.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling network capture fails.
     ///
     /// # Examples
     ///
@@ -319,7 +319,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if enabling network capture fails.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling network capture fails.
     ///
     /// # Examples
     ///
@@ -378,7 +378,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if enabling network capture fails.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling network capture fails.
     pub async fn attach_har_writer(
         &self,
         writer: HarStreamWriter,
@@ -395,7 +395,7 @@ impl HarRecorder {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the recording task failed.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the recording task failed.
     pub async fn finish(mut self) -> Result<Har, SeleniumBaseError> {
         if let Some(stop) = self.stop.take() {
             // The task may already have ended with the connection.
@@ -619,7 +619,7 @@ impl HarStreamWriter {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if creating the file fails.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the file fails.
     ///
     /// # Examples
     ///
@@ -634,7 +634,7 @@ impl HarStreamWriter {
     pub async fn from_path(path: impl AsRef<Path>) -> Result<Self, SeleniumBaseError> {
         let path = path.as_ref();
         let file = tokio::fs::File::create(path).await.map_err(|error| {
-            SeleniumBaseError::Io(std::io::Error::new(
+            SeleniumBaseError::from(std::io::Error::new(
                 error.kind(),
                 format!("cannot create HAR stream file {}: {error}", path.display()),
             ))
@@ -698,8 +698,8 @@ impl HarStreamWriter {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if an I/O error occurs, or
-    /// [`SeleniumBaseError::Json`] if serialization fails.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if an I/O error occurs, or
+    /// [`ErrorKind::Json`](crate::ErrorKind::Json) if serialization fails.
     pub async fn write_entry(&mut self, entry: &HarEntry) -> Result<(), SeleniumBaseError> {
         match self.format {
             HarStreamFormat::JsonLines | HarStreamFormat::RawEvents => {
@@ -731,7 +731,7 @@ impl HarStreamWriter {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] or [`SeleniumBaseError::Json`] on failure.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) or [`ErrorKind::Json`](crate::ErrorKind::Json) on failure.
     pub async fn write_raw_event(&mut self, event: &CdpEvent) -> Result<(), SeleniumBaseError> {
         if self.format == HarStreamFormat::RawEvents {
             let raw = json!({
@@ -750,7 +750,7 @@ impl HarStreamWriter {
         self.writer
             .write_all(bytes)
             .await
-            .map_err(SeleniumBaseError::Io)?;
+            .map_err(SeleniumBaseError::from)?;
         self.bytes_written += bytes.len() as u64;
         Ok(())
     }
@@ -759,16 +759,16 @@ impl HarStreamWriter {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] on flush failure.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) on flush failure.
     pub async fn flush(&mut self) -> Result<(), SeleniumBaseError> {
-        self.writer.flush().await.map_err(SeleniumBaseError::Io)
+        self.writer.flush().await.map_err(SeleniumBaseError::from)
     }
 
     /// Flushes any buffered bytes and writes the closing JSON footer if needed.
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] on write or flush failure.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) on write or flush failure.
     pub async fn finish(&mut self) -> Result<HarStreamStats, SeleniumBaseError> {
         if self.format == HarStreamFormat::HarChunks {
             if self.header_written {
@@ -782,7 +782,7 @@ impl HarStreamWriter {
                 self.header_written = true;
             }
         }
-        self.writer.flush().await.map_err(SeleniumBaseError::Io)?;
+        self.writer.flush().await.map_err(SeleniumBaseError::from)?;
         Ok(self.stats())
     }
 }
@@ -808,7 +808,7 @@ impl HarCapture {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the streaming task has already stopped.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the streaming task has already stopped.
     ///
     /// # Examples
     ///
@@ -866,7 +866,7 @@ impl HarCapture {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the recording task encountered an error.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the recording task encountered an error.
     ///
     /// # Examples
     ///
@@ -919,8 +919,8 @@ impl Drop for HarCapture {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Io`] if creating the file at `path` fails, or
-/// [`SeleniumBaseError::CdpDriver`] if enabling network capture fails.
+/// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the file at `path` fails, or
+/// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling network capture fails.
 ///
 /// # Examples
 ///
@@ -2460,7 +2460,7 @@ impl Har {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Json`] if it cannot be serialised.
+    /// Returns [`ErrorKind::Json`](crate::ErrorKind::Json) if it cannot be serialised.
     pub fn to_json(&self) -> Result<String, SeleniumBaseError> {
         Ok(serde_json::to_string_pretty(self)?)
     }
@@ -2470,11 +2470,11 @@ impl Har {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if the file cannot be written.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the file cannot be written.
     pub fn save(&self, path: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         let path = path.as_ref();
         std::fs::write(path, self.to_json()?).map_err(|error| {
-            SeleniumBaseError::Io(std::io::Error::new(
+            SeleniumBaseError::from(std::io::Error::new(
                 error.kind(),
                 format!("cannot write the HAR {}: {error}", path.display()),
             ))

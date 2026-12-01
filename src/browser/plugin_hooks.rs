@@ -38,7 +38,7 @@ use crate::sb_cdp::sync::locked;
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] for Internet Explorer, which is none of the
+/// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for Internet Explorer, which is none of the
 /// families plugins are written for.
 pub(crate) fn family_of(browser: Browser) -> Result<BrowserFamily, SeleniumBaseError> {
     match browser {
@@ -116,7 +116,7 @@ pub(crate) fn host_for_server(
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] when the server is an embedded webview and a
+/// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) when the server is an embedded webview and a
 /// plugin needs what a webview cannot give, or must start its own browser.
 pub(crate) fn check_server(
     set: &PluginSet,
@@ -247,8 +247,8 @@ fn cannot(browser: &str, what: &str) -> SeleniumBaseError {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] for a change the browser cannot take, and
-/// [`SeleniumBaseError::InvalidConfig`] for a value it cannot be given.
+/// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for a change the browser cannot take, and
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a value it cannot be given.
 pub(crate) fn apply_settings(
     config: &mut BrowserConfig,
     family: BrowserFamily,
@@ -422,7 +422,7 @@ fn replace_switch(args: &mut Vec<String>, flag: &str) {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] for a WebRTC policy this version
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a WebRTC policy this version
 /// cannot apply.
 fn add_chromium_switches(
     args: &mut Vec<String>,
@@ -453,7 +453,7 @@ fn add_chromium_switches(
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] for a folder whose path is not UTF-8,
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a folder whose path is not UTF-8,
 /// or holds a comma, which would split it in two.
 fn extension_list(extensions: &[PathBuf]) -> Result<Vec<PathBuf>, SeleniumBaseError> {
     for path in extensions {
@@ -475,7 +475,7 @@ fn extension_list(extensions: &[PathBuf]) -> Result<Vec<PathBuf>, SeleniumBaseEr
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] for an argument Firefox would split,
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for an argument Firefox would split,
 /// and for a preference that is not true or false, a whole number or text.
 fn firefox_options(
     args: &[String],
@@ -512,8 +512,8 @@ fn firefox_options(
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::Plugin`] when a plugin is refused or a hook fails,
-/// [`SeleniumBaseError::InvalidConfig`] for plugins with `reuse_session`, and
+/// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) when a plugin is refused or a hook fails,
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for plugins with `reuse_session`, and
 /// what [`apply_settings`] returns.
 pub(crate) async fn before_launch(
     mut config: BrowserConfig,
@@ -594,7 +594,7 @@ impl SessionPlugins {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Plugin`] for the first hook that fails.
+    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for the first hook that fails.
     pub(crate) async fn start(&self, driver: &WebDriver) -> Result<(), SeleniumBaseError> {
         let browser = DriverBrowser {
             driver,
@@ -609,7 +609,7 @@ impl SessionPlugins {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Plugin`] for the first package or hook that fails.
+    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for the first package or hook that fails.
     pub(crate) async fn prepare_window(&self, driver: &WebDriver) -> Result<(), SeleniumBaseError> {
         let page = DriverPage {
             driver,
@@ -648,7 +648,7 @@ impl SessionPlugins {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Plugin`] when one of them throws.
+    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) when one of them throws.
     pub(crate) async fn after_navigation(
         &self,
         driver: &WebDriver,
@@ -822,6 +822,7 @@ fn thrown(details: &Value) -> PluginError {
 
 #[cfg(test)]
 mod conversion_tests {
+    use crate::error::ErrorKind;
     use std::sync::{Arc, Mutex};
 
     use seleniumbase_rs_plugin::{Plugin, PluginSet, Requirements, Result, async_trait};
@@ -855,8 +856,8 @@ mod conversion_tests {
         assert_eq!(family_of(Browser::Firefox).unwrap(), BrowserFamily::Firefox);
         assert_eq!(family_of(Browser::Safari).unwrap(), BrowserFamily::Safari);
         assert!(matches!(
-            family_of(Browser::InternetExplorer),
-            Err(SeleniumBaseError::Plugin { .. })
+            family_of(Browser::InternetExplorer).map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::Plugin { .. })
         ));
     }
 
@@ -1049,7 +1050,7 @@ mod conversion_tests {
         let error = apply_settings(&mut config, BrowserFamily::Chromium, settings).unwrap_err();
 
         assert!(
-            matches!(&error, SeleniumBaseError::InvalidConfig(message) if message.contains("/opt/a,b")),
+            matches!(error.kind(), ErrorKind::InvalidConfig(message) if message.contains("/opt/a,b")),
             "{error:?}"
         );
     }
@@ -1100,7 +1101,7 @@ mod conversion_tests {
         let error = apply_settings(&mut config, BrowserFamily::Firefox, settings).unwrap_err();
 
         assert!(
-            matches!(&error, SeleniumBaseError::InvalidConfig(message) if message.contains("layout.css.devPixelsPerPx")),
+            matches!(error.kind(), ErrorKind::InvalidConfig(message) if message.contains("layout.css.devPixelsPerPx")),
             "{error:?}"
         );
     }
@@ -1116,7 +1117,7 @@ mod conversion_tests {
             change(&mut settings);
             let error = apply_settings(&mut config, family, settings).unwrap_err();
             assert!(
-                matches!(error, SeleniumBaseError::Plugin { .. }),
+                matches!(error.kind(), ErrorKind::Plugin { .. }),
                 "{error:?}"
             );
             error.to_string()
@@ -1201,7 +1202,7 @@ mod conversion_tests {
         let error = before_launch(config).await.unwrap_err();
 
         assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "recorder"),
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "recorder"),
             "{error:?}"
         );
         assert!(log.lock().unwrap().is_empty());
@@ -1233,7 +1234,7 @@ mod conversion_tests {
         let error = before_launch(config).await.unwrap_err();
 
         assert!(
-            matches!(&error, SeleniumBaseError::InvalidConfig(message) if message.contains("reuse_session")),
+            matches!(error.kind(), ErrorKind::InvalidConfig(message) if message.contains("reuse_session")),
             "{error:?}"
         );
         assert!(log.lock().unwrap().is_empty());
@@ -1386,7 +1387,7 @@ mod conversion_tests {
                 let error = apply_settings(&mut config, family, settings).unwrap_err();
 
                 assert!(
-                    matches!(&error, SeleniumBaseError::Plugin { .. })
+                    matches!(error.kind(), ErrorKind::Plugin { .. })
                         && error.to_string().contains("Chromium switches"),
                     "{browser}: {error:?}"
                 );
@@ -1460,7 +1461,7 @@ mod conversion_tests {
         )
         .unwrap_err();
         assert!(
-            matches!(&tauri, SeleniumBaseError::Plugin { plugin, .. } if plugin == "needs-devtools"),
+            matches!(tauri.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "needs-devtools"),
             "{tauri:?}"
         );
         assert!(tauri.to_string().contains("an embedded webview"), "{tauri}");
@@ -1537,7 +1538,7 @@ mod conversion_tests {
         let error = before_launch(config).await.unwrap_err();
 
         assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "observes-network"),
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "observes-network"),
             "{error:?}"
         );
         assert!(
@@ -1627,6 +1628,7 @@ mod conversion_tests {
 /// `webdriver_support`: what reaches the driver, and in which order.
 #[cfg(test)]
 mod session_tests {
+    use crate::error::ErrorKind;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -1914,7 +1916,7 @@ mod session_tests {
                 .unwrap();
 
             assert!(
-                matches!(&error, SeleniumBaseError::Plugin { plugin, reason, .. } if plugin == "probe" && reason.contains(hook)),
+                matches!(error.kind(), ErrorKind::Plugin{ plugin, reason, .. } if plugin == "probe" && reason.contains(hook)),
                 "{error:?}"
             );
             assert_eq!(
@@ -1942,8 +1944,8 @@ mod session_tests {
         let connected = BrowserSession::connect(config).await;
 
         assert!(matches!(
-            connected,
-            Err(SeleniumBaseError::InvalidConfig(_))
+            connected.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::InvalidConfig(_))
         ));
         assert_eq!(entries(&log), ["before_launch", "on_close"]);
     }
@@ -1970,7 +1972,10 @@ mod session_tests {
         let connected =
             BrowserSession::connect(config_for(&driver, Browser::Chrome, plugins)).await;
 
-        assert!(matches!(connected, Err(SeleniumBaseError::Plugin { .. })));
+        assert!(matches!(
+            connected.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::Plugin { .. })
+        ));
         assert!(
             driver.requests("/session").is_empty(),
             "no browser was asked for"
@@ -2151,7 +2156,7 @@ mod session_tests {
             .unwrap();
 
         assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "needs-devtools"),
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "needs-devtools"),
             "{error:?}"
         );
         assert!(error.to_string().contains("an embedded webview"), "{error}");
@@ -2370,7 +2375,7 @@ mod session_tests {
             .unwrap();
 
         assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "sends-fetch"),
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "sends-fetch"),
             "{error:?}"
         );
         assert!(error.to_string().contains("Fetch.enable"), "{error}");

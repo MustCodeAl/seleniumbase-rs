@@ -363,21 +363,7 @@ impl Default for MessageOptions {
     }
 }
 
-/// `text` with the characters HTML gives a meaning written as entities.
-pub(crate) fn html_escape(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => escaped.push_str("&amp;"),
-            '<' => escaped.push_str("&lt;"),
-            '>' => escaped.push_str("&gt;"),
-            '"' => escaped.push_str("&quot;"),
-            '\'' => escaped.push_str("&#39;"),
-            other => escaped.push(other),
-        }
-    }
-    escaped
-}
+pub(crate) use crate::common::html_escape;
 
 /// `text` as a JavaScript string literal.
 fn js_string(text: &str) -> String {
@@ -527,7 +513,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot load one of
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page cannot load one of
     /// the files.
     pub async fn activate_messenger(&self) -> Result<(), SeleniumBaseError> {
         self.evaluate(activate_script()).await?;
@@ -544,7 +530,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot load
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page cannot load
     /// Messenger.
     pub async fn set_messenger_theme(
         &self,
@@ -565,7 +551,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot load
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page cannot load
     /// Messenger.
     pub async fn post_message(
         &self,

@@ -368,7 +368,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser refuses.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
     pub async fn intercept(&self, rules: Vec<Rule>) -> Result<Interception, SeleniumBaseError> {
         // A tab whose plugins watch the network has a router that owns its
         // `Fetch`: the rules run inside it, in front of the plugins.
@@ -470,7 +470,7 @@ impl Interception {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser refuses.
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
     pub async fn stop(mut self) -> Result<(), SeleniumBaseError> {
         if let Some(task) = self.task.take() {
             task.abort();

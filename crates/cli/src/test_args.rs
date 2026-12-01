@@ -420,8 +420,8 @@ fn argument_error(message: impl Into<String>) -> ArgumentError {
 
 /// The text of a configuration error without its kind.
 fn plain(error: SeleniumBaseError) -> String {
-    match error {
-        SeleniumBaseError::InvalidConfig(message) => message,
+    match error.into_kind() {
+        seleniumbase_rs::ErrorKind::InvalidConfig(message) => message,
         other => other.to_string(),
     }
 }

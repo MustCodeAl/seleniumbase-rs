@@ -88,7 +88,7 @@ Key names are case-insensitive: `enter` or `return`, `tab`, `esc` or `escape`,
 `meta` / `command` / `cmd` / `win` / `windows` / `super` (all one key), `home`,
 `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right` (or with an `arrow`
 suffix), `capslock`, `f1` to `f12`, or any single character. An unknown name
-returns a `SeleniumBaseError::Gui` error.
+returns a `ErrorKind::Gui` error.
 
 ```rust,no_run
 #[cfg(feature = "gui")]

@@ -14,7 +14,7 @@ use seleniumbase_rs::config::test_settings::{TestData, TestSettings};
 use seleniumbase_rs::core::test_run::ReportSettings;
 use seleniumbase_rs::sb_cdp::Browser;
 use seleniumbase_rs::testing::{SbCdp, sb_cdp};
-use seleniumbase_rs::{Result, SeleniumBaseError, Settings};
+use seleniumbase_rs::{ErrorKind, Result, SeleniumBaseError, Settings};
 use serde_json::json;
 
 const PNG: &[u8] = b"\x89PNG-from-the-mock";
@@ -171,14 +171,17 @@ async fn a_failing_test_leaves_the_three_files_and_closes_the_browser() {
         .run_with_browser(
             async || browsers.launch().await,
             async |_page| {
-                Err(SeleniumBaseError::AssertionFailed(
+                Err(SeleniumBaseError::assertion_failed(
                     "the cart is empty".to_owned(),
                 ))
             },
         )
         .await;
     assert!(
-        matches!(result, Err(SeleniumBaseError::AssertionFailed(_))),
+        matches!(
+            result.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::AssertionFailed(_))
+        ),
         "{result:?}"
     );
     let folder = logs.path().join(&id);
@@ -209,7 +212,7 @@ async fn no_screenshot_leaves_out_the_png() {
     let _ = fixture
         .run_with_browser(
             async || browsers.launch().await,
-            async |_page| Err(SeleniumBaseError::AssertionFailed("x".to_owned())),
+            async |_page| Err(SeleniumBaseError::assertion_failed("x".to_owned())),
         )
         .await;
     assert_eq!(
@@ -249,7 +252,7 @@ async fn a_test_that_fails_once_passes_on_a_rerun() {
             async || browsers.launch().await,
             async |_page| {
                 if runs.fetch_add(1, Ordering::SeqCst) == 0 {
-                    Err(SeleniumBaseError::AssertionFailed("flaky".to_owned()))
+                    Err(SeleniumBaseError::assertion_failed("flaky".to_owned()))
                 } else {
                     Ok(())
                 }
@@ -312,16 +315,16 @@ async fn a_launch_that_fails_is_reported() {
     let result = fixture
         .run_with_browser(
             async || -> Result<Browser> {
-                Err(SeleniumBaseError::BrowserLaunch {
+                Err(SeleniumBaseError::from(ErrorKind::BrowserLaunch {
                     binary: "chrome".to_owned(),
                     reason: "no display".to_owned(),
-                })
+                }))
             },
             async |_page| Ok(()),
         )
         .await;
     assert!(matches!(
-        result,
-        Err(SeleniumBaseError::BrowserLaunch { .. })
+        result.as_ref().map_err(SeleniumBaseError::kind),
+        Err(ErrorKind::BrowserLaunch { .. })
     ));
 }

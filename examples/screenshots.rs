@@ -57,7 +57,7 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
     for path in [&source, &source_in_logs] {
         let html = fs::read_to_string(path)?;
         if !html.contains("Demo Page") {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "{} does not contain the page heading",
                 path.display()
             )));
@@ -71,7 +71,7 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
 fn check_png(path: &Path) -> Result<()> {
     let bytes = fs::read(path)?;
     if !bytes.starts_with(PNG_SIGNATURE) {
-        return Err(SeleniumBaseError::AssertionFailed(format!(
+        return Err(SeleniumBaseError::assertion_failed(format!(
             "{} is not a PNG file",
             path.display()
         )));

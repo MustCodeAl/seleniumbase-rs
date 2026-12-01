@@ -181,7 +181,7 @@ impl VisualBaselineBuilder {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] if the threshold is outside 0.0 to
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the threshold is outside 0.0 to
     /// 1.0 (or not a number).
     pub fn build(self) -> Result<VisualBaseline, SeleniumBaseError> {
         self.baseline.valid_threshold()?;
@@ -274,7 +274,7 @@ impl VisualBaseline {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] if `name` is not 1 to 80 ASCII
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `name` is not 1 to 80 ASCII
     /// letters, digits, `-` or `_`.
     pub fn baseline_path(&self, name: &str) -> Result<PathBuf, SeleniumBaseError> {
         Ok(self.files(name)?.baseline)
@@ -291,14 +291,14 @@ impl VisualBaseline {
     ///
     /// # Errors
     ///
-    /// - [`SeleniumBaseError::AssertionFailed`] when the image differs from
+    /// - [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when the image differs from
     ///   the baseline (the message gives the score, the threshold and the
     ///   files) or has another size (the message gives both sizes).
-    /// - [`SeleniumBaseError::InvalidConfig`] for a `name` that is not 1 to 80
+    /// - [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a `name` that is not 1 to 80
     ///   ASCII letters, digits, `-` or `_`, or a threshold outside 0.0 to 1.0.
-    /// - [`SeleniumBaseError::Screenshot`] when `png` or the baseline file is
+    /// - [`ErrorKind::Screenshot`](crate::ErrorKind::Screenshot) when `png` or the baseline file is
     ///   not a PNG image.
-    /// - [`SeleniumBaseError::Io`] when a file cannot be read or written.
+    /// - [`ErrorKind::Io`](crate::ErrorKind::Io) when a file cannot be read or written.
     pub fn check(&self, name: &str, png: &[u8]) -> Result<VisualOutcome, SeleniumBaseError> {
         let threshold = self.valid_threshold()?;
         let files = self.files(name)?;
@@ -331,7 +331,7 @@ impl VisualBaseline {
             remove_file_if_present(&files.diff)?;
             let (width, height) = actual.dimensions();
             let (base_width, base_height) = baseline.dimensions();
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "visual check {name:?}: the screenshot is {width}x{height} pixels but the \
                  baseline {} is {base_width}x{base_height}, so nothing was compared; the \
                  screenshot is saved as {}. Fix the window size, or update the baseline if \
@@ -350,7 +350,7 @@ impl VisualBaseline {
         }
         write(&files.actual, png)?;
         write(&files.diff, &encode(&comparison.diff)?)?;
-        Err(SeleniumBaseError::AssertionFailed(format!(
+        Err(SeleniumBaseError::assertion_failed(format!(
             "visual check {name:?}: similarity {:.5} is below the threshold {threshold}; \
              baseline {}, screenshot {}, differences {}",
             comparison.score,
@@ -389,7 +389,7 @@ impl VisualBaseline {
         if (0.0..=1.0).contains(&self.threshold) {
             Ok(self.threshold)
         } else {
-            Err(SeleniumBaseError::InvalidConfig(format!(
+            Err(SeleniumBaseError::invalid_config(format!(
                 "a visual threshold must be between 0.0 and 1.0, not {}",
                 self.threshold
             )))
@@ -398,7 +398,7 @@ impl VisualBaseline {
 
     fn files(&self, name: &str) -> Result<CheckFiles, SeleniumBaseError> {
         if name.is_empty() || safe_stem(name, "") != name {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "a visual baseline name must be 1 to 80 ASCII letters, digits, '-' or '_', \
                  not {name:?}"
             )));
@@ -479,7 +479,7 @@ fn to_channel(value: f32) -> u8 {
     value.round().clamp(0.0, 255.0) as u8
 }
 
-/// `png` decoded, or a [`SeleniumBaseError::Screenshot`] naming `what`.
+/// `png` decoded, or a [`ErrorKind::Screenshot`](crate::ErrorKind::Screenshot) naming `what`.
 fn decode(png: &[u8], what: &str) -> Result<RgbaImage, SeleniumBaseError> {
     let image = image::load_from_memory_with_format(png, ImageFormat::Png)
         .map_err(|error| SeleniumBaseError::screenshot(format!("{what} is not a PNG: {error}")))?
@@ -501,7 +501,7 @@ fn encode(image: &RgbImage) -> Result<Vec<u8>, SeleniumBaseError> {
 }
 
 fn with_path(error: &io::Error, what: &str, path: &Path) -> SeleniumBaseError {
-    SeleniumBaseError::Io(io::Error::new(
+    SeleniumBaseError::from(io::Error::new(
         error.kind(),
         format!("cannot {what} {}: {error}", path.display()),
     ))
@@ -533,6 +533,7 @@ fn remove_stale(files: &CheckFiles) -> Result<(), SeleniumBaseError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     use async_trait::async_trait;
     use image::Rgba;
@@ -561,8 +562,8 @@ mod tests {
     }
 
     fn assertion_message(error: SeleniumBaseError) -> String {
-        match error {
-            SeleniumBaseError::AssertionFailed(message) => message,
+        match error.into_kind() {
+            crate::error::ErrorKind::AssertionFailed(message) => message,
             other => panic!("expected an assertion failure, got {other:?}"),
         }
     }
@@ -782,7 +783,7 @@ mod tests {
         for name in ["", "../escape", "a/b", "home.png", "with space", &too_long] {
             let error = baselines(dir.path()).check(name, &shot).unwrap_err();
             assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
+                matches!(error.kind(), ErrorKind::InvalidConfig(_)),
                 "{name:?}: {error:?}"
             );
         }
@@ -801,7 +802,7 @@ mod tests {
                 .build()
                 .unwrap_err();
             assert!(
-                matches!(error, SeleniumBaseError::InvalidConfig(_)),
+                matches!(error.kind(), ErrorKind::InvalidConfig(_)),
                 "{threshold}: {error:?}"
             );
         }
@@ -814,7 +815,7 @@ mod tests {
             .check("home", b"not a png")
             .unwrap_err();
         assert!(
-            matches!(error, SeleniumBaseError::Screenshot(_)),
+            matches!(error.kind(), ErrorKind::Screenshot(_)),
             "{error:?}"
         );
     }
@@ -859,6 +860,6 @@ mod tests {
             "{second:?}"
         );
         let refused = checks.check_page("../x", &page).await.unwrap_err();
-        assert!(matches!(refused, SeleniumBaseError::InvalidConfig(_)));
+        assert!(matches!(refused.kind(), ErrorKind::InvalidConfig(_)));
     }
 }

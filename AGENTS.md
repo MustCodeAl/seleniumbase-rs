@@ -147,27 +147,33 @@ item that exists in the version of this crate the stealth crate depends on.
 
 ## Releases
 
-Only when the owner asks for one.
+Work reaches `main` only through a release branch and a pull request; never push `main`
+directly. v0.12.0 is the model: branch `feat/v0.12.0-release`, PR #52, tag on its merge commit.
 
-1. Bump `version` in `[workspace.package]` of `Cargo.toml` (both packages share it), add the
-   `CHANGELOG.md` section, and write the generated files again:
+1. Each finished lane is gated on its own (the commands above), then merged into the release
+   branch `feat/vX.Y.Z-release`, cut from `main` and named for the next version (breaking
+   changes before 1.0 raise the minor number).
+2. On the release branch, bump `version` in `[workspace.package]` of `Cargo.toml` (both packages
+   share it), turn `[Unreleased]` into the `## [X.Y.Z] - date` section of `CHANGELOG.md`, and
+   write the generated files again:
    `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs --bin sbrs-mcp -- usage_spec man_page`.
-2. Run the whole gate (the commands above) on that exact commit.
-3. `git fetch --all`, check that `origin/main` (GitHub) and `gitlab/main` (GitLab) are ancestors of
-   the commit, fast-forward `main` on both, and check that local and remote match.
-4. Tag `vX.Y.Z` (annotated) on that commit and push the tag to both remotes.
-5. GitLab builds the binaries from the tag: `release:binaries` (Linux x86_64 and arm64),
+3. Merge `origin/main` into the release branch and run the whole gate on that exact commit.
+4. Push the release branch to GitHub and open a pull request into `main`. The owner merges it.
+5. Tag `vX.Y.Z` (annotated) on the PR's merge commit and push the tag to both remotes. GitLab's
+   `main` keeps its own `context7.json`: merge GitHub's `main` into it, keeping GitLab's side.
+6. GitLab builds the binaries from the tag: `release:binaries` (Linux x86_64 and arm64),
    `release:macos` (arm64 and x86_64) and `release:windows` (x86_64). `release:github` then
    attaches them to the GitHub release of the tag through the protected CI variable `GH_PAT`.
    GitHub Actions has not run since the account was locked for billing (November 2026), so do
    not rely on `.github/workflows/release.yml`. Check the result:
    `gh release view vX.Y.Z -R MustCodeAl/seleniumbase-rs`.
-6. seleniumbase-rs-stealth releases the same version the same way. Its gate is `cargo fmt --all
+7. seleniumbase-rs-stealth releases the same version the same way. Its gate is `cargo fmt --all
    -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`,
    `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features` and
    `cargo deny --all-features check`.
 
-Only `main` and release tags go to GitHub. A lane branch stays local, or goes to GitLab to be
+Only release branches (`feat/vX.Y.Z-release`, gated, for their pull request), the merges of those
+pull requests and release tags go to GitHub. A lane branch stays local, or goes to GitLab to be
 gated there.
 
 ## Machine limits

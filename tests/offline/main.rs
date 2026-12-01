@@ -5,6 +5,7 @@
 //! `cargo test -p seleniumbase-rs --test offline <module>::`.
 
 // One load of each shared file. Clippy rejects the same `#[path]` from two modules.
+#[cfg(feature = "cli")]
 #[path = "../support/import_fixtures.rs"]
 mod import_fixtures;
 
@@ -30,10 +31,12 @@ mod mcp_pagetools;
 mod mcp_tool_lists;
 mod no_deprecated;
 mod parity;
+#[cfg(feature = "cli")]
 mod playwright_import;
 mod plugin_features;
 mod plugin_tasks;
 mod plugins;
+#[cfg(feature = "cli")]
 mod puppeteer_import;
 mod recorder_cdp_compiles;
 mod recorder_pipeline;

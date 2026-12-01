@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use super::tool::ToolError;
-use crate::error::SeleniumBaseError;
+use crate::error::ErrorKind;
 use crate::utils::selectors::is_lookup_selector;
 
 /// How long the page may take to describe itself after a failure. A failure
@@ -119,20 +119,21 @@ impl FailureReport {
 /// Whether reading the page could explain `error`: element, wait, assertion,
 /// navigation and script failures, not a bad argument or a missing browser.
 pub(crate) fn concerns_page(error: &ToolError) -> bool {
+    let ToolError::Failed(error) = error else {
+        return false;
+    };
     matches!(
-        error,
-        ToolError::Failed(
-            SeleniumBaseError::ElementNotFound { .. }
-                | SeleniumBaseError::ElementNotInteractable { .. }
-                | SeleniumBaseError::StaleElement { .. }
-                | SeleniumBaseError::StrictModeViolation { .. }
-                | SeleniumBaseError::InvalidSelector(_)
-                | SeleniumBaseError::WaitTimeout(_)
-                | SeleniumBaseError::AssertionFailed(_)
-                | SeleniumBaseError::Navigation { .. }
-                | SeleniumBaseError::CdpDriver(_)
-                | SeleniumBaseError::WebDriver(_)
-        )
+        error.kind(),
+        ErrorKind::ElementNotFound { .. }
+            | ErrorKind::ElementNotInteractable { .. }
+            | ErrorKind::StaleElement { .. }
+            | ErrorKind::StrictModeViolation { .. }
+            | ErrorKind::InvalidSelector(_)
+            | ErrorKind::WaitTimeout(_)
+            | ErrorKind::AssertionFailed(_)
+            | ErrorKind::Navigation { .. }
+            | ErrorKind::CdpDriver(_)
+            | ErrorKind::WebDriver(_)
     )
 }
 
@@ -140,12 +141,11 @@ pub(crate) fn concerns_page(error: &ToolError) -> bool {
 /// call's own selector argument. What an element found from another one is called
 /// (`#cart >> .row`) is no selector the page can be asked about, and is skipped.
 pub(crate) fn focus_selector(error: &ToolError, arguments: &Map<String, Value>) -> Option<String> {
-    if let ToolError::Failed(
-        SeleniumBaseError::ElementNotFound { selector, .. }
-        | SeleniumBaseError::ElementNotInteractable { selector, .. }
-        | SeleniumBaseError::StrictModeViolation { selector, .. }
-        | SeleniumBaseError::StaleElement { selector },
-    ) = error
+    if let ToolError::Failed(error) = error
+        && let ErrorKind::ElementNotFound { selector, .. }
+        | ErrorKind::ElementNotInteractable { selector, .. }
+        | ErrorKind::StrictModeViolation { selector, .. }
+        | ErrorKind::StaleElement { selector } = error.kind()
         && is_lookup_selector(selector)
     {
         return Some(selector.clone());
@@ -382,6 +382,7 @@ fn first_line(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::SeleniumBaseError;
 
     #[allow(
         clippy::needless_pass_by_value,
@@ -517,7 +518,7 @@ mod tests {
         assert!(!concerns_page(&ToolError::Failed(
             SeleniumBaseError::browser_launch("chrome", "missing")
         )));
-        assert!(!concerns_page(&ToolError::Failed(SeleniumBaseError::Io(
+        assert!(!concerns_page(&ToolError::Failed(SeleniumBaseError::from(
             std::io::Error::other("disk")
         ))));
     }

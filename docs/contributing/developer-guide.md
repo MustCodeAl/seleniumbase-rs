@@ -287,6 +287,7 @@ presentations, and optional stealth/CDP integrations.
 <LayoutFile name="docs7_changelog.py" note="writes docs/changelog.md from CHANGELOG.md" />
 </LayoutDir>
 <LayoutDir name="docker" note="the Linux verification image (Dockerfile.verify, verify-linux.sh) and firefox-check/" />
+<LayoutDir name="fuzz" note="cargo-fuzz targets for the importers, Selenium IDE files and selectors" />
 <LayoutDir name=".config" note="configuration of tools">
 <LayoutFile name="nextest.toml" note="the nextest configuration and its chrome test group" />
 </LayoutDir>
@@ -432,7 +433,7 @@ impl BaseCase {
         if elements.len() == count {
             Ok(())
         } else {
-            Err(SeleniumBaseError::AssertionFailed(format!(
+            Err(SeleniumBaseError::assertion_failed(format!(
                 "expected {count} elements for '{selector}', found {}",
                 elements.len()
             )))
@@ -1357,7 +1358,7 @@ Add a parser test and a round-trip coherence test.
 </Steps>
 
 Keep parser logic defensive: unknown fields should not fail; invalid values
-should produce `SeleniumBaseError::InvalidConfig` with the field name.
+should produce `ErrorKind::InvalidConfig` with the field name.
 
 ## Test patterns
 
