@@ -4,14 +4,14 @@
 
 use std::time::Duration;
 
-use seleniumbase_rs::{BaseCase, BrowserConfig, SeleniumBaseError};
+use seleniumbase_rs::{BaseCase, BrowserConfig, ErrorKind, SeleniumBaseError};
 
 fn case() -> BaseCase {
     BaseCase::without_session(BrowserConfig::default())
 }
 
 fn is_time_limit_error(error: &SeleniumBaseError, seconds: &str) -> bool {
-    matches!(error, SeleniumBaseError::TestLifecycle(message)
+    matches!(error.kind(), ErrorKind::TestLifecycle(message)
         if message.contains(&format!("exceeded the time limit of {seconds} second")))
 }
 
@@ -72,7 +72,7 @@ async fn a_test_inside_its_time_limit_is_left_alone() {
     let error = sb.open("").await.unwrap_err();
 
     assert!(
-        matches!(error, SeleniumBaseError::InvalidConfig(_)),
+        matches!(error.kind(), ErrorKind::InvalidConfig(_)),
         "unexpected error: {error}"
     );
 }
@@ -87,7 +87,7 @@ async fn a_limit_of_zero_removes_the_limit() {
     let error = sb.open("").await.unwrap_err();
 
     assert!(
-        matches!(error, SeleniumBaseError::InvalidConfig(_)),
+        matches!(error.kind(), ErrorKind::InvalidConfig(_)),
         "unexpected error: {error}"
     );
 }

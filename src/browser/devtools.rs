@@ -11,7 +11,7 @@ use crate::error::SeleniumBaseError;
 /// The DevTools client of a WebDriver session.
 ///
 /// [`BrowserSession::devtools`](crate::BrowserSession::devtools) gives one in every mode. A
-/// command the browser refuses is [`SeleniumBaseError::CdpDriver`] with the command's name and
+/// command the browser refuses is [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) with the command's name and
 /// the browser's message, as on the pure CDP engine. The driver of a browser without DevTools
 /// (Firefox, Safari) refuses every command.
 pub struct CdpClient {
@@ -36,7 +36,7 @@ impl CdpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] when the browser refuses the command.
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when the browser refuses the command.
     pub async fn execute(&self, method: &str, params: Value) -> Result<Value, SeleniumBaseError> {
         warn_if_detectable(method);
         self.send(method, params).await
@@ -58,7 +58,7 @@ impl CdpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] when the browser refuses it.
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when the browser refuses it.
     pub async fn add_init_script(&self, script: &str) -> Result<(), SeleniumBaseError> {
         self.send(
             "Page.addScriptToEvaluateOnNewDocument",
@@ -79,7 +79,7 @@ impl CdpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] for the first domain the browser refused to enable.
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) for the first domain the browser refused to enable.
     pub async fn enable_default_domains(&self) -> Result<(), SeleniumBaseError> {
         for method in DEFAULT_DOMAIN_COMMANDS {
             self.send(method, json!({})).await?;
@@ -91,7 +91,7 @@ impl CdpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] when the browser refuses it.
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when the browser refuses it.
     pub async fn clear_cache(&self) -> Result<(), SeleniumBaseError> {
         self.send("Network.clearBrowserCache", json!({})).await?;
         Ok(())
@@ -101,7 +101,7 @@ impl CdpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] when the browser refuses it.
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when the browser refuses it.
     pub async fn clear_cookies(&self) -> Result<(), SeleniumBaseError> {
         self.send("Network.clearBrowserCookies", json!({})).await?;
         Ok(())
@@ -113,7 +113,7 @@ impl CdpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] when the browser refuses it.
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when the browser refuses it.
     pub async fn cookies(&self, url: &str) -> Result<Value, SeleniumBaseError> {
         self.send("Network.getCookies", json!({ "urls": [url] }))
             .await
@@ -123,7 +123,7 @@ impl CdpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] for the first event the browser refused, so a click
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) for the first event the browser refused, so a click
     /// that did not happen is not reported as one that did.
     pub async fn mouse_click(&self, x: f64, y: f64) -> Result<(), SeleniumBaseError> {
         for (kind, button) in [
@@ -145,7 +145,7 @@ impl CdpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] when the browser refuses it.
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when the browser refuses it.
     pub async fn keyboard_insert_text(&self, text: &str) -> Result<(), SeleniumBaseError> {
         self.send("Input.insertText", json!({ "text": text }))
             .await?;

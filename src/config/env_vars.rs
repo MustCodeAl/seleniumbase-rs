@@ -532,7 +532,7 @@ pub fn text(name: &str) -> Option<String> {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] naming the variable, the flag it stands for and the
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the variable, the flag it stands for and the
 /// value, when the value is not a `T`.
 pub fn parse<T>(name: &str) -> Result<Option<T>, SeleniumBaseError>
 where
@@ -551,7 +551,7 @@ where
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] naming the variable and the value, when the value is
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the variable and the value, when the value is
 /// none of those.
 pub fn switch(name: &str) -> Result<Option<bool>, SeleniumBaseError> {
     EnvVars::process().switch(name)
@@ -583,7 +583,7 @@ pub fn refusal(name: &str, value: &str, why: &str) -> SeleniumBaseError {
         .and_then(|extra| extra.flags.first())
         .and_then(|flag| flag.rsplit(' ').next());
     let stands_for = flag.map_or_else(String::new, |flag| format!(" (the variable of {flag})"));
-    SeleniumBaseError::InvalidConfig(format!("{name}{stands_for}: cannot use '{value}': {why}"))
+    SeleniumBaseError::invalid_config(format!("{name}{stands_for}: cannot use '{value}': {why}"))
 }
 
 /// The value of the process variable `name`, as the environment has it.

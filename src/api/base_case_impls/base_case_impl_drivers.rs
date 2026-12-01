@@ -68,7 +68,7 @@ impl<T> DriverTable<T> {
     }
 
     fn not_open(id: DriverId, why: &str) -> SeleniumBaseError {
-        SeleniumBaseError::InvalidConfig(format!("{id} {why}"))
+        SeleniumBaseError::invalid_config(format!("{id} {why}"))
     }
 
     /// Parks `active` and puts `new` in its place, under a new id.
@@ -203,7 +203,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if the case never opened a
+    /// Returns [`ErrorKind::InvalidConfig`] if the case never opened a
     /// browser by that id or it has been quit; nothing changes.
     pub async fn switch_to_driver(&mut self, id: DriverId) -> Result<(), SeleniumBaseError> {
         self.drivers.switch(id, &mut self.session)?;
@@ -217,12 +217,12 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for [`DriverId::DEFAULT`],
+    /// Returns [`ErrorKind::InvalidConfig`] for [`DriverId::DEFAULT`],
     /// which [`quit`](Self::quit) closes, and for a browser that does not exist
     /// or was quit already.
     pub async fn quit_extra_driver(&mut self, id: DriverId) -> Result<(), SeleniumBaseError> {
         if id == DriverId::DEFAULT {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "{id} is the default browser, which quit() closes"
             )));
         }
@@ -307,14 +307,12 @@ mod tests_drivers {
     fn switching_to_a_driver_that_does_not_exist_or_was_quit_changes_nothing() {
         let (mut table, mut active) = three();
         let error = table.switch(DriverId(7), &mut active).unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(m) if m.contains("driver 7") && m.contains("3 browsers")),
-        );
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m) if m.contains("driver 7") && m.contains("3 browsers")),);
         assert_eq!((active, table.active_id()), ("c", DriverId(2)));
 
         assert_eq!(table.take_parked(DriverId(1)).unwrap(), "b");
         let error = table.switch(DriverId(1), &mut active).unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::InvalidConfig(m) if m.contains("has been quit")));
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m) if m.contains("has been quit")));
         assert_eq!((active, table.active_id(), table.open_count()), ("c", DriverId(2), 2));
     }
 

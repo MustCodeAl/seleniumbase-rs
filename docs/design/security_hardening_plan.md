@@ -11,6 +11,12 @@ pipeline 3039131874 (commit `266bd5f5`, an ancestor of this branch), and from th
 could not be checked says "verify". The plan has eight steps; each is one commit, in this order,
 and every step leaves the tree building and its tests green.
 
+**Progress (2026-11-30, branch `lane/sec-2b`).** Step 5 (SEC-2, argon2id tokens in format 2) is
+done, with one change from the plan, made by the owner's brief: **a token of the first format
+(`sbenc1:`, PBKDF2) is still read**, not refused (decision 5 below says why the plan refused it).
+Everything else in step 5 is as written, plus `Zeroizing` for the derived keys and for the
+profile vault's key (`src/storage/vault.rs`). The other steps are not done on this branch.
+
 ## What the worktree already has
 
 The goal's six items, measured against the code as it stands:
@@ -18,7 +24,7 @@ The goal's six items, measured against the code as it stands:
 | Item | What is there | What is left |
 |---|---|---|
 | 1. Constant-time bearer check | `src/mcp/http.rs`: `Gate::check` (line 365) hashes the sent token with SHA-256 (`digest`, line 1090) and compares it to the stored digest with `same_digest` (line 1098), a hand-written XOR fold behind `std::hint::black_box`. Both sides are 32 bytes, so a token of another length already takes the same path. The test `the_token_is_a_bearer_credential_and_must_match_exactly` (line 1477) covers the right token, wrong ones, wrong lengths, a missing header, a wrong scheme and the case-insensitive scheme. | Swap the fold for `subtle::ConstantTimeEq`; add a unit test of `same_digest`. |
-| 2. Password KDF for `sbrs encrypt` | `src/common/encryption.rs`: PBKDF2-HMAC-SHA256, 600,000 iterations, a random 16-byte salt, AES-256-GCM (ring). Token `sbenc1:<iterations>:<salt>:<nonce+ciphertext>`; the iteration count is bounded on decrypt (1..=10,000,000). | It is a password KDF, but not a memory-hard one: move tokens to argon2id with a new format, refuse `sbenc1`. |
+| 2. Password KDF for `sbrs encrypt` | `src/common/encryption.rs`: PBKDF2-HMAC-SHA256, 600,000 iterations, a random 16-byte salt, AES-256-GCM (ring). Token `sbenc1:<iterations>:<salt>:<nonce+ciphertext>`; the iteration count is bounded on decrypt (1..=10,000,000). | It is a password KDF, but not a memory-hard one: move tokens to argon2id with a new format, keep reading `sbenc1` (done, step 5). |
 | 3. `secrecy` and `zeroize` | `HttpOptions::token: Option<String>` with a hand-written `Debug` that prints `<redacted>` (test near http.rs:1338). `mcp::client::Target::Http { bearer: Option<String> }` derives `Debug`, so `{:?}` prints the bearer token. `generate_token() -> Result<String, _>`. The CLI keeps the passphrase and the typed texts in plain `String`s (`crates/cli/src/crypto.rs`, `sbrs.rs::encryption_passphrase`). The derived key is a plain `[u8; 32]`. | `SecretString` for the token, the bearer, the passphrase and hidden input; `Zeroizing` for the key and the buffers. |
 | 3b. IMAP password | Core never holds it: `src/mcp/email.rs` and `src/plugin_host` pass the plugin the *name* of the variable (`password_env`); the plugin crate `seleniumbase-rs-plugins-builtin` (git dependency, rev `06669044`) reads the value. | Nothing in core; a list of what the plugins repository needs (below). |
 | 4. Selector recursion | `src/utils/selectors.rs`: `xpath_root_branch` (line 1049) and `branch_starts_at_the_root` (line 1058) call each other once per leading `(`, so 10,000 parentheses recurse 10,000 frames deep. It is the only recursion cycle in the file (`tokensave_recursion`). Callers: `sb_cdp::locator::Step::new` (sets `confine`) and `browser::element::Element::lookup` (refuses a root-anchored XPath), both reached from MCP tool arguments. | Bound it; add the 256 KiB-stack test. |
@@ -527,8 +533,11 @@ feature of `argon2` 0.6, drop it (our key buffer is wiped by `Zeroizing` either 
   0–23, so a changed header fails like a changed ciphertext. URL-safe base64 needs no escaping in a
   shell, a URL or a TOML string. Before writing the code, confirm
   `base64::engine::general_purpose::URL_SAFE_NO_PAD` in `base64` 0.23 (Context7 or docs.rs).
-* **Format 1 is refused, not read.** A `sbenc1:` token gets an `InvalidConfig` that says to decrypt
-  it with the sbrs that made it and encrypt the text again. A higher version gets "newer format".
+* **Format 1 is still read (changed from the plan's "refused, not read", by the owner's brief).** A
+  `sbenc1:` token decrypts with PBKDF2 as before, its iteration count bounded (1 to 10,000,000), and a
+  wrong passphrase or a changed token is `Authentication` for it too. Nothing writes format 1.
+  A higher version gets "newer format". The original plan text: a `sbenc1:` token gets an
+  `InvalidConfig` that says to decrypt it with the sbrs that made it and encrypt the text again.
 * **Errors.** Malformed, retired, newer and over-bound tokens: `InvalidConfig`, before any key is
   derived. A wrong passphrase or a modified token: `Authentication` (it was `Unsupported`, which
   means something else; the vault already uses `Authentication` for a wrong passphrase).
@@ -706,9 +715,10 @@ the base64.
 5. `a_change_anywhere_in_the_token_is_refused`: for byte 8 (salt), 24 (nonce), `HEADER_LEN`
    (ciphertext) and the last (tag), flipping one bit gives `Err(Authentication(_))`; so does setting
    the passes from 1 to 2 (allowed, but another key).
-6. `a_token_of_the_first_format_is_refused_with_the_way_to_convert_it`:
-   `"sbenc1:600000:AAAAAAAAAAAAAAAAAAAAAA==:AAAA"` gives `InvalidConfig` with `sbenc1` and
-   `encrypt the text again` in its message.
+6. Changed (decision 5): the first format is read, so this test became
+   `a_token_of_the_first_format_still_decrypts`, `a_token_of_the_first_format_keeps_its_wrong_passphrase_and_tamper_checks`
+   and `a_token_kept_from_the_first_format_still_decrypts` (a token kept as written), plus the
+   `sbrs decrypt` test `a_token_of_the_first_format_still_decrypts` in `cli_crypto.rs`.
 7. `a_token_of_a_newer_format_is_refused`: `"sbenc3:AAAA"` gives `InvalidConfig` with `newer`.
 8. `malformed_tokens_are_refused_before_any_key_is_derived`: `""`, `"plain text"`, `"sbenc2"`,
    `"sbenc2:"`, `"sbenc2:!!!"`, a body of 20 bytes, a body of `HEADER_LEN + TAG_LEN - 1` bytes,
@@ -932,8 +942,9 @@ list says what to look for, not what is there:
    for unbounded work.
 4. **A printable `sbenc2:` prefix** as magic and version, then URL-safe base64 of the binary body;
    the prefix, costs and salt are associated data.
-5. **Format 1 is refused with the way out**, not read: reading it would keep PBKDF2 alive for
-   tokens.
+5. **Format 1 is still read, and never written** (changed from "refused with the way out" by the
+   owner's brief): a person who encrypted a password with an earlier release keeps what they have,
+   and the cost is a PBKDF2 path on the decrypt side only, bounded to 10,000,000 iterations.
 6. **`Authentication` for a wrong passphrase**, in place of `Unsupported`.
 7. **The library keeps `&str` signatures**; the CLI holds the secrets, the library wipes what it
    derives.
@@ -955,7 +966,7 @@ list says what to look for, not what is there:
 | `argon2` 0.6 feature names differ | `cargo add` refuses `zeroize` | Drop that feature, say so |
 | `rmcp`'s `auth_header` takes another type | `cargo check` fails in `client.rs` | Hover it; `.to_owned()` fits `String` and `impl Into<String>` |
 | A downstream crate compares `Target` | Its build fails on `PartialEq` | Breaking changes are fine; compare `label()` |
-| Users' `sbenc1:` tokens stop decrypting | Their tests fail with the new message | By design; the message and CHANGELOG say how to convert |
+| Users' `sbenc1:` tokens stop decrypting | Their tests fail with the new message | Does not happen: format 1 is still read (decision 5); a test keeps a real `sbenc1:` token |
 | A "check" row of the triage is a real traversal | The source is a page, a network answer, an archive or an MCP argument | Stop, add a fix step test-first, one commit |
 | The bound changes the answer for a selector nested more than 64 groups deep | A selector test fails | None exists; if one does, raise the bound, do not remove it |
 | `secrecy` changes its `Debug` text | Tests that match the text break | Tests check only that the secret is absent |

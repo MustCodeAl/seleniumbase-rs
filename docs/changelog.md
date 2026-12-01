@@ -5,19 +5,19 @@ title: "Changelog"
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
-## Latest release: v0.12.0
+## Latest release: v0.13.0
 
 <Columns cols={3}>
 
-<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.12.0">
-  v0.12.0 on GitHub.
+<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.13.0">
+  v0.13.0 on GitHub.
 </Card>
 
-<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.12.0.zip">
+<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.0.zip">
   The source of this release as a zip archive.
 </Card>
 
-<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.12.0.tar.gz">
+<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.0.tar.gz">
   The source of this release as a tarball.
 </Card>
 
@@ -26,13 +26,89 @@ Semantic Versioning.
 Install the prebuilt binaries (`mise`, `cargo binstall`, or the release archives) or build the command line from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.12.0 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.13.0 seleniumbase-rs-cli
 ```
 
 ## All releases
 
 <Update label="Unreleased" description="Next release" tags={[]}>
 
+
+</Update>
+
+<Update label="2026-11-30" description="v0.13.0" tags={["New", "Breaking"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.13.0) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.0.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.0.tar.gz)
+
+### Added
+
+- **Stealth API reference updates (`docs/stealth/api/`)**: Added API reference for `network::http3` (`http3.md`: `Http3Options`, `Http3Client`, `Http3Pool`, `Http3Request`, `Http3RequestKind`, `Http3Response`, `Http3Error`, `HELPER_VAR`, and `network::http3::capture`), expanded `network::spec::h3_spec` (`h3-spec.md`), registered `http3.md` in `docs/SUMMARY.md` and `docs/docs.json`, noted `LocaleTarget` sealing on `LocaleExt` in `session/egress.md`, and completed full signature/type API reference docs across `identity/{overview,fingerprint,spoof-policy,mimic-randomize,generator-bayesian,profile-payloads-capture}.md` (every `Fingerprint` preset, accessor, builder setter, `Spoof`, `StealthPolicy`, `mimic`, `randomize`, `FingerprintGenerator`, `BayesianSampler`, `ProfileFingerprint`, `ProfileParams`, and `capture` function/struct) and `client/{overview,apply,script-providers,evasions-uc}.md` (`StealthLayer::inject_script`, `StealthPlan`, `StealthScriptBundle`, all 43 `StealthScriptOptions` setters, all 34 `builtin::all()` `EvasionProvider` structs, `client::evasions`, `client::uc`, and extension traits).
+- **Kani proofs** run by a scheduled or manual GitLab `kani` job. For every input up to their size
+  bound, they prove:
+  - a downloaded file's name (`download_file_name`) stays in the download folder: never empty,
+    never `.` or `..`, and no separator, colon or control character;
+  - an escaped HTML attribute value holds no quote or angle bracket;
+  - selector classification never panics.
+
+### Breaking
+
+- **Canonical error struct `SeleniumBaseError` + `ErrorKind` (`src/error.rs`)**: `SeleniumBaseError` is now an opaque canonical struct wrapping a boxed `#[non_exhaustive]` `ErrorKind` and an optional `Box<dyn Error + Send + Sync>` `source`, with `kind()`, `into_kind()`, and `new(kind, source)`. All constructor helpers (`SeleniumBaseError::element_not_found(...)`, `invalid_config(...)`, `assertion_failed(...)`, `database(...)`, etc.), `category()`, `exit_code()`, `hint()`, `is_transient()`, and `is_element_error()` remain on `SeleniumBaseError`; pattern-matching error kinds moves from `SeleniumBaseError::Variant` to `error.kind()` / `error.into_kind()` against `ErrorKind::Variant` (`ErrorKind` is re-exported at the crate root). `ErrorKind::Database` replaces the separate `DatabaseDriver` variant (carrying any driver cause as `source()`).
+- **`Skipped` removed from `ErrorKind` and `SeleniumBaseError` (`src/api/base_case_impls/base_case_impl_misc.rs`, `src/sb_cdp/page.rs`, `src/api/runner.rs`, `src/testing/lifecycle.rs`, `src/core/test_run.rs`)**: `BaseCase::skip_test` and `sb_cdp::Page::skip_test` record the skip reason on the case/page (`is_skipped()`, `skip_reason()`) and return `ErrorKind::TestLifecycle`. Runners and fixtures (`run_browser_test`, `run_cdp_test`, `Sb`, `SbCdp`, BDD `Slot`) map a skipped case/page to `Outcome::Skipped(reason)` and record it via `TestRecorder::skip(reason)` without carrying a skip variant inside `SeleniumBaseError` or `ErrorKind`.
+- **MCP bearer tokens are `SecretString` (`src/mcp/mod.rs`, `src/mcp/http.rs`, `src/mcp/client.rs`)**: `mcp::HttpOptions::token` is `Option<SecretString>`, `mcp::generate_token` returns a `SecretString`, and `mcp::client::Target::Http::bearer` is `Option<SecretString>`; `Target` no longer implements `PartialEq` and `Eq`. `seleniumbase_rs::mcp` re-exports `SecretString` and `ExposeSecret` (read a token with `expose_secret()`). `HttpOptionsBuilder::token` still takes a string. `Debug` never shows a token, and its memory is wiped when it is dropped.
+
+### Security
+
+- **`sbrs encrypt` and `sbrs decrypt` secrets (`crates/cli/src/crypto.rs`, `crates/cli/src/sbrs.rs`)**: Both commands hold the passphrase and the texts read without echo as `SecretString`s, wiped from memory when they are dropped.
+- **Constant-time bearer digest comparison (`src/mcp/http.rs`)**: The MCP HTTP server compares the SHA-256 digests of the sent and the expected bearer token with `subtle`'s constant-time equality (`ConstantTimeEq`), in place of a hand-written XOR loop; both digests are 32 bytes, so a token of another length takes the same path.
+- **Bounded XPath group recursion (`src/utils/selectors.rs`)**: A selector with thousands of nested XPath groups, such as one an MCP client sends, no longer overflows the stack and ends the process: the check of whether an XPath starts at the root of the page looks `64` groups deep (`MAX_GROUP_DEPTH`), and a branch nested deeper counts as starting at the root, so the search stays inside its element.
+- **SAST triage (`docs/design/security_triage.md`)**: The 81 findings of GitLab Advanced SAST (pipeline 3039131874) were triaged and verified against the code: none is a vulnerability.
+- **`sbrs encrypt` tokens derive their key with Argon2id (`src/common/encryption.rs`, `crates/cli/src/sbrs.rs`)**: `encrypt_with_passphrase` now makes tokens of format 2, `sbenc2:` followed by the URL-safe Base64 (no padding) of the costs, the salt, the nonce and the AES-256-GCM ciphertext. The key comes from Argon2id (RustCrypto `argon2` 0.6) at OWASP's minimum cost for it (19 MiB of memory, 2 passes, one lane; Password Storage Cheat Sheet) over the passphrase and a random 16-byte salt, in place of PBKDF2-HMAC-SHA256. The prefix, the costs and the salt are authenticated with the ciphertext, and a token that asks for more than 64 MiB or 8 passes (or less than Argon2's minimum) is refused before any key is derived. `decrypt_with_passphrase` still reads tokens of the first format (`sbenc1:`, PBKDF2, 1 to 10,000,000 iterations): nothing writes them any more, and encrypting the text again moves it to Argon2id. A token of a newer format is refused with a message that says so. A wrong passphrase or a modified token is now `ErrorKind::Authentication` (it was `Unsupported`); `sbrs decrypt` prints the same message as before.
+- **Keys are wiped when they are dropped (`src/common/encryption.rs`, `src/storage/vault.rs`)**: The derived token key, the PBKDF2 key (`derive_key` returns `Zeroizing<[u8; 32]>`), the profile vault's `VaultKey` and the buffers the text is sealed and opened in are held in `zeroize::Zeroizing`. The profile vault keeps PBKDF2-HMAC-SHA256 (600,000 iterations) and its header; moving it to Argon2id needs a vault schema version.
+
+
+### Changed
+
+- **Breaking: the library half of the command line and the importers are behind the new `cli`
+  feature** (off by default; `mcp-server`, `tui` and the `sbrs` crate turn it on). A crate that only
+  drives a browser no longer compiles `seleniumbase_rs::cli` (about 23k lines) or
+  `utilities::{importer, python_importer, selenium_ide}` (about 21k lines). `cli::commands` stays
+  always compiled, because the core uses it. Add `features = ["cli"]` to use the other paths.
+- **Code health & complexity refactoring**:
+  - Split large command, replay, and translation dispatchers into focused helpers and lookup tables
+    across `src/api/recorder/command.rs` (`RecordedCommand::parse` and `RecordedCommand::parts`),
+    `src/api/recorder/rust_call.rs` (`rust_call` and `call`), `src/api/recorder/cdp.rs`
+    (`cdp_call`), `src/api/recorder/generate.rs` (`gherkin_step`), `src/mcp/export.rs`
+    (`replay`), `src/utilities/importer/pyconv/cdp.rs` (`cdp_call`),
+    `src/utilities/importer/translate.rs` (`page_method`, `locator_action`, `locator_matcher`),
+    `src/config/browser_options.rs` (`canonical_entries`), `src/common/debug_prompt.rs`
+    (`DebugPrompt::pause_in` / `run_command`), and `src/mcp/dev/diagnose.rs` (`driver_kind_of` flat
+    `DRIVER_KIND_NEEDLES` table).
+  - Deduplicated shared helpers: `common::html_escape` (`src/common/mod.rs`, shared across `chart`,
+    `jqc`, `master_qa::report`, `report_helper`, and `sb_cdp::messenger`),
+    `parse_settings_table` (`src/config/settings.rs`), `select_option_script` (`src/api/cdp_page.rs`),
+    and `python_literal_to_json` / `python_dict_to_json` (`src/config/text.rs`, removing copies in
+    `test_settings.rs` and `capabilities.rs`).
+  - Removed dead code (`LaunchOptions::identity` in `src/sb_cdp/launch.rs` and
+    `preset_candidates` in `crates/cli/src/runtime_values.rs`), narrowed crate-internal items to
+    `pub(crate)` (`PageSlot`, `BROWSER_BINARY_VAR`, `MAX_SECONDS`), switched `MasterQA::show_results`
+    error fallback (`src/api/master_qa.rs`) from `eprintln!` to `tracing::warn!`, replaced
+    unreasoned `#[allow(...)]` attributes (`src/browser/driver_access.rs`, `src/api/recorder/cdp.rs`,
+    `crates/cli/src/sbrs.rs`), added `#[must_use]` on pure constructors/getters/predicates
+    (`SeleniumBaseError`, `Cookie::new`, `BrowserConfig`, `Settings`, `MasterQaSession`,
+    `Rng::new`), documented `BaseCase` (`src/api/base_case.rs`), `MasterQaSession` / `QaStep`,
+    `Settings::{new, from_file, from_env}`, `BrowserConfig` predicates, `BrowserSession::{bidi_listen_requests, apply_mobile_emulation}`,
+    `Rng::new`, and `src/cli/scripts/mod.rs` / `src/cli/mod.rs` (including `# Errors` sections),
+    and removed stale design-history prose in `src/lib.rs` and `src/error.rs`.
+
+### Removed
+
+- **Breaking: 22 macros** (audit decision D3): the `sb_*` action macros (`sb_open!`, `sb_click!`,
+  `sb_type!`, `sb_assert_*!`, `sb_fill_form!`, `sb_with_timeout!`, ...), `sb_config!`, `uc_config!`,
+  `cdp_config!` and the broken `fingerprint!` (its `Fingerprint` moved to seleniumbase-rs-stealth in
+  0.10.0). Each was one method call, and the optional message argument turned a `Result` into a
+  panic. Call the method (`sb.click("#go").await?`) or the builder
+  (`BrowserConfig::builder().mode(DriverMode::Uc).build()?`). `selector!` and `sb_test!` stay; the
+  `macros_demo` example is gone.
 
 </Update>
 

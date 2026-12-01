@@ -125,7 +125,7 @@ impl LocatorExpect {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] if it does not hold in time.
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if it does not hold in time.
     pub async fn to_be_visible(&self) -> Result<(), SeleniumBaseError> {
         self.check_state(State::Visible, "to be visible").await
     }
@@ -134,7 +134,7 @@ impl LocatorExpect {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] if it does not hold in time.
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if it does not hold in time.
     pub async fn to_be_hidden(&self) -> Result<(), SeleniumBaseError> {
         self.check_state(State::Hidden, "to be hidden").await
     }
@@ -143,7 +143,7 @@ impl LocatorExpect {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] if it does not hold in time.
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if it does not hold in time.
     pub async fn to_exist(&self) -> Result<(), SeleniumBaseError> {
         self.check_state(State::Present, "to exist").await
     }
@@ -175,7 +175,7 @@ impl LocatorExpect {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] showing the actual text.
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) showing the actual text.
     pub async fn to_have_text(&self, expected: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         let expected = expected.as_ref().trim().to_owned();
         self.check_text(format!("to have text {expected:?}"), |text| {
@@ -189,7 +189,7 @@ impl LocatorExpect {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] showing the actual text.
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) showing the actual text.
     pub async fn to_contain_text(
         &self,
         fragment: impl AsRef<str>,
@@ -205,7 +205,7 @@ impl LocatorExpect {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] showing the actual value.
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) showing the actual value.
     pub async fn to_have_attribute(
         &self,
         name: impl AsRef<str>,
@@ -240,7 +240,7 @@ impl LocatorExpect {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] if it does not hold in time.
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if it does not hold in time.
     pub async fn to_be_checked(&self) -> Result<(), SeleniumBaseError> {
         retry_until(
             self.locator.page(),
@@ -270,7 +270,7 @@ impl LocatorExpect {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] showing the actual count.
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) showing the actual count.
     pub async fn to_have_count(&self, expected: usize) -> Result<(), SeleniumBaseError> {
         retry_until(
             self.locator.page(),
@@ -350,7 +350,7 @@ impl PageExpect {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] showing the actual title.
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) showing the actual title.
     pub async fn to_have_title(&self, title: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         let title = title.as_ref().to_owned();
         self.check(Subject::Title, format!("to equal {title:?}"), |actual| {
@@ -363,7 +363,7 @@ impl PageExpect {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] showing the actual title.
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) showing the actual title.
     pub async fn to_contain_title(
         &self,
         fragment: impl AsRef<str>,
@@ -381,7 +381,7 @@ impl PageExpect {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] showing the actual URL.
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) showing the actual URL.
     pub async fn to_have_url(&self, url: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         let url = url.as_ref().to_owned();
         self.check(Subject::Url, format!("to equal {url:?}"), |actual| {
@@ -394,7 +394,7 @@ impl PageExpect {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] showing the actual URL.
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) showing the actual URL.
     pub async fn to_contain_url(&self, fragment: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         let fragment = fragment.as_ref().to_owned();
         self.check(Subject::Url, format!("to contain {fragment:?}"), |actual| {

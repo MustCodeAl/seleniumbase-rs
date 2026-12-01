@@ -79,7 +79,7 @@ pub fn show_prompt(title: &str, message: &str, default: Option<&str>) -> Option<
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Gui`] when there is no way to ask: no dialog
+/// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) when there is no way to ask: no dialog
 /// program is available and standard input is not a terminal.
 pub fn try_prompt(
     title: &str,
@@ -92,7 +92,7 @@ pub fn try_prompt(
         |problems| {
             let stdin = std::io::stdin();
             if !stdin.is_terminal() {
-                return Err(SeleniumBaseError::Gui(format!(
+                return Err(SeleniumBaseError::gui(format!(
                     "cannot ask for text: no dialog program could be used ({}) and standard input is not a terminal",
                     if problems.is_empty() {
                         "none is known for this platform".to_owned()
@@ -343,6 +343,7 @@ fn ask_terminal(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ErrorKind;
 
     #[test]
     fn dialog_result_defaults() {
@@ -508,10 +509,10 @@ mod tests {
         let error = ask(
             &[],
             |_| unreachable!(),
-            |_| Err(SeleniumBaseError::Gui("nothing can ask".to_owned())),
+            |_| Err(SeleniumBaseError::gui("nothing can ask".to_owned())),
         )
         .unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::Gui(_)));
+        assert!(matches!(error.kind(), ErrorKind::Gui(_)));
     }
 
     fn terminal(input: &str, default: Option<&str>) -> (Option<String>, String) {

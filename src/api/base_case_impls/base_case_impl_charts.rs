@@ -90,7 +90,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Chart {NAME} does not exist!`, if there is no chart of that name.
     pub fn add_series_to_chart(&mut self) -> AddSeries<'_> {
         AddSeries {
@@ -106,7 +106,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Chart {NAME} does not exist!`, if there is no chart of that name, and
     /// `Expecting a numeric value for "value"!` if `value` is not a number
     /// (NaN or infinite).
@@ -130,7 +130,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's texts,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's texts,
     /// `Chart {NAME} does not exist!` and `Chart file must end in ".html"!`,
     /// and an error if the file cannot be written.
     pub fn save_chart(&self) -> SaveChart<'_> {
@@ -172,7 +172,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Chart {NAME} does not exist!`, if there is no chart of that name.
     pub fn extract_chart(&self) -> ExtractChart<'_> {
         ExtractChart {
@@ -378,9 +378,7 @@ impl<'a> std::future::IntoFuture for AddDataPoint<'a> {
                 .get_mut(name)
                 .ok_or_else(|| chart_lib::missing_chart(name))?;
             if !self.value.is_finite() {
-                return Err(SeleniumBaseError::InvalidConfig(
-                    "Expecting a numeric value for \"value\"!".to_owned(),
-                ));
+                return Err(SeleniumBaseError::invalid_config("Expecting a numeric value for \"value\"!".to_owned()));
             }
             match self.color.filter(|color| !color.is_empty()) {
                 Some(color) => chart.add_data_point_with_color(self.label, self.value, color),
@@ -489,7 +487,7 @@ impl<'a> std::future::IntoFuture for DisplayChart<'a> {
                 self.filename.unwrap_or(chart_lib::DEFAULT_FILENAME),
             )?;
             let file = path.to_str().ok_or_else(|| {
-                SeleniumBaseError::InvalidConfig("the chart path is not UTF-8".to_owned())
+                SeleniumBaseError::invalid_config("the chart path is not UTF-8".to_owned())
             })?;
             sb.open_html_file(file).await?;
             if interval.is_zero() {

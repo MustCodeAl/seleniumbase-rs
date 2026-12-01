@@ -87,23 +87,23 @@ seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs
 
 | Module | What it holds | Deep reference |
 |---|---|---|
-| `identity::fingerprint` | Core v2 `Fingerprint`, `FingerprintBuilder`, `FingerprintError`, `CoherenceReport`, `OsType`, `BrowserType`, `ClientHints`, `BrandVersion`, JSON file I/O, JSON Schema (`schemas/fingerprint.schema.json`). | [Fingerprint API](/stealth/api/identity/fingerprint) |
-| `identity::fingerprint::{spoof, policy, settings}` | Five-state `Spoof<T>` enum, `StealthPolicy` (`default`, `native_only`, `balanced`, `max`), `CanvasNoise`, `AudioNoise`, and typed dimension settings (`ScreenSize`, `Geolocation`, `WebGl`, `WebRtcAddresses`, `MediaDevices`, `MediaFeatures`, `ColorGamut`, `ColorScheme`, `DynamicRange`, `KeyboardLayout`, `QuicMode`, `WebRtcPolicy`). | [Spoof, policy & settings](/stealth/api/identity/spoof-policy) |
-| `identity::fingerprint::{mimic, randomize}` | Recorded browser/hardware specimens (`Specimen`, `Build`, `Machine`, `Place`, `Rendering`, `Provenance`) and deterministic synthesis tables (`KNOWN_FULL_VERSIONS`, `edge_hints`, `chromium_hints`). | [Mimic & randomize](/stealth/api/identity/mimic-randomize) |
-| `identity::fingerprint::{profile, generator, bayesian, compare, consistency}` | `ProfileFingerprint`, `FingerprintGenerator`, `FingerprintOptions`, `BayesianSampler`, `HeaderGenerator`, `FingerprintConverter`, `audit_coherence`, `FingerprintComparison`, and `Contradiction`. | [Generators & Bayesian](/stealth/api/identity/generator-bayesian) |
-| `identity::profile_payloads` & `identity::capture` | `ProfileParams` external JSON profile loader, `CapturedFingerprint`, `ProbeInfo`, `capture_expression()`, `capture_async_script()`, and `contradictions()`. | [Payloads & capture](/stealth/api/identity/profile-payloads-capture) |
-| `identity::js` | Shared JavaScript helper builders (`CAPTURE_JS`) used by identity capture and client masking. | [Evasion providers](/stealth/advanced/client/providers) |
+| `identity::fingerprint` | Core v2 `Fingerprint`, `FingerprintBuilder`, `FingerprintError`, `Dimension`, `CoherenceReport`, `OsType`, `BrowserType`, `ClientHints`, `BrandVersion`, `MediaDeviceSpec`, `ProxyConfig`, `HumanizeConfig`, `BatteryProfile`, `ConnectionProfile`, `SpeechVoice`, JSON file I/O. | [Fingerprint API](/stealth/api/identity/fingerprint) |
+| `identity::fingerprint::{spoof, policy, settings}` | Five-state `Spoof<T>` enum, `StealthPolicy`, `CanvasNoise`, `AudioNoise`, `QuicMode`, `WebRtcPolicy`, and typed dimension settings (`ScreenSize`, `Geolocation`, `WebGl`, `ShaderPrecision`, `WebRtcAddresses`, `MediaDevices`, `MediaFeatures`, `ColorGamut`, `ColorScheme`, `Contrast`, `DynamicRange`, `PointerType`, `HoverType`, `KeyboardLayout`). | [Spoof, policy & settings](/stealth/api/identity/spoof-policy) |
+| `identity::fingerprint::{mimic, randomize}` | Recorded browser/hardware specimens (`Specimen`, `Build`, `Machine`, `Place`, `Rendering`, `Provenance`, `UnknownSpecimen`) and deterministic tables (`CURRENT_STABLE_MAJOR`, `PRESET_CHROMIUM_MAJOR`, `KNOWN_FULL_VERSIONS`, `Locale`, `edge_hints`, `chromium_hints`, UA helpers). | [Mimic & randomize](/stealth/api/identity/mimic-randomize) |
+| `identity::fingerprint::{profile, generator, bayesian, compare, consistency}` | `ProfileFingerprint`, hardware/media metadata types, `FingerprintGenerator`, `FingerprintOptions`, `FingerprintOptionsBuilder`, `BayesianSampler`, `SampleConstraints`, `HeaderGenerator`, `FingerprintConverter`, `audit_coherence`, `FingerprintComparison`, `SettingDiff`, and `Contradiction`. | [Generators & Bayesian](/stealth/api/identity/generator-bayesian) |
+| `identity::profile_payloads` & `identity::capture` | `ProfileParams` external JSON profile loader, `switches::{permitted_switch, switches_to_args}`, `PROBE_VERSION`, `capture_expression()`, `capture_async_script()`, `CapturedFingerprint`, and `ProbeInfo`. | [Payloads & capture](/stealth/api/identity/profile-payloads-capture) |
+| `identity::js` | Shared JavaScript helper builders (`capture_js::CAPTURE_JS`) used by identity capture. | [Payloads & capture](/stealth/api/identity/profile-payloads-capture) |
 
 ## Re-exports at `seleniumbase_rs_stealth::identity`
 
 | Re-export | Source module |
 |---|---|
-| `Fingerprint`, `FingerprintBuilder`, `FingerprintError`, `CoherenceReport`, `Dimension`, `OsType`, `BrowserType`, `ClientHints`, `BrandVersion`, `ProxyConfig`, `QuicMode`, `WebRtcPolicy`, `HumanizeConfig` | `identity::fingerprint` |
-| `ProfileFingerprint`, `AudioMetadata`, `BatteryMetadata`, `ClientHintsHighEntropy`, `ColorScheme`, `DisplayMetadata`, `GpuMetadata`, `MediaDeviceMetadata`, `NetworkMetadata`, `ReducedMotion`, `WebGlParameters`, `WebGpuLimits`, `WebGpuMetadata` | `identity::fingerprint::profile` |
-| `FingerprintGenerator`, `FingerprintOptions`, `FingerprintOptionsBuilder`, `GeneratedFingerprint`, `ScreenConstraints`, `ConnectionOverride`, `ConnectionProfile`, `BatteryOverride`, `BatteryProfile`, `AudioDynamicsCompressor` | `identity::fingerprint::generator` |
+| `Fingerprint`, `FingerprintBuilder`, `FingerprintError`, `CoherenceReport`, `Dimension`, `OsType`, `BrowserType`, `ClientHints`, `BrandVersion`, `ProxyConfig`, `QuicMode`, `WebRtcPolicy`, `HumanizeConfig`, `BatteryProfile`, `ConnectionProfile`, `SpeechVoice` | `identity::fingerprint` |
+| `ProfileFingerprint`, `AudioMetadata`, `BatteryMetadata`, `ClientHintsHighEntropy`, `DisplayMetadata`, `GpuMetadata`, `HdrMode`, `MediaDeviceInfo`, `MediaDeviceMetadata`, `NetworkMetadata`, `ReducedMotion`, `ScreenOrientation`, `ScreenOrientationType`, `WebGlParameters`, `WebGpuLimits`, `WebGpuMetadata` | `identity::fingerprint::profile` |
+| `FingerprintGenerator`, `FingerprintOptions`, `FingerprintOptionsBuilder`, `GeneratedFingerprint`, `ScreenConstraints`, `ConnectionOverride`, `BatteryOverride`, `AudioDynamicsCompressor` | `identity::fingerprint::{generator, profile}` |
 | `BayesianSampler`, `SampleConstraints`, `DeviceCategory`, `HeaderGenerator`, `RequestContext`, `FingerprintConverter`, `audit_coherence`, `CoherenceAudit` | `identity::fingerprint::bayesian` |
 | `FingerprintComparison`, `SettingDiff`, `Contradiction`, `Severity` | `identity::fingerprint::{compare, consistency}` |
-| `ScreenSize`, `ScreenOrientation`, `ScreenOrientationType`, `Geolocation`, `WebGl`, `WebRtcAddresses`, `MediaDeviceInfo`, `SpeechVoice`, `ColorGamut`, `HdrMode` | `identity::fingerprint::settings` |
+| `ScreenSize`, `Geolocation`, `WebGl`, `WebRtcAddresses`, `MediaDevices`, `MediaFeatures`, `ColorGamut`, `ColorScheme` | `identity::fingerprint::settings` |
 | `StealthPolicy` | `identity::fingerprint::policy` |
 | `Spoof` | `identity::fingerprint::spoof` |
 | `Specimen` | `identity::fingerprint::mimic` |

@@ -10,7 +10,7 @@
 
 use std::time::Duration;
 
-use seleniumbase_rs::SeleniumBaseError;
+use seleniumbase_rs::ErrorKind;
 use seleniumbase_rs::sb_cdp::{Browser, Call, MockCtrl, Page, TagSource};
 use serde_json::{Value, json};
 
@@ -96,14 +96,14 @@ async fn an_init_script_without_an_identifier_or_refused_is_an_error() {
     // The mock answers `{}` unless told otherwise: nothing to remove it by.
     let error = page.add_init_script("1").await.unwrap_err();
     assert!(
-        matches!(&error, SeleniumBaseError::CdpDriver(message) if message.contains("identifier")),
+        matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("identifier")),
         "{error:?}"
     );
 
     mock.fail("Page.addScriptToEvaluateOnNewDocument", "no such target");
     let error = page.add_init_script("1").await.unwrap_err();
     assert!(
-        matches!(&error, SeleniumBaseError::CdpDriver(message) if message.contains("no such target")),
+        matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("no such target")),
         "{error:?}"
     );
 }
@@ -149,7 +149,7 @@ async fn a_script_file_that_does_not_load_is_an_error() {
         .unwrap_err();
 
     assert!(
-        matches!(&error, SeleniumBaseError::CdpDriver(message) if message.contains("did not load")),
+        matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("did not load")),
         "{error:?}"
     );
 }
@@ -175,7 +175,7 @@ async fn script_content_reaches_the_tag_as_a_string_and_its_error_comes_back() {
         .await
         .unwrap_err();
     assert!(
-        matches!(&error, SeleniumBaseError::CdpDriver(message) if message.contains("boom is not defined")),
+        matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("boom is not defined")),
         "{error:?}"
     );
 }
@@ -207,7 +207,7 @@ async fn a_style_tag_from_a_url_is_a_stylesheet_link_that_is_waited_for() {
         .await
         .unwrap_err();
     assert!(
-        matches!(&error, SeleniumBaseError::CdpDriver(message) if message.contains("did not load")),
+        matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("did not load")),
         "{error:?}"
     );
 }

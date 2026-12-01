@@ -66,12 +66,12 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
     sb.set_default_timeout(1);
     let failed = sb.assert_text("Not on this page", "h1").await;
     sb.reset_default_timeout();
-    match failed {
-        Err(SeleniumBaseError::AssertionFailed(message)) => {
+    match failed.map_err(SeleniumBaseError::into_kind) {
+        Err(seleniumbase_rs::ErrorKind::AssertionFailed(message)) => {
             println!("failed as expected: {message}");
         }
         other => {
-            return Err(SeleniumBaseError::AssertionFailed(format!(
+            return Err(SeleniumBaseError::assertion_failed(format!(
                 "expected an assertion failure, got {other:?}"
             )));
         }
@@ -84,7 +84,7 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
         .await?;
     sb.deferred_assert_element("#no-such-element").await?;
     let Err(error) = sb.process_deferred_asserts().await else {
-        return Err(SeleniumBaseError::AssertionFailed(
+        return Err(SeleniumBaseError::assertion_failed(
             "one deferred assertion is wrong, so processing should have failed".to_owned(),
         ));
     };

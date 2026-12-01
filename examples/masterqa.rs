@@ -56,7 +56,7 @@ async fn verify_by_hand(sb: &mut BaseCase, url: String) -> Result<()> {
 
     let session = sb
         .qa_session()
-        .ok_or_else(|| SeleniumBaseError::Unsupported("the QA session was lost".to_owned()))?;
+        .ok_or_else(|| SeleniumBaseError::unsupported("the QA session was lost".to_owned()))?;
     let passed = session.all_passed();
 
     let report = sb.save_qa_report()?;
@@ -65,7 +65,7 @@ async fn verify_by_hand(sb: &mut BaseCase, url: String) -> Result<()> {
     if passed {
         Ok(())
     } else {
-        Err(SeleniumBaseError::AssertionFailed(
+        Err(SeleniumBaseError::assertion_failed(
             "at least one manual verification failed".to_owned(),
         ))
     }

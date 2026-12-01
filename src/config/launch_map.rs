@@ -38,7 +38,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a browser the engine cannot start, for
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a browser the engine cannot start, for
     /// `incognito` together with `guest_mode`, and for a value that does not parse; and the
     /// error of a fingerprint file that cannot be read.
     ///
@@ -65,7 +65,7 @@ impl Settings {
         if self.browser.executable_path.is_none()
             && !matches!(browser, Browser::Chrome | Browser::Chromium)
         {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "the pure CDP engine starts Chrome or Chromium; set chrome_bin to run {browser}"
             )));
         }

@@ -192,10 +192,8 @@ async fn a_command_the_agent_refuses_fails_with_its_message() {
         .await
         .unwrap_err();
 
-    assert!(
-        matches!(error, SeleniumBaseError::CdpDriver(_)),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)),
+    "{error:?}");
     let shown = error.to_string();
     assert!(shown.contains("Emulation.setTimezoneOverride"), "{shown}");
     assert!(shown.contains("Invalid timezone ID"), "{shown}");
@@ -216,10 +214,8 @@ async fn closing_the_inbox_fails_a_waiting_command_at_once() {
         .await
         .expect("closing does not leave the command to its timeout")
         .unwrap();
-    assert!(
-        matches!(outcome, Err(SeleniumBaseError::BrowserDisconnected { .. })),
-        "{outcome:?}"
-    );
+    assert!(matches!(outcome.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::BrowserDisconnected{ .. }) ),
+    "{outcome:?}");
     assert!(!channel.browser.is_connected());
     let later = channel.browser.execute("Page.enable", json!({})).await;
     assert!(later.is_err());
@@ -234,10 +230,8 @@ async fn a_transport_that_cannot_hand_over_fails_the_command() {
 
     let error = browser.execute("Page.enable", json!({})).await.unwrap_err();
 
-    assert!(
-        matches!(error, SeleniumBaseError::BrowserDisconnected { .. }),
-        "{error:?}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::BrowserDisconnected{ .. }),
+    "{error:?}");
     let shown = error.to_string();
     assert!(shown.contains("Page.enable"), "{shown}");
     assert!(shown.contains("the webview was destroyed"), "{shown}");

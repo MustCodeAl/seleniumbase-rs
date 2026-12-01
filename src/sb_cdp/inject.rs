@@ -81,7 +81,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] when the file does not load in time or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when the file does not load in time or
     /// at all, or when the code throws.
     ///
     /// # Examples
@@ -113,7 +113,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] when the file does not load in time or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when the file does not load in time or
     /// at all.
     pub async fn add_style_tag(&self, source: TagSource) -> Result<(), SeleniumBaseError> {
         self.eval_labelled("", &style_tag_expression(&source, self.timeout()))
@@ -131,7 +131,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] when the browser refuses the script or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when the browser refuses the script or
     /// gives no identifier for it.
     ///
     /// # Examples
@@ -173,7 +173,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::CdpDriver`] when the browser refuses, for
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when the browser refuses, for
     /// instance for an identifier of another tab.
     pub async fn remove_init_script(&self, id: &InitScriptId) -> Result<(), SeleniumBaseError> {
         self.execute(

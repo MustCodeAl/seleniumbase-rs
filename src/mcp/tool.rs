@@ -18,7 +18,7 @@ use crate::utils::selectors::Selector;
 ///
 /// A model chooses these numbers, and one call holds the browser for its
 /// whole duration, so they are bounded.
-pub const MAX_SECONDS: f64 = 3600.0;
+pub(crate) const MAX_SECONDS: f64 = 3600.0;
 
 /// The result of a tool call.
 #[derive(Debug, Clone, PartialEq)]

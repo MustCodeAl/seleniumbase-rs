@@ -100,7 +100,7 @@ impl GridCommand {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::InvalidConfig`] if neither is given, saying
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if neither is given, saying
 /// where to get a jar (nothing is downloaded).
 pub fn resolve_jar(
     explicit: Option<&Path>,
@@ -333,7 +333,7 @@ fn save(dest: &Path, bytes: &[u8]) -> Result<(), SeleniumBaseError> {
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
     file.write_all(bytes)?;
     file.persist(dest)
-        .map_err(|error| SeleniumBaseError::Io(error.error))?;
+        .map_err(|error| SeleniumBaseError::from(error.error))?;
     Ok(())
 }
 

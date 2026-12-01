@@ -68,7 +68,7 @@ pub fn objects_path(test_file: &Path) -> PathBuf {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] when `existing` is not a file this module wrote.
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `existing` is not a file this module wrote.
 ///
 /// # Examples
 ///
@@ -121,7 +121,7 @@ pub fn extract_text(source: &str, existing: Option<&str>) -> Result<Extraction, 
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] when `page_objects` is not a file this module wrote.
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `page_objects` is not a file this module wrote.
 ///
 /// # Examples
 ///
@@ -206,7 +206,7 @@ pub fn inject_text(
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] when `page_objects` is not a file this module wrote.
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `page_objects` is not a file this module wrote.
 ///
 /// # Examples
 ///
@@ -483,9 +483,9 @@ fn read_objects_file(test_file: &Path) -> Result<String, SeleniumBaseError> {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] when `test_file` is not a `.rs` file, is the page
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `test_file` is not a `.rs` file, is the page
 /// objects file, or the page objects file is not one this module wrote;
-/// [`SeleniumBaseError::Io`] when a file cannot be read or written.
+/// [`ErrorKind::Io`](crate::ErrorKind::Io) when a file cannot be read or written.
 pub fn extract_objects(test_file: &Path) -> Result<ExtractReport, SeleniumBaseError> {
     check_test_file(test_file)?;
     let source = read(test_file)?;
@@ -514,7 +514,7 @@ pub fn extract_objects(test_file: &Path) -> Result<ExtractReport, SeleniumBaseEr
 ///
 /// # Errors
 ///
-/// As [`extract_objects`]; also [`SeleniumBaseError::InvalidConfig`] when there is no
+/// As [`extract_objects`]; also [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when there is no
 /// `page_objects.rs` yet.
 pub fn inject_objects(
     test_file: &Path,

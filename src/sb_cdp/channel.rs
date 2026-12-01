@@ -132,7 +132,7 @@ pub trait CdpTransport: Send + Sync + 'static {
     /// # Errors
     ///
     /// Any error says the command could not be handed over. It fails at once
-    /// with [`SeleniumBaseError::BrowserDisconnected`] naming the command.
+    /// with [`ErrorKind::BrowserDisconnected`](crate::ErrorKind::BrowserDisconnected) naming the command.
     fn send(&self, request: CdpRequest) -> Result<(), TransportError>;
 }
 
@@ -209,7 +209,7 @@ impl CdpInbox {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] when the text is not a JSON
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) when the text is not a JSON
     /// object; nothing is delivered then.
     pub fn deliver(&self, message: &str) -> Result<(), SeleniumBaseError> {
         let mut value: Value = serde_json::from_str(message).map_err(|error| {
@@ -228,7 +228,7 @@ impl CdpInbox {
     }
 
     /// Ends the channel, as when the webview behind it is destroyed: commands
-    /// still waiting fail with [`SeleniumBaseError::BrowserDisconnected`] at
+    /// still waiting fail with [`ErrorKind::BrowserDisconnected`](crate::ErrorKind::BrowserDisconnected) at
     /// once, later ones fail too, and
     /// [`Browser::is_connected`](super::Browser::is_connected) turns `false`.
     pub fn close(&self) {
@@ -353,6 +353,7 @@ impl ChannelLink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     #[test]
     fn a_request_is_written_as_the_protocol_writes_it() {
@@ -435,7 +436,10 @@ mod tests {
         let refused = link.hand_over("Page.enable", json!({}), None);
 
         assert!(
-            matches!(refused, Err(SeleniumBaseError::BrowserDisconnected { .. })),
+            matches!(
+                refused.as_ref().map_err(SeleniumBaseError::kind),
+                Err(ErrorKind::BrowserDisconnected { .. })
+            ),
             "{refused:?}"
         );
         assert_eq!(*locked(&handed), 0);

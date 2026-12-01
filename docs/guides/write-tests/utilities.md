@@ -15,7 +15,7 @@ tests. Each has its own section below.
 **What you will learn**
 
 - How actions wait for their element, and how to wait and assert explicitly, softly and with a time limit.
-- How to build selectors with `selector!`, declare a test with `sb_test!`, use the config and fingerprint macros, and how the action macros map to `BaseCase` methods.
+- How to build selectors with `selector!` and declare a test with `sb_test!`, the two macros the crate keeps.
 - How to run an HTML inspection, which checks are performed, how to use it in CI, and the scope and limits of static analysis.
 - How to write a `.feature` file and bind a scenario to a test function.
 - How steps use the browser (`sb`), what the built-in steps already do, and what happens when a step fails.
@@ -56,13 +56,13 @@ flowchart LR
   A["Action: click, type_text, text, ..."] --> B{"Element ready?"}
   B -- "yes" --> C["Act"]
   B -- "not yet" --> D["Poll again"] --> B
-  B -- "timeout passed (10 s by default)" --> E["SeleniumBaseError::WaitTimeout"]
+  B -- "timeout passed (10 s by default)" --> E["ErrorKind::WaitTimeout"]
 ```
 
 *What an action does while it waits.*
 
 If the element never gets there, the action fails with
-`SeleniumBaseError::WaitTimeout`, which names the selector and the state it was
+`ErrorKind::WaitTimeout`, which names the selector and the state it was
 waiting for. You do not need a manual wait before every action, but explicit
 waits are still useful for precise timing or for waiting on dynamic state.
 
@@ -224,23 +224,12 @@ A test that does none of those is not interrupted; wrap the test in
 
 ## Macros
 
-`seleniumbase-rs` exports a set of convenience macros from the crate root. They
-reduce boilerplate for selectors, test setup, common interactions, and
-assertions. Because the action macros expand `.await` internally, use them
-inside an `async` function or closure.
-
-
-This section catalogs every public macro and shows when to prefer macros over the
-explicit method API.
+`seleniumbase-rs` exports `selector!` and `sb_test!` from the crate root. Call
+the async `BaseCase`, `BrowserConfig`, and `LaunchOptions` builders and methods
+directly for browser setup, navigation, actions, and assertions.
 
 ```rust
-use seleniumbase_rs::{
-    cdp_config, fingerprint, sb_assert_not_visible, sb_assert_text, sb_assert_title,
-    sb_assert_title_contains, sb_assert_url, sb_assert_url_contains, sb_assert_visible,
-    sb_click, sb_config, sb_fill_form, sb_hover, sb_js, sb_open, sb_quit, sb_scroll_to,
-    sb_select, sb_screenshot, sb_test, sb_type, sb_wait_and_click, sb_wait_for,
-    sb_with_timeout, selector, uc_config,
-};
+use seleniumbase_rs::{sb_test, selector};
 ```
 
 ### `selector!`
@@ -286,165 +275,15 @@ then panics with the error if the block returned one. A block that ends with
 
 <Warning>
 
-The macro quits for you, so do not call `sb_quit!` inside it.
+The macro quits for you, so do not call `sb.quit()` inside it.
 
 </Warning>
 
-### `uc_config!`
+### Without macros
 
-Returns a `Result` of a `BrowserConfig` with UC mode enabled (`BrowserConfig::builder().mode(..).build()`).
-
-```rust
-use seleniumbase_rs::uc_config;
-
-let config = uc_config!()?;
-```
-
-### `cdp_config!`
-
-Returns a `Result` of a `BrowserConfig` with CDP mode enabled (`BrowserConfig::builder().mode(..).build()`).
-
-```rust
-use seleniumbase_rs::cdp_config;
-
-let config = cdp_config!()?;
-```
-
-### `sb_config!`
-
-Builds a `BrowserConfig` (a `Result`, as `BrowserConfigBuilder::build` returns it) using common field
-permutations. Fields can be chained in any order supported by the macro.
-
-```rust
-use seleniumbase_rs::{sb_config, Browser, DriverMode};
-
-let config = sb_config! {
-    mode: DriverMode::Uc,
-    headless: true,
-    browser: Browser::Chrome,
-}?;
-```
-
-### `fingerprint!`
-
-Returns a built-in `Fingerprint` preset.
-
-```rust
-use seleniumbase_rs::fingerprint;
-
-let fp = fingerprint!(windows);
-let fp = fingerprint!(edge); // Windows with Edge's user agent and Client Hints
-let fp = fingerprint!(macos);
-let fp = fingerprint!(linux);
-let fp = fingerprint!(android);
-let fp = fingerprint!(ios);
-let fp = fingerprint!(safari); // same preset as ios
-```
-
-### Action macros
-
-These macros call the corresponding `BaseCase` method and
-await it. Without a trailing message the macro evaluates to the method's
-`Result`, so follow it with `?` (a bare call compiles but ignores the failure and
-draws an `unused_must_use` warning).
-
-<Warning>
-
-With a trailing message the macro unwraps the `Result` with `.expect(message)`,
-which panics on failure.
-
-</Warning>
-
-| Macro | Calls |
-|---|---|
-| `sb_open!(sb, url)` | `sb.open(url).await` |
-| `sb_click!(sb, selector)` | `sb.click(selector).await` |
-| `sb_type!(sb, selector, text)` | `sb.type_text(selector, text).await` |
-| `sb_hover!(sb, selector)` | `sb.hover(selector).await` |
-| `sb_scroll_to!(sb, selector)` | `sb.scroll_to(selector).await` |
-| `sb_wait_for!(sb, selector)` | `sb.wait_for_element_visible_default(selector).await` |
-| `sb_wait_and_click!(sb, selector)` | wait then `sb.click(selector).await` |
-| `sb_select!(sb, selector, text)` | `sb.select_option_by_text(selector, text).await` |
-| `sb_assert_text!(sb, expected, selector)` | `sb.assert_text(expected, selector).await` |
-| `sb_assert_title!(sb, expected)` | `sb.assert_title(expected).await` (the whole title) |
-| `sb_assert_title_contains!(sb, expected)` | `sb.assert_title_contains(expected).await` |
-| `sb_assert_url!(sb, expected)` | `sb.assert_url(expected).await` (the whole URL) |
-| `sb_assert_url_contains!(sb, expected)` | `sb.assert_url_contains(expected).await` |
-| `sb_assert_not_visible!(sb, selector)` | fails if the element is visible |
-| `sb_screenshot!(sb, path)` | `sb.save_screenshot_to_path(path).await` |
-| `sb_js!(sb, script)` | `sb.execute_script(script).await` |
-| `sb_quit!(sb)` | `sb.quit().await` |
-| `sb_assert_visible!(sb, selector)` | `sb.assert_element_visible(selector).await` |
-
-### Form and timeout macros
-
-`sb_fill_form!` types into multiple fields in sequence and returns a
-`Result`, so it works with the `?` operator inside tests:
-
-```rust,no_run
-use seleniumbase_rs::sb_fill_form;
-
-async fn demo(sb: &mut seleniumbase_rs::BaseCase) -> seleniumbase_rs::Result<()> {
-    sb_fill_form!(sb, "#username" => "alice", "#password" => "secret")?;
-    Ok(())
-}
-```
-
-`sb_with_timeout!` temporarily sets the default wait timeout (the one the
-actions and `sb_wait_for!` use) for the enclosed block and restores it
-afterwards. The block must produce a `Result`, and the macro returns that
-`Result`, so finish with `?`:
-
-```rust,no_run
-use seleniumbase_rs::{sb_click, sb_wait_for, sb_with_timeout};
-
-async fn demo(sb: &mut seleniumbase_rs::BaseCase) -> seleniumbase_rs::Result<()> {
-    sb_with_timeout!(sb, 30, {
-        sb_wait_for!(sb, "#slow-element")?;
-        sb_click!(sb, "#slow-element")
-    })?;
-    Ok(())
-}
-```
-
-A complete test with the macros (each action macro ends in `?`):
-
-```rust,no_run
-use seleniumbase_rs::{
-    sb_assert_visible, sb_click, sb_open, sb_screenshot, sb_test, sb_type,
-};
-
-sb_test!(login_with_macros, seleniumbase_rs::BrowserConfig::default(), |sb| {
-    sb_open!(sb, "https://example.com/login")?;
-    sb_type!(sb, "#username", "alice")?;
-    sb_type!(sb, "#password", "secret")?;
-    sb_click!(sb, "#submit")?;
-    sb_assert_visible!(sb, "#dashboard")?;
-    sb_screenshot!(sb, "dashboard.png")?;
-    Ok(())
-});
-```
-
-### When to use macros
-
-<Columns cols={2}>
-
-<Card color="#1a85d4" title="Use macros for" icon="bolt">
-
-- Quick, linear test scripts where the shorter syntax improves readability.
-- Compile-time selectors that never change.
-- One-liner actions that would otherwise be dominated by `.await?` noise.
-
-</Card>
-
-<Card color="#199f43" title="Prefer the explicit method API" icon="sliders">
-
-When you need fine-grained error handling, custom timeouts, or non-trivial control flow.
-
-</Card>
-
-</Columns>
-
+Everything else is a plain method call: `sb.click("#go").await?` rather than a macro, and
+`BrowserConfig::builder().mode(DriverMode::Uc).build()?` for a configuration. Fingerprints are
+built in [`seleniumbase-rs-stealth`](/stealth/api/client/migration).
 ## HTML inspector
 
 The HTML Inspector scans a page for common accessibility and markup issues. It
@@ -821,14 +660,6 @@ scenarios and steps and writes `features/<name>.feature`.
 **Likely cause:** Macro not imported.
 
 **Fix:** Import `seleniumbase_rs::sb_test`.
-
-</Accordion>
-
-<Accordion title="Action macro panics" icon="bomb">
-
-**Likely cause:** A trailing message was given, so a failure is unwrapped with `expect` (for example because the selector did not match).
-
-**Fix:** Drop the message and use `?`, or add an explicit `sb_wait_for!` first or raise the timeout.
 
 </Accordion>
 

@@ -30,9 +30,9 @@
 //!
 //! Errors. A transport that breaks, a handshake that fails (a wrong bearer token, a server that
 //! is not an MCP server) and a call that takes longer than the timeout are
-//! [`SeleniumBaseError::Mcp`]. A server that refuses the request itself, because the tool, the
+//! [`ErrorKind::Mcp`](crate::ErrorKind::Mcp). A server that refuses the request itself, because the tool, the
 //! resource or the prompt does not exist or its arguments are wrong (JSON-RPC `invalid_params`
-//! or `resource_not_found`), is [`SeleniumBaseError::InvalidConfig`] with the server's own text,
+//! or `resource_not_found`), is [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) with the server's own text,
 //! which names the nearest tool when there is one. A tool that ran and failed is **not** an
 //! error: it is a [`CallOutcome`] with [`is_error`](CallOutcome::is_error) set, carrying the
 //! failure report the server wrote.
@@ -51,6 +51,7 @@ use rmcp::model::{ClientConfig, ProgressNotificationParam};
 use rmcp::service::{NotificationContext, RoleClient, RunningService, ServiceError};
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use rmcp::transport::{IntoTransport, StreamableHttpClientTransport};
+use secrecy::{ExposeSecret, SecretString};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tokio::process::{Child, Command};
@@ -72,7 +73,7 @@ const CHILD_GRACE: Duration = Duration::from_secs(5);
 const KILL_GRACE: Duration = Duration::from_secs(5);
 
 /// Where an MCP server is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum Target {
     /// A streamable HTTP endpoint, such as `http://127.0.0.1:8931/mcp`.
@@ -80,8 +81,9 @@ pub enum Target {
         /// The endpoint URL. `https://` needs a TLS provider in the process; the library
         /// installs its own before it connects.
         url: String,
-        /// The bearer token the server asks for, without the `Bearer ` prefix.
-        bearer: Option<String>,
+        /// The bearer token the server asks for, without the `Bearer ` prefix. Held as a
+        /// secret: `Debug` never shows it.
+        bearer: Option<SecretString>,
     },
     /// A program that serves MCP on its standard input and output. It is started with
     /// `args`, inherits the environment and the standard error of this process, and is
@@ -339,7 +341,7 @@ impl McpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Mcp`] if the program cannot be started, the endpoint cannot be
+    /// [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) if the program cannot be started, the endpoint cannot be
     /// reached or refuses the token, or the handshake does not finish in time.
     pub async fn connect(target: Target, timeout: Duration) -> Result<Self, SeleniumBaseError> {
         let label = target.label();
@@ -350,7 +352,7 @@ impl McpClient {
                 crate::install_tls_provider();
                 let mut config = StreamableHttpClientTransportConfig::with_uri(url);
                 if let Some(token) = bearer {
-                    config = config.auth_header(token);
+                    config = config.auth_header(token.expose_secret().to_owned());
                 }
                 let transport = StreamableHttpClientTransport::from_config(config);
                 Self::connect_with(&label, transport, timeout).await
@@ -473,7 +475,7 @@ impl McpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Mcp`] on a transport or protocol failure.
+    /// [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) on a transport or protocol failure.
     pub async fn list_tools(&self) -> Result<Vec<ToolSummary>, SeleniumBaseError> {
         let tools = self
             .request("tools/list", self.service.list_all_tools())
@@ -496,8 +498,8 @@ impl McpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] if the server refuses the call (no such tool,
-    /// arguments that do not fit), with the server's text; [`SeleniumBaseError::Mcp`] on a
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the server refuses the call (no such tool,
+    /// arguments that do not fit), with the server's text; [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) on a
     /// transport or protocol failure or a timeout. A tool that fails is a [`CallOutcome`].
     pub async fn call(
         &self,
@@ -524,7 +526,7 @@ impl McpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Mcp`] on a transport or protocol failure, including a server that
+    /// [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) on a transport or protocol failure, including a server that
     /// has no resources.
     pub async fn list_resources(&self) -> Result<Vec<ResourceSummary>, SeleniumBaseError> {
         let fixed = self
@@ -561,8 +563,8 @@ impl McpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] if the server does not know the URI or refuses it;
-    /// [`SeleniumBaseError::Mcp`] on a transport or protocol failure.
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the server does not know the URI or refuses it;
+    /// [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) on a transport or protocol failure.
     pub async fn read_resource(
         &self,
         uri: &str,
@@ -590,7 +592,7 @@ impl McpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Mcp`] on a transport or protocol failure, including a server that
+    /// [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) on a transport or protocol failure, including a server that
     /// has no prompts.
     pub async fn list_prompts(&self) -> Result<Vec<PromptSummary>, SeleniumBaseError> {
         let prompts = self
@@ -621,8 +623,8 @@ impl McpClient {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] if there is no such prompt or an argument is
-    /// missing; [`SeleniumBaseError::Mcp`] on a transport or protocol failure.
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if there is no such prompt or an argument is
+    /// missing; [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) on a transport or protocol failure.
     pub async fn prompt(
         &self,
         name: &str,
@@ -747,7 +749,7 @@ mod tests {
     fn a_target_is_named_by_its_url_or_its_command() {
         let http = Target::Http {
             url: "http://127.0.0.1:1/mcp".to_owned(),
-            bearer: Some("secret".to_owned()),
+            bearer: Some(SecretString::from("secret")),
         };
         assert_eq!(http.label(), "http://127.0.0.1:1/mcp");
         let spawn = Target::Spawn {
@@ -756,6 +758,16 @@ mod tests {
             env: Vec::new(),
         };
         assert_eq!(spawn.label(), "/bin/server --server dev");
+    }
+
+    #[test]
+    fn a_target_never_shows_its_bearer_token() {
+        let target = Target::Http {
+            url: "http://127.0.0.1:1/mcp".to_owned(),
+            bearer: Some(SecretString::from("t0p-s3cr3t-b34r3r")),
+        };
+        let shown = format!("{target:?}");
+        assert!(!shown.contains("t0p-s3cr3t-b34r3r"), "{shown}");
     }
 
     #[test]

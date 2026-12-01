@@ -71,9 +71,9 @@ fn overridden(saved: &ReportSettings, args: &FinishArgs) -> ReportSettings {
 
 /// Says why there is nothing to finish and exits with status 1.
 fn nothing_to_finish(error: &SeleniumBaseError) -> ! {
-    let message = match error {
-        SeleniumBaseError::InvalidConfig(message) => message.clone(),
-        other => other.to_string(),
+    let message = match error.kind() {
+        seleniumbase_rs::ErrorKind::InvalidConfig(message) => message.clone(),
+        _ => error.to_string(),
     };
     eprintln!("error: {message}");
     std::process::exit(1)

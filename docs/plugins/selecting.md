@@ -439,7 +439,7 @@ Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 ```
 
 `plugins_named` and `plugin_selection` only record the names. `build()` resolves
-them and reports a mistake as `SeleniumBaseError::Plugin`. Named plugins are
+them and reports a mistake as `ErrorKind::Plugin`. Named plugins are
 added after the set given to `plugins(...)`, and run in the order their phases
 give (privacy plugins run after the others). On the WebDriver engine,
 `BrowserConfigBuilder::plugins_named` and `plugin_selection` do the same and

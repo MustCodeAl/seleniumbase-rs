@@ -9,7 +9,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if no element matches `selector`,
+    /// Returns [`ErrorKind::ElementNotFound`] if no element matches `selector`,
     /// or a CDP protocol error if the interaction commands fail.
     ///
     /// # Examples
@@ -111,7 +111,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::ElementNotFound`] if no element matches `selector`,
+    /// Returns [`ErrorKind::ElementNotFound`] if no element matches `selector`,
     /// or a WebDriver / CDP error if typing fails.
     ///
     /// # Examples

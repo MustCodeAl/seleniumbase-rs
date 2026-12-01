@@ -29,7 +29,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The most bytes [`extract_text_from_url`] will download.
 pub const MAX_DOWNLOAD_BYTES: usize = 100 * 1024 * 1024;
@@ -57,8 +57,8 @@ impl PdfReader {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if the file cannot be read, and
-    /// [`SeleniumBaseError::Pdf`] if it is not a PDF this library can parse,
+    /// Returns [`ErrorKind::Io`] if the file cannot be read, and
+    /// [`ErrorKind::Pdf`] if it is not a PDF this library can parse,
     /// or is encrypted and `password` is missing or wrong.
     pub fn open<P: AsRef<Path>>(
         path: P,
@@ -71,7 +71,7 @@ impl PdfReader {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Pdf`] if the bytes are not a PDF this
+    /// Returns [`ErrorKind::Pdf`] if the bytes are not a PDF this
     /// library can parse, or the document is encrypted and `password` is
     /// missing or wrong.
     pub fn from_bytes(bytes: &[u8], password: Option<&str>) -> Result<Self, SeleniumBaseError> {
@@ -103,7 +103,7 @@ impl PdfReader {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Pdf`] if a page cannot be read.
+    /// Returns [`ErrorKind::Pdf`] if a page cannot be read.
     pub fn text(&self) -> Result<String, SeleniumBaseError> {
         guarded(|| {
             let mut text = String::new();
@@ -119,7 +119,7 @@ impl PdfReader {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Pdf`] if `page` is 0 or past the last
+    /// Returns [`ErrorKind::Pdf`] if `page` is 0 or past the last
     /// page, or the page cannot be read.
     pub fn page_text(&self, page: usize) -> Result<String, SeleniumBaseError> {
         let count = self.page_count();
@@ -127,7 +127,7 @@ impl PdfReader {
             .ok()
             .filter(|number| (1..=count).contains(&(*number as usize)))
             .ok_or_else(|| {
-                SeleniumBaseError::Pdf(format!(
+                SeleniumBaseError::pdf(format!(
                     "page {page} does not exist; pages are numbered from 1 and this document has {count}"
                 ))
             })?;
@@ -145,7 +145,7 @@ impl PdfReader {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Pdf`] if a page cannot be read.
+    /// Returns [`ErrorKind::Pdf`] if a page cannot be read.
     pub fn pages(&self) -> Result<Vec<String>, SeleniumBaseError> {
         (1..=self.page_count())
             .map(|page| self.page_text(page))
@@ -173,7 +173,7 @@ fn guarded<T>(
                 .map(|message| (*message).to_owned())
                 .or_else(|| payload.downcast_ref::<String>().cloned())
                 .unwrap_or_else(|| "the parser failed".to_owned());
-            Err(SeleniumBaseError::Pdf(format!(
+            Err(SeleniumBaseError::pdf(format!(
                 "the PDF could not be read ({reason})"
             )))
         }
@@ -184,16 +184,16 @@ fn guarded<T>(
 /// bad password is named as one, and everything else is a PDF error.
 fn output_error(error: pdf_extract::OutputError) -> SeleniumBaseError {
     match error {
-        pdf_extract::OutputError::IoError(error) => SeleniumBaseError::Io(error),
+        pdf_extract::OutputError::IoError(error) => SeleniumBaseError::from(error),
         pdf_extract::OutputError::PdfError(
             pdf_extract::Error::InvalidPassword
             | pdf_extract::Error::Decryption(
                 pdf_extract::encryption::DecryptionError::IncorrectPassword,
             ),
-        ) => SeleniumBaseError::Pdf(
+        ) => SeleniumBaseError::pdf(
             "the PDF is encrypted and the password is missing or wrong".to_owned(),
         ),
-        other => SeleniumBaseError::Pdf(other.to_string()),
+        other => SeleniumBaseError::pdf(other.to_string()),
     }
 }
 
@@ -238,13 +238,15 @@ pub fn extract_text_from_bytes(bytes: &[u8]) -> Result<String, SeleniumBaseError
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Download`] if the request fails, the server
+/// Returns [`ErrorKind::Download`] if the request fails, the server
 /// answers with an error status, or the file is larger than
 /// [`MAX_DOWNLOAD_BYTES`], or when the server cannot be reached or stops sending (the timeouts of [`http_client`](crate::browser::chrome_for_testing::http_client)); otherwise see [`PdfReader::from_bytes`].
 pub async fn extract_text_from_url(url: &str) -> Result<String, SeleniumBaseError> {
-    let download = |reason: String| SeleniumBaseError::Download {
-        url: url.to_owned(),
-        reason,
+    let download = |reason: String| {
+        SeleniumBaseError::from(ErrorKind::Download {
+            url: url.to_owned(),
+            reason,
+        })
     };
     crate::install_tls_provider();
     let mut response = crate::browser::chrome_for_testing::http_client(None)?
@@ -278,7 +280,7 @@ pub async fn extract_text_from_url(url: &str) -> Result<String, SeleniumBaseErro
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Io`] if the file cannot be written.
+/// Returns [`ErrorKind::Io`] if the file cannot be written.
 pub fn save_pdf_bytes<P: AsRef<Path>>(bytes: &[u8], path: P) -> Result<(), SeleniumBaseError> {
     std::fs::write(path.as_ref(), bytes)?;
     Ok(())
@@ -382,7 +384,7 @@ mod tests {
         for page in [0, 3, usize::MAX] {
             let error = reader.page_text(page).unwrap_err();
             assert!(
-                matches!(&error, SeleniumBaseError::Pdf(message) if message.contains("has 2")),
+                matches!(error.kind(), ErrorKind::Pdf(message) if message.contains("has 2")),
                 "page {page}: {error:?}"
             );
         }
@@ -391,12 +393,12 @@ mod tests {
     #[test]
     fn a_file_that_is_not_a_pdf_is_a_pdf_error_and_a_missing_file_is_an_io_error() {
         let garbage = extract_text_from_bytes(b"this is not a pdf at all").unwrap_err();
-        assert!(matches!(garbage, SeleniumBaseError::Pdf(_)), "{garbage:?}");
+        assert!(matches!(garbage.kind(), ErrorKind::Pdf(_)), "{garbage:?}");
 
         let dir = tempfile::tempdir().unwrap();
         let missing = extract_text_from_file(dir.path().join("nope.pdf")).unwrap_err();
         assert!(
-            matches!(&missing, SeleniumBaseError::Io(e) if e.kind() == std::io::ErrorKind::NotFound),
+            matches!(missing.kind(), ErrorKind::Io(e) if e.kind() == std::io::ErrorKind::NotFound),
             "{missing:?}"
         );
     }
@@ -436,7 +438,10 @@ mod tests {
     fn a_pdf_that_makes_the_parser_panic_is_an_error_not_a_crash() {
         let result = extract_text_from_bytes(&pdf_without_media_box());
         assert!(
-            matches!(&result, Err(SeleniumBaseError::Pdf(_))),
+            matches!(
+                result.as_ref().map_err(SeleniumBaseError::kind),
+                Err(ErrorKind::Pdf(_))
+            ),
             "expected a PDF error, got {result:?}"
         );
     }
@@ -468,7 +473,7 @@ mod tests {
         for wrong in [None, Some("wrong")] {
             let error = PdfReader::from_bytes(&bytes, wrong).unwrap_err();
             assert!(
-                matches!(&error, SeleniumBaseError::Pdf(message) if message.contains("password")),
+                matches!(error.kind(), ErrorKind::Pdf(message) if message.contains("password")),
                 "{wrong:?}: {error:?}"
             );
         }
@@ -512,7 +517,7 @@ mod tests {
         let url = serve_once("404 Not Found", b"nothing".to_vec());
         let error = extract_text_from_url(&url).await.unwrap_err();
         assert!(
-            matches!(&error, SeleniumBaseError::Download { url: u, reason } if *u == url && reason.contains("404")),
+            matches!(error.kind(), ErrorKind::Download{ url: u, reason } if *u == url && reason.contains("404")),
             "{error:?}"
         );
     }

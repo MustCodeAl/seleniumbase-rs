@@ -175,7 +175,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] for an XPath selector
+    /// Returns [`ErrorKind::InvalidSelector`] for an XPath selector
     /// that has no CSS equivalent.
     pub fn add_tour_step<'a>(&'a mut self, message: &'a str) -> AddTourStep<'a> {
         AddTourStep {
@@ -207,13 +207,13 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Tour {NAME} does not exist!`, if there is no such tour, and another for
     /// a tour without steps. If the element of the first step is not in the
     /// page after 7 seconds, an error message is shown and the error is
     /// `Tour Error: {'SELECTOR'} was not found! Exiting due to failure on
     /// first tour step!`. A library that cannot be loaded is a
-    /// [`SeleniumBaseError::Download`].
+    /// [`ErrorKind::Download`].
     pub fn play_tour(&self) -> PlayTour<'_> {
         PlayTour {
             sb: self,
@@ -239,7 +239,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Tour {NAME} does not exist!`, if there is no such tour,
     /// `Tour file must end in ".js"!` for another file name, and an error if
     /// the file cannot be written.
@@ -261,7 +261,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`] with Python's text,
     /// `Expecting a hex value color that starts with "#"!`, for a colour that
     /// is not `#` and three or six hex digits. Neither colour is changed then.
     pub fn set_introjs_colors(
@@ -342,9 +342,9 @@ impl BaseCase {
         let message = format!("Tour Error: {{'{selector}'}} was not found!");
         // The message is for a person; the error below is for the test.
         let _ = self.post_error_message(&message).await;
-        Err(SeleniumBaseError::WaitTimeout(format!(
+        Err(SeleniumBaseError::wait_timeout(format!(
             "{message} Exiting due to failure on first tour step!"
-        )))
+        ), None))
     }
 
     /// Waits up to `limit` for `css` to be visible, and goes on without it, as
@@ -730,9 +730,7 @@ impl<'a> std::future::IntoFuture for ExportTour<'a> {
             }
             let filename = self.filename.unwrap_or(tours::DEFAULT_FILENAME);
             if !filename.ends_with(".js") {
-                return Err(SeleniumBaseError::InvalidConfig(
-                    "Tour file must end in \".js\"!".to_owned(),
-                ));
+                return Err(SeleniumBaseError::invalid_config("Tour file must end in \".js\"!".to_owned()));
             }
             let url = match self.url {
                 Some(url) if !url.is_empty() => url.to_owned(),
@@ -849,7 +847,7 @@ mod tests_tours {
             .selector("//div[text()='x']")
             .await
             .unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::InvalidSelector(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)), "{error:?}");
         assert_eq!(sb.tours["default"].steps().len(), 3, "the bad step was not added");
     }
 
@@ -955,7 +953,7 @@ mod tests_tours {
         let mut sb = driver.base_case().await.somebody_watching();
         sb.add_tour_step("only").name("other").await.unwrap();
         let error = sb.play_tour().name("mine").await.unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::InvalidConfig(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)), "{error:?}");
         assert!(error.to_string().contains("Tour {mine} does not exist!"), "{error}");
         let error = sb.play_tour().await.unwrap_err();
         assert!(error.to_string().contains("Tour {default} does not exist!"), "{error}");

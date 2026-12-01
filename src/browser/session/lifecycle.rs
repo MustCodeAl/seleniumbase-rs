@@ -251,6 +251,7 @@ impl Drop for BrowserSession {
 /// there is no driver left to close.
 #[cfg(test)]
 mod quit_tests {
+    use crate::error::ErrorKind;
     use serde_json::json;
 
     use super::*;
@@ -295,8 +296,8 @@ mod quit_tests {
         assert_eq!(deletes(&mock), 1);
         assert_eq!(session.session_id(), None);
         assert!(matches!(
-            session.webdriver(),
-            Err(SeleniumBaseError::SessionNotStarted)
+            session.webdriver().map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
         ));
     }
 
@@ -420,9 +421,6 @@ mod quit_tests {
             .reconnect(&config)
             .await
             .expect_err("requires cdp_url or cdp_discovery");
-        assert!(
-            matches!(err, SeleniumBaseError::InvalidConfig(_)),
-            "{err:?}"
-        );
+        assert!(matches!(err.kind(), ErrorKind::InvalidConfig(_)), "{err:?}");
     }
 }

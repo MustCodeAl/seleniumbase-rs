@@ -24,7 +24,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
-use seleniumbase_rs::{BaseCase, BrowserConfig, SeleniumBaseError};
+use seleniumbase_rs::{BaseCase, BrowserConfig, ErrorKind, SeleniumBaseError};
 
 /// Serializes browser sessions so parallel tests do not race to bind
 /// chromedriver's default port when auto-starting the driver.
@@ -216,7 +216,7 @@ async fn a_frame_is_waited_for_and_a_hidden_or_missing_one_is_reported() {
         .await
         .expect_err("a selector needs a displayed frame");
     assert!(
-        matches!(&error, SeleniumBaseError::WaitTimeout(message) if message.contains("hidden-one")),
+        matches!(error.kind(), ErrorKind::WaitTimeout(message) if message.contains("hidden-one")),
         "{error:?}"
     );
     sb.switch_to_frame("iframe#hidden-one")
@@ -233,7 +233,7 @@ async fn a_frame_is_waited_for_and_a_hidden_or_missing_one_is_reported() {
             .await
             .expect_err("there is no such frame");
         assert!(
-            matches!(&error, SeleniumBaseError::WaitTimeout(message) if message.contains(missing)),
+            matches!(error.kind(), ErrorKind::WaitTimeout(message) if message.contains(missing)),
             "{error:?}"
         );
     }
@@ -243,7 +243,7 @@ async fn a_frame_is_waited_for_and_a_hidden_or_missing_one_is_reported() {
         .await
         .expect_err("there is no ninth frame");
     assert!(
-        matches!(error, SeleniumBaseError::WaitTimeout(_)),
+        matches!(error.kind(), ErrorKind::WaitTimeout(_)),
         "{error:?}"
     );
     assert!(sb.is_element_present("#top").await.unwrap());
@@ -290,7 +290,7 @@ async fn frame_switch_runs_in_the_frame_and_leaves_it_after() {
     let error = sb
         .frame_switch("by-name")
         .run(async |_sb| {
-            Err::<(), _>(SeleniumBaseError::AssertionFailed(
+            Err::<(), _>(SeleniumBaseError::assertion_failed(
                 "the step failed".to_owned(),
             ))
         })
@@ -312,7 +312,7 @@ async fn frame_switch_runs_in_the_frame_and_leaves_it_after() {
         .await
         .expect_err("there is no such frame");
     assert!(
-        matches!(error, SeleniumBaseError::WaitTimeout(_)),
+        matches!(error.kind(), ErrorKind::WaitTimeout(_)),
         "{error:?}"
     );
 
@@ -369,7 +369,7 @@ async fn a_window_is_entered_by_position_or_handle_and_waited_for() {
         .await
         .expect_err("there are three windows");
     assert!(
-        matches!(&error, SeleniumBaseError::WaitTimeout(message) if message.contains("Window {7}")),
+        matches!(error.kind(), ErrorKind::WaitTimeout(message) if message.contains("Window {7}")),
         "{error:?}"
     );
 
@@ -434,7 +434,7 @@ async fn switch_to_alert_waits_for_the_alert_and_gives_it_back() {
         .await
         .expect_err("no alert is open");
     assert!(
-        matches!(&error, SeleniumBaseError::WaitTimeout(message) if message.contains("Alert was not present")),
+        matches!(error.kind(), ErrorKind::WaitTimeout(message) if message.contains("Alert was not present")),
         "{error:?}"
     );
 

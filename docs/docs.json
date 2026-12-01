@@ -1503,6 +1503,7 @@
                     "group": "Wire engine & sessions (network / http3)",
                     "pages": [
                       "stealth/api/network/wire-format",
+                      "stealth/api/network/http3",
                       "stealth/api/network/convert",
                       "stealth/api/network/mitm-proxy",
                       "stealth/api/network/tls-server",
@@ -1781,7 +1782,8 @@
               "design/fingerprint_mimic_plan",
               "design/api_guidelines_audit",
               "design/dependency_review",
-              "design/security_hardening_plan"
+              "design/security_hardening_plan",
+              "design/security_triage"
             ]
           },
           {

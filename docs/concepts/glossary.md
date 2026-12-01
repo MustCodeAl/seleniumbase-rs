@@ -113,6 +113,15 @@ Application-Layer Protocol Negotiation: the part of the TLS handshake where clie
 
 See [TLS Server and MitmProxy](/stealth/advanced/network/mitm-proxy).
 
+### Argon2id
+
+<Badge color="red">Network</Badge>
+
+A memory-hard key-derivation function, the winner of the Password Hashing Competition: it needs a block of memory as well as time, which makes guessing a passphrase on graphics cards and custom chips expensive. `sbrs encrypt` derives its key with Argon2id (19 MiB, 2 passes, one lane: OWASP's minimum) and a random 16-byte salt.
+
+See [Encryption and certificates](/concepts/encryption).
+
+
 ### Asymmetric encryption
 
 <Badge color="red">Network</Badge>
@@ -1343,7 +1352,7 @@ See [Encryption and certificates](/concepts/encryption).
 
 <Badge color="red">Network</Badge>
 
-A slow key-derivation function that turns a passphrase into a key by repeating HMAC many times. `sbrs encrypt` uses PBKDF2-HMAC-SHA256 with 600,000 iterations and a random salt.
+A slow key-derivation function that turns a passphrase into a key by repeating HMAC many times. The profile vault uses PBKDF2-HMAC-SHA256 with 600,000 iterations and a random salt; `sbrs encrypt` used it before it moved to Argon2id, and still reads tokens made that way.
 
 See [Encryption and certificates](/concepts/encryption).
 

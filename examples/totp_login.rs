@@ -102,7 +102,7 @@ async fn main() -> Result<()> {
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '='))
     {
-        return Err(SeleniumBaseError::InvalidConfig(
+        return Err(SeleniumBaseError::invalid_config(
             "TOTP_SECRET must be base32 text".to_owned(),
         ));
     }

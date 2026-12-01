@@ -470,4 +470,4 @@ Each plugin is granted the `capabilities` and `optional` of its
 never holds `raw:*`, `host.process`, `cdp:Target` or `cdp:Browser`. A program
 that uses seleniumbase-rs usually calls `plugin_host::build_with` instead,
 which does the same from a `PluginSelection` and reports a mistake as
-`SeleniumBaseError::Plugin` with the plugin's name.
+`ErrorKind::Plugin` with the plugin's name.

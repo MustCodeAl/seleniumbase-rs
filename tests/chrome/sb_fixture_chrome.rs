@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use rstest::rstest;
 use seleniumbase_rs::config::test_settings::TestData;
 use seleniumbase_rs::testing::{Sb, SbCdp, sb, sb_cdp};
-use seleniumbase_rs::{Result, SeleniumBaseError, Settings};
+use seleniumbase_rs::{ErrorKind, Result, SeleniumBaseError, Settings};
 
 const PAGE: &str = "data:text/html,<title>Fixture</title><h1>Hello</h1>";
 
@@ -38,7 +38,7 @@ fn names(folder: &Path) -> Vec<String> {
 }
 
 fn failure() -> Result<()> {
-    Err(SeleniumBaseError::AssertionFailed("on purpose".to_owned()))
+    Err(SeleniumBaseError::assertion_failed("on purpose".to_owned()))
 }
 
 #[tokio::test]
@@ -56,7 +56,10 @@ async fn a_failing_cdp_test_leaves_the_three_files_of_the_page_it_ended_on() {
         })
         .await;
     assert!(
-        matches!(result, Err(SeleniumBaseError::AssertionFailed(_))),
+        matches!(
+            result.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::AssertionFailed(_))
+        ),
         "{result:?}"
     );
     let folder = logs.path().join(id);
@@ -98,7 +101,10 @@ async fn a_failing_webdriver_test_leaves_the_three_files(sb: Sb) {
         })
         .await;
     assert!(
-        matches!(result, Err(SeleniumBaseError::AssertionFailed(_))),
+        matches!(
+            result.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::AssertionFailed(_))
+        ),
         "{result:?}"
     );
     assert_eq!(

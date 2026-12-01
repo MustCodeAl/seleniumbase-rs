@@ -187,7 +187,7 @@ impl FromStr for PresentationTheme {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) with Python's text,
     /// `Theme {NAME} not found! Valid themes: [...]`.
     fn from_str(name: &str) -> Result<Self, Self::Err> {
         let lower = name.to_lowercase();
@@ -198,7 +198,7 @@ impl FromStr for PresentationTheme {
             .into_iter()
             .find(|theme| theme.as_str() == lower)
             .ok_or_else(|| {
-                SeleniumBaseError::InvalidConfig(format!(
+                SeleniumBaseError::invalid_config(format!(
                     "Theme {{{name}}} not found! Valid themes: {}",
                     python_list(Self::ALL.iter().map(|theme| theme.as_str()))
                 ))
@@ -263,7 +263,7 @@ impl FromStr for Transition {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] with Python's text,
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) with Python's text,
     /// `Transition {NAME} not found! Valid transitions: [...]`.
     fn from_str(name: &str) -> Result<Self, Self::Err> {
         let lower = name.to_lowercase();
@@ -274,7 +274,7 @@ impl FromStr for Transition {
             .into_iter()
             .find(|transition| transition.as_str() == lower)
             .ok_or_else(|| {
-                SeleniumBaseError::InvalidConfig(format!(
+                SeleniumBaseError::invalid_config(format!(
                     "Transition {{{name}}} not found! Valid transitions: {}",
                     python_list(Self::ALL.iter().map(|transition| transition.as_str()))
                 ))
@@ -517,7 +517,7 @@ impl Presentation {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `filename` does not end
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `filename` does not end
     /// in `.html` (Python's text, `Presentation file must end in ".html"!`) or
     /// has a directory part, and an I/O error if the file cannot be written.
     pub fn save(
@@ -557,13 +557,13 @@ impl Presentation {
         check_filename(&filename)?;
         let path = crate::artifacts::confined_path(folder, filename)?;
         fs::create_dir_all(folder).map_err(|error| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "failed to create the folder '{}' for the presentation: {error}",
                 folder.display()
             ))
         })?;
         fs::write(&path, self.to_html(notes, interval, end_marker)).map_err(|error| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "failed to write presentation '{}': {error}",
                 path.display()
             ))
@@ -576,7 +576,7 @@ impl Presentation {
 /// plain file name, so it cannot leave the folder it is saved to.
 pub(crate) fn check_filename(filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
     if !filename.as_ref().to_string_lossy().ends_with(".html") {
-        return Err(SeleniumBaseError::InvalidConfig(
+        return Err(SeleniumBaseError::invalid_config(
             "Presentation file must end in \".html\"!".to_owned(),
         ));
     }

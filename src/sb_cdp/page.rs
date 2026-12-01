@@ -14,7 +14,7 @@ use super::frames::Scope;
 use super::locator::Locator;
 use super::sync::locked;
 use super::types::{PageInfo, ScreenRect, Scroll, State};
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 use crate::utilities::retry::{RetryPolicy, poll_until};
 use crate::utils::selectors::Selector;
 use crate::utils::urls::normalize_page_url;
@@ -73,6 +73,7 @@ pub struct Page {
     id: Arc<str>,
     session: Arc<str>,
     timeout: Duration,
+    skip_reason: Arc<Mutex<Option<String>>>,
 }
 
 impl Page {
@@ -87,7 +88,38 @@ impl Page {
             id,
             session,
             timeout,
+            skip_reason: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// Marks the current test as skipped with `reason`.
+    ///
+    /// # Errors
+    ///
+    /// Always returns an error so the caller exits early with `?`; `SbCdp::run`
+    /// and [`run_cdp_test`](crate::api::runner::run_cdp_test) treat it as skipped.
+    pub fn skip_test(&self, reason: &str) -> Result<(), SeleniumBaseError> {
+        *locked(&self.skip_reason) = Some(reason.to_owned());
+        Err(SeleniumBaseError::test_lifecycle(format!(
+            "test skipped: {reason}"
+        )))
+    }
+
+    /// Whether [`skip_test`](Self::skip_test) marked this page's test skipped.
+    #[must_use]
+    pub fn is_skipped(&self) -> bool {
+        locked(&self.skip_reason).is_some()
+    }
+
+    /// The reason recorded by [`skip_test`](Self::skip_test), if any.
+    #[must_use]
+    pub fn skip_reason(&self) -> Option<String> {
+        locked(&self.skip_reason).clone()
+    }
+
+    /// Takes and clears any skip reason recorded on this page.
+    pub(crate) fn take_skip_reason(&self) -> Option<String> {
+        locked(&self.skip_reason).take()
     }
 
     /// The tab's DevTools target id.
@@ -157,7 +189,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`] if the browser rejects it.
     pub async fn execute(&self, method: &str, params: Value) -> Result<Value, SeleniumBaseError> {
         self.browser
             .inner()
@@ -205,7 +237,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the script throws.
+    /// Returns [`ErrorKind::CdpDriver`] if the script throws.
     pub async fn evaluate(&self, expression: impl AsRef<str>) -> Result<Value, SeleniumBaseError> {
         self.eval_labelled("", &without_final_return(expression.as_ref()))
             .await
@@ -215,8 +247,8 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the script throws, or
-    /// [`SeleniumBaseError::Json`] if the result is not a `T`.
+    /// Returns [`ErrorKind::CdpDriver`] if the script throws, or
+    /// [`ErrorKind::Json`] if the result is not a `T`.
     pub async fn evaluate_as<T: DeserializeOwned>(
         &self,
         expression: impl AsRef<str>,
@@ -245,8 +277,7 @@ impl Page {
         expression: &str,
     ) -> Result<Value, SeleniumBaseError> {
         match self.eval_once(scope, label, expression).await {
-            Err(SeleniumBaseError::CdpDriver(message))
-                if message.contains("__sbcdp is not defined") =>
+            Err(error) if matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("__sbcdp is not defined")) =>
             {
                 self.send_in(
                     scope,
@@ -336,7 +367,8 @@ impl Page {
             match check().await {
                 Ok(true) => return Ok(true),
                 Ok(false) => {}
-                Err(SeleniumBaseError::CdpDriver(message)) if is_navigation_race(&message) => {}
+                Err(error) if matches!(error.kind(), ErrorKind::CdpDriver(message) if is_navigation_race(message)) =>
+                    {}
                 Err(error) => return Err(error),
             }
             if Instant::now() >= deadline {
@@ -354,15 +386,15 @@ impl Page {
     ///
     /// With plugins (feature `plugins`), each plugin's `before_navigate` runs
     /// first and may cancel the navigation (an `Err` of
-    /// [`SeleniumBaseError::Plugin`], with nothing sent to the browser) or send
+    /// [`ErrorKind::Plugin`], with nothing sent to the browser) or send
     /// it to another address; `after_navigate` sees how it ended.
     ///
     /// A URL without a scheme is opened over HTTPS.
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Navigation`] if the browser cannot load
-    /// the page, and [`SeleniumBaseError::WaitTimeout`] if it takes too long.
+    /// Returns [`ErrorKind::Navigation`] if the browser cannot load
+    /// the page, and [`ErrorKind::WaitTimeout`] if it takes too long.
     pub async fn goto(&self, url: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         let url = url.as_ref();
         self.traced(
@@ -447,7 +479,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the reload takes too long.
+    /// Returns [`ErrorKind::WaitTimeout`] if the reload takes too long.
     pub async fn reload(&self) -> Result<(), SeleniumBaseError> {
         self.reload_with(false).await
     }
@@ -456,7 +488,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if the reload takes too long.
+    /// Returns [`ErrorKind::WaitTimeout`] if the reload takes too long.
     pub async fn hard_reload(&self) -> Result<(), SeleniumBaseError> {
         self.reload_with(true).await
     }
@@ -472,7 +504,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the history is unreadable.
+    /// Returns [`ErrorKind::CdpDriver`] if the history is unreadable.
     pub async fn back(&self) -> Result<(), SeleniumBaseError> {
         self.step_history(-1).await
     }
@@ -481,7 +513,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the history is unreadable.
+    /// Returns [`ErrorKind::CdpDriver`] if the history is unreadable.
     pub async fn forward(&self) -> Result<(), SeleniumBaseError> {
         self.step_history(1).await
     }
@@ -529,7 +561,7 @@ impl Page {
             Ok(_) => Ok(()),
             // The page may have finished before anything listened, so check
             // the document itself before declaring the navigation stuck.
-            Err(SeleniumBaseError::WaitTimeout { .. }) => {
+            Err(error) if matches!(error.kind(), ErrorKind::WaitTimeout(_)) => {
                 self.wait_for_ready_state(LOAD_FALLBACK).await
             }
             Err(other) => Err(other),
@@ -540,7 +572,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if it does not in time.
+    /// Returns [`ErrorKind::WaitTimeout`] if it does not in time.
     pub async fn wait_for_load(&self) -> Result<(), SeleniumBaseError> {
         self.wait_for_ready_state(NAVIGATION_TIMEOUT).await
     }
@@ -565,7 +597,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if it never is.
+    /// Returns [`ErrorKind::WaitTimeout`] if it never is.
     pub async fn wait_for_function(
         &self,
         expression: impl AsRef<str>,
@@ -593,7 +625,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::WaitTimeout`] if none does in time.
+    /// Returns [`ErrorKind::WaitTimeout`] if none does in time.
     pub async fn wait_for_any(
         &self,
         locators: &[&Locator],
@@ -633,7 +665,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried.
     pub async fn url(&self) -> Result<String, SeleniumBaseError> {
         self.string_of("window.location.href").await
     }
@@ -642,7 +674,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried.
     pub async fn title(&self) -> Result<String, SeleniumBaseError> {
         self.string_of("document.title").await
     }
@@ -651,7 +683,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried.
     pub async fn content(&self) -> Result<String, SeleniumBaseError> {
         self.string_of("document.documentElement.outerHTML").await
     }
@@ -694,7 +726,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried.
     pub async fn active_element_css(&self) -> Result<String, SeleniumBaseError> {
         // The script is the body of a function, ending in `return`.
         let script = format!(
@@ -712,7 +744,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried.
     pub async fn active_element(&self) -> Result<Locator, SeleniumBaseError> {
         Ok(self.locator(self.active_element_css().await?))
     }
@@ -721,7 +753,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried.
     pub async fn user_agent(&self) -> Result<String, SeleniumBaseError> {
         self.string_of("navigator.userAgent").await
     }
@@ -733,7 +765,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried.
     pub async fn origin(&self) -> Result<String, SeleniumBaseError> {
         self.string_of("window.location.origin").await
     }
@@ -745,7 +777,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried.
     pub async fn locale_code(&self) -> Result<String, SeleniumBaseError> {
         self.string_of("navigator.language || navigator.languages[0]")
             .await
@@ -759,8 +791,8 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried,
-    /// or [`SeleniumBaseError::Json`] if it answers with something else.
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried,
+    /// or [`ErrorKind::Json`] if it answers with something else.
     pub async fn screen_rect(&self) -> Result<ScreenRect, SeleniumBaseError> {
         // The properties of `window.screen` live on its prototype, so
         // `JSON.stringify(screen)` would give `{}`; read them one by one.
@@ -781,7 +813,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried,
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried,
     /// or nothing has focus that can be clicked.
     pub async fn click_active_element(&self) -> Result<(), SeleniumBaseError> {
         self.evaluate("document.activeElement.click()").await?;
@@ -797,7 +829,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried.
     pub async fn js_errors(&self) -> Result<Vec<String>, SeleniumBaseError> {
         self.evaluate_as("__sbcdp.errors.slice()").await
     }
@@ -806,17 +838,17 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::AssertionFailed`] naming the first error
-    /// (and how many followed it), or [`SeleniumBaseError::CdpDriver`] if the
+    /// Returns [`ErrorKind::AssertionFailed`] naming the first error
+    /// (and how many followed it), or [`ErrorKind::CdpDriver`] if the
     /// page cannot be queried.
     pub async fn assert_no_js_errors(&self) -> Result<(), SeleniumBaseError> {
         let errors = self.js_errors().await?;
         match errors.as_slice() {
             [] => Ok(()),
-            [only] => Err(SeleniumBaseError::AssertionFailed(format!(
+            [only] => Err(SeleniumBaseError::assertion_failed(format!(
                 "JS error detected: {only}"
             ))),
-            [first, rest @ ..] => Err(SeleniumBaseError::AssertionFailed(format!(
+            [first, rest @ ..] => Err(SeleniumBaseError::assertion_failed(format!(
                 "JS error detected: {first} (and {} more)",
                 rest.len()
             ))),
@@ -827,7 +859,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried.
     pub async fn is_online(&self) -> Result<bool, SeleniumBaseError> {
         Ok(self.evaluate("navigator.onLine").await? == Value::Bool(true))
     }
@@ -836,7 +868,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the page cannot be queried.
+    /// Returns [`ErrorKind::CdpDriver`] if the page cannot be queried.
     pub async fn info(&self) -> Result<PageInfo, SeleniumBaseError> {
         Ok(PageInfo {
             id: self.id.to_string(),
@@ -853,7 +885,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`] if the browser rejects it.
     pub async fn bring_to_front(&self) -> Result<(), SeleniumBaseError> {
         self.execute("Page.bringToFront", json!({})).await?;
         Ok(())
@@ -866,7 +898,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser rejects it.
+    /// Returns [`ErrorKind::CdpDriver`] if the browser rejects it.
     pub async fn close(&self) -> Result<(), SeleniumBaseError> {
         self.browser
             .execute("Target.closeTarget", json!({ "targetId": &*self.id }))
@@ -891,7 +923,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] on a script error.
+    /// Returns [`ErrorKind::CdpDriver`] on a script error.
     pub async fn scroll(&self, to: Scroll) -> Result<(), SeleniumBaseError> {
         let script = match to {
             Scroll::Top => "window.scrollTo(0, 0)".to_owned(),
@@ -915,7 +947,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser cannot capture.
+    /// Returns [`ErrorKind::CdpDriver`] if the browser cannot capture.
     pub async fn screenshot(&self) -> Result<Vec<u8>, SeleniumBaseError> {
         let response = self
             .execute("Page.captureScreenshot", json!({ "format": "png" }))
@@ -927,7 +959,7 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::CdpDriver`] if the browser cannot print.
+    /// Returns [`ErrorKind::CdpDriver`] if the browser cannot print.
     pub async fn pdf(&self) -> Result<Vec<u8>, SeleniumBaseError> {
         let response = self
             .execute("Page.printToPDF", json!({ "printBackground": true }))
@@ -959,7 +991,7 @@ fn map_script_error(label: &str, description: &str) -> SeleniumBaseError {
         return SeleniumBaseError::element_not_interactable(label, first_line(rest));
     }
     if let Some(rest) = description.split("sbcdp:no-option:").nth(1) {
-        return SeleniumBaseError::InvalidSelector(format!(
+        return SeleniumBaseError::invalid_selector(format!(
             "no such option in {label}: {}",
             first_line(rest)
         ));
@@ -969,7 +1001,7 @@ fn map_script_error(label: &str, description: &str) -> SeleniumBaseError {
         || description.contains("sbcdp:bad-selector:")
     {
         let reason = first_line(description);
-        return SeleniumBaseError::InvalidSelector(if label.is_empty() {
+        return SeleniumBaseError::invalid_selector(if label.is_empty() {
             reason
         } else {
             format!("{label}: {reason}")
@@ -1017,18 +1049,16 @@ mod tests {
 
     #[test]
     fn element_problems_in_scripts_become_typed_errors() {
+        assert!(
+            matches!(map_script_error("#login", "Error: sbcdp:not-found\n    at one").into_kind(), ErrorKind::ElementNotFound{ ref selector, .. } if selector == "#login")
+        );
+        assert!(
+            matches!(map_script_error("#hidden", "Error: sbcdp:not-interactable:the element has no size").into_kind(), ErrorKind::ElementNotInteractable{ ref selector, ref reason }
+            if selector == "#hidden" && reason == "the element has no size")
+        );
         assert!(matches!(
-            map_script_error("#login", "Error: sbcdp:not-found\n    at one"),
-            SeleniumBaseError::ElementNotFound { ref selector, .. } if selector == "#login"
-        ));
-        assert!(matches!(
-            map_script_error("#hidden", "Error: sbcdp:not-interactable:the element has no size"),
-            SeleniumBaseError::ElementNotInteractable { ref selector, ref reason }
-                if selector == "#hidden" && reason == "the element has no size"
-        ));
-        assert!(matches!(
-            map_script_error("select", "Error: sbcdp:no-option:text=Mars"),
-            SeleniumBaseError::InvalidSelector(_)
+            map_script_error("select", "Error: sbcdp:no-option:text=Mars").into_kind(),
+            ErrorKind::InvalidSelector(_)
         ));
     }
 
@@ -1040,10 +1070,7 @@ mod tests {
             "Error: sbcdp:bad-selector:regex",
         ] {
             assert!(
-                matches!(
-                    map_script_error("div[", description),
-                    SeleniumBaseError::InvalidSelector(ref m) if m.starts_with("div[: ")
-                ),
+                matches!(map_script_error("div[", description).into_kind(), ErrorKind::InvalidSelector(ref m) if m.starts_with("div[: ")),
                 "{description}"
             );
         }
@@ -1056,7 +1083,7 @@ mod tests {
             "ReferenceError: nope is not defined\n    at <anonymous>:1:1",
         );
         assert!(
-            matches!(error, SeleniumBaseError::CdpDriver(ref m) if m == "ReferenceError: nope is not defined")
+            matches!(error.kind(), ErrorKind::CdpDriver(m) if m == "ReferenceError: nope is not defined")
         );
     }
 

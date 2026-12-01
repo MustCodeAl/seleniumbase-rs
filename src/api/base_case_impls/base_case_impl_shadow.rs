@@ -29,7 +29,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::WaitTimeout`] if the element is not clickable in
+    /// [`ErrorKind::WaitTimeout`] if the element is not clickable in
     /// the case's timeout.
     pub async fn shadow_click(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
@@ -44,7 +44,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::WaitTimeout`] if the element is not displayed in
+    /// [`ErrorKind::WaitTimeout`] if the element is not displayed in
     /// the case's timeout.
     pub async fn shadow_type(&self, selector: impl Into<Selector>, text: &str,) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
@@ -60,7 +60,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::WaitTimeout`] if the element is not displayed in
+    /// [`ErrorKind::WaitTimeout`] if the element is not displayed in
     /// the case's timeout.
     pub async fn shadow_get_text(&self, selector: impl Into<Selector>) -> Result<String, SeleniumBaseError> {
         let selector: &Selector = &selector.into();
@@ -75,7 +75,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::WaitTimeout`] if there is no such element in the
+    /// [`ErrorKind::WaitTimeout`] if there is no such element in the
     /// case's timeout.
     pub async fn shadow_get_attribute(&self, selector: impl Into<Selector>, attribute: &str,) -> Result<Option<String>, SeleniumBaseError> {
         let selector: &Selector = &selector.into();
@@ -90,7 +90,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::AssertionFailed`] if there is no such element
+    /// [`ErrorKind::AssertionFailed`] if there is no such element
     /// when the timeout ends.
     pub async fn assert_shadow_element(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
@@ -103,7 +103,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::AssertionFailed`] if the element does not show
+    /// [`ErrorKind::AssertionFailed`] if the element does not show
     /// the text when the timeout ends.
     pub async fn assert_shadow_text(&self,
     text: &str, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {

@@ -57,8 +57,8 @@ pub fn output_path(input: &Path) -> PathBuf {
 ///
 /// # Errors
 ///
-/// [`SeleniumBaseError::InvalidConfig`] when `input` does not end in `.py` or the
-/// output exists and `overwrite` is [`Overwrite::Refuse`]; [`SeleniumBaseError::Io`] when the input
+/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `input` does not end in `.py` or the
+/// output exists and `overwrite` is [`Overwrite::Refuse`]; [`ErrorKind::Io`](crate::ErrorKind::Io) when the input
 /// cannot be read or the output cannot be written. Nothing is written on an error.
 ///
 /// # Examples

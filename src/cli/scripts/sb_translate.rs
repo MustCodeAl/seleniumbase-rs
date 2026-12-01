@@ -142,7 +142,7 @@ fn replace_file(path: &Path, text: &str) -> Result<(), SeleniumBaseError> {
     fs::set_permissions(temporary.path(), fs::metadata(&target)?.permissions())?;
     temporary
         .persist(&target)
-        .map_err(|error| SeleniumBaseError::Io(error.error))?;
+        .map_err(|error| SeleniumBaseError::from(error.error))?;
     Ok(())
 }
 

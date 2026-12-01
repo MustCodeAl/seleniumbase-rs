@@ -152,13 +152,13 @@ impl DeferredSpec {
     pub fn parse(raw: &str) -> Result<Self, SeleniumBaseError> {
         let trimmed = raw.trim();
         let (kind, rest) = trimmed.split_once('=').ok_or_else(|| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "invalid assertion spec '{trimmed}': expected <kind>=<value>"
             ))
         })?;
         let rest = rest.trim();
         if rest.is_empty() {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "invalid assertion spec '{trimmed}': missing value"
             )));
         }
@@ -166,14 +166,14 @@ impl DeferredSpec {
             "element" => Ok(Self::Element(rest.to_owned())),
             "text" => {
                 let (selector, expected) = split_text_spec(rest).ok_or_else(|| {
-                    SeleniumBaseError::InvalidConfig(format!(
+                    SeleniumBaseError::invalid_config(format!(
                         "invalid assertion spec '{trimmed}': expected text=<selector>:<expected>"
                     ))
                 })?;
                 let selector = selector.trim();
                 let expected = expected.trim();
                 if selector.is_empty() || expected.is_empty() {
-                    return Err(SeleniumBaseError::InvalidConfig(format!(
+                    return Err(SeleniumBaseError::invalid_config(format!(
                         "invalid assertion spec '{trimmed}': selector and text are required"
                     )));
                 }
@@ -181,7 +181,7 @@ impl DeferredSpec {
             }
             "title" => Ok(Self::Title(rest.to_owned())),
             "url" => Ok(Self::Url(rest.to_owned())),
-            other => Err(SeleniumBaseError::InvalidConfig(format!(
+            other => Err(SeleniumBaseError::invalid_config(format!(
                 "unknown assertion kind '{other}': expected element, text, title, or url"
             ))),
         }
@@ -211,7 +211,7 @@ pub fn parse_deferred_specs(raw: &[String]) -> Result<Vec<DeferredSpec>, Seleniu
     if errors.is_empty() {
         Ok(specs)
     } else {
-        Err(SeleniumBaseError::InvalidConfig(errors.join("; ")))
+        Err(SeleniumBaseError::invalid_config(errors.join("; ")))
     }
 }
 
@@ -240,7 +240,7 @@ pub fn parse_deferred_spec_json(raw: &str) -> Result<Vec<DeferredSpec>, Selenium
     }
 
     let invalid = |e: serde_json::Error| {
-        SeleniumBaseError::InvalidConfig(format!("failed to parse deferred spec file: {e}"))
+        SeleniumBaseError::invalid_config(format!("failed to parse deferred spec file: {e}"))
     };
     let entries = if raw.trim_start().starts_with('[') {
         serde_json::from_str::<Vec<String>>(raw).map_err(invalid)?
@@ -501,6 +501,47 @@ fn html_attr_escape(value: &str) -> String {
         .replace('"', "&quot;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+}
+
+/// Kani proofs, run by the GitLab `kani` job (`cargo kani`); a normal build never compiles them.
+#[cfg(kani)]
+mod proofs {
+    use super::{download_file_name, html_attr_escape};
+
+    /// The longest input the proofs explore: every UTF-8 text of up to this many bytes.
+    const MAX_BYTES: usize = 6;
+
+    fn any_str(bytes: &[u8; MAX_BYTES]) -> Option<&str> {
+        let len: usize = kani::any();
+        kani::assume(len <= MAX_BYTES);
+        std::str::from_utf8(&bytes[..len]).ok()
+    }
+
+    /// Whatever URL it is given, a download's file name stays in the download folder: it is
+    /// never empty, never `.` or `..`, and has no path separator, drive colon or control
+    /// character.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn a_download_file_name_stays_in_its_folder() {
+        let bytes: [u8; MAX_BYTES] = kani::any();
+        let Some(url) = any_str(&bytes) else { return };
+        let name = download_file_name(url);
+        assert!(!name.is_empty());
+        assert!(name != "." && name != "..");
+        assert!(!name.contains(['/', '\\', ':']));
+        assert!(!name.chars().any(char::is_control));
+    }
+
+    /// An escaped attribute value holds no quote or angle bracket, so it cannot end the
+    /// attribute or open a tag.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn an_escaped_attribute_cannot_break_out() {
+        let bytes: [u8; MAX_BYTES] = kani::any();
+        let Some(value) = any_str(&bytes) else { return };
+        let escaped = html_attr_escape(value);
+        assert!(!escaped.contains(['"', '<', '>']));
+    }
 }
 
 #[cfg(test)]

@@ -677,13 +677,13 @@ note = "A call builder with a closure in place of the `with` block: sb.frame_swi
 status = "implemented"
 rust = "BaseCase::generate_referral"
 note = "A real click-through: it opens start_page (an empty string means the current page), builds a link to destination_page in it with a script and clicks it, so the destination receives a Referer header. With a selector, that element is clicked on the destination page too."
-divergence = "Builds the link with DOM calls and quotes the URL, where Python pastes it into markup; waits for the destination's readyState after the click, where Python only pauses 0.15 s. An invalid page is SeleniumBaseError::Parse, checked before the browser is touched."
+divergence = "Builds the link with DOM calls and quotes the URL, where Python pastes it into markup; waits for the destination's readyState after the click, where Python only pauses 0.15 s. An invalid page is ErrorKind::Parse, checked before the browser is touched."
 
 [basecase."generate_referral_chain"]
 status = "implemented"
 rust = "BaseCase::generate_referral_chain"
 note = "Takes a slice of pages. Builds and clicks a link to each page in turn, starting from the page the browser is on, so each page after the first sees the one before it as its Referer."
-divergence = "Fewer than two pages is SeleniumBaseError::InvalidConfig and an invalid page is SeleniumBaseError::Parse, both before the first click (Python raises plain exceptions)."
+divergence = "Fewer than two pages is ErrorKind::InvalidConfig and an invalid page is ErrorKind::Parse, both before the first click (Python raises plain exceptions)."
 
 [basecase."generate_traffic"]
 status = "implemented"
@@ -1674,7 +1674,7 @@ rust = "BaseCase::show_file_choosers"
 [basecase."skip"]
 status = "composed"
 rust = "BaseCase::skip_test"
-note = "`skip_test(message)` returns Err(SeleniumBaseError::Skipped) for the test to `?` out with. libtest has no runtime skip: `run_browser_test` (and `Plugins::run_browser_test`) log the reason and count the test as passed, and any other harness has to map `is_skipped()` to Ok itself. Python also records the reason for its dashboard and database reports, which is not done here."
+note = "`skip_test(message)` records the skip reason on the case and returns an ErrorKind::TestLifecycle error for the test to `?` out with (both `BaseCase::skip_test` and `sb_cdp::Page::skip_test`). `run_browser_test`, `run_cdp_test`, and the `sb`/`sb_cdp` fixtures log the reason and count the test as passed (`Outcome::Skipped`), while custom harnesses can inspect `sb.is_skipped()` / `sb.skip_reason()`. Python also records the reason for its dashboard and database reports; `TestRecorder` records it via `Outcome::Skipped`."
 
 [basecase."sleep"]
 status = "implemented"
@@ -1963,7 +1963,7 @@ note = "`page.wait_for_any(..)` waits until one of several locators is ready and
 status = "implemented"
 rust = "Page::assert_downloaded_file"
 note = "`page.assert_downloaded_file(name, timeout)` waits for the file in Browser::download_dir (the folder last given to set_download_dir or to a Page download method) and returns its path. A download the browser has not finished does not count."
-divergence = "Looks in the folder the browser was told to save in, where Python always looks in ./downloaded_files (that is the default until a folder is chosen). Fails with SeleniumBaseError::WaitTimeout, where Python raises NoSuchFileException, and takes a Duration. The name must be a plain file name."
+divergence = "Looks in the folder the browser was told to save in, where Python always looks in ./downloaded_files (that is the default until a folder is chosen). Fails with ErrorKind::WaitTimeout, where Python raises NoSuchFileException, and takes a Duration. The name must be a plain file name."
 
 [cdp."assert_element"]
 status = "composed"
@@ -2142,7 +2142,7 @@ note = "`page.close()` closes that Page's tab."
 status = "implemented"
 rust = "Page::download_file"
 note = "`page.download_file(url, dir)` has the page fetch the address and save the response, as Python does, then waits for the browser to finish and returns the saved path. `page.download_by_click(selector, dir)` follows a download that a click starts."
-divergence = "Takes the folder to save in (Python uses ./downloaded_files) and waits for the browser's own download events, bounded by the page timeout; a bad HTTP status, a fetch the page refuses (CORS) or a cancelled download is SeleniumBaseError::Download. The name comes from the Content-Disposition header when the server sends one, else from the address (Python: the address only)."
+divergence = "Takes the folder to save in (Python uses ./downloaded_files) and waits for the browser's own download events, bounded by the page timeout; a bad HTTP status, a fetch the page refuses (CORS) or a cancelled download is ErrorKind::Download. The name comes from the Content-Disposition header when the server sends one, else from the address (Python: the address only)."
 
 [cdp."drag_and_drop"]
 status = "composed"
@@ -2907,7 +2907,7 @@ reason = "Use tokio::time::sleep."
 status = "composed"
 rust = "Page::solve_captcha"
 note = "A method of the Page that sb.cdp drives: `page.solve_captcha(..)`."
-divergence = "Python presses at a fixed offset (25, 32) and returns without checking what happened; ours finds the widget in the page, its open shadow roots and the frames it may read, waits for it to stand still, presses within a few pixels of the left-edge checkbox along a human pointer path, and checks the result (a token in the response field, the clearance cookie, a page with no widget). It presses again, up to three times with a growing, spread-out wait, only when the page can show a result and did not, and then fails with `SeleniumBaseError::Captcha` (`SolveOptions::rounds` allows further rounds after a `cooldown`); a challenge page that shows no widget (\"Just a moment...\") is waited out first, and `SolveOptions::clearance_cookie` names one more cookie that shows the page let the visitor through; `solve_captcha_with(&SolveOptions)` says what showed it cleared. Python rewrites `center` and `right` in the page's classes and styles to `left` so that the widget moves to the corner; ours leaves the page alone. Neither reads a closed shadow root."
+divergence = "Python presses at a fixed offset (25, 32) and returns without checking what happened; ours finds the widget in the page, its open shadow roots and the frames it may read, waits for it to stand still, presses within a few pixels of the left-edge checkbox along a human pointer path, and checks the result (a token in the response field, the clearance cookie, a page with no widget). It presses again, up to three times with a growing, spread-out wait, only when the page can show a result and did not, and then fails with `ErrorKind::Captcha` (`SolveOptions::rounds` allows further rounds after a `cooldown`); a challenge page that shows no widget (\"Just a moment...\") is waited out first, and `SolveOptions::clearance_cookie` names one more cookie that shows the page let the visitor through; `solve_captcha_with(&SolveOptions)` says what showed it cleared. Python rewrites `center` and `right` in the page's classes and styles to `left` so that the widget moves to the corner; ours leaves the page alone. Neither reads a closed shadow root."
 
 [cdp."stop"]
 status = "composed"
@@ -3057,7 +3057,7 @@ divergence = "Downloads Selenium Server 4 (default 4.51.0, whose SHA-256 is pinn
 [cli."encrypt"]
 status = "implemented"
 rust = "sbrs encrypt"
-divergence = "AES-256-GCM under a PBKDF2 key from SB_ENCRYPTION_KEY (asked once, without echo, when it is not set and standard input is a terminal), not Python's fixed-key obfuscation; tokens are not interchangeable."
+divergence = "AES-256-GCM under an Argon2id key from SB_ENCRYPTION_KEY (asked once, without echo, when it is not set and standard input is a terminal), not Python's fixed-key obfuscation; tokens are not interchangeable."
 
 [cli."extract-objects"]
 status = "implemented"
@@ -4806,7 +4806,7 @@ note = "Choose Browser::Edge. The session starts msedgedriver itself, from downl
 [options_pytest."--ee"]
 status = "implemented"
 rust = "BrowserConfigBuilder::esc_end"
-note = "Also `sbrs --esc-end` (aliases `--esc_end`, `--ee`), `Settings::esc_end` and SB_ESC_END. BaseCase puts a keydown listener in the page that sets `document.sb_esc_end`, and open, click, click_link_text, highlight, wait_for_element_visible, wait_for_ready_state_complete and the demo highlight of type_text, update_text and press_keys return SeleniumBaseError::Skipped once ESC was pressed; run_browser_test counts that as a skipped test."
+note = "Also `sbrs --esc-end` (aliases `--esc_end`, `--ee`), `Settings::esc_end` and SB_ESC_END. BaseCase puts a keydown listener in the page that sets `document.sb_esc_end`, and open, click, click_link_text, highlight, wait_for_element_visible, wait_for_ready_state_complete and the demo highlight of type_text, update_text and press_keys skip the test (`BaseCase::skip_test`) and return ErrorKind::TestLifecycle once ESC was pressed; run_browser_test counts that as a skipped test."
 divergence = "Python assigns `document.onkeydown`, replacing the page's own handler; the Rust listener is added once per document with addEventListener, so the page keeps its handlers. A script that fails (an open alert, no page) counts as 'ESC not pressed'. Only the WebDriver engine (BaseCase) has the option."
 
 [options_pytest."--enable-3d-apis"]
@@ -4849,13 +4849,13 @@ note = "`sbrs test --env`, `SB_ENV` or `env` in the `[test]` table; one of Pytho
 [options_pytest."--esc-end"]
 status = "implemented"
 rust = "BrowserConfigBuilder::esc_end"
-note = "Also `sbrs --esc-end` (aliases `--esc_end`, `--ee`), `Settings::esc_end` and SB_ESC_END. BaseCase puts a keydown listener in the page that sets `document.sb_esc_end`, and open, click, click_link_text, highlight, wait_for_element_visible, wait_for_ready_state_complete and the demo highlight of type_text, update_text and press_keys return SeleniumBaseError::Skipped once ESC was pressed; run_browser_test counts that as a skipped test."
+note = "Also `sbrs --esc-end` (aliases `--esc_end`, `--ee`), `Settings::esc_end` and SB_ESC_END. BaseCase puts a keydown listener in the page that sets `document.sb_esc_end`, and open, click, click_link_text, highlight, wait_for_element_visible, wait_for_ready_state_complete and the demo highlight of type_text, update_text and press_keys skip the test (`BaseCase::skip_test`) and return ErrorKind::TestLifecycle once ESC was pressed; run_browser_test counts that as a skipped test."
 divergence = "Python assigns `document.onkeydown`, replacing the page's own handler; the Rust listener is added once per document with addEventListener, so the page keeps its handlers. A script that fails (an open alert, no page) counts as 'ESC not pressed'. Only the WebDriver engine (BaseCase) has the option."
 
 [options_pytest."--esc_end"]
 status = "implemented"
 rust = "BrowserConfigBuilder::esc_end"
-note = "Also `sbrs --esc-end` (aliases `--esc_end`, `--ee`), `Settings::esc_end` and SB_ESC_END. BaseCase puts a keydown listener in the page that sets `document.sb_esc_end`, and open, click, click_link_text, highlight, wait_for_element_visible, wait_for_ready_state_complete and the demo highlight of type_text, update_text and press_keys return SeleniumBaseError::Skipped once ESC was pressed; run_browser_test counts that as a skipped test."
+note = "Also `sbrs --esc-end` (aliases `--esc_end`, `--ee`), `Settings::esc_end` and SB_ESC_END. BaseCase puts a keydown listener in the page that sets `document.sb_esc_end`, and open, click, click_link_text, highlight, wait_for_element_visible, wait_for_ready_state_complete and the demo highlight of type_text, update_text and press_keys skip the test (`BaseCase::skip_test`) and return ErrorKind::TestLifecycle once ESC was pressed; run_browser_test counts that as a skipped test."
 divergence = "Python assigns `document.onkeydown`, replacing the page's own handler; the Rust listener is added once per document with addEventListener, so the page keeps its handlers. A script that fails (an open alert, no page) counts as 'ESC not pressed'. Only the WebDriver engine (BaseCase) has the option."
 
 [options_pytest."--extension-dir"]

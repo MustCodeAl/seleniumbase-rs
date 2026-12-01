@@ -57,7 +57,7 @@ impl BaseCase {
     /// Python's message, before a browser is started.
     pub(crate) fn check_recorder_browser(config: &BrowserConfig) -> Result<(), SeleniumBaseError> {
         if config.recorder_mode() && !config.browser.kind.is_chromium_based() {
-            return Err(SeleniumBaseError::InvalidConfig(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "Recorder Mode ONLY supports Chrome and Edge!\n(Your browser choice was: \"{}\")",
                 config.browser.kind
             )));
@@ -145,14 +145,12 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] for a browser that is not
+    /// Returns [`ErrorKind::InvalidConfig`] for a browser that is not
     /// Chromium-based, and the driver's error when the tab cannot be reached.
     pub async fn activate_recorder(&mut self) -> Result<(), SeleniumBaseError> {
         if !self.config.browser.kind.is_chromium_based() {
-            return Err(SeleniumBaseError::InvalidConfig(
-                "The SeleniumBase Recorder is for Chromium only!\n    (Supported browsers: Chrome and Edge)"
-                    .to_owned(),
-            ));
+            return Err(SeleniumBaseError::invalid_config("The SeleniumBase Recorder is for Chromium only!\n    (Supported browsers: Chrome and Edge)"
+                .to_owned()));
         }
         let url = self.current_url().await?;
         if NOT_RECORDED_SCHEMES
@@ -421,10 +419,11 @@ impl BaseCase {
     /// record from here. The prompt is written to standard error, which the
     /// test harness does not capture, so `--nocapture` is not needed, and
     /// answered on standard input: `c` (or `continue`) goes on and saves a
-    /// screenshot to `latest_logs`, `q` (or `quit`) ends the test with
-    /// [`SeleniumBaseError::Skipped`] (the recording is still written when
-    /// the case quits), anything else asks again, and the end of the input
-    /// (nextest, CI) goes on at once, so a breakpoint left in a test never
+    /// screenshot to `latest_logs`, `q` (or `quit`) skips the test and ends
+    /// with [`ErrorKind::TestLifecycle`]
+    /// (the recording is still written when the case quits), anything else
+    /// asks again, and the end of the input (nextest, CI) goes on at once, so
+    /// a breakpoint left in a test never
     /// hangs a run. Tests that run in parallel take turns at the prompt; run
     /// one at a time with `--test-threads 1` to see which is which.
     ///
@@ -445,8 +444,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Skipped`] when the person quits, and the
-    /// error of [`activate_recorder`](Self::activate_recorder).
+    /// Skips the test and returns
+    /// [`ErrorKind::TestLifecycle`] when the
+    /// person quits, or the error of
+    /// [`activate_recorder`](Self::activate_recorder).
     pub async fn recorder_breakpoint(&mut self, message: &str) -> Result<(), SeleniumBaseError> {
         self.recorder_breakpoint_with(
             message,
@@ -493,9 +494,7 @@ impl BaseCase {
         .await?;
         self.extend_time_limit(started.elapsed());
         match exit {
-            crate::api::recorder::BreakpointExit::Quit => Err(SeleniumBaseError::Skipped(
-                "recorder breakpoint: quit".to_owned(),
-            )),
+            crate::api::recorder::BreakpointExit::Quit => self.skip_test("recorder breakpoint: quit"),
             crate::api::recorder::BreakpointExit::Continue => {
                 if let Err(error) = self.save_screenshot_to_logs().await {
                     let _ = writeln!(out, "(could not save a screenshot: {error})");
@@ -606,9 +605,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] when a file cannot be written.
-    /// Returns [`SeleniumBaseError::Unsupported`] on a direct CDP attachment
-    /// and [`SeleniumBaseError::SessionNotStarted`] on a session that was quit
+    /// Returns [`ErrorKind::Io`] when a file cannot be written.
+    /// Returns [`ErrorKind::Unsupported`] on a direct CDP attachment
+    /// and [`ErrorKind::SessionNotStarted`] on a session that was quit
     /// or never started, which have no WebDriver to read the tabs from.
     pub async fn finish_recording(&mut self) -> Result<Option<SavedRecording>, SeleniumBaseError> {
         if !self.recording.on || self.recording.finished {
@@ -997,10 +996,7 @@ mod tests_recorder_mode {
         let mut out = Vec::new();
         let quit = sb.recorder_breakpoint_with("now", &mut out, false, typed(&["q"]))
             .await;
-        assert!(
-            matches!(quit, Err(SeleniumBaseError::Skipped(_))),
-            "{quit:?}"
-        );
+        assert!(quit.is_err() && sb.is_skipped(), "{quit:?}");
         let mut out = Vec::new();
         sb.recorder_breakpoint_with("again", &mut out, false, typed(&[]))
             .await
@@ -1023,10 +1019,8 @@ mod tests_recorder_mode {
     async fn starting_the_recorder_without_a_webdriver_is_an_error_not_a_panic() {
         let mut sb = without_a_webdriver();
         let error = sb.start_recorder().await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::SessionNotStarted),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::SessionNotStarted),
+        "{error:?}");
         assert!(!sb.recording.on, "Recorder Mode did not start");
     }
 
@@ -1035,10 +1029,8 @@ mod tests_recorder_mode {
         let mut sb = without_a_webdriver();
         sb.recording.on = true;
         let error = sb.finish_recording().await.unwrap_err();
-        assert!(
-            matches!(error, SeleniumBaseError::SessionNotStarted),
-            "{error:?}"
-        );
+        assert!(matches!(error.kind(), ErrorKind::SessionNotStarted),
+        "{error:?}");
     }
 
     #[tokio::test]

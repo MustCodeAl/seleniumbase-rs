@@ -312,9 +312,9 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Gui`] if the browser is headless or its
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if the browser is headless or its
     /// window is minimised, since there is no window on the screen to click,
-    /// and [`SeleniumBaseError::CdpDriver`] if the page or the window cannot
+    /// and [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page or the window cannot
     /// be measured.
     pub async fn gui_captcha_plan(&self) -> Result<Option<ClickPlan>, SeleniumBaseError> {
         let found = self.evaluate(Captcha::locate_script()).await?;
@@ -372,9 +372,9 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Gui`] if there is no desktop session, the
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if there is no desktop session, the
     /// system refuses the input, the browser is headless or minimised, or the
-    /// checkbox is off the main display, and [`SeleniumBaseError::CdpDriver`]
+    /// checkbox is off the main display, and [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver)
     /// if the page cannot be measured.
     ///
     /// # Examples
@@ -425,6 +425,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::ErrorKind;
     use crate::sb_cdp::{Browser, MockCtrl};
 
     fn bounds(x: i64, y: i64, width: i64, height: i64) -> WindowBounds {
@@ -865,7 +866,7 @@ mod tests {
 
             let error = move_and_click(&mut fake, &mut person(), &plan).unwrap_err();
 
-            assert!(matches!(error, SeleniumBaseError::Gui(_)), "{error}");
+            assert!(matches!(error.kind(), ErrorKind::Gui(_)), "{error}");
             assert!(fake.events().is_empty(), "{:?}", fake.events());
         }
     }
@@ -984,7 +985,7 @@ mod tests {
 
         let error = page.gui_captcha_plan().await.unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::Gui(_)), "{error}");
+        assert!(matches!(error.kind(), ErrorKind::Gui(_)), "{error}");
         assert!(error.to_string().contains("headless"), "{error}");
     }
 
@@ -1027,7 +1028,7 @@ mod tests {
 
         let error = page.gui_captcha_plan().await.unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::CdpDriver(_)), "{error}");
+        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error}");
     }
 
     #[tokio::test]
@@ -1095,7 +1096,7 @@ mod tests {
             .await
             .unwrap_err();
 
-        assert!(matches!(error, SeleniumBaseError::Gui(_)), "{error}");
+        assert!(matches!(error.kind(), ErrorKind::Gui(_)), "{error}");
         assert!(error.to_string().contains("no display"), "{error}");
     }
 }

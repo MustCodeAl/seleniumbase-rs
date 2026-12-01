@@ -80,7 +80,7 @@ impl SnapshotPlatform {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Unsupported`] for a system the bucket has
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) for a system the bucket has
     /// no build for.
     pub fn for_system(os: &str, arch: &str) -> Result<Self, SeleniumBaseError> {
         let (folder, browser_archive, driver_archive) = match (os, arch) {
@@ -90,7 +90,7 @@ impl SnapshotPlatform {
             ("windows", "x86_64") => ("Win_x64", "chrome-win.zip", "chromedriver_win32.zip"),
             ("windows", "x86") => ("Win", "chrome-win.zip", "chromedriver_win32.zip"),
             (os, arch) => {
-                return Err(SeleniumBaseError::Unsupported(format!(
+                return Err(SeleniumBaseError::unsupported(format!(
                     "Chromium snapshots are published for macOS, Linux x64 and Windows, not \
                      {os}-{arch}; `sbrs get cft` fetches Chrome for Testing where it has a build"
                 )));

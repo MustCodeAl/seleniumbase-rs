@@ -47,12 +47,12 @@ async fn main() -> Result<()> {
         sb.assert_title("A title this page does not have").await
     })
     .await;
-    match outcome {
-        Err(SeleniumBaseError::AssertionFailed(message)) => {
+    match outcome.map_err(SeleniumBaseError::into_kind) {
+        Err(seleniumbase_rs::ErrorKind::AssertionFailed(message)) => {
             println!("failing test: failed as intended ({message})");
             Ok(())
         }
-        other => Err(SeleniumBaseError::AssertionFailed(format!(
+        other => Err(SeleniumBaseError::assertion_failed(format!(
             "the failing test should have returned an assertion error, got {other:?}"
         ))),
     }

@@ -10,3 +10,19 @@ pub(crate) mod poison;
 pub mod shutdown;
 pub mod test_id;
 pub(crate) mod tls;
+
+/// Escapes `&`, `<`, `>`, `"`, and `'` for HTML text nodes and quoted attribute values.
+pub(crate) fn html_escape(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#39;"),
+            other => escaped.push(other),
+        }
+    }
+    escaped
+}

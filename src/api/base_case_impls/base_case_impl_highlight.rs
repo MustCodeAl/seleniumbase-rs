@@ -26,7 +26,8 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns the wait error if the element is not visible within the timeout,
-    /// and [`SeleniumBaseError::Skipped`] if ESC was pressed (`--esc-end`).
+    /// or [`ErrorKind::TestLifecycle`] after
+    /// skipping the test if ESC was pressed (`--esc-end`).
     ///
     /// # Examples
     ///
@@ -190,7 +191,7 @@ impl BaseCase {
         .run_highlight(css, loops, scroll, demo::DEFAULT_TIMEOUT)
         .await
     {
-        Err(skipped @ SeleniumBaseError::Skipped(_)) => Err(skipped),
+        Err(skipped) if self.is_skipped() => Err(skipped),
         _ => Ok(()),
     } }
 
@@ -216,7 +217,7 @@ impl BaseCase {
     pub(crate) async fn run_flash(&self, css: &Selector, duration: Duration,
     color: &str,
     pause: Duration,) -> Result<(), SeleniumBaseError> { if !demo::is_hex_colour(color) {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "the flash colour {color:?} is not hex digits such as \"44CC88\""
         )));
     }

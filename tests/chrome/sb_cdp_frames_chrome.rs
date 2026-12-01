@@ -29,7 +29,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
-use seleniumbase_rs::SeleniumBaseError;
+use seleniumbase_rs::ErrorKind;
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, Page};
 
 const INDEX: &str = include_str!("../fixtures/frames/index.html");
@@ -196,7 +196,7 @@ async fn works_inside(page: &Page, frame: &str, who: &str) {
         .await
         .unwrap_err();
     assert!(
-        matches!(missing, SeleniumBaseError::ElementNotFound { .. }),
+        matches!(missing.kind(), ErrorKind::ElementNotFound { .. }),
         "{frame}: {missing:?}"
     );
 
@@ -311,8 +311,8 @@ async fn frames_are_found_by_their_parent_only_when_the_parent_matches() {
         .with_timeout(Duration::from_millis(300));
     assert!(!nowhere.exists().await.unwrap());
     assert!(matches!(
-        nowhere.click().await.unwrap_err(),
-        SeleniumBaseError::ElementNotFound { .. }
+        nowhere.click().await.unwrap_err().into_kind(),
+        ErrorKind::ElementNotFound { .. }
     ));
     // The frames reached with one locator each, the way Python reads
     // `nested_click("iframe#myFrame3", ".fBox")`.

@@ -5,19 +5,20 @@ use thiserror::Error;
 /// Shorthand result type used throughout the crate.
 pub type Result<T> = std::result::Result<T, SeleniumBaseError>;
 
-/// Errors that can occur when using SeleniumBase.
+/// What went wrong: the [`kind`](SeleniumBaseError::kind) of a [`SeleniumBaseError`].
 ///
-/// Existing tuple variants are preserved for backwards compatibility. New
-/// structured variants carry additional context (selectors, URLs, binary
+/// Match on it through [`SeleniumBaseError::kind`]; the enum is `#[non_exhaustive]`, so a
+/// kind added later is not a breaking change and a `match` needs a `_` arm. The structured
+/// kinds carry what the failure was about (selectors, URLs, binary
 /// paths, durations, HTTP status codes) so errors are actionable for both
 /// humans and retry logic.
 ///
-/// `{}` prints the message; `{:?}` prints the message and the
-/// [`hint`](Self::hint), which is what a `main` that returns
-/// `Result<(), SeleniumBaseError>` shows when it fails.
-#[derive(Error)]
+/// `{}` prints the kind's message, the text the error prints too.
+/// The advice for each kind is [`SeleniumBaseError::hint`].
+/// A kind becomes an error with `SeleniumBaseError::from(kind)` or one of its constructors.
+#[derive(Debug, Error)]
 #[non_exhaustive]
-pub enum SeleniumBaseError {
+pub enum ErrorKind {
     // ------------------------------------------------------------------
     // Element interactions (structured)
     // ------------------------------------------------------------------
@@ -43,7 +44,7 @@ pub enum SeleniumBaseError {
     InvalidSelector(String),
 
     // ------------------------------------------------------------------
-    // Waits and timeouts (backwards-compatible tuple + structured helper)
+    // Waits and timeouts
     // ------------------------------------------------------------------
     /// A wait condition timed out.
     #[error("wait timeout: {0}")]
@@ -73,12 +74,13 @@ pub enum SeleniumBaseError {
     // ------------------------------------------------------------------
     /// The WebDriver engine's driver failed a command, or could not be reached.
     ///
-    /// [`DriverError::kind`] says what kind of failure the driver reported. Two of its answers
-    /// are not this variant, because they need no context: `invalid session id` is
+    /// [`DriverError::kind`] says what kind of failure the driver reported, and the
+    /// [`DriverError`] is the [`source`](std::error::Error::source) of the error. Two of its
+    /// answers are not this kind, because they need no context: `invalid session id` is
     /// [`BrowserDisconnected`](Self::BrowserDisconnected) and `invalid selector` is
     /// [`InvalidSelector`](Self::InvalidSelector).
     #[error("webdriver command failed: {0}")]
-    WebDriver(DriverError),
+    WebDriver(#[source] DriverError),
 
     /// The Chrome DevTools Protocol backend returned an error.
     #[error("CDP driver error: {0}")]
@@ -114,16 +116,18 @@ pub enum SeleniumBaseError {
     #[error("download failed for '{url}': {reason}")]
     Download { url: String, reason: String },
 
-    /// A generic I/O error occurred.
+    /// An operating-system I/O call failed; `?` on a [`std::io::Error`] gives this kind,
+    /// and the error is the [`source`](std::error::Error::source).
     #[error("I/O error: {0}")]
-    Io(#[from] std::io::Error),
+    Io(#[source] std::io::Error),
 
     // ------------------------------------------------------------------
     // Data parsing and serialization
     // ------------------------------------------------------------------
-    /// A JSON serialization or deserialization error occurred.
+    /// JSON could not be read or written; `?` on a [`serde_json::Error`] gives this kind,
+    /// and the error is the [`source`](std::error::Error::source).
     #[error("JSON error: {0}")]
-    Json(#[from] serde_json::Error),
+    Json(#[source] serde_json::Error),
 
     /// Parsing an unstructured value failed.
     #[error("parse error: expected {expected}, got '{input}'")]
@@ -183,57 +187,127 @@ pub enum SeleniumBaseError {
     #[error("Python migration error: {0}")]
     PythonMigration(String),
 
-    /// Test was explicitly skipped.
-    #[error("test skipped: {0}")]
-    Skipped(String),
-
     /// Browser test lifecycle helper encountered a failure.
     #[error("browser test lifecycle failed: {0}")]
     TestLifecycle(String),
 
-    /// The embedded results or profile database failed.
+    /// The embedded results or profile database failed. When the database driver failed, its
+    /// error is the [`source`](std::error::Error::source) and the text is its message.
     #[error("database error: {0}")]
     Database(String),
 
-    /// The database driver failed. The text is `database error:` plus the
-    /// driver's message, and the driver error is
-    /// [`Error::source`](std::error::Error::source).
-    #[error("database error: {message}")]
-    DatabaseDriver {
-        /// What the driver reported.
-        message: String,
-        /// The driver error.
-        #[source]
-        source: Box<dyn std::error::Error + Send + Sync + 'static>,
-    },
-
-    /// A plugin (feature `plugins`, ADR 004) refused to go on, or one of its
-    /// hooks failed, so the launch or the tab it was preparing was stopped.
+    /// A plugin (feature `plugins`) refused to go on, or one of its
+    /// hooks failed, so the launch or the tab it was preparing was stopped. An error
+    /// converted from a plugin error keeps it as the [`source`](std::error::Error::source).
     #[error("plugin error: {reason}")]
     Plugin {
         /// The plugin's name, or empty when the error does not name one.
         plugin: String,
         /// What went wrong, as the plugin set reported it.
         reason: String,
-        /// The plugin error, when this was converted from one.
-        #[source]
-        source: Option<Box<dyn std::error::Error + Send + Sync + 'static>>,
     },
 
-    /// An operation failed. `context` names the step, and the cause is kept
-    /// as [`Error::source`](std::error::Error::source).
-    #[error("{context}: {source}")]
+    /// An operation failed. `context` names the step, and the cause is the
+    /// [`source`](std::error::Error::source) of the [`SeleniumBaseError`], whose `{}`
+    /// prints `context: cause`.
+    ///
+    /// [`ResultExt::sb_context`] makes it. The category, exit status, hint and predicates of
+    /// the error are those of the cause when the cause is a [`SeleniumBaseError`].
+    #[error("{context}")]
     Context {
         /// What the caller was doing.
         context: String,
-        /// The error that caused this one.
-        #[source]
-        source: Box<dyn std::error::Error + Send + Sync + 'static>,
     },
 }
 
+/// The error of every fallible call in this crate: an [`ErrorKind`] and, when it has one, the
+/// error that caused it.
+///
+/// [`kind`](Self::kind) says what went wrong; [`source`](std::error::Error::source) is the
+/// error it was converted from (an I/O, JSON, WebDriver, plugin or database error) or the
+/// cause it was made with ([`new`](Self::new), [`ResultExt::sb_context`]). The constructors
+/// (`element_not_found`, `invalid_config`, `wait_timeout`, ...) and
+/// `SeleniumBaseError::from(kind)` make one without a cause.
+///
+/// `{}` prints the kind's message (for an [`ErrorKind::Context`], `context: cause`); `{:?}`
+/// prints the message and the [`hint`](Self::hint), which is what a `main` that returns
+/// `Result<(), SeleniumBaseError>` shows when it fails.
+///
+/// The error is three words wide, a boxed kind and an optional boxed cause, and it is
+/// [`Send`] and [`Sync`], so a `Result` stays small and can move to another task.
+///
+/// # Examples
+///
+/// ```
+/// use seleniumbase_rs::{ErrorKind, ResultExt, SeleniumBaseError};
+///
+/// /// Whether `error` means the element was not on the page.
+/// fn not_there(error: &SeleniumBaseError) -> bool {
+///     matches!(error.kind(), ErrorKind::ElementNotFound { .. })
+/// }
+///
+/// let error = SeleniumBaseError::element_not_found("#buy");
+/// assert!(not_there(&error));
+/// assert_eq!((error.category(), error.exit_code()), ("element_not_found", 3));
+///
+/// // A step named with `sb_context` keeps the error it wraps.
+/// let failed: Result<(), SeleniumBaseError> = Err(error);
+/// let error = failed.sb_context("buying the book").unwrap_err();
+/// assert_eq!(error.to_string(), "buying the book: element not found: #buy (strategy: css selector)");
+/// assert_eq!(error.exit_code(), 3);
+/// ```
+pub struct SeleniumBaseError {
+    kind: Box<ErrorKind>,
+    source: Option<Box<dyn std::error::Error + Send + Sync + 'static>>,
+}
+
+/// An error of this kind, with no cause.
+impl From<ErrorKind> for SeleniumBaseError {
+    fn from(kind: ErrorKind) -> Self {
+        Self {
+            kind: Box::new(kind),
+            source: None,
+        }
+    }
+}
+
+/// `?` on an I/O result gives [`ErrorKind::Io`], which keeps the error.
+impl From<std::io::Error> for SeleniumBaseError {
+    fn from(error: std::io::Error) -> Self {
+        ErrorKind::Io(error).into()
+    }
+}
+
+/// `?` on a JSON result gives [`ErrorKind::Json`], which keeps the error.
+impl From<serde_json::Error> for SeleniumBaseError {
+    fn from(error: serde_json::Error) -> Self {
+        ErrorKind::Json(error).into()
+    }
+}
+
+/// The kind's message; for an [`ErrorKind::Context`] with a cause, `context: cause`.
+impl std::fmt::Display for SeleniumBaseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match (&*self.kind, &self.source) {
+            (ErrorKind::Context { context }, Some(cause)) => write!(f, "{context}: {cause}"),
+            (kind, _) => std::fmt::Display::fmt(kind, f),
+        }
+    }
+}
+
+/// The source is the cause the error was made with or, when it has none, the error its kind
+/// holds (I/O, JSON, WebDriver).
+impl std::error::Error for SeleniumBaseError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match &self.source {
+            Some(cause) => Some(&**cause),
+            None => std::error::Error::source(&*self.kind),
+        }
+    }
+}
+
 /// What the driver (chromedriver, geckodriver, msedgedriver, ...) answered when it failed a
-/// command: what [`SeleniumBaseError::WebDriver`] holds.
+/// command: what [`ErrorKind::WebDriver`] holds.
 ///
 /// [`kind`](Self::kind) says what kind of failure it was, in this crate's words, and
 /// [`message`](Self::message) is the driver's own text, which `{}` prints. The error of the
@@ -241,23 +315,23 @@ pub enum SeleniumBaseError {
 /// [`source`](std::error::Error::source); no public item names its type.
 ///
 /// Two answers are not here, because they need no context and have a variant of their own:
-/// `invalid session id` is [`SeleniumBaseError::BrowserDisconnected`] and `invalid selector` is
-/// [`SeleniumBaseError::InvalidSelector`].
+/// `invalid session id` is [`ErrorKind::BrowserDisconnected`] and `invalid selector` is
+/// [`ErrorKind::InvalidSelector`].
 ///
 /// # Examples
 ///
 /// ```
-/// use seleniumbase_rs::{DriverErrorKind, SeleniumBaseError};
+/// use seleniumbase_rs::{DriverErrorKind, ErrorKind, SeleniumBaseError};
 ///
 /// /// Whether a failed alert call only found that no alert was open.
 /// fn no_alert_was_open(error: &SeleniumBaseError) -> bool {
 ///     matches!(
-///         error,
-///         SeleniumBaseError::WebDriver(driver) if driver.kind() == DriverErrorKind::AlertNotFound
+///         error.kind(),
+///         ErrorKind::WebDriver(driver) if driver.kind() == DriverErrorKind::AlertNotFound
 ///     )
 /// }
 ///
-/// assert!(!no_alert_was_open(&SeleniumBaseError::SessionNotStarted));
+/// assert!(!no_alert_was_open(&SeleniumBaseError::session_not_started()));
 /// ```
 #[derive(Debug, Error)]
 #[error("{message}")]
@@ -345,7 +419,7 @@ pub enum DriverErrorKind {
     /// A script the page ran threw an error (`javascript error`).
     ScriptFailed,
     /// The driver's command or script ran out of time (`timeout`, `script timeout`). This is
-    /// not [`SeleniumBaseError::WaitTimeout`]: that one is a wait of this crate running out.
+    /// not [`ErrorKind::WaitTimeout`]: that one is a wait of this crate running out.
     /// Python's `TimeoutException`.
     TimedOut,
     /// The driver could not start the browser (`session not created`). Python's
@@ -409,19 +483,20 @@ fn summary(message: &str) -> String {
 /// A WebDriver library error is what the escape hatches (`Element::as_webdriver_element`,
 /// `BrowserSession::webdriver`) return, so `?` on their results gives this crate's error.
 ///
-/// The driver's `invalid session id` is [`BrowserDisconnected`](SeleniumBaseError::BrowserDisconnected)
-/// and its `invalid selector` is [`InvalidSelector`](SeleniumBaseError::InvalidSelector); every
-/// other answer is [`WebDriver`](SeleniumBaseError::WebDriver) with its [`DriverErrorKind`].
+/// The driver's `invalid session id` is [`BrowserDisconnected`](ErrorKind::BrowserDisconnected)
+/// and its `invalid selector` is [`InvalidSelector`](ErrorKind::InvalidSelector); every
+/// other answer is [`WebDriver`](ErrorKind::WebDriver) with its [`DriverErrorKind`].
 impl From<WebDriverError> for SeleniumBaseError {
     fn from(error: WebDriverError) -> Self {
         match error.as_inner() {
-            WebDriverErrorInner::InvalidSessionId(_) => Self::BrowserDisconnected {
+            WebDriverErrorInner::InvalidSessionId(_) => ErrorKind::BrowserDisconnected {
                 reason: summary(&error.to_string()),
-            },
-            WebDriverErrorInner::InvalidSelector(_) => {
-                Self::InvalidSelector(summary(&error.to_string()))
             }
-            _ => Self::WebDriver(DriverError::of(error)),
+            .into(),
+            WebDriverErrorInner::InvalidSelector(_) => {
+                ErrorKind::InvalidSelector(summary(&error.to_string())).into()
+            }
+            _ => ErrorKind::WebDriver(DriverError::of(error)).into(),
         }
     }
 }
@@ -508,11 +583,7 @@ impl From<seleniumbase_rs_plugin::PluginError> for SeleniumBaseError {
             _ => String::new(),
         };
         let reason = error.to_string();
-        Self::Plugin {
-            plugin,
-            reason,
-            source: Some(Box::new(error)),
-        }
+        Self::new(ErrorKind::Plugin { plugin, reason }, error)
     }
 }
 
@@ -520,10 +591,7 @@ impl From<seleniumbase_rs_plugin::PluginError> for SeleniumBaseError {
 impl From<turso::Error> for SeleniumBaseError {
     fn from(error: turso::Error) -> Self {
         let message = error.to_string();
-        Self::DatabaseDriver {
-            message,
-            source: Box::new(error),
-        }
+        Self::new(ErrorKind::Database(message), error)
     }
 }
 impl SeleniumBaseError {
@@ -531,13 +599,110 @@ impl SeleniumBaseError {
     // Constructors
     // ------------------------------------------------------------------
 
+    /// An error of `kind` caused by `source`, which
+    /// [`Error::source`](std::error::Error::source) then returns.
+    ///
+    /// For a call that failed with another error, where this crate says what the failure
+    /// means: `{}` prints the kind's message, and the cause stays for whoever walks the chain.
+    /// `SeleniumBaseError::from(kind)`, or `kind.into()`, makes an error
+    /// without a cause.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use seleniumbase_rs::{ErrorKind, SeleniumBaseError};
+    ///
+    /// let io = std::io::Error::other("disk full");
+    /// let error = SeleniumBaseError::new(ErrorKind::Database("could not save".to_owned()), io);
+    ///
+    /// assert_eq!(error.to_string(), "database error: could not save");
+    /// let cause = std::error::Error::source(&error).expect("the cause is kept");
+    /// assert_eq!(cause.to_string(), "disk full");
+    /// ```
+    #[must_use]
+    pub fn new<E>(kind: ErrorKind, source: E) -> Self
+    where
+        E: std::error::Error + Send + Sync + 'static,
+    {
+        Self {
+            kind: Box::new(kind),
+            source: Some(Box::new(source)),
+        }
+    }
+
+    /// What went wrong.
+    ///
+    /// An error made by [`ResultExt::sb_context`] is [`ErrorKind::Context`];
+    /// [`category`](Self::category), [`exit_code`](Self::exit_code), [`hint`](Self::hint) and
+    /// the `is_*` predicates look through it to a cause that is a `SeleniumBaseError`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use seleniumbase_rs::{ErrorKind, SeleniumBaseError};
+    ///
+    /// let error = SeleniumBaseError::element_not_found("#buy");
+    /// assert!(matches!(
+    ///     error.kind(),
+    ///     ErrorKind::ElementNotFound { selector, .. } if selector == "#buy"
+    /// ));
+    /// ```
+    #[must_use]
+    pub fn kind(&self) -> &ErrorKind {
+        &self.kind
+    }
+
+    /// The kind, without the source: for a `match` that takes the kind's fields by value.
+    #[must_use]
+    pub fn into_kind(self) -> ErrorKind {
+        *self.kind
+    }
+
+    /// The cause of an [`ErrorKind::Context`], when that cause is a `SeleniumBaseError`.
+    fn context_cause(&self) -> Option<&Self> {
+        match *self.kind {
+            ErrorKind::Context { .. } => self.source.as_deref()?.downcast_ref::<Self>(),
+            _ => None,
+        }
+    }
+
+    /// The error the predicates and the advice read: this one, or the innermost
+    /// `SeleniumBaseError` that a chain of [`ErrorKind::Context`] wraps.
+    fn innermost(&self) -> &Self {
+        let mut error = self;
+        while let Some(cause) = error.context_cause() {
+            error = cause;
+        }
+        error
+    }
+
+    // ------------------------------------------------------------------
+    // Constructors of one kind each
+    // ------------------------------------------------------------------
+
+    /// Construct an invalid-selector error: the selector string is malformed.
+    pub fn invalid_selector(reason: impl Into<String>) -> Self {
+        ErrorKind::InvalidSelector(reason.into()).into()
+    }
+
+    /// Construct a no-session error: an operation needed a browser that was not started.
+    pub fn session_not_started() -> Self {
+        ErrorKind::SessionNotStarted.into()
+    }
+
+    /// Construct a database error with no driver error behind it.
+    pub fn database(reason: impl Into<String>) -> Self {
+        ErrorKind::Database(reason.into()).into()
+    }
+
     /// Construct a not-found error from a selector string.
     pub fn element_not_found(selector: impl Into<String>) -> Self {
         let selector = selector.into();
-        Self::ElementNotFound {
+        ErrorKind::ElementNotFound {
             strategy: guess_strategy(&selector).to_owned(),
             selector,
         }
+        .into()
     }
 
     /// Construct a not-interactable error.
@@ -545,186 +710,194 @@ impl SeleniumBaseError {
         selector: impl Into<String>,
         reason: impl Into<String>,
     ) -> Self {
-        Self::ElementNotInteractable {
+        ErrorKind::ElementNotInteractable {
             selector: selector.into(),
             reason: reason.into(),
         }
+        .into()
     }
 
     /// Construct a stale element error.
     pub fn stale_element(selector: impl Into<String>) -> Self {
-        Self::StaleElement {
+        ErrorKind::StaleElement {
             selector: selector.into(),
         }
+        .into()
     }
 
     /// Construct a strict-mode violation: `selector` matched `count` elements.
     pub fn strict_mode_violation(selector: impl Into<String>, count: usize) -> Self {
-        Self::StrictModeViolation {
+        ErrorKind::StrictModeViolation {
             selector: selector.into(),
             count,
         }
+        .into()
     }
 
-    /// Construct a backwards-compatible wait-timeout error.
+    /// Construct a wait-timeout error.
     pub fn wait_timeout(operation: impl Into<String>, duration: Option<Duration>) -> Self {
         let op = operation.into();
         match duration {
-            Some(d) => Self::WaitTimeout(format!("{} (after {}ms)", op, d.as_millis())),
-            None => Self::WaitTimeout(op),
+            Some(d) => ErrorKind::WaitTimeout(format!("{} (after {}ms)", op, d.as_millis())).into(),
+            None => ErrorKind::WaitTimeout(op).into(),
         }
     }
 
     /// Construct a browser launch error.
     pub fn browser_launch(binary: impl Into<String>, reason: impl Into<String>) -> Self {
-        Self::BrowserLaunch {
+        ErrorKind::BrowserLaunch {
             binary: binary.into(),
             reason: reason.into(),
         }
+        .into()
     }
 
     /// Construct a browser disconnected error.
     pub fn browser_disconnected(reason: impl Into<String>) -> Self {
-        Self::BrowserDisconnected {
+        ErrorKind::BrowserDisconnected {
             reason: reason.into(),
         }
+        .into()
     }
 
     /// Construct a navigation error.
     pub fn navigation(url: impl Into<String>, reason: impl Into<String>) -> Self {
-        Self::Navigation {
+        ErrorKind::Navigation {
             url: url.into(),
             reason: reason.into(),
         }
+        .into()
     }
 
     /// Construct a patcher error for a binary path.
     pub fn patcher(path: impl Into<String>, reason: impl Into<String>) -> Self {
-        Self::Patcher {
+        ErrorKind::Patcher {
             path: path.into(),
             reason: reason.into(),
         }
+        .into()
     }
 
     /// Construct a stealth operation error.
     pub fn stealth(reason: impl Into<String>) -> Self {
-        Self::Stealth {
+        ErrorKind::Stealth {
             reason: reason.into(),
         }
+        .into()
     }
 
     /// Construct a network error.
     pub fn network(url: impl Into<String>, status: u16, reason: impl Into<String>) -> Self {
-        Self::Network {
+        ErrorKind::Network {
             url: url.into(),
             status,
             reason: reason.into(),
         }
+        .into()
     }
 
     /// Construct a download error.
     pub fn download(url: impl Into<String>, reason: impl Into<String>) -> Self {
-        Self::Download {
+        ErrorKind::Download {
             url: url.into(),
             reason: reason.into(),
         }
+        .into()
     }
 
     /// Construct a parse error.
     pub fn parse(input: impl Into<String>, expected: impl Into<String>) -> Self {
-        Self::Parse {
+        ErrorKind::Parse {
             input: input.into(),
             expected: expected.into(),
         }
+        .into()
     }
 
     /// Construct a screenshot error.
     pub fn screenshot(reason: impl Into<String>) -> Self {
-        Self::Screenshot(reason.into())
+        ErrorKind::Screenshot(reason.into()).into()
     }
 
     /// Construct a PDF error.
     pub fn pdf(reason: impl Into<String>) -> Self {
-        Self::Pdf(reason.into())
+        ErrorKind::Pdf(reason.into()).into()
     }
 
     /// Construct an authentication error.
     pub fn authentication(reason: impl Into<String>) -> Self {
-        Self::Authentication(reason.into())
+        ErrorKind::Authentication(reason.into()).into()
     }
 
     /// Construct an MCP tool error.
     pub fn mcp(tool: impl Into<String>, reason: impl Into<String>) -> Self {
-        Self::Mcp {
+        ErrorKind::Mcp {
             tool: tool.into(),
             reason: reason.into(),
         }
+        .into()
     }
 
     /// Construct a Python migration error.
     pub fn python_migration(reason: impl Into<String>) -> Self {
-        Self::PythonMigration(reason.into())
-    }
-
-    /// Construct a test-skipped error.
-    pub fn skipped(reason: impl Into<String>) -> Self {
-        Self::Skipped(reason.into())
+        ErrorKind::PythonMigration(reason.into()).into()
     }
 
     /// Construct a test-lifecycle error.
     pub fn test_lifecycle(reason: impl Into<String>) -> Self {
-        Self::TestLifecycle(reason.into())
+        ErrorKind::TestLifecycle(reason.into()).into()
     }
 
     /// Construct an invalid-config error.
     pub fn invalid_config(reason: impl Into<String>) -> Self {
-        Self::InvalidConfig(reason.into())
+        ErrorKind::InvalidConfig(reason.into()).into()
     }
 
     /// Construct an assertion-failed error.
     pub fn assertion_failed(reason: impl Into<String>) -> Self {
-        Self::AssertionFailed(reason.into())
+        ErrorKind::AssertionFailed(reason.into()).into()
     }
 
     /// Construct an unsupported-operation error.
     pub fn unsupported(reason: impl Into<String>) -> Self {
-        Self::Unsupported(reason.into())
+        ErrorKind::Unsupported(reason.into()).into()
     }
 
     /// Construct a CDP driver error.
     pub fn cdp_driver(reason: impl Into<String>) -> Self {
-        Self::CdpDriver(reason.into())
+        ErrorKind::CdpDriver(reason.into()).into()
     }
 
     /// Construct a plugin error for the plugin named `plugin` (empty when
     /// unknown). This value has no [`Error::source`](std::error::Error::source).
     /// A conversion from a plugin error keeps that error as the source.
     pub fn plugin(plugin: impl Into<String>, reason: impl Into<String>) -> Self {
-        Self::Plugin {
+        ErrorKind::Plugin {
             plugin: plugin.into(),
             reason: reason.into(),
-            source: None,
         }
+        .into()
     }
 
     /// Construct a Playwright error.
     pub fn playwright(reason: impl Into<String>) -> Self {
-        Self::Playwright(reason.into())
+        ErrorKind::Playwright(reason.into()).into()
     }
 
     /// Construct a GUI error.
     pub fn gui(reason: impl Into<String>) -> Self {
-        Self::Gui(reason.into())
+        ErrorKind::Gui(reason.into()).into()
     }
 
     /// Construct a CAPTCHA error: `captcha` was pressed `attempts` times and
     /// the page never showed it cleared, for `reason`.
     pub fn captcha(captcha: impl Into<String>, attempts: u32, reason: impl Into<String>) -> Self {
-        Self::Captcha {
+        ErrorKind::Captcha {
             captcha: captcha.into(),
             attempts,
             reason: reason.into(),
         }
+        .into()
     }
 
     // ------------------------------------------------------------------
@@ -732,95 +905,38 @@ impl SeleniumBaseError {
     // ------------------------------------------------------------------
 
     /// Returns true if this error represents a recoverable transient condition.
+    #[must_use]
     pub fn is_transient(&self) -> bool {
-        if let Self::Context { source, .. } = self {
-            return source
-                .downcast_ref::<Self>()
-                .is_some_and(Self::is_transient);
-        }
-        matches!(
-            self,
-            Self::BrowserDisconnected { .. }
-                | Self::Network { .. }
-                | Self::Download { .. }
-                | Self::WaitTimeout(_)
-        )
-    }
-
-    /// Returns true if the test was explicitly skipped.
-    pub fn is_skipped(&self) -> bool {
-        matches!(self, Self::Skipped(_))
+        self.innermost().kind.is_transient()
     }
 
     /// Returns true if the error is an element-related failure.
+    #[must_use]
     pub fn is_element_error(&self) -> bool {
-        matches!(
-            self,
-            Self::ElementNotFound { .. }
-                | Self::ElementNotInteractable { .. }
-                | Self::StaleElement { .. }
-                | Self::StrictModeViolation { .. }
-                | Self::InvalidSelector(_)
-        )
+        self.innermost().kind.is_element_error()
     }
 
     /// This error, with the driver's `no such element` answer turned into
-    /// [`ElementNotFound`](Self::ElementNotFound) naming `selector`.
+    /// [`ElementNotFound`](ErrorKind::ElementNotFound) naming `selector`.
     ///
     /// The driver's answer cannot say what was looked for; the calls that know it use this.
     /// Any other error is returned as it is.
     pub(crate) fn naming_selector(self, selector: &str) -> Self {
-        match self {
-            Self::WebDriver(error) if error.kind() == DriverErrorKind::ElementNotFound => {
-                Self::element_not_found(selector)
-            }
-            other => other,
+        let found_nothing = matches!(
+            &*self.kind,
+            ErrorKind::WebDriver(error) if error.kind() == DriverErrorKind::ElementNotFound
+        );
+        if found_nothing {
+            Self::element_not_found(selector)
+        } else {
+            self
         }
     }
 
     /// Returns a short, stable category tag for metrics / dashboards.
+    #[must_use]
     pub fn category(&self) -> &'static str {
-        match self {
-            Self::ElementNotFound { .. } => "element_not_found",
-            Self::ElementNotInteractable { .. } => "element_not_interactable",
-            Self::StaleElement { .. } => "stale_element",
-            Self::StrictModeViolation { .. } => "strict_mode_violation",
-            Self::InvalidSelector(_) => "invalid_selector",
-            Self::WaitTimeout(_) => "wait_timeout",
-            Self::BrowserLaunch { .. } => "browser_launch",
-            Self::BrowserDisconnected { .. } => "browser_disconnected",
-            Self::SessionNotStarted => "session_not_started",
-            Self::Navigation { .. } => "navigation",
-            Self::WebDriver(_) => "webdriver",
-            Self::CdpDriver(_) => "cdp_driver",
-            Self::Playwright(_) => "playwright",
-            Self::Patcher { .. } => "patcher",
-            Self::Stealth { .. } => "stealth",
-            Self::Network { .. } => "network",
-            Self::Download { .. } => "download",
-            Self::Io(_) => "io",
-            Self::Json(_) => "json",
-            Self::Parse { .. } => "parse",
-            Self::InvalidConfig(_) => "invalid_config",
-            Self::AssertionFailed(_) => "assertion_failed",
-            Self::Unsupported(_) => "unsupported",
-            Self::Gui(_) => "gui",
-            Self::Captcha { .. } => "captcha",
-
-            Self::Screenshot(_) => "screenshot",
-            Self::Pdf(_) => "pdf",
-            Self::Authentication(_) => "authentication",
-            Self::Mcp { .. } => "mcp",
-            Self::PythonMigration(_) => "python_migration",
-            Self::Skipped(_) => "skipped",
-            Self::TestLifecycle(_) => "test_lifecycle",
-            Self::Database(_) | Self::DatabaseDriver { .. } => "database",
-            Self::Plugin { .. } => "plugin",
-            Self::Context { source, .. } => source
-                .downcast_ref::<Self>()
-                .map(Self::category)
-                .unwrap_or("context"),
-        }
+        self.innermost().kind.category()
     }
 
     /// Emit a structured `tracing::error!` event for this error, including
@@ -855,7 +971,7 @@ impl SeleniumBaseError {
     ///
     /// | Code | Meaning | Categories |
     /// |---|---|---|
-    /// | 1 | a check or a test failed | `assertion_failed`, `test_lifecycle`, `skipped` |
+    /// | 1 | a check or a test failed | `assertion_failed`, `test_lifecycle` |
     /// | 2 | the input was wrong | `invalid_config`, `invalid_selector`, `parse`, `json`, `unsupported`, `python_migration`, `context` |
     /// | 3 | an element could not be used | `element_not_found`, `element_not_interactable`, `stale_element`, `strict_mode_violation`, `wait_timeout` |
     /// | 4 | the browser or its driver failed | `browser_launch`, `browser_disconnected`, `session_not_started`, `webdriver`, `cdp_driver`, `playwright`, `patcher`, `stealth`, `gui`, `screenshot`, `pdf`, `plugin` |
@@ -877,14 +993,109 @@ impl SeleniumBaseError {
     /// ```
     #[must_use]
     pub fn exit_code(&self) -> u8 {
+        self.innermost().kind.exit_code()
+    }
+
+    /// The likely cause of this error and how to fix it, in a sentence or two.
+    ///
+    /// Every error has one; the `Option` is kept so that existing callers that
+    /// match on it keep compiling. Element errors name the selector and the
+    /// strategy it was read as, and point out a likely typo in it, such as
+    /// `lnk=Home` for `link=Home` or an XPath expression that does not start
+    /// with `//`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use seleniumbase_rs::SeleniumBaseError;
+    ///
+    /// let hint = SeleniumBaseError::element_not_found("lnk=Home").hint().unwrap();
+    /// assert!(hint.contains("link="), "{hint}");
+    /// ```
+    #[must_use]
+    pub fn hint(&self) -> Option<String> {
+        Some(self.innermost().kind.hint())
+    }
+}
+
+/// What the predicates and the advice of [`SeleniumBaseError`] say for one kind. The error's
+/// methods call these on the kind of the innermost error a context chain wraps, so a
+/// [`Context`](Self::Context) answers for itself only when its cause is not one of ours.
+impl ErrorKind {
+    /// Whether a retry may succeed: [`SeleniumBaseError::is_transient`].
+    fn is_transient(&self) -> bool {
+        matches!(
+            self,
+            Self::BrowserDisconnected { .. }
+                | Self::Network { .. }
+                | Self::Download { .. }
+                | Self::WaitTimeout(_)
+        )
+    }
+
+    /// Whether an element could not be found or used: [`SeleniumBaseError::is_element_error`].
+    fn is_element_error(&self) -> bool {
+        matches!(
+            self,
+            Self::ElementNotFound { .. }
+                | Self::ElementNotInteractable { .. }
+                | Self::StaleElement { .. }
+                | Self::StrictModeViolation { .. }
+                | Self::InvalidSelector(_)
+        )
+    }
+
+    /// The stable tag of [`SeleniumBaseError::category`].
+    fn category(&self) -> &'static str {
         match self {
-            Self::AssertionFailed(_) | Self::TestLifecycle(_) | Self::Skipped(_) => 1,
+            Self::ElementNotFound { .. } => "element_not_found",
+            Self::ElementNotInteractable { .. } => "element_not_interactable",
+            Self::StaleElement { .. } => "stale_element",
+            Self::StrictModeViolation { .. } => "strict_mode_violation",
+            Self::InvalidSelector(_) => "invalid_selector",
+            Self::WaitTimeout(_) => "wait_timeout",
+            Self::BrowserLaunch { .. } => "browser_launch",
+            Self::BrowserDisconnected { .. } => "browser_disconnected",
+            Self::SessionNotStarted => "session_not_started",
+            Self::Navigation { .. } => "navigation",
+            Self::WebDriver(_) => "webdriver",
+            Self::CdpDriver(_) => "cdp_driver",
+            Self::Playwright(_) => "playwright",
+            Self::Patcher { .. } => "patcher",
+            Self::Stealth { .. } => "stealth",
+            Self::Network { .. } => "network",
+            Self::Download { .. } => "download",
+            Self::Io(_) => "io",
+            Self::Json(_) => "json",
+            Self::Parse { .. } => "parse",
+            Self::InvalidConfig(_) => "invalid_config",
+            Self::AssertionFailed(_) => "assertion_failed",
+            Self::Unsupported(_) => "unsupported",
+            Self::Gui(_) => "gui",
+            Self::Captcha { .. } => "captcha",
+            Self::Screenshot(_) => "screenshot",
+            Self::Pdf(_) => "pdf",
+            Self::Authentication(_) => "authentication",
+            Self::Mcp { .. } => "mcp",
+            Self::PythonMigration(_) => "python_migration",
+            Self::TestLifecycle(_) => "test_lifecycle",
+            Self::Database(_) => "database",
+            Self::Plugin { .. } => "plugin",
+            Self::Context { .. } => "context",
+        }
+    }
+
+    /// The process exit status of [`SeleniumBaseError::exit_code`].
+    fn exit_code(&self) -> u8 {
+        match self {
+            Self::AssertionFailed(_) | Self::TestLifecycle(_) => 1,
             Self::InvalidConfig(_)
             | Self::InvalidSelector(_)
             | Self::Parse { .. }
             | Self::Json(_)
             | Self::Unsupported(_)
-            | Self::PythonMigration(_) => 2,
+            | Self::PythonMigration(_)
+            | Self::Context { .. } => 2,
             Self::ElementNotFound { .. }
             | Self::ElementNotInteractable { .. }
             | Self::StaleElement { .. }
@@ -907,190 +1118,164 @@ impl SeleniumBaseError {
             | Self::Download { .. }
             | Self::Captcha { .. }
             | Self::Authentication(_) => 5,
-            Self::Io(_) | Self::Database(_) | Self::DatabaseDriver { .. } => 6,
-            Self::Context { source, .. } => source
-                .downcast_ref::<Self>()
-                .map(Self::exit_code)
-                .unwrap_or(2),
+            Self::Io(_) | Self::Database(_) => 6,
             Self::Mcp { .. } => 7,
         }
     }
 
-    /// The likely cause of this error and how to fix it, in a sentence or two.
-    ///
-    /// Every error has one; the `Option` is kept so that existing callers that
-    /// match on it keep compiling. Element errors name the selector and the
-    /// strategy it was read as, and point out a likely typo in it, such as
-    /// `lnk=Home` for `link=Home` or an XPath expression that does not start
-    /// with `//`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use seleniumbase_rs::SeleniumBaseError;
-    ///
-    /// let hint = SeleniumBaseError::element_not_found("lnk=Home").hint().unwrap();
-    /// assert!(hint.contains("link="), "{hint}");
-    /// ```
-    pub fn hint(&self) -> Option<String> {
-        Some(match self {
-            Self::ElementNotFound { selector, strategy } => {
-                let mut hint = format!(
-                    "Nothing on the page matched the {strategy} `{selector}` in time. The page \
-                     may still be loading, the element may be inside an iframe or a shadow root, \
-                     or the selector may be wrong: wait for the element, check the selector in \
-                     the browser's developer tools, and prefer a stable attribute such as an id \
-                     or data-testid."
-                );
-                if let Some(advice) = selector_advice(selector) {
-                    hint.push(' ');
-                    hint.push_str(&advice);
+    /// The advice of [`SeleniumBaseError::hint`].
+    fn hint(&self) -> String {
+        match self {
+                Self::ElementNotFound { selector, strategy } => {
+                    let mut hint = format!(
+                        "Nothing on the page matched the {strategy} `{selector}` in time. The page \
+                         may still be loading, the element may be inside an iframe or a shadow root, \
+                         or the selector may be wrong: wait for the element, check the selector in \
+                         the browser's developer tools, and prefer a stable attribute such as an id \
+                         or data-testid."
+                    );
+                    if let Some(advice) = selector_advice(selector) {
+                        hint.push(' ');
+                        hint.push_str(&advice);
+                    }
+                    hint
                 }
-                hint
-            }
-            Self::ElementNotInteractable { selector, reason } => format!(
-                "`{selector}` was found but could not be used ({reason}). It is usually hidden, \
-                 disabled, covered by another element such as a banner or a dialog, or outside \
-                 the window: wait for it to be visible and enabled, scroll it into view, or \
-                 close what covers it."
-            ),
-            Self::StaleElement { selector } => format!(
-                "The page changed between finding `{selector}` and using it, so the old \
-                 reference points at nothing. Find the element again right before acting on it."
-            ),
-            Self::StrictModeViolation { selector, count } => format!(
-                "`{selector}` matched {count} elements, and a strict locator acts only on one. \
-                 Make the selector more specific, search inside a container with a nested \
-                 locator, or pick one with .first(), .last() or .nth(i)."
-            ),
-            Self::InvalidSelector(detail) => {
-                let mut hint = "The selector is not valid syntax. Check its brackets and quotes, \
-                                start XPath with // or (, and write CSS such as #id, .class or \
-                                [name=\"q\"]."
-                    .to_owned();
-                if let Some(advice) = selector_advice(detail) {
-                    hint.push(' ');
-                    hint.push_str(&advice);
+                Self::ElementNotInteractable { selector, reason } => format!(
+                    "`{selector}` was found but could not be used ({reason}). It is usually hidden, \
+                     disabled, covered by another element such as a banner or a dialog, or outside \
+                     the window: wait for it to be visible and enabled, scroll it into view, or \
+                     close what covers it."
+                ),
+                Self::StaleElement { selector } => format!(
+                    "The page changed between finding `{selector}` and using it, so the old \
+                     reference points at nothing. Find the element again right before acting on it."
+                ),
+                Self::StrictModeViolation { selector, count } => format!(
+                    "`{selector}` matched {count} elements, and a strict locator acts only on one. \
+                     Make the selector more specific, search inside a container with a nested \
+                     locator, or pick one with .first(), .last() or .nth(i)."
+                ),
+                Self::InvalidSelector(detail) => {
+                    let mut hint = "The selector is not valid syntax. Check its brackets and quotes, \
+                                    start XPath with // or (, and write CSS such as #id, .class or \
+                                    [name=\"q\"]."
+                        .to_owned();
+                    if let Some(advice) = selector_advice(detail) {
+                        hint.push(' ');
+                        hint.push_str(&advice);
+                    }
+                    hint
                 }
-                hint
-            }
-            Self::WaitTimeout(operation) => format!(
-                "The condition was still not met when the time ran out ({operation}). The page \
-                 may be slower than expected, or the condition may never hold: raise the \
-                 timeout, or check the condition by hand on the page."
-            ),
-            Self::BrowserLaunch { binary, .. } => format!(
-                "The browser at '{binary}' could not be started. It may be missing or not \
-                 executable, or another browser may be using the same profile: run `sbrs \
-                 doctor`, install one with `sbrs install`, or set an explicit binary path in \
-                 BrowserConfig."
-            ),
-            Self::BrowserDisconnected { .. } => "The browser crashed, was closed, or stopped \
-                 answering. Start a new session; if it keeps happening, run it headed to watch \
-                 it, and check free memory."
-                .to_owned(),
-            Self::SessionNotStarted => "There is no browser to act on. Start one first \
-                 (BaseCase::new, or start_browser in the MCP server), and do not use a session \
-                 after quit()."
-                .to_owned(),
-            Self::Navigation { url, .. } => format!(
-                "Check that '{url}' is spelled right and reachable from this machine, and that \
-                 DNS, TLS certificates and any proxy settings are correct; open it in an \
-                 ordinary browser to compare."
-            ),
-            Self::WebDriver(error) => driver_hint(error.kind()).to_owned(),
-            Self::CdpDriver(message) => cdp_hint(message).to_owned(),
-            Self::Playwright(_) => "The Playwright session failed. Check that its browser is \
-                 installed and still running, and that the page was not closed, then retry."
-                .to_owned(),
-            Self::Patcher { path, .. } => format!(
-                "Ensure '{path}' is a valid chromedriver binary and that you have write \
-                 permissions."
-            ),
-            Self::Stealth { .. } => "A stealth setting could not be applied. Check that the \
-                 fingerprint does not contradict itself (Fingerprint::validate, or \
-                 validate_fingerprint in the MCP server) and that the browser is Chromium-based."
-                .to_owned(),
-            Self::Network { status, url, .. } => network_hint(*status, url),
-            Self::Download { url, .. } => format!(
-                "Verify the URL '{url}' returns a file and that the destination path is writable."
-            ),
-            Self::Io(error) => io_hint(error.kind()).to_owned(),
-            Self::Json(error) => format!(
-                "Text that should be JSON is not valid JSON, or has the wrong shape (line {}, \
-                 column {}). Check the file, argument or response it came from.",
-                error.line(),
-                error.column()
-            ),
-            Self::Parse { .. } => "Check where the value came from (an argument, a \
-                 configuration file or an environment variable) and give it in the expected form."
-                .to_owned(),
-            Self::InvalidConfig(_) => "Review the configuration values passed to the builder, \
-                 the command line or the environment; `sbrs doctor` checks the browser setup."
-                .to_owned(),
-            Self::AssertionFailed(_) => "The page did not match what the test expected. Compare \
-                 the expected value with what the page shows now (a screenshot or the page \
-                 source helps); if the page is still changing, wait for it before asserting."
-                .to_owned(),
-            Self::Unsupported(_) => "This is not available with the current browser, engine or \
-                 build features. DevTools features need a Chromium-based browser; other methods \
-                 name the crate feature they need in their documentation."
-                .to_owned(),
-            Self::Captcha {
-                captcha, attempts, ..
-            } => format!(
-                "The {captcha} widget was found and pressed {attempts} time(s), but the page \
-                 never showed it cleared. A harder challenge may have followed, the site may \
-                 refuse this browser, or the press may have missed the box: watch a headed run, \
-                 give SolveOptions more attempts or rounds or a longer verify_timeout, or finish the \
-                 widget by hand."
-            ),
+                Self::WaitTimeout(operation) => format!(
+                    "The condition was still not met when the time ran out ({operation}). The page \
+                     may be slower than expected, or the condition may never hold: raise the \
+                     timeout, or check the condition by hand on the page."
+                ),
+                Self::BrowserLaunch { binary, .. } => format!(
+                    "The browser at '{binary}' could not be started. It may be missing or not \
+                     executable, or another browser may be using the same profile: run `sbrs \
+                     doctor`, install one with `sbrs install`, or set an explicit binary path in \
+                     BrowserConfig."
+                ),
+                Self::BrowserDisconnected { .. } => "The browser crashed, was closed, or stopped \
+                     answering. Start a new session; if it keeps happening, run it headed to watch \
+                     it, and check free memory."
+                    .to_owned(),
+                Self::SessionNotStarted => "There is no browser to act on. Start one first \
+                     (BaseCase::new, or start_browser in the MCP server), and do not use a session \
+                     after quit()."
+                    .to_owned(),
+                Self::Navigation { url, .. } => format!(
+                    "Check that '{url}' is spelled right and reachable from this machine, and that \
+                     DNS, TLS certificates and any proxy settings are correct; open it in an \
+                     ordinary browser to compare."
+                ),
+                Self::WebDriver(error) => driver_hint(error.kind()).to_owned(),
+                Self::CdpDriver(message) => cdp_hint(message).to_owned(),
+                Self::Playwright(_) => "The Playwright session failed. Check that its browser is \
+                     installed and still running, and that the page was not closed, then retry."
+                    .to_owned(),
+                Self::Patcher { path, .. } => format!(
+                    "Ensure '{path}' is a valid chromedriver binary and that you have write \
+                     permissions."
+                ),
+                Self::Stealth { .. } => "A stealth setting could not be applied. Check that the \
+                     fingerprint does not contradict itself (Fingerprint::validate, or \
+                     validate_fingerprint in the MCP server) and that the browser is Chromium-based."
+                    .to_owned(),
+                Self::Network { status, url, .. } => network_hint(*status, url),
+                Self::Download { url, .. } => format!(
+                    "Verify the URL '{url}' returns a file and that the destination path is writable."
+                ),
+                Self::Io(error) => io_hint(error.kind()).to_owned(),
+                Self::Json(error) => format!(
+                    "Text that should be JSON is not valid JSON, or has the wrong shape (line {}, \
+                     column {}). Check the file, argument or response it came from.",
+                    error.line(),
+                    error.column()
+                ),
+                Self::Parse { .. } => "Check where the value came from (an argument, a \
+                     configuration file or an environment variable) and give it in the expected form."
+                    .to_owned(),
+                Self::InvalidConfig(_) => "Review the configuration values passed to the builder, \
+                     the command line or the environment; `sbrs doctor` checks the browser setup."
+                    .to_owned(),
+                Self::AssertionFailed(_) => "The page did not match what the test expected. Compare \
+                     the expected value with what the page shows now (a screenshot or the page \
+                     source helps); if the page is still changing, wait for it before asserting."
+                    .to_owned(),
+                Self::Unsupported(_) => "This is not available with the current browser, engine or \
+                     build features. DevTools features need a Chromium-based browser; other methods \
+                     name the crate feature they need in their documentation."
+                    .to_owned(),
+                Self::Captcha {
+                    captcha, attempts, ..
+                } => format!(
+                    "The {captcha} widget was found and pressed {attempts} time(s), but the page \
+                     never showed it cleared. A harder challenge may have followed, the site may \
+                     refuse this browser, or the press may have missed the box: watch a headed run, \
+                     give SolveOptions more attempts or rounds or a longer verify_timeout, or finish the \
+                     widget by hand."
+                ),
 
-            Self::Gui(_) => "Desktop input could not be sent. The program may lack the \
-                 accessibility (input) permission, or there may be no display: grant the \
-                 permission, or run where a display is available."
-                .to_owned(),
-            Self::Screenshot(_) => "The browser could not capture the page. The window may be \
-                 minimised or the tab closed: bring the window forward and retry, or capture \
-                 one element instead of the whole page."
-                .to_owned(),
-            Self::Pdf(_) => "The PDF could not be made or read. Printing a page needs a \
-                 Chromium-based browser; reading one needs a valid file, and its password if it \
-                 is encrypted."
-                .to_owned(),
-            Self::Authentication(_) => {
-                "Check credentials, TOTP seed, and clock skew for MFA.".to_owned()
-            }
-            Self::Mcp { tool, .. } => {
-                format!("Inspect the MCP tool '{tool}' arguments and server logs.")
-            }
-            Self::PythonMigration(_) => "Part of the Python test has no Rust equivalent yet. \
-                 Review the generated TODO comments and port those lines by hand; \
-                 parity/api.toml lists what is supported."
-                .to_owned(),
-            Self::Skipped(_) => {
-                "Nothing to fix: the test asked to be skipped. Remove the skip to run it."
-                    .to_owned()
-            }
-            Self::TestLifecycle(_) => "The test, its browser start or its cleanup failed; read \
-                 each message, starting with the test's own error, since a later failure is \
-                 often a consequence of the first."
-                .to_owned(),
-            Self::Database(_) | Self::DatabaseDriver { .. } => {
-                "The results or profile database could not be read or \
-                 written. Check its path (--db or SB_REPORT_DB), that no other program holds it \
-                 open, and the free disk space."
-                    .to_owned()
-            }
-            Self::Plugin { plugin, .. } => plugin_hint(plugin),
-            Self::Context { source, .. } => source
-                .downcast_ref::<Self>()
-                .and_then(Self::hint)
-                .unwrap_or_else(|| {
+                Self::Gui(_) => "Desktop input could not be sent. The program may lack the \
+                     accessibility (input) permission, or there may be no display: grant the \
+                     permission, or run where a display is available."
+                    .to_owned(),
+                Self::Screenshot(_) => "The browser could not capture the page. The window may be \
+                     minimised or the tab closed: bring the window forward and retry, or capture \
+                     one element instead of the whole page."
+                    .to_owned(),
+                Self::Pdf(_) => "The PDF could not be made or read. Printing a page needs a \
+                     Chromium-based browser; reading one needs a valid file, and its password if it \
+                     is encrypted."
+                    .to_owned(),
+                Self::Authentication(_) => {
+                    "Check credentials, TOTP seed, and clock skew for MFA.".to_owned()
+                }
+                Self::Mcp { tool, .. } => {
+                    format!("Inspect the MCP tool '{tool}' arguments and server logs.")
+                }
+                Self::PythonMigration(_) => "Part of the Python test has no Rust equivalent yet. \
+                     Review the generated TODO comments and port those lines by hand; \
+                     parity/api.toml lists what is supported."
+                    .to_owned(),
+                Self::TestLifecycle(_) => "The test, its browser start or its cleanup failed; read \
+                     each message, starting with the test's own error, since a later failure is \
+                     often a consequence of the first."
+                    .to_owned(),
+                Self::Database(_) => {
+                    "The results or profile database could not be read or \
+                     written. Check its path (--db or SB_REPORT_DB), that no other program holds it \
+                     open, and the free disk space."
+                        .to_owned()
+                }
+                Self::Plugin { plugin, .. } => plugin_hint(plugin),
+                Self::Context { .. } => {
                     "Read the message for the step that failed, then the error after the colon."
                         .to_owned()
-                }),
-        })
+                },
+            }
     }
 }
 
@@ -1248,7 +1433,7 @@ fn edit_distance(a: &str, b: &str) -> usize {
     previous[b.len()]
 }
 
-/// Advice for a [`SeleniumBaseError::Plugin`], naming the plugin when known.
+/// Advice for an [`ErrorKind::Plugin`], naming the plugin when known.
 fn plugin_hint(plugin: &str) -> String {
     let who = if plugin.is_empty() {
         "A plugin".to_owned()
@@ -1401,7 +1586,7 @@ mod private {
 ///
 /// This trait is sealed and cannot be implemented for types outside `seleniumbase-rs`.
 pub trait ResultExt<T, E>: private::ResultTarget + Sized {
-    /// Map an error into [`SeleniumBaseError::Context`].
+    /// Map an error into an [`ErrorKind::Context`] error that keeps it as the cause.
     ///
     /// The message is `{context}: {error}`. [`Error::source`](std::error::Error::source)
     /// is the original error.
@@ -1416,9 +1601,13 @@ where
     E: std::error::Error + Send + Sync + 'static,
 {
     fn sb_context(self, context: impl Into<String>) -> Result<T> {
-        self.map_err(|error| SeleniumBaseError::Context {
-            context: context.into(),
-            source: Box::new(error),
+        self.map_err(|error| {
+            SeleniumBaseError::new(
+                ErrorKind::Context {
+                    context: context.into(),
+                },
+                error,
+            )
         })
     }
 
@@ -1438,20 +1627,17 @@ mod tests {
     #[test]
     fn element_not_found_carries_strategy() {
         let err = SeleniumBaseError::element_not_found("//div[@id='x']");
-        assert!(matches!(
-            err,
-            SeleniumBaseError::ElementNotFound {
-                selector,
-                strategy,
-            }
-            if selector == "//div[@id='x']" && strategy == "xpath"
-        ));
+        assert!(matches!(err.kind(), ErrorKind::ElementNotFound{
+            selector,
+            strategy,
+        }
+        if selector == "//div[@id='x']" && strategy == "xpath"));
     }
 
     #[test]
     fn wait_timeout_keeps_compat_shape() {
         let err = SeleniumBaseError::wait_timeout("visible //h1", Some(Duration::from_secs(5)));
-        assert!(matches!(err, SeleniumBaseError::WaitTimeout(_)));
+        assert!(matches!(err.kind(), ErrorKind::WaitTimeout(_)));
         let msg = err.to_string();
         assert!(msg.contains("visible //h1"));
         assert!(msg.contains("5000"));
@@ -1460,19 +1646,13 @@ mod tests {
     #[test]
     fn wait_timeout_without_duration() {
         let err = SeleniumBaseError::wait_timeout("ready", None);
-        assert!(matches!(err, SeleniumBaseError::WaitTimeout(_)));
+        assert!(matches!(err.kind(), ErrorKind::WaitTimeout(_)));
     }
 
     #[test]
     fn transient_detection() {
         assert!(SeleniumBaseError::browser_disconnected("reset").is_transient());
         assert!(!SeleniumBaseError::invalid_config("bad").is_transient());
-    }
-
-    #[test]
-    fn skipped_detection() {
-        assert!(SeleniumBaseError::skipped("mobile only").is_skipped());
-        assert!(!SeleniumBaseError::assertion_failed("oops").is_skipped());
     }
 
     #[test]
@@ -1509,8 +1689,8 @@ mod tests {
 
     /// The kind of the driver error that `error` is; panics with what it is instead.
     fn kind_of_driver_error(error: SeleniumBaseError) -> DriverErrorKind {
-        match error {
-            SeleniumBaseError::WebDriver(driver) => driver.kind(),
+        match error.kind() {
+            ErrorKind::WebDriver(driver) => driver.kind(),
             other => panic!("expected a WebDriver error, got {other:?}"),
         }
     }
@@ -1583,8 +1763,8 @@ mod tests {
     fn an_invalid_session_id_is_a_browser_that_is_gone() {
         let error = driver_said(WebDriverErrorInner::InvalidSessionId(info()));
         assert!(
-            matches!(&error, SeleniumBaseError::BrowserDisconnected { reason }
-                if reason.contains("the driver's words")),
+            matches!(error.kind(), ErrorKind::BrowserDisconnected{ reason }
+            if reason.contains("the driver's words")),
             "{error:?}"
         );
         assert!(error.is_transient());
@@ -1594,8 +1774,8 @@ mod tests {
     fn an_invalid_selector_is_the_selector_error() {
         let error = driver_said(WebDriverErrorInner::InvalidSelector(info()));
         assert!(
-            matches!(&error, SeleniumBaseError::InvalidSelector(detail)
-                if detail.contains("the driver's words")),
+            matches!(error.kind(), ErrorKind::InvalidSelector(detail)
+            if detail.contains("the driver's words")),
             "{error:?}"
         );
         assert_eq!(error.exit_code(), 2);
@@ -1604,7 +1784,7 @@ mod tests {
     #[test]
     fn a_driver_error_keeps_the_drivers_words_and_the_error_that_carried_them() {
         let error = driver_said(WebDriverErrorInner::NoSuchAlert(info()));
-        let SeleniumBaseError::WebDriver(driver) = &error else {
+        let ErrorKind::WebDriver(driver) = error.kind() else {
             panic!("expected a WebDriver error, got {error:?}");
         };
 
@@ -1637,7 +1817,7 @@ mod tests {
             },
         };
         let error = driver_said(WebDriverErrorInner::ElementClickIntercepted(info));
-        let SeleniumBaseError::WebDriver(driver) = error else {
+        let ErrorKind::WebDriver(driver) = error.into_kind() else {
             panic!("expected a WebDriver error");
         };
 
@@ -1675,7 +1855,10 @@ mod tests {
         ];
         let mut seen = Vec::new();
         for kind in kinds {
-            let error = SeleniumBaseError::WebDriver(DriverError::new(kind, "the driver's words"));
+            let error = SeleniumBaseError::from(ErrorKind::WebDriver(DriverError::new(
+                kind,
+                "the driver's words",
+            )));
             let hint = error.hint().expect("every error has a hint");
             assert!(hint.len() > 40 && hint.ends_with('.'), "{kind:?}: {hint}");
             assert!(!seen.contains(&hint), "{kind:?} repeats advice: {hint}");
@@ -1689,11 +1872,11 @@ mod tests {
             SeleniumBaseError::element_not_found("#x"),
             SeleniumBaseError::element_not_interactable("#x", "hidden"),
             SeleniumBaseError::stale_element("#x"),
-            SeleniumBaseError::InvalidSelector("p[".to_owned()),
+            SeleniumBaseError::from(ErrorKind::InvalidSelector("p[".to_owned())),
             SeleniumBaseError::wait_timeout("visible #x", None),
             SeleniumBaseError::browser_launch("chrome", "missing"),
             SeleniumBaseError::browser_disconnected("reset"),
-            SeleniumBaseError::SessionNotStarted,
+            SeleniumBaseError::session_not_started(),
             SeleniumBaseError::navigation("https://a.test", "dns"),
             SeleniumBaseError::from(thirtyfour::error::WebDriverError::FatalError(
                 "boom".to_owned(),
@@ -1704,8 +1887,8 @@ mod tests {
             SeleniumBaseError::stealth("bad"),
             SeleniumBaseError::network("https://a.test", 404, "gone"),
             SeleniumBaseError::download("https://a.test/f", "gone"),
-            SeleniumBaseError::Io(std::io::Error::other("disk")),
-            SeleniumBaseError::Json(serde_json::from_str::<u8>("x").unwrap_err()),
+            SeleniumBaseError::from(std::io::Error::other("disk")),
+            SeleniumBaseError::from(serde_json::from_str::<u8>("x").unwrap_err()),
             SeleniumBaseError::parse("x", "a number"),
             SeleniumBaseError::invalid_config("bad"),
             SeleniumBaseError::assertion_failed("bad"),
@@ -1716,9 +1899,8 @@ mod tests {
             SeleniumBaseError::authentication("bad"),
             SeleniumBaseError::mcp("tool", "bad"),
             SeleniumBaseError::python_migration("bad"),
-            SeleniumBaseError::skipped("bad"),
             SeleniumBaseError::test_lifecycle("bad"),
-            SeleniumBaseError::Database("bad".to_owned()),
+            SeleniumBaseError::database("bad".to_owned()),
             SeleniumBaseError::plugin("adblock", "bad"),
             SeleniumBaseError::plugin("", "bad"),
         ]
@@ -1745,9 +1927,9 @@ mod tests {
         assert_eq!(code(SeleniumBaseError::invalid_config("x")), 2);
         assert_eq!(code(SeleniumBaseError::element_not_found("#x")), 3);
         assert_eq!(code(SeleniumBaseError::wait_timeout("x", None)), 3);
-        assert_eq!(code(SeleniumBaseError::SessionNotStarted), 4);
+        assert_eq!(code(SeleniumBaseError::session_not_started()), 4);
         assert_eq!(code(SeleniumBaseError::navigation("u", "r")), 5);
-        assert_eq!(code(SeleniumBaseError::Database("x".to_owned())), 6);
+        assert_eq!(code(SeleniumBaseError::database("x".to_owned())), 6);
         assert_eq!(code(SeleniumBaseError::mcp("t", "r")), 7);
         for error in one_of_each() {
             assert!((1..=7).contains(&error.exit_code()), "{error}");
@@ -1765,7 +1947,7 @@ mod tests {
             message: "boom".to_owned(),
         });
         assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "adblock"),
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "adblock"),
             "{error:?}"
         );
         assert!(error.to_string().contains("on_page_created"), "{error}");
@@ -1776,13 +1958,11 @@ mod tests {
             plugin: "stealth".to_owned(),
             missing: "user-agent".to_owned(),
         });
-        assert!(
-            matches!(&missing, SeleniumBaseError::Plugin { plugin, .. } if plugin == "stealth")
-        );
+        assert!(matches!(missing.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "stealth"));
         assert!(missing.to_string().contains("`user-agent`"), "{missing}");
 
         let other = SeleniumBaseError::from(PluginError::other("no reason"));
-        assert!(matches!(&other, SeleniumBaseError::Plugin { plugin, .. } if plugin.is_empty()));
+        assert!(matches!(other.kind(), ErrorKind::Plugin{ plugin, .. } if plugin.is_empty()));
         assert!(other.hint().unwrap().starts_with("A plugin"));
     }
 
@@ -1791,8 +1971,8 @@ mod tests {
     fn the_newer_plugin_errors_name_the_plugin_that_is_at_fault() {
         use seleniumbase_rs_plugin::PluginError as E;
 
-        let named = |error: E| match SeleniumBaseError::from(error) {
-            SeleniumBaseError::Plugin { plugin, .. } => plugin,
+        let named = |error: E| match SeleniumBaseError::from(error).into_kind() {
+            ErrorKind::Plugin { plugin, .. } => plugin,
             other => panic!("{other:?}"),
         };
         let owned = |text: &str| text.to_owned();
@@ -1849,10 +2029,11 @@ mod tests {
 
     #[test]
     fn the_strategy_named_in_an_error_is_the_one_the_lookup_uses() {
-        let strategy = |selector: &str| match SeleniumBaseError::element_not_found(selector) {
-            SeleniumBaseError::ElementNotFound { strategy, .. } => strategy,
-            other => panic!("{other}"),
-        };
+        let strategy =
+            |selector: &str| match SeleniumBaseError::element_not_found(selector).into_kind() {
+                ErrorKind::ElementNotFound { strategy, .. } => strategy,
+                other => panic!("{other}"),
+            };
         assert_eq!(strategy("text=Home"), "link text");
         assert_eq!(strategy("p_link=Ho"), "partial link text");
         assert_eq!(strategy("parent::div"), "xpath");
@@ -1934,7 +2115,7 @@ mod tests {
             hint(SeleniumBaseError::network("https://a.test", 503, "no")).contains("Server error")
         );
         assert!(
-            hint(SeleniumBaseError::Io(std::io::Error::from(
+            hint(SeleniumBaseError::from(std::io::Error::from(
                 std::io::ErrorKind::NotFound
             )))
             .contains("does not exist")
@@ -2031,10 +2212,7 @@ mod tests {
     #[test]
     fn a_database_driver_error_keeps_its_cause() {
         let cause = std::io::Error::other("locked");
-        let error = SeleniumBaseError::DatabaseDriver {
-            message: cause.to_string(),
-            source: Box::new(cause),
-        };
+        let error = SeleniumBaseError::new(ErrorKind::Database(cause.to_string()), cause);
         assert_eq!(error.to_string(), "database error: locked");
         assert_eq!(error.category(), "database");
         assert_eq!(error.exit_code(), 6);
@@ -2048,10 +2226,9 @@ mod tests {
         use seleniumbase_rs_plugin::PluginError;
         let error = SeleniumBaseError::from(PluginError::DuplicateName("twice".to_owned()));
         assert!(error.to_string().starts_with("plugin error:"));
-        match &error {
-            SeleniumBaseError::Plugin { plugin, source, .. } => {
+        match error.kind() {
+            ErrorKind::Plugin { plugin, .. } => {
                 assert_eq!(plugin, "twice");
-                assert!(source.is_some());
             }
             other => panic!("{other}"),
         }

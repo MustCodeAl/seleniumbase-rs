@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use seleniumbase_rs::SeleniumBaseError;
+use seleniumbase_rs::ErrorKind;
 use seleniumbase_rs::js_code::quote;
 use seleniumbase_rs::sb_cdp::{Browser, MockCtrl, Page};
 use serde_json::{Value, json};
@@ -345,7 +345,7 @@ async fn a_name_that_would_leave_the_folder_is_refused() {
         .expect_err("a suggested name with a directory part is not a file name");
 
     assert!(
-        matches!(error, SeleniumBaseError::InvalidConfig(_)),
+        matches!(error.kind(), ErrorKind::InvalidConfig(_)),
         "{error:?}"
     );
 }
@@ -364,7 +364,7 @@ async fn a_download_the_browser_says_finished_but_left_no_file_for_is_an_error()
         .expect_err("there is no file");
 
     assert!(
-        matches!(&error, SeleniumBaseError::Download { reason, .. } if reason.contains("ghost.bin")),
+        matches!(error.kind(), ErrorKind::Download{ reason, .. } if reason.contains("ghost.bin")),
         "{error:?}"
     );
 }
@@ -406,7 +406,7 @@ async fn a_download_the_browser_cancels_is_reported_as_failed() {
         .expect_err("the download was cancelled");
 
     assert!(
-        matches!(&error, SeleniumBaseError::Download { reason, .. } if reason.contains("cancel")),
+        matches!(error.kind(), ErrorKind::Download{ reason, .. } if reason.contains("cancel")),
         "{error:?}"
     );
 }
@@ -422,8 +422,8 @@ async fn a_download_that_never_begins_times_out_naming_the_address() {
         .expect_err("nothing was downloaded");
 
     assert!(
-        matches!(&error, SeleniumBaseError::WaitTimeout(message)
-            if message.contains("https://files.test/never") && message.contains("begin")),
+        matches!(error.kind(), ErrorKind::WaitTimeout(message)
+        if message.contains("https://files.test/never") && message.contains("begin")),
         "{error:?}"
     );
 }
@@ -441,7 +441,7 @@ async fn a_download_that_never_finishes_times_out_and_says_it_began() {
         .expect_err("the download never ends");
 
     assert!(
-        matches!(&error, SeleniumBaseError::WaitTimeout(message) if message.contains("finish")),
+        matches!(error.kind(), ErrorKind::WaitTimeout(message) if message.contains("finish")),
         "{error:?}"
     );
 }
@@ -466,8 +466,8 @@ async fn a_page_that_cannot_fetch_the_url_fails_at_once_with_the_reason() {
         .expect_err("the server has no such file");
 
     assert!(
-        matches!(&error, SeleniumBaseError::Download { url, reason }
-            if url == "https://files.test/missing" && reason.contains("404")),
+        matches!(error.kind(), ErrorKind::Download{ url, reason }
+        if url == "https://files.test/missing" && reason.contains("404")),
         "{error:?}"
     );
     assert!(
@@ -542,7 +542,7 @@ async fn a_path_with_no_file_name_is_refused_before_the_browser_is_asked() {
         .expect_err("there is no file name in the path");
 
     assert!(
-        matches!(error, SeleniumBaseError::InvalidConfig(_)),
+        matches!(error.kind(), ErrorKind::InvalidConfig(_)),
         "{error:?}"
     );
     assert_eq!(steps(&mock), Vec::<&str>::new());
@@ -586,8 +586,8 @@ async fn a_click_that_starts_no_download_times_out_naming_the_selector() {
         .expect_err("the click started no download");
 
     assert!(
-        matches!(&error, SeleniumBaseError::WaitTimeout(message)
-            if message.contains("#plain-link") && message.contains("begin")),
+        matches!(error.kind(), ErrorKind::WaitTimeout(message)
+        if message.contains("#plain-link") && message.contains("begin")),
         "{error:?}"
     );
 }
@@ -630,7 +630,7 @@ async fn a_file_that_does_not_arrive_times_out_naming_it_and_the_folder() {
         .await
         .expect_err("the download did not finish");
 
-    let SeleniumBaseError::WaitTimeout(message) = &error else {
+    let ErrorKind::WaitTimeout(message) = error.kind() else {
         panic!("expected a WaitTimeout, got {error:?}");
     };
     assert!(message.contains("half.zip"), "{message}");
@@ -651,7 +651,7 @@ async fn only_a_plain_file_name_can_be_asserted() {
             .await
             .expect_err("not a plain file name");
         assert!(
-            matches!(error, SeleniumBaseError::InvalidConfig(_)),
+            matches!(error.kind(), ErrorKind::InvalidConfig(_)),
             "{name:?}: {error:?}"
         );
     }

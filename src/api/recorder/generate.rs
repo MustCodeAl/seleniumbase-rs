@@ -482,29 +482,38 @@ fn step_row(command: &RecordedCommand) -> Option<(&'static str, StepForm, &str, 
 /// The Gherkin step (without its keyword) in Python's `behave_helper`
 /// wording, or why there is none.
 fn gherkin_step(action: &RecordedAction) -> Result<String, String> {
-    use RecordedCommand as C;
     let command = &action.command;
     if let Some((wording, form, target, value)) = step_row(command) {
-        return Ok(match form {
-            Wording => wording.to_owned(),
-            One => format!("{wording} {}", quoted(target)),
-            Element => format!("{wording} {}", quoted_selector(target)),
-            Typing(joint) => {
-                let text = step_text(value);
-                format!("{wording} {} {joint} {}", quoted(&text), quoted(target))
-            }
-            Two(joint) => format!("{wording} {} {joint} {}", quoted(target), quoted(value)),
-            Assertion => {
-                let text = quoted(&step_text(value));
-                if target == "html" {
-                    format!("{wording} {text}")
-                } else {
-                    format!("{wording} {text} in {}", quoted(target))
-                }
-            }
-        });
+        return Ok(format_row_step(wording, form, target, value));
     }
-    // The steps that do more with their arguments than a row can say.
+    special_gherkin_step(command)
+}
+
+/// Formats one row of [`step_row`] into its Gherkin step text.
+fn format_row_step(wording: &'static str, form: StepForm, target: &str, value: &str) -> String {
+    match form {
+        Wording => wording.to_owned(),
+        One => format!("{wording} {}", quoted(target)),
+        Element => format!("{wording} {}", quoted_selector(target)),
+        Typing(joint) => {
+            let text = step_text(value);
+            format!("{wording} {} {joint} {}", quoted(&text), quoted(target))
+        }
+        Two(joint) => format!("{wording} {} {joint} {}", quoted(target), quoted(value)),
+        Assertion => {
+            let text = quoted(&step_text(value));
+            if target == "html" {
+                format!("{wording} {text}")
+            } else {
+                format!("{wording} {text} in {}", quoted(target))
+            }
+        }
+    }
+}
+
+/// Formats Gherkin steps whose arguments need more than a [`step_row`] pattern.
+fn special_gherkin_step(command: &RecordedCommand) -> Result<String, String> {
+    use RecordedCommand as C;
     Ok(match command {
         C::Captcha { provider } => {
             return Err(super::rust_call::captcha_note(

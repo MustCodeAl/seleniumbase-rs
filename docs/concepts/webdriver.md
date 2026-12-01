@@ -120,13 +120,13 @@ nothing (`BrowserSession::find`, `Element::find`) is `ElementNotFound`, and an `
 method the driver refuses as not interactable is `ElementNotInteractable`.
 
 ```rust
-use seleniumbase_rs::{DriverErrorKind, SeleniumBaseError};
+use seleniumbase_rs::{DriverErrorKind, ErrorKind, SeleniumBaseError};
 
 /// Whether a failed call only found that no alert was open.
 fn no_alert_was_open(error: &SeleniumBaseError) -> bool {
     matches!(
-        error,
-        SeleniumBaseError::WebDriver(driver) if driver.kind() == DriverErrorKind::AlertNotFound
+        error.kind(),
+        ErrorKind::WebDriver(driver) if driver.kind() == DriverErrorKind::AlertNotFound
     )
 }
 ```

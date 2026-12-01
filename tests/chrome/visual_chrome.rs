@@ -20,7 +20,7 @@ use std::time::Duration;
 use seleniumbase_rs::api::run_settings::RunSettings;
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, Page};
 use seleniumbase_rs::visual::{DEFAULT_THRESHOLD, VisualBaseline, VisualOutcome};
-use seleniumbase_rs::{BaseCase, BrowserConfig, SeleniumBaseError};
+use seleniumbase_rs::{BaseCase, BrowserConfig, ErrorKind, SeleniumBaseError};
 
 /// A page with a heading, a line of small print and a coloured block.
 fn page_with(heading: &str, small_print: &str) -> String {
@@ -115,7 +115,7 @@ async fn a_page_matches_its_baseline_and_a_rewritten_heading_does_not() {
         heading < DEFAULT_THRESHOLD,
         "rewritten heading scored {heading}"
     );
-    let SeleniumBaseError::AssertionFailed(message) = error else {
+    let ErrorKind::AssertionFailed(message) = error.kind() else {
         panic!("expected an assertion failure, got {error:?}");
     };
     eprintln!("{message}");
@@ -173,7 +173,10 @@ async fn assert_visual_match_sees_a_colour_change_check_window_does_not() {
 
     assert!(layout.is_ok(), "check_window compares tags: {layout:?}");
     assert!(
-        matches!(pixels, Err(SeleniumBaseError::AssertionFailed(_))),
+        matches!(
+            pixels.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::AssertionFailed(_))
+        ),
         "assert_visual_match compares pixels: {pixels:?}"
     );
     assert!(after_reset.is_ok(), "{after_reset:?}");

@@ -24,7 +24,7 @@ use super::capabilities::{debugger_attach_capabilities, session_capabilities};
 
 pub(super) fn validate_mode_support(config: &BrowserConfig) -> Result<(), SeleniumBaseError> {
     if config.is_cdp_enabled() && !config.browser.kind.is_chromium_based() {
-        return Err(SeleniumBaseError::InvalidConfig(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "CDP/UC mode requires a Chromium-based browser, not {}",
             config.browser.kind
         )));
@@ -32,7 +32,7 @@ pub(super) fn validate_mode_support(config: &BrowserConfig) -> Result<(), Seleni
     if config.is_uc_enabled()
         && (config.browser.kind == Browser::ChromeHeadlessShell || headless1_uses_shell(config))
     {
-        return Err(SeleniumBaseError::InvalidConfig(
+        return Err(SeleniumBaseError::invalid_config(
             "chrome-headless-shell cannot run the undetected (UC) mode".to_owned(),
         ));
     }

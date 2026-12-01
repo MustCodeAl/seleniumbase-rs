@@ -72,6 +72,9 @@ pub use resources::{
     ResourceDef, ResourceError, ResourceFuture, SESSION_URI,
 };
 pub use schema::{Prop, Schema};
+/// The type of the bearer token (`HttpOptions::token`, `generate_token`,
+/// `client::Target::Http`) and the trait whose `expose_secret` reads it.
+pub use secrecy::{ExposeSecret, SecretString};
 pub use tool::{Args, Effect, Output, ToolDef, ToolError, ToolFuture};
 
 use std::time::Duration;
@@ -144,8 +147,8 @@ impl std::str::FromStr for Profile {
 ///
 /// # Errors
 ///
-/// Returns [`SeleniumBaseError::Mcp`] if the transport fails to start or
-/// breaks, and [`SeleniumBaseError::Unsupported`] if the signal handlers
+/// Returns [`ErrorKind::Mcp`](crate::ErrorKind::Mcp) if the transport fails to start or
+/// breaks, and [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the signal handlers
 /// cannot be installed.
 pub async fn serve(profile: Profile) -> Result<(), SeleniumBaseError> {
     serve_with(profile, Settings::from_env()).await

@@ -19,7 +19,7 @@ use crate::cli::plugin_cmd;
 use crate::config::RuntimeConfig;
 use crate::config::plugins::PluginSelection;
 use crate::config::settings::Settings;
-use crate::error::{DriverError, DriverErrorKind, SeleniumBaseError};
+use crate::error::{DriverError, DriverErrorKind, ErrorKind, SeleniumBaseError};
 use crate::mcp::devtools::redact_setting;
 use crate::mcp::failure::FailureReport;
 use crate::mcp::support::{json_output, nonempty};
@@ -94,7 +94,7 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
 /// Every category of [`SeleniumBaseError`] and the start of the message its
 /// `Display` writes, so a message can be told from its text. A test builds each
 /// category and checks that its message starts as written here.
-const CATEGORIES: [(&str, &str); 33] = [
+const CATEGORIES: [(&str, &str); 32] = [
     ("element_not_found", "element not found: "),
     ("element_not_interactable", "element not interactable: "),
     ("stale_element", "stale element reference: "),
@@ -124,7 +124,6 @@ const CATEGORIES: [(&str, &str); 33] = [
     ("authentication", "authentication error: "),
     ("mcp", "MCP tool "),
     ("python_migration", "Python migration error: "),
-    ("skipped", "test skipped: "),
     ("test_lifecycle", "browser test lifecycle failed: "),
     ("database", "database error: "),
     ("plugin", "plugin error: "),
@@ -163,7 +162,7 @@ const TOOL_KINDS: [(&str, &str, &str); 4] = [
 
 /// Every value `explain_error` takes as a category: the library's, then the
 /// server's own.
-const ALL_CATEGORIES: [&str; 37] = [
+const ALL_CATEGORIES: [&str; 36] = [
     "element_not_found",
     "element_not_interactable",
     "stale_element",
@@ -193,7 +192,6 @@ const ALL_CATEGORIES: [&str; 37] = [
     "authentication",
     "mcp",
     "python_migration",
-    "skipped",
     "test_lifecycle",
     "database",
     "plugin",
@@ -268,41 +266,35 @@ fn quoted(text: &str) -> (&str, &str) {
     inner.split_once('\'').unwrap_or((inner, ""))
 }
 
+const DRIVER_KIND_NEEDLES: &[(&str, DriverErrorKind)] = &[
+    ("no such element", DriverErrorKind::ElementNotFound),
+    ("stale element", DriverErrorKind::StaleElement),
+    ("click intercepted", DriverErrorKind::ElementNotInteractable),
+    ("not interactable", DriverErrorKind::ElementNotInteractable),
+    ("no such frame", DriverErrorKind::FrameNotFound),
+    ("no such window", DriverErrorKind::WindowNotFound),
+    ("no such alert", DriverErrorKind::AlertNotFound),
+    ("no such cookie", DriverErrorKind::CookieNotFound),
+    ("javascript error", DriverErrorKind::ScriptFailed),
+    ("session not created", DriverErrorKind::BrowserLaunch),
+    ("only supports", DriverErrorKind::BrowserLaunch),
+    ("invalid argument", DriverErrorKind::InvalidArgument),
+    ("invalid session", DriverErrorKind::Unreachable),
+    ("disconnected", DriverErrorKind::Unreachable),
+    ("timeout", DriverErrorKind::TimedOut),
+    ("timed out", DriverErrorKind::TimedOut),
+];
+
 /// The kind of driver failure that `text` describes, from the words the driver used.
 ///
 /// This is the one place that reads the words: the error the text came from is gone, and the
 /// text is all there is to tell its advice from.
 fn driver_kind_of(text: &str) -> DriverErrorKind {
-    use DriverErrorKind as Kind;
     let text = text.to_lowercase();
-    let says = |words: &[&str]| words.iter().any(|word| text.contains(word));
-    if says(&["no such element"]) {
-        Kind::ElementNotFound
-    } else if says(&["stale element"]) {
-        Kind::StaleElement
-    } else if says(&["click intercepted", "not interactable"]) {
-        Kind::ElementNotInteractable
-    } else if says(&["no such frame"]) {
-        Kind::FrameNotFound
-    } else if says(&["no such window"]) {
-        Kind::WindowNotFound
-    } else if says(&["no such alert"]) {
-        Kind::AlertNotFound
-    } else if says(&["no such cookie"]) {
-        Kind::CookieNotFound
-    } else if says(&["javascript error"]) {
-        Kind::ScriptFailed
-    } else if says(&["session not created", "only supports"]) {
-        Kind::BrowserLaunch
-    } else if says(&["invalid argument"]) {
-        Kind::InvalidArgument
-    } else if says(&["invalid session", "disconnected"]) {
-        Kind::Unreachable
-    } else if says(&["timeout", "timed out"]) {
-        Kind::TimedOut
-    } else {
-        Kind::Other
-    }
+    DRIVER_KIND_NEEDLES
+        .iter()
+        .find_map(|&(needle, kind)| text.contains(needle).then_some(kind))
+        .unwrap_or(DriverErrorKind::Other)
 }
 
 /// The error of `category` that `rest` (the message after the category's
@@ -338,19 +330,22 @@ fn rebuild(category: &str, rest: &str) -> Option<SeleniumBaseError> {
                 .unwrap_or(2);
             E::strict_mode_violation(selector, count)
         }
-        "invalid_selector" => E::InvalidSelector(rest.to_owned()),
-        "wait_timeout" => E::WaitTimeout(rest.to_owned()),
+        "invalid_selector" => E::from(ErrorKind::InvalidSelector(rest.to_owned())),
+        "wait_timeout" => E::wait_timeout(rest, None),
         "browser_launch" => {
             let (binary, after) = quoted(rest);
             E::browser_launch(binary, after.trim_start_matches(':').trim())
         }
         "browser_disconnected" => E::browser_disconnected(rest),
-        "session_not_started" => E::SessionNotStarted,
+        "session_not_started" => E::session_not_started(),
         "navigation" => {
             let (url, after) = quoted(rest);
             E::navigation(url, after.trim().trim_start_matches("failed:").trim())
         }
-        "webdriver" => E::WebDriver(DriverError::new(driver_kind_of(rest), rest)),
+        "webdriver" => E::from(ErrorKind::WebDriver(DriverError::new(
+            driver_kind_of(rest),
+            rest,
+        ))),
         "cdp_driver" => E::cdp_driver(rest),
         "playwright" => E::playwright(rest),
         "patcher" => {
@@ -373,8 +368,8 @@ fn rebuild(category: &str, rest: &str) -> Option<SeleniumBaseError> {
             let (url, after) = quoted(rest);
             E::download(url, after.trim_start_matches(':').trim())
         }
-        "io" => E::Io(std::io::Error::new(io_kind(rest), rest.to_owned())),
-        "json" => E::Json(json_error(rest)),
+        "io" => E::from(std::io::Error::new(io_kind(rest), rest.to_owned())),
+        "json" => E::from(json_error(rest)),
         "parse" => {
             let (expected, input) = rest.split_once(", got '").unwrap_or((rest, ""));
             E::parse(input.trim_end_matches('\''), expected)
@@ -391,9 +386,8 @@ fn rebuild(category: &str, rest: &str) -> Option<SeleniumBaseError> {
             E::mcp(tool, after.trim().trim_start_matches("failed:").trim())
         }
         "python_migration" => E::python_migration(rest),
-        "skipped" => E::skipped(rest),
         "test_lifecycle" => E::test_lifecycle(rest),
-        "database" => E::Database(rest.to_owned()),
+        "database" => E::database(rest),
         "plugin" => E::plugin("", rest),
         _ => return None,
     })
@@ -910,12 +904,12 @@ mod tests {
             );
             seen.push(category);
         }
-        let mut listed: Vec<&str> = ALL_CATEGORIES[..33].to_vec();
+        let mut listed: Vec<&str> = ALL_CATEGORIES[..32].to_vec();
         listed.sort_unstable();
         seen.sort_unstable();
         assert_eq!(listed, seen);
         let kinds: Vec<&str> = TOOL_KINDS.iter().map(|(kind, _, _)| *kind).collect();
-        assert_eq!(kinds, ALL_CATEGORIES[33..]);
+        assert_eq!(kinds, ALL_CATEGORIES[32..]);
         assert!(rebuild("not_a_category", "x").is_none());
     }
 

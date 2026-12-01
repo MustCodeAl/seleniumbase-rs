@@ -51,10 +51,8 @@ fn require_page_url(url: &str, role: &str) -> Result<(), SeleniumBaseError> {
     if is_valid_url_text(url) {
         Ok(())
     } else {
-        Err(SeleniumBaseError::Parse {
-            input: url.to_owned(),
-            expected: format!("a valid URL for {role}"),
-        })
+        Err(SeleniumBaseError::from(ErrorKind::Parse { input: url.to_owned(),
+        expected: format!("a valid URL for {role}"), }))
     }
 }
 
@@ -214,7 +212,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Parse`] if either page is not a URL that
+    /// Returns [`ErrorKind::Parse`] if either page is not a URL that
     /// [`is_valid_url`](Self::is_valid_url) accepts, before anything is sent
     /// to the browser, and the usual wait and driver errors for the steps.
     ///
@@ -286,14 +284,12 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if fewer than two pages are
-    /// given and [`SeleniumBaseError::Parse`] if any is not a valid URL; both
+    /// Returns [`ErrorKind::InvalidConfig`] if fewer than two pages are
+    /// given and [`ErrorKind::Parse`] if any is not a valid URL; both
     /// are checked before the first click.
     pub async fn generate_referral_chain(&mut self, pages: &[&str]) -> Result<(), SeleniumBaseError> {
         if pages.len() < 2 {
-            return Err(SeleniumBaseError::InvalidConfig(
-                "a referral chain needs at least two website pages".to_owned(),
-            ));
+            return Err(SeleniumBaseError::invalid_config("a referral chain needs at least two website pages".to_owned()));
         }
         for page in pages {
             require_page_url(page, "a page of the chain")?;
@@ -334,7 +330,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidSelector`] for XPath that has no CSS
+    /// Returns [`ErrorKind::InvalidSelector`] for XPath that has no CSS
     /// equivalent and for link text (`link=Home`), which CSS cannot select.
     pub fn convert_to_css_selector(&self, selector: &str) -> Result<String, SeleniumBaseError> {
         match SelectorRef::auto(selector) {
@@ -345,7 +341,7 @@ impl BaseCase {
             SelectorRef::TagName(tag) => Ok(tag.to_owned()),
             SelectorRef::ClassName(class) => Ok(format!(".{class}")),
             SelectorRef::LinkText(_) | SelectorRef::PartialLinkText(_) => {
-                Err(SeleniumBaseError::InvalidSelector(format!(
+                Err(SeleniumBaseError::invalid_selector(format!(
                     "'{selector}' selects a link by its text, which has no CSS equivalent"
                 )))
             }
@@ -398,7 +394,7 @@ impl BaseCase {
         if condition {
             Ok(())
         } else {
-            Err(SeleniumBaseError::AssertionFailed(message.to_owned()))
+            Err(SeleniumBaseError::assertion_failed(message.to_owned()))
         }
     }
 
@@ -421,7 +417,7 @@ impl BaseCase {
         if actual == expected {
             Ok(())
         } else {
-            Err(SeleniumBaseError::AssertionFailed(format!(
+            Err(SeleniumBaseError::assertion_failed(format!(
                 "{}: expected {:?}, got {:?}",
                 message, expected, actual
             )))
@@ -438,7 +434,7 @@ impl BaseCase {
         if actual != not_expected {
             Ok(())
         } else {
-            Err(SeleniumBaseError::AssertionFailed(format!(
+            Err(SeleniumBaseError::assertion_failed(format!(
                 "{}: unexpected value {:?}",
                 message, actual
             )))
@@ -451,7 +447,7 @@ impl BaseCase {
         value: Option<T>,
         message: &str,
     ) -> Result<T, SeleniumBaseError> {
-        value.ok_or_else(|| SeleniumBaseError::AssertionFailed(message.to_owned()))
+        value.ok_or_else(|| SeleniumBaseError::assertion_failed(message.to_owned()))
     }
 
     /// Fails the test if `value` is Some, with a custom message.
@@ -463,7 +459,7 @@ impl BaseCase {
         if value.is_none() {
             Ok(())
         } else {
-            Err(SeleniumBaseError::AssertionFailed(message.to_owned()))
+            Err(SeleniumBaseError::assertion_failed(message.to_owned()))
         }
     }
 
@@ -472,12 +468,38 @@ impl BaseCase {
     where
         F: FnOnce() -> Result<T, SeleniumBaseError>,
     {
-        f().map_err(|e| SeleniumBaseError::AssertionFailed(format!("{}: {}", message, e)))
+        f().map_err(|e| SeleniumBaseError::assertion_failed(format!("{}: {}", message, e)))
     }
 
     /// Marks the current test as skipped with `message`.
+    ///
+    /// # Errors
+    ///
+    /// Always returns an error so the caller exits early with `?`; test runners
+    /// ([`run_browser_test`](crate::run_browser_test), `Sb::run`) read [`skip_reason`](Self::skip_reason)
+    /// and record the test as skipped rather than failed.
     pub fn skip_test(&self, message: &str) -> Result<(), SeleniumBaseError> {
-        Err(SeleniumBaseError::Skipped(message.to_owned()))
+        *crate::common::poison::locked(&self.skip_reason) = Some(message.to_owned());
+        Err(SeleniumBaseError::test_lifecycle(format!(
+            "test skipped: {message}"
+        )))
+    }
+
+    /// Whether [`skip_test`](Self::skip_test), `--esc-end`, or a recorder quit marked this case skipped.
+    #[must_use]
+    pub fn is_skipped(&self) -> bool {
+        crate::common::poison::locked(&self.skip_reason).is_some()
+    }
+
+    /// The reason this case was skipped, if [`is_skipped`](Self::is_skipped) is true.
+    #[must_use]
+    pub fn skip_reason(&self) -> Option<String> {
+        crate::common::poison::locked(&self.skip_reason).clone()
+    }
+
+    /// Takes and clears any skip reason recorded on this case.
+    pub(crate) fn take_skip_reason(&mut self) -> Option<String> {
+        crate::common::poison::locked(&self.skip_reason).take()
     }
 }
 
@@ -519,14 +541,8 @@ mod tests_check_window {
         assert_eq!(css("#a > .b").unwrap(), "#a > .b");
         assert_eq!(css("//ul/li[2]").unwrap(), "ul > li:nth-of-type(2)");
         // A link text has no CSS; so does XPath that CSS cannot say.
-        assert!(matches!(
-            css("link=Home"),
-            Err(SeleniumBaseError::InvalidSelector(_))
-        ));
-        assert!(matches!(
-            css("//a[text()='Home']"),
-            Err(SeleniumBaseError::InvalidSelector(_))
-        ));
+        assert!(matches!(css("link=Home").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidSelector(_)) ));
+        assert!(matches!(css("//a[text()='Home']").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidSelector(_)) ));
     }
 
     #[test]

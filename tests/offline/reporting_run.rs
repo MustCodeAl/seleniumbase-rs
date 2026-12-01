@@ -28,7 +28,7 @@ fn open_with(root: &Path, key: &str, settings: ReportSettings) -> TestRun {
 }
 
 fn boom() -> SeleniumBaseError {
-    SeleniumBaseError::AssertionFailed("title".to_owned())
+    SeleniumBaseError::assertion_failed("title".to_owned())
 }
 
 /// A console that keeps what is printed.
@@ -396,11 +396,7 @@ fn a_skip_is_recorded_with_its_reason_and_is_not_a_failure() {
     let run = open(root.path(), "A");
     let recorder = run.start(TestId::named("s::later")).unwrap();
 
-    recorder
-        .finish(&Err(SeleniumBaseError::Skipped(
-            "no browser here".to_owned(),
-        )))
-        .unwrap();
+    recorder.skip("no browser here").unwrap();
 
     let result = run.snapshot().unwrap().results.remove(0);
     assert_eq!(result.status, TestStatus::Skipped);
@@ -844,7 +840,7 @@ async fn the_finished_run_is_recorded_in_the_results_database_once_asked_for() {
         .unwrap();
     run.start(TestId::named("d::skips"))
         .unwrap()
-        .finish(&Err(SeleniumBaseError::Skipped("no browser".to_owned())))
+        .skip("no browser")
         .unwrap();
     std::mem::forget(run.start(TestId::named("d::killed")).unwrap());
     run.finalize().unwrap();

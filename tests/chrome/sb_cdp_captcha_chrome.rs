@@ -26,8 +26,8 @@ use super::captcha_site;
 use std::time::{Duration, Instant};
 
 use captcha_site::Site;
-use seleniumbase_rs::SeleniumBaseError;
 use seleniumbase_rs::sb_cdp::{Browser, Captcha, Evidence, LaunchOptions, Page, SolveOptions};
+use seleniumbase_rs::{ErrorKind, SeleniumBaseError};
 
 /// How long a test waits for the page to show it cleared.
 const CLEAR_WITHIN: Duration = Duration::from_secs(8);
@@ -272,8 +272,8 @@ async fn a_widget_that_never_clears_fails_with_the_typed_error() {
         .await
         .expect_err("the widget never clears");
 
-    match &error {
-        SeleniumBaseError::Captcha {
+    match error.kind() {
+        ErrorKind::Captcha {
             captcha,
             attempts,
             reason,
@@ -371,7 +371,7 @@ async fn a_zero_interstitial_timeout_leaves_a_script_challenge_at_once() {
         .expect_err("zero interstitial timeout leaves the 2.5s script challenge as WaitTimeout");
 
     assert!(
-        matches!(err, seleniumbase_rs::SeleniumBaseError::WaitTimeout(_)),
+        matches!(err.kind(), seleniumbase_rs::ErrorKind::WaitTimeout(_)),
         "expected WaitTimeout, got {err:?}"
     );
     assert!(

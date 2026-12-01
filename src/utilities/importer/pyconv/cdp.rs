@@ -475,258 +475,8 @@ impl Tr<'_> {
     /// A call of a CDP Mode method (`sb.cdp.click(..)` or a method of
     /// `sb_cdp.Chrome()`).
     pub(super) fn cdp_call(&mut self, method: &str, args: &[Arg]) -> TResult<Rendered> {
-        match method {
-            // The fixture closes the browser.
-            "quit" | "disconnect" | "stop" | "close_browser" => {
-                return Ok(Rendered::plain("", Ty::Unit));
-            }
-            "activate_cdp_mode" => {
-                // `activate_cdp_mode(url)` opens the page; without one the
-                // fixture's page is the CDP page already.
-                return match args.first() {
-                    Some(Arg::Pos(url)) => {
-                        let url = self.str_arg(url)?;
-                        Ok(Rendered::awaiting(
-                            format!("page.goto({url}).await?"),
-                            Ty::Unit,
-                        ))
-                    }
-                    _ => Ok(Rendered::plain("", Ty::Unit)),
-                };
-            }
-            "assert_true" | "assert_false" | "assert_equal" | "assert_not_equal" | "assert_in"
-            | "assert_not_in" => return self.cdp_assert(method, args),
-
-            "click_link" | "click_link_text" => return self.cdp_link("link=", args),
-            "click_partial_link" | "click_partial_link_text" => {
-                return self.cdp_link("p_link=", args);
-            }
-            "find_element" | "select" | "query_selector" => {
-                let selector = self.one_selector(method, args)?;
-                return Ok(Rendered::plain(
-                    format!("page.locator({selector})"),
-                    Ty::Locator,
-                ));
-            }
-            "find_elements" | "select_all" | "query_selector_all" => {
-                let selector = self.one_selector(method, args)?;
-                return Ok(Rendered::awaiting(
-                    format!("page.locator({selector}).all_waiting().await?"),
-                    Ty::List(Box::new(Ty::Locator)),
-                ));
-            }
-            "open_new_tab" => {
-                return Ok(Rendered::awaiting(
-                    "let page = page.browser().new_page().await?",
-                    Ty::Unit,
-                ));
-            }
-            "switch_to_tab" => {
-                let index = match args.first() {
-                    Some(Arg::Pos(index)) => self.argument(K::Int, index)?,
-                    _ => return Err(Skip::error("the 'tab' argument is missing")),
-                };
-                return Ok(Rendered::awaiting(
-                    format!("let page = page.browser().pages().await?.remove({index})"),
-                    Ty::Unit,
-                ));
-            }
-            "scroll_down" => {
-                let amount = match args.first() {
-                    Some(Arg::Pos(val)) => match self.expr(val) {
-                        Ok(v) => format!("({} as f64) * 40.0", v.operand()),
-                        _ => "300.0".to_owned(),
-                    },
-                    _ => "300.0".to_owned(),
-                };
-                self.imports.insert("Scroll");
-                return Ok(Rendered::awaiting(
-                    format!("page.scroll(Scroll::By({amount})).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "scroll_up" => {
-                let amount = match args.first() {
-                    Some(Arg::Pos(val)) => match self.expr(val) {
-                        Ok(v) => format!("-(({} as f64) * 40.0)", v.operand()),
-                        _ => "-300.0".to_owned(),
-                    },
-                    _ => "-300.0".to_owned(),
-                };
-                self.imports.insert("Scroll");
-                return Ok(Rendered::awaiting(
-                    format!("page.scroll(Scroll::By({amount})).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "scroll_into_view" => {
-                let selector = self.one_selector(method, args)?;
-                return Ok(Rendered::awaiting(
-                    format!("page.locator({selector}).scroll_into_view().await?"),
-                    Ty::Unit,
-                ));
-            }
-            "click_if_visible" => {
-                let selector = self.one_selector(method, args)?;
-                return Ok(Rendered::awaiting(
-                    format!(
-                        "if page.locator({selector}).is_visible().await.unwrap_or(false) {{ let _ = page.locator({selector}).click().await; }}"
-                    ),
-                    Ty::Unit,
-                ));
-            }
-            "remove_elements" | "remove_element" => {
-                let selector = self.one_selector(method, args)?;
-                return Ok(Rendered::awaiting(
-                    format!(
-                        "page.evaluate(&format!(\"document.querySelectorAll('{{}}').forEach(el => el.remove())\", {selector})).await?"
-                    ),
-                    Ty::Unit,
-                ));
-            }
-            "save_screenshot_to_logs" | "save_screenshot" => {
-                return Ok(Rendered::awaiting(
-                    "page.screenshot().await?".to_owned(),
-                    Ty::Unit,
-                ));
-            }
-            "solve_captcha" => {
-                return Ok(Rendered::awaiting(
-                    "page.solve_captcha().await?".to_owned(),
-                    Ty::Unit,
-                ));
-            }
-            "internalize_links" => {
-                return Ok(Rendered::awaiting(
-                    "page.internalize_links().await?".to_owned(),
-                    Ty::Unit,
-                ));
-            }
-            "is_element_present" => {
-                let selector = self.one_selector(method, args)?;
-                return Ok(Rendered::awaiting(
-                    format!(
-                        "page.locator({selector}).count().await.map(|c| c > 0).unwrap_or(false)"
-                    ),
-                    Ty::Bool,
-                ));
-            }
-            "is_element_visible" => {
-                let selector = self.one_selector(method, args)?;
-                return Ok(Rendered::awaiting(
-                    format!("page.locator({selector}).is_visible().await.unwrap_or(false)"),
-                    Ty::Bool,
-                ));
-            }
-            "get_endpoint_url" => {
-                return Ok(Rendered::plain(
-                    "\"http://127.0.0.1:9222\".to_string()".to_owned(),
-                    Ty::String,
-                ));
-            }
-            "uc_gui_click_captcha" | "uc_gui_handle_captcha" | "uc_click_captcha" => {
-                return Ok(Rendered::awaiting(
-                    "page.solve_captcha().await?".to_owned(),
-                    Ty::Unit,
-                ));
-            }
-            "uc_gui_press_keys" | "uc_gui_press_key" | "uc_gui_write" => {
-                let key = match args.first() {
-                    Some(Arg::Pos(val)) => match self.expr(val) {
-                        Ok(v) => v.code,
-                        _ => "\"Enter\"".to_owned(),
-                    },
-                    _ => "\"Enter\"".to_owned(),
-                };
-                return Ok(Rendered::awaiting(
-                    format!("page.keyboard().press({key}).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "gui_click_element" => {
-                let selector = self.one_selector(method, args)?;
-                return Ok(Rendered::awaiting(
-                    format!("page.human_click({selector}).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "post_message" => {
-                let msg = match args.first() {
-                    Some(Arg::Pos(val)) => match self.expr(val) {
-                        Ok(v) => v.code,
-                        _ => "\"\"".to_owned(),
-                    },
-                    _ => "\"\"".to_owned(),
-                };
-                return Ok(Rendered::plain(
-                    format!("println!(\"{{}}\", {msg})"),
-                    Ty::Unit,
-                ));
-            }
-            "switch_to_default_driver" | "switch_to_driver" => {
-                return Ok(Rendered::plain("", Ty::Unit));
-            }
-            "get_current_url" => {
-                return Ok(Rendered::awaiting(
-                    "page.url().await?".to_owned(),
-                    Ty::String,
-                ));
-            }
-            "scroll_by_y" => {
-                let y = match args.first() {
-                    Some(Arg::Pos(val)) => match self.expr(val) {
-                        Ok(v) => format!("{} as f64", v.operand()),
-                        _ => "300.0".to_owned(),
-                    },
-                    _ => "300.0".to_owned(),
-                };
-                self.imports.insert("Scroll");
-                return Ok(Rendered::awaiting(
-                    format!("page.scroll(Scroll::By({y})).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "reconnect" => {
-                return Ok(Rendered::awaiting(
-                    "page.reload().await?".to_owned(),
-                    Ty::Unit,
-                ));
-            }
-            "set_messenger_theme" => {
-                let theme = match args.first() {
-                    Some(Arg::Pos(val)) => match self.expr(val) {
-                        Ok(v) => v.code,
-                        _ => "\"default\"".to_owned(),
-                    },
-                    _ => "\"default\"".to_owned(),
-                };
-                return Ok(Rendered::awaiting(
-                    format!("page.set_messenger_theme({theme}).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "wait_for_timeout" => {
-                let ms = match args.first() {
-                    Some(Arg::Pos(val)) => match self.expr(val) {
-                        Ok(v) => v.code,
-                        _ => "1000".to_owned(),
-                    },
-                    _ => "1000".to_owned(),
-                };
-                return Ok(Rendered::awaiting(
-                    format!("tokio::time::sleep(std::time::Duration::from_millis({ms})).await"),
-                    Ty::Unit,
-                ));
-            }
-            "wait_for_selector" => {
-                let selector = self.one_selector(method, args)?;
-                self.imports.insert("State");
-                return Ok(Rendered::awaiting(
-                    format!("page.locator({selector}).wait_for(State::Visible).await?"),
-                    Ty::Unit,
-                ));
-            }
-            _ => {}
+        if let Some(rendered) = self.cdp_special_call(method, args)? {
+            return Ok(rendered);
         }
         let Some(entry) = CDP_TABLE.iter().find(|entry| entry.py.contains(&method)) else {
             return Err(Skip::warn(format!(
@@ -743,6 +493,185 @@ impl Tr<'_> {
             ty: entry.ty.clone(),
             awaits,
         })
+    }
+
+    /// Handles CDP Mode calls with custom argument defaults, shapes, or imports.
+    fn cdp_special_call(&mut self, method: &str, args: &[Arg]) -> TResult<Option<Rendered>> {
+        let rendered = match method {
+            "quit"
+            | "disconnect"
+            | "stop"
+            | "close_browser"
+            | "switch_to_default_driver"
+            | "switch_to_driver" => Rendered::plain("", Ty::Unit),
+            "activate_cdp_mode" => match args.first() {
+                // `activate_cdp_mode(url)` opens the page; without one the
+                // fixture's page is the CDP page already.
+                Some(Arg::Pos(url)) => {
+                    let url = self.str_arg(url)?;
+                    Rendered::awaiting(format!("page.goto({url}).await?"), Ty::Unit)
+                }
+                _ => Rendered::plain("", Ty::Unit),
+            },
+            "assert_true" | "assert_false" | "assert_equal" | "assert_not_equal" | "assert_in"
+            | "assert_not_in" => self.cdp_assert(method, args)?,
+            "click_link" | "click_link_text" => self.cdp_link("link=", args)?,
+            "click_partial_link" | "click_partial_link_text" => self.cdp_link("p_link=", args)?,
+            "open_new_tab" => {
+                Rendered::awaiting("let page = page.browser().new_page().await?", Ty::Unit)
+            }
+            "switch_to_tab" => {
+                let index = match args.first() {
+                    Some(Arg::Pos(index)) => self.argument(K::Int, index)?,
+                    _ => return Err(Skip::error("the 'tab' argument is missing")),
+                };
+                Rendered::awaiting(
+                    format!("let page = page.browser().pages().await?.remove({index})"),
+                    Ty::Unit,
+                )
+            }
+            "scroll_down" | "scroll_up" | "scroll_by_y" => self.cdp_scroll(method, args),
+            "save_screenshot_to_logs" | "save_screenshot" => {
+                Rendered::awaiting("page.screenshot().await?", Ty::Unit)
+            }
+            "solve_captcha"
+            | "uc_gui_click_captcha"
+            | "uc_gui_handle_captcha"
+            | "uc_click_captcha" => Rendered::awaiting("page.solve_captcha().await?", Ty::Unit),
+            "internalize_links" => Rendered::awaiting("page.internalize_links().await?", Ty::Unit),
+            "get_endpoint_url" => {
+                Rendered::plain("\"http://127.0.0.1:9222\".to_string()", Ty::String)
+            }
+            "get_current_url" => Rendered::awaiting("page.url().await?", Ty::String),
+            "reconnect" => Rendered::awaiting("page.reload().await?", Ty::Unit),
+            "uc_gui_press_keys" | "uc_gui_press_key" | "uc_gui_write" => {
+                let key = self.first_expr_or(args, "\"Enter\"");
+                Rendered::awaiting(format!("page.keyboard().press({key}).await?"), Ty::Unit)
+            }
+            "post_message" => {
+                let msg = self.first_expr_or(args, "\"\"");
+                Rendered::plain(format!("println!(\"{{}}\", {msg})"), Ty::Unit)
+            }
+            "set_messenger_theme" => {
+                let theme = self.first_expr_or(args, "\"default\"");
+                Rendered::awaiting(
+                    format!("page.set_messenger_theme({theme}).await?"),
+                    Ty::Unit,
+                )
+            }
+            "wait_for_timeout" => {
+                let ms = self.first_expr_or(args, "1000");
+                Rendered::awaiting(
+                    format!("tokio::time::sleep(std::time::Duration::from_millis({ms})).await"),
+                    Ty::Unit,
+                )
+            }
+            _ => return self.cdp_selector_call(method, args),
+        };
+        Ok(Some(rendered))
+    }
+
+    fn first_expr_or(&mut self, args: &[Arg], default: &str) -> String {
+        match args.first() {
+            Some(Arg::Pos(val)) => match self.expr(val) {
+                Ok(v) => v.code,
+                Err(_) => default.to_owned(),
+            },
+            _ => default.to_owned(),
+        }
+    }
+
+    fn cdp_scroll(&mut self, method: &str, args: &[Arg]) -> Rendered {
+        let fallback = if method == "scroll_up" {
+            "-300.0"
+        } else {
+            "300.0"
+        };
+        let amount = match args.first() {
+            Some(Arg::Pos(val)) => match self.expr(val) {
+                Ok(v) if method == "scroll_down" => format!("({} as f64) * 40.0", v.operand()),
+                Ok(v) if method == "scroll_up" => format!("-(({} as f64) * 40.0)", v.operand()),
+                Ok(v) => format!("{} as f64", v.operand()),
+                Err(_) => fallback.to_owned(),
+            },
+            _ => fallback.to_owned(),
+        };
+        self.imports.insert("Scroll");
+        Rendered::awaiting(
+            format!("page.scroll(Scroll::By({amount})).await?"),
+            Ty::Unit,
+        )
+    }
+
+    fn cdp_selector_call(&mut self, method: &str, args: &[Arg]) -> TResult<Option<Rendered>> {
+        let rendered = match method {
+            "find_element" | "select" | "query_selector" => {
+                let selector = self.one_selector(method, args)?;
+                Rendered::plain(format!("page.locator({selector})"), Ty::Locator)
+            }
+            "find_elements" | "select_all" | "query_selector_all" => {
+                let selector = self.one_selector(method, args)?;
+                Rendered::awaiting(
+                    format!("page.locator({selector}).all_waiting().await?"),
+                    Ty::List(Box::new(Ty::Locator)),
+                )
+            }
+            "scroll_into_view" => {
+                let selector = self.one_selector(method, args)?;
+                Rendered::awaiting(
+                    format!("page.locator({selector}).scroll_into_view().await?"),
+                    Ty::Unit,
+                )
+            }
+            "click_if_visible" => {
+                let selector = self.one_selector(method, args)?;
+                Rendered::awaiting(
+                    format!(
+                        "if page.locator({selector}).is_visible().await.unwrap_or(false) {{ let _ = page.locator({selector}).click().await; }}"
+                    ),
+                    Ty::Unit,
+                )
+            }
+            "remove_elements" | "remove_element" => {
+                let selector = self.one_selector(method, args)?;
+                Rendered::awaiting(
+                    format!(
+                        "page.evaluate(&format!(\"document.querySelectorAll('{{}}').forEach(el => el.remove())\", {selector})).await?"
+                    ),
+                    Ty::Unit,
+                )
+            }
+            "is_element_present" => {
+                let selector = self.one_selector(method, args)?;
+                Rendered::awaiting(
+                    format!(
+                        "page.locator({selector}).count().await.map(|c| c > 0).unwrap_or(false)"
+                    ),
+                    Ty::Bool,
+                )
+            }
+            "is_element_visible" => {
+                let selector = self.one_selector(method, args)?;
+                Rendered::awaiting(
+                    format!("page.locator({selector}).is_visible().await.unwrap_or(false)"),
+                    Ty::Bool,
+                )
+            }
+            "gui_click_element" => {
+                let selector = self.one_selector(method, args)?;
+                Rendered::awaiting(format!("page.human_click({selector}).await?"), Ty::Unit)
+            }
+            "wait_for_selector" => {
+                let selector = self.one_selector(method, args)?;
+                self.imports.insert("State");
+                Rendered::awaiting(
+                    format!("page.locator({selector}).wait_for(State::Visible).await?"),
+                    Ty::Unit,
+                )
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(rendered))
     }
 
     /// `assert_true`, `assert_equal` and `assert_in` as Rust assertions: the

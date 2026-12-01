@@ -139,7 +139,7 @@ sb_steps! {
     fn assert_attribute(sb, selector: String, attribute: String) {
         match sb.attribute(&selector, &attribute).await? {
             Some(_) => Ok(()),
-            None => Err(SeleniumBaseError::AssertionFailed(format!(
+            None => Err(SeleniumBaseError::assertion_failed(format!(
                 "Expected attribute '{attribute}' of '{selector}' to be there"
             ))),
         }

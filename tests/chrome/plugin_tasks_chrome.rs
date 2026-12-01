@@ -23,7 +23,7 @@ use seleniumbase_rs::plugin_api::{
 use seleniumbase_rs::plugin_host::run_task_until;
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
 use seleniumbase_rs::testing::SbCdp;
-use seleniumbase_rs::{Result, SeleniumBaseError, Settings};
+use seleniumbase_rs::{ErrorKind, Result, Settings};
 use serde_json::{Value, json};
 
 type Log = Arc<Mutex<Vec<String>>>;
@@ -182,7 +182,7 @@ async fn the_test_hooks_see_the_real_tab_and_a_plugin_fails_a_passed_test() -> R
     assert!(passed.is_ok(), "{passed:?}");
     let error = failed.expect_err("the plugin failed the test");
     assert!(
-        matches!(error, SeleniumBaseError::AssertionFailed(_)),
+        matches!(error.kind(), ErrorKind::AssertionFailed(_)),
         "{error:?}"
     );
     assert!(

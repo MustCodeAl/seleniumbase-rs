@@ -177,11 +177,13 @@ fn run_three(run: &TestRun) {
         .unwrap();
     run.start(TestId::named("suite_a::tests::fails"))
         .unwrap()
-        .finish(&Err(SeleniumBaseError::AssertionFailed("title".to_owned())))
+        .finish(&Err(SeleniumBaseError::assertion_failed(
+            "title".to_owned(),
+        )))
         .unwrap();
     run.start(TestId::named("suite_b::skips"))
         .unwrap()
-        .finish(&Err(SeleniumBaseError::Skipped("no browser".to_owned())))
+        .skip("no browser")
         .unwrap();
 }
 

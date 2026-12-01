@@ -166,7 +166,7 @@ mod tests_messenger_theme {
             .set_messenger_theme(MessengerSettings::default())
             .await
             .unwrap_err();
-        assert!(matches!(error, SeleniumBaseError::InvalidConfig(_)), "{error:?}");
+        assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)), "{error:?}");
     }
 
     #[tokio::test]
@@ -180,10 +180,7 @@ mod tests_messenger_theme {
             "{}",
             last_script(&driver)
         );
-        assert!(matches!(
-            sb.set_messenger_color("red; } body { display: none").await,
-            Err(SeleniumBaseError::InvalidConfig(_))
-        ));
+        assert!(matches!(sb.set_messenger_color("red; } body { display: none").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
     }
 }
 

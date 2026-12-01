@@ -331,7 +331,7 @@ impl BrowserConfig {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::InvalidConfig`] for an `SB_REMOTE_WEBDRIVER_TIMEOUT` that is not a
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for an `SB_REMOTE_WEBDRIVER_TIMEOUT` that is not a
     /// number of seconds.
     pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Self, SeleniumBaseError> {
         let env = crate::config::env_vars::EnvVars::new("environment variable", var);
@@ -369,7 +369,7 @@ impl BrowserConfig {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] naming the setting. The
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the setting. The
     /// message hides a proxy's password.
     ///
     /// # Examples
@@ -420,6 +420,8 @@ impl BrowserConfig {
         Ok(())
     }
 
+    /// Whether a DevTools connection is configured or implied by the driver mode.
+    #[must_use]
     pub fn is_cdp_enabled(&self) -> bool {
         self.cdp_url.is_some()
             || self.cdp_discovery
@@ -427,10 +429,14 @@ impl BrowserConfig {
             || self.session.driver_mode() == DriverMode::Uc
     }
 
+    /// Whether the session uses undetected (`UC`) mode.
+    #[must_use]
     pub fn is_uc_enabled(&self) -> bool {
         self.session.driver_mode() == DriverMode::Uc
     }
 
+    /// Whether the WebDriver server URL is still the local default.
+    #[must_use]
     pub fn is_default_webdriver_url(&self) -> bool {
         self.session.is_default_webdriver_url()
     }
@@ -524,6 +530,8 @@ mod tests {
         CapabilityOverrides, DeviceMetrics, PageLoadStrategy, VirtualDisplay,
     };
     use crate::browser::reuse::ReuseClass;
+    #[cfg(feature = "plugins")]
+    use crate::error::ErrorKind;
 
     fn built(builder: BrowserConfigBuilder) -> BrowserConfig {
         builder.build().expect("a valid config")
@@ -538,7 +546,7 @@ mod tests {
             .unwrap_err();
 
         assert!(
-            matches!(&error, SeleniumBaseError::Plugin { plugin, .. } if plugin == "no-such-plugin"),
+            matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "no-such-plugin"),
             "{error:?}"
         );
         assert!(error.to_string().contains("known:"), "{error}");

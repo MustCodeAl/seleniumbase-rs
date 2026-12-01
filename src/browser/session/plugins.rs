@@ -23,7 +23,7 @@ impl BrowserSession {
     ///
     /// # Errors
     ///
-    /// [`SeleniumBaseError::Plugin`] for the first package or hook that
+    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for the first package or hook that
     /// fails.
     pub async fn apply_plugins_to_window(&self) -> Result<(), SeleniumBaseError> {
         match &self.plugins {

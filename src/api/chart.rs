@@ -613,7 +613,7 @@ impl Chart {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::Io`] if the file cannot be written.
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the file cannot be written.
     pub fn save<P: AsRef<Path>>(&self, path: P) -> Result<(), SeleniumBaseError> {
         fs::write(path.as_ref(), self.to_page())?;
         Ok(())
@@ -626,7 +626,7 @@ impl Chart {
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError::InvalidConfig`] if `filename` does not end
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `filename` does not end
     /// in `.html` (Python's text, `Chart file must end in ".html"!`) or has a
     /// directory part, or if the folder or the file cannot be written.
     pub fn save_in(
@@ -637,13 +637,13 @@ impl Chart {
         check_filename(&filename)?;
         let path = crate::artifacts::confined_path(folder, filename)?;
         fs::create_dir_all(folder).map_err(|error| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "failed to create the folder '{}' for the chart: {error}",
                 folder.display()
             ))
         })?;
         fs::write(&path, self.to_page()).map_err(|error| {
-            SeleniumBaseError::InvalidConfig(format!(
+            SeleniumBaseError::invalid_config(format!(
                 "failed to write chart '{}': {error}",
                 path.display()
             ))
@@ -656,7 +656,7 @@ impl Chart {
 /// file name, so it cannot leave the folder it is saved to.
 pub(crate) fn check_filename(filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
     if !filename.as_ref().to_string_lossy().ends_with(".html") {
-        return Err(SeleniumBaseError::InvalidConfig(
+        return Err(SeleniumBaseError::invalid_config(
             "Chart file must end in \".html\"!".to_owned(),
         ));
     }
@@ -665,7 +665,7 @@ pub(crate) fn check_filename(filename: impl AsRef<Path>) -> Result<(), SeleniumB
 
 /// The error for a chart name that nothing was created under.
 pub(crate) fn missing_chart(chart_name: &str) -> SeleniumBaseError {
-    SeleniumBaseError::InvalidConfig(format!("Chart {{{chart_name}}} does not exist!"))
+    SeleniumBaseError::invalid_config(format!("Chart {{{chart_name}}} does not exist!"))
 }
 
 /// `name`, or the default name if there is none.
@@ -707,14 +707,7 @@ fn json_for_script(value: &Value) -> String {
         .replace('\u{2029}', "\\u2029")
 }
 
-/// `text` made safe for HTML text and attribute values.
-pub(crate) fn html_escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
-}
+pub(crate) use crate::common::html_escape;
 
 #[cfg(test)]
 mod tests {

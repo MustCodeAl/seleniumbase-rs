@@ -18,7 +18,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use seleniumbase_rs::{BaseCase, BrowserConfig, Cookie, DriverMode, SeleniumBaseError};
+use seleniumbase_rs::{BaseCase, BrowserConfig, Cookie, DriverMode, ErrorKind, SeleniumBaseError};
 
 /// A grey 60 x 40 box that follows the mouse while it is held down.
 const DRAG_PAGE: &str = "data:text/html,<html><body style=\"margin:0\">\
@@ -114,7 +114,7 @@ async fn the_nth_visible_element_counts_from_one() {
 
     let error = sb.click_nth_visible_element("button", 0).await.unwrap_err();
     assert!(
-        matches!(error, SeleniumBaseError::InvalidConfig(_)),
+        matches!(error.kind(), ErrorKind::InvalidConfig(_)),
         "{error:?}"
     );
     assert_eq!(js(&sb, "return document.title").await, "none");
@@ -130,7 +130,7 @@ async fn the_nth_visible_element_counts_from_one() {
 
     let error = sb.click_nth_visible_element("button", 3).await.unwrap_err();
     assert!(
-        matches!(error, SeleniumBaseError::AssertionFailed(_)),
+        matches!(error.kind(), ErrorKind::AssertionFailed(_)),
         "{error:?}"
     );
     sb.quit().await.unwrap();
@@ -222,7 +222,10 @@ async fn waiting_for_an_attribute_can_ask_for_its_value() {
         .timeout(Duration::from_secs(1))
         .await;
     assert!(
-        matches!(wrong, Err(SeleniumBaseError::WaitTimeout(_))),
+        matches!(
+            wrong.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::WaitTimeout(_))
+        ),
         "{wrong:?}"
     );
 

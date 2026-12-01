@@ -627,7 +627,7 @@ fn process_command(pid: u32) -> Result<Option<String>, SeleniumBaseError> {
         .args(["-p", &pid.to_string(), "-o", "command="])
         .output()
         .map_err(|error| {
-            SeleniumBaseError::Unsupported(format!("cannot list processes with `ps`: {error}"))
+            SeleniumBaseError::unsupported(format!("cannot list processes with `ps`: {error}"))
         })?;
     let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
     Ok((output.status.success() && !text.is_empty()).then_some(text))
@@ -640,7 +640,7 @@ fn process_command(pid: u32) -> Result<Option<String>, SeleniumBaseError> {
         .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
         .output()
         .map_err(|error| {
-            SeleniumBaseError::Unsupported(format!(
+            SeleniumBaseError::unsupported(format!(
                 "cannot list processes with `tasklist`: {error}"
             ))
         })?;
@@ -673,7 +673,7 @@ fn signal(pid: u32, force: bool) -> Result<(), SeleniumBaseError> {
             format!("process {pid}"),
             format!("could not signal the Grid process ({status})"),
         )),
-        Err(error) => Err(SeleniumBaseError::Unsupported(format!(
+        Err(error) => Err(SeleniumBaseError::unsupported(format!(
             "cannot signal processes: {error}"
         ))),
     }

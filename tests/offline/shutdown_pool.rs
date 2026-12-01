@@ -9,9 +9,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use seleniumbase_rs::SeleniumBaseError;
 use seleniumbase_rs::common::shutdown::{Outcome, Shutdown, Signal, cleanup_within};
 use seleniumbase_rs::sb_cdp::{Browser, BrowserPool, PoolOptions};
+use seleniumbase_rs::{ErrorKind, SeleniumBaseError};
 use serde_json::json;
 
 /// Every browser the pool has launched.
@@ -80,13 +80,16 @@ async fn a_signal_closes_every_pooled_browser_and_wakes_waiting_workers() {
     );
     let waited = waiter.await.unwrap();
     assert!(
-        matches!(waited, Err(SeleniumBaseError::BrowserDisconnected { .. })),
+        matches!(
+            waited.as_ref().map_err(SeleniumBaseError::kind),
+            Err(ErrorKind::BrowserDisconnected { .. })
+        ),
         "{waited:?}"
     );
     let after = pool.acquire().await.map(drop);
     assert!(matches!(
-        after,
-        Err(SeleniumBaseError::BrowserDisconnected { .. })
+        after.as_ref().map_err(SeleniumBaseError::kind),
+        Err(ErrorKind::BrowserDisconnected { .. })
     ));
     drop((first, second));
 }

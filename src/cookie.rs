@@ -88,6 +88,7 @@ pub struct Cookie {
 
 impl Cookie {
     /// Creates a session cookie for the current page's site.
+    #[must_use]
     pub fn new(name: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
             name: name.into(),

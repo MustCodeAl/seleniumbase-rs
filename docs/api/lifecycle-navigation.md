@@ -25,7 +25,7 @@ CDP Mode gives `sb.cdp` the methods of `sb`: navigation, finding and clicking, t
 waits and assertions, frames, windows and tabs (a window handle is the target id), cookies,
 scripts, screenshots, alerts and the mouse. `BrowserSession::pure_cdp_page()` gives the
 `sb_cdp::Page` for what `BaseCase` has no method for. A method that needs a driver
-(`chromedriver_version`, `cdp_events`, `install_addon`) answers `SeleniumBaseError::Unsupported`
+(`chromedriver_version`, `cdp_events`, `install_addon`) answers `ErrorKind::Unsupported`
 and names the alternative. `reconnect()` re-attaches to the endpoint of the configuration.
 WebDriver session reuse and Recorder Mode are refused for direct attachments. The design is
 [BaseCase over pure CDP](/design/basecase_over_cdp).
