@@ -185,7 +185,7 @@ mod tests_pure_cdp {
 
     #[tokio::test]
     async fn text_and_attributes_are_read_through_the_page() {
-        let (mut sb, mock) = case().await;
+        let (sb, mock) = case().await;
         Page::one().script(&mock);
 
         assert_eq!(sb.text("#go").await.unwrap(), "Hello");

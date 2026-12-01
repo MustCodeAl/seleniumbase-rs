@@ -2314,7 +2314,7 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns the errors of [`current_url`](Self::current_url).
-    pub async fn url(&mut self) -> Result<String, SeleniumBaseError> {
+    pub async fn url(&self) -> Result<String, SeleniumBaseError> {
         self.current_url().await
     }
 
@@ -2323,7 +2323,7 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns the errors of [`title`](Self::title).
-    pub async fn page_title(&mut self) -> Result<String, SeleniumBaseError> {
+    pub async fn page_title(&self) -> Result<String, SeleniumBaseError> {
         self.title().await
     }
 

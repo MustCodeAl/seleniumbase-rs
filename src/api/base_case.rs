@@ -1909,7 +1909,7 @@ impl BaseCase {
     /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed, or the driver
     /// error when reading the attribute.
     pub async fn attribute(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
         attribute_name: &str,
     ) -> Result<Option<String>, SeleniumBaseError> {
@@ -1917,7 +1917,7 @@ impl BaseCase {
     }
 
     async fn attribute_inner(
-        &mut self,
+        &self,
         css: &Selector,
         attribute_name: &str,
     ) -> Result<Option<String>, SeleniumBaseError> {

@@ -64,10 +64,10 @@ pub trait BrowserApi: private::EngineCapability {
     fn go_forward(&self) -> impl Future<Output = crate::Result<()>> + Send;
 
     /// Return the current page title.
-    fn title(&mut self) -> impl Future<Output = crate::Result<String>> + Send;
+    fn title(&self) -> impl Future<Output = crate::Result<String>> + Send;
 
     /// Return the current page URL.
-    fn url(&mut self) -> impl Future<Output = crate::Result<String>> + Send;
+    fn url(&self) -> impl Future<Output = crate::Result<String>> + Send;
 }
 
 /// Element finding and interaction operations.
@@ -95,13 +95,13 @@ pub trait ElementApi: private::EngineCapability {
 
     /// Return the visible text of the element matching `selector`.
     fn text(
-        &mut self,
+        &self,
         selector: impl Into<Selector> + Send,
     ) -> impl Future<Output = crate::Result<String>> + Send;
 
     /// Return the value of attribute `attr` on the element matching `selector`, if any.
     fn attribute(
-        &mut self,
+        &self,
         selector: impl Into<Selector> + Send,
         attr: &str,
     ) -> impl Future<Output = crate::Result<Option<String>>> + Send;
@@ -112,7 +112,7 @@ pub trait ElementApi: private::EngineCapability {
 /// This trait is sealed and cannot be implemented for types outside `seleniumbase-rs`.
 pub trait AssertionApi: private::EngineCapability {
     /// Assert that the page title equals `expected`.
-    fn assert_title(&mut self, expected: &str) -> impl Future<Output = crate::Result<()>> + Send;
+    fn assert_title(&self, expected: &str) -> impl Future<Output = crate::Result<()>> + Send;
 
     /// Assert that the element matching `selector` is visible, waiting for it as
     /// Python's `assert_element` does.
@@ -124,7 +124,7 @@ pub trait AssertionApi: private::EngineCapability {
     /// Assert that `expected` text appears inside the element matching `selector`.
     /// The text comes first and the selector second, as in Python.
     fn assert_text(
-        &mut self,
+        &self,
         expected: &str,
         selector: impl Into<Selector> + Send,
     ) -> impl Future<Output = crate::Result<()>> + Send;
@@ -168,11 +168,11 @@ impl BrowserApi for BaseCase {
         BaseCase::go_forward(self).await
     }
 
-    async fn title(&mut self) -> crate::Result<String> {
+    async fn title(&self) -> crate::Result<String> {
         BaseCase::title(self).await
     }
 
-    async fn url(&mut self) -> crate::Result<String> {
+    async fn url(&self) -> crate::Result<String> {
         BaseCase::url(self).await
     }
 }
@@ -194,12 +194,12 @@ impl ElementApi for BaseCase {
         BaseCase::type_text(self, selector, text).await
     }
 
-    async fn text(&mut self, selector: impl Into<Selector> + Send) -> crate::Result<String> {
+    async fn text(&self, selector: impl Into<Selector> + Send) -> crate::Result<String> {
         BaseCase::text(self, selector).await
     }
 
     async fn attribute(
-        &mut self,
+        &self,
         selector: impl Into<Selector> + Send,
         attr: &str,
     ) -> crate::Result<Option<String>> {
@@ -208,7 +208,7 @@ impl ElementApi for BaseCase {
 }
 
 impl AssertionApi for BaseCase {
-    async fn assert_title(&mut self, expected: &str) -> crate::Result<()> {
+    async fn assert_title(&self, expected: &str) -> crate::Result<()> {
         BaseCase::assert_title(self, expected).await
     }
 
@@ -217,7 +217,7 @@ impl AssertionApi for BaseCase {
     }
 
     async fn assert_text(
-        &mut self,
+        &self,
         expected: &str,
         selector: impl Into<Selector> + Send,
     ) -> crate::Result<()> {
@@ -266,11 +266,11 @@ impl BrowserApi for Page {
         self.forward().await
     }
 
-    async fn title(&mut self) -> crate::Result<String> {
+    async fn title(&self) -> crate::Result<String> {
         Page::title(self).await
     }
 
-    async fn url(&mut self) -> crate::Result<String> {
+    async fn url(&self) -> crate::Result<String> {
         Page::url(self).await
     }
 }
@@ -295,12 +295,12 @@ impl ElementApi for Page {
         field.type_text(text).await
     }
 
-    async fn text(&mut self, selector: impl Into<Selector> + Send) -> crate::Result<String> {
+    async fn text(&self, selector: impl Into<Selector> + Send) -> crate::Result<String> {
         self.locator(selector).text().await
     }
 
     async fn attribute(
-        &mut self,
+        &self,
         selector: impl Into<Selector> + Send,
         attr: &str,
     ) -> crate::Result<Option<String>> {
@@ -309,7 +309,7 @@ impl ElementApi for Page {
 }
 
 impl AssertionApi for Page {
-    async fn assert_title(&mut self, expected: &str) -> crate::Result<()> {
+    async fn assert_title(&self, expected: &str) -> crate::Result<()> {
         self.expect().to_have_title(expected).await
     }
 
@@ -318,7 +318,7 @@ impl AssertionApi for Page {
     }
 
     async fn assert_text(
-        &mut self,
+        &self,
         expected: &str,
         selector: impl Into<Selector> + Send,
     ) -> crate::Result<()> {
@@ -397,11 +397,11 @@ mod tests {
             Ok(())
         }
 
-        async fn title(&mut self) -> crate::Result<String> {
+        async fn title(&self) -> crate::Result<String> {
             Ok("Dashboard".to_owned())
         }
 
-        async fn url(&mut self) -> crate::Result<String> {
+        async fn url(&self) -> crate::Result<String> {
             Ok("https://example.com/dashboard".to_owned())
         }
     }
@@ -429,12 +429,12 @@ mod tests {
             Ok(())
         }
 
-        async fn text(&mut self, selector: impl Into<Selector> + Send) -> crate::Result<String> {
+        async fn text(&self, selector: impl Into<Selector> + Send) -> crate::Result<String> {
             Ok(selector.into().to_string())
         }
 
         async fn attribute(
-            &mut self,
+            &self,
             _selector: impl Into<Selector> + Send,
             attr: &str,
         ) -> crate::Result<Option<String>> {
@@ -443,7 +443,7 @@ mod tests {
     }
 
     impl AssertionApi for Recorder {
-        async fn assert_title(&mut self, expected: &str) -> crate::Result<()> {
+        async fn assert_title(&self, expected: &str) -> crate::Result<()> {
             self.note(format!("assert_title {expected}"));
             Ok(())
         }
@@ -454,7 +454,7 @@ mod tests {
         }
 
         async fn assert_text(
-            &mut self,
+            &self,
             expected: &str,
             selector: impl Into<Selector> + Send,
         ) -> crate::Result<()> {
@@ -501,9 +501,15 @@ mod tests {
     /// The same for the traits whose methods take `&self`.
     fn spawn_checks<E>(sb: Arc<E>) -> tokio::task::JoinHandle<crate::Result<()>>
     where
-        E: AssertionApi + ScreenshotApi + Send + Sync + 'static,
+        E: BrowserApi + ElementApi + AssertionApi + ScreenshotApi + Send + Sync + 'static,
     {
         tokio::spawn(async move {
+            let _ = sb.title().await?;
+            let _ = sb.url().await?;
+            let _ = sb.text("#heading").await?;
+            let _ = sb.attribute("a", "href").await?;
+            sb.assert_title("Dashboard").await?;
+            sb.assert_text("Welcome", "#heading").await?;
             sb.assert_element("#dashboard").await?;
             sb.assert_no_js_errors().await?;
             sb.save_screenshot("shot.png").await?;
@@ -560,6 +566,8 @@ mod tests {
         assert_eq!(
             *engine.calls.lock().unwrap(),
             [
+                "assert_title Dashboard",
+                "assert_text Welcome #heading",
                 "assert_element #dashboard",
                 "assert_no_js_errors",
                 "save_screenshot shot.png",

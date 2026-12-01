@@ -510,7 +510,7 @@ mod tests_form_attributes {
         #[tokio::test]
         async fn an_attribute_that_is_there_is_read_by_the_same_script() {
             let driver = select_page();
-            let mut sb = driver.base_case().await;
+            let sb = driver.base_case().await;
 
             let id = sb.attribute("#pick", "id").await.unwrap();
             assert_eq!(id.as_deref(), Some("pick"));
