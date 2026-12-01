@@ -17,12 +17,10 @@
 use crate::error::SeleniumBaseError;
 use rand::RngExt;
 use regex::bytes::Regex;
-use ring::digest::{SHA256, digest};
-use std::collections::hash_map::DefaultHasher;
+use ring::digest::{Context, SHA256, digest};
 use std::fmt;
 use std::fmt::Write as _;
 use std::fs;
-use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -646,31 +644,79 @@ impl EnginePatch {
         self
     }
 
-    fn cache_fingerprint(&self) -> u64 {
-        let mut hasher = DefaultHasher::new();
+    fn hash_cache_key(&self, ctx: &mut Context) {
+        let Self {
+            scrub_cdc_props,
+            randomize_cdc_prefix,
+            scrub_webdriver_markers,
+            replace_cdc_blocks,
+            scrub_chrome_version,
+            patch_navigator_webdriver,
+            patch_headless_user_agent,
+            scrub_k_automation_controlled,
+            scrub_enable_automation,
+            patch_cdp_runtime_isolate,
+            scrub_dom_automation,
+            scrub_extra_driver_globals,
+            scrub_cdp_serialization_markers,
+            neutralize_source_urls,
+            scrub_testing_brand_markers,
+            scrub_software_renderer_markers,
+            scrub_automation_bindings,
+            scrub_debug_flag_markers,
+            custom_rules,
+            // Backups apply only to ChromedriverPatcher in-place patching, never cached copies.
+            backup: _,
+        } = self;
+
         // Bump format revision when built-in replacement tables change.
-        4u8.hash(&mut hasher);
-        self.scrub_cdc_props.hash(&mut hasher);
-        self.randomize_cdc_prefix.hash(&mut hasher);
-        self.scrub_webdriver_markers.hash(&mut hasher);
-        self.replace_cdc_blocks.hash(&mut hasher);
-        self.scrub_chrome_version.hash(&mut hasher);
-        self.patch_navigator_webdriver.hash(&mut hasher);
-        self.patch_headless_user_agent.hash(&mut hasher);
-        self.scrub_k_automation_controlled.hash(&mut hasher);
-        self.scrub_enable_automation.hash(&mut hasher);
-        self.patch_cdp_runtime_isolate.hash(&mut hasher);
-        self.scrub_dom_automation.hash(&mut hasher);
-        self.scrub_extra_driver_globals.hash(&mut hasher);
-        self.scrub_cdp_serialization_markers.hash(&mut hasher);
-        self.neutralize_source_urls.hash(&mut hasher);
-        self.scrub_testing_brand_markers.hash(&mut hasher);
-        self.scrub_software_renderer_markers.hash(&mut hasher);
-        self.scrub_automation_bindings.hash(&mut hasher);
-        self.scrub_debug_flag_markers.hash(&mut hasher);
-        self.custom_rules.hash(&mut hasher);
-        hasher.finish()
+        ctx.update(b"sbrs-engine-patch-v5");
+        let flags = [
+            *scrub_cdc_props,
+            *randomize_cdc_prefix,
+            *scrub_webdriver_markers,
+            *replace_cdc_blocks,
+            *scrub_chrome_version,
+            *patch_navigator_webdriver,
+            *patch_headless_user_agent,
+            *scrub_k_automation_controlled,
+            *scrub_enable_automation,
+            *patch_cdp_runtime_isolate,
+            *scrub_dom_automation,
+            *scrub_extra_driver_globals,
+            *scrub_cdp_serialization_markers,
+            *neutralize_source_urls,
+            *scrub_testing_brand_markers,
+            *scrub_software_renderer_markers,
+            *scrub_automation_bindings,
+            *scrub_debug_flag_markers,
+        ];
+        for flag in flags {
+            ctx.update(&[u8::from(flag)]);
+        }
+        ctx.update(&(custom_rules.len() as u64).to_le_bytes());
+        for rule in custom_rules {
+            hash_len_prefixed(ctx, rule.needle());
+            hash_len_prefixed(ctx, rule.replacement());
+        }
     }
+}
+
+fn hash_len_prefixed(ctx: &mut Context, bytes: &[u8]) {
+    ctx.update(&(bytes.len() as u64).to_le_bytes());
+    ctx.update(bytes);
+}
+
+fn hash_file_metadata(ctx: &mut Context, path: &Path, meta: &fs::Metadata) {
+    hash_len_prefixed(ctx, path.as_os_str().as_encoded_bytes());
+    ctx.update(&meta.len().to_le_bytes());
+    let (secs, nanos) = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or((0, 0), |d| (d.as_secs(), d.subsec_nanos()));
+    ctx.update(&secs.to_le_bytes());
+    ctx.update(&nanos.to_le_bytes());
 }
 
 /// Replaces the file at `path` with `content` in one step.
@@ -881,9 +927,10 @@ impl ChromeBinaryPatcher {
 
     /// Computes the cached patched-binary path for a specific [`EnginePatch`].
     ///
-    /// The hash incorporates the source path, modification time, and the full
-    /// `spec` fingerprint (preset flags and custom rules), so different patch
-    /// presets never collide in the cache.
+    /// The SHA-256 digest incorporates the source path, byte length, sub-second
+    /// modification time, any discovered companion library's metadata, and the
+    /// full `spec` fingerprint (preset flags and custom rules), so different
+    /// patch configurations or updated binaries never collide in the cache.
     ///
     /// # Errors
     ///
@@ -906,21 +953,23 @@ impl ChromeBinaryPatcher {
                 format!("failed to read chrome binary metadata: {e}"),
             )
         })?;
-        let mtime = meta
-            .modified()
-            .map(|t| {
-                t.duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs()
-            })
-            .unwrap_or(0);
-        let source_str = self.source.display().to_string();
-        let spec_fp = spec.cache_fingerprint();
-        let mut hasher = DefaultHasher::new();
-        source_str.hash(&mut hasher);
-        mtime.hash(&mut hasher);
-        spec_fp.hash(&mut hasher);
-        let hash = format!("{:x}", hasher.finish());
+        let mut ctx = Context::new(&SHA256);
+        ctx.update(b"sbrs-chrome-cache-v5");
+        hash_file_metadata(&mut ctx, &self.source, &meta);
+        if let Some(comp) = self.find_companion_binary()
+            && let Ok(comp_meta) = fs::metadata(&comp)
+        {
+            ctx.update(&[1u8]);
+            hash_file_metadata(&mut ctx, &comp, &comp_meta);
+        } else {
+            ctx.update(&[0u8]);
+        }
+        spec.hash_cache_key(&mut ctx);
+        let digest = ctx.finish();
+        let mut hash = String::with_capacity(32);
+        for byte in &digest.as_ref()[..16] {
+            let _ = write!(hash, "{byte:02x}");
+        }
         Ok(base
             .join("seleniumbase-rs")
             .join("chrome-patches")
@@ -1023,6 +1072,12 @@ fn patch_to_cached_copy(
     }
 
     tracing::info!(source = %source_str, dest = %out.display(), "patching browser binary copy");
+    let source_meta = fs::metadata(source).map_err(|e| {
+        SeleniumBaseError::patcher(
+            source_str.clone(),
+            format!("failed to read chrome binary metadata: {e}"),
+        )
+    })?;
     let content = fs::read(source).map_err(|e| {
         SeleniumBaseError::patcher(
             source_str.clone(),
@@ -1032,43 +1087,78 @@ fn patch_to_cached_copy(
 
     let patched = apply_binary_patches(content, spec);
 
-    if let Some(parent) = out.parent() {
-        fs::create_dir_all(parent).map_err(|e| {
-            SeleniumBaseError::patcher(
-                source_str.clone(),
-                format!("failed to create patch cache dir: {e}"),
-            )
-        })?;
-    }
-    fs::write(out, patched).map_err(|e| {
+    let parent = out.parent().ok_or_else(|| {
         SeleniumBaseError::patcher(
             source_str.clone(),
-            format!("failed to write patched chrome binary: {e}"),
+            format!(
+                "cached binary path '{}' has no parent directory",
+                out.display()
+            ),
         )
     })?;
+    fs::create_dir_all(parent).map_err(|e| {
+        SeleniumBaseError::patcher(
+            source_str.clone(),
+            format!("failed to create patch cache dir: {e}"),
+        )
+    })?;
+
+    // Stage into a sibling temp file, set permissions and ad-hoc signature before
+    // renaming so an interrupted write never poisons the cache.
+    let mut temp = tempfile::Builder::new()
+        .prefix(".patching-")
+        .tempfile_in(parent)
+        .map_err(|e| {
+            SeleniumBaseError::patcher(
+                source_str.clone(),
+                format!("failed to create staging file for patched chrome binary: {e}"),
+            )
+        })?;
+    {
+        use std::io::Write as _;
+        temp.as_file_mut()
+            .write_all(&patched)
+            .and_then(|()| temp.as_file_mut().flush())
+            .map_err(|e| {
+                SeleniumBaseError::patcher(
+                    source_str.clone(),
+                    format!("failed to write patched chrome binary: {e}"),
+                )
+            })?;
+    }
+    let temp_path = temp.into_temp_path();
 
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(out)
-            .map_err(|e| {
-                SeleniumBaseError::patcher(
-                    source_str.clone(),
-                    format!("failed to read patched binary permissions: {e}"),
-                )
-            })?
-            .permissions();
+        let mut perms = source_meta.permissions();
         perms.set_mode(perms.mode() | 0o111);
-        fs::set_permissions(out, perms).map_err(|e| {
+        fs::set_permissions(&temp_path, perms).map_err(|e| {
             SeleniumBaseError::patcher(
                 source_str.clone(),
                 format!("failed to make patched binary executable: {e}"),
             )
         })?;
     }
+    #[cfg(not(unix))]
+    let _ = source_meta;
 
     #[cfg(target_os = "macos")]
-    strip_binary_signature(out)?;
+    crate::browser::driver_access::make_runnable(
+        &temp_path,
+        crate::browser::driver_access::CodeSignature::Resign,
+    )?;
+
+    temp_path.persist(out).map_err(|e| {
+        SeleniumBaseError::patcher(
+            source_str.clone(),
+            format!(
+                "failed to commit patched chrome binary to {}: {}",
+                out.display(),
+                e.error
+            ),
+        )
+    })?;
 
     tracing::info!(path = %out.display(), "patched binary ready");
     Ok(())
@@ -1215,30 +1305,6 @@ pub fn find_system_chrome_with(lookup: impl Fn(&str) -> Option<String>) -> Optio
     }
 
     None
-}
-
-#[cfg(target_os = "macos")]
-fn strip_binary_signature(path: &Path) -> Result<(), SeleniumBaseError> {
-    if which::which("codesign").is_err() {
-        tracing::warn!("codesign not found; patched macOS binary may fail to launch");
-        return Ok(());
-    }
-    let status = std::process::Command::new("codesign")
-        .arg("--remove-signature")
-        .arg(path)
-        .status()
-        .map_err(|e| {
-            SeleniumBaseError::patcher(
-                path.display().to_string(),
-                format!("failed to invoke codesign: {e}"),
-            )
-        })?;
-    if !status.success() {
-        tracing::warn!(path = %path.display(), "codesign --remove-signature failed; patched binary may be rejected by macOS");
-    } else {
-        tracing::debug!(path = %path.display(), "removed code signature from patched binary");
-    }
-    Ok(())
 }
 
 struct MarkerPatterns {
@@ -2241,5 +2307,118 @@ mod advanced_patcher_tests {
         let (patched_opt_in, _) = patch_bytes(payload, &opt_in);
         let after_opt_in = BinaryMarkerReport::from_bytes("chrome", &patched_opt_in);
         assert_eq!(after_opt_in.counts.debug_flag_markers, 0);
+    }
+
+    #[test]
+    fn chrome_binary_patcher_cache_key_tracks_flags_custom_rules_size_and_companion() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        let app_contents = dir.path().join("Google Chrome.app").join("Contents");
+        let exe = app_contents.join("MacOS").join("Google Chrome");
+        let framework = app_contents
+            .join("Frameworks")
+            .join("Google Chrome Framework.framework")
+            .join("Versions")
+            .join("Current")
+            .join("Google Chrome Framework");
+        fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        fs::create_dir_all(framework.parent().unwrap()).unwrap();
+        fs::write(&exe, b"HeadlessChrome").unwrap();
+        fs::write(&framework, b"__webdriver").unwrap();
+
+        let patcher = ChromeBinaryPatcher::new(&exe).cache_dir(&cache);
+        let base_spec = EnginePatch::chrome_binary();
+        let base_path = patcher.patched_path_for(&base_spec).unwrap();
+        assert_eq!(base_path, patcher.patched_path_for(&base_spec).unwrap());
+
+        // Toggling a single flag changes the cache key.
+        let mut toggled = base_spec.clone();
+        toggled.neutralize_source_urls = !toggled.neutralize_source_urls;
+        assert_ne!(base_path, patcher.patched_path_for(&toggled).unwrap());
+
+        // Adding a custom rule changes the cache key.
+        let with_rule = base_spec
+            .clone()
+            .custom_rule(BinaryPatchRule::ascii("HeadlessChrome", "StandardChrome").unwrap());
+        assert_ne!(base_path, patcher.patched_path_for(&with_rule).unwrap());
+
+        // Replacing the source binary with a different size (even in the same second) changes the key.
+        fs::write(&exe, b"HeadlessChrome_v2").unwrap();
+        let after_exe_update = patcher.patched_path_for(&base_spec).unwrap();
+        assert_ne!(base_path, after_exe_update);
+
+        // Updating the companion framework alone also invalidates the cache key.
+        fs::write(&framework, b"__webdriver_updated").unwrap();
+        assert_ne!(
+            after_exe_update,
+            patcher.patched_path_for(&base_spec).unwrap()
+        );
+    }
+
+    #[test]
+    fn chrome_binary_patcher_writes_atomically_leaves_no_temp_files_and_sets_executable() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        let exe = dir.path().join("chrome");
+        fs::write(&exe, b"HeadlessChrome __webdriver").unwrap();
+
+        let patcher = ChromeBinaryPatcher::new(&exe).cache_dir(&cache);
+        let out = patcher.patch(EnginePatch::chrome_binary()).unwrap();
+        assert!(out.exists());
+
+        let leftovers: Vec<_> = fs::read_dir(out.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with(".patching-"))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&out).unwrap().permissions().mode();
+            assert_ne!(
+                mode & 0o111,
+                0,
+                "patched binary must be executable: {mode:o}"
+            );
+        }
+
+        // Subsequent calls reuse the cached binary without modifying it.
+        let cached_bytes = fs::read(&out).unwrap();
+        let second = patcher.patch(EnginePatch::chrome_binary()).unwrap();
+        assert_eq!(second, out);
+        assert_eq!(fs::read(&second).unwrap(), cached_bytes);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn chrome_binary_patcher_ad_hoc_signs_patched_macos_macho_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        let exe = dir.path().join("test-bin-copy");
+        fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+
+        let patcher = ChromeBinaryPatcher::new(&exe).cache_dir(&cache);
+        let patched = patcher.patch(EnginePatch::chrome_binary()).unwrap();
+        let verify = std::process::Command::new("codesign")
+            .args(["--verify", "--strict"])
+            .arg(&patched)
+            .output()
+            .unwrap();
+        assert!(
+            verify.status.success(),
+            "patched Mach-O must carry a valid ad-hoc signature: {}",
+            String::from_utf8_lossy(&verify.stderr)
+        );
+        let run = std::process::Command::new(&patched)
+            .arg("--help")
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "ad-hoc signed patched Mach-O must execute without SIGKILL: {:?}",
+            run.status
+        );
     }
 }

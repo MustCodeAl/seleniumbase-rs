@@ -33,20 +33,27 @@ pub const UC_STEALTH_SCRIPT: &str = r#"
   // 2. Only override navigator.webdriver when not already false (preserves native getter
   //    when --disable-blink-features=AutomationControlled is active).
   try {
-    if (navigator.webdriver !== false) {
+    if (typeof navigator !== 'undefined' && navigator.webdriver !== false) {
       try {
         delete navigator.webdriver;
       } catch (err) {}
-      const proto = Navigator.prototype || Object.getPrototypeOf(navigator);
+      const proto =
+        (typeof Navigator !== 'undefined' && Navigator.prototype) ||
+        Object.getPrototypeOf(navigator);
       if (proto) {
-        Object.defineProperty(proto, 'webdriver', {
-          get: () => false,
-          configurable: true,
-          enumerable: true
-        });
+        const desc = Object.getOwnPropertyDescriptor(proto, 'webdriver');
+        if (!desc || desc.configurable) {
+          try {
+            Object.defineProperty(proto, 'webdriver', {
+              get: () => false,
+              configurable: true,
+              enumerable: true
+            });
+          } catch (defineErr) {}
+        }
       }
     }
-  } catch(err) {}
+  } catch (err) {}
 })();
 "#;
 
@@ -179,5 +186,57 @@ mod tests {
         assert!(CLEAR_CDC_SCRIPT.contains("window"));
         assert!(CLEAR_CDC_SCRIPT.contains("document"));
         assert!(CLEAR_CDC_SCRIPT.contains("cdc_"));
+        assert!(!CLEAR_CDC_SCRIPT.contains("Object.defineProperty"));
+    }
+
+    #[test]
+    fn uc_stealth_script_wraps_define_property_in_try_and_stays_reentrant() {
+        // Every Object.defineProperty call must sit inside a `try { ... } catch`
+        // block and leave the property configurable so re-running is safe.
+        let mut search_from = 0;
+        let mut count = 0;
+        while let Some(rel) = UC_STEALTH_SCRIPT[search_from..].find("Object.defineProperty") {
+            let idx = search_from + rel;
+            count += 1;
+            let before = &UC_STEALTH_SCRIPT[..idx];
+            let try_pos = before
+                .rfind("try {")
+                .expect("Object.defineProperty must be inside a try block");
+            let after_try = &UC_STEALTH_SCRIPT[try_pos..];
+            assert!(
+                after_try.contains("catch (") || after_try.contains("catch("),
+                "try block around Object.defineProperty must have a catch handler"
+            );
+            // Verify brace depth from `try {` to `idx` stays positive (still inside that try block).
+            let mut depth = 0isize;
+            for ch in UC_STEALTH_SCRIPT[try_pos..idx].chars() {
+                match ch {
+                    '{' => depth += 1,
+                    '}' => depth -= 1,
+                    _ => {}
+                }
+            }
+            assert!(
+                depth > 0,
+                "Object.defineProperty at byte {idx} exited its enclosing try block"
+            );
+            let call_window = &UC_STEALTH_SCRIPT[idx..(idx + 180).min(UC_STEALTH_SCRIPT.len())];
+            assert!(
+                call_window.contains("configurable: true"),
+                "Object.defineProperty must keep configurable: true: {call_window}"
+            );
+            search_from = idx + "Object.defineProperty".len();
+        }
+        assert_eq!(count, 1);
+        assert!(!UC_STEALTH_SCRIPT.contains("configurable: false"));
+        assert!(UC_STEALTH_SCRIPT.contains("desc.configurable"));
+        assert!(UC_STEALTH_SCRIPT.contains("navigator.webdriver !== false"));
+
+        // Re-entrancy: both scripts are self-contained IIFEs without top-level bindings.
+        for script in [UC_STEALTH_SCRIPT, CLEAR_CDC_SCRIPT] {
+            let trimmed = script.trim();
+            assert!(trimmed.starts_with("(function()"));
+            assert!(trimmed.ends_with("})();"));
+        }
     }
 }
