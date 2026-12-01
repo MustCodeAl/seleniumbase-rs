@@ -174,6 +174,11 @@ impl BaseCase {
     // ========================================================================
 
     /// Asserts that two values are equal.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `first` does
+    /// not equal `second`.
     pub fn assert_equal<T: PartialEq + std::fmt::Debug>(
         &self,
         first: T,
@@ -189,6 +194,11 @@ impl BaseCase {
     }
 
     /// Alias for `assert_equal`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `first` does
+    /// not equal `second`.
     pub fn assert_equals<T: PartialEq + std::fmt::Debug>(
         &self,
         first: T,
@@ -198,6 +208,11 @@ impl BaseCase {
     }
 
     /// Asserts that two values are not equal.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `first`
+    /// equals `second`.
     pub fn assert_not_equal<T: PartialEq + std::fmt::Debug>(
         &self,
         first: T,
@@ -213,6 +228,11 @@ impl BaseCase {
     }
 
     /// Alias for `assert_not_equal`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `first`
+    /// equals `second`.
     pub fn assert_not_equals<T: PartialEq + std::fmt::Debug>(
         &self,
         first: T,
@@ -222,6 +242,11 @@ impl BaseCase {
     }
 
     /// Asserts that `value` is true.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `value` is
+    /// `false`.
     pub fn assert_true(&self, value: bool) -> Result<(), SeleniumBaseError> {
         if !value {
             return Err(SeleniumBaseError::assertion_failed("Expected true, but got false".to_owned()));
@@ -241,6 +266,11 @@ impl BaseCase {
     ///     Ok(())
     /// }
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `f` returns
+    /// `Ok(_)`.
     pub fn assert_raises<T, E, F>(&self, f: F) -> Result<(), SeleniumBaseError>
     where
         F: FnOnce() -> Result<T, E>,
@@ -256,6 +286,11 @@ impl BaseCase {
     }
 
     /// Asserts that `value` is false.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `value` is
+    /// `true`.
     pub fn assert_false(&self, value: bool) -> Result<(), SeleniumBaseError> {
         if value {
             return Err(SeleniumBaseError::assertion_failed("Expected false, but got true".to_owned()));
@@ -264,6 +299,11 @@ impl BaseCase {
     }
 
     /// Asserts that two references point to the same object.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `first` and
+    /// `second` do not point to the same address.
     pub fn assert_is<T: ?Sized>(&self, first: &T, second: &T) -> Result<(), SeleniumBaseError> {
         if !std::ptr::eq(first, second) {
             return Err(SeleniumBaseError::assertion_failed("Expected references to be identical".to_owned()));
@@ -272,6 +312,11 @@ impl BaseCase {
     }
 
     /// Asserts that two references do not point to the same object.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `first` and
+    /// `second` point to the same address.
     pub fn assert_is_not<T: ?Sized>(&self, first: &T, second: &T) -> Result<(), SeleniumBaseError> {
         if std::ptr::eq(first, second) {
             return Err(SeleniumBaseError::assertion_failed("Expected references to be different".to_owned()));
@@ -280,6 +325,11 @@ impl BaseCase {
     }
 
     /// Asserts that `value` is `None`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `value` is
+    /// `Some(_)`.
     pub fn assert_none<T: std::fmt::Debug>(&self, value: Option<T>) -> Result<(), SeleniumBaseError> {
         if value.is_some() {
             return Err(SeleniumBaseError::assertion_failed(format!(
@@ -291,6 +341,11 @@ impl BaseCase {
     }
 
     /// Asserts that `value` is not `None`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `value` is
+    /// `None`.
     pub fn assert_not_none<T: std::fmt::Debug>(
         &self,
         value: Option<T>,
@@ -346,6 +401,11 @@ impl BaseCase {
     /// `type_name` is looked for in the full name of the value's type, so
     /// `"String"` matches `alloc::string::String`. Pass the value itself
     /// (`&count`): a `&dyn Any` has already lost its type.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when the type
+    /// name of `value` does not contain `type_name`.
     pub fn assert_is_instance<T: ?Sized>(&self, value: &T, type_name: &str) -> Result<(), SeleniumBaseError> {
         let actual = std::any::type_name_of_val(value);
         if !actual.contains(type_name) {
@@ -360,6 +420,11 @@ impl BaseCase {
     /// Asserts that `value` is not an instance of the type named by `type_name`.
     ///
     /// The name is matched as in [`assert_is_instance`](Self::assert_is_instance).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when the type
+    /// name of `value` contains `type_name`.
     pub fn assert_not_is_instance<T: ?Sized>(
         &self,
         value: &T,
@@ -376,6 +441,11 @@ impl BaseCase {
     }
 
     /// Asserts that two floats are equal within `delta`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when
+    /// `(first - second).abs() > delta`.
     pub fn assert_almost_equal(
         &self,
         first: f64,
@@ -392,6 +462,11 @@ impl BaseCase {
     }
 
     /// Asserts that two floats are not equal within `delta`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when
+    /// `(first - second).abs() <= delta`.
     pub fn assert_not_almost_equal(
         &self,
         first: f64,
@@ -408,6 +483,11 @@ impl BaseCase {
     }
 
     /// Asserts that the attribute named `attribute` is present on `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if the attribute
+    /// is missing, or the errors of [`is_attribute_present`](Self::is_attribute_present).
     pub async fn assert_attribute_present(&mut self, selector: impl Into<Selector>, attribute: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if !self.is_attribute_present(css, attribute).await? {
@@ -420,6 +500,11 @@ impl BaseCase {
     }
 
     /// Asserts that the attribute named `attribute` is not present on `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if the attribute
+    /// is present, or the errors of [`is_attribute_present`](Self::is_attribute_present).
     pub async fn assert_attribute_not_present(&mut self, selector: impl Into<Selector>, attribute: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if self.is_attribute_present(css, attribute).await? {
@@ -432,6 +517,11 @@ impl BaseCase {
     }
 
     /// Asserts that `text` appears inside a link (`<a>`) element as a substring.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if no matching
+    /// link is found.
     pub async fn assert_partial_link_text(
         &mut self,
         text: &str,
@@ -449,6 +539,13 @@ impl BaseCase {
     }
 
     /// Asserts that the current URL does not contain `substring`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if the URL
+    /// contains `substring`, or [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted)
+    /// / [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the URL fails.
     pub async fn assert_url_not_contains(
         &mut self,
         substring: &str,
@@ -464,6 +561,14 @@ impl BaseCase {
     }
 
     /// Asserts that the current URL matches `regex`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if `regex` is
+    /// invalid or the URL does not match, or
+    /// [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) /
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the URL fails.
     pub async fn assert_url_matches(
         &mut self,
         regex: &str,
@@ -485,6 +590,10 @@ impl BaseCase {
     // ========================================================================
 
     /// Returns the first `<a>` element whose full visible text equals `text`, if any.
+    ///
+    /// # Errors
+    ///
+    /// Currently never returns an error; a missing link or lookup failure yields `Ok(None)`.
     pub async fn find_link_text(
         &mut self,
         text: &str,
@@ -497,6 +606,10 @@ impl BaseCase {
     }
 
     /// Returns the first `<a>` element whose visible text contains `text`, if any.
+    ///
+    /// # Errors
+    ///
+    /// Currently never returns an error; a missing link or lookup failure yields `Ok(None)`.
     pub async fn find_partial_link_text(
         &mut self,
         text: &str,
@@ -592,6 +705,13 @@ impl BaseCase {
     .await }
 
     /// Returns all currently visible elements matching `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) for an invalid
+    /// selector, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying elements fails.
     pub async fn find_visible_elements(&mut self, selector: impl Into<Selector>) -> Result<Vec<Element>, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let selector = shadow_find::checked(css)?;
@@ -685,6 +805,13 @@ impl BaseCase {
     // ========================================================================
 
     /// Returns true if the element at `selector` has the attribute `attribute`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if `selector`
+    /// is invalid, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if inspecting the element fails.
     pub async fn is_attribute_present(&self, selector: impl Into<Selector>, attribute: &str,) -> Result<bool, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if self.is_shadow_selector(css.as_str()) {
@@ -784,6 +911,12 @@ impl BaseCase {
     // ========================================================================
 
     /// Scrolls the element at `selector` into view using `scrollIntoView()`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn scroll_into_view(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.record_selector("scroll_into_view", css, None);
@@ -796,12 +929,22 @@ impl BaseCase {
     }
 
     /// Alias for `scroll_into_view`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`scroll_into_view`](Self::scroll_into_view).
     pub async fn scroll_to_element(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.scroll_into_view(css).await
     }
 
     /// Scrolls to the element at `selector` with smooth behavior.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn slow_scroll_to(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.record_selector("slow_scroll_to", css, None);
@@ -814,12 +957,22 @@ impl BaseCase {
     }
 
     /// Alias for `slow_scroll_to`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`slow_scroll_to`](Self::slow_scroll_to).
     pub async fn slow_scroll_to_element(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.slow_scroll_to(css).await
     }
 
     /// Scrolls the page to the vertical position `y`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn scroll_to_y(&self, y: i64) -> Result<(), SeleniumBaseError> {
         self.execute_script(&format!("window.scrollTo(0, {y});"))
             .await?;
@@ -827,6 +980,12 @@ impl BaseCase {
     }
 
     /// Scrolls the page to the horizontal position `x`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn scroll_to_x(&self, x: i64) -> Result<(), SeleniumBaseError> {
         self.execute_script(&format!("window.scrollTo({x}, 0);"))
             .await?;
@@ -834,6 +993,12 @@ impl BaseCase {
     }
 
     /// Scrolls the page to the position `(x, y)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn scroll_to_xy(&self, x: i64, y: i64) -> Result<(), SeleniumBaseError> {
         self.execute_script(&format!("window.scrollTo({x}, {y});"))
             .await?;
@@ -841,6 +1006,12 @@ impl BaseCase {
     }
 
     /// Scrolls horizontally by `delta_x` pixels.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn scroll_by_x(&self, delta_x: i64) -> Result<(), SeleniumBaseError> {
         self.execute_script(&format!("window.scrollBy({delta_x}, 0);"))
             .await?;
@@ -874,12 +1045,22 @@ impl BaseCase {
     /// there it is another name for `find_elements`. To select every option
     /// of a multi-select, use
     /// [`select_all_options`](Self::select_all_options).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`find_elements`](Self::find_elements).
     pub async fn select_all(&mut self, selector: impl Into<Selector>) -> Result<Vec<Element>, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.find_elements(css).await
     }
 
     /// Selects all `<option>` elements in the `<select>` at `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn select_all_options(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.record_selector("select_all_options", css, None);
@@ -892,12 +1073,22 @@ impl BaseCase {
     }
 
     /// Alias for `unselect_all`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`unselect_all`](Self::unselect_all).
     pub async fn deselect_all(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.unselect_all(css).await
     }
 
     /// Unselects all `<option>` elements in the `<select>` at `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn unselect_all(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.record_selector("unselect_all", css, None);
@@ -910,6 +1101,10 @@ impl BaseCase {
     }
 
     /// Selects the `<option>` at `css` only if it is not already selected.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`is_selected`](Self::is_selected) and [`click`](Self::click).
     pub async fn select_if_unselected(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if !self.is_selected(css).await? {
@@ -919,6 +1114,10 @@ impl BaseCase {
     }
 
     /// Unselects the `<option>` at `css` only if it is already selected.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`is_selected`](Self::is_selected) and [`click`](Self::click).
     pub async fn unselect_if_selected(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if self.is_selected(css).await? {
@@ -932,6 +1131,13 @@ impl BaseCase {
     // ========================================================================
 
     /// Switches focus to the tab/window with index `index` (0-based).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if `index` is out
+    /// of bounds, [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no
+    /// session is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading handles or switching fails.
     pub async fn switch_to_tab(&self, index: usize) -> Result<(), SeleniumBaseError> {
         let handles = self.all_window_handles().await?;
         let handle = handles.get(index).ok_or_else(|| {
@@ -941,11 +1147,22 @@ impl BaseCase {
     }
 
     /// Switches focus to the first tab/window.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`switch_to_tab`](Self::switch_to_tab).
     pub async fn switch_to_default_tab(&self) -> Result<(), SeleniumBaseError> {
         self.switch_to_tab(0).await
     }
 
     /// Switches focus to the most recently opened tab/window.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if no windows are
+    /// open, [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is
+    /// active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading handles or switching fails.
     pub async fn switch_to_newest_tab(&self) -> Result<(), SeleniumBaseError> {
         let handles = self.all_window_handles().await?;
         let last = handles.last().ok_or_else(|| {
@@ -955,11 +1172,23 @@ impl BaseCase {
     }
 
     /// Returns all open window/tab handles.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying handles fails.
     pub async fn all_window_handles(&self) -> Result<Vec<String>, SeleniumBaseError> {
             self.session.window_handles().await
         }
 
     /// Returns the handle of the currently focused window/tab.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying the current handle fails.
     pub async fn current_window_handle(&self) -> Result<String, SeleniumBaseError> {
             self.session.window_handle().await
         }
@@ -1096,6 +1325,12 @@ impl BaseCase {
     // ========================================================================
 
     /// Starts capturing browser console logs in a global JS array.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn start_recording_console_logs(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script(
             r#"
@@ -1115,6 +1350,12 @@ impl BaseCase {
     }
 
     /// Stops capturing console logs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn stop_recording_console_logs(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script(
             r#"
@@ -1127,6 +1368,12 @@ impl BaseCase {
     }
 
     /// Returns all console log lines recorded so far.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn recorded_console_logs(&self) -> Result<Vec<String>, SeleniumBaseError> {
         let result = self
             .execute_script("return window.__sbConsoleLogs || [];")
@@ -1148,6 +1395,11 @@ impl BaseCase {
     // ========================================================================
 
     /// Generates the current TOTP code for `secret`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if `secret`
+    /// contains invalid base32 characters.
     pub fn totp_code(&self, secret: &str) -> Result<String, SeleniumBaseError> {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -1157,17 +1409,29 @@ impl BaseCase {
     }
 
     /// Alias for `totp_code`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`totp_code`](Self::totp_code).
     pub fn mfa_code(&self, secret: &str) -> Result<String, SeleniumBaseError> {
         self.totp_code(secret)
     }
 
     /// Alias for `totp_code` (Google Authenticator uses standard TOTP).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`totp_code`](Self::totp_code).
     pub fn google_auth_code(&self, secret: &str) -> Result<String, SeleniumBaseError> {
         self.totp_code(secret)
     }
 
     /// Alias for `totp_code`: Python's `get_google_auth_password(totp_key)`
     /// is the same call as its `get_mfa_code`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`mfa_code`](Self::mfa_code).
     pub fn google_auth_password(&self, totp_key: &str) -> Result<String, SeleniumBaseError> {
         self.mfa_code(totp_key)
     }
@@ -1176,6 +1440,11 @@ impl BaseCase {
     /// Generates a TOTP code for `secret`, types it into `css` and presses
     /// Enter, as Python's `enter_mfa_code(selector, totp_key)` does (it types
     /// the code followed by a newline).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`totp_code`](Self::totp_code) if `secret` is invalid, or the errors
+    /// of [`type_text`](Self::type_text).
     pub async fn enter_totp_code(&mut self, selector: impl Into<Selector>, secret: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let code = self.totp_code(secret)?;
@@ -1183,6 +1452,10 @@ impl BaseCase {
     }
 
     /// Alias for `enter_totp_code`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`enter_totp_code`](Self::enter_totp_code).
     pub async fn enter_mfa_code(&mut self, selector: impl Into<Selector>, secret: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.enter_totp_code(css, secret).await
@@ -1193,6 +1466,12 @@ impl BaseCase {
     // ========================================================================
 
     /// Adds multiple cookies from a map of name/value pairs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if adding any cookie fails.
     pub async fn add_cookies(
         &mut self,
         cookies: &HashMap<String, String>,
@@ -1208,6 +1487,11 @@ impl BaseCase {
     // ========================================================================
 
     /// Returns the list of files in the browser's default download folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if reading the downloads directory or
+    /// inspecting its entries fails.
     pub fn downloaded_files(
         &self,
     ) -> Result<Vec<PathBuf>, SeleniumBaseError> {
@@ -1249,6 +1533,11 @@ impl BaseCase {
     }
 
     /// Deletes `filename` from the downloads folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `filename` is not
+    /// a plain file name, or [`ErrorKind::Io`](crate::ErrorKind::Io) if deleting the file fails.
     pub fn delete_downloaded_file(&self, filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         let path = crate::artifacts::confined_path(&default_download_dir(), filename)?;
         if path.exists() {
@@ -1339,6 +1628,12 @@ impl BaseCase {
     // ========================================================================
 
     /// Clicks every element matching `css` via JavaScript.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn jquery_click_all(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.record_selector("jquery_click_all", css, None);
@@ -1352,6 +1647,12 @@ impl BaseCase {
     }
 
     /// Sets the value of every element matching `css` to `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn jquery_type(&mut self, selector: impl Into<Selector>, text: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.record_selector("jquery_type", css, Some(text));
@@ -1365,6 +1666,12 @@ impl BaseCase {
     }
 
     /// Updates the visible text of every element matching `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn jquery_update_text(&mut self, selector: impl Into<Selector>, text: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.record_selector("jquery_update_text", css, Some(text));
@@ -1379,6 +1686,12 @@ impl BaseCase {
     }
 
     /// Updates the value of every element matching `css` to `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn js_update_text(&mut self, selector: impl Into<Selector>, text: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.record_selector("js_update_text", css, Some(text));
@@ -1392,11 +1705,19 @@ impl BaseCase {
     }
 
     /// Alias for `execute_script`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn evaluate(&self, script: &str) -> Result<Value, SeleniumBaseError> {
         self.execute_script(script).await
     }
 
     /// Executes JavaScript and returns a default value on error.
+    ///
+    /// # Errors
+    ///
+    /// Currently never returns an error; script failures yield `Ok(default)`.
     pub async fn safe_execute_script(
         &self,
         script: &str,
@@ -1409,6 +1730,12 @@ impl BaseCase {
     }
 
     /// Converts all links on the page to use the current origin.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn internalize_links(&mut self) -> Result<(), SeleniumBaseError> {
         self.execute_script(
             r#"
@@ -1658,6 +1985,16 @@ impl BaseCase {
     Ok(()) }
 
     /// Clicks a sequence of elements in order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if any selector fails to
+    /// match, or [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable),
+    /// [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if clicking any element fails.
     pub async fn click_chain(&mut self, css_list: &[&str]) -> Result<(), SeleniumBaseError> {
             if self.session.pure_cdp_page().is_some() {
                 // The DevTools engine has no action chain: each element is clicked in turn.
@@ -1810,6 +2147,12 @@ impl BaseCase {
     // ========================================================================
 
     /// Activates design mode, making the page content editable.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn activate_design_mode(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script("document.designMode = 'on'; return true;")
             .await?;
@@ -1817,6 +2160,12 @@ impl BaseCase {
     }
 
     /// Deactivates design mode.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn deactivate_design_mode(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script("document.designMode = 'off'; return true;")
             .await?;
@@ -1828,6 +2177,12 @@ impl BaseCase {
     // ========================================================================
 
     /// Appends `data` to `filename` in the logs directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `filename` is not
+    /// a plain file name, or [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the directory or
+    /// writing the file fails.
     pub fn append_data_to_file(
         &self,
         data: &str,
@@ -1863,11 +2218,22 @@ impl BaseCase {
     /// Appends `data` to `sb_<seconds>.log` in the log folder of the running test.
     /// The folder is the one [`save_screenshot_to_logs`](Self::save_screenshot_to_logs)
     /// writes to.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the log folder or writing the
+    /// file fails.
     pub fn append_data_to_logs(&self, data: &str) -> Result<(), SeleniumBaseError> {
         Self::append_data_in(&self.test_logs_dir()?, data, Self::timestamped_log_name())
     }
 
     /// Saves `data` to `filename` in the logs directory (overwrites).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `filename` is not
+    /// a plain file name, or [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the directory or
+    /// writing the file fails.
     pub fn save_data_as(&self, data: &str, filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         Self::save_data_in(&ensure_latest_logs_dir()?, data, filename)
     }
@@ -1882,11 +2248,20 @@ impl BaseCase {
     /// Saves `data` to `sb_<seconds>.log` in the log folder of the running test.
     /// The folder is the one [`save_screenshot_to_logs`](Self::save_screenshot_to_logs)
     /// writes to.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the log folder or writing the
+    /// file fails.
     pub fn save_data_to_logs(&self, data: &str) -> Result<(), SeleniumBaseError> {
         Self::save_data_in(&self.test_logs_dir()?, data, Self::timestamped_log_name())
     }
 
     /// Returns the path to the latest logs directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the logs directory fails.
     pub fn log_path(&self) -> Result<PathBuf, SeleniumBaseError> {
         ensure_latest_logs_dir()
     }
@@ -1906,33 +2281,57 @@ impl BaseCase {
     // ========================================================================
 
     /// Alias for `context_click`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`context_click`](Self::context_click).
     pub async fn contextmenu_click(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.context_click(css).await
     }
 
     /// Alias for `double_click`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`double_click`](Self::double_click).
     pub async fn dblclick(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.double_click(css).await
     }
 
     /// Alias for `refresh`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`refresh`](Self::refresh).
     pub async fn refresh_page(&mut self) -> Result<(), SeleniumBaseError> {
         self.refresh().await
     }
 
     /// Alias for `current_url`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`current_url`](Self::current_url).
     pub async fn url(&mut self) -> Result<String, SeleniumBaseError> {
         self.current_url().await
     }
 
     /// Alias for `title`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`title`](Self::title).
     pub async fn page_title(&mut self) -> Result<String, SeleniumBaseError> {
         self.title().await
     }
 
     /// Alias for `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`text`](Self::text).
     pub async fn text_of_element(&mut self, selector: impl Into<Selector>) -> Result<String, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.text(css).await

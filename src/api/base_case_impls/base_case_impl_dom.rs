@@ -55,11 +55,25 @@ fn opens_in_a_tab(src: &str) -> bool {
 
 impl BaseCase {
     /// Returns the current page source.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if fetching the page source fails.
     pub async fn html(&self) -> Result<String, SeleniumBaseError> {
         self.page_source().await
     }
 
     /// Saves the current page source to the logs directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `filename` is not
+    /// a plain file name, [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the logs directory
+    /// or writing the file fails, or [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted)
+    /// / [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if fetching the page source fails.
     pub async fn save_page_source(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
         let source = self.page_source().await?;
         let dir = ensure_latest_logs_dir()?;
@@ -69,6 +83,12 @@ impl BaseCase {
     }
 
     /// Loads a local HTML file into the browser.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if canonicalizing `path` fails,
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the path cannot become a
+    /// `file://` URL, or the errors of [`open`](Self::open) if navigating to it fails.
     pub async fn load_html_file(&mut self, path: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         let abs = std::fs::canonicalize(path)?;
         let url = url::Url::from_file_path(&abs)
@@ -77,11 +97,21 @@ impl BaseCase {
     }
 
     /// Alias for `load_html_file`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`load_html_file`](Self::load_html_file).
     pub async fn open_html_file(&mut self, path: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         self.load_html_file(path).await
     }
 
     /// Sets `document.body.innerHTML` to `html`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn set_content(&self, html: &str) -> Result<(), SeleniumBaseError> {
         self.execute_script(&format!("document.body.innerHTML = {};", quote(html)))
             .await?;
@@ -223,6 +253,10 @@ impl BaseCase {
     }
 
     /// Same as [`set_content_to_default`](Self::set_content_to_default).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`set_content_to_default`](Self::set_content_to_default).
     pub async fn set_content_to_default_content(&mut self) -> Result<(), SeleniumBaseError> {
         self.set_content_to_default().await
     }
@@ -275,11 +309,21 @@ impl BaseCase {
     }
 
     /// Same as [`set_content_to_parent`](Self::set_content_to_parent).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`set_content_to_parent`](Self::set_content_to_parent).
     pub async fn set_content_to_parent_frame(&mut self) -> Result<(), SeleniumBaseError> {
         self.set_content_to_parent().await
     }
 
     /// Removes all elements matching `css` from the DOM.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn remove_elements(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let script = format!(
@@ -291,6 +335,12 @@ impl BaseCase {
     }
 
     /// Hides all elements matching `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn hide_elements(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let script = format!(
@@ -302,6 +352,12 @@ impl BaseCase {
     }
 
     /// Shows all elements matching `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn show_elements(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let script = format!(
@@ -313,6 +369,12 @@ impl BaseCase {
     }
 
     /// Removes `attribute` from all elements matching `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn remove_attributes(&self, selector: impl Into<Selector>, attribute: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let script = format!(
@@ -325,6 +387,12 @@ impl BaseCase {
     }
 
     /// Sets `attribute=value` on all elements matching `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn set_attributes(&self, selector: impl Into<Selector>, attribute: &str,
     value: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -339,6 +407,10 @@ impl BaseCase {
     }
 
     /// Alias for `set_attributes`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`set_attributes`](Self::set_attributes).
     pub async fn set_attribute_all(&self, selector: impl Into<Selector>, attribute: &str,
     value: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -346,6 +418,12 @@ impl BaseCase {
     }
 
     /// Injects a CSS stylesheet link into `<head>`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn add_css_link(&self, href: &str) -> Result<(), SeleniumBaseError> {
         let script = format!(
             "var l=document.createElement('link'); l.rel='stylesheet'; l.href={}; document.head.appendChild(l);",
@@ -356,6 +434,12 @@ impl BaseCase {
     }
 
     /// Injects a JavaScript script link into `<head>`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn add_js_link(&self, src: &str) -> Result<(), SeleniumBaseError> {
         let script = format!(
             "var s=document.createElement('script'); s.src={}; document.head.appendChild(s);",
@@ -366,6 +450,12 @@ impl BaseCase {
     }
 
     /// Injects raw CSS into `<head>`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn add_css_style(&self, css: &str) -> Result<(), SeleniumBaseError> { let script = format!(
         "var s=document.createElement('style'); s.textContent={}; document.head.appendChild(s);",
         quote(css)
@@ -374,6 +464,12 @@ impl BaseCase {
     Ok(()) }
 
     /// Injects raw JavaScript into `<head>`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn add_js_code(&self, js: &str) -> Result<(), SeleniumBaseError> {
         let script = format!(
             "var s=document.createElement('script'); s.textContent={}; document.head.appendChild(s);",
@@ -400,6 +496,12 @@ impl BaseCase {
     }
 
     /// Injects a `<meta>` tag into `<head>`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
     pub async fn add_meta_tag(&self, name: &str, content: &str) -> Result<(), SeleniumBaseError> {
         let script = format!(
             "var m=document.createElement('meta'); m.name={}; m.content={}; document.head.appendChild(m);",
@@ -411,11 +513,19 @@ impl BaseCase {
     }
 
     /// Saves the current page source to `filename`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`save_page_source`](Self::save_page_source).
     pub async fn save_as_html(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
         self.save_page_source(filename).await
     }
 
     /// Loads raw HTML into the browser via a data URL.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`open`](Self::open).
     pub async fn load_html_string(&mut self, html: &str) -> Result<(), SeleniumBaseError> {
         let encoded = BASE64_STANDARD.encode(html);
         let url = format!("data:text/html;base64,{}", encoded);
@@ -425,6 +535,10 @@ impl BaseCase {
     /// Sets the text of `css`: the `value` of an `<input>` or `<textarea>`,
     /// the `textContent` of any other element. The same as
     /// [`set_text`](Self::set_text), as it is in Python.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`set_text`](Self::set_text).
     pub async fn set_text_content(&mut self, selector: impl Into<Selector>, text: &str) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.set_text(css, text).await
@@ -433,6 +547,12 @@ impl BaseCase {
     /// Returns the element at the given viewport coordinates, or `None` if there is
     /// none. The [`Element`] is called `element at (x, y)`, which its `Display` and a
     /// [`ErrorKind::StaleElement`] show.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if running the lookup script fails.
     pub async fn element_at_x_y(
             &mut self,
             x: i64,
@@ -445,6 +565,12 @@ impl BaseCase {
 
     /// Returns the parent element of `css`, or `None` if there is none. The [`Element`]
     /// is called `<css> >> ..`, as [`Element::parent`] calls its result.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if running the lookup script fails.
     pub async fn parent(&mut self, selector: impl Into<Selector>) -> Result<Option<Element>, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let script = format!(

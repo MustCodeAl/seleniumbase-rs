@@ -7,11 +7,19 @@ const ANGULARJS_HOOK_WAIT_SECS: u64 = 2;
 
 impl BaseCase {
     /// Opens the configured start page if one exists, otherwise `about:blank`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`open_start_page`](Self::open_start_page).
     pub async fn goto_start_page(&mut self) -> Result<(), SeleniumBaseError> {
         self.open_start_page().await
     }
 
     /// Opens the configured start page if one exists, otherwise `about:blank`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`open`](Self::open).
     pub async fn open_start_page(&mut self) -> Result<(), SeleniumBaseError> {
         let url = self.config.browser.url.clone().unwrap_or_else(|| "about:blank".to_owned());
         self.open(&url).await

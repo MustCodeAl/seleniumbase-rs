@@ -12,6 +12,12 @@ use super::BrowserSession;
 
 impl BrowserSession {
     /// WebDriver interaction: `execute_async_script`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if script execution fails or throws.
     pub async fn execute_async_script(&self, script: &str) -> Result<Value, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             // The callback is the last argument, as WebDriver passes it: a promise
@@ -29,6 +35,12 @@ impl BrowserSession {
     }
 
     /// Executes arbitrary JavaScript and returns the result.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if script execution fails or throws.
     pub async fn execute_script(&self, script: &str) -> Result<Value, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             return Box::pin(
@@ -41,6 +53,13 @@ impl BrowserSession {
     }
 
     /// Captures a screenshot and writes it to `path`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if capturing the screenshot fails, or
+    /// [`ErrorKind::Io`](crate::ErrorKind::Io) if writing the file fails.
     pub async fn screenshot(&self, path: &Path) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             std::fs::write(path, page.screenshot().await?)?;
@@ -51,6 +70,12 @@ impl BrowserSession {
     }
 
     /// Captures a screenshot and returns the raw PNG bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if capturing the screenshot fails.
     pub async fn screenshot_as_png(&self) -> Result<Vec<u8>, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             return page.screenshot().await;
@@ -59,6 +84,13 @@ impl BrowserSession {
     }
 
     /// WebDriver interaction: `switch_to_alert_accept`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if no alert is present or accepting
+    /// it fails.
     pub async fn switch_to_alert_accept(&self) -> Result<(), SeleniumBaseError> {
         if let Some(dialogs) = self.external_page.dialogs() {
             return dialogs.accept().await;
@@ -70,6 +102,13 @@ impl BrowserSession {
     }
 
     /// WebDriver interaction: `switch_to_alert_dismiss`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if no alert is present or dismissing
+    /// it fails.
     pub async fn switch_to_alert_dismiss(&self) -> Result<(), SeleniumBaseError> {
         if let Some(dialogs) = self.external_page.dialogs() {
             return dialogs.dismiss().await;
@@ -81,6 +120,13 @@ impl BrowserSession {
     }
 
     /// The text of the open alert. Python's `get_alert_text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if no alert is open or reading its
+    /// text fails.
     pub async fn alert_text(&self) -> Result<String, SeleniumBaseError> {
         if let Some(dialogs) = self.external_page.dialogs() {
             return dialogs.text();
@@ -92,6 +138,13 @@ impl BrowserSession {
     }
 
     /// WebDriver interaction: `type_alert_text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if no prompt alert is open or sending
+    /// keys fails.
     pub async fn type_alert_text(&self, text: &str) -> Result<(), SeleniumBaseError> {
         if let Some(dialogs) = self.external_page.dialogs() {
             return dialogs.send_text(text);
@@ -142,6 +195,12 @@ impl BrowserSession {
     }
 
     /// WebDriver interaction: `delete_cookie`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if deleting the cookie fails.
     pub async fn delete_cookie(&self, name: &str) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             let url = page.url().await?;
@@ -157,6 +216,12 @@ impl BrowserSession {
     }
 
     /// WebDriver interaction: `delete_all_cookies`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if listing or deleting cookies fails.
     pub async fn delete_all_cookies(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             // The cookies of the page's address, as WebDriver deletes them.

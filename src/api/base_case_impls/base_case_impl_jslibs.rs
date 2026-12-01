@@ -388,6 +388,12 @@ impl BaseCase {
     /// drops `beforeunload` listeners the page adds from now on. Listeners
     /// that were already registered with `addEventListener` cannot be removed
     /// from outside, so they keep working.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if running the script fails.
     pub async fn disable_beforeunload(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script(DISABLE_BEFOREUNLOAD_SCRIPT).await?;
         Ok(())
@@ -398,6 +404,12 @@ impl BaseCase {
     /// elements Google's ad tags mark) from the current page. It removes what
     /// is in the page now; it blocks no later request. Corresponds to
     /// Python's `ad_block`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if running the script fails.
     pub async fn ad_block(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script(&page_scripts::ad_block_script()).await?;
         Ok(())

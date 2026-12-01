@@ -42,6 +42,12 @@ impl crate::sb_cdp::CaptchaSurface for BaseCase {
 
 impl BaseCase {
     /// Clicks the currently focused element.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if running the click script fails.
     pub async fn click_active_element(&self) -> Result<(), SeleniumBaseError> {
         let before = self.demo_page_before().await;
         self.execute_script("document.activeElement.click();").await?;
@@ -103,18 +109,30 @@ impl BaseCase {
     }
 
     /// Alias for `hover`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`hover`](Self::hover).
     pub async fn hover_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.hover(css).await
     }
 
     /// Alias for `hover`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`hover`](Self::hover).
     pub async fn hover_on_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.hover(css).await
     }
 
     /// Alias for `hover`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`hover`](Self::hover).
     pub async fn hover_over_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.hover(css).await
