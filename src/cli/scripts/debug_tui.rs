@@ -2,7 +2,7 @@
 //!
 //! Renders the breakpoint header, live page URL/title, source listing around the
 //! paused line, command output log, and an interactive command bar inside the
-//! alternate screen using [`tui_kit`].
+//! alternate screen using `tui_kit`.
 
 use std::io;
 

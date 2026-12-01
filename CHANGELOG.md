@@ -8,11 +8,21 @@ work, `docs/parity.md` the per-API status).
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-01
+
+### Added
+
+- **Restored consumer contracts (`tests/contract_tauri.rs`, `tests/contract_stealth.rs`, `tests/contract_companion.rs`)**: Restored the compile-time and behavioral contract tests for `tauri-plugin-sbrs-automation` (`10` paths, including `Interception`, `Rule`, `ErrorKind`), `seleniumbase-rs-stealth` (`74` core paths aligned to `0.13.0` with zero moved `evasion`/`fingerprint` imports), and `seleniumbase-rs-companion` (`ActionRecorder` golden parity and non-stealth codegen/e2e types).
+- **`# Errors` API documentation (`src/api/`, `src/browser/session/`, `src/utilities/importer/emit.rs`, `src/undetected/dprocess.rs`)**: Added `434` `# Errors` doc sections across `BaseCase`, `base_case_impls`, `BrowserSession`, `cdp_page`, `misc_calls`, `demo`, `emit`, and `dprocess` (`1,518` total `# Errors` sections in `src/`).
+
 ### Changed
 
 - **Importer and CLI dispatch table refactoring (`src/utilities/importer/`, `crates/cli/src/`)**: Replaced large match/branch chains with declarative lookup tables and focused helpers in `pyconv::expr::{render_call, builtin, value_method, index}`, `pyconv::stmt::{stmt, with_stmt}`, `recorder::step_lines`, `translate::{assert_value, page_matcher, locator_matcher}`, `test_args::plan`, and `mcp_install::client::{user_path, project_path}`, preserving all behavior and adding unit tests.
 
 ### Fixed
+
+- **Optional-feature intra-doc links (`src/plugins/object_log.rs`, `src/core/allure.rs`, `src/cli/scripts/*_tui.rs`, `src/api/base_case_impls/base_case_impl_gui.rs`)**: Fixed broken/private intra-doc links so `cargo doc -p seleniumbase-rs --no-deps --features "mcp-server test-util testing bdd allure tui plugins turso gui visual pdf s3"` builds cleanly with `RUSTDOCFLAGS="-D warnings"`.
+- **Documentation line restoration (`docs/settings/test-options.md`, `docs/design/fingerprint_mimic_plan.md`)**: Restored the `-m` marker description and mimic acceptance checklist line overwritten in an earlier draft rewrite.
 
 - **HTML inspector determinism (`src/api/html_inspector.rs`)**: Replaced `HashMap` storage in `collect_ids` and `Inspection::ids` with `BTreeMap` (alongside the document-order `Vec` in `radio_groups`) so issue order is deterministic across runs with no `HashMap` iteration.
 - **Website tour HTML and JavaScript escaping (`src/api/tour.rs`, `src/api/base_case_impls/base_case_impl_tours.rs`)**: HTML-escaped step `title` text across all five tour libraries (`IntroJS`, `DriverJS`, `Bootstrap`, `Hopscotch`, `Shepherd`) and missing-step error banner selectors; hardened `js_single` and `js_double` to escape control characters and inline `</script` / `<!--` sequences.

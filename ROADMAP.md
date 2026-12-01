@@ -286,7 +286,7 @@ Open / remaining code-health items:
   ad-hoc signing are fixed and unit-tested).
 - Open API guidelines items tracked in `docs/design/api_guidelines_audit.md`
   (`BrowserConfig` `#[non_exhaustive]` + unconditional `plugins`, `Session<S>`
-  `Deref`, `traits.rs` `&mut self` reads, `~450` remaining `# Errors` doc
+  `Deref`, `traits.rs` `&mut self` reads, `~80` remaining `# Errors` doc
   sections, `clippy::pedantic` / `missing_docs` workspace expansion, and Lane 17
   module tree narrowing).
 

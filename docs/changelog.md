@@ -5,19 +5,19 @@ title: "Changelog"
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
-## Latest release: v0.13.0
+## Latest release: v0.13.1
 
 <Columns cols={3}>
 
-<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.13.0">
-  v0.13.0 on GitHub.
+<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.13.1">
+  v0.13.1 on GitHub.
 </Card>
 
-<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.0.zip">
+<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.1.zip">
   The source of this release as a zip archive.
 </Card>
 
-<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.0.tar.gz">
+<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.1.tar.gz">
   The source of this release as a tarball.
 </Card>
 
@@ -26,18 +26,33 @@ Semantic Versioning.
 Install the prebuilt binaries (`mise`, `cargo binstall`, or the release archives) or build the command line from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.13.0 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.13.1 seleniumbase-rs-cli
 ```
 
 ## All releases
 
-<Update label="Unreleased" description="Next release" tags={["New", "Fix"]}>
+<Update label="Unreleased" description="Next release" tags={[]}>
+
+
+</Update>
+
+<Update label="2026-12-01" description="v0.13.1" tags={["New", "Fix"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.13.1) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.1.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.1.tar.gz)
+
+### Added
+
+- **Restored consumer contracts (`tests/contract_tauri.rs`, `tests/contract_stealth.rs`, `tests/contract_companion.rs`)**: Restored the compile-time and behavioral contract tests for `tauri-plugin-sbrs-automation` (`10` paths, including `Interception`, `Rule`, `ErrorKind`), `seleniumbase-rs-stealth` (`74` core paths aligned to `0.13.0` with zero moved `evasion`/`fingerprint` imports), and `seleniumbase-rs-companion` (`ActionRecorder` golden parity and non-stealth codegen/e2e types).
+- **`# Errors` API documentation (`src/api/`, `src/browser/session/`, `src/utilities/importer/emit.rs`, `src/undetected/dprocess.rs`)**: Added `434` `# Errors` doc sections across `BaseCase`, `base_case_impls`, `BrowserSession`, `cdp_page`, `misc_calls`, `demo`, `emit`, and `dprocess` (`1,518` total `# Errors` sections in `src/`).
 
 ### Changed
 
 - **Importer and CLI dispatch table refactoring (`src/utilities/importer/`, `crates/cli/src/`)**: Replaced large match/branch chains with declarative lookup tables and focused helpers in `pyconv::expr::{render_call, builtin, value_method, index}`, `pyconv::stmt::{stmt, with_stmt}`, `recorder::step_lines`, `translate::{assert_value, page_matcher, locator_matcher}`, `test_args::plan`, and `mcp_install::client::{user_path, project_path}`, preserving all behavior and adding unit tests.
 
 ### Fixed
+
+- **Optional-feature intra-doc links (`src/plugins/object_log.rs`, `src/core/allure.rs`, `src/cli/scripts/*_tui.rs`, `src/api/base_case_impls/base_case_impl_gui.rs`)**: Fixed broken/private intra-doc links so `cargo doc -p seleniumbase-rs --no-deps --features "mcp-server test-util testing bdd allure tui plugins turso gui visual pdf s3"` builds cleanly with `RUSTDOCFLAGS="-D warnings"`.
+- **Documentation line restoration (`docs/settings/test-options.md`, `docs/design/fingerprint_mimic_plan.md`)**: Restored the `-m` marker description and mimic acceptance checklist line overwritten in an earlier draft rewrite.
 
 - **HTML inspector determinism (`src/api/html_inspector.rs`)**: Replaced `HashMap` storage in `collect_ids` and `Inspection::ids` with `BTreeMap` (alongside the document-order `Vec` in `radio_groups`) so issue order is deterministic across runs with no `HashMap` iteration.
 - **Website tour HTML and JavaScript escaping (`src/api/tour.rs`, `src/api/base_case_impls/base_case_impl_tours.rs`)**: HTML-escaped step `title` text across all five tour libraries (`IntroJS`, `DriverJS`, `Bootstrap`, `Hopscotch`, `Shepherd`) and missing-step error banner selectors; hardened `js_single` and `js_double` to escape control characters and inline `</script` / `<!--` sequences.
