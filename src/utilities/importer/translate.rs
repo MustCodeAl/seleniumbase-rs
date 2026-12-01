@@ -406,6 +406,117 @@ pub(super) struct Translator<'s> {
     current: (usize, usize, usize),
 }
 
+const VALUE_MATCHERS: &[(&str, Matcher, bool)] = &[
+    ("toBe", Matcher::Eq, false),
+    ("toEqual", Matcher::Eq, false),
+    ("toStrictEqual", Matcher::Eq, false),
+    ("equal", Matcher::Eq, false),
+    ("equals", Matcher::Eq, false),
+    ("eq", Matcher::Eq, false),
+    ("eql", Matcher::Eq, false),
+    ("eqls", Matcher::Eq, false),
+    ("toContain", Matcher::Contains, false),
+    ("include", Matcher::Contains, false),
+    ("includes", Matcher::Contains, false),
+    ("contain", Matcher::Contains, false),
+    ("contains", Matcher::Contains, false),
+    ("toMatch", Matcher::Match, false),
+    ("match", Matcher::Match, false),
+    ("matches", Matcher::Match, false),
+    ("toBeTruthy", Matcher::Truthy, false),
+    ("toBeFalsy", Matcher::Truthy, true),
+    ("toBeNull", Matcher::Null, false),
+    ("toBeUndefined", Matcher::Null, false),
+    ("toBeDefined", Matcher::Null, true),
+    ("toBeGreaterThan", Matcher::Gt, false),
+    ("above", Matcher::Gt, false),
+    ("gt", Matcher::Gt, false),
+    ("greaterThan", Matcher::Gt, false),
+    ("toBeLessThan", Matcher::Lt, false),
+    ("below", Matcher::Lt, false),
+    ("lt", Matcher::Lt, false),
+    ("lessThan", Matcher::Lt, false),
+    ("toBeGreaterThanOrEqual", Matcher::Ge, false),
+    ("least", Matcher::Ge, false),
+    ("gte", Matcher::Ge, false),
+    ("toBeLessThanOrEqual", Matcher::Le, false),
+    ("most", Matcher::Le, false),
+    ("lte", Matcher::Le, false),
+    ("toHaveLength", Matcher::Len, false),
+    ("lengthOf", Matcher::Len, false),
+];
+
+const NODE_ASSERT_MATCHERS: &[(&str, Matcher, bool)] = &[
+    ("ok", Matcher::Truthy, false),
+    ("equal", Matcher::Eq, false),
+    ("strictEqual", Matcher::Eq, false),
+    ("deepEqual", Matcher::Eq, false),
+    ("deepStrictEqual", Matcher::Eq, false),
+    ("notEqual", Matcher::Eq, true),
+    ("notStrictEqual", Matcher::Eq, true),
+    ("notDeepEqual", Matcher::Eq, true),
+    ("notDeepStrictEqual", Matcher::Eq, true),
+    ("match", Matcher::Match, false),
+    ("doesNotMatch", Matcher::Match, true),
+];
+
+const NULL_CHECKS: &[(Ty, &str)] = &[(Ty::OptStr, "is_none"), (Ty::Json, "is_null")];
+
+const ORDER_OPS: &[(Matcher, &str)] = &[
+    (Matcher::Gt, ">"),
+    (Matcher::Lt, "<"),
+    (Matcher::Ge, ">="),
+    (Matcher::Le, "<="),
+];
+
+const PAGE_TEXT_MATCHERS: &[(&str, &str, &str)] = &[
+    ("toHaveTitle", "to_have_title", "to_contain_title"),
+    ("toHaveURL", "to_have_url", "to_contain_url"),
+    ("toHaveUrl", "to_have_url", "to_contain_url"),
+];
+
+#[derive(Clone, Copy)]
+enum JestPageAction {
+    MatchElement,
+    Click,
+    Fill,
+    Select,
+    UploadFile,
+}
+
+type JestPageSpec = (&'static str, usize, bool, JestPageAction);
+
+const JEST_PAGE_MATCHERS: &[JestPageSpec] = &[
+    ("toMatchElement", 1, true, JestPageAction::MatchElement),
+    ("toClick", 1, false, JestPageAction::Click),
+    ("toFill", 2, false, JestPageAction::Fill),
+    ("toSelect", 2, false, JestPageAction::Select),
+    ("toUploadFile", 2, false, JestPageAction::UploadFile),
+];
+
+const BODY_TEXT_MATCHERS: &[&str] = &["toMatchTextContent", "toMatch"];
+
+const LOCATOR_STATE_MATCHERS: &[(&str, &str, &str)] = &[
+    ("toBeVisible", "visible", "to_be_visible"),
+    ("toBeHidden", "hidden", "to_be_hidden"),
+    ("toBeAttached", "attached", "to_exist"),
+    ("toBeChecked", "checked", "to_be_checked"),
+];
+
+fn lookup_matcher(table: &[(&str, Matcher, bool)], name: &str) -> Option<(Matcher, bool)> {
+    table
+        .iter()
+        .find_map(|&(key, matcher, negate)| (key == name).then_some((matcher, negate)))
+}
+
+fn not_converted() -> String {
+    "comparing these values is not converted".to_owned()
+}
+
+fn not_modifier(negate: bool) -> &'static str {
+    if negate { ".not()" } else { "" }
+}
+
 impl<'s> Translator<'s> {
     pub(super) fn new(flavor: Flavor, python: bool, source: &'s str) -> Self {
         Self {
@@ -2480,30 +2591,11 @@ impl<'s> Translator<'s> {
                 _ => Err(format!("`{name}()` on a list of elements is not converted")),
             },
             Subject::Value(code, ty) => {
-                let matcher = match name.as_str() {
-                    "toBe" | "toEqual" | "toStrictEqual" | "equal" | "equals" | "eq" | "eql"
-                    | "eqls" => Matcher::Eq,
-                    "toContain" | "include" | "includes" | "contain" | "contains" => {
-                        Matcher::Contains
-                    }
-                    "toMatch" | "match" | "matches" => Matcher::Match,
-                    "toBeTruthy" => Matcher::Truthy,
-                    "toBeFalsy" => {
-                        expectation.negate = !expectation.negate;
-                        Matcher::Truthy
-                    }
-                    "toBeNull" | "toBeUndefined" => Matcher::Null,
-                    "toBeDefined" => {
-                        expectation.negate = !expectation.negate;
-                        Matcher::Null
-                    }
-                    "toBeGreaterThan" | "above" | "gt" | "greaterThan" => Matcher::Gt,
-                    "toBeLessThan" | "below" | "lt" | "lessThan" => Matcher::Lt,
-                    "toBeGreaterThanOrEqual" | "least" | "gte" => Matcher::Ge,
-                    "toBeLessThanOrEqual" | "most" | "lte" => Matcher::Le,
-                    "toHaveLength" | "lengthOf" => Matcher::Len,
-                    _ => return Err(format!("the matcher `{name}()` is not converted")),
-                };
+                let (matcher, flip) = lookup_matcher(VALUE_MATCHERS, &name)
+                    .ok_or_else(|| format!("the matcher `{name}()` is not converted"))?;
+                if flip {
+                    expectation.negate = !expectation.negate;
+                }
                 self.assert_value((code, ty), matcher, args.get(0), expectation.negate)
             }
         }
@@ -2541,16 +2633,8 @@ impl<'s> Translator<'s> {
 
     fn node_assert(&mut self, name: &str, args: &[Arg]) -> TResult<Ev> {
         let args = Args::new(args)?;
-        let (matcher, negate) = match name {
-            "ok" => (Matcher::Truthy, false),
-            "equal" | "strictEqual" | "deepEqual" | "deepStrictEqual" => (Matcher::Eq, false),
-            "notEqual" | "notStrictEqual" | "notDeepEqual" | "notDeepStrictEqual" => {
-                (Matcher::Eq, true)
-            }
-            "match" => (Matcher::Match, false),
-            "doesNotMatch" => (Matcher::Match, true),
-            _ => return Err(format!("`assert.{name}()` is not converted")),
-        };
+        let (matcher, negate) = lookup_matcher(NODE_ASSERT_MATCHERS, name)
+            .ok_or_else(|| format!("`assert.{name}()` is not converted"))?;
         let subject = self.value_subject(args.need(0, "the value")?)?;
         self.assert_value(subject, matcher, args.get(1), negate)
     }
@@ -2604,6 +2688,11 @@ impl<'s> Translator<'s> {
         Ok(())
     }
 
+    fn eval_expected(&mut self, expected: Option<&Expr>) -> TResult<Ev> {
+        let expr = expected.ok_or("the expected value is missing")?;
+        self.eval(expr)
+    }
+
     /// An assertion about a value read from the page, as `assert!` lines.
     fn assert_value(
         &mut self,
@@ -2612,208 +2701,246 @@ impl<'s> Translator<'s> {
         expected: Option<&Expr>,
         negate: bool,
     ) -> TResult<Ev> {
-        let not_converted = || "comparing these values is not converted".to_owned();
-        let mut expected_value = || -> TResult<Ev> {
-            let expr = expected.ok_or("the expected value is missing")?;
-            self.eval(expr)
-        };
         let line = match matcher {
-            Matcher::Eq => match (ty, expected_value()?) {
-                (Ty::Bool, Ev::Lit(Lit::Bool(b))) => assert_line(&subject, b == negate),
-                (Ty::Str | Ty::Json, Ev::Lit(Lit::Str(text))) => {
-                    eq_line(&subject, &rust_str(&text), negate)
-                }
-                (Ty::Str, Ev::Value(other, Ty::Str)) => eq_line(&subject, &other, negate),
-                (Ty::OptStr, Ev::Lit(Lit::Str(text))) => eq_line(
-                    &format!("{subject}.as_deref()"),
-                    &format!("Some({})", rust_str(&text)),
-                    negate,
-                ),
-                (Ty::OptStr, Ev::Lit(Lit::Null)) => {
-                    assert_line(&format!("{subject}.is_none()"), negate)
-                }
-                (Ty::Count, Ev::Lit(Lit::Num(n))) => eq_line(
-                    &subject,
-                    &whole(n).ok_or_else(not_converted)?.to_string(),
-                    negate,
-                ),
-                (Ty::Count, Ev::Value(other, Ty::Count)) => eq_line(&subject, &other, negate),
-                (Ty::Json, Ev::Lit(Lit::Num(n))) => {
-                    let number = match whole(n) {
-                        Some(n) => n.to_string(),
-                        None => float(n).ok_or_else(not_converted)?,
-                    };
-                    eq_line(&subject, &number, negate)
-                }
-                (Ty::Json, Ev::Lit(Lit::Bool(b))) => eq_line(&subject, &b.to_string(), negate),
-                (Ty::Json, Ev::Lit(Lit::Null)) => {
-                    assert_line(&format!("{subject}.is_null()"), negate)
-                }
-                _ => return Err(not_converted()),
-            },
+            Matcher::Eq => self.assert_eq_line(&subject, ty, expected, negate)?,
             Matcher::Contains | Matcher::Match => {
-                let (needle, exact) = match (matcher, expected_value()?) {
-                    (_, Ev::Lit(Lit::Str(text))) => (rust_str(&text), false),
-                    (Matcher::Contains, Ev::Value(other, Ty::Str)) => (format!("&{other}"), false),
-                    (Matcher::Match, Ev::Lit(Lit::Regex { pattern, flags })) => {
-                        let (text, exact) = regex_text(&pattern, &flags)?;
-                        (rust_str(&text), exact)
-                    }
-                    _ => return Err(not_converted()),
-                };
-                let hay = match ty {
-                    Ty::Str => subject.clone(),
-                    Ty::OptStr => format!("{subject}.as_deref().unwrap_or_default()"),
-                    Ty::Json => format!("{subject}.as_str().unwrap_or_default()"),
-                    _ => return Err(not_converted()),
-                };
-                if exact {
-                    eq_line(&hay, &needle, negate)
-                } else {
-                    assert_line(&format!("{hay}.contains({needle})"), negate)
-                }
+                self.assert_text_match_line(&subject, ty, matcher, expected, negate)?
             }
-            Matcher::Truthy => {
-                let condition = match ty {
-                    Ty::Bool => subject.clone(),
-                    Ty::Str => format!("!{subject}.is_empty()"),
-                    Ty::OptStr => format!("{subject}.is_some()"),
-                    Ty::Count => format!("{subject} > 0"),
-                    Ty::Json => return Err(not_converted()),
-                };
-                assert_line(&condition, negate)
-            }
-            Matcher::Null => match ty {
-                Ty::OptStr => assert_line(&format!("{subject}.is_none()"), negate),
-                Ty::Json => assert_line(&format!("{subject}.is_null()"), negate),
-                _ => return Err(not_converted()),
-            },
+            Matcher::Truthy => assert_truthy_line(&subject, ty, negate)?,
+            Matcher::Null => assert_null_line(&subject, ty, negate)?,
             Matcher::Gt | Matcher::Lt | Matcher::Ge | Matcher::Le => {
-                let Ev::Lit(Lit::Num(n)) = expected_value()? else {
-                    return Err(not_converted());
-                };
-                if ty != Ty::Count {
-                    return Err(not_converted());
-                }
-                let n = whole(n).ok_or_else(not_converted)?;
-                let op = match matcher {
-                    Matcher::Gt => ">",
-                    Matcher::Lt => "<",
-                    Matcher::Ge => ">=",
-                    _ => "<=",
-                };
-                assert_line(&format!("{subject} {op} {n}"), negate)
+                self.assert_order_line(&subject, ty, matcher, expected, negate)?
             }
-            Matcher::Len => {
-                let Ev::Lit(Lit::Num(n)) = expected_value()? else {
-                    return Err(not_converted());
-                };
-                let n = whole(n).ok_or_else(not_converted)?;
-                match ty {
-                    Ty::Str => eq_line(
-                        &format!("{subject}.chars().count()"),
-                        &n.to_string(),
-                        negate,
-                    ),
-                    _ => return Err(not_converted()),
-                }
-            }
+            Matcher::Len => self.assert_len_line(&subject, ty, expected, negate)?,
         };
         Ok(code_line(line))
     }
 
-    fn page_matcher(&mut self, negate: bool, name: &str, args: &Args<'_>) -> TResult<Ev> {
-        let not = if negate { ".not()" } else { "" };
-        match name {
-            "toHaveTitle" | "toHaveURL" | "toHaveUrl" => {
-                let options = args.options(1)?;
-                check_options(name, &options, &["timeout"])?;
-                let timeout = self.expect_timeout(&options)?;
-                let (exact_method, contains_method) = if name == "toHaveTitle" {
-                    ("to_have_title", "to_contain_title")
-                } else {
-                    ("to_have_url", "to_contain_url")
-                };
-                let (text, exact) = match self.eval(args.need(0, "the expected value")?)? {
-                    Ev::Lit(Lit::Str(text)) => (rust_str(&text), true),
-                    Ev::Value(code_text, Ty::Str) => (format!("&{code_text}"), true),
-                    Ev::Lit(Lit::Regex { pattern, flags }) => {
-                        let (text, exact) = regex_text(&pattern, &flags)?;
-                        (rust_str(&text), exact)
-                    }
-                    _ => return Err(format!("this `{name}()` value is not converted")),
-                };
-                let method = if exact { exact_method } else { contains_method };
-                Ok(code(format!(
-                    "page.expect(){timeout}{not}.{method}({text}).await?;"
-                )))
+    fn assert_eq_line(
+        &mut self,
+        subject: &str,
+        ty: Ty,
+        expected: Option<&Expr>,
+        negate: bool,
+    ) -> TResult<String> {
+        match (ty, self.eval_expected(expected)?) {
+            (Ty::Bool, Ev::Lit(Lit::Bool(b))) => Ok(assert_line(subject, b == negate)),
+            (Ty::Str | Ty::Json, Ev::Lit(Lit::Str(text))) => {
+                Ok(eq_line(subject, &rust_str(&text), negate))
             }
-            // jest-puppeteer's matchers on the page.
-            "toMatchElement" | "toClick" | "toFill" | "toSelect" | "toUploadFile" => {
-                let mut steps = self.selector(args.need(0, "the selector")?)?;
-                let options_at = if name == "toFill" || name == "toSelect" || name == "toUploadFile"
-                {
-                    2
-                } else {
-                    1
-                };
-                let options = args.options(options_at)?;
-                check_options(name, &options, &["text", "visible", "timeout"])?;
-                if let Some(text) = option(&options, "text") {
-                    steps.push(Step::HasText(self.literal_text(text, "text")?));
-                }
-                let locator = self.chain("page", &steps)?;
-                let locator = self.with_timeout(&locator, &options)?;
-                if negate && name != "toMatchElement" {
-                    return Err(format!("`not.{name}()` is not converted"));
-                }
-                match name {
-                    "toMatchElement" => {
-                        let visible = option(&options, "visible")
-                            .map(|v| self.boolean(v))
-                            .transpose()?
-                            .unwrap_or(false);
-                        let method = if visible { "to_be_visible" } else { "to_exist" };
-                        Ok(code(format!("{locator}.expect(){not}.{method}().await?;")))
-                    }
-                    "toClick" => Ok(code(format!("{locator}.click().await?;"))),
-                    "toFill" => {
-                        let text = self.text(args.need(1, "the text")?)?;
-                        Ok(code(format!("{locator}.fill({text}).await?;")))
-                    }
-                    "toSelect" => {
-                        let wanted = self.text(args.need(1, "the option")?)?;
-                        self.needs.helpers.insert(Helper::SelectOption);
-                        Ok(code(format!(
-                            "support::select_option(&{locator}, {wanted}).await?;"
-                        )))
-                    }
-                    _ => {
-                        let path = self.literal_text(args.need(1, "the file")?, "file path")?;
-                        self.needs.helpers.insert(Helper::SetInputFiles);
-                        Ok(code(format!(
-                            "support::set_input_files(&{locator}, {}).await?;",
-                            rust_str(&path)
-                        )))
-                    }
-                }
+            (Ty::Str, Ev::Value(other, Ty::Str)) => Ok(eq_line(subject, &other, negate)),
+            (Ty::OptStr, Ev::Lit(Lit::Str(text))) => Ok(eq_line(
+                &format!("{subject}.as_deref()"),
+                &format!("Some({})", rust_str(&text)),
+                negate,
+            )),
+            (Ty::OptStr, Ev::Lit(Lit::Null)) => {
+                Ok(assert_line(&format!("{subject}.is_none()"), negate))
             }
-            "toMatchTextContent" | "toMatch" => {
-                let options = args.options(1)?;
-                check_options(name, &options, &["timeout"])?;
-                let text = match self.eval(args.need(0, "the text")?)? {
-                    Ev::Lit(Lit::Str(text)) => text,
-                    Ev::Lit(Lit::Regex { pattern, flags }) => regex_text(&pattern, &flags)?.0,
-                    _ => return Err(format!("this `{name}()` value is not converted")),
-                };
-                let locator = self.with_timeout("page.locator(\"body\")", &options)?;
-                Ok(code(format!(
-                    "{locator}.expect(){not}.to_contain_text({}).await?;",
-                    rust_str(&text)
-                )))
+            (Ty::Count, Ev::Lit(Lit::Num(n))) => Ok(eq_line(
+                subject,
+                &whole(n).ok_or_else(not_converted)?.to_string(),
+                negate,
+            )),
+            (Ty::Count, Ev::Value(other, Ty::Count)) => Ok(eq_line(subject, &other, negate)),
+            (Ty::Json, Ev::Lit(Lit::Num(n))) => {
+                let number = whole(n)
+                    .map(|n| n.to_string())
+                    .or_else(|| float(n))
+                    .ok_or_else(not_converted)?;
+                Ok(eq_line(subject, &number, negate))
             }
-            _ => Err(format!("`expect(page).{name}()` is not converted")),
+            (Ty::Json, Ev::Lit(Lit::Bool(b))) => Ok(eq_line(subject, &b.to_string(), negate)),
+            (Ty::Json, Ev::Lit(Lit::Null)) => {
+                Ok(assert_line(&format!("{subject}.is_null()"), negate))
+            }
+            _ => Err(not_converted()),
         }
+    }
+
+    fn assert_text_match_line(
+        &mut self,
+        subject: &str,
+        ty: Ty,
+        matcher: Matcher,
+        expected: Option<&Expr>,
+        negate: bool,
+    ) -> TResult<String> {
+        let (needle, exact) = match (matcher, self.eval_expected(expected)?) {
+            (_, Ev::Lit(Lit::Str(text))) => (rust_str(&text), false),
+            (Matcher::Contains, Ev::Value(other, Ty::Str)) => (format!("&{other}"), false),
+            (Matcher::Match, Ev::Lit(Lit::Regex { pattern, flags })) => {
+                let (text, exact) = regex_text(&pattern, &flags)?;
+                (rust_str(&text), exact)
+            }
+            _ => return Err(not_converted()),
+        };
+        let hay = match ty {
+            Ty::Str => subject.to_owned(),
+            Ty::OptStr => format!("{subject}.as_deref().unwrap_or_default()"),
+            Ty::Json => format!("{subject}.as_str().unwrap_or_default()"),
+            _ => return Err(not_converted()),
+        };
+        if exact {
+            Ok(eq_line(&hay, &needle, negate))
+        } else {
+            Ok(assert_line(&format!("{hay}.contains({needle})"), negate))
+        }
+    }
+
+    fn assert_order_line(
+        &mut self,
+        subject: &str,
+        ty: Ty,
+        matcher: Matcher,
+        expected: Option<&Expr>,
+        negate: bool,
+    ) -> TResult<String> {
+        let Ev::Lit(Lit::Num(n)) = self.eval_expected(expected)? else {
+            return Err(not_converted());
+        };
+        if ty != Ty::Count {
+            return Err(not_converted());
+        }
+        let n = whole(n).ok_or_else(not_converted)?;
+        let op = ORDER_OPS
+            .iter()
+            .find_map(|&(kind, symbol)| (kind == matcher).then_some(symbol))
+            .ok_or_else(not_converted)?;
+        Ok(assert_line(&format!("{subject} {op} {n}"), negate))
+    }
+
+    fn assert_len_line(
+        &mut self,
+        subject: &str,
+        ty: Ty,
+        expected: Option<&Expr>,
+        negate: bool,
+    ) -> TResult<String> {
+        let Ev::Lit(Lit::Num(n)) = self.eval_expected(expected)? else {
+            return Err(not_converted());
+        };
+        let n = whole(n).ok_or_else(not_converted)?;
+        match ty {
+            Ty::Str => Ok(eq_line(
+                &format!("{subject}.chars().count()"),
+                &n.to_string(),
+                negate,
+            )),
+            _ => Err(not_converted()),
+        }
+    }
+
+    fn page_matcher(&mut self, negate: bool, name: &str, args: &Args<'_>) -> TResult<Ev> {
+        if let Some((exact_method, contains_method)) = PAGE_TEXT_MATCHERS
+            .iter()
+            .find_map(|&(py, exact, contains)| (py == name).then_some((exact, contains)))
+        {
+            return self.page_expect_text_matcher(
+                negate,
+                name,
+                exact_method,
+                contains_method,
+                args,
+            );
+        }
+        if let Some(&spec) = JEST_PAGE_MATCHERS.iter().find(|&&(py, _, _, _)| py == name) {
+            return self.page_jest_matcher(spec, negate, args);
+        }
+        if BODY_TEXT_MATCHERS.contains(&name) {
+            return self.page_body_text_matcher(negate, name, args);
+        }
+        Err(format!("`expect(page).{name}()` is not converted"))
+    }
+
+    fn page_expect_text_matcher(
+        &mut self,
+        negate: bool,
+        name: &str,
+        exact_method: &str,
+        contains_method: &str,
+        args: &Args<'_>,
+    ) -> TResult<Ev> {
+        let options = args.options(1)?;
+        check_options(name, &options, &["timeout"])?;
+        let timeout = self.expect_timeout(&options)?;
+        let (text, exact) = self.matcher_text(
+            args.need(0, "the expected value")?,
+            true,
+            None,
+            &format!("this `{name}()` value is not converted"),
+        )?;
+        let method = if exact { exact_method } else { contains_method };
+        let not = not_modifier(negate);
+        Ok(code(format!(
+            "page.expect(){timeout}{not}.{method}({text}).await?;"
+        )))
+    }
+
+    fn page_jest_matcher(
+        &mut self,
+        (name, options_at, allow_negate, action): JestPageSpec,
+        negate: bool,
+        args: &Args<'_>,
+    ) -> TResult<Ev> {
+        let mut steps = self.selector(args.need(0, "the selector")?)?;
+        let options = args.options(options_at)?;
+        check_options(name, &options, &["text", "visible", "timeout"])?;
+        if let Some(text) = option(&options, "text") {
+            steps.push(Step::HasText(self.literal_text(text, "text")?));
+        }
+        let locator = self.chain("page", &steps)?;
+        let locator = self.with_timeout(&locator, &options)?;
+        if negate && !allow_negate {
+            return Err(format!("`not.{name}()` is not converted"));
+        }
+        match action {
+            JestPageAction::MatchElement => {
+                let visible = option(&options, "visible")
+                    .map(|v| self.boolean(v))
+                    .transpose()?
+                    .unwrap_or(false);
+                let method = if visible { "to_be_visible" } else { "to_exist" };
+                let not = not_modifier(negate);
+                Ok(code(format!("{locator}.expect(){not}.{method}().await?;")))
+            }
+            JestPageAction::Click => Ok(code(format!("{locator}.click().await?;"))),
+            JestPageAction::Fill => {
+                let text = self.text(args.need(1, "the text")?)?;
+                Ok(code(format!("{locator}.fill({text}).await?;")))
+            }
+            JestPageAction::Select => {
+                let wanted = self.text(args.need(1, "the option")?)?;
+                self.needs.helpers.insert(Helper::SelectOption);
+                Ok(code(format!(
+                    "support::select_option(&{locator}, {wanted}).await?;"
+                )))
+            }
+            JestPageAction::UploadFile => {
+                let path = self.literal_text(args.need(1, "the file")?, "file path")?;
+                self.needs.helpers.insert(Helper::SetInputFiles);
+                Ok(code(format!(
+                    "support::set_input_files(&{locator}, {}).await?;",
+                    rust_str(&path)
+                )))
+            }
+        }
+    }
+
+    fn page_body_text_matcher(&mut self, negate: bool, name: &str, args: &Args<'_>) -> TResult<Ev> {
+        let options = args.options(1)?;
+        check_options(name, &options, &["timeout"])?;
+        let text = match self.eval(args.need(0, "the text")?)? {
+            Ev::Lit(Lit::Str(text)) => text,
+            Ev::Lit(Lit::Regex { pattern, flags }) => regex_text(&pattern, &flags)?.0,
+            _ => return Err(format!("this `{name}()` value is not converted")),
+        };
+        let locator = self.with_timeout("page.locator(\"body\")", &options)?;
+        let not = not_modifier(negate);
+        Ok(code(format!(
+            "{locator}.expect(){not}.to_contain_text({}).await?;",
+            rust_str(&text)
+        )))
     }
 
     fn expect_timeout(&mut self, options: &[(String, &Expr)]) -> TResult<String> {
@@ -2858,46 +2985,22 @@ impl<'s> Translator<'s> {
         args: &Args<'_>,
     ) -> TResult<Ev> {
         let mut negate = negate;
-        let flip = |this: &mut Self, options: &[(String, &Expr)], key: &str| -> TResult<bool> {
-            Ok(match option(options, key) {
-                Some(value) => !this.boolean(value)?,
-                None => false,
-            })
-        };
-        let state = |this: &mut Self, negate: bool, key: &str, method: &str| -> TResult<Ev> {
+        if let Some((key, method)) = LOCATOR_STATE_MATCHERS
+            .iter()
+            .find_map(|&(py, key, method)| (py == name).then_some((key, method)))
+        {
             let options = args.options(0)?;
             check_options(name, &options, &[key, "timeout"])?;
-            let negate = negate != flip(this, &options, key)?;
-            let timeout = this.expect_timeout(&options)?;
-            let not = if negate { ".not()" } else { "" };
-            Ok(code(format!(
+            let negate = negate != self.flip_bool_option(&options, key)?;
+            let timeout = self.expect_timeout(&options)?;
+            let not = not_modifier(negate);
+            return Ok(code(format!(
                 "{locator}.expect(){timeout}{not}.{method}().await?;"
-            )))
-        };
+            )));
+        }
         match name {
-            "toBeVisible" => state(self, negate, "visible", "to_be_visible"),
-            "toBeHidden" => state(self, negate, "hidden", "to_be_hidden"),
-            "toBeAttached" => state(self, negate, "attached", "to_exist"),
-            "toBeChecked" => state(self, negate, "checked", "to_be_checked"),
             "toHaveText" | "toContainText" => {
-                let options = args.options(1)?;
-                check_options(name, &options, &["timeout", "useInnerText"])?;
-                let timeout = self.expect_timeout(&options)?;
-                let (text, exact) = self.matcher_text(
-                    args.need(0, "the expected text")?,
-                    name == "toHaveText",
-                    None,
-                    &format!("this `{name}()` value is not converted"),
-                )?;
-                let method = if exact {
-                    "to_have_text"
-                } else {
-                    "to_contain_text"
-                };
-                let not = if negate { ".not()" } else { "" };
-                Ok(code(format!(
-                    "{locator}.expect(){timeout}{not}.{method}({text}).await?;"
-                )))
+                self.locator_text_matcher(locator, negate, name, &args)
             }
             "toHaveValue" => {
                 let options = args.options(1)?;
@@ -2915,31 +3018,12 @@ impl<'s> Translator<'s> {
                 )))
             }
             "toHaveAttribute" | "toHaveId" => {
-                let (attribute, value_at) = if name == "toHaveId" {
-                    (rust_str("id"), 0)
-                } else {
-                    (self.text(args.need(0, "the attribute name")?)?, 1)
-                };
-                let (value, _) = self.matcher_text(
-                    args.need(value_at, "the expected value")?,
-                    true,
-                    Some(&format!(
-                        "`{name}()` with a partial regular expression is not converted"
-                    )),
-                    &format!("this `{name}()` value is not converted"),
-                )?;
-                let options = args.options(value_at + 1)?;
-                check_options(name, &options, &["timeout"])?;
-                let timeout = self.expect_timeout(&options)?;
-                let not = if negate { ".not()" } else { "" };
-                Ok(code(format!(
-                    "{locator}.expect(){timeout}{not}.to_have_attribute({attribute}, {value}).await?;"
-                )))
+                self.locator_attr_matcher(locator, negate, name, &args)
             }
             "toBeEnabled" | "toBeDisabled" => {
                 let options = args.options(0)?;
                 check_options(name, &options, &["timeout", "enabled"])?;
-                if flip(self, &options, "enabled")? {
+                if self.flip_bool_option(&options, "enabled")? {
                     negate = !negate;
                 }
                 let target = self.with_timeout(locator, &options)?;
@@ -2954,7 +3038,7 @@ impl<'s> Translator<'s> {
                 let options = args.options(1)?;
                 check_options(name, &options, &["timeout"])?;
                 let timeout = self.expect_timeout(&options)?;
-                let not = if negate { ".not()" } else { "" };
+                let not = not_modifier(negate);
                 Ok(code(format!(
                     "{locator}.expect(){timeout}{not}.to_have_count({n}).await?;"
                 )))
@@ -2962,6 +3046,88 @@ impl<'s> Translator<'s> {
             _ => Err(format!("`expect(locator).{name}()` is not converted")),
         }
     }
+
+    fn locator_text_matcher(
+        &mut self,
+        locator: &str,
+        negate: bool,
+        name: &str,
+        args: &Args<'_>,
+    ) -> TResult<Ev> {
+        let options = args.options(1)?;
+        check_options(name, &options, &["timeout", "useInnerText"])?;
+        let timeout = self.expect_timeout(&options)?;
+        let (text, exact) = self.matcher_text(
+            args.need(0, "the expected text")?,
+            name == "toHaveText",
+            None,
+            &format!("this `{name}()` value is not converted"),
+        )?;
+        let method = if exact {
+            "to_have_text"
+        } else {
+            "to_contain_text"
+        };
+        let not = not_modifier(negate);
+        Ok(code(format!(
+            "{locator}.expect(){timeout}{not}.{method}({text}).await?;"
+        )))
+    }
+
+    fn locator_attr_matcher(
+        &mut self,
+        locator: &str,
+        negate: bool,
+        name: &str,
+        args: &Args<'_>,
+    ) -> TResult<Ev> {
+        let (attribute, value_at) = if name == "toHaveId" {
+            (rust_str("id"), 0)
+        } else {
+            (self.text(args.need(0, "the attribute name")?)?, 1)
+        };
+        let (value, _) = self.matcher_text(
+            args.need(value_at, "the expected value")?,
+            true,
+            Some(&format!(
+                "`{name}()` with a partial regular expression is not converted"
+            )),
+            &format!("this `{name}()` value is not converted"),
+        )?;
+        let options = args.options(value_at + 1)?;
+        check_options(name, &options, &["timeout"])?;
+        let timeout = self.expect_timeout(&options)?;
+        let not = not_modifier(negate);
+        Ok(code(format!(
+            "{locator}.expect(){timeout}{not}.to_have_attribute({attribute}, {value}).await?;"
+        )))
+    }
+
+    fn flip_bool_option(&mut self, options: &[(String, &Expr)], key: &str) -> TResult<bool> {
+        Ok(match option(options, key) {
+            Some(value) => !self.boolean(value)?,
+            None => false,
+        })
+    }
+}
+
+fn assert_truthy_line(subject: &str, ty: Ty, negate: bool) -> TResult<String> {
+    let condition = match ty {
+        Ty::Bool => subject.to_owned(),
+        Ty::Str => format!("!{subject}.is_empty()"),
+        Ty::OptStr => format!("{subject}.is_some()"),
+        Ty::Count => format!("{subject} > 0"),
+        Ty::Json => return Err(not_converted()),
+    };
+    Ok(assert_line(&condition, negate))
+}
+
+fn assert_null_line(subject: &str, ty: Ty, negate: bool) -> TResult<String> {
+    let method = NULL_CHECKS
+        .iter()
+        .find_map(|&(kind, method)| (kind == ty).then_some(method))
+        .ok_or_else(not_converted)?;
+    Ok(assert_line(&format!("{subject}.{method}()"), negate))
 }
 
 fn code(line: String) -> Ev {
@@ -3010,5 +3176,64 @@ fn mark_unused(lines: &mut [Line]) {
         if !used && let Line::Code(code) = &mut lines[index] {
             *code = format!("let _{}", &code["let ".len()..]);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{ScriptImportOptions, import_puppeteer};
+
+    fn pptr(body: &str) -> super::super::ScriptImport {
+        let source =
+            format!("describe('t', () => {{\n  it('x', async () => {{\n{body}\n  }});\n}});\n");
+        import_puppeteer(&source, &ScriptImportOptions::default()).expect("imports")
+    }
+
+    #[test]
+    fn value_and_page_matcher_tables_cover_edge_cases() {
+        let import = pptr(
+            "const a = await page.locator('#a').getAttribute('data-x');\n\
+             const t = await page.locator('#a').textContent();\n\
+             const n = await page.locator('li').count();\n\
+             expect(a).toBeNull();\n\
+             expect(a).toBeDefined();\n\
+             expect(a).toContain('sub');\n\
+             expect(t).toHaveLength(4);\n\
+             expect(t).toMatch(/^ok$/);\n\
+             expect(n).toBeGreaterThanOrEqual(2);\n\
+             expect(n).toBeLessThanOrEqual(5);\n\
+             await expect(page).toSelect('#s', 'blue');\n\
+             await expect(page).toUploadFile('#f', 'a.txt');\n\
+             await expect(page).not.toMatchElement('#missing');",
+        );
+        assert!(import.is_complete(), "{:?}", import.diagnostics);
+        for expected in [
+            "assert!(a.is_none());",
+            "assert!(!(a.is_none()));",
+            "assert!(a.as_deref().unwrap_or_default().contains(\"sub\"));",
+            "assert_eq!(t.chars().count(), 4);",
+            "assert_eq!(t, \"ok\");",
+            "assert!(n >= 2);",
+            "assert!(n <= 5);",
+            "support::select_option(&page.locator(\"#s\"), \"blue\").await?;",
+            "support::set_input_files(&page.locator(\"#f\"), \"a.txt\").await?;",
+            "page.locator(\"#missing\").expect().not().to_exist().await?;",
+        ] {
+            assert!(
+                import.rust.lines().any(|line| line.trim() == expected),
+                "missing `{expected}` in:\n{}",
+                import.rust
+            );
+        }
+
+        let refused = pptr("await expect(page).not.toClick('#btn');");
+        assert!(!refused.is_complete());
+        assert!(
+            refused.diagnostics[0]
+                .message
+                .contains("`not.toClick()` is not converted"),
+            "{:?}",
+            refused.diagnostics
+        );
     }
 }
