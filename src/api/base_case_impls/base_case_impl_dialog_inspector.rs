@@ -45,9 +45,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if fetching the page source fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if fetching the page source fails.
     pub async fn inspect_html(&self) -> Result<HtmlInspection, SeleniumBaseError> {
         let source = self.page_source().await?;
         HtmlInspector::inspect(&source)
@@ -57,7 +57,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if any HTML
+    /// Returns [`ErrorKind::AssertionFailed`] if any HTML
     /// issues are found, or the errors of [`inspect_html`](Self::inspect_html) if fetching or
     /// inspecting the page source fails.
     pub async fn assert_no_html_issues(&self) -> Result<(), SeleniumBaseError> {

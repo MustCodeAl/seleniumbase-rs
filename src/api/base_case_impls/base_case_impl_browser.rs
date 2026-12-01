@@ -196,9 +196,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if evaluating the script fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if evaluating the script fails.
     pub async fn is_online(&self) -> Result<bool, SeleniumBaseError> {
         match self.execute_script("return navigator.onLine;").await? {
             Value::Bool(v) => Ok(v),

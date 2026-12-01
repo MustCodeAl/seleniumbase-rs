@@ -45,9 +45,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if running the click script fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if running the click script fails.
     pub async fn click_active_element(&self) -> Result<(), SeleniumBaseError> {
         let before = self.demo_page_before().await;
         self.execute_script("document.activeElement.click();").await?;

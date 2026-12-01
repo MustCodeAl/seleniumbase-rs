@@ -15,9 +15,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if deleting cookies fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if deleting cookies fails.
     pub async fn clear_all_cookies(&self) -> Result<(), SeleniumBaseError> {
             self.session.delete_all_cookies().await
         }
@@ -26,9 +26,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if running the script fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if running the script fails.
     pub async fn delete_local_storage(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script("window.localStorage.clear();").await?;
         Ok(())
@@ -38,9 +38,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if running the script fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if running the script fails.
     pub async fn delete_session_storage(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script("window.sessionStorage.clear();").await?;
         Ok(())

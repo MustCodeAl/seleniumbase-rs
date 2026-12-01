@@ -32,12 +32,12 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if no matching
-    /// link exists, or [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable),
-    /// [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
-    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if clicking fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::ElementNotFound`] if no matching
+    /// link exists, or [`ErrorKind::ElementNotInteractable`],
+    /// [`ErrorKind::StaleElement`],
+    /// [`ErrorKind::WebDriver`], or
+    /// [`ErrorKind::CdpDriver`] if clicking fails.
     pub async fn click_link(&mut self, text: &str) -> Result<(), SeleniumBaseError> {
         self.record("click_link", Some(text), None);
         let element = self.session.find(Selector::link_text(text)).await?;
@@ -51,12 +51,12 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if no matching
-    /// link exists, or [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable),
-    /// [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
-    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if clicking fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::ElementNotFound`] if no matching
+    /// link exists, or [`ErrorKind::ElementNotInteractable`],
+    /// [`ErrorKind::StaleElement`],
+    /// [`ErrorKind::WebDriver`], or
+    /// [`ErrorKind::CdpDriver`] if clicking fails.
     pub async fn click_partial_link(&mut self, text: &str) -> Result<(), SeleniumBaseError> {
         self.record("click_partial_link", Some(text), None);
         let element = self
@@ -161,11 +161,11 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if no matching
-    /// link exists, or [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
-    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the attribute fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::ElementNotFound`] if no matching
+    /// link exists, or [`ErrorKind::StaleElement`],
+    /// [`ErrorKind::WebDriver`], or
+    /// [`ErrorKind::CdpDriver`] if reading the attribute fails.
     pub async fn link_attribute(
         &mut self,
         text: &str,
@@ -192,11 +192,11 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if no matching
-    /// link exists, or [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
-    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the attribute fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::ElementNotFound`] if no matching
+    /// link exists, or [`ErrorKind::StaleElement`],
+    /// [`ErrorKind::WebDriver`], or
+    /// [`ErrorKind::CdpDriver`] if reading the attribute fails.
     pub async fn partial_link_text_attribute(
         &mut self,
         text: &str,
@@ -213,7 +213,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if the link has no
+    /// Returns [`ErrorKind::AssertionFailed`] if the link has no
     /// `href` attribute, or the errors of [`link_attribute`](Self::link_attribute).
     pub async fn href_from_link_text(&mut self, text: &str) -> Result<String, SeleniumBaseError> {
         self.link_attribute(text, "href")
@@ -237,7 +237,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if no matching
+    /// Returns [`ErrorKind::AssertionFailed`] if no matching
     /// link is present, or the errors of [`is_link_text_present`](Self::is_link_text_present).
     pub async fn assert_link(&mut self, text: &str) -> Result<(), SeleniumBaseError> {
         if !self.is_link_text_present(text).await? {
@@ -253,9 +253,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if the response
-    /// status is 404, [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the HTTP client
-    /// cannot be constructed, or [`ErrorKind::Network`](crate::ErrorKind::Network) if the request
+    /// Returns [`ErrorKind::AssertionFailed`] if the response
+    /// status is 404, [`ErrorKind::Unsupported`] if the HTTP client
+    /// cannot be constructed, or [`ErrorKind::Network`] if the request
     /// fails.
     pub async fn assert_link_status_code_is_not_404(&self, url: &str) -> Result<(), SeleniumBaseError> {
         let code = http_status_code(url).await?;
@@ -298,9 +298,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if executing the script fails.
     pub async fn all_links(&self) -> Result<Vec<String>, SeleniumBaseError> {
         let result = self
             .execute_script(

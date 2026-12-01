@@ -73,7 +73,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if initializing native input, moving the
+    /// Returns [`ErrorKind::Gui`] if initializing native input, moving the
     /// pointer, or clicking fails.
     pub fn gui_click_x_y(&mut self, x: i32, y: i32) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
@@ -86,11 +86,11 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying element coordinates
-    /// fails, [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if the returned
-    /// coordinates are invalid, or [`ErrorKind::Gui`](crate::ErrorKind::Gui) if native input
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if querying element coordinates
+    /// fails, [`ErrorKind::AssertionFailed`] if the returned
+    /// coordinates are invalid, or [`ErrorKind::Gui`] if native input
     /// fails.
     pub async fn gui_click_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -106,11 +106,11 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying element coordinates
-    /// fails, [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if the returned
-    /// coordinates are invalid, or [`ErrorKind::Gui`](crate::ErrorKind::Gui) if native input
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if querying element coordinates
+    /// fails, [`ErrorKind::AssertionFailed`] if the returned
+    /// coordinates are invalid, or [`ErrorKind::Gui`] if native input
     /// fails.
     pub async fn gui_click_with_offset(&mut self, selector: impl Into<Selector>, x: i32,
     y: i32,) -> Result<(), SeleniumBaseError> {
@@ -126,7 +126,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if initializing native input fails or
+    /// Returns [`ErrorKind::Gui`] if initializing native input fails or
     /// `key` is unknown or cannot be pressed.
     pub fn gui_press_key(&self, key: &str) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
@@ -139,7 +139,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if initializing native input fails or any
+    /// Returns [`ErrorKind::Gui`] if initializing native input fails or any
     /// key name is unknown or cannot be pressed.
     pub fn gui_press_keys(&self, keys: &[&str]) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
@@ -151,7 +151,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if initializing native input or typing
+    /// Returns [`ErrorKind::Gui`] if initializing native input or typing
     /// `text` fails.
     pub fn gui_write(&self, text: &str) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
@@ -163,7 +163,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if initializing native input or performing
+    /// Returns [`ErrorKind::Gui`] if initializing native input or performing
     /// the drag fails.
     pub fn gui_drag_and_drop_points(
         &mut self,
@@ -181,11 +181,11 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying element coordinates
-    /// fails, [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if the returned
-    /// coordinates are invalid, or [`ErrorKind::Gui`](crate::ErrorKind::Gui) if native drag fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if querying element coordinates
+    /// fails, [`ErrorKind::AssertionFailed`] if the returned
+    /// coordinates are invalid, or [`ErrorKind::Gui`] if native drag fails.
     pub async fn gui_drag_and_drop(&mut self, source_selector: impl Into<Selector>, target_selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
             let from = self.element_center_screen_coords(&source_selector.into()).await?;
             let to = self.element_center_screen_coords(&target_selector.into()).await?;
@@ -200,7 +200,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if initializing native input, moving the
+    /// Returns [`ErrorKind::Gui`] if initializing native input, moving the
     /// pointer, or pressing the button fails.
     pub fn gui_click_and_hold(&mut self, x: i32, y: i32) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
@@ -215,7 +215,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if initializing native input, moving the
+    /// Returns [`ErrorKind::Gui`] if initializing native input, moving the
     /// pointer, or releasing the button fails.
     pub fn gui_release(&mut self) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
@@ -231,11 +231,11 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying element coordinates
-    /// fails, [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if the returned
-    /// coordinates are invalid, or [`ErrorKind::Gui`](crate::ErrorKind::Gui) if moving the mouse
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if querying element coordinates
+    /// fails, [`ErrorKind::AssertionFailed`] if the returned
+    /// coordinates are invalid, or [`ErrorKind::Gui`] if moving the mouse
     /// fails.
     pub async fn gui_move_to_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -249,7 +249,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if initializing native input or moving the
+    /// Returns [`ErrorKind::Gui`] if initializing native input or moving the
     /// pointer fails.
     pub fn gui_hover_x_y(&mut self, x: i32, y: i32) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
@@ -271,11 +271,11 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying element coordinates
-    /// fails, [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if the returned
-    /// coordinates are invalid, or [`ErrorKind::Gui`](crate::ErrorKind::Gui) if native input
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if querying element coordinates
+    /// fails, [`ErrorKind::AssertionFailed`] if the returned
+    /// coordinates are invalid, or [`ErrorKind::Gui`] if native input
     /// fails.
     pub async fn gui_hover_and_click(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -291,7 +291,7 @@ impl BaseCase {
     // `uc_*` naming convention used by Python SeleniumBase for anti-detection
     // workflows that bypass the browser input path.
 
-    /// UC alias for [`gui_click_x_y`].
+    /// UC alias for [`gui_click_x_y`](Self::gui_click_x_y).
     ///
     /// # Errors
     ///
@@ -300,7 +300,7 @@ impl BaseCase {
         self.gui_click_x_y(x, y)
     }
 
-    /// UC alias for [`gui_write`].
+    /// UC alias for [`gui_write`](Self::gui_write).
     ///
     /// # Errors
     ///
@@ -309,7 +309,7 @@ impl BaseCase {
         self.gui_write(text)
     }
 
-    /// UC alias for [`gui_press_key`].
+    /// UC alias for [`gui_press_key`](Self::gui_press_key).
     ///
     /// # Errors
     ///
@@ -318,7 +318,7 @@ impl BaseCase {
         self.gui_press_key(key)
     }
 
-    /// UC alias for [`gui_press_keys`].
+    /// UC alias for [`gui_press_keys`](Self::gui_press_keys).
     ///
     /// # Errors
     ///
@@ -329,16 +329,16 @@ impl BaseCase {
 
     /// Solves or clicks an interactive challenge / CAPTCHA (such as Cloudflare Turnstile).
     ///
-    /// If pure CDP is available, delegates to [`Page::gui_click_captcha`].
+    /// If pure CDP is available, delegates to [`Page::gui_click_captcha`](crate::sb_cdp::Page::gui_click_captcha).
     /// Otherwise locates standard challenge candidate elements (`.cf-turnstile`, `#challenge-stage`,
     /// or checkbox/iframe inputs) and clicks using the native OS GUI pointer.
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if inspecting or clicking via CDP
-    /// fails, or [`ErrorKind::Gui`](crate::ErrorKind::Gui) if native input fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if inspecting or clicking via CDP
+    /// fails, or [`ErrorKind::Gui`] if native input fails.
     pub async fn uc_gui_click_captcha(&mut self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.session.pure_cdp_page() {
             page.gui_click_captcha().await?;

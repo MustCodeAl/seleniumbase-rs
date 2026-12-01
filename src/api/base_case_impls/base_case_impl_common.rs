@@ -201,7 +201,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Always returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) containing
+    /// Always returns [`ErrorKind::AssertionFailed`] containing
     /// `message`.
     pub fn fail(&self, message: &str) -> Result<(), SeleniumBaseError> {
         Err(SeleniumBaseError::assertion_failed(message.to_owned()))
@@ -272,7 +272,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if any selector is
+    /// Returns [`ErrorKind::AssertionFailed`] if any selector is
     /// not displayed before the timeout, or the underlying lookup error if a selector is invalid
     /// or the session fails.
     pub async fn assert_elements(&self, selectors: &[&str]) -> Result<(), SeleniumBaseError> {
@@ -286,7 +286,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if any selector is
+    /// Returns [`ErrorKind::AssertionFailed`] if any selector is
     /// not visible before the timeout, or the underlying lookup error if a selector is invalid or
     /// the session fails.
     pub async fn assert_elements_visible(
@@ -349,10 +349,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if the element has
-    /// no non-empty visible text, or [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector)
-    /// / [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying the element fails.
+    /// Returns [`ErrorKind::AssertionFailed`] if the element has
+    /// no non-empty visible text, or [`ErrorKind::InvalidSelector`]
+    /// / [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if querying the element fails.
     pub async fn assert_non_empty_text(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if !self.is_non_empty_text_visible(css).await? {

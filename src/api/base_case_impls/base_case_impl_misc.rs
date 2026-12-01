@@ -169,7 +169,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if any deferred
+    /// Returns [`ErrorKind::AssertionFailed`] if any deferred
     /// assertion failed.
     pub async fn process_delayed_asserts(&mut self) -> Result<(), SeleniumBaseError> {
         self.process_deferred_asserts().await
@@ -218,9 +218,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if executing the script fails.
     pub async fn console_log_script(&self, script: &str) -> Result<(), SeleniumBaseError> {
         self.execute_script(&page_scripts::console_log_expression_script(script))
             .await?;
@@ -232,9 +232,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if executing the script fails.
     pub async fn console_log_string(&self, text: &str) -> Result<(), SeleniumBaseError> {
         self.execute_script(&page_scripts::console_log_string_script(text))
             .await?;
@@ -424,8 +424,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP or UC mode is not
-    /// enabled, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects
+    /// Returns [`ErrorKind::Unsupported`] when CDP or UC mode is not
+    /// enabled, or [`ErrorKind::CdpDriver`] if the browser rejects
     /// the command.
     pub async fn execute_cdp_cmd(
         &self,
@@ -441,10 +441,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `filename` is not
-    /// a plain file name, [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the recorder
-    /// mutex is poisoned, [`ErrorKind::Json`](crate::ErrorKind::Json) if serialization fails, or
-    /// [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the directory or writing the file fails.
+    /// Returns [`ErrorKind::InvalidConfig`] if `filename` is not
+    /// a plain file name, [`ErrorKind::Unsupported`] if the recorder
+    /// mutex is poisoned, [`ErrorKind::Json`] if serialization fails, or
+    /// [`ErrorKind::Io`] if creating the directory or writing the file fails.
     pub fn save_recording_json(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
         let dir = ensure_latest_logs_dir()?;
         let path = crate::artifacts::confined_path(&dir, filename)?;
@@ -457,9 +457,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if executing the script fails.
     pub async fn show_file_choosers(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script(
             "document.querySelectorAll('input[type=file]').forEach(el => { el.style.display = 'block'; el.style.visibility = 'visible'; });",
@@ -475,7 +475,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) with `message`
+    /// Returns [`ErrorKind::AssertionFailed`] with `message`
     /// when `condition` is `false`.
     pub fn assert_true_msg(
         &self,
@@ -493,7 +493,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) with `message`
+    /// Returns [`ErrorKind::AssertionFailed`] with `message`
     /// when `condition` is `true`.
     pub fn assert_false_msg(
         &self,
@@ -507,7 +507,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `actual`
+    /// Returns [`ErrorKind::AssertionFailed`] when `actual`
     /// does not equal `expected`.
     pub fn assert_equal_msg<A: std::fmt::Debug + PartialEq<B>, B: std::fmt::Debug>(
         &self,
@@ -529,7 +529,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) when `actual`
+    /// Returns [`ErrorKind::AssertionFailed`] when `actual`
     /// equals `not_expected`.
     pub fn assert_not_equal_msg<A: std::fmt::Debug + PartialEq<B>, B: std::fmt::Debug>(
         &self,
@@ -551,7 +551,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) with `message`
+    /// Returns [`ErrorKind::AssertionFailed`] with `message`
     /// when `value` is `None`.
     pub fn assert_not_none_msg<T: std::fmt::Debug>(
         &self,
@@ -565,7 +565,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) with `message`
+    /// Returns [`ErrorKind::AssertionFailed`] with `message`
     /// when `value` is `Some(_)`.
     pub fn assert_none_msg<T: std::fmt::Debug>(
         &self,
@@ -583,7 +583,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) wrapping the
+    /// Returns [`ErrorKind::AssertionFailed`] wrapping the
     /// error returned by `f` prefixed with `message`.
     pub fn assert_with<T, F>(&self, message: &str, f: F) -> Result<T, SeleniumBaseError>
     where

@@ -68,8 +68,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if reading `filename` fails, or
-    /// [`ErrorKind::Pdf`](crate::ErrorKind::Pdf) if the file cannot be parsed or is encrypted.
+    /// Returns [`ErrorKind::Io`] if reading `filename` fails, or
+    /// [`ErrorKind::Pdf`] if the file cannot be parsed or is encrypted.
     #[cfg(feature = "pdf")]
     pub fn pdf_text(&self, filename: impl AsRef<Path>) -> Result<String, SeleniumBaseError> {
         pdf::extract_text_from_file(filename)
@@ -81,7 +81,7 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if `text` is not
+    /// Returns [`ErrorKind::AssertionFailed`] if `text` is not
     /// present in the extracted PDF text, or the errors of [`pdf_text`](Self::pdf_text).
     #[cfg(feature = "pdf")]
     pub fn assert_pdf_text(&self, filename: impl AsRef<Path>, text: &str) -> Result<(), SeleniumBaseError> {
@@ -99,9 +99,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if fetching the page source fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if fetching the page source fails.
     pub async fn beautiful_soup_object(&self) -> Result<BeautifulSoup, SeleniumBaseError> {
         let source = self.page_source().await?;
         Ok(BeautifulSoup::parse(&source))
@@ -114,9 +114,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if fullscreening fails.
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if fullscreening fails.
     pub async fn fullscreen_window(&self) -> Result<(), SeleniumBaseError> {
             self.session.fullscreen_window().await
         }
@@ -125,10 +125,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails, or
-    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the script returns a
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if executing the script fails, or
+    /// [`ErrorKind::Unsupported`] if the script returns a
     /// non-integer value.
     pub async fn screen_width(&self) -> Result<i64, SeleniumBaseError> {
         let value = self.execute_script("return window.screen.width;").await?;
@@ -141,10 +141,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if executing the script fails, or
-    /// [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) if the script returns a
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if executing the script fails, or
+    /// [`ErrorKind::Unsupported`] if the script returns a
     /// non-integer value.
     pub async fn screen_height(&self) -> Result<i64, SeleniumBaseError> {
         let value = self.execute_script("return window.screen.height;").await?;

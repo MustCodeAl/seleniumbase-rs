@@ -9,9 +9,9 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP is unavailable,
-    /// or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) /
-    /// [`ErrorKind::Navigation`](crate::ErrorKind::Navigation) if navigation fails.
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] /
+    /// [`ErrorKind::Navigation`] if navigation fails.
     pub async fn cdp_open(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         CdpPage::new(&self.session).open(url).await
     }
@@ -52,11 +52,11 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
-    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
-    /// fails, [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable) if
-    /// the element has no clickable box, [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported)
-    /// when CDP is unavailable, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the
+    /// Returns [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if locating the element
+    /// fails, [`ErrorKind::ElementNotInteractable`] if
+    /// the element has no clickable box, [`ErrorKind::Unsupported`]
+    /// when CDP is unavailable, or [`ErrorKind::CdpDriver`] if the
     /// click command fails.
     pub async fn cdp_click(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
@@ -68,10 +68,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
-    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
-    /// fails, [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP is unavailable,
-    /// or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if focusing or typing fails.
+    /// Returns [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if locating the element
+    /// fails, [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if focusing or typing fails.
     pub async fn cdp_type(&mut self, selector: impl Into<Selector>, text: &str) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).type_text(&selector.to_string(), text).await
@@ -85,10 +85,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
-    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
-    /// fails, [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP is unavailable,
-    /// or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if inserting the text fails.
+    /// Returns [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if locating the element
+    /// fails, [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if inserting the text fails.
     pub async fn cdp_fast_type(&mut self, selector: impl Into<Selector>, text: &str,) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).fast_type(&selector.to_string(), text).await
@@ -111,10 +111,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
-    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if the element is not
-    /// found, [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP is unavailable,
-    /// or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the text fails.
+    /// Returns [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if the element is not
+    /// found, [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if reading the text fails.
     pub async fn cdp_get_text(&self, selector: impl Into<Selector>) -> Result<String, SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).text(&selector.to_string()).await
@@ -124,10 +124,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
-    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if the element is not
-    /// found, [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP is unavailable,
-    /// or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the attribute fails.
+    /// Returns [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if the element is not
+    /// found, [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if reading the attribute fails.
     pub async fn cdp_get_attribute(&self, selector: impl Into<Selector>, attribute: &str,) -> Result<Option<String>, SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).attribute(&selector.to_string(), attribute)
@@ -138,10 +138,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
-    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if the element is not
-    /// found, [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP is unavailable,
-    /// or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the property fails.
+    /// Returns [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if the element is not
+    /// found, [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if reading the property fails.
     pub async fn cdp_get_property(&self, selector: impl Into<Selector>, property: &str,) -> Result<Option<String>, SeleniumBaseError> {
         let selector: &Selector = &selector.into();
         CdpPage::new(&self.session).property(&selector.to_string(), property)
@@ -152,8 +152,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP is unavailable,
-    /// or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if evaluating the title fails.
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if evaluating the title fails.
     pub async fn cdp_get_title(&self) -> Result<String, SeleniumBaseError> {
         CdpPage::new(&self.session).title().await
     }
@@ -162,8 +162,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP is unavailable,
-    /// or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if evaluating the URL fails.
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if evaluating the URL fails.
     pub async fn cdp_get_url(&self) -> Result<String, SeleniumBaseError> {
         CdpPage::new(&self.session).url().await
     }
@@ -172,8 +172,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP is unavailable,
-    /// or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if evaluation fails or throws.
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if evaluation fails or throws.
     pub async fn cdp_evaluate(&self, expression: &str) -> Result<Value, SeleniumBaseError> {
         CdpPage::new(&self.session).evaluate(expression).await
     }
@@ -182,8 +182,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP is unavailable,
-    /// or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if navigating back fails.
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if navigating back fails.
     pub async fn cdp_go_back(&mut self) -> Result<(), SeleniumBaseError> {
         CdpPage::new(&self.session).go_back().await
     }
@@ -192,8 +192,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP is unavailable,
-    /// or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if navigating forward fails.
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if navigating forward fails.
     pub async fn cdp_go_forward(&mut self) -> Result<(), SeleniumBaseError> {
         CdpPage::new(&self.session).go_forward().await
     }
@@ -202,8 +202,8 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) when CDP is unavailable,
-    /// or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reloading fails.
+    /// Returns [`ErrorKind::Unsupported`] when CDP is unavailable,
+    /// or [`ErrorKind::CdpDriver`] if reloading fails.
     pub async fn cdp_refresh(&mut self) -> Result<(), SeleniumBaseError> {
         CdpPage::new(&self.session).refresh().await
     }
@@ -212,10 +212,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if `selector` or
-    /// the option is invalid, [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if
-    /// the `<select>` or option is not found, [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported)
-    /// when CDP is unavailable, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` or
+    /// the option is invalid, [`ErrorKind::ElementNotFound`] if
+    /// the `<select>` or option is not found, [`ErrorKind::Unsupported`]
+    /// when CDP is unavailable, or [`ErrorKind::CdpDriver`] if the
     /// selection script fails.
     pub async fn cdp_select_option_by_text(&mut self, selector: impl Into<Selector>, text: &str,) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
@@ -227,10 +227,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if `selector` or
-    /// the option is invalid, [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if
-    /// the `<select>` or option is not found, [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported)
-    /// when CDP is unavailable, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` or
+    /// the option is invalid, [`ErrorKind::ElementNotFound`] if
+    /// the `<select>` or option is not found, [`ErrorKind::Unsupported`]
+    /// when CDP is unavailable, or [`ErrorKind::CdpDriver`] if the
     /// selection script fails.
     pub async fn cdp_select_option_by_value(&mut self, selector: impl Into<Selector>, value: &str,) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
@@ -243,10 +243,10 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if `selector` is
-    /// invalid, [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if the
-    /// `<select>` or index is not found, [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported)
-    /// when CDP is unavailable, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is
+    /// invalid, [`ErrorKind::ElementNotFound`] if the
+    /// `<select>` or index is not found, [`ErrorKind::Unsupported`]
+    /// when CDP is unavailable, or [`ErrorKind::CdpDriver`] if the
     /// selection script fails.
     pub async fn cdp_select_option_by_index(&mut self, selector: impl Into<Selector>, index: usize,) -> Result<(), SeleniumBaseError> {
         let selector: &Selector = &selector.into();
