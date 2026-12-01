@@ -235,8 +235,9 @@ def browser_detail():
         _file("binaries.rs", "finding browser binaries"),
         _file("chrome_for_testing.rs", "Chrome for Testing builds"),
         _file("chromium_snapshots.rs", "Chromium snapshot builds"),
-        _file("config.rs", "BrowserConfig, Browser and DriverMode"),
+        _file("config.rs", "BrowserConfig and its builder"),
         _file("devtools.rs", "CdpClient, the DevTools client of the WebDriver engine"),
+        _file("dialogs.rs", "the JavaScript dialog a direct CDP attachment has open"),
 
         _file("download_progress.rs", "progress bars for downloads, quiet when not on a terminal"),
         _file("devtools.rs", "the WebDriver engine's DevTools client (CdpClient)"),
@@ -246,6 +247,7 @@ def browser_detail():
         _file("driver_install.rs", "installs geckodriver and msedgedriver"),
         _file("driver_version.rs", "matches chromedriver to Chrome"),
         _file("element.rs", "Element, the element the WebDriver engine found"),
+        _file("kind.rs", "Browser and DriverMode enums"),
 
         _file("launcher.rs", "chromedriver discovery, startup and StealthOptions"),
   
@@ -261,7 +263,6 @@ def browser_detail():
                         _file("capabilities.rs", "the capabilities each browser is asked for"),
                         _file("cdp.rs", "DevTools commands of the session"),
                         _file("connect.rs", "starting a session, a leased one, or a direct CDP attachment"),
-                        _file("dialogs.rs", "the JavaScript dialog a direct CDP attachment has open"),
 
                         _file("elements.rs", "finding and using elements"),
                         _file("emulation.rs", "the ad block and the phone emulation"),
@@ -545,6 +546,7 @@ LAYOUT = D(
       F("drivers.rs", "the WebDriver types behind BaseCase, under this crate's name"),
       F("json.rs", "JSON values and json!, under this crate's name"),
       F("macros.rs", "convenience macros for tests, such as sb_test!"),
+      F("prelude.rs", "curated prelude re-exporting core types, traits, and error helpers"),
       F("tracing_util.rs", "tracing initialization helpers"),
       F("visual.rs", "feature visual: VisualBaseline, screenshot baselines compared by SSIM"),
       open=True, check="all"),

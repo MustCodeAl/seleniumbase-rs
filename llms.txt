@@ -1,8 +1,17 @@
 # seleniumbase-rs
 
-> A Rust port of Python SeleniumBase 4.58.3 and its MCP server: a `BaseCase` test API over WebDriver, a pure Chrome DevTools Protocol engine with no driver, undetected-Chrome patching and humanized input, a browser pool, request interception, and MCP servers that let AI agents drive, debug and write browser tests. Version 0.10.0 (not on crates.io); most behaviour is verified against a mock or unit tests rather than a real browser.
+> A Rust port of Python SeleniumBase 4.58.3 and its MCP server: a `BaseCase` test API over WebDriver, a pure Chrome DevTools Protocol engine (`sb_cdp`) with no driver, five shared capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`), a curated `prelude`, a uniform `ErrorRemediation` recovery taxonomy, undetected-Chrome Layer 0 patching and humanized input, a browser pool, request interception, and MCP servers that let AI agents drive, debug and write browser tests. Version 0.14.0 (not on crates.io).
 
 Start here if you are an AI agent working in the repository or using the crate.
+
+## Critical API facts (do not guess)
+
+- Zero `get_*` getters exist in Rust (`text()`, `title()`, `url()`, `attribute()`, `html()`, `cookies()` — never `get_text`, `get_attribute`, `get_html`).
+- Import core types, error helpers, and capability traits in one line with `use seleniumbase_rs::prelude::*;`.
+- Fallible constructors use `try_new` (`Gui::try_new`, `MasterQA::try_new`, `ProxyBypassList::try_new`, `IntroJsColors::try_new`, `BinaryPatchRule::try_new`); `BaseCase::new(config).await` is the async WebDriver entrypoint.
+- `SeleniumBaseError` is an opaque struct; inspect `error.kind()` (`ErrorKind`), `error.remediation()` (`ErrorRemediation`), `error.hint()`, `error.category()`, `error.exit_code()`.
+- Browser plugin hooks in `seleniumbase-rs-plugin` are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected` — never `on_driver_start`/`on_driver_stop`).
+- Stealth Layers 1–3 (`Fingerprint`, `StealthLayer`, `HttpSession`, `HybridSession`, `*FingerprintExt`) live in `seleniumbase-rs-stealth`, not in core `seleniumbase-rs`.
 
 ## Working on the repository
 
@@ -14,22 +23,28 @@ Start here if you are an AI agent working in the repository or using the crate.
 ## Using the crate
 
 - [README.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/README.md): what it is and the project status.
+- [docs/concepts/architecture.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/concepts/architecture.md): workspace & ecosystem crate map, dependency direction, stealth layers, Cargo feature matrix, and `ErrorRemediation`.
 - [docs/guides/get-started/getting-started.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/get-started/getting-started.md): a first test.
 - [docs/guides/write-tests/best-practices.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/write-tests/best-practices.md): habits and rules for browser tests that do not flake, in terms of this crate's API (the rules are also in AGENTS.md).
 - [docs/guides/browser-engines/pure-cdp.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/browser-engines/pure-cdp.md): the driver-free engine.
 - [docs/ecosystem/mcp/server.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/ecosystem/mcp/server.md): the MCP servers and their tools.
 - [docs/ecosystem/mcp/vibe-coding.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/ecosystem/mcp/vibe-coding.md): explore a page, export a test, read a failure.
-- [docs/stealth/session/overview.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/stealth/session/overview.md): where the layered stealth companion crate lives in https://github.com/MustCodeAl/seleniumbase-rs-stealth (`identity`, `client`, `network`, `session`, plus standalone `h3d/` for HTTP/3): unified fingerprints, 42-surface JS masking, 32 evasion providers, `StealthLayer`, `StealthPlan`, wire specs, `MitmProxy`, `CdpSession`, `HttpSession`, and `HybridSession`.
+- [docs/stealth/session/overview.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/stealth/session/overview.md): where the layered stealth companion crate lives in https://github.com/MustCodeAl/seleniumbase-rs-stealth (`identity`, `client`, `network`, `session`, plus standalone `h3d/` for HTTP/3): unified fingerprints, 42-surface JS masking, 34 evasion providers, `StealthLayer`, `StealthPlan`, wire specs, `MitmProxy`, `CdpSession`, `HttpSession`, and `HybridSession`.
+- [docs/plugins/architecture.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/plugins/architecture.md) and [docs/plugins/writing-your-own.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/plugins/writing-your-own.md): browser plugin architecture and authoring walkthrough.
 - [docs/guides/configure-runs/run-settings.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/configure-runs/run-settings.md): `RunSettings`, the run-wide knobs Python takes from pytest options (demo, slow, fast, demo sleep, message duration, skip JS waits, record sleep, visual baseline reset), and which `BaseCase` calls honour each (the pauses reach `open`, `click`, `type_text`, `update_text` and `press_keys` only).
 - [docs/why-rust/reliability.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/why-rust/reliability.md): waits, errors, cleanup.
 - [docs/guides/help/common-problems.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/help/common-problems.md): troubleshooting.
 
 ## Reference
 
+- [docs/api/crate-root.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/api/crate-root.md): crate root re-exports and `prelude`.
+- [docs/api/traits.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/api/traits.md): `BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, and `CaptchaApi`.
+- [docs/api/error-config-browser.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/api/error-config-browser.md): `SeleniumBaseError`, `ErrorKind`, `ErrorRemediation`, `Settings`, `BrowserConfig`.
+- [docs/stealth/api/core/overview.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/stealth/api/core/overview.md): Stealth Layer 0 API reference (`undetected`, `sb_cdp::{human, webrtc}`, `browser::devtools`).
 - [docs/why-rust/parity.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/why-rust/parity.md): the status of every upstream API (generated from `parity/api.toml`).
 - [docs/api/api_reference.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/api/api_reference.md): the `BaseCase` API.
 - [docs/stealth/introduction.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/stealth/introduction.md): fingerprints and masking.
-- [docs/why-rust/comparison.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/why-rust/comparison.md) and [docs/faq.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/faq.md): when to use it, and answers to common questions.
+- [docs/why-rust/comparison.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/why-rust/comparison.md) and [docs/guides/help/faq.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/help/faq.md): when to use it, and answers to common questions.
 
 ## Optional
 

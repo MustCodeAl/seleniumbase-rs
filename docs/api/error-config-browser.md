@@ -6,10 +6,11 @@ description: "API reference for seleniumbase_rs::error, seleniumbase_rs::config,
 
 ## Errors (`error`)
 
-Re-exported at the crate root: `Result<T>`, `SeleniumBaseError`, `ErrorKind`, `DriverError`, `DriverErrorKind`, and `ResultExt`.
+Re-exported at the crate root: `Result<T>`, `SeleniumBaseError`, `ErrorKind`, `ErrorRemediation`, `DriverError`, `DriverErrorKind`, and `ResultExt`.
 
-- `SeleniumBaseError` holds a boxed [`ErrorKind`] and an optional boxed `source` (`Send + Sync + 'static`).
-- Key methods: `kind(&self) -> &ErrorKind`, `into_kind(self) -> ErrorKind`, `is_transient(&self) -> bool` (`BrowserDisconnected`, `Network`, `Download`, `WaitTimeout`), `is_element_error(&self) -> bool`, `category(&self) -> &'static str`, `hint(&self) -> Option<String>`, `exit_code(&self) -> u8`, `log(&self)`, `log_in_context(&self, op)`, `new(kind, source)`, plus constructors (`element_not_found`, `invalid_config`, `wait_timeout`, `assertion_failed`, etc.).
+- `SeleniumBaseError` holds a boxed `ErrorKind` and an optional boxed `source` (`Send + Sync + 'static`).
+- Key methods: `kind(&self) -> &ErrorKind`, `into_kind(self) -> ErrorKind`, `remediation(&self) -> ErrorRemediation`, `is_transient(&self) -> bool` (`BrowserDisconnected`, `Network`, `Download`, `WaitTimeout`), `is_element_error(&self) -> bool`, `category(&self) -> &'static str`, `hint(&self) -> Option<String>`, `exit_code(&self) -> u8`, `log(&self)`, `log_in_context(&self, op)`, `new(kind, source)`, plus constructors (`element_not_found`, `invalid_config`, `wait_timeout`, `assertion_failed`, etc.).
+- `ErrorRemediation` (`#[non_exhaustive]`): `Retry`, `RestartSession`, `SolveChallenge`, `FixInput`, `Terminal` — shared recovery taxonomy returned by `SeleniumBaseError::remediation()` and `ErrorKind::remediation()` (with `is_retryable()`, `as_str()`, and `Display`; `Context` chains unwrap to the innermost error).
 - `ResultExt<T, E>`: `sb_context(ctx)` wraps errors as `ErrorKind::Context` preserving the original cause as `source()`; `log_err()` logs via `tracing::error!` without altering the result.
 
 ### `ErrorKind` variants (`#[non_exhaustive]`)

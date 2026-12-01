@@ -203,6 +203,7 @@ presentations, and optional stealth/CDP integrations.
 <LayoutFile name="drivers.rs" note="the WebDriver types behind BaseCase, under this crate's name" />
 <LayoutFile name="json.rs" note="JSON values and json!, under this crate's name" />
 <LayoutFile name="macros.rs" note="convenience macros for tests, such as sb_test!" />
+<LayoutFile name="prelude.rs" note="curated prelude re-exporting core types, traits, and error helpers" />
 <LayoutFile name="tracing_util.rs" note="tracing initialization helpers" />
 <LayoutFile name="visual.rs" note="feature visual: VisualBaseline, screenshot baselines compared by SSIM" />
 </LayoutDir>
@@ -689,8 +690,9 @@ Launch and session plumbing:
 <LayoutFile name="binaries.rs" note="finding browser binaries" />
 <LayoutFile name="chrome_for_testing.rs" note="Chrome for Testing builds" />
 <LayoutFile name="chromium_snapshots.rs" note="Chromium snapshot builds" />
-<LayoutFile name="config.rs" note="BrowserConfig, Browser and DriverMode" />
+<LayoutFile name="config.rs" note="BrowserConfig and its builder" />
 <LayoutFile name="devtools.rs" note="CdpClient, the DevTools client of the WebDriver engine" />
+<LayoutFile name="dialogs.rs" note="the JavaScript dialog a direct CDP attachment has open" />
 <LayoutFile name="download_progress.rs" note="progress bars for downloads, quiet when not on a terminal" />
 <LayoutFile name="devtools.rs" note="the WebDriver engine's DevTools client (CdpClient)" />
 <LayoutFile name="downloader.rs" note="downloading a browser or a driver" />
@@ -699,6 +701,7 @@ Launch and session plumbing:
 <LayoutFile name="driver_install.rs" note="installs geckodriver and msedgedriver" />
 <LayoutFile name="driver_version.rs" note="matches chromedriver to Chrome" />
 <LayoutFile name="element.rs" note="Element, the element the WebDriver engine found" />
+<LayoutFile name="kind.rs" note="Browser and DriverMode enums" />
 <LayoutFile name="launcher.rs" note="chromedriver discovery, startup and StealthOptions" />
 <LayoutFile name="mod.rs" note="the browser module" />
 <LayoutDir name="options" open note="typed launch settings">
@@ -736,7 +739,6 @@ Launch and session plumbing:
 <LayoutFile name="capabilities.rs" note="the capabilities each browser is asked for" />
 <LayoutFile name="cdp.rs" note="DevTools commands of the session" />
 <LayoutFile name="connect.rs" note="starting a session, a leased one, or a direct CDP attachment" />
-<LayoutFile name="dialogs.rs" note="the JavaScript dialog a direct CDP attachment has open" />
 <LayoutFile name="elements.rs" note="finding and using elements" />
 <LayoutFile name="emulation.rs" note="the ad block and the phone emulation" />
 <LayoutFile name="launch.rs" note="the driver, the browser program and the virtual screen" />

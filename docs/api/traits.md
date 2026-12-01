@@ -1,7 +1,7 @@
 ---
 title: "Capability traits"
 sidebarTitle: "Capability traits"
-description: "BrowserApi, ElementApi, AssertionApi and ScreenshotApi, shared by both engines."
+description: "BrowserApi, ElementApi, AssertionApi, ScreenshotApi and CaptchaApi, shared by both engines."
 ---
 
 <Note>
@@ -12,12 +12,12 @@ Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...)
 
 ## Capability traits
 
-`seleniumbase_rs::{BrowserApi, ElementApi, AssertionApi, ScreenshotApi}` are
-four small traits (defined in `src/api/traits.rs`) whose methods are native
+`seleniumbase_rs::{BrowserApi, ElementApi, AssertionApi, ScreenshotApi, CaptchaApi}` are
+five small sealed traits (defined in `src/api/traits.rs`) whose methods are native
 `async fn`s, with no `#[async_trait]` and no boxed future. The future every method
 returns is `Send`, so a helper written over the traits can be handed to
 `tokio::spawn`. Both engines
-implement all four: `BaseCase` (WebDriver) and `sb_cdp::Page` (pure CDP). A helper
+implement all five: `BaseCase` (WebDriver) and `sb_cdp::Page` (pure CDP). A helper
 written over the traits runs on either engine. None of them names an engine
 type; to keep an element handle, use `BaseCase::find_element` (an
 `Element`) or `Page::locator(..)`. Every method returns
@@ -115,3 +115,10 @@ The trait method `assert_text(expected, css)` takes the text first, like
 |---|---|
 | `save_screenshot(&self, filename: &str) -> Result<PathBuf>` | Saves a PNG into the logs directory and returns its path. `filename` must be a plain file name (no directory part, no `..`). The same for both engines. |
 | `screenshot_as_png(&self) -> Result<Vec<u8>>` | The current page as PNG bytes. |
+
+### CaptchaApi
+
+| Method | `BaseCase` | `Page` |
+|---|---|---|
+| `solve_captcha(&self) -> Result<Option<Captcha>>` | `BaseCase::solve_captcha()`. | `Page::solve_captcha()`. |
+| `solve_captcha_with(&self, options: &SolveOptions) -> Result<Option<Solved>>` | `BaseCase::solve_captcha_with(options)`. | `Page::solve_captcha_with(options)`. |

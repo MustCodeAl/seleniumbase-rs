@@ -322,6 +322,7 @@ both, so a plain `cargo build` or `cargo test` at the root covers both.
 <LayoutFile name="drivers.rs" note="the WebDriver types behind BaseCase, under this crate's name" />
 <LayoutFile name="json.rs" note="JSON values and json!, under this crate's name" />
 <LayoutFile name="macros.rs" note="convenience macros for tests, such as sb_test!" />
+<LayoutFile name="prelude.rs" note="curated prelude re-exporting core types, traits, and error helpers" />
 <LayoutFile name="tracing_util.rs" note="tracing initialization helpers" />
 <LayoutFile name="visual.rs" note="feature visual: VisualBaseline, screenshot baselines compared by SSIM" />
 </LayoutDir>

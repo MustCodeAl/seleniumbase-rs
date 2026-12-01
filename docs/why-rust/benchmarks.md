@@ -56,7 +56,9 @@ before quoting a number.
 
 **There is no comparison with Python SeleniumBase here.** It is not installed
 on the machine these numbers came from, so nothing below claims "X times faster
-than Python". What can be said is structural: the Pure CDP engine talks to
+than Python". These figures measure client and library overhead against a local
+page, not end-to-end wall-clock time on live remote sites (where network latency
+and browser rendering dominate). What can be said is structural: the Pure CDP engine talks to
 Chrome over one WebSocket, with one message per command, and the driving
 process stays small. A WebDriver session goes through a separate chromedriver
 process and an HTTP request per command; that cost was not measured.

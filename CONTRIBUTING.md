@@ -165,6 +165,7 @@ seleniumbase-rs/               # the workspace root
 │   ├── drivers.rs             # the WebDriver types behind BaseCase, under this crate's name
 │   ├── json.rs                # JSON values and json!, under this crate's name
 │   ├── macros.rs              # convenience macros for tests, such as sb_test!
+│   ├── prelude.rs             # curated prelude re-exporting core types, traits, and error helpers
 │   ├── tracing_util.rs        # tracing initialization helpers
 │   └── visual.rs              # feature visual: VisualBaseline, screenshot baselines compared by SSIM
 ├── crates/                    # the workspace members besides the library

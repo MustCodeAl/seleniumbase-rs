@@ -1640,6 +1640,7 @@
                     "expanded": true,
                     "pages": [
                       "concepts/overview",
+                      "concepts/architecture",
                       {
                         "group": "Start here",
                         "icon": "rocket",
