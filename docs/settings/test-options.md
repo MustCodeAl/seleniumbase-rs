@@ -200,7 +200,10 @@ filterset `test(~a) and test(~b)`.
 
 <ParamField path="-m" type="expression">
 
-SeleniumBaseError::invalid_config()
+Select tests by marker, as pytest's `-m`. A marker is a module name: `-m smoke`
+runs the tests in a `mod smoke { .. }` at any depth, as `cargo test smoke::`
+(nextest: `test(/(^|::)smoke(::|$)/)`). The expression grammar and its limits
+are those of `-k`.
 
 </ParamField>
 
