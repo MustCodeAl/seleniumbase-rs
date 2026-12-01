@@ -54,6 +54,10 @@ impl BaseCase {
     }
 
     /// Alias for `print_to_pdf`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`print_to_pdf`](Self::print_to_pdf).
     pub async fn save_as_pdf(&self, filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         self.print_to_pdf(filename).await
     }
@@ -61,6 +65,11 @@ impl BaseCase {
     /// Extracts text from a PDF file on disk.
     ///
     /// Needs the `pdf` Cargo feature.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`] if reading `filename` fails, or
+    /// [`ErrorKind::Pdf`] if the file cannot be parsed or is encrypted.
     #[cfg(feature = "pdf")]
     pub fn pdf_text(&self, filename: impl AsRef<Path>) -> Result<String, SeleniumBaseError> {
         pdf::extract_text_from_file(filename)
@@ -69,6 +78,11 @@ impl BaseCase {
     /// Asserts that `text` appears inside the given PDF.
     ///
     /// Needs the `pdf` Cargo feature.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if `text` is not
+    /// present in the extracted PDF text, or the errors of [`pdf_text`](Self::pdf_text).
     #[cfg(feature = "pdf")]
     pub fn assert_pdf_text(&self, filename: impl AsRef<Path>, text: &str) -> Result<(), SeleniumBaseError> {
         let content = self.pdf_text(filename.as_ref())?;
@@ -82,6 +96,12 @@ impl BaseCase {
     }
 
     /// Returns a BeautifulSoup-style parser for the current page source.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if fetching the page source fails.
     pub async fn beautiful_soup_object(&self) -> Result<BeautifulSoup, SeleniumBaseError> {
         let source = self.page_source().await?;
         Ok(BeautifulSoup::parse(&source))
@@ -91,11 +111,25 @@ impl BaseCase {
     
 
     /// Full-screens the browser window.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if fullscreening fails.
     pub async fn fullscreen_window(&self) -> Result<(), SeleniumBaseError> {
             self.session.fullscreen_window().await
         }
 
     /// Returns the screen width via JavaScript.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if executing the script fails, or
+    /// [`ErrorKind::Unsupported`] if the script returns a
+    /// non-integer value.
     pub async fn screen_width(&self) -> Result<i64, SeleniumBaseError> {
         let value = self.execute_script("return window.screen.width;").await?;
         value
@@ -104,6 +138,14 @@ impl BaseCase {
     }
 
     /// Returns the screen height via JavaScript.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if executing the script fails, or
+    /// [`ErrorKind::Unsupported`] if the script returns a
+    /// non-integer value.
     pub async fn screen_height(&self) -> Result<i64, SeleniumBaseError> {
         let value = self.execute_script("return window.screen.height;").await?;
         value

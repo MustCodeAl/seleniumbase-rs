@@ -11,14 +11,18 @@
 //! `play_tour` and `export_tour`.
 //!
 //! The text of a step is HTML, as in Python. It is placed in a JavaScript
-//! string, so quotes and backslashes in it are escaped here; Python escapes
-//! only the quotes that are not escaped already.
+//! string, so quotes, backslashes, line separators, control characters, and
+//! `</script` / `<!--` sequences in it are escaped here; Python escapes only
+//! the quotes that are not escaped already. Step titles are plain text and are
+//! HTML-escaped before they are inserted into step markup.
 
+use std::fmt::Write as _;
 use std::str::FromStr;
 use std::time::Duration;
 
 use tokio::time::Instant;
 
+use crate::common::html_escape;
 use crate::error::SeleniumBaseError;
 use crate::utils::selectors::{is_xpath_selector, xpath_to_css};
 
@@ -861,18 +865,35 @@ impl IntroJsColors {
     }
 }
 
-/// `text` as a JavaScript string in single quotes.
+/// Whether `bytes` begins with an HTML `<script>` close tag or comment opener.
+fn starts_with_script_close_or_comment(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"<!--") || (bytes.len() >= 8 && bytes[..8].eq_ignore_ascii_case(b"</script"))
+}
+
+/// `text` as a JavaScript string in single quotes, safe inside inline `<script>`
+/// elements too.
 fn js_single(text: &str) -> String {
     let mut quoted = String::with_capacity(text.len() + 2);
     quoted.push('\'');
-    for c in text.chars() {
+    let bytes = text.as_bytes();
+    for (i, c) in text.char_indices() {
         match c {
             '\\' => quoted.push_str("\\\\"),
             '\'' => quoted.push_str("\\'"),
+            '\0' => quoted.push_str("\\u0000"),
+            '\x08' => quoted.push_str("\\b"),
+            '\t' => quoted.push_str("\\t"),
             '\n' => quoted.push_str("\\n"),
+            '\x0c' => quoted.push_str("\\f"),
             '\r' => quoted.push_str("\\r"),
             '\u{2028}' => quoted.push_str("\\u2028"),
             '\u{2029}' => quoted.push_str("\\u2029"),
+            c if (c as u32) < 0x20 || c == '\x7f' => {
+                let _ = write!(quoted, "\\u{:04x}", c as u32);
+            }
+            '<' if starts_with_script_close_or_comment(&bytes[i..]) => {
+                quoted.push_str("\\u003c");
+            }
             other => quoted.push(other),
         }
     }
@@ -880,15 +901,16 @@ fn js_single(text: &str) -> String {
     quoted
 }
 
-/// `text` as a JavaScript string in double quotes (a JSON string).
+/// `text` as a JavaScript string in double quotes (a JSON string), safe inside
+/// inline `<script>` elements too.
 fn js_double(text: &str) -> String {
-    let mut quoted = serde_json::Value::String(text.to_owned()).to_string();
-    // JSON leaves these two alone; older JavaScript engines do not accept
-    // them inside a string.
-    quoted = quoted
+    serde_json::Value::String(text.to_owned())
+        .to_string()
+        // JSON leaves `<` and ES5 line terminators raw; escape them so a tour
+        // URL or snippet cannot close `<script>` or break a JS string literal.
+        .replace('<', "\\u003c")
         .replace('\u{2028}', "\\u2028")
-        .replace('\u{2029}', "\\u2029");
-    quoted
+        .replace('\u{2029}', "\\u2029")
 }
 
 /// A tour: a library and the steps it shows.
@@ -1008,7 +1030,7 @@ impl Tour {
              text: {text},\n    attachTo: {{element: {element}, on: '{alignment}'}},\n    \
              buttons: {buttons},\n    advanceOn: '.docs-link click'\n}});\n",
             name = js_single(name),
-            title = js_single(step.title.as_deref().unwrap_or_default()),
+            title = js_single(&html_escape(step.title.as_deref().unwrap_or_default())),
             classes = js_single(&classes),
             text = js_single(&step.message),
             element = js_single(selector),
@@ -1183,7 +1205,7 @@ fn bootstrap_step(
         "{{\n{element}    title: {title},\n    content: {content},\n    orphan: true,\n    \
          autoscroll: true,\n    backdrop: {backdrop},\n    placement: '{alignment}',\n    \
          smartPlacement: true,\n    duration: {duration},\n    }},\n",
-        title = js_single(step.title.as_deref().unwrap_or_default()),
+        title = js_single(&html_escape(step.title.as_deref().unwrap_or_default())),
         content = js_single(&step.message),
     )
 }
@@ -1195,7 +1217,7 @@ fn driverjs_step(title: &str, message: &str, selector: &str, alignment: &str) ->
     let (title, description) = if title.is_empty() {
         (message, String::new())
     } else {
-        (title.to_owned(), message)
+        (html_escape(title), message)
     };
     let (selector, animate, position) = if matches!(selector, "html" | "body") {
         ("body", "false", "mid-center")
@@ -1222,7 +1244,7 @@ fn hopscotch_step(title: &str, message: &str, selector: &str, alignment: &str) -
         "{{\n    target: {target},\n    title: {title},\n    content: {content},\n{arrow_offset}    \
          showPrevButton: 'true',\n    scrollDuration: '550',\n    placement: '{alignment}'}},\n",
         target = js_single(target),
-        title = js_single(title),
+        title = js_single(&html_escape(title)),
         content = js_single(message),
     )
 }
@@ -1236,6 +1258,7 @@ fn introjs_step(title: &str, message: &str, selector: &str, alignment: &str) -> 
     let message = if title.is_empty() {
         message.to_owned()
     } else {
+        let title = html_escape(title);
         format!("<center><b>{title}</b></center><hr>{message}")
     };
     let message = format!("<font size=\"3\" color=\"#33477B\">{message}</font>");
@@ -1620,5 +1643,77 @@ mod tests {
         assert!(!clock.observe("two"));
         tokio::time::advance(Duration::from_millis(100)).await;
         assert!(clock.observe("two"));
+    }
+
+    #[test]
+    fn step_titles_escape_html_across_all_libraries() {
+        let hostile_title = "</center><img src=x onerror=alert(1)> & ' \"";
+        for theme in [
+            TourTheme::IntroJs,
+            TourTheme::DriverJs,
+            TourTheme::Bootstrap,
+            TourTheme::Hopscotch,
+            TourTheme::Shepherd(ShepherdTheme::Light),
+        ] {
+            let mut tour = Tour::new(theme);
+            tour.add_step(TourStep {
+                message: "Body <b>html</b>".into(),
+                selector: Some("#go".into()),
+                title: Some(hostile_title.into()),
+                ..TourStep::default()
+            });
+            let script = plan(&tour).script;
+            assert!(
+                !script.contains("<img src=x"),
+                "unescaped HTML tag in {theme:?}: {script}"
+            );
+            assert!(
+                !script.contains("</center><img"),
+                "unescaped closing tag in {theme:?}: {script}"
+            );
+            assert!(
+                script.contains(
+                    "&lt;/center&gt;&lt;img src=x onerror=alert(1)&gt; &amp; &#39; &quot;"
+                ),
+                "missing escaped title in {theme:?}: {script}"
+            );
+        }
+    }
+
+    #[test]
+    fn js_strings_escape_quotes_controls_line_separators_and_script_breakouts() {
+        let hostile_js =
+            "a'b\"c\\d\ne\rf\tg\x001\u{2028}\u{2029}</script><script>alert(1)</SCRIPT><!--";
+        let single = js_single(hostile_js);
+        assert!(single.starts_with('\'') && single.ends_with('\''));
+        assert!(!single[1..single.len() - 1].contains('\n'));
+        assert!(!single[1..single.len() - 1].contains('\r'));
+        assert!(!single[1..single.len() - 1].contains('\t'));
+        assert!(!single[1..single.len() - 1].contains('\0'));
+        assert!(!single.contains('\u{2028}') && !single.contains('\u{2029}'));
+        assert!(!single.to_ascii_lowercase().contains("</script"));
+        assert!(!single.contains("<!--"));
+        assert!(single.contains("\\u00001"));
+        assert!(single.contains("\\u003c/script>"));
+        assert!(single.contains("\\u003c/SCRIPT>"));
+        assert!(single.contains("\\u003c!--"));
+        // Step HTML formatting like `<b>` remains intact inside `js_single`.
+        assert_eq!(js_single("It's <b>here</b>"), "'It\\'s <b>here</b>'");
+
+        let mut tour = Tour::new(TourTheme::Shepherd(ShepherdTheme::Light));
+        tour.add_step(TourStep {
+            message: hostile_js.into(),
+            selector: Some("div[title='x']</script>".into()),
+            title: Some("Title".into()),
+            ..TourStep::default()
+        });
+        let exported = tour.export_script(
+            "name';alert(1);//</script>",
+            "https://a.test/?x=</script><!--",
+            &IntroJsColors::default(),
+        );
+        assert!(!exported.to_ascii_lowercase().contains("</script"));
+        assert!(!exported.contains("<!--"));
+        assert!(exported.contains("\\u003c/script"));
     }
 }

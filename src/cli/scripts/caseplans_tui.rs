@@ -5,7 +5,7 @@
 //! plan, creates boilerplate plans for the marked ones, opens a plan in a small
 //! editor and saves it, and writes a summary of all plans to `case_summary.md`.
 //! What a plan is and where it lives is in [`super::case_plans`]; this module is
-//! the state machine ([`CasePlans`]) and its drawing.
+//! the state machine (`CasePlans`) and its drawing.
 
 use std::io;
 use std::path::Path;

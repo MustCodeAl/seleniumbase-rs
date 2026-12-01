@@ -708,7 +708,7 @@ Write long output to the scratchpad and read the `test result` lines from the wh
   the manual `Serialize` of `Fingerprint`; check 1 of [The checks](#the-checks-build-makes);
   the resolution through `draw_random` with pins; `mimic_of`, `mimics`; the stable seed from the
   names. Then `SB_UPDATE_SCHEMAS=1 rtk cargo test -p seleniumbase-rs --features "$F" --lib evasion::fingerprint::schema`.
-- SeleniumBaseError::invalid_config()
+- **Acceptance:** `--lib evasion::` green; `tests/offline` builds (`rtk cargo test -p seleniumbase-rs --features "$F" --test offline --no-run`).
 - **Docs:** `docs/stealth/fingerprints.md`: "One setting, five states" (the table gains the row
   `Mimic(specimen)`: "What the named real build, machine, place or rendering shows; read from the
   catalogue when the fingerprint is built, and written as its name") and a first "Mimic"

@@ -220,12 +220,14 @@ fn main() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 ```
 
 The patched copy goes under the cache directory in
-`seleniumbase-rs/chrome-patches/<hash>/`, where `patched_path_for(&spec)` hashes
-the source path, its modification time, and the full `EnginePatch` fingerprint
-(presets and custom rules) so distinct configurations never collide. A copy that
-already exists is reused, so a second call is instant and an updated Chrome
-gets a new copy. On macOS the copy's code signature is removed (with
-`codesign --remove-signature`) so the system accepts it.
+`seleniumbase-rs/chrome-patches/<hash>/`, where `patched_path_for(&spec)` computes
+a SHA-256 cache key from the source path, byte size, sub-second modification time,
+companion library metadata, and the full `EnginePatch` fingerprint (presets and
+custom rules) so distinct configurations and updated binaries never collide. The
+copy is staged through a sibling temporary file, marked executable, signed ad hoc
+on macOS (`codesign --force --sign -`), and renamed atomically into place. A copy
+that already exists is reused, so a second call is instant and an updated Chrome
+gets a new copy.
 
 When `native_spoofing` is enabled in a `Fingerprint` and
 `BrowserConfigBuilder::browser_binary_path` is not set, the launcher automatically

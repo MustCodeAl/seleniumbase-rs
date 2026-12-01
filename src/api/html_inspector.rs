@@ -45,7 +45,7 @@
 //! );
 //! ```
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use scraper::{ElementRef, Html, Selector};
 
@@ -213,7 +213,7 @@ impl Selectors {
 struct Inspection<'a> {
     document: &'a Html,
     sel: Selectors,
-    ids: HashMap<String, Vec<IdElement>>,
+    ids: BTreeMap<String, Vec<IdElement>>,
     issues: Vec<InspectionIssue>,
 }
 
@@ -342,13 +342,12 @@ impl Inspection<'_> {
     }
 
     fn duplicate_ids(&mut self) {
-        let mut duplicates: Vec<(String, usize)> = self
+        let duplicates: Vec<(String, usize)> = self
             .ids
             .iter()
             .filter(|(_, elements)| elements.len() > 1)
             .map(|(id, elements)| (id.clone(), elements.len()))
             .collect();
-        duplicates.sort();
         for (id, count) in duplicates {
             self.issue(
                 "duplicate-id",
@@ -661,8 +660,8 @@ struct IdElement {
     text: String,
 }
 
-fn collect_ids(document: &Html) -> HashMap<String, Vec<IdElement>> {
-    let mut ids: HashMap<String, Vec<IdElement>> = HashMap::new();
+fn collect_ids(document: &Html) -> BTreeMap<String, Vec<IdElement>> {
+    let mut ids: BTreeMap<String, Vec<IdElement>> = BTreeMap::new();
     for element in document.select(&selector("[id]")) {
         let Some(id) = element.value().attr("id") else {
             continue;
@@ -1231,5 +1230,55 @@ mod tests {
         assert!(found.contains(&"document-lang".to_owned()));
         assert!(found.contains(&"document-title".to_owned()));
         assert!(!rules("").is_empty());
+    }
+
+    #[test]
+    fn full_inspection_is_deterministic_across_repeated_runs() {
+        let html = page(
+            r#"
+            <img src="a.png">
+            <input type="text" id="z-dup">
+            <div id="z-dup"></div>
+            <div id="a-dup"></div><span id="a-dup"></span>
+            <div id="m-dup"></div><span id="m-dup"></span>
+            <input type="radio" name="z-group" aria-label="Z1"><input type="radio" name="z-group" aria-label="Z2">
+            <input type="radio" name="a-group" aria-label="A1"><input type="radio" name="a-group" aria-label="A2">
+            <input type="radio" name="m-group" aria-label="M1"><input type="radio" name="m-group" aria-label="M2">
+            <input aria-labelledby="missing-ref" aria-label="Ref">
+            <h3>Jump</h3>
+            <table><tr><td>Cell</td></tr></table>
+            <a href="/more">read more</a>
+            "#,
+        );
+        let first = HtmlInspector::inspect(&html).unwrap().issues;
+        let dup_messages: Vec<&str> = first
+            .iter()
+            .filter(|i| i.rule == "duplicate-id")
+            .map(|i| i.message.as_str())
+            .collect();
+        assert_eq!(
+            dup_messages,
+            [
+                "ID 'a-dup' is used 2 times.",
+                "ID 'm-dup' is used 2 times.",
+                "ID 'z-dup' is used 2 times.",
+            ]
+        );
+        let radio_messages: Vec<&str> = first
+            .iter()
+            .filter(|i| i.rule == "radio-group-legend")
+            .map(|i| i.message.as_str())
+            .collect();
+        assert_eq!(
+            radio_messages,
+            [
+                "Radio group 'z-group' should be inside a fieldset with a legend.",
+                "Radio group 'a-group' should be inside a fieldset with a legend.",
+                "Radio group 'm-group' should be inside a fieldset with a legend.",
+            ]
+        );
+        for _ in 0..25 {
+            assert_eq!(HtmlInspector::inspect(&html).unwrap().issues, first);
+        }
     }
 }

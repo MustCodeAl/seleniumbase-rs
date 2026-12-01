@@ -70,6 +70,11 @@ impl BaseCase {
     screen_point(&value) }
 
     /// Move the mouse to absolute screen coordinates `(x, y)` and click.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`] if initializing native input, moving the
+    /// pointer, or clicking fails.
     pub fn gui_click_x_y(&mut self, x: i32, y: i32) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
         gui.move_mouse(x, y)?;
@@ -78,6 +83,15 @@ impl BaseCase {
     }
 
     /// Move the mouse to the center of the element matching `css` and click.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if querying element coordinates
+    /// fails, [`ErrorKind::AssertionFailed`] if the returned
+    /// coordinates are invalid, or [`ErrorKind::Gui`] if native input
+    /// fails.
     pub async fn gui_click_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let (x, y) = self.element_center_screen_coords(css).await?;
@@ -89,6 +103,15 @@ impl BaseCase {
 
     /// Move the mouse to the center of the element matching `css` plus an
     /// offset and click.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if querying element coordinates
+    /// fails, [`ErrorKind::AssertionFailed`] if the returned
+    /// coordinates are invalid, or [`ErrorKind::Gui`] if native input
+    /// fails.
     pub async fn gui_click_with_offset(&mut self, selector: impl Into<Selector>, x: i32,
     y: i32,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -100,6 +123,11 @@ impl BaseCase {
     }
 
     /// Press a single key by name. See [`Gui::key_from_str`] for valid names.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`] if initializing native input fails or
+    /// `key` is unknown or cannot be pressed.
     pub fn gui_press_key(&self, key: &str) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
         gui.press_key(key)?;
@@ -108,6 +136,11 @@ impl BaseCase {
 
     /// Press a chord of keys by name. Modifier keys are held while normal keys
     /// are clicked.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`] if initializing native input fails or any
+    /// key name is unknown or cannot be pressed.
     pub fn gui_press_keys(&self, keys: &[&str]) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
         gui.press_keys(keys)?;
@@ -115,6 +148,11 @@ impl BaseCase {
     }
 
     /// Type the given text using native input.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`] if initializing native input or typing
+    /// `text` fails.
     pub fn gui_write(&self, text: &str) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
         gui.write(text)?;
@@ -122,6 +160,11 @@ impl BaseCase {
     }
 
     /// Drag the mouse from one screen point to another.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`] if initializing native input or performing
+    /// the drag fails.
     pub fn gui_drag_and_drop_points(
         &mut self,
         from_x: i32,
@@ -135,6 +178,14 @@ impl BaseCase {
     }
 
     /// Drag the center of `source_css` to the center of `target_css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if querying element coordinates
+    /// fails, [`ErrorKind::AssertionFailed`] if the returned
+    /// coordinates are invalid, or [`ErrorKind::Gui`] if native drag fails.
     pub async fn gui_drag_and_drop(&mut self, source_selector: impl Into<Selector>, target_selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
             let from = self.element_center_screen_coords(&source_selector.into()).await?;
             let to = self.element_center_screen_coords(&target_selector.into()).await?;
@@ -146,6 +197,11 @@ impl BaseCase {
     /// Press the left mouse button at `(x, y)` without releasing it.
     /// The held coordinates are tracked so `gui_release` can resume the
     /// position before releasing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`] if initializing native input, moving the
+    /// pointer, or pressing the button fails.
     pub fn gui_click_and_hold(&mut self, x: i32, y: i32) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
         gui.move_mouse(x, y)?;
@@ -156,6 +212,11 @@ impl BaseCase {
 
     /// Release the left mouse button, moving back to the last held coordinates
     /// if a prior `gui_click_and_hold` call was made.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`] if initializing native input, moving the
+    /// pointer, or releasing the button fails.
     pub fn gui_release(&mut self) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
         if let Some((x, y)) = self.gui_held {
@@ -167,6 +228,15 @@ impl BaseCase {
     }
 
     /// Move the mouse to the center of the element matching `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if querying element coordinates
+    /// fails, [`ErrorKind::AssertionFailed`] if the returned
+    /// coordinates are invalid, or [`ErrorKind::Gui`] if moving the mouse
+    /// fails.
     pub async fn gui_move_to_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let (x, y) = self.element_center_screen_coords(css).await?;
@@ -176,6 +246,11 @@ impl BaseCase {
     }
 
     /// Move the mouse to absolute screen coordinates `(x, y)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`] if initializing native input or moving the
+    /// pointer fails.
     pub fn gui_hover_x_y(&mut self, x: i32, y: i32) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::new()?;
         gui.move_mouse(x, y)?;
@@ -183,12 +258,25 @@ impl BaseCase {
     }
 
     /// Move the mouse to the center of the element matching `css`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`gui_move_to_element`](Self::gui_move_to_element).
     pub async fn gui_hover_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.gui_move_to_element(css).await
     }
 
     /// Move the mouse to the center of the element matching `css` and click it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if querying element coordinates
+    /// fails, [`ErrorKind::AssertionFailed`] if the returned
+    /// coordinates are invalid, or [`ErrorKind::Gui`] if native input
+    /// fails.
     pub async fn gui_hover_and_click(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let (x, y) = self.element_center_screen_coords(css).await?;
@@ -203,31 +291,54 @@ impl BaseCase {
     // `uc_*` naming convention used by Python SeleniumBase for anti-detection
     // workflows that bypass the browser input path.
 
-    /// UC alias for [`gui_click_x_y`].
+    /// UC alias for [`gui_click_x_y`](Self::gui_click_x_y).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`gui_click_x_y`](Self::gui_click_x_y).
     pub fn uc_gui_click_x_y(&mut self, x: i32, y: i32) -> Result<(), SeleniumBaseError> {
         self.gui_click_x_y(x, y)
     }
 
-    /// UC alias for [`gui_write`].
+    /// UC alias for [`gui_write`](Self::gui_write).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`gui_write`](Self::gui_write).
     pub fn uc_gui_write(&self, text: &str) -> Result<(), SeleniumBaseError> {
         self.gui_write(text)
     }
 
-    /// UC alias for [`gui_press_key`].
+    /// UC alias for [`gui_press_key`](Self::gui_press_key).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`gui_press_key`](Self::gui_press_key).
     pub fn uc_gui_press_key(&self, key: &str) -> Result<(), SeleniumBaseError> {
         self.gui_press_key(key)
     }
 
-    /// UC alias for [`gui_press_keys`].
+    /// UC alias for [`gui_press_keys`](Self::gui_press_keys).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`gui_press_keys`](Self::gui_press_keys).
     pub fn uc_gui_press_keys(&self, keys: &[&str]) -> Result<(), SeleniumBaseError> {
         self.gui_press_keys(keys)
     }
 
     /// Solves or clicks an interactive challenge / CAPTCHA (such as Cloudflare Turnstile).
     ///
-    /// If pure CDP is available, delegates to [`Page::gui_click_captcha`].
+    /// If pure CDP is available, delegates to [`Page::gui_click_captcha`](crate::sb_cdp::Page::gui_click_captcha).
     /// Otherwise locates standard challenge candidate elements (`.cf-turnstile`, `#challenge-stage`,
     /// or checkbox/iframe inputs) and clicks using the native OS GUI pointer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::WebDriver`] or
+    /// [`ErrorKind::CdpDriver`] if inspecting or clicking via CDP
+    /// fails, or [`ErrorKind::Gui`] if native input fails.
     pub async fn uc_gui_click_captcha(&mut self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.session.pure_cdp_page() {
             page.gui_click_captcha().await?;

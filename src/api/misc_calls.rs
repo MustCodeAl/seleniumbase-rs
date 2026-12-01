@@ -136,6 +136,11 @@ impl<'a> IntoFuture for HoverAndClick<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector),
+    /// [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if either element does not
+    /// become visible within `timeout`, or the underlying driver error when hovering or clicking.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let Self {
@@ -202,6 +207,12 @@ impl<'a> IntoFuture for ClickNth<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `number` is `0`,
+    /// [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if no element appears within
+    /// `timeout`, [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed) if fewer
+    /// than `number` visible matches exist, or the driver error when scrolling or clicking.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let Self {
@@ -259,6 +270,11 @@ impl<'a> IntoFuture for PressArrow<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector),
+    /// [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the target element is not
+    /// present in time, or the driver error when scrolling or sending the key events.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             self.sb
@@ -302,6 +318,10 @@ impl<'a> IntoFuture for Scroll<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `amount` is not
+    /// finite, or the driver error when reading the window size or executing the scroll script.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move { self.sb.run_scroll(self.up, self.amount).await })
     }
@@ -344,6 +364,11 @@ impl<'a> IntoFuture for DragByOffset<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector),
+    /// [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the element does not become
+    /// visible in time, or the driver error when locating or dragging the element.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let Self {
@@ -413,6 +438,11 @@ impl<'a> IntoFuture for WaitForAttribute<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the attribute state
+    /// is not satisfied before the timeout expires, or the driver error from evaluating the
+    /// attribute check script.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let Self {
@@ -463,6 +493,11 @@ impl<'a> IntoFuture for WaitForElement<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector),
+    /// [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the element does not become
+    /// visible before the timeout expires, or the underlying driver error.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let Self {
@@ -520,6 +555,13 @@ impl<'a> IntoFuture for GetSelectOptions<'a> {
     type Output = Result<Vec<String>, SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, Vec<String>>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `attribute` is
+    /// not `"text"`, `"index"`, or `"value"` or if the element is not a `<select>`,
+    /// [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector),
+    /// [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the `<select>` is not found
+    /// in time, or the driver error when reading its options.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let Self {
@@ -608,6 +650,12 @@ impl<'a> IntoFuture for ClickWithOffset<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if either offset
+    /// coordinate is not finite, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector),
+    /// [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the element is not visible in
+    /// time, or the driver error when reading element bounds or clicking at the offset.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let Self {
@@ -657,6 +705,10 @@ impl<'a> IntoFuture for OpenNewTab<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns the underlying driver or script error if opening a new tab/window or switching to
+    /// it fails (including plugin hook errors when enabled).
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move { self.sb.run_open_new_window(self.switch_to).await })
     }
@@ -700,6 +752,11 @@ impl<'a> IntoFuture for AddCookie<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the cookie
+    /// specifies a domain and the current page origin cannot be parsed, or the driver error when
+    /// reading the current URL or adding the cookie.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move { self.sb.run_add_cookie(self.cookie, self.expiry).await })
     }
@@ -742,6 +799,11 @@ impl<'a> IntoFuture for DownloadFile<'a> {
     type Output = Result<PathBuf, SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, PathBuf>;
 
+    /// # Errors
+    ///
+    /// Returns an error if the destination path fails confinement checks, reading the browser
+    /// user agent fails, the HTTP download fails or returns a non-success status, or creating
+    /// directories / writing the file fails ([`ErrorKind::Io`](crate::ErrorKind::Io)).
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             self.sb
@@ -788,6 +850,11 @@ impl<'a> IntoFuture for SaveFileAs<'a> {
     type Output = Result<PathBuf, SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, PathBuf>;
 
+    /// # Errors
+    ///
+    /// Returns an error if `new_file_name` fails path confinement checks, reading the browser
+    /// user agent fails, the HTTP download fails or returns a non-success status, or creating
+    /// directories / writing the file fails ([`ErrorKind::Io`](crate::ErrorKind::Io)).
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             self.sb

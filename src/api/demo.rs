@@ -431,6 +431,12 @@ impl<'a> IntoFuture for Highlight<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::TestLifecycle`](crate::ErrorKind::TestLifecycle) if the test was
+    /// skipped via Escape, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector),
+    /// [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the element does not become
+    /// visible within `timeout`, or the driver error from running the highlight script.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             self.sb
@@ -488,6 +494,11 @@ impl<'a> IntoFuture for HighlightClick<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector),
+    /// [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the element does not become
+    /// visible within `timeout`, or the driver error when animating the highlight or clicking.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let Self {
@@ -553,6 +564,12 @@ impl<'a> IntoFuture for HighlightType<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector),
+    /// [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the field does not become
+    /// visible within `timeout`, or the driver error when animating the highlight or updating the
+    /// field text.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let Self {
@@ -608,6 +625,10 @@ impl<'a> IntoFuture for HighlightIfVisible<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::TestLifecycle`](crate::ErrorKind::TestLifecycle) only if the run was
+    /// skipped via Escape; visibility and highlight-animation failures are ignored.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             self.sb
@@ -664,6 +685,11 @@ impl<'a> IntoFuture for HighlightElements<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or the driver
+    /// error if querying matching elements fails; per-element visibility and animation failures are
+    /// ignored.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             self.sb
@@ -725,6 +751,12 @@ impl<'a> IntoFuture for Flash<'a> {
     type Output = Result<(), SeleniumBaseError>;
     type IntoFuture = CallFuture<'a, ()>;
 
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `color` is not
+    /// valid hex digits, or [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) /
+    /// [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the element does not become
+    /// visible within the default timeout.
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             self.sb

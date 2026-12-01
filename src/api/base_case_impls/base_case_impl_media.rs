@@ -8,6 +8,15 @@ impl BaseCase {
     /// `filename` must be a plain file name; one with a directory part or a
     /// `..` is refused, so the file cannot land outside the logs directory.
     /// A file of the same name is replaced.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if `filename` is not
+    /// a plain file name, [`ErrorKind::Io`] if creating the logs directory
+    /// or writing the file fails, or
+    /// [`ErrorKind::SessionNotStarted`] /
+    /// [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if capturing the screenshot fails.
     pub async fn save_screenshot(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
         let dir = ensure_latest_logs_dir()?;
         let path = crate::artifacts::confined_path(&dir, filename)?;
@@ -20,6 +29,12 @@ impl BaseCase {
     /// writes to. A file of the same name is replaced.
     ///
     /// `filename` must be a plain file name, as for [`Self::save_screenshot`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if `filename` is not
+    /// a plain file name, [`ErrorKind::Io`] if creating the log folder or
+    /// writing the PDF fails, or the errors of [`print_to_pdf`](Self::print_to_pdf).
     pub async fn save_as_pdf_to_logs(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
         let dir = self.test_logs_dir()?;
         let path = crate::artifacts::confined_path(&dir, filename)?;
@@ -30,6 +45,15 @@ impl BaseCase {
     /// Saves a screenshot of `css` to the logs directory.
     ///
     /// `filename` must be a plain file name, as for [`Self::save_screenshot`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if `filename` is not
+    /// a plain file name, [`ErrorKind::InvalidSelector`] or
+    /// [`ErrorKind::ElementNotFound`] if the element cannot be
+    /// found, [`ErrorKind::Io`] if writing the file fails, or
+    /// [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if capturing the screenshot fails.
     pub async fn save_element_as_image_file(&mut self, selector: impl Into<Selector>, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let dir = ensure_latest_logs_dir()?;
@@ -58,6 +82,11 @@ impl BaseCase {
     /// Reads the contents of a file from the logs directory.
     ///
     /// `filename` must be a plain file name, as for [`Self::save_screenshot`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if `filename` is not
+    /// a plain file name, or [`ErrorKind::Io`] if reading the file fails.
     pub fn file_data(&self, filename: impl AsRef<Path>) -> Result<String, SeleniumBaseError> {
         let dir = ensure_latest_logs_dir()?;
         let path = crate::artifacts::confined_path(&dir, filename)?;
@@ -68,6 +97,12 @@ impl BaseCase {
     ///
     /// `name` must be a plain name, so the folder is created directly inside
     /// the logs directory and nowhere else.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if `name` is not a
+    /// plain directory name, or [`ErrorKind::Io`] if creating the directory
+    /// fails.
     pub fn create_folder(&self, name: &str) -> Result<PathBuf, SeleniumBaseError> {
         let dir = ensure_latest_logs_dir()?;
         let path = crate::artifacts::confined_path(&dir, name)?;

@@ -383,83 +383,35 @@ impl Tr<'_> {
     fn index(&mut self, base: &Expr, index: &Expr) -> TResult<Val> {
         let list = self.value(base, true)?;
         let position = self.value(index, true)?;
-        let is_neg_one = position.code == "-1";
-        match (&list.ty, &position.ty) {
-            (Ty::List(element), Ty::Int) => {
-                let ty = if **element == Ty::Str {
-                    Ty::String
-                } else {
-                    (**element).clone()
-                };
-                if is_neg_one {
-                    Ok(Val::new(
-                        format!("{}.last().cloned().unwrap_or_default()", list.operand()),
-                        ty,
-                    ))
-                } else if position.code.starts_with('-') {
-                    if let Ok(n) = position.code.parse::<i64>() {
-                        let nth = (-n).saturating_sub(1);
-                        Ok(Val::new(
-                            format!(
-                                "{}.iter().rev().nth({nth}).cloned().unwrap_or_default()",
-                                list.operand()
-                            ),
-                            ty,
-                        ))
-                    } else {
-                        let offset = position.code.trim_start_matches('-');
-                        Ok(Val::new(
-                            format!(
-                                "{}.iter().rev().nth(({offset}).saturating_sub(1)).cloned().unwrap_or_default()",
-                                list.operand()
-                            ),
-                            ty,
-                        ))
-                    }
-                } else {
-                    Ok(Val::new(
-                        format!("{}[{}].clone()", list.operand(), position.code),
-                        ty,
-                    ))
-                }
-            }
-            (_, Ty::Int) => {
-                if is_neg_one {
-                    Ok(Val::new(
-                        format!("{}.last().cloned().unwrap_or_default()", list.operand()),
-                        Ty::String,
-                    ))
-                } else if position.code.starts_with('-') {
-                    if let Ok(n) = position.code.parse::<i64>() {
-                        let nth = (-n).saturating_sub(1);
-                        Ok(Val::new(
-                            format!(
-                                "{}.iter().rev().nth({nth}).cloned().unwrap_or_default()",
-                                list.operand()
-                            ),
-                            Ty::String,
-                        ))
-                    } else {
-                        let offset = position.code.trim_start_matches('-');
-                        Ok(Val::new(
-                            format!(
-                                "{}.iter().rev().nth(({offset}).saturating_sub(1)).cloned().unwrap_or_default()",
-                                list.operand()
-                            ),
-                            Ty::String,
-                        ))
-                    }
-                } else {
-                    Ok(Val::new(
-                        format!("{}[{}].clone()", list.operand(), position.code),
-                        Ty::String,
-                    ))
-                }
-            }
-            _ => Err(Skip::warn(
+        let Ty::Int = position.ty else {
+            return Err(Skip::warn(
                 "only a list can be indexed, with a whole number",
-            )),
-        }
+            ));
+        };
+        let element_ty = match &list.ty {
+            Ty::List(element) if **element != Ty::Str => (**element).clone(),
+            _ => Ty::String,
+        };
+        let code = if position.code == "-1" {
+            format!("{}.last().cloned().unwrap_or_default()", list.operand())
+        } else if position.code.starts_with('-') {
+            if let Ok(n) = position.code.parse::<i64>() {
+                let nth = (-n).saturating_sub(1);
+                format!(
+                    "{}.iter().rev().nth({nth}).cloned().unwrap_or_default()",
+                    list.operand()
+                )
+            } else {
+                let offset = position.code.trim_start_matches('-');
+                format!(
+                    "{}.iter().rev().nth(({offset}).saturating_sub(1)).cloned().unwrap_or_default()",
+                    list.operand()
+                )
+            }
+        } else {
+            format!("{}[{}].clone()", list.operand(), position.code)
+        };
+        Ok(Val::new(code, element_ty))
     }
 
     /// A value as a `bool` expression.
@@ -954,125 +906,8 @@ impl Tr<'_> {
         if self.cdp {
             return self.cdp_call(method, args);
         }
-        match method {
-            "assert_equal" | "assert_not_equal" => return self.assert_equal(method, args),
-            "assert_in" | "assert_not_in" => return self.assert_in(method, args),
-            "highlight_elements" => return self.highlight_elements(args),
-            "uc_open"
-            | "uc_open_with_tab"
-            | "uc_open_with_disconnect"
-            | "uc_open_with_reconnect" => {
-                let url = match args.first() {
-                    Some(Arg::Pos(u)) => self.str_arg(u)?,
-                    _ => return Err(Skip::error("the URL argument is missing")),
-                };
-                return Ok(Rendered::awaiting(
-                    format!("sb.{method}({url}).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "reconnect" => {
-                return Ok(Rendered::awaiting(
-                    "sb.reconnect().await?".to_owned(),
-                    Ty::Unit,
-                ));
-            }
-            "get_endpoint_url" => {
-                return Ok(Rendered::awaiting(
-                    "sb.devtools_endpoint().await?".to_owned(),
-                    Ty::Unknown,
-                ));
-            }
-            "uc_gui_click_captcha" => {
-                return Ok(Rendered::awaiting(
-                    "sb.uc_gui_click_captcha().await?".to_owned(),
-                    Ty::Unit,
-                ));
-            }
-            "uc_gui_handle_captcha" => {
-                let selector = self.one_selector(method, args)?;
-                return Ok(Rendered::awaiting(
-                    format!("sb.uc_gui_handle_captcha({selector}).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "gui_click_element" => {
-                let selector = self.one_selector(method, args)?;
-                return Ok(Rendered::awaiting(
-                    format!("sb.gui_click_element({selector}).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "uc_gui_press_keys" => {
-                let mut pos = Vec::new();
-                for arg in args {
-                    match arg {
-                        Arg::Pos(value) => pos.push(value),
-                        _ => {
-                            return Err(Skip::error(
-                                "uc_gui_press_keys takes positional key strings",
-                            ));
-                        }
-                    }
-                }
-                let keys = self.rest_argument(&pos)?;
-                return Ok(Rendered::plain(
-                    format!("sb.uc_gui_press_keys({keys})?"),
-                    Ty::Unit,
-                ));
-            }
-            "set_messenger_theme" => {
-                let theme = match args.first() {
-                    Some(Arg::Pos(t)) => self.str_arg(t)?,
-                    _ => "\"default\"".to_owned(),
-                };
-                return Ok(Rendered::awaiting(
-                    format!("sb.set_messenger_theme({theme}).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "highlight_click" => {
-                let selector = self.one_selector(method, args)?;
-                return Ok(Rendered::awaiting(
-                    format!("sb.highlight_click({selector}).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "human_click" | "uc_click" => {
-                let selector = self.one_selector(method, args)?;
-                return Ok(Rendered::awaiting(
-                    format!("sb.human_click({selector}).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "human_type" | "uc_type" => {
-                let selector = self.one_selector(method, args)?;
-                let text = match args.get(1) {
-                    Some(Arg::Pos(t)) => self.str_arg(t)?,
-                    _ => "\"\"".to_owned(),
-                };
-                return Ok(Rendered::awaiting(
-                    format!("sb.human_type({selector}, {text}).await?"),
-                    Ty::Unit,
-                ));
-            }
-            "markdown" | "get_markdown" => {
-                return Ok(Rendered::awaiting(
-                    "sb.markdown().await?".to_owned(),
-                    Ty::String,
-                ));
-            }
-            "fill_form" => {
-                let data = match args.first() {
-                    Some(Arg::Pos(d)) => self.str_arg(d)?,
-                    _ => "\"\"".to_owned(),
-                };
-                return Ok(Rendered::awaiting(
-                    format!("sb.fill_form({data}).await?"),
-                    Ty::Unit,
-                ));
-            }
-            _ => {}
+        if let Some(rendered) = self.render_special_call(method, args)? {
+            return Ok(rendered);
         }
         let Some(call) = lookup(method) else {
             return Err(Skip::warn(format!(
@@ -1080,6 +915,81 @@ impl Tr<'_> {
             )));
         };
         self.table_call(call, args)
+    }
+
+    fn render_special_call(&mut self, method: &str, args: &[Arg]) -> TResult<Option<Rendered>> {
+        if let Some(&(_, code, ret)) = SPECIAL_NO_ARG_CALLS
+            .iter()
+            .find(|&&(py, _, _)| py == method)
+        {
+            return Ok(Some(Rendered::awaiting(code, ret.into_ty())));
+        }
+        if let Some(&(_, rust)) = SPECIAL_SELECTOR_CALLS.iter().find(|&&(py, _)| py == method) {
+            let selector = self.one_selector(method, args)?;
+            return Ok(Some(Rendered::awaiting(
+                format!("sb.{rust}({selector}).await?"),
+                Ty::Unit,
+            )));
+        }
+        if UC_OPEN_METHODS.contains(&method) {
+            let url = match args.first() {
+                Some(Arg::Pos(u)) => self.str_arg(u)?,
+                _ => return Err(Skip::error("the URL argument is missing")),
+            };
+            return Ok(Some(Rendered::awaiting(
+                format!("sb.{method}({url}).await?"),
+                Ty::Unit,
+            )));
+        }
+        if let Some(&(_, default)) = SPECIAL_OPT_STR_CALLS.iter().find(|&&(py, _)| py == method) {
+            let arg = self.optional_str_arg(args.first(), default)?;
+            return Ok(Some(Rendered::awaiting(
+                format!("sb.{method}({arg}).await?"),
+                Ty::Unit,
+            )));
+        }
+        let rendered = match method {
+            "assert_equal" | "assert_not_equal" => self.assert_equal(method, args)?,
+            "assert_in" | "assert_not_in" => self.assert_in(method, args)?,
+            "highlight_elements" => self.highlight_elements(args)?,
+            "uc_gui_press_keys" => self.render_press_keys(args)?,
+            "human_type" | "uc_type" => {
+                let selector = self.one_selector(method, args)?;
+                let text = self.optional_str_arg(args.get(1), "\"\"")?;
+                Rendered::awaiting(
+                    format!("sb.human_type({selector}, {text}).await?"),
+                    Ty::Unit,
+                )
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(rendered))
+    }
+
+    fn optional_str_arg(&mut self, arg: Option<&Arg>, default: &str) -> TResult<String> {
+        match arg {
+            Some(Arg::Pos(expr)) => self.str_arg(expr),
+            _ => Ok(default.to_owned()),
+        }
+    }
+
+    fn render_press_keys(&mut self, args: &[Arg]) -> TResult<Rendered> {
+        let mut pos = Vec::new();
+        for arg in args {
+            match arg {
+                Arg::Pos(value) => pos.push(value),
+                _ => {
+                    return Err(Skip::error(
+                        "uc_gui_press_keys takes positional key strings",
+                    ));
+                }
+            }
+        }
+        let keys = self.rest_argument(&pos)?;
+        Ok(Rendered::plain(
+            format!("sb.uc_gui_press_keys({keys})?"),
+            Ty::Unit,
+        ))
     }
 
     /// A call from the table.
@@ -1211,81 +1121,89 @@ impl Tr<'_> {
 
     /// A call of a name: `print`, `len`, `str`.
     fn builtin(&mut self, name: &str, args: &[Arg]) -> TResult<Rendered> {
-        let mut values = Vec::new();
-        for arg in args {
-            match arg {
-                Arg::Pos(value) => values.push(value),
-                Arg::Kw(..) | Arg::Spread(_) => {
-                    return Err(Skip::warn(format!(
-                        "`{name}` with keyword arguments is not translated"
-                    )));
-                }
-            }
-        }
-        match (name, values.as_slice()) {
-            ("print", _) => {
-                let mut pieces = Vec::new();
-                for (index, value) in values.iter().enumerate() {
-                    if is_colorama(value) {
-                        continue;
-                    }
-                    if index > 0 && !pieces.is_empty() {
-                        pieces.push(Piece::Lit(" ".to_owned()));
-                    }
-                    match value {
-                        Expr::Str(text) => pieces.push(Piece::Lit(text.clone())),
-                        Expr::FStr(parts) => {
-                            for part in parts {
-                                match part {
-                                    FPart::Lit(text) => pieces.push(Piece::Lit(text.clone())),
-                                    FPart::Expr(inner) => {
-                                        if is_colorama(inner) {
-                                            continue;
-                                        }
-                                        let value = self.expr(inner)?;
-                                        pieces.push(Piece::Arg(value));
-                                    }
-                                }
-                            }
-                        }
-
-                        other => {
-                            let value = self.expr(other)?;
-                            pieces.push(Piece::Arg(value));
-                        }
-                    }
-                }
-                let (template, args, _) = template_of(pieces);
-                let code = if args.is_empty() && template.is_empty() {
-                    "println!()".to_owned()
-                } else if args.is_empty() {
-                    format!("println!({})", quote(&template))
-                } else {
-                    format!("println!({}, {})", quote(&template), args.join(", "))
-                };
-                Ok(Rendered::plain(code, Ty::Unit))
-            }
-            ("len", [value]) => {
-                let value = self.expr(value)?;
-                match value.ty {
-                    Ty::Str | Ty::String | Ty::List(_) => Ok(Rendered::plain(
-                        format!("{}.len()", value.operand()),
-                        Ty::Int,
-                    )),
-                    _ => Err(Skip::warn("len() is translated on a string or a list")),
-                }
-            }
-            ("str", [value]) => {
-                let value = self.expr(value)?;
-                Ok(Rendered::plain(
-                    format!("{}.to_string()", value.operand()),
-                    Ty::String,
-                ))
-            }
-            _ => Err(Skip::warn(format!(
+        let values = positional_args(args, &format!("`{name}`"))?;
+        let Some(&(_, _, kind)) = BUILTIN_SPECS.iter().find(|&&(spec_name, arity, _)| {
+            spec_name == name && arity.is_none_or(|n| n == values.len())
+        }) else {
+            return Err(Skip::warn(format!(
                 "the call of `{name}` is not translated"
-            ))),
+            )));
+        };
+        match kind {
+            BuiltinKind::Print => self.builtin_print(&values),
+            BuiltinKind::Len => self.builtin_len(&values),
+            BuiltinKind::Str => self.builtin_str(&values),
         }
+    }
+
+    fn builtin_print(&mut self, values: &[&Expr]) -> TResult<Rendered> {
+        let mut pieces = Vec::new();
+        for (index, value) in values.iter().enumerate() {
+            if is_colorama(value) {
+                continue;
+            }
+            if index > 0 && !pieces.is_empty() {
+                pieces.push(Piece::Lit(" ".to_owned()));
+            }
+            self.push_print_arg(value, &mut pieces)?;
+        }
+        let (template, args, _) = template_of(pieces);
+        let code = if args.is_empty() && template.is_empty() {
+            "println!()".to_owned()
+        } else if args.is_empty() {
+            format!("println!({})", quote(&template))
+        } else {
+            format!("println!({}, {})", quote(&template), args.join(", "))
+        };
+        Ok(Rendered::plain(code, Ty::Unit))
+    }
+
+    fn push_print_arg(&mut self, value: &Expr, pieces: &mut Vec<Piece>) -> TResult<()> {
+        match value {
+            Expr::Str(text) => pieces.push(Piece::Lit(text.clone())),
+            Expr::FStr(parts) => {
+                for part in parts {
+                    match part {
+                        FPart::Lit(text) => pieces.push(Piece::Lit(text.clone())),
+                        FPart::Expr(inner) if is_colorama(inner) => {}
+                        FPart::Expr(inner) => {
+                            let val = self.expr(inner)?;
+                            pieces.push(Piece::Arg(val));
+                        }
+                    }
+                }
+            }
+            other => {
+                let val = self.expr(other)?;
+                pieces.push(Piece::Arg(val));
+            }
+        }
+        Ok(())
+    }
+
+    fn builtin_len(&mut self, values: &[&Expr]) -> TResult<Rendered> {
+        let [value] = values else {
+            return Err(Skip::warn("the call of `len` is not translated"));
+        };
+        let value = self.expr(value)?;
+        match value.ty {
+            Ty::Str | Ty::String | Ty::List(_) => Ok(Rendered::plain(
+                format!("{}.len()", value.operand()),
+                Ty::Int,
+            )),
+            _ => Err(Skip::warn("len() is translated on a string or a list")),
+        }
+    }
+
+    fn builtin_str(&mut self, values: &[&Expr]) -> TResult<Rendered> {
+        let [value] = values else {
+            return Err(Skip::warn("the call of `str` is not translated"));
+        };
+        let value = self.expr(value)?;
+        Ok(Rendered::plain(
+            format!("{}.to_string()", value.operand()),
+            Ty::String,
+        ))
     }
 
     /// `time.sleep(n)` and the methods of strings and locators.
@@ -1309,109 +1227,313 @@ impl Tr<'_> {
             ));
         }
 
-        let mut positional = Vec::new();
-        for arg in args {
-            match arg {
-                Arg::Pos(item) => positional.push(item),
-                _ => {
-                    return Err(Skip::warn(format!(
-                        "`.{method}()` with keyword arguments is not translated"
-                    )));
-                }
-            }
-        }
+        let positional = positional_args(args, &format!("`.{method}()`"))?;
         if value.ty == Ty::Locator {
             return self.locator_method(&value, method, &positional);
         }
         if value.ty.is_text() {
-            let text = value.operand();
-            return match (method, positional.as_slice()) {
-                ("lower", []) => Ok(Rendered::plain(
-                    format!("{text}.to_lowercase()"),
-                    Ty::String,
-                )),
-                ("upper", []) => Ok(Rendered::plain(
-                    format!("{text}.to_uppercase()"),
-                    Ty::String,
-                )),
-                ("strip", []) => Ok(Rendered::plain(format!("{text}.trim()"), Ty::Str)),
-                ("lstrip", []) => Ok(Rendered::plain(format!("{text}.trim_start()"), Ty::Str)),
-                ("rstrip", []) => Ok(Rendered::plain(format!("{text}.trim_end()"), Ty::Str)),
-                ("split", []) => Ok(Rendered::plain(
-                    format!("{text}.split_whitespace().map(|s| s.to_string()).collect::<Vec<_>>()"),
-                    Ty::List(Box::new(Ty::String)),
-                )),
-                ("split", [pat]) => {
-                    let p = self.str_arg(pat)?;
-                    Ok(Rendered::plain(
-                        format!("{text}.split({p}).map(|s| s.to_string()).collect::<Vec<_>>()"),
-                        Ty::List(Box::new(Ty::String)),
-                    ))
-                }
-                ("splitlines", []) => Ok(Rendered::plain(
-                    format!("{text}.lines().map(|s| s.to_string()).collect::<Vec<_>>()"),
-                    Ty::List(Box::new(Ty::String)),
-                )),
-                ("replace", [from, to]) => {
-                    let (from, to) = (self.str_arg(from)?, self.str_arg(to)?);
-                    Ok(Rendered::plain(
-                        format!("{text}.replace({from}, {to})"),
-                        Ty::String,
-                    ))
-                }
-                ("startswith", [prefix]) => {
-                    let prefix = self.str_arg(prefix)?;
-                    Ok(Rendered::plain(
-                        format!("{text}.starts_with({prefix})"),
-                        Ty::Bool,
-                    ))
-                }
-                ("endswith", [suffix]) => {
-                    let suffix = self.str_arg(suffix)?;
-                    Ok(Rendered::plain(
-                        format!("{text}.ends_with({suffix})"),
-                        Ty::Bool,
-                    ))
-                }
-                _ => Err(Skip::warn(format!(
-                    "the string method `.{method}()` is not translated"
-                ))),
-            };
+            return self.str_value_method(&value, method, &positional);
         }
-        match (method, positional.as_slice()) {
-            ("append", [item]) => {
-                let item_val = self.expr(item)?;
-                return Ok(Rendered::plain(
-                    format!("{}.push({})", value.operand(), item_val.code),
-                    Ty::Unit,
-                ));
-            }
-            ("extend", [items]) => {
-                let items_val = self.expr(items)?;
-                return Ok(Rendered::plain(
-                    format!("{}.extend({})", value.operand(), items_val.code),
-                    Ty::Unit,
-                ));
-            }
-            ("pop", []) => {
-                return Ok(Rendered::plain(
-                    format!("{}.pop()", value.operand()),
-                    Ty::Unknown,
-                ));
-            }
-            ("clear", []) => {
-                return Ok(Rendered::plain(
-                    format!("{}.clear()", value.operand()),
-                    Ty::Unit,
-                ));
-            }
-            _ => {}
-        }
-        Err(Skip::warn(format!(
-            "`{}.{method}()` is not translated",
-            py_repr(base)
-        )))
+        self.collection_value_method(base, &value, method, &positional)
     }
+
+    fn str_value_method(
+        &mut self,
+        value: &Val,
+        method: &str,
+        positional: &[&Expr],
+    ) -> TResult<Rendered> {
+        let text = value.operand();
+        let Some(spec) = STR_METHODS
+            .iter()
+            .find(|spec| spec.py == method && spec.shape.arity() == positional.len())
+        else {
+            return Err(Skip::warn(format!(
+                "the string method `.{method}()` is not translated"
+            )));
+        };
+        let code = match (spec.shape, positional) {
+            (StrMethodShape::Nullary(suffix), []) => format!("{text}{suffix}"),
+            (StrMethodShape::Unary { prefix, suffix }, [arg0]) => {
+                let arg0 = self.str_arg(arg0)?;
+                format!("{text}{prefix}{arg0}{suffix}")
+            }
+            (
+                StrMethodShape::Binary {
+                    prefix,
+                    mid,
+                    suffix,
+                },
+                [arg0, arg1],
+            ) => {
+                let (arg0, arg1) = (self.str_arg(arg0)?, self.str_arg(arg1)?);
+                format!("{text}{prefix}{arg0}{mid}{arg1}{suffix}")
+            }
+            _ => {
+                return Err(Skip::warn(format!(
+                    "the string method `.{method}()` is not translated"
+                )));
+            }
+        };
+        Ok(Rendered::plain(code, spec.ret.into_ty()))
+    }
+
+    fn collection_value_method(
+        &mut self,
+        base: &Expr,
+        value: &Val,
+        method: &str,
+        positional: &[&Expr],
+    ) -> TResult<Rendered> {
+        let Some(&(_, arity, rust, returns_unknown)) = COLLECTION_METHODS
+            .iter()
+            .find(|&&(py, arity, _, _)| py == method && arity.matches(positional))
+        else {
+            return Err(Skip::warn(format!(
+                "`{}.{method}()` is not translated",
+                py_repr(base)
+            )));
+        };
+        let code = match (arity, positional) {
+            (CollectionArity::Zero, []) => format!("{}.{}()", value.operand(), rust),
+            (CollectionArity::One, [arg]) => {
+                let arg_val = self.expr(arg)?;
+                format!("{}.{}({})", value.operand(), rust, arg_val.code)
+            }
+            _ => {
+                return Err(Skip::warn(format!(
+                    "`{}.{method}()` is not translated",
+                    py_repr(base)
+                )));
+            }
+        };
+        Ok(Rendered::plain(
+            code,
+            if returns_unknown {
+                Ty::Unknown
+            } else {
+                Ty::Unit
+            },
+        ))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ValueRet {
+    Unit,
+    String,
+    Unknown,
+}
+
+impl ValueRet {
+    fn into_ty(self) -> Ty {
+        match self {
+            Self::Unit => Ty::Unit,
+            Self::String => Ty::String,
+            Self::Unknown => Ty::Unknown,
+        }
+    }
+}
+
+const SPECIAL_NO_ARG_CALLS: &[(&str, &str, ValueRet)] = &[
+    ("reconnect", "sb.reconnect().await?", ValueRet::Unit),
+    (
+        "get_endpoint_url",
+        "sb.devtools_endpoint().await?",
+        ValueRet::Unknown,
+    ),
+    (
+        "uc_gui_click_captcha",
+        "sb.uc_gui_click_captcha().await?",
+        ValueRet::Unit,
+    ),
+    ("markdown", "sb.markdown().await?", ValueRet::String),
+    ("get_markdown", "sb.markdown().await?", ValueRet::String),
+];
+
+const SPECIAL_SELECTOR_CALLS: &[(&str, &str)] = &[
+    ("uc_gui_handle_captcha", "uc_gui_handle_captcha"),
+    ("gui_click_element", "gui_click_element"),
+    ("highlight_click", "highlight_click"),
+    ("human_click", "human_click"),
+    ("uc_click", "human_click"),
+];
+
+const UC_OPEN_METHODS: &[&str] = &[
+    "uc_open",
+    "uc_open_with_tab",
+    "uc_open_with_disconnect",
+    "uc_open_with_reconnect",
+];
+
+const SPECIAL_OPT_STR_CALLS: &[(&str, &str)] = &[
+    ("set_messenger_theme", "\"default\""),
+    ("fill_form", "\"\""),
+];
+
+#[derive(Clone, Copy)]
+enum BuiltinKind {
+    Print,
+    Len,
+    Str,
+}
+
+const BUILTIN_SPECS: &[(&str, Option<usize>, BuiltinKind)] = &[
+    ("print", None, BuiltinKind::Print),
+    ("len", Some(1), BuiltinKind::Len),
+    ("str", Some(1), BuiltinKind::Str),
+];
+
+#[derive(Clone, Copy)]
+enum StrMethodShape {
+    Nullary(&'static str),
+    Unary {
+        prefix: &'static str,
+        suffix: &'static str,
+    },
+    Binary {
+        prefix: &'static str,
+        mid: &'static str,
+        suffix: &'static str,
+    },
+}
+
+impl StrMethodShape {
+    const fn arity(self) -> usize {
+        match self {
+            Self::Nullary(_) => 0,
+            Self::Unary { .. } => 1,
+            Self::Binary { .. } => 2,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum StrMethodRet {
+    Str,
+    String,
+    Bool,
+    ListString,
+}
+
+impl StrMethodRet {
+    fn into_ty(self) -> Ty {
+        match self {
+            Self::Str => Ty::Str,
+            Self::String => Ty::String,
+            Self::Bool => Ty::Bool,
+            Self::ListString => Ty::List(Box::new(Ty::String)),
+        }
+    }
+}
+
+struct StrMethodSpec {
+    py: &'static str,
+    shape: StrMethodShape,
+    ret: StrMethodRet,
+}
+
+const fn str_null(py: &'static str, suffix: &'static str, ret: StrMethodRet) -> StrMethodSpec {
+    StrMethodSpec {
+        py,
+        shape: StrMethodShape::Nullary(suffix),
+        ret,
+    }
+}
+
+const fn str_unary(
+    py: &'static str,
+    prefix: &'static str,
+    suffix: &'static str,
+    ret: StrMethodRet,
+) -> StrMethodSpec {
+    StrMethodSpec {
+        py,
+        shape: StrMethodShape::Unary { prefix, suffix },
+        ret,
+    }
+}
+
+const fn str_binary(
+    py: &'static str,
+    prefix: &'static str,
+    mid: &'static str,
+    suffix: &'static str,
+    ret: StrMethodRet,
+) -> StrMethodSpec {
+    StrMethodSpec {
+        py,
+        shape: StrMethodShape::Binary {
+            prefix,
+            mid,
+            suffix,
+        },
+        ret,
+    }
+}
+
+const STR_METHODS: &[StrMethodSpec] = &[
+    str_null("lower", ".to_lowercase()", StrMethodRet::String),
+    str_null("upper", ".to_uppercase()", StrMethodRet::String),
+    str_null("strip", ".trim()", StrMethodRet::Str),
+    str_null("lstrip", ".trim_start()", StrMethodRet::Str),
+    str_null("rstrip", ".trim_end()", StrMethodRet::Str),
+    str_null(
+        "split",
+        ".split_whitespace().map(|s| s.to_string()).collect::<Vec<_>>()",
+        StrMethodRet::ListString,
+    ),
+    str_unary(
+        "split",
+        ".split(",
+        ").map(|s| s.to_string()).collect::<Vec<_>>()",
+        StrMethodRet::ListString,
+    ),
+    str_null(
+        "splitlines",
+        ".lines().map(|s| s.to_string()).collect::<Vec<_>>()",
+        StrMethodRet::ListString,
+    ),
+    str_binary("replace", ".replace(", ", ", ")", StrMethodRet::String),
+    str_unary("startswith", ".starts_with(", ")", StrMethodRet::Bool),
+    str_unary("endswith", ".ends_with(", ")", StrMethodRet::Bool),
+];
+
+#[derive(Clone, Copy)]
+enum CollectionArity {
+    Zero,
+    One,
+}
+
+impl CollectionArity {
+    const fn matches(self, positional: &[&Expr]) -> bool {
+        match self {
+            Self::Zero => positional.is_empty(),
+            Self::One => positional.len() == 1,
+        }
+    }
+}
+
+const COLLECTION_METHODS: &[(&str, CollectionArity, &str, bool)] = &[
+    ("append", CollectionArity::One, "push", false),
+    ("extend", CollectionArity::One, "extend", false),
+    ("pop", CollectionArity::Zero, "pop", true),
+    ("clear", CollectionArity::Zero, "clear", false),
+];
+
+fn positional_args<'e>(args: &'e [Arg], caller: &str) -> TResult<Vec<&'e Expr>> {
+    let mut values = Vec::with_capacity(args.len());
+    for arg in args {
+        match arg {
+            Arg::Pos(value) => values.push(value),
+            Arg::Kw(..) | Arg::Spread(_) => {
+                return Err(Skip::warn(format!(
+                    "{caller} with keyword arguments is not translated"
+                )));
+            }
+        }
+    }
+    Ok(values)
 }
 
 /// Colorama colour names (`Fore`, `Back`, `Style`) are printed as nothing.
@@ -1438,4 +1560,96 @@ fn collect_add<'e>(expr: &'e Expr, out: &mut Vec<&'e Expr>) {
 /// A number written out in the source (not a name).
 fn expr_is_literal(expr: &Expr) -> bool {
     matches!(expr, Expr::Num { .. })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::convert;
+
+    #[test]
+    fn builtin_and_value_method_tables_convert_expected_calls() {
+        let source = r##"
+from seleniumbase import BaseCase
+
+class T(BaseCase):
+    def test_expr(self):
+        txt = self.get_text("#msg")
+        a = txt.lower()
+        b = txt.upper()
+        c = txt.strip()
+        d = txt.lstrip()
+        e = txt.rstrip()
+        p0 = txt.split()
+        p1 = txt.split(",")
+        lines = txt.splitlines()
+        rep = txt.replace("{1}", "ok")
+        starts = txt.startswith("hi")
+        ends = txt.endswith("!")
+        items = ["a"]
+        items.append("b")
+        items.extend(p0)
+        last = items.pop()
+        items.clear()
+        n = len(items)
+        print("n=", n, str(n))
+"##;
+        let out = convert(source, "test_expr");
+        assert!(
+            out.diagnostics.is_empty(),
+            "{:?}\n{}",
+            out.diagnostics,
+            out.rust
+        );
+        for snippet in [
+            "txt.to_lowercase()",
+            "txt.to_uppercase()",
+            "txt.trim()",
+            "txt.trim_start()",
+            "txt.trim_end()",
+            "txt.split_whitespace().map(|s| s.to_string()).collect::<Vec<_>>()",
+            "txt.split(\",\").map(|s| s.to_string()).collect::<Vec<_>>()",
+            "txt.lines().map(|s| s.to_string()).collect::<Vec<_>>()",
+            "txt.replace(\"{1}\", \"ok\")",
+            "txt.starts_with(\"hi\")",
+            "txt.ends_with(\"!\")",
+            "items.push(\"b\");",
+            "items.extend(p0);",
+            "items.pop()",
+            "items.clear();",
+            "let n = items.len();",
+            "println!(\"n= {} {}\", n, n.to_string());",
+        ] {
+            assert!(
+                out.rust.contains(snippet),
+                "missing `{snippet}` in:\n{}",
+                out.rust
+            );
+        }
+    }
+
+    #[test]
+    fn builtin_and_value_method_tables_reject_unsupported_forms() {
+        let source = r##"
+from seleniumbase import BaseCase
+
+class T(BaseCase):
+    def test_bad(self):
+        txt = self.get_text("#msg")
+        a = len(x=1)
+        b = txt.strip(chars="x")
+        c = txt.title()
+"##;
+        let out = convert(source, "test_bad");
+        let msgs: Vec<&str> = out.diagnostics.iter().map(|d| d.message.as_str()).collect();
+        for expected in [
+            "`len` with keyword arguments is not translated",
+            "`.strip()` with keyword arguments is not translated",
+            "the string method `.title()` is not translated",
+        ] {
+            assert!(
+                msgs.iter().any(|m| m.contains(expected)),
+                "missing `{expected}` in {msgs:?}"
+            );
+        }
+    }
 }

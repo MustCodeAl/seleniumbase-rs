@@ -57,11 +57,31 @@ const GET_ATTRIBUTE: &str = "/* getAttribute */ \
 
 impl BrowserSession {
     /// Clicks the element `selector` finds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
+    /// fails, or [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable),
+    /// [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if clicking fails.
     pub async fn click(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         self.find(selector).await?.click().await
     }
 
     /// Clears and types `text` into the element `selector` finds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
+    /// fails, or [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable),
+    /// [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if clearing or typing fails.
     pub async fn type_text(
         &mut self,
         selector: impl Into<Selector>,
@@ -71,11 +91,30 @@ impl BrowserSession {
     }
 
     /// Clears the value of the element `selector` finds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
+    /// fails, or [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable),
+    /// [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if clearing fails.
     pub async fn clear(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         self.find(selector).await?.clear().await
     }
 
     /// Submits the form containing the element `selector` finds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
+    /// fails, or [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if submitting fails.
     pub async fn submit(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         self.find(selector).await?.submit().await
     }
@@ -84,17 +123,47 @@ impl BrowserSession {
     ///
     /// That is the value of an `<input>` or a `<textarea>`, whose rendered text is empty,
     /// and the text the driver renders for anything else: the same as [`Element::text`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
+    /// fails, or [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the text fails.
     pub async fn text(&self, selector: impl Into<Selector>) -> Result<String, SeleniumBaseError> {
         let element = self.find(selector).await?;
         element.text().await
     }
 
     /// Hovers over the element `selector` finds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
+    /// fails, or [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable),
+    /// [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if hovering fails.
     pub async fn hover(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         self.find(selector).await?.hover().await
     }
 
     /// Selects the option with visible text `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if the `<select>` or
+    /// matching option is not found, or
+    /// [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable),
+    /// [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if selecting fails.
     pub async fn select_option_by_text(
         &mut self,
         selector: impl Into<Selector>,
@@ -107,6 +176,17 @@ impl BrowserSession {
     }
 
     /// Selects the option whose `value` matches.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if the `<select>` or
+    /// matching option is not found, or
+    /// [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable),
+    /// [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if selecting fails.
     pub async fn select_option_by_value(
         &mut self,
         selector: impl Into<Selector>,
@@ -119,6 +199,16 @@ impl BrowserSession {
     }
 
     /// Drags the element `source` finds onto the element `target` finds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if either element is not
+    /// found, or [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable),
+    /// [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if dragging fails.
     pub async fn drag_and_drop(
         &mut self,
         source: impl Into<Selector>,
@@ -180,6 +270,13 @@ impl BrowserSession {
     }
 
     /// WebDriver interaction: `element_present`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) for a selector
+    /// that cannot match, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying the DOM fails.
     pub async fn element_present(
         &self,
         selector: impl Into<Selector>,
@@ -189,6 +286,15 @@ impl BrowserSession {
     }
 
     /// WebDriver interaction: `get_attribute`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
+    /// fails, or [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the attribute fails.
     pub async fn attribute(
         &mut self,
         selector: impl Into<Selector>,
@@ -236,6 +342,15 @@ impl BrowserSession {
     }
 
     /// WebDriver interaction: `get_property`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
+    /// fails, or [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the property fails.
     pub async fn property(
         &mut self,
         selector: impl Into<Selector>,
@@ -245,6 +360,17 @@ impl BrowserSession {
     }
 
     /// Double-clicks the element `selector` finds, once it is clickable.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) for an invalid
+    /// selector, [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the element is not
+    /// clickable within 10 seconds, or
+    /// [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable),
+    /// [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if double-clicking fails.
     pub async fn double_click(
         &self,
         selector: impl Into<Selector>,
@@ -256,6 +382,17 @@ impl BrowserSession {
     }
 
     /// Right-clicks the element `selector` finds, once it is clickable.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) for an invalid
+    /// selector, [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the element is not
+    /// clickable within 10 seconds, or
+    /// [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable),
+    /// [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if right-clicking fails.
     pub async fn context_click(
         &self,
         selector: impl Into<Selector>,
@@ -267,6 +404,15 @@ impl BrowserSession {
     }
 
     /// Returns `true` if the element `selector` finds is enabled.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
+    /// fails, or [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying state fails.
     pub async fn is_enabled(
         &self,
         selector: impl Into<Selector>,
@@ -275,6 +421,15 @@ impl BrowserSession {
     }
 
     /// Returns `true` if the element `selector` finds is selected.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) or
+    /// [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if locating the element
+    /// fails, or [`ErrorKind::StaleElement`](crate::ErrorKind::StaleElement),
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying state fails.
     pub async fn is_selected(
         &self,
         selector: impl Into<Selector>,
@@ -301,6 +456,13 @@ impl BrowserSession {
     }
 
     /// WebDriver interaction: `find_elements`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) for a selector
+    /// that cannot match, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if querying elements fails.
     pub async fn find_elements(
         &self,
         selector: impl Into<Selector>,

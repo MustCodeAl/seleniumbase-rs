@@ -184,11 +184,21 @@ impl BaseCase {
     }
 
     /// Alias for `chromedriver_version`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`chromedriver_version`](Self::chromedriver_version).
     pub fn chromium_driver_version(&self) -> Result<String, SeleniumBaseError> {
         self.chromedriver_version()
     }
 
     /// Returns true if the browser reports an online network state.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if evaluating the script fails.
     pub async fn is_online(&self) -> Result<bool, SeleniumBaseError> {
         match self.execute_script("return navigator.onLine;").await? {
             Value::Bool(v) => Ok(v),
