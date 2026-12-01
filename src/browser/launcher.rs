@@ -178,9 +178,9 @@ mod driver_process_tests {
 ///
 /// # Errors
 ///
-/// Returns [`ErrorKind::DriverNotFound`](crate::ErrorKind::DriverNotFound) or
-/// [`ErrorKind::BrowserLaunch`](crate::ErrorKind::BrowserLaunch) if the binary
-/// cannot be located, repaired, or started.
+/// Returns [`ErrorKind::BrowserLaunch`](crate::ErrorKind::BrowserLaunch) or
+/// [`ErrorKind::Io`](crate::ErrorKind::Io) if the binary cannot be located,
+/// repaired, or started.
 pub async fn launch_chromedriver() -> Result<DriverProcess, SeleniumBaseError> {
     let binary = ensure_chromedriver_binary().await?;
     launch_chromedriver_at(&binary, None).await

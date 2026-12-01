@@ -428,9 +428,9 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) or
-    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) if the file cannot be read,
-    /// parsed, or requests an unsupported plugin or invalid fingerprint.
+    /// Returns [`ErrorKind::InvalidConfig`] or [`ErrorKind::Plugin`] if the file
+    /// cannot be read, parsed, or requests an unsupported plugin or invalid
+    /// fingerprint.
     pub fn load_global() -> Result<Self, SeleniumBaseError> {
         let settings = Self::parse_global()?;
         settings.plugins.ensure_supported()?;

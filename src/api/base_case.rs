@@ -309,6 +309,7 @@ impl BaseCase {
 
     /// Creates a `BaseCase` without a live browser session. Useful for unit tests
     /// of helper methods that do not interact with the browser.
+    #[must_use]
     pub fn without_session(config: BrowserConfig) -> Self {
         Self::with_session(config, BrowserSession::disconnected())
     }
