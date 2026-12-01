@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 use thirtyfour::Capabilities;
 
-use crate::browser::config::Browser;
+use crate::browser::kind::Browser;
 
 /// The name of the folder downloads are saved in, relative to the working
 /// directory.

@@ -13,7 +13,7 @@
 //! # use seleniumbase_rs::api::master_qa::MasterQA;
 //! # async fn demo() -> Result<(), SeleniumBaseError> {
 //! let sb = BaseCase::new(BrowserConfig::builder().headless(false).build()?).await?;
-//! let mut qa = MasterQA::new(sb)?;
+//! let mut qa = MasterQA::try_new(sb)?;
 //! qa.case_mut().open("https://example.com").await?;
 //! qa.verify("Is the heading visible?").await?;
 //! qa.verify_default().await?; // asks "Does the page look good?"
@@ -257,7 +257,7 @@ impl MasterQA {
     ///
     /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the `latest_report` folder cannot be
     /// made or cleaned.
-    pub fn new(sb: BaseCase) -> Result<Self, SeleniumBaseError> {
+    pub fn try_new(sb: BaseCase) -> Result<Self, SeleniumBaseError> {
         let latest = ensure_latest_report_dir()?;
         clear_old_results(&latest)?;
         let auto_close_results = sb.nobody_watches();

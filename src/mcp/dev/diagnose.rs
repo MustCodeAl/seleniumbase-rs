@@ -297,14 +297,63 @@ fn driver_kind_of(text: &str) -> DriverErrorKind {
         .unwrap_or(DriverErrorKind::Other)
 }
 
-/// The error of `category` that `rest` (the message after the category's
-/// prefix) describes, or `None` for a category the library does not have.
-///
-/// Parts the message does not carry are left empty or generic, so the hint the
-/// library writes for them is the general one.
-fn rebuild(category: &str, rest: &str) -> Option<SeleniumBaseError> {
+/// Simple one-argument error categories reconstructed directly from their
+/// trailing message text.
+const SIMPLE_REBUILDERS: &[(&str, fn(&str) -> SeleniumBaseError)] = &[
+    ("stale_element", |rest| {
+        SeleniumBaseError::stale_element(rest)
+    }),
+    ("invalid_selector", |rest| {
+        SeleniumBaseError::from(ErrorKind::InvalidSelector(rest.to_owned()))
+    }),
+    ("wait_timeout", |rest| {
+        SeleniumBaseError::wait_timeout(rest, None)
+    }),
+    ("browser_disconnected", |rest| {
+        SeleniumBaseError::browser_disconnected(rest)
+    }),
+    ("session_not_started", |_| {
+        SeleniumBaseError::session_not_started()
+    }),
+    ("webdriver", |rest| {
+        SeleniumBaseError::from(ErrorKind::WebDriver(DriverError::new(
+            driver_kind_of(rest),
+            rest,
+        )))
+    }),
+    ("cdp_driver", |rest| SeleniumBaseError::cdp_driver(rest)),
+    ("playwright", |rest| SeleniumBaseError::playwright(rest)),
+    ("stealth", |rest| SeleniumBaseError::stealth(rest)),
+    ("io", |rest| {
+        SeleniumBaseError::from(std::io::Error::new(io_kind(rest), rest.to_owned()))
+    }),
+    ("json", |rest| SeleniumBaseError::from(json_error(rest))),
+    ("invalid_config", |rest| {
+        SeleniumBaseError::invalid_config(rest)
+    }),
+    ("assertion_failed", |rest| {
+        SeleniumBaseError::assertion_failed(rest)
+    }),
+    ("unsupported", |rest| SeleniumBaseError::unsupported(rest)),
+    ("gui", |rest| SeleniumBaseError::gui(rest)),
+    ("screenshot", |rest| SeleniumBaseError::screenshot(rest)),
+    ("pdf", |rest| SeleniumBaseError::pdf(rest)),
+    ("authentication", |rest| {
+        SeleniumBaseError::authentication(rest)
+    }),
+    ("python_migration", |rest| {
+        SeleniumBaseError::python_migration(rest)
+    }),
+    ("test_lifecycle", |rest| {
+        SeleniumBaseError::test_lifecycle(rest)
+    }),
+    ("database", |rest| SeleniumBaseError::database(rest)),
+    ("plugin", |rest| SeleniumBaseError::plugin("", rest)),
+];
+
+/// Reconstructs categories whose message format holds multiple structured fields.
+fn rebuild_structured(category: &str, rest: &str) -> Option<SeleniumBaseError> {
     use SeleniumBaseError as E;
-    let rest = rest.trim();
     Some(match category {
         "element_not_found" => {
             let selector = rest
@@ -320,7 +369,6 @@ fn rebuild(category: &str, rest: &str) -> Option<SeleniumBaseError> {
                 });
             E::element_not_interactable(selector, reason)
         }
-        "stale_element" => E::stale_element(rest),
         "strict_mode_violation" => {
             let (selector, count) = rest.rsplit_once(" matched ").unwrap_or((rest, ""));
             let count = count
@@ -330,67 +378,56 @@ fn rebuild(category: &str, rest: &str) -> Option<SeleniumBaseError> {
                 .unwrap_or(2);
             E::strict_mode_violation(selector, count)
         }
-        "invalid_selector" => E::from(ErrorKind::InvalidSelector(rest.to_owned())),
-        "wait_timeout" => E::wait_timeout(rest, None),
-        "browser_launch" => {
-            let (binary, after) = quoted(rest);
-            E::browser_launch(binary, after.trim_start_matches(':').trim())
+        "browser_launch" | "patcher" | "download" => {
+            let (target, after) = quoted(rest);
+            let reason = after.trim_start_matches(':').trim();
+            match category {
+                "browser_launch" => E::browser_launch(target, reason),
+                "patcher" => E::patcher(target, reason),
+                _ => E::download(target, reason),
+            }
         }
-        "browser_disconnected" => E::browser_disconnected(rest),
-        "session_not_started" => E::session_not_started(),
-        "navigation" => {
-            let (url, after) = quoted(rest);
-            E::navigation(url, after.trim().trim_start_matches("failed:").trim())
+        "navigation" | "mcp" => {
+            let (target, after) = quoted(rest);
+            let reason = after.trim().trim_start_matches("failed:").trim();
+            if category == "navigation" {
+                E::navigation(target, reason)
+            } else {
+                E::mcp(target, reason)
+            }
         }
-        "webdriver" => E::from(ErrorKind::WebDriver(DriverError::new(
-            driver_kind_of(rest),
-            rest,
-        ))),
-        "cdp_driver" => E::cdp_driver(rest),
-        "playwright" => E::playwright(rest),
-        "patcher" => {
-            let (path, after) = quoted(rest);
-            E::patcher(path, after.trim_start_matches(':').trim())
-        }
-        "stealth" => E::stealth(rest),
-        "network" => {
-            let (url, after) = quoted(rest);
-            let after = after.trim().trim_start_matches("failed").trim();
-            let (status, reason) = after
-                .strip_prefix('(')
-                .and_then(|inner| inner.split_once("):"))
-                .map_or((0, after), |(status, reason)| {
-                    (status.trim().parse().unwrap_or(0), reason.trim())
-                });
-            E::network(url, status, reason)
-        }
-        "download" => {
-            let (url, after) = quoted(rest);
-            E::download(url, after.trim_start_matches(':').trim())
-        }
-        "io" => E::from(std::io::Error::new(io_kind(rest), rest.to_owned())),
-        "json" => E::from(json_error(rest)),
+        "network" => rebuild_network(rest),
         "parse" => {
             let (expected, input) = rest.split_once(", got '").unwrap_or((rest, ""));
             E::parse(input.trim_end_matches('\''), expected)
         }
-        "invalid_config" => E::invalid_config(rest),
-        "assertion_failed" => E::assertion_failed(rest),
-        "unsupported" => E::unsupported(rest),
-        "gui" => E::gui(rest),
-        "screenshot" => E::screenshot(rest),
-        "pdf" => E::pdf(rest),
-        "authentication" => E::authentication(rest),
-        "mcp" => {
-            let (tool, after) = quoted(rest);
-            E::mcp(tool, after.trim().trim_start_matches("failed:").trim())
-        }
-        "python_migration" => E::python_migration(rest),
-        "test_lifecycle" => E::test_lifecycle(rest),
-        "database" => E::database(rest),
-        "plugin" => E::plugin("", rest),
         _ => return None,
     })
+}
+
+fn rebuild_network(rest: &str) -> SeleniumBaseError {
+    let (url, after) = quoted(rest);
+    let after = after.trim().trim_start_matches("failed").trim();
+    let (status, reason) = after
+        .strip_prefix('(')
+        .and_then(|inner| inner.split_once("):"))
+        .map_or((0, after), |(status, reason)| {
+            (status.trim().parse().unwrap_or(0), reason.trim())
+        });
+    SeleniumBaseError::network(url, status, reason)
+}
+
+/// The error of `category` that `rest` (the message after the category's
+/// prefix) describes, or `None` for a category the library does not have.
+///
+/// Parts the message does not carry are left empty or generic, so the hint the
+/// library writes for them is the general one.
+fn rebuild(category: &str, rest: &str) -> Option<SeleniumBaseError> {
+    let rest = rest.trim();
+    if let Some((_, build)) = SIMPLE_REBUILDERS.iter().find(|(name, _)| *name == category) {
+        return Some(build(rest));
+    }
+    rebuild_structured(category, rest)
 }
 
 /// The kind of I/O error a message describes, for the hint that depends on it.

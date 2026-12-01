@@ -7,6 +7,7 @@ pub mod chromium_snapshots;
 
 pub mod config;
 pub mod devtools;
+pub(crate) mod dialogs;
 pub(crate) mod download_progress;
 pub mod downloader;
 pub mod downloads;
@@ -14,6 +15,7 @@ pub mod driver_access;
 pub mod driver_install;
 pub mod driver_version;
 pub mod element;
+pub(crate) mod kind;
 
 pub mod launcher;
 

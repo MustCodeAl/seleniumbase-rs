@@ -696,7 +696,11 @@ impl Page {
     ///
     /// Returns [`SeleniumBaseError`] if the element does not become actionable
     /// in time or the browser rejects the input.
-    pub async fn human_type(&self, selector: &str, text: &str) -> Result<(), SeleniumBaseError> {
+    pub async fn human_type(
+        &self,
+        selector: impl Into<Selector>,
+        text: &str,
+    ) -> Result<(), SeleniumBaseError> {
         self.human(Behavior::default())
             .type_text(&self.locator(selector), text)
             .await
@@ -710,7 +714,10 @@ impl Page {
     ///
     /// Returns [`SeleniumBaseError`] if the element does not become actionable
     /// in time or the browser rejects the input.
-    pub async fn human_click(&self, selector: &str) -> Result<(), SeleniumBaseError> {
+    pub async fn human_click(
+        &self,
+        selector: impl Into<Selector>,
+    ) -> Result<(), SeleniumBaseError> {
         self.human(Behavior::default())
             .click(&self.locator(selector))
             .await

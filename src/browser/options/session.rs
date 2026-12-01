@@ -14,10 +14,42 @@ use super::{
     CapabilityOverrides, CdpEventCapture, DriverVersion, ExtensionArchive, FirefoxOptions,
     GridProtocol, PageLoadStrategy, grid_url,
 };
-use crate::browser::config::DriverMode;
+use crate::browser::kind::DriverMode;
 use crate::browser::options::chromium::without_credentials;
-use crate::browser::reuse::ReuseClass;
 use crate::error::SeleniumBaseError;
+
+/// Which tests share a browser under Python's `--rcs`. See the
+/// [reuse module documentation](crate::browser::reuse#what-plays-the-role-of-a-test-class).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReuseClass {
+    /// The tests of one Rust module, read from the name of the thread the test
+    /// runs on.
+    TestModule,
+    /// The tests that give this name.
+    Named(String),
+}
+
+impl ReuseClass {
+    /// The class this stands for on the calling thread: the name, or the
+    /// module of the test running on this thread.
+    #[must_use]
+    pub fn resolve(&self) -> String {
+        match self {
+            Self::Named(name) => name.clone(),
+            Self::TestModule => test_module(std::thread::current().name()),
+        }
+    }
+}
+
+/// The module of the test a libtest thread runs: the thread's name without its
+/// last `::` segment, or the empty string (the root module) for a name without
+/// one or a thread without a name.
+fn test_module(thread_name: Option<&str>) -> String {
+    thread_name
+        .and_then(|name| name.rsplit_once("::"))
+        .map_or_else(String::new, |(module, _)| module.to_owned())
+}
 
 /// The WebDriver server a session connects to when nothing names another.
 pub const DEFAULT_WEBDRIVER_URL: &str = "http://localhost:4444";
@@ -333,5 +365,23 @@ mod tests {
         assert_eq!(text, r#"{"reuse":false,"auto_start_driver":true}"#);
         let back: SessionSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(back, SessionSettings::default());
+    }
+
+    #[test]
+    fn the_module_of_a_test_comes_from_the_name_of_its_thread() {
+        assert_eq!(
+            test_module(Some("login::tests::valid_password")),
+            "login::tests"
+        );
+        assert_eq!(test_module(Some("valid_password")), "");
+        assert_eq!(test_module(None), "");
+        let resolved = std::thread::Builder::new()
+            .name("cart::tests::adds_an_item".to_owned())
+            .spawn(|| ReuseClass::TestModule.resolve())
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(resolved, "cart::tests");
+        assert_eq!(ReuseClass::Named("Login".to_owned()).resolve(), "Login");
     }
 }

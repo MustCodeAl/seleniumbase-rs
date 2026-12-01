@@ -16,7 +16,7 @@
 //! use seleniumbase_rs::api::gui::Gui;
 //!
 //! # fn demo() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
-//! let mut gui = Gui::new()?;
+//! let mut gui = Gui::try_new()?;
 //! gui.move_mouse(200, 300)?;
 //! gui.click()?;
 //! gui.press_keys(&["ctrl", "a"])?; // select all
@@ -177,7 +177,7 @@ impl Gui {
     ///
     /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if there is no desktop session to
     /// send input to, or the operating system refuses it.
-    pub fn new() -> Result<Self, SeleniumBaseError> {
+    pub fn try_new() -> Result<Self, SeleniumBaseError> {
         let enigo = Enigo::new(&Settings::default())?;
         Ok(Self { enigo })
     }

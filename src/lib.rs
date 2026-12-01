@@ -146,6 +146,7 @@ pub use seleniumbase_rs_plugins_builtin as builtin_plugins;
 #[cfg(feature = "plugins")]
 pub mod plugin_host;
 pub mod plugins;
+pub mod prelude;
 pub mod resources;
 #[cfg(feature = "turso")]
 pub mod storage;
@@ -217,7 +218,7 @@ pub use api::switching::Alert;
 #[doc(inline)]
 pub use api::tour::TourTheme;
 #[doc(inline)]
-pub use api::traits::{AssertionApi, BrowserApi, ElementApi, ScreenshotApi};
+pub use api::traits::{AssertionApi, BrowserApi, CaptchaApi, ElementApi, ScreenshotApi};
 #[doc(inline)]
 pub use browser::config::{Browser, BrowserConfig, BrowserConfigBuilder, DriverMode};
 #[doc(inline)]
@@ -241,7 +242,9 @@ pub use config::{LogFormat, RuntimeConfig};
 #[doc(inline)]
 pub use cookie::{Cookie, SameSite};
 #[doc(inline)]
-pub use error::{DriverError, DriverErrorKind, ErrorKind, Result, ResultExt, SeleniumBaseError};
+pub use error::{
+    DriverError, DriverErrorKind, ErrorKind, ErrorRemediation, Result, ResultExt, SeleniumBaseError,
+};
 #[doc(inline)]
 pub use sb_cdp::ResilientLocator;
 #[doc(inline)]

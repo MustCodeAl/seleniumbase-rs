@@ -7,9 +7,9 @@ use crate::api::run_settings::RunSettings;
 use crate::browser::options::{
     BrowserSettings, CapabilityOverrides, CdpEventCapture, DeviceMetrics, DriverVersion,
     ExtensionArchive, FirefoxOptions, GridProtocol, LaunchSwitch, PageLoadStrategy,
-    ProxyBypassList, SessionSettings, VirtualDisplay, WindowPosition, WindowSize, grid_url,
+    ProxyBypassList, ReuseClass, SessionSettings, VirtualDisplay, WindowPosition, WindowSize,
+    grid_url,
 };
-use crate::browser::reuse::ReuseClass;
 use crate::config::ad_block_list::AdBlockList;
 use crate::error::SeleniumBaseError;
 

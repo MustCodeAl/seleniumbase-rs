@@ -25,10 +25,9 @@ use crate::browser::binaries::{
     CHROME_FOR_TESTING_DIR, CHROME_HEADLESS_SHELL_DIR, DOWNLOADS_DIR, downloaded_executable,
     find_executable,
 };
-use crate::browser::config::Browser;
-use crate::browser::download_progress::{DownloadProgress, archive_name};
-use crate::browser::downloader::platform_label;
+use crate::browser::download_progress::{DownloadProgress, archive_name, platform_label};
 use crate::browser::driver_access::{CodeSignature, make_runnable};
+use crate::browser::kind::Browser;
 use crate::browser::options::{DriverVersion, ReleaseChannel};
 use crate::error::SeleniumBaseError;
 

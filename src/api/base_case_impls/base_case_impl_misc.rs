@@ -435,6 +435,18 @@ impl BaseCase {
         self.session.execute_cdp_with_params(command, params).await
     }
 
+    /// The underlying pure CDP [`Page`](crate::sb_cdp::Page) when this `BaseCase`
+    /// is attached directly over CDP (`cdp_url`, `cdp_discovery`, or
+    /// `BrowserSession::attach_page`), or `None` for a WebDriver-driven session.
+    ///
+    /// This gives direct access to pure-CDP capabilities such as locators,
+    /// network interception, and [`Human`](crate::sb_cdp::Human) input without
+    /// stepping down to [`BrowserSession`](crate::BrowserSession).
+    #[must_use]
+    pub fn pure_cdp_page(&self) -> Option<crate::sb_cdp::Page> {
+        self.session.pure_cdp_page()
+    }
+
     // File / recorder helpers.
 
     /// Saves recorded actions to a JSON file in the logs directory.

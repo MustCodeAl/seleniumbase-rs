@@ -20,13 +20,23 @@ use thirtyfour::common::keys::Key as WireKey;
 use thirtyfour::components::SelectElement;
 use thirtyfour::prelude::{By, WebDriver, WebElement};
 
-use crate::browser::session::shown_text;
 use crate::browser::shadow_find;
 use crate::error::{DriverErrorKind, ErrorKind, SeleniumBaseError};
 use crate::sb_cdp::{Key, Locator, Rect, SelectBy};
 use crate::utils::selectors::{CHAIN_SEPARATOR, Selector, xpath_root_branch};
 
 use self::cdp::CdpElement;
+
+/// The text Python's text checks compare for `element`: the value of an
+/// `<input>` or a `<textarea>`, whose rendered text is empty, and the rendered
+/// text of any other element.
+pub(crate) async fn shown_text(element: &WebElement) -> Result<String, SeleniumBaseError> {
+    let tag = element.tag_name().await.unwrap_or_default();
+    if tag.eq_ignore_ascii_case("input") || tag.eq_ignore_ascii_case("textarea") {
+        return Ok(element.prop("value").await?.unwrap_or_default());
+    }
+    Ok(element.text().await?)
+}
 
 /// The page script of [`Element::attribute`]: the attribute `arguments[1]` of
 /// the element `arguments[0]`, as the markup has it, or `null`.
@@ -838,7 +848,7 @@ impl Element {
     pub(crate) fn cdp(
         locator: Locator,
         selector: Selector,
-        dialogs: Option<std::sync::Arc<crate::browser::session::DialogWatch>>,
+        dialogs: Option<std::sync::Arc<crate::browser::dialogs::DialogWatch>>,
     ) -> Self {
         CdpElement::new(locator, selector, dialogs).into()
     }

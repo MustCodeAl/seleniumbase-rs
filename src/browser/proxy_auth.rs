@@ -181,7 +181,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::browser::config::Browser;
+    use crate::browser::kind::Browser;
 
     const PASSWORD: &str = "s3cret-proxy-password";
 

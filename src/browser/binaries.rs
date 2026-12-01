@@ -10,7 +10,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::browser::config::Browser;
+use crate::browser::kind::Browser;
 
 /// The folder the driver and browser downloads go in, relative to the working
 /// directory.

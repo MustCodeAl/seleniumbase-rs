@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::chromium_settings::ChromiumSettings;
 use super::proxy_settings::ProxySettings;
 use super::{DeviceMetrics, LaunchSwitch, VirtualDisplay, WindowPosition, WindowSize};
-use crate::browser::config::Browser;
+use crate::browser::kind::Browser;
 use crate::config::ad_block_list::AdBlockList;
 
 /// What both engines start: the browser, its window, its proxy, its profile and its

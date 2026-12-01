@@ -207,12 +207,12 @@ mod tests {
     #[test]
     fn the_profile_is_known_by_name() {
         assert_eq!(
-            "dev".parse::<crate::mcp::Profile>(),
-            Ok(crate::mcp::Profile::Dev)
+            "dev".parse::<crate::mcp::Profile>().unwrap(),
+            crate::mcp::Profile::Dev
         );
         assert_eq!(crate::mcp::Profile::Dev.name(), "dev");
         let error = "browser".parse::<crate::mcp::Profile>().unwrap_err();
-        assert!(error.contains("dev"), "{error}");
+        assert!(error.to_string().contains("dev"), "{error}");
         assert!(crate::mcp::Profile::ALL.contains(&crate::mcp::Profile::Dev));
     }
 }

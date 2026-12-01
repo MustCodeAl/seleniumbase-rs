@@ -728,7 +728,9 @@ fn resolve_runner(flags: OptionFlags<'_>, settings: &Settings) -> Result<Runner,
         .get("SB_TEST_RUNNER")
         .or(settings.test.runner.as_deref())
     {
-        Some(text) => text.parse::<Runner>().map_err(argument_error),
+        Some(text) => text
+            .parse::<Runner>()
+            .map_err(|error| argument_error(error.to_string())),
         None => Ok(Runner::Cargo),
     }
 }

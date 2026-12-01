@@ -25,8 +25,8 @@
 use serde_json::{Map, Value, json};
 use thirtyfour::Capabilities;
 
-use crate::browser::config::Browser;
 use crate::browser::downloads::add_missing_preferences;
+use crate::browser::kind::Browser;
 
 /// The Chrome and Edge preferences that turn the password prompts off, by
 /// dotted name: the leaked-password check, the password manager, and the

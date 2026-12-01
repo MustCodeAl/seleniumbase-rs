@@ -19,7 +19,6 @@ mod browser_session;
 mod capabilities;
 mod cdp;
 mod connect;
-mod dialogs;
 mod elements;
 mod emulation;
 mod launch;
@@ -38,7 +37,6 @@ pub use browser_session::BrowserSession;
 pub(crate) use emulation::blocked_patterns;
 pub(crate) use pure_cdp::PageSlot;
 
-pub(crate) use dialogs::{DialogWatch, PureDialogs};
+pub(crate) use crate::browser::dialogs::{DialogWatch, PureDialogs};
 
 pub(crate) use launch::server_url_for_joins;
-pub(crate) use waits::shown_text;

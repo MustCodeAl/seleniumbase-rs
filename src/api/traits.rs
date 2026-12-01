@@ -35,7 +35,7 @@
 use std::path::PathBuf;
 
 use crate::api::base_case::BaseCase;
-use crate::sb_cdp::Page;
+use crate::sb_cdp::{Captcha, Page, SolveOptions, Solved};
 use crate::utils::selectors::Selector;
 
 mod private {
@@ -145,6 +145,24 @@ pub trait ScreenshotApi: private::EngineCapability {
 
     /// Return the current page screenshot as PNG bytes.
     fn screenshot_as_png(&self) -> impl Future<Output = crate::Result<Vec<u8>>> + Send;
+}
+
+/// Cross-engine CAPTCHA challenge detection and solving.
+///
+/// Implemented by both [`BaseCase`] and [`Page`] over the shared pure-CDP
+/// solver engine, so challenge-handling helpers work uniformly across engines.
+/// This trait is sealed and cannot be implemented for types outside `seleniumbase-rs`.
+pub trait CaptchaApi: private::EngineCapability {
+    /// Detect and attempt to solve a supported CAPTCHA widget on the page,
+    /// returning the widget kind if one was found and cleared.
+    fn solve_captcha(&self) -> impl Future<Output = crate::Result<Option<Captcha>>> + Send;
+
+    /// Like [`solve_captcha`](Self::solve_captcha), using custom [`SolveOptions`],
+    /// and returning details of what was solved and what evidence confirmed it.
+    fn solve_captcha_with(
+        &self,
+        options: &SolveOptions,
+    ) -> impl Future<Output = crate::Result<Option<Solved>>> + Send;
 }
 
 impl BrowserApi for BaseCase {
@@ -349,6 +367,26 @@ impl ScreenshotApi for Page {
     }
 }
 
+impl CaptchaApi for BaseCase {
+    async fn solve_captcha(&self) -> crate::Result<Option<Captcha>> {
+        BaseCase::solve_captcha(self).await
+    }
+
+    async fn solve_captcha_with(&self, options: &SolveOptions) -> crate::Result<Option<Solved>> {
+        BaseCase::solve_captcha_with(self, options).await
+    }
+}
+
+impl CaptchaApi for Page {
+    async fn solve_captcha(&self) -> crate::Result<Option<Captcha>> {
+        Page::solve_captcha(self).await
+    }
+
+    async fn solve_captcha_with(&self, options: &SolveOptions) -> crate::Result<Option<Solved>> {
+        Page::solve_captcha_with(self, options).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -479,6 +517,21 @@ mod tests {
         }
     }
 
+    impl CaptchaApi for Recorder {
+        async fn solve_captcha(&self) -> crate::Result<Option<Captcha>> {
+            self.note("solve_captcha".to_owned());
+            Ok(None)
+        }
+
+        async fn solve_captcha_with(
+            &self,
+            _options: &SolveOptions,
+        ) -> crate::Result<Option<Solved>> {
+            self.note("solve_captcha_with".to_owned());
+            Ok(None)
+        }
+    }
+
     /// A helper written once over the traits.
     async fn sign_in<E>(sb: &mut E) -> crate::Result<()>
     where
@@ -501,7 +554,14 @@ mod tests {
     /// The same for the traits whose methods take `&self`.
     fn spawn_checks<E>(sb: Arc<E>) -> tokio::task::JoinHandle<crate::Result<()>>
     where
-        E: BrowserApi + ElementApi + AssertionApi + ScreenshotApi + Send + Sync + 'static,
+        E: BrowserApi
+            + ElementApi
+            + AssertionApi
+            + ScreenshotApi
+            + CaptchaApi
+            + Send
+            + Sync
+            + 'static,
     {
         tokio::spawn(async move {
             let _ = sb.title().await?;
@@ -513,6 +573,7 @@ mod tests {
             sb.assert_element("#dashboard").await?;
             sb.assert_no_js_errors().await?;
             sb.save_screenshot("shot.png").await?;
+            let _ = sb.solve_captcha().await?;
             sb.screenshot_as_png().await.map(|_| ())
         })
     }
@@ -571,6 +632,7 @@ mod tests {
                 "assert_element #dashboard",
                 "assert_no_js_errors",
                 "save_screenshot shot.png",
+                "solve_captcha",
             ]
         );
     }

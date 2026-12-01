@@ -1140,242 +1140,76 @@ mod tests {
         );
     }
 
-    fn sample_recorder() -> ActionRecorder {
-        let mut recorder = ActionRecorder::default();
-        recorder.record(RecordedCommand::from_parts(
-            "open",
-            Some("https://example.com"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts("click", Some("#login"), None));
-        recorder.record(RecordedCommand::from_parts(
-            "type_text",
-            Some("#username"),
-            Some("user"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "add_text",
-            Some("#username"),
-            Some("@example.com"),
-        ));
-        recorder.record(RecordedCommand::from_parts("clear", Some("#search"), None));
-        recorder.record(RecordedCommand::from_parts("submit", Some("#form"), None));
-        recorder.record(RecordedCommand::from_parts("hover", Some("#menu"), None));
-        recorder.record(RecordedCommand::from_parts(
+    const SAMPLE_COMMANDS: &[(&str, Option<&str>, Option<&str>)] = &[
+        ("open", Some("https://example.com"), None),
+        ("click", Some("#login"), None),
+        ("type_text", Some("#username"), Some("user")),
+        ("add_text", Some("#username"), Some("@example.com")),
+        ("clear", Some("#search"), None),
+        ("submit", Some("#form"), None),
+        ("hover", Some("#menu"), None),
+        (
             "select_option_by_text",
             Some("#country"),
             Some("United States"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "select_option_by_value",
-            Some("#country"),
-            Some("us"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "switch_to_frame",
-            Some("#frame"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "switch_to_default_content",
-            None,
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "drag_and_drop",
-            Some("#source"),
-            Some("#target"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "cdp_click_element",
-            Some("#shadow-btn"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "wait_for_element_visible",
-            Some("#result"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "wait_for_element_absent",
-            Some("#spinner"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "assert_text",
-            Some("#msg"),
-            Some("Welcome"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "assert_text_visible",
-            Some("#msg"),
-            Some("Welcome"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "assert_text_not_visible",
-            Some("#error"),
-            Some("Failed"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "assert_attribute",
-            Some("#logo"),
-            Some("src=/logo.png"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "assert_title",
-            Some("Example"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "assert_link_text",
-            Some("Home"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts("maximize_window", None, None));
-        recorder.record(RecordedCommand::from_parts(
-            "switch_to_window",
-            Some("handle-123"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "switch_to_new_window",
-            None,
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts("go_back", None, None));
-        recorder.record(RecordedCommand::from_parts("go_forward", None, None));
-        recorder.record(RecordedCommand::from_parts("refresh", None, None));
-        recorder.record(RecordedCommand::from_parts(
-            "delete_all_cookies",
-            None,
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "double_click",
-            Some("#item"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "context_click",
-            Some("#item"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "scroll_to",
-            Some("#footer"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts("scroll_to_bottom", None, None));
-        recorder.record(RecordedCommand::from_parts("scroll_to_top", None, None));
-        recorder.record(RecordedCommand::from_parts(
-            "check_if_unchecked",
-            Some("#agree"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "uncheck_if_checked",
-            Some("#spam"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "send_keys",
-            Some("#search"),
-            Some("hello"),
-        ));
-        recorder.record(RecordedCommand::from_parts("js_click", Some("#btn"), None));
-        recorder.record(RecordedCommand::from_parts(
-            "js_type",
-            Some("#hidden"),
-            Some("value"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "set_attribute",
-            Some("#x"),
-            Some("data-id=42"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "choose_file",
-            Some("#upload"),
-            Some("/tmp/file.txt"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "click_partial_link_text",
-            Some("Terms"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "wait_for_and_accept_alert",
-            None,
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "wait_for_and_dismiss_alert",
-            None,
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "click_link_text",
-            Some("Logout"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "set_window_size",
-            Some("1280,720"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "add_cookie",
-            Some("session"),
-            Some("abc"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "delete_cookie",
-            Some("session"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts("open_new_tab", None, None));
-        recorder.record(RecordedCommand::from_parts(
-            "click_visible_elements",
-            Some(".btn"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "find_element",
-            Some("#x"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "find_elements",
-            Some(".x"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts("slow_click", Some("#y"), None));
-        recorder.record(RecordedCommand::from_parts(
-            "human_type",
-            Some("#z"),
-            Some("abc"),
-        ));
-        recorder.record(RecordedCommand::from_parts("human_click", Some("#z"), None));
-        recorder.record(RecordedCommand::from_parts(
-            "update_text",
-            Some("#w"),
-            Some("new"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "click_xpath",
-            Some("//button"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "js_click_all",
-            Some(".check"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "jquery_click",
-            Some(".jq"),
-            None,
-        ));
+        ),
+        ("select_option_by_value", Some("#country"), Some("us")),
+        ("switch_to_frame", Some("#frame"), None),
+        ("switch_to_default_content", None, None),
+        ("drag_and_drop", Some("#source"), Some("#target")),
+        ("cdp_click_element", Some("#shadow-btn"), None),
+        ("wait_for_element_visible", Some("#result"), None),
+        ("wait_for_element_absent", Some("#spinner"), None),
+        ("assert_text", Some("#msg"), Some("Welcome")),
+        ("assert_text_visible", Some("#msg"), Some("Welcome")),
+        ("assert_text_not_visible", Some("#error"), Some("Failed")),
+        ("assert_attribute", Some("#logo"), Some("src=/logo.png")),
+        ("assert_title", Some("Example"), None),
+        ("assert_link_text", Some("Home"), None),
+        ("maximize_window", None, None),
+        ("switch_to_window", Some("handle-123"), None),
+        ("switch_to_new_window", None, None),
+        ("go_back", None, None),
+        ("go_forward", None, None),
+        ("refresh", None, None),
+        ("delete_all_cookies", None, None),
+        ("double_click", Some("#item"), None),
+        ("context_click", Some("#item"), None),
+        ("scroll_to", Some("#footer"), None),
+        ("scroll_to_bottom", None, None),
+        ("scroll_to_top", None, None),
+        ("check_if_unchecked", Some("#agree"), None),
+        ("uncheck_if_checked", Some("#spam"), None),
+        ("send_keys", Some("#search"), Some("hello")),
+        ("js_click", Some("#btn"), None),
+        ("js_type", Some("#hidden"), Some("value")),
+        ("set_attribute", Some("#x"), Some("data-id=42")),
+        ("choose_file", Some("#upload"), Some("/tmp/file.txt")),
+        ("click_partial_link_text", Some("Terms"), None),
+        ("wait_for_and_accept_alert", None, None),
+        ("wait_for_and_dismiss_alert", None, None),
+        ("click_link_text", Some("Logout"), None),
+        ("set_window_size", Some("1280,720"), None),
+        ("add_cookie", Some("session"), Some("abc")),
+        ("delete_cookie", Some("session"), None),
+        ("open_new_tab", None, None),
+        ("click_visible_elements", Some(".btn"), None),
+        ("find_element", Some("#x"), None),
+        ("find_elements", Some(".x"), None),
+        ("slow_click", Some("#y"), None),
+        ("human_type", Some("#z"), Some("abc")),
+        ("human_click", Some("#z"), None),
+        ("update_text", Some("#w"), Some("new")),
+        ("click_xpath", Some("//button"), None),
+        ("js_click_all", Some(".check"), None),
+        ("jquery_click", Some(".jq"), None),
+    ];
+
+    fn sample_recorder() -> ActionRecorder {
+        let mut recorder = ActionRecorder::default();
+        for &(action, first, second) in SAMPLE_COMMANDS {
+            recorder.record(RecordedCommand::from_parts(action, first, second));
+        }
         recorder
     }
 

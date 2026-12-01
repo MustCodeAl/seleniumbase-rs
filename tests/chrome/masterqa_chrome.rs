@@ -86,7 +86,7 @@ async fn a_yes_and_a_no_are_recorded_and_the_run_is_archived() {
         .await
         .expect("the person is ready");
 
-    let mut qa = MasterQA::new(sb).expect("start the run");
+    let mut qa = MasterQA::try_new(sb).expect("start the run");
     let first = qa
         .verify("The paragraph says hello")
         .await
@@ -152,7 +152,7 @@ async fn a_page_that_forbids_scripts_is_asked_with_the_browsers_own_confirm() {
         .await
         .expect("replace confirm");
 
-    let mut qa = MasterQA::new(sb).expect("start the run");
+    let mut qa = MasterQA::try_new(sb).expect("start the run");
     let verdict = qa.verify("Is it locked?").await.expect("the check");
     qa.auto_close_results();
     let (mut sb, report) = qa.finish(None).await.expect("finish the run");
