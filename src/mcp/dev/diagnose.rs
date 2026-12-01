@@ -297,9 +297,11 @@ fn driver_kind_of(text: &str) -> DriverErrorKind {
         .unwrap_or(DriverErrorKind::Other)
 }
 
+type ErrorRebuilder = fn(&str) -> SeleniumBaseError;
+
 /// Simple one-argument error categories reconstructed directly from their
 /// trailing message text.
-const SIMPLE_REBUILDERS: &[(&str, fn(&str) -> SeleniumBaseError)] = &[
+const SIMPLE_REBUILDERS: &[(&str, ErrorRebuilder)] = &[
     ("stale_element", |rest| {
         SeleniumBaseError::stale_element(rest)
     }),
