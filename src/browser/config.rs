@@ -2,10 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use crate::api::run_settings::RunSettings;
-#[cfg(feature = "plugins")]
-use crate::browser::options::BrowserPlugins;
 use crate::browser::options::{
-    BrowserSettings, DEFAULT_WEBDRIVER_URL, LaunchSwitch, SessionSettings,
+    BrowserPlugins, BrowserSettings, DEFAULT_WEBDRIVER_URL, LaunchSwitch, SessionSettings,
 };
 use crate::config::test_settings::TestData;
 
@@ -203,6 +201,7 @@ impl std::str::FromStr for DriverMode {
 
 /// Configuration for a browser session.
 #[derive(Clone, Deserialize, PartialEq, Serialize)]
+#[non_exhaustive]
 #[serde(deny_unknown_fields)]
 pub struct BrowserConfig {
     /// What both engines start: the browser and its window, proxy, profile and switches.
@@ -239,10 +238,9 @@ pub struct BrowserConfig {
     /// target it is the first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cdp_target: Option<String>,
-    /// The browser plugins whose hooks run when a session starts (feature
-    /// `plugins`, ADR 004); see [`plugins`](BrowserConfigBuilder::plugins). They are not written to,
-    /// or read from, a configuration file.
-    #[cfg(feature = "plugins")]
+    /// The browser plugins whose hooks run when a session starts (ADR 004);
+    /// see `BrowserConfigBuilder::plugins` (feature `plugins`). They are not
+    /// written to, or read from, a configuration file.
     #[serde(skip)]
     pub plugins: BrowserPlugins,
 }
@@ -276,6 +274,7 @@ impl std::fmt::Debug for BrowserConfig {
             .field("cdp_url", &self.cdp_url.as_ref().map(|_| "<configured>"))
             .field("cdp_discovery", &self.cdp_discovery)
             .field("cdp_target", &self.cdp_target)
+            .field("plugins", &self.plugins)
             .finish()
     }
 }
@@ -354,7 +353,6 @@ impl BrowserConfig {
             cdp_url: None,
             cdp_discovery: false,
             cdp_target: None,
-            #[cfg(feature = "plugins")]
             plugins: BrowserPlugins::default(),
         }
     }

@@ -49,7 +49,6 @@ mod firefox;
 mod locale;
 mod network;
 mod page_load;
-#[cfg(feature = "plugins")]
 mod plugins;
 mod proxy;
 mod proxy_settings;
@@ -77,7 +76,6 @@ pub use firefox::{FirefoxOptions, FirefoxPreference};
 pub use locale::LocaleCode;
 pub use network::NetworkThrottle;
 pub use page_load::PageLoadStrategy;
-#[cfg(feature = "plugins")]
 pub use plugins::BrowserPlugins;
 pub use proxy::{PacUrl, ProxyAddress, ProxyBypassList, ProxyScheme};
 pub use proxy_settings::ProxySettings;
