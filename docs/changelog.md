@@ -31,8 +31,14 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.13.0 
 
 ## All releases
 
-<Update label="Unreleased" description="Next release" tags={[]}>
+<Update label="Unreleased" description="Next release" tags={["Fix"]}>
 
+### Fixed
+
+- **HTML inspector determinism (`src/api/html_inspector.rs`)**: Replaced `HashMap` storage in `collect_ids` and `Inspection::ids` with `BTreeMap` (alongside the document-order `Vec` in `radio_groups`) so issue order is deterministic across runs with no `HashMap` iteration.
+- **Website tour HTML and JavaScript escaping (`src/api/tour.rs`, `src/api/base_case_impls/base_case_impl_tours.rs`)**: HTML-escaped step `title` text across all five tour libraries (`IntroJS`, `DriverJS`, `Bootstrap`, `Hopscotch`, `Shepherd`) and missing-step error banner selectors; hardened `js_single` and `js_double` to escape control characters and inline `</script` / `<!--` sequences.
+- **Undetected `navigator.webdriver` guard (`src/undetected/uc.rs`)**: Checked `Object.getOwnPropertyDescriptor(proto, 'webdriver')` (`!desc || desc.configurable`) before defining `webdriver` on `Navigator.prototype` and wrapped `Object.defineProperty` in its own `try { ... } catch` inside the re-entrant IIFE.
+- **Chrome binary patcher cache key, atomic staging, and macOS signing (`src/undetected/patcher.rs`)**: Computed `ChromeBinaryPatcher::patched_path_for` with SHA-256 over source path, byte length, sub-second modification time, companion binary metadata, and the full `EnginePatch` fingerprint; staged cached copies through sibling temp files (`tempfile::Builder`) before atomic `persist`; and ad-hoc signed patched macOS copies with `browser::driver_access::make_runnable(..., CodeSignature::Resign)` instead of stripping signatures.
 
 </Update>
 

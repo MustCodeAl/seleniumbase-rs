@@ -279,15 +279,11 @@ escapes its title (`01e5787`); `origin()` keeps the port (`741f7b3`);
 
 Open / remaining code-health items:
 
-- `patcher.rs` (`undetected::patcher`, Chrome browser patcher): the cache key
-  ignores the patch set; the patched Chrome copy is written non-atomically and
-  probably cannot start on macOS or Linux because only the executable is copied
-  (unverified).
-- `uc.rs`: non-configurable `defineProperty` calls outside `try`.
-- `html_inspector.rs`: radio-group issues may still come out in `HashMap`
-  order (not re-checked after the selector fix).
-- `tour.rs` splices unescaped text into HTML and JavaScript (not re-checked;
-  `chart.rs` and `presentation.rs` are fixed above).
+- `patcher.rs` (`undetected::patcher`, `ChromeBinaryPatcher`): launching a cached
+  patched Chrome executable copy from the cache directory without the surrounding
+  app bundle or resource files on macOS or Linux remains unverified in a real
+  browser (SHA-256 cache key, atomic staging, companion patching, and macOS
+  ad-hoc signing are fixed and unit-tested).
 - Open API guidelines items tracked in `docs/design/api_guidelines_audit.md`
   (`BrowserConfig` `#[non_exhaustive]` + unconditional `plugins`, `Session<S>`
   `Deref`, `traits.rs` `&mut self` reads, `~450` remaining `# Errors` doc
