@@ -61,7 +61,7 @@ Layer 0 is always enabled with default `seleniumbase-rs` features (no feature fl
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs = "0.14.0"
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs" }
 ```
 
 ## Layer progression

@@ -173,6 +173,14 @@ way.
   Global settings, SB_* variables, Spoof, Fingerprint, and StealthPolicy configuration.
 </Card>
 
+<Card color="#1a85d4" title="Pure CDP API" icon="window-restore" href="/api/pure-cdp/overview">
+  Browser, Page, Locator, ResilientLocator, BrowserPool, HAR, Trace, and Human input.
+</Card>
+
+<Card color="#199f43" title="Stealth API: core (Layer 0)" icon="microchip" href="/stealth/api/core/overview">
+  In-crate Layer 0 primitives: binary patching, dprocess, CdpReactor, UC scripts, Humanizer, and WebRTC shield.
+</Card>
+
 <Card color="#199f43" title="Stealth API: identity" icon="id-card" href="/stealth/api/identity/overview">
   Layer 1: Fingerprint, Spoof, StealthPolicy, Specimen, BayesianSampler, and capture.
 </Card>
@@ -189,8 +197,32 @@ way.
   Layer 4: CdpSession, HttpSession, HybridSession, challenge mitigation, CookieJar, and Ledger.
 </Card>
 
-<Card color="#2f7d4a" title="Testing fixtures" icon="flask" href="/api/testing-fixtures">
-  Sb, SbCdp and run, behind the testing feature.
+<Card color="#2f7d4a" title="Testing & BDD fixtures" icon="flask" href="/api/testing-fixtures">
+  Sb, SbCdp, Finalizer, and Gherkin testing::bdd fixtures behind testing and bdd features.
+</Card>
+
+<Card color="#1ca1c7" title="MCP server & client (mcp)" icon="robot" href="/api/mcp">
+  Profile, serve, Host, Session, streamable HTTP options, and McpClient (mcp-server / mcp-client).
+</Card>
+
+<Card color="#693acf" title="Visual & Turso storage" icon="database" href="/api/visual-storage">
+  VisualBaseline MSSIM comparison (visual) and ResultStore / ProfileVault (turso).
+</Card>
+
+<Card color="#d47628" title="Retries, Grid & Scenarios" icon="rotate" href="/api/utilities-scenario">
+  RetryPolicy, RateLimiter, Selenium Grid hub/node helpers, importers, and JSON Scenarios.
+</Card>
+
+<Card color="#d32a61" title="Errors, config & utils" icon="shield-halved" href="/api/error-config-browser">
+  ErrorKind, DriverError, Settings, BrowserConfig, drivers escape hatches, selectors, encryption, tracing.
+</Card>
+
+<Card color="#199f43" title="Reporting, GUI & PDF" icon="chart-pie" href="/api/reporting-core">
+  TestRun, HTML dashboards, JUnit, Allure, TestPlugins, S3 logs, Gui, PdfReader, HtmlInspector.
+</Card>
+
+<Card color="#5b4db3" title="Plugin API" icon="puzzle-piece" href="/plugins/api/overview">
+  Plugin trait, PluginSet, LaunchSettings, capabilities, and builtin/community plugin registry.
 </Card>
 
 <Card color="#d52c36" title="Alerts and MFA" icon="bell" href="/api/alerts-mfa">

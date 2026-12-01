@@ -106,3 +106,15 @@ Register one with `finalizer`. It does not change the test's result and returns 
 | `Outcome::Skipped(error)` | The test skipped itself. The error holds the reason. |
 
 An attempt that will run again has `attempt < attempts`. The last attempt is the test's result. The page argument is still open.
+
+## Gherkin BDD (`testing::bdd`)
+
+Enable feature `bdd` (which implies `testing`) for `rstest-bdd` Gherkin scenarios without listing `rstest-bdd` in your own `Cargo.toml`. Import everything from `seleniumbase_rs::testing::bdd`:
+
+| Item | Description |
+|------|-------------|
+| `sb()` / `sb_cdp()` | Async `#[rstest::fixture]`s yielding `SbCase` (WebDriver) or `SbCdpCase` (Pure CDP). |
+| `SbCase` | Holds a `BaseCase` (`case()`, `case_mut()`, `test_id()`, `launch()`, `launch_with(settings)`). Automatically runs scenario finalizers and closes the browser on drop/finish. |
+| `SbCdpCase` | Pure CDP scenario fixture (`launch()`, `launch_with(settings)`, `launch_with_browser(settings, logs_dir, launch)` with `test-util`). |
+| `given`, `when`, `then`, `scenario`, `scenarios`, `skip` | Re-exported `rstest-bdd` attributes and `skip` helper. |
+| `testing::bdd::steps` | Built-in English SeleniumBase step library (`builtin_steps()`, `matching_actions(text)`, `link()`, `WAIT_SECONDS = 10`). |

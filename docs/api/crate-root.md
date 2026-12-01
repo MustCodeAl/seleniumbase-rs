@@ -25,7 +25,7 @@ APIs retain their feature gates.
 | Item | What it is |
 |---|---|
 | `BaseCase` | The browser test case. `BaseCase::new(config).await` connects; `BaseCase::without_session(config)` does not. WebDriver is the default; `cdp_url` or `cdp_discovery` attaches the pure engine for `cdp_*` methods without starting a driver. |
-| `BrowserConfig` | The session configuration. Fields and `with_*` builders are listed in [Getting Started](/guides/get-started/getting-started#configuration). `BrowserConfig::default()` reads no environment variables; `BrowserConfig::from_env()` returns `Result<BrowserConfig>` and honours the `SB_*` variables. |
+| `BrowserConfig` | The session configuration (`#[non_exhaustive]`): build with `BrowserConfig::builder()` (e.g. `.browser(..)`, `.headless(..)`, `.mode(..)`, `.plugins(..)`, `.build()?`), or `BrowserConfig::default()` / `BrowserConfig::from_env()`. `BrowserConfig::plugins: BrowserPlugins` is always present (empty when feature `plugins` is off). See [Getting Started](/guides/get-started/getting-started#configuration). |
 | `Browser` | Enum of browsers: `Chrome` (default), `Chromium`, `Edge`, `Firefox`, `Brave`, `Comet`, `Opera`, `Safari`, `InternetExplorer`, `ChromeForTesting`, `ChromeHeadlessShell`. It parses from text such as `chrome`, `edge`, `ie`, `cft`, `chs` (`FromStr`). `is_chromium_based()` and `name()` are `const fn`s. |
 | `DriverMode` | `WebDriver` (default), `Cdp` or `Uc` (undetected mode). |
 | `BrowserSession` | Owns a WebDriver session or a directly attached pure CDP page. `BrowserSession::connect(config).await` is what `BaseCase::new` calls. `pure_cdp_page() -> Option<&sb_cdp::Page>` exposes the attached page and its browser; it returns `None` for WebDriver. |
@@ -50,7 +50,7 @@ APIs retain their feature gates.
 | Item | What it is |
 |---|---|
 | `Result<T>` | `std::result::Result<T, SeleniumBaseError>`. |
-| `SeleniumBaseError`, `ErrorKind` | The one error type (a struct holding an [`ErrorKind`] and an optional `source`). `ErrorKind` (`#[non_exhaustive]`) variants: `ElementNotFound`, `ElementNotInteractable`, `StaleElement`, `InvalidSelector`, `WaitTimeout`, `BrowserLaunch`, `BrowserDisconnected`, `SessionNotStarted`, `Navigation`, `WebDriver`, `CdpDriver`, `Playwright`, `Patcher`, `Stealth`, `Network`, `Download`, `Io`, `Json`, `Parse`, `InvalidConfig`, `AssertionFailed`, `Unsupported`, `Gui`, `Captcha`, `Screenshot`, `Pdf`, `Authentication`, `Mcp`, `PythonMigration`, `TestLifecycle`, `Database`, `Plugin`, `Context`. |
+| `SeleniumBaseError`, `ErrorKind` | The one error type (a struct holding an [`ErrorKind`] and an optional `source`). `ErrorKind` (`#[non_exhaustive]`) variants: `ElementNotFound`, `ElementNotInteractable`, `StaleElement`, `StrictModeViolation`, `InvalidSelector`, `WaitTimeout`, `BrowserLaunch`, `BrowserDisconnected`, `SessionNotStarted`, `Navigation`, `WebDriver`, `CdpDriver`, `Playwright`, `Patcher`, `Stealth`, `Network`, `Download`, `Io`, `Json`, `Parse`, `InvalidConfig`, `AssertionFailed`, `Unsupported`, `Gui`, `Captcha`, `Screenshot`, `Pdf`, `Authentication`, `Mcp`, `PythonMigration`, `TestLifecycle`, `Database`, `Plugin`, `Context`. See [Errors, Config, Browser & Utilities](/api/error-config-browser). |
 | `DriverError`, `DriverErrorKind` | What `ErrorKind::WebDriver` holds: what the driver (chromedriver, geckodriver, msedgedriver) answered when it failed a command. `kind()` is a `#[non_exhaustive]` `DriverErrorKind` in this crate's words: `ElementNotFound`, `StaleElement`, `ElementNotInteractable` (also a click that was intercepted, an element in an invalid state, a move target out of bounds), `FrameNotFound`, `WindowNotFound`, `AlertNotFound`, `CookieNotFound`, `ScriptFailed`, `TimedOut`, `BrowserLaunch`, `InvalidArgument`, `Unreachable` and `Other`; `message()` is the driver's text, which `{}` prints. `TimedOut` is the driver's command or script running out of time, not `WaitTimeout`, which is a wait of this crate running out. Two answers need no context and have a variant of their own: the driver's `invalid session id` is `BrowserDisconnected` and its `invalid selector` is `InvalidSelector`, so the waits that poll through the crate's shared helper (`wait_for_any_of_elements_present`, `wait_for_title`, `switch_to_window` and others) end with them at once. The `thirtyfour` error is the `source()` and no public item names its type; `From<drivers::WebDriverError> for SeleniumBaseError` stays, so `?` turns the result of an escape hatch (`Element::as_webdriver_element`, `BrowserSession::webdriver`) into one. |
 | Error helpers | `kind()` (and `into_kind()`) return the [`ErrorKind`]. `is_transient()` is true for `BrowserDisconnected`, `Network`, `Download` and `WaitTimeout`. `is_element_error()`, `category()` (a stable snake_case tag such as `wait_timeout`), `hint()` (`Option<String>`), `exit_code()` (`u8`), `log()` and `log_in_context(operation)` (a structured `tracing::error!`). Constructors such as `SeleniumBaseError::element_not_found(selector)`, `wait_timeout(operation, duration)`, `invalid_config(reason)`, `assertion_failed(reason)`, `new(kind, source)`. |
 | `ResultExt<T, E>` | `E: Error + Send + Sync + 'static`. `sb_context(context)` turns the error into `Context` (`{context}: {error}`), and `source()` is the original error. A `SeleniumBaseError` cause keeps its category, exit code, hint and transient flag. `log_err()` logs it with `tracing::error!` and passes it through. |
@@ -89,11 +89,11 @@ Macros exported at the crate root for concise test writing, configuration, and i
 
 ### Undetected patching and stealth
 
-Binary patching and undetected-Chrome launch helpers stay in core (`seleniumbase_rs::undetected`, re-exported at the crate root). Fingerprint spoofing, `Spoof`, `StealthPolicy`, `EvasionRegistry`, `ProfileParams`, `StealthPlan`, and the `fingerprint!` macro moved in `v0.10.0` to [`seleniumbase-rs-stealth`](/stealth/api/client/migration) (`seleniumbase-rs-stealth`).
+Binary patching, detached launch, `CdpReactor`, UC script injection, human-paced input, WebRTC shielding, and `CdpClient` live in core (`seleniumbase_rs::undetected`, `sb_cdp::{human, webrtc}`, `browser::devtools`, `browser::driver_access`) and are documented under [Stealth API: core (Layer 0)](/stealth/api/core/overview). Fingerprint spoofing, `Spoof`, `StealthPolicy`, `EvasionRegistry`, `ProfileParams`, `StealthPlan`, and the `fingerprint!` macro moved in `v0.10.0` to [`seleniumbase-rs-stealth`](/stealth/api/client/migration).
 
 | Item | What it is |
 |---|---|
-| Patching | `find_system_chrome() -> Option<PathBuf>` and `find_system_chrome_with(...)` (checks `CHROME_BIN` and `CHROMIUM_BIN`, well-known paths, then `which`), `engine_spoofing_args() -> Vec<String>` (launch flags that reduce engine-level automation signals), `ChromeBinaryPatcher`, `ChromedriverPatcher`, and `EnginePatch` (`balanced()`, `all()`, `aggressive()`, `chrome_binary()`, `headless_chrome()`, `stealth_browser()`, `custom_rule`, `custom_rules`, `from_rules`). Diagnostic and rule types: `PatchPreset`, `BinaryFormat`, `BinaryPatchRule` (`try_new`, `ascii`, `neutralize`, `neutralize_nul`, `from_hex`), `MarkerCounts`, `BinaryMarkerReport` (`inspect`, `from_bytes`, `needs_patch`, `has_markers`, `summary`), `PatchedBrowserBundle`, and in-memory `undetected::patcher::patch_bytes`. See [Binary patching](/stealth/advanced/core/binary-patching). |
+| Patching | `find_system_chrome() -> Option<PathBuf>` and `find_system_chrome_with(...)` (checks `SB_CHROME_BIN` and standard OS paths), `engine_spoofing_args() -> Vec<String>` (launch flags that reduce engine-level automation signals), `ChromeBinaryPatcher`, `ChromedriverPatcher`, and `EnginePatch` (`balanced()`, `all()`, `aggressive()`, `chrome_binary()`, `headless_chrome()`, `stealth_browser()`, `custom_rule`, `custom_rules`, `from_rules`). Diagnostic and rule types: `PatchPreset`, `BinaryFormat`, `BinaryPatchRule` (`try_new`, `ascii`, `neutralize`, `neutralize_nul`, `from_hex`), `MarkerCounts`, `BinaryMarkerReport` (`inspect`, `from_bytes`, `needs_patch`, `has_markers`, `summary`), `PatchedBrowserBundle`, and `undetected::patcher::patch_bytes`. See [Binary patching & process launch](/stealth/api/core/patcher-process). |
 
 ### Python migration
 
@@ -106,22 +106,12 @@ common Python SeleniumBase or Selenium statements into a Rust test.
 `line`, `severity` of `Warning` or `Error`, and `message`) and `detected_source`;
 `is_complete()` is true when there are no error-level diagnostics. Dynamic
 Python and unsupported locators stay in the output as `TODO` comments with a
-diagnostic.
+diagnostic. See [Retries, Grid & Scenarios](/api/utilities-scenario#test--recording-importers-feature--cli).
 
 ### Modules
 
-The remaining public API sits in modules: `api`, `artifacts`,
-`browser` (including `browser::options::StealthOptions` and `WebRtcPolicy`), `cli` (`commands` and `scripts::gherkin_outline`; the rest of `cli` and `cli::scripts` needs `cli`), `common`, `config`, `core`, `drivers` (the raw `WebDriver`,
-`WebElement` and `WebDriverError` of the escape hatches), `error`, `js_code`, `json` (`json!` and `Value`), `macros`,
-`tokio` (the runtime, re-exported so `#[tokio::main]` needs no `tokio` line; see
-[Imports and dependencies](/guides/get-started/getting-started#imports-and-dependencies)),
-`plugins` (test-reporting plugins, including `s3` feature), `resources`,
-`sb_cdp` (the [pure CDP engine](/guides/browser-engines/pure-cdp), including `sb_cdp::human::{behavior, humanize}`), `tracing_util`,
-`undetected` (`patcher`, `dprocess`, `reactor`, `uc`),
-`utilities` (`grid_server`, `retry`, `selenium_grid`; `importer`, `python_importer`, and `selenium_ide` need `cli`), `utils`; and, behind features, `mcp` (`mcp-server`),
-`plugin_api` (`plugins`, the browser plugin API), `builtin_plugins` (any of
-`plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`,
-`plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-imap`, `plugin-tor` or `plugins-builtin`: the
-official plugins and their `registry()`, see [Choosing plugins](/plugins/selecting)),
-`storage` (`turso`), `testing` (`testing` / `bdd`), and `visual` (`visual`).
-Fingerprinting and JS evasions live in [`seleniumbase-rs-stealth`](/stealth/api/client/migration), while OCR and GCS/Azure cloud uploads live in [`seleniumbase-rs-plugin-ocr`](/plugins/community/ocr) and [`seleniumbase-rs-plugin-cloud-logging`](/plugins/community/cloud-logging).
+Every public module in `src/lib.rs` has a dedicated reference page:
+
+- **Core modules & subsystems:** [MCP server & client](/api/mcp) (`mcp`), [Visual & storage](/api/visual-storage) (`visual`, `storage`), [Retries, Grid & Scenarios](/api/utilities-scenario) (`utilities`, `api::scenario`), [Errors, config & utils](/api/error-config-browser) (`error`, `config`, `browser`, `drivers`, `utils`, `common`, `tracing_util`, `artifacts`, `resources`, `cookie`, `json`, `js_code`, `macros`, `tokio`), [Reporting, GUI & PDF](/api/reporting-core) (`core`, `plugins`, `api::{gui, pdf, chart, tour, html_inspector, recorder}`), and [Testing & BDD fixtures](/api/testing-fixtures) (`testing`, `testing::bdd`).
+- **Engines & browser plugins:** [Pure CDP API](/api/pure-cdp/overview) (`sb_cdp`, including `ResilientLocator`, `human`, and `webrtc`), [Plugin API](/plugins/api/overview) (`plugin_api`, `builtin_plugins`, `plugin_host`), and [Stealth API: core (Layer 0)](/stealth/api/core/overview) (`undetected`).
+- **External crates:** [Stealth facade (`seleniumbase-rs-stealth`)](/stealth/api/identity/overview), [Playwright sidecar (`seleniumbase-rs-playwright`)](/api/playwright), [OCR](/plugins/community/ocr), and [Cloud logging](/plugins/community/cloud-logging).

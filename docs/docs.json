@@ -1400,12 +1400,29 @@
               {
                 "product": "Testing fixtures",
                 "icon": "flask",
-                "description": "Sb, SbCdp, and browser test runner fixtures behind the testing feature",
+                "description": "Sb, SbCdp, and browser test runner fixtures behind the testing and bdd features",
                 "groups": [
                   {
                     "group": "Testing fixtures",
                     "pages": [
                       "api/testing-fixtures"
+                    ]
+                  }
+                ]
+              },
+              {
+                "product": "Core modules",
+                "icon": "cubes",
+                "description": "MCP servers & client, visual regression, Turso storage, retries, Grid, importers, errors, config and reporting",
+                "groups": [
+                  {
+                    "group": "Core modules",
+                    "pages": [
+                      "api/mcp",
+                      "api/visual-storage",
+                      "api/utilities-scenario",
+                      "api/error-config-browser",
+                      "api/reporting-core"
                     ]
                   }
                 ]
