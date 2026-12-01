@@ -441,7 +441,7 @@ impl BaseCase {
     ///
     /// This gives direct access to pure-CDP capabilities such as locators,
     /// network interception, and [`Human`](crate::sb_cdp::Human) input without
-    /// stepping down to [`BrowserSession`](crate::BrowserSession).
+    /// stepping down to [`BrowserSession`].
     #[must_use]
     pub fn pure_cdp_page(&self) -> Option<crate::sb_cdp::Page> {
         self.session.pure_cdp_page()
