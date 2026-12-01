@@ -419,6 +419,10 @@ impl BaseCase {
 
     /// Types text into an input field (clearing it first).
     /// Alias for [`type_text`](Self::type_text) matching Python SeleniumBase `type(selector, text)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`type_text`](Self::type_text).
     pub async fn r#type(
         &mut self,
         selector: impl Into<Selector>,
@@ -429,18 +433,30 @@ impl BaseCase {
 
     /// Opens a URL in UC (undetected) mode.
     /// Alias for [`open`](Self::open) matching Python SeleniumBase `uc_open(url)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`open`](Self::open).
     pub async fn uc_open(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         self.open(url).await
     }
 
     /// Opens a URL in a new tab in UC (undetected) mode.
     /// Alias for [`open_new_tab_url`](Self::open_new_tab_url) matching Python SeleniumBase `uc_open_with_tab(url)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`open_new_tab_url`](Self::open_new_tab_url).
     pub async fn uc_open_with_tab(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         self.open_new_tab_url(url).await
     }
 
     /// Skips the test with a message.
     /// Alias for [`skip_test`](Self::skip_test) matching Python SeleniumBase `skip(reason)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`skip_test`](Self::skip_test).
     pub fn skip(&self, reason: &str) -> Result<(), SeleniumBaseError> {
         self.skip_test(reason)
     }

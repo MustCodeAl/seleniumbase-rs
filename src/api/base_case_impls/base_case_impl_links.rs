@@ -29,6 +29,15 @@ fn format_link_status(link: &str, status: &Result<u16, SeleniumBaseError>) -> St
 
 impl BaseCase {
     /// Clicks the first `<a>` element whose full visible text equals `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::ElementNotFound`] if no matching
+    /// link exists, or [`ErrorKind::ElementNotInteractable`],
+    /// [`ErrorKind::StaleElement`],
+    /// [`ErrorKind::WebDriver`], or
+    /// [`ErrorKind::CdpDriver`] if clicking fails.
     pub async fn click_link(&mut self, text: &str) -> Result<(), SeleniumBaseError> {
         self.record("click_link", Some(text), None);
         let element = self.session.find(Selector::link_text(text)).await?;
@@ -39,6 +48,15 @@ impl BaseCase {
     }
 
     /// Clicks the first `<a>` element whose visible text contains `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::ElementNotFound`] if no matching
+    /// link exists, or [`ErrorKind::ElementNotInteractable`],
+    /// [`ErrorKind::StaleElement`],
+    /// [`ErrorKind::WebDriver`], or
+    /// [`ErrorKind::CdpDriver`] if clicking fails.
     pub async fn click_partial_link(&mut self, text: &str) -> Result<(), SeleniumBaseError> {
         self.record("click_partial_link", Some(text), None);
         let element = self
@@ -140,6 +158,14 @@ impl BaseCase {
     }
 
     /// Returns the `attribute` of the first link with exact `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::ElementNotFound`] if no matching
+    /// link exists, or [`ErrorKind::StaleElement`],
+    /// [`ErrorKind::WebDriver`], or
+    /// [`ErrorKind::CdpDriver`] if reading the attribute fails.
     pub async fn link_attribute(
         &mut self,
         text: &str,
@@ -150,6 +176,10 @@ impl BaseCase {
     }
 
     /// Alias for `link_attribute`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`link_attribute`](Self::link_attribute).
     pub async fn link_text_attribute(
         &mut self,
         text: &str,
@@ -159,6 +189,14 @@ impl BaseCase {
     }
 
     /// Returns the `attribute` of the first link containing `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, [`ErrorKind::ElementNotFound`] if no matching
+    /// link exists, or [`ErrorKind::StaleElement`],
+    /// [`ErrorKind::WebDriver`], or
+    /// [`ErrorKind::CdpDriver`] if reading the attribute fails.
     pub async fn partial_link_text_attribute(
         &mut self,
         text: &str,
@@ -172,6 +210,11 @@ impl BaseCase {
     }
 
     /// Returns the `href` of the first link with exact `text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if the link has no
+    /// `href` attribute, or the errors of [`link_attribute`](Self::link_attribute).
     pub async fn href_from_link_text(&mut self, text: &str) -> Result<String, SeleniumBaseError> {
         self.link_attribute(text, "href")
             .await?
@@ -191,6 +234,11 @@ impl BaseCase {
     }
 
     /// Asserts that a link with exact `text` exists.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if no matching
+    /// link is present, or the errors of [`is_link_text_present`](Self::is_link_text_present).
     pub async fn assert_link(&mut self, text: &str) -> Result<(), SeleniumBaseError> {
         if !self.is_link_text_present(text).await? {
             return Err(SeleniumBaseError::assertion_failed(format!(
@@ -202,6 +250,13 @@ impl BaseCase {
     }
 
     /// Asserts that the link at `url` does not return HTTP 404.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if the response
+    /// status is 404, [`ErrorKind::Unsupported`] if the HTTP client
+    /// cannot be constructed, or [`ErrorKind::Network`] if the request
+    /// fails.
     pub async fn assert_link_status_code_is_not_404(&self, url: &str) -> Result<(), SeleniumBaseError> {
         let code = http_status_code(url).await?;
         if code == 404 {
@@ -220,6 +275,10 @@ impl BaseCase {
     /// `link -> error (reason)`. Links that are not `http(s)` (`mailto:`,
     /// `javascript:` and the like) have no status; they are listed after the
     /// others as `link -> skipped (not an HTTP link)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`all_links`](Self::all_links) if reading links from the page fails.
     pub async fn print_unique_links_with_status_codes(&self) -> Result<(), SeleniumBaseError> {
         let (http, other): (Vec<String>, Vec<String>) = unique_links(self.all_links().await?)
             .into_iter()
@@ -236,6 +295,12 @@ impl BaseCase {
     /// Returns all `href` values from `<a>` tags on the current page.
     ///
     /// Anchors without an `href` attribute are left out.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if executing the script fails.
     pub async fn all_links(&self) -> Result<Vec<String>, SeleniumBaseError> {
         let result = self
             .execute_script(

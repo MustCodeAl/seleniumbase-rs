@@ -42,12 +42,24 @@ impl BaseCase {
     }
 
     /// Inspects the current page source for common HTML issues.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if fetching the page source fails.
     pub async fn inspect_html(&self) -> Result<HtmlInspection, SeleniumBaseError> {
         let source = self.page_source().await?;
         HtmlInspector::inspect(&source)
     }
 
     /// Asserts that the current page source has no HTML inspector issues.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if any HTML
+    /// issues are found, or the errors of [`inspect_html`](Self::inspect_html) if fetching or
+    /// inspecting the page source fails.
     pub async fn assert_no_html_issues(&self) -> Result<(), SeleniumBaseError> {
         let inspection = self.inspect_html().await?;
         if !inspection.is_clean() {

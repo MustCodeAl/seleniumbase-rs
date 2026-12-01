@@ -62,6 +62,11 @@ impl BaseCase {
     /// Checks now that `css` is in the page, visible or not, and records a
     /// failure for [`process_deferred_asserts`](Self::process_deferred_asserts)
     /// to report. Corresponds to Python's `deferred_assert_element_present`.
+    ///
+    /// # Errors
+    ///
+    /// Currently always returns `Ok(())`; any failure is queued for
+    /// [`process_deferred_asserts`](Self::process_deferred_asserts).
     pub async fn deferred_assert_element_present(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let mut deferred = std::mem::take(&mut self.deferred);
@@ -74,6 +79,11 @@ impl BaseCase {
     /// failure for [`process_deferred_asserts`](Self::process_deferred_asserts)
     /// to report. The text comes first and the selector second, as in
     /// Python's `deferred_assert_exact_text(text, selector)`.
+    ///
+    /// # Errors
+    ///
+    /// Currently always returns `Ok(())`; any failure is queued for
+    /// [`process_deferred_asserts`](Self::process_deferred_asserts).
     pub async fn deferred_assert_exact_text(&mut self,
     text: &str, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -86,6 +96,11 @@ impl BaseCase {
     /// Checks now that `css` shows some text, and records a failure for
     /// [`process_deferred_asserts`](Self::process_deferred_asserts) to report.
     /// Corresponds to Python's `deferred_assert_non_empty_text`.
+    ///
+    /// # Errors
+    ///
+    /// Currently always returns `Ok(())`; any failure is queued for
+    /// [`process_deferred_asserts`](Self::process_deferred_asserts).
     pub async fn deferred_assert_non_empty_text(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let mut deferred = std::mem::take(&mut self.deferred);
@@ -95,12 +110,21 @@ impl BaseCase {
     }
 
     /// Alias for `deferred_assert_element`.
+    ///
+    /// # Errors
+    ///
+    /// Currently always returns `Ok(())`; any failure is queued for
+    /// [`process_deferred_asserts`](Self::process_deferred_asserts).
     pub async fn delayed_assert_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.deferred_assert_element(css).await
     }
 
     /// Alias for `deferred_assert_element_present`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`deferred_assert_element_present`](Self::deferred_assert_element_present).
     pub async fn delayed_assert_element_present(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.deferred_assert_element_present(css).await
@@ -108,6 +132,10 @@ impl BaseCase {
 
     /// Alias for `deferred_assert_exact_text`: the text comes first and the
     /// selector second.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`deferred_assert_exact_text`](Self::deferred_assert_exact_text).
     pub async fn delayed_assert_exact_text(&mut self,
     text: &str, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -115,6 +143,10 @@ impl BaseCase {
     }
 
     /// Alias for `deferred_assert_non_empty_text`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`deferred_assert_non_empty_text`](Self::deferred_assert_non_empty_text).
     pub async fn delayed_assert_non_empty_text(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.deferred_assert_non_empty_text(css).await
@@ -122,6 +154,11 @@ impl BaseCase {
 
     /// Alias for `deferred_assert_text`: the text comes first and the
     /// selector second.
+    ///
+    /// # Errors
+    ///
+    /// Currently always returns `Ok(())`; any failure is queued for
+    /// [`process_deferred_asserts`](Self::process_deferred_asserts).
     pub async fn delayed_assert_text(&mut self,
     text: &str, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -129,6 +166,11 @@ impl BaseCase {
     }
 
     /// Alias for `process_deferred_asserts`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] if any deferred
+    /// assertion failed.
     pub async fn process_delayed_asserts(&mut self) -> Result<(), SeleniumBaseError> {
         self.process_deferred_asserts().await
     }
@@ -137,6 +179,11 @@ impl BaseCase {
     /// from its baseline, records the failure, with the page's URL, for
     /// [`process_deferred_asserts`](Self::process_deferred_asserts) to report
     /// instead of returning it. Corresponds to Python's `deferred_check_window`.
+    ///
+    /// # Errors
+    ///
+    /// Currently always returns `Ok(())`; any failure is queued for
+    /// [`process_deferred_asserts`](Self::process_deferred_asserts).
     pub async fn deferred_check_window(
         &mut self,
         name: &str,
@@ -150,6 +197,10 @@ impl BaseCase {
     }
 
     /// Alias for `deferred_check_window`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`deferred_check_window`](Self::deferred_check_window).
     pub async fn delayed_check_window(
         &mut self,
         name: &str,
@@ -164,6 +215,12 @@ impl BaseCase {
     /// console, as `console.log(script)`. Corresponds to Python's
     /// `console_log_script`. To capture console output, see
     /// [`start_recording_console_logs`](Self::start_recording_console_logs).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if executing the script fails.
     pub async fn console_log_script(&self, script: &str) -> Result<(), SeleniumBaseError> {
         self.execute_script(&page_scripts::console_log_expression_script(script))
             .await?;
@@ -172,6 +229,12 @@ impl BaseCase {
 
     /// Logs the string `text` to the browser's console. Corresponds to
     /// Python's `console_log_string`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if executing the script fails.
     pub async fn console_log_string(&self, text: &str) -> Result<(), SeleniumBaseError> {
         self.execute_script(&page_scripts::console_log_string_script(text))
             .await?;
@@ -349,11 +412,21 @@ impl BaseCase {
     }
 
     /// Alias for `beautiful_soup_object`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`beautiful_soup_object`](Self::beautiful_soup_object).
     pub async fn beautiful_soup(&self) -> Result<BeautifulSoup, SeleniumBaseError> {
         self.beautiful_soup_object().await
     }
 
     /// Executes a CDP command with the given parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] when CDP or UC mode is not
+    /// enabled, or [`ErrorKind::CdpDriver`] if the browser rejects
+    /// the command.
     pub async fn execute_cdp_cmd(
         &self,
         command: &str,
@@ -365,6 +438,13 @@ impl BaseCase {
     // File / recorder helpers.
 
     /// Saves recorded actions to a JSON file in the logs directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if `filename` is not
+    /// a plain file name, [`ErrorKind::Unsupported`] if the recorder
+    /// mutex is poisoned, [`ErrorKind::Json`] if serialization fails, or
+    /// [`ErrorKind::Io`] if creating the directory or writing the file fails.
     pub fn save_recording_json(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
         let dir = ensure_latest_logs_dir()?;
         let path = crate::artifacts::confined_path(&dir, filename)?;
@@ -374,6 +454,12 @@ impl BaseCase {
     }
 
     /// Ensures hidden file inputs are visible for automation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session
+    /// is active, or [`ErrorKind::WebDriver`] /
+    /// [`ErrorKind::CdpDriver`] if executing the script fails.
     pub async fn show_file_choosers(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script(
             "document.querySelectorAll('input[type=file]').forEach(el => { el.style.display = 'block'; el.style.visibility = 'visible'; });",
@@ -386,6 +472,11 @@ impl BaseCase {
     // the sync helpers in `base_case_impl_extra.rs` / `base_case_impl_common.rs`).
 
     /// Fails the test unless `condition` is true, with a custom message.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] with `message`
+    /// when `condition` is `false`.
     pub fn assert_true_msg(
         &self,
         condition: bool,
@@ -399,6 +490,11 @@ impl BaseCase {
     }
 
     /// Fails the test unless `condition` is false, with a custom message.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] with `message`
+    /// when `condition` is `true`.
     pub fn assert_false_msg(
         &self,
         condition: bool,
@@ -408,6 +504,11 @@ impl BaseCase {
     }
 
     /// Fails the test unless `actual` equals `expected`, with a custom message.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] when `actual`
+    /// does not equal `expected`.
     pub fn assert_equal_msg<A: std::fmt::Debug + PartialEq<B>, B: std::fmt::Debug>(
         &self,
         actual: A,
@@ -425,6 +526,11 @@ impl BaseCase {
     }
 
     /// Fails the test unless `actual` does not equal `not_expected`, with a custom message.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] when `actual`
+    /// equals `not_expected`.
     pub fn assert_not_equal_msg<A: std::fmt::Debug + PartialEq<B>, B: std::fmt::Debug>(
         &self,
         actual: A,
@@ -442,6 +548,11 @@ impl BaseCase {
     }
 
     /// Fails the test if `value` is None, with a custom message, returning the value.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] with `message`
+    /// when `value` is `None`.
     pub fn assert_not_none_msg<T: std::fmt::Debug>(
         &self,
         value: Option<T>,
@@ -451,6 +562,11 @@ impl BaseCase {
     }
 
     /// Fails the test if `value` is Some, with a custom message.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] with `message`
+    /// when `value` is `Some(_)`.
     pub fn assert_none_msg<T: std::fmt::Debug>(
         &self,
         value: Option<T>,
@@ -464,6 +580,11 @@ impl BaseCase {
     }
 
     /// Evaluates a closure and returns its result, or fails with `message`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] wrapping the
+    /// error returned by `f` prefixed with `message`.
     pub fn assert_with<T, F>(&self, message: &str, f: F) -> Result<T, SeleniumBaseError>
     where
         F: FnOnce() -> Result<T, SeleniumBaseError>,

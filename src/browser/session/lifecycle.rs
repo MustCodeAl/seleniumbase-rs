@@ -41,6 +41,14 @@ impl BrowserSession {
     /// A direct CDP attachment (`cdp_url` or `cdp_discovery`) is attached to
     /// again, at the same endpoint: the old attachment is detached, the app
     /// keeps running, and no browser or driver is ever started.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for invalid configuration or
+    /// missing CDP endpoints, [`ErrorKind::BrowserLaunch`](crate::ErrorKind::BrowserLaunch) if
+    /// restarting the browser or driver fails, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if detaching or reconnecting fails, and
+    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) if a plugin hook (feature `plugins`) fails.
     pub async fn reconnect(&mut self, config: &BrowserConfig) -> Result<(), SeleniumBaseError> {
         if self.external_page.is_some() {
             return self.reconnect_cdp(config).await;
@@ -164,6 +172,12 @@ impl BrowserSession {
     ///
     /// A session on a browser kept for reuse gives the browser back instead,
     /// open, for the next test.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if closing the active driver session or
+    /// CDP browser fails.
     #[instrument(skip(self))]
     pub async fn quit(&mut self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.take() {
