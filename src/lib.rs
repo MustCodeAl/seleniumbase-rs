@@ -46,10 +46,11 @@
 
 // Every public type has `Debug` (C-DEBUG, M-PUBLIC-DEBUG), no `pub` item hides in a private module,
 // and production code documents `# Errors` and carries `#[must_use]` where pure; the gate builds with `-D warnings`.
-#![warn(missing_debug_implementations, unreachable_pub)]
+#![warn(missing_debug_implementations)]
 #![cfg_attr(
     not(test),
     warn(
+        unreachable_pub,
         clippy::unwrap_used,
         clippy::expect_used,
         clippy::missing_errors_doc,
