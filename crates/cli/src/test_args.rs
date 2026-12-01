@@ -22,7 +22,7 @@ use std::time::Duration;
 use seleniumbase_rs::browser::options::LaunchSwitch;
 use seleniumbase_rs::cli::scripts::all_scripts;
 use seleniumbase_rs::cli::scripts::run::{self, Runner, TestRun, TestTarget};
-use seleniumbase_rs::cli::scripts::run_filter;
+use seleniumbase_rs::cli::scripts::run_filter::{self, NameFilter};
 use seleniumbase_rs::cli::scripts::run_logs;
 use seleniumbase_rs::config::settings::Settings;
 use seleniumbase_rs::config::test_options::find_option;
@@ -471,6 +471,35 @@ const REPORT_VARIABLES: [&str; 11] = [
     "SB_DATABASE_ENV",
 ];
 
+/// Variables holding paths made absolute because Cargo runs inside each package's directory.
+const ABSOLUTE_PATH_VARS: &[&str] = &["SB_HTML", "SB_JUNIT_XML", "SB_ALLURE_DIR"];
+
+/// Browser recorder switches that force single-threaded test execution.
+const RECORDER_SWITCHES: &[(&str, LaunchSwitch)] = &[
+    ("SB_RECORDER", LaunchSwitch::RecorderMode),
+    ("SB_REC_PRINT", LaunchSwitch::RecPrint),
+    ("SB_REC_BEHAVE", LaunchSwitch::RecBehave),
+    ("SB_REC_SB_MGR", LaunchSwitch::RecSbMgr),
+];
+
+/// Read-only view over the parsed `SB_*` flag pairs.
+#[derive(Clone, Copy)]
+struct OptionFlags<'a>(&'a [(&'static str, String)]);
+
+impl<'a> OptionFlags<'a> {
+    fn get(self, name: &str) -> Option<&'a str> {
+        self.0
+            .iter()
+            .rev()
+            .find(|(var, _)| *var == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    fn is_on(self, name: &str, fallback: bool) -> bool {
+        self.get(name).map_or(fallback, |value| value == "true")
+    }
+}
+
 /// How `--all-scripts` runs the examples.
 #[derive(Debug)]
 pub(crate) struct AllScripts {
@@ -505,64 +534,50 @@ impl TestArgs {
         config: Option<&str>,
     ) -> Result<Plan, ArgumentError> {
         let pairs = self.options.env().map_err(argument_error)?;
-        let flag = |name: &str| {
-            pairs
-                .iter()
-                .rev()
-                .find(|(var, _)| *var == name)
-                .map(|(_, value)| value.as_str())
-        };
-        let on = |name: &str, fallback: bool| flag(name).map_or(fallback, |value| value == "true");
+        let flags = OptionFlags(&pairs);
+        let exported = export_env_pairs(&pairs)?;
+        let runner = resolve_runner(flags, settings)?;
+        let debug = active_debug_flag(flags, settings, runner)?;
+        let threads = parse_threads(self.threads.as_deref(), settings.test.threads)?;
+        let (target, name_filter) = self.resolve_target_and_filter(runner)?;
+        let example = matches!(target, TestTarget::Example(_));
 
-        let mut exported: Vec<(String, String)> = Vec::new();
-        for (name, value) in &pairs {
-            let value = match *name {
-                "SB_ENV" => TestData::parse_env(value).map_err(|e| argument_error(plain(e)))?,
-                "SB_VARIABLES" => {
-                    TestData::parse_variables(value).map_err(|e| argument_error(plain(e)))?;
-                    value.clone()
-                }
-                "SB_SETTINGS_FILE" => continue,
-                // The tests run in their package's folder, so a relative path would move.
-                "SB_HTML" | "SB_JUNIT_XML" | "SB_ALLURE_DIR" => absolute_text(value),
-                _ => value.clone(),
-            };
-            exported.push(((*name).to_owned(), value));
-        }
+        let mut run = self.base_test_run(target, runner, name_filter, debug.is_some());
+        run = apply_run_threads(run, debug.is_some(), is_recording(flags, settings), threads);
+        run = append_run_env(
+            run,
+            &forwarded,
+            &exported,
+            self.threads.as_deref(),
+            config.or(flags.get("SB_SETTINGS_FILE")),
+        );
 
-        let runner = match flag("SB_TEST_RUNNER").or(settings.test.runner.as_deref()) {
-            Some(text) => text.parse::<Runner>().map_err(argument_error)?,
-            None => Runner::Cargo,
-        };
-        let debug = [
-            ("SB_PDB", "--pdb", settings.test.pdb),
-            ("SB_TRACE", "--trace", settings.test.trace),
-            ("SB_FINAL_DEBUG", "--final-debug", settings.test.final_debug),
-        ]
-        .into_iter()
-        .find(|(var, _, fallback)| on(var, *fallback));
-        if let (Some((_, name, _)), Runner::Nextest) = (debug, runner) {
-            return Err(argument_error(format!(
-                "{name} needs the cargo runner: nextest gives tests no standard input"
-            )));
-        }
-
-        let threads = match self.threads.as_deref() {
-            Some("auto") => None,
-            Some(text) => Some(
-                text.trim()
-                    .parse::<usize>()
-                    .ok()
-                    .filter(|n| *n > 0)
-                    .ok_or_else(|| {
-                        argument_error(format!(
-                            "-n takes a number of threads or `auto`, not '{text}'"
-                        ))
-                    })?,
-            ),
-            None => settings.test.threads,
+        let report = if self.collect_only || example {
+            None
+        } else {
+            let (updated_run, report) = self.attach_report_env(run, settings, &exported)?;
+            run = updated_run;
+            Some(report)
         };
 
+        let all_scripts = self.plan_all_scripts(flags, settings, &forwarded, &exported);
+        Ok(Plan {
+            run,
+            runner,
+            list: self.collect_only,
+            example,
+            archive_logs: flags.is_on("SB_ARCHIVE_LOGS", settings.report.archive_logs),
+            archive_downloads: flags
+                .is_on("SB_ARCHIVE_DOWNLOADS", settings.report.archive_downloads),
+            all_scripts,
+            report,
+        })
+    }
+
+    fn resolve_target_and_filter(
+        &self,
+        runner: Runner,
+    ) -> Result<(TestTarget, NameFilter), ArgumentError> {
         if self.filter.is_some() && self.keyword.is_some() {
             return Err(argument_error("give either FILTER or -k, not both"));
         }
@@ -575,8 +590,7 @@ impl TestArgs {
             (Some(name), None) => TestTarget::Test(name.clone()),
             (None, None) => TestTarget::All,
         };
-        let example = matches!(target, TestTarget::Example(_));
-        if example && self.collect_only {
+        if matches!(target, TestTarget::Example(_)) && self.collect_only {
             return Err(argument_error("--co lists tests, and an example has none"));
         }
         if self.all_scripts && !matches!(target, TestTarget::All) {
@@ -584,92 +598,66 @@ impl TestArgs {
                 "--all-scripts runs after all the tests: it cannot be combined with --test or --example",
             ));
         }
+        Ok((target, name_filter))
+    }
 
+    fn base_test_run(
+        &self,
+        target: TestTarget,
+        runner: Runner,
+        name_filter: NameFilter,
+        debug: bool,
+    ) -> TestRun {
         let mut run = TestRun::new()
             .target(target)
             .release(self.release)
             .features(self.features.clone())
             .runner(runner)
             .list(self.collect_only)
-            .nocapture(self.no_capture || debug.is_some())
+            .nocapture(self.no_capture || debug)
             .name_filter(name_filter)
             .harness_args(self.harness_args.clone());
         if let Some(filter) = &self.filter {
             run = run.filter(filter);
         }
-        // A prompt needs the terminal to itself: one test at a time, and its output shown.
-        let recording = on(
-            "SB_RECORDER",
-            settings.browser.has(LaunchSwitch::RecorderMode),
-        ) || on("SB_REC_PRINT", settings.browser.has(LaunchSwitch::RecPrint))
-            || on(
-                "SB_REC_BEHAVE",
-                settings.browser.has(LaunchSwitch::RecBehave),
-            )
-            || on(
-                "SB_REC_SB_MGR",
-                settings.browser.has(LaunchSwitch::RecSbMgr),
-            );
-        if debug.is_some() {
-            run = run.threads(1);
-        } else if recording {
-            // The Recorder's breakpoint asks a person, so the tests take turns.
-            if let Some(warning) = crate::recorder_flags::multi_process_warning(threads) {
-                eprint!("{warning}");
-            }
-            run = run.threads(1);
-        } else if let Some(threads) = threads {
-            run = run.threads(threads);
-        }
-        for (name, value) in &forwarded {
-            run = run.env(name, value);
-        }
-        for (name, value) in &exported {
-            run = run.env(name, value);
-        }
-        if let Some(count) = self.threads.as_deref().filter(|text| *text != "auto") {
-            run = run.env("SB_THREADS", count.trim());
-        }
-        if let Some(file) = config.or(flag("SB_SETTINGS_FILE")) {
-            // The tests run in their package's folder, so a relative path would move.
-            let path = std::path::absolute(file).unwrap_or_else(|_| PathBuf::from(file));
-            run = run.env("SB_SETTINGS_FILE", path.display().to_string());
-        }
+        run
+    }
 
-        let report = if self.collect_only || example {
-            None
-        } else {
-            let report = self.report_plan(settings, &exported)?;
-            let root = std::path::absolute(".").map_err(|e| argument_error(e.to_string()))?;
-            run = run
-                .env(test_session::RUN_ID_VARIABLE, &report.run_id)
-                .env(test_session::ROOT_VARIABLE, root.display().to_string());
-            Some(report)
-        };
+    fn attach_report_env(
+        &self,
+        run: TestRun,
+        settings: &Settings,
+        exported: &[(String, String)],
+    ) -> Result<(TestRun, ReportPlan), ArgumentError> {
+        let report = self.report_plan(settings, exported)?;
+        let root = std::path::absolute(".").map_err(|e| argument_error(e.to_string()))?;
+        let run = run
+            .env(test_session::RUN_ID_VARIABLE, &report.run_id)
+            .env(test_session::ROOT_VARIABLE, root.display().to_string());
+        Ok((run, report))
+    }
 
-        let time_limit = flag("SB_TIME_LIMIT")
+    fn plan_all_scripts(
+        &self,
+        flags: OptionFlags<'_>,
+        settings: &Settings,
+        forwarded: &[(String, String)],
+        exported: &[(String, String)],
+    ) -> Option<AllScripts> {
+        let time_limit = flags
+            .get("SB_TIME_LIMIT")
             .and_then(|text| text.trim().parse::<f64>().ok())
             .or(settings.test.time_limit)
             .filter(|seconds| seconds.is_finite() && *seconds > 0.0);
-        let all_scripts = self.all_scripts.then(|| {
-            let mut env = forwarded.clone();
-            env.extend(exported.clone());
+        self.all_scripts.then(|| {
+            let mut env = forwarded.to_vec();
+            env.extend(exported.iter().cloned());
             AllScripts {
                 release: self.release,
                 features: self.features.clone(),
                 env,
                 timeout: time_limit.map_or(all_scripts::DEFAULT_TIMEOUT, Duration::from_secs_f64),
             }
-        });
-        Ok(Plan {
-            run,
-            runner,
-            list: self.collect_only,
-            example,
-            archive_logs: on("SB_ARCHIVE_LOGS", settings.report.archive_logs),
-            archive_downloads: on("SB_ARCHIVE_DOWNLOADS", settings.report.archive_downloads),
-            all_scripts,
-            report,
         })
     }
 
@@ -712,6 +700,131 @@ impl TestArgs {
             show_report: self.show_report,
         })
     }
+}
+
+fn export_env_pairs(
+    pairs: &[(&'static str, String)],
+) -> Result<Vec<(String, String)>, ArgumentError> {
+    let mut exported = Vec::new();
+    for (name, value) in pairs {
+        let value = match *name {
+            "SB_ENV" => TestData::parse_env(value).map_err(|e| argument_error(plain(e)))?,
+            "SB_VARIABLES" => {
+                TestData::parse_variables(value).map_err(|e| argument_error(plain(e)))?;
+                value.clone()
+            }
+            "SB_SETTINGS_FILE" => continue,
+            // The tests run in their package's folder, so a relative path would move.
+            var if ABSOLUTE_PATH_VARS.contains(&var) => absolute_text(value),
+            _ => value.clone(),
+        };
+        exported.push(((*name).to_owned(), value));
+    }
+    Ok(exported)
+}
+
+fn resolve_runner(flags: OptionFlags<'_>, settings: &Settings) -> Result<Runner, ArgumentError> {
+    match flags
+        .get("SB_TEST_RUNNER")
+        .or(settings.test.runner.as_deref())
+    {
+        Some(text) => text.parse::<Runner>().map_err(argument_error),
+        None => Ok(Runner::Cargo),
+    }
+}
+
+fn active_debug_flag(
+    flags: OptionFlags<'_>,
+    settings: &Settings,
+    runner: Runner,
+) -> Result<Option<&'static str>, ArgumentError> {
+    let debug = [
+        ("SB_PDB", "--pdb", settings.test.pdb),
+        ("SB_TRACE", "--trace", settings.test.trace),
+        ("SB_FINAL_DEBUG", "--final-debug", settings.test.final_debug),
+    ]
+    .into_iter()
+    .find(|(var, _, fallback)| flags.is_on(var, *fallback))
+    .map(|(_, name, _)| name);
+    if let (Some(name), Runner::Nextest) = (debug, runner) {
+        return Err(argument_error(format!(
+            "{name} needs the cargo runner: nextest gives tests no standard input"
+        )));
+    }
+    Ok(debug)
+}
+
+fn parse_threads(
+    raw: Option<&str>,
+    fallback: Option<usize>,
+) -> Result<Option<usize>, ArgumentError> {
+    match raw {
+        Some("auto") => Ok(None),
+        Some(text) => text
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .filter(|n| *n > 0)
+            .map(Some)
+            .ok_or_else(|| {
+                argument_error(format!(
+                    "-n takes a number of threads or `auto`, not '{text}'"
+                ))
+            }),
+        None => Ok(fallback),
+    }
+}
+
+fn is_recording(flags: OptionFlags<'_>, settings: &Settings) -> bool {
+    RECORDER_SWITCHES
+        .iter()
+        .any(|(var, switch)| flags.is_on(var, settings.browser.has(*switch)))
+}
+
+fn apply_run_threads(
+    run: TestRun,
+    debug: bool,
+    recording: bool,
+    threads: Option<usize>,
+) -> TestRun {
+    // A prompt needs the terminal to itself: one test at a time, and its output shown.
+    if debug {
+        return run.threads(1);
+    }
+    if recording {
+        // The Recorder's breakpoint asks a person, so the tests take turns.
+        if let Some(warning) = crate::recorder_flags::multi_process_warning(threads) {
+            eprint!("{warning}");
+        }
+        return run.threads(1);
+    }
+    match threads {
+        Some(count) => run.threads(count),
+        None => run,
+    }
+}
+
+fn append_run_env(
+    mut run: TestRun,
+    forwarded: &[(String, String)],
+    exported: &[(String, String)],
+    threads: Option<&str>,
+    settings_file: Option<&str>,
+) -> TestRun {
+    for (name, value) in forwarded {
+        run = run.env(name, value);
+    }
+    for (name, value) in exported {
+        run = run.env(name, value);
+    }
+    if let Some(count) = threads.filter(|text| *text != "auto") {
+        run = run.env("SB_THREADS", count.trim());
+    }
+    if let Some(file) = settings_file {
+        // The tests run in their package's folder, so a relative path would move.
+        run = run.env("SB_SETTINGS_FILE", absolute_text(file));
+    }
+    run
 }
 
 /// `text` as an absolute path, or as it is when the working directory cannot be read.

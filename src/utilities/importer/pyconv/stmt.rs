@@ -72,6 +72,29 @@ fn is_simple(kind: &StmtKind) -> bool {
     )
 }
 
+const CONTEXT_MANAGERS: &[(&str, bool)] = &[
+    ("SB", false),
+    ("Driver", false),
+    ("sync_playwright", true),
+    ("async_playwright", true),
+];
+
+const PLAYWRIGHT_RECEIVERS: &[&str] = &["page", "browser", "context", "p", "playwright"];
+
+/// Returns `Some(is_playwright)` when `func` is a known browser context manager call.
+fn context_manager_is_playwright(func: &Expr) -> Option<bool> {
+    let name = match func {
+        Expr::Name(name) => name.as_str(),
+        Expr::Attr(_, attr) if attr == "sync_playwright" || attr == "async_playwright" => {
+            attr.as_str()
+        }
+        _ => return None,
+    };
+    CONTEXT_MANAGERS
+        .iter()
+        .find_map(|&(manager, is_pw)| (manager == name).then_some(is_pw))
+}
+
 impl Tr<'_> {
     /// The statements of a block, with the comments between them.
     pub(super) fn stmts(&mut self, list: &[Stmt]) {
@@ -110,21 +133,18 @@ impl Tr<'_> {
         match &stmt.kind {
             StmtKind::Expr(expr) => self.expr_stmt(stmt, expr),
             StmtKind::Assign { targets, value } => self.assign(stmt, targets, value),
-            StmtKind::AnnAssign { target, value } => {
-                if let Some(value) = value {
-                    self.assign(stmt, std::slice::from_ref(target), value);
-                }
+            StmtKind::AnnAssign {
+                target,
+                value: Some(value),
+            } => {
+                self.assign(stmt, std::slice::from_ref(target), value);
             }
             StmtKind::AugAssign { target, op, value } => self.aug_assign(stmt, target, op, value),
-            StmtKind::Pass | StmtKind::Import(_) => {}
+            StmtKind::AnnAssign { value: None, .. } | StmtKind::Pass | StmtKind::Import(_) => {}
             StmtKind::Break => self.emit("break;"),
             StmtKind::Continue => self.emit("continue;"),
             StmtKind::Return(_) => self.emit("return Ok(());"),
             StmtKind::Assert { test, message } => self.assert_stmt(stmt, test, message.as_ref()),
-            StmtKind::Raise(_) => {
-                let skip = Skip::warn("`raise` is not translated");
-                self.skip_stmt(stmt, &skip);
-            }
             StmtKind::If { test, body, orelse } => self.if_chain(stmt.line, test, body, orelse),
             StmtKind::While { test, body, orelse } => {
                 self.while_stmt(stmt, test, body, !orelse.is_empty());
@@ -142,84 +162,103 @@ impl Tr<'_> {
                 finalbody,
             } => self.try_stmt(stmt, body, handlers, orelse, finalbody),
             StmtKind::With { items, body } => self.with_stmt(stmt, items, body),
-            StmtKind::FuncDef(def) => {
-                let skip = Skip::warn(format!(
-                    "the nested function '{}' needs manual migration",
-                    def.name
-                ));
-                self.skip_stmt(stmt, &skip);
-            }
-            StmtKind::ClassDef(def) => {
-                let skip = Skip::warn(format!(
-                    "the nested class '{}' needs manual migration",
-                    def.name
-                ));
-                self.skip_stmt(stmt, &skip);
-            }
-            StmtKind::Match { subject, cases } => {
-                let val = match self.expr(subject) {
-                    Ok(v) => v,
-                    Err(skip) => {
-                        self.skip_stmt(stmt, &skip);
-                        return;
-                    }
-                };
-                let subject_code = if val.ty.is_text() {
-                    format!("{}.as_str()", val.operand())
-                } else {
-                    val.operand()
-                };
-                self.emit(format!("match {subject_code} {{"));
-                let mut has_wildcard = false;
-                self.indented(|tr| {
-                    for case in cases {
-                        tr.scopes.push(std::collections::HashMap::new());
-                        let mut pattern_vars = Vec::new();
-                        collect_pattern_vars(&case.pattern, &val.ty, &mut pattern_vars);
-                        for (var_name, var_ty) in &pattern_vars {
-                            tr.declare(var_name, var_ty.clone());
-                        }
-                        let pat_code = tr.translate_pattern(&case.pattern);
-                        if pat_code == "_" && case.guard.is_none() {
-                            has_wildcard = true;
-                        }
-                        let arm = if let Some(guard) = &case.guard {
-                            match tr.condition(guard).or_else(|_| tr.expr(guard)) {
-                                Ok(g) => format!("{pat_code} if {} => {{", g.code),
-                                Err(_) => format!("{pat_code} => {{"),
-                            }
-                        } else {
-                            format!("{pat_code} => {{")
-                        };
-                        tr.emit(arm);
-                        tr.indented(|inner| {
-                            for (var_name, var_ty) in pattern_vars {
-                                inner.declare(&var_name, var_ty);
-                            }
-                            inner.stmts(&case.body);
-                        });
-                        tr.emit("}");
-                        tr.scopes.pop();
-                    }
-                    if !has_wildcard {
-                        tr.emit("_ => {}");
-                    }
-                });
-                self.emit("}");
-            }
+            StmtKind::Match { subject, cases } => self.match_stmt(stmt, subject, cases),
             StmtKind::TypeAlias { name, value } => {
                 self.emit(format!("// type {name} = {value};"));
             }
-            StmtKind::Other(text) => {
-                let skip = Skip::warn(format!("`{}` is not translated", first_line(text)));
-                self.skip_stmt(stmt, &skip);
-            }
+            StmtKind::Raise(_)
+            | StmtKind::FuncDef(_)
+            | StmtKind::ClassDef(_)
+            | StmtKind::Other(_)
+            | StmtKind::Unsupported(_) => self.skip_unhandled_stmt(stmt),
+        }
+    }
+
+    fn skip_unhandled_stmt(&mut self, stmt: &Stmt) {
+        match &stmt.kind {
+            StmtKind::Raise(_) => self.skip_stmt(stmt, &Skip::warn("`raise` is not translated")),
+            StmtKind::FuncDef(def) => self.skip_stmt(
+                stmt,
+                &Skip::warn(format!(
+                    "the nested function '{}' needs manual migration",
+                    def.name
+                )),
+            ),
+            StmtKind::ClassDef(def) => self.skip_stmt(
+                stmt,
+                &Skip::warn(format!(
+                    "the nested class '{}' needs manual migration",
+                    def.name
+                )),
+            ),
+            StmtKind::Other(text) => self.skip_stmt(
+                stmt,
+                &Skip::warn(format!("`{}` is not translated", first_line(text))),
+            ),
             StmtKind::Unsupported(text) => {
                 self.notes.clear();
                 let skip = Skip::warn(format!("could not read this statement: {text}"));
                 self.todo(stmt.line, &skip, "");
             }
+            _ => {}
         }
+    }
+
+    fn match_stmt(&mut self, stmt: &Stmt, subject: &Expr, cases: &[super::ast::MatchCase]) {
+        let val = match self.expr(subject) {
+            Ok(v) => v,
+            Err(skip) => {
+                self.skip_stmt(stmt, &skip);
+                return;
+            }
+        };
+        let subject_code = if val.ty.is_text() {
+            format!("{}.as_str()", val.operand())
+        } else {
+            val.operand()
+        };
+        self.emit(format!("match {subject_code} {{"));
+        let mut has_wildcard = false;
+        self.indented(|tr| {
+            for case in cases {
+                if tr.match_case(case, &val.ty) {
+                    has_wildcard = true;
+                }
+            }
+            if !has_wildcard {
+                tr.emit("_ => {}");
+            }
+        });
+        self.emit("}");
+    }
+
+    fn match_case(&mut self, case: &super::ast::MatchCase, subject_ty: &Ty) -> bool {
+        self.scopes.push(std::collections::HashMap::new());
+        let mut pattern_vars = Vec::new();
+        collect_pattern_vars(&case.pattern, subject_ty, &mut pattern_vars);
+        for (var_name, var_ty) in &pattern_vars {
+            self.declare(var_name, var_ty.clone());
+        }
+        let pat_code = self.translate_pattern(&case.pattern);
+        let is_wildcard = pat_code == "_" && case.guard.is_none();
+        let arm = if let Some(guard) = &case.guard {
+            match self.condition(guard).or_else(|_| self.expr(guard)) {
+                Ok(g) => format!("{pat_code} if {} => {{", g.code),
+                Err(_) => format!("{pat_code} => {{"),
+            }
+        } else {
+            format!("{pat_code} => {{")
+        };
+        self.emit(arm);
+        self.indented(|inner| {
+            for (var_name, var_ty) in pattern_vars {
+                inner.declare(&var_name, var_ty);
+            }
+            inner.stmts(&case.body);
+        });
+        self.emit("}");
+        self.scopes.pop();
+        is_wildcard
     }
 
     fn translate_pattern(&mut self, pat: &Expr) -> String {
@@ -747,65 +786,52 @@ impl Tr<'_> {
         if let [(Expr::Call(func, args), None)] = items
             && self.receiver_method(func).as_deref() == Some("frame_switch")
         {
-            let params = [typed("frame", K::Frame), TIMEOUT];
-            let frame = bind(&params, args)
-                .and_then(|bound| self.rust_arguments(&params, &bound))
-                .map(|rust_args| rust_args.join(", "));
-            match frame {
-                Ok(frame) => {
-                    self.flush_notes(stmt.line);
-                    self.emit(format!("sb.frame_switch({frame})"));
-                    self.depth += 1;
-                    self.emit(".run(async |sb| {");
-                    self.indented(|tr| {
-                        tr.stmts(body);
-                        tr.emit("Ok(())");
-                    });
-                    self.emit("})");
-                    self.emit(".await?;");
-                    self.depth -= 1;
-                }
-                Err(skip) => self.skip_stmt(stmt, &skip),
-            }
+            self.frame_switch_stmt(stmt, args, body);
             return;
         }
-        if let [(Expr::Call(func, _), target)] = items {
-            let is_context_manager = match &**func {
-                Expr::Name(name) => {
-                    name == "SB"
-                        || name == "Driver"
-                        || name == "sync_playwright"
-                        || name == "async_playwright"
-                }
-                Expr::Attr(_, attr) => attr == "sync_playwright" || attr == "async_playwright",
-                _ => false,
-            };
-            if is_context_manager {
-                let is_playwright = match &**func {
-                    Expr::Name(name) => name == "sync_playwright" || name == "async_playwright",
-                    Expr::Attr(_, attr) => attr == "sync_playwright" || attr == "async_playwright",
-                    _ => false,
-                };
-                if is_playwright {
-                    self.cdp = true;
-                }
-                if let Some(Expr::Name(target_name)) = target {
-                    self.receivers.insert(target_name.clone());
-                }
-                self.receivers.insert("page".to_string());
-                self.receivers.insert("browser".to_string());
-                self.receivers.insert("context".to_string());
-                self.receivers.insert("p".to_string());
-                self.receivers.insert("playwright".to_string());
-                self.stmts(body);
-                return;
+        if let [(Expr::Call(func, _), target)] = items
+            && let Some(is_playwright) = context_manager_is_playwright(func)
+        {
+            if is_playwright {
+                self.cdp = true;
             }
+            if let Some(Expr::Name(target_name)) = target {
+                self.receivers.insert(target_name.clone());
+            }
+            for receiver in PLAYWRIGHT_RECEIVERS {
+                self.receivers.insert((*receiver).to_owned());
+            }
+            self.stmts(body);
+            return;
         }
         let skip = Skip::warn(
             "this `with` block is not translated: its body follows without the context manager",
         );
         self.skip_stmt(stmt, &skip);
         self.stmts(body);
+    }
+
+    fn frame_switch_stmt(&mut self, stmt: &Stmt, args: &[Arg], body: &[Stmt]) {
+        let params = [typed("frame", K::Frame), TIMEOUT];
+        let frame = bind(&params, args)
+            .and_then(|bound| self.rust_arguments(&params, &bound))
+            .map(|rust_args| rust_args.join(", "));
+        match frame {
+            Ok(frame) => {
+                self.flush_notes(stmt.line);
+                self.emit(format!("sb.frame_switch({frame})"));
+                self.depth += 1;
+                self.emit(".run(async |sb| {");
+                self.indented(|tr| {
+                    tr.stmts(body);
+                    tr.emit("Ok(())");
+                });
+                self.emit("})");
+                self.emit(".await?;");
+                self.depth -= 1;
+            }
+            Err(skip) => self.skip_stmt(stmt, &skip),
+        }
     }
 }
 
