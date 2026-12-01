@@ -5,19 +5,19 @@ title: "Changelog"
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
-## Latest release: v0.13.1
+## Latest release: v0.14.0
 
 <Columns cols={3}>
 
-<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.13.1">
-  v0.13.1 on GitHub.
+<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.14.0">
+  v0.14.0 on GitHub.
 </Card>
 
-<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.1.zip">
+<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.14.0.zip">
   The source of this release as a zip archive.
 </Card>
 
-<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.1.tar.gz">
+<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.14.0.tar.gz">
   The source of this release as a tarball.
 </Card>
 
@@ -26,13 +26,30 @@ Semantic Versioning.
 Install the prebuilt binaries (`mise`, `cargo binstall`, or the release archives) or build the command line from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.13.1 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.14.0 seleniumbase-rs-cli
 ```
 
 ## All releases
 
 <Update label="Unreleased" description="Next release" tags={[]}>
 
+
+</Update>
+
+<Update label="2026-12-01" description="v0.14.0" tags={["New"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.14.0) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.14.0.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.14.0.tar.gz)
+
+### Breaking
+
+- **`BrowserConfig` is `#[non_exhaustive]` with unconditional `plugins` (`src/browser/config.rs`, `src/browser/options/plugins.rs`, `src/browser/options/mod.rs`)**: Marked `BrowserConfig` as `#[non_exhaustive]` (construct via `BrowserConfig::default()`, `BrowserConfig::builder()`, or `BrowserConfig::from_env()`, and update fields through `&mut` or `into_builder()`) and made `BrowserConfig::plugins: BrowserPlugins` unconditional (`BrowserPlugins` is an empty zero-sized type with `is_empty() == true` when feature `plugins` is disabled).
+- **`Session<S>` no longer implements `Deref` or `DerefMut` (`src/mcp/host.rs`)**: Removed `std::ops::Deref` and `std::ops::DerefMut` from `mcp::host::Session<S>` and replaced implicit dereferencing with explicit `inner(&self) -> &S`, `inner_mut(&mut self) -> &mut S`, `AsRef<S>`, and `AsMut<S>` accessors.
+- **Read-only capability trait and `BaseCase` methods take `&self` (`src/api/traits.rs`, `src/api/base_case.rs`, `src/api/base_case_impls/base_case_impl_extra.rs`, `src/browser/session/elements.rs`)**: Changed `BrowserApi::{title, url}`, `ElementApi::{text, attribute}`, `AssertionApi::{assert_title, assert_text}`, `BaseCase::{attribute, url, page_title}`, and `BrowserSession::attribute` from `&mut self` to `&self` (breaking custom trait callers/impls, though the four capability traits are sealed; lets shared `&E` / `Arc<E>` callers read and assert without exclusive locks).
+
+### Changed
+
+- **Pure CDP `Page::human_click` and `Page::human_type` wired through `Page::human` (`src/sb_cdp/page.rs`)**: Routed `Page::human_click` and `Page::human_type` through `self.human(Behavior::default())` (`Human::click` and `Human::type_text`) so they execute Fitts's-law curved pointer paths, tremor, overshoot, and Gaussian keystroke cadence instead of fixed delays.
+- **Documentation, attribute, and visibility hygiene (`src/`, `src/lib.rs`)**: Added the remaining `35` `# Errors` sections (including all `10` in `src/api/gui.rs`), replaced the remaining `Option::unwrap()` in `src/api/gui.rs`, applied `76` `#[must_use]` attributes across pure getters/constructors/predicates, narrowed all `28` `unreachable_pub` methods (`DriverElement` and `RunPlan`) to `pub(crate)`, and enabled `#![warn(unreachable_pub)]` plus `#![cfg_attr(not(test), warn(clippy::missing_errors_doc, clippy::must_use_candidate))]` in `src/lib.rs`.
 
 </Update>
 

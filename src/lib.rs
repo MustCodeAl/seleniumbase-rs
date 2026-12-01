@@ -44,9 +44,18 @@
 //! test may still be using. The failure-log registry, the shutdown registry
 //! and the reused-session table are process-wide as well.
 
-// Every public type has `Debug` (C-DEBUG, M-PUBLIC-DEBUG); the gate builds with `-D warnings`.
-#![warn(missing_debug_implementations)]
-#![cfg_attr(not(test), warn(clippy::unwrap_used, clippy::expect_used))]
+// Every public type has `Debug` (C-DEBUG, M-PUBLIC-DEBUG), no `pub` item hides in a private module,
+// and production code documents `# Errors` and carries `#[must_use]` where pure; the gate builds with `-D warnings`.
+#![warn(missing_debug_implementations, unreachable_pub)]
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::missing_errors_doc,
+        clippy::must_use_candidate
+    )
+)]
 // Every lint exception says why; prefer `#[expect]`, which fails once the exception is no longer needed.
 #![cfg_attr(not(test), warn(clippy::allow_attributes_without_reason))]
 

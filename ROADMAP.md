@@ -178,10 +178,10 @@ pages now live under `docs/`).
 
 1. **Behavioural stealth engine (done).** `sb_cdp::human::behavior` plans curved
    pointer paths (Fitts's law, minimum-jerk speed, tremor, overshoot) and
-   Gaussian typing with optional typos; `Page::human` plays them on a page, and
-   `BaseCase::human_click` / `human_type` delegate humanized interaction.
-   Still to do: wiring `HumanizeConfig` through the Pure CDP `human` engine
-   (fingerprint spoofing moved to `seleniumbase-rs-stealth` in `0.10.0`).
+   Gaussian typing with optional typos; `Page::human` plays them on a page,
+   `Page::human_click` / `Page::human_type` delegate to `Page::human(Behavior::default())`,
+   and `BaseCase::human_click` / `human_type` delegate humanized interaction
+   (`HumanizeConfig` and fingerprint spoofing moved to `seleniumbase-rs-stealth` in `0.10.0`).
 2. **Async browser pool (done).** `BrowserPool`/`Lease` over isolated
    `BrowserContext`s, with an in-memory `SessionStore` for cookie and local-
    storage sharing. Verified on real Chrome. Per-lease proxy routing works via
@@ -212,11 +212,11 @@ pages now live under `docs/`).
      implemented for `sb_cdp::Page` and `BaseCase` (sealed and using native
      `impl Future + Send`), and `Page::js_errors` and `assert_no_js_errors` back
      `AssertionApi::assert_no_js_errors`.
-   - Still to do: wiring `HumanizeConfig` through the Pure CDP `human` engine
-     and narrowing remaining core API audit gaps (`BrowserConfig`
-     `#[non_exhaustive]` + unconditional `plugins`, `Session<S>` `Deref`,
-     `traits.rs` `&mut self` reads, and Lane 17 root module tree cleanup in
-     `docs/design/api_guidelines_audit.md`).
+   - Open core API guidelines follow-ups (`0.14.0` landed `BrowserConfig`
+     `#[non_exhaustive]` + unconditional `plugins`, `Session<S>` `Deref` removal,
+     `traits.rs` `&self` read receivers, zero missing `# Errors` docs, `#[must_use]`,
+     and `unreachable_pub` warnings in `src/lib.rs`; remaining work is optional
+     Lane 17 crate split tracked in `docs/design/core_split.md`).
 
 ### Modules with no consumer (historical note; partially resolved)
 
@@ -285,10 +285,11 @@ Open / remaining code-health items:
   browser (SHA-256 cache key, atomic staging, companion patching, and macOS
   ad-hoc signing are fixed and unit-tested).
 - Open API guidelines items tracked in `docs/design/api_guidelines_audit.md`
-  (`BrowserConfig` `#[non_exhaustive]` + unconditional `plugins`, `Session<S>`
-  `Deref`, `traits.rs` `&mut self` reads, `~80` remaining `# Errors` doc
-  sections, `clippy::pedantic` / `missing_docs` workspace expansion, and Lane 17
-  module tree narrowing).
+  (`clippy::pedantic` / `missing_docs` workspace expansion and crate-split
+  restructuring tracked in `docs/design/core_split.md`; `BrowserConfig`
+  `#[non_exhaustive]` + unconditional `plugins`, `Session<S>` `Deref` removal,
+  `traits.rs` `&self` reads, remaining `# Errors` sections, `#[must_use]`, and
+  `unreachable_pub` enforcement landed in `0.14.0`).
 
 Performance harnesses are in `benches/` (`cargo bench --bench cpu`, `--bench
 cdp_latency`); results and what they led to are in `docs/why-rust/benchmarks.md`.
