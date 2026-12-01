@@ -1438,6 +1438,22 @@
                 ]
               },
               {
+                "product": "Stealth API: core",
+                "icon": "microchip",
+                "description": "Layer 0 primitives in seleniumbase-rs: binary patching, UC stealth, CdpReactor, Humanizer and WebRTC shield",
+                "groups": [
+                  {
+                    "group": "Stealth API: core (Layer 0)",
+                    "pages": [
+                      "stealth/api/core/overview",
+                      "stealth/api/core/patcher-process",
+                      "stealth/api/core/uc-reactor-cdp",
+                      "stealth/api/core/human-webrtc"
+                    ]
+                  }
+                ]
+              },
+              {
                 "product": "Stealth API: identity",
                 "icon": "id-card",
                 "description": "Fingerprint, Spoof, StealthPolicy, Specimen, BayesianSampler and capture",
@@ -1754,36 +1770,13 @@
             "group": "Design notes",
             "icon": "compass-drafting",
             "pages": [
-              "design/fingerprint-api-v2",
-              "design/fingerprint-capture",
-              "design/fingerprint_consistency",
-              "design/fingerprint_consistency_plan",
-              "design/usage-cli",
-              "design/mcp-dev-tools",
-              "design/stealth_parity_plan",
-              "design/rstest_bdd_spike",
-              "design/upstream_sync_4.56.5",
-              "design/mise_drivers",
-              "design/trace_viewer",
-              "design/playwright_basecase",
-              "design/basecase_over_cdp",
-              "design/bon_builders",
-              "design/settings_v2",
-              "design/element_type",
-              "design/typed_selectors",
-              "design/cookie_type",
-              "design/driver_error",
-              "design/network_throttle",
-              "design/devtools_client",
-              "design/capability_types",
-              "design/drivers_module",
-              "design/core_split",
-              "design/fingerprint_mimic",
-              "design/fingerprint_mimic_plan",
               "design/api_guidelines_audit",
+              "design/core_split",
               "design/dependency_review",
+              "design/fingerprint_consistency",
               "design/security_hardening_plan",
-              "design/security_triage"
+              "design/security_triage",
+              "design/stealth_parity_plan"
             ]
           },
           {

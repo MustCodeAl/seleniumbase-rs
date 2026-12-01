@@ -119,7 +119,7 @@ Values that only make sense together are checked when you build them:
 `LaunchOptions::builder()...build()?` and `Fingerprint::builder()...build()?`
 return an error that names the problem (such as `Off` on a setting that cannot
 be turned off) before any browser starts. See
-[Design: fingerprint API v2](/design/fingerprint-api-v2).
+[Stealth API: identity](/stealth/api/identity/spoof-policy).
 
 ## Tests are Cargo tests
 

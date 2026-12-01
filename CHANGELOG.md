@@ -20,6 +20,7 @@ work, `docs/parity.md` the per-API status).
 
 - **Pure CDP `Page::human_click` and `Page::human_type` wired through `Page::human` (`src/sb_cdp/page.rs`)**: Routed `Page::human_click` and `Page::human_type` through `self.human(Behavior::default())` (`Human::click` and `Human::type_text`) so they execute Fitts's-law curved pointer paths, tremor, overshoot, and Gaussian keystroke cadence instead of fixed delays.
 - **Documentation, attribute, and visibility hygiene (`src/`, `src/lib.rs`)**: Added the remaining `35` `# Errors` sections (including all `10` in `src/api/gui.rs`), replaced the remaining `Option::unwrap()` in `src/api/gui.rs`, applied `76` `#[must_use]` attributes across pure getters/constructors/predicates, narrowed all `28` `unreachable_pub` methods (`DriverElement` and `RunPlan`) to `pub(crate)`, and enabled `#![warn(unreachable_pub)]` plus `#![cfg_attr(not(test), warn(clippy::missing_errors_doc, clippy::must_use_candidate))]` in `src/lib.rs`.
+- **Stealth Layer 0 API reference & design-notes cleanup (`docs/stealth/api/core/`, `docs/design/`)**: Added API reference pages for Layer 0 primitives in `seleniumbase-rs` (`undetected::{patcher, dprocess, uc, reactor}`, `browser::{devtools, driver_access}`, `sb_cdp::human`, and WebRTC relay shielding), updated `docs/stealth/api/client/evasions-uc.md`, and cleared 23 completed historical design notes.
 
 ## [0.13.1] - 2026-12-01
 

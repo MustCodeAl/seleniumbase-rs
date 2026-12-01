@@ -208,8 +208,7 @@ System WKWebView and WebKitGTK use the WebDriver bridge instead of CDP.
 | `Browser::select_page(window)` | The same choice on a `Browser`: a target id, else the first window whose URL contains the text. |
 
 On a directly attached page the whole `BaseCase` API works (`open`, `click`, `type_text`,
-the waits, `switch_to_frame`, `cookies`, `accept_alert`, `save_screenshot`, and the rest; see
-[BaseCase over pure CDP](/design/basecase_over_cdp)); the `BaseCase::cdp_*` methods stay for
+the waits, `switch_to_frame`, `cookies`, `accept_alert`, `save_screenshot`, and the rest); the `BaseCase::cdp_*` methods stay for
 code written against them. Fingerprints use
 the existing evasion provider registry for future documents and already-open
 contexts, plus native CDP overrides when `native_spoofing` is enabled.
