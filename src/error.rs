@@ -257,18 +257,19 @@ pub enum ErrorKind {
 /// assert_eq!(error.to_string(), "buying the book: element not found: #buy (strategy: css selector)");
 /// assert_eq!(error.exit_code(), 3);
 /// ```
-#[cfg(feature = "error-backtrace")]
-fn capture_backtrace() -> Option<Box<std::backtrace::Backtrace>> {
-    let backtrace = std::backtrace::Backtrace::capture();
-    (backtrace.status() == std::backtrace::BacktraceStatus::Captured)
-        .then(|| Box::new(backtrace))
-}
-
 pub struct SeleniumBaseError {
     kind: Box<ErrorKind>,
     source: Option<Box<dyn std::error::Error + Send + Sync + 'static>>,
     #[cfg(feature = "error-backtrace")]
     backtrace: Option<Box<std::backtrace::Backtrace>>,
+}
+
+/// A backtrace of where the error was made, when `RUST_LIB_BACKTRACE` or `RUST_BACKTRACE` asks
+/// for one (see [`std::backtrace::Backtrace::capture`]); `None` otherwise.
+#[cfg(feature = "error-backtrace")]
+fn capture_backtrace() -> Option<Box<std::backtrace::Backtrace>> {
+    let backtrace = std::backtrace::Backtrace::capture();
+    (backtrace.status() == std::backtrace::BacktraceStatus::Captured).then(|| Box::new(backtrace))
 }
 
 /// An error of this kind, with no cause.
@@ -2418,6 +2419,24 @@ mod tests {
         assert!(msg.contains("checksum mismatch"));
     }
 
+    /// What the `error-backtrace` feature adds after the hint of `{:?}`: the backtrace, when
+    /// `RUST_BACKTRACE` made one be captured.
+    #[cfg(feature = "error-backtrace")]
+    fn backtrace_suffix(error: &SeleniumBaseError, color: bool) -> String {
+        error.backtrace().map_or_else(String::new, |backtrace| {
+            format!(
+                "\n{}",
+                crate::common::color::format_backtrace(&backtrace.to_string(), color)
+            )
+        })
+    }
+
+    /// Without the `error-backtrace` feature `{:?}` ends with the hint.
+    #[cfg(not(feature = "error-backtrace"))]
+    fn backtrace_suffix(_error: &SeleniumBaseError, _color: bool) -> String {
+        String::new()
+    }
+
     #[test]
     fn debug_is_the_message_and_the_hint_so_a_failing_main_reads_well() {
         for error in one_of_each() {
@@ -2425,7 +2444,7 @@ mod tests {
             let hint = error.hint().expect("every error has a hint");
             assert_eq!(
                 shown,
-                format!("{error}\nhint: {hint}"),
+                format!("{error}\nhint: {hint}{}", backtrace_suffix(&error, false)),
                 "{}",
                 error.category()
             );
@@ -2450,11 +2469,14 @@ mod tests {
         let hint = error.hint().expect("a hint");
         assert_eq!(
             error.debug_with_color(true),
-            format!("\x1b[31;1m{error}\x1b[0m\n\x1b[33;1mhint:\x1b[0m \x1b[2m{hint}\x1b[0m")
+            format!(
+                "\x1b[31;1m{error}\x1b[0m\n\x1b[33;1mhint:\x1b[0m \x1b[2m{hint}\x1b[0m{}",
+                backtrace_suffix(&error, true)
+            )
         );
         assert_eq!(
             error.debug_with_color(false),
-            format!("{error}\nhint: {hint}")
+            format!("{error}\nhint: {hint}{}", backtrace_suffix(&error, false))
         );
     }
 
@@ -2704,7 +2726,10 @@ mod tests {
 
         let captured = std::backtrace::Backtrace::force_capture();
         let formatted = crate::common::color::format_backtrace(&captured.to_string(), true);
-        assert!(formatted.contains("stack backtrace:"));
+        assert!(
+            formatted.contains("\x1b[36m0:\x1b[0m"),
+            "frame 0 is labelled: {formatted}"
+        );
         assert!(formatted.contains('\x1b'));
     }
 }
