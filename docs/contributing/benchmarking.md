@@ -1,13 +1,14 @@
 ---
 title: "Benchmarking"
-description: "Run the cpu, cdp_latency and allocation harnesses in benches/, time the sbrs binary with hyperfine, and compare a change against main fairly."
+description: "Run the cpu, cdp_latency, cdp_profile and allocation harnesses in benches/, time the sbrs binary with hyperfine, and compare a change against main fairly."
 sidebarTitle: "Benchmarking"
 keywords: ["benchmark", "hyperfine", "cargo bench", "performance", "latency", "baseline"]
 ---
 
-The repository has four benchmarks in `benches/`. They measure what the library
+The repository has five benchmarks in `benches/`. They measure what the library
 itself costs: its own CPU work, what it adds on top of a Chrome that is
-already running, and what it allocates. This page says how to run them and how to compare a change.
+already running, mocked Pure CDP HDR latency percentiles (`profiling` feature),
+and what it allocates. This page says how to run them and how to compare a change.
 The measured figures are on [Benchmarks](/why-rust/benchmarks), and advice for making
 your own tests faster is on [Performance](/why-rust/performance).
 
@@ -15,7 +16,7 @@ your own tests faster is on [Performance](/why-rust/performance).
 
 **What you will learn**
 
-- What `cpu` and `cdp_latency` measure, and what each needs.
+- What `cpu`, `cdp_latency`, and `cdp_profile` measure, and what each needs.
 - How to run them, and where their results go.
 - How the published figures were produced.
 - How to compare before and after a change, and keep the runs fair.
@@ -25,7 +26,7 @@ your own tests faster is on [Performance](/why-rust/performance).
 
 <Visibility for="agents">
 
-Summary for AI exports: `benches/cpu.rs` (no browser; `--features turso` adds database figures) and `benches/cdp_latency.rs` (needs Chrome or Chromium; headless, local page) are plain programs with `harness = false`, timed with `std::time::Instant`. Run `cargo bench --bench cpu` or `cargo bench --bench cdp_latency`. They print Markdown tables to standard output and save nothing; redirect the output to keep it. `benches/alloc.rs` (divan with its `AllocProfiler`) counts the allocations per call and `benches/alloc_sites.rs` (dhat) lists where they come from, both with no browser and `--features "mcp-server test-util"`. There is no saved baseline and no CI benchmark job. To time the `sbrs` binary, build it with `cargo build --release --locked --bin sbrs` and run `hyperfine --warmup 3 --runs 20 'target/release/sbrs --version'`; to compare two builds, keep the old binary and give hyperfine both commands.
+Summary for AI exports: `benches/cpu.rs` (no browser; `--features turso` adds database figures) and `benches/cdp_latency.rs` (needs Chrome or Chromium; headless, local page) are plain programs with `harness = false`, timed with `std::time::Instant`. Run `cargo bench --bench cpu` or `cargo bench --bench cdp_latency`. `benches/cdp_profile.rs` profiles Pure CDP operations against the mocked browser with `quantum-pulse` HDR histograms (`cargo bench --bench cdp_profile --features "profiling test-util"`). They print Markdown tables to standard output and save nothing locally; redirect the output to keep it. `benches/alloc.rs` (divan with its `AllocProfiler`) counts the allocations per call and `benches/alloc_sites.rs` (dhat) lists where they come from, both with no browser and `--features "mcp-server test-util"`. There is no saved baseline in git; `.gitlab-ci.yml` defines a `bench` job (scheduled and manual) that saves tables under `bench_output/`. To time the `sbrs` binary, build it with `cargo build --release --locked --bin sbrs` and run `hyperfine --warmup 3 --runs 20 'target/release/sbrs --version'`; to compare two builds, keep the old binary and give hyperfine both commands.
 
 </Visibility>
 
@@ -84,6 +85,7 @@ benches are below. There is no saved baseline.
 | `cpu` | The library's own work | <Badge color="green">no browser</Badge> | `cargo bench --bench cpu` |
 | `cpu` with `turso` | The same, plus the embedded database | <Badge color="green">no browser</Badge> | `cargo bench --bench cpu --features turso` |
 | `cdp_latency` | The pure CDP engine against a real Chrome | <Badge color="orange">Chrome or Chromium</Badge> | `cargo bench --bench cdp_latency` |
+| `cdp_profile` | Mocked Pure CDP HDR latency percentiles (`quantum-pulse`) | <Badge color="green">no browser</Badge> | `cargo bench --bench cdp_profile --features "profiling test-util"` |
 | `alloc` | Allocations per call (divan) | <Badge color="green">no browser</Badge> | `cargo bench --bench alloc --features "mcp-server test-util"` |
 | `alloc_sites` | Where the allocations come from (dhat) | <Badge color="green">no browser</Badge> | `cargo bench --bench alloc_sites --features "mcp-server test-util"` |
 

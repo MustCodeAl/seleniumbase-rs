@@ -1,7 +1,7 @@
 //! The Recorder Mode options as flags of `sbrs` itself: `sbrs --rec test`,
-//! `sbrs --rec-behave mkrec x.rs`.
+//! `sbrs --rec-gherkin mkrec x.rs`.
 //!
-//! They are Python's `--rec`, `--rec-print`, `--rec-behave`, `--rec-sb-mgr` and
+//! These are `--rec`, `--rec-print`, `--rec-gherkin`, `--rec-script` and
 //! `--rec-sleep` (the pytest options of the Recorder). Each is `global`, so it is
 //! accepted before and after the command, and becomes the `SB_*` variable of
 //! its row in the option table, which the library reads as it reads the
@@ -34,17 +34,17 @@ pub(crate) struct RecorderFlags {
     /// Print the recording when the test ends (SB_REC_PRINT)
     #[usage(long = "rec-print", global, visible_alias = "rec_print", bool_value)]
     pub(crate) rec_print: bool,
-    /// Also write the recording as a Gherkin feature (SB_REC_BEHAVE)
+    /// Also write the recording as a Gherkin feature (SB_REC_GHERKIN)
     #[usage(
-        long = "rec-behave",
+        long = "rec-gherkin",
         global,
-        visible_aliases = ["rec_behave", "rec-gherkin"],
+        visible_alias = "rec_gherkin",
         bool_value
     )]
-    pub(crate) rec_behave: bool,
-    /// Write the recording as a script, not a test (SB_REC_SB_MGR)
-    #[usage(long = "rec-sb-mgr", global, visible_alias = "rec_sb_mgr", bool_value)]
-    pub(crate) rec_sb_mgr: bool,
+    pub(crate) rec_gherkin: bool,
+    /// Write the recording as a script, not a test (SB_REC_SCRIPT)
+    #[usage(long = "rec-script", global, visible_alias = "rec_script", bool_value)]
+    pub(crate) rec_script: bool,
     /// Keep the sleeps of the recording (SB_REC_SLEEP)
     #[usage(
         long = "rec-sleep",
@@ -60,9 +60,9 @@ impl RecorderFlags {
     pub(crate) fn options(&self) -> Vec<(&'static str, String)> {
         [
             ("SB_RECORDER", self.rec),
-            ("SB_REC_BEHAVE", self.rec_behave),
+            ("SB_REC_GHERKIN", self.rec_gherkin),
             ("SB_REC_PRINT", self.rec_print),
-            ("SB_REC_SB_MGR", self.rec_sb_mgr),
+            ("SB_REC_SCRIPT", self.rec_script),
             ("SB_REC_SLEEP", self.rec_sleep),
         ]
         .into_iter()
@@ -89,8 +89,8 @@ mod tests {
         let flags = RecorderFlags {
             rec: true,
             rec_print: true,
-            rec_behave: false,
-            rec_sb_mgr: true,
+            rec_gherkin: false,
+            rec_script: true,
             rec_sleep: true,
         };
 
@@ -99,7 +99,7 @@ mod tests {
             [
                 ("SB_RECORDER", "true".to_owned()),
                 ("SB_REC_PRINT", "true".to_owned()),
-                ("SB_REC_SB_MGR", "true".to_owned()),
+                ("SB_REC_SCRIPT", "true".to_owned()),
                 ("SB_REC_SLEEP", "true".to_owned()),
             ]
         );

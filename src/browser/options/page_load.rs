@@ -73,6 +73,7 @@ impl FromStr for PageLoadStrategy {
     }
 }
 
+#[cfg(feature = "webdriver")]
 impl From<PageLoadStrategy>
     for thirtyfour::common::capabilities::desiredcapabilities::PageLoadStrategy
 {
@@ -107,6 +108,7 @@ mod tests {
         assert!("".parse::<PageLoadStrategy>().is_err());
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn the_capability_value_is_the_lowercase_name() {
         for strategy in [

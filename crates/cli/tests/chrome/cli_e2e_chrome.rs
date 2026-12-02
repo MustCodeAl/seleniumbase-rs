@@ -233,7 +233,7 @@ fn the_commands_that_speak_the_devtools_protocol_work_without_asking_for_a_mode(
             vec!["--url", &page, "--user-data-dir", &profile, "clear-cookies"],
             "Cookies cleared",
         ),
-        (vec!["--url", &page, "get-cookies"], "Cookies:"),
+        (vec!["--url", &page, "cookies"], "Cookies:"),
     ] {
         let output = headless(dir.path(), &args);
         assert!(output.status.success(), "{args:?}: {}", stderr(&output));
@@ -468,11 +468,11 @@ fn get_text_reads_the_start_page_under_any_of_its_spellings() {
     let answer = "Text for '#title': Welcome to the fixture\n";
 
     for args in [
-        vec!["--url", &page, "get-text", "--css", "#title"],
-        vec!["--start-page", &page, "get-text", "--css", "#title"],
-        vec!["--start_page", &page, "get-text", "--css", "#title"],
+        vec!["--url", &page, "text", "--css", "#title"],
+        vec!["--start-page", &page, "text", "--css", "#title"],
+        vec!["--start_page", &page, "text", "--css", "#title"],
         // A global option may follow the command.
-        vec!["get-text", "--css", "#title", "--url", &page],
+        vec!["text", "--css", "#title", "--url", &page],
     ] {
         let output = headless(dir.path(), &args);
         assert!(output.status.success(), "{args:?}: {}", stderr(&output));
@@ -480,7 +480,7 @@ fn get_text_reads_the_start_page_under_any_of_its_spellings() {
     }
 
     // SB_START_PAGE is the page when the command line names none.
-    let mut by_environment = command(dir.path(), &["--headless", "get-text", "--css", "#title"]);
+    let mut by_environment = command(dir.path(), &["--headless", "text", "--css", "#title"]);
     by_environment.env("SB_START_PAGE", &page);
     let output = finish_within(by_environment, Duration::from_secs(180));
     assert!(output.status.success(), "{}", stderr(&output));
@@ -494,7 +494,7 @@ fn get_text_reads_the_start_page_under_any_of_its_spellings() {
     .unwrap();
     let output = headless(
         dir.path(),
-        &["--url", "local.html", "get-text", "--css", "#title"],
+        &["--url", "local.html", "text", "--css", "#title"],
     );
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(stdout(&output), "Text for '#title': From a file\n");
@@ -508,10 +508,7 @@ fn save_screenshot_writes_a_png_just_before_the_browser_quits() {
     let base = serve();
     let page = format!("{base}/");
 
-    let output = headless(
-        dir.path(),
-        &["--save-screenshot", "--url", &page, "get-title"],
-    );
+    let output = headless(dir.path(), &["--save-screenshot", "--url", &page, "title"]);
 
     assert!(output.status.success(), "{}", stderr(&output));
     let text = stdout(&output);

@@ -34,6 +34,8 @@ A new push cancels a pipeline of the same kind that is still running.
 | `test` | `cargo test --no-fail-fast` and `cargo doc --no-deps` with `-D warnings` | Yes |
 | `supply-chain` | `cargo deny --all-features --workspace check` and `cargo audit` | Yes |
 | `docs` | `mise run mdx` and `mdbook build`, only when the docs or their tooling changed | Yes |
+| `bench` | Scheduled or manual: benchmark harnesses (`cpu`, `cdp_latency`, `cdp_profile`, `alloc`) with `bench_output/` artifacts | Optional (`allow_failure`) |
+| `diagrams` | Scheduled or manual: standalone native Rust Mermaid validation (`tools/diagrams`) across `README.md` and `docs` | Optional (`allow_failure`) |
 | `secret_detection` | GitLab secret detection | No |
 | `dependency-scanning` | GitLab dependency scanning of `Cargo.lock` | No |
 | `gitlab-advanced-sast-ext` | GitLab Advanced SAST (beta) for the Rust files | No |

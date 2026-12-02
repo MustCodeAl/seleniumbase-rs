@@ -40,7 +40,7 @@ impl ProxyBypassList {
     ///
     /// Returns an error if a host contains a semicolon, a comma or whitespace,
     /// which Chrome would read as two entries.
-    pub fn new(
+    pub fn try_new(
         hosts: impl IntoIterator<Item = impl AsRef<str>>,
     ) -> Result<Self, SeleniumBaseError> {
         let mut list = Vec::new();
@@ -91,7 +91,7 @@ impl FromStr for ProxyBypassList {
 
     /// Reads patterns separated by semicolons or commas.
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        Self::new(text.split([';', ',']))
+        Self::try_new(text.split([';', ',']))
     }
 }
 
@@ -802,15 +802,15 @@ mod tests {
 
     #[test]
     fn a_pattern_chrome_would_split_in_two_is_refused() {
-        assert!(ProxyBypassList::new(["a;b"]).is_err());
-        assert!(ProxyBypassList::new(["a,b"]).is_err());
-        assert!(ProxyBypassList::new(["a b"]).is_err());
-        assert!(ProxyBypassList::new(["a", "<local>"]).is_ok());
+        assert!(ProxyBypassList::try_new(["a;b"]).is_err());
+        assert!(ProxyBypassList::try_new(["a,b"]).is_err());
+        assert!(ProxyBypassList::try_new(["a b"]).is_err());
+        assert!(ProxyBypassList::try_new(["a", "<local>"]).is_ok());
     }
 
     #[test]
     fn it_is_written_as_a_plain_list() {
-        let list = ProxyBypassList::new(["a.com", "b.com"]).unwrap();
+        let list = ProxyBypassList::try_new(["a.com", "b.com"]).unwrap();
         assert_eq!(
             serde_json::to_string(&list).unwrap(),
             r#"["a.com","b.com"]"#

@@ -49,7 +49,7 @@ pub struct MkrecOptions {
     /// End the recording with SHIFT+ESC in the browser instead of the
     /// breakpoint prompt (`--ee`).
     pub esc_end: bool,
-    /// Also write the Gherkin feature (`--behave`, `--rec-behave`).
+    /// Also write the Gherkin feature (`--gherkin`, `--rec-gherkin`).
     pub behave: bool,
     /// How long `esc_end` waits for SHIFT+ESC.
     pub limit: Duration,
@@ -292,7 +292,7 @@ pub async fn run_mkrec(
         .esc_end(false);
 
     if options.behave {
-        builder = builder.recording_behave(true);
+        builder = builder.recording_gherkin(true);
     }
     let config = builder.build()?;
     let mut shutdown = Shutdown::install()?;

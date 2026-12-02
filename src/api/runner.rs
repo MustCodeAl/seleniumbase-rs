@@ -1,6 +1,6 @@
 //! Rust-native browser test lifecycle helpers.
 //!
-//! [`run_browser_test`] drives a WebDriver [`BaseCase`] and [`run_cdp_test`] a
+//! `run_browser_test` (feature `webdriver`) drives a WebDriver `BaseCase` and [`run_cdp_test`] a
 //! Pure CDP [`Page`]. Both take an async closure and share one lifecycle (see
 //! `drive`): the test runs, a failure is handed to whoever wants evidence, the
 //! browser is closed whatever happened, and a panic in the test is re-raised
@@ -12,7 +12,9 @@ use std::panic::{AssertUnwindSafe, resume_unwind};
 use futures_util::FutureExt;
 
 use crate::sb_cdp::{Browser, LaunchOptions, Page};
-use crate::{BaseCase, BrowserConfig, Result, SeleniumBaseError};
+#[cfg(feature = "webdriver")]
+use crate::{BaseCase, BrowserConfig};
+use crate::{Result, SeleniumBaseError};
 
 /// Runs a browser test and always attempts to close its browser session.
 ///
@@ -45,10 +47,14 @@ use crate::{BaseCase, BrowserConfig, Result, SeleniumBaseError};
 ///
 /// Returns the test's error, the browser's launch or cleanup error, or both
 /// combined into [`ErrorKind::TestLifecycle`](crate::ErrorKind::TestLifecycle).
+#[cfg(feature = "webdriver")]
 pub async fn run_browser_test<F>(config: BrowserConfig, test: F) -> Result<()>
 where
     F: AsyncFnOnce(&mut BaseCase) -> Result<()>,
 {
+    if !cfg!(test) {
+        crate::common::color::install_panic_hook();
+    }
     let mut sb = BaseCase::new(config).await?;
     drive(&mut sb, test, no_evidence, close_browser)
         .await
@@ -56,7 +62,7 @@ where
 }
 
 /// Launches a Pure CDP browser, runs `test` on its first tab and always closes
-/// the browser, the way [`run_browser_test`] does for WebDriver.
+/// the browser, the way `run_browser_test` does for WebDriver.
 ///
 /// ```no_run
 /// use seleniumbase_rs::api::runner::run_cdp_test;
@@ -89,6 +95,9 @@ pub(crate) async fn run_cdp_test_on<F>(browser: Browser, test: F) -> Result<()>
 where
     F: AsyncFnOnce(&Page) -> Result<()>,
 {
+    if !cfg!(test) {
+        crate::common::color::install_panic_hook();
+    }
     let mut case = CdpCase::open(browser).await?;
     drive(
         &mut case,
@@ -125,6 +134,7 @@ impl CdpCase {
     }
 }
 
+#[cfg(feature = "webdriver")]
 pub(crate) async fn close_browser(sb: &mut BaseCase) -> Result<()> {
     sb.quit().await
 }
@@ -169,6 +179,7 @@ pub(crate) trait SkippableCase {
     }
 }
 
+#[cfg(feature = "webdriver")]
 impl SkippableCase for BaseCase {
     fn take_skip_reason(&mut self) -> Option<String> {
         BaseCase::take_skip_reason(self)
@@ -256,7 +267,7 @@ fn panic_message(payload: &(dyn Any + Send)) -> &str {
 
 /// The result of a test whose browser was then closed: the test's own error if
 /// only it failed, the cleanup error if only that failed, and both if both did.
-/// A skip is not a failure; see [`run_browser_test`].
+/// A skip is not a failure; see `run_browser_test`.
 pub(crate) fn combine_outcomes(
     test_result: Result<()>,
     skipped: Option<&str>,

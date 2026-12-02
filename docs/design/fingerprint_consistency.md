@@ -4,12 +4,7 @@ title: "Design: fingerprint consistency"
 
 # Fingerprint consistency
 
-Status: done on `lane/fp-consistency`; what landed is listed under
-`## Unreleased` in `CHANGELOG.md`, what is left is the ranked list at the end.
-The steps that closed the gaps, with their decisions, are
-[the implementation plan](/design/fingerprint_consistency_plan).
-It builds on [Fingerprint API v2](/design/fingerprint-api-v2) and
-[Fingerprint capture, export and import](/design/fingerprint-capture).
+Status: implemented (`CHANGELOG.md`); the remaining open items are the ranked list at the end, building on the [identity API](/stealth/api/identity/overview) and [capture diagnostics](/stealth/api/identity/profile-payloads-capture).
 
 ## Principle
 

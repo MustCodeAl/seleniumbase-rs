@@ -256,7 +256,7 @@ See [Pure CDP](/guides/browser-engines/pure-cdp#many-workers-the-browser-pool).
 
 <Badge color="purple">Stealth</Badge>
 
-A browser session in `seleniumbase-rs-stealth` (`session::CdpSession`, formerly `BrowserScraper`) that drives one real Chrome through the pure CDP engine. It loads a URL, detects a [challenge](#challenge), solves it in the browser, and rotates the [egress](#egress) or profile when challenges repeat; wire-level TLS spoofing is layered through [MitmProxy](#mitmproxy) or [HybridSession](#hybridsession).
+A browser session in `seleniumbase-rs-stealth` (`session::CdpSession`) that drives one real Chrome through the pure CDP engine. It loads a URL, detects a [challenge](#challenge), solves it in the browser, and rotates the [egress](#egress) or profile when challenges repeat; wire-level TLS spoofing is layered through [MitmProxy](#mitmproxy) or [HybridSession](#hybridsession).
 
 See [CdpSession](/stealth/session/cdp-session).
 
@@ -322,7 +322,7 @@ See [Capabilities](/plugins/api/capabilities).
 
 <Badge color="yellow">Project</Badge>
 
-An opt-in part of the crate that you switch on with `--features`, such as `mcp-server`, `tui`, `gui`, `playwright`, `plugins` or `test-util`. No feature of the library is on by default, so a plain build is small.
+An opt-in part of the crate that you switch on with `--features`, such as `cli`, `testing`, `bdd`, `mcp-server`, `tui`, `gui`, `plugins`, or `test-util`. Only `webdriver` is on by default (`default = ["webdriver"]`); disable default features (`default-features = false`) or depend on `seleniumbase-rs-cdp` to omit WebDriver and `thirtyfour`.
 
 See [Building and installing](/guides/get-started/building#features).
 
@@ -1862,7 +1862,7 @@ See [Fingerprint & Stealth Profiles](/stealth/identity/policies).
 
 <Badge color="purple">Stealth</Badge>
 
-A session in `seleniumbase-rs-stealth` (`session::HybridSession`, formerly `StealthSession`) that presents one identity in two modes: direct HTTP through an [HttpSession](#httpsession), or a real Chrome behind a [MitmProxy](#mitmproxy). When a challenge appears in HTTP mode it escalates to the browser, solves it there, and returns to HTTP with the clearance.
+A session in `seleniumbase-rs-stealth` (`session::HybridSession`) that presents one identity in two modes: direct HTTP through an [HttpSession](#httpsession), or a real Chrome behind a [MitmProxy](#mitmproxy). When a challenge appears in HTTP mode it escalates to the browser, solves it there, and returns to HTTP with the clearance.
 
 See [HybridSession](/stealth/advanced/session/hybrid-session).
 

@@ -120,7 +120,7 @@ workspace layout, the checks, the real-Chrome tests and build problems), see
 
 <Visibility for="agents">
 
-Summary for AI exports: install Rust 1.100 (rustup), a C compiler and Google Chrome, then clone the repository and run `cargo build --bin sbrs` and `sbrs doctor`. Without a checkout, use `brew install mustcodeal/tap/sbrs` or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --locked`. Release v0.11.0 carries prebuilt archives for five platforms (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), which `cargo binstall` and mise's `github:` backend install directly (see [Install sbrs with mise](#install-sbrs-with-mise)). The library has no default features; the command-line package `seleniumbase-rs-cli` turns on `pdf` and `mcp-server`. With `[tool_alias] sbrs = "github:MustCodeAl/seleniumbase-rs"` in `mise.toml`, `mise ls-remote sbrs` lists the release versions and `mise use -g sbrs@0.11.0` installs `sbrs` and `sbrs-mcp` onto `PATH`; or build from source with `cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.11.0`. mise installs no completions; the archive holds them in `completions/` under `mise where sbrs`, and `sbrs completions <shell>` writes them for any install.
+Summary for AI exports (v0.15.0): install Rust 1.100 (rustup), a C compiler and Google Chrome, then clone the repository and run `cargo build --bin sbrs` and `sbrs doctor`. Without a checkout, use `brew install mustcodeal/tap/sbrs` or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --locked`. Release archives ship for five platforms (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), which `cargo binstall` and mise's `github:` backend install directly (see [Install sbrs with mise](#install-sbrs-with-mise)). The library defaults to `default = ["webdriver"]` so both `BaseCase` and `sb_cdp` work out of the box; set `default-features = false` or depend on `seleniumbase-rs-cdp` (`crates/cdp`) for Pure CDP with zero `thirtyfour` or driver downloaders. The command-line package `seleniumbase-rs-cli` turns on `pdf`, `mcp-server`, `mcp-client`, and `plugins-builtin` by default. With `[tool_alias] sbrs = "github:MustCodeAl/seleniumbase-rs"` in `mise.toml`, `mise ls-remote sbrs` lists the release versions and `mise use -g sbrs@0.15.0` installs `sbrs` and `sbrs-mcp` onto `PATH`; or build from source with `cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.15.0`. mise installs no completions; the archive holds them in `completions/` under `mise where sbrs`, and `sbrs completions <shell>` writes them for any install.
 
 </Visibility>
 
@@ -272,11 +272,12 @@ The last line prints the browsers it found and whether their drivers match.
 
 ### Extras for single features
 
-Most features need nothing more: `tui`, `mcp-server`, `turso`, `playwright`,
-`azure`, `gcp`, `full-tracing`, `test-util`, `ocr`, `visual`, `plugins` and the
-built-in plugins (`plugin-shield`, `plugin-block-resources`, `plugin-crx`,
-`plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-imap`, `plugin-tor`, or
-`plugins-builtin` for all of them). The rest:
+Most features need nothing more: `webdriver`, `cli`, `testing`, `bdd`, `tui`,
+`mcp-server`, `mcp-client`, `turso`, `pdf`, `allure`, `full-tracing`,
+`test-util`, `visual`, `plugins`, and the built-in plugins (`plugin-shield`,
+`plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`,
+`plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-imap`,
+`plugin-tor`, or `plugins-builtin` for all of them). The rest:
 
 <AccordionGroup>
 
@@ -302,19 +303,19 @@ sudo apt-get install -y libgtk-3-dev libx11-dev libxdo-dev libxkbcommon-dev libx
 
 </Accordion>
 
-<Accordion title="The stealth scraping layer" icon="user-secret" description="Moved out in 0.3.0">
+<Accordion title="Stealth scraping (seleniumbase-rs-stealth)" icon="user-secret" description="Companion workspace">
 
-The stealth scraping layer (the former `scrape` and `impersonate` features)
-moved in 0.3.0 to its own workspace,
+Fingerprint spoofing, JS evasion providers, and TLS/HTTP2/HTTP3 wire
+impersonation live in the companion workspace
 [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth).
 Its BoringSSL build needs CMake and libclang (and NASM and LLVM on Windows);
-those instructions live in that repository now. This crate needs none of them.
+those instructions live in that repository. `seleniumbase-rs` needs none of them.
 
 </Accordion>
 
-<Accordion title="The Tauri example" icon="desktop" description="Moved to the Tauri plugin">
+<Accordion title="Tauri profile manager example" icon="desktop" description="Companion Tauri repository">
 
-The Tauri profile manager example moved to
+The Tauri profile manager example lives in
 [tauri-plugin-sbrs-automation](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation)
 (`examples/tauri-profile-manager`), where it builds on the plugin. Its README
 lists what it needs (Node LTS, and the WebKitGTK packages on Linux). This
@@ -356,12 +357,17 @@ cargo build --release --locked --bin sbrs        # the CLI
 cargo build --release --locked --bin sbrs-mcp    # the MCP server
 ```
 
-The repository is a Cargo workspace of two packages: the library
-`seleniumbase-rs` at the root, and the command line `seleniumbase-rs-cli` in
-`crates/cli`, which holds both binaries. A project that depends on the library
-compiles none of the command-line crates. `sbrs` is always built; `sbrs-mcp`
-needs the `mcp-server` feature, which the command-line package turns on by
-default together with `pdf`. To put the binaries on your `PATH`:
+The repository is a Cargo workspace whose default members are the library
+`seleniumbase-rs` at the root, the lean Pure CDP facade `seleniumbase-rs-cdp`
+in `crates/cdp`, and the command line `seleniumbase-rs-cli` in `crates/cli`
+(which holds `sbrs`, `sbrs-mcp`, and `sbrs-dev`). The Playwright bridge
+(`crates/playwright`) and import-isolation test crate (`crates/own-imports`)
+are non-default workspace members built with `-p`. A project that depends on
+`seleniumbase-rs` or `seleniumbase-rs-cdp` compiles none of the command-line
+crates. `sbrs` and `sbrs-dev` are always built by `seleniumbase-rs-cli`;
+`sbrs-mcp` needs the `mcp-server` feature, which `seleniumbase-rs-cli` turns on
+by default together with `pdf`, `mcp-client`, and `plugins-builtin`. To put the
+binaries on your `PATH`:
 
 ```bash
 cargo install --path crates/cli                       # sbrs and sbrs-mcp
@@ -442,10 +448,10 @@ Then run:
 
 ```bash Terminal
 mise ls-remote sbrs
-mise use -g sbrs@0.11.0
+mise use -g sbrs@0.15.0
 ```
 
-[Install sbrs with mise](#install-sbrs-with-mise) below covers upgrades, completions, and building from a git tag with `cargo:`. The binaries moved from `seleniumbase-rs` to `seleniumbase-rs-cli` after v0.4.0; for a tag up to v0.4.0, add `features = ["mcp-server"]` to the `cargo:` entry to get `sbrs-mcp`.
+[Install sbrs with mise](#install-sbrs-with-mise) below covers upgrades, completions, and building from a git tag with `cargo:`.
 
 ### Homebrew
 
@@ -468,10 +474,8 @@ What the methods above do when there is no archive, by hand:
 cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --locked
 ```
 
-That builds `sbrs` and `sbrs-mcp`; add `--no-default-features` for `sbrs` alone,
-without PDF text extraction. For a tag up to v0.4.0 the binaries are in the
-package `seleniumbase-rs`:
-`cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.4.0 --features mcp-server --locked`.
+That builds `sbrs`, `sbrs-mcp`, and `sbrs-dev`; add `--no-default-features` for
+`sbrs` and `sbrs-dev` alone, without PDF text extraction, MCP, or built-in plugins.
 
 ## Install sbrs with mise
 
@@ -490,7 +494,7 @@ Then list and install versions with `sbrs`:
 
 ```bash Terminal
 mise ls-remote sbrs
-mise use -g sbrs@0.11.0
+mise use -g sbrs@0.15.0
 sbrs --version
 sbrs-mcp --version
 ```
@@ -506,7 +510,7 @@ ARM64) or you want custom Cargo features, mise's `cargo:` backend builds
 
 ```bash Terminal
 mise use -g rust@1.100
-mise use -g 'cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.11.0'
+mise use -g 'cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.15.0'
 ```
 
 Add `features = ["tui"]` to the tool's options for the terminal UI. A git source
@@ -534,25 +538,37 @@ install, the `cargo:` one included; see
 
 ## Features
 
-No feature of the library is on by default, so a plain build is small and pulls in
-none of the desktop or cloud stacks. The command-line package
-`seleniumbase-rs-cli` turns `pdf` and `mcp-server` on by default and forwards
-`tui`, `gui` and `turso` to the library; the rest of the features below belong
-to the library. Build the library alone, with its own defaults, with
-`cargo build -p seleniumbase-rs`.
+`default = ["webdriver"]` enables WebDriver (`BaseCase`, `BrowserSession`,
+`Element`, `drivers`, driver downloaders, and `thirtyfour`) alongside Pure CDP
+(`sb_cdp`) out of the box. Disable default features (`default-features = false`)
+or depend on `seleniumbase-rs-cdp` (`crates/cdp`) to build Pure CDP and Layer 0
+stealth with zero `thirtyfour` or driver-downloader dependencies. The command-line
+package `seleniumbase-rs-cli` turns `pdf`, `mcp-server`, `mcp-client`, and
+`plugins-builtin` on by default and forwards `tui`, `gui`, `turso`, and
+`plugin-*` to the library. Build the library alone with
+`cargo build -p seleniumbase-rs` (or `--no-default-features` for Pure CDP only).
 
 | Feature | Adds | Note |
 |---|---|---|
-| `mcp-server` | the `sbrs-mcp` binary (`rmcp`) | needed for the MCP servers |
-| `tui` | `sbrs commander`, the terminal UI | without it the command prints a hint and exits with status 2 |
-| `gui` | native OS dialogs and GUI automation | links GTK and X11 on Linux |
-| `s3` | uploading reports and artifacts to Amazon S3 (`azure` and `gcp` moved in v0.10.0 to `seleniumbase-rs-plugin-cloud-logging`) | |
-| `turso` | `ResultStore`, `ProfileVault`, `sbrs report` | an embedded database |
-| `full-tracing`, `error-backtrace` | extra tracing, a backtrace on every error | for debugging |
-| `test-util` | the scripted mock browser | for tests that drive pages without Chrome |
+| `webdriver` *(default)* | WebDriver engine (`BaseCase`, `BrowserSession`, `Element`, `drivers`, driver downloaders, `thirtyfour`) | disable via `default-features = false` or depend on `seleniumbase-rs-cdp` for Pure CDP only |
+| `cli` | `seleniumbase_rs::cli` helpers and Python/Playwright/Selenium IDE importers | enables `webdriver` |
+| `testing` | `rstest` fixtures (`sb`, `sb_cdp`), reruns, time limits, failure evidence | |
+| `bdd` | Gherkin `.feature` scenarios (`testing::bdd` via `rstest-bdd`) | enables `testing` |
+| `mcp-server` | `mcp::{cdp, driver, sb, dev}` servers (`rmcp`, `axum`) | enables `webdriver` and `cli` |
+| `mcp-client` | `mcp::client` (`McpClient`) | enables `mcp-server` |
+| `plugins`, `plugin-*`, `plugins-builtin` | browser plugin hooks and built-in plugins | from `seleniumbase-rs-plugins` |
+| `tui` | `sbrs commander`, `sbrs caseplans`, `sbrs bdd`, and split-pane `sbdb` debug TUI | enables `cli`; without it `sbrs commander` prints a hint and exits with status 2 |
+| `gui` | native OS dialogs and GUI automation (`Gui`) | links GTK and X11 on Linux |
+| `pdf` | PDF text extraction (`api::pdf`) | pure Rust (`pdf-extract`) |
+| `s3` | uploading reports and artifacts to Amazon S3 | GCS and Azure uploaders live in `seleniumbase-rs-plugin-cloud-logging` |
+| `turso` | `ResultStore`, `ProfileVault`, `sbrs report` | embedded database |
+| `allure` | Allure 2 result writer (`core::allure`) | no extra dependencies |
+| `profiling` | HDR latency-percentile profiling (`common::profiling` via `quantum-pulse`) | off by default; also forwarded by `seleniumbase-rs-cdp` |
+| `full-tracing`, `tokio-console`, `error-backtrace` | timing histograms, live Tokio task console, or error backtrace flag | for debugging |
+| `test-util` | the scripted mock browser (`Browser::new_mocked`) | for tests that drive pages without Chrome |
 | `visual` | `visual::VisualBaseline` and `BaseCase::assert_visual_match`: screenshots compared with a baseline by structural similarity, with a diff image on a mismatch (`image-compare`, `image` with PNG only) | pure Rust; brings `rayon`; see [Visual regression testing](/api/remaining-helpers#visual-regression-testing-pixels) |
 
-Combine them with `--features "mcp-server tui"`. OCR moved in v0.10.0 to [`seleniumbase-rs-plugin-ocr`](/plugins/community/ocr), cloud logging for GCS/Azure moved to [`seleniumbase-rs-plugin-cloud-logging`](/plugins/community/cloud-logging), and wire/fingerprint stealth lives in [`seleniumbase-rs-stealth`](/stealth/session/first-fetch).
+Combine them with `--features "mcp-server tui"`. OCR lives in [`seleniumbase-rs-plugin-ocr`](/plugins/community/ocr), cloud logging for GCS/Azure lives in [`seleniumbase-rs-plugin-cloud-logging`](/plugins/community/cloud-logging), and wire/fingerprint stealth lives in [`seleniumbase-rs-stealth`](/stealth/session/first-fetch).
 
 ## Check your build
 
@@ -659,7 +675,7 @@ docker volume rm sbrs-verify-target sbrs-verify-registry
 
 Adding a `[[bin]]`, `[[example]]`, `[[bench]]` or `[[test]]` to `Cargo.toml`
 also needs a line in the `Dockerfile` skeleton step, or the image build fails;
-`tests/dockerfile_skeleton.rs` checks it.
+`tests/offline/dockerfile_skeleton.rs` checks it.
 
 ## Build time and disk
 
@@ -702,7 +718,7 @@ mdbook serve --open    # live preview while editing
 
 </CodeGroup>
 
-The generated `docs/parity.md` is not edited by hand: `mise run parity-docs`
+The generated `docs/why-rust/parity.md` is not edited by hand: `mise run parity-docs`
 rebuilds it from `parity/api.toml`.
 
 ### The Docs7 site

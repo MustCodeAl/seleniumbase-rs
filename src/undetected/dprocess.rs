@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 
 /// Returns the path to `chromedriver` if it exists in `PATH`.
+#[must_use]
 pub fn find_chromedriver() -> Option<PathBuf> {
     which::which("chromedriver").ok()
 }

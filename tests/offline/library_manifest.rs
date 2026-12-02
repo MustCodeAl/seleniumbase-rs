@@ -9,6 +9,7 @@
 use toml::Table;
 
 const LIBRARY: &str = include_str!("../../Cargo.toml");
+const CDP: &str = include_str!("../../crates/cdp/Cargo.toml");
 const CLI: &str = include_str!("../../crates/cli/Cargo.toml");
 const PLAYWRIGHT: &str = include_str!("../../crates/playwright/Cargo.toml");
 
@@ -189,4 +190,83 @@ fn the_command_line_is_parsed_by_usage_not_clap() {
             );
         }
     }
+}
+
+#[test]
+fn the_library_default_feature_is_webdriver_and_gates_thirtyfour() {
+    let library = parse(LIBRARY);
+    let default_features: Vec<&str> = library
+        .get("features")
+        .and_then(|features| features.get("default"))
+        .and_then(toml::Value::as_array)
+        .map(|items| items.iter().filter_map(toml::Value::as_str).collect())
+        .unwrap_or_default();
+
+    assert_eq!(default_features, ["webdriver"]);
+
+    let webdriver_features: Vec<&str> = library
+        .get("features")
+        .and_then(|features| features.get("webdriver"))
+        .and_then(toml::Value::as_array)
+        .map(|items| items.iter().filter_map(toml::Value::as_str).collect())
+        .unwrap_or_default();
+
+    assert!(
+        webdriver_features.contains(&"dep:thirtyfour"),
+        "webdriver feature should gate thirtyfour: {webdriver_features:?}"
+    );
+
+    let thirtyfour_optional = library
+        .get("dependencies")
+        .and_then(|deps| deps.get("thirtyfour"))
+        .and_then(|dep| dep.get("optional"))
+        .and_then(toml::Value::as_bool);
+
+    assert_eq!(
+        thirtyfour_optional,
+        Some(true),
+        "thirtyfour must be optional so --no-default-features skips it"
+    );
+}
+
+#[test]
+fn the_cdp_crate_is_a_default_workspace_member_without_default_features() {
+    let library = parse(LIBRARY);
+    let list = |key: &str| -> Vec<&str> {
+        library
+            .get("workspace")
+            .and_then(|workspace| workspace.get(key))
+            .and_then(toml::Value::as_array)
+            .map(|members| members.iter().filter_map(toml::Value::as_str).collect())
+            .unwrap_or_default()
+    };
+
+    assert!(
+        list("members").contains(&"crates/cdp"),
+        "members: {:?}",
+        list("members")
+    );
+    assert!(
+        list("default-members").contains(&"crates/cdp"),
+        "default-members: {:?}",
+        list("default-members")
+    );
+
+    let cdp = parse(CDP);
+    let name = cdp
+        .get("package")
+        .and_then(|package| package.get("name"))
+        .and_then(toml::Value::as_str);
+    assert_eq!(name, Some("seleniumbase-rs-cdp"));
+
+    let default_features = cdp
+        .get("dependencies")
+        .and_then(|deps| deps.get("seleniumbase-rs"))
+        .and_then(|dep| dep.get("default-features"))
+        .and_then(toml::Value::as_bool);
+    assert_eq!(
+        default_features,
+        Some(false),
+        "crates/cdp must depend on seleniumbase-rs with default-features = false"
+    );
 }

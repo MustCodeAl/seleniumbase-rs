@@ -57,14 +57,15 @@ impl Runner {
 }
 
 impl std::str::FromStr for Runner {
-    type Err = String;
+    type Err = crate::error::SeleniumBaseError;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         match text.trim().to_ascii_lowercase().as_str() {
             "cargo" => Ok(Self::Cargo),
             "nextest" => Ok(Self::Nextest),
-            other => Err(format!(
-                "invalid runner '{other}': choose from cargo, nextest"
+            other => Err(crate::error::SeleniumBaseError::parse(
+                other,
+                "a test runner: cargo or nextest",
             )),
         }
     }
@@ -571,12 +572,11 @@ mod tests {
 
     #[test]
     fn a_runner_is_read_by_its_name() {
-        assert_eq!("cargo".parse::<Runner>(), Ok(Runner::Cargo));
-        assert_eq!(" NextEst ".parse::<Runner>(), Ok(Runner::Nextest));
-        assert_eq!(
-            "make".parse::<Runner>(),
-            Err("invalid runner 'make': choose from cargo, nextest".to_owned())
-        );
+        assert_eq!("cargo".parse::<Runner>().unwrap(), Runner::Cargo);
+        assert_eq!(" NextEst ".parse::<Runner>().unwrap(), Runner::Nextest);
+        let error = "make".parse::<Runner>().unwrap_err();
+        assert!(error.to_string().contains("make"), "{error}");
+        assert!(error.to_string().contains("nextest"), "{error}");
         assert_eq!(Runner::Nextest.name(), "nextest");
         assert_eq!(Runner::default(), Runner::Cargo);
     }

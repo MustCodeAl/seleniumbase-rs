@@ -112,15 +112,14 @@ impl BaseCase {
             return Ok(());
         }
         self.session
-            .devtools()?.execute("Page.addScriptToEvaluateOnNewDocument", serde_json::json!({ "source": crate::api::recorder::recorder_injection() }))
+            .devtools()?
+            .execute(
+                "Page.addScriptToEvaluateOnNewDocument",
+                serde_json::json!({ "source": crate::api::recorder::recorder_injection() }),
+            )
             .await?;
         Ok(())
     }
-
-
-
-
-    
 
     /// Runs the page script in the document that is loaded now, unless it has
     /// run in this tab's origin already. Returns whether it ran.
@@ -323,8 +322,8 @@ impl BaseCase {
             return true;
         };
         if handles.len() != self.recording.window_count {
-            let opened = handles.len() > self.recording.window_count
-                && self.recording.window_count > 0;
+            let opened =
+                handles.len() > self.recording.window_count && self.recording.window_count > 0;
             self.recording.window_count = handles.len();
             let _ = driver.switch_to_window(newest.clone()).await;
             if opened {
@@ -354,9 +353,7 @@ impl BaseCase {
                 let actions_reset = cached.is_some_and(|c| {
                     !c.is_empty()
                         && (actions.len() < c.len()
-                            || (actions.len() == 1
-                                && actions[0].kind == "begin"
-                                && c.len() > 1))
+                            || (actions.len() == 1 && actions[0].kind == "begin" && c.len() > 1))
                 });
 
                 if (origin_changed || actions_reset)
@@ -453,7 +450,6 @@ impl BaseCase {
             message,
             &mut std::io::stderr(),
             crate::common::color::use_color(&std::io::stderr()),
-
             crate::common::debug_prompt::read_stdin_line,
         )
         .await
@@ -489,12 +485,13 @@ impl BaseCase {
             async || self.watch_tick().await,
             crate::api::recorder::WATCH_TICK,
             color,
-
         )
         .await?;
         self.extend_time_limit(started.elapsed());
         match exit {
-            crate::api::recorder::BreakpointExit::Quit => self.skip_test("recorder breakpoint: quit"),
+            crate::api::recorder::BreakpointExit::Quit => {
+                self.skip_test("recorder breakpoint: quit")
+            }
             crate::api::recorder::BreakpointExit::Continue => {
                 if let Err(error) = self.save_screenshot_to_logs().await {
                     let _ = writeln!(out, "(could not save a screenshot: {error})");
@@ -626,7 +623,8 @@ impl BaseCase {
         );
         raw.extend(extras);
         let mode = self.config.session.driver_mode();
-        let recorder = ActionRecorder::from_raw_actions(raw, self.recording.start_ms, &origins, mode);
+        let recorder =
+            ActionRecorder::from_raw_actions(raw, self.recording.start_ms, &origins, mode);
         if recorder.actions.is_empty() {
             return Ok(None);
         }
@@ -637,19 +635,19 @@ impl BaseCase {
             .unwrap_or_else(RecordingTarget::from_environment);
         let format = if self.config.recording_sb_cdp() {
             RecordingFormat::Cdp
-        } else if self.config.rec_sb_mgr() {
+        } else if self.config.rec_script() {
             RecordingFormat::Script
         } else {
             RecordingFormat::Test
         };
         let options = RecordingOptions {
-                    format,
-                    behave: self.config.rec_behave(),
-                    print: self.config.rec_print(),
-                    mode,
-                    // The banner goes to standard output, which may be a terminal.
-                    color: crate::common::color::use_color(&std::io::stdout()),
-                };
+            format,
+            behave: self.config.rec_gherkin(),
+            print: self.config.rec_print(),
+            mode,
+            // The banner goes to standard output, which may be a terminal.
+            color: crate::common::color::use_color(&std::io::stdout()),
+        };
         let saved = crate::api::recorder::write_recording(
             &recorder.actions,
             &target,
@@ -735,7 +733,11 @@ mod tests_recorder_mode {
     }
 
     fn config(driver: &MockWebDriver) -> BrowserConfig {
-        let mut config = BrowserConfig::builder().webdriver_url(driver.url().to_owned()).recorder_mode(true).build().expect("a valid config");
+        let mut config = BrowserConfig::builder()
+            .webdriver_url(driver.url().to_owned())
+            .recorder_mode(true)
+            .build()
+            .expect("a valid config");
         config.session.auto_start_driver = false;
         config
     }
@@ -782,7 +784,8 @@ mod tests_recorder_mode {
         let mut config = config(&driver);
         config.browser.kind = crate::browser::config::Browser::Firefox;
         let error = BaseCase::new(config)
-            .await.expect_err("Firefox cannot record");
+            .await
+            .expect_err("Firefox cannot record");
         let text = error.to_string();
         assert!(
             text.contains("Recorder Mode ONLY supports Chrome and Edge!"),
@@ -835,11 +838,11 @@ mod tests_recorder_mode {
         let mut sb = BaseCase::new(config(&driver)).await.unwrap();
         // A call the page cannot see, between the two tabs' actions.
         sb.recorder.lock().unwrap().actions.push(RecordedAction {
-                    command: crate::api::recorder::RecordedCommand::Hover {
-                        selector: "#h".to_owned(),
-                    },
-                    timestamp_ms: u128::try_from(base + 100_700).unwrap(),
-                });
+            command: crate::api::recorder::RecordedCommand::Hover {
+                selector: "#h".to_owned(),
+            },
+            timestamp_ms: u128::try_from(base + 100_700).unwrap(),
+        });
         let folder = temp("harvest");
         sb.set_recording_output(
             RecordingTarget::new("shop", "Shop", "test_checkout").in_folder(&folder),
@@ -874,7 +877,11 @@ mod tests_recorder_mode {
     async fn without_recorder_mode_quit_writes_nothing() {
         let driver = browser(vec![tab("w1", "https://a.test/", Value::Null)], now());
         let mut config = config(&driver);
-        config = config.into_builder().recorder_mode(false).build().expect("a valid config");
+        config = config
+            .into_builder()
+            .recorder_mode(false)
+            .build()
+            .expect("a valid config");
         let mut sb = BaseCase::new(config).await.unwrap();
         let folder = temp("off");
         sb.set_recording_output(RecordingTarget::new("off", "Off", "t").in_folder(&folder));
@@ -994,23 +1001,29 @@ mod tests_recorder_mode {
         let driver = browser(vec![tab("w1", "https://a.test/", Value::Null)], now());
         let mut sb = BaseCase::new(config(&driver)).await.unwrap();
         let mut out = Vec::new();
-        let quit = sb.recorder_breakpoint_with("now", &mut out, false, typed(&["q"]))
+        let quit = sb
+            .recorder_breakpoint_with("now", &mut out, false, typed(&["q"]))
             .await;
         assert!(quit.is_err() && sb.is_skipped(), "{quit:?}");
         let mut out = Vec::new();
         sb.recorder_breakpoint_with("again", &mut out, false, typed(&[]))
             .await
             .unwrap();
-        assert!(String::from_utf8(out)
-            .unwrap()
-            .contains("input closed: continuing"));
+        assert!(
+            String::from_utf8(out)
+                .unwrap()
+                .contains("input closed: continuing")
+        );
     }
 
     /// A case whose session has no WebDriver, as a direct CDP attachment
     /// (`cdp_url`) or a session that was quit has none, and Recorder Mode asked for.
     fn without_a_webdriver() -> BaseCase {
         BaseCase::with_session(
-            BrowserConfig::builder().recorder_mode(true).build().expect("a valid config"),
+            BrowserConfig::builder()
+                .recorder_mode(true)
+                .build()
+                .expect("a valid config"),
             BrowserSession::disconnected(),
         )
     }
@@ -1019,8 +1032,10 @@ mod tests_recorder_mode {
     async fn starting_the_recorder_without_a_webdriver_is_an_error_not_a_panic() {
         let mut sb = without_a_webdriver();
         let error = sb.start_recorder().await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::SessionNotStarted),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::SessionNotStarted),
+            "{error:?}"
+        );
         assert!(!sb.recording.on, "Recorder Mode did not start");
     }
 
@@ -1029,8 +1044,10 @@ mod tests_recorder_mode {
         let mut sb = without_a_webdriver();
         sb.recording.on = true;
         let error = sb.finish_recording().await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::SessionNotStarted),
-        "{error:?}");
+        assert!(
+            matches!(error.kind(), ErrorKind::SessionNotStarted),
+            "{error:?}"
+        );
     }
 
     #[tokio::test]

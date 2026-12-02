@@ -42,14 +42,17 @@ use std::time::{Duration, Instant};
 /// `use seleniumbase_rs::plugins::observer::async_trait;`.
 pub use async_trait::async_trait;
 
-use crate::api::runner::{CdpCase, close_browser, drive};
+#[cfg(feature = "webdriver")]
+use crate::api::runner::close_browser;
+use crate::api::runner::{CdpCase, drive};
 use crate::error::{Result, SeleniumBaseError};
 use crate::sb_cdp::{Browser, LaunchOptions, Page};
+#[cfg(feature = "webdriver")]
 use crate::{BaseCase, BrowserConfig};
 
 /// What a plugin can look at when a test fails.
 ///
-/// Implemented for [`BaseCase`] and for [`sb_cdp::Page`](crate::sb_cdp::Page),
+/// Implemented for `BaseCase` (feature `webdriver`) and for [`sb_cdp::Page`](crate::sb_cdp::Page),
 /// so the same plugins work with either engine. Implement it for your own
 /// page type to reuse them elsewhere.
 #[async_trait]
@@ -92,6 +95,7 @@ pub trait PageEvidence: Sync {
     }
 }
 
+#[cfg(feature = "webdriver")]
 #[async_trait]
 impl PageEvidence for BaseCase {
     async fn screenshot_png(&self) -> Result<Vec<u8>> {
@@ -125,6 +129,7 @@ impl PageEvidence for BaseCase {
 }
 
 /// The text a script returns, or an error if it returns something else.
+#[cfg(feature = "webdriver")]
 async fn script_text(case: &BaseCase, script: &str) -> Result<String> {
     match case.execute_script(script).await? {
         serde_json::Value::String(text) => Ok(text),
@@ -311,7 +316,7 @@ impl Plugins {
     /// to take evidence from.
     ///
     /// Call the three hooks yourself to use plugins outside
-    /// [`run_browser_test`](Self::run_browser_test), for example with the Pure
+    /// `Plugins::run_browser_test` (feature `webdriver`), for example with the Pure
     /// CDP engine:
     ///
     /// ```no_run
@@ -366,6 +371,7 @@ impl Plugins {
     ///
     /// Returns the test's error, the browser's launch or cleanup error, or both
     /// combined into [`ErrorKind::TestLifecycle`](crate::ErrorKind::TestLifecycle).
+    #[cfg(feature = "webdriver")]
     pub async fn run_browser_test<F>(
         &mut self,
         name: &str,

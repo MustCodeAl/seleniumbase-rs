@@ -13,7 +13,7 @@
 //! - on a failure, `latest_logs/<test id>/` with `screenshot.png`,
 //!   `page_source.html` and `basic_test_info.txt`, taken while the browser is
 //!   still open (`--no-screenshot`, `--screenshot` and `--list-fail-page`);
-//! - the debug prompts (`--trace`, `--pdb`, `--final-debug`) and the
+//! - the `sbdb` debug prompts (`--debug-on-start`, `--sbdb`, `--debug-on-exit`) and the
 //!   browser closed whatever happened.
 //! - the reports the settings ask for (`--dashboard`, `--html`, `--junit-xml`,
 //!   `--alluredir`, `--with-db-reporting`): every test is started in the
@@ -70,7 +70,9 @@ pub use ::rstest::fixture;
 /// rstest's attribute for a test that asks for fixtures (`#[rstest]`), so a test crate
 /// needs no `rstest` line in its manifest: `use seleniumbase_rs::testing::rstest;`.
 pub use ::rstest::rstest;
-pub use fixture::{Sb, SbCdp, sb, sb_cdp};
+#[cfg(feature = "webdriver")]
+pub use fixture::{Sb, sb};
+pub use fixture::{SbCdp, sb_cdp};
 pub use lifecycle::{AttemptEnd, Finalizer, Outcome};
 
 pub(crate) use deadline::Deadline;

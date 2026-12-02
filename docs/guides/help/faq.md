@@ -138,9 +138,9 @@ live detection.
 
 TLS (JA3/JA4) and HTTP/2 impersonation for one measured browser
 and system (Chrome 155 on macOS), with an HTTP session, a proxy that applies it to
-a real Chrome, and a session that moves between the two, is the separate,
+a real Chrome, and a session that moves between the two, lives in the separate,
 experimental [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
-project (it left this crate in 0.3.0). It was tested against local servers and a
+project. It was tested against local servers and a
 local Chrome, not live services.
 
 See [the stealth tutorial](/stealth/introduction) and

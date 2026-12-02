@@ -16,13 +16,13 @@ workflow.
 - How to create a global TOML config file.
 - How to override settings with `SB_*` environment variables.
 - How CLI flags interact with programmatic and file configuration, and how
-  `sbrs test` hands them to your tests, with `-k`, `-m`, `-n`, `--co` and `--runner`.
+  `sbrs test` hands them to your tests, with `-k`, `-m`, `-n`, `--list` and `--runner`.
 
 </Info>
 
 <Visibility for="agents">
 
-Summary for AI exports: a run is configured by the `BrowserConfig` builder, a global `sbase_config.toml` (or `.sbase_config.toml`, `.sbase_config`) in the working directory, `SB_*` environment variables and `sbrs` flags. Later sources win: defaults, config file, `SB_*` variables, then programmatic changes. `sbrs` options go before or after the subcommand. `sbrs test` takes every option of Python's pytest plugin (see Test options), selects tests with `-k`, `-m`, `-n` and `--co`, picks `cargo` or `nextest` with `--runner`, and passes the options to the tests as `SB_*` variables.
+Summary for AI exports: a run is configured by the `BrowserConfig` builder, a global `sbase_config.toml` (or `.sbase_config.toml`, `.sbase_config`) in the working directory, `SB_*` environment variables and `sbrs` flags. Later sources win: defaults, config file, `SB_*` variables, then programmatic changes. `sbrs` options go before or after the subcommand. `sbrs test` takes the options of [Test options](/settings/test-options), selects tests with `-k`, `-m`, `-n` and `--list`, picks `cargo` or `nextest` with `--runner`, and passes the options to the tests as `SB_*` variables.
 
 </Visibility>
 
@@ -430,7 +430,7 @@ sbrs test --headless --browser firefox -n 2
 # Select by name or by module, run on nextest, rerun a failure twice.
 sbrs test -k "login and not slow" --runner nextest --reruns 2
 sbrs test -m smoke --env qa
-sbrs test --co                   # list the tests, run nothing
+sbrs test --list                 # list the tests, run nothing
 sbrs test login --test checkout --release --features turso
 ```
 
@@ -440,7 +440,7 @@ sbrs test login --test checkout --release --features turso
 | `-k EXPR` | Select tests by name, as pytest's `-k` (`login or signup`, `not slow`). With the cargo runner only `or` and `not` words work; `a and b` needs `--runner nextest`. |
 | `-m EXPR` | Select tests by marker. A marker is a module name: `-m smoke` runs the tests in `mod smoke`. |
 | `-n N` / `-n auto` | How many tests run at once (`--test-threads`); `auto` leaves it to Cargo. |
-| `--co` / `--collect-only` | List the tests and `collected N items`; start no browser. |
+| `--list` | List the tests and `collected N items`; start no browser. |
 | `--runner cargo` / `--runner nextest` | The runner (`SB_TEST_RUNNER`, key `runner` in `[test]`); cargo is the default. |
 | `--test NAME`, `--example NAME`, `--release`, `--features a,b` | What Cargo runs. |
 | `-s` | Show what the tests print (`--nocapture`). |

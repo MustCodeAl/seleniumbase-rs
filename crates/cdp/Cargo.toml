@@ -1,0 +1,31 @@
+[package]
+name = "seleniumbase-rs-cdp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage = "https://mustcodeal-seleniumbase-rs.docs7.io"
+documentation = "https://docs.rs/seleniumbase-rs-cdp"
+description = "Lean pure-CDP browser automation engine from seleniumbase-rs with no WebDriver or driver-binary dependency."
+keywords = ["browser", "automation", "cdp", "chrome", "devtools"]
+categories = ["development-tools::testing", "web-programming"]
+
+[lints]
+workspace = true
+
+[dependencies]
+seleniumbase-rs = { workspace = true, default-features = false }
+
+[features]
+default = []
+testing = ["seleniumbase-rs/testing"]
+bdd = ["seleniumbase-rs/bdd"]
+plugins = ["seleniumbase-rs/plugins"]
+visual = ["seleniumbase-rs/visual"]
+pdf = ["seleniumbase-rs/pdf"]
+gui = ["seleniumbase-rs/gui"]
+turso = ["seleniumbase-rs/turso"]
+test-util = ["seleniumbase-rs/test-util"]
+allure = ["seleniumbase-rs/allure"]
+profiling = ["seleniumbase-rs/profiling"]

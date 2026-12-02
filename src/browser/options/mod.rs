@@ -33,8 +33,11 @@
 //! ```
 
 mod browser_settings;
+#[cfg(feature = "webdriver")]
 pub mod chromium;
+mod redact;
 mod webrtc;
+pub(crate) use redact::without_credentials;
 pub use webrtc::WebRtcPolicy;
 
 mod capabilities;
@@ -49,7 +52,6 @@ mod firefox;
 mod locale;
 mod network;
 mod page_load;
-#[cfg(feature = "plugins")]
 mod plugins;
 mod proxy;
 mod proxy_settings;
@@ -59,6 +61,9 @@ mod session;
 mod switches;
 mod virtual_display;
 mod window;
+
+/// Chrome's port for its remote debugger when none is named.
+pub const DEFAULT_REMOTE_DEBUG_PORT: u16 = 9222;
 
 pub use browser_settings::BrowserSettings;
 
@@ -71,19 +76,19 @@ pub use chromium_settings::ChromiumSettings;
 pub(crate) use device::emulated_phone;
 pub use device::{DeviceMetrics, MOBILE_USER_AGENT};
 pub use driver::{DriverVersion, ReleaseChannel};
+#[cfg(feature = "webdriver")]
 pub(crate) use extensions::Bundled;
 pub use extensions::ExtensionArchive;
 pub use firefox::{FirefoxOptions, FirefoxPreference};
 pub use locale::LocaleCode;
 pub use network::NetworkThrottle;
 pub use page_load::PageLoadStrategy;
-#[cfg(feature = "plugins")]
 pub use plugins::BrowserPlugins;
 pub use proxy::{PacUrl, ProxyAddress, ProxyBypassList, ProxyScheme};
 pub use proxy_settings::ProxySettings;
 
 pub use remote::{GridProtocol, grid_url};
-pub use session::{DEFAULT_WEBDRIVER_URL, GridSettings, SessionSettings};
+pub use session::{DEFAULT_WEBDRIVER_URL, GridSettings, ReuseClass, SessionSettings};
 pub use switches::{LaunchSwitch, chrome_preferences, firefox_preferences, nested_preferences};
 pub use virtual_display::VirtualDisplay;
 pub use window::{WindowPosition, WindowSize};
@@ -93,7 +98,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    use crate::browser::config::Browser;
+    use crate::browser::kind::Browser;
     use crate::config::ad_block_list::AdBlockList;
 
     #[test]
@@ -147,7 +152,7 @@ mod tests {
         settings.window_position = Some(WindowPosition::new(-10, 5));
         settings.device_metrics = Some(DeviceMetrics::new(360, 640, 2.0));
         settings.proxy.server = Some("proxy.example.com:3128".to_owned());
-        settings.proxy.bypass_list = ProxyBypassList::new(["*.a.com"]).unwrap();
+        settings.proxy.bypass_list = ProxyBypassList::try_new(["*.a.com"]).unwrap();
         settings.extensions = vec![PathBuf::from("/opt/ext")];
         settings.chromium.disable_features = vec!["Translate".to_owned()];
         settings.chromium.host_resolver_rules = Some("MAP a.test 127.0.0.1".to_owned());

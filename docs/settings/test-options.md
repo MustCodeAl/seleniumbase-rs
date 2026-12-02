@@ -24,7 +24,7 @@ settings file and in a plain `cargo test`.
 
 <Visibility for="agents">
 
-Summary for AI exports: `sbrs test [FILTER] [flags] [-- HARNESS ARGS]` runs the project's tests with Cargo and exports each flag as an `SB_*` variable (`--headless` is `SB_HEADLESS=true`, `--env qa` is `SB_ENV=qa`). A switch is `--flag` or `--flag=false`; `-` and `_` spellings and Python's aliases are the same flag. The pytest options `-k`, `-m`, `-n`, `-s`, `--co`, `--reruns`, `--reruns-delay`, `--time-limit`, `--pdb`, `--trace` and `--final-debug` are `sbrs test` flags too. `sbrs test --help` and `sbrs options` list them, and the table is `seleniumbase_rs::config::test_options::TEST_OPTIONS`. A run empties `latest_logs/` and `downloaded_files/` first (`--archive-logs` and `--archive-downloads` keep them); plain `cargo test` never does.
+Summary for AI exports: `sbrs test [FILTER] [flags] [-- HARNESS ARGS]` runs the project's tests with Cargo and exports each flag as an `SB_*` variable (`--headless` is `SB_HEADLESS=true`, `--env qa` is `SB_ENV=qa`). A switch is `--flag` or `--flag=false`; `-` and `_` spellings are accepted. `-k`, `-m`, `-n`, `-s`, `--list`, `--reruns`, `--reruns-delay`, `--time-limit`, `--sbdb` (aliases `--debug-on-fail`, `--debug`; `SB_SBDB`), `--debug-on-start` (`SB_DEBUG_ON_START`), and `--debug-on-exit` (`SB_DEBUG_ON_EXIT`) are `sbrs test` flags too. `sbrs test --help` and `sbrs options` list them, and the table is `seleniumbase_rs::config::test_options::TEST_OPTIONS`. A run empties `latest_logs/` and `downloaded_files/` first (`--archive-logs` and `--archive-downloads` keep them); plain `cargo test` never does.
 
 </Visibility>
 
@@ -63,9 +63,9 @@ the variables you exported yourself.
 
 <Note>
 
-`-k`, `-m`, `-n`, `-s`, `--co`, `--collect-only`, `--reruns`, `--reruns-delay`,
-`--pdb` and `--trace` are options of pytest itself and of its plugins
-(pytest-xdist, pytest-rerunfailures), not of SeleniumBase's own plugin, so the
+`-k`, `-m`, `-n`, `-s`, `--list`, `--reruns`, `--reruns-delay`,
+`--sbdb` (`--debug-on-fail`, `--debug`), and `--debug-on-start` are test-runner
+and `sbdb` debugger controls rather than SeleniumBase plugin options, so the
 [parity table](/why-rust/parity) has no entry for them. They are flags of `sbrs test` all
 the same, with the meaning described in the **Run control** and **Debug modes**
 groups below; `sbrs test --help` lists them. Every option of SeleniumBase's
@@ -77,7 +77,7 @@ listed under [Accepted and ignored](#accepted-and-ignored).
 <Warning>
 
 `--archive-logs` and the clearing it replaces happen only under `sbrs test`.
-At the start of a run (never for `--co`) `sbrs test` empties `latest_logs/` and
+At the start of a run (never for `--list`) `sbrs test` empties `latest_logs/` and
 `downloaded_files/` of each package it tests, or with `--archive-logs` and
 `--archive-downloads` moves them to `archived_logs/` and `archived_files/`. A
 plain `cargo test` or `cargo nextest run` never touches them.
@@ -141,40 +141,38 @@ Python accepts (`--variables="{'k': 1}"`). Anything else exits with status 2:
 These stop a test in a prompt with the browser open. The
 [Debug modes tutorial](/guides/configure-runs/tracing#debug-modes) walks through them.
 
-<ParamField path="--pdb" type="switch">
+<ParamField path="--sbdb, --debug-on-fail, --debug" type="switch">
 
-A post-mortem prompt when a test fails, after its last attempt, with the
-browser still open. `SB_PDB`, key `pdb`. Python: pytest's `--pdb`.
-
-</ParamField>
-
-<ParamField path="--trace" type="switch">
-
-A prompt before the body of each test. `SB_TRACE`, key `trace`. Python: pytest's
-`--trace`.
+An `sbdb` post-mortem prompt when a test fails, after its last attempt, with the
+browser still open. `SB_SBDB`, key `debug_on_fail`.
 
 </ParamField>
 
-<ParamField path="--final-debug, --ftrace, --fdebug, --final-trace" type="switch">
+<ParamField path="--debug-on-start" type="switch">
 
-A prompt after each test, before the browser quits. `SB_FINAL_DEBUG`, key
-`final_debug`. Python: `--final-trace` and `--fdebug`, with the other two
-spellings.
+An `sbdb` prompt before the body of each test. `SB_DEBUG_ON_START`, key
+`debug_on_start`.
+
+</ParamField>
+
+<ParamField path="--debug-on-exit" type="switch">
+
+An `sbdb` prompt after each test, before the browser quits. `SB_DEBUG_ON_EXIT`,
+key `debug_on_exit`.
 
 </ParamField>
 
 <ParamField path="SB_BREAKPOINTS=0" type="variable">
 
 Turns `sb.breakpoint(..)` and `page.breakpoint(..)` off: `0`, `false`, `no` or
-`off`, as Python's `PYTHONBREAKPOINT=0` does. It is a variable only, with no
-flag.
+`off`. It is a variable only, with no flag.
 
 </ParamField>
 
-Any of `--pdb`, `--trace` and `--final-debug` makes `sbrs test` add
-`-- --test-threads 1 --nocapture`, so one test talks to the terminal at a time,
-and refuse `--runner nextest` with status 2 (`--pdb needs the cargo runner:
-nextest gives tests no standard input`).
+Any of `--sbdb` (`--debug-on-fail`, `--debug`), `--debug-on-start`, and
+`--debug-on-exit` makes `sbrs test` add `-- --test-threads 1 --nocapture`, so
+one test talks to the terminal at a time, and refuse `--runner nextest` with
+status 2 (nextest gives tests no standard input).
 
 </Accordion>
 
@@ -223,7 +221,7 @@ Python: pytest's `-s`.
 
 </ParamField>
 
-<ParamField path="--co, --collect-only" type="switch">
+<ParamField path="--list" type="switch">
 
 List the tests that would run and how many (`collected N items`), then exit
 with status 0 without starting a browser or touching a folder. With the cargo
@@ -519,7 +517,7 @@ Set the visual baselines again instead of comparing. `SB_VISUAL_BASELINE`, key
 
 <Accordion title="Recorder" icon="circle-dot">
 
-With any of `--rec`, `--rec-print`, `--rec-behave` and `--rec-sb-mgr` on,
+With any of `--rec`, `--rec-print`, `--rec-gherkin` and `--rec-script` on,
 `sbrs test` runs one test at a time, because the recorder's breakpoint asks a
 person. See [Recorder Mode](/guides/record-and-replay/recorder-mode).
 
@@ -537,16 +535,17 @@ Print the recording when the test ends. `SB_REC_PRINT`, key `rec_print`.
 
 </ParamField>
 
-<ParamField path="--rec-sb-mgr" type="switch">
+<ParamField path="--rec-script" type="switch">
 
-Write the recording as a script, not a test. `SB_REC_SB_MGR`, key `rec_sb_mgr`.
+Write the recording as a standalone script rather than a test. `SB_REC_SCRIPT`,
+key `rec_script`.
 
 </ParamField>
 
-<ParamField path="--rec-behave, --rec-gherkin" type="switch">
+<ParamField path="--rec-gherkin" type="switch">
 
-Also write the recording as a Gherkin feature. `SB_REC_BEHAVE`, key
-`rec_behave`.
+Also write the recording as a Gherkin feature. `SB_REC_GHERKIN`, key
+`rec_gherkin`.
 
 </ParamField>
 
@@ -667,10 +666,8 @@ keeps working. They are `not-applicable` in the parity table.
 
 | Flags | Why they do nothing |
 |---|---|
-| `--with-testing-base`, `--with-basic-test-info`, `--with-page-source`, `--with-screen-shots` | Always on in the `sb` fixture, as upstream |
 | `--log-path` | Deprecated upstream; logs always go to `latest_logs/` |
 | `--with-selenium` | Deprecated upstream; always on |
-| `--is-pytest` | An internal pytest flag |
 | `--uc-sub`, `--uc-subprocess` | Deprecated upstream; undetected mode always uses a subprocess |
 | `--enable-ws`, `--enable-web-security` | Web security is never switched off unless asked |
 | `--fast`, `--fast-mode` | The pure CDP engine makes no wait to skip |
@@ -685,16 +682,16 @@ not.
 
 </AccordionGroup>
 
-## The behave options
+## BDD options
 
-`sbrs behave-options` prints how Python's behave options map to `sbrs test`,
-because Gherkin scenarios are `cargo test` tests now (see [Gherkin scenarios
+`sbrs bdd-options` prints how Python's behave options map to `sbrs test`,
+because Gherkin scenarios are `cargo test` tests (see [Gherkin scenarios
 with rstest-bdd](/guides/write-tests/utilities#gherkin-scenarios-with-rstest-bdd)).
 
 | behave | `sbrs test` |
 |---|---|
-| `-D NAME[=VALUE]` | The flag of the same name: `-D headless` is `sbrs test --headless`, `-D env=qa` is `sbrs test --env qa`. The names are `browser`, `headless`, `demo`, `slow`, `rs`, `crumbs`, `maximize`, `dashboard`, `incognito`, `guest`, `dark`, `uc`, `pdb`, `recorder`, `rec-print`, `save-screenshot`, `archive-logs`, `check-js`, `start-page`, `agent`, `mobile`, `metrics`, `ad-block`, `settings-file`, `env`, `data`, `disable-csp`, `remote-debug`, `server`, `port` and `proxy` |
-| `--dry-run`, `-d` | `sbrs test --co` |
+| `-D NAME[=VALUE]` | The flag of the same name: `-D headless` is `sbrs test --headless`, `-D env=qa` is `sbrs test --env qa`. The names are `browser`, `headless`, `demo`, `slow`, `rs`, `crumbs`, `maximize`, `dashboard`, `incognito`, `guest`, `dark`, `uc`, `sbdb`, `recorder`, `rec-print`, `save-screenshot`, `archive-logs`, `check-js`, `start-page`, `agent`, `mobile`, `metrics`, `ad-block`, `settings-file`, `env`, `data`, `disable-csp`, `remote-debug`, `server`, `port` and `proxy` |
+| `--dry-run`, `-d` | `sbrs test --list` |
 | `--stop` | `sbrs test --runner nextest`: nextest stops at the first failure by default, and cargo stops after the first failing test binary |
 | `-q`, `--no-snippets` | Not applicable: rstest-bdd checks every step at compile time |
 | `--tags` | `scenarios!(dir, tags = "...")` at compile time, or `sbrs test -m` with a module name |

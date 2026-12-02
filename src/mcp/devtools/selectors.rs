@@ -81,7 +81,7 @@ async fn inspect_page<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, 
     let include_hidden = args.bool_or("include_hidden", false)?;
     let mut session = ctx.session().await?;
     let outline = page_op(
-        &mut *session,
+        session.inner_mut(),
         "inspect",
         &json!({ "limit": limit, "scope": scope, "include_hidden": include_hidden }),
     )
@@ -105,7 +105,7 @@ async fn suggest_selectors<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Out
     let limit = bounded(&args, "limit", 5, 20)?;
     let mut session = ctx.session().await?;
     let mut found = page_op(
-        &mut *session,
+        session.inner_mut(),
         "suggest",
         &json!({ "text": text, "role": role, "selector": rough.map(tagged), "limit": limit }),
     )
@@ -122,9 +122,9 @@ async fn suggest_selectors<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Out
 async fn diagnose_selector<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, ToolError> {
     let raw = args.str("selector")?;
     let mut session = ctx.session().await?;
-    let engine = session.engine();
+    let engine = session.inner().engine();
     let mut report = page_op(
-        &mut *session,
+        session.inner_mut(),
         "diagnose",
         &json!({ "selector": tagged(raw), "raw": raw }),
     )

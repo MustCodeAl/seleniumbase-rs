@@ -19,16 +19,18 @@ ARG CARGO_BUILD_JOBS
 # Cache dependencies by copying the manifests first and creating a skeleton that
 # matches every target the manifests declare. Cargo refuses to read a manifest
 # whose `[[bench]]`, `[[example]]`, `[[test]]` or `[[bin]]` files are missing, even
-# when the build asks for one binary. The workspace has four packages: the library
-# at the root, the command line in `crates/cli`, the tests-only `crates/own-imports` and
-# the Playwright bridge `crates/playwright` (which this image does not build).
+# when the build asks for one binary. The workspace has five packages: the library
+# at the root, the lean Pure CDP facade in `crates/cdp`, the command line in
+# `crates/cli`, the tests-only `crates/own-imports` and the Playwright bridge
+# `crates/playwright` (which this image does not build).
 COPY Cargo.toml Cargo.lock ./
+COPY crates/cdp/Cargo.toml ./crates/cdp/Cargo.toml
 COPY crates/cli/Cargo.toml ./crates/cli/Cargo.toml
 COPY crates/own-imports/Cargo.toml ./crates/own-imports/Cargo.toml
 COPY crates/playwright/Cargo.toml ./crates/playwright/Cargo.toml
-RUN mkdir -p src crates/cli/src crates/own-imports/src crates/playwright/src benches examples tests && \
-    touch src/lib.rs crates/own-imports/src/lib.rs crates/playwright/src/lib.rs \
-          benches/cdp_latency.rs benches/cpu.rs benches/alloc.rs benches/alloc_sites.rs \
+RUN mkdir -p src crates/cdp/src crates/cli/src crates/own-imports/src crates/playwright/src benches examples tests && \
+    touch src/lib.rs crates/cdp/src/lib.rs crates/own-imports/src/lib.rs crates/playwright/src/lib.rs \
+          benches/cdp_latency.rs benches/cpu.rs benches/alloc.rs benches/alloc_sites.rs benches/cdp_profile.rs \
           examples/dialog.rs examples/dialogs.rs examples/gui_automation.rs examples/pdf_example.rs examples/selenium_ide.rs && \
     echo 'fn main() {}' > crates/cli/src/sbrs.rs && \
     echo 'fn main() {}' > crates/cli/src/mcp_server.rs && \

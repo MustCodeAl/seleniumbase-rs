@@ -146,7 +146,7 @@ fn the_dialog_script_is_pythons_box() {
 fn the_futures_of_the_calls_are_send() {
     fn assert_send<T: Send>(_: &T) {}
     let sb = BaseCase::with_session(BrowserConfig::default(), BrowserSession::disconnected());
-    // `MasterQA::new` needs the report folder, so build the value by hand.
+    // `MasterQA::try_new` needs the report folder, so build the value by hand.
     let mut qa = MasterQA {
         sb,
         rows: Vec::new(),
@@ -176,7 +176,7 @@ async fn new_deletes_what_an_earlier_run_left_and_nothing_else() {
     }
     let sb = BaseCase::with_session(BrowserConfig::default(), BrowserSession::disconnected());
 
-    MasterQA::new(sb).unwrap();
+    MasterQA::try_new(sb).unwrap();
 
     let mut left: Vec<String> = std::fs::read_dir(&latest)
         .unwrap()
@@ -192,7 +192,7 @@ async fn new_deletes_what_an_earlier_run_left_and_nothing_else() {
 async fn where_nobody_watches_a_check_is_skipped_and_asks_nothing() {
     let _root = Root::new().await;
     let driver = page_driver(vec!["Success!"], true, 0, "");
-    let mut qa = MasterQA::new(case(&driver, true).await).unwrap();
+    let mut qa = MasterQA::try_new(case(&driver, true).await).unwrap();
 
     assert_eq!(qa.verify("Is it blue?").await.unwrap(), None);
     assert_eq!(qa.verify_default().await.unwrap(), None);
@@ -211,7 +211,7 @@ async fn where_nobody_watches_a_check_is_skipped_and_asks_nothing() {
 async fn a_passed_check_waits_the_verify_delay_and_is_recorded() {
     let _root = Root::new().await;
     let driver = page_driver(vec!["Success!"], true, 0, "");
-    let mut qa = MasterQA::new(case(&driver, false).await).unwrap();
+    let mut qa = MasterQA::try_new(case(&driver, false).await).unwrap();
     qa.case_mut().set_run_settings(
         RunSettings::builder()
             .verify_delay(Duration::from_millis(150))
@@ -249,7 +249,7 @@ async fn a_passed_check_waits_the_verify_delay_and_is_recorded() {
 async fn a_failed_check_keeps_a_screenshot_and_does_not_fail_the_test() {
     let root = Root::new().await;
     let driver = page_driver(vec!["Success!", "Failure!"], true, 0, "");
-    let mut qa = MasterQA::new(case(&driver, false).await).unwrap();
+    let mut qa = MasterQA::try_new(case(&driver, false).await).unwrap();
 
     assert_eq!(qa.verify("The logo is blue").await.unwrap(), Some(true));
     assert_eq!(qa.verify("The footer is there").await.unwrap(), Some(false));
@@ -287,7 +287,7 @@ async fn a_failed_check_keeps_a_screenshot_and_does_not_fail_the_test() {
 async fn finish_writes_the_table_and_the_page_and_archives_the_run() {
     let root = Root::new().await;
     let driver = page_driver(vec!["Success!", "Failure!"], true, 0, "");
-    let mut qa = MasterQA::new(case(&driver, false).await).unwrap();
+    let mut qa = MasterQA::try_new(case(&driver, false).await).unwrap();
     qa.verify("Is it blue?").await.unwrap();
     qa.verify("Is it round?").await.unwrap();
     qa.auto_close_results();
@@ -356,7 +356,7 @@ async fn finish_writes_the_table_and_the_page_and_archives_the_run() {
 async fn an_error_in_the_test_adds_an_err_row_and_a_screenshot() {
     let root = Root::new().await;
     let driver = page_driver(vec!["Success!"], true, 0, "");
-    let mut qa = MasterQA::new(case(&driver, false).await).unwrap();
+    let mut qa = MasterQA::try_new(case(&driver, false).await).unwrap();
     qa.verify("Is it blue?").await.unwrap();
     qa.auto_close_results();
     let error = SeleniumBaseError::wait_timeout("the page never loaded".to_owned(), None);
@@ -393,7 +393,7 @@ async fn a_page_that_cannot_load_jquery_confirm_is_asked_with_confirm() {
     // The libraries do not load; the box is open for two polls; it was
     // answered "Failure!".
     let driver = page_driver(vec!["Success!"], false, 2, "Failure!");
-    let mut qa = MasterQA::new(case(&driver, false).await).unwrap();
+    let mut qa = MasterQA::try_new(case(&driver, false).await).unwrap();
 
     let verdict = qa.verify("Is it blue?").await.unwrap();
 

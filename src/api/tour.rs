@@ -796,7 +796,7 @@ impl IntroJsColors {
     /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) with Python's text,
     /// `Expecting a hex value color that starts with "#"!`, for a colour that
     /// is not `#` and three or six hex digits.
-    pub fn new(
+    pub fn try_new(
         theme_color: Option<&str>,
         hover_color: Option<&str>,
     ) -> Result<Self, SeleniumBaseError> {
@@ -1552,7 +1552,7 @@ mod tests {
 
     #[test]
     fn introjs_colours_must_be_hex_and_none_resets_them() {
-        let colors = IntroJsColors::new(Some("#f26721"), Some("#abc")).unwrap();
+        let colors = IntroJsColors::try_new(Some("#f26721"), Some("#abc")).unwrap();
         assert_eq!(
             (colors.theme_color(), colors.hover_color()),
             ("#f26721", "#abc")
@@ -1563,17 +1563,17 @@ mod tests {
         ));
         assert!(style.contains(".introjs-button.introjs-skipbutton {\n    color: #f26721;"));
         assert_eq!(
-            IntroJsColors::new(None, None).unwrap(),
+            IntroJsColors::try_new(None, None).unwrap(),
             IntroJsColors::default()
         );
         for bad in ["red", "#12", "#12345", "#1234567", "f26721", "#ggg", "#12 "] {
-            let error = IntroJsColors::new(Some(bad), None).unwrap_err();
+            let error = IntroJsColors::try_new(Some(bad), None).unwrap_err();
             assert_eq!(
                 error.to_string(),
                 "invalid configuration: Expecting a hex value color that starts with \"#\"!",
                 "{bad}"
             );
-            assert!(IntroJsColors::new(None, Some(bad)).is_err(), "{bad}");
+            assert!(IntroJsColors::try_new(None, Some(bad)).is_err(), "{bad}");
         }
     }
 
@@ -1605,7 +1605,7 @@ mod tests {
 
         let mut intro = Tour::new(TourTheme::IntroJs);
         intro.add_step(TourStep::new("Hi"));
-        let colors = IntroJsColors::new(Some("#111111"), None).unwrap();
+        let colors = IntroJsColors::try_new(Some("#111111"), None).unwrap();
         let script = intro.export_script("default", "data:,", &colors);
         assert!(
             script.contains(

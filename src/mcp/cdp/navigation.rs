@@ -33,14 +33,14 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
 
 async fn open_url(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     let url = args.str("url")?;
-    navigate_for_client(&ctx.session().await?.page, url).await?;
+    navigate_for_client(&ctx.session().await?.inner().page, url).await?;
     Ok(format!("Navigated to {url}").into())
 }
 
 async fn manage_history(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     let action = args.choice("action", &["back", "forward", "reload", "list"], "list")?;
     let session = ctx.session().await?;
-    let page = &session.page;
+    let page = &session.inner().page;
     match action {
         "back" => {
             page.back().await?;

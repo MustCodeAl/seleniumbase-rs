@@ -1,4 +1,4 @@
-//! The feature files `sbrs behave-gui` lists and runs: finding them, telling
+//! The feature files `sbrs bdd` lists and runs: finding them, telling
 //! each scenario by its line, and running chosen scenarios with `cargo test`.
 //!
 //! The scenarios are bound to Rust tests with rstest-bdd (feature `bdd`, see

@@ -25,9 +25,27 @@ It is the engine behind the `cdp` MCP server.
 
 <Visibility for="agents">
 
-Summary for AI exports: `sb_cdp` drives Chrome directly over the DevTools Protocol, with no chromedriver. Launch with `Browser::launch(LaunchOptions::builder()...)`, take `browser.default_page()`, then `page.goto(url)` and `page.locator(sel)` with `click`, `fill`, `type_text` and retrying `expect()` assertions. It also covers frames, cookies, downloads, HAR recording, request interception, isolated contexts, `BrowserPool`, a WebRTC shield, `Fingerprint`, `solve_captcha` and a mocked browser for tests.
+Summary for AI exports (v0.15.0): `sb_cdp` drives Chrome directly over the DevTools Protocol, with no chromedriver. Compile with zero `thirtyfour` or driver downloaders via `seleniumbase-rs` with `default-features = false` or via `seleniumbase-rs-cdp` (`crates/cdp`). Launch with `Browser::launch(LaunchOptions::builder()...)` (or `run_cdp_test`), take `browser.default_page()`, then `page.goto(url)` and `page.locator(sel)` with `click`, `fill`, `type_text` and retrying `expect()` assertions. It also covers frames, cookies, downloads, HAR recording, request interception, isolated contexts, `BrowserPool`, a WebRTC shield, `solve_captcha` (`CaptchaApi`), and a mocked browser for tests.
 
 </Visibility>
+
+## Dependency setup (zero WebDriver)
+
+`seleniumbase-rs` enables `webdriver` by default (`default = ["webdriver"]`) so `BaseCase` and `sb_cdp` both work out of the box. When you only need Pure CDP and want zero `thirtyfour` or driver-downloader dependencies in your build, disable default features or depend directly on `seleniumbase-rs-cdp`:
+
+<CodeGroup>
+
+```toml Cargo.toml (default-features = false)
+[dependencies]
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", default-features = false }
+```
+
+```toml Cargo.toml (seleniumbase-rs-cdp)
+[dependencies]
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs" }
+```
+
+</CodeGroup>
 
 ## Launch and navigate
 
@@ -41,7 +59,7 @@ async fn demo() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
     page.goto("seleniumbase.io/simple/login").await?; // https:// is added for you
     page.locator("#username").fill("demo_user").await?;
     page.locator("#password").fill("secret_pass").await?;
-    page.locator("button").click().await?;
+    page.locator("#log-in").click().await?;
     page.locator("h1").expect().to_contain_text("Welcome").await?;
 
     browser.close().await?;

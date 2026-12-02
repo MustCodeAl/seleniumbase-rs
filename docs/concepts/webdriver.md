@@ -416,6 +416,22 @@ See [Headless and headed browsers](/guides/configure-runs/headless).
 
 </Tip>
 
+## Choosing WebDriver (`BaseCase`) vs Pure CDP (`sb_cdp`)
+
+Both engines live in `seleniumbase-rs` and share the five sealed capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, and `CaptchaApi`), `Selector`, `Cookie`, `NetworkThrottle`, `ErrorRemediation`, and `RetryPolicy`.
+
+| Need | WebDriver (`BaseCase`) | Pure CDP (`sb_cdp::Page`) |
+|---|---|---|
+| Cross-browser (Firefox, Safari, Selenium Grid) | Yes (`chromedriver`, `geckodriver`, `msedgedriver`, `safaridriver`, remote Grid) | Chromium / Chrome / Edge only |
+| Driver binary required | Yes (auto-downloaded) | No (direct WebSocket) |
+| Full Python SeleniumBase parity (`BaseCase` helpers, tours, charts, MasterQA, recorder) | Yes | Core locator/page/emulation/intercept/human API |
+| Direct CDP attachment from `BaseCase` | `BrowserConfig::builder().cdp_url(...)` + `sb.pure_cdp_page()` | Native `Browser::connect(...)` |
+| Reading text / attributes / HTML | `sb.text(sel)`, `sb.attribute(sel, name)`, `sb.page_source()` | `page.locator(sel).text()`, `.attribute(name)`, `.html()` |
+| Typing / filling | `sb.type_text(sel, text)`, `sb.send_keys(sel, text)`, `sb.human_type(sel, text)` | `page.locator(sel).fill(text)`, `.type_text(text)`, `page.human_type(sel, text)` |
+| Clicking / right-click / drag | `sb.click(sel)`, `sb.context_click(sel)`, `sb.drag_and_drop(a, b)` | `page.locator(sel).click()`, `.right_click()`, `.drag_to(&target)` |
+| Checkboxes / selects / uploads | `sb.check_if_unchecked(sel)`, `sb.select_option_by_text(sel, v)`, `sb.choose_file(sel, p)` | `page.locator(sel).check()`, `.select_option(SelectBy::Text(v))`, `.set_files(&[p])` |
+| CAPTCHA widget handling | `sb.solve_captcha()` / `CaptchaApi` | `page.solve_captcha()` / `CaptchaApi` |
+
 ## Where to go next
 
 <Columns cols={2}>

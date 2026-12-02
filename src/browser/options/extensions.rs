@@ -114,6 +114,7 @@ impl fmt::Display for ExtensionArchive {
 }
 
 /// An extension that ships inside this crate.
+#[cfg(any(feature = "webdriver", test))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Bundled {
     /// Removes the `Content-Security-Policy` response headers.
@@ -122,6 +123,7 @@ pub(crate) enum Bundled {
     Recorder,
 }
 
+#[cfg(any(feature = "webdriver", test))]
 impl Bundled {
     /// The extension's archive, as SeleniumBase packs it.
     pub(crate) fn archive(self) -> &'static [u8] {

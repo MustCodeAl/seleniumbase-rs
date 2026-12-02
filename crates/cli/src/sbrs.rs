@@ -668,8 +668,8 @@ struct Cli {
     /// Page the browser opens first, Python's --start-page (SB_START_PAGE; aliases --url and --start_page)
     ///
     /// Every command starts its own browser and closes it at the end, so a command that
-    /// acts on a page (get-text, click, screenshot, assert-element, ...) acts on this one:
-    /// `sbrs --url https://example.com get-text --css p`. A bare host gets `https://` and
+    /// acts on a page (text, click, screenshot, assert-element, ...) acts on this one:
+    /// `sbrs --url https://example.com text --css p`. A bare host gets `https://` and
     /// a local file becomes a `file://` URL. The command line wins over SB_START_PAGE, which
     /// wins over the `start_page` key of the settings file. Commands that open a URL of
     /// their own (open, smoke, download-file, print-pdf, pdf-text, assert-pdf-text, record)
@@ -971,18 +971,18 @@ enum Commands {
     /// Print the visible text of an element.
     #[usage(
         help_heading = "Page commands",
-        example = "sbrs --url https://example.com get-text --css p"
+        example = "sbrs --url https://example.com text --css p"
     )]
-    GetText {
+    Text {
         #[usage(long, value_hint = usage::ValueHint::Other, help = "CSS selector for the target element")]
         css: String,
     },
     /// Print an element attribute value.
     #[usage(
         help_heading = "Page commands",
-        example = "sbrs --url https://example.com get-attribute --css a --attribute href"
+        example = "sbrs --url https://example.com attribute --css a --attribute href"
     )]
-    GetAttribute {
+    Attribute {
         #[usage(long, value_hint = usage::ValueHint::Other, help = "CSS selector for the target element")]
         css: String,
         #[usage(long, value_hint = usage::ValueHint::Other, help = "Attribute name to read or assert")]
@@ -991,9 +991,9 @@ enum Commands {
     /// Print an element property value.
     #[usage(
         help_heading = "Page commands",
-        example = "sbrs --url https://example.com get-property --css input --property value"
+        example = "sbrs --url https://example.com property --css input --property value"
     )]
-    GetProperty {
+    Property {
         #[usage(long, value_hint = usage::ValueHint::Other, help = "CSS selector for the target element")]
         css: String,
         #[usage(long, value_hint = usage::ValueHint::Other, help = "Property name to read")]
@@ -1003,15 +1003,15 @@ enum Commands {
     /// Print the page title.
     #[usage(
         help_heading = "Page commands",
-        example = "sbrs --url https://example.com get-title"
+        example = "sbrs --url https://example.com title"
     )]
-    GetTitle,
+    Title,
     /// Print the current URL.
     #[usage(
         help_heading = "Page commands",
-        example = "sbrs --url https://example.com get-current-url"
+        example = "sbrs --url https://example.com url"
     )]
-    GetCurrentUrl,
+    Url,
 
     /// Delete all browser cookies.
     #[usage(
@@ -1035,9 +1035,9 @@ enum Commands {
     /// Print the text of the alert that the page opens when it loads.
     #[usage(
         help_heading = "Page commands",
-        example = "sbrs --url https://example.com get-alert-text"
+        example = "sbrs --url https://example.com alert-text"
     )]
-    GetAlertText,
+    AlertText,
     /// Type text into the prompt that the page opens when it loads.
     #[usage(
         help_heading = "Page commands",
@@ -1056,9 +1056,9 @@ enum Commands {
     /// Print a local storage value by key.
     #[usage(
         help_heading = "Page commands",
-        example = "sbrs --url https://example.com get-local-storage-item --key theme"
+        example = "sbrs --url https://example.com local-storage-get --key theme"
     )]
-    GetLocalStorageItem {
+    LocalStorageGet {
         #[usage(long, value_hint = usage::ValueHint::Other, help = "Storage key")]
         key: String,
     },
@@ -1085,9 +1085,9 @@ enum Commands {
     /// Print the cookies of the current page as JSON (the line starts with Cookies:).
     #[usage(
         help_heading = "Page commands",
-        example = "sbrs --url https://example.com get-cookies"
+        example = "sbrs --url https://example.com cookies"
     )]
-    GetCookies,
+    Cookies,
     /// Patch a chromedriver binary to reduce detection surface.
     #[usage(
         help_heading = "Drivers, grid and servers",
@@ -1296,9 +1296,9 @@ enum Commands {
     /// Print the browser window position.
     #[usage(
         help_heading = "Page commands",
-        example = "sbrs --url https://example.com get-window-position"
+        example = "sbrs --url https://example.com window-position"
     )]
-    GetWindowPosition,
+    WindowPosition,
     /// Print whether an element is visible.
     #[usage(
         help_heading = "Page commands",
@@ -1420,9 +1420,9 @@ enum Commands {
     /// Print the value of a form element.
     #[usage(
         help_heading = "Page commands",
-        example = "sbrs --url https://example.com get-value --css '#name'"
+        example = "sbrs --url https://example.com value --css '#name'"
     )]
-    GetValue {
+    Value {
         #[usage(long, value_hint = usage::ValueHint::Other, help = "CSS selector for the target element")]
         css: String,
     },
@@ -1598,9 +1598,9 @@ enum Commands {
     /// on, so `sbrs test` refuses it.
     ///
     /// `-k` and `-m` select tests as pytest does (a marker is a module name), `-n` sets
-    /// how many run at once, `--co` lists them, `--pdb`, `--trace` and `--final-debug`
-    /// stop in a prompt (one test at a time, output shown), `--reruns N` runs a failing
-    /// test again, and `--archive-logs` keeps the old latest_logs folder, which a run
+    /// how many run at once, `--list` lists them, `--sbdb`, `--debug-on-start` and
+    /// `--debug-on-exit` stop in a prompt (one test at a time, output shown), `--reruns N` runs a
+    /// failing test again, and `--archive-logs` keeps the old latest_logs folder, which a run
     /// otherwise empties. `-c FILE` (or `--settings-file`) names the settings file the
     /// tests read.
     ///
@@ -1619,8 +1619,8 @@ enum Commands {
     )]
     Test(TestArgs),
     /// Print how Python SeleniumBase's behave options map to `sbrs test`.
-    #[usage(help_heading = "Tests", example = "sbrs behave-options")]
-    BehaveOptions,
+    #[usage(help_heading = "Tests", example = "sbrs bdd-options")]
+    BddOptions,
     /// List the browser options: each flag, its `SB_*` variable and its key in the settings file.
     ///
     /// The same options can be set in the settings file, in the environment and with these
@@ -1795,9 +1795,8 @@ enum Commands {
     /// A scenario is matched to the test your project binds to it with rstest-bdd:
     /// one with no test named after it is reported as undefined. The Python
     /// command opens a Tkinter window; this one runs in the terminal.
-    #[usage(alias = "gui-behave")]
-    #[usage(help_heading = "Tests", example = "sbrs behave-gui features")]
-    BehaveGui {
+    #[usage(help_heading = "Tests", example = "sbrs bdd features")]
+    Bdd {
         /// A folder of feature files, or one `.feature` file.
         #[usage(value_hint = usage::ValueHint::AnyPath, extensions("feature"))]
         #[cfg_attr(
@@ -1927,12 +1926,11 @@ enum Commands {
         #[usage(long, bool_value, help = "Overwrite the file when it exists")]
         overwrite: bool,
         #[usage(
-            long,
-            visible_alias = "gherkin",
+            long = "gherkin",
             bool_value,
-            help = "Also write the recording as a Gherkin feature (same as --rec-behave)"
+            help = "Also write the recording as a Gherkin feature (same as --rec-gherkin)"
         )]
-        behave: bool,
+        gherkin: bool,
     },
     /// Launch the Recorder, a terminal app (needs a build with the `tui` feature).
     ///
@@ -1940,8 +1938,8 @@ enum Commands {
     /// actions. Record hands the terminal to `sbrs mkrec` and takes it back when the recording is
     /// over; Run starts the recorded test (`cargo test --test NAME`); Replay runs
     /// `recordings/NAME_rec.json` in a fresh browser (`sbrs replay`). `--url`, `--browser`,
-    /// `--uc`, `--cdp`, `--ee`, `--rec-behave`, `--rec-sb-mgr` and `--rec-sb-cdp` fill the form in
-    /// when the app starts.
+    /// `--uc`, `--cdp`, `--ee`, `--rec-gherkin`, `--rec-script` and `--rec-sb-cdp` fill the form
+    /// in when the app starts.
     ///
     /// Python's `sbase recorder` opens a Tkinter window; this one runs in the terminal.
     #[usage(
@@ -2330,7 +2328,7 @@ impl Commands {
             | Self::Commander { .. }
             | Self::Recorder
             | Self::Caseplans { .. }
-            | Self::BehaveGui { .. }
+            | Self::Bdd { .. }
             | Self::Print(_)
             | Self::ExtractObjects(_)
             | Self::InjectObjects(_)
@@ -2376,15 +2374,15 @@ impl Commands {
             || matches!(
                 self,
                 // Read what the page holds.
-                Self::GetText { .. }
-                        | Self::GetAttribute { .. }
-                        | Self::GetProperty { .. }
-                        | Self::GetValue { .. }
-                        | Self::GetTitle
-                        | Self::GetCurrentUrl
-                        | Self::GetCookies
-                        | Self::GetLocalStorageItem { .. }
-                        | Self::GetWindowPosition
+                Self::Text { .. }
+                        | Self::Attribute { .. }
+                        | Self::Property { .. }
+                        | Self::Value { .. }
+                        | Self::Title
+                        | Self::Url
+                        | Self::Cookies
+                        | Self::LocalStorageGet { .. }
+                        | Self::WindowPosition
                         | Self::IsElementVisible { .. }
                         | Self::IsTextVisible { .. }
                         | Self::IsChecked { .. }
@@ -2406,7 +2404,7 @@ impl Commands {
                         // Answer an alert that the page opens when it loads.
                         | Self::AcceptAlert
                         | Self::DismissAlert
-                        | Self::GetAlertText
+                        | Self::AlertText
                         | Self::TypeAlertText { .. }
                         | Self::WaitForAndAcceptAlert { .. }
                         | Self::WaitForAndDismissAlert { .. }
@@ -2469,7 +2467,7 @@ impl Commands {
     }
 }
 
-/// The name a command is typed as (`get-text`), for what a refusal says about it.
+/// The name a command is typed as (`text`), for what a refusal says about it.
 fn command_name(command: &Commands) -> String {
     let debug = format!("{command:?}");
     let variant: String = debug
@@ -2716,8 +2714,8 @@ fn run_recorder_app(args: &Cli) -> Result<(), Box<dyn std::error::Error>> {
         browser: args.browser.map(|browser| browser.name().to_owned()),
         uc: args.uc || args.cdp,
         esc_end: args.esc_end,
-        behave: args.recorder.rec_behave,
-        sb_mgr: args.recorder.rec_sb_mgr,
+        behave: args.recorder.rec_gherkin,
+        sb_mgr: args.recorder.rec_script,
         sb_cdp: args.rec_sb_cdp,
     };
     if let Err(e) = recorder_tui::run(&start) {
@@ -3989,7 +3987,7 @@ async fn try_run_offline_command(args: &Cli) -> Result<bool, Box<dyn std::error:
         #[cfg(not(feature = "tui"))]
         Commands::Recorder => no_terminal_ui(),
         Commands::Options(options) => print!("{}", browser_flags::options_listing(options)),
-        Commands::BehaveOptions => print!("{}", behave_options::render()),
+        Commands::BddOptions => print!("{}", behave_options::render()),
         Commands::Methods => print!("{}", info::methods_listing()),
         Commands::Prompt(options) => run_prompt(options).await?,
         Commands::Plugin(plugin) => run_plugin(&plugin.command, args).await?,
@@ -4256,13 +4254,13 @@ async fn run_mkrec_cmd(
     config: BrowserConfig,
     file: String,
     overwrite: bool,
-    behave: bool,
+    gherkin: bool,
     esc_end: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut options = sb_recorder::MkrecOptions::new(file);
     options.overwrite = overwrite;
     options.esc_end = esc_end;
-    options.behave = behave;
+    options.behave = gherkin;
     options.color = seleniumbase_rs::common::color::use_color(&std::io::stdout());
     let stderr_color = seleniumbase_rs::common::color::use_color(&std::io::stderr());
 
@@ -4619,7 +4617,7 @@ async fn try_run_page_state_or_alert(
             sb.clear_browser_cookies().await?;
             println!("Cookies cleared");
         }
-        Commands::GetCookies => {
+        Commands::Cookies => {
             let cookies = sb.cookies().await?;
             println!("Cookies: {}", serde_json::to_string(&cookies)?);
         }
@@ -4640,7 +4638,7 @@ async fn try_run_page_state_or_alert(
             sb.dismiss_alert().await?;
             println!("Dismissed alert");
         }
-        Commands::GetAlertText => println!("Alert text: {}", sb.alert_text().await?),
+        Commands::AlertText => println!("Alert text: {}", sb.alert_text().await?),
         Commands::TypeAlertText { text } => {
             sb.type_alert_text(text).await?;
             println!("Typed alert text: {text}");
@@ -4657,7 +4655,7 @@ async fn try_run_page_state_or_alert(
             sb.clear_local_storage().await?;
             println!("Cleared local storage");
         }
-        Commands::GetLocalStorageItem { key } => {
+        Commands::LocalStorageGet { key } => {
             let val = sb.local_storage_item(key).await?;
             println!("Local storage item '{key}': {val}");
         }
@@ -4687,17 +4685,17 @@ async fn try_run_page_query_or_assert(
             sb.wait_for_text(text, css, *timeout).await?;
             println!("Text found for selector '{css}': {text}");
         }
-        Commands::GetText { css } => println!("Text for '{css}': {}", sb.text(css).await?),
-        Commands::GetAttribute { css, attribute } => match sb.attribute(css, attribute).await? {
+        Commands::Text { css } => println!("Text for '{css}': {}", sb.text(css).await?),
+        Commands::Attribute { css, attribute } => match sb.attribute(css, attribute).await? {
             Some(v) => println!("Attribute '{attribute}' for '{css}': {v}"),
             None => println!("Attribute '{attribute}' not found for '{css}'"),
         },
-        Commands::GetProperty { css, property } => match sb.property(css, property).await? {
+        Commands::Property { css, property } => match sb.property(css, property).await? {
             Some(v) => println!("Property '{property}' for '{css}': {v}"),
             None => println!("Property '{property}' not found for '{css}'"),
         },
-        Commands::GetTitle => println!("Title: {}", sb.title().await?),
-        Commands::GetCurrentUrl => println!("Current URL: {}", sb.current_url().await?),
+        Commands::Title => println!("Title: {}", sb.title().await?),
+        Commands::Url => println!("Current URL: {}", sb.current_url().await?),
         Commands::AssertTextVisible { css, text } => {
             sb.assert_text_visible(text, css).await?;
             println!("Text '{text}' is visible in '{css}'");
@@ -4722,7 +4720,7 @@ async fn try_run_page_query_or_assert(
             sb.wait_for_ready_state_complete().await?;
             println!("Ready state complete");
         }
-        Commands::GetWindowPosition => {
+        Commands::WindowPosition => {
             let (x, y) = sb.window_position().await?;
             println!("Window position: x={x}, y={y}");
         }
@@ -4746,7 +4744,7 @@ async fn try_run_page_query_or_assert(
             sb.wait_for_element_present(css, *timeout).await?;
             println!("Element '{css}' is present");
         }
-        Commands::GetValue { css } => println!("Value of '{css}': {}", sb.value(css).await?),
+        Commands::Value { css } => println!("Value of '{css}': {}", sb.value(css).await?),
         Commands::IsLinkTextVisible { text } => {
             let visible = sb.is_link_text_visible(text).await?;
             println!("Link text '{text}' is visible: {visible}");
@@ -4989,25 +4987,25 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
         }
         #[cfg(not(feature = "tui"))]
         Commands::Caseplans { .. } => no_terminal_ui(),
-        Commands::BehaveGui { new: true, .. } => {
+        Commands::Bdd { new: true, .. } => {
             let path =
                 sb_behave_gui::run_gui().map_err(|e| context("create the BDD feature file", e))?;
             println!("Created BDD feature file at {}", path.display());
         }
         #[cfg(feature = "tui")]
-        Commands::BehaveGui { path, .. } => {
+        Commands::Bdd { path, .. } => {
             let target = PathBuf::from(path.as_deref().unwrap_or(feature_files::DEFAULT_FOLDER));
-            run_tui_or_exit("the behave commander", || {
+            run_tui_or_exit("the BDD runner", || {
                 behave_gui_tui::run(&target).map_err(Into::into)
             });
         }
         #[cfg(not(feature = "tui"))]
-        Commands::BehaveGui { .. } => no_terminal_ui(),
+        Commands::Bdd { .. } => no_terminal_ui(),
         Commands::Mkrec {
             file,
             overwrite,
-            behave,
-        } => run_mkrec_cmd(config, file, overwrite, behave, args.esc_end).await?,
+            gherkin,
+        } => run_mkrec_cmd(config, file, overwrite, gherkin, args.esc_end).await?,
         Commands::RunScenario { file, dashboard } => {
             run_scenario_cmd(config, after, file, dashboard).await?
         }
@@ -5193,10 +5191,10 @@ mod recorder_cli_tests {
             Commands::Mkrec {
                 file,
                 overwrite,
-                behave,
+                gherkin,
             } => {
                 assert_eq!(file, "new_test.rs");
-                assert!(!overwrite && !behave);
+                assert!(!overwrite && !gherkin);
             }
             other => panic!("not mkrec: {other:?}"),
         }
@@ -5212,7 +5210,7 @@ mod recorder_cli_tests {
                     cli.command,
                     Commands::Mkrec {
                         overwrite: true,
-                        behave: true,
+                        gherkin: true,
                         ..
                     }
                 ),
@@ -5230,13 +5228,13 @@ mod recorder_cli_tests {
             "--url",
             "example.test",
             "--ee",
-            "--rec-sb-mgr",
-            "--rec-behave",
+            "--rec-script",
+            "--rec-gherkin",
             "--edge",
             "--uc",
         ]);
         assert_eq!(cli.start_page.as_deref(), Some("example.test"));
-        assert!(cli.esc_end && cli.recorder.rec_sb_mgr && cli.recorder.rec_behave && cli.uc);
+        assert!(cli.esc_end && cli.recorder.rec_script && cli.recorder.rec_gherkin && cli.uc);
         assert!(!cli.recorder.rec && !cli.recorder.rec_print && !cli.recorder.rec_sleep);
     }
 
@@ -5253,7 +5251,7 @@ mod recorder_cli_tests {
         assert!(
             parse(&["sbrs", "--rec-gherkin", "test"])
                 .recorder
-                .rec_behave
+                .rec_gherkin
         );
         assert!(
             parse(&["sbrs", "--record-sleep", "test"])
@@ -5294,11 +5292,11 @@ mod recorder_cli_tests {
             "brave",
             "--uc",
             "--ee",
-            "--rec-behave",
+            "--rec-gherkin",
         ]);
         assert_eq!(after.start_page.as_deref(), Some("example.test"));
         assert!(matches!(after.browser, Some(BrowserArg::Brave)));
-        assert!(after.uc && after.esc_end && after.recorder.rec_behave);
+        assert!(after.uc && after.esc_end && after.recorder.rec_gherkin);
 
         let before = parse(&["sbrs", "--cdp", "--rec-sb-cdp", "recorder"]);
         assert!(before.cdp && before.rec_sb_cdp);
@@ -5317,15 +5315,15 @@ mod recorder_cli_tests {
             "--browser=brave",
             "--uc",
             "--ee",
-            "--rec-sb-mgr",
+            "--rec-script",
             "--overwrite",
-            "--behave",
+            "--gherkin",
         ]);
         assert!(matches!(
             record.command,
             Commands::Mkrec {
                 overwrite: true,
-                behave: true,
+                gherkin: true,
                 ..
             }
         ));
@@ -5333,7 +5331,7 @@ mod recorder_cli_tests {
             record.start_page.as_deref(),
             Some("https://seleniumbase.io/demo_page")
         );
-        assert!(record.headed && record.uc && record.esc_end && record.recorder.rec_sb_mgr);
+        assert!(record.headed && record.uc && record.esc_end && record.recorder.rec_script);
         assert!(matches!(record.browser, Some(BrowserArg::Brave)));
 
         let cdp = parse(&[
@@ -5408,7 +5406,7 @@ mod plugin_cli_tests {
     #[test]
     fn the_start_page_goes_before_the_command_under_any_of_its_names() {
         for flag in ["--start-page", "--url", "--start_page"] {
-            let cli = parse(&["sbrs", flag, "https://example.test/", "get-title"]);
+            let cli = parse(&["sbrs", flag, "https://example.test/", "title"]);
             assert_eq!(
                 cli.start_page.as_deref(),
                 Some("https://example.test/"),
@@ -5416,7 +5414,7 @@ mod plugin_cli_tests {
             );
         }
         // The option is global, so after the command is just as good.
-        let cli = parse(&["sbrs", "get-title", "--url", "https://example.test/"]);
+        let cli = parse(&["sbrs", "title", "--url", "https://example.test/"]);
         assert_eq!(cli.start_page.as_deref(), Some("https://example.test/"));
     }
 
@@ -5559,7 +5557,7 @@ mod plugin_cli_tests {
         let launches = |argv: &[&str]| parse(argv).command.launches_browser();
 
         assert!(launches(&["sbrs", "open", "x"]));
-        assert!(launches(&["sbrs", "get-title"]));
+        assert!(launches(&["sbrs", "title"]));
         assert!(launches(&["sbrs", "mkrec", "x.rs"]));
         assert!(launches(&["sbrs", "run-scenario", "--file", "s.json"]));
         for argv in [
@@ -5608,7 +5606,7 @@ mod strict_cli_tests {
     #[test]
     fn usage_still_takes_what_the_rules_of_strict_refuse() {
         for argv in [
-            &["sbrs", "get-text", "--css", "a", "--css", "b"][..],
+            &["sbrs", "text", "--css", "a", "--css", "b"][..],
             &[
                 "sbrs",
                 "wait-for-text",
@@ -5619,7 +5617,7 @@ mod strict_cli_tests {
                 "--text",
                 "u",
             ],
-            &["sbrs", "--headless", "get-title", "--headless"],
+            &["sbrs", "--headless", "title", "--headless"],
             &["sbrs", "--headless=false", "open", "x"],
             &["sbrs", "--headless=true", "open", "x"],
             &["sbrs", "mkdir", "d", "--force=true"],
@@ -5678,7 +5676,7 @@ mod strict_cli_tests {
     #[test]
     fn a_scalar_flag_given_twice_to_a_subcommand_is_refused() {
         for argv in [
-            &["sbrs", "get-text", "--css", "a", "--css", "b"][..],
+            &["sbrs", "text", "--css", "a", "--css", "b"][..],
             &[
                 "sbrs",
                 "wait-for-text",
@@ -5785,18 +5783,13 @@ mod strict_cli_tests {
     #[test]
     fn a_global_flag_given_before_and_after_the_command_is_a_repeat() {
         for argv in [
-            &["sbrs", "--headless", "get-title", "--headless"][..],
-            &["sbrs", "--proxy", "a:1", "get-title", "--proxy", "b:2"],
+            &["sbrs", "--headless", "title", "--headless"][..],
+            &["sbrs", "--proxy", "a:1", "title", "--proxy", "b:2"],
             &["sbrs", "--proxy", "a:1", "devtools", "--proxy", "b:2"],
-            &["sbrs", "--url", "a", "get-title", "--start-page", "b"],
-            &["sbrs", "--mobile", "get-title", "--mobile"],
-            &[
-                "sbrs",
-                "--save-screenshot",
-                "get-title",
-                "--save-screenshot",
-            ],
-            &["sbrs", "get-title", "--headless", "--headless"],
+            &["sbrs", "--url", "a", "title", "--start-page", "b"],
+            &["sbrs", "--mobile", "title", "--mobile"],
+            &["sbrs", "--save-screenshot", "title", "--save-screenshot"],
+            &["sbrs", "title", "--headless", "--headless"],
         ] {
             let error = refused(argv);
             assert!(error.contains("multiple times"), "{argv:?}: {error}");
@@ -6117,34 +6110,34 @@ mod page_cli_tests {
     fn the_start_page_goes_before_or_after_the_command_under_any_of_its_names() {
         for flag in ["--start-page", "--url", "--start_page"] {
             let page = "https://example.test/";
-            let before = parse(&["sbrs", flag, page, "get-title"]);
+            let before = parse(&["sbrs", flag, page, "title"]);
             assert_eq!(before.start_page.as_deref(), Some(page), "{flag} before");
-            let after = parse(&["sbrs", "get-title", flag, page]);
+            let after = parse(&["sbrs", "title", flag, page]);
             assert_eq!(after.start_page.as_deref(), Some(page), "{flag} after");
             let joined = format!("{flag}={page}");
-            let equals = parse(&["sbrs", "get-text", "--css", "h1", &joined]);
+            let equals = parse(&["sbrs", "text", "--css", "h1", &joined]);
             assert_eq!(equals.start_page.as_deref(), Some(page), "{joined}");
         }
-        assert!(parse(&["sbrs", "get-title"]).start_page.is_none());
+        assert!(parse(&["sbrs", "title"]).start_page.is_none());
     }
 
     #[test]
     fn the_save_screenshot_switch_has_both_spellings_and_goes_anywhere() {
         for words in [
-            &["sbrs", "--save-screenshot", "get-title"][..],
-            &["sbrs", "--save_screenshot", "get-title"],
-            &["sbrs", "get-title", "--save-screenshot"],
+            &["sbrs", "--save-screenshot", "title"][..],
+            &["sbrs", "--save_screenshot", "title"],
+            &["sbrs", "title", "--save-screenshot"],
         ] {
             assert!(parse(words).save_screenshot, "{words:?}");
         }
-        assert!(!parse(&["sbrs", "get-title"]).save_screenshot);
+        assert!(!parse(&["sbrs", "title"]).save_screenshot);
     }
 
     #[test]
     fn a_global_option_may_follow_the_command() {
         let cli = parse(&[
             "sbrs",
-            "get-title",
+            "title",
             "--headless",
             "--browser",
             "chromium",
@@ -6207,8 +6200,8 @@ mod page_cli_tests {
     #[test]
     fn the_commands_that_act_on_a_page_need_one() {
         for argv in [
-            &["sbrs", "get-text", "--css", "h1"][..],
-            &["sbrs", "get-title"],
+            &["sbrs", "text", "--css", "h1"][..],
+            &["sbrs", "title"],
             &["sbrs", "screenshot"],
             &["sbrs", "save-source"],
             &["sbrs", "hover", "--css", "a"],
@@ -6243,7 +6236,7 @@ mod page_cli_tests {
             assert!(command(argv).acts_on_page(), "{argv:?}");
         }
         for argv in [
-            &["sbrs", "get-text", "--css", "h1"][..],
+            &["sbrs", "text", "--css", "h1"][..],
             &["sbrs", "screenshot"],
             &["sbrs", "assert-title", "--text", "x"],
             &["sbrs", "open", "x"],
@@ -6255,7 +6248,7 @@ mod page_cli_tests {
     #[test]
     fn a_command_is_named_as_it_is_typed() {
         for (argv, name) in [
-            (&["sbrs", "get-text", "--css", "h1"][..], "get-text"),
+            (&["sbrs", "text", "--css", "h1"][..], "text"),
             (&["sbrs", "uc-click", "--css", "a"], "uc-click"),
             (
                 &["sbrs", "cdp-click-element", "--css", "a"],
@@ -6273,23 +6266,23 @@ mod page_cli_tests {
 
     #[test]
     fn a_page_command_without_a_page_is_refused_before_a_browser_starts() {
-        let get_text = command(&["sbrs", "get-text", "--css", "h1"]);
-        let error = check_page_arguments(&get_text, false, None, None).expect_err("no page");
+        let text_cmd = command(&["sbrs", "text", "--css", "h1"]);
+        let error = check_page_arguments(&text_cmd, false, None, None).expect_err("no page");
         let message = error.to_string();
-        assert!(message.contains("get-text acts on a page"), "{message}");
+        assert!(message.contains("text acts on a page"), "{message}");
         assert!(
             message.contains("every sbrs command starts a fresh browser"),
             "{message}"
         );
         assert!(
-            message.contains("sbrs --url https://example.com get-text"),
+            message.contains("sbrs --url https://example.com text"),
             "{message}"
         );
 
         // A start page from the command line, the environment or the settings file is a page.
-        check_page_arguments(&get_text, true, Some("https://example.test/"), None)
+        check_page_arguments(&text_cmd, true, Some("https://example.test/"), None)
             .expect("the flag");
-        check_page_arguments(&get_text, false, Some("https://example.test/"), None)
+        check_page_arguments(&text_cmd, false, Some("https://example.test/"), None)
             .expect("the environment or the file");
         // `cdp` needs none, and neither does a command that has a URL of its own.
         let cdp = command(&["sbrs", "cdp", "--cmd", "Browser.getVersion"]);

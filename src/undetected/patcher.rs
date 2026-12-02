@@ -1800,6 +1800,7 @@ pub fn patch_chromedriver<P: AsRef<Path>>(path: P) -> Result<(), SeleniumBaseErr
 /// Returns additional Chromium command-line flags that reduce engine-level
 /// automation fingerprints. These complement the JS evasions applied at
 /// runtime.
+#[must_use]
 pub fn engine_spoofing_args() -> Vec<String> {
     vec![
         "--disable-blink-features=AutomationControlled".to_owned(),

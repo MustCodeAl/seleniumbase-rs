@@ -24,6 +24,8 @@
 #   release:windows    the `.zip` for Windows x86_64 on a hosted Windows runner
 #   kani               scheduled or MANUAL: the Kani proof harnesses
 #   fuzz               scheduled or MANUAL: every cargo-fuzz target in fuzz/ for FUZZ_SECONDS each
+#   bench              scheduled or MANUAL: cargo bench harnesses (cpu, cdp_latency, cdp_profile, alloc) with output artifacts
+#   diagrams           scheduled or MANUAL: native Rust Mermaid diagram validation (tools/diagrams)
 #   release:github     attaches release artifacts to the GitHub release on tags (with GH_PAT) or web
 #
 # GitLab's own security scanners (Ultimate) come from the `include:` below and add these jobs to
@@ -115,7 +117,7 @@ variables:
   CARGO_HOME: $CI_PROJECT_DIR/.cargo
   # The mise release the install script fetches (the docs job's image is the same release), and
   # where it puts it.
-  MISE_VERSION: "v2026.10.4"
+  MISE_VERSION: "v2026.12.0"
   MISE_INSTALL_PATH: /usr/local/bin/mise
 
 # When a job is added to a pipeline. Merge requests and the default branch run it by itself; a
@@ -187,8 +189,11 @@ gate:
   timeout: 2h
   script:
     - mise exec -- cargo --version
-    - mise exec -- cargo fmt --all -- --check
+    - mise run fmt
+    - mise exec -- cargo clippy -p seleniumbase-rs --no-default-features -- -D warnings
+    - mise exec -- cargo clippy -p seleniumbase-rs-cdp --all-targets -- -D warnings
     - mise exec -- cargo clippy --all-targets --features "$FEATURES" -- -D warnings
+    - mise exec -- cargo clippy --all-targets --features "mcp-server mcp-tokensave test-util testing bdd profiling" -- -D warnings
 
 # The rest of "Build and check": the whole test suite and rustdoc, a second run on Linux of what
 # every push passed on the lead's machine. A run takes an hour or more (the doctests are most of
@@ -203,6 +208,8 @@ test:
     - !reference [.rules_automatic]
   timeout: 3h
   script:
+    - mise run test-no-default
+    - mise run test-cdp
     - mise exec -- cargo test --no-fail-fast --features "$FEATURES"
     - RUSTDOCFLAGS="-D warnings" mise exec -- cargo doc --no-deps --features "$FEATURES"
 
@@ -250,7 +257,7 @@ supply-chain:
 # mise.toml does not list. MISE_ENABLE_TOOLS leaves out Rust, Node and cargo-deny, which these
 # two tasks do not use. The installed tools are kept in the cache.
 docs:
-  image: ghcr.io/jdx/mise:2026.10.4-debian
+  image: ghcr.io/jdx/mise:2026.12.0-debian
   variables:
     MISE_ENABLE_TOOLS: python,mdbook,bun
     MISE_DATA_DIR: $CI_PROJECT_DIR/.mise
@@ -453,6 +460,58 @@ fuzz:
     expire_in: 4 weeks
     paths:
       - fuzz/artifacts/
+
+# Runs the benchmark harnesses (`cargo bench --features "test-util profiling"` for `cpu`,
+# `cdp_latency`, and `cdp_profile`, plus `alloc` with `mcp-server test-util`) on GitLab's Linux
+# runners and saves the tables as CI artifacts so benchmarks do not have to run locally on an
+# 8 GB Mac. Automatic on scheduled pipelines; manual on merge-request, branch, web, and API
+# pipelines.
+bench:
+  stage: test
+  extends:
+    - .rust
+    - .target_cache
+  cache:
+    policy: pull
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - when: manual
+      allow_failure: true
+  timeout: 2h
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends chromium ca-certificates
+    - !reference [.rust, before_script]
+    - mkdir -p /etc/chromium.d
+    - echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage"' > /etc/chromium.d/zz-no-sandbox
+    - chromium --version
+  script:
+    - |
+      set -o pipefail
+      mkdir -p bench_output
+      mise exec -- cargo bench --features "test-util profiling" 2>&1 | tee bench_output/bench-profiling.txt
+      mise exec -- cargo bench --bench alloc --features "mcp-server test-util" 2>&1 | tee bench_output/alloc.txt
+      pkill -f chromium || true
+  artifacts:
+    name: "seleniumbase-rs-bench-${CI_COMMIT_SHORT_SHA}"
+    when: always
+    expire_in: 4 weeks
+    paths:
+      - bench_output/
+
+# Validates every Mermaid diagram in README.md and docs/ with the standalone native Rust
+# `tools/diagrams` crate (backed by `sebastian`, no Node or headless Chrome). Automatic on
+# scheduled pipelines; manual on merge-request, branch, web, and API pipelines.
+diagrams:
+  stage: test
+  extends: .rust
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - when: manual
+      allow_failure: true
+  timeout: 30m
+  script:
+    - mise run diagrams
 
 
 # Builds `sbrs` and `sbrs-mcp` for Linux x86_64 and Linux arm64 and stages release `.tgz` archives

@@ -47,12 +47,12 @@ Summary for AI exports: a browser plugin is a Rust crate that implements `Plugin
 
 ## Turning plugins on
 
-Plugins are behind the `plugins` feature, off by default. The feature is in
-release 0.3.0 and later (the WebDriver engine from 0.4.0):
+Plugins are behind the `plugins` feature (off by default) and work on both the
+Pure CDP and WebDriver engines:
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.10.0", features = ["plugins"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.15.0", features = ["plugins"] }
 ```
 
 The official plugins are features of their own (`plugin-shield`,

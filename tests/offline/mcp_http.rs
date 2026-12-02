@@ -546,7 +546,7 @@ fn stand_in_host(started: &Arc<AtomicUsize>, closed: &Arc<Mutex<Vec<usize>>>) ->
                 let outcome = ctx
                     .start(async move { Ok(Browser { number, closed }) })
                     .await?;
-                let browser = ctx.session().await?.number;
+                let browser = ctx.session().await?.inner().number;
                 Ok(Output::Json(json!({
                     "created": outcome == Started::Created,
                     "browser": browser,
@@ -562,7 +562,7 @@ fn stand_in_host(started: &Arc<AtomicUsize>, closed: &Arc<Mutex<Vec<usize>>>) ->
         Schema::new(),
         |ctx: Ctx<Browser>, _args: Args| async move {
             Ok(Output::Json(
-                json!({ "browser": ctx.session().await?.number }),
+                json!({ "browser": ctx.session().await?.inner().number }),
             ))
         },
     );

@@ -133,11 +133,11 @@ fn zsh_reaches_the_second_level_and_offers_no_file_for_a_free_text_value() {
     assert_eq!(zsh_answers("sbrs plugin li"), ["space list"]);
     // A flag gets its space too, and a global flag completes after the command.
     assert_eq!(
-        zsh_answers("sbrs get-title --headl"),
+        zsh_answers("sbrs title --headl"),
         ["space --headless --headless1"]
     );
     assert_eq!(
-        zsh_answers("sbrs get-title --hea"),
+        zsh_answers("sbrs title --hea"),
         ["space --headed --headless --headless1"]
     );
     // The driver of `install`, then its version.
@@ -147,7 +147,7 @@ fn zsh_reaches_the_second_level_and_offers_no_file_for_a_free_text_value() {
         ["space stable"]
     );
     // A selector or a URL is not a file name: no `compadd` call and no file completion.
-    assert_eq!(zsh_answers("sbrs get-text --css "), Vec::<String>::new());
+    assert_eq!(zsh_answers("sbrs text --css "), Vec::<String>::new());
     assert_eq!(zsh_answers("sbrs open "), Vec::<String>::new());
     assert_eq!(zsh_answers("sbrs mkfile x.rs --url "), Vec::<String>::new());
     // A folder or a file is, for a command that takes one.
@@ -198,7 +198,7 @@ fn fish_completes_every_level_and_offers_no_file_for_a_free_text_value() {
     grid.sort();
     assert_eq!(grid, ["restart", "start", "status", "stop"]);
     // A global flag completes after the command.
-    let mut flags = fish_candidates("sbrs get-title --hea");
+    let mut flags = fish_candidates("sbrs title --hea");
     flags.sort();
     assert_eq!(flags, ["--headed", "--headless", "--headless1"]);
     let mut drivers = fish_candidates("sbrs install ");
@@ -217,10 +217,7 @@ fn fish_completes_every_level_and_offers_no_file_for_a_free_text_value() {
     );
     assert_eq!(fish_candidates("sbrs install chromedriver sta"), ["stable"]);
     // Nothing for a selector or a URL, where the shell would offer `only.txt` and `sub/`.
-    assert_eq!(
-        fish_candidates("sbrs get-text --css "),
-        Vec::<String>::new()
-    );
+    assert_eq!(fish_candidates("sbrs text --css "), Vec::<String>::new());
     assert_eq!(fish_candidates("sbrs open "), Vec::<String>::new());
     // Folders only for a command that takes one.
     assert_eq!(fish_candidates("sbrs mkdir "), ["sub/"]);
@@ -275,7 +272,7 @@ fn bash_completes_every_level_and_offers_no_file_for_a_free_text_value() {
         ["restart", "start", "status", "stop"]
     );
     assert_eq!(
-        bash_candidates("sbrs get-title --hea"),
+        bash_candidates("sbrs title --hea"),
         ["--headed", "--headless", "--headless1"]
     );
     assert_eq!(
@@ -292,10 +289,7 @@ fn bash_completes_every_level_and_offers_no_file_for_a_free_text_value() {
     );
     assert_eq!(bash_candidates("sbrs install chromedriver sta"), ["stable"]);
     // Nothing for a selector or a URL, where bash would offer `only.txt` and `sub`.
-    assert_eq!(
-        bash_candidates("sbrs get-text --css "),
-        Vec::<String>::new()
-    );
+    assert_eq!(bash_candidates("sbrs text --css "), Vec::<String>::new());
     assert_eq!(bash_candidates("sbrs open "), Vec::<String>::new());
     // Folders only for a command that takes one.
     assert_eq!(bash_candidates("sbrs mkdir "), ["sub"]);
@@ -343,7 +337,7 @@ fn powershell_completes_every_level_after_a_space() {
     let mut grid = pwsh_candidates("sbrs grid-hub ");
     grid.sort();
     assert_eq!(grid, ["restart", "start", "status", "stop"]);
-    let mut flags = pwsh_candidates("sbrs get-title --hea");
+    let mut flags = pwsh_candidates("sbrs title --hea");
     flags.sort();
     assert_eq!(flags, ["--headed", "--headless", "--headless1"]);
     let mut drivers = pwsh_candidates("sbrs install ");

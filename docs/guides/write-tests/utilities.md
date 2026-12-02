@@ -19,7 +19,7 @@ tests. Each has its own section below.
 - How to run an HTML inspection, which checks are performed, how to use it in CI, and the scope and limits of static analysis.
 - How to write a `.feature` file and bind a scenario to a test function.
 - How steps use the browser (`sb`), what the built-in steps already do, and what happens when a step fails.
-- How to run scenarios from `cargo test`, `sbrs test` and `sbrs behave-gui`, and how to move from the removed `seleniumbase_rs::behave` module.
+- How to run scenarios from `cargo test`, `sbrs test` and `sbrs bdd`, and how to write steps with `rstest-bdd`.
 
 </Info>
 
@@ -582,8 +582,8 @@ URL, because the browser saves the file under that name.
 A step that returns `Err` or panics fails the scenario. Before the browser
 closes, with the page still open, the fixture writes
 `latest_logs/<test id>/screenshot.png`, `page_source.html` and
-`basic_test_info.txt` (`--no-screenshot`, `--list-fail-page`, `--pdb` and
-`--final-debug` work as in any other test).
+`basic_test_info.txt` (`--no-screenshot`, `--list-fail-page`, `--sbdb`
+and `--debug-on-exit` work as in any other test).
 
 <Warning>
 
@@ -610,25 +610,25 @@ binds every scenario of a folder at once. See the
 other flag of [`sbrs test`](/settings/test-options) works on scenarios too:
 
 ```bash Terminal
-sbrs test --co                          # list the scenarios as tests, run nothing
+sbrs test --list                        # list the scenarios as tests, run nothing
 sbrs test -m smoke --headless           # the tests in a module named smoke
 sbrs test -k "login or signup" --env qa --dashboard
-sbrs test --pdb                         # stop in a prompt when a step fails
+sbrs test --sbdb                        # stop in an sbdb prompt when a step fails
 ```
 
-Behave's own command line maps onto these flags, and `sbrs behave-options`
+Behave's own command line maps onto these flags, and `sbrs bdd-options`
 prints the table: `-D headless` is `sbrs test --headless`, `-D env=qa` is
-`sbrs test --env qa`, `--dry-run` is `--co`, `--stop` is `--runner nextest`, and
+`sbrs test --env qa`, `--dry-run` is `--list`, `--stop` is `--runner nextest`, and
 `--tags` is `scenarios!(dir, tags = "...")` at compile time or `-m` with a module
 name. `-q` (`--no-snippets`) has no meaning, because rstest-bdd checks every step
-at compile time. The [test options page](/settings/test-options#the-behave-options)
+at compile time. The [test options page](/settings/test-options#bdd-options)
 has the whole table.
 
-`sbrs behave-gui` (build with the `tui` feature) lists the feature files under
+`sbrs bdd` (build with the `tui` feature) lists the feature files under
 `features/`, runs the scenarios you mark with `cargo test` and shows the result
-of each. See [Behave Commander](/ecosystem/cli/behave-gui).
+of each. See [BDD Commander](/ecosystem/cli/behave-gui).
 
-`sbrs behave-gui --new` needs no feature: it prompts for a feature name, title,
+`sbrs bdd --new` needs no feature: it prompts for a feature name, title,
 scenarios and steps and writes `features/<name>.feature`.
 
 ### Moving from `seleniumbase_rs::behave`

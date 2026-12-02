@@ -1,5 +1,5 @@
-//! The interactive pause of the debug modes: Python's `breakpoint()` in a test,
-//! `--trace`, `--pdb` and `--final-debug`, with the browser left open.
+//! The interactive `sbdb` debugger for test pauses: `breakpoint()` in a test,
+//! `--debug-on-start`, `--sbdb` (`--debug-on-fail`) and `--debug-on-exit`, with the browser left open.
 //!
 //! A [`DebugPrompt`] writes a banner, reads commands and acts on the open page
 //! through a [`PromptPage`] until the person types `c` (continue) or `q`
@@ -19,16 +19,16 @@
 //!
 
 //! Perform your manual actions in the browser now.
-//! Commands: c continue | s screenshot | src page source | u url | js <expr> | l list | w where | dt devtools | q quit | h help
+//! Commands: c continue | s screenshot | src page source | u url | js <expr> | find <css> | cookies | storage | l list | w where | dt devtools | q quit | h help
 //! Type 'c' and press [ENTER] to continue execution:
 //! ```
 //!
-//! The look is pdbp's (the debugger Python SeleniumBase uses for `--pdb` and
-//! `--trace`): a coloured label, the code around the pause as a numbered
-//! listing with `->` on the current line, and short commands (`c`, `l`, `ll`,
-//! `w`, `p`, `pp`, `q`, `h`). A post-mortem adds the error and the step it was
-//! about, with its selector and address highlighted, and marks the lines of
-//! the test that name them with `>>`. Colour is on only when standard error is
+//! The `sbdb` debugger shows a coloured status banner, the code around the pause
+//! as a numbered listing with `->` on the current line, and short commands (`c`,
+//! `l`, `ll`, `w`, `p`, `pp`, `q`, `h`). A post-mortem adds the error, the step
+//! it was about (with its selector and address highlighted), a remediation badge,
+//! and recovery hint, marking the lines of the test that name them with `>>`.
+//! Colour is on only when standard error is
 //! a terminal, `NO_COLOR` is unset or empty and `TERM` is not `dumb`; anything
 //! else gets the same text without escape sequences, and text that came from
 //! the page or the file never reaches the terminal as a control sequence.
@@ -40,7 +40,7 @@
 //! test that is waiting; `cargo nextest` gives tests no standard input at all.
 //!
 //! The page is read and driven through [`PromptPage`], implemented for
-//! [`BaseCase`](crate::BaseCase) and [`sb_cdp::Page`](crate::sb_cdp::Page).
+//! `BaseCase` (feature `webdriver`) and [`sb_cdp::Page`](crate::sb_cdp::Page).
 //! `BaseCase::breakpoint` and `Page::breakpoint` are the calls a test makes.
 //!
 //! # Examples
@@ -97,12 +97,14 @@ use tokio::io::AsyncWriteExt;
 use crate::artifacts::LATEST_LOGS_DIR;
 use crate::common::color::{Style, palette, sanitize, use_color};
 
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorRemediation, SeleniumBaseError};
 
 mod render;
 
 pub use render::{Failure, Scene, SceneBuilder, SourceSpot};
-use render::{code_block, where_header};
+#[cfg(feature = "tui")]
+pub(crate) use render::{RustSpanKind, rust_line_spans};
+use render::{code_block, highlight_html, highlight_json, render_table, where_header};
 
 /// The environment variable that turns `breakpoint()` off: `0`, `false`, `no`
 /// or `off`, as Python's `PYTHONBREAKPOINT=0` does.
@@ -116,13 +118,13 @@ const MAX_FOLDER_LEN: usize = 120;
 const MAX_NUMBERED_FILES: u32 = 10_000;
 
 /// The prompt that asks for the next command.
-const COMMAND_PROMPT: &str = "(Sb+) ";
+const COMMAND_PROMPT: &str = "(sbdb) ";
 
 /// The command summary every banner ends with.
-const COMMANDS: &str = "Commands: c continue | s screenshot | src page source | u url | js <expr> | l list | w where | dt devtools | q quit | h help";
+const COMMANDS: &str = "Commands: c continue | s screenshot | src page source | u url | js <expr> | find <css> | cookies | storage | l list | w where | dt devtools | q quit | h help";
 
 /// The same after a failure, where `r` runs the test again.
-const POST_MORTEM_COMMANDS: &str = "Commands: c continue | r retry | s screenshot | src page source | u url | js <expr> | l list | w where | dt devtools | q quit | h help";
+const POST_MORTEM_COMMANDS: &str = "Commands: c continue | r retry | s screenshot | src page source | u url | js <expr> | find <css> | cookies | storage | l list | w where | dt devtools | q quit | h help";
 
 /// What `l` and `w` say when the pause has no place in the test's source.
 const NO_POSITION: &str = "the source position of this pause is not known";
@@ -138,11 +140,11 @@ pub enum PromptKind {
     /// A breakpoint where a person records actions by hand
     /// (`[RECORDER BREAKPOINT]`). Continuing saves a screenshot.
     RecorderBreakpoint,
-    /// `--trace`: before the test body (`[TRACE]`).
+    /// `--debug-on-start`: before the test body (`[TRACE]`).
     Trace,
-    /// `--pdb`: after a failed test, the browser still open (`[POST MORTEM]`).
+    /// `--sbdb` / `--debug-on-fail`: after a failed test, the browser still open (`[POST MORTEM]`).
     PostMortem,
-    /// `--final-debug`: after every test, before the browser closes
+    /// `--debug-on-exit`: after every test, before the browser closes
     /// (`[FINAL TRACE]`).
     FinalTrace,
 }
@@ -181,7 +183,7 @@ pub enum PromptOutcome {
 
 /// What the prompt can do with the open page.
 ///
-/// Implemented for [`BaseCase`](crate::BaseCase) and
+/// Implemented for `BaseCase` (feature `webdriver`) and
 /// [`sb_cdp::Page`](crate::sb_cdp::Page). A command that fails is reported at
 /// the prompt and the pause goes on.
 #[async_trait]
@@ -459,7 +461,7 @@ impl<I: LineInput, W: Write + Send> DebugPrompt<I, W> {
                 return Ok(Some(PromptOutcome::Retry));
             }
             Command::Retry => {
-                self.say("retry is only possible after a failed test (--pdb)\n")?;
+                self.say("retry is only possible after a failed test (--sbdb)\n")?;
             }
             Command::Screenshot => {
                 let report = save_screenshot(page, ctx.folder).await;
@@ -474,11 +476,11 @@ impl<I: LineInput, W: Write + Send> DebugPrompt<I, W> {
                 self.say(&format!("{}\n", info.line(color)))?;
             }
             Command::Js(expression) => {
-                let report = evaluate(page, expression, true).await;
+                let report = evaluate(page, expression, true, color).await;
                 self.say(&format!("{report}\n"))?;
             }
             Command::Print(expression) => {
-                let report = evaluate(page, expression, false).await;
+                let report = evaluate(page, expression, false, color).await;
                 self.say(&format!("{report}\n"))?;
             }
             Command::JsUsage => {
@@ -490,15 +492,23 @@ impl<I: LineInput, W: Write + Send> DebugPrompt<I, W> {
                 )?;
             }
             Command::Find(selector) => {
-                let report = evaluate(page, &find_script(selector), true).await;
+                let report = inspect_find(page, selector, color).await;
                 self.say(&format!("{report}\n"))?;
             }
             Command::Text(selector) => {
-                let report = evaluate(page, &text_script(selector, false), false).await;
+                let report = evaluate_text(page, selector, color).await;
                 self.say(&format!("{report}\n"))?;
             }
             Command::Html(selector) => {
-                let report = evaluate(page, &text_script(selector, true), false).await;
+                let report = evaluate_html(page, selector, color).await;
+                self.say(&format!("{report}\n"))?;
+            }
+            Command::Cookies => {
+                let report = inspect_cookies(page, color).await;
+                self.say(&format!("{report}\n"))?;
+            }
+            Command::Storage => {
+                let report = inspect_storage(page, color).await;
                 self.say(&format!("{report}\n"))?;
             }
             Command::List => self.say(&listing(ctx.kind, ctx.scene, false, color))?,
@@ -513,14 +523,23 @@ impl<I: LineInput, W: Write + Send> DebugPrompt<I, W> {
             }
             #[cfg(feature = "tui")]
             Command::Tui => {
-                match run_tui_debugger(ctx.kind, ctx.test_id, ctx.message, ctx.scene, page).await {
+                match run_tui_debugger(
+                    ctx.kind,
+                    ctx.test_id,
+                    ctx.message,
+                    ctx.scene,
+                    ctx.folder,
+                    page,
+                )
+                .await
+                {
                     Ok(PromptOutcome::Continue) => return Ok(Some(PromptOutcome::Continue)),
                     Ok(PromptOutcome::Quit) => return Ok(Some(PromptOutcome::Quit)),
                     Ok(PromptOutcome::Retry) if ctx.kind == PromptKind::PostMortem => {
                         return Ok(Some(PromptOutcome::Retry));
                     }
                     Ok(PromptOutcome::Retry) => {
-                        self.say("retry is only possible after a failed test (--pdb)\n")?;
+                        self.say("retry is only possible after a failed test (--sbdb)\n")?;
                     }
                     Err(err) => self.say(&format!("failed to open TUI debugger: {err}\n"))?,
                 }
@@ -560,6 +579,7 @@ async fn run_tui_debugger(
     test_id: &str,
     message: &str,
     scene: &Scene,
+    folder: &Path,
     page: &dyn PromptPage,
 ) -> io::Result<PromptOutcome> {
     use crate::cli::scripts::debug_tui::{DebugEffect, DebugMsg, DebugTui, run_debug_tui};
@@ -600,19 +620,7 @@ async fn run_tui_debugger(
                 })
             }
             DebugEffect::RunCommand(cmd) => {
-                let text = match parse(&cmd) {
-                    Command::Url => PageInfo::read(page).await.line(false),
-                    Command::Js(expr) => evaluate(page, expr, true).await,
-                    Command::Print(expr) => evaluate(page, expr, false).await,
-                    Command::Find(sel) => evaluate(page, &find_script(sel), true).await,
-                    Command::Text(sel) => evaluate(page, &text_script(sel, false), false).await,
-                    Command::Html(sel) => evaluate(page, &text_script(sel, true), false).await,
-                    Command::Devtools => devtools_report(page, false).await,
-                    Command::List => listing(kind, scene, false, false),
-                    Command::Help => help(kind, false),
-                    _ => format!("command handled in TUI or unsupported here: {cmd}"),
-                };
-                Some(DebugMsg::Output(sanitize(&text)))
+                Some(run_tui_command(&cmd, kind, test_id, scene, folder, page).await)
             }
         };
         let _ = reply_tx.send(msg);
@@ -624,6 +632,88 @@ async fn run_tui_debugger(
 }
 
 #[cfg(feature = "tui")]
+async fn run_tui_command(
+    cmd: &str,
+    kind: PromptKind,
+    test_id: &str,
+    scene: &Scene,
+    folder: &Path,
+    page: &dyn PromptPage,
+) -> crate::cli::scripts::debug_tui::DebugMsg {
+    use crate::cli::scripts::debug_tui::DebugMsg;
+
+    match parse(cmd) {
+        Command::Find(sel) => DebugMsg::Inspector {
+            title: format!("find {}", sanitize(sel)),
+            body: inspect_find(page, sel, false).await,
+        },
+        Command::Cookies => DebugMsg::Inspector {
+            title: "cookies".to_owned(),
+            body: inspect_cookies(page, false).await,
+        },
+        Command::Storage => DebugMsg::Inspector {
+            title: "storage".to_owned(),
+            body: inspect_storage(page, false).await,
+        },
+        Command::Html(sel) => {
+            let title = if sel.is_empty() {
+                "html".to_owned()
+            } else {
+                format!("html {}", sanitize(sel))
+            };
+            DebugMsg::Inspector {
+                title,
+                body: evaluate_html(page, sel, false).await,
+            }
+        }
+        Command::Text(sel) => {
+            let title = if sel.is_empty() {
+                "text".to_owned()
+            } else {
+                format!("text {}", sanitize(sel))
+            };
+            DebugMsg::Inspector {
+                title,
+                body: evaluate_text(page, sel, false).await,
+            }
+        }
+        Command::Js(expr) => DebugMsg::Inspector {
+            title: format!("js {}", sanitize(expr)),
+            body: evaluate(page, expr, true, false).await,
+        },
+        Command::Print(expr) => DebugMsg::Inspector {
+            title: format!("p {}", sanitize(expr)),
+            body: evaluate(page, expr, false, false).await,
+        },
+        Command::Screenshot => DebugMsg::Output(sanitize(&save_screenshot(page, folder).await)),
+        Command::Source => DebugMsg::Output(sanitize(&save_source(page, folder).await)),
+        Command::Url => DebugMsg::Output(PageInfo::read(page).await.line(false)),
+        Command::Devtools => DebugMsg::Output(devtools_report(page, false).await),
+        Command::List => DebugMsg::Output(listing(kind, scene, false, false)),
+        Command::LongList => DebugMsg::Output(listing(kind, scene, true, false)),
+        Command::Where => {
+            let info = PageInfo::read(page).await;
+            DebugMsg::Output(where_text(kind, test_id, &info, scene, false))
+        }
+        Command::JsUsage => DebugMsg::Output(
+            "usage: js <expression>   (p and pp take an expression too)".to_owned(),
+        ),
+        Command::FindUsage => DebugMsg::Output(
+            "usage: find <css selector>   (t [css] shows text, html [css] shows HTML)".to_owned(),
+        ),
+        Command::Help => DebugMsg::Output(help(kind, false)),
+        Command::Unknown(word) => DebugMsg::Output(format!(
+            "unknown command '{}'; h shows the commands",
+            sanitize(word)
+        )),
+        _ => DebugMsg::Output(format!(
+            "command handled in TUI or unsupported here: {}",
+            sanitize(cmd)
+        )),
+    }
+}
+
+#[cfg(feature = "tui")]
 fn parse_scene_lines(raw: &str) -> Vec<(usize, String, bool)> {
     raw.lines()
         .filter_map(|line| {
@@ -631,8 +721,19 @@ fn parse_scene_lines(raw: &str) -> Vec<(usize, String, bool)> {
             let num_end = trimmed.find(|c: char| !c.is_ascii_digit())?;
             let num: usize = trimmed[..num_end].parse().ok()?;
             let rest = &trimmed[num_end..];
-            let active = rest.contains("->");
-            let content = rest.trim_start_matches([' ', '-', '>']).to_owned();
+            let after_pad = rest.trim_start();
+            let (active, content) = if let Some(stripped) = after_pad
+                .strip_prefix("->")
+                .or_else(|| after_pad.strip_prefix(">>"))
+            {
+                (
+                    true,
+                    stripped.strip_prefix(' ').unwrap_or(stripped).to_owned(),
+                )
+            } else {
+                let code = rest.strip_prefix("     ").unwrap_or(after_pad);
+                (false, code.to_owned())
+            };
             Some((num, content, active))
         })
         .collect()
@@ -652,12 +753,16 @@ enum Command<'a> {
     /// `p <expr>`: the value on one line.
     Print(&'a str),
     JsUsage,
-    /// `find <css>`: how many elements match, and what the first one is.
+    /// `find <css>`: inspect up to 10 matching elements as a table.
     Find(&'a str),
     /// `text [css]`: the visible text of an element, or of the page.
     Text(&'a str),
     /// `html [css]`: the HTML of an element, or of the page.
     Html(&'a str),
+    /// `cookies` / `ck`: list `document.cookie` entries visible to JavaScript.
+    Cookies,
+    /// `storage` / `ls`: list `localStorage` and `sessionStorage` entries.
+    Storage,
     FindUsage,
     List,
     LongList,
@@ -691,6 +796,8 @@ fn parse(line: &str) -> Command<'_> {
         "f" | "find" => Command::Find(rest),
         "t" | "text" => Command::Text(rest),
         "html" => Command::Html(rest),
+        "ck" | "cookies" => Command::Cookies,
+        "ls" | "storage" => Command::Storage,
         "l" | "list" => Command::List,
         "ll" | "longlist" => Command::LongList,
         "w" | "where" => Command::Where,
@@ -721,7 +828,7 @@ fn banner(
     text.push_str(&test_line(test_id, page, color));
 
     text.push_str(&code_block(kind, scene, false, color));
-    // Under the code and next to the prompt, where pdbp prints the exception.
+    // Under the code and next to the prompt, where sbdb prints the failure details.
     if let Some(failure) = scene.failure() {
         text.push_str(&failure_lines(failure, color));
     }
@@ -761,8 +868,19 @@ fn test_line(test_id: &str, page: &PageInfo, color: bool) -> String {
     )
 }
 
-/// The lines that say what failed: the error, and the step it was about with
-/// its selector and address highlighted.
+/// Semantic badge label and style for a failure's [`ErrorRemediation`].
+const fn remediation_badge(remediation: ErrorRemediation) -> (&'static str, Style) {
+    match remediation {
+        ErrorRemediation::Retry => ("[RETRY]", palette::WARNING),
+        ErrorRemediation::RestartSession => ("[RESTART SESSION]", palette::ERROR),
+        ErrorRemediation::SolveChallenge => ("[SOLVE CHALLENGE]", palette::STEP),
+        ErrorRemediation::FixInput => ("[FIX INPUT]", palette::BANNER_LABEL),
+        ErrorRemediation::Terminal => ("[TERMINAL]", palette::ERROR),
+    }
+}
+
+/// The lines that say what failed: the error, the step it was about with its
+/// selector and address highlighted, the remediation badge, and the recovery hint.
 fn failure_lines(failure: &Failure, color: bool) -> String {
     let mut text = format!(
         "  {} {}\n",
@@ -788,6 +906,21 @@ fn failure_lines(failure: &Failure, color: bool) -> String {
             ));
         }
         text.push('\n');
+    }
+    if let Some(remediation) = failure.remediation() {
+        let (badge, style) = remediation_badge(remediation);
+        text.push_str(&format!(
+            "  {}  {}\n",
+            palette::DIM.paint("next:", color),
+            style.paint(badge, color)
+        ));
+    }
+    if let Some(hint) = failure.hint() {
+        text.push_str(&format!(
+            "  {}  {}\n",
+            palette::WARNING.paint("hint:", color),
+            sanitize(hint)
+        ));
     }
     text
 }
@@ -859,23 +992,45 @@ impl PageInfo {
     }
 }
 
-/// The expression `find` evaluates: the number of elements that match `selector`
-/// and what the first one is (its tag, text, visibility, box and whether it is
-/// in the viewport), or the selector's syntax error.
+/// The expression `find` evaluates: the total match count, up to 10 matching
+/// elements (tag, id, class, visibility, enabled state, text), and the first
+/// element's bounding box and viewport status, or the selector's syntax error.
 fn find_script(selector: &str) -> String {
     let selector = serde_json::to_string(selector).unwrap_or_else(|_| "\"\"".to_owned());
     format!(
         "(function(s){{var n;try{{n=document.querySelectorAll(s)}}catch(e){{return {{error:String(e)}}}}\
-         var r={{selector:s,count:n.length}};\
-         if(n.length){{var e=n[0],b=e.getBoundingClientRect(),c=getComputedStyle(e);\
-         r.first={{tag:e.tagName.toLowerCase(),id:e.id||null,\
-         text:(e.innerText||e.textContent||'').trim().slice(0,160),\
+         var items=[],limit=Math.min(n.length,10);\
+         for(var i=0;i<limit;i++){{var e=n[i],b=e.getBoundingClientRect(),c=getComputedStyle(e);\
+         var cls=typeof e.className==='string'?e.className.trim():(e.getAttribute&&e.getAttribute('class')||'').trim();\
+         items.push({{index:i+1,tag:e.tagName.toLowerCase(),id:e.id||'',className:cls,\
          visible:!!(b.width&&b.height)&&c.visibility!=='hidden'&&c.display!=='none',\
          enabled:!e.disabled,\
-         box:[Math.round(b.x),Math.round(b.y),Math.round(b.width),Math.round(b.height)],\
-         inViewport:b.bottom>0&&b.right>0&&b.top<innerHeight&&b.left<innerWidth}}}}\
+         text:(e.innerText||e.textContent||'').trim().replace(/\\s+/g,' ').slice(0,120)}})}};\
+         var r={{selector:s,count:n.length,items:items}};\
+         if(n.length){{var fb=n[0].getBoundingClientRect();\
+         r.firstBox=[Math.round(fb.x),Math.round(fb.y),Math.round(fb.width),Math.round(fb.height)];\
+         r.inViewport=fb.bottom>0&&fb.right>0&&fb.top<innerHeight&&fb.left<innerWidth}}\
          return r}})({selector})"
     )
+}
+
+/// The expression `cookies` evaluates: every non-HttpOnly cookie visible to
+/// `document.cookie` as `{name, value}` objects.
+const fn cookies_script() -> &'static str {
+    "(function(){var raw=document.cookie||'';if(!raw.trim())return [];\
+     return raw.split(';').map(function(p){var i=p.indexOf('=');\
+     if(i<0)return {name:p.trim(),value:''};\
+     return {name:p.slice(0,i).trim(),value:p.slice(i+1).trim()}}).filter(function(c){return c.name.length>0})})()"
+}
+
+/// The expression `storage` evaluates: all keys and values from `localStorage`
+/// and `sessionStorage`, catching security errors on restricted origins.
+const fn storage_script() -> &'static str {
+    "(function(){var rows=[];function collect(area,store){try{\
+     for(var i=0;i<store.length;i++){var k=store.key(i);\
+     if(k!==null)rows.push({area:area,key:k,value:String(store.getItem(k)||'')})}}\
+     catch(e){rows.push({area:area,key:'<inaccessible>',value:String(e)})}}\
+     collect('local',window.localStorage);collect('session',window.sessionStorage);return rows})()"
 }
 
 /// The expression `text` and `html` evaluate: the first 2000 characters of the
@@ -903,7 +1058,7 @@ fn help(kind: PromptKind, color: bool) -> String {
         text.push_str("  r, retry      run the test again with a new browser\n");
     }
     text.push_str(
-        "  s, screenshot save the viewport as breakpoint_<n>.png\n  src, source   save the page's HTML as page_source_<n>.html\n  u, url        show the page's address and title\n  js <expr>     evaluate a JavaScript expression and show its value\n  pp <expr>     the same as js\n  p <expr>      the same, on one line\n  find <css>    count the elements that match and describe the first (f)\n  text [css]    the visible text of an element or the page (t)\n  html [css]    the HTML of an element or the page\n  l, list       list the code around the pause again\n  ll, longlist  list more of it\n  w, where      show where in the test the pause is\n  dt, devtools  show the address of Chrome's DevTools for this tab\n  tui           open the interactive terminal debugger UI (when built with feature tui)\n  q, quit       stop the test\n",
+        "  s, screenshot save the viewport as breakpoint_<n>.png\n  src, source   save the page's HTML as page_source_<n>.html\n  u, url        show the page's address and title\n  js <expr>     evaluate a JavaScript expression and show its value\n  pp <expr>     the same as js\n  p <expr>      the same, on one line\n  find <css>    inspect up to 10 matching elements as a table (f)\n  text [css]    the visible text of an element or the page (t)\n  html [css]    the HTML of an element or the page\n  cookies, ck   list document.cookie entries visible to JavaScript\n  storage, ls   list localStorage and sessionStorage entries\n  l, list       list the code around the pause again\n  ll, longlist  list more of it\n  w, where      show where in the test the pause is\n  dt, devtools  show the address of Chrome's DevTools for this tab\n  tui           open the interactive terminal debugger UI (when built with feature tui)\n  q, quit       stop the test\n",
     );
     text
 }
@@ -932,19 +1087,278 @@ async fn save_source(page: &dyn PromptPage, folder: &Path) -> String {
     }
 }
 
-/// The value of `expression` as JSON, or the error; what to tell the person.
-async fn evaluate(page: &dyn PromptPage, expression: &str, pretty: bool) -> String {
+/// Formats an evaluation failure safely with optional color on the label.
+fn format_eval_error(error: &SeleniumBaseError, color: bool) -> String {
+    format!(
+        "{} {}",
+        palette::ERROR.paint("error:", color),
+        sanitize(&error.to_string())
+    )
+}
+
+/// The value of `expression` as JSON (highlighted when `color` is on), or the error.
+async fn evaluate(page: &dyn PromptPage, expression: &str, pretty: bool, color: bool) -> String {
     // A trailing `;` is fine at a prompt, but not inside `return (..)`.
     let expression = expression.trim_end_matches(|c: char| c == ';' || c.is_whitespace());
-    let text = match page.evaluate(expression).await {
-        Ok(value) if pretty => {
-            serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
+    match page.evaluate(expression).await {
+        Ok(value) => {
+            let json = if pretty {
+                serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
+            } else {
+                value.to_string()
+            };
+            highlight_json(&json, color)
         }
-        Ok(value) => value.to_string(),
-        Err(error) => format!("error: {error}"),
+        Err(error) => format_eval_error(&error, color),
+    }
+}
+
+/// Evaluates `text [css]` and returns sanitized plain text.
+async fn evaluate_text(page: &dyn PromptPage, selector: &str, color: bool) -> String {
+    match page.evaluate(&text_script(selector, false)).await {
+        Ok(Value::String(text)) => sanitize(&text),
+        Ok(value) => highlight_json(&value.to_string(), color),
+        Err(error) => format_eval_error(&error, color),
+    }
+}
+
+/// Evaluates `html [css]` and returns syntax-highlighted HTML when `color` is on.
+async fn evaluate_html(page: &dyn PromptPage, selector: &str, color: bool) -> String {
+    match page.evaluate(&text_script(selector, true)).await {
+        Ok(Value::String(html)) => highlight_html(&html, color),
+        Ok(value) => highlight_json(&value.to_string(), color),
+        Err(error) => format_eval_error(&error, color),
+    }
+}
+
+/// Evaluates `find <css>` and renders matching elements as a Unicode table.
+async fn inspect_find(page: &dyn PromptPage, selector: &str, color: bool) -> String {
+    match page.evaluate(&find_script(selector)).await {
+        Ok(value) => format_find_result(selector, &value, color),
+        Err(error) => format_eval_error(&error, color),
+    }
+}
+
+/// Evaluates `cookies` / `ck` and renders a `Name | Value` Unicode table.
+async fn inspect_cookies(page: &dyn PromptPage, color: bool) -> String {
+    match page.evaluate(cookies_script()).await {
+        Ok(value) => format_cookies_result(&value, color),
+        Err(error) => format_eval_error(&error, color),
+    }
+}
+
+/// Evaluates `storage` / `ls` and renders an `Area | Key | Value` Unicode table.
+async fn inspect_storage(page: &dyn PromptPage, color: bool) -> String {
+    match page.evaluate(storage_script()).await {
+        Ok(value) => format_storage_result(&value, color),
+        Err(error) => format_eval_error(&error, color),
+    }
+}
+
+fn non_empty_or_dash(value: Option<&str>) -> String {
+    match value.map(str::trim) {
+        Some(text) if !text.is_empty() => text.to_owned(),
+        _ => "-".to_owned(),
+    }
+}
+
+fn bool_cell(value: Option<bool>) -> String {
+    match value {
+        Some(true) => "yes".to_owned(),
+        Some(false) => "no".to_owned(),
+        None => "-".to_owned(),
+    }
+}
+
+fn format_coord(value: &Value) -> String {
+    if let Some(n) = value.as_i64() {
+        return n.to_string();
+    }
+    if let Some(f) = value.as_f64()
+        && f.is_finite()
+    {
+        let rounded = f.round();
+        let normalized = if rounded == 0.0 { 0.0 } else { rounded };
+        return format!("{normalized:.0}");
+    }
+    "0".to_owned()
+}
+
+/// Formats the structured JSON returned by `find_script` as a summary line
+/// and a Unicode table of up to 10 matched elements.
+fn format_find_result(selector: &str, value: &Value, color: bool) -> String {
+    const HEADERS: [&str; 7] = ["#", "Tag", "Id", "Class", "Vis", "En", "Text"];
+    const WIDTHS: [usize; 7] = [3, 12, 18, 22, 3, 3, 36];
+
+    if let Some(err) = value.get("error").and_then(Value::as_str) {
+        return format!(
+            "{} {}",
+            palette::ERROR.paint("selector error:", color),
+            sanitize(err)
+        );
+    }
+    let Some(count) = value.get("count").and_then(Value::as_u64) else {
+        if value.is_null() {
+            return render_table(
+                &HEADERS,
+                &[],
+                &WIDTHS,
+                &format!("no elements matched {}", sanitize(selector)),
+                color,
+            );
+        }
+        let pretty = serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string());
+        return highlight_json(&pretty, color);
     };
-    // The value came from the page, and JSON leaves some control characters alone.
-    sanitize(&text)
+
+    let items = value
+        .get("items")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let shown = u64::try_from(items.len()).unwrap_or(u64::MAX);
+    let showing = if count > shown {
+        format!("{count} matches, showing first {}", items.len())
+    } else if count == 1 {
+        "1 match".to_owned()
+    } else {
+        format!("{count} matches")
+    };
+    let mut header = format!(
+        "find {} ({showing})",
+        palette::STEP.paint(sanitize(selector), color)
+    );
+    if let Some([x, y, w, h]) = value
+        .get("firstBox")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+    {
+        let x = format_coord(x);
+        let y = format_coord(y);
+        let w = format_coord(w);
+        let h = format_coord(h);
+        let vp = match value.get("inViewport").and_then(Value::as_bool) {
+            Some(true) => "in viewport",
+            Some(false) => "off-screen",
+            None => "viewport unknown",
+        };
+        header.push_str(&format!("  first box: ({x}, {y}) {w}x{h} [{vp}]"));
+    }
+
+    let rows: Vec<Vec<String>> = items
+        .iter()
+        .enumerate()
+        .map(|(idx, item)| {
+            let num = item
+                .get("index")
+                .and_then(Value::as_u64)
+                .map_or_else(|| (idx + 1).to_string(), |n| n.to_string());
+            let tag = non_empty_or_dash(item.get("tag").and_then(Value::as_str));
+            let id = non_empty_or_dash(item.get("id").and_then(Value::as_str));
+            let class = non_empty_or_dash(item.get("className").and_then(Value::as_str));
+            let visible = bool_cell(item.get("visible").and_then(Value::as_bool));
+            let enabled = bool_cell(item.get("enabled").and_then(Value::as_bool));
+            let text = item
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            vec![num, tag, id, class, visible, enabled, text]
+        })
+        .collect();
+
+    let table = render_table(
+        &HEADERS,
+        &rows,
+        &WIDTHS,
+        &format!("no elements matched {}", sanitize(selector)),
+        color,
+    );
+    format!("{header}\n{table}")
+}
+
+/// Formats `cookies_script` output (or a raw `document.cookie` string) as a
+/// `Name | Value` Unicode table.
+fn format_cookies_result(value: &Value, color: bool) -> String {
+    const EMPTY: &str =
+        "No cookies visible to JavaScript (HttpOnly cookies are hidden from document.cookie).";
+    let rows: Vec<Vec<String>> = match value {
+        Value::Array(items) => items
+            .iter()
+            .filter_map(|item| {
+                let name = item.get("name").and_then(Value::as_str)?.trim();
+                if name.is_empty() {
+                    return None;
+                }
+                let val = item
+                    .get("value")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned();
+                Some(vec![name.to_owned(), val])
+            })
+            .collect(),
+        Value::String(raw) => raw
+            .split(';')
+            .filter_map(|part| {
+                let part = part.trim();
+                if part.is_empty() {
+                    return None;
+                }
+                let (name, val) = part.split_once('=').unwrap_or((part, ""));
+                let name = name.trim();
+                if name.is_empty() {
+                    return None;
+                }
+                Some(vec![name.to_owned(), val.trim().to_owned()])
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let table = render_table(&["Name", "Value"], &rows, &[28, 56], EMPTY, color);
+    if rows.is_empty() {
+        table
+    } else {
+        format!(
+            "Cookies ({} visible to JS; HttpOnly cookies omitted)\n{table}",
+            rows.len()
+        )
+    }
+}
+
+/// Formats `storage_script` output as an `Area | Key | Value` Unicode table.
+fn format_storage_result(value: &Value, color: bool) -> String {
+    const EMPTY: &str = "No entries in localStorage or sessionStorage.";
+    let rows: Vec<Vec<String>> = value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let area = item.get("area").and_then(Value::as_str)?;
+                    let key = item.get("key").and_then(Value::as_str)?;
+                    let val = item
+                        .get("value")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned();
+                    Some(vec![area.to_owned(), key.to_owned(), val])
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let table = render_table(
+        &["Area", "Key", "Value"],
+        &rows,
+        &[10, 28, 48],
+        EMPTY,
+        color,
+    );
+    if rows.is_empty() {
+        table
+    } else {
+        let unit = if rows.len() == 1 { "entry" } else { "entries" };
+        format!("Web Storage ({} {unit})\n{table}", rows.len())
+    }
 }
 
 /// Writes `bytes` to the first of `<stem>_1.<extension>`, `<stem>_2...` in `dir`
@@ -1356,7 +1770,7 @@ mod tests {
             ["evaluate 1 + 1", "evaluate document.title", "evaluate nope"]
         );
         assert!(text.contains("execution: 2\n"), "{text}");
-        assert!(text.contains("(Sb+) \"Login\"\n"), "{text}");
+        assert!(text.contains("(sbdb) \"Login\"\n"), "{text}");
         assert!(
             text.contains("error: ") && text.contains("ReferenceError: nope"),
             "{text}"
@@ -1504,7 +1918,7 @@ mod tests {
         assert_eq!(parse("?"), Command::Help);
         assert_eq!(parse("   "), Command::Empty);
         assert_eq!(parse("go now"), Command::Unknown("go"));
-        // The short forms pdbp users type.
+        // Short debugger command aliases.
         assert_eq!(parse("r"), Command::Retry);
         assert_eq!(parse("retry"), Command::Retry);
         assert_eq!(parse("l"), Command::List);
@@ -1657,7 +2071,7 @@ mod tests {
             "  10     let step_10 = 10;".to_owned(),
             "".to_owned(),
             "Perform your manual actions in the browser now.".to_owned(),
-            "Commands: c continue | s screenshot | src page source | u url | js <expr> | l list | w where | dt devtools | q quit | h help".to_owned(),
+            COMMANDS.to_owned(),
             "Type 'c' and press [ENTER] to continue execution: ".to_owned(),
         ]
         .join("\n");
@@ -1677,13 +2091,13 @@ mod tests {
 
         assert_eq!(outcome, PromptOutcome::Continue);
         let expected = [
-            "",
+            "".to_owned(),
             // The label in bold cyan.
-            "\x1b[36;1m[BREAKPOINT]\x1b[0m: Paused at login page setup.",
-            "  \x1b[2mtest:\x1b[0m  \x1b[35;1mlogin.valid_login\x1b[0m   page: \x1b[36mhttps://example.com/login\x1b[0m  \x1b[2m\"Login\"\x1b[0m",
-            "Perform your manual actions in the browser now.",
-            "\x1b[2mCommands: c continue | s screenshot | src page source | u url | js <expr> | l list | w where | dt devtools | q quit | h help\x1b[0m",
-            "Type 'c' and press [ENTER] to continue execution: ",
+            "\x1b[36;1m[BREAKPOINT]\x1b[0m: Paused at login page setup.".to_owned(),
+            "  \x1b[2mtest:\x1b[0m  \x1b[35;1mlogin.valid_login\x1b[0m   page: \x1b[36mhttps://example.com/login\x1b[0m  \x1b[2m\"Login\"\x1b[0m".to_owned(),
+            "Perform your manual actions in the browser now.".to_owned(),
+            format!("\x1b[2m{COMMANDS}\x1b[0m"),
+            "Type 'c' and press [ENTER] to continue execution: ".to_owned(),
         ]
         .join("\n");
         assert_eq!(text, expected);
@@ -1693,14 +2107,14 @@ mod tests {
     async fn a_post_mortem_names_the_error_the_step_and_marks_the_failing_line() {
         let dir = tempfile::tempdir().unwrap();
         let (scene, path) = scene_in(dir.path(), &the_test(), 2);
+        let err = SeleniumBaseError::from(ErrorKind::ElementNotFound {
+            selector: "#go".to_owned(),
+            strategy: "css".to_owned(),
+        });
+        let hint = err.hint().unwrap();
         let scene = scene
             .into_builder()
-            .failure(Failure::from_error(&SeleniumBaseError::from(
-                ErrorKind::ElementNotFound {
-                    selector: "#go".to_owned(),
-                    strategy: "css".to_owned(),
-                },
-            )))
+            .failure(Failure::from_error(&err))
             .build();
 
         let (_, text) = run_in(
@@ -1726,7 +2140,9 @@ mod tests {
             "".to_owned(),
             "  error: element not found: #go (strategy: css)".to_owned(),
             "  step:  element not found   selector #go".to_owned(),
-            "Commands: c continue | r retry | s screenshot | src page source | u url | js <expr> | l list | w where | dt devtools | q quit | h help".to_owned(),
+            "  next:  [TERMINAL]".to_owned(),
+            format!("  hint:  {hint}"),
+            POST_MORTEM_COMMANDS.to_owned(),
             "Type 'c' and press [ENTER] to continue execution: ".to_owned(),
         ]
         .join("\n");
@@ -1764,6 +2180,14 @@ mod tests {
         assert!(
             text.contains("url \x1b[36mhttps://example.com/gone\x1b[0m"),
             "the address is cyan: {text:?}"
+        );
+        assert!(
+            text.contains("\x1b[33;1m[RETRY]\x1b[0m"),
+            "retry badge in bold yellow: {text:?}"
+        );
+        assert!(
+            text.contains("\x1b[33;1mhint:\x1b[0m"),
+            "hint label in bold yellow: {text:?}"
         );
     }
 
@@ -1837,7 +2261,7 @@ mod tests {
         assert_eq!(
             after_banner,
             format!(
-                "> {path}(8)\n  test:  login.valid_login   page: https://example.com/login  \"Login\"\n(Sb+) "
+                "> {path}(8)\n  test:  login.valid_login   page: https://example.com/login  \"Login\"\n(sbdb) "
             )
         );
     }
@@ -1888,7 +2312,7 @@ mod tests {
         .await;
         assert_eq!(outcome, PromptOutcome::Continue);
         assert!(
-            text.contains("retry is only possible after a failed test (--pdb)"),
+            text.contains("retry is only possible after a failed test (--sbdb)"),
             "{text}"
         );
     }
@@ -1937,7 +2361,7 @@ mod tests {
             false,
         )
         .await;
-        assert!(text.ends_with("\n(Sb+) "), "{text:?}");
+        assert!(text.ends_with("\n(sbdb) "), "{text:?}");
 
         let (_, coloured) = run_in(
             "u\nc\n",
@@ -1947,7 +2371,10 @@ mod tests {
             true,
         )
         .await;
-        assert!(coloured.ends_with("\n\x1b[1m(Sb+) \x1b[0m"), "{coloured:?}");
+        assert!(
+            coloured.ends_with("\n\x1b[1m(sbdb) \x1b[0m"),
+            "{coloured:?}"
+        );
     }
 
     #[tokio::test]
@@ -2021,15 +2448,337 @@ mod tests {
         assert_eq!(b.unwrap(), PromptOutcome::Continue);
     }
 
+    /// A page whose `evaluate` handler is scripted per test.
+    struct EvalPage<F> {
+        handler: F,
+    }
+
+    #[async_trait]
+    impl<F> PromptPage for EvalPage<F>
+    where
+        F: Fn(&str) -> Result<Value, SeleniumBaseError> + Sync,
+    {
+        async fn url(&self) -> Result<String, SeleniumBaseError> {
+            Ok("https://example.com/app".to_owned())
+        }
+
+        async fn title(&self) -> Result<String, SeleniumBaseError> {
+            Ok("App".to_owned())
+        }
+
+        async fn screenshot_png(&self) -> Result<Vec<u8>, SeleniumBaseError> {
+            Ok(Vec::new())
+        }
+
+        async fn page_source(&self) -> Result<String, SeleniumBaseError> {
+            Ok(String::new())
+        }
+
+        async fn evaluate(&self, expression: &str) -> Result<Value, SeleniumBaseError> {
+            (self.handler)(expression)
+        }
+    }
+
+    #[test]
+    fn cookies_and_storage_commands_parse_aliases() {
+        assert_eq!(parse("cookies"), Command::Cookies);
+        assert_eq!(parse("ck"), Command::Cookies);
+        assert_eq!(parse("COOKIES"), Command::Cookies);
+        assert_eq!(parse("storage"), Command::Storage);
+        assert_eq!(parse("ls"), Command::Storage);
+        assert_eq!(parse("STORAGE"), Command::Storage);
+    }
+
+    #[tokio::test]
+    async fn find_command_renders_unicode_table_and_handles_empty_and_errors() {
+        let page = EvalPage {
+            handler: |expr: &str| {
+                if expr.contains("\".btn\"") {
+                    Ok(serde_json::json!({
+                        "selector": ".btn",
+                        "count": 12,
+                        "firstBox": [10.0, 20.0, 120.0, 36.0],
+                        "inViewport": true,
+                        "items": [
+                            {
+                                "index": 1,
+                                "tag": "button",
+                                "id": "submit",
+                                "className": "btn primary",
+                                "visible": true,
+                                "enabled": true,
+                                "text": "Sign in"
+                            },
+                            {
+                                "index": 2,
+                                "tag": "a",
+                                "id": "",
+                                "className": "btn secondary",
+                                "visible": false,
+                                "enabled": true,
+                                "text": "Cancel"
+                            }
+                        ]
+                    }))
+                } else if expr.contains("\".missing\"") {
+                    Ok(serde_json::json!({
+                        "selector": ".missing",
+                        "count": 0,
+                        "items": []
+                    }))
+                } else {
+                    Ok(serde_json::json!({
+                        "error": "SyntaxError: invalid selector"
+                    }))
+                }
+            },
+        };
+
+        let (_, text) = run_in(
+            "find .btn\nf .missing\nfind [\nc\n",
+            PromptKind::Breakpoint,
+            &page,
+            &Scene::default(),
+            false,
+        )
+        .await;
+
+        assert!(
+            text.contains(
+                "find .btn (12 matches, showing first 2)  first box: (10, 20) 120x36 [in viewport]"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains('┌') && text.contains('│') && text.contains('└'),
+            "{text}"
+        );
+        assert!(
+            text.contains("button") && text.contains("submit") && text.contains("Sign in"),
+            "{text}"
+        );
+        assert!(text.contains("no elements matched .missing"), "{text}");
+        assert!(
+            text.contains("selector error: SyntaxError: invalid selector"),
+            "{text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn cookies_command_renders_table_and_honest_empty_state() {
+        let filled = EvalPage {
+            handler: |_: &str| {
+                Ok(serde_json::json!([
+                    { "name": "session_hint", "value": "v1" },
+                    { "name": "theme", "value": "dark" }
+                ]))
+            },
+        };
+        let (_, text) = run_in(
+            "cookies\nc\n",
+            PromptKind::Breakpoint,
+            &filled,
+            &Scene::default(),
+            false,
+        )
+        .await;
+        assert!(
+            text.contains("Cookies (2 visible to JS; HttpOnly cookies omitted)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("┌") && text.contains("session_hint") && text.contains("dark"),
+            "{text}"
+        );
+
+        let empty = EvalPage {
+            handler: |_: &str| Ok(serde_json::json!([])),
+        };
+        let (_, empty_text) = run_in(
+            "ck\nc\n",
+            PromptKind::Breakpoint,
+            &empty,
+            &Scene::default(),
+            false,
+        )
+        .await;
+        assert!(
+            empty_text.contains("No cookies visible to JavaScript (HttpOnly cookies are hidden from document.cookie)."),
+            "{empty_text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn storage_command_renders_table_and_empty_state() {
+        let filled = EvalPage {
+            handler: |_: &str| {
+                Ok(serde_json::json!([
+                    { "area": "local", "key": "token", "value": "abc" },
+                    { "area": "session", "key": "step", "value": "2" }
+                ]))
+            },
+        };
+        let (_, text) = run_in(
+            "storage\nc\n",
+            PromptKind::Breakpoint,
+            &filled,
+            &Scene::default(),
+            false,
+        )
+        .await;
+        assert!(text.contains("Web Storage (2 entries)"), "{text}");
+        assert!(
+            text.contains("Area") && text.contains("local") && text.contains("session"),
+            "{text}"
+        );
+
+        let empty = EvalPage {
+            handler: |_: &str| Ok(serde_json::json!([])),
+        };
+        let (_, empty_text) = run_in(
+            "ls\nc\n",
+            PromptKind::Breakpoint,
+            &empty,
+            &Scene::default(),
+            false,
+        )
+        .await;
+        assert!(
+            empty_text.contains("No entries in localStorage or sessionStorage."),
+            "{empty_text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn js_print_and_html_commands_apply_syntax_highlighting_when_colored() {
+        let page = EvalPage {
+            handler: |expr: &str| {
+                if expr == "obj" {
+                    Ok(serde_json::json!({ "ok": true, "n": 42, "msg": "hi\x1b[2J" }))
+                } else {
+                    Ok(serde_json::json!("<div id=\"app\">ok\x1b[31m</div>"))
+                }
+            },
+        };
+
+        let (_, colored) = run_in(
+            "js obj\np obj\nhtml #app\nc\n",
+            PromptKind::Breakpoint,
+            &page,
+            &Scene::default(),
+            true,
+        )
+        .await;
+        assert!(
+            colored.contains("\x1b[36m\"ok\"\x1b[0m"),
+            "JSON key cyan: {colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[33mtrue\x1b[0m"),
+            "JSON bool yellow: {colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[35m42\x1b[0m"),
+            "JSON number magenta: {colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[94m<div\x1b[0m"),
+            "HTML tag light-blue: {colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[33mid\x1b[0m"),
+            "HTML attr name yellow: {colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[32m\"app\"\x1b[0m"),
+            "HTML attr value green: {colored:?}"
+        );
+        assert!(
+            !colored.contains("\x1b[2J"),
+            "hostile JSON escape stripped: {colored:?}"
+        );
+        assert!(
+            !colored.contains("ok\x1b[31m"),
+            "hostile HTML escape stripped: {colored:?}"
+        );
+
+        let (_, plain) = run_in(
+            "html #app\nc\n",
+            PromptKind::Breakpoint,
+            &page,
+            &Scene::default(),
+            false,
+        )
+        .await;
+        assert!(
+            !plain.contains('\x1b'),
+            "plain output has no escapes: {plain:?}"
+        );
+        assert!(plain.contains("<div id=\"app\">ok"), "{plain}");
+    }
+
+    #[test]
+    fn failure_lines_renders_every_remediation_badge_and_hint() {
+        let cases = [
+            (
+                SeleniumBaseError::wait_timeout("visible #save", None),
+                "[RETRY]",
+                "\x1b[33;1m[RETRY]\x1b[0m",
+            ),
+            (
+                SeleniumBaseError::session_not_started(),
+                "[RESTART SESSION]",
+                "\x1b[31;1m[RESTART SESSION]\x1b[0m",
+            ),
+            (
+                SeleniumBaseError::captcha("Turnstile", 1, "still present"),
+                "[SOLVE CHALLENGE]",
+                "\x1b[35;1m[SOLVE CHALLENGE]\x1b[0m",
+            ),
+            (
+                SeleniumBaseError::invalid_selector("["),
+                "[FIX INPUT]",
+                "\x1b[36;1m[FIX INPUT]\x1b[0m",
+            ),
+            (
+                SeleniumBaseError::assertion_failed("mismatch"),
+                "[TERMINAL]",
+                "\x1b[31;1m[TERMINAL]\x1b[0m",
+            ),
+        ];
+
+        for (error, plain_badge, colored_badge) in cases {
+            let failure = Failure::from_error(&error);
+            let plain = failure_lines(&failure, false);
+            assert!(
+                plain.contains(&format!("  next:  {plain_badge}\n")),
+                "{plain}"
+            );
+            assert!(plain.contains("  hint:  "), "{plain}");
+            assert!(!plain.contains('\x1b'), "{plain:?}");
+
+            let colored = failure_lines(&failure, true);
+            assert!(colored.contains(colored_badge), "{colored:?}");
+            assert!(colored.contains("\x1b[33;1mhint:\x1b[0m"), "{colored:?}");
+        }
+    }
+
     #[cfg(feature = "tui")]
     #[test]
     fn tui_command_and_scene_lines_parse_cleanly() {
         assert_eq!(parse("tui"), Command::Tui);
-        let parsed =
-            parse_scene_lines("   9  sb.open(url).await?;\n  10 -> sb.click(\"#go\").await?;");
-        assert_eq!(parsed.len(), 2);
-        assert!(!parsed[0].2);
-        assert!(parsed[1].2);
-        assert_eq!(parsed[1].0, 10);
+        let parsed = parse_scene_lines(
+            "   1     async fn login(sb: Sb) -> Result<()> {\n   9  sb.open(url).await?;\n  10 -> sb.click(\"#go\").await?;\n  11 >> sb.assert_text(\"ok\", \"#msg\").await?;",
+        );
+        assert_eq!(parsed.len(), 4);
+        assert!(
+            !parsed[0].2,
+            "return arrow in fn signature is not an active marker"
+        );
+        assert!(!parsed[1].2);
+        assert!(parsed[2].2);
+        assert_eq!(parsed[2].0, 10);
+        assert!(parsed[3].2, "post-mortem >> marker is active");
+        assert_eq!(parsed[3].0, 11);
     }
 }

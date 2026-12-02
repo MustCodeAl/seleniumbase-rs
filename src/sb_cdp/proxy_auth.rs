@@ -45,6 +45,7 @@ pub(super) struct ProxyAuth {
     started: AtomicBool,
     /// Tabs of an attached browser whose prompts are already being answered,
     /// by target id, so a tab the browser reports twice is set up once.
+    #[cfg(any(feature = "webdriver", test))]
     guarded: Mutex<HashSet<String>>,
 }
 
@@ -110,6 +111,7 @@ impl ProxyAuth {
 
     /// `true` the first time a tab (by target id) is named: whoever gets it
     /// turns the tab's password handling on.
+    #[cfg(any(feature = "webdriver", test))]
     pub(super) fn claim_target(&self, target: &str) -> bool {
         locked(&self.guarded).insert(target.to_owned())
     }

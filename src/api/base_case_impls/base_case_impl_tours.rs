@@ -269,7 +269,7 @@ impl BaseCase {
         theme_color: Option<&str>,
         hover_color: Option<&str>,
     ) -> Result<(), SeleniumBaseError> {
-        self.introjs_colors = IntroJsColors::new(theme_color, hover_color)?;
+        self.introjs_colors = IntroJsColors::try_new(theme_color, hover_color)?;
         Ok(())
     }
 

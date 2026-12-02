@@ -43,6 +43,7 @@ impl BeautifulSoup {
     /// Like a browser, the parser supplies the `html`, `head` and `body`
     /// elements a snippet leaves out. Use [`parse_fragment`](Self::parse_fragment)
     /// to parse a snippet as it is.
+    #[must_use]
     pub fn parse(html: &str) -> Self {
         Self {
             document: Rc::new(Html::parse_document(html)),
@@ -50,6 +51,7 @@ impl BeautifulSoup {
     }
 
     /// Parses HTML from a fragment.
+    #[must_use]
     pub fn parse_fragment(html: &str) -> Self {
         Self {
             document: Rc::new(Html::parse_fragment(html)),
@@ -170,6 +172,7 @@ impl SoupNode {
     }
 
     /// Returns the value of an attribute, if present.
+    #[must_use]
     pub fn attr(&self, name: &str) -> Option<String> {
         self.attributes.get(name).cloned()
     }
@@ -184,6 +187,7 @@ impl SoupNode {
     }
 
     /// Whether the element has the class `name`.
+    #[must_use]
     pub fn has_class(&self, name: &str) -> bool {
         self.classes().any(|class| class == name)
     }

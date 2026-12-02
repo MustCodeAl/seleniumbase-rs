@@ -8,7 +8,7 @@ Modern AI and LLM workflows need clean, structured data from web pages instead o
 
 <Note>
 
-Since v0.10.0, structured DOM extraction, HTML-to-Markdown conversion, JSON-LD parsing, table parsing, `FormData`, and AI prompt builders live in `seleniumbase-rs-plugin-extractor` inside [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins) (see the [extractor plugin](/plugins/builtin/extractor) reference and [langchain plugin](/plugins/community/langchain)).
+Structured DOM extraction, HTML-to-Markdown conversion, JSON-LD parsing, table parsing, `FormData`, and AI prompt builders live in `seleniumbase-rs-plugin-extractor` inside [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins) (see the [extractor plugin](/plugins/builtin/extractor) reference and [langchain plugin](/plugins/community/langchain)).
 
 </Note>
 
@@ -30,7 +30,7 @@ Since v0.10.0, structured DOM extraction, HTML-to-Markdown conversion, JSON-LD p
 
 <Visibility for="agents">
 
-Summary for AI exports: Since v0.10.0, extraction moved out of `seleniumbase-rs` core into `seleniumbase-rs-plugin-extractor` (`MustCodeAl/seleniumbase-rs-plugins`). Fetch HTML with `page.content().await?` (pure CDP) or `sb.page_source().await?` (WebDriver), then call `seleniumbase_rs_plugin_extractor::html::{html_to_markdown, html_to_markdown_with, MarkdownOptions, PageMetadata, extract_json_ld, extract_json_ld_raw, TableData, FormData}`. Enable `features = ["ai"]` for `seleniumbase_rs_plugin_extractor::ai::{AiPromptBuilder, AiExtractionPrompt, object_schema, parse_ai_response, parse_ai_records}`.
+Summary for AI exports: structured extraction lives in `seleniumbase-rs-plugin-extractor` (`MustCodeAl/seleniumbase-rs-plugins`). Fetch HTML with `page.content().await?` (pure CDP) or `sb.page_source().await?` (WebDriver), then call `seleniumbase_rs_plugin_extractor::html::{html_to_markdown, html_to_markdown_with, MarkdownOptions, PageMetadata, extract_json_ld, extract_json_ld_raw, TableData, FormData}`. Enable `features = ["ai"]` for `seleniumbase_rs_plugin_extractor::ai::{AiPromptBuilder, AiExtractionPrompt, object_schema, parse_ai_response, parse_ai_records}`.
 
 </Visibility>
 

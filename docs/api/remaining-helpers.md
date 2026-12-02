@@ -152,10 +152,10 @@ itself (`save_screenshot_to_logs`) never replace an earlier one.
 
 <Badge color="purple">Plugin: seleniumbase-rs-plugin-ocr</Badge>
 
-Since v0.10.0, OCR model resolution and PNG text extraction live in
+OCR model resolution and PNG text extraction live in
 `seleniumbase-rs-plugin-ocr` inside
-[seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)
-(moved out of `seleniumbase-rs` core). Add `seleniumbase-rs-plugin-ocr` from
+[seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins).
+Add `seleniumbase-rs-plugin-ocr` from
 `seleniumbase-rs-plugins` to read text from page screenshots or PNG bytes via its
 task or library helpers (`OCR_MODELS`, `resolve_models_dir`, `validate_png_header`).
 

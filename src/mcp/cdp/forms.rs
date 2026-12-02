@@ -91,7 +91,7 @@ async fn type_text(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     )?;
     let timeout = args.seconds_or("timeout", 5.0)?;
     let session = ctx.session().await?;
-    let page = &session.page;
+    let page = &session.inner().page;
     let field = page.locator(&selector).with_timeout(timeout);
 
     match mode {
@@ -132,6 +132,7 @@ async fn select_option(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         };
     ctx.session()
         .await?
+        .inner()
         .page
         .locator(dropdown)
         .select_option(choice)
@@ -148,7 +149,11 @@ async fn focus_element(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     )?;
     let timeout = args.seconds_or("timeout", 5.0)?;
     let session = ctx.session().await?;
-    let element = session.page.locator(&selector).with_timeout(timeout);
+    let element = session
+        .inner()
+        .page
+        .locator(&selector)
+        .with_timeout(timeout);
     match action {
         "scroll_to_element" => element.scroll_into_view().await?,
         "focus" => element.focus().await?,

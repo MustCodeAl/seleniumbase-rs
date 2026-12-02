@@ -1,11 +1,11 @@
-//! Run-wide settings for a [`BaseCase`](crate::BaseCase): the Python
+//! Run-wide settings for a `BaseCase` (feature `webdriver`): the Python
 //! `--demo`, `--slow`, `--demo-sleep`, `--message-duration`,
 //! `--skip-js-waits`, `--record-sleep`, `--visual-baseline`, `--highlights`,
 //! `--interval`, `--verify-delay`, `--check-js`, `--wfa`,
 //! `--disable-beforeunload` and `--timeout-multiplier` options.
 //!
 //! Python reads these from the pytest command line. Here they are plain data a
-//! test hands to [`BaseCase::set_run_settings`](crate::BaseCase::set_run_settings):
+//! test hands to `BaseCase::set_run_settings`:
 //!
 //! ```
 //! use std::time::Duration;
@@ -18,14 +18,19 @@
 //! assert_eq!(settings.pause_for(PauseKind::Full), Duration::from_millis(500));
 //! ```
 
+#[cfg(any(feature = "webdriver", test))]
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+#[cfg(any(feature = "webdriver", test))]
 use serde_json::{Value, json};
 
+#[cfg(any(feature = "webdriver", test))]
 use crate::api::html::BeautifulSoup;
+#[cfg(any(feature = "webdriver", test))]
 use crate::artifacts::{confined_path, safe_stem};
+#[cfg(any(feature = "webdriver", test))]
 use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// How long demo mode and slow mode pause after an action unless
@@ -249,7 +254,7 @@ impl RunSettingsBuilder {
     }
 
     /// How long waits last unless a call names a time: the default of
-    /// [`BaseCase::set_timeout`](crate::BaseCase::set_timeout), in whole
+    /// `BaseCase::set_timeout`, in whole
     /// seconds, so a part of a second rounds up. Python has no such option;
     /// its constants (`SMALL_TIMEOUT`, `LARGE_TIMEOUT`) are per call.
     #[must_use]
@@ -310,7 +315,7 @@ impl RunSettingsBuilder {
     }
 
     /// Check the browser's log for JavaScript errors after every page load
-    /// (`--check-js`), as [`BaseCase::assert_no_js_errors`](crate::BaseCase::assert_no_js_errors)
+    /// (`--check-js`), as `BaseCase::assert_no_js_errors`
     /// does. Only Chromium-based browsers have such a log; for the others
     /// this does nothing.
     #[must_use]
@@ -321,7 +326,7 @@ impl RunSettingsBuilder {
 
     /// Wait for the AngularJS requests of a page to finish after every page
     /// load and click (`--wfa`, `--wait-for-angularjs`), as
-    /// [`BaseCase::wait_for_angularjs`](crate::BaseCase::wait_for_angularjs)
+    /// `BaseCase::wait_for_angularjs`
     /// does. A page without AngularJS does not wait.
     #[must_use]
     pub fn wait_for_angularjs(mut self, on: bool) -> Self {
@@ -331,7 +336,7 @@ impl RunSettingsBuilder {
 
     /// Switch off the page's `beforeunload` dialog after every page load
     /// (`--disable-beforeunload`), as
-    /// [`BaseCase::disable_beforeunload`](crate::BaseCase::disable_beforeunload)
+    /// `BaseCase::disable_beforeunload`
     /// does. Only Chromium-based browsers show that dialog; for the others
     /// this does nothing.
     #[must_use]
@@ -510,6 +515,7 @@ impl RunSettings {
 /// # Errors
 ///
 /// Returns [`ErrorKind::InvalidConfig`] for any other value.
+#[cfg(any(feature = "webdriver", test))]
 pub(crate) fn check_level(level: f64) -> Result<u8, SeleniumBaseError> {
     (0..=3)
         .find(|&allowed| f64::from(allowed) == level)
@@ -526,12 +532,14 @@ pub(crate) fn check_level(level: f64) -> Result<u8, SeleniumBaseError> {
 /// # Errors
 ///
 /// Returns [`ErrorKind::InvalidConfig`] if `name` is not a plain name.
+#[cfg(any(feature = "webdriver", test))]
 pub(crate) fn baseline_dir(name: &str) -> Result<PathBuf, SeleniumBaseError> {
     let name = if name.is_empty() { "default" } else { name };
     confined_path(&test_baseline_folder(), name)
 }
 
 /// The running test's folder of visual baselines: `visual_baseline/<test>`.
+#[cfg(any(feature = "webdriver", test))]
 pub(crate) fn test_baseline_folder() -> PathBuf {
     // Python's test id is the test's name. Rust has no such thing, but the
     // test harness names the thread that runs a test after it.
@@ -542,18 +550,19 @@ pub(crate) fn test_baseline_folder() -> PathBuf {
 }
 
 /// The running test's folder of pixel baselines for
-/// [`BaseCase::assert_visual_match`](crate::BaseCase::assert_visual_match):
+/// `BaseCase::assert_visual_match`:
 /// `visual_baseline/<test id>`, the [`current_test_id`](crate::common::test_id::current_test_id).
 ///
 /// Unlike `check_window`'s folder, which keeps Python's name (the test
 /// function alone), it tells apart tests of the same name in other modules
 /// or test files, so none compares its screenshot with another's.
-#[cfg(feature = "visual")]
+#[cfg(all(feature = "visual", any(feature = "webdriver", test)))]
 pub(crate) fn visual_match_folder() -> PathBuf {
     Path::new("visual_baseline").join(crate::common::test_id::current_test_id())
 }
 
 /// The files of a baseline that must all be there for it to be compared.
+#[cfg(any(feature = "webdriver", test))]
 const BASELINE_FILES: [&str; 5] = [
     "baseline.png",
     "page_url.txt",
@@ -563,6 +572,7 @@ const BASELINE_FILES: [&str; 5] = [
 ];
 
 /// What each level of `tags_level_N.txt` fails on, as Python words it.
+#[cfg(any(feature = "webdriver", test))]
 const LEVEL_FAILURES: [&str; 3] = [
     "HTML tags don't match the baseline!",
     "HTML tag attribute names don't match the baseline!",
@@ -573,6 +583,7 @@ const LEVEL_FAILURES: [&str; 3] = [
 /// `[tag, [attribute names]]` and `[tag, [[name, value]]]`, attributes sorted
 /// by name. These are the entries of Python's `tags_level_1.txt` to
 /// `tags_level_3.txt`.
+#[cfg(any(feature = "webdriver", test))]
 fn tag_levels(html: &str) -> Result<[Vec<Value>; 3], SeleniumBaseError> {
     let mut levels: [Vec<Value>; 3] = Default::default();
     for node in BeautifulSoup::parse(html).find_all("body *")? {
@@ -593,6 +604,7 @@ fn tag_levels(html: &str) -> Result<[Vec<Value>; 3], SeleniumBaseError> {
 
 /// An attribute's value as BeautifulSoup gives it: a list of words for the
 /// attributes that hold a list (`class`, `rel` on a link, ...), else a string.
+#[cfg(any(feature = "webdriver", test))]
 fn attribute_value(tag: &str, name: &str, value: &str) -> Value {
     let is_list = matches!(
         (tag, name),
@@ -614,6 +626,7 @@ fn attribute_value(tag: &str, name: &str, value: &str) -> Value {
 }
 
 /// `scheme://host[:port]` of `url`, as Python's `get_domain_url` gives it.
+#[cfg(any(feature = "webdriver", test))]
 fn domain(url: &str) -> String {
     match reqwest::Url::parse(url) {
         Ok(parsed) if parsed.origin().is_tuple() => parsed.origin().ascii_serialization(),
@@ -623,6 +636,7 @@ fn domain(url: &str) -> String {
 }
 
 /// Where the entries first differ, if they do.
+#[cfg(any(feature = "webdriver", test))]
 fn first_difference(saved: &[Value], current: &[Value]) -> Option<String> {
     match saved.iter().zip(current).position(|(old, new)| old != new) {
         Some(at) => Some(format!(
@@ -640,12 +654,14 @@ fn first_difference(saved: &[Value], current: &[Value]) -> Option<String> {
     }
 }
 
+#[cfg(any(feature = "webdriver", test))]
 fn write_baseline(dir: &Path, file: &str, bytes: &[u8]) -> Result<(), SeleniumBaseError> {
     std::fs::write(dir.join(file), bytes).map_err(|e| {
         SeleniumBaseError::invalid_config(format!("failed to write {file} of the baseline: {e}"))
     })
 }
 
+#[cfg(any(feature = "webdriver", test))]
 fn read_baseline(dir: &Path, file: &str) -> Result<String, SeleniumBaseError> {
     std::fs::read_to_string(dir.join(file)).map_err(|e| {
         SeleniumBaseError::invalid_config(format!("failed to read {file} of the baseline: {e}"))
@@ -659,6 +675,7 @@ fn read_baseline(dir: &Path, file: &str) -> Result<String, SeleniumBaseError> {
 ///
 /// Returns [`ErrorKind::AssertionFailed`] for a difference and another
 /// error if the baseline cannot be read or written.
+#[cfg(any(feature = "webdriver", test))]
 pub(crate) fn check_page_structure(
     dir: &Path,
     url: &str,
@@ -723,6 +740,7 @@ pub(crate) fn check_page_structure(
 /// # Errors
 ///
 /// Returns `result`'s error unless it is a difference found at level 0.
+#[cfg(any(feature = "webdriver", test))]
 pub(crate) fn apply_check_level(
     result: Result<(), SeleniumBaseError>,
     level: f64,
@@ -978,12 +996,14 @@ mod tests {
         assert_eq!(settings.scale_timeout(10), 24 * 60 * 60);
     }
 
+    #[cfg(feature = "webdriver")]
     fn case(settings: RunSettings) -> crate::BaseCase {
         let mut case = crate::BaseCase::without_session(crate::BrowserConfig::default());
         case.set_run_settings(settings);
         case
     }
 
+    #[cfg(feature = "webdriver")]
     #[tokio::test]
     async fn sleep_is_recorded_only_when_asked() {
         let quiet = case(RunSettings::default());
@@ -998,6 +1018,7 @@ mod tests {
         assert_eq!(actions[0].command.value().as_deref(), Some("0"));
     }
 
+    #[cfg(feature = "webdriver")]
     #[tokio::test]
     async fn skipping_the_js_waits_returns_before_asking_the_page() {
         // Without a browser the page cannot be asked, so a wait that did ask
@@ -1010,6 +1031,7 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(1));
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn a_case_keeps_the_settings_it_is_given() {
         let settings = RunSettings::builder().demo_mode(true).build();

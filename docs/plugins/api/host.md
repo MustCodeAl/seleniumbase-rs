@@ -115,7 +115,9 @@ plugin error: options were given for `shield`, which is not in `enable` ([plugin
 | `plugin-tor` | `plugins`, and `seleniumbase-rs-plugins-builtin/tor` |
 | `plugins-builtin` | every `plugin-*` feature above |
 
-The library's default features are empty. The command-line package
+The library's default feature set is `default = ["webdriver"]` (disable with
+`default-features = false` or use `seleniumbase-rs-cdp` for Pure CDP only);
+plugins stay off by default. The command-line package
 `seleniumbase-rs-cli` has `plugins-builtin` among its defaults and passes
 `plugins` and each `plugin-*` through. Both plugin dependencies come from
 `https://github.com/MustCodeAl/seleniumbase-rs-plugins` at

@@ -78,3 +78,94 @@ fn human_typing_deterministic_with_same_seed() {
     let c = keystroke_delays(text, 50, 120, 1000);
     assert_ne!(a, c);
 }
+
+#[cfg(feature = "test-util")]
+mod page_human {
+    use seleniumbase_rs::sb_cdp::{Browser, MockCtrl, Page, Point};
+    use serde_json::{Value, json};
+
+    fn value(v: Value) -> Value {
+        json!({ "result": { "value": v } })
+    }
+
+    async fn page_with_element() -> (Page, MockCtrl) {
+        let (browser, mock) = Browser::new_mocked();
+        mock.on("Runtime.evaluate", |params| {
+            let expression = params["expression"].as_str().unwrap_or_default();
+            Ok(if expression.contains("window.innerWidth") {
+                value(json!([1000.0, 800.0]))
+            } else if expression.contains("__sbcdp.center(") {
+                value(json!({ "x": 500.0, "y": 400.0, "covered": false }))
+            } else if expression.contains("__sbcdp.info(") {
+                value(json!({
+                    "tag": "button", "text": "", "html": "", "attributes": {}, "visible": true,
+                    "rect": { "x": 400.0, "y": 375.0, "width": 200.0, "height": 50.0 },
+                }))
+            } else if expression.contains(".length > 0") || expression.contains(".some(") {
+                value(json!(true))
+            } else {
+                value(Value::Null)
+            })
+        });
+        (browser.default_page().await.unwrap(), mock)
+    }
+
+    fn mouse_events(mock: &MockCtrl, kind: &str) -> Vec<Point> {
+        mock.calls_to("Input.dispatchMouseEvent")
+            .into_iter()
+            .filter(|call| call.params["type"] == kind)
+            .map(|call| {
+                Point::new(
+                    call.params["x"].as_f64().unwrap(),
+                    call.params["y"].as_f64().unwrap(),
+                )
+            })
+            .collect()
+    }
+
+    fn typed_result(mock: &MockCtrl) -> String {
+        let mut field = String::new();
+        for call in mock.calls_to("Input.dispatchKeyEvent") {
+            if !matches!(call.params["type"].as_str(), Some("keyDown" | "rawKeyDown")) {
+                continue;
+            }
+            match call.params["key"].as_str().unwrap() {
+                "Shift" | "Control" | "Alt" | "Meta" => {}
+                "Backspace" => {
+                    field.pop();
+                }
+                "Enter" => field.push('\n'),
+                "Tab" => field.push('\t'),
+                key => field.push_str(key),
+            }
+        }
+        field
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn page_human_click_uses_the_human_engine_path_and_click() {
+        let (page, mock) = page_with_element().await;
+
+        page.human_click("#submit").await.unwrap();
+
+        let moves = mouse_events(&mock, "mouseMoved");
+        assert!(
+            moves.len() > 10,
+            "Page::human_click moves along a multi-step curved path, got {}",
+            moves.len()
+        );
+        assert_eq!(mouse_events(&mock, "mousePressed").len(), 1);
+        assert_eq!(mouse_events(&mock, "mouseReleased").len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn page_human_type_focuses_with_human_path_and_types_text() {
+        let (page, mock) = page_with_element().await;
+
+        page.human_type("#input", "hi").await.unwrap();
+
+        assert!(mouse_events(&mock, "mouseMoved").len() > 10);
+        assert_eq!(mouse_events(&mock, "mousePressed").len(), 1);
+        assert_eq!(typed_result(&mock), "hi");
+    }
+}

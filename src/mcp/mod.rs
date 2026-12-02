@@ -122,7 +122,7 @@ impl Profile {
 }
 
 impl std::str::FromStr for Profile {
-    type Err = String;
+    type Err = crate::error::SeleniumBaseError;
 
     fn from_str(name: &str) -> Result<Self, Self::Err> {
         Self::ALL
@@ -130,9 +130,9 @@ impl std::str::FromStr for Profile {
             .find(|profile| profile.name() == name)
             .ok_or_else(|| {
                 let known: Vec<_> = Self::ALL.iter().map(|profile| profile.name()).collect();
-                format!(
-                    "unknown server {name:?}; expected one of: {}",
-                    known.join(", ")
+                crate::error::SeleniumBaseError::parse(
+                    name,
+                    format!("an MCP server profile: {}", known.join(", ")),
                 )
             })
     }
@@ -421,7 +421,10 @@ mod tests {
                     .map(|tool| tool["name"].as_str().unwrap())
                     .collect();
                 assert_eq!(names, expected);
-                assert_eq!(names.len(), 12);
+                assert_eq!(
+                    names.len(),
+                    12 + usize::from(cfg!(feature = "mcp-tokensave"))
+                );
 
                 send(
                     &mut client,

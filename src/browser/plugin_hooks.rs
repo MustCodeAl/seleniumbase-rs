@@ -28,7 +28,7 @@ use thirtyfour::WebDriver;
 
 use crate::browser::config::{Browser, BrowserConfig};
 use crate::browser::devtools::CdpClient;
-use crate::browser::options::chromium::without_credentials;
+use crate::browser::options::without_credentials;
 use crate::browser::options::{FirefoxOptions, FirefoxPreference};
 use crate::error::SeleniumBaseError;
 use crate::plugin_host::{convert, guard};

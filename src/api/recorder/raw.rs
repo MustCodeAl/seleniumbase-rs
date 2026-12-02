@@ -49,6 +49,7 @@ pub struct RawAction {
 
 impl RawAction {
     /// Builds an action.
+    #[must_use]
     pub fn new(kind: &str, arg: Value, detail: Value, time_ms: i64) -> Self {
         Self {
             kind: kind.to_owned(),

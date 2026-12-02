@@ -244,28 +244,40 @@ pub enum Started {
 /// A locked view of the running session.
 ///
 /// Holding it keeps other tool calls waiting, which is what a single shared
-/// browser needs: two clicks must not interleave. It dereferences to the session.
+/// browser needs: two clicks must not interleave. Access the active session
+/// with [`inner`](Self::inner) or [`inner_mut`](Self::inner_mut).
 pub struct Session<S> {
     guard: OwnedMappedMutexGuard<Option<S>, S>,
 }
 
-impl<S> std::ops::Deref for Session<S> {
-    type Target = S;
-
-    fn deref(&self) -> &Self::Target {
+impl<S> Session<S> {
+    /// Shared borrow of the active session.
+    #[must_use]
+    pub fn inner(&self) -> &S {
         &self.guard
+    }
+
+    /// Exclusive borrow of the active session.
+    pub fn inner_mut(&mut self) -> &mut S {
+        &mut self.guard
     }
 }
 
-impl<S> std::ops::DerefMut for Session<S> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.guard
+impl<S> AsRef<S> for Session<S> {
+    fn as_ref(&self) -> &S {
+        self.inner()
+    }
+}
+
+impl<S> AsMut<S> for Session<S> {
+    fn as_mut(&mut self) -> &mut S {
+        self.inner_mut()
     }
 }
 
 impl<S: std::fmt::Debug> std::fmt::Debug for Session<S> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Debug::fmt(&**self, f)
+        std::fmt::Debug::fmt(&*self.guard, f)
     }
 }
 

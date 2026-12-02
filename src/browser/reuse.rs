@@ -78,7 +78,6 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use thirtyfour::prelude::{WebDriver, WebDriverResult};
 use thirtyfour::session::http::{Body, HttpClient};
@@ -87,6 +86,7 @@ use tracing::{debug, info, warn};
 use crate::browser::config::BrowserConfig;
 use crate::browser::devtools::CdpClient;
 use crate::browser::launcher::DriverProcess;
+pub use crate::browser::options::ReuseClass;
 use crate::browser::session::BrowserSession;
 use crate::browser::virtual_display::XvfbProcess;
 use crate::error::SeleniumBaseError;
@@ -161,39 +161,6 @@ pub fn parse_crumbs(value: Option<&str>) -> Result<bool, SeleniumBaseError> {
             "{CRUMBS_VAR} must be true or false, got {text:?}"
         ))),
     }
-}
-
-/// Which tests share a browser under Python's `--rcs`. See the
-/// [module documentation](self#what-plays-the-role-of-a-test-class).
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ReuseClass {
-    /// The tests of one Rust module, read from the name of the thread the test
-    /// runs on.
-    TestModule,
-    /// The tests that give this name.
-    Named(String),
-}
-
-impl ReuseClass {
-    /// The class this stands for on the calling thread: the name, or the
-    /// module of the test running on this thread.
-    #[must_use]
-    pub fn resolve(&self) -> String {
-        match self {
-            Self::Named(name) => name.clone(),
-            Self::TestModule => test_module(std::thread::current().name()),
-        }
-    }
-}
-
-/// The module of the test a libtest thread runs: the thread's name without its
-/// last `::` segment, or the empty string (the root module) for a name without
-/// one or a thread without a name.
-fn test_module(thread_name: Option<&str>) -> String {
-    thread_name
-        .and_then(|name| name.rsplit_once("::"))
-        .map_or_else(String::new, |(module, _)| module.to_owned())
 }
 
 /// What two sessions must share to use the same browser: the configuration the
@@ -557,6 +524,7 @@ fn shutdown(registry: &Mutex<Registry>) -> usize {
 /// It does the blocking work on a thread of its own, so async code may call it,
 /// though [`drain_cleanups`](crate::common::shutdown::drain_cleanups), which
 /// calls it, is the better fit there.
+#[must_use]
 pub fn shutdown_reused_sessions() -> usize {
     shutdown(global())
 }
@@ -988,24 +956,6 @@ mod tests {
                 .build()
                 .expect("a valid config"))
         );
-    }
-
-    #[test]
-    fn the_module_of_a_test_comes_from_the_name_of_its_thread() {
-        assert_eq!(
-            test_module(Some("login::tests::valid_password")),
-            "login::tests"
-        );
-        assert_eq!(test_module(Some("valid_password")), "");
-        assert_eq!(test_module(None), "");
-        let resolved = std::thread::Builder::new()
-            .name("cart::tests::adds_an_item".to_owned())
-            .spawn(|| ReuseClass::TestModule.resolve())
-            .unwrap()
-            .join()
-            .unwrap();
-        assert_eq!(resolved, "cart::tests");
-        assert_eq!(ReuseClass::Named("Login".to_owned()).resolve(), "Login");
     }
 
     #[test]

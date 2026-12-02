@@ -37,8 +37,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Setup mise and Rust toolchain
+        uses: jdx/mise-action@v5
+        with:
+          version: "2026.12.0"
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
@@ -96,10 +98,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Setup mise and Rust toolchain
+        uses: jdx/mise-action@v5
         with:
-          components: rustfmt, clippy
+          version: "2026.12.0"
+
+      - name: Install clippy and rustfmt
+        run: mise exec -- rustup component add clippy rustfmt
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
@@ -166,7 +171,7 @@ jobs:
         shell: pwsh
 
       - name: Check formatting
-        run: cargo fmt --all -- --check
+        run: mise run fmt
 
   # The command line turns `pdf` and `mcp-server` on in the library, and a
   # workspace build unifies features, so the matrix above never builds the library
@@ -179,16 +184,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Setup mise and Rust toolchain
+        uses: jdx/mise-action@v5
         with:
-          components: clippy
+          version: "2026.12.0"
+
+      - name: Install clippy
+        run: mise exec -- rustup component add clippy
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
 
+      - name: Verify Pure CDP without WebDriver and standalone CDP crate
+        run: |
+          mise run test-no-default
+          mise run test-cdp
+
       - name: Run tests
-        run: cargo test -p seleniumbase-rs
+        run: mise run test-library
 
       - name: Run Clippy
         run: cargo clippy -p seleniumbase-rs --all-targets -- -D warnings
@@ -205,9 +218,11 @@ jobs:
       # never builds the Playwright engine. Its tests that start Chrome are `#[ignore]`d; what
       # runs here compiles the attach path and its doctests.
       - name: Playwright bridge (crates/playwright)
-        run: |
-          cargo clippy -p seleniumbase-rs-playwright --all-targets -- -D warnings
-          cargo test -p seleniumbase-rs-playwright
+        run: mise run test-playwright
+
+      # Native Rust Mermaid diagram validation (tools/diagrams).
+      - name: Check Mermaid diagrams
+        run: mise run diagrams
 
       # A broken intra-doc link, a link to a private item or a bare URL fails the build.
       # The first command documents the default members the way a workspace build unifies
@@ -254,12 +269,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Keep this in step with `rust-version` in Cargo.toml and the Dockerfile
-      # base image. The crate tracks the newest stable release; this job fails
-      # when a dependency starts to need something newer than the declared
-      # version.
-      - name: Install Rust 1.99
-        uses: dtolnay/rust-toolchain@1.99
+      # Keep `rust` in mise.toml in sync with `rust-version` in Cargo.toml and the Dockerfile.
+      - name: Setup mise and declared rust-version
+        uses: jdx/mise-action@v5
+        with:
+          version: "2026.12.0"
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
@@ -300,17 +314,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Setup mise and Rust toolchain
+        uses: jdx/mise-action@v5
+        with:
+          version: "2026.12.0"
 
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Install mdbook
-        run: cargo install mdbook
-
+      # mise-action has run `mise install`, which installs the mdBook that mise.toml pins.
       - name: Build docs
-        run: mdbook build
+        run: mise run docs
 
       - name: Upload pages artifact
         uses: actions/upload-pages-artifact@v3

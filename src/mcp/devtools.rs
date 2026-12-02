@@ -182,7 +182,7 @@ pub(super) fn probe<S: DevSession>(ctx: Ctx<S>, selector: Option<String>) -> Pro
     Box::pin(async move {
         let mut session = ctx.try_session().await?;
         let args = json!({ "selector": selector.as_deref().map(tagged), "raw": selector });
-        let mut state = match page_op(&mut *session, "state", &args).await {
+        let mut state = match page_op(session.inner_mut(), "state", &args).await {
             Ok(state) => state,
             Err(error) => {
                 return Some(
@@ -190,7 +190,7 @@ pub(super) fn probe<S: DevSession>(ctx: Ctx<S>, selector: Option<String>) -> Pro
                 );
             }
         };
-        if let Ok(errors) = session.page_errors().await {
+        if let Ok(errors) = session.inner_mut().page_errors().await {
             let mut recent: Vec<Value> = state["javascript_errors"]
                 .as_array()
                 .cloned()

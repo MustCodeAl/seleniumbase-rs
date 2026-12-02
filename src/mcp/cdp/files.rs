@@ -37,7 +37,7 @@ async fn save_page(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         .settings()
         .output_path(nonempty(&args, "folder")?, name)?;
     let session = ctx.session().await?;
-    let page = &session.page;
+    let page = &session.inner().page;
 
     let bytes = match format {
         "screenshot" => page.screenshot().await?,

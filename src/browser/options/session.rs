@@ -14,10 +14,42 @@ use super::{
     CapabilityOverrides, CdpEventCapture, DriverVersion, ExtensionArchive, FirefoxOptions,
     GridProtocol, PageLoadStrategy, grid_url,
 };
-use crate::browser::config::DriverMode;
-use crate::browser::options::chromium::without_credentials;
-use crate::browser::reuse::ReuseClass;
+use crate::browser::kind::DriverMode;
+use crate::browser::options::without_credentials;
 use crate::error::SeleniumBaseError;
+
+/// Which tests share a browser under Python's `--rcs`. See the
+/// `browser::reuse` module documentation (feature `webdriver`).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReuseClass {
+    /// The tests of one Rust module, read from the name of the thread the test
+    /// runs on.
+    TestModule,
+    /// The tests that give this name.
+    Named(String),
+}
+
+impl ReuseClass {
+    /// The class this stands for on the calling thread: the name, or the
+    /// module of the test running on this thread.
+    #[must_use]
+    pub fn resolve(&self) -> String {
+        match self {
+            Self::Named(name) => name.clone(),
+            Self::TestModule => test_module(std::thread::current().name()),
+        }
+    }
+}
+
+/// The module of the test a libtest thread runs: the thread's name without its
+/// last `::` segment, or the empty string (the root module) for a name without
+/// one or a thread without a name.
+fn test_module(thread_name: Option<&str>) -> String {
+    thread_name
+        .and_then(|name| name.rsplit_once("::"))
+        .map_or_else(String::new, |(module, _)| module.to_owned())
+}
 
 /// The WebDriver server a session connects to when nothing names another.
 pub const DEFAULT_WEBDRIVER_URL: &str = "http://localhost:4444";
@@ -156,29 +188,29 @@ pub struct SessionSettings {
     pub cdp_events: CdpEventCapture,
     /// Python's `--reuse-session` (`--rs`): the tests of a run share browsers.
     ///
-    /// With it on, [`BrowserSession::connect`](crate::BrowserSession::connect) (and so
-    /// `BaseCase::new`) attaches to a browser that an earlier test started with the same
+    /// With it on, `BrowserSession::connect` (and so
+    /// `BaseCase::new`, feature `webdriver`) attaches to a browser that an earlier test started with the same
     /// configuration and has given back, after cleaning it (other windows closed, the
     /// page's storage deleted, cookies deleted if
-    /// [`crumbs`](crate::browser::reuse::crumbs) are on, `about:blank`), and
+    /// `browser::reuse::crumbs` are on, `about:blank`), and
     /// `BaseCase::quit` gives the browser back instead of closing it. One test holds a
     /// browser at a time; a test that starts while every matching browser is held gets one
     /// of its own, kept for reuse too. Idle browsers close after
-    /// [`reuse::idle_timeout`](crate::browser::reuse::idle_timeout) or at
-    /// [`shutdown_reused_sessions`](crate::shutdown_reused_sessions). The `sbrs` flag,
+    /// `browser::reuse::idle_timeout` or at
+    /// `shutdown_reused_sessions`. The `sbrs` flag,
     /// `Settings` and `SB_REUSE_SESSION` set it;
     /// [`reuse_class_session`](crate::BrowserConfigBuilder::reuse_class_session) and
     /// [`reuse_module_session`](crate::BrowserConfigBuilder::reuse_module_session) narrow
-    /// who shares (`--rcs`). See [`crate::browser::reuse`] for how it works and what differs
+    /// who shares (`--rcs`). See `browser::reuse` for how it works and what differs
     /// from Python.
     pub reuse: bool,
     /// Which tests share a browser when [`reuse`](Self::reuse) is on (Python's `--rcs`).
     /// Unset, every test of the run with the same configuration may get the same browser.
-    /// See [`crate::browser::reuse`].
+    /// See `browser::reuse` (feature `webdriver`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reuse_class: Option<ReuseClass>,
     /// Keep no cookies of a reused browser (`--crumbs`), as
-    /// [`reuse::set_crumbs(true)`](crate::browser::reuse::set_crumbs) does for the process.
+    /// `browser::reuse::set_crumbs(true)` does for the process.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub crumbs: bool,
     /// Whether the session starts the driver itself. Code only; `true` unless a caller
@@ -333,5 +365,23 @@ mod tests {
         assert_eq!(text, r#"{"reuse":false,"auto_start_driver":true}"#);
         let back: SessionSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(back, SessionSettings::default());
+    }
+
+    #[test]
+    fn the_module_of_a_test_comes_from_the_name_of_its_thread() {
+        assert_eq!(
+            test_module(Some("login::tests::valid_password")),
+            "login::tests"
+        );
+        assert_eq!(test_module(Some("valid_password")), "");
+        assert_eq!(test_module(None), "");
+        let resolved = std::thread::Builder::new()
+            .name("cart::tests::adds_an_item".to_owned())
+            .spawn(|| ReuseClass::TestModule.resolve())
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(resolved, "cart::tests");
+        assert_eq!(ReuseClass::Named("Login".to_owned()).resolve(), "Login");
     }
 }

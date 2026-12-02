@@ -106,11 +106,13 @@ pub type HtmlInspection = InspectionResult;
 
 impl InspectionResult {
     /// Returns true when no issues were found.
+    #[must_use]
     pub fn is_clean(&self) -> bool {
         self.issues.is_empty()
     }
 
     /// Returns true when at least one error-level issue exists.
+    #[must_use]
     pub fn has_errors(&self) -> bool {
         self.issues
             .iter()
@@ -127,6 +129,11 @@ impl HtmlInspector {
     ///
     /// The issues come in a fixed order: the rules in the order the module
     /// documentation lists them, each in document order.
+    ///
+    /// # Errors
+    ///
+    /// Infallible in the current implementation; returns `Result` for forward
+    /// compatibility if rule parsing or DOM traversal reports errors later.
     pub fn inspect(html: &str) -> Result<InspectionResult, SeleniumBaseError> {
         let document = Html::parse_document(html);
         let ids = collect_ids(&document);

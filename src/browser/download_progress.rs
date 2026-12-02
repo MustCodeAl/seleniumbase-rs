@@ -10,6 +10,8 @@ use std::time::Duration;
 
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 
+use crate::error::SeleniumBaseError;
+
 /// How often a spinner with no known length redraws.
 const SPINNER_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -125,13 +127,39 @@ fn style_or_default(template: &str, fallback: fn() -> ProgressStyle) -> Progress
     ProgressStyle::with_template(template).unwrap_or_else(|_| fallback())
 }
 
+/// The Chrome for Testing name of this machine's platform, such as `mac-arm64`.
+pub(crate) fn platform_label() -> Result<&'static str, SeleniumBaseError> {
+    label_for(std::env::consts::OS, std::env::consts::ARCH)
+}
+
+/// The Chrome for Testing name of the platform `os` and `arch` (as `std::env::consts` spells
+/// them) make up.
+fn label_for(os: &str, arch: &str) -> Result<&'static str, SeleniumBaseError> {
+    match (os, arch) {
+        ("macos", "aarch64") => Ok("mac-arm64"),
+        ("macos", "x86_64") => Ok("mac-x64"),
+        ("linux", "x86_64") => Ok("linux64"),
+        // Chrome for Testing has published an arm64 Linux build since Chrome 153.
+        ("linux", "aarch64") => Ok("linux-arm64"),
+        ("linux", arch) => Err(SeleniumBaseError::unsupported(format!(
+            "unsupported platform: linux-{arch}; Chrome for Testing publishes no build for it, \
+             so put a chromedriver for this machine at downloaded_drivers/chromedriver"
+        ))),
+        ("windows", "x86_64") => Ok("win64"),
+        ("windows", "x86") => Ok("win32"),
+        (os, arch) => Err(SeleniumBaseError::unsupported(format!(
+            "unsupported platform: {os}-{arch}"
+        ))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
 
     use indicatif::{ProgressDrawTarget, TermLike};
 
-    use super::{DownloadProgress, archive_name};
+    use super::{DownloadProgress, archive_name, label_for};
 
     /// Records whatever a bar would print. A quiet bar must leave it empty.
     #[derive(Debug)]
@@ -239,5 +267,33 @@ mod tests {
             "chromedriver-mac-arm64.zip",
         );
         assert_eq!(archive_name("https://user:secret@example.test"), "download");
+    }
+
+    #[test]
+    fn linux_on_arm_gets_the_arm_build_and_never_the_x86_one() {
+        // An x86-64 chromedriver cannot run on an arm64 machine, so a Docker image on an
+        // Apple-silicon or Graviton host failed to start its driver.
+        assert_eq!(label_for("linux", "aarch64").unwrap(), "linux-arm64");
+        assert_eq!(label_for("linux", "x86_64").unwrap(), "linux64");
+    }
+
+    #[test]
+    fn a_linux_architecture_with_no_build_is_refused_and_named() {
+        for arch in ["x86", "riscv64", "s390x"] {
+            let error = label_for("linux", arch).unwrap_err();
+            assert!(
+                error.to_string().contains(&format!("linux-{arch}")),
+                "{arch}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_other_systems_keep_their_labels() {
+        assert_eq!(label_for("macos", "aarch64").unwrap(), "mac-arm64");
+        assert_eq!(label_for("macos", "x86_64").unwrap(), "mac-x64");
+        assert_eq!(label_for("windows", "x86_64").unwrap(), "win64");
+        assert_eq!(label_for("windows", "x86").unwrap(), "win32");
+        assert!(label_for("freebsd", "x86_64").is_err());
     }
 }

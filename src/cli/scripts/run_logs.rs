@@ -5,7 +5,7 @@
 //! same for `downloaded_files/` and `archived_files/downloads_<epoch>/` with
 //! `--archive-downloads`. Plain `cargo test` never touches them: only
 //! `sbrs test` does, in the folder of each package the tests run in (a test's
-//! working directory is its package's), and never for `--co`.
+//! working directory is its package's), and never for `--list`.
 //!
 //! A folder that does not exist, is empty or is a symbolic link is left alone.
 //! Emptying removes what is inside the folder and keeps the folder.

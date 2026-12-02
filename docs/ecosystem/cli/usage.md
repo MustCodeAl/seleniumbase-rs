@@ -25,7 +25,7 @@ files, and more. This page covers the most common workflows.
 
 <Visibility for="agents">
 
-Summary for AI exports: `sbrs` is the command line of the `seleniumbase-rs-cli` package (`cargo install --path crates/cli`). The options of `sbrs` itself (`--uc`, `--cdp`, `--headless`, `--browser`, `--proxy`, `--proxy-list`, `--url`, ...) are global: write them before or after the subcommand, but each one once. A command that acts on a page takes it from `--url URL` (`SB_START_PAGE` or the `start_page` key of the settings file also work) and stops with status 2, before a browser starts, when it has none; `open`, `smoke`, `download-file`, `print-pdf`, `pdf-text` and `assert-pdf-text` take a URL of their own and refuse `--url`. The generators take the file as an argument: `mkfile FILE`, `mkpres FILE --es`, `mkchart FILE`, `mkrec FILE --url URL`, `print FILE -n`, `translate FILE --es` (the language is a flag), `convert FILE.py`. The page-object commands are `extract-objects`, `inject-objects`, `revert-objects` and `objectify`. `install DRIVER [VERSION]` (alias `get`) needs the driver name, and `-p` copies the driver to `SB_DRIVER_PATH_DIR`, else `/usr/local/bin`. `proxy` runs a local forward proxy and `download server` fetches the Selenium Server jar. A wrong command line prints the page of the command it reached and then `error: ...`, with status 2. Also on this page: `cdp`, `devtools`, `plugin`, `screenshot`, `save-source`, `assert-element`, `wait-for-text`, `patch-chromedriver`, `patch-chrome`, `doctor`, `prompt`, `test`, `encrypt`, `decrypt`, `report`, `run-scenario`, `mkdir`, `methods`, `options`, `behave-options`, `import-python`, `import-playwright`, `import-puppeteer` and `completions`. Every command and flag is in the [CLI reference](/ecosystem/cli/reference).
+Summary for AI exports: `sbrs` is the command line of the `seleniumbase-rs-cli` package (`cargo install --path crates/cli`). The options of `sbrs` itself (`--uc`, `--cdp`, `--headless`, `--browser`, `--proxy`, `--proxy-list`, `--url`, ...) are global: write them before or after the subcommand, but each one once. A command that acts on a page takes it from `--url URL` (`SB_START_PAGE` or the `start_page` key of the settings file also work) and stops with status 2, before a browser starts, when it has none; `open`, `smoke`, `download-file`, `print-pdf`, `pdf-text` and `assert-pdf-text` take a URL of their own and refuse `--url`. The generators take the file as an argument: `mkfile FILE`, `mkpres FILE --es`, `mkchart FILE`, `mkrec FILE --url URL`, `print FILE -n`, `translate FILE --es` (the language is a flag), `convert FILE.py`. The page-object commands are `extract-objects`, `inject-objects`, `revert-objects` and `objectify`. `install DRIVER [VERSION]` (alias `get`) needs the driver name, and `-p` copies the driver to `SB_DRIVER_PATH_DIR`, else `/usr/local/bin`. `proxy` runs a local forward proxy and `download server` fetches the Selenium Server jar. A wrong command line prints the page of the command it reached and then `error: ...`, with status 2. Also on this page: `cdp`, `devtools`, `plugin`, `screenshot`, `save-source`, `assert-element`, `wait-for-text`, `patch-chromedriver`, `patch-chrome`, `doctor`, `prompt`, `test`, `encrypt`, `decrypt`, `report`, `run-scenario`, `mkdir`, `methods`, `options`, `bdd`, `bdd-options`, `import-python`, `import-playwright`, `import-puppeteer` and `completions`. Every command and flag is in the [CLI reference](/ecosystem/cli/reference).
 
 </Visibility>
 
@@ -72,27 +72,26 @@ back through.
 ```text Unknown command
 $ sbrs nosuch
 Usage: sbrs [FLAGS] <COMMAND>
-Page commands: accept-alert  add-text  assert-attribute  assert-element
+Page commands: accept-alert  add-text  alert-text  assert-attribute  assert-element
   assert-link-text  assert-pdf-text  assert-text-not-visible
-  assert-text-visible  assert-title  cache-clear  cdp  cdp-click-element
+  assert-text-visible  assert-title  attribute  cache-clear  cdp  cdp-click-element
   cdp-type-text  check-if-unchecked  choose-file  clear-cookies
-  clear-local-storage  click-partial-link-text  click-visible-elements  deferred
-  dismiss-alert  download-file  drag-and-drop  get-alert-text  get-attribute
-  get-cookies  get-current-url  get-local-storage-item  get-property  get-text
-  get-title  get-value  get-window-position  highlight-click  hover
+  clear-local-storage  click-partial-link-text  click-visible-elements  cookies
+  deferred  dismiss-alert  download-file  drag-and-drop  highlight-click  hover
   hover-and-click  human-click  human-type  is-checked  is-element-visible
   is-link-text-visible  is-partial-link-text-visible  is-text-visible
-  load-cookies  open  pdf-text  print-pdf  remove-local-storage-item
-  save-cookies  save-source  screenshot  select-option  send-keys
-  set-local-storage-item  smoke  smooth-scroll-to  type-alert-text  uc-click
-  uc-type  uncheck-if-checked  wait-for-and-accept-alert
-  wait-for-and-dismiss-alert  wait-for-element-not-visible
-  wait-for-element-present  wait-for-ready-state-complete  wait-for-text
+  load-cookies  local-storage-get  open  pdf-text  print-pdf  property
+  remove-local-storage-item  save-cookies  save-source  screenshot  select-option
+  send-keys  set-local-storage-item  smoke  smooth-scroll-to  text  title
+  type-alert-text  uc-click  uc-type  uncheck-if-checked  url  value
+  wait-for-and-accept-alert  wait-for-and-dismiss-alert
+  wait-for-element-not-visible  wait-for-element-present
+  wait-for-ready-state-complete  wait-for-text  window-position
 Files and generators: convert  extract-objects  import-playwright
   import-puppeteer  import-python  inject-objects  mkchart  mkdir  mkfile
   mkpres  objectify  print  revert-objects  translate
 Record and replay: mkrec  recorder  replay
-Tests: behave-gui  behave-options  caseplans  commander  run-scenario  test
+Tests: bdd  bdd-options  caseplans  commander  run-scenario  test
 Drivers, grid and servers: devtools  download  grid-hub  grid-node  install
   patch-chrome  patch-chromedriver  proxy
 Security: decrypt  encrypt  fingerprint  solve-captcha
@@ -108,15 +107,15 @@ $ sbrs mkrec --uc --url=google.com
 Create a new test file with the Recorder: record your actions in a browser, then
 save them as a test.
 
-Usage: sbrs mkrec [--overwrite] [--behave] <FILE>
+Usage: sbrs mkrec [--overwrite] [--gherkin] <FILE>
 
 Arguments:
   <FILE>  The test file to create (FILE.rs)
 
 Flags:
       --overwrite                 Overwrite the file when it exists
-      --behave                    Also write the recording as a Gherkin feature
-                                  (same as --rec-behave)
+      --gherkin                   Also write the recording as a Gherkin feature
+                                  (same as --rec-gherkin)
   -h, --help                      Print help
 
 Global flags: written before or after the command; see 'sbrs --help'
@@ -133,15 +132,15 @@ $ sbrs mkrec new_test.rs --nosuch
 Create a new test file with the Recorder: record your actions in a browser, then
 save them as a test.
 
-Usage: sbrs mkrec [--overwrite] [--behave] <FILE>
+Usage: sbrs mkrec [--overwrite] [--gherkin] <FILE>
 
 Arguments:
   <FILE>  The test file to create (FILE.rs)
 
 Flags:
       --overwrite                 Overwrite the file when it exists
-      --behave                    Also write the recording as a Gherkin feature
-                                  (same as --rec-behave)
+      --gherkin                   Also write the recording as a Gherkin feature
+                                  (same as --rec-gherkin)
   -h, --help                      Print help
 
 Global flags: written before or after the command; see 'sbrs --help'
@@ -155,10 +154,10 @@ error: unexpected argument '--nosuch' found
 ```
 
 ```text No page
-$ sbrs get-text --css h1
+$ sbrs text --css h1
 Print the visible text of an element.
 
-Usage: sbrs get-text <--css <CSS>>
+Usage: sbrs text <--css <CSS>>
 
 Flags:
       --css <CSS>                 CSS selector for the target element
@@ -167,9 +166,9 @@ Flags:
 Global flags: written before or after the command; see 'sbrs --help'
 
 Examples:
-    $ sbrs --url https://example.com get-text --css p
+    $ sbrs --url https://example.com text --css p
 
-error: get-text acts on a page, and every sbrs command starts a fresh browser; give the page: sbrs --url https://example.com get-text …
+error: text acts on a page, and every sbrs command starts a fresh browser; give the page: sbrs --url https://example.com text …
 ```
 
 </CodeGroup>
@@ -202,8 +201,8 @@ six refuse `--url`, because a start page would be a second page.
 <Step title="Give any other command its page with --url" icon="link">
 
 ```bash
-./target/debug/sbrs --url https://seleniumbase.io get-title
-./target/debug/sbrs get-text --css h1 --url https://seleniumbase.io
+./target/debug/sbrs --url https://seleniumbase.io title
+./target/debug/sbrs text --css h1 --url https://seleniumbase.io
 ```
 
 `--url` (also `--start-page` and `--start_page`) is a global option, so it goes
@@ -215,7 +214,7 @@ before or after the command. A bare host such as `seleniumbase.io` gets
 <Step title="Or set the page once" icon="gear">
 
 ```bash
-SB_START_PAGE=https://seleniumbase.io ./target/debug/sbrs get-title
+SB_START_PAGE=https://seleniumbase.io ./target/debug/sbrs title
 ```
 
 The command line wins over `SB_START_PAGE`, which wins over the `start_page` key
@@ -289,7 +288,7 @@ starts. See [Choosing plugins](/plugins/selecting).
 ```bash
 ./target/debug/sbrs --url https://seleniumbase.io screenshot
 ./target/debug/sbrs --url https://seleniumbase.io save-source
-./target/debug/sbrs --url https://seleniumbase.io --save-screenshot get-title
+./target/debug/sbrs --url https://seleniumbase.io --save-screenshot title
 ```
 
 ## Assertions and waits
@@ -802,7 +801,7 @@ sbrs options                 # each browser option: flag, SB_* variable, setting
 sbrs options --markdown      # the same table, for documentation
 sbrs options --all           # and the options of sbrs test
 sbrs options --env           # the environment variables sbrs and sbrs-mcp read
-sbrs behave-options          # how Python's behave -D options map to sbrs test
+sbrs bdd-options             # how Python's behave -D options map to sbrs test
 ```
 
 `methods` is Python's `sbase methods` in Rust spelling (`sb.open(url)`,
@@ -1032,15 +1031,14 @@ An `sbrs` built without the `tui` feature prints a hint and exits with status 2.
 ```bash
 sbrs commander                  # browse and run the tests and examples of the project
 sbrs caseplans                  # write, edit and summarise a case plan for each test
-sbrs behave-gui features/       # pick Gherkin scenarios, run them, see the results
+sbrs bdd features/              # pick Gherkin scenarios, run them, see the results
 ```
 
-`caseplans` (alias `case-plans`) and `behave-gui` (alias `gui-behave`) are the
-Python Case Plans Generator and Behave Commander, which open Tkinter windows
-there. Each takes an optional folder or file; see [Case Plans
-Generator](/ecosystem/cli/caseplans) and [Behave Commander](/ecosystem/cli/behave-gui).
-`sbrs caseplans --starter` and `sbrs behave-gui --new` are the earlier
-commands that only write a file (a checklist, a new feature); they need no
+`caseplans` (alias `case-plans`) and `bdd` replace Python's Case Plans
+Generator and Behave Commander Tkinter windows with terminal apps. Each takes
+an optional folder or file; see [Case Plans Generator](/ecosystem/cli/caseplans)
+and [BDD Commander](/ecosystem/cli/behave-gui). `sbrs caseplans --starter` and
+`sbrs bdd --new` only write a file (a checklist, a new feature); they need no
 feature.
 
 ## Import Python tests
@@ -1153,7 +1151,7 @@ when you upgrade by other means, and the script comes from the version you use.
 
 With the script loaded, `sbrs install <Tab>` offers the driver names, and
 `sbrs install chromedriver sta<Tab>` completes `stable`. A global flag completes
-whether it comes before or after the command, so `sbrs get-title --hea<Tab>`
+whether it comes before or after the command, so `sbrs title --hea<Tab>`
 offers the global flags that start with `--hea`.
 
 Some words are not in the script or in any spec, because they depend on the
@@ -1238,7 +1236,7 @@ command palette when you are inside the repository; copy them to
 ## Common global flags
 
 The options of `sbrs` itself are global: write them before or after the
-command, but each one once (`sbrs --headless get-title --headless` is refused
+command, but each one once (`sbrs --headless title --headless` is refused
 with status 2). The options below are the ones you reach for most; the page of
 any command lists the rest.
 
@@ -1336,7 +1334,7 @@ Nested `@include.args` references resolve relative to the file containing them; 
 
 <Accordion title="Global flag rejected" icon="flag">
 
-**Likely cause.** The flag is written twice (`sbrs --headless get-title --headless`),
+**Likely cause.** The flag is written twice (`sbrs --headless title --headless`),
 or it is the flag of another command.
 
 **Fix.** Write a global flag once, before or after the command: `sbrs --headless open URL`
@@ -1344,11 +1342,11 @@ and `sbrs open URL --headless` are the same.
 
 </Accordion>
 
-<Accordion title="error: get-text acts on a page" icon="link">
+<Accordion title="error: text acts on a page" icon="link">
 
 **Likely cause.** The command acts on a page and no start page was given.
 
-**Fix.** Add `--url`: `sbrs --url https://example.com get-text --css p`, or set
+**Fix.** Add `--url`: `sbrs --url https://example.com text --css p`, or set
 `SB_START_PAGE`.
 
 </Accordion>

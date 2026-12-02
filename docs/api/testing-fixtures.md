@@ -26,7 +26,7 @@ Settings come from `Settings::load`: the settings file, `SB_SETTINGS_FILE`, then
 | `reruns`, `reruns_delay` | Calls the closure again after a failure. The closure must not consume what it captures. |
 | Time limit | Ends a hung attempt. |
 | Screenshot settings | On a failure, writes `latest_logs/<test id>/` with `screenshot.png`, `page_source.html` and `basic_test_info.txt` while the browser is still open. |
-| `trace`, `pdb`, `final_debug` | Debug prompts. The place of the `run` call is the spot they show. |
+| `debug_on_start`, `debug_on_fail`, `debug_on_exit` | `sbdb` debug prompts (`--debug-on-start`, `--sbdb` / `--debug-on-fail` / `--debug`, `--debug-on-exit`). The place of the `run` call is the spot they show. |
 | Dashboard, HTML, JUnit, Allure, database reports | Records the test when those settings are on, unless `without_report` or `report_to` says otherwise. |
 
 `run` returns the settings error, the launch error, the last attempt's error, the time-limit error, or the cleanup error. The panic of the last attempt is raised again after the browser closes.
@@ -106,3 +106,15 @@ Register one with `finalizer`. It does not change the test's result and returns 
 | `Outcome::Skipped(error)` | The test skipped itself. The error holds the reason. |
 
 An attempt that will run again has `attempt < attempts`. The last attempt is the test's result. The page argument is still open.
+
+## Gherkin BDD (`testing::bdd`)
+
+Enable feature `bdd` (which implies `testing`) for `rstest-bdd` Gherkin scenarios without listing `rstest-bdd` in your own `Cargo.toml`. Import everything from `seleniumbase_rs::testing::bdd`:
+
+| Item | Description |
+|------|-------------|
+| `sb()` / `sb_cdp()` | Async `#[rstest::fixture]`s yielding `SbCase` (WebDriver) or `SbCdpCase` (Pure CDP). |
+| `SbCase` | Holds a `BaseCase` (`case()`, `case_mut()`, `test_id()`, `launch()`, `launch_with(settings)`). Automatically runs scenario finalizers and closes the browser on drop/finish. |
+| `SbCdpCase` | Pure CDP scenario fixture (`launch()`, `launch_with(settings)`, `launch_with_browser(settings, logs_dir, launch)` with `test-util`). |
+| `given`, `when`, `then`, `scenario`, `scenarios`, `skip` | Re-exported `rstest-bdd` attributes and `skip` helper. |
+| `testing::bdd::steps` | Built-in English SeleniumBase step library (`builtin_steps()`, `matching_actions(text)`, `link()`, `WAIT_SECONDS = 10`). |

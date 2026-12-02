@@ -77,6 +77,7 @@ pub enum DriverVersion {
     Previous,
 }
 
+#[cfg(any(feature = "webdriver", test))]
 impl DriverVersion {
     /// The major version before the one of `stable_build`, which is what
     /// [`Previous`](Self::Previous) means once the stable build is known.

@@ -20,6 +20,12 @@ impl CdpReactor {
     /// Connects to the browser debugger at `host:port`, enables Fetch
     /// interception, and spawns a background task that continues every paused
     /// request with `header_overrides` applied.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::BrowserDisconnected`](crate::ErrorKind::BrowserDisconnected)
+    /// if discovering the debugger WebSocket, connecting, or enabling the Fetch
+    /// domain fails.
     pub async fn start(
         host: &str,
         port: u16,

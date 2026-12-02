@@ -375,11 +375,7 @@ fn navigations(run: &Run) -> Vec<String> {
 
 #[test]
 fn sb_start_page_is_the_page_a_page_command_acts_on() {
-    let run = against_a_fake_server(
-        &[("SB_START_PAGE", "https://start.test/")],
-        &[],
-        &["get-title"],
-    );
+    let run = against_a_fake_server(&[("SB_START_PAGE", "https://start.test/")], &[], &["title"]);
 
     assert!(run.output.status.success(), "{}", run.stderr());
     assert_eq!(run.stdout(), "Title: Fake page\n");
@@ -389,11 +385,11 @@ fn sb_start_page_is_the_page_a_page_command_acts_on() {
 #[test]
 fn the_start_page_beats_the_variable_under_each_name_and_may_follow_the_command() {
     for (flags, command) in [
-        (&["--url", "https://flag.test/"][..], &["get-title"][..]),
-        (&["--start-page", "https://flag.test/"], &["get-title"]),
-        (&["--start_page", "https://flag.test/"], &["get-title"]),
-        (&[], &["get-title", "--url", "https://flag.test/"]),
-        (&[], &["get-title", "--start-page=https://flag.test/"]),
+        (&["--url", "https://flag.test/"][..], &["title"][..]),
+        (&["--start-page", "https://flag.test/"], &["title"]),
+        (&["--start_page", "https://flag.test/"], &["title"]),
+        (&[], &["title", "--url", "https://flag.test/"]),
+        (&[], &["title", "--start-page=https://flag.test/"]),
     ] {
         let run = against_a_fake_server(&[("SB_START_PAGE", "https://env.test/")], flags, command);
 
@@ -412,13 +408,13 @@ fn the_start_page_beats_the_variable_under_each_name_and_may_follow_the_command(
 
 #[test]
 fn a_bare_host_gets_https_and_a_local_file_a_file_url() {
-    let run = against_a_fake_server(&[], &["--url", "example.test"], &["get-title"]);
+    let run = against_a_fake_server(&[], &["--url", "example.test"], &["title"]);
     assert!(run.output.status.success(), "{}", run.stderr());
     assert_eq!(navigations(&run), ["https://example.test"]);
 
     let dir = tempfile::tempdir().expect("temp dir");
     std::fs::write(dir.path().join("page.html"), "<title>x</title>").unwrap();
-    let run = against_a_fake_server_in(dir.path(), &[], &["--url", "page.html"], &["get-title"]);
+    let run = against_a_fake_server_in(dir.path(), &[], &["--url", "page.html"], &["title"]);
     assert!(run.output.status.success(), "{}", run.stderr());
     let pages = navigations(&run);
     assert!(
@@ -436,12 +432,8 @@ fn the_start_page_key_of_the_settings_file_is_a_default() {
     )
     .unwrap();
 
-    let from_file = against_a_fake_server_in(
-        dir.path(),
-        &[],
-        &["--config", "settings.toml"],
-        &["get-title"],
-    );
+    let from_file =
+        against_a_fake_server_in(dir.path(), &[], &["--config", "settings.toml"], &["title"]);
     assert!(from_file.output.status.success(), "{}", from_file.stderr());
     assert_eq!(navigations(&from_file), ["https://file.test/"]);
 
@@ -449,7 +441,7 @@ fn the_start_page_key_of_the_settings_file_is_a_default() {
         dir.path(),
         &[("SB_START_PAGE", "https://env.test/")],
         &["--config", "settings.toml"],
-        &["get-title"],
+        &["title"],
     );
     assert_eq!(navigations(&from_environment), ["https://env.test/"]);
 }
@@ -457,8 +449,8 @@ fn the_start_page_key_of_the_settings_file_is_a_default() {
 #[test]
 fn a_page_command_without_a_page_is_refused_and_starts_no_browser() {
     for command in [
-        &["get-text", "--css", "h1"][..],
-        &["get-title"],
+        &["text", "--css", "h1"][..],
+        &["title"],
         &["screenshot"],
         &["hover", "--css", "a"],
         &["accept-alert"],
@@ -593,7 +585,7 @@ fn a_command_that_changes_the_profile_needs_a_user_data_dir() {
 
 #[test]
 fn a_global_option_given_before_and_after_the_command_is_a_repeat() {
-    let run = against_a_fake_server(&[], &["--headless"], &["get-title", "--headless"]);
+    let run = against_a_fake_server(&[], &["--headless"], &["title", "--headless"]);
 
     assert_eq!(run.output.status.code(), Some(2), "{}", run.stderr());
     assert!(run.stderr().contains("multiple times"), "{}", run.stderr());
@@ -614,6 +606,6 @@ fn a_command_that_acts_on_the_page_says_where_it_ended() {
     );
 
     // A command that only reads says what it read, and nothing else.
-    let reading = against_a_fake_server(&[], &["--url", "https://start.test/"], &["get-title"]);
+    let reading = against_a_fake_server(&[], &["--url", "https://start.test/"], &["title"]);
     assert_eq!(reading.stdout(), "Title: Fake page\n");
 }

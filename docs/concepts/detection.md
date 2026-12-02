@@ -499,7 +499,7 @@ Internally, `Page::apply_fingerprint` registers the page script with
 `Page.addScriptToEvaluateOnNewDocument`, turns on `Network`, and sends the
 protocol overrides (device metrics, user agent, time zone and so on) for the
 tab's own session. See [Fingerprints](/stealth/introduction) and
-[Design: fingerprint API v2](/design/fingerprint-api-v2).
+[Stealth API: identity](/stealth/api/identity/overview).
 
 ## What UC mode does
 

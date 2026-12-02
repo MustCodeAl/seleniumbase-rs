@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 /// How the browser's network behaves: cut off, slowed down, or as it is.
 ///
 /// Both engines take the same value:
-/// [`BaseCase::set_network_throttle`](crate::BaseCase::set_network_throttle) and
-/// [`BrowserSession::set_network_throttle`](crate::BrowserSession::set_network_throttle) on the
-/// WebDriver engine, [`Emulation::network_throttle`](crate::sb_cdp::Emulation::network_throttle)
+/// `BaseCase::set_network_throttle` and
+/// `BrowserSession::set_network_throttle` on the
+/// WebDriver engine (feature `webdriver`), [`Emulation::network_throttle`](crate::sb_cdp::Emulation::network_throttle)
 /// on the pure CDP engine. The default changes nothing, so it is also the value that puts the
 /// connection back.
 ///

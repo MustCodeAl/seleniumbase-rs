@@ -111,7 +111,7 @@ async fn wait_for_condition(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolErr
         ));
     }
     let session = ctx.session().await?;
-    let page = &session.page;
+    let page = &session.inner().page;
 
     if let Some(text) = text {
         let within = page
@@ -159,7 +159,7 @@ async fn assert_condition(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError
     let expected = args.opt_str("expected")?;
     let timeout = args.seconds_or("timeout", 5.0)?;
     let session = ctx.session().await?;
-    let page = &session.page;
+    let page = &session.inner().page;
 
     if matches!(check, "element_present" | "element_visible") {
         let selector = selector.ok_or_else(|| {

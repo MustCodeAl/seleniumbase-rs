@@ -23,7 +23,7 @@ browser, interacts with a page, asserts on the result, and cleans up.
 
 <Visibility for="agents">
 
-Summary for AI exports: add `seleniumbase-rs` to `Cargo.toml` (it re-exports the Tokio runtime as `seleniumbase_rs::tokio`), build a `BrowserConfig`, create `BaseCase::new(config).await?`, call `open`, `click`, `type_text` and the `assert_*` methods, then `quit`. Rust 1.100 or newer and a Chromium-based browser are required. Import from `seleniumbase_rs`, not from the crates it is built on. Tokio: `use seleniumbase_rs::tokio;` before `#[tokio::main]` or `#[tokio::test]`. rstest (feature `testing`): `use seleniumbase_rs::testing::{fixture, rstest};`. Gherkin (feature `bdd`): `use seleniumbase_rs::testing::bdd::{given, scenario, scenarios, skip, then, when};` plus `use seleniumbase_rs::testing::rstest;`, and `rstest-bdd = "0.6"` in the manifest (never named in code). Elements: `BaseCase::find_element` returns `seleniumbase_rs::Element`; the raw WebDriver types of the escape hatches: `use seleniumbase_rs::drivers::{WebDriver, WebDriverError, WebElement};` (`WebElement` for `Element::as_webdriver_element`, `WebDriver` for `BrowserSession::webdriver`, `WebDriverError` for the calls made on them); extra capabilities: `CapabilityOverrides::from_text` with `BrowserConfigBuilder::capabilities`. There is one `Key`, `use seleniumbase_rs::Key;`, which `Element::press` and `Locator::press` take; `drivers` has no `Key`. Cookies, from either engine: `use seleniumbase_rs::{Cookie, SameSite};`. JSON: `use seleniumbase_rs::json::{json, Value};`. Test plugins: `use seleniumbase_rs::plugins::observer::async_trait;`. Plugin crates, your own `serde` derives and your own `tracing` spans still need those crates.
+Summary for AI exports (v0.15.0): add `seleniumbase-rs` to `Cargo.toml` (`default = ["webdriver"]` builds both `BaseCase` and `sb_cdp`; for Pure CDP with zero `thirtyfour` or driver downloaders, set `default-features = false` or depend on `seleniumbase-rs-cdp`). Import core types, error helpers, `tokio`, and all five capability traits in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`). Build a `BrowserConfig` with `BrowserConfig::builder()`, create `BaseCase::new(config).await?`, call `open`, `click`, `type_text` and the `assert_*` methods, then `quit`. Rust 1.100 or newer and a Chromium-based browser are required. Import from `seleniumbase_rs`, not from the crates it is built on. Tokio: `use seleniumbase_rs::tokio;` before `#[tokio::main]` or `#[tokio::test]`. rstest (feature `testing`): `use seleniumbase_rs::testing::{fixture, rstest};`. Gherkin (feature `bdd`): `use seleniumbase_rs::testing::bdd::{given, scenario, scenarios, skip, then, when};` plus `use seleniumbase_rs::testing::rstest;`, and `rstest-bdd = "0.6"` in the manifest (never named in code). Elements: `BaseCase::find_element` returns `seleniumbase_rs::Element`; the raw WebDriver types of the escape hatches: `use seleniumbase_rs::drivers::{WebDriver, WebDriverError, WebElement};` (`WebElement` for `Element::as_webdriver_element`, `WebDriver` for `BrowserSession::webdriver`, `WebDriverError` for the calls made on them); extra capabilities: `CapabilityOverrides::from_text` with `BrowserConfigBuilder::capabilities`. There is one `Key`, `use seleniumbase_rs::Key;`, which `Element::press` and `Locator::press` take; `drivers` has no `Key`. Cookies, from either engine: `use seleniumbase_rs::{Cookie, SameSite};`. JSON: `use seleniumbase_rs::json::{json, Value};`. Test plugins: `use seleniumbase_rs::plugins::observer::async_trait;`. Plugin crates, your own `serde` derives and your own `tracing` spans still need those crates.
 
 </Visibility>
 
@@ -156,8 +156,9 @@ welcome message, and close.
 
 ## Configuration
 
-`BrowserConfig` is a plain struct with `with_*` builder methods. These are the
-settings most programs touch (all are in `seleniumbase_rs::BrowserConfig`):
+`BrowserConfig` is a `#[non_exhaustive]` struct built with `BrowserConfig::builder()`
+(field-named setters validated by `.build()?`). These are the settings most programs
+touch (all are in `seleniumbase_rs::BrowserConfig`):
 
 | Setting | Builder | Default |
 |---|---|---|
@@ -165,7 +166,7 @@ settings most programs touch (all are in `seleniumbase_rs::BrowserConfig`):
 | Headless | `headless(bool)` | `true` |
 | Engine mode | `mode(DriverMode)` | `DriverMode::WebDriver` (`Cdp` and `Uc` add DevTools helpers and anti-detection) |
 | WebDriver endpoint | `webdriver_url(url)` | `http://localhost:4444` |
-| Existing Chromium debugger | `cdp_url(url)` | none; attach over HTTP or a browser WebSocket without starting a browser or driver |
+| Existing Chromium debugger | `cdp_url(url)` | none; attach over HTTP or a browser WebSocket without starting a browser or driver (use `sb.pure_cdp_page()` for direct `sb_cdp::Page` access) |
 | Tauri CDP discovery | `cdp_discovery(bool)` | `false`; discover through the authenticated `webdriver_url` |
 | Browser binary | `browser_binary_path(path)` | none (`from_env` reads `SB_CHROME_BIN`) |
 | Proxy | `proxy(spec)` or `proxy_pac_url(url)` | none |
@@ -175,7 +176,8 @@ settings most programs touch (all are in `seleniumbase_rs::BrowserConfig`):
 | Ad blocking | `ad_block(bool)` | `false` |
 | Reuse browsers between tests | `reuse_session(bool)` | `false` |
 | Extra Chromium arguments | `extra_args([..])`, `extra_arg(arg)` | none |
-| Fingerprint | `fingerprint(Fingerprint)` | none; see [Fingerprint & Stealth Profiles](/stealth/introduction) |
+| Browser plugins | `plugins(set)` / `plugins_named([..])` | none (empty when feature `plugins` is off) |
+| Fingerprint (`seleniumbase-rs-stealth`) | `BrowserConfigFingerprintExt::with_fingerprint` | none; see [Fingerprint & Stealth Profiles](/stealth/introduction) |
 
 An explicit `cdp_url` takes precedence over discovery. Direct attachments use
 `BaseCase::cdp_*` methods; the app keeps running after `quit()`. See the
@@ -289,22 +291,39 @@ the error is printed and the exit status is non-zero.
 ## The same page without a driver
 
 The pure CDP engine (`seleniumbase_rs::sb_cdp`) talks to Chrome directly, so
-there is no chromedriver to download or start. It runs on the same Tokio
-runtime:
+there is no chromedriver to download or start. To compile Pure CDP without
+`thirtyfour` or driver downloaders in your dependency graph, either disable
+default features on `seleniumbase-rs` or depend directly on `seleniumbase-rs-cdp`:
+
+<CodeGroup>
+
+```toml Cargo.toml (default-features = false)
+[dependencies]
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", default-features = false }
+```
+
+```toml Cargo.toml (lean facade crate)
+[dependencies]
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs" }
+```
+
+</CodeGroup>
+
+It runs on the same Tokio runtime (and `prelude::*` brings the core types in
+together):
 
 ```rust,no_run src/main.rs
-use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
-use seleniumbase_rs::tokio;
+use seleniumbase_rs::prelude::*;
 
 #[tokio::main]
-async fn main() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
-    let browser = Browser::launch(LaunchOptions::builder().headless(true).build()?).await?;
+async fn main() -> Result<()> {
+    let browser = CdpBrowser::launch(LaunchOptions::builder().headless(true).build()?).await?;
     let page = browser.default_page().await?;
 
     page.goto("seleniumbase.io/simple/login").await?; // https:// is added for you
     page.locator("#username").fill("demo_user").await?;
     page.locator("#password").fill("secret_pass").await?;
-    page.locator("button").click().await?;
+    page.locator("#log-in").click().await?;
     page.locator("h1").expect().to_contain_text("Welcome").await?;
 
     browser.close().await?;
@@ -312,9 +331,9 @@ async fn main() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 }
 ```
 
-`Page` also implements the capability traits (`BrowserApi`, `ElementApi`,
-`AssertionApi`, `ScreenshotApi`), so a helper written over those traits runs on
-both engines; see [Capability traits](/api/traits).
+`Page` also implements all five capability traits (`BrowserApi`, `ElementApi`,
+`AssertionApi`, `ScreenshotApi`, and `CaptchaApi`), so a helper written over
+those traits runs on both engines; see [Capability traits](/api/traits).
 The full engine is in [Pure CDP](/guides/browser-engines/pure-cdp).
 
 ## Writing a `#[tokio::test]` instead of `main`

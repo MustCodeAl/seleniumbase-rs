@@ -1,7 +1,7 @@
 ---
 title: "Tracing and Logging"
 sidebarTitle: "Tracing and logs"
-description: "Log levels, SB_* variables and structured errors, and how to stop a test in a prompt with --pdb, --trace, --final-debug and sb.breakpoint."
+description: "Log levels, SB_* variables and structured errors, and how to stop a test in the sbdb prompt with --sbdb, --debug-on-start, --debug-on-exit and sb.breakpoint."
 ---
 
 `seleniumbase-rs` uses the `tracing` ecosystem for structured logging. Both the
@@ -26,7 +26,7 @@ open.
 
 <Visibility for="agents">
 
-Summary for AI exports: control verbosity with `RUST_LOG`, for example `RUST_LOG=seleniumbase_rs=debug cargo test`. `sbrs` and `sbrs-mcp` also read `SB_LOG_LEVEL` and `SB_LOG_FORMAT` (`pretty` or `json`); without a valid `SB_LOG_LEVEL` they use `RUST_LOG`, then `info`. In your own program call `init_tracing()`. On a terminal a log line is `12:34:56  INFO module: message key=value` with a coloured level and dim context; the span context (`new:connect:`), the crate name and the milliseconds show only when `SB_LOG_LEVEL` or `RUST_LOG` chose a filter. There is no colour when standard error is not a terminal, with `NO_COLOR` set, with `TERM=dumb` or with `SB_LOG_FORMAT=json`; `seleniumbase_rs::common::color` holds the decision and the palette. Error events carry `error.category`, `error.transient` and `error.hint`; `ResultExt::log_err` logs an error and passes it through. `full-tracing` adds timing histograms. Debug modes: `sbrs test --pdb` stops in a `[POST MORTEM]` prompt after the last attempt of a failed test, `--trace` in a `[TRACE]` prompt before the body, `--final-debug` (also `--ftrace`, `--fdebug`, `--final-trace`) in a `[FINAL TRACE]` prompt after each test, all with the browser open. `sb.breakpoint("message")` (on `Page`: `page.breakpoint("message")`) pauses at that line. Type `c` and Enter to go on, `q` to stop the test. Any of the three flags makes `sbrs test` run `cargo test -- --test-threads 1 --nocapture` and refuses `--runner nextest` with status 2. Where standard input is not a terminal (CI, a pipe, nextest) a prompt is skipped with a warning in the log; `SB_BREAKPOINTS=0` skips `breakpoint` calls silently.
+Summary for AI exports: control verbosity with `RUST_LOG`, for example `RUST_LOG=seleniumbase_rs=debug cargo test`. `sbrs` and `sbrs-mcp` also read `SB_LOG_LEVEL` and `SB_LOG_FORMAT` (`pretty` or `json`); without a valid `SB_LOG_LEVEL` they use `RUST_LOG`, then `info`. In your own program call `init_tracing()`. On a terminal a log line is `12:34:56  INFO module: message key=value` with a coloured level and dim context; the span context (`new:connect:`), the crate name and the milliseconds show only when `SB_LOG_LEVEL` or `RUST_LOG` chose a filter. There is no colour when standard error is not a terminal, with `NO_COLOR` set, with `TERM=dumb` or with `SB_LOG_FORMAT=json`; `seleniumbase_rs::common::color` holds the decision and the palette. Error events carry `error.category`, `error.transient` and `error.hint`; `ResultExt::log_err` logs an error and passes it through. `full-tracing` adds timing histograms. Debug modes (`sbdb`): `sbrs test --sbdb` (aliases `--debug-on-fail`, `--debug`; `SB_SBDB`) stops in a `[POST MORTEM]` prompt after the last attempt of a failed test, `--debug-on-start` (`SB_DEBUG_ON_START`) in a `[TRACE]` prompt before the body, `--debug-on-exit` (`SB_DEBUG_ON_EXIT`) in a `[FINAL TRACE]` prompt after each test, all with the browser open at the `(sbdb) ` prompt. `sb.breakpoint("message")` (on `Page`: `page.breakpoint("message")`) pauses at that line. Type `c` and Enter to go on, `q` to stop the test. Any of the three flags makes `sbrs test` run `cargo test -- --test-threads 1 --nocapture` and refuses `--runner nextest` with status 2. Where standard input is not a terminal (CI, a pipe, nextest) a prompt is skipped with a warning in the log; `SB_BREAKPOINTS=0` skips `breakpoint` calls silently.
 
 </Visibility>
 
@@ -169,7 +169,7 @@ sequence, is what you get:
 The banners that `sbrs mkrec` prints on standard output (`* RECORDING initialized:`,
 `>>> RECORDING SAVED as:`, `*** RECORDING COPIED to:`) follow the same rule for
 standard output and use the colours of `sbase mkrec`. The
-[debug prompts](/guides/write-tests/rust-test-tooling#debug-prompts) (`--pdb`, `--trace`, `breakpoint`) follow the
+[debug prompts](/guides/write-tests/rust-test-tooling#debug-prompts) (`--sbdb`, `--debug-on-start`, `--debug-on-exit`, `breakpoint`) follow the
 same rule for standard error. In your own code, the module
 `seleniumbase_rs::common::color` holds the decision (`use_color`) and the palette
 (`Style`, `palette`) that the log lines and the banners use.
@@ -307,11 +307,10 @@ It connects to `127.0.0.1:6669`. Your own program gets the same when it calls
 
 ## Debug modes
 
-Python SeleniumBase drops into `pdbp` for `--pdb`, `--trace`, `--final-debug` and
-`breakpoint()`. A Rust test has no `pdb`, so the library gives the same four
-stops a prompt of its own: the test pauses with the browser open, you look at the
-page, type a command, and the test goes on or stops. The prompts work in any
-test that runs through the `sb` or `sb_cdp` fixture, and in Gherkin steps.
+The `sbdb` interactive debugger pauses a test with the browser open, prints a
+source listing and diagnostic summary, and lets you inspect the page from the
+`(sbdb) ` prompt before continuing or stopping. The prompts work in any test
+that runs through the `sb` or `sb_cdp` fixture, and in Gherkin steps.
 
 ### Stop a test
 
@@ -321,48 +320,50 @@ see.
 
 <Steps>
 
-<Step title="After a failure: --pdb" icon="skull">
+<Step title="After a failure: --sbdb" icon="skull">
 
 ```bash Terminal
-sbrs test checkout --pdb
+sbrs test checkout --sbdb
+# aliases:
+sbrs test checkout --debug-on-fail
+sbrs test checkout --debug
 ```
 
 When a test fails and its last attempt is over, the test pauses in a
 `[POST MORTEM]` prompt with the browser still open and the evidence already
 written to `latest_logs/<test id>/`. The prompt shows the code of the test body,
-marks the lines that name the failing selector or address with `>>`, and says
-what failed. `r` runs the test again with a new browser, once more than
-`--reruns` allows; `c` or `q` ends it as failed.
+marks the lines that name the failing selector or address with `>>`, and prints
+the error, remediation badge, and hint. `r` runs the test again with a new
+browser, once more than `--reruns` allows; `c` or `q` ends it as failed.
 
-`SB_PDB`, key `pdb`. Python: pytest's `--pdb`.
+`SB_SBDB`, key `debug_on_fail`.
 
 </Step>
 
-<Step title="Before the body: --trace" icon="flag">
+<Step title="Before the body: --debug-on-start" icon="flag">
 
 ```bash Terminal
-sbrs test checkout --trace
+sbrs test checkout --debug-on-start
 ```
 
 Each test pauses in a `[TRACE]` prompt before its body runs: the browser is
 open and nothing has been done yet. Use it to look at the page the browser
 starts on, or to set it up by hand before the test begins.
 
-`SB_TRACE`, key `trace`. Python: pytest's `--trace`.
+`SB_DEBUG_ON_START`, key `debug_on_start`.
 
 </Step>
 
-<Step title="After every test: --final-debug" icon="flag-checkered">
+<Step title="After every test: --debug-on-exit" icon="flag-checkered">
 
 ```bash Terminal
-sbrs test checkout --final-debug
+sbrs test checkout --debug-on-exit
 ```
 
 After a test ends, pass or fail, it pauses in a `[FINAL TRACE]` prompt before
-the browser quits. With reruns it happens after each attempt. `--ftrace`,
-`--fdebug` and `--final-trace` are the same flag.
+the browser quits. With reruns it happens after each attempt.
 
-`SB_FINAL_DEBUG`, key `final_debug`. Python: `--final-trace` and `--fdebug`.
+`SB_DEBUG_ON_EXIT`, key `debug_on_exit`.
 
 </Step>
 
@@ -400,17 +401,20 @@ off, as Python's `PYTHONBREAKPOINT=0` does.
 ```text
 [BREAKPOINT]: Paused at the cart.
   test:  checkout.checkout   page: https://example.com/cart  "Cart"
-Commands: c continue | s screenshot | src page source | u url | js <expr> | l list | w where | dt devtools | q quit | h help
+Commands: c continue | s screenshot | src page source | u url | js <expr> | find <css> | cookies | storage | l list | w where | dt devtools | q quit | h help
 Type 'c' and press [ENTER] to continue execution:
 ```
 
 Work in the browser as long as you like, then type `c` and press Enter. `q`
 stops the test, which then fails with a lifecycle error, `stopped at the debug
-prompt`. `s` and
-`src` save a screenshot and the page source to `latest_logs/<test id>/`, `js
-<expr>` evaluates an expression in the page, and `h` lists the rest. The full
-table of commands, the listing and the colours are described in [Writing Tests
-with the sb Fixture](/guides/write-tests/rust-test-tooling#debug-prompts).
+prompt`. `s` and `src` save a screenshot and the page source to
+`latest_logs/<test id>/`; `find <css>`, `cookies`, and `storage` render
+structured Unicode box tables; `js <expr>` and `html [css]` print syntax-colored
+JSON and HTML; `tui` (with feature `tui`) opens the split-pane Ratatui debugger
+with a Live Inspector panel; and `h` lists every command. Post-mortem prompts
+also print the failure's `ErrorRemediation` badge and `hint:`. The full command
+table, listing, and TUI keybindings are described in
+[Writing Browser Tests](/guides/write-tests/rust-test-tooling#debug-prompts).
 
 The time you spend at a prompt counts neither against `--time-limit` nor against
 the test's own limit, so a test is not stopped while you look around.
@@ -420,14 +424,16 @@ the test's own limit, so a test is not stopped while you look around.
 A prompt reads from standard input, so it needs a terminal and one test at a
 time.
 
-- **`sbrs test` sets the terminal up for you.** Any of `--pdb`, `--trace` and
-  `--final-debug` makes it run `cargo test -- --test-threads 1 --nocapture`, even
-  with `-n 4`. In a plain `cargo test`, add `-- --test-threads 1 --nocapture`
-  yourself (`SB_PDB=1 cargo test checkout -- --test-threads 1 --nocapture`):
+- **`sbrs test` sets the terminal up for you.** Any of `--sbdb`
+  (`--debug-on-fail`, `--debug`), `--debug-on-start`, and `--debug-on-exit`
+  makes it run `cargo test -- --test-threads 1 --nocapture`, even with `-n 4`.
+  In a plain `cargo test`, add `-- --test-threads 1 --nocapture` yourself
+  (`SB_SBDB=1 cargo test checkout -- --test-threads 1 --nocapture`):
   parallel tests would take turns at the prompt, and the capture would hide it.
-- **nextest gives tests no standard input.** `sbrs test --pdb --runner nextest`
-  exits with status 2 (`--pdb needs the cargo runner: nextest gives tests no
-  standard input`), and a prompt under a plain `cargo nextest run` is skipped.
+- **nextest gives tests no standard input.** `sbrs test --sbdb --runner nextest`
+  exits with status 2 (`--sbdb needs the cargo runner: nextest gives
+  tests no standard input`), and a prompt under a plain `cargo nextest run` is
+  skipped.
 - **CI and pipes.** Where standard input is not a terminal, a prompt is skipped
   with a warning in the log (`debug prompt skipped: standard input is not a
   terminal`) and the test goes on, so a flag or a `breakpoint` left in a command
@@ -437,10 +443,10 @@ time.
 
 ### In a Gherkin scenario
 
-`--pdb`, `--trace`, `--final-debug` and `breakpoint` work in the steps of a
-scenario as in any other test: a failed step panics, and the post-mortem prompt
-opens before the browser closes. See [Gherkin scenarios with
-rstest-bdd](/guides/write-tests/utilities#gherkin-scenarios-with-rstest-bdd).
+`--sbdb`, `--debug-on-start`, `--debug-on-exit` and `breakpoint` work
+in the steps of a scenario as in any other test: a failed step panics, and the
+post-mortem prompt opens before the browser closes. See
+[Gherkin scenarios with rstest-bdd](/guides/write-tests/utilities#gherkin-scenarios-with-rstest-bdd).
 
 ## Troubleshooting
 

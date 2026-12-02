@@ -370,7 +370,7 @@ fn the_lists_of_values_become_one_switch_each() {
 
 #[test]
 fn a_bypass_list_and_a_pac_file_reach_chrome_without_a_login() {
-    let list = ProxyBypassList::new(["*.example.com", "localhost"]).unwrap();
+    let list = ProxyBypassList::try_new(["*.example.com", "localhost"]).unwrap();
     let arguments = args(
         LaunchOptions::builder()
             .proxy_bypass_list(list.clone())
@@ -430,7 +430,7 @@ fn full_config() -> BrowserConfig {
     }
     launch.window_size = Some(WindowSize::new(1000, 700));
     launch.window_position = Some(WindowPosition::new(5, 6));
-    launch.proxy.bypass_list = ProxyBypassList::new(["localhost"]).unwrap();
+    launch.proxy.bypass_list = ProxyBypassList::try_new(["localhost"]).unwrap();
     launch.chromium.disable_features = vec!["Bar".to_owned()];
     launch.chromium.host_resolver_rules = Some("MAP a.test 127.0.0.1".to_owned());
     config

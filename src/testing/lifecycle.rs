@@ -5,14 +5,14 @@
 //! of this module drive a fake one. Per attempt:
 //!
 //! 1. launch the case; a launch error is a failed attempt;
-//! 2. [`TestCase::prepare`], then the `--trace` prompt;
+//! 2. [`TestCase::prepare`], then the `--debug-on-start` prompt;
 //! 3. run the body, raced against the hard time limit
 //!    ([`Deadline`](super::deadline)): on expiry the body is dropped and the
 //!    attempt fails with Python's message;
 //! 4. on a failure that is not a skip: the evidence in `latest_logs/<test id>/`
 //!    ([`evidence`](super::evidence)), `=> Fail Page: <url>` for
-//!    `--list-fail-page`, and on the last attempt the `--pdb` prompt;
-//! 5. `--screenshot` for a pass, the `--final-debug` prompt, the
+//!    `--list-fail-page`, and on the last attempt the `--sbdb` prompt;
+//! 5. `--screenshot` for a pass, the `--debug-on-exit` prompt, the
 //!    [`Finalizer`]s, then the browser is closed;
 //! 6. a failed attempt with attempts left prints `RERUN <test id> (attempt k of n)
 //!    after: <error>`, waits `reruns_delay` and goes back to 1. A skip is never
@@ -130,12 +130,12 @@ pub(crate) struct Plan {
     pub reruns_delay: Duration,
     /// How long a test may run (`--time-limit`); `None` is no limit.
     pub time_limit: Option<Duration>,
-    /// Prompt before the body (`--trace`).
-    pub trace: bool,
-    /// Prompt after a failed last attempt (`--pdb`).
-    pub pdb: bool,
-    /// Prompt after every test (`--final-debug`).
-    pub final_debug: bool,
+    /// Prompt before the body (`--debug-on-start`).
+    pub debug_on_start: bool,
+    /// Prompt after a failed last attempt (`--sbdb`).
+    pub debug_on_fail: bool,
+    /// Prompt after every test (`--debug-on-exit`).
+    pub debug_on_exit: bool,
     /// Take a screenshot of a passing test too (`--screenshot`).
     pub save_screenshot: bool,
     /// Take no screenshot of a failure (`--no-screenshot`).
@@ -174,7 +174,11 @@ impl Plan {
     /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a negative or
     /// non-finite `reruns_delay` or `time_limit`. A time limit of `0` is no
     /// limit, as in Python.
-    pub fn from_settings(settings: &Settings, test_id: &str, driver: &'static str) -> Result<Self> {
+    pub(crate) fn from_settings(
+        settings: &Settings,
+        test_id: &str,
+        driver: &'static str,
+    ) -> Result<Self> {
         let test = &settings.test;
         let seconds = |name: &str, value: f64| {
             Duration::try_from_secs_f64(value).map_err(|_| {
@@ -193,9 +197,9 @@ impl Plan {
                 .map(|limit| seconds("time_limit", limit))
                 .transpose()?
                 .filter(|limit| !limit.is_zero()),
-            trace: test.trace,
-            pdb: test.pdb,
-            final_debug: test.final_debug,
+            debug_on_start: test.debug_on_start,
+            debug_on_fail: test.debug_on_fail,
+            debug_on_exit: test.debug_on_exit,
             save_screenshot: settings.report.save_screenshot,
             no_screenshot: settings.report.no_screenshot,
             list_fail_page: settings.report.list_fail_page,
@@ -210,7 +214,7 @@ impl Plan {
 
     /// How many attempts a test may have: its reruns and the first run.
     #[must_use]
-    pub fn attempts(&self) -> u32 {
+    pub(crate) fn attempts(&self) -> u32 {
         self.reruns.saturating_add(1)
     }
 }
@@ -350,6 +354,9 @@ impl Lifecycle<'_> {
         L: AsyncFn(u32) -> Result<C>,
         B: AsyncFn(&mut C) -> Result<()>,
     {
+        if !cfg!(test) {
+            crate::common::color::install_panic_hook();
+        }
         for finalizer in self.finalizers {
             finalizer.begin(&self.plan.test_id).await;
         }
@@ -420,7 +427,7 @@ impl Lifecycle<'_> {
                 #[cfg(feature = "plugins")]
                 self.plugins_test_start(&*case).await;
 
-                if plan.trace {
+                if plan.debug_on_start {
                     self.pause_before_body(case, &deadline).await?;
                 }
                 // The body is boxed so that its future is not part of this one: a
@@ -458,7 +465,7 @@ impl Lifecycle<'_> {
         }
     }
 
-    /// The `--trace` prompt. The time spent there counts neither against the
+    /// The `--debug-on-start` prompt. The time spent there counts neither against the
     /// hard limit nor against the case's own.
     async fn pause_before_body<C: TestCase>(
         &self,
@@ -504,7 +511,7 @@ impl Lifecycle<'_> {
             .await
     }
 
-    /// The evidence of a failed attempt, the fail page and the `--pdb` prompt.
+    /// The evidence of a failed attempt, the fail page and the `--sbdb` prompt.
     async fn take_failure<C: TestCase>(
         &self,
         case: &C,
@@ -525,7 +532,7 @@ impl Lifecycle<'_> {
         if let (true, Some(page)) = (plan.list_fail_page, &taken.last_page) {
             (self.say)(&format!("\n=> Fail Page: {page}\n"));
         }
-        if plan.pdb && last {
+        if plan.debug_on_fail && last {
             match self
                 .ask(
                     case,
@@ -574,7 +581,7 @@ impl Lifecycle<'_> {
             if matches!(outcome, Outcome::Passed) && plan.save_screenshot && !plan.no_screenshot {
                 evidence::take_pass(&plan.logs_dir, &self.subject(started), &*case).await;
             }
-            if plan.final_debug {
+            if plan.debug_on_exit {
                 let message = "The test is over; the browser is still open.";
                 if let Err(error) = self
                     .ask(&*case, PromptKind::FinalTrace, message, None)
@@ -823,9 +830,9 @@ mod tests {
                     reruns: 0,
                     reruns_delay: Duration::ZERO,
                     time_limit: None,
-                    trace: false,
-                    pdb: false,
-                    final_debug: false,
+                    debug_on_start: false,
+                    debug_on_fail: false,
+                    debug_on_exit: false,
                     save_screenshot: false,
                     no_screenshot: false,
                     list_fail_page: false,
@@ -1263,9 +1270,9 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_debug_prompts_come_in_their_places() {
         let mut rig = Rig::new();
-        rig.plan.trace = true;
-        rig.plan.pdb = true;
-        rig.plan.final_debug = true;
+        rig.plan.debug_on_start = true;
+        rig.plan.debug_on_fail = true;
+        rig.plan.debug_on_exit = true;
         rig.plan.time_limit = Some(Duration::from_secs(1));
         // The trace prompt takes five seconds of a one-second limit.
         let result = rig.run(async |_: &mut FakeCase| fails("x")).await;
@@ -1284,8 +1291,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_pass_is_not_a_post_mortem() {
         let mut rig = Rig::new();
-        rig.plan.pdb = true;
-        rig.plan.final_debug = true;
+        rig.plan.debug_on_fail = true;
+        rig.plan.debug_on_exit = true;
         rig.run(async |_: &mut FakeCase| Ok(())).await.unwrap();
         assert_eq!(rig.prompts(), [PromptKind::FinalTrace]);
     }
@@ -1293,7 +1300,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_post_mortem_is_only_for_the_last_attempt() {
         let mut rig = Rig::new();
-        rig.plan.pdb = true;
+        rig.plan.debug_on_fail = true;
         rig.plan.reruns = 1;
         let _ = rig.run(async |_: &mut FakeCase| fails("x")).await;
         assert_eq!(rig.prompts(), [PromptKind::PostMortem]);
@@ -1302,7 +1309,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn quitting_at_the_trace_prompt_fails_the_test_before_its_body() {
         let mut rig = Rig::new();
-        rig.plan.trace = true;
+        rig.plan.debug_on_start = true;
         rig.prompter.quit_at = Some(PromptKind::Trace);
         let result = rig
             .run(async |case: &mut FakeCase| {
@@ -1335,8 +1342,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_prompts_are_shown_the_run_call_and_the_post_mortem_the_failure() {
         let mut rig = Rig::new();
-        rig.plan.trace = true;
-        rig.plan.pdb = true;
+        rig.plan.debug_on_start = true;
+        rig.plan.debug_on_fail = true;
         rig.plan.spot = Some(SourceSpot::new("tests/login.rs", 6, 5));
 
         let _ = rig
@@ -1366,7 +1373,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_test_that_does_not_come_through_run_has_no_place_to_list() {
         let mut rig = Rig::new();
-        rig.plan.pdb = true;
+        rig.plan.debug_on_fail = true;
 
         let _ = rig.run(async |_: &mut FakeCase| fails("x")).await;
 
@@ -1378,7 +1385,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn r_at_the_post_mortem_prompt_runs_the_test_once_more_past_the_reruns() {
         let mut rig = Rig::new();
-        rig.plan.pdb = true;
+        rig.plan.debug_on_fail = true;
         rig.prompter.retry_at = Some(PromptKind::PostMortem);
         let runs = AtomicU32::new(0);
 
@@ -1418,7 +1425,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_retry_that_fails_again_is_a_post_mortem_again() {
         let mut rig = Rig::new();
-        rig.plan.pdb = true;
+        rig.plan.debug_on_fail = true;
         rig.prompter.retry_at = Some(PromptKind::PostMortem);
 
         let result = rig.run(async |_: &mut FakeCase| fails("still")).await;
@@ -1458,9 +1465,9 @@ mod tests {
                 reruns: 2,
                 reruns_delay: 0.25,
                 time_limit: Some(30.0),
-                trace: true,
-                pdb: true,
-                final_debug: true,
+                debug_on_start: true,
+                debug_on_fail: true,
+                debug_on_exit: true,
 
                 ..TestSettings::default()
             },
@@ -1477,7 +1484,7 @@ mod tests {
         assert_eq!(plan.attempts(), 3);
         assert_eq!(plan.reruns_delay, Duration::from_millis(250));
         assert_eq!(plan.time_limit, Some(Duration::from_secs(30)));
-        assert!(plan.trace && plan.pdb && plan.final_debug && plan.recorder);
+        assert!(plan.debug_on_start && plan.debug_on_fail && plan.debug_on_exit && plan.recorder);
         assert!(plan.save_screenshot && plan.no_screenshot && plan.list_fail_page);
         assert_eq!(plan.browser, "edge");
         assert!(plan.headless);
@@ -1491,7 +1498,7 @@ mod tests {
         assert_eq!(plan.attempts(), 1);
         assert_eq!(plan.time_limit, None);
         assert_eq!(plan.reruns_delay, Duration::ZERO);
-        assert!(!plan.trace && !plan.pdb && !plan.final_debug);
+        assert!(!plan.debug_on_start && !plan.debug_on_fail && !plan.debug_on_exit);
     }
 
     #[test]

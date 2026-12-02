@@ -36,6 +36,7 @@
 use std::borrow::Cow;
 use std::str::FromStr;
 
+#[cfg(feature = "webdriver")]
 use thirtyfour::By as WebDriverBy;
 
 use crate::error::SeleniumBaseError;
@@ -244,6 +245,7 @@ pub(crate) const CHAIN_SEPARATOR: &str = " >> ";
 /// What an element found by position is called: `element at (10, 20)`.
 ///
 /// It is a description, not a selector (see [`is_lookup_selector`]).
+#[cfg(any(feature = "webdriver", test))]
 pub(crate) fn point_name(x: i64, y: i64) -> String {
     format!("{POINT_NAME}{x}, {y})")
 }
@@ -308,6 +310,7 @@ fn xpath_string_literal(text: &str) -> String {
 /// assert!(!is_xpath_selector("div > a"));
 /// assert!(!is_xpath_selector("[name=q]"));
 /// ```
+#[must_use]
 pub fn is_xpath_selector(selector: &str) -> bool {
     let trimmed = selector.trim_start();
     if trimmed.starts_with('/')
@@ -328,6 +331,7 @@ pub fn is_xpath_selector(selector: &str) -> bool {
 /// Returns `true` when `selector` uses a link-text prefix.
 ///
 /// The prefix is matched exactly: `LINK=Home` and ` link=Home` are CSS.
+#[must_use]
 pub fn is_link_text_selector(selector: &str) -> bool {
     LINK_TEXT_PREFIXES
         .iter()
@@ -335,6 +339,7 @@ pub fn is_link_text_selector(selector: &str) -> bool {
 }
 
 /// Returns `true` when `selector` uses a partial-link-text prefix.
+#[must_use]
 pub fn is_partial_link_text_selector(selector: &str) -> bool {
     PARTIAL_LINK_TEXT_PREFIXES
         .iter()
@@ -364,6 +369,7 @@ impl<'a> SelectorRef<'a> {
     /// assert_eq!(SelectorRef::auto("link=Home"), SelectorRef::LinkText("Home"));
     /// assert_eq!(SelectorRef::auto("p_text=Hom"), SelectorRef::PartialLinkText("Hom"));
     /// ```
+    #[must_use]
     pub fn auto(selector: &'a str) -> Self {
         for prefix in PARTIAL_LINK_TEXT_PREFIXES {
             if let Some(rest) = selector.strip_prefix(prefix) {
@@ -490,6 +496,7 @@ impl<'a> SelectorRef<'a> {
     ///
     /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) when `selector` is empty
     /// or contains only whitespace.
+    #[cfg(feature = "webdriver")]
     pub(crate) fn auto_by(selector: &'a str) -> Result<WebDriverBy, SeleniumBaseError> {
         Self::auto(selector).to_by()
     }
@@ -504,6 +511,7 @@ impl<'a> SelectorRef<'a> {
     ///
     /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) when the text is empty
     /// or contains only whitespace.
+    #[cfg(feature = "webdriver")]
     pub(crate) fn to_by(self) -> Result<WebDriverBy, SeleniumBaseError> {
         match self {
             // An id needs no escaping, so it keeps the locator that names it.
@@ -536,8 +544,8 @@ impl<'a> SelectorRef<'a> {
 /// The XPath that [`containing_text`](Self::containing_text), [`text`](Self::text),
 /// [`label`](Self::label) and [`role`](Self::role) write starts at the context node
 /// (`.//`). From a page that is the whole document, as `//` would be; from an
-/// [`Element`](crate::Element) it stays inside the element, where
-/// [`Element::find`](crate::Element::find) refuses a path from the root of the page.
+/// `Element` it stays inside the element, where
+/// `Element::find` refuses a path from the root of the page.
 ///
 /// # Examples
 ///
@@ -780,6 +788,7 @@ impl Selector {
     /// # Errors
     ///
     /// As [`check`](Self::check).
+    #[cfg(feature = "webdriver")]
     pub(crate) fn to_by(&self) -> Result<WebDriverBy, SeleniumBaseError> {
         self.check()?;
         Ok(match &*self.lookup_form() {
@@ -972,6 +981,7 @@ impl Selector {
     /// assert!(xpath.starts_with(".//*[@role='button' or (not(@role) and (self::button"));
     /// assert!(xpath.contains("'sign in'"));
     /// ```
+    #[must_use]
     pub fn role(role: &str, name: Option<&str>, matching: TextMatching) -> Self {
         let role = role.trim();
         let mut xpath = String::from(".//*");
@@ -1792,6 +1802,7 @@ mod tests {
     use super::*;
     use crate::error::ErrorKind;
 
+    #[cfg(feature = "webdriver")]
     fn variant_name(by: WebDriverBy) -> String {
         format!("{by:?}")
     }
@@ -1810,24 +1821,28 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn css_selector_to_by() {
         let by = SelectorRef::Css("#id").to_by().unwrap();
         assert!(variant_name(by).contains("Css"));
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn xpath_selector_to_by() {
         let by = SelectorRef::XPath("//div").to_by().unwrap();
         assert!(variant_name(by).contains("XPath"));
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn id_selector_to_by() {
         let by = SelectorRef::Id("user").to_by().unwrap();
         assert!(variant_name(by).contains("Id"));
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn name_selector_to_by() {
         let by = SelectorRef::Name("username").to_by().unwrap();
@@ -1837,6 +1852,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn tag_name_selector_to_by() {
         let by = SelectorRef::TagName("input").to_by().unwrap();
@@ -1846,6 +1862,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn class_name_selector_to_by() {
         let by = SelectorRef::ClassName("btn").to_by().unwrap();
@@ -1965,23 +1982,27 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn link_text_selector_to_by() {
         let by = SelectorRef::LinkText("Home").to_by().unwrap();
         assert!(variant_name(by).contains("LinkText"));
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn partial_link_text_selector_to_by() {
         let by = SelectorRef::PartialLinkText("Hom").to_by().unwrap();
         assert!(variant_name(by).contains("PartialLinkText"));
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn empty_selector_fails() {
         assert!(SelectorRef::Css("  ").to_by().is_err());
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn css_with_contains_runs_as_xpath_for_the_driver() {
         let by = SelectorRef::auto("button:contains(\"Go on\")")
@@ -1998,8 +2019,11 @@ mod tests {
     #[test]
     fn contains_css_the_converter_cannot_read_stays_css() {
         // An unterminated string is not something it can turn into XPath.
-        let by = SelectorRef::Css("a:contains(\"open").to_by().unwrap();
-        assert!(variant_name(by).contains("Css"));
+        #[cfg(feature = "webdriver")]
+        {
+            let by = SelectorRef::Css("a:contains(\"open").to_by().unwrap();
+            assert!(variant_name(by).contains("Css"));
+        }
         assert_eq!(
             Selector::from("a:contains(\"open"),
             Selector::css("a:contains(\"open")
@@ -2018,11 +2042,15 @@ mod tests {
         ] {
             assert_eq!(SelectorRef::auto(selector), SelectorRef::Css(selector));
             assert_eq!(Selector::from(selector), Selector::css(selector));
-            let by = SelectorRef::auto(selector).to_by().unwrap();
-            assert_eq!(format!("{by}"), format!("CSS({selector})"));
+            #[cfg(feature = "webdriver")]
+            {
+                let by = SelectorRef::auto(selector).to_by().unwrap();
+                assert_eq!(format!("{by}"), format!("CSS({selector})"));
+            }
         }
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn a_selector_that_ends_on_a_shadow_root_is_refused_by_every_method() {
         for selector in [
@@ -2051,6 +2079,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn every_kind_refuses_an_empty_or_blank_value() {
         for selector in [
@@ -2087,8 +2116,11 @@ mod tests {
                 Selector::css(selector),
                 "{selector}"
             );
-            let by = SelectorRef::auto(selector).to_by().unwrap();
-            assert_eq!(format!("{by}"), format!("CSS({selector})"), "{selector}");
+            #[cfg(feature = "webdriver")]
+            {
+                let by = SelectorRef::auto(selector).to_by().unwrap();
+                assert_eq!(format!("{by}"), format!("CSS({selector})"), "{selector}");
+            }
         }
     }
 
@@ -2107,8 +2139,11 @@ mod tests {
             Selector::xpath(".//div/a[contains(., 'Go')] | .//td[contains(., 'x')]"),
             "every path of the union starts at the context node"
         );
-        let by = SelectorRef::auto("p:contains('x')").to_by().unwrap();
-        assert_eq!(format!("{by}"), "XPath(.//p[contains(., 'x')])");
+        #[cfg(feature = "webdriver")]
+        {
+            let by = SelectorRef::auto("p:contains('x')").to_by().unwrap();
+            assert_eq!(format!("{by}"), "XPath(.//p[contains(., 'x')])");
+        }
         // The converter that `BaseCase::convert_css_to_xpath` offers is unchanged.
         assert_eq!(
             css_to_xpath("p:contains('x')").unwrap(),
@@ -2227,6 +2262,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn auto_by_produces_matching_locators() {
         assert!(variant_name(SelectorRef::auto_by("//div").unwrap()).contains("XPath"));
@@ -2238,6 +2274,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn auto_by_rejects_empty_selector() {
         assert!(SelectorRef::auto_by("   ").is_err());
@@ -2445,6 +2482,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn a_selector_becomes_the_locator_of_its_lookup_form() {
         let by = |selector: Selector| format!("{:?}", selector.to_by().unwrap());
@@ -3202,6 +3240,7 @@ impl<'a> CssParser<'a> {
 }
 
 /// Converts the CSS selector `css` to an XPath expression.
+#[cfg(any(feature = "webdriver", test))]
 pub(crate) fn css_to_xpath(css: &str) -> Result<String, SeleniumBaseError> {
     convert(css, false)
 }

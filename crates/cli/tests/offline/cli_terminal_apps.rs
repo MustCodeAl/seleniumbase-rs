@@ -1,4 +1,4 @@
-//! `sbrs caseplans` and `sbrs behave-gui`, run as the real binary.
+//! `sbrs caseplans` and `sbrs bdd`, run as the real binary.
 //!
 //! Both are full-screen terminal apps that exist only in a build with the `tui`
 //! feature. A build without it must not touch the terminal: each command (and
@@ -68,11 +68,11 @@ fn the_help_lists_both_commands_with_their_aliases_and_says_they_need_the_tui_fe
 
     let list = sbrs(dir.path(), &["--help"]);
     assert!(list.status.success(), "{}", stderr(&list));
-    for command in ["caseplans", "behave-gui"] {
+    for command in ["caseplans", "bdd"] {
         assert!(stdout(&list).contains(command), "{}", stdout(&list));
     }
 
-    for name in ["caseplans", "case-plans", "behave-gui", "gui-behave"] {
+    for name in ["caseplans", "case-plans", "bdd"] {
         let help = sbrs(dir.path(), &[name, "--help"]);
         assert!(help.status.success(), "{name}: {}", stderr(&help));
         assert!(
@@ -88,15 +88,15 @@ fn the_helps_name_the_terminal_app_not_a_window() {
     let dir = tempfile::tempdir().expect("temp dir");
 
     let caseplans = flat(&stdout(&sbrs(dir.path(), &["caseplans", "--help"])));
-    let behave = flat(&stdout(&sbrs(dir.path(), &["behave-gui", "--help"])));
+    let bdd = flat(&stdout(&sbrs(dir.path(), &["bdd", "--help"])));
 
     assert!(caseplans.contains("terminal app"), "{caseplans}");
     assert!(caseplans.contains("--starter"), "{caseplans}");
-    assert!(behave.contains("terminal app"), "{behave}");
-    assert!(behave.contains("--new"), "{behave}");
+    assert!(bdd.contains("terminal app"), "{bdd}");
+    assert!(bdd.contains("--new"), "{bdd}");
     assert!(
-        behave.contains("rstest-bdd"),
-        "the limit of the runner is in the help:\n{behave}"
+        bdd.contains("rstest-bdd"),
+        "the limit of the runner is in the help:\n{bdd}"
     );
 }
 
@@ -105,9 +105,9 @@ fn the_file_writing_options_cannot_be_combined_with_a_path() {
     let dir = tempfile::tempdir().expect("temp dir");
 
     let caseplans = sbrs(dir.path(), &["caseplans", "--starter", "tests"]);
-    let behave = sbrs(dir.path(), &["behave-gui", "--new", "features"]);
+    let bdd = sbrs(dir.path(), &["bdd", "--new", "features"]);
 
-    for (name, output) in [("caseplans", caseplans), ("behave-gui", behave)] {
+    for (name, output) in [("caseplans", caseplans), ("bdd", bdd)] {
         assert_eq!(output.status.code(), Some(2), "{name}: {}", stderr(&output));
         assert!(
             stderr(&output).contains("cannot be used with"),
@@ -126,7 +126,7 @@ fn the_file_writing_options_cannot_be_combined_with_a_path() {
 fn without_the_tui_feature_each_command_and_alias_exits_with_status_2_and_a_hint() {
     let dir = tempfile::tempdir().expect("temp dir");
 
-    for name in ["caseplans", "case-plans", "behave-gui", "gui-behave"] {
+    for name in ["caseplans", "case-plans", "bdd"] {
         let output = sbrs(dir.path(), &[name]);
 
         assert_eq!(output.status.code(), Some(2), "{name}: {}", stderr(&output));
@@ -150,7 +150,7 @@ fn without_the_tui_feature_each_command_and_alias_exits_with_status_2_and_a_hint
 fn a_path_does_not_change_that_and_nothing_is_read_or_written() {
     let dir = tempfile::tempdir().expect("temp dir");
 
-    for args in [["caseplans", "tests"], ["behave-gui", "features"]] {
+    for args in [["caseplans", "tests"], ["bdd", "features"]] {
         let output = sbrs(dir.path(), &args);
 
         assert_eq!(
@@ -171,7 +171,7 @@ fn a_path_does_not_change_that_and_nothing_is_read_or_written() {
 fn without_the_tui_feature_the_commands_leave_the_terminal_alone() {
     let dir = tempfile::tempdir().expect("temp dir");
 
-    for name in ["caseplans", "behave-gui"] {
+    for name in ["caseplans", "bdd"] {
         let output = sbrs(dir.path(), &[name]);
 
         // Nothing on stdout, and no escape sequence on either stream: the
@@ -223,7 +223,7 @@ fn without_the_tui_feature_recorder_exits_with_status_2_and_a_hint() {
         vec!["recorder"],
         vec!["--uc", "recorder"],
         vec!["recorder", "--url", "example.com", "--ee"],
-        vec!["--browser", "edge", "--rec-behave", "recorder"],
+        vec!["--browser", "edge", "--rec-gherkin", "recorder"],
     ] {
         let output = sbrs(dir.path(), &args);
 

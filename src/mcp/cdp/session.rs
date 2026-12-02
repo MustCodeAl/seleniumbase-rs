@@ -157,7 +157,7 @@ async fn get_devtools_endpoint(ctx: Ctx<Cdp>, _args: Args) -> Result<Output, Too
         })
         .into());
     };
-    let mut answer = session.browser.devtools_endpoint().to_json();
+    let mut answer = session.inner().browser.devtools_endpoint().to_json();
     answer["running"] = json!(true);
     Ok(answer.into())
 }
@@ -166,7 +166,7 @@ async fn get_page_info(ctx: Ctx<Cdp>, _args: Args) -> Result<Output, ToolError> 
     let Some(session) = ctx.try_session().await else {
         return Ok(json!({ "running": false }).into());
     };
-    let page = &session.page;
+    let page = &session.inner().page;
     let info = async {
         Ok::<_, SeleniumBaseError>(json!({
             "running": true,

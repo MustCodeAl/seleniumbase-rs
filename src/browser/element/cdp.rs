@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::browser::session::DialogWatch;
+use crate::browser::dialogs::DialogWatch;
 use crate::error::SeleniumBaseError;
 use crate::sb_cdp::{Key, Locator, Rect, SelectBy};
 use crate::utils::selectors::{CHAIN_SEPARATOR, Selector};

@@ -60,8 +60,8 @@ impl Page {
     /// evaluates an expression, `q` stops the test and `h` lists these. Work in
     /// the browser meanwhile.
     ///
-    /// The banner is coloured and lists the code around the call, as pdbp does
-    /// for Python: the call is marked `->`, `l` and `ll` list more of the test
+    /// The `sbdb` banner is coloured and lists the code around the call:
+    /// the call is marked `->`, `l` and `ll` list more of the test
     /// and `w` says where the pause is. `p <expr>` and `pp <expr>` print a
     /// value and `dt` prints the address of Chrome's DevTools for this tab.
     /// Colour is left out when standard error is not a terminal or `NO_COLOR`

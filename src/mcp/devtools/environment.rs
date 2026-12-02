@@ -159,10 +159,23 @@ pub(super) async fn diagnose_environment<S: Send + 'static>(
             "free_disk_bytes": free,
         },
         "build": build_info(),
+        "tokensave": tokensave_info(),
         "chromedriver_path_variable": variable("CHROMEDRIVER_PATH"),
         "sb_settings": settings,
         "problems": problems,
     }))
+}
+
+/// Checks whether the optional `tokensave` CLI and `.tokensave/` index are present.
+fn tokensave_info() -> Value {
+    let path = which::which("tokensave").ok();
+    let indexed_cwd = std::path::Path::new(".tokensave").is_dir();
+    json!({
+        "installed": path.is_some(),
+        "path": path.map(|p| p.display().to_string()),
+        "indexed_cwd": indexed_cwd,
+        "bridge_enabled": cfg!(feature = "mcp-tokensave"),
+    })
 }
 
 /// Below this much free space, saving evidence is likely to fail.
@@ -171,8 +184,11 @@ const LOW_DISK: u64 = 1024 * 1024 * 1024;
 /// The cargo features that change what this library can do, with whether this
 /// build has each. A feature that is off makes the calls that need it fail
 /// with an error that names it.
-const FEATURES: [(&str, bool); 21] = [
+const FEATURES: [(&str, bool); 24] = [
+    ("webdriver", cfg!(feature = "webdriver")),
     ("mcp-server", cfg!(feature = "mcp-server")),
+    ("mcp-tokensave", cfg!(feature = "mcp-tokensave")),
+    ("profiling", cfg!(feature = "profiling")),
     ("test-util", cfg!(feature = "test-util")),
     ("plugins", cfg!(feature = "plugins")),
     ("plugin-shield", cfg!(feature = "plugin-shield")),

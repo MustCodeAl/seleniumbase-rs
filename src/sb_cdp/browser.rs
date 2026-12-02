@@ -551,6 +551,7 @@ impl Browser {
     /// WebDriver session log in to a proxy (`browser::proxy_auth`).
     ///
     /// The browser keeps running after [`close`](Self::close).
+    #[cfg(feature = "webdriver")]
     pub(crate) async fn connect_answering_proxy(
         host: &str,
         port: u16,
@@ -563,6 +564,7 @@ impl Browser {
     }
 
     /// Makes this browser answer its proxy's prompts with `credentials`.
+    #[cfg(any(feature = "webdriver", test))]
     async fn answering_proxy(
         mut self,
         credentials: Credentials,
@@ -1485,6 +1487,7 @@ impl Browser {
     /// that opens later (a pop-up, a link that opens a tab, a WebDriver new
     /// window) is attached by the browser itself and held until `Fetch` is on,
     /// so its very first request already finds the login.
+    #[cfg(any(feature = "webdriver", test))]
     async fn answer_proxy_in_every_tab(&self) -> Result<(), SeleniumBaseError> {
         let client = Arc::clone(&self.inner.client);
         let auth = Arc::clone(&self.inner.auth);
@@ -1541,6 +1544,7 @@ impl Browser {
     /// What is done for a target the browser attached this client to: a tab
     /// gets its password handling, and whatever the browser holds for a
     /// debugger, a tab or not, is let go, so nothing waits on this client.
+    #[cfg(any(feature = "webdriver", test))]
     async fn guard_reported_target(client: &Client, auth: &ProxyAuth, params: &Value) {
         let Some(session) = params["sessionId"].as_str() else {
             return;

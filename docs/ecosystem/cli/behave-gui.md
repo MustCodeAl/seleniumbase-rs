@@ -1,14 +1,14 @@
 ---
-title: "Behave Commander"
-sidebarTitle: "Behave commander"
+title: "BDD Commander"
+sidebarTitle: "BDD commander"
 ---
 
 <Badge color="blue">Feature: tui</Badge>
 
-`sbrs behave-gui` (also `sbrs gui-behave`) is a terminal app that lists the
+`sbrs bdd` is a terminal app that lists the
 <Tooltip tip="Gherkin is the plain-text format of behave feature files: a Feature, its Scenarios, and Given/When/Then steps.">Gherkin</Tooltip> feature files of a project, runs the scenarios you mark with
-`cargo test` and shows what came of each. It is the Python Behave Commander
-without the Tkinter window.
+`cargo test` and shows what came of each. It replaces Python's Behave Commander
+Tkinter window.
 
 <Info>
 
@@ -27,7 +27,7 @@ The app is part of the opt-in `tui` feature, with `sbrs commander`:
 <CodeGroup>
 
 ```bash Run from source
-cargo run --features tui --bin sbrs -- behave-gui
+cargo run --features tui --bin sbrs -- bdd
 ```
 
 ```bash Install the binary with it
@@ -50,12 +50,12 @@ this sbrs was built without the terminal UI; reinstall it with `cargo install --
 The folder to look in is the optional argument:
 
 ```bash
-sbrs behave-gui                         # the features/ folder
-sbrs behave-gui features/shop           # one folder, and its subfolders
-sbrs behave-gui features/login.feature  # one file
+sbrs bdd                                # the features/ folder
+sbrs bdd features/shop                  # one folder, and its subfolders
+sbrs bdd features/login.feature         # one file
 ```
 
-`sbrs behave-gui --new` skips the app and asks for a feature name, a title and
+`sbrs bdd --new` skips the app and asks for a feature name, a title and
 scenarios, then writes `features/<name>.feature`. It never replaces a file that
 is there, and it works in every build.
 
@@ -132,7 +132,7 @@ runner could run only built-in steps.
 - Python has options for the browser, session reuse, demo mode, the dashboard,
   headless mode, screenshots and any other `behave` option. Here the only run
   option is tags; the `SB_*` variables of the environment reach the tests, so
-  `SB_HEADLESS=true sbrs behave-gui` runs headless. To run scenarios with the
-  flags of the Python plugin, use [`sbrs test`](/settings/test-options), for example
-  `sbrs test -k valid_login --headless`; `sbrs behave-options` maps behave's own
+  `SB_HEADLESS=true sbrs bdd` runs headless. To run scenarios with the
+  flags of `sbrs test`, use [`sbrs test`](/settings/test-options), for example
+  `sbrs test -k valid_login --headless`; `sbrs bdd-options` maps behave's own
   `-D` options onto it.

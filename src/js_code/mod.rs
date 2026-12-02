@@ -25,6 +25,7 @@
 //! ```
 
 pub mod active_css_js;
+#[cfg(feature = "webdriver")]
 pub mod recorder_js;
 
 /// `value` as a JavaScript string literal, quotes included, safe to place

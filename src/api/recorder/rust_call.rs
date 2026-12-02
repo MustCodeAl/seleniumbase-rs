@@ -147,53 +147,44 @@ fn text_first_parts(command: &RecordedCommand) -> String {
 }
 
 /// The line of Rust that replays `command`, or why there is none.
-pub(super) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
+/// Returns an explanation when `command` has no direct `BaseCase` Rust call.
+fn unsupported_rust_call(command: &RecordedCommand, method: &str) -> Option<String> {
     use RecordedCommand as C;
-    let mut method = command.name();
-    // The builder methods after the call: `sb.click_with_offset(..).center(true)`.
-    let mut keywords = "";
-    // `let _ = ` before a call whose result is not needed.
-    let mut discard = "";
+    Some(match command {
+        C::Captcha { provider } => captcha_note(provider.as_deref(), "sb.solve_captcha()"),
+        C::DragAndDropWithOffset { .. } => no_call(
+            method,
+            "the recording keeps the selector but not the offset",
+        ),
+        C::DownloadFile { .. } => no_call(
+            method,
+            "a recorded download does not say which folder the file went to",
+        ),
+        C::SaveAsPdfToLogs => no_call(
+            method,
+            "BaseCase::save_as_pdf_to_logs needs a file name, which the recording does not hold",
+        ),
+        C::SaveScreenshotToFolder { .. } => no_call(
+            method,
+            "BaseCase::save_screenshot takes a file name only, not a folder",
+        ),
+        C::Unknown { name, .. } => match closest_action(name) {
+            Some(near) => format!("unknown action {name:?}; did you mean {near:?}?"),
+            None => format!("unknown action {name:?}"),
+        },
+        C::Malformed { error, .. } => error.to_string(),
+        _ => return None,
+    })
+}
 
-    let args = match command {
-        C::Captcha { provider } => {
-            return Err(captcha_note(provider.as_deref(), "sb.solve_captcha()"));
-        }
-        C::DragAndDropWithOffset { .. } => {
-            return Err(no_call(
-                method,
-                "the recording keeps the selector but not the offset",
-            ));
-        }
-        C::DownloadFile { .. } => {
-            return Err(no_call(
-                method,
-                "a recorded download does not say which folder the file went to",
-            ));
-        }
-        C::SaveAsPdfToLogs => {
-            return Err(no_call(
-                method,
-                "BaseCase::save_as_pdf_to_logs needs a file name, which the recording does not hold",
-            ));
-        }
-        C::SaveScreenshotToFolder { .. } => {
-            return Err(no_call(
-                method,
-                "BaseCase::save_screenshot takes a file name only, not a folder",
-            ));
-        }
-        C::Unknown { name, .. } => {
-            return Err(match closest_action(name) {
-                Some(near) => format!("unknown action {name:?}; did you mean {near:?}?"),
-                None => format!("unknown action {name:?}"),
-            });
-        }
-        C::Malformed { error, .. } => return Err(error.to_string()),
-        // `sleep` returns nothing, so there is no `?`.
-        C::Sleep { seconds } => return Ok(format!("sb.{method}({seconds:?}).await;")),
-
-        // `sb.method()`
+/// Formats the argument list of a recorded command, returning `None` for
+/// commands handled by [`format_special_rust_args`].
+fn format_standard_rust_args(
+    command: &RecordedCommand,
+    discard: &mut &'static str,
+) -> Option<String> {
+    use RecordedCommand as C;
+    Some(match command {
         C::SwitchToDefaultContent
         | C::SwitchToParentFrame
         | C::WaitForReadyStateComplete
@@ -221,31 +212,16 @@ pub(super) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
         | C::ActivateDemoMode
         | C::DeactivateDemoMode
         | C::ClearSessionStorage => String::new(),
-        // `sb.method(10)`: a wait for an alert, with a ten-second timeout.
         C::WaitForAndAcceptAlert | C::WaitForAndDismissAlert => "10".to_owned(),
-        // `sb.open_new_tab()`, or `sb.open_new_tab_url(url)` when the action
-        // remembers the page it opened.
-        C::OpenNewTab { url } => match url {
-            Some(url) => {
-                method = "open_new_tab_url";
-                literal(url)
-            }
-            None => String::new(),
-        },
-
-        // `let _ = sb.method("selector").await?;`: the result is not needed.
         C::FindElement { .. } | C::FindElements { .. } => {
-            discard = "let _ = ";
+            *discard = "let _ = ";
             one_part(command)
         }
-        // `sb.method("selector", 10)`: a wait, with a ten-second timeout.
         C::WaitForElementVisible { .. }
         | C::WaitForElementAbsent { .. }
         | C::WaitForElementNotVisible { .. }
         | C::WaitForElementPresent { .. }
         | C::WaitForElementClickable { .. } => format!("{}, 10", one_part(command)),
-
-        // `sb.method("arg")`: one string argument (selector, URL, link text, frame, title, etc.).
         C::Click { .. }
         | C::Clear { .. }
         | C::Submit { .. }
@@ -301,8 +277,6 @@ pub(super) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
         | C::TypeAlertText { .. }
         | C::RemoveLocalStorageItem { .. }
         | C::ClickXpath { .. } => one_part(command),
-
-        // `sb.method("selector", text)`: a recorded password is read from the environment.
         C::TypeText { .. }
         | C::SelectOptionByText { .. }
         | C::AddText { .. }
@@ -323,13 +297,6 @@ pub(super) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
         | C::DragAndDrop { .. }
         | C::HoverAndClick { .. }
         | C::SetLocalStorageItem { .. } => two_secret_parts(command),
-
-        C::AddCookie { name, value } => format!(
-            "&seleniumbase_rs::Cookie::new({}, {})",
-            literal(name),
-            text_argument(value)
-        ),
-        // `sb.method("text", "selector")`: the method takes the text first.
         C::AssertText { .. }
         | C::AssertTextVisible { .. }
         | C::AssertTextNotVisible { .. }
@@ -337,8 +304,28 @@ pub(super) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
         | C::AssertExactTextNotVisible { .. }
         | C::DeferredAssertText { .. }
         | C::DeferredAssertExactText { .. } => text_first_parts(command),
+        _ => return None,
+    })
+}
 
-        // `sb.method("selector", "name", "content")`
+/// Formats arguments for commands with custom signatures or keyword builders.
+fn format_special_rust_args<'a>(
+    command: &'a RecordedCommand,
+    method: &mut &'a str,
+    keywords: &mut &'static str,
+) -> Result<String, String> {
+    use RecordedCommand as C;
+    Ok(match command {
+        C::OpenNewTab { url: Some(url) } => {
+            *method = "open_new_tab_url";
+            literal(url)
+        }
+        C::OpenNewTab { url: None } => String::new(),
+        C::AddCookie { name, value } => format!(
+            "&seleniumbase_rs::Cookie::new({}, {})",
+            literal(name),
+            text_argument(value)
+        ),
         C::SetAttribute {
             selector,
             attribute,
@@ -361,7 +348,7 @@ pub(super) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
         } => {
             let Some(content) = content else {
                 return Err(CommandError::NotNameContent {
-                    action: method.to_owned(),
+                    action: (*method).to_owned(),
                     value: attribute.clone(),
                 }
                 .to_string());
@@ -387,16 +374,32 @@ pub(super) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
             center,
         } => {
             if *center {
-                keywords = ".center(true)";
+                *keywords = ".center(true)";
             }
             format!("{}, {x}, {y}", literal(selector))
         }
-        C::SelectOptionByIndex { selector, index } => {
-            format!("{}, {index}", literal(selector))
-        }
+        C::SelectOptionByIndex { selector, index } => format!("{}, {index}", literal(selector)),
+        _ => unreachable!("handled by unsupported_rust_call or format_standard_rust_args"),
+    })
+}
+
+pub(super) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
+    use RecordedCommand as C;
+    let mut method = command.name();
+    if let Some(reason) = unsupported_rust_call(command, method) {
+        return Err(reason);
+    }
+    if let C::Sleep { seconds } = command {
+        return Ok(format!("sb.{method}({seconds:?}).await;"));
+    }
+
+    let mut keywords = "";
+    let mut discard = "";
+    let args = match format_standard_rust_args(command, &mut discard) {
+        Some(args) => args,
+        None => format_special_rust_args(command, &mut method, &mut keywords)?,
     };
 
-    // A page that a replay may not get through says so after its call.
     let note = match command {
         C::Open { url } | C::Goto { url } | C::GotoIfNotUrl { url } => {
             url_note(url).unwrap_or_default()
@@ -439,13 +442,25 @@ async fn call(sb: &mut BaseCase, command: &RecordedCommand) -> Result<bool, Stri
     if let Some(res) = call_navigation_and_windows(sb, command).await {
         return res.map(|()| true);
     }
-    if let Some(res) = call_actions_and_scrolls(sb, command).await {
+    if let Some(res) = call_clicks(sb, command).await {
         return res.map(|()| true);
     }
-    if let Some(res) = call_inputs_and_select(sb, command).await {
+    if let Some(res) = call_scrolls_and_pointer(sb, command).await {
         return res.map(|()| true);
     }
-    if let Some(res) = call_waits_and_asserts(sb, command).await {
+    if let Some(res) = call_text_inputs(sb, command).await {
+        return res.map(|()| true);
+    }
+    if let Some(res) = call_select_and_attributes(sb, command).await {
+        return res.map(|()| true);
+    }
+    if let Some(res) = call_waits(sb, command).await {
+        return res.map(|()| true);
+    }
+    if let Some(res) = call_asserts(sb, command).await {
+        return res.map(|()| true);
+    }
+    if let Some(res) = call_deferred_asserts(sb, command).await {
         return res.map(|()| true);
     }
     if let Some(res) = call_storage_alerts_and_misc(sb, command).await {
@@ -488,10 +503,7 @@ async fn call_navigation_and_windows(
     })
 }
 
-async fn call_actions_and_scrolls(
-    sb: &mut BaseCase,
-    command: &RecordedCommand,
-) -> Option<Result<(), String>> {
+async fn call_clicks(sb: &mut BaseCase, command: &RecordedCommand) -> Option<Result<(), String>> {
     use RecordedCommand as C;
     Some(match command {
         C::Click { selector } => ran(sb.click(selector).await),
@@ -501,10 +513,31 @@ async fn call_actions_and_scrolls(
         C::ClickPartialLink { link_text } => ran(sb.click_partial_link(link_text).await),
         C::ClickPartialLinkText { link_text } => ran(sb.click_partial_link_text(link_text).await),
         C::Submit { selector } => ran(sb.submit(selector).await),
-        C::Hover { selector } => ran(sb.hover(selector).await),
         C::CdpClick { selector } => ran(sb.cdp_click(selector).await),
         C::DoubleClick { selector } => ran(sb.double_click(selector).await),
         C::ContextClick { selector } => ran(sb.context_click(selector).await),
+        C::JsClick { selector } => ran(sb.js_click(selector).await),
+        C::JsClickIfPresent { selector } => ran(sb.js_click_if_present(selector).await),
+        C::JsClickAll { selector } => ran(sb.js_click_all(selector).await),
+        C::JqueryClick { selector } => ran(sb.jquery_click(selector).await),
+        C::JqueryClickAll { selector } => ran(sb.jquery_click_all(selector).await),
+        C::HighlightClick { selector } => ran(sb.highlight_click(selector).await),
+        C::ClickVisibleElements { selector } => ran(sb.click_visible_elements(selector).await),
+        C::SlowClick { selector } => ran(sb.slow_click(selector).await),
+        C::HumanClick { selector } => ran(sb.human_click(selector).await),
+        C::UcClick { selector } => ran(sb.uc_click(selector).await),
+        C::ClickXpath { xpath } => ran(sb.click_xpath(xpath).await),
+        _ => return None,
+    })
+}
+
+async fn call_scrolls_and_pointer(
+    sb: &mut BaseCase,
+    command: &RecordedCommand,
+) -> Option<Result<(), String>> {
+    use RecordedCommand as C;
+    Some(match command {
+        C::Hover { selector } => ran(sb.hover(selector).await),
         C::ScrollTo { selector } => ran(sb.scroll_to(selector).await),
         C::ScrollToBottom => ran(sb.scroll_to_bottom().await),
         C::ScrollToTop => ran(sb.scroll_to_top().await),
@@ -513,19 +546,8 @@ async fn call_actions_and_scrolls(
         C::SlowScrollTo { selector } => ran(sb.slow_scroll_to(selector).await),
         C::CheckIfUnchecked { selector } => ran(sb.check_if_unchecked(selector).await),
         C::UncheckIfChecked { selector } => ran(sb.uncheck_if_checked(selector).await),
-        C::JsClick { selector } => ran(sb.js_click(selector).await),
-        C::JsClickIfPresent { selector } => ran(sb.js_click_if_present(selector).await),
-        C::JsClickAll { selector } => ran(sb.js_click_all(selector).await),
-        C::JqueryClick { selector } => ran(sb.jquery_click(selector).await),
-        C::JqueryClickAll { selector } => ran(sb.jquery_click_all(selector).await),
-        C::HighlightClick { selector } => ran(sb.highlight_click(selector).await),
-        C::ClickVisibleElements { selector } => ran(sb.click_visible_elements(selector).await),
         C::FindElement { selector } => ran(sb.find_element(selector).await),
         C::FindElements { selector } => ran(sb.find_elements(selector).await),
-        C::SlowClick { selector } => ran(sb.slow_click(selector).await),
-        C::HumanClick { selector } => ran(sb.human_click(selector).await),
-        C::UcClick { selector } => ran(sb.uc_click(selector).await),
-        C::ClickXpath { xpath } => ran(sb.click_xpath(xpath).await),
         C::Highlight { selector } => ran(sb.highlight(selector).await),
         C::ClickWithOffset {
             selector,
@@ -563,16 +585,54 @@ async fn call_actions_and_scrolls(
     })
 }
 
-async fn call_inputs_and_select(
+async fn call_text_inputs(
+    sb: &mut BaseCase,
+    command: &RecordedCommand,
+) -> Option<Result<(), String>> {
+    use RecordedCommand as C;
+    let (selector, raw) = match command {
+        C::TypeText { selector, text }
+        | C::AddText { selector, text }
+        | C::JsType { selector, text }
+        | C::JsUpdateText { selector, text }
+        | C::JqueryType { selector, text }
+        | C::JqueryUpdateText { selector, text }
+        | C::HumanType { selector, text }
+        | C::UcType { selector, text }
+        | C::UpdateText { selector, text } => (selector, text),
+        C::SendKeys { selector, keys } | C::PressKeys { selector, keys } => (selector, keys),
+        C::EnterMfaCode { selector, code } => (selector, code),
+        C::SetValue { selector, value } => (selector, value),
+        _ => return None,
+    };
+    let value = match reveal(raw) {
+        Ok(value) => value,
+        Err(error) => return Some(Err(error)),
+    };
+    Some(match command {
+        C::TypeText { .. } => ran(sb.type_text(selector, &value).await),
+        C::AddText { .. } => ran(sb.add_text(selector, &value).await),
+        C::SendKeys { .. } => ran(sb.send_keys(selector, &value).await),
+        C::JsType { .. } => ran(sb.js_type(selector, &value).await),
+        C::JsUpdateText { .. } => ran(sb.js_update_text(selector, &value).await),
+        C::JqueryType { .. } => ran(sb.jquery_type(selector, &value).await),
+        C::JqueryUpdateText { .. } => ran(sb.jquery_update_text(selector, &value).await),
+        C::HumanType { .. } => ran(sb.human_type(selector, &value).await),
+        C::UcType { .. } => ran(sb.uc_type(selector, &value).await),
+        C::UpdateText { .. } => ran(sb.update_text(selector, &value).await),
+        C::PressKeys { .. } => ran(sb.press_keys(selector, &value).await),
+        C::EnterMfaCode { .. } => ran(sb.enter_mfa_code(selector, &value).await),
+        C::SetValue { .. } => ran(sb.set_value(selector, &value).await),
+        _ => unreachable!("matched in selector/raw extraction above"),
+    })
+}
+
+async fn call_select_and_attributes(
     sb: &mut BaseCase,
     command: &RecordedCommand,
 ) -> Option<Result<(), String>> {
     use RecordedCommand as C;
     Some(match command {
-        C::TypeText { selector, text } => match reveal(text) {
-            Ok(t) => ran(sb.type_text(selector, &t).await),
-            Err(e) => Err(e),
-        },
         C::SelectOptionByText { selector, text } => match reveal(text) {
             Ok(t) => ran(sb.select_option_by_text(selector, &t).await),
             Err(e) => Err(e),
@@ -586,54 +646,6 @@ async fn call_inputs_and_select(
         }
         C::SelectAll { selector } => ran(sb.select_all(selector).await),
         C::UnselectAll { selector } => ran(sb.unselect_all(selector).await),
-        C::AddText { selector, text } => match reveal(text) {
-            Ok(t) => ran(sb.add_text(selector, &t).await),
-            Err(e) => Err(e),
-        },
-        C::SendKeys { selector, keys } => match reveal(keys) {
-            Ok(k) => ran(sb.send_keys(selector, &k).await),
-            Err(e) => Err(e),
-        },
-        C::JsType { selector, text } => match reveal(text) {
-            Ok(t) => ran(sb.js_type(selector, &t).await),
-            Err(e) => Err(e),
-        },
-        C::JsUpdateText { selector, text } => match reveal(text) {
-            Ok(t) => ran(sb.js_update_text(selector, &t).await),
-            Err(e) => Err(e),
-        },
-        C::JqueryType { selector, text } => match reveal(text) {
-            Ok(t) => ran(sb.jquery_type(selector, &t).await),
-            Err(e) => Err(e),
-        },
-        C::JqueryUpdateText { selector, text } => match reveal(text) {
-            Ok(t) => ran(sb.jquery_update_text(selector, &t).await),
-            Err(e) => Err(e),
-        },
-        C::HumanType { selector, text } => match reveal(text) {
-            Ok(t) => ran(sb.human_type(selector, &t).await),
-            Err(e) => Err(e),
-        },
-        C::UcType { selector, text } => match reveal(text) {
-            Ok(t) => ran(sb.uc_type(selector, &t).await),
-            Err(e) => Err(e),
-        },
-        C::UpdateText { selector, text } => match reveal(text) {
-            Ok(t) => ran(sb.update_text(selector, &t).await),
-            Err(e) => Err(e),
-        },
-        C::PressKeys { selector, keys } => match reveal(keys) {
-            Ok(k) => ran(sb.press_keys(selector, &k).await),
-            Err(e) => Err(e),
-        },
-        C::EnterMfaCode { selector, code } => match reveal(code) {
-            Ok(c) => ran(sb.enter_mfa_code(selector, &c).await),
-            Err(e) => Err(e),
-        },
-        C::SetValue { selector, value } => match reveal(value) {
-            Ok(v) => ran(sb.set_value(selector, &v).await),
-            Err(e) => Err(e),
-        },
         C::SetAttribute {
             selector,
             attribute,
@@ -663,10 +675,7 @@ async fn call_inputs_and_select(
     })
 }
 
-async fn call_waits_and_asserts(
-    sb: &mut BaseCase,
-    command: &RecordedCommand,
-) -> Option<Result<(), String>> {
+async fn call_waits(sb: &mut BaseCase, command: &RecordedCommand) -> Option<Result<(), String>> {
     use RecordedCommand as C;
     Some(match command {
         C::WaitForElementVisible { selector } => {
@@ -684,6 +693,13 @@ async fn call_waits_and_asserts(
         }
         C::WaitForReadyStateComplete => ran(sb.wait_for_ready_state_complete().await),
         C::WaitForElement { selector } => ran(sb.wait_for_element(selector).await),
+        _ => return None,
+    })
+}
+
+async fn call_asserts(sb: &mut BaseCase, command: &RecordedCommand) -> Option<Result<(), String>> {
+    use RecordedCommand as C;
+    Some(match command {
         C::AssertText { text, selector } => ran(sb.assert_text(text, selector).await),
         C::AssertTextVisible { text, selector } => {
             ran(sb.assert_text_visible(text, selector).await)
@@ -692,6 +708,9 @@ async fn call_waits_and_asserts(
             ran(sb.assert_text_not_visible(text, selector).await)
         }
         C::AssertExactText { text, selector } => ran(sb.assert_exact_text(text, selector).await),
+        C::AssertExactTextNotVisible { text, selector } => {
+            ran(sb.assert_exact_text_not_visible(text, selector).await)
+        }
         C::AssertAttribute {
             selector,
             attribute,
@@ -717,6 +736,19 @@ async fn call_waits_and_asserts(
             ran(sb.assert_element_not_visible(selector).await)
         }
         C::AssertNonEmptyText { selector } => ran(sb.assert_non_empty_text(selector).await),
+        C::AssertUrl { url } => ran(sb.assert_url(url).await),
+        C::AssertUrlContains { url } => ran(sb.assert_url_contains(url).await),
+        C::AssertDownloadedFile { name } => ran(sb.assert_downloaded_file(name).await),
+        _ => return None,
+    })
+}
+
+async fn call_deferred_asserts(
+    sb: &mut BaseCase,
+    command: &RecordedCommand,
+) -> Option<Result<(), String>> {
+    use RecordedCommand as C;
+    Some(match command {
         C::DeferredAssertElement { selector } => ran(sb.deferred_assert_element(selector).await),
         C::DeferredAssertElementPresent { selector } => {
             ran(sb.deferred_assert_element_present(selector).await)
@@ -730,12 +762,6 @@ async fn call_waits_and_asserts(
         C::DeferredAssertExactText { text, selector } => {
             ran(sb.deferred_assert_exact_text(text, selector).await)
         }
-        C::AssertExactTextNotVisible { text, selector } => {
-            ran(sb.assert_exact_text_not_visible(text, selector).await)
-        }
-        C::AssertUrl { url } => ran(sb.assert_url(url).await),
-        C::AssertUrlContains { url } => ran(sb.assert_url_contains(url).await),
-        C::AssertDownloadedFile { name } => ran(sb.assert_downloaded_file(name).await),
         C::ProcessDeferredAsserts => ran(sb.process_deferred_asserts().await),
         _ => return None,
     })

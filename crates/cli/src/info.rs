@@ -3,7 +3,7 @@
 //! Python SeleniumBase's `sbase methods` prints the methods most tests use. This is the same
 //! list in Rust spelling, so a person coming from Python sees the call to write on a
 //! [`BaseCase`](seleniumbase_rs::BaseCase). The other two listings of that family live
-//! beside the options they describe: `sbrs options` in `browser_flags`, `sbrs behave-options`
+//! beside the options they describe: `sbrs options` in `browser_flags`, `sbrs bdd-options`
 //! in the library's `cli::scripts::behave_options`.
 
 /// The common methods: how each is called on `sb`, a `BaseCase`, and what it does.

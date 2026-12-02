@@ -70,10 +70,10 @@ async fn capture_debug_bundle<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
     let mut problems: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
     let mut session = ctx.session().await?;
-    let engine = session.engine();
+    let engine = session.inner().engine();
 
-    let mut facts = page_op(&mut *session, "environment", &json!({})).await?;
-    match session.screenshot().await {
+    let mut facts = page_op(session.inner_mut(), "environment", &json!({})).await?;
+    match session.inner_mut().screenshot().await {
         Ok(png) => {
             let path = path_of("screenshot.png")?;
             write_file(&path, &png).await?;
@@ -81,7 +81,7 @@ async fn capture_debug_bundle<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
         }
         Err(error) => problems.push(format!("screenshot: {error}")),
     }
-    match page_op(&mut *session, "source", &json!({})).await {
+    match page_op(session.inner_mut(), "source", &json!({})).await {
         Ok(source) => {
             let path = path_of("page.html")?;
             write_file(
@@ -94,11 +94,11 @@ async fn capture_debug_bundle<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
         }
         Err(error) => problems.push(format!("page source: {error}")),
     }
-    let console = page_op(&mut *session, "console", &json!({ "limit": 500 })).await;
-    let timeline = page_op(&mut *session, "resources", &json!({ "limit": 500 })).await;
-    let page_errors = session.page_errors().await;
-    let recorded = session.network_failures(false);
-    let cookies = session.cookie_names().await;
+    let console = page_op(session.inner_mut(), "console", &json!({ "limit": 500 })).await;
+    let timeline = page_op(session.inner_mut(), "resources", &json!({ "limit": 500 })).await;
+    let page_errors = session.inner_mut().page_errors().await;
+    let recorded = session.inner_mut().network_failures(false);
+    let cookies = session.inner_mut().cookie_names().await;
     drop(session);
 
     let (calls, dropped) = ctx.calls();

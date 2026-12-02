@@ -18,7 +18,7 @@
 //!     reruns_delay = 0.5
 //!
 //!     runner = "nextest"
-//!     pdb = true
+//!     debug_on_fail = true
 //!     "#,
 //! )?;
 //! assert_eq!(settings.data.env(), "qa");
@@ -178,13 +178,13 @@ pub struct TestSettings {
     /// `--variables`); the keys sit directly in the `[test]` table.
     #[serde(flatten)]
     pub data: TestData,
-    /// Stop in a post-mortem prompt when a test fails (`SB_PDB`, `--pdb`).
-    pub pdb: bool,
-    /// Stop in a prompt before a test's body (`SB_TRACE`, `--trace`).
-    pub trace: bool,
-    /// Stop in a prompt after every test, before the browser quits
-    /// (`SB_FINAL_DEBUG`, `--final-debug`, `--ftrace`).
-    pub final_debug: bool,
+    /// Stop in an `sbdb` post-mortem prompt when a test fails (`SB_SBDB`, `--sbdb`, `--debug-on-fail`, `--debug`).
+    pub debug_on_fail: bool,
+    /// Stop in an `sbdb` prompt before a test's body (`SB_DEBUG_ON_START`, `--debug-on-start`).
+    pub debug_on_start: bool,
+    /// Stop in an `sbdb` prompt after every test, before the browser quits
+    /// (`SB_DEBUG_ON_EXIT`, `--debug-on-exit`).
+    pub debug_on_exit: bool,
     /// Run a failing test again this many times (`SB_RERUNS`, `--reruns`).
     pub reruns: u32,
     /// Seconds to wait between reruns (`SB_RERUNS_DELAY`, `--reruns-delay`).
@@ -283,7 +283,7 @@ mod tests {
     #[test]
     fn the_defaults_change_nothing() {
         let settings = TestSettings::default();
-        assert!(!settings.pdb && !settings.trace && !settings.final_debug);
+        assert!(!settings.debug_on_fail && !settings.debug_on_start && !settings.debug_on_exit);
         assert_eq!(settings.reruns, 0);
         assert!(settings.time_limit.is_none() && settings.runner.is_none());
         assert!(settings.threads.is_none() && settings.runner.is_none());
@@ -296,7 +296,7 @@ mod tests {
             r#"
             env = "qa"
             var1 = "x"
-            pdb = true
+            debug_on_fail = true
             reruns = 3
             reruns_delay = 0.25
             time_limit = 30
@@ -313,7 +313,7 @@ mod tests {
         assert_eq!(settings.data.env(), "qa");
         assert_eq!(settings.data.var1.as_deref(), Some("x"));
         assert_eq!(settings.data.variables["k"], 1);
-        assert!(settings.pdb);
+        assert!(settings.debug_on_fail);
         assert_eq!((settings.reruns, settings.reruns_delay), (3, 0.25));
         assert_eq!(settings.time_limit, Some(30.0));
         assert_eq!(settings.runner.as_deref(), Some("nextest"));

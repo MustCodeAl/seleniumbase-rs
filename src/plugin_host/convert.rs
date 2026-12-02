@@ -45,6 +45,7 @@ pub(crate) fn webrtc_from_api(
 /// # Errors
 ///
 /// As [`webrtc_from_api`].
+#[cfg(feature = "webdriver")]
 pub(crate) fn webrtc_switch(policy: ApiPolicy) -> Result<Option<&'static str>, SeleniumBaseError> {
     Ok(webrtc_from_api(policy)?.map(crate::sb_cdp::webrtc_chrome_flag))
 }

@@ -27,8 +27,7 @@ scripts, screenshots, alerts and the mouse. `BrowserSession::pure_cdp_page()` gi
 `sb_cdp::Page` for what `BaseCase` has no method for. A method that needs a driver
 (`chromedriver_version`, `cdp_events`, `install_addon`) answers `ErrorKind::Unsupported`
 and names the alternative. `reconnect()` re-attaches to the endpoint of the configuration.
-WebDriver session reuse and Recorder Mode are refused for direct attachments. The design is
-[BaseCase over pure CDP](/design/basecase_over_cdp).
+WebDriver session reuse and Recorder Mode are refused for direct attachments.
 
 <Warning>
 

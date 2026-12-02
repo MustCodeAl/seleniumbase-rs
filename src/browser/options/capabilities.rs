@@ -5,6 +5,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+#[cfg(feature = "webdriver")]
 use thirtyfour::Capabilities;
 
 use crate::error::SeleniumBaseError;
@@ -121,7 +122,7 @@ impl CapabilityOverrides {
     /// Sets `field` of the object capability `key` to `value`, or removes the
     /// field when `value` is `None` (and `key` with it when nothing is left).
     /// A `key` that holds something other than an object is replaced.
-    #[cfg(feature = "plugins")]
+    #[cfg(all(feature = "plugins", feature = "webdriver"))]
     pub(crate) fn set_field(&mut self, key: &str, field: &str, value: Option<Value>) {
         match value {
             Some(value) => {
@@ -149,6 +150,7 @@ impl CapabilityOverrides {
 
     /// Merges these capabilities into `caps`, as the type's documentation
     /// describes.
+    #[cfg(feature = "webdriver")]
     pub(crate) fn apply_to(&self, caps: &mut Capabilities) {
         for (key, value) in &self.0 {
             match caps.get_mut(key) {
@@ -300,6 +302,7 @@ capabilities = {
         );
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn applying_merges_into_what_the_other_settings_set() {
         let mut caps = Capabilities::new();

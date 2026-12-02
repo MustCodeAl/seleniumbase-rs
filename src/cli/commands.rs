@@ -149,6 +149,11 @@ impl DeferredSpec {
     /// );
     /// assert!(DeferredSpec::parse("nope=1").is_err());
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `raw`
+    /// is missing `=`, has an unknown kind, or has an empty selector/value.
     pub fn parse(raw: &str) -> Result<Self, SeleniumBaseError> {
         let trimmed = raw.trim();
         let (kind, rest) = trimmed.split_once('=').ok_or_else(|| {
@@ -188,6 +193,7 @@ impl DeferredSpec {
     }
 
     /// Human-readable description used in the CLI summary output.
+    #[must_use]
     pub fn describe(&self) -> String {
         match self {
             Self::Element(css) => format!("element exists: {css}"),
@@ -199,6 +205,11 @@ impl DeferredSpec {
 }
 
 /// Parses a list of assertion specs, reporting every invalid entry at once.
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when any
+/// entry fails [`DeferredSpec::parse`].
 pub fn parse_deferred_specs(raw: &[String]) -> Result<Vec<DeferredSpec>, SeleniumBaseError> {
     let mut specs = Vec::with_capacity(raw.len());
     let mut errors = Vec::new();
@@ -232,6 +243,11 @@ pub fn parse_deferred_specs(raw: &[String]) -> Result<Vec<DeferredSpec>, Seleniu
 ///
 /// assert!(parse_deferred_spec_json(r#"{"assert":["url=/demo"]}"#).is_err());
 /// ```
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `raw`
+/// is invalid JSON or has invalid specs.
 pub fn parse_deferred_spec_json(raw: &str) -> Result<Vec<DeferredSpec>, SeleniumBaseError> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -270,12 +286,14 @@ impl DeferredResult {
     /// let ok = DeferredResult { description: "title".into(), error: None };
     /// assert!(ok.passed());
     /// ```
+    #[must_use]
     pub fn passed(&self) -> bool {
         self.error.is_none()
     }
 }
 
 /// Formats a deferred-assertion summary block.
+#[must_use]
 pub fn format_deferred_summary(results: &[DeferredResult]) -> String {
     let failed = results.iter().filter(|r| r.error.is_some()).count();
     let passed = results.len() - failed;
@@ -310,6 +328,7 @@ pub fn format_deferred_summary(results: &[DeferredResult]) -> String {
 /// assert_eq!(download_file_name("https://x.io/"), "download.bin");
 /// assert_eq!(download_file_name("https://x.io/a/.."), "download.bin");
 /// ```
+#[must_use]
 pub fn download_file_name(url: &str) -> String {
     let without_fragment = url.split('#').next().unwrap_or(url);
     let without_query = without_fragment
@@ -340,6 +359,7 @@ pub fn download_file_name(url: &str) -> String {
 }
 
 /// Returns `true` when a URL or path most likely points at a PDF document.
+#[must_use]
 pub fn looks_like_pdf(url: &str) -> bool {
     download_file_name(url)
         .to_ascii_lowercase()
@@ -419,6 +439,7 @@ fn parse_input_selector(selector: &str) -> Option<InputAttributes> {
 /// let page = blank_file_input_page("input#upload.a.b");
 /// assert!(page.contains("id=\"upload\"") && page.contains("class=\"a b\""));
 /// ```
+#[must_use]
 pub fn blank_file_input_page(selector: &str) -> String {
     let attributes = parse_input_selector(selector).unwrap_or_default();
     let input_id = html_attr_escape(attributes.id.as_deref().unwrap_or("sbase-file-input"));
@@ -444,6 +465,7 @@ pub fn blank_file_input_page(selector: &str) -> String {
 }
 
 /// Wraps HTML in a `data:` URL so it can be opened without a local web server.
+#[must_use]
 pub fn html_data_url(html: &str) -> String {
     let mut encoded = String::with_capacity(html.len() * 2);
     for byte in html.as_bytes() {
@@ -474,6 +496,11 @@ pub fn html_data_url(html: &str) -> String {
 /// assert!(write_new_file(&path, "second").is_err());
 /// assert_eq!(std::fs::read_to_string(&path).unwrap(), "first");
 /// ```
+///
+/// # Errors
+///
+/// Returns [`std::io::ErrorKind::AlreadyExists`] if `path` exists, or any I/O
+/// error creating parent directories or writing the file.
 pub fn write_new_file(path: &Path, contents: &str) -> io::Result<()> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;

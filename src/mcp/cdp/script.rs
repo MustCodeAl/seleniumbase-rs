@@ -21,6 +21,11 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
 async fn run_javascript(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     let expression = args.str("expression")?;
     Ok(Output::Json(
-        ctx.session().await?.page.evaluate(expression).await?,
+        ctx.session()
+            .await?
+            .inner()
+            .page
+            .evaluate(expression)
+            .await?,
     ))
 }

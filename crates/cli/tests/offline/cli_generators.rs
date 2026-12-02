@@ -1,8 +1,8 @@
 //! The `sbrs` commands that write starter files (`mkchart`, `mkpres`,
-//! `caseplans --starter`, `behave-gui --new`), `sbrs print` and `sbrs convert`,
+//! `caseplans --starter`, `bdd --new`), `sbrs print` and `sbrs convert`,
 //! run as the real binary in a scratch folder.
 //!
-//! `caseplans` and `behave-gui` on their own are terminal apps (feature `tui`);
+//! `caseplans` and `bdd` on their own are terminal apps (feature `tui`);
 //! `tests/cli_terminal_apps.rs` covers them.
 //!
 //! None of them starts a browser or touches the network.
@@ -116,11 +116,11 @@ fn mkpres_and_mkchart_create_the_folders_of_the_path_they_are_given() {
 }
 
 #[test]
-fn behave_gui_writes_the_feature_it_is_told_about() {
+fn bdd_writes_the_feature_it_is_told_about() {
     let dir = tempfile::tempdir().expect("temp dir");
     let answers = "login\nLog in\nuser\nto log in\nI can work\n1\nvalid login\n\
                    Given I am on the login page\nThen I see my account\ndone\n";
-    let mut child = command(dir.path(), &["behave-gui", "--new"])
+    let mut child = command(dir.path(), &["bdd", "--new"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -133,7 +133,7 @@ fn behave_gui_writes_the_feature_it_is_told_about() {
         .write_all(answers.as_bytes())
         .expect("write the answers");
 
-    let output = finish_within(child, Duration::from_secs(30)).expect("behave-gui finishes");
+    let output = finish_within(child, Duration::from_secs(30)).expect("bdd finishes");
 
     assert!(
         stdout(&output).contains("login.feature"),
@@ -150,11 +150,11 @@ fn behave_gui_writes_the_feature_it_is_told_about() {
 }
 
 #[test]
-fn behave_gui_gives_up_when_its_input_ends_instead_of_asking_for_ever() {
+fn bdd_gives_up_when_its_input_ends_instead_of_asking_for_ever() {
     let dir = tempfile::tempdir().expect("temp dir");
     // The answers stop in the middle of a scenario's steps.
     let answers = "login\nT\na\nb\nc\n1\ns\nGiven a step\n";
-    let mut child = command(dir.path(), &["behave-gui", "--new"])
+    let mut child = command(dir.path(), &["bdd", "--new"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -169,7 +169,7 @@ fn behave_gui_gives_up_when_its_input_ends_instead_of_asking_for_ever() {
     }
 
     let output = finish_within(child, Duration::from_secs(30))
-        .expect("behave-gui must end when its input ends, not wait or loop");
+        .expect("bdd must end when its input ends, not wait or loop");
 
     assert_eq!(
         output.status.code(),
@@ -189,9 +189,9 @@ fn behave_gui_gives_up_when_its_input_ends_instead_of_asking_for_ever() {
 }
 
 #[test]
-fn behave_gui_fails_when_the_feature_name_is_a_path() {
+fn bdd_fails_when_the_feature_name_is_a_path() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let mut child = command(dir.path(), &["behave-gui", "--new"])
+    let mut child = command(dir.path(), &["bdd", "--new"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -202,7 +202,7 @@ fn behave_gui_fails_when_the_feature_name_is_a_path() {
         stdin.write_all(b"../escape\n").expect("write the answers");
     }
 
-    let output = finish_within(child, Duration::from_secs(30)).expect("behave-gui finishes");
+    let output = finish_within(child, Duration::from_secs(30)).expect("bdd finishes");
 
     assert_eq!(
         output.status.code(),

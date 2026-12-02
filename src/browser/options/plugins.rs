@@ -1,17 +1,27 @@
-//! The browser plugins a configuration carries (feature `plugins`, ADR 004).
+//! The browser plugins a configuration carries (ADR 004).
 
+#[cfg(feature = "plugins")]
 use seleniumbase_rs_plugin::PluginSet;
 
 /// The browser plugins of a [`BrowserConfig`](crate::BrowserConfig): a
-/// [`PluginSet`] that a configuration can hold, clone and compare.
+/// `PluginSet` that a configuration can hold, clone and compare when feature
+/// `plugins` is enabled, and an empty zero-sized type when it is off.
 ///
-/// Set it with [`BrowserConfigBuilder::plugins`](crate::BrowserConfigBuilder::plugins).
-/// Two values are equal when their plugins have the same names in the same
-/// order. A configuration file cannot name plugins: they are Rust values, so
-/// this is left out when a configuration is written or read.
+/// Set it with `BrowserConfigBuilder::plugins` (feature `plugins`). Two values
+/// are equal when their plugins have the same names in the same order. A
+/// configuration file cannot name plugins: they are Rust values, so this is
+/// left out when a configuration is written or read.
+#[cfg(feature = "plugins")]
 #[derive(Clone, Debug, Default)]
 pub struct BrowserPlugins(PluginSet);
 
+/// Empty zero-sized placeholder for [`BrowserConfig::plugins`](crate::BrowserConfig::plugins)
+/// when the `plugins` feature is disabled.
+#[cfg(not(feature = "plugins"))]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct BrowserPlugins(());
+
+#[cfg(feature = "plugins")]
 impl BrowserPlugins {
     /// The plugins, in the order their hooks run.
     #[must_use]
@@ -26,19 +36,42 @@ impl BrowserPlugins {
     }
 }
 
+#[cfg(not(feature = "plugins"))]
+impl BrowserPlugins {
+    /// Whether there are none (always `true` when feature `plugins` is off).
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        true
+    }
+}
+
+#[cfg(feature = "plugins")]
 impl From<PluginSet> for BrowserPlugins {
     fn from(set: PluginSet) -> Self {
         Self(set)
     }
 }
 
+#[cfg(feature = "plugins")]
 impl PartialEq for BrowserPlugins {
     fn eq(&self, other: &Self) -> bool {
         self.0.names() == other.0.names()
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(feature = "plugins")))]
+mod no_plugins_tests {
+    use super::*;
+
+    #[test]
+    fn placeholder_plugins_is_zero_sized_and_empty() {
+        assert_eq!(std::mem::size_of::<BrowserPlugins>(), 0);
+        assert!(BrowserPlugins::default().is_empty());
+        assert_eq!(BrowserPlugins::default(), BrowserPlugins::default());
+    }
+}
+
+#[cfg(all(test, feature = "plugins"))]
 mod tests {
     use seleniumbase_rs_plugin::{Plugin, async_trait};
 

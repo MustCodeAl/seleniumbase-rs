@@ -39,9 +39,9 @@ use crate::browser::binaries::{
     CHROMIUM_DIR, DOWNLOADS_DIR, downloaded_executable, find_executable,
 };
 use crate::browser::chrome_for_testing::{fetch_bytes, http_client, install_archive};
-use crate::browser::config::Browser;
 use crate::browser::driver_access::{CodeSignature, make_runnable};
 use crate::browser::driver_version::binary_major;
+use crate::browser::kind::Browser;
 use crate::error::SeleniumBaseError;
 
 /// Google's bucket of Chromium snapshots.

@@ -12,7 +12,9 @@ pub use patcher::{
     EnginePatch, MarkerCounts, PatchPreset, patch_chromedriver,
 };
 pub use reactor::CdpReactor;
+pub use uc::{CLEAR_CDC_SCRIPT, UC_STEALTH_SCRIPT};
+#[cfg(feature = "webdriver")]
 pub use uc::{
-    CLEAR_CDC_SCRIPT, UC_STEALTH_SCRIPT, apply_uc_stealth, clear_cdc_properties,
-    override_geolocation, override_timezone, override_user_agent,
+    apply_uc_stealth, clear_cdc_properties, override_geolocation, override_timezone,
+    override_user_agent,
 };
