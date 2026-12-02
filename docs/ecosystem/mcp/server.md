@@ -571,7 +571,7 @@ and the last text a page tool read is `sbrs://page/text`, while a browser runs. 
 
 <Note>
 
-In v0.10.0, fingerprint generation, validation, capture/comparison, and JS evasion providers moved out of `seleniumbase-rs` core into [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). Core `sbrs-mcp` retains browser automation, page inspection, debugging, and dev tools without bundled fingerprint MCP tools. See [Fingerprint & Stealth Profiles](/stealth/introduction) for configuring fingerprints in Rust code.
+Fingerprint generation, validation, capture/comparison, and JS evasion providers live in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). Core `sbrs-mcp` provides browser automation, page inspection, debugging, and dev tools without bundled fingerprint MCP tools. See [Fingerprint & Stealth Profiles](/stealth/introduction) for configuring fingerprints in Rust code.
 
 </Note>
 
@@ -975,9 +975,10 @@ next to a browser server:
 | Write Rust tests & plugins | `python_to_rust`, `scaffold`, `scaffold_plugin` |
 | Use the command line | `cli_help`, `list_plugins`, `plugin_info`, `install_driver` |
 | Find out what is wrong | `explain_error`, `check_config`, `diagnose_environment` |
+| Query code graph *(feature `mcp-tokensave`)* | `tokensave_query` |
 
 Only `install_driver` changes anything. Every other tool is annotated read-only,
-and none of them touches a web page.
+and none of them touches a web page. With `--features mcp-tokensave`, `tokensave_query` runs read-only graph queries (`status`, `search`, `context`, `callers`, `callees`, `impact`, `read`, `files`, `health`, `affected`, `diff`) via the local `tokensave` CLI when installed on `PATH`.
 
 ### `find_api`
 

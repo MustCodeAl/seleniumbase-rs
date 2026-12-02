@@ -1,7 +1,6 @@
 ---
 description: "Comprehensive Rust API guidelines, design rules (R1-R50), and Python parity enforcement"
-globs: ["**/*.rs", "parity/*", "docs/*", "crates/**/*"]
-always_on: true
+trigger: always_on
 ---
 
 # Comprehensive Rust API Guidelines & Design Rules (R1 - R50)

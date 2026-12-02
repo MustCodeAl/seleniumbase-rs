@@ -7,8 +7,10 @@
 [![Release](https://img.shields.io/github/v/release/MustCodeAl/seleniumbase-rs?label=release)](https://github.com/MustCodeAl/seleniumbase-rs/releases)
 [![Rust 1.100](https://img.shields.io/badge/rust-1.100-orange?logo=rust)](./rust-toolchain.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](./docs/platforms.md)
-[![Parity](https://img.shields.io/badge/SeleniumBase%204.58.3-parity%20tracked-brightgreen)](./docs/parity.md)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](./docs/guides/get-started/building.md#operating-systems)
+[![Parity](https://img.shields.io/badge/SeleniumBase%204.58.3-parity%20tracked-brightgreen)](./docs/why-rust/parity.md)
+[![Built with AI](https://img.shields.io/badge/Built%20with-AI-1a85d4)](./AGENTS.md)
+[![Built with TokenSave](https://img.shields.io/badge/Built%20with-TokenSave-0d9488)](https://github.com/aovestdipaperino/tokensave)
 
 [Quick start](#quick-start) · [Install](#installation) · [Docs](./docs/README.md) · [Examples](#examples) · [Status](#project-status)
 
@@ -21,7 +23,7 @@ server. It gives you `BaseCase`, the familiar test API, on WebDriver, plus a pur
 Chrome DevTools engine that needs no driver at all.
 
 > [!NOTE]
-> Young and moving fast: version `0.11.0`, installed from GitHub (not on
+> Young and moving fast: version `0.15.0`, installed from GitHub (not on
 > crates.io). See [Project status](#project-status) for what is verified and what
 > is not.
 
@@ -110,28 +112,44 @@ the workspace package `seleniumbase-rs-cli`:
 cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --locked
 ```
 
-See [Install without a checkout](./docs/building.md#install-without-a-checkout)
-(the releases carry a prebuilt archive for macOS arm64 only;
-[Install sbrs with mise](./docs/building.md#install-sbrs-with-mise) covers mise).
+See [Install without a checkout](./docs/guides/get-started/building.md#install-without-a-checkout)
+(releases ship prebuilt archives for macOS arm64/x86_64, Linux x86_64/arm64, and Windows x86_64;
+[Install sbrs with mise](./docs/guides/get-started/building.md#install-sbrs-with-mise) covers mise).
 
 **The library:** add the crate from GitHub (it is not on crates.io). It carries no
-command-line code; `sbrs` is the separate package above. It is the only dependency
-the examples need: the Tokio runtime (`seleniumbase_rs::tokio`), the raw WebDriver types of the escape hatches
+command-line code; `sbrs` is the separate package above. `default = ["webdriver"]`
+builds both `BaseCase` and `sb_cdp` out of the box, and `use seleniumbase_rs::prelude::*;`
+brings in the core session types, configuration builders, selectors, `ErrorRemediation`,
+and all five capability traits in one line. It is the only dependency the examples need:
+the Tokio runtime (`seleniumbase_rs::tokio`), the raw WebDriver types of the escape hatches
 (`seleniumbase_rs::drivers`), JSON values (`seleniumbase_rs::json`) and the test
 attributes (`seleniumbase_rs::testing`) are re-exported, so a `use` line in this
 documentation names `seleniumbase_rs` and never another crate. The
-[imports section](./docs/tutorials/getting_started.md#imports-and-dependencies) of
+[imports section](./docs/guides/get-started/getting-started.md#imports-and-dependencies) of
 the getting-started guide lists the exceptions and why.
 
 ```toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.11.0" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.15.0" }
+```
+
+For driverless Pure CDP (`sb_cdp`) and Layer 0 stealth with zero `thirtyfour` or
+driver-downloader dependencies, either disable default features or depend directly
+on the lean `seleniumbase-rs-cdp` workspace crate (`crates/cdp`):
+
+```toml
+[dependencies]
+# Option A: disable WebDriver on seleniumbase-rs
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.15.0", default-features = false }
+
+# Option B: lean Pure CDP facade crate (same zero-thirtyfour dependency graph)
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.15.0" }
 ```
 
 Turn on optional features as you need them (see [Feature flags](#feature-flags)):
 
 ```toml
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.11.0", features = ["mcp-server", "s3"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.15.0", features = ["mcp-server", "s3"] }
 ```
 
 > [!IMPORTANT]
@@ -145,16 +163,19 @@ seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag =
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
-│  Test API / CLI / Examples / MCP server / Recorder / Behave  │
+│  Test API / CLI / Examples / MCP server / Recorder / BDD    │
 ├─────────────────────────────────────────────────────────────┤
-│  BaseCase  ──►  capability traits (BrowserApi, ElementApi,   │
-│                 AssertionApi, ScreenshotApi)                 │
+│  prelude  ──►  BaseCase & sb_cdp::Page                      │
+│                BrowserApi, ElementApi, AssertionApi,        │
+│                ScreenshotApi, CaptchaApi, ErrorRemediation  │
 ├─────────────────────────────────────────────────────────────┤
-│  BrowserSession  ──►  thirtyfour WebDriver + CDP session     │
-│  sb_cdp (pure CDP) ──►  Chrome directly, no driver           │
+│  BrowserSession (feature `webdriver`, on by default)        │
+│    ──► thirtyfour WebDriver + CDP session / pure_cdp_page() │
+│  sb_cdp (pure CDP, or `seleniumbase-rs-cdp` crate)          │
+│    ──► Chrome directly, zero thirtyfour, no driver          │
 ├─────────────────────────────────────────────────────────────┤
-│  Undetected layer: patcher, UC mode, CDP reactor,           │
-│  human-paced input, engine-spoofing launch args             │
+│  Layer 0 stealth: binary patcher, UC mode, CDP reactor,     │
+│  human-paced input, WebRTC shield, engine-spoofing args     │
 ├─────────────────────────────────────────────────────────────┤
 │  Drivers: chromedriver, msedgedriver, geckodriver, Playwright│
 └─────────────────────────────────────────────────────────────┘
@@ -164,15 +185,14 @@ The implementation of `BaseCase` is split across `src/api/base_case.rs` (the
 struct, constructors, and core helpers) and focused domain files under
 `src/api/base_case_impls/` (DOM, mouse, alerts, browser introspection,
 navigation, storage, PDF, tours, charts, and more). See the
-[Developer Guide](./docs/DEVELOPER_GUIDE.md) for how to add a new helper.
+[Architecture map](./docs/concepts/architecture.md) and
+[Developer Guide](./docs/contributing/developer-guide.md) for how the crates fit together.
 
 ## Feature overview
 
 ### BaseCase API
 
-`BaseCase` is the test API on WebDriver; `sb_cdp` is its driverless counterpart. It wraps a `BrowserSession` and
-exposes capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`,
-`ScreenshotApi`) so helpers can depend on behavior rather than the concrete type.
+`BaseCase` is the test API on WebDriver (with `pure_cdp_page()` when attached directly over CDP); `sb_cdp` is its driverless counterpart. Both implement five sealed capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, and `CaptchaApi`) and share `ErrorRemediation`, so helpers can depend on behavior rather than the concrete engine.
 
 Core groups of methods include:
 
@@ -229,7 +249,7 @@ Core UC mode and the layered [seleniumbase-rs-stealth](https://github.com/MustCo
    Gaussian keystroke pacing.
 4. `seleniumbase_rs_stealth::identity` (`Fingerprint`, `ProfileFingerprint`,
    `FingerprintGenerator`, `BayesianSampler`) and `seleniumbase_rs_stealth::client`
-   (`StealthLayer`, `StealthScriptBundle`, 32 `EvasionProvider`s, `StealthPlan`)
+   (`StealthLayer`, `StealthScriptBundle`, 34 `EvasionProvider`s, `StealthPlan`)
    supply coherent identities, JS masking, and CDP overrides via
    `LaunchOptionsFingerprintExt` (`with_fingerprint` / `with_stealth`) and
    `BrowserConfigFingerprintExt`.
@@ -279,7 +299,7 @@ cargo run --bin sbrs -- --url https://seleniumbase.io assert-element --css "body
 cargo run --bin sbrs -- --url https://seleniumbase.io wait-for-text --css "body" --text "SeleniumBase" --timeout 15
 
 # Pass a fingerprint JSON file to any command
-cargo run --bin sbrs -- --fingerprint fp.json --url https://seleniumbase.io get-title
+cargo run --bin sbrs -- --fingerprint fp.json --url https://seleniumbase.io title
 
 # Admin / binary patching
 cargo run --bin sbrs -- patch-chromedriver --path /path/to/chromedriver
@@ -293,7 +313,7 @@ cargo run --bin sbrs -- completions zsh > _sbrs
 cargo run --features tui --bin sbrs -- commander
 ```
 
-See [CLI Usage](./docs/tutorials/cli_usage.md) for every command and option.
+See [CLI Usage](./docs/ecosystem/cli/usage.md) for every command and option.
 
 ## Examples
 
@@ -430,13 +450,11 @@ Playwright engine and no `playwright` feature). It uses the
 Chrome that `sb_cdp` launches.
 
 ```bash
-cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.11.0
+cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.15.0
 cargo run -p seleniumbase-rs-playwright --example playwright_mode
 ```
 
-`PlaywrightSidecar` is in every release from v0.8.5 on.
-
-See [Playwright Mode](./docs/help/playwright_mode.md).
+See [Playwright Mode](./docs/guides/browser-engines/playwright-mode.md).
 
 ### MCP servers (optional feature)
 
@@ -445,9 +463,9 @@ stdio. Pick a toolset with `--server`:
 
 | `--server` | Engine | Tools |
 |------------|--------|-------|
-| `cdp` | Pure CDP, no WebDriver | 24 |
-| `driver` | WebDriver, the `Driver()` toolset | 26 + 8 debugging tools |
-| `sb` (default) | WebDriver, the `SB()` toolset, plus stealth tools | 88 + 7 |
+| `cdp` | Pure CDP, no WebDriver | 40 |
+| `driver` | WebDriver, the `Driver()` toolset + debugging tools | 39 |
+| `sb` (default) | WebDriver, the `SB()` toolset + stealth & debugging tools | 103 |
 | `dev` | No browser: the library, the `sbrs` command line and diagnosing problems | 12 |
 
 Load `dev` next to one browser server: `find_api`, `parity_lookup`,
@@ -488,7 +506,7 @@ Call `start_browser` first, then use the other tools, then `close_browser`.
 Files the tools write (screenshots, PDFs, cookies, downloads) stay inside
 `SB_MCP_OUTPUT_DIR` (default `./mcp_output`). The tools are the same as the
 Python `seleniumbase-mcp` project's; see the
-[MCP guide](docs/tutorials/mcp_server.md) for the tool groups, behaviour and
+[MCP guide](docs/ecosystem/mcp/server.md) for the tool groups, behaviour and
 security notes.
 
 Only connect trusted MCP clients. The server can control the browser, read its
@@ -496,24 +514,33 @@ cookies, and execute JavaScript in the active page.
 
 ## Feature flags
 
+`default = ["webdriver"]` enables both `BaseCase` and `sb_cdp` out of the box.
+Set `default-features = false` (or depend on `seleniumbase-rs-cdp`) to compile
+Pure CDP and Layer 0 stealth with zero `thirtyfour` or driver-downloader
+dependencies.
+
 | Feature | Purpose |
 |---------|---------|
-| `tui` | The terminal apps `sbrs commander`, `sbrs caseplans` and `sbrs behave-gui`. |
+| `webdriver` *(default)* | WebDriver engine (`BaseCase`, `BrowserSession`, `Element`, `drivers`, driver downloaders, `thirtyfour`). |
+| `cli` | Library helpers for `sbrs` and the Python, Playwright, Puppeteer, and Selenium IDE importers. |
+| `testing` | `rstest` fixtures (`sb`, `sb_cdp`), reruns, time limits, failure evidence, and debug prompts. |
+| `bdd` | Gherkin `.feature` scenarios via `rstest-bdd` (`testing::bdd`). |
+| `mcp-server` | `mcp::{cdp, driver, sb, dev}` servers using `rmcp` and `axum`. |
+| `mcp-client` | `mcp::client` (`McpClient`) over stdio and streamable HTTP. |
+| `plugins` / `plugins-builtin` | Browser plugin hooks (`plugin_api`, `plugin_host`) and built-in plugins (`plugin-*`). |
+| `tui` | Terminal apps (`sbrs commander`, `sbrs caseplans`, `sbrs bdd`) and split-pane `sbdb` debug TUI. |
 | `gui` | Native OS dialogs and GUI automation (links GTK and X11 on Linux). |
+| `visual` | Structural-similarity screenshot comparison (`visual::VisualBaseline`). |
+| `pdf` | PDF text extraction (`api::pdf`). |
 | `s3` | AWS S3 artifact uploads. |
-| `mcp-server` | Builds the `sbrs-mcp` binary using `rmcp`. |
 | `turso` | Embedded database: `ResultStore`, `ProfileVault`, and `sbrs report history`. |
-| `test-util` | The scripted mock browser, for tests without Chrome. |
-| `full-tracing` | Verbose `tracing` span events for debugging. |
-| `error-backtrace` | Backtraces attached to `SeleniumBaseError`. |
+| `allure` | Allure 2 result writer (`core::allure`). |
+| `profiling` | Opt-in HDR latency-percentile profiling (`common::profiling` via `quantum-pulse`). |
+| `test-util` | Scripted mock browser (`Browser::new_mocked`) for tests without Chrome. |
+| `full-tracing` / `tokio-console` | Timing histograms or live Tokio task console for debugging. |
+| `error-backtrace` | Reserved error-backtrace flag. |
 
-No feature is on by default. In 0.10.0, fingerprint spoofing and JS evasion providers moved
-into `seleniumbase-rs-evasion` inside
-[seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) (alongside
-`seleniumbase-rs-codec`, `seleniumbase-rs-scrape` and `seleniumbase-rs-wire` moved in 0.3.0;
-see [Stealth Scraping](./docs/scraping/stealthy/first-fetch.md)), and standalone crawling,
-HTML extraction, OCR, and GCS/Azure cloud uploads moved into
-[seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins).
+Stealth Layers 1-3 (fingerprint spoofing, JS evasion providers, TLS/HTTP2/HTTP3 wire impersonation, and `HttpSession`/`HybridSession`) live in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth), and optional crawler, extractor, OCR, and GCS/Azure cloud-logging crates live in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins).
 
 ## Documentation
 
@@ -564,8 +591,8 @@ HTML extraction, OCR, and GCS/Azure cloud uploads moved into
 - [Customizing Test Runs](./docs/help/customizing_test_runs.md)
 - [Syntax Formats](./docs/tutorials/selectors.md#syntax-formats)
 - [Commander TUI](./docs/help/commander.md)
-- [Case Plans Generator](./docs/help/caseplans.md)
-- [Behave Commander](./docs/help/behave-gui.md)
+- [Case Plans Generator](./docs/ecosystem/cli/caseplans.md)
+- [BDD Commander](./docs/ecosystem/cli/behave-gui.md)
 - [Recorder CLI](./docs/help/recorder_cli.md)
 - [Playwright Mode](./docs/help/playwright_mode.md)
 - [Docker Guide](./docs/help/docker.md)
@@ -606,11 +633,11 @@ comments for manual review.
 ## Project status
 
 **Parity.** Every API of Python SeleniumBase 4.58.3 and its MCP server has a
-recorded status in [docs/parity.md](./docs/parity.md):
+recorded status in [docs/why-rust/parity.md](./docs/why-rust/parity.md):
 
 | Implemented | Composed from other calls | Not applicable (with the reason) | Still planned |
 |---:|---:|---:|---:|
-| 888 | 383 | 94 | 0 |
+| 1103 | 208 | 55 | 0 |
 
 Two audits checked those claims: one fixed or re-marked 26 entries that did less
 than the Python method, the other 34 that promised more than the Rust did.
@@ -640,14 +667,17 @@ Every release passes these checks:
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --all-targets --features "mcp-server test-util" -- -D warnings
-cargo test --features "mcp-server test-util"
-cargo check --features turso --all-targets
+cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings
+cargo test --features "mcp-server test-util testing bdd"
+cargo clippy -p seleniumbase-rs --all-targets --features "mcp-server test-util testing bdd allure tui plugins turso" -- -D warnings
+cargo check -p seleniumbase-rs --no-default-features
+cargo check -p seleniumbase-rs-cdp
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"
+cargo deny --workspace check
 ```
 
-The `s3`, `azure`, `gcp` and `full-tracing` features and the mdBook build are
-not part of that run. With [mise](https://mise.jdx.dev), `mise run gate` runs
-the full set.
+The `s3`, `gui`, and `full-tracing` features and the mdBook build are not part of
+that core run. With [mise](https://mise.jdx.dev), `mise run gate` runs the main checks.
 
 ## Known limitations
 

@@ -1,17 +1,18 @@
 # seleniumbase-rs
 
-> A Rust port of Python SeleniumBase 4.58.3 and its MCP server: a `BaseCase` test API over WebDriver, a pure Chrome DevTools Protocol engine (`sb_cdp`) with no driver, five shared capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`), a curated `prelude`, a uniform `ErrorRemediation` recovery taxonomy, undetected-Chrome Layer 0 patching and humanized input, a browser pool, request interception, and MCP servers that let AI agents drive, debug and write browser tests. Version 0.14.0 (not on crates.io).
+> A Rust port of Python SeleniumBase 4.58.3 and its MCP server: a `BaseCase` test API over WebDriver (`default = ["webdriver"]`), a pure Chrome DevTools Protocol engine (`sb_cdp`) with no driver (available without `thirtyfour` or driver downloaders via `default-features = false` or the `seleniumbase-rs-cdp` crate), five shared capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`), a curated `prelude`, a uniform `ErrorRemediation` recovery taxonomy, undetected-Chrome Layer 0 patching and humanized input, a browser pool, request interception, the `sbdb` interactive debugger, and MCP servers that let AI agents drive, debug and write browser tests. Version 0.15.0 (not on crates.io).
 
 Start here if you are an AI agent working in the repository or using the crate.
 
 ## Critical API facts (do not guess)
 
-- Zero `get_*` getters exist in Rust (`text()`, `title()`, `url()`, `attribute()`, `html()`, `cookies()` — never `get_text`, `get_attribute`, `get_html`).
-- Import core types, error helpers, and capability traits in one line with `use seleniumbase_rs::prelude::*;`.
+- Zero `get_*` getters exist in Rust (`text()`, `title()`, `url()`, `attribute()`, `html()`, `cookies()`; never `get_text`, `get_attribute`, `get_html`).
+- `default = ["webdriver"]`: both `BaseCase` and `sb_cdp` work out of the box. For Pure CDP with zero `thirtyfour` or driver downloaders, use `seleniumbase-rs` with `default-features = false` or depend directly on `seleniumbase-rs-cdp` (`crates/cdp`).
+- Import core types, error helpers, and capability traits in one line with `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;` for Pure CDP only).
 - Fallible constructors use `try_new` (`Gui::try_new`, `MasterQA::try_new`, `ProxyBypassList::try_new`, `IntroJsColors::try_new`, `BinaryPatchRule::try_new`); `BaseCase::new(config).await` is the async WebDriver entrypoint.
 - `SeleniumBaseError` is an opaque struct; inspect `error.kind()` (`ErrorKind`), `error.remediation()` (`ErrorRemediation`), `error.hint()`, `error.category()`, `error.exit_code()`.
-- Browser plugin hooks in `seleniumbase-rs-plugin` are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected` — never `on_driver_start`/`on_driver_stop`).
-- Stealth Layers 1–3 (`Fingerprint`, `StealthLayer`, `HttpSession`, `HybridSession`, `*FingerprintExt`) live in `seleniumbase-rs-stealth`, not in core `seleniumbase-rs`.
+- Browser plugin hooks in `seleniumbase-rs-plugin` are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`).
+- Stealth Layers 1-3 (`Fingerprint`, `StealthLayer`, `HttpSession`, `HybridSession`, `*FingerprintExt`) live in `seleniumbase-rs-stealth`, not in core `seleniumbase-rs`.
 
 ## Working on the repository
 
@@ -48,6 +49,6 @@ Start here if you are an AI agent working in the repository or using the crate.
 
 ## Optional
 
-- [docs/design/stealth_parity_plan.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/design/stealth_parity_plan.md): the design history of TLS/HTTP/2 impersonation and stealth scraping (WP0 to WP17 were built here; the code moved to seleniumbase-rs-stealth on 2026-10-15).
+- [docs/design/stealth_parity_plan.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/design/stealth_parity_plan.md): design history of TLS/HTTP/2 impersonation and stealth scraping (implemented in `seleniumbase-rs-stealth`).
 - [docs/why-rust/benchmarks.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/why-rust/benchmarks.md) and [docs/why-rust/performance.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/why-rust/performance.md).
 - [ROADMAP.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/ROADMAP.md) and [CHANGELOG.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/CHANGELOG.md).

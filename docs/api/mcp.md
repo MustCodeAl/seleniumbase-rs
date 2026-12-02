@@ -47,7 +47,7 @@ Uses minimal `axum` (`tokio`, `http1`) with bearer-token authentication (`Author
 | `Closeable` | `pub trait Closeable: Send + 'static` | Trait implemented by browser sessions managed inside `Host<S>`. |
 | `Host<S>` | `new(...)`, `resources(Vec<ResourceDef<S>>)`, `prompts(Vec<PromptDef>)`, `missing_prompt_tools()` | Stateful MCP server pairing a list of `ToolDef`s with one shared session slot `S`. |
 | `Ctx<S>` | `new(settings)`, `settings()`, `progress()`, `session() -> Result<Session<S>, ToolError>`, `try_session() -> Option<Session<S>>`, `start(create) -> Result<Started, ToolError>`, `take() -> Option<S>` | Per-call handler context guarding the shared browser lock so concurrent calls never interleave. |
-| `Session<S>` | `inner(&self) -> &S`, `inner_mut(&mut self) -> &mut S`, `AsRef<S>`, `AsMut<S>` | Locked view of the active session (since `0.14.0`, replaces `Deref`/`DerefMut` with explicit `inner` / `inner_mut` and `AsRef` / `AsMut`). |
+| `Session<S>` | `inner(&self) -> &S`, `inner_mut(&mut self) -> &mut S`, `AsRef<S>`, `AsMut<S>` | Locked view of the active session with explicit `inner` / `inner_mut` and `AsRef` / `AsMut` accessors. |
 | `Started` | `Created` \| `AlreadyRunning` | Result of `Ctx::start`. |
 | Untrusted content metadata | `UNTRUSTED_NOTICE`, `UNTRUSTED_META_KEY` (`"sbrs/untrusted_content"`) | Prompt-injection notice attached to page-derived tool outputs. |
 | Tool / resource / prompt types | `Args`, `Effect`, `Output`, `ToolDef`, `ToolError`, `ToolFuture`, `FailureReport`, `ResourceDef`, `ResourceBody`, `ResourceError`, `ResourceFuture`, `PromptDef`, `PromptArg`, `Render`, `Prop`, `Schema`, `Progress`, `ProgressSink`, `ProgressUpdate` | Strongly typed schema, tool result, progress streaming, and error-recovery report types. |

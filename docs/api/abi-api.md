@@ -164,39 +164,58 @@ changes. Pin to an exact version or a narrow range in production.
 
 ## Feature flags
 
-The crate uses Cargo features to keep heavy dependencies off by default:
+`default = ["webdriver"]` enables WebDriver (`BaseCase`, `BrowserSession`, `Element`, `drivers`, driver downloaders, and `thirtyfour`) alongside Pure CDP (`sb_cdp`). Disable default features (`default-features = false`) or depend on `seleniumbase-rs-cdp` (`crates/cdp`) for Pure CDP with zero `thirtyfour` or driver-downloader dependencies. Optional heavy dependencies stay off by default:
 
 | Feature | Effect | Default |
 |---|---|---|
-| `s3` | Enables AWS S3 artifact uploads. | no |
-| `azure` | Enables Azure Blob Storage artifact uploads. | no |
-| `gcp` | Enables Google Cloud Storage artifact uploads. | no |
-| `mcp-server` | Enables the `mcp` module and builds the `sbrs-mcp` binary using `rmcp`. | no |
+| `webdriver` | Enables `BaseCase`, `BrowserSession`, `Element`, `drivers`, driver downloaders, and `thirtyfour`. | yes |
+| `cli` | Enables `seleniumbase_rs::cli` helpers and test/recording importers. | no |
+| `testing` | Enables `rstest` fixtures (`sb`, `sb_cdp`), reruns, time limits, failure evidence, and debug prompts. | no |
+| `bdd` | Enables Gherkin `.feature` scenarios via `rstest-bdd`. | no |
+| `s3` | Enables AWS S3 artifact uploads (GCS and Azure live in `seleniumbase-rs-plugin-cloud-logging`). | no |
+| `mcp-server` | Enables the `mcp` module and `sbrs-mcp` servers using `rmcp` and `axum`. | no |
+| `mcp-client` | Enables `mcp::client` (`McpClient`). | no |
+| `plugins` / `plugins-builtin` | Enables browser plugin hooks (`plugin_api`, `plugin_host`) and built-in plugins. | no |
+| `visual` | Enables SSIM screenshot comparison (`visual::VisualBaseline`). | no |
+| `pdf` | Enables PDF text extraction (`api::pdf`). | no |
+| `gui` | Enables native OS dialogs and GUI automation (`Gui`). | no |
+| `tui` | Enables `sbrs commander`, `sbrs caseplans`, `sbrs bdd`, and the split-pane `sbdb` debug TUI. | no |
 | `test-util` | Exposes `sb_cdp::Browser::new_mocked` and `MockCtrl` for testing code that drives pages without Chrome. | no |
-| `turso` | Enables the `storage` module (`ResultStore`, `ProfileVault`, built on the embedded Turso database) and the `sbrs report` command. A Turso dependency needs Rust 1.90, which the crate's `rust-version` (1.99) already covers. | no |
-| `full-tracing` | Enables `tracing-timing` histograms. | no |
+| `turso` | Enables the `storage` module (`ResultStore`, `ProfileVault`, built on the embedded Turso database) and `sbrs report history`. | no |
+| `allure` | Enables Allure 2 result output (`core::allure`). | no |
+| `profiling` | Enables HDR latency-percentile profiling (`common::profiling` via `quantum-pulse`). | no |
+| `full-tracing` / `tokio-console` | Enables `tracing-timing` histograms or live Tokio task inspection. | no |
 | `error-backtrace` | Reserved for future backtrace capture on every `SeleniumBaseError`. | no |
-
-The experimental features `scrape` and `impersonate` were removed in 0.3.0 (see
-the modules above).
 
 When adding feature-gated code, use `#[cfg(feature = "...")]` and declare the
 dependency as `optional = true` in `Cargo.toml`.
 
 ## Error design
 
-`SeleniumBaseError` is a rich, structured error enum:
+`SeleniumBaseError` is an opaque canonical struct wrapping a boxed `#[non_exhaustive]` `ErrorKind` and an optional `source`. Inspect `error.kind()` (or `into_kind()`):
 
 * **Element errors** carry the selector and detected strategy:
-  `ElementNotFound`, `ElementNotInteractable`, `StaleElement`,
-  `InvalidSelector`.
+  `ErrorKind::ElementNotFound`, `ElementNotInteractable`, `StaleElement`,
+  `StrictModeViolation`, `InvalidSelector`.
 * **Lifecycle errors** carry the binary path or URL:
-  `BrowserLaunch`, `BrowserDisconnected`, `Navigation`, `SessionNotStarted`.
+  `ErrorKind::BrowserLaunch`, `BrowserDisconnected`, `Navigation`, `SessionNotStarted`, `TestLifecycle`.
 * **Subsystem errors** give context without string parsing:
-  `Patcher`, `Stealth`, `Network`, `Download`, `Screenshot`, `Pdf`,
-  `CdpDriver`, `Playwright`, `Mcp`, `PythonMigration`.
+  `ErrorKind::Patcher`, `Stealth`, `Network`, `Download`, `Screenshot`, `Pdf`,
+  `WebDriver`, `CdpDriver`, `Playwright`, `Mcp`, `PythonMigration`, `Database`, `Plugin`, `Captcha`.
 
 Every error exposes:
+
+<ResponseField name="kind() / into_kind()" type="&ErrorKind / ErrorKind">
+
+The structured `#[non_exhaustive]` error category and fields.
+
+</ResponseField>
+
+<ResponseField name="remediation()" type="ErrorRemediation">
+
+Uniform recovery classification (`Retry`, `RestartSession`, `SolveChallenge`, `FixInput`, `Terminal`), unwrapping `Context` chains.
+
+</ResponseField>
 
 <ResponseField name="category()" type="&'static str">
 
@@ -210,15 +229,15 @@ A stable snake_case tag for dashboards.
 
 </ResponseField>
 
-<ResponseField name="is_skipped()" type="bool">
-
-`true` for the `Skipped` variant.
-
-</ResponseField>
-
 <ResponseField name="hint()" type="Option<String>">
 
 A one-sentence remediation hint when available.
+
+</ResponseField>
+
+<ResponseField name="format_pretty(color) / pretty()" type="String">
+
+Sanitized multi-line diagnostic string with `[FAIL] sbrs::<category>`, remediation badge, deduplicated `caused by:` chain, and `hint:` (`pretty()` follows `stderr_color()`).
 
 </ResponseField>
 
@@ -244,7 +263,7 @@ fn read_config(path: &str) -> Result<String> {
 <Warning>
 
 **`seleniumbase_rs_stealth::client::providers::session_registry` is not yet a stable API.** It lives in
-the `client` layer of `seleniumbase-rs-stealth` (moved from core in 0.10.0): its names
+the `client` layer of `seleniumbase-rs-stealth`: its names
 and behaviour may change in any release, even a patch release, as measurements and reviews come in.
 
 </Warning>

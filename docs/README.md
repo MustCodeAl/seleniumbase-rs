@@ -8,8 +8,8 @@ browser automation scripts, end-to-end tests, and operational tooling with
 `seleniumbase-rs`.
 
 The crate is a Rust port of the Python SeleniumBase framework. It keeps the
-parts that make SeleniumBase productive—the large `BaseCase` API, anti-detection
-features, recorder, and CLI—while replacing the Python runtime with Rust's type
+parts that make SeleniumBase productive (the `BaseCase` API, anti-detection
+features, recorder, and CLI) while replacing the Python runtime with Rust's type
 system, async runtime, and native distribution model.
 
 <Columns cols={2}>
@@ -50,7 +50,7 @@ system, async runtime, and native distribution model.
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.14.0): `seleniumbase-rs` is a Rust port of Python SeleniumBase. `BaseCase` (WebDriver, with UC mode, CDP helpers, and `pure_cdp_page()`) and `sb_cdp` (`Browser`, `Page`, `Locator`, no driver) are the two engines, unified by five sealed capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`) and importable in one line via `use seleniumbase_rs::prelude::*;`. Zero `get_*` getters exist in Rust (`text()`, `title()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new` (`Gui::try_new`, `MasterQA::try_new`, `ProxyBypassList::try_new`, `IntroJsColors::try_new`, `BinaryPatchRule::try_new`). Errors are opaque `SeleniumBaseError` with `error.kind()` (`ErrorKind`) and `error.remediation()` (`ErrorRemediation`). Stealth Layers 1–3 (`*FingerprintExt`, `StealthLayer`, `HttpSession`, `HybridSession`) live in `seleniumbase-rs-stealth`; plugin hooks (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`) live in `seleniumbase-rs-plugins`. Settings come from `sbase_config.toml`, `SB_*` environment variables, `BrowserConfig` and CLI flags, in that order of priority. The `sbrs` CLI and the `sbrs-mcp` MCP server ship with the crate.
+Summary for AI exports (v0.15.0): `seleniumbase-rs` is a Rust port of Python SeleniumBase. `default = ["webdriver"]` enables both `BaseCase` (WebDriver, with UC mode, CDP helpers, and `pure_cdp_page()`) and `sb_cdp` (`Browser`, `Page`, `Locator`, no driver). For Pure CDP with zero `thirtyfour` or driver-downloader dependencies, disable default features (`default-features = false`) or depend on `seleniumbase-rs-cdp` (`crates/cdp`). Both engines are unified by five sealed capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`) and importable in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`). Zero `get_*` getters exist in Rust (`text()`, `title()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new` (`Gui::try_new`, `MasterQA::try_new`, `ProxyBypassList::try_new`, `IntroJsColors::try_new`, `BinaryPatchRule::try_new`). Errors are opaque `SeleniumBaseError` with `error.kind()` (`ErrorKind`) and `error.remediation()` (`ErrorRemediation`). Stealth Layers 1-3 (`*FingerprintExt`, `StealthLayer`, `HttpSession`, `HybridSession`) live in `seleniumbase-rs-stealth`; plugin hooks (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`) live in `seleniumbase-rs-plugins`. Settings come from `sbase_config.toml`, `SB_*` environment variables, `BrowserConfig` and CLI flags, in that order of priority. The `sbrs` CLI and the `sbrs-mcp` MCP server ship in the workspace crate `seleniumbase-rs-cli`.
 
 </Visibility>
 
@@ -58,7 +58,7 @@ Summary for AI exports (v0.14.0): `seleniumbase-rs` is a Rust port of Python Sel
 
 <Note>
 
-**Prerequisites:** Rust `1.100` or newer, a system C toolchain (`cc` / Xcode Command Line Tools / MSVC for `ring` and native crates), and a Chromium-based browser (Chrome, Chromium, or Edge). Default features are empty (`default = []`); opt into extras such as `testing`, `bdd`, `mcp-server`, `plugins`, `visual`, `pdf`, `gui`, `tui`, `cli`, or `turso` in `Cargo.toml`.
+**Prerequisites:** Rust `1.100` or newer, a system C toolchain (`cc` / Xcode Command Line Tools / MSVC for `ring` and native crates), and a Chromium-based browser (Chrome, Chromium, or Edge). `default = ["webdriver"]` builds both `BaseCase` and `sb_cdp` out of the box; set `default-features = false` or depend on `seleniumbase-rs-cdp` for Pure CDP with zero `thirtyfour` or driver downloaders. Opt into extras such as `testing`, `bdd`, `mcp-server`, `plugins`, `visual`, `pdf`, `gui`, `tui`, `cli`, or `turso` in `Cargo.toml`.
 
 </Note>
 
@@ -108,7 +108,7 @@ async fn main() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
     page.goto("seleniumbase.io/simple/login").await?; // https:// is added for you
     page.locator("#username").fill("demo_user").await?;
     page.locator("#password").fill("secret_pass").await?;
-    page.locator("button").click().await?;
+    page.locator("#log-in").click().await?;
     page.locator("h1").expect().to_contain_text("Welcome").await?;
 
     browser.close().await?;
@@ -210,8 +210,7 @@ By reading this book you will learn how to:
   parser, Gherkin runner, and action recorder.
 - **Operational tooling**: `sbrs` CLI, Commander TUI, shell completions, Docker
   image, `SB_*` environment configuration, and structured `tracing` output.
-- **Optional integrations**: S3, Azure Blob Storage, Google Cloud Storage, and an
-  MCP server, each behind a Cargo feature flag.
+- **Optional integrations**: S3 artifact uploads and MCP servers behind Cargo feature flags in core, plus Azure Blob Storage and Google Cloud Storage uploaders in `seleniumbase-rs-plugin-cloud-logging`.
 
 ## Key features
 

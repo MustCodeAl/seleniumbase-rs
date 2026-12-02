@@ -8,7 +8,7 @@ Crawling a site through a real browser requires scope enforcement, `robots.txt` 
 
 <Note>
 
-Since v0.10.0, crawling, XML sitemap parsing, and WARC 1.1 archiving live in `seleniumbase-rs-plugin-crawler` inside [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins) (enabled via `features = ["plugin-crawler"]` or directly as a crate dependency; see the [crawler plugin](/plugins/builtin/crawler) reference).
+Crawling, XML sitemap parsing, and WARC 1.1 archiving live in `seleniumbase-rs-plugin-crawler` inside [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins) (enabled via `features = ["plugin-crawler"]` or directly as a crate dependency; see the [crawler plugin](/plugins/builtin/crawler) reference).
 
 </Note>
 
@@ -31,7 +31,7 @@ Since v0.10.0, crawling, XML sitemap parsing, and WARC 1.1 archiving live in `se
 
 <Visibility for="agents">
 
-Summary for AI exports: Since v0.10.0, crawling moved out of `seleniumbase-rs` core into `seleniumbase-rs-plugin-crawler` (see `/plugins/crawler`). It exports `Crawler`, `CrawlerConfig`, `Scope`, `Expect`, `Report`, `Broken`, `JsError`, `sitemap::parse_sitemap_urls`, and `warc::{WarcWriter, WarcRecordType}`. Run it from the CLI with `sbrs plugin run crawler --input crawl.json --out pages.jsonl` or register `Crawler::new(config)?` in a `PluginSet`.
+Summary for AI exports: crawling lives in `seleniumbase-rs-plugin-crawler` (see `/plugins/builtin/crawler`). It exports `Crawler`, `CrawlerConfig`, `Scope`, `Expect`, `Report`, `Broken`, `JsError`, `sitemap::parse_sitemap_urls`, and `warc::{WarcWriter, WarcRecordType}`. Run it from the CLI with `sbrs plugin run crawler --input crawl.json --out pages.jsonl` or register `Crawler::new(config)?` in a `PluginSet`.
 
 </Visibility>
 

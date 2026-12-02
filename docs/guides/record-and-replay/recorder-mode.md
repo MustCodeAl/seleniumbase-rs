@@ -23,7 +23,7 @@ another one `BaseCase::new` fails.
 
 <Visibility for="agents">
 
-Summary for AI exports: `sbrs mkrec tests/login.rs --url seleniumbase.io/demo_page` opens a browser in Recorder Mode; type `c` and press Enter in the terminal, or press SHIFT+ESC in the browser with `--ee`, to end it. It writes `recordings/login_rec.rs` and `recordings/login_rec.json` and copies the code to `tests/login.rs`. `--rec-sb-mgr` writes a script, `--rec-sb-cdp` pure CDP code, `--behave` (`--rec-behave`) also a Gherkin feature. `codegen` and `record` are other names for `mkrec`. From a test, `BrowserConfigBuilder::recorder_mode(true)` (or `sbrs --rec test`, or `SB_RECORDER=true`) writes the recording when the browser quits, and `recorder_breakpoint` pauses for the manual part. `sbrs replay recordings/login_rec.json` replays the JSON file. `sbrs recorder` is a terminal app (feature `tui`) that runs these steps from a form. Separately, `BaseCase` logs the calls it makes: `export_recording_as_rust()` returns a Rust program, `save_recording_to_logs()` saves JSON and Rust, and `ActionRecorder::to_rust_test(name)` returns a `#[tokio::test]`. `sbrs run-scenario` reads hand-written scenarios, not action files.
+Summary for AI exports: `sbrs mkrec tests/login.rs --url seleniumbase.io/demo_page` opens a browser in Recorder Mode; type `c` and press Enter in the terminal, or press SHIFT+ESC in the browser with `--ee`, to end it. It writes `recordings/login_rec.rs` and `recordings/login_rec.json` and copies the code to `tests/login.rs`. `--rec-script` writes a script, `--rec-sb-cdp` pure CDP code, `--gherkin` (`--rec-gherkin`) also a Gherkin feature. `codegen` and `record` are other names for `mkrec`. From a test, `BrowserConfigBuilder::recorder_mode(true)` (or `sbrs --rec test`, or `SB_RECORDER=true`) writes the recording when the browser quits, and `recorder_breakpoint` pauses for the manual part. `sbrs replay recordings/login_rec.json` replays the JSON file. `sbrs recorder` is a terminal app (feature `tui`) that runs these steps from a form. Separately, `BaseCase` logs the calls it makes: `export_recording_as_rust()` returns a Rust program, `save_recording_to_logs()` saves JSON and Rust, and `ActionRecorder::to_rust_test(name)` returns a `#[tokio::test]`. `sbrs run-scenario` reads hand-written scenarios, not action files.
 
 </Visibility>
 
@@ -53,8 +53,8 @@ cargo test --test login
 | `--overwrite` | Replace `FILE` when it exists. Without it `mkrec` refuses. `FILE` is replaced only after a recording was made. |
 | `--url URL` | The first page to open. |
 | `--ee` (`--esc-end`) | End with SHIFT+ESC in the browser instead of the prompt. |
-| `--behave` (`--gherkin`) | Also write a Gherkin feature; the same as `--rec-behave`. |
-| `--rec-sb-mgr`, `--rec-sb-cdp` | Write a script or pure CDP code instead of a test. See the table below. |
+| `--gherkin` | Also write a Gherkin feature; the same as `--rec-gherkin`. |
+| `--rec-script`, `--rec-sb-cdp` | Write a script or pure CDP code instead of a test. See the table below. |
 | `--browser NAME`, `--headed`, `--uc` | The usual browser options. |
 
 ## Output formats
@@ -67,9 +67,9 @@ they work on `mkrec` and before `test`, and each has an `SB_*` variable and a
 | You get | Flag | Variable | `BrowserConfig` | File |
 |---|---|---|---|---|
 | An rstest test that uses the `sb` fixture (the default) | none | | | `recordings/NAME_rec.rs` |
-| A standalone `#[tokio::main]` program that calls `BaseCase` | `--rec-sb-mgr` | `SB_REC_SB_MGR` | `recording_sb_mgr(true)` | `recordings/NAME_rec.rs` |
+| A standalone `#[tokio::main]` program that calls `BaseCase` | `--rec-script` | `SB_REC_SCRIPT` | `recording_script(true)` | `recordings/NAME_rec.rs` |
 | A standalone program for the pure CDP engine | `--rec-sb-cdp` | `SB_REC_SB_CDP` | `recording_sb_cdp(true)` | `recordings/NAME_rec.rs` |
-| A Gherkin feature, as well as the code | `--rec-behave` (`--rec-gherkin`; `mkrec --behave`) | `SB_REC_BEHAVE` | `recording_behave(true)` | `recordings/features/NAME_rec.feature` |
+| A Gherkin feature, as well as the code | `--rec-gherkin` (`mkrec --gherkin`) | `SB_REC_GHERKIN` | `recording_gherkin(true)` | `recordings/features/NAME_rec.feature` |
 | The code printed with line numbers | `--rec-print` | `SB_REC_PRINT` | `recording_print(true)` | the terminal |
 | The recorded actions as JSON | always | | | `recordings/NAME_rec.json` |
 
@@ -163,7 +163,7 @@ at a `recorder_breakpoint`; with the file in `tests/`, run it with
 
 | Method | What it does |
 |---|---|
-| `BrowserConfigBuilder::recorder_mode(bool)` | Turns Recorder Mode on (`--rec`, `SB_RECORDER`). `recording_print`, `recording_behave`, `recording_sb_mgr` and `recording_sb_cdp` turn it on too. |
+| `BrowserConfigBuilder::recorder_mode(bool)` | Turns Recorder Mode on (`--rec`, `SB_RECORDER`). `recording_print`, `recording_gherkin`, `recording_script` and `recording_sb_cdp` turn it on too. |
 | `BaseCase::recorder_breakpoint(message)` | Pauses the test. `c` continues, `q` ends the test as skipped, and the end of stdin (nextest, CI) continues at once. A test built on the fixture calls `api::recorder::recorder_breakpoint(sb, message)`. |
 | `BaseCase::wait_for_recorder_end(limit)` | Waits for SHIFT+ESC (`--ee`), for every window to close, or for `limit`. |
 | `BaseCase::activate_recorder()` | Starts recording on the newest tab, for a test that did not turn Recorder Mode on. |
@@ -201,7 +201,7 @@ tui`); without it the command prints a hint and exits with status 2.
 
 It shows a form: the file name (`new_recording.rs` to begin with), the start
 URL, Overwrite, the browser (Chrome, Chromium, Edge, Opera, Brave or Comet),
-Stealth Mode / UC, the output format (test, `--rec-sb-mgr` script,
+Stealth Mode / UC, the output format (test, `--rec-script` script,
 `--rec-sb-cdp`, or test and Gherkin), `--ee`, and Demo Mode for Run and
 Replay. Tab and the arrow keys move between rows, Space or Enter ticks a box or
 cycles a list, and Esc leaves. Three actions, from the buttons or from any row:
@@ -212,7 +212,7 @@ cycles a list, and Esc leaves. Three actions, from the buttons or from any row:
 | Run | Ctrl-T | `cargo test --test NAME` for a file in `tests/`, `cargo run --example NAME` for one in `examples/`. |
 | Replay | Ctrl-P | `sbrs replay recordings/NAME_rec.json`. |
 
-`--url`, `--browser`, `--uc`, `--cdp`, `--ee`, `--rec-behave`, `--rec-sb-mgr`
+`--url`, `--browser`, `--uc`, `--cdp`, `--ee`, `--rec-gherkin`, `--rec-script`
 and `--rec-sb-cdp` fill the form in when the app starts:
 
 ```bash Terminal

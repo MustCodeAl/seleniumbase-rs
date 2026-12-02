@@ -26,7 +26,7 @@ Settings come from `Settings::load`: the settings file, `SB_SETTINGS_FILE`, then
 | `reruns`, `reruns_delay` | Calls the closure again after a failure. The closure must not consume what it captures. |
 | Time limit | Ends a hung attempt. |
 | Screenshot settings | On a failure, writes `latest_logs/<test id>/` with `screenshot.png`, `page_source.html` and `basic_test_info.txt` while the browser is still open. |
-| `trace`, `pdb`, `final_debug` | Debug prompts. The place of the `run` call is the spot they show. |
+| `debug_on_start`, `debug_on_fail`, `debug_on_exit` | `sbdb` debug prompts (`--debug-on-start`, `--sbdb` / `--debug-on-fail` / `--debug`, `--debug-on-exit`). The place of the `run` call is the spot they show. |
 | Dashboard, HTML, JUnit, Allure, database reports | Records the test when those settings are on, unless `without_report` or `report_to` says otherwise. |
 
 `run` returns the settings error, the launch error, the last attempt's error, the time-limit error, or the cleanup error. The panic of the last attempt is raised again after the browser closes.

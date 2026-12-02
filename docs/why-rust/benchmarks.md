@@ -37,7 +37,46 @@ cargo bench --bench cpu --features turso   # adds the result store and vault
 cargo bench --bench cdp_latency            # the Pure CDP engine against Chrome
 ```
 
+```bash Allocations (mocked, no browser)
+cargo bench --bench alloc --features "mcp-server test-util"
+```
+
+```bash HDR latency profile (mocked, no browser)
+cargo bench --bench cdp_profile --features "profiling test-util"
+```
+
 </CodeGroup>
+
+## Opt-in HDR latency profiling (`profiling` feature)
+
+Enable the optional `profiling` Cargo feature (off by default: zero dependencies
+and zero runtime overhead when disabled) to collect `quantum-pulse` HDR
+histogram latency percentiles (`p50`, `p95`, `p99`, `p99.9`, mean, min, and max)
+across `BrowserOp` categories (`launch`, `navigate`, `locate`, `action`,
+`evaluate`, `screenshot`, `wait`, `captcha`) through
+`seleniumbase_rs::common::profiling`.
+
+- `common::profiling::scope(BrowserOp::...)` returns an RAII guard (zero-sized
+  no-op when `profiling` is off, safe across `.await` points) that records
+  elapsed microseconds on drop; `record(op, duration)` records pre-measured
+  durations.
+- `common::profiling::report()` returns a `ProfileReport` with per-operation
+  `OpStats` and a Markdown table via `to_markdown_table()` / `Display`;
+  `reset()` clears collected samples.
+- Run `cargo bench --bench cdp_profile --features "profiling test-util"` to
+  profile Pure CDP operations against the mocked browser without Chrome or
+  network access.
+
+## Running benchmarks in GitLab CI
+
+`.gitlab-ci.yml` defines a `bench` job so benchmarks can run on GitLab's Linux
+runners instead of a constrained local laptop. The job runs automatically on
+scheduled pipelines (`$CI_PIPELINE_SOURCE == "schedule"`) and appears as a
+manual play button on merge-request and branch pipelines. It installs headless
+Chromium, runs `cargo bench --features "test-util profiling"` (`cpu`,
+`cdp_latency`, and `cdp_profile`) plus
+`cargo bench --bench alloc --features "mcp-server test-util"`, and uploads the
+printed tables under the `bench_output/` job artifacts (retained for 4 weeks).
 
 <Callout icon="clock" color="#F59E0B">
 

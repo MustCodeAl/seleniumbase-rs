@@ -311,7 +311,7 @@ both, so a plain `cargo build` or `cargo test` at the root covers both.
 <LayoutDir name="plugin_host" note="resolves plugin names to a PluginSet (feature plugins); the plugins are in the seleniumbase-rs-plugins repository" />
 <LayoutDir name="config" note="settings, runtime config, proxy and ad-block lists" />
 <LayoutDir name="core" note="test result records and the Allure, JUnit and dashboard writers" />
-<LayoutDir name="common" note="graceful shutdown, encryption, obfuscation, test ids, the debug prompt" />
+<LayoutDir name="common" note="graceful shutdown, encryption, obfuscation, test ids, the sbdb debug prompt, optional profiling" />
 <LayoutDir name="storage" note="ResultStore and ProfileVault (feature turso)" />
 <LayoutDir name="utilities" note="RetryPolicy, the grid server, Selenium Grid and IDE, the Python importer" />
 <LayoutDir name="utils" note="selectors, shadow DOM, URLs, geometry, bundled extensions, translations" />
@@ -327,6 +327,12 @@ both, so a plain `cargo build` or `cargo test` at the root covers both.
 <LayoutFile name="visual.rs" note="feature visual: VisualBaseline, screenshot baselines compared by SSIM" />
 </LayoutDir>
 <LayoutDir name="crates" open note="the workspace members besides the library">
+<LayoutDir name="cdp" open note="the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies">
+<LayoutFile name="Cargo.toml" note="depends on seleniumbase-rs with default-features = false" />
+<LayoutDir name="src" open>
+<LayoutFile name="lib.rs" highlight note="re-exports sb_cdp, prelude, undetected, tokio, and shared core types" />
+</LayoutDir>
+</LayoutDir>
 <LayoutDir name="cli" open note="the package seleniumbase-rs-cli: the sbrs and sbrs-mcp binaries">
 <LayoutFile name="Cargo.toml" note="default features: pdf, mcp-server, mcp-client, plugins-builtin" />
 <LayoutDir name="src" open>
@@ -354,6 +360,7 @@ both, so a plain `cargo build` or `cargo test` at the root covers both.
 </LayoutDir>
 <LayoutDir name="benches" note="the benchmarks">
 <LayoutFile name="cdp_latency.rs" note="the pure CDP engine against a real Chrome" />
+<LayoutFile name="cdp_profile.rs" note="HDR latency-percentile profile on the mocked pure CDP engine, feature profiling" />
 <LayoutFile name="cpu.rs" note="the library's own work, no browser" />
 </LayoutDir>
 <LayoutDir name="examples" note="runnable examples" />
@@ -397,7 +404,8 @@ both, so a plain `cargo build` or `cargo test` at the root covers both.
 <LayoutDir name="scripts" note="helper scripts">
 <LayoutFile name="check-consumers.sh" note="mise run contracts: checks what the repositories that build on this crate use" />
 </LayoutDir>
-<LayoutDir name="tools" note="scripts for the docs, the parity manifests, the Linux check and the release archives">
+<LayoutDir name="tools" note="scripts for the docs, the parity manifests, Mermaid diagrams, the Linux check and the release archives">
+<LayoutDir name="diagrams" note="native Rust Mermaid diagram validator and SVG renderer built on sebastian" />
 <LayoutDir name="mdx-check" note="mise run mdx: builds every docs page as Docs7 does" />
 <LayoutDir name="parity" note="extracts, seeds and renders the parity manifest (docs/why-rust/parity.md)" />
 <LayoutDir name="layout_tree" note="the tree component that docs_layout_tree.py copies onto the pages" />

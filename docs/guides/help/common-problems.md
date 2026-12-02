@@ -216,25 +216,29 @@ defaults of every entry point and what gives a headless browser away are in
 
 ## Item not found: a Cargo feature is off
 
-Nothing is enabled by default. These pieces exist only when their feature is on:
+Only `webdriver` is enabled by default (`default = ["webdriver"]`). These pieces exist only when their feature is on:
 
 | Feature | What it adds |
 |---------|--------------|
-| `tui` | `sbrs commander`, `sbrs caseplans` and `sbrs behave-gui` (without it each command prints an error and exits with status 2) |
+| `cli` | `seleniumbase_rs::cli` helpers and test/recording importers (enables `webdriver`) |
+| `testing` | `rstest` fixtures (`sb`, `sb_cdp`), reruns, time limits, failure evidence, and `sbdb` prompts |
+| `bdd` | Gherkin `.feature` scenarios (`testing::bdd` via `rstest-bdd`) |
+| `tui` | `sbrs commander`, `sbrs caseplans`, `sbrs bdd`, and split-pane `sbdb` debug TUI (without it each command prints an error and exits with status 2) |
 | `gui` | `Gui`, `api::dialog`, `api::gui` and the `dialog`, `dialogs` and `gui_automation` examples (on Linux it links GTK and X11) |
 | `mcp-server` | the `seleniumbase_rs::mcp` module and the `sbrs-mcp` binary |
 | `turso` | `seleniumbase_rs::storage` (`ResultStore`, `ProfileVault`) and `sbrs report` |
 | `test-util` | the scripted mock browser for `sb_cdp` (`Browser::new_mocked`, `MockCtrl`) |
-| `s3`, `azure`, `gcp` | the cloud logging plugins |
+| `s3` | AWS S3 artifact uploads (GCS and Azure live in `seleniumbase-rs-plugin-cloud-logging`) |
+| `profiling` | HDR latency-percentile profiling (`common::profiling` via `quantum-pulse`) |
 | `full-tracing` | a timing-histogram layer in the subscriber the `init_tracing*` functions install |
-| `error-backtrace` | nothing yet: the feature is declared, but no code reads it |
+| `error-backtrace` | reserved for future backtrace support (no code reads it yet) |
 
 Enable one with `--features`, for example
 `cargo build --features tui,turso`.
 
 ## Playwright / rustwright feature not compiling
 
-Playwright is no longer a Cargo feature of the library. Stealthy Playwright Mode is
+Playwright is not a Cargo feature of the library: Stealthy Playwright Mode is
 the separate crate `seleniumbase-rs-playwright`, which pulls in the `rustwright` and
 `rustwright-core` crates from crates.io, a large Chromium automation core. A plain
 `cargo build` of the library does not need them; build or test the bridge by name:

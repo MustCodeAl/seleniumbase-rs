@@ -72,7 +72,7 @@ hidden: true
   - [CLI reference](ecosystem/cli/reference.md)
   - [Commander](ecosystem/cli/commander.md)
   - [Case Plans Generator](ecosystem/cli/caseplans.md)
-  - [Behave Commander](ecosystem/cli/behave-gui.md)
+  - [BDD Commander](ecosystem/cli/behave-gui.md)
 - [MCP Servers](ecosystem/mcp/server.md)
   - [DevTools MCP servers](ecosystem/mcp/devtools.md)
   - [Vibe coding with an AI agent](ecosystem/mcp/vibe-coding.md)

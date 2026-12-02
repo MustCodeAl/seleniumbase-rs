@@ -192,7 +192,7 @@ presentations, and optional stealth/CDP integrations.
 <LayoutDir name="plugin_host" note="resolves plugin names to a PluginSet (feature plugins); the plugins are in the seleniumbase-rs-plugins repository" />
 <LayoutDir name="config" note="settings, runtime config, proxy and ad-block lists" />
 <LayoutDir name="core" note="test result records and the Allure, JUnit and dashboard writers" />
-<LayoutDir name="common" note="graceful shutdown, encryption, obfuscation, test ids, the debug prompt" />
+<LayoutDir name="common" note="graceful shutdown, encryption, obfuscation, test ids, the sbdb debug prompt, optional profiling" />
 <LayoutDir name="storage" note="ResultStore and ProfileVault (feature turso)" />
 <LayoutDir name="utilities" note="RetryPolicy, the grid server, Selenium Grid and IDE, the Python importer" />
 <LayoutDir name="utils" note="selectors, shadow DOM, URLs, geometry, bundled extensions, translations" />
@@ -208,6 +208,12 @@ presentations, and optional stealth/CDP integrations.
 <LayoutFile name="visual.rs" note="feature visual: VisualBaseline, screenshot baselines compared by SSIM" />
 </LayoutDir>
 <LayoutDir name="crates" open note="the workspace members besides the library">
+<LayoutDir name="cdp" open note="the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies">
+<LayoutFile name="Cargo.toml" note="depends on seleniumbase-rs with default-features = false" />
+<LayoutDir name="src" open>
+<LayoutFile name="lib.rs" highlight note="re-exports sb_cdp, prelude, undetected, tokio, and shared core types" />
+</LayoutDir>
+</LayoutDir>
 <LayoutDir name="cli" open note="the package seleniumbase-rs-cli: the sbrs and sbrs-mcp binaries">
 <LayoutFile name="Cargo.toml" note="default features: pdf, mcp-server, mcp-client, plugins-builtin" />
 <LayoutDir name="src" open>
@@ -235,6 +241,7 @@ presentations, and optional stealth/CDP integrations.
 </LayoutDir>
 <LayoutDir name="benches" note="the benchmarks">
 <LayoutFile name="cdp_latency.rs" note="the pure CDP engine against a real Chrome" />
+<LayoutFile name="cdp_profile.rs" note="HDR latency-percentile profile on the mocked pure CDP engine, feature profiling" />
 <LayoutFile name="cpu.rs" note="the library's own work, no browser" />
 </LayoutDir>
 <LayoutDir name="examples" note="runnable examples" />
@@ -278,7 +285,8 @@ presentations, and optional stealth/CDP integrations.
 <LayoutDir name="scripts" note="helper scripts">
 <LayoutFile name="check-consumers.sh" note="mise run contracts: checks what the repositories that build on this crate use" />
 </LayoutDir>
-<LayoutDir name="tools" note="scripts for the docs, the parity manifests, the Linux check and the release archives">
+<LayoutDir name="tools" note="scripts for the docs, the parity manifests, Mermaid diagrams, the Linux check and the release archives">
+<LayoutDir name="diagrams" note="native Rust Mermaid diagram validator and SVG renderer built on sebastian" />
 <LayoutDir name="mdx-check" note="mise run mdx: builds every docs page as Docs7 does" />
 <LayoutDir name="parity" note="extracts, seeds and renders the parity manifest (docs/why-rust/parity.md)" />
 <LayoutDir name="layout_tree" note="the tree component that docs_layout_tree.py copies onto the pages" />
@@ -520,22 +528,35 @@ contained:
 
 | Feature | Default | Purpose |
 |---|---|---|
-| `tui` | off | Terminal apps: `sbrs commander`, `sbrs caseplans`, `sbrs behave-gui`. Pulls `ratatui`/`crossterm`. |
+| `webdriver` | on | WebDriver engine (`BaseCase`, `BrowserSession`, `Element`, `drivers`, driver downloaders, `thirtyfour`). Disable via `default-features = false` (or use `seleniumbase-rs-cdp`) for Pure CDP only. |
+| `cli` | off | Library helpers for `sbrs` and Python/Playwright/Puppeteer/Selenium IDE importers. Enables `webdriver`. |
+| `testing` | off | `rstest` fixtures (`sb`, `sb_cdp`), reruns, time limits, failure evidence, and debug prompts. |
+| `bdd` | off | Gherkin `.feature` scenarios via `rstest-bdd`. Enables `testing`. |
+| `tui` | off | Terminal apps (`sbrs commander`, `sbrs caseplans`, `sbrs bdd`) and split-pane `sbdb` debug TUI. Pulls `ratatui`/`crossterm` and enables `cli`. |
 | `gui` | off | Native OS dialogs and GUI automation. Pulls `rfd`/`enigo`; on Linux it needs GTK and X11 development packages. |
-| `s3` | off | Enables AWS S3 artifact uploads. |
-| `azure` | off | Enables Azure Blob Storage artifact uploads. |
-| `gcp` | off | Placeholder for Google Cloud integrations. |
-| `mcp-server` | off | Builds the `sbrs-mcp` binary using `rmcp`. |
+| `s3` | off | Enables AWS S3 artifact uploads (GCS and Azure live in `seleniumbase-rs-plugin-cloud-logging`). |
+| `mcp-server` | off | Enables `mcp::{cdp, driver, sb, dev}` servers using `rmcp` and `axum`. Enables `webdriver` and `cli`. |
+| `mcp-client` | off | Enables `mcp::client` (`McpClient`). Enables `mcp-server`. |
+| `plugins` / `plugins-builtin` | off | Browser plugin hooks (`plugin_api`, `plugin_host`) and built-in plugins (`plugin-*`). |
+| `visual` | off | Structural-similarity screenshot comparison (`visual::VisualBaseline`). |
+| `pdf` | off | PDF text extraction (`api::pdf`). |
+| `turso` | off | Embedded Turso DB (`ResultStore`, `ProfileVault`, `sbrs report history`). |
+| `allure` | off | Allure 2 result writer (`core::allure`). |
+| `profiling` | off | Opt-in HDR latency-percentile profiling (`common::profiling` via `quantum-pulse`). |
+| `test-util` | off | Scripted mock CDP browser (`Browser::new_mocked`) for browserless tests. |
 | `full-tracing` | off | Verbose `tracing` span events for debugging. |
+| `tokio-console` | off | Live Tokio task console (`RUSTFLAGS="--cfg tokio_unstable"`). |
 | `error-backtrace` | off | Declared for backtraces on `SeleniumBaseError`; no code reads it yet. |
 
 JSON logs need no feature: set `SB_LOG_FORMAT=json` or call `init_tracing_json`.
 
-No feature of the library is on by default, so a library user or a headless pool
-pulls in neither the terminal UI nor the desktop automation stacks (nor any
-command-line crate: `sbrs` is the workspace package `seleniumbase-rs-cli`, in
-`crates/cli`, which forwards `tui`, `gui` and `turso`). Turn them on when you
-want them:
+Only `webdriver` is on by default (`default = ["webdriver"]`), so a library user
+or a headless pool pulls in neither the terminal UI nor the desktop automation
+stacks (nor any command-line crate: `sbrs` is the workspace package
+`seleniumbase-rs-cli`, in `crates/cli`, which forwards `tui`, `gui` and `turso`).
+For Pure CDP with zero `thirtyfour` or driver downloaders, disable default
+features (`default-features = false`) or depend on `seleniumbase-rs-cdp`
+(`crates/cdp`). Turn optional features on when you want them:
 
 <CodeGroup>
 
@@ -722,6 +743,7 @@ Launch and session plumbing:
 <LayoutFile name="plugins.rs" note="plugins turned on for the browser" />
 <LayoutFile name="proxy.rs" note="the proxy" />
 <LayoutFile name="proxy_settings.rs" note="ProxySettings, the proxy a browser uses" />
+<LayoutFile name="redact.rs" note="credential redaction for URLs in debug output and logs" />
 <LayoutFile name="remote.rs" note="a remote WebDriver server" />
 <LayoutFile name="session.rs" note="SessionSettings and GridSettings, what only a WebDriver session reads" />
 <LayoutFile name="switches.rs" note="browser switches" />
@@ -761,7 +783,7 @@ Launch and session plumbing:
 
 Undetected-Chrome launch helpers, binary patching, detached process management,
 and the background CDP request reactor (fingerprints, `profile_payloads`, and JS
-evasion providers moved in v0.10.0 to
+evasion providers live in
 [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)):
 
 {/* layout-tree:start src/undetected */}
@@ -791,7 +813,7 @@ tests share it. It has no command-line parser.
 <LayoutFile name="scaffold.rs" note="sbrs mkdir and mkfile" />
 <LayoutDir name="scripts" open note="shared by the binaries, the MCP server and the golden tests">
 <LayoutFile name="all_scripts.rs" note="the script registry" />
-<LayoutFile name="behave_gui_tui.rs" note="the behave-gui terminal app" />
+<LayoutFile name="behave_gui_tui.rs" note="the sbrs bdd terminal app" />
 <LayoutFile name="behave_options.rs" note="how Python behave options map to sbrs test" />
 <LayoutFile name="case_plans.rs" note="case plans" />
 <LayoutFile name="caseplans_tui.rs" note="the caseplans terminal app" />
@@ -807,7 +829,7 @@ tests share it. It has no command-line parser.
 <LayoutFile name="run.rs" note="runs a selection of tests" />
 <LayoutFile name="run_filter.rs" note="the -k and -m filters" />
 <LayoutFile name="run_logs.rs" note="logs of a test run" />
-<LayoutFile name="sb_behave_gui.rs" note="sbrs behave-gui" />
+<LayoutFile name="sb_behave_gui.rs" note="sbrs bdd" />
 <LayoutFile name="sb_caseplans.rs" note="sbrs caseplans" />
 <LayoutFile name="sb_commander.rs" note="sbrs commander" />
 <LayoutFile name="sb_convert.rs" note="sbrs convert" />

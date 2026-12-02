@@ -157,8 +157,8 @@ three real-Chrome tests (`diagnose_environment` ran only against a mock):
 <Note>
 
 Not here: TLS (JA3/JA4) and HTTP/2 (Akamai) impersonation, the impersonating
-HTTP session, the MITM proxy and the combined stealth session moved in 0.3.0 to
-the separate, experimental seleniumbase-rs-stealth project, measured for one
+HTTP session, the MITM proxy and the combined stealth session live in the
+separate, experimental `seleniumbase-rs-stealth` project, measured for one
 browser and system (Chrome 155 on macOS). See
 [Stealth Scraping](/stealth/session/first-fetch).
 

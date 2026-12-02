@@ -135,7 +135,7 @@ or replay with `replay_actions`.
 `sbrs recorder` is a terminal app with a form for the file, the start URL, the
 browser and the output format, and buttons that record (it runs `sbrs mkrec`),
 run the recorded test and replay the recording. It needs the `tui` feature, and
-`--url`, `--browser`, `--uc`, `--cdp`, `--ee`, `--rec-behave`, `--rec-sb-mgr` and
+`--url`, `--browser`, `--uc`, `--cdp`, `--ee`, `--rec-gherkin`, `--rec-script` and
 `--rec-sb-cdp` fill the form in when the app starts, as in
 `sbrs recorder --uc --url seleniumbase.io`. See
 [Recorder Mode](/guides/record-and-replay/recorder-mode).
