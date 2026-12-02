@@ -16,7 +16,10 @@ fix a line here when the code stops matching it. Human contributors want
   `rtk git log`; exit codes unchanged), and
   [mr-boxington](https://mr-boxington.jdx.dev) (`mbx`) for cached builds: plain
   `cargo` then gives each worktree its own target and reuses compiled work; do
-  not set `RUSTC_WRAPPER` or `CARGO_TARGET_DIR` with it. [Warp](https://www.warp.dev) is an optional
+  not set `RUSTC_WRAPPER` or `CARGO_TARGET_DIR` with it. This repo uses mbx
+  (mr-boxington) for Cargo build caching on a separate APFS volume. Always allow
+  mbx to replace local target/ directories with managed symlinks rather than
+  keeping local target/ folders. [Warp](https://www.warp.dev) is an optional
   terminal; nothing here depends on it.
 - Check a change with the commands under *Build and check*; count failures from
   the `test result` lines, never from a filtered search of the output.

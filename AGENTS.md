@@ -61,7 +61,10 @@ item that exists in the version of this crate the stealth crate depends on.
   someone else is using. With [mr-boxington](https://mr-boxington.jdx.dev)
   (`mbx`) each checkout gets its own managed target and compiled work is shared
   through its cache; keep running plain `cargo` and set neither
-  `CARGO_TARGET_DIR` nor `RUSTC_WRAPPER`.
+  `CARGO_TARGET_DIR` nor `RUSTC_WRAPPER`. This repo uses mbx (mr-boxington) for
+  Cargo build caching on a separate APFS volume. Always allow mbx to replace
+  local target/ directories with managed symlinks rather than keeping local
+  target/ folders.
 
 ## How to work
 
