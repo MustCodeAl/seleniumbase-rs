@@ -312,12 +312,12 @@ mod tests {
             .collect()
     }
 
-    /// The failure `sbrs <line>` is refused with.
+    /// The failure `sbrs <line>` is refused with, stripped of ANSI colour escapes.
     fn failure(line: &[&str]) -> String {
         let argv = words(line);
         let error = Cli::parse_from(&argv).expect_err("the line is refused");
         assert!(!is_request(&error), "{line:?} is a request");
-        render(&argv, &error)
+        strip_ansi(&render(&argv, &error))
     }
 
     #[test]
@@ -487,7 +487,7 @@ mod tests {
     #[test]
     fn an_argument_error_prints_the_page_of_its_command_then_the_message() {
         let error = ArgumentError::new("text", "text acts on a page");
-        let text = render_argument_error(&error);
+        let text = strip_ansi(&render_argument_error(&error));
         let usage = text.find("Usage: sbrs text").expect("the usage line");
         let message = text
             .find("error: text acts on a page")
@@ -499,7 +499,7 @@ mod tests {
     #[test]
     fn an_argument_error_for_an_unknown_command_falls_back_to_the_root_page() {
         let error = ArgumentError::new("nosuch", "refused");
-        let text = render_argument_error(&error);
+        let text = strip_ansi(&render_argument_error(&error));
         assert!(text.starts_with("Usage: sbrs [FLAGS] <COMMAND>"), "{text}");
     }
 
