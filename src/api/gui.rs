@@ -16,7 +16,7 @@
 //! use seleniumbase_rs::api::gui::Gui;
 //!
 //! # fn demo() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
-//! let mut gui = Gui::new()?;
+//! let mut gui = Gui::try_new()?;
 //! gui.move_mouse(200, 300)?;
 //! gui.click()?;
 //! gui.press_keys(&["ctrl", "a"])?; // select all
@@ -177,30 +177,50 @@ impl Gui {
     ///
     /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if there is no desktop session to
     /// send input to, or the operating system refuses it.
-    pub fn new() -> Result<Self, SeleniumBaseError> {
+    pub fn try_new() -> Result<Self, SeleniumBaseError> {
         let enigo = Enigo::new(&Settings::default())?;
         Ok(Self { enigo })
     }
 
     /// Move the mouse cursor to absolute screen coordinates `(x, y)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if the OS input backend
+    /// rejects the pointer move.
     pub fn move_mouse(&mut self, x: i32, y: i32) -> Result<(), SeleniumBaseError> {
         self.enigo.move_mouse(x, y, Coordinate::Abs)?;
         Ok(())
     }
 
     /// Click the left mouse button at the current cursor position.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if the OS input backend
+    /// rejects the mouse click.
     pub fn click(&mut self) -> Result<(), SeleniumBaseError> {
         self.enigo.button(Button::Left, Direction::Click)?;
         Ok(())
     }
 
     /// Click the right mouse button at the current cursor position.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if the OS input backend
+    /// rejects the mouse click.
     pub fn right_click(&mut self) -> Result<(), SeleniumBaseError> {
         self.enigo.button(Button::Right, Direction::Click)?;
         Ok(())
     }
 
     /// Double-click the left mouse button at the current cursor position.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if the OS input backend
+    /// rejects either click.
     pub fn double_click(&mut self) -> Result<(), SeleniumBaseError> {
         self.click()?;
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -210,6 +230,11 @@ impl Gui {
 
     /// Scroll the mouse wheel horizontally by `x` clicks and vertically by `y`
     /// clicks. Positive values scroll right/down.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if the OS input backend
+    /// rejects the scroll event.
     pub fn scroll(&mut self, x: i32, y: i32) -> Result<(), SeleniumBaseError> {
         if x != 0 {
             self.enigo.scroll(x, Axis::Horizontal)?;
@@ -265,6 +290,11 @@ impl Gui {
     }
 
     /// Type the given unicode text using the fastest available input method.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if the OS input backend
+    /// rejects the text entry.
     pub fn write(&mut self, text: &str) -> Result<(), SeleniumBaseError> {
         self.enigo.text(text)?;
         Ok(())
@@ -274,22 +304,42 @@ impl Gui {
     ///
     /// The pointer travels in small steps rather than jumping, so that drag
     /// handlers see it move. The button is released even if a move fails.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if moving or pressing/releasing
+    /// the mouse button fails.
     pub fn drag(&mut self, from: (i32, i32), to: (i32, i32)) -> Result<(), SeleniumBaseError> {
         drag_between(&mut self.enigo, from, to)
     }
 
     /// Return the size of the main display in pixels as `(width, height)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if querying the OS
+    /// display dimensions fails.
     pub fn screen_size(&self) -> Result<(i32, i32), SeleniumBaseError> {
         Ok(self.enigo.main_display()?)
     }
 
     /// Press the left mouse button without releasing it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if the OS input backend
+    /// rejects the press event.
     pub fn mouse_down(&mut self) -> Result<(), SeleniumBaseError> {
         self.enigo.button(Button::Left, Direction::Press)?;
         Ok(())
     }
 
     /// Release the left mouse button.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if the OS input backend
+    /// rejects the release event.
     pub fn mouse_up(&mut self) -> Result<(), SeleniumBaseError> {
         self.enigo.button(Button::Left, Direction::Release)?;
         Ok(())
@@ -298,9 +348,10 @@ impl Gui {
     /// Convert a case-insensitive key name to an `enigo::Key`.
     ///
     /// Returns `None` when the name cannot be mapped.
+    #[must_use]
     pub fn key_from_str(name: &str) -> Option<Key> {
-        if name.chars().count() == 1 {
-            let ch = name.chars().next().unwrap();
+        let mut chars = name.chars();
+        if let (Some(ch), None) = (chars.next(), chars.next()) {
             return Some(Key::Unicode(ch));
         }
         match name.to_lowercase().as_str() {

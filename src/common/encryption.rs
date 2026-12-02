@@ -13,6 +13,7 @@ use crate::error::SeleniumBaseError;
 ///
 /// This is not encryption: use [`encrypt_with_passphrase`] for a secret. [`xor_deobfuscate`]
 /// reverses it.
+#[must_use]
 pub fn xor_obfuscate(plaintext: &str, key: &str) -> String {
     let bytes: Vec<u8> = plaintext
         .bytes()

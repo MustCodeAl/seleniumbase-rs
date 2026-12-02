@@ -2,8 +2,8 @@
 //! scenarios and their steps. There is no runner here; features run as cargo
 //! tests through rstest-bdd (see [`crate::testing::bdd`], feature `bdd`).
 //!
-//! The reader serves `sbrs behave-gui` (which lists scenarios), the
-//! `behave-gui --new` writer and the tests that check the recorder's Gherkin.
+//! The reader serves `sbrs bdd` (which lists scenarios), the
+//! `bdd --new` writer and the tests that check the recorder's Gherkin.
 //! Data tables and doc strings attached to a step are skipped, not stored: a
 //! [`Step`] carries only its keyword and text.
 

@@ -106,7 +106,7 @@ pub struct Settings {
     /// `SB_REUSE_SESSION`, ...).
     pub session: SessionSettings,
     /// How a whole test run behaves: demo and slow mode, the default wait, the pauses, the
-    /// highlights. It is the [`RunSettings`] of a [`BaseCase`](crate::BaseCase) made from
+    /// highlights. It is the [`RunSettings`] of a `BaseCase` (feature `webdriver`) made from
     /// [`to_browser_config`](Self::to_browser_config); the file may write each setting flat
     /// (`demo = true`) or in the table (`[run] demo_mode = true`).
     pub run: RunSettings,
@@ -425,6 +425,12 @@ impl Settings {
     /// Loads the global config file if one exists.
     ///
     /// Searches, in order: `sbase_config.toml`, `.sbase_config.toml`, `.sbase_config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] or [`ErrorKind::Plugin`] if the file
+    /// cannot be read, parsed, or requests an unsupported plugin or invalid
+    /// fingerprint.
     pub fn load_global() -> Result<Self, SeleniumBaseError> {
         let settings = Self::parse_global()?;
         settings.plugins.ensure_supported()?;
@@ -912,8 +918,7 @@ pub(crate) fn parse_bool(value: &str) -> Result<bool, SeleniumBaseError> {
 mod tests {
     use super::*;
     use crate::browser::config::{Browser, DriverMode};
-    use crate::browser::options::WindowSize;
-    use crate::browser::reuse::ReuseClass;
+    use crate::browser::options::{ReuseClass, WindowSize};
     use std::io::Write;
     use std::time::Duration;
 
@@ -1105,7 +1110,7 @@ mod tests {
         assert_eq!(s.browser.kind, Browser::Firefox);
         assert!(s.browser.headless);
         assert_eq!(s.run.default_timeout, Some(Duration::from_secs(60)));
-        assert!(!s.test.pdb);
+        assert!(!s.test.debug_on_fail);
         assert_eq!(
             s.browser.proxy.server,
             Some("http://proxy:8080".to_string())

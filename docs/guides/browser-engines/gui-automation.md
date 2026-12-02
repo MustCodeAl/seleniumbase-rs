@@ -101,7 +101,7 @@ fn demo(sb: &mut seleniumbase_rs::BaseCase) -> Result<(), seleniumbase_rs::Selen
 }
 ```
 
-`seleniumbase_rs::Gui` is the same wrapper without a browser: `Gui::new()?`
+`seleniumbase_rs::Gui` is the same wrapper without a browser: `Gui::try_new()?`
 gives `move_mouse`, `click`, `right_click`, `double_click`, `scroll`,
 `press_key`, `press_keys`, `write`, `drag`, `mouse_down`, `mouse_up` and
 `screen_size`.

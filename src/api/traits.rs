@@ -2,12 +2,12 @@
 //!
 //! These traits describe cross-cutting concerns of the test framework (browser
 //! control, element interaction, assertions, screenshots). They are implemented
-//! by [`crate::BaseCase`] (WebDriver) and by [`crate::sb_cdp::Page`] (Pure
+//! by `BaseCase` (WebDriver, feature `webdriver`) and by [`crate::sb_cdp::Page`] (Pure
 //! CDP), so a helper written once over the traits runs on either engine.
 //!
 //! None of them mentions an engine's own types. Finding an element and keeping
-//! the handle is engine-specific; [`BaseCase::find_element`] returns an
-//! [`Element`](crate::Element) for code that wants it, and a CDP `Page` offers
+//! the handle is engine-specific; `BaseCase::find_element` returns an
+//! `Element` for code that wants it, and a CDP `Page` offers
 //! `locator(..)`.
 //!
 //! The methods are native `async fn`s, with no boxed future. A trait declares each
@@ -34,12 +34,14 @@
 
 use std::path::PathBuf;
 
+#[cfg(feature = "webdriver")]
 use crate::api::base_case::BaseCase;
-use crate::sb_cdp::Page;
+use crate::sb_cdp::{Captcha, Page, SolveOptions, Solved};
 use crate::utils::selectors::Selector;
 
 mod private {
     pub trait EngineCapability {}
+    #[cfg(feature = "webdriver")]
     impl EngineCapability for crate::api::base_case::BaseCase {}
     impl EngineCapability for crate::sb_cdp::Page {}
 }
@@ -64,10 +66,10 @@ pub trait BrowserApi: private::EngineCapability {
     fn go_forward(&self) -> impl Future<Output = crate::Result<()>> + Send;
 
     /// Return the current page title.
-    fn title(&mut self) -> impl Future<Output = crate::Result<String>> + Send;
+    fn title(&self) -> impl Future<Output = crate::Result<String>> + Send;
 
     /// Return the current page URL.
-    fn url(&mut self) -> impl Future<Output = crate::Result<String>> + Send;
+    fn url(&self) -> impl Future<Output = crate::Result<String>> + Send;
 }
 
 /// Element finding and interaction operations.
@@ -95,13 +97,13 @@ pub trait ElementApi: private::EngineCapability {
 
     /// Return the visible text of the element matching `selector`.
     fn text(
-        &mut self,
+        &self,
         selector: impl Into<Selector> + Send,
     ) -> impl Future<Output = crate::Result<String>> + Send;
 
     /// Return the value of attribute `attr` on the element matching `selector`, if any.
     fn attribute(
-        &mut self,
+        &self,
         selector: impl Into<Selector> + Send,
         attr: &str,
     ) -> impl Future<Output = crate::Result<Option<String>>> + Send;
@@ -112,7 +114,7 @@ pub trait ElementApi: private::EngineCapability {
 /// This trait is sealed and cannot be implemented for types outside `seleniumbase-rs`.
 pub trait AssertionApi: private::EngineCapability {
     /// Assert that the page title equals `expected`.
-    fn assert_title(&mut self, expected: &str) -> impl Future<Output = crate::Result<()>> + Send;
+    fn assert_title(&self, expected: &str) -> impl Future<Output = crate::Result<()>> + Send;
 
     /// Assert that the element matching `selector` is visible, waiting for it as
     /// Python's `assert_element` does.
@@ -124,7 +126,7 @@ pub trait AssertionApi: private::EngineCapability {
     /// Assert that `expected` text appears inside the element matching `selector`.
     /// The text comes first and the selector second, as in Python.
     fn assert_text(
-        &mut self,
+        &self,
         expected: &str,
         selector: impl Into<Selector> + Send,
     ) -> impl Future<Output = crate::Result<()>> + Send;
@@ -147,6 +149,25 @@ pub trait ScreenshotApi: private::EngineCapability {
     fn screenshot_as_png(&self) -> impl Future<Output = crate::Result<Vec<u8>>> + Send;
 }
 
+/// Cross-engine CAPTCHA challenge detection and solving.
+///
+/// Implemented by both `BaseCase` (feature `webdriver`) and [`Page`] over the shared pure-CDP
+/// solver engine, so challenge-handling helpers work uniformly across engines.
+/// This trait is sealed and cannot be implemented for types outside `seleniumbase-rs`.
+pub trait CaptchaApi: private::EngineCapability {
+    /// Detect and attempt to solve a supported CAPTCHA widget on the page,
+    /// returning the widget kind if one was found and cleared.
+    fn solve_captcha(&self) -> impl Future<Output = crate::Result<Option<Captcha>>> + Send;
+
+    /// Like [`solve_captcha`](Self::solve_captcha), using custom [`SolveOptions`],
+    /// and returning details of what was solved and what evidence confirmed it.
+    fn solve_captcha_with(
+        &self,
+        options: &SolveOptions,
+    ) -> impl Future<Output = crate::Result<Option<Solved>>> + Send;
+}
+
+#[cfg(feature = "webdriver")]
 impl BrowserApi for BaseCase {
     async fn open(&mut self, url: &str) -> crate::Result<()> {
         BaseCase::open(self, url).await
@@ -168,15 +189,16 @@ impl BrowserApi for BaseCase {
         BaseCase::go_forward(self).await
     }
 
-    async fn title(&mut self) -> crate::Result<String> {
+    async fn title(&self) -> crate::Result<String> {
         BaseCase::title(self).await
     }
 
-    async fn url(&mut self) -> crate::Result<String> {
+    async fn url(&self) -> crate::Result<String> {
         BaseCase::url(self).await
     }
 }
 
+#[cfg(feature = "webdriver")]
 impl ElementApi for BaseCase {
     async fn click(&mut self, selector: impl Into<Selector> + Send) -> crate::Result<()> {
         BaseCase::click(self, selector).await
@@ -194,12 +216,12 @@ impl ElementApi for BaseCase {
         BaseCase::type_text(self, selector, text).await
     }
 
-    async fn text(&mut self, selector: impl Into<Selector> + Send) -> crate::Result<String> {
+    async fn text(&self, selector: impl Into<Selector> + Send) -> crate::Result<String> {
         BaseCase::text(self, selector).await
     }
 
     async fn attribute(
-        &mut self,
+        &self,
         selector: impl Into<Selector> + Send,
         attr: &str,
     ) -> crate::Result<Option<String>> {
@@ -207,8 +229,9 @@ impl ElementApi for BaseCase {
     }
 }
 
+#[cfg(feature = "webdriver")]
 impl AssertionApi for BaseCase {
-    async fn assert_title(&mut self, expected: &str) -> crate::Result<()> {
+    async fn assert_title(&self, expected: &str) -> crate::Result<()> {
         BaseCase::assert_title(self, expected).await
     }
 
@@ -217,7 +240,7 @@ impl AssertionApi for BaseCase {
     }
 
     async fn assert_text(
-        &mut self,
+        &self,
         expected: &str,
         selector: impl Into<Selector> + Send,
     ) -> crate::Result<()> {
@@ -229,6 +252,7 @@ impl AssertionApi for BaseCase {
     }
 }
 
+#[cfg(feature = "webdriver")]
 impl ScreenshotApi for BaseCase {
     async fn save_screenshot(&self, filename: &str) -> crate::Result<PathBuf> {
         BaseCase::save_screenshot(self, filename).await
@@ -266,11 +290,11 @@ impl BrowserApi for Page {
         self.forward().await
     }
 
-    async fn title(&mut self) -> crate::Result<String> {
+    async fn title(&self) -> crate::Result<String> {
         Page::title(self).await
     }
 
-    async fn url(&mut self) -> crate::Result<String> {
+    async fn url(&self) -> crate::Result<String> {
         Page::url(self).await
     }
 }
@@ -295,12 +319,12 @@ impl ElementApi for Page {
         field.type_text(text).await
     }
 
-    async fn text(&mut self, selector: impl Into<Selector> + Send) -> crate::Result<String> {
+    async fn text(&self, selector: impl Into<Selector> + Send) -> crate::Result<String> {
         self.locator(selector).text().await
     }
 
     async fn attribute(
-        &mut self,
+        &self,
         selector: impl Into<Selector> + Send,
         attr: &str,
     ) -> crate::Result<Option<String>> {
@@ -309,7 +333,7 @@ impl ElementApi for Page {
 }
 
 impl AssertionApi for Page {
-    async fn assert_title(&mut self, expected: &str) -> crate::Result<()> {
+    async fn assert_title(&self, expected: &str) -> crate::Result<()> {
         self.expect().to_have_title(expected).await
     }
 
@@ -318,7 +342,7 @@ impl AssertionApi for Page {
     }
 
     async fn assert_text(
-        &mut self,
+        &self,
         expected: &str,
         selector: impl Into<Selector> + Send,
     ) -> crate::Result<()> {
@@ -346,6 +370,27 @@ impl ScreenshotApi for Page {
 
     async fn screenshot_as_png(&self) -> crate::Result<Vec<u8>> {
         self.screenshot().await
+    }
+}
+
+#[cfg(feature = "webdriver")]
+impl CaptchaApi for BaseCase {
+    async fn solve_captcha(&self) -> crate::Result<Option<Captcha>> {
+        BaseCase::solve_captcha(self).await
+    }
+
+    async fn solve_captcha_with(&self, options: &SolveOptions) -> crate::Result<Option<Solved>> {
+        BaseCase::solve_captcha_with(self, options).await
+    }
+}
+
+impl CaptchaApi for Page {
+    async fn solve_captcha(&self) -> crate::Result<Option<Captcha>> {
+        Page::solve_captcha(self).await
+    }
+
+    async fn solve_captcha_with(&self, options: &SolveOptions) -> crate::Result<Option<Solved>> {
+        Page::solve_captcha_with(self, options).await
     }
 }
 
@@ -397,11 +442,11 @@ mod tests {
             Ok(())
         }
 
-        async fn title(&mut self) -> crate::Result<String> {
+        async fn title(&self) -> crate::Result<String> {
             Ok("Dashboard".to_owned())
         }
 
-        async fn url(&mut self) -> crate::Result<String> {
+        async fn url(&self) -> crate::Result<String> {
             Ok("https://example.com/dashboard".to_owned())
         }
     }
@@ -429,12 +474,12 @@ mod tests {
             Ok(())
         }
 
-        async fn text(&mut self, selector: impl Into<Selector> + Send) -> crate::Result<String> {
+        async fn text(&self, selector: impl Into<Selector> + Send) -> crate::Result<String> {
             Ok(selector.into().to_string())
         }
 
         async fn attribute(
-            &mut self,
+            &self,
             _selector: impl Into<Selector> + Send,
             attr: &str,
         ) -> crate::Result<Option<String>> {
@@ -443,7 +488,7 @@ mod tests {
     }
 
     impl AssertionApi for Recorder {
-        async fn assert_title(&mut self, expected: &str) -> crate::Result<()> {
+        async fn assert_title(&self, expected: &str) -> crate::Result<()> {
             self.note(format!("assert_title {expected}"));
             Ok(())
         }
@@ -454,7 +499,7 @@ mod tests {
         }
 
         async fn assert_text(
-            &mut self,
+            &self,
             expected: &str,
             selector: impl Into<Selector> + Send,
         ) -> crate::Result<()> {
@@ -476,6 +521,21 @@ mod tests {
 
         async fn screenshot_as_png(&self) -> crate::Result<Vec<u8>> {
             Ok(b"\x89PNG".to_vec())
+        }
+    }
+
+    impl CaptchaApi for Recorder {
+        async fn solve_captcha(&self) -> crate::Result<Option<Captcha>> {
+            self.note("solve_captcha".to_owned());
+            Ok(None)
+        }
+
+        async fn solve_captcha_with(
+            &self,
+            _options: &SolveOptions,
+        ) -> crate::Result<Option<Solved>> {
+            self.note("solve_captcha_with".to_owned());
+            Ok(None)
         }
     }
 
@@ -501,12 +561,26 @@ mod tests {
     /// The same for the traits whose methods take `&self`.
     fn spawn_checks<E>(sb: Arc<E>) -> tokio::task::JoinHandle<crate::Result<()>>
     where
-        E: AssertionApi + ScreenshotApi + Send + Sync + 'static,
+        E: BrowserApi
+            + ElementApi
+            + AssertionApi
+            + ScreenshotApi
+            + CaptchaApi
+            + Send
+            + Sync
+            + 'static,
     {
         tokio::spawn(async move {
+            let _ = sb.title().await?;
+            let _ = sb.url().await?;
+            let _ = sb.text("#heading").await?;
+            let _ = sb.attribute("a", "href").await?;
+            sb.assert_title("Dashboard").await?;
+            sb.assert_text("Welcome", "#heading").await?;
             sb.assert_element("#dashboard").await?;
             sb.assert_no_js_errors().await?;
             sb.save_screenshot("shot.png").await?;
+            let _ = sb.solve_captcha().await?;
             sb.screenshot_as_png().await.map(|_| ())
         })
     }
@@ -560,9 +634,12 @@ mod tests {
         assert_eq!(
             *engine.calls.lock().unwrap(),
             [
+                "assert_title Dashboard",
+                "assert_text Welcome #heading",
                 "assert_element #dashboard",
                 "assert_no_js_errors",
                 "save_screenshot shot.png",
+                "solve_captcha",
             ]
         );
     }

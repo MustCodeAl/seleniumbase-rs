@@ -78,6 +78,7 @@ pub const SHIFT_ESC_JS: &str = include_str!("recorder/js/shift_esc.js");
 /// does in a frame is seen from the top frame, where the focus leaves the page.
 /// A CAPTCHA widget (reCAPTCHA, hCaptcha, Turnstile) in a frame is one
 /// `captcha` action instead, which the generators write as a comment.
+#[must_use]
 pub fn recorder_injection() -> String {
     format!(
         "if (!document.__sbRecorderHooked) {{\n\
@@ -246,6 +247,7 @@ impl ActionRecorder {
     /// An action the generator cannot turn into a call (an unknown name, or one
     /// missing an argument) becomes a `// skipped: ...` comment, so a gap in
     /// the program is never silent.
+    #[must_use]
     pub fn to_rust_script(&self) -> String {
         let mut out = String::from(
             "use seleniumbase_rs::{tokio, BaseCase, BrowserConfig};\n\n#[tokio::main]\nasync fn main() -> Result<(), Box<dyn std::error::Error>> {\n    let mut sb = BaseCase::new(BrowserConfig::default()).await?;\n",
@@ -259,6 +261,7 @@ impl ActionRecorder {
     ///
     /// See [`to_rust_script`](Self::to_rust_script) for actions that cannot be
     /// generated.
+    #[must_use]
     pub fn to_rust_test(&self, test_name: &str) -> String {
         let fn_name = rust_identifier(test_name);
         let mut out = String::from(
@@ -303,6 +306,7 @@ impl ActionRecorder {
     /// An action with no such step (or text that has a line break or both
     /// kinds of quote, or typing no text, which the step cannot match) becomes
     /// a `# skipped:` comment, so a gap is never silent.
+    #[must_use]
     pub fn to_gherkin(&self, feature_name: &str) -> String {
         let title: String = feature_name
             .chars()
@@ -331,6 +335,7 @@ impl ActionRecorder {
     /// were harvested, and `mode` is the driver mode of the session:
     /// [`DriverMode::Uc`] writes Python's `--uc` output, any other mode the
     /// plain one.
+    #[must_use]
     pub fn from_raw_actions(
         raw: Vec<RawAction>,
         start_ms: i64,
@@ -367,6 +372,7 @@ impl ActionRecorder {
     /// assert!(test.contains("async fn test_recording(sb: Sb) -> Result<()> {"));
     /// assert!(test.contains("        sb.goto(\"https://example.com\").await?;"));
     /// ```
+    #[must_use]
     pub fn to_rstest_test(&self, test_name: &str, mode: DriverMode) -> String {
         let secret = format!("std::env::var({})?", literal(SECRET_VARIABLE));
         let mut body = String::new();
@@ -419,6 +425,7 @@ impl ActionRecorder {
     /// assert!(feature.starts_with("Feature: RecorderTest\n\n  Scenario: test_recording\n"));
     /// assert!(feature.contains("    Given Open \"https://example.com\"\n    And Click \"a\"\n"));
     /// ```
+    #[must_use]
     pub fn to_gherkin_scenario(&self, feature: &str, scenario: &str, mode: DriverMode) -> String {
         generate::gherkin_scenario(&self.actions, feature, scenario, mode)
     }
@@ -467,6 +474,7 @@ impl ActionRecorder {
     /// assert!(program.contains("page.goto(\"https://example.com\").await?;"));
     /// assert!(program.contains("page.locator(\"#go\").click().await?;"));
     /// ```
+    #[must_use]
     pub fn to_cdp_script(&self) -> String {
         cdp::program(&self.actions, "#[tokio::main]\nasync fn main()")
     }
@@ -474,6 +482,7 @@ impl ActionRecorder {
     /// Generates a `#[tokio::test]` async function for the pure CDP engine from
     /// the recording. See [`to_cdp_script`](Self::to_cdp_script) for the calls
     /// and for actions that cannot be generated.
+    #[must_use]
     pub fn to_cdp_test(&self, test_name: &str) -> String {
         let entry = format!("#[tokio::test]\nasync fn {}()", rust_identifier(test_name));
         cdp::program(&self.actions, &entry)
@@ -636,6 +645,7 @@ pub struct ReplayStep {
 
 impl ReplayStep {
     /// Returns `true` when the step completed without an error.
+    #[must_use]
     pub fn passed(&self) -> bool {
         self.error.is_none()
     }
@@ -655,16 +665,19 @@ pub struct ReplayReport {
 
 impl ReplayReport {
     /// Returns the number of steps that failed.
+    #[must_use]
     pub fn failed(&self) -> usize {
         self.steps.iter().filter(|step| !step.passed()).count()
     }
 
     /// Returns the number of steps that passed.
+    #[must_use]
     pub fn passed(&self) -> usize {
         self.steps.iter().filter(|step| step.passed()).count()
     }
 
     /// Returns `true` when every replayed step succeeded.
+    #[must_use]
     pub fn is_success(&self) -> bool {
         self.failed() == 0
     }
@@ -771,31 +784,37 @@ pub struct RecorderSession {
 
 impl RecorderSession {
     /// Creates an empty recording session.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Creates a session pre-populated with previously recorded actions.
+    #[must_use]
     pub fn from_actions(actions: Vec<RecordedAction>) -> Self {
         Self { actions }
     }
 
     /// Returns the recorded actions in capture order.
+    #[must_use]
     pub fn actions(&self) -> &[RecordedAction] {
         &self.actions
     }
 
     /// Consumes the session and returns the recorded actions.
+    #[must_use]
     pub fn into_actions(self) -> Vec<RecordedAction> {
         self.actions
     }
 
     /// Returns `true` when nothing has been recorded yet.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.actions.is_empty()
     }
 
     /// Returns the number of recorded actions.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.actions.len()
     }
@@ -807,6 +826,7 @@ impl RecorderSession {
 
     /// Converts the recording into an [`ActionRecorder`] so it can be exported
     /// as Rust source.
+    #[must_use]
     pub fn to_action_recorder(&self) -> ActionRecorder {
         ActionRecorder {
             actions: self.actions.clone(),
@@ -814,6 +834,11 @@ impl RecorderSession {
     }
 
     /// Serializes the recording as pretty-printed JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if
+    /// serialization fails.
     pub fn to_json(&self) -> Result<String, SeleniumBaseError> {
         serde_json::to_string_pretty(&self.actions).map_err(|e| {
             SeleniumBaseError::invalid_config(format!("failed to serialize recording: {e}"))
@@ -821,6 +846,7 @@ impl RecorderSession {
     }
 
     /// Serializes the recording as a YAML action list.
+    #[must_use]
     pub fn to_yaml(&self) -> String {
         if self.actions.is_empty() {
             return "[]\n".to_owned();
@@ -842,6 +868,12 @@ impl RecorderSession {
 
     /// Writes the recording to `path`. A `.rs` extension writes a Rust test named after the file, a `.yaml`/`.yml` extension selects YAML,
     /// anything else writes JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if creating directories
+    /// or writing `path` fails, or [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig)
+    /// if JSON serialization fails.
     pub fn save(&self, path: &Path) -> Result<PathBuf, SeleniumBaseError> {
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
@@ -961,6 +993,11 @@ impl RecorderSession {
     /// Parses a recorded action list from JSON text.
     ///
     /// Both a bare array and an object with an `actions` key are accepted.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if
+    /// `raw` is not valid recorded-actions JSON.
     pub fn parse_json(raw: &str) -> Result<Vec<RecordedAction>, SeleniumBaseError> {
         if let Ok(actions) = serde_json::from_str::<Vec<RecordedAction>>(raw) {
             return Ok(actions);
@@ -1103,242 +1140,76 @@ mod tests {
         );
     }
 
-    fn sample_recorder() -> ActionRecorder {
-        let mut recorder = ActionRecorder::default();
-        recorder.record(RecordedCommand::from_parts(
-            "open",
-            Some("https://example.com"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts("click", Some("#login"), None));
-        recorder.record(RecordedCommand::from_parts(
-            "type_text",
-            Some("#username"),
-            Some("user"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "add_text",
-            Some("#username"),
-            Some("@example.com"),
-        ));
-        recorder.record(RecordedCommand::from_parts("clear", Some("#search"), None));
-        recorder.record(RecordedCommand::from_parts("submit", Some("#form"), None));
-        recorder.record(RecordedCommand::from_parts("hover", Some("#menu"), None));
-        recorder.record(RecordedCommand::from_parts(
+    const SAMPLE_COMMANDS: &[(&str, Option<&str>, Option<&str>)] = &[
+        ("open", Some("https://example.com"), None),
+        ("click", Some("#login"), None),
+        ("type_text", Some("#username"), Some("user")),
+        ("add_text", Some("#username"), Some("@example.com")),
+        ("clear", Some("#search"), None),
+        ("submit", Some("#form"), None),
+        ("hover", Some("#menu"), None),
+        (
             "select_option_by_text",
             Some("#country"),
             Some("United States"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "select_option_by_value",
-            Some("#country"),
-            Some("us"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "switch_to_frame",
-            Some("#frame"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "switch_to_default_content",
-            None,
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "drag_and_drop",
-            Some("#source"),
-            Some("#target"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "cdp_click_element",
-            Some("#shadow-btn"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "wait_for_element_visible",
-            Some("#result"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "wait_for_element_absent",
-            Some("#spinner"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "assert_text",
-            Some("#msg"),
-            Some("Welcome"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "assert_text_visible",
-            Some("#msg"),
-            Some("Welcome"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "assert_text_not_visible",
-            Some("#error"),
-            Some("Failed"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "assert_attribute",
-            Some("#logo"),
-            Some("src=/logo.png"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "assert_title",
-            Some("Example"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "assert_link_text",
-            Some("Home"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts("maximize_window", None, None));
-        recorder.record(RecordedCommand::from_parts(
-            "switch_to_window",
-            Some("handle-123"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "switch_to_new_window",
-            None,
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts("go_back", None, None));
-        recorder.record(RecordedCommand::from_parts("go_forward", None, None));
-        recorder.record(RecordedCommand::from_parts("refresh", None, None));
-        recorder.record(RecordedCommand::from_parts(
-            "delete_all_cookies",
-            None,
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "double_click",
-            Some("#item"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "context_click",
-            Some("#item"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "scroll_to",
-            Some("#footer"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts("scroll_to_bottom", None, None));
-        recorder.record(RecordedCommand::from_parts("scroll_to_top", None, None));
-        recorder.record(RecordedCommand::from_parts(
-            "check_if_unchecked",
-            Some("#agree"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "uncheck_if_checked",
-            Some("#spam"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "send_keys",
-            Some("#search"),
-            Some("hello"),
-        ));
-        recorder.record(RecordedCommand::from_parts("js_click", Some("#btn"), None));
-        recorder.record(RecordedCommand::from_parts(
-            "js_type",
-            Some("#hidden"),
-            Some("value"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "set_attribute",
-            Some("#x"),
-            Some("data-id=42"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "choose_file",
-            Some("#upload"),
-            Some("/tmp/file.txt"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "click_partial_link_text",
-            Some("Terms"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "wait_for_and_accept_alert",
-            None,
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "wait_for_and_dismiss_alert",
-            None,
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "click_link_text",
-            Some("Logout"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "set_window_size",
-            Some("1280,720"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "add_cookie",
-            Some("session"),
-            Some("abc"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "delete_cookie",
-            Some("session"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts("open_new_tab", None, None));
-        recorder.record(RecordedCommand::from_parts(
-            "click_visible_elements",
-            Some(".btn"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "find_element",
-            Some("#x"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "find_elements",
-            Some(".x"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts("slow_click", Some("#y"), None));
-        recorder.record(RecordedCommand::from_parts(
-            "human_type",
-            Some("#z"),
-            Some("abc"),
-        ));
-        recorder.record(RecordedCommand::from_parts("human_click", Some("#z"), None));
-        recorder.record(RecordedCommand::from_parts(
-            "update_text",
-            Some("#w"),
-            Some("new"),
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "click_xpath",
-            Some("//button"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "js_click_all",
-            Some(".check"),
-            None,
-        ));
-        recorder.record(RecordedCommand::from_parts(
-            "jquery_click",
-            Some(".jq"),
-            None,
-        ));
+        ),
+        ("select_option_by_value", Some("#country"), Some("us")),
+        ("switch_to_frame", Some("#frame"), None),
+        ("switch_to_default_content", None, None),
+        ("drag_and_drop", Some("#source"), Some("#target")),
+        ("cdp_click_element", Some("#shadow-btn"), None),
+        ("wait_for_element_visible", Some("#result"), None),
+        ("wait_for_element_absent", Some("#spinner"), None),
+        ("assert_text", Some("#msg"), Some("Welcome")),
+        ("assert_text_visible", Some("#msg"), Some("Welcome")),
+        ("assert_text_not_visible", Some("#error"), Some("Failed")),
+        ("assert_attribute", Some("#logo"), Some("src=/logo.png")),
+        ("assert_title", Some("Example"), None),
+        ("assert_link_text", Some("Home"), None),
+        ("maximize_window", None, None),
+        ("switch_to_window", Some("handle-123"), None),
+        ("switch_to_new_window", None, None),
+        ("go_back", None, None),
+        ("go_forward", None, None),
+        ("refresh", None, None),
+        ("delete_all_cookies", None, None),
+        ("double_click", Some("#item"), None),
+        ("context_click", Some("#item"), None),
+        ("scroll_to", Some("#footer"), None),
+        ("scroll_to_bottom", None, None),
+        ("scroll_to_top", None, None),
+        ("check_if_unchecked", Some("#agree"), None),
+        ("uncheck_if_checked", Some("#spam"), None),
+        ("send_keys", Some("#search"), Some("hello")),
+        ("js_click", Some("#btn"), None),
+        ("js_type", Some("#hidden"), Some("value")),
+        ("set_attribute", Some("#x"), Some("data-id=42")),
+        ("choose_file", Some("#upload"), Some("/tmp/file.txt")),
+        ("click_partial_link_text", Some("Terms"), None),
+        ("wait_for_and_accept_alert", None, None),
+        ("wait_for_and_dismiss_alert", None, None),
+        ("click_link_text", Some("Logout"), None),
+        ("set_window_size", Some("1280,720"), None),
+        ("add_cookie", Some("session"), Some("abc")),
+        ("delete_cookie", Some("session"), None),
+        ("open_new_tab", None, None),
+        ("click_visible_elements", Some(".btn"), None),
+        ("find_element", Some("#x"), None),
+        ("find_elements", Some(".x"), None),
+        ("slow_click", Some("#y"), None),
+        ("human_type", Some("#z"), Some("abc")),
+        ("human_click", Some("#z"), None),
+        ("update_text", Some("#w"), Some("new")),
+        ("click_xpath", Some("//button"), None),
+        ("js_click_all", Some(".check"), None),
+        ("jquery_click", Some(".jq"), None),
+    ];
+
+    fn sample_recorder() -> ActionRecorder {
+        let mut recorder = ActionRecorder::default();
+        for &(action, first, second) in SAMPLE_COMMANDS {
+            recorder.record(RecordedCommand::from_parts(action, first, second));
+        }
         recorder
     }
 

@@ -1,5 +1,4 @@
-//! `sbrs behave-options`: how Python SeleniumBase's behave options map to
-//! `sbrs test`.
+//! `sbrs bdd-options`: how BDD/Gherkin options map to `sbrs test`.
 //!
 //! Python's `sbase behave-options` lists the `-D` user-data names of the
 //! `behave` runner. Gherkin scenarios here are `rstest-bdd` tests run by
@@ -13,7 +12,7 @@
 //!
 //! let text = render();
 //! assert!(text.contains("-D headless"));
-//! assert!(text.contains("sbrs test --co"));
+//! assert!(text.contains("sbrs test --list"));
 //! ```
 
 /// The names Python's `-D name[=value]` takes, each one a flag of
@@ -31,7 +30,7 @@ pub const USERDATA: [&str; 31] = [
     "guest",
     "dark",
     "uc",
-    "pdb",
+    "sbdb",
     "recorder",
     "rec-print",
     "save-screenshot",
@@ -54,7 +53,7 @@ pub const USERDATA: [&str; 31] = [
 
 /// The behave options that are not `-D` names, with what replaces each.
 pub const OTHER_OPTIONS: [(&str, &str); 4] = [
-    ("--dry-run, -d", "sbrs test --co"),
+    ("--dry-run, -d", "sbrs test --list"),
     (
         "--stop",
         "sbrs test --runner nextest (nextest stops at the first failure by default; \
@@ -70,7 +69,7 @@ pub const OTHER_OPTIONS: [(&str, &str); 4] = [
     ),
 ];
 
-/// The text `sbrs behave-options` prints.
+/// The text `sbrs bdd-options` prints.
 #[must_use]
 pub fn render() -> String {
     let mut text = String::from(

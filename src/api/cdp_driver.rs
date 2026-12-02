@@ -63,6 +63,7 @@ pub struct CdpDriver {
 
 impl CdpDriver {
     /// Creates a disconnected [`CdpDriver`].
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -114,11 +115,13 @@ impl CdpDriver {
     }
 
     /// Whether the driver is attached to a browser.
+    #[must_use]
     pub fn is_started(&self) -> bool {
         self.page.is_some()
     }
 
     /// Builds a CDP command payload. Exposed for tests.
+    #[must_use]
     pub fn build_command(&self, id: u64, method: &str, params: Value) -> Value {
         json!({"id": id, "method": method, "params": params})
     }

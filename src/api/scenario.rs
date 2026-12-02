@@ -73,6 +73,7 @@ pub struct RunSummary {
 
 impl RunSummary {
     /// Whether every step passed.
+    #[must_use]
     pub fn is_success(&self) -> bool {
         self.failed_steps == 0
     }
@@ -337,6 +338,7 @@ pub enum ScenarioStep {
 
 impl ScenarioStep {
     /// The step's `action` name, such as `"click"`.
+    #[must_use]
     pub fn action(&self) -> String {
         serde_json::to_value(self)
             .ok()

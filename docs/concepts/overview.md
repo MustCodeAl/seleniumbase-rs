@@ -29,6 +29,7 @@ group that matches the problem you have.
 
 ## Start here
 
+- [Architecture & ecosystem map](/concepts/architecture): how the crates, browser engines, capability traits, Cargo features, plugins, and stealth layers fit together.
 - [How a page loads and renders](/concepts/how-a-page-loads): from a URL to bytes to pixels, what "loaded" really means, and why automation needs waits.
 - [How a modern browser is built](/concepts/browser-architecture): rendering and JavaScript engines, processes, the sandbox, targets, headless mode, profiles and launch flags.
 

@@ -2,7 +2,8 @@
 //!
 //! `Drop` cannot await and the runtime of a `#[tokio::test]` is gone when a
 //! background clean-up would run, so a fixture cannot close a browser after the
-//! test. The fixture is a handle instead: [`Sb`] and [`SbCdp`] hold the
+//! test. The fixture is a handle instead: `Sb` (with the `webdriver` feature)
+//! and [`SbCdp`] hold the
 //! configuration and the identity of the test, and their `run` owns the whole
 //! browser lifecycle ([`lifecycle`](super::lifecycle)). That also gives reruns
 //! (the body is an `AsyncFn`, called again) and evidence of an `Err` return,
@@ -12,19 +13,25 @@ use std::fmt;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
+#[cfg(feature = "webdriver")]
 use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::Value;
 
+#[cfg(feature = "webdriver")]
 use super::deadline::Deadline;
 #[cfg(feature = "plugins")]
 use super::lifecycle::TestPlugins;
 use super::lifecycle::{Finalizer, Lifecycle, Plan, TerminalPrompter, TestCase, say_on_stderr};
 use super::report::{self, Reporting};
+#[cfg(feature = "webdriver")]
 use crate::BaseCase;
+#[cfg(feature = "webdriver")]
 use crate::api::recorder::RecordingTarget;
-use crate::api::runner::{CdpCase, close_browser};
+use crate::api::runner::CdpCase;
+#[cfg(feature = "webdriver")]
+use crate::api::runner::close_browser;
 use crate::common::debug_prompt::{PromptPage, SourceSpot};
 use crate::config::settings::Settings;
 use crate::config::test_settings::TestData;
@@ -150,16 +157,19 @@ impl Config {
 ///     .await
 /// }
 /// ```
+#[cfg(feature = "webdriver")]
 pub struct Sb {
     config: Config,
 }
 
+#[cfg(feature = "webdriver")]
 impl fmt::Debug for Sb {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.config.describe("Sb", f)
     }
 }
 
+#[cfg(feature = "webdriver")]
 impl Sb {
     /// The run configuration of the environment: [`Settings::load`] (the
     /// settings file, `SB_SETTINGS_FILE`, then the `SB_*` variables) and the
@@ -245,8 +255,8 @@ impl Sb {
     /// Launches a WebDriver browser, runs `test` on it with every behaviour
     /// of the run configuration, and closes it.
     ///
-    /// The place of this call in your file is what the debug prompts
-    /// (`trace`, `pdb` and `final_debug`) list: they show the body that starts
+    /// The place of this call in your file is what the `sbdb` debug prompts
+    /// (`debug_on_start`, `debug_on_fail`, and `debug_on_exit`) list: they show the body that starts
     /// here, and a post-mortem marks the lines that name the failing selector
     /// or address. This is a plain function that returns a future, so that
     /// `#[track_caller]` can record the place.
@@ -297,7 +307,7 @@ impl Sb {
 
 /// The handle of a pure CDP test, which the `sb_cdp` fixture gives a test.
 ///
-/// As [`Sb`], with the browser driven over CDP and the test run on its first
+/// As `Sb`, with the browser driven over CDP and the test run on its first
 /// [`Page`].
 ///
 /// ```no_run
@@ -326,7 +336,7 @@ impl fmt::Debug for SbCdp {
 }
 
 impl SbCdp {
-    /// As [`Sb::from_env`].
+    /// As `Sb::from_env`.
     #[must_use]
     pub fn from_env() -> Self {
         Self {
@@ -342,42 +352,42 @@ impl SbCdp {
         }
     }
 
-    /// As [`Sb::configure`].
+    /// As `Sb::configure`.
     #[must_use]
     pub fn configure(mut self, change: impl FnOnce(&mut Settings)) -> Self {
         self.config = self.config.configure(change);
         self
     }
 
-    /// As [`Sb::report_to`].
+    /// As `Sb::report_to`.
     #[must_use]
     pub fn report_to(mut self, run: TestRun) -> Self {
         self.config.reporting = Reporting::Run(run);
         self
     }
 
-    /// As [`Sb::without_report`].
+    /// As `Sb::without_report`.
     #[must_use]
     pub fn without_report(mut self) -> Self {
         self.config.reporting = Reporting::Off;
         self
     }
 
-    /// As [`Sb::logs_dir`].
+    /// As `Sb::logs_dir`.
     #[must_use]
     pub fn logs_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.config.logs_dir = Some(dir.into());
         self
     }
 
-    /// As [`Sb::finalizer`].
+    /// As `Sb::finalizer`.
     #[must_use]
     pub fn finalizer(mut self, finalizer: Arc<dyn Finalizer>) -> Self {
         self.config.finalizers.push(finalizer);
         self
     }
 
-    /// The id of the test; see [`Sb::test_id`].
+    /// The id of the test; see `Sb::test_id`.
     #[must_use]
     pub fn test_id(&self) -> &str {
         &self.config.test.id
@@ -406,11 +416,11 @@ impl SbCdp {
     }
 
     /// Launches a Chrome over CDP, runs `test` on its first tab with every
-    /// behaviour of the run configuration, and closes it. See [`Sb::run`].
+    /// behaviour of the run configuration, and closes it. See `Sb::run`.
     ///
     /// # Errors
     ///
-    /// As [`Sb::run`].
+    /// As `Sb::run`.
     #[track_caller]
     pub fn run<'a, F>(&'a self, test: F) -> impl Future<Output = Result<()>> + 'a
     where
@@ -481,6 +491,7 @@ impl SbCdp {
 ///     sb.run(async |sb| sb.assert_title("Example Domain").await).await
 /// }
 /// ```
+#[cfg(feature = "webdriver")]
 #[rstest::fixture]
 #[must_use]
 pub fn sb() -> Sb {
@@ -533,6 +544,7 @@ impl TestCase for CdpCase {
     }
 }
 
+#[cfg(feature = "webdriver")]
 impl TestCase for BaseCase {
     async fn close(&mut self) -> Result<()> {
         close_browser(self).await
@@ -558,18 +570,21 @@ mod tests {
 
     #[test]
     fn the_handle_knows_its_test() {
-        let sb = Sb::new(Settings::default());
+        let cdp = SbCdp::new(Settings::default());
         assert!(
-            sb.test_id().ends_with("the_handle_knows_its_test"),
+            cdp.test_id().ends_with("the_handle_knows_its_test"),
             "{}",
-            sb.test_id()
+            cdp.test_id()
         );
     }
 
     #[test]
     fn configure_changes_the_settings_of_this_test() {
-        let sb = Sb::new(Settings::default()).configure(|settings| settings.test.reruns = 2);
-        assert_eq!(sb.settings().unwrap().test.reruns, 2);
+        #[cfg(feature = "webdriver")]
+        {
+            let sb = Sb::new(Settings::default()).configure(|settings| settings.test.reruns = 2);
+            assert_eq!(sb.settings().unwrap().test.reruns, 2);
+        }
         let cdp = SbCdp::new(Settings::default()).configure(|settings| {
             settings.test = TestSettings {
                 data: TestData {
@@ -582,6 +597,7 @@ mod tests {
         assert_eq!(cdp.data().data.as_deref(), Some("abc"));
     }
 
+    #[cfg(feature = "webdriver")]
     #[tokio::test]
     async fn settings_that_cannot_be_read_fail_the_run_not_the_fixture() {
         let sb = Sb {
@@ -598,6 +614,7 @@ mod tests {
         assert!(sb.settings().is_err());
     }
 
+    #[cfg(feature = "webdriver")]
     #[tokio::test]
     async fn checked_settings_fail_the_run_before_a_browser_starts() {
         let mut settings = Settings::default();
@@ -618,9 +635,9 @@ mod tests {
 
     #[test]
     fn a_handle_is_debug_without_its_secrets() {
-        let sb = Sb::new(Settings::default());
-        let shown = format!("{sb:?}");
-        assert!(shown.starts_with("Sb {"), "{shown}");
+        let cdp = SbCdp::new(Settings::default());
+        let shown = format!("{cdp:?}");
+        assert!(shown.starts_with("SbCdp {"), "{shown}");
         assert!(shown.contains("test_id"), "{shown}");
     }
 }

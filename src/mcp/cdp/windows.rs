@@ -112,7 +112,7 @@ async fn scroll_page(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         "top" => (Scroll::Top, "Scrolled to the top.".to_owned()),
         _ => (Scroll::Bottom, "Scrolled to the bottom.".to_owned()),
     };
-    ctx.session().await?.page.scroll(to).await?;
+    ctx.session().await?.inner().page.scroll(to).await?;
     Ok(done.into())
 }
 
@@ -123,7 +123,7 @@ async fn manage_window(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         "get_rect",
     )?;
     let session = ctx.session().await?;
-    let window = session.page.window();
+    let window = session.inner().page.window();
 
     match action {
         "get_rect" => json_output(window.bounds().await?),
@@ -165,7 +165,8 @@ async fn manage_tabs(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         ],
         "list_tabs",
     )?;
-    let mut session = ctx.session().await?;
+    let mut guard = ctx.session().await?;
+    let session = guard.inner_mut();
 
     match action {
         "list_tabs" => {

@@ -23,7 +23,7 @@
 //!
 //! ## Helpers
 //!
-//! The two macros, [`selector!`] and [`sb_test!`], live in the [`macros`] module.
+//! The two macros, [`selector!`] and `sb_test!` (feature `webdriver`), live in the [`macros`] module.
 //!
 //! ## Stealth and wire impersonation
 //!
@@ -40,13 +40,23 @@
 //! process can disturb each other. [`install_tls_provider`] installs the TLS
 //! backend. [`init_tracing`], [`init_tracing_json`], [`init_tracing_from_runtime`],
 //! [`init_tracing_with_filter`] and [`init_tracing_json_with_filter`] install
-//! the log subscriber. [`shutdown_reused_sessions`] closes browsers another
+//! the log subscriber. `shutdown_reused_sessions` (feature `webdriver`) closes browsers another
 //! test may still be using. The failure-log registry, the shutdown registry
 //! and the reused-session table are process-wide as well.
 
-// Every public type has `Debug` (C-DEBUG, M-PUBLIC-DEBUG); the gate builds with `-D warnings`.
+// Every public type has `Debug` (C-DEBUG, M-PUBLIC-DEBUG), no `pub` item hides in a private module,
+// and production code documents `# Errors` and carries `#[must_use]` where pure; the gate builds with `-D warnings`.
 #![warn(missing_debug_implementations)]
-#![cfg_attr(not(test), warn(clippy::unwrap_used, clippy::expect_used))]
+#![cfg_attr(
+    not(test),
+    warn(
+        unreachable_pub,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::missing_errors_doc,
+        clippy::must_use_candidate
+    )
+)]
 // Every lint exception says why; prefer `#[expect]`, which fails once the exception is no longer needed.
 #![cfg_attr(not(test), warn(clippy::allow_attributes_without_reason))]
 
@@ -77,6 +87,7 @@ pub mod config;
 )]
 mod cookie;
 pub mod core;
+#[cfg(feature = "webdriver")]
 pub mod drivers;
 pub mod error;
 pub mod js_code;
@@ -136,6 +147,7 @@ pub use seleniumbase_rs_plugins_builtin as builtin_plugins;
 #[cfg(feature = "plugins")]
 pub mod plugin_host;
 pub mod plugins;
+pub mod prelude;
 pub mod resources;
 #[cfg(feature = "turso")]
 pub mod storage;
@@ -191,8 +203,10 @@ pub mod visual;
 /// `io-util` and `fs`); a program that needs another one lists `tokio` itself.
 pub use tokio;
 
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use api::base_case::{BaseCase, CookieExpiry, DriverId};
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use api::chart::{Chart, ChartType};
 #[cfg(feature = "gui")]
@@ -200,28 +214,39 @@ pub use api::chart::{Chart, ChartType};
 pub use api::gui::Gui;
 #[doc(inline)]
 pub use api::run_settings::{PauseKind, RunSettings, RunSettingsBuilder};
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
-pub use api::runner::{run_browser_test, run_cdp_test};
+pub use api::runner::run_browser_test;
+#[doc(inline)]
+pub use api::runner::run_cdp_test;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use api::switching::Alert;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use api::tour::TourTheme;
 #[doc(inline)]
-pub use api::traits::{AssertionApi, BrowserApi, ElementApi, ScreenshotApi};
+pub use api::traits::{AssertionApi, BrowserApi, CaptchaApi, ElementApi, ScreenshotApi};
 #[doc(inline)]
 pub use browser::config::{Browser, BrowserConfig, BrowserConfigBuilder, DriverMode};
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use browser::element::Element;
 #[doc(inline)]
 pub use browser::options::NetworkThrottle;
 #[doc(inline)]
 pub use browser::options::WebRtcPolicy;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use browser::reuse::shutdown_reused_sessions;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use browser::session::BrowserSession;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use browser::session::{BidiNetworkEvent, DEFAULT_BIDI_BUFFER_SIZE};
+#[doc(inline)]
+pub use common::color::install_panic_hook;
 #[doc(inline)]
 pub use common::tls::install_tls_provider;
 #[doc(inline)]
@@ -231,11 +256,14 @@ pub use config::{LogFormat, RuntimeConfig};
 #[doc(inline)]
 pub use cookie::{Cookie, SameSite};
 #[doc(inline)]
-pub use error::{DriverError, DriverErrorKind, ErrorKind, Result, ResultExt, SeleniumBaseError};
+pub use error::{
+    DriverError, DriverErrorKind, ErrorKind, ErrorRemediation, Result, ResultExt, SeleniumBaseError,
+};
 #[doc(inline)]
 pub use sb_cdp::ResilientLocator;
 #[doc(inline)]
 pub use sb_cdp::{Key, SelectBy};
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use thirtyfour::bidi::BiDi;
 #[doc(inline)]
@@ -259,6 +287,7 @@ pub use utilities::retry::RetryPolicy;
 pub use utils::color::Color;
 #[doc(inline)]
 pub use utils::keys::Keys;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use utils::select::Select;
 #[doc(inline)]

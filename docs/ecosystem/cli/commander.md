@@ -108,9 +108,9 @@ The same feature builds two more terminal apps:
 
 </Card>
 
-<Card color="#199f43" title="Behave Commander" icon="terminal" href="/ecosystem/cli/behave-gui" horizontal>
+<Card color="#199f43" title="BDD Commander" icon="terminal" href="/ecosystem/cli/behave-gui" horizontal>
 
-`sbrs behave-gui`
+`sbrs bdd`
 
 </Card>
 

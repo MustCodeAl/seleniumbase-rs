@@ -1,0 +1,21 @@
+# Standalone Mermaid diagram validator and SVG renderer built on `sebastian`
+# (native Rust, no Node or headless Chrome).
+#
+# Check all Mermaid blocks in README.md and docs/:
+#   cargo run --manifest-path tools/diagrams/Cargo.toml -- --check README.md docs
+#
+# Render Mermaid blocks from a Markdown file to SVGs:
+#   cargo run --manifest-path tools/diagrams/Cargo.toml -- --render docs/concepts/architecture.md out/
+#
+# It is its own workspace, so the library's workspace and Cargo.lock do not include it.
+[package]
+name = "seleniumbase-rs-diagrams"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[dependencies]
+sebastian = "0.8"
+
+[workspace]
+members = ["."]

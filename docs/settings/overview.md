@@ -84,7 +84,7 @@ or in the table of its group. The groups that have a table today:
 |---|---|---|
 | `[run]` | how a whole run behaves: `default_timeout` (flat: `timeout_seconds`), `demo_mode` (`demo`), `slow_mode` (`slow`), `demo_sleep`, `message_duration`, `skip_js_waits`, `highlights`, `interval`, `verify_delay`, `check_js`, `wait_for_angularjs`, `disable_beforeunload`, `timeout_multiplier`, `reset_visual_baseline` (`visual_baseline`), `record_sleep` | `settings.run` (a `RunSettings`) |
 | `[report]` | the reports and the evidence: `dashboard`, `dash_title`, `html`, `junit_xml`, `allure_dir`, `archive_logs`, `archive_downloads`, `list_fail_page`, `save_screenshot`, `no_screenshot`, `with_db_reporting`, `database_env`, `db`, `databases`, `with_s3_logging` | `settings.report` (a `ReportSettings`) |
-| `[test]` | test data, debug modes, reruns, the recorder: `env`, `account`, `data`, `var1` to `var3`, `variables`, `pdb`, `trace`, `final_debug`, `reruns`, `reruns_delay`, `time_limit`, `runner`, `recorder`, `rec_behave`, `rec_print`, `rec_sb_mgr` | `settings.test` (a `TestSettings`) |
+| `[test]` | test data, debug modes, reruns, the recorder: `env`, `account`, `data`, `var1` to `var3`, `variables`, `debug_on_fail`, `debug_on_start`, `debug_on_exit`, `reruns`, `reruns_delay`, `time_limit`, `runner`, `recorder`, `rec_gherkin`, `rec_print`, `rec_script` | `settings.test` (a `TestSettings`) |
 
 ```toml sbase_config.toml
 timeout_seconds = 30        # the same as [run] default_timeout = 30
@@ -97,8 +97,8 @@ junit_xml = "reports/report.xml"
 reruns = 2
 ```
 
-The aliases of an option work in a table as they do at the top level (`ftrace` for
-`final_debug`), and a key that is no setting of the table is an error that names the table:
+The aliases of an option work in a table as they do at the top level (`debug` for
+`debug_on_fail`), and a key that is no setting of the table is an error that names the table:
 `[test] rerun = 2` is refused, where it used to be dropped without a word. One setting written
 twice (`demo = true` and `[run] demo_mode = true`) is refused too. `[test]` still reads the
 report keys it held (`html`, `dashboard`, `databases`, ...) and `rec_sleep`; they land in
@@ -376,7 +376,7 @@ coloured). Anything else is reported and the default is used.
 <ParamField body="NO_COLOR" type="any value">
 
 Turns colour off for the log lines, for the banners of `sbrs mkrec` and for the
-[debug prompts](/guides/write-tests/rust-test-tooling#debug-prompts) (`--pdb`, `--trace`, `breakpoint`)
+[debug prompts](/guides/write-tests/rust-test-tooling#debug-prompts) (`--sbdb`, `--debug-on-start`, `--debug-on-exit`, `breakpoint`)
 ([no-color.org](https://no-color.org)). An empty value does not count. Colour is used only when the
 stream (standard error for logs and prompts, standard output for banners) is a terminal and `TERM`
 is not `dumb`.

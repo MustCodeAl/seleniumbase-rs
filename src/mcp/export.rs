@@ -200,63 +200,87 @@ pub(crate) fn replay(tool: &str, arguments: &Map<String, Value>, effect: Effect)
 
 /// Element interactions, inputs, selects, hovers, drags, and scrolling tools.
 fn replay_interaction(tool: &str, arguments: &Map<String, Value>) -> Option<Replay> {
-    let arg = |name: &str| text(arguments, name);
-    let selector = arg("selector");
+    let selector = text(arguments, "selector");
     Some(match tool {
         "click_element" => replay_click(arguments, selector),
-        "type_text" => match arg("mode").as_deref() {
-            Some("append") => one("add_text", selector, arg("text")),
-            Some("clear_only") => one("clear", selector, None),
-            Some("set_value") => {
-                skip("setting a value without key events has no recorded equivalent")
-            }
-            _ if arguments.get("clear_first") == Some(&Value::Bool(false)) => {
-                one("send_keys", selector, arg("text"))
-            }
-            _ => one("type_text", selector, arg("text")),
-        },
-        "choose_file" => one("choose_file", selector, arg("file_path")),
-        "select_option" => {
-            let action = match arg("by").as_deref() {
-                Some("value") => "select_option_by_value",
-                Some("index") => "select_option_by_index",
-                _ => "select_option_by_text",
-            };
-            one(action, arg("dropdown_selector"), arg("value"))
-        }
-        "select_option_by_text" | "select_option_by_value" | "select_option_by_index" => {
-            let action = match tool {
-                "select_option_by_value" => "select_option_by_value",
-                "select_option_by_index" => "select_option_by_index",
-                _ => "select_option_by_text",
-            };
-            one(action, arg("dropdown_selector"), arg("option"))
-        }
-        "hover_action" => match arg("action").as_deref() {
-            Some("hover_and_click") => Replay::Steps(vec![
-                step("hover", selector, None),
-                step("click", arg("secondary_selector"), None),
-            ]),
-            Some("drag_and_drop") => one("drag_and_drop", selector, arg("secondary_selector")),
-            _ => one("hover", selector, None),
-        },
+        "type_text" => replay_type_text(arguments, selector),
+        "choose_file" => one("choose_file", selector, text(arguments, "file_path")),
+        "select_option" => replay_select_option(arguments),
+        "select_option_by_text" | "select_option_by_value" | "select_option_by_index" => one(
+            tool,
+            text(arguments, "dropdown_selector"),
+            text(arguments, "option"),
+        ),
+        "hover_action" => replay_hover_action(arguments, selector),
         "hover_and_click" => Replay::Steps(vec![
-            step("hover", arg("hover_selector"), None),
-            step("click", arg("click_selector"), None),
+            step("hover", text(arguments, "hover_selector"), None),
+            step("click", text(arguments, "click_selector"), None),
         ]),
-        "drag_and_drop" => one("drag_and_drop", arg("drag_selector"), arg("drop_selector")),
-        "focus_element" => match arg("action").as_deref() {
-            Some("focus") => skip("giving focus has no recorded equivalent"),
-            Some("highlight") => Replay::Leave,
-            _ => one("scroll_to", selector, None),
-        },
-        "scroll_page" => match arg("direction").as_deref() {
-            Some("top") => one("scroll_to_top", None, None),
-            Some("bottom") => one("scroll_to_bottom", None, None),
-            _ => skip("scrolling by a share of the window has no recorded equivalent"),
-        },
+        "drag_and_drop" => one(
+            "drag_and_drop",
+            text(arguments, "drag_selector"),
+            text(arguments, "drop_selector"),
+        ),
+        "focus_element" => replay_focus_element(arguments, selector),
+        "scroll_page" => replay_scroll_page(arguments),
         _ => return None,
     })
+}
+
+fn replay_type_text(arguments: &Map<String, Value>, selector: Option<String>) -> Replay {
+    match text(arguments, "mode").as_deref() {
+        Some("append") => one("add_text", selector, text(arguments, "text")),
+        Some("clear_only") => one("clear", selector, None),
+        Some("set_value") => skip("setting a value without key events has no recorded equivalent"),
+        _ if arguments.get("clear_first") == Some(&Value::Bool(false)) => {
+            one("send_keys", selector, text(arguments, "text"))
+        }
+        _ => one("type_text", selector, text(arguments, "text")),
+    }
+}
+
+fn replay_select_option(arguments: &Map<String, Value>) -> Replay {
+    let action = match text(arguments, "by").as_deref() {
+        Some("value") => "select_option_by_value",
+        Some("index") => "select_option_by_index",
+        _ => "select_option_by_text",
+    };
+    one(
+        action,
+        text(arguments, "dropdown_selector"),
+        text(arguments, "value"),
+    )
+}
+
+fn replay_hover_action(arguments: &Map<String, Value>, selector: Option<String>) -> Replay {
+    match text(arguments, "action").as_deref() {
+        Some("hover_and_click") => Replay::Steps(vec![
+            step("hover", selector, None),
+            step("click", text(arguments, "secondary_selector"), None),
+        ]),
+        Some("drag_and_drop") => one(
+            "drag_and_drop",
+            selector,
+            text(arguments, "secondary_selector"),
+        ),
+        _ => one("hover", selector, None),
+    }
+}
+
+fn replay_focus_element(arguments: &Map<String, Value>, selector: Option<String>) -> Replay {
+    match text(arguments, "action").as_deref() {
+        Some("focus") => skip("giving focus has no recorded equivalent"),
+        Some("highlight") => Replay::Leave,
+        _ => one("scroll_to", selector, None),
+    }
+}
+
+fn replay_scroll_page(arguments: &Map<String, Value>) -> Replay {
+    match text(arguments, "direction").as_deref() {
+        Some("top") => one("scroll_to_top", None, None),
+        Some("bottom") => one("scroll_to_bottom", None, None),
+        _ => skip("scrolling by a share of the window has no recorded equivalent"),
+    }
 }
 
 fn replay_click(arguments: &Map<String, Value>, selector: Option<String>) -> Replay {

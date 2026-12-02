@@ -112,6 +112,7 @@ pub use crate::cookie::{Cookie, SameSite};
 pub use browser::Browser;
 #[doc(inline)]
 pub use captcha::{Captcha, Evidence, SolveOptions, Solved};
+#[cfg(feature = "webdriver")]
 pub(crate) use captcha::{Surface as CaptchaSurface, solve as solve_captcha};
 #[doc(inline)]
 pub use channel::{CdpInbox, CdpRequest, CdpTransport, TransportError};
@@ -130,6 +131,7 @@ pub use har::{
     HarRequest, HarResponse, HarStreamFormat, HarStreamStats, HarStreamWriter, HarTimings,
     MAX_CONTENT_BYTES, SharedBuffer, stream_to_jsonl,
 };
+#[cfg(feature = "webdriver")]
 pub(crate) use human::PointerSink;
 #[doc(inline)]
 pub use human::{Behavior, BehaviorBuilder, Human, Humanizer, KeyAction, Rng, Step};
@@ -152,6 +154,7 @@ pub use messenger::{
 pub use mock::{Call, MockCtrl};
 #[doc(inline)]
 pub use page::Page;
+#[cfg(feature = "webdriver")]
 pub(crate) use page::without_final_return;
 #[doc(inline)]
 pub use pool::{BrowserPool, Lease, PoolOptions, PoolOptionsBuilder, PoolStats};
@@ -171,7 +174,7 @@ pub use types::{
 };
 /// The Chrome switch for a WebRTC policy, for the WebDriver engine's plugin
 /// hooks, which pass it as a launch argument.
-#[cfg(feature = "plugins")]
+#[cfg(all(feature = "plugins", feature = "webdriver"))]
 pub(crate) use webrtc::chrome_flag as webrtc_chrome_flag;
 #[doc(inline)]
 pub use webrtc::{AddressKind, CandidateKind, IceCandidate, WebRtcReport};

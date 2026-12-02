@@ -3,8 +3,6 @@
 
 use std::time::Duration;
 
-use thirtyfour::prelude::WebElement;
-
 use crate::browser::element::Element;
 use crate::browser::shadow_find;
 use crate::error::SeleniumBaseError;
@@ -181,17 +179,6 @@ fn timed_out(what: String, timeout_secs: u64) -> SeleniumBaseError {
         format!("timed out waiting for {what}"),
         Some(Duration::from_secs(timeout_secs)),
     )
-}
-
-/// The text Python's text checks compare for `element`: the value of an
-/// `<input>` or a `<textarea>`, whose rendered text is empty, and the rendered
-/// text of any other element.
-pub(crate) async fn shown_text(element: &WebElement) -> Result<String, SeleniumBaseError> {
-    let tag = element.tag_name().await.unwrap_or_default();
-    if tag.eq_ignore_ascii_case("input") || tag.eq_ignore_ascii_case("textarea") {
-        return Ok(element.prop("value").await?.unwrap_or_default());
-    }
-    Ok(element.text().await?)
 }
 
 /// How the waits of a session end: with a `WaitTimeout` that names what was

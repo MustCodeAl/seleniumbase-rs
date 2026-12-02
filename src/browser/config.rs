@@ -2,10 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use crate::api::run_settings::RunSettings;
-#[cfg(feature = "plugins")]
-use crate::browser::options::BrowserPlugins;
 use crate::browser::options::{
-    BrowserSettings, DEFAULT_WEBDRIVER_URL, LaunchSwitch, SessionSettings,
+    BrowserPlugins, BrowserSettings, DEFAULT_WEBDRIVER_URL, LaunchSwitch, SessionSettings,
 };
 use crate::config::test_settings::TestData;
 
@@ -31,178 +29,15 @@ fn default_browser_settings() -> BrowserSettings {
 use crate::error::SeleniumBaseError;
 
 mod builder;
+#[cfg(feature = "webdriver")]
+mod stealth;
 
+pub use super::kind::{Browser, DriverMode};
 pub use builder::BrowserConfigBuilder;
-
-/// Supported browser types.
-///
-/// The names Python SeleniumBase uses for them (`--brave`, `--cft`, `--chs`,
-/// `--ie`, ...) are read by [`FromStr`] and written by [`Display`].
-///
-/// [`FromStr`]: std::str::FromStr
-/// [`Display`]: std::fmt::Display
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Hash)]
-#[non_exhaustive]
-pub enum Browser {
-    #[default]
-    Chrome,
-    Chromium,
-    Edge,
-    Firefox,
-    /// Brave, a Chromium browser run with chromedriver.
-    Brave,
-    /// Perplexity's Comet, a Chromium browser run with chromedriver.
-    Comet,
-    /// Opera, a Chromium browser run with operadriver.
-    Opera,
-    /// Safari, run with `safaridriver` (macOS only).
-    Safari,
-    /// Internet Explorer, run with `IEDriverServer` (Windows only).
-    InternetExplorer,
-    /// Chrome for Testing: Google's build of Chrome made for automation, run
-    /// with chromedriver (`--cft`).
-    ChromeForTesting,
-    /// `chrome-headless-shell`, the headless-only Chrome, run with chromedriver
-    /// (`--chs`). It cannot run the undetected (UC) mode.
-    ChromeHeadlessShell,
-    /// A WebDriver server that already runs the browser, such as a Selenium
-    /// Grid or a cloud provider (`--browser=remote`). The session asks for
-    /// nothing but the capabilities of
-    /// [`capabilities`](BrowserConfigBuilder::capabilities) (`--cap-file`,
-    /// `--cap-string`), so the other browser options (mobile mode, switches,
-    /// window geometry) do not apply to it. It needs a server that is not the
-    /// local default: see [`webdriver_url`](BrowserConfigBuilder::webdriver_url)
-    /// and [`grid`](BrowserConfigBuilder::grid).
-    Remote,
-}
-
-impl Browser {
-    /// Whether the browser is Chromium-based, which is what the CDP and UC modes
-    /// and the Chrome launch arguments need.
-    #[must_use]
-    pub const fn is_chromium_based(self) -> bool {
-        !matches!(
-            self,
-            Self::Firefox | Self::Safari | Self::InternetExplorer | Self::Remote
-        )
-    }
-
-    /// The name Python SeleniumBase gives the browser (`--browser=NAME`).
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Chrome => "chrome",
-            Self::Chromium => "chromium",
-            Self::Edge => "edge",
-            Self::Firefox => "firefox",
-            Self::Brave => "brave",
-            Self::Comet => "comet",
-            Self::Opera => "opera",
-            Self::Safari => "safari",
-            Self::InternetExplorer => "ie",
-            Self::ChromeForTesting => "cft",
-            Self::ChromeHeadlessShell => "chs",
-            Self::Remote => "remote",
-        }
-    }
-}
-
-impl std::fmt::Display for Browser {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl std::str::FromStr for Browser {
-    type Err = SeleniumBaseError;
-
-    /// Reads a Python `--browser` name, in any letter case. `ie` also answers
-    /// to `internet explorer`, `cft` to `chrome-for-testing`, and `chs` to
-    /// `chrome-headless-shell`.
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        Ok(match text.trim().to_ascii_lowercase().as_str() {
-            "chrome" => Self::Chrome,
-            "chromium" => Self::Chromium,
-            "edge" => Self::Edge,
-            "firefox" => Self::Firefox,
-            "brave" => Self::Brave,
-            "comet" => Self::Comet,
-            "opera" => Self::Opera,
-            "safari" => Self::Safari,
-            "ie" | "internet explorer" | "internet-explorer" => Self::InternetExplorer,
-            "cft" | "chrome-for-testing" => Self::ChromeForTesting,
-            "chs" | "chrome-headless-shell" => Self::ChromeHeadlessShell,
-            "remote" => Self::Remote,
-            _ => {
-                return Err(SeleniumBaseError::parse(
-                    text,
-                    "a browser: chrome, chromium, edge, firefox, brave, comet, opera, safari, ie, \
-                     cft, chs or remote",
-                ));
-            }
-        })
-    }
-}
-
-/// Driver execution mode.
-///
-/// The names `webdriver`, `cdp` and `uc` are read by [`FromStr`] and written by
-/// [`Display`].
-///
-/// [`FromStr`]: std::str::FromStr
-/// [`Display`]: std::fmt::Display
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
-#[derive(Hash)]
-#[non_exhaustive]
-pub enum DriverMode {
-    // The names in a file are lower case; the capitalized names of an older file are read too.
-    #[default]
-    #[serde(alias = "WebDriver")]
-    WebDriver,
-    #[serde(alias = "Cdp")]
-    Cdp,
-    #[serde(alias = "Uc")]
-    Uc,
-}
-
-impl DriverMode {
-    /// The name `Settings::mode`, `SB_MODE` and `sbrs` use for the mode.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::WebDriver => "webdriver",
-            Self::Cdp => "cdp",
-            Self::Uc => "uc",
-        }
-    }
-}
-
-impl std::fmt::Display for DriverMode {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl std::str::FromStr for DriverMode {
-    type Err = SeleniumBaseError;
-
-    /// Reads `webdriver`, `cdp` or `uc`, in any letter case.
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        match text.trim().to_ascii_lowercase().as_str() {
-            "webdriver" => Ok(Self::WebDriver),
-            "cdp" => Ok(Self::Cdp),
-            "uc" => Ok(Self::Uc),
-            _ => Err(SeleniumBaseError::parse(
-                text,
-                "a driver mode: webdriver, cdp or uc",
-            )),
-        }
-    }
-}
 
 /// Configuration for a browser session.
 #[derive(Clone, Deserialize, PartialEq, Serialize)]
+#[non_exhaustive]
 #[serde(deny_unknown_fields)]
 pub struct BrowserConfig {
     /// What both engines start: the browser and its window, proxy, profile and switches.
@@ -239,10 +74,9 @@ pub struct BrowserConfig {
     /// target it is the first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cdp_target: Option<String>,
-    /// The browser plugins whose hooks run when a session starts (feature
-    /// `plugins`, ADR 004); see [`plugins`](BrowserConfigBuilder::plugins). They are not written to,
-    /// or read from, a configuration file.
-    #[cfg(feature = "plugins")]
+    /// The browser plugins whose hooks run when a session starts (ADR 004);
+    /// see `BrowserConfigBuilder::plugins` (feature `plugins`). They are not
+    /// written to, or read from, a configuration file.
     #[serde(skip)]
     pub plugins: BrowserPlugins,
 }
@@ -276,6 +110,7 @@ impl std::fmt::Debug for BrowserConfig {
             .field("cdp_url", &self.cdp_url.as_ref().map(|_| "<configured>"))
             .field("cdp_discovery", &self.cdp_discovery)
             .field("cdp_target", &self.cdp_target)
+            .field("plugins", &self.plugins)
             .finish()
     }
 }
@@ -322,6 +157,10 @@ impl BrowserConfig {
     /// This is the preferred constructor for deployable applications because
     /// it honors `SB_WEBDRIVER_URL`, `SB_CHROME_BIN` and `SB_REMOTE_WEBDRIVER_TIMEOUT`, which it
     /// reads as `Settings` reads them (a blank value is unset), without code changes per environment.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`from_vars`](Self::from_vars).
     pub fn from_env() -> Result<Self, SeleniumBaseError> {
         Self::from_vars(|name| std::env::var(name).ok())
     }
@@ -354,7 +193,6 @@ impl BrowserConfig {
             cdp_url: None,
             cdp_discovery: false,
             cdp_target: None,
-            #[cfg(feature = "plugins")]
             plugins: BrowserPlugins::default(),
         }
     }
@@ -456,15 +294,14 @@ impl BrowserConfig {
     }
 
     /// Whether Recorder Mode is on: `recorder_mode`, or any option that
-    /// implies it (`rec_print`, `rec_behave`, `rec_sb_mgr`, `rec_sb_cdp`), as in
-    /// Python.
+    /// implies it (`rec_print`, `rec_gherkin`, `rec_script`, `rec_sb_cdp`).
     #[must_use]
     pub fn recorder_mode(&self) -> bool {
         [
             LaunchSwitch::RecorderMode,
             LaunchSwitch::RecPrint,
-            LaunchSwitch::RecBehave,
-            LaunchSwitch::RecSbMgr,
+            LaunchSwitch::RecGherkin,
+            LaunchSwitch::RecScript,
             LaunchSwitch::RecSbCdp,
         ]
         .into_iter()
@@ -478,17 +315,17 @@ impl BrowserConfig {
     }
 
     /// Whether the recording is also written as a Gherkin feature
-    /// ([`BrowserConfigBuilder::recording_behave`]).
+    /// ([`BrowserConfigBuilder::recording_gherkin`]).
     #[must_use]
-    pub fn rec_behave(&self) -> bool {
-        self.browser.has(LaunchSwitch::RecBehave)
+    pub fn rec_gherkin(&self) -> bool {
+        self.browser.has(LaunchSwitch::RecGherkin)
     }
 
     /// Whether the recording is written as a standalone script
-    /// ([`BrowserConfigBuilder::recording_sb_mgr`]).
+    /// ([`BrowserConfigBuilder::recording_script`]).
     #[must_use]
-    pub fn rec_sb_mgr(&self) -> bool {
-        self.browser.has(LaunchSwitch::RecSbMgr)
+    pub fn rec_script(&self) -> bool {
+        self.browser.has(LaunchSwitch::RecScript)
     }
 
     /// The run-wide settings; see [`BrowserConfigBuilder::run_settings`].
@@ -527,9 +364,8 @@ impl BrowserConfig {
 mod tests {
     use super::*;
     use crate::browser::options::{
-        CapabilityOverrides, DeviceMetrics, PageLoadStrategy, VirtualDisplay,
+        CapabilityOverrides, DeviceMetrics, PageLoadStrategy, ReuseClass, VirtualDisplay,
     };
-    use crate::browser::reuse::ReuseClass;
     #[cfg(feature = "plugins")]
     use crate::error::ErrorKind;
 
@@ -1261,12 +1097,12 @@ mod tests {
                 .expect("a valid config"),
             off.clone()
                 .into_builder()
-                .recording_behave(true)
+                .recording_gherkin(true)
                 .build()
                 .expect("a valid config"),
             off.clone()
                 .into_builder()
-                .recording_sb_mgr(true)
+                .recording_script(true)
                 .build()
                 .expect("a valid config"),
             off.clone()
@@ -1280,14 +1116,14 @@ mod tests {
         let on = off
             .into_builder()
             .recording_print(true)
-            .recording_behave(true)
+            .recording_gherkin(true)
             .build()
             .expect("a valid config");
-        assert!(on.rec_print() && on.rec_behave() && !on.rec_sb_mgr());
+        assert!(on.rec_print() && on.rec_gherkin() && !on.rec_script());
         let json = serde_json::to_value(&on).unwrap();
         assert_eq!(
             json["browser"]["switches"],
-            serde_json::json!({"rec-print": true, "rec-behave": true})
+            serde_json::json!({"rec-print": true, "rec-gherkin": true})
         );
     }
 

@@ -258,8 +258,8 @@ fn an_existing_file_is_refused_and_overwrite_replaces_it_after_a_recording() {
 }
 
 #[test]
-fn behave_also_writes_the_feature_and_says_where_it_is() {
-    for flag in ["--behave", "--gherkin", "--rec-behave"] {
+fn gherkin_also_writes_the_feature_and_says_where_it_is() {
+    for flag in ["--gherkin", "--rec-gherkin"] {
         let (dir, driver) = setup();
 
         let output = mkrec(dir.path(), &driver, &["mkrec", "b.rs", flag], Some("c\n"));
@@ -297,7 +297,7 @@ fn the_recording_can_be_a_script_or_pure_cdp_code() {
     let script = mkrec(
         dir.path(),
         &driver,
-        &["mkrec", "s.rs", "--rec-sb-mgr"],
+        &["mkrec", "s.rs", "--rec-script"],
         Some("c\n"),
     );
     assert!(script.status.success(), "{}", stderr(&script));

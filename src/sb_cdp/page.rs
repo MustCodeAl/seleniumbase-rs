@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use super::browser::Browser;
 use super::client::Events;
 use super::frames::Scope;
+use super::human::Behavior;
 use super::locator::Locator;
 use super::sync::locked;
 use super::types::{PageInfo, ScreenRect, Scroll, State};
@@ -688,35 +689,38 @@ impl Page {
         self.string_of("document.documentElement.outerHTML").await
     }
 
-    /// Types text into `selector` simulating natural human typing cadence.
+    /// Types text into `selector` using the pure CDP [`Human`](super::Human)
+    /// engine (curved pointer path to focus, then Gaussian human typing cadence).
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError`] if the locator fails to click or press.
-    pub async fn human_type(&self, selector: &str, text: &str) -> Result<(), SeleniumBaseError> {
-        let loc = self.locator(selector);
-        loc.click().await?;
-        for (i, ch) in text.chars().enumerate() {
-            let ch_str = ch.to_string();
-            loc.send_keys(&ch_str).await?;
-            let jitter_ms = 40 + ((i * 31 + ch as usize) % 65);
-            tokio::time::sleep(tokio::time::Duration::from_millis(jitter_ms as u64)).await;
-        }
-        Ok(())
+    /// Returns [`SeleniumBaseError`] if the element does not become actionable
+    /// in time or the browser rejects the input.
+    pub async fn human_type(
+        &self,
+        selector: impl Into<Selector>,
+        text: &str,
+    ) -> Result<(), SeleniumBaseError> {
+        self.human(Behavior::default())
+            .type_text(&self.locator(selector), text)
+            .await
     }
 
-    /// Clicks an element matched by `selector` with natural human dwell timing.
+    /// Clicks an element matched by `selector` using the pure CDP
+    /// [`Human`](super::Human) engine (curved pointer path and natural dwell
+    /// timing).
     ///
     /// # Errors
     ///
-    /// Returns [`SeleniumBaseError`] if hovering or clicking the element fails.
-    pub async fn human_click(&self, selector: &str) -> Result<(), SeleniumBaseError> {
-        let loc = self.locator(selector);
-        loc.hover().await?;
-        tokio::time::sleep(tokio::time::Duration::from_millis(70)).await;
-        loc.click().await?;
-        tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
-        Ok(())
+    /// Returns [`SeleniumBaseError`] if the element does not become actionable
+    /// in time or the browser rejects the input.
+    pub async fn human_click(
+        &self,
+        selector: impl Into<Selector>,
+    ) -> Result<(), SeleniumBaseError> {
+        self.human(Behavior::default())
+            .click(&self.locator(selector))
+            .await
     }
 
     /// A CSS selector for the element that has keyboard focus: the shortest one

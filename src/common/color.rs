@@ -415,6 +415,208 @@ pub fn banner(lead: &str, lead_style: Style, rest: &str, subject: &str, on: bool
     )
 }
 
+static PANIC_HOOK_INSTALLED: std::sync::Once = std::sync::Once::new();
+
+/// Installs a process-wide panic hook that formats the panic location and
+/// `RUST_BACKTRACE=1` stack trace with syntax highlighting when standard error
+/// supports colour (`stderr_color()`).
+///
+/// Safe to call multiple times: only the first call registers the hook. Control
+/// characters in panic messages or frame symbols are scrubbed with [`sanitize`]
+/// before reaching the terminal.
+/// It replaces the hook installed before it, so a hook that must keep running (one that records
+/// the panic message, as the `bdd` session's does) calls this first and then wraps it.
+///
+/// # Examples
+///
+/// ```no_run
+/// seleniumbase_rs::install_panic_hook();
+/// ```
+pub fn install_panic_hook() {
+    PANIC_HOOK_INSTALLED.call_once(|| {
+        std::panic::set_hook(Box::new(|info| {
+            let color = stderr_color();
+            eprintln!("{}", format_panic_info(info, color));
+            let backtrace_on =
+                std::env::var_os("RUST_BACKTRACE").is_some_and(|v| !v.is_empty() && v != "0");
+            if backtrace_on {
+                let backtrace = std::backtrace::Backtrace::capture();
+                if backtrace.status() == std::backtrace::BacktraceStatus::Captured {
+                    eprintln!("\n{}", format_backtrace(&backtrace.to_string(), color));
+                }
+            } else if color {
+                eprintln!(
+                    "\x1b[2mnote: run with `RUST_BACKTRACE=1` environment variable to display a \
+                     backtrace\x1b[0m"
+                );
+            } else {
+                eprintln!(
+                    "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace"
+                );
+            }
+        }));
+    });
+}
+
+/// Formats a raw Rust backtrace with ANSI syntax highlighting when `color` is
+/// set, or returns plain sanitized text otherwise.
+#[must_use]
+pub fn format_backtrace(trace: &str, color: bool) -> String {
+    let clean_trace = sanitize(trace);
+    if !color {
+        return clean_trace;
+    }
+
+    let mut out = String::with_capacity(clean_trace.len() + 512);
+    for line in clean_trace.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("stack backtrace:") {
+            out.push_str("\x1b[1;33mstack backtrace:\x1b[0m\n");
+        } else if let Some(rest) = trimmed.strip_prefix("at ") {
+            let indent_len = line.len() - trimmed.len();
+            out.push_str(&line[..indent_len]);
+            out.push_str("\x1b[2mat\x1b[0m ");
+            format_location(rest, &mut out);
+            out.push('\n');
+        } else if let Some((frame_num, rest)) = parse_frame_line(trimmed) {
+            let indent_len = line.len() - trimmed.len();
+            out.push_str(&line[..indent_len]);
+            out.push_str("\x1b[36m");
+            out.push_str(frame_num);
+            out.push_str(":\x1b[0m");
+
+            let symbol_part = rest.trim_start();
+            if let Some((addr, sym)) = parse_address_and_symbol(symbol_part) {
+                out.push_str(" \x1b[2m");
+                out.push_str(addr);
+                out.push_str("\x1b[0m ");
+                format_symbol(sym, &mut out);
+            } else {
+                out.push(' ');
+                format_symbol(symbol_part, &mut out);
+            }
+            out.push('\n');
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    if !clean_trace.ends_with('\n') && out.ends_with('\n') {
+        out.pop();
+    }
+    out
+}
+
+/// Formats a panic payload and source location, with ANSI styling when `color`
+/// is set.
+#[must_use]
+pub fn format_panic_info(info: &std::panic::PanicHookInfo<'_>, color: bool) -> String {
+    let raw_payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
+        *s
+    } else if let Some(s) = info.payload().downcast_ref::<String>() {
+        s.as_str()
+    } else {
+        "Box<dyn Any>"
+    };
+    let payload = sanitize(raw_payload);
+    let location = info
+        .location()
+        .map(|loc| sanitize(&format!("{}:{}:{}", loc.file(), loc.line(), loc.column())));
+
+    if color {
+        let mut msg = format!(
+            "\x1b[1;31merror\x1b[0m\x1b[1m: the application panicked at \x1b[0m\x1b[1;37m'{payload}'\x1b[0m"
+        );
+        if let Some(loc) = location {
+            msg.push_str("\n  \x1b[2mat\x1b[0m ");
+            format_location(&loc, &mut msg);
+        }
+        msg
+    } else {
+        let mut msg = format!("error: the application panicked at '{payload}'");
+        if let Some(loc) = location {
+            msg.push_str("\n  at ");
+            msg.push_str(&loc);
+        }
+        msg
+    }
+}
+
+fn parse_frame_line(s: &str) -> Option<(&str, &str)> {
+    let colon = s.find(':')?;
+    let prefix = &s[..colon];
+    if !prefix.is_empty() && prefix.chars().all(|c| c.is_ascii_digit()) {
+        Some((prefix, &s[colon + 1..]))
+    } else {
+        None
+    }
+}
+
+fn parse_address_and_symbol(s: &str) -> Option<(&str, &str)> {
+    if s.starts_with("0x") || s.starts_with("0X") {
+        let pos = s.find(" - ")?;
+        return Some((&s[..pos + 2], &s[pos + 3..]));
+    }
+    None
+}
+
+fn format_symbol(sym: &str, out: &mut String) {
+    if sym.contains("seleniumbase_rs") || sym.contains("sbrs") {
+        out.push_str("\x1b[1;32m");
+        out.push_str(sym);
+        out.push_str("\x1b[0m");
+    } else if sym.contains("tokio")
+        || sym.contains("core::")
+        || sym.contains("std::")
+        || sym.contains("alloc::")
+    {
+        out.push_str("\x1b[2;34m");
+        out.push_str(sym);
+        out.push_str("\x1b[0m");
+    } else if sym.contains("<unknown>") || sym.contains("???") {
+        out.push_str("\x1b[2;37m");
+        out.push_str(sym);
+        out.push_str("\x1b[0m");
+    } else {
+        out.push_str("\x1b[37m");
+        out.push_str(sym);
+        out.push_str("\x1b[0m");
+    }
+}
+
+fn format_location(loc: &str, out: &mut String) {
+    let parts: Vec<&str> = loc.rsplitn(3, ':').collect();
+    if parts.len() == 3
+        && parts[0].chars().all(|c| c.is_ascii_digit())
+        && parts[1].chars().all(|c| c.is_ascii_digit())
+    {
+        let file = parts[2];
+        let line = parts[1];
+        let col = parts[0];
+        out.push_str("\x1b[4;36m");
+        out.push_str(file);
+        out.push_str("\x1b[0m");
+        out.push_str("\x1b[1;33m:");
+        out.push_str(line);
+        out.push(':');
+        out.push_str(col);
+        out.push_str("\x1b[0m");
+    } else if parts.len() >= 2 && parts[0].chars().all(|c| c.is_ascii_digit()) {
+        let file = parts[1];
+        let line = parts[0];
+        out.push_str("\x1b[4;36m");
+        out.push_str(file);
+        out.push_str("\x1b[0m");
+        out.push_str("\x1b[1;33m:");
+        out.push_str(line);
+        out.push_str("\x1b[0m");
+    } else {
+        out.push_str("\x1b[4;36m");
+        out.push_str(loc);
+        out.push_str("\x1b[0m");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -576,5 +778,18 @@ mod tests {
             painted,
             "\x1b[36;1m* RECORDING initialized:\x1b[0m \x1b[32;1mnew_test.rs\x1b[0m"
         );
+    }
+
+    #[test]
+    fn backtrace_formatting_sanitizes_and_styles() {
+        let sample = "stack backtrace:\n   0: 0x102345678 - seleniumbase_rs::run\n             at src/lib.rs:10:5\n   1: 0x102345890 - std::sys\n             at lib.rs:1:1\n\x1b]0;title\x07";
+        let plain = format_backtrace(sample, false);
+        assert!(!plain.contains('\x1b'));
+        let colored = format_backtrace(sample, true);
+        assert!(colored.contains("\x1b[1;33mstack backtrace:\x1b[0m"));
+        assert!(colored.contains("\x1b[36m0:\x1b[0m"));
+        assert!(colored.contains("\x1b[1;32mseleniumbase_rs::run\x1b[0m"));
+        assert!(colored.contains("\x1b[4;36msrc/lib.rs\x1b[0m\x1b[1;33m:10:5\x1b[0m"));
+        assert!(!colored.contains('\x07'));
     }
 }

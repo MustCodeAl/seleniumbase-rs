@@ -3006,14 +3006,14 @@ note = "`page.locator(selector).expect().not().to_contain_text(text)` waits for 
 
 [cli."behave-gui"]
 status = "implemented"
-rust = "sbrs behave-gui"
-note = "Terminal UI instead of Tkinter (feature `tui`): lists the .feature files with their scenarios, runs the ones you mark with `cargo test` (one run per feature, each scenario found by its snake-case title among the test names) and shows the results; without `tui` it prints a hint and exits with status 2, as `sbrs commander` does. `--new` keeps the earlier prompt that writes a new feature file."
+rust = "sbrs bdd"
+note = "Terminal UI instead of Tkinter (feature `tui`), renamed to `sbrs bdd`: lists the .feature files with their scenarios, runs the ones you mark with `cargo test` (one run per feature, each scenario found by its snake-case title among the test names) and shows the results; without `tui` it prints a hint and exits with status 2, as `sbrs commander` does. `--new` keeps the earlier prompt that writes a new feature file."
 divergence = "Python starts `python -m behave` with the browser, session, demo, dashboard, headless, screenshot and extra options. Here the scenarios run as the project's rstest-bdd tests (feature `bdd`), the only run option is a tag filter read from the feature file, and a scenario no test is named after is reported as undefined."
 
 [cli."behave-options"]
 status = "implemented"
-rust = "sbrs behave-options"
-note = "Prints how the behave options map to `sbrs test`: each `-D name[=value]` is the flag of the same name, `--dry-run` is `--co`, `--stop` is `--runner nextest`."
+rust = "sbrs bdd-options"
+note = "Renamed to `sbrs bdd-options`. Prints how Python's behave options map to `sbrs test`: each `-D name[=value]` is the flag of the same name (`-D pdb` maps to `--sbdb`), `--dry-run` is `--list`, `--stop` is `--runner nextest`."
 divergence = "Gherkin scenarios are rstest-bdd tests run by `cargo test`, so `-q/--no-snippets` has no meaning (steps are checked at compile time) and `--tags` is `scenarios!(.., tags = ..)` or `-m`."
 
 [cli."case-plans"]
@@ -3088,8 +3088,8 @@ note = "An alias of `commander`, as in Python: `sbrs gui [PATH] [-k FILTER]`; a 
 
 [cli."gui-behave"]
 status = "implemented"
-rust = "sbrs behave-gui"
-note = "Alias of behave-gui upstream; terminal UI instead of Tkinter, as for `sbrs behave-gui`, and `sbrs gui-behave` is an alias of it here too."
+rust = "sbrs bdd"
+note = "Alias of behave-gui upstream; Rust provides the terminal UI as `sbrs bdd`."
 
 [cli."help"]
 status = "composed"
@@ -3137,7 +3137,7 @@ divergence = "Python writes a SeleniumBase class and prints the file; this write
 [cli."mkrec"]
 status = "implemented"
 rust = "sbrs mkrec"
-note = "Python's `sbase mkrec` (aliases `codegen` and `record`). `sbrs mkrec FILE.rs [--overwrite] [--behave]` starts a browser in Recorder Mode, opening `--url` first when it is given, and waits: type `c` and press Enter, or press SHIFT+ESC in the browser with `--ee`. The recording is written to `recordings/NAME_rec.rs` and `recordings/NAME_rec.json`, shown, and copied to FILE. `--overwrite` replaces FILE when it exists. `--behave` (alias `--gherkin`) also writes a Gherkin feature, the same as `--rec-behave`."
+note = "Python's `sbase mkrec` (aliases `codegen` and `record`). `sbrs mkrec FILE.rs [--overwrite] [--gherkin]` starts a browser in Recorder Mode, opening `--url` first when it is given, and waits: type `c` and press Enter, or press SHIFT+ESC in the browser with `--ee`. The recording is written to `recordings/NAME_rec.rs` and `recordings/NAME_rec.json`, shown, and copied to FILE. `--overwrite` replaces FILE when it exists. `--gherkin` also writes a Gherkin feature, the same as `--rec-gherkin`."
 
 [cli."obfuscate"]
 status = "composed"
@@ -3174,7 +3174,7 @@ rust = "sbrs record"
 [cli."recorder"]
 status = "implemented"
 rust = "sbrs recorder"
-note = "Python's Recorder Desktop App as a terminal app (build with the `tui` feature; without it the command prints a hint and exits with status 2). A form for the file name, the start URL, Overwrite, the browser (Chrome, Chromium, Edge, Opera, Brave, Comet), Stealth Mode / UC, the output format (test, `--rec-sb-mgr` script, `--rec-sb-cdp`, Gherkin) and `--ee`; Record runs `sbrs mkrec FILE --url=URL --headed ...` with the terminal handed to it, Run starts `cargo test --test NAME` (or `cargo run --example`) and Replay runs `sbrs replay recordings/NAME_rec.json`, with a Demo Mode box for both. `--url`, `--browser`, `--uc`/`--cdp`, `--ee`, `--rec-behave`, `--rec-sb-mgr` and `--rec-sb-cdp` fill the form in at the start, as Python reads `--uc`, `--behave` and `--ee`."
+note = "Python's Recorder Desktop App as a terminal app (build with the `tui` feature; without it the command prints a hint and exits with status 2). A form for the file name, the start URL, Overwrite, the browser (Chrome, Chromium, Edge, Opera, Brave, Comet), Stealth Mode / UC, the output format (test, `--rec-script` script, `--rec-sb-cdp`, Gherkin) and `--ee`; Record runs `sbrs mkrec FILE --url=URL --headed ...` with the terminal handed to it, Run starts `cargo test --test NAME` (or `cargo run --example`) and Replay runs `sbrs replay recordings/NAME_rec.json`, with a Demo Mode box for both. `--url`, `--browser`, `--uc`/`--cdp`, `--ee`, `--rec-gherkin`, `--rec-script` and `--rec-sb-cdp` fill the form in at the start, as Python reads `--uc`, `--behave` and `--ee`."
 divergence = "Python opens a Tkinter window that stays open while the recording runs in another process, and its Playback buttons run the Python file. Here Record suspends the terminal UI until `mkrec` ends (the person types `c` and Enter in that terminal, or presses SHIFT+ESC with `--ee`), because `mkrec` reads the terminal; Run needs the test in `tests/` or `examples/` (cargo runs a test by its file name) and Replay needs no compile. The file is a `.rs` name, and it is not asked before overwriting: Overwrite is a box, ticked to begin with, as in Python."
 
 [cli."revert-objects"]
@@ -4473,7 +4473,7 @@ note = "A Python spelling of --all-scripts; `sbrs test` takes both."
 [options_pytest."--archive-downloads"]
 status = "implemented"
 rust = "ReportSettings::archive_downloads"
-note = "`sbrs test --archive-downloads`, `SB_ARCHIVE_DOWNLOADS` or `archive_downloads` in the `[test]` table: when a run starts, `downloaded_files/` of each tested package is moved to `archived_files/downloads_<unix time>/` instead of being emptied. Only `sbrs test` does it (never for `--co`), and the operating system's Downloads folder is never touched."
+note = "`sbrs test --archive-downloads`, `SB_ARCHIVE_DOWNLOADS` or `archive_downloads` in the `[test]` table: when a run starts, `downloaded_files/` of each tested package is moved to `archived_files/downloads_<unix time>/` instead of being emptied. Only `sbrs test` does it (never for `--list`), and the operating system's Downloads folder is never touched."
 
 [options_pytest."--archive-logs"]
 status = "implemented"
@@ -4601,7 +4601,7 @@ note = "chrome-headless-shell, downloaded into downloaded_drivers/chs/ when miss
 [options_pytest."--codegen"]
 status = "implemented"
 rust = "BrowserSettings::switches"
-note = "Recorder Mode (`--rec`, `SB_RECORDER`, `BrowserConfigBuilder::recorder_mode`) runs Python's page recorder in every tab; when the test quits, the actions are processed as Python does and written to `recordings/<test>_rec.rs` (an rstest test on the `sb` fixture) and `.json`, with `.feature` under `--rec-behave`. `sbrs mkrec` (aliases `codegen`, `record`) records from the command line."
+note = "Recorder Mode (`--rec`, `SB_RECORDER`, `BrowserConfigBuilder::recorder_mode`) runs Python's page recorder in every tab; when the test quits, the actions are processed as Python does and written to `recordings/<test>_rec.rs` (an rstest test on the `sb` fixture) and `.json`, with `.feature` under `--rec-gherkin`. `sbrs mkrec` (aliases `codegen`, `record`) records from the command line."
 
 [options_pytest."--comet"]
 status = "implemented"
@@ -4900,18 +4900,18 @@ reason = "Accepted and ignored by `sbrs test`. Python 4.55.2 reads --fast only i
 
 [options_pytest."--fdebug"]
 status = "implemented"
-rust = "TestSettings::final_debug"
-note = "A spelling of --final-debug; see there."
+rust = "TestSettings::debug_on_exit"
+note = "Upstream Python alias for --final-debug; Rust uses `sbrs test --debug-on-exit` (`SB_DEBUG_ON_EXIT`, `debug_on_exit`)."
 
 [options_pytest."--final-debug"]
 status = "implemented"
-rust = "TestSettings::final_debug"
-note = "`sbrs test --final-debug` (also `--ftrace`, `--fdebug`, `--final-trace`), `SB_FINAL_DEBUG` or `final_debug` in the `[test]` table: after each attempt the `sb` and `sb_cdp` fixtures pause in a `[FINAL TRACE]` prompt with the browser open (`common::debug_prompt`), where Python drops into pdbp. It needs a terminal and the cargo runner; `sbrs test` then runs one test at a time with its output shown."
+rust = "TestSettings::debug_on_exit"
+note = "`sbrs test --debug-on-exit`, `SB_DEBUG_ON_EXIT`, or `debug_on_exit` in the `[test]` table: after each attempt the `sb` and `sb_cdp` fixtures pause in an `sbdb` `[FINAL TRACE]` prompt with the browser open (`common::debug_prompt`). It needs a terminal and the cargo runner; `sbrs test` then runs one test at a time with its output shown."
 
 [options_pytest."--final-trace"]
 status = "implemented"
-rust = "TestSettings::final_debug"
-note = "A spelling of --final-debug; see there."
+rust = "TestSettings::debug_on_exit"
+note = "Upstream Python alias for --final-debug; Rust uses `sbrs test --debug-on-exit` (`SB_DEBUG_ON_EXIT`, `debug_on_exit`)."
 
 [options_pytest."--firefox"]
 status = "implemented"
@@ -4940,8 +4940,8 @@ note = "Comma-separated NAME:VALUE; `FirefoxOptions` goes to `BrowserConfigBuild
 
 [options_pytest."--ftrace"]
 status = "implemented"
-rust = "TestSettings::final_debug"
-note = "A spelling of --final-debug; see there."
+rust = "TestSettings::debug_on_exit"
+note = "Upstream Python alias for --final-debug; Rust uses `sbrs test --debug-on-exit` (`SB_DEBUG_ON_EXIT`, `debug_on_exit`)."
 
 [options_pytest."--fullscreen"]
 status = "implemented"
@@ -5021,11 +5021,11 @@ note = "Zero is unset. play_tour (the tour moves on by itself), save_presentatio
 
 [options_pytest."--is-pytest"]
 status = "not-applicable"
-reason = "Accepted and ignored by `sbrs test`: an internal pytest flag; the Rust test runner (api::runner) and RuntimeConfig replace it."
+reason = "Retired Python pytest flag (not accepted by `sbrs test`): the Rust test runner (`api::runner`) and `RuntimeConfig` replace it."
 
 [options_pytest."--is_pytest"]
 status = "not-applicable"
-reason = "Accepted and ignored by `sbrs test`: an internal pytest flag; the Rust test runner (api::runner) and RuntimeConfig replace it."
+reason = "Retired Python pytest flag (not accepted by `sbrs test`): the Rust test runner (`api::runner`) and `RuntimeConfig` replace it."
 
 [options_pytest."--lfp"]
 status = "implemented"
@@ -5262,12 +5262,12 @@ divergence = "Python quits the class's browser when the next class starts (setUp
 [options_pytest."--rec"]
 status = "implemented"
 rust = "BrowserSettings::switches"
-note = "Recorder Mode (`--rec`, `SB_RECORDER`, `BrowserConfigBuilder::recorder_mode`) runs Python's page recorder in every tab; when the test quits, the actions are processed as Python does and written to `recordings/<test>_rec.rs` (an rstest test on the `sb` fixture) and `.json`, with `.feature` under `--rec-behave`. `sbrs mkrec` (aliases `codegen`, `record`) records from the command line."
+note = "Recorder Mode (`--rec`, `SB_RECORDER`, `BrowserConfigBuilder::recorder_mode`) runs Python's page recorder in every tab; when the test quits, the actions are processed as Python does and written to `recordings/<test>_rec.rs` (an rstest test on the `sb` fixture) and `.json`, with `.feature` under `--rec-gherkin`. `sbrs mkrec` (aliases `codegen`, `record`) records from the command line."
 
 [options_pytest."--rec-behave"]
 status = "implemented"
 rust = "ActionRecorder::to_gherkin"
-note = "Writes a feature for the common browser steps; save_recording_as_feature saves it."
+note = "Mapped to `--rec-gherkin` (`SB_REC_GHERKIN`, `BrowserConfigBuilder::recording_gherkin`). Writes a feature for the common browser steps; save_recording_as_feature saves it."
 
 [options_pytest."--rec-gherkin"]
 status = "implemented"
@@ -5288,7 +5288,7 @@ divergence = "Python writes the recording file when the test ends; here it is wr
 [options_pytest."--rec-sb-mgr"]
 status = "implemented"
 rust = "BrowserSettings::switches"
-note = "Python's `with SB() as sb:` form is a standalone script. `ActionRecorder::to_rust_script` writes the recording as a standalone `#[tokio::main]` Rust program (BaseCase::export_recording_as_rust returns it); to_rust_test writes a test instead."
+note = "Mapped to `--rec-script` (`SB_REC_SCRIPT`, `BrowserConfigBuilder::recording_script`). Python's `with SB() as sb:` form is a standalone script. `ActionRecorder::to_rust_script` writes the recording as a standalone `#[tokio::main]` Rust program (BaseCase::export_recording_as_rust returns it); to_rust_test writes a test instead."
 
 [options_pytest."--rec-sleep"]
 status = "implemented"
@@ -5298,7 +5298,7 @@ note = "BaseCase::sleep goes into the recording, and the generated Rust calls sb
 [options_pytest."--record"]
 status = "implemented"
 rust = "BrowserSettings::switches"
-note = "Recorder Mode (`--rec`, `SB_RECORDER`, `BrowserConfigBuilder::recorder_mode`) runs Python's page recorder in every tab; when the test quits, the actions are processed as Python does and written to `recordings/<test>_rec.rs` (an rstest test on the `sb` fixture) and `.json`, with `.feature` under `--rec-behave`. `sbrs mkrec` (aliases `codegen`, `record`) records from the command line."
+note = "Recorder Mode (`--rec`, `SB_RECORDER`, `BrowserConfigBuilder::recorder_mode`) runs Python's page recorder in every tab; when the test quits, the actions are processed as Python does and written to `recordings/<test>_rec.rs` (an rstest test on the `sb` fixture) and `.json`, with `.feature` under `--rec-gherkin`. `sbrs mkrec` (aliases `codegen`, `record`) records from the command line."
 
 [options_pytest."--record-sleep"]
 status = "implemented"
@@ -5308,7 +5308,7 @@ note = "BaseCase::sleep goes into the recording, and the generated Rust calls sb
 [options_pytest."--recorder"]
 status = "implemented"
 rust = "BrowserSettings::switches"
-note = "Recorder Mode (`--rec`, `SB_RECORDER`, `BrowserConfigBuilder::recorder_mode`) runs Python's page recorder in every tab; when the test quits, the actions are processed as Python does and written to `recordings/<test>_rec.rs` (an rstest test on the `sb` fixture) and `.json`, with `.feature` under `--rec-behave`. `sbrs mkrec` (aliases `codegen`, `record`) records from the command line."
+note = "Recorder Mode (`--rec`, `SB_RECORDER`, `BrowserConfigBuilder::recorder_mode`) runs Python's page recorder in every tab; when the test quits, the actions are processed as Python does and written to `recordings/<test>_rec.rs` (an rstest test on the `sb` fixture) and `.json`, with `.feature` under `--rec-gherkin`. `sbrs mkrec` (aliases `codegen`, `record`) records from the command line."
 
 [options_pytest."--remote-debug"]
 status = "implemented"
@@ -5637,11 +5637,11 @@ note = "Chrome's `--window-size`; a Firefox window is resized once it runs."
 
 [options_pytest."--with-basic-test-info"]
 status = "not-applicable"
-reason = "Accepted and ignored by `sbrs test`: always on upstream, and always on in the `sb` and `sb_cdp` fixtures, where a failing test leaves basic_test_info.txt in latest_logs/<test id>/. ReportPlugin::json is the equivalent for a test that runs through Plugins::run_browser_test."
+reason = "Retired pytest no-op (not accepted by `sbrs test`): always on in the `sb` and `sb_cdp` fixtures, where a failing test leaves `basic_test_info.txt` in `latest_logs/<test id>/`. `ReportPlugin::json` is the equivalent for a test that runs through `Plugins::run_browser_test`."
 
 [options_pytest."--with-basic_test_info"]
 status = "not-applicable"
-reason = "A Python spelling of --with-basic-test-info: accepted and ignored by `sbrs test`, because basic_test_info.txt is always written for a failing test of the `sb` and `sb_cdp` fixtures."
+reason = "Retired pytest no-op (not accepted by `sbrs test`), because `basic_test_info.txt` is always written for a failing test of the `sb` and `sb_cdp` fixtures."
 
 [options_pytest."--with-db-reporting"]
 status = "implemented"
@@ -5655,11 +5655,11 @@ note = "A Python spelling of --with-db-reporting; `sbrs test` takes both."
 
 [options_pytest."--with-page-source"]
 status = "not-applicable"
-reason = "Accepted and ignored by `sbrs test`: always on upstream, and always on in the `sb` and `sb_cdp` fixtures, where a failing test leaves page_source.html in latest_logs/<test id>/. PageSourceOnFailurePlugin is the equivalent for a test that runs through Plugins::run_browser_test."
+reason = "Retired pytest no-op (not accepted by `sbrs test`): always on in the `sb` and `sb_cdp` fixtures, where a failing test leaves `page_source.html` in `latest_logs/<test id>/`. `PageSourceOnFailurePlugin` is the equivalent for a test that runs through `Plugins::run_browser_test`."
 
 [options_pytest."--with-page_source"]
 status = "not-applicable"
-reason = "A Python spelling of --with-page-source: accepted and ignored by `sbrs test`, because page_source.html is always written for a failing test of the `sb` and `sb_cdp` fixtures."
+reason = "Retired pytest no-op (not accepted by `sbrs test`), because `page_source.html` is always written for a failing test of the `sb` and `sb_cdp` fixtures."
 
 [options_pytest."--with-s3-logging"]
 status = "implemented"
@@ -5673,11 +5673,11 @@ note = "A Python spelling of --with-s3-logging; `sbrs test` takes both."
 
 [options_pytest."--with-screen-shots"]
 status = "not-applicable"
-reason = "Accepted and ignored by `sbrs test`: always on upstream, and always on in the `sb` and `sb_cdp` fixtures, where a failing test leaves screenshot.png in latest_logs/<test id>/ (--no-screenshot turns it off). ScreenshotOnFailurePlugin is the equivalent for a test that runs through Plugins::run_browser_test."
+reason = "Retired pytest no-op (not accepted by `sbrs test`): always on in the `sb` and `sb_cdp` fixtures, where a failing test leaves `screenshot.png` in `latest_logs/<test id>/` (`--no-screenshot` turns it off). `ScreenshotOnFailurePlugin` is the equivalent for a test that runs through `Plugins::run_browser_test`."
 
 [options_pytest."--with-screen_shots"]
 status = "not-applicable"
-reason = "A Python spelling of --with-screen-shots: accepted and ignored by `sbrs test`, because screenshot.png is always written for a failing test of the `sb` and `sb_cdp` fixtures."
+reason = "Retired pytest no-op (not accepted by `sbrs test`), because `screenshot.png` is always written for a failing test of the `sb` and `sb_cdp` fixtures."
 
 [options_pytest."--with-selenium"]
 status = "not-applicable"
@@ -5685,11 +5685,11 @@ reason = "Accepted and ignored by `sbrs test`: deprecated upstream and always on
 
 [options_pytest."--with-testing-base"]
 status = "not-applicable"
-reason = "Accepted and ignored by `sbrs test`: deprecated and always on upstream, and always on in the `sb` and `sb_cdp` fixtures, where a failing test leaves its screenshot, page source and test info in latest_logs/<test id>/. A test that runs through Plugins::run_browser_test gets the same with ScreenshotOnFailurePlugin and PageSourceOnFailurePlugin."
+reason = "Retired pytest no-op (not accepted by `sbrs test`): always on in the `sb` and `sb_cdp` fixtures, where a failing test leaves its screenshot, page source and test info in `latest_logs/<test id>/`. A test that runs through `Plugins::run_browser_test` gets the same with `ScreenshotOnFailurePlugin` and `PageSourceOnFailurePlugin`."
 
 [options_pytest."--with-testing_base"]
 status = "not-applicable"
-reason = "A Python spelling of --with-testing-base: accepted and ignored by `sbrs test`, because the evidence of a failing test is always written by the `sb` and `sb_cdp` fixtures."
+reason = "Retired pytest no-op (not accepted by `sbrs test`), because the evidence of a failing test is always written by the `sb` and `sb_cdp` fixtures."
 
 [options_pytest."--xvfb"]
 status = "implemented"
@@ -6022,7 +6022,7 @@ reason = "Not a flag or a setting: Sb::run always returns the test's error and t
 [options_sb."rec_behave"]
 status = "implemented"
 rust = "ActionRecorder::to_gherkin"
-note = "Writes a feature for the common browser steps; save_recording_as_feature saves it."
+note = "Mapped to `rec_gherkin` (`--rec-gherkin`, `SB_REC_GHERKIN`, `BrowserConfigBuilder::recording_gherkin`). Writes a feature for the common browser steps; save_recording_as_feature saves it."
 
 [options_sb."rec_print"]
 status = "implemented"
@@ -6038,7 +6038,7 @@ divergence = "Python writes the file when the SB() block ends; here you ask for 
 [options_sb."rec_sb_mgr"]
 status = "implemented"
 rust = "BrowserSettings::switches"
-note = "Python's `with SB() as sb:` form is a standalone script. `ActionRecorder::to_rust_script` writes the recording as a standalone `#[tokio::main]` Rust program (BaseCase::export_recording_as_rust returns it); to_rust_test writes a test instead."
+note = "Mapped to `rec_script` (`--rec-script`, `SB_REC_SCRIPT`, `BrowserConfigBuilder::recording_script`). Python's `with SB() as sb:` form is a standalone script. `ActionRecorder::to_rust_script` writes the recording as a standalone `#[tokio::main]` Rust program (BaseCase::export_recording_as_rust returns it); to_rust_test writes a test instead."
 
 [options_sb."record_sleep"]
 status = "implemented"

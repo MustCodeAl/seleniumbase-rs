@@ -147,11 +147,11 @@ impl BrowserChoice {
 enum OutputFormat {
     /// A test for `cargo test` (the default).
     Test,
-    /// A script that opens the browser itself (`--rec-sb-mgr`).
+    /// A script that opens the browser itself (`--rec-script`).
     Script,
     /// Pure CDP code (`--rec-sb-cdp`).
     Cdp,
-    /// A test and a Gherkin feature (`--behave`).
+    /// A test and a Gherkin feature (`--gherkin`).
     Gherkin,
 }
 
@@ -161,16 +161,15 @@ impl OutputFormat {
     const fn label(self) -> &'static str {
         match self {
             Self::Test => "Test (rstest / BaseCase)",
-            Self::Script => "Script / SB() (--rec-sb-mgr)",
+            Self::Script => "Script (--rec-script)",
             Self::Cdp => "Pure CDP Mode / sb_cdp",
-            Self::Gherkin => "Test + Behave Gherkin file",
+            Self::Gherkin => "Test + Gherkin feature",
         }
     }
 }
 
 /// What `sbrs recorder` was started with: the options of the command line
-/// that the form shows. Python's app reads `--uc`, `--behave`, `--ee` and the
-/// like from its command line in the same way.
+/// that the form shows (`--uc`, `--gherkin`, `--ee`, `--rec-script`, etc.).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Start {
     /// The start page (`--url`).
@@ -181,9 +180,9 @@ pub struct Start {
     pub uc: bool,
     /// End the recording with SHIFT+ESC (`--ee`).
     pub esc_end: bool,
-    /// Also write a Gherkin feature (`--rec-behave`).
+    /// Also write a Gherkin feature (`--rec-gherkin`).
     pub behave: bool,
-    /// Write a script (`--rec-sb-mgr`).
+    /// Write a script (`--rec-script`).
     pub sb_mgr: bool,
     /// Write pure CDP code (`--rec-sb-cdp`).
     pub sb_cdp: bool,
@@ -367,10 +366,10 @@ impl RecorderForm {
         let flags = [
             (self.uc, "--uc"),
             (self.esc_end, "--ee"),
-            (self.format == OutputFormat::Script, "--rec-sb-mgr"),
+            (self.format == OutputFormat::Script, "--rec-script"),
             (self.format == OutputFormat::Cdp, "--rec-sb-cdp"),
             (self.overwrite, "--overwrite"),
-            (self.format == OutputFormat::Gherkin, "--behave"),
+            (self.format == OutputFormat::Gherkin, "--gherkin"),
         ];
         args.extend(
             flags
@@ -1324,7 +1323,7 @@ mod tests {
         assert_eq!(extra(record(&|f| f.esc_end = true)), ["--ee"]);
         assert_eq!(
             extra(record(&|f| f.format = OutputFormat::Script)),
-            ["--rec-sb-mgr"]
+            ["--rec-script"]
         );
         assert_eq!(
             extra(record(&|f| f.format = OutputFormat::Cdp)),
@@ -1332,7 +1331,7 @@ mod tests {
         );
         assert_eq!(
             extra(record(&|f| f.format = OutputFormat::Gherkin)),
-            ["--behave"]
+            ["--gherkin"]
         );
         assert_eq!(
             extra(record(&|f| {
@@ -1341,7 +1340,7 @@ mod tests {
                 f.overwrite = true;
                 f.format = OutputFormat::Gherkin;
             })),
-            ["--uc", "--ee", "--overwrite", "--behave"]
+            ["--uc", "--ee", "--overwrite", "--gherkin"]
         );
         for browser in BrowserChoice::ALL {
             let all = record(&|f| f.browser = browser);

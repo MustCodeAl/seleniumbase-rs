@@ -35,8 +35,8 @@ impl BaseCase {
     /// the browser meanwhile. The time spent at the prompt is added to the
     /// [time limit](Self::set_time_limit).
     ///
-    /// The banner is coloured and lists the code around the call, as pdbp does
-    /// for Python: the call is marked `->`, `l` and `ll` list more of the test
+    /// The `sbdb` banner is coloured and lists the code around the call:
+    /// the call is marked `->`, `l` and `ll` list more of the test
     /// and `w` says where the pause is. `p <expr>` and `pp <expr>` print a
     /// value and `dt` names the address of Chrome's DevTools. Colour is left
     /// out when standard error is not a terminal or `NO_COLOR` is set.
@@ -66,28 +66,28 @@ impl BaseCase {
     /// prompt (`q`), and [`ErrorKind::Io`] when the terminal cannot be
     /// read or written.
     #[track_caller]
-        pub fn breakpoint<'a>(
-            &'a mut self,
-            message: &'a str,
-        ) -> impl std::future::Future<Output = Result<(), SeleniumBaseError>> + 'a {
-            // Not an `async fn`: the attribute above does not apply to one, and the
-            // place of the call is what the listing at the prompt shows.
-            let scene = crate::common::debug_prompt::Scene::at(
-                crate::common::debug_prompt::SourceSpot::caller(),
-            );
-            async move {
-                let Some(mut prompt) = crate::common::debug_prompt::breakpoint_prompt() else {
-                    return Ok(());
-                };
-                self.pause_at(
-                    &mut prompt,
-                    crate::common::debug_prompt::PromptKind::Breakpoint,
-                    message,
-                    &scene,
-                )
-                .await
-            }
+    pub fn breakpoint<'a>(
+        &'a mut self,
+        message: &'a str,
+    ) -> impl std::future::Future<Output = Result<(), SeleniumBaseError>> + 'a {
+        // Not an `async fn`: the attribute above does not apply to one, and the
+        // place of the call is what the listing at the prompt shows.
+        let scene = crate::common::debug_prompt::Scene::at(
+            crate::common::debug_prompt::SourceSpot::caller(),
+        );
+        async move {
+            let Some(mut prompt) = crate::common::debug_prompt::breakpoint_prompt() else {
+                return Ok(());
+            };
+            self.pause_at(
+                &mut prompt,
+                crate::common::debug_prompt::PromptKind::Breakpoint,
+                message,
+                &scene,
+            )
+            .await
         }
+    }
 
     /// Pauses at `prompt` as `kind`, adds the time spent there to the time
     /// limit, and turns a quit into an error.
@@ -111,7 +111,9 @@ impl BaseCase {
         #[cfg(feature = "testing")]
         let _clock_stopped = self.deadline.as_ref().map(|deadline| deadline.suspend());
 
-        let outcome = prompt.pause_in(kind, &test_id, message, &*self, scene).await;
+        let outcome = prompt
+            .pause_in(kind, &test_id, message, &*self, scene)
+            .await;
         self.extend_time_limit(started.elapsed());
         match outcome? {
             crate::common::debug_prompt::PromptOutcome::Continue
@@ -173,9 +175,14 @@ mod debug_prompt_tests {
         sb.set_time_limit(1).unwrap();
         let mut at_prompt = prompt(vec!["c"], Duration::from_millis(1200), logs.path());
 
-        sb.pause_at(&mut at_prompt, PromptKind::Breakpoint, "wait for a person", &crate::common::debug_prompt::Scene::default())
-            .await
-            .unwrap();
+        sb.pause_at(
+            &mut at_prompt,
+            PromptKind::Breakpoint,
+            "wait for a person",
+            &crate::common::debug_prompt::Scene::default(),
+        )
+        .await
+        .unwrap();
 
         // The test has now run for 1.2 s, past its 1 s limit, but the pause is
         // not part of that.
@@ -189,9 +196,14 @@ mod debug_prompt_tests {
         let mut sb = driver.base_case().await;
         let mut at_prompt = prompt(vec!["c"], Duration::ZERO, logs.path());
 
-        sb.pause_at(&mut at_prompt, PromptKind::Breakpoint, "m", &crate::common::debug_prompt::Scene::default())
-            .await
-            .unwrap();
+        sb.pause_at(
+            &mut at_prompt,
+            PromptKind::Breakpoint,
+            "m",
+            &crate::common::debug_prompt::Scene::default(),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(sb.time_limit, None);
     }
@@ -204,13 +216,21 @@ mod debug_prompt_tests {
         sb.set_time_limit(60).unwrap();
         let mut at_prompt = prompt(vec!["q"], Duration::from_millis(50), logs.path());
 
-        let error = sb.pause_at(&mut at_prompt, PromptKind::Breakpoint, "m", &crate::common::debug_prompt::Scene::default())
+        let error = sb
+            .pause_at(
+                &mut at_prompt,
+                PromptKind::Breakpoint,
+                "m",
+                &crate::common::debug_prompt::Scene::default(),
+            )
             .await
             .unwrap_err();
 
-        assert!(matches!(error.kind(), ErrorKind::TestLifecycle(text)
+        assert!(
+            matches!(error.kind(), ErrorKind::TestLifecycle(text)
             if text == "stopped at the debug prompt"),
-                    "unexpected error: {error}");
+            "unexpected error: {error}"
+        );
         assert!(sb.time_limit.unwrap() >= Duration::from_secs(60) + Duration::from_millis(50));
     }
 
@@ -229,16 +249,21 @@ mod debug_prompt_tests {
             }
         });
         let mut sb = driver.base_case().await;
-                sb.set_test_name("login.valid_login");
+        sb.set_test_name("login.valid_login");
         let mut at_prompt = prompt(
             vec!["u", "s", "src", "js 1 + 1", "c"],
             Duration::ZERO,
             logs.path(),
         );
 
-        sb.pause_at(&mut at_prompt, PromptKind::Breakpoint, "look", &crate::common::debug_prompt::Scene::default())
-            .await
-            .unwrap();
+        sb.pause_at(
+            &mut at_prompt,
+            PromptKind::Breakpoint,
+            "look",
+            &crate::common::debug_prompt::Scene::default(),
+        )
+        .await
+        .unwrap();
 
         let text = String::from_utf8_lossy(at_prompt.output()).into_owned();
         assert!(text.contains("test:  login.valid_login"), "{text}");
@@ -246,7 +271,7 @@ mod debug_prompt_tests {
             text.contains("page: https://example.com/login  \"Login\""),
             "{text}"
         );
-        assert!(text.contains("(Sb+) 2\n"), "the js value: {text}");
+        assert!(text.contains("(sbdb) 2\n"), "the js value: {text}");
         let folder = logs.path().join("login.valid_login");
         assert_eq!(std::fs::read(folder.join("breakpoint_1.png")).unwrap(), PNG);
         assert_eq!(
@@ -275,9 +300,14 @@ mod debug_prompt_tests {
         let mut sb = driver.base_case().await;
         let mut at_prompt = prompt(vec!["u", "s", "src", "c"], Duration::ZERO, logs.path());
 
-        sb.pause_at(&mut at_prompt, PromptKind::Breakpoint, "look", &crate::common::debug_prompt::Scene::default())
-            .await
-            .unwrap();
+        sb.pause_at(
+            &mut at_prompt,
+            PromptKind::Breakpoint,
+            "look",
+            &crate::common::debug_prompt::Scene::default(),
+        )
+        .await
+        .unwrap();
 
         let text = String::from_utf8_lossy(at_prompt.output()).into_owned();
         assert!(text.contains("page: (unavailable: "), "{text}");
@@ -304,9 +334,17 @@ mod debug_prompt_tests {
         let mut sb = BaseCase::without_session(BrowserConfig::default());
         assert!(!sb.recorder_mode());
         sb.start_recording();
-        assert!(!sb.recorder_mode(), "a recording window is not Recorder Mode");
+        assert!(
+            !sb.recorder_mode(),
+            "a recording window is not Recorder Mode"
+        );
 
-        let on = BaseCase::without_session(BrowserConfig::builder().recorder_mode(true).build().expect("a valid config"));
+        let on = BaseCase::without_session(
+            BrowserConfig::builder()
+                .recorder_mode(true)
+                .build()
+                .expect("a valid config"),
+        );
         assert!(on.recorder_mode());
     }
 }

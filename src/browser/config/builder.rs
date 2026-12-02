@@ -7,9 +7,9 @@ use crate::api::run_settings::RunSettings;
 use crate::browser::options::{
     BrowserSettings, CapabilityOverrides, CdpEventCapture, DeviceMetrics, DriverVersion,
     ExtensionArchive, FirefoxOptions, GridProtocol, LaunchSwitch, PageLoadStrategy,
-    ProxyBypassList, SessionSettings, VirtualDisplay, WindowPosition, WindowSize, grid_url,
+    ProxyBypassList, ReuseClass, SessionSettings, VirtualDisplay, WindowPosition, WindowSize,
+    grid_url,
 };
-use crate::browser::reuse::ReuseClass;
 use crate::config::ad_block_list::AdBlockList;
 use crate::error::SeleniumBaseError;
 
@@ -495,7 +495,7 @@ impl BrowserConfigBuilder {
     /// `BaseCase` puts a key listener in the page and, before it clicks,
     /// highlights, waits for a page to be ready or waits for an element to be
     /// visible, looks whether ESC was pressed; if so the call skips the test
-    /// via [`BaseCase::skip_test`](crate::BaseCase::skip_test) and returns an
+    /// via `BaseCase::skip_test` and returns an
     /// [`ErrorKind::TestLifecycle`](crate::ErrorKind::TestLifecycle) error,
     /// which `run_browser_test` treats as a skipped test and not a failure.
     pub fn esc_end(self, on: bool) -> Self {
@@ -505,10 +505,10 @@ impl BrowserConfigBuilder {
     /// Write the recording as a program for the pure CDP engine instead of one
     /// for `BaseCase` (`--rec-sb-cdp`, `rec_sb_cdp`).
     ///
-    /// With it on, [`BaseCase::export_recording_as_rust`](crate::BaseCase::export_recording_as_rust)
+    /// With it on, `BaseCase::export_recording_as_rust`
     /// (and so `save_recording_to_logs` and `sbrs run-scenario`)
     /// returns
-    /// [`ActionRecorder::to_cdp_script`](crate::api::recorder::ActionRecorder::to_cdp_script).
+    /// `ActionRecorder::to_cdp_script`.
     /// The session itself still runs on WebDriver; only the generated code
     /// changes.
     pub fn recording_sb_cdp(self, on: bool) -> Self {
@@ -532,16 +532,16 @@ impl BrowserConfigBuilder {
         self.switch(LaunchSwitch::RecPrint, on)
     }
 
-    /// Also write the recording as a Gherkin feature (`--rec-behave`). Turns
+    /// Also write the recording as a Gherkin feature (`--rec-gherkin`). Turns
     /// Recorder Mode on.
-    pub fn recording_behave(self, on: bool) -> Self {
-        self.switch(LaunchSwitch::RecBehave, on)
+    pub fn recording_gherkin(self, on: bool) -> Self {
+        self.switch(LaunchSwitch::RecGherkin, on)
     }
 
     /// Write the recording as a standalone script instead of a test
-    /// (`--rec-sb-mgr`). Turns Recorder Mode on.
-    pub fn recording_sb_mgr(self, on: bool) -> Self {
-        self.switch(LaunchSwitch::RecSbMgr, on)
+    /// (`--rec-script`). Turns Recorder Mode on.
+    pub fn recording_script(self, on: bool) -> Self {
+        self.switch(LaunchSwitch::RecScript, on)
     }
 
     /// The client-side timeout of each request sent to a Remote WebDriver
@@ -557,11 +557,11 @@ impl BrowserConfigBuilder {
     /// demo_sleep=, message_duration=)`).
     ///
     /// They cover demo and slow mode, how long messages last, the default wait
-    /// and the like. A [`BaseCase`](crate::BaseCase) made from this
-    /// configuration ([`BaseCase::new`](crate::BaseCase::new), and so
-    /// [`run_browser_test`](crate::run_browser_test) and the plugin runner)
+    /// and the like. A `BaseCase` (feature `webdriver`) made from this
+    /// configuration (`BaseCase::new`, and so
+    /// `run_browser_test` and the plugin runner)
     /// starts with them, and with the default wait as its timeout;
-    /// [`BaseCase::set_run_settings`](crate::BaseCase::set_run_settings)
+    /// `BaseCase::set_run_settings`
     /// changes them later. They are not part of a configuration file.
     ///
     /// This replaces the whole [`RunSettings`], default wait included. A
@@ -795,11 +795,10 @@ impl BrowserConfigBuilder {
     /// Open Chrome's remote debugger on port 9222, or close it again
     /// (`--remote-debug`, `--remote-debugger`). Debugger at
     /// `http://localhost:9222`. When 9222 is in use by something else, a free
-    /// port is taken instead and logged; see
-    /// [`BrowserSession::remote_debug_address`](crate::browser::session::BrowserSession::remote_debug_address).
+    /// port is taken instead and logged; see `BrowserSession::remote_debug_address`.
     pub fn remote_debug(mut self, on: bool) -> Self {
         self.config.browser.debugging_port =
-            on.then_some(crate::browser::options::chromium::DEFAULT_REMOTE_DEBUG_PORT);
+            on.then_some(crate::browser::options::DEFAULT_REMOTE_DEBUG_PORT);
         self.config.browser.debugging_any_port = on;
         self
     }

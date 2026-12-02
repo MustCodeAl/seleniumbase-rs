@@ -4,12 +4,15 @@
 
 use seleniumbase_rs::config::test_options::{OptionKind, TEST_OPTIONS, find_option};
 
-/// Rows of the table that have no entry in `options_pytest` or `options_sb`: the pytest and
-/// plugin options (`--pdb`, `--reruns`, `--html`, `--junit-xml`, `--alluredir`), the options only `sbrs` has (`--runner`) and the
-/// settings that have a variable but no Python option (`SB_TIMEOUT`).
-const NOT_IN_THE_MANIFEST: [&str; 16] = [
-    "pdb",
-    "trace",
+/// Rows of the table that have no entry in `options_pytest` or `options_sb`: the debug,
+/// rerun, runner, thread, timeout, window, and report options (`--sbdb`, `--reruns`,
+/// `--html`, `--junit-xml`, `--alluredir`, `--runner`) plus settings with a variable and no
+/// upstream flag (`SB_TIMEOUT`).
+const NOT_IN_THE_MANIFEST: [&str; 18] = [
+    "sbdb",
+    "debug-on-start",
+    "debug-on-exit",
+    "rec-script",
     "reruns",
     "reruns-delay",
     "runner",
@@ -25,6 +28,44 @@ const NOT_IN_THE_MANIFEST: [&str; 16] = [
     "junit-xml",
     "alluredir",
 ];
+
+/// Upstream `[options_pytest]` flags whose Rust `TEST_OPTIONS` row uses a
+/// Rust-native flag spelling.
+const RENAMED_PYTEST_FLAGS: &[(&str, &str)] = &[
+    ("--final-debug", "--debug-on-exit"),
+    ("--fdebug", "--debug-on-exit"),
+    ("--final-trace", "--debug-on-exit"),
+    ("--ftrace", "--debug-on-exit"),
+    ("--rec-behave", "--rec-gherkin"),
+    ("--rec-sb-mgr", "--rec-script"),
+];
+
+/// Upstream `[options_pytest]` flags intentionally retired from `sbrs test`
+/// because they were pytest/nose-specific no-ops.
+const DROPPED_PYTEST_FLAGS: &[&str] = &[
+    "--is-pytest",
+    "--is_pytest",
+    "--with-testing-base",
+    "--with-testing_base",
+    "--with-basic-test-info",
+    "--with-basic_test_info",
+    "--with-page-source",
+    "--with-page_source",
+    "--with-screen-shots",
+    "--with-screen_shots",
+];
+
+fn resolve_pytest_option(
+    key: &str,
+) -> Option<&'static seleniumbase_rs::config::test_options::OptionSpec> {
+    if let Some(row) = find_option(key) {
+        return Some(row);
+    }
+    RENAMED_PYTEST_FLAGS
+        .iter()
+        .find(|&&(upstream, _)| upstream == key)
+        .and_then(|&(_, rust_flag)| find_option(rust_flag))
+}
 
 fn manifest() -> toml::Table {
     let text = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/parity/api.toml"));
@@ -60,7 +101,9 @@ fn every_options_pytest_key_has_a_spelling_in_the_table() {
     );
     let missing: Vec<_> = pytest
         .iter()
-        .filter(|(key, _)| find_option(key).is_none())
+        .filter(|(key, _)| {
+            !DROPPED_PYTEST_FLAGS.contains(&key.as_str()) && resolve_pytest_option(key).is_none()
+        })
         .map(|(key, _)| key.as_str())
         .collect();
     assert!(missing.is_empty(), "no row spells {missing:?}");
@@ -83,10 +126,10 @@ fn every_options_sb_key_has_a_row_with_a_field_or_a_reason() {
 fn an_option_the_manifest_calls_not_applicable_is_a_variable_or_says_why_it_does_nothing() {
     let manifest = manifest();
     for (key, status) in entries(&manifest, "options_pytest") {
-        if status != "not-applicable" {
+        if status != "not-applicable" || DROPPED_PYTEST_FLAGS.contains(&key.as_str()) {
             continue;
         }
-        let row = find_option(&key).unwrap_or_else(|| panic!("no row spells {key}"));
+        let row = resolve_pytest_option(&key).unwrap_or_else(|| panic!("no row spells {key}"));
         match row.kind {
             OptionKind::NoOp(why) | OptionKind::Cli(why) | OptionKind::NotAFlag(why) => {
                 assert!(!why.is_empty(), "{key} gives no reason");

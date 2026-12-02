@@ -76,7 +76,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::Gui`] if initializing native input, moving the
     /// pointer, or clicking fails.
     pub fn gui_click_x_y(&mut self, x: i32, y: i32) -> Result<(), SeleniumBaseError> {
-        let mut gui = Gui::new()?;
+        let mut gui = Gui::try_new()?;
         gui.move_mouse(x, y)?;
         gui.click()?;
         Ok(())
@@ -95,7 +95,7 @@ impl BaseCase {
     pub async fn gui_click_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let (x, y) = self.element_center_screen_coords(css).await?;
-        let mut gui = Gui::new()?;
+        let mut gui = Gui::try_new()?;
         gui.move_mouse(x, y)?;
         gui.click()?;
         Ok(())
@@ -116,7 +116,7 @@ impl BaseCase {
     y: i32,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let (cx, cy) = self.element_center_screen_coords(css).await?;
-        let mut gui = Gui::new()?;
+        let mut gui = Gui::try_new()?;
         gui.move_mouse(cx + x, cy + y)?;
         gui.click()?;
         Ok(())
@@ -129,7 +129,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::Gui`] if initializing native input fails or
     /// `key` is unknown or cannot be pressed.
     pub fn gui_press_key(&self, key: &str) -> Result<(), SeleniumBaseError> {
-        let mut gui = Gui::new()?;
+        let mut gui = Gui::try_new()?;
         gui.press_key(key)?;
         Ok(())
     }
@@ -142,7 +142,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::Gui`] if initializing native input fails or any
     /// key name is unknown or cannot be pressed.
     pub fn gui_press_keys(&self, keys: &[&str]) -> Result<(), SeleniumBaseError> {
-        let mut gui = Gui::new()?;
+        let mut gui = Gui::try_new()?;
         gui.press_keys(keys)?;
         Ok(())
     }
@@ -154,7 +154,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::Gui`] if initializing native input or typing
     /// `text` fails.
     pub fn gui_write(&self, text: &str) -> Result<(), SeleniumBaseError> {
-        let mut gui = Gui::new()?;
+        let mut gui = Gui::try_new()?;
         gui.write(text)?;
         Ok(())
     }
@@ -172,7 +172,7 @@ impl BaseCase {
         to_x: i32,
         to_y: i32,
     ) -> Result<(), SeleniumBaseError> {
-        let mut gui = Gui::new()?;
+        let mut gui = Gui::try_new()?;
         gui.drag((from_x, from_y), (to_x, to_y))?;
         Ok(())
     }
@@ -189,7 +189,7 @@ impl BaseCase {
     pub async fn gui_drag_and_drop(&mut self, source_selector: impl Into<Selector>, target_selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
             let from = self.element_center_screen_coords(&source_selector.into()).await?;
             let to = self.element_center_screen_coords(&target_selector.into()).await?;
-            let mut gui = Gui::new()?;
+            let mut gui = Gui::try_new()?;
             gui.drag(from, to)?;
             Ok(())
         }
@@ -203,7 +203,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::Gui`] if initializing native input, moving the
     /// pointer, or pressing the button fails.
     pub fn gui_click_and_hold(&mut self, x: i32, y: i32) -> Result<(), SeleniumBaseError> {
-        let mut gui = Gui::new()?;
+        let mut gui = Gui::try_new()?;
         gui.move_mouse(x, y)?;
         gui.mouse_down()?;
         self.gui_held = Some((x, y));
@@ -218,7 +218,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::Gui`] if initializing native input, moving the
     /// pointer, or releasing the button fails.
     pub fn gui_release(&mut self) -> Result<(), SeleniumBaseError> {
-        let mut gui = Gui::new()?;
+        let mut gui = Gui::try_new()?;
         if let Some((x, y)) = self.gui_held {
             gui.move_mouse(x, y)?;
         }
@@ -240,7 +240,7 @@ impl BaseCase {
     pub async fn gui_move_to_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let (x, y) = self.element_center_screen_coords(css).await?;
-        let mut gui = Gui::new()?;
+        let mut gui = Gui::try_new()?;
         gui.move_mouse(x, y)?;
         Ok(())
     }
@@ -252,7 +252,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::Gui`] if initializing native input or moving the
     /// pointer fails.
     pub fn gui_hover_x_y(&mut self, x: i32, y: i32) -> Result<(), SeleniumBaseError> {
-        let mut gui = Gui::new()?;
+        let mut gui = Gui::try_new()?;
         gui.move_mouse(x, y)?;
         Ok(())
     }
@@ -280,7 +280,7 @@ impl BaseCase {
     pub async fn gui_hover_and_click(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let (x, y) = self.element_center_screen_coords(css).await?;
-        let mut gui = Gui::new()?;
+        let mut gui = Gui::try_new()?;
         gui.move_mouse(x, y)?;
         gui.click()?;
         Ok(())

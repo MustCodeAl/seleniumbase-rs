@@ -382,15 +382,14 @@ column says where the two differ.
 | `grid-node` | `sbrs grid-node ACTION` (also `grid_node`) | As `grid-hub`, and `--hub HOST` names the hub to register with. |
 | `methods` | `sbrs methods` | The common methods as they are called on `sb` in Rust (`sb.open(url)`, `sb.click(selector)`, ...). |
 | `options` | `sbrs options` | The browser options: each flag, its `SB_*` variable and its key in the settings file. `--markdown`, `--all` and `--env` list more. |
-| `behave-options` | `sbrs behave-options` | How the behave `-D` options map to `sbrs test`. |
+| `bdd-options` | `sbrs bdd-options` | How the behave `-D` options map to `sbrs test`. |
 | `mkrec` | `sbrs mkrec FILE [--url URL]` | `--url` is the global start page and may be left out. It writes `recordings/NAME_rec.rs` and `recordings/NAME_rec.json`, and copies the test to FILE. |
 | `codegen` | `sbrs codegen FILE` | An alias of `mkrec`. |
 | `record` | `sbrs record FILE` | An alias of `mkrec`. |
 | `recorder` | `sbrs recorder` | A terminal app (feature `tui`), not a Tkinter window; without `tui` it prints a hint and exits with status 2. |
 | `commander` | `sbrs commander [PATH] [-k FILTER]` | A terminal app (feature `tui`) that lists the tests and examples and runs the one you pick with Cargo. |
 | `gui` | `sbrs gui [PATH] [-k FILTER]` | An alias of `commander`. |
-| `behave-gui` | `sbrs behave-gui [PATH]` | A terminal app (feature `tui`) that lists `.feature` files and runs the scenarios you mark with `cargo test`. `--new` writes a feature file and needs no `tui`. |
-| `gui-behave` | `sbrs gui-behave [PATH]` | An alias of `behave-gui`. |
+| `bdd` (`behave-gui`) | `sbrs bdd [PATH]` | A terminal app (feature `tui`) that lists `.feature` files and runs the scenarios you mark with `cargo test`. `--new` writes a feature file and needs no `tui`. |
 | `caseplans` | `sbrs caseplans [PATH] [-k FILTER]` | A terminal app (feature `tui`). `--starter` writes the checklist `CASE_PLANS.md` and needs no `tui`. |
 | `case-plans` | `sbrs case-plans [PATH]` | An alias of `caseplans` (also `case_plans`). |
 | `version` | `sbrs version` | Prints what `sbrs --version` prints. |
@@ -437,15 +436,15 @@ async fn login(sb: Sb) -> Result<()> {
 | `pytest -k "login or signup"` | `sbrs test -k "login or signup"`. With the cargo runner only `or` and `not` words work; `a and b` needs `--runner nextest` |
 | `pytest -m smoke` | `sbrs test -m smoke`. A marker is a module name: it runs the tests in `mod smoke` |
 | `pytest -n 4`, `-n auto` | `sbrs test -n 4`, `-n auto` |
-| `pytest --co` | `sbrs test --co` (lists the tests and `collected N items`) |
+| `pytest --co` | `sbrs test --list` (lists the tests and `collected N items`) |
 | `pytest -s` | `sbrs test -s` |
 | `--reruns 2 --reruns-delay 1` | The same flags; the test is run again with a new browser |
 | `--time-limit 60` | The same flag; the test fails after 60 seconds and its browser is closed |
-| `--pdb`, `--trace`, `--final-debug`, `breakpoint()` | The same flags, and `sb.breakpoint("..")`; see [Debug modes](/guides/configure-runs/tracing#debug-modes) |
+| `--pdb`, `--trace`, `--final-debug`, `breakpoint()` | `--sbdb` (`--debug-on-fail`, `--debug`), `--debug-on-start`, `--debug-on-exit`, and `sb.breakpoint("..")`; see [Debug modes](/guides/configure-runs/tracing#debug-modes) |
 | `--env qa --data x --var1 y --variables='{"k": 1}'` | The same flags; the test reads `sb.env()`, `sb.data()`, `sb.var1()` and `sb.variables()` |
 | `--headless --browser=firefox --uc` and the other browser options | The same flags; [Test options](/settings/test-options) lists them with their `SB_*` variables |
 | `--html=report.html --junit-xml=report.xml --alluredir=results` | The same flags; see [Writing Browser Tests](/guides/write-tests/rust-test-tooling#reports-of-a-run) |
-| `behave -D headless` | `sbrs test --headless`; `sbrs behave-options` maps the rest |
+| `behave -D headless` | `sbrs test --headless`; `sbrs bdd-options` maps the rest |
 
 
 ## Migration strategy

@@ -135,7 +135,7 @@ BrowserConfig::default()
 | SeleniumBase `setUp` / `tearDown` | `Sb::run`, or `run_browser_test` |
 | Test selection by name, `-k` and `-m` | `cargo test name`, or `sbrs test -k` and `-m` |
 | Parallel test execution, `-n` | `cargo nextest run`, or `sbrs test -n` |
-| `--reruns`, `--time-limit`, `--pdb` | the same flags of `sbrs test` |
+| `--reruns`, `--time-limit`, `--pdb` | `--reruns`, `--time-limit`, `--sbdb` (`--debug-on-fail`, `--debug`) in `sbrs test` |
 | Feature-specific suites | Cargo features |
 | Environment configuration | `BrowserConfig`, `sbase_config.toml`, `SB_*` env vars |
 | Parameterized test cases | rstest's `#[case]` |
@@ -221,7 +221,7 @@ variables and keys of the `[test]` table of the settings file:
 |---|---|---|
 | `--reruns N`, `--reruns-delay S` | `--reruns`, `--reruns-delay`, `settings.test.reruns` | Runs a failed test again with a new browser, after the delay |
 | `--time-limit S` | `--time-limit`, `settings.test.time_limit` | Fails a test that runs longer, and closes its browser |
-| `--pdb`, `--trace`, `--final-debug` | the same flags | A prompt with the browser open; see [Debug modes](/guides/configure-runs/tracing#debug-modes) |
+| `--pdb`, `--trace`, `--final-debug` | `--sbdb` (`--debug-on-fail`, `--debug`), `--debug-on-start`, `--debug-on-exit` | An `sbdb` prompt with the browser open; see [Debug modes](/guides/configure-runs/tracing#debug-modes) |
 | `--env`, `--data`, `--var1` | the same flags | The test data, read with `sb.env()`, `sb.data()`, `sb.var1()` |
 
 Run the test:
@@ -284,7 +284,7 @@ have a variable each.
 | `no_screenshot` | `SB_NO_SCREENSHOT` | Leaves the screenshot out of the evidence. |
 | `save_screenshot` | `SB_SAVE_SCREENSHOT` | Saves the screenshot and page source of a passing test too. |
 | `list_fail_page` | `SB_LIST_FAIL_PAGE` | Prints `=> Fail Page: <url>` after a failure. |
-| `pdb`, `trace`, `final_debug` | `SB_PDB`, `SB_TRACE`, `SB_FINAL_DEBUG` | The [debug prompts](#debug-prompts). |
+| `debug_on_fail`, `debug_on_start`, `debug_on_exit` | `SB_SBDB`, `SB_DEBUG_ON_START`, `SB_DEBUG_ON_EXIT` | The `sbdb` [debug prompts](#debug-prompts). |
 | `env`, `account`, `data`, `var1` to `var3`, `variables` | `SB_ENV`, `SB_ACCOUNT`, `SB_DATA`, `SB_VAR1` to `SB_VAR3`, `SB_VARIABLES` | The test data below. |
 
 The browser settings (`headless`, `browser`, `proxy`, `dark_mode`, ...) apply
@@ -471,13 +471,14 @@ history id, which Allure shows as a retry. The feature adds no dependency.
 
 ## Debug prompts
 
-`trace` stops before the body, `pdb` after a failed last attempt (a
-post-mortem, the browser still open), and `final_debug` after every test,
-before the browser closes. `sb.breakpoint("message")` pauses the same way
-anywhere in a body. The prompts look and read like
-[pdbp](https://github.com/mdmintz/pdbp) (`Pdb+`), the debugger Python
-SeleniumBase uses for `--pdb`, `--trace` and `breakpoint()`: a coloured label,
-the code around the pause as a numbered listing, and short commands.
+`debug_on_start` (`--debug-on-start`) stops before the body, `debug_on_fail`
+(`--sbdb`, aliases `--debug-on-fail` and `--debug`) after a failed last attempt
+(a post-mortem with the browser still open), and `debug_on_exit`
+(`--debug-on-exit`) after every test, before the browser closes.
+`sb.breakpoint("message")` pauses the same way anywhere in a body. The
+interactive `sbdb` debugger (`(sbdb) ` prompt) prints a coloured status
+banner, a numbered source listing around the pause, structured tables for DOM
+and storage inspection, and short single-letter commands.
 
 ```text
 [POST MORTEM]: The test failed.
@@ -492,46 +493,59 @@ the code around the pause as a numbered listing, and short commands.
 
   error: element not found: #go (strategy: css selector)
   step:  element not found   selector #go
-Commands: c continue | r retry | s screenshot | src page source | u url | js <expr> | l list | w where | dt devtools | q quit | h help
+  next:  [TERMINAL]
+  hint:  Verify '#go' exists in the DOM or wait for it to load.
+Commands: c continue | r retry | s screenshot | src page source | u url | js <expr> | find <css> | cookies | storage | l list | w where | dt devtools | q quit | h help
 Type 'c' and press [ENTER] to continue execution:
 ```
 
-**The code.** A breakpoint lists the lines around its call and marks the call
-with `->`. `trace`, `pdb` and `final_debug` list the body of the
-`sb.run(async |sb| { .. })` call that holds the test (the place of that call is
-recorded for you). A returned error carries no line number, so after a failure
+**The code and diagnostics.** A breakpoint lists the lines around its call and
+marks the call with `->`. `debug_on_start`, `debug_on_fail`, and `debug_on_exit`
+list the body of the `sb.run(async |sb| { .. })` call that holds the test (the
+place of that call is recorded for you). A returned error carries no line
+number, so after a failure
 the prompt marks with `>>` the lines of the body that name the selector or the
-address the error is about, and the `error:` and `step:` lines under the
-listing say what failed, with the selector and the address highlighted. The
-file is looked for under the working directory and the folders above the
-package; when it is not there the prompt says so and goes on.
+address the error is about. Beneath the listing, the prompt prints `error:`,
+`step:` (with selector and address highlighted), a semantic `ErrorRemediation`
+badge (`[RETRY]`, `[RESTART SESSION]`, `[SOLVE CHALLENGE]`, `[FIX INPUT]`, or
+`[TERMINAL]`), and the error's recovery `hint:` when available. The file is
+looked for under the working directory and the folders above the package; when
+it is not there the prompt says so and goes on.
 
 | Command | What it does |
 |---|---|
-| `c`, `continue` | Goes on with the test. |
+| `c`, `cont`, `continue` | Goes on with the test. |
 | `r`, `retry` | After a failure only: runs the test again with a new browser, once more than `reruns` allows. |
 | `s`, `screenshot` | Saves the viewport as `breakpoint_<n>.png` in `latest_logs/<test id>/`. |
 | `src`, `source` | Saves the page's HTML as `page_source_<n>.html` there. |
 | `u`, `url` | Shows the page's address and title. |
-| `js <expr>`, `pp <expr>` | Evaluates a JavaScript expression in the page and shows its value, indented. |
-| `p <expr>` | The same, on one line. |
+| `js <expr>`, `pp <expr>` | Evaluates a JavaScript expression in the page and prints syntax-colored pretty JSON. |
+| `p <expr>` | Evaluates a JavaScript expression and prints syntax-colored single-line JSON. |
+| `f <css>`, `find <css>` | Inspects up to 10 matching elements (`tag`, `id`, `class`, `visible`, `enabled`, `text`) in a Unicode box table, with total match count and first-element bounding box summary. |
+| `t [css]`, `text [css]` | Shows the visible text of the matching element, or of the page when omitted. |
+| `html [css]` | Shows syntax-colored HTML of the matching element, or of the page when omitted. |
+| `ck`, `cookies` | Lists `document.cookie` entries visible to JavaScript in a `Name` / `Value` Unicode box table (HttpOnly cookies are not exposed to `document.cookie`). |
+| `ls`, `storage` | Lists `localStorage` and `sessionStorage` entries in an `Area` / `Key` / `Value` Unicode box table. |
 | `l`, `list` | Lists the code around the pause again, after other output has pushed it away. |
 | `ll`, `longlist` | Lists more of it. |
 | `w`, `where` | Shows where in the test the pause is, and the test and the page. |
 | `dt`, `devtools` | Shows the address of Chrome's DevTools for the tab (the pure CDP engine; the WebDriver one has none to point at). It does not open a window. |
+| `tui` *(feature `tui`)* | Opens the full-screen Ratatui debugger. Terminals at least 96 columns wide show a split-pane layout (Left 55%: syntax-highlighted Source and Console output; Right 45%: Live Inspector populated by `find`, `cookies`, `storage`, `html`, `text`, `js`, and `p`); narrower terminals stack the panes vertically. Press `Tab` to switch scroll focus between Console and Inspector, `Up`/`Down`/`PageUp`/`PageDown` to scroll, and `Esc` or `Ctrl+C` to quit. |
 | `q`, `quit` | Stops the test. |
 | `h`, `help`, `?` | Lists the commands. |
 
-**Colour.** The prompt paints only when standard error is a terminal,
+**Colour and safety.** The prompt paints only when standard error is a terminal,
 `NO_COLOR` is unset or empty and `TERM` is not `dumb`. A pipe, a file or a CI
 capture gets the same text without escape sequences, and so does
-`NO_COLOR=1`. Whatever comes from the page (its address, its title, the value
-of `js`) or from a file is cleaned of control characters before it reaches the
-terminal, so a page cannot move your cursor or set your window title.
+`NO_COLOR=1`. Whatever comes from the page (its address, its title, table cells,
+JSON values, and HTML snippets) or from a file is passed through `sanitize()`
+before coloring or printing, so page data cannot inject terminal escape
+sequences.
 
-Python's stepping commands (`n`, `s`, `u`, `d`) have no equivalent, and `s`
-saves a screenshot where pdbp steps in. The listing is not redrawn after
-every command, as pdbp's sticky mode is: type `l` to see it again.
+Line-by-line stepping commands (`n`, `u`, `d`) are not applicable in compiled
+Rust, and `s` saves a screenshot. The source listing is not redrawn after every
+command: type `l` (or `ll`) to print it again, or type `tui` (with feature `tui`)
+for the persistent split-pane view.
 
 <Warning>
 A prompt needs a terminal: run `cargo test -- --test-threads 1 --nocapture`.
@@ -575,7 +589,7 @@ sbrs test                         # cargo test
 sbrs test --runner nextest -n 4   # cargo nextest, four tests at a time
 sbrs test -k "login or signup"    # select tests by name
 sbrs test -m smoke                # select the tests in a module named smoke
-sbrs test --co                    # list the tests, run nothing
+sbrs test --list                  # list the tests, run nothing
 ```
 
 </CodeGroup>
@@ -585,9 +599,10 @@ sbrs test --co                    # list the tests, run nothing
 Nextest runs each test as a separate process, which isolates browser failures
 and makes parallel execution safer. The repository profile intentionally does
 not retry failed tests, so flaky behavior is not hidden: use `--reruns N` on
-the `sb` fixture's tests when you want a rerun. A debug prompt (`--pdb`,
-`--trace`, `--final-debug`) needs the cargo runner, because nextest gives tests
-no standard input; see [Debug modes](/guides/configure-runs/tracing#debug-modes).
+the `sb` fixture's tests when you want a rerun. An `sbdb` debug prompt
+(`--sbdb`, `--debug-on-start`, `--debug-on-exit`) needs the cargo
+runner, because nextest gives tests no standard input; see
+[Debug modes](/guides/configure-runs/tracing#debug-modes).
 
 </Note>
 
@@ -617,8 +632,8 @@ pub async fn login(sb: &mut BaseCase, user: &str, pass: &str) -> Result<()> {
 <View title="sb_cdp (pure CDP)" icon="bolt">
 
 Use the capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`,
-`ScreenshotApi`) when you want helpers to work with any type that exposes the
-same behavior:
+`ScreenshotApi`, `CaptchaApi`) when you want helpers to work with any type that
+exposes the same behavior:
 
 ```rust
 use seleniumbase_rs::ElementApi;

@@ -154,7 +154,7 @@ seleniumbase-rs/               # the workspace root
 │   ├── plugin_host/           # resolves plugin names to a PluginSet (feature plugins); the plugins are in the seleniumbase-rs-plugins repository
 │   ├── config/                # settings, runtime config, proxy and ad-block lists
 │   ├── core/                  # test result records and the Allure, JUnit and dashboard writers
-│   ├── common/                # graceful shutdown, encryption, obfuscation, test ids, the debug prompt
+│   ├── common/                # graceful shutdown, encryption, obfuscation, test ids, the sbdb debug prompt, optional profiling
 │   ├── storage/               # ResultStore and ProfileVault (feature turso)
 │   ├── utilities/             # RetryPolicy, the grid server, Selenium Grid and IDE, the Python importer
 │   ├── utils/                 # selectors, shadow DOM, URLs, geometry, bundled extensions, translations
@@ -165,9 +165,14 @@ seleniumbase-rs/               # the workspace root
 │   ├── drivers.rs             # the WebDriver types behind BaseCase, under this crate's name
 │   ├── json.rs                # JSON values and json!, under this crate's name
 │   ├── macros.rs              # convenience macros for tests, such as sb_test!
+│   ├── prelude.rs             # curated prelude re-exporting core types, traits, and error helpers
 │   ├── tracing_util.rs        # tracing initialization helpers
 │   └── visual.rs              # feature visual: VisualBaseline, screenshot baselines compared by SSIM
 ├── crates/                    # the workspace members besides the library
+│   ├── cdp/                   # the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies
+│   │   ├── Cargo.toml         # depends on seleniumbase-rs with default-features = false
+│   │   └── src/
+│   │       └── lib.rs         # re-exports sb_cdp, prelude, undetected, tokio, and shared core types
 │   ├── cli/                   # the package seleniumbase-rs-cli: the sbrs and sbrs-mcp binaries
 │   │   ├── Cargo.toml         # default features: pdf, mcp-server, mcp-client, plugins-builtin
 │   │   ├── src/
@@ -193,7 +198,7 @@ seleniumbase-rs/               # the workspace root
 ├── contrib/                   # files that are not part of the crate
 ├── apps/                      # desktop GUI applications
 ├── scripts/                   # helper scripts
-├── tools/                     # scripts for the docs, the parity manifests, the Linux check and the release archives
+├── tools/                     # scripts for the docs, the parity manifests, Mermaid diagrams, the Linux check and the release archives
 ├── docker/                    # the Linux verification image (Dockerfile.verify, verify-linux.sh) and firefox-check/
 ├── fuzz/                      # cargo-fuzz targets for the importers, Selenium IDE files and selectors
 ├── .config/                   # configuration of tools

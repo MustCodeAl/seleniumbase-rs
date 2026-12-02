@@ -9,7 +9,7 @@ use serde_json::Value;
 /// Python SeleniumBase calls this `--log-cdp-events` (also `--log-cdp`) for any
 /// Chromium session and `--uc-cdp-events` (also `--uc-cdp`) for undetected
 /// (UC) sessions only. Read the log back with
-/// [`BrowserSession::cdp_events`](crate::BrowserSession::cdp_events).
+/// `BrowserSession::cdp_events` (feature `webdriver`).
 ///
 /// # Examples
 ///

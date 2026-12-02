@@ -13,7 +13,7 @@ Global options (`--headless`, `--browser`, `--uc`, `--proxy`, `--plugin`, `--url
 after the command, once each: `sbrs --headless smoke https://example.com` and
 `sbrs smoke https://example.com --headless` are the same. Each command starts its own browser and
 closes it when it is done, so a command that acts on a page needs it: `--url URL` (or
-`SB_START_PAGE`), as in `sbrs --url https://example.com get-text --css h1`. `open`, `smoke`,
+`SB_START_PAGE`), as in `sbrs --url https://example.com text --css h1`. `open`, `smoke`,
 `download-file`, `print-pdf`, `pdf-text` and `assert-pdf-text` take their own URL and refuse `--url`.
 
 </Note>
@@ -42,8 +42,8 @@ sbrs deferred --url https://example.com --assert title=Example --assert "text=h1
 Every other page command takes its page from `--url`:
 
 ```bash
-sbrs --url https://example.com get-title
-sbrs --url https://example.com get-text --css h1               # prints the element's text
+sbrs --url https://example.com title
+sbrs --url https://example.com text --css h1                   # prints the element's text
 sbrs --url https://example.com screenshot --path page.png
 sbrs --headless --url https://example.com assert-element --css h1
 ```
@@ -123,7 +123,7 @@ sbrs grid-node start --hub 127.0.0.1
 sbrs install --help                                # the flags of one command, ending with Examples:
 sbrs methods                                       # the common test methods, as called on sb
 sbrs options                                       # each browser option: flag, SB_* variable, settings key
-sbrs behave-options                                # how Python's behave -D options map to sbrs test
+sbrs bdd-options                                   # how Python's behave -D options map to sbrs test
 ```
 
 

@@ -62,7 +62,7 @@ async fn click_element(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector("selector")?;
     let timeout = args.seconds_or("timeout", 5.0)?;
     let session = ctx.session().await?;
-    let page = &session.page;
+    let page = &session.inner().page;
 
     if let Some(nth) = args.opt_i64("nth")? {
         let index = usize::try_from(nth)
@@ -131,7 +131,7 @@ async fn hover_action(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     )?;
     let timeout = args.seconds_or("timeout", 5.0)?;
     let session = ctx.session().await?;
-    let page = &session.page;
+    let page = &session.inner().page;
     let primary = page.locator(&selector).with_timeout(timeout);
 
     if action == "hover" {

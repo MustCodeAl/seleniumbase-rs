@@ -1,6 +1,6 @@
 //! JSON values, under this crate's name.
 //!
-//! The API trades in `serde_json` values: [`BaseCase::execute_script`](crate::BaseCase::execute_script)
+//! The API trades in `serde_json` values: `BaseCase::execute_script` (feature `webdriver`)
 //! returns one, and so do the pure CDP engine's `Page::evaluate` and the CDP commands. A W3C
 //! cookie object, as Python saves it, reads as a [`Cookie`](crate::Cookie) with [`from_value`].
 //! Import the type, the [`json!`] macro and [`from_value`] from here and a program needs no

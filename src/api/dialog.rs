@@ -48,6 +48,7 @@ pub fn show_message(title: &str, message: &str) {
 /// Displays a yes/no confirmation dialog.
 ///
 /// Returns `true` only if the person chose "Yes".
+#[must_use]
 pub fn show_confirm(title: &str, message: &str) -> bool {
     rfd::MessageDialog::new()
         .set_title(title)
@@ -117,6 +118,7 @@ pub fn try_prompt(
 ///
 /// Like [`try_prompt`], with the answer as a [`DialogResult`]. If nothing can
 /// ask, the result is "not confirmed" and the reason is logged.
+#[must_use]
 pub fn prompt(title: &str, message: &str, default: Option<&str>) -> DialogResult {
     let text = show_prompt(title, message, default);
     DialogResult {
@@ -126,6 +128,7 @@ pub fn prompt(title: &str, message: &str, default: Option<&str>) -> DialogResult
 }
 
 /// Opens a native file chooser dialog and returns the selected path.
+#[must_use]
 pub fn choose_file(title: &str) -> Option<String> {
     rfd::FileDialog::new()
         .set_title(title)
@@ -134,6 +137,7 @@ pub fn choose_file(title: &str) -> Option<String> {
 }
 
 /// Saves to a path chosen by the user.
+#[must_use]
 pub fn save_file(title: &str, default_name: &str) -> Option<String> {
     rfd::FileDialog::new()
         .set_title(title)

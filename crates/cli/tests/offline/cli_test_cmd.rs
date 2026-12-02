@@ -134,8 +134,8 @@ fn the_recorder_flags_reach_the_tests_one_at_a_time() {
         &[
             "--rec",
             "--rec-print",
-            "--rec-behave",
-            "--rec-sb-mgr",
+            "--rec-gherkin",
+            "--rec-script",
             "--rec-sleep",
             "test",
         ][..],
@@ -143,8 +143,8 @@ fn the_recorder_flags_reach_the_tests_one_at_a_time() {
             "test",
             "--rec",
             "--rec-print",
-            "--rec-behave",
-            "--rec-sb-mgr",
+            "--rec-gherkin",
+            "--rec-script",
             "--rec-sleep",
         ],
         &[
@@ -152,7 +152,7 @@ fn the_recorder_flags_reach_the_tests_one_at_a_time() {
             "--record-sleep",
             "--rec-gherkin",
             "--rec-print",
-            "--rec-sb-mgr",
+            "--rec-script",
             "test",
         ],
     ] {
@@ -167,8 +167,8 @@ fn the_recorder_flags_reach_the_tests_one_at_a_time() {
         for variable in [
             "SB_RECORDER=true",
             "SB_REC_PRINT=true",
-            "SB_REC_BEHAVE=true",
-            "SB_REC_SB_MGR=true",
+            "SB_REC_GHERKIN=true",
+            "SB_REC_SCRIPT=true",
             "SB_REC_SLEEP=true",
         ] {
             assert!(
@@ -315,7 +315,13 @@ fn n_and_s_set_the_threads_and_the_capture() {
 #[test]
 fn the_debug_modes_run_one_test_at_a_time_with_its_output() {
     let fixture = Fixture::new();
-    for flag in ["--pdb", "--trace", "--final-debug", "--ftrace", "--fdebug"] {
+    for flag in [
+        "--sbdb",
+        "--debug-on-fail",
+        "--debug",
+        "--debug-on-start",
+        "--debug-on-exit",
+    ] {
         let output = fixture.run(&["test", flag, "-n", "4"]);
         assert_eq!(
             cargo_args(&output),
@@ -323,16 +329,16 @@ fn the_debug_modes_run_one_test_at_a_time_with_its_output() {
             "{flag}"
         );
     }
-    let output = fixture.run(&["test", "--pdb"]);
-    assert!(has_var(&output, "SB_PDB=true"));
+    let output = fixture.run(&["test", "--sbdb"]);
+    assert!(has_var(&output, "SB_SBDB=true"));
 }
 
 #[test]
 fn a_debug_mode_refuses_nextest() {
     let fixture = Fixture::new();
-    let message = refused(&fixture.run(&["test", "--pdb", "--runner", "nextest"]));
+    let message = refused(&fixture.run(&["test", "--sbdb", "--runner", "nextest"]));
     assert!(
-        message.contains("--pdb needs the cargo runner: nextest gives tests no standard input"),
+        message.contains("--sbdb needs the cargo runner: nextest gives tests no standard input"),
         "{message}"
     );
 }
@@ -357,29 +363,27 @@ fn the_runner_comes_from_the_flag_or_the_variable() {
 }
 
 #[test]
-fn co_lists_the_tests_and_counts_them() {
+fn list_lists_the_tests_and_counts_them() {
     let fixture = Fixture::new();
-    for flag in ["--co", "--collect-only"] {
-        let output = fixture.run(&["test", flag]);
-        assert!(output.status.success(), "{flag}: {}", stderr(&output));
-        let out = stdout(&output);
-        assert!(
-            out.contains("login::valid\nlogin::bad\n\ncollected 2 items\n"),
-            "{flag}: {out}"
-        );
-        assert!(
-            !out.contains("args="),
-            "the stand-in's own output stays out: {out}"
-        );
-    }
+    let output = fixture.run(&["test", "--list"]);
+    assert!(output.status.success(), "--list: {}", stderr(&output));
+    let out = stdout(&output);
+    assert!(
+        out.contains("login::valid\nlogin::bad\n\ncollected 2 items\n"),
+        "--list: {out}"
+    );
+    assert!(
+        !out.contains("args="),
+        "the stand-in's own output stays out: {out}"
+    );
 }
 
 #[test]
-fn co_touches_no_folder() {
+fn list_touches_no_folder() {
     let fixture = Fixture::new();
     std::fs::create_dir(fixture.path("latest_logs")).unwrap();
     std::fs::write(fixture.path("latest_logs/old.txt"), "old").unwrap();
-    let output = fixture.run(&["test", "--co", "--archive-logs"]);
+    let output = fixture.run(&["test", "--list", "--archive-logs"]);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(fixture.path("latest_logs/old.txt").is_file());
     assert!(!fixture.path("archived_logs").exists());
@@ -529,13 +533,7 @@ fn two_browsers_are_refused() {
 #[test]
 fn options_that_do_nothing_are_accepted() {
     let fixture = Fixture::new();
-    let output = fixture.run(&[
-        "test",
-        "--fast",
-        "--with-selenium",
-        "--is_pytest",
-        "--uc-sub",
-    ]);
+    let output = fixture.run(&["test", "--fast", "--with-selenium", "--uc-sub"]);
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(cargo_args(&output), "test");
 }
@@ -566,13 +564,13 @@ fn the_exit_status_of_cargo_is_the_one_of_sbrs() {
 }
 
 #[test]
-fn behave_options_prints_the_table() {
+fn bdd_options_prints_the_table() {
     let fixture = Fixture::new();
-    let output = fixture.run(&["behave-options"]);
+    let output = fixture.run(&["bdd-options"]);
     assert!(output.status.success(), "{}", stderr(&output));
     let out = stdout(&output);
     assert!(out.contains("-D NAME[=VALUE]"), "{out}");
-    assert!(out.contains("sbrs test --co"), "{out}");
+    assert!(out.contains("sbrs test --list"), "{out}");
     assert!(out.contains("sbrs test --runner nextest"), "{out}");
 }
 
@@ -586,12 +584,12 @@ fn the_help_lists_the_options_in_groups() {
         "Browser and page options:",
         "Test data:",
         "Test run, debugging and reports:",
-        "--pdb",
+        "--sbdb",
         "--reruns",
         "--runner",
         "--demo-sleep",
         "-k",
-        "--co",
+        "--list",
         "Examples:",
     ] {
         assert!(out.contains(text), "{text} in:\n{out}");

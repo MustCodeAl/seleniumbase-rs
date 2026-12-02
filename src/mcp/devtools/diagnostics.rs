@@ -101,6 +101,7 @@ async fn audit_page<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, To
     let limit = bounded(&args, "limit", 50, 500)?;
     let mut session = ctx.session().await?;
     let page = session
+        .inner_mut()
         .evaluate("({ url: location.href, html: document.documentElement.outerHTML })")
         .await?;
     drop(session);
@@ -165,13 +166,13 @@ async fn get_console_messages<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
     let limit = bounded(&args, "limit", 100, 500)?;
     let mut session = ctx.session().await?;
     let mut messages = page_op(
-        &mut *session,
+        session.inner_mut(),
         "console",
         &json!({ "install": start, "clear": clear, "levels": levels, "limit": limit }),
     )
     .await?;
-    let page_errors = session.page_errors().await?;
-    let engine = session.engine();
+    let page_errors = session.inner_mut().page_errors().await?;
+    let engine = session.inner().engine();
     drop(session);
 
     let errors: Vec<Value> = page_errors
@@ -199,14 +200,14 @@ async fn get_failed_requests<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<O
     let clear = args.bool_or("clear", false)?;
     let limit = bounded(&args, "limit", 100, 500)?;
     let mut session = ctx.session().await?;
-    let timeline = page_op(&mut *session, "resources", &json!({ "limit": limit })).await?;
+    let timeline = page_op(session.inner_mut(), "resources", &json!({ "limit": limit })).await?;
     let watching = if watch {
-        session.watch_network().await?
+        session.inner_mut().watch_network().await?
     } else {
-        session.network_failures(false).is_some()
+        session.inner_mut().network_failures(false).is_some()
     };
-    let recorded = session.network_failures(clear);
-    let engine = session.engine();
+    let recorded = session.inner_mut().network_failures(clear);
+    let engine = session.inner().engine();
     drop(session);
 
     let mut answer = json!({

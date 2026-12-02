@@ -393,7 +393,7 @@ fn db_reporting_needs_the_turso_feature() {
 fn a_listing_is_no_run() {
     let fixture = Fixture::new();
 
-    let output = fixture.run(&["test", "--co", "--dashboard"]);
+    let output = fixture.run(&["test", "--list", "--dashboard"]);
 
     assert!(!fixture.path(".sbrs_run").exists());
     assert!(!fixture.path("dashboard.html").exists());

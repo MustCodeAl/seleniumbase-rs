@@ -46,6 +46,32 @@ run = [
   'cargo clippy --all-targets --features "mcp-server test-util plugins visual" -- -D warnings',
 ]
 
+[tasks.lint-matrix]
+description = "Full feature-matrix Clippy across default, no-default, cdp, playwright, and gui/tui"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+run = [
+  "cargo clippy -p seleniumbase-rs --no-default-features -- -D warnings",
+  "cargo clippy -p seleniumbase-rs-cdp --all-targets -- -D warnings",
+  'cargo clippy --all-targets --features "mcp-server mcp-tokensave test-util testing bdd profiling" -- -D warnings',
+  'cargo clippy -p seleniumbase-rs --all-targets --features "mcp-server mcp-tokensave test-util testing bdd allure tui plugins turso profiling" -- -D warnings',
+  "cargo clippy -p seleniumbase-rs-playwright --all-targets -- -D warnings",
+  "cargo check --all-targets --features gui,tui",
+]
+
+[tasks.doc-check]
+description = "Strict rustdoc -D warnings across feature matrices"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", RUSTDOCFLAGS = "-D warnings" }
+run = [
+  "cargo doc -p seleniumbase-rs --no-deps --no-default-features",
+  "cargo doc -p seleniumbase-rs-cdp --no-deps",
+  'cargo doc --no-deps --features "mcp-server mcp-tokensave test-util testing bdd profiling"',
+  'cargo doc --no-deps --features "mcp-server mcp-tokensave test-util testing bdd allure tui plugins turso gui visual pdf s3 profiling"',
+]
+
+[tasks.diagrams]
+description = "Check Mermaid diagrams in README.md and docs"
+run = "cargo run --manifest-path tools/diagrams/Cargo.toml -- --check README.md docs"
+
 [tasks.test]
 description = "The test suite; tests that need a real browser are ignored"
 env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
@@ -55,6 +81,44 @@ run = 'cargo test --features "mcp-server test-util plugins"'
 description = "Test the library alone, with its own default features (no command line)"
 env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
 run = "cargo test -p seleniumbase-rs"
+
+[tasks.test-no-default]
+description = "Verify zero thirtyfour dependency and run Pure CDP library tests (--no-default-features)"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+run = [
+  '! (cargo tree -p seleniumbase-rs --no-default-features | grep -q thirtyfour)',
+  '! (cargo tree -p seleniumbase-rs-cdp | grep -q thirtyfour)',
+  "cargo test --lib -p seleniumbase-rs --no-default-features",
+]
+
+[tasks.test-cdp]
+description = "Run unit tests for the standalone seleniumbase-rs-cdp crate"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+run = "cargo test -p seleniumbase-rs-cdp"
+
+[tasks.test-gate]
+description = "Run workspace standard feature tests and stealth contract tests"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+run = [
+  'cargo test --features "mcp-server test-util testing bdd"',
+  'cargo test -p seleniumbase-rs --features "plugins test-util" --test contract_stealth',
+]
+
+[tasks.test-contracts]
+description = "Compile and run contract test targets"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+run = [
+  'cargo test -p seleniumbase-rs --features "plugins test-util" --test contract_stealth',
+  'cargo test -p seleniumbase-rs --features "mcp-server test-util testing" --test contract_companion',
+]
+
+[tasks.test-playwright]
+description = "Lint and test the seleniumbase-rs-playwright bridge"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+run = [
+  "cargo clippy -p seleniumbase-rs-playwright --all-targets -- -D warnings",
+  "cargo test -p seleniumbase-rs-playwright",
+]
 
 # The library has no `playwright` feature (Stealthy Playwright Mode is the workspace crate
 # crates/playwright), so it is in neither feature list below. They need the system packages of the
@@ -83,6 +147,20 @@ run = [
   'cargo test --features "mcp-server test-util plugins"',
   'cargo test --features "visual test-util" --lib visual',
   "cargo deny --workspace check",
+]
+
+[tasks.gate-release]
+description = "Complete release gate: fmt, matrix clippy, strict rustdoc, no-default/cdp/workspace tests, diagrams, docs, deny"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+run = [
+  { task = "fmt" },
+  { task = "lint-matrix" },
+  { task = "doc-check" },
+  "cargo test --lib -p seleniumbase-rs --no-default-features",
+  "cargo test -p seleniumbase-rs-cdp",
+  'cargo test --features "mcp-server test-util testing bdd"',
+  { task = "diagrams" },
+  { task = "deny" },
 ]
 
 [tasks.chrome]

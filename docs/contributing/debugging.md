@@ -25,7 +25,7 @@ has for each, from turning on the logs to reproducing a failure without Chrome.
 
 <Visibility for="agents">
 
-Summary for AI exports: logs go to standard error. `sbrs` and `sbrs-mcp` read the filter from `SB_LOG_LEVEL`, else `RUST_LOG`, else `info`, and `SB_LOG_FORMAT=pretty|json`. A program installs logging with `seleniumbase_rs::init_tracing()` or `init_tracing_from_runtime(&RuntimeConfig::from_env()?)`. Debug features: `tokio-console` (build with `RUSTFLAGS="--cfg tokio_unstable"`) and `full-tracing`; `error-backtrace` is declared but nothing reads it. Run headed with `BrowserConfigBuilder::headless(false)`, `LaunchOptions::builder().headless(false)` or `sbrs --headed`. Save evidence with `Plugins` and `ScreenshotOnFailurePlugin` / `PageSourceOnFailurePlugin`. Reproduce without Chrome with `Browser::new_mocked()` (feature `test-util`). Check the setup with `sbrs doctor`. Pick log targets by module path, such as `RUST_LOG=info,seleniumbase_rs::browser=debug`. The MCP debugging tools are `diagnose_environment`, `diagnose_selector`, `get_console_messages`, `get_failed_requests` and `capture_debug_bundle`. To step through a test, build it with `CARGO_PROFILE_DEV_DEBUG=2` (the repository's check environment sets `0`, which leaves out the debug information a debugger needs) and start `rust-lldb` on the test binary, or use a CodeLLDB launch configuration with a `cargo` property.
+Summary for AI exports: logs go to standard error. `sbrs` and `sbrs-mcp` read the filter from `SB_LOG_LEVEL`, else `RUST_LOG`, else `info`, and `SB_LOG_FORMAT=pretty|json`. A program installs logging with `seleniumbase_rs::init_tracing()` or `init_tracing_from_runtime(&RuntimeConfig::from_env()?)`. Debug features: `tokio-console` (build with `RUSTFLAGS="--cfg tokio_unstable"`) and `full-tracing`; `error-backtrace` attaches a backtrace to every `SeleniumBaseError` when `RUST_BACKTRACE` is set (`backtrace()`, printed by `{:?}` and `format_pretty`), and `install_panic_hook()` prints panics and their backtraces in colour. Run headed with `BrowserConfigBuilder::headless(false)`, `LaunchOptions::builder().headless(false)` or `sbrs --headed`. Save evidence with `Plugins` and `ScreenshotOnFailurePlugin` / `PageSourceOnFailurePlugin`. Reproduce without Chrome with `Browser::new_mocked()` (feature `test-util`). Check the setup with `sbrs doctor`. Pick log targets by module path, such as `RUST_LOG=info,seleniumbase_rs::browser=debug`. The MCP debugging tools are `diagnose_environment`, `diagnose_selector`, `get_console_messages`, `get_failed_requests` and `capture_debug_bundle`. To step through a test, build it with `CARGO_PROFILE_DEV_DEBUG=2` (the repository's check environment sets `0`, which leaves out the debug information a debugger needs) and start `rust-lldb` on the test binary, or use a CodeLLDB launch configuration with a `cargo` property.
 
 </Visibility>
 
@@ -232,12 +232,16 @@ that reads or prints them.
 
 </Accordion>
 
-<Accordion title="error-backtrace: declared, not used" icon="circle-exclamation">
+<Accordion title="error-backtrace: where an error was made" icon="circle-exclamation">
 
-The feature is declared in `Cargo.toml`, but no code reads it, so turning it on
-changes nothing, and `SeleniumBaseError` carries no backtrace. For a panic, set
-`RUST_BACKTRACE=1` (or `full`). For a returned error, add context with
-`.sb_context(...)` and read its `hint()`.
+With the feature on and `RUST_BACKTRACE=1` (or `RUST_LIB_BACKTRACE=1`) set, every
+`SeleniumBaseError` records the backtrace of the place it was made.
+`SeleniumBaseError::backtrace()` returns it, and `{:?}` and `format_pretty` print it,
+highlighted when standard error is a terminal. Without the variable nothing is
+captured (the error grows by one word, and each new error checks the variable). For a panic, call
+`seleniumbase_rs::install_panic_hook()` (the runners and `sbrs` do) and set
+`RUST_BACKTRACE=1`. For a returned error, also add context with `.sb_context(...)`
+and read its `hint()`.
 
 </Accordion>
 

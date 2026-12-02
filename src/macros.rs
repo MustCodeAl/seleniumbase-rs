@@ -1,9 +1,8 @@
 //! Convenience macros for writing SeleniumBase Rust tests.
 //!
 //! These macros reduce boilerplate for common patterns such as constructing a
-//! selector or running a [`BaseCase`](crate::BaseCase) test. They are
-//! intended to be used inside `async` test functions (for example those created
-//! with [`sb_test!`](crate::sb_test)).
+//! selector or (with the `webdriver` feature) running a `BaseCase` test with
+//! `sb_test!`.
 
 /// Builds a [`SelectorRef`](crate::SelectorRef) variant at compile time.
 ///
@@ -86,6 +85,7 @@ macro_rules! selector {
 ///     Ok(())
 /// });
 /// ```
+#[cfg(feature = "webdriver")]
 #[macro_export]
 macro_rules! sb_test {
     ($name:ident, $config:expr, |$sb:ident| $body:expr) => {

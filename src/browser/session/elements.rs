@@ -296,7 +296,7 @@ impl BrowserSession {
     /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
     /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the attribute fails.
     pub async fn attribute(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
         attribute_name: &str,
     ) -> Result<Option<String>, SeleniumBaseError> {

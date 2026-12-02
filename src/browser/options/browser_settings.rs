@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::chromium_settings::ChromiumSettings;
 use super::proxy_settings::ProxySettings;
 use super::{DeviceMetrics, LaunchSwitch, VirtualDisplay, WindowPosition, WindowSize};
-use crate::browser::config::Browser;
+use crate::browser::kind::Browser;
 use crate::config::ad_block_list::AdBlockList;
 
 /// What both engines start: the browser, its window, its proxy, its profile and its
@@ -80,7 +80,7 @@ pub struct BrowserSettings {
     /// with [`ad_block_list`](Self::ad_block_list). The block belongs to a window, so the
     /// session repeats it for each window it switches to with `switch_to_window` or
     /// `switch_to_new_window`; a window reached some other way needs
-    /// [`BrowserSession::apply_ad_block`](crate::browser::session::BrowserSession::apply_ad_block).
+    /// `BrowserSession::apply_ad_block` (feature `webdriver`).
     ///
     /// What it does not reach, as seen in Chrome 155 (`tests/ad_block_chrome.rs`): a URL that
     /// names a port is not matched, and a frame of another site is not stopped from loading,

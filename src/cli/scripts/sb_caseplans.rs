@@ -27,6 +27,11 @@ const CASE_PLANS: &str = r#"# Test Case Plans
 ///
 /// An existing `CASE_PLANS.md` holds the user's plans and is never replaced:
 /// that is an [`std::io::ErrorKind::AlreadyExists`] error.
+///
+/// # Errors
+///
+/// Returns [`std::io::ErrorKind::AlreadyExists`] if `CASE_PLANS.md` already exists,
+/// or any I/O error writing the file.
 pub fn run_caseplans() -> std::io::Result<PathBuf> {
     let path = PathBuf::from(FILE_NAME);
     write_case_plans(&path)?;
@@ -34,6 +39,11 @@ pub fn run_caseplans() -> std::io::Result<PathBuf> {
 }
 
 /// Writes the starter plan to `path`, which must not exist yet.
+///
+/// # Errors
+///
+/// Returns [`std::io::ErrorKind::AlreadyExists`] if `path` exists, or any I/O
+/// error creating parent directories or writing the file.
 pub fn write_case_plans(path: &Path) -> std::io::Result<()> {
     write_new_file(path, CASE_PLANS)
 }

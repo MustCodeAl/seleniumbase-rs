@@ -6,8 +6,7 @@ sidebarTitle: "Cloud uploads"
 SeleniumBase for Rust can upload test artifacts (screenshots, logs, PDFs) to
 Amazon S3 directly from core (`s3` feature), and to Azure Blob Storage and
 Google Cloud Storage via [`seleniumbase-rs-plugin-cloud-logging`](/plugins/community/cloud-logging)
-in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)
-(moved out of core in `v0.10.0`).
+in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins).
 
 These types are uploaders (and, for `cloud-logging`, an optional `on_close` /
 `Task` plugin): call them after a test, for example on the screenshot a failure
@@ -26,7 +25,7 @@ plugin saved. See [Test Plugins](/plugins/test-plugins) for test lifecycle hooks
 
 <Visibility for="agents">
 
-Summary for AI exports: `S3LoggingPlugin::upload_file(bucket, key, path, region)` lives in `seleniumbase-rs` behind feature `s3` (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional `AWS_REGION` and `AWS_ENDPOINT_URL`). In v0.10.0, Azure Blob Storage and Google Cloud Storage uploaders moved to `seleniumbase-rs-plugin-cloud-logging` (`/plugins/community/cloud-logging`): `AzureBlobUploader::from_env()?.upload(path)` (`AZURE_BLOB_URL` SAS URL) and `GcsUploader::from_env()?.upload(path, object_name)` (`SB_GCS_BUCKET`, `GCS_ACCESS_TOKEN`).
+Summary for AI exports: `S3LoggingPlugin::upload_file(bucket, key, path, region)` lives in `seleniumbase-rs` behind feature `s3` (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional `AWS_REGION` and `AWS_ENDPOINT_URL`). Azure Blob Storage and Google Cloud Storage uploaders live in `seleniumbase-rs-plugin-cloud-logging` (`/plugins/community/cloud-logging`): `AzureBlobUploader::from_env()?.upload(path)` (`AZURE_BLOB_URL` SAS URL) and `GcsUploader::from_env()?.upload(path, object_name)` (`SB_GCS_BUCKET`, `GCS_ACCESS_TOKEN`).
 
 </Visibility>
 
@@ -38,8 +37,8 @@ Enable `s3` on `seleniumbase-rs` for AWS/S3-compatible uploads, and add `seleniu
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.11.0", features = ["s3"] }
-seleniumbase-rs-plugin-cloud-logging = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", tag = "v0.10.0" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.15.0", features = ["s3"] }
+seleniumbase-rs-plugin-cloud-logging = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", branch = "main" }
 ```
 
 ```bash Command line

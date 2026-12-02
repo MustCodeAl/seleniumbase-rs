@@ -126,3 +126,14 @@ async fn signed_in(page: &Page) -> Result<(), seleniumbase_rs::SeleniumBaseError
 | `to_contain_title(fragment)` | The title contains `fragment`. |
 | `to_have_url(url)` | The URL is exactly `url`. |
 | `to_contain_url(fragment)` | The URL contains `fragment`. |
+
+## ResilientLocator
+
+`page.resilient_locator(candidates)` (also re-exported at the crate root as `seleniumbase_rs::ResilientLocator`) holds an ordered list of fallback selectors and caches the index of the last selector that succeeded (logging a `tracing::warn!` on selector fallback).
+
+| Method | Description |
+|--------|-------------|
+| `ResilientLocator::new(page, candidates)` | Wraps `page` and a `Vec<Selector>` in priority order. |
+| `candidates()` | Returns `&[Selector]`. |
+| `active_selector()` | Returns `Option<&Selector>` for the currently cached candidate. |
+| `click()`, `hover()`, `type_text(text)`, `text()`, `is_visible()` | Runs against the cached candidate first, falling back through remaining candidates on failure. |

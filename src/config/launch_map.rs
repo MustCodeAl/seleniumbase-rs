@@ -19,6 +19,7 @@ impl Settings {
     /// Turns on what only the whole process can switch: `crumbs` keeps no cookies of a reused
     /// browser, as `browser::reuse::set_crumbs(true)` does.
     pub(super) fn apply_process_wide(&self) {
+        #[cfg(feature = "webdriver")]
         if self.session.crumbs {
             crate::browser::reuse::set_crumbs(true);
         }
@@ -490,7 +491,7 @@ mod tests {
     fn the_variable_names_the_settings_file_and_the_table_reads_the_new_keys() {
         let file = settings_file(
             "named",
-            "dark_mode = true\nwindow_size = \"1000,700\"\n[test]\nenv = \"qa\"\npdb = true\nreruns = 2\n",
+            "dark_mode = true\nwindow_size = \"1000,700\"\n[test]\nenv = \"qa\"\ndebug_on_fail = true\nreruns = 2\n",
         );
         let named = file.display().to_string();
         let check = Settings::check_with(None::<&std::path::Path>, |name| {
@@ -499,7 +500,7 @@ mod tests {
         assert!(check.problems.is_empty(), "{:?}", check.problems);
         assert_eq!(check.file.as_deref(), Some(file.as_path()));
         let settings = check.settings;
-        assert!(settings.browser.has(LaunchSwitch::DarkMode) && settings.test.pdb);
+        assert!(settings.browser.has(LaunchSwitch::DarkMode) && settings.test.debug_on_fail);
         assert_eq!(settings.test.data.env(), "qa");
         assert_eq!(settings.test.reruns, 2);
         assert_eq!(

@@ -57,7 +57,7 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
 async fn manage_cookies(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     let action = args.choice("action", &["get_all", "clear", "save", "load"], "get_all")?;
     let session = ctx.session().await?;
-    let cookies = session.page.cookies();
+    let cookies = session.inner().page.cookies();
 
     match action {
         "get_all" => json_output(cookies.all().await?),
@@ -96,9 +96,9 @@ async fn manage_storage(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> 
     let action = args.choice("action", &["get", "set"], "get")?;
     let session = ctx.session().await?;
     let storage = if which == "local" {
-        session.page.local_storage()
+        session.inner().page.local_storage()
     } else {
-        session.page.session_storage()
+        session.inner().page.session_storage()
     };
 
     if action == "get" {

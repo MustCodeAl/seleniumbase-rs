@@ -652,9 +652,9 @@ fn a_misspelt_option_of_a_task_plugin_stops_the_run_before_a_browser_starts() {
 fn other_commands_that_start_a_browser_get_the_plugins_too() {
     // A page command acts on the start page, which may be named after the command too.
     for command in [
-        &["get-title", "--url", "https://example.test/"][..],
+        &["title", "--url", "https://example.test/"][..],
         &["smoke", "https://example.test/", "--title-contains", "Fake"],
-        &["--url", "https://example.test/", "get-current-url"],
+        &["--url", "https://example.test/", "url"],
     ] {
         let run = against_a_fake_server(None, &[], &["--plugin", "shield"], command);
         assert!(run.output.status.success(), "{command:?}: {}", run.stderr());

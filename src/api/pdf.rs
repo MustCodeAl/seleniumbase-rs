@@ -28,11 +28,18 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
+use std::time::Duration;
 
 use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The most bytes [`extract_text_from_url`] will download.
 pub const MAX_DOWNLOAD_BYTES: usize = 100 * 1024 * 1024;
+
+/// How long [`extract_text_from_url`] waits to connect to the server.
+const DOWNLOAD_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long [`extract_text_from_url`] waits for the next bytes before timing out.
+const DOWNLOAD_READ_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// A PDF opened for reading its text.
 ///
@@ -95,6 +102,7 @@ impl PdfReader {
     }
 
     /// The number of pages.
+    #[must_use]
     pub fn page_count(&self) -> usize {
         self.document.get_pages().len()
     }
@@ -239,8 +247,9 @@ pub fn extract_text_from_bytes(bytes: &[u8]) -> Result<String, SeleniumBaseError
 /// # Errors
 ///
 /// Returns [`ErrorKind::Download`] if the request fails, the server
-/// answers with an error status, or the file is larger than
-/// [`MAX_DOWNLOAD_BYTES`], or when the server cannot be reached or stops sending (the timeouts of [`http_client`](crate::browser::chrome_for_testing::http_client)); otherwise see [`PdfReader::from_bytes`].
+/// answers with an error status, the file is larger than
+/// [`MAX_DOWNLOAD_BYTES`], or the server cannot be reached within 30 seconds
+/// or stops sending for 60 seconds; otherwise see [`PdfReader::from_bytes`].
 pub async fn extract_text_from_url(url: &str) -> Result<String, SeleniumBaseError> {
     let download = |reason: String| {
         SeleniumBaseError::from(ErrorKind::Download {
@@ -249,7 +258,12 @@ pub async fn extract_text_from_url(url: &str) -> Result<String, SeleniumBaseErro
         })
     };
     crate::install_tls_provider();
-    let mut response = crate::browser::chrome_for_testing::http_client(None)?
+    let client = reqwest::Client::builder()
+        .connect_timeout(DOWNLOAD_CONNECT_TIMEOUT)
+        .read_timeout(DOWNLOAD_READ_TIMEOUT)
+        .build()
+        .map_err(|error| download(error.to_string()))?;
+    let mut response = client
         .get(url)
         .send()
         .await

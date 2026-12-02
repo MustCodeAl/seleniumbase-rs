@@ -350,10 +350,19 @@ into a fixture that reproduces the gap.
 
 The other parts of the library that bear on CAPTCHAs are the general ones: a
 real, trusted browser with a coherent fingerprint is judged better than an
-inconsistent one (see [Detection](/concepts/detection)), and a saved session can
+inconsistent one (see [Detection](/concepts/detection) and
+[Stealth API: core (Layer 0)](/stealth/api/core/overview)), and a saved session can
 carry a clearance cookie over to a later run (see
 [Sessions, cookies and storage](/concepts/sessions-and-state)). Neither
 promises to avoid a challenge.
+
+For code that runs across either engine, [`CaptchaApi`](/api/traits#captchaapi)
+exposes `solve_captcha` and `solve_captcha_with` uniformly on both `BaseCase`
+and `sb_cdp::Page`. When a step fails, `error.remediation()` returns
+[`ErrorRemediation::SolveChallenge`](/api/error-config-browser#errors-error) for
+`ErrorKind::Captcha`, distinguishing challenge recovery from plain transient
+retries (`ErrorRemediation::Retry` paired with `RetryPolicy`) and session
+restarts (`ErrorRemediation::RestartSession`).
 
 <Warning>
 

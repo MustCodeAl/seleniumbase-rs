@@ -6,9 +6,7 @@ description: "Standalone OCR plugin providing pinned model cache resolution (SB_
 
 <Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge>
 
-`seleniumbase-rs-plugin-ocr` (`plugins/ocr` in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)) manages OCR model cache resolution, SHA-256 integrity checks, PNG validation, and `Task` execution for screenshot text extraction workflows.
-
-In `v0.10.0`, OCR support moved out of `seleniumbase-rs` core (`src/ocr.rs`) into this standalone plugin crate so core builds do not carry OCR dependencies.
+`seleniumbase-rs-plugin-ocr` (`plugins/ocr` in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)) manages OCR model cache resolution, SHA-256 integrity checks, PNG validation, and `Task` execution for screenshot text extraction workflows without adding OCR dependencies to core `seleniumbase-rs` builds.
 
 <Visibility for="agents">
 

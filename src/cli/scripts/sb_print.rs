@@ -16,6 +16,10 @@ use std::fs;
 /// std::fs::write(&path, b"caf\xe9").unwrap();
 /// assert_eq!(print_file(&path).unwrap(), "caf\u{fffd}");
 /// ```
+///
+/// # Errors
+///
+/// Returns any [`std::io::Error`] from reading `filename`.
 pub fn print_file(filename: impl AsRef<std::path::Path>) -> std::io::Result<String> {
     let bytes = fs::read(filename)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())

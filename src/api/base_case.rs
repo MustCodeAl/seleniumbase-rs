@@ -309,6 +309,7 @@ impl BaseCase {
 
     /// Creates a `BaseCase` without a live browser session. Useful for unit tests
     /// of helper methods that do not interact with the browser.
+    #[must_use]
     pub fn without_session(config: BrowserConfig) -> Self {
         Self::with_session(config, BrowserSession::disconnected())
     }
@@ -1909,7 +1910,7 @@ impl BaseCase {
     /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed, or the driver
     /// error when reading the attribute.
     pub async fn attribute(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
         attribute_name: &str,
     ) -> Result<Option<String>, SeleniumBaseError> {
@@ -1917,7 +1918,7 @@ impl BaseCase {
     }
 
     async fn attribute_inner(
-        &mut self,
+        &self,
         css: &Selector,
         attribute_name: &str,
     ) -> Result<Option<String>, SeleniumBaseError> {

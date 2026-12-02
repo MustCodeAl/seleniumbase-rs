@@ -170,9 +170,9 @@ fn is_read_as_text(row: &OptionSpec) -> bool {
 /// The four recorder switches, which a `[test]` table still holds.
 const RECORDER_VARIABLES: [&str; 4] = [
     "SB_RECORDER",
-    "SB_REC_BEHAVE",
+    "SB_REC_GHERKIN",
     "SB_REC_PRINT",
-    "SB_REC_SB_MGR",
+    "SB_REC_SCRIPT",
 ];
 
 /// Whether the row is an option of the test run: `sbrs options` lists it with `--all` only.
@@ -595,7 +595,7 @@ fn variable_cell(row: &OptionSpec) -> &'static str {
 /// let text = render_options(false);
 /// assert!(text.contains("--block-images"));
 /// assert!(text.contains("SB_BLOCK_IMAGES"));
-/// assert!(!text.contains("SB_PDB"));
+/// assert!(!text.contains("SB_SBDB"));
 /// ```
 #[must_use]
 pub fn render_options(all: bool) -> String {
@@ -687,7 +687,7 @@ mod tests {
         let table = toml_file("[test]\nrecorder = true\nrec-print = true\nthreads = 4\n").unwrap();
         assert!(flat.browser.has(LaunchSwitch::RecorderMode));
         assert!(flat.browser.has(LaunchSwitch::RecPrint));
-        assert!(!flat.browser.has(LaunchSwitch::RecBehave));
+        assert!(!flat.browser.has(LaunchSwitch::RecGherkin));
         assert_eq!(flat.test.threads, Some(4));
         assert_eq!(flat, table);
         // Written twice, in the table and flat, it is one setting twice.
@@ -736,7 +736,7 @@ mod tests {
 
     #[test]
     fn a_shorthand_and_a_typo_are_not_keys() {
-        for key in ["chrome", "headed", "uc", "blok_images", "pdb", ""] {
+        for key in ["chrome", "headed", "uc", "blok_images", "sbdb", ""] {
             assert_eq!(settings_key(key), None, "{key}");
         }
     }
@@ -762,7 +762,7 @@ mod tests {
                 .is_none()
         );
         assert!(
-            find_option("--pdb")
+            find_option("--sbdb")
                 .and_then(OptionSpec::flat_key)
                 .is_none()
         );
@@ -827,8 +827,8 @@ mod tests {
 
     #[test]
     fn the_tables_of_the_file_are_kept() {
-        let settings = toml_file("[test]\npdb = true\n").unwrap();
-        assert!(settings.test.pdb);
+        let settings = toml_file("[test]\ndebug_on_fail = true\n").unwrap();
+        assert!(settings.test.debug_on_fail);
     }
 
     #[test]
@@ -865,8 +865,8 @@ mod tests {
         for row in listed_options(false) {
             assert!(!row.field.starts_with("test."), "{}", row.long);
         }
-        assert!(!text.contains("SB_PDB"));
-        assert!(render_options(true).contains("SB_PDB"));
+        assert!(!text.contains("SB_SBDB"));
+        assert!(render_options(true).contains("SB_SBDB"));
     }
 
     #[test]

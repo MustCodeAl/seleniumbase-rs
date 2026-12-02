@@ -326,12 +326,12 @@ fn options_lists_the_table() {
     assert!(listing.contains("--dark-mode, --dark"));
     assert!(listing.contains("SB_DARK_MODE"));
     assert!(
-        !listing.contains("SB_PDB"),
+        !listing.contains("SB_SBDB"),
         "the test options are listed by --all"
     );
 
     let all = stdout(&sbrs(dir.path(), &[], &["options", "--all"]));
-    assert!(all.contains("SB_PDB"));
+    assert!(all.contains("SB_SBDB"));
 
     let markdown = stdout(&sbrs(dir.path(), &[], &["options", "--markdown"]));
     assert!(markdown.starts_with("| Flag | Variable |"), "{markdown}");

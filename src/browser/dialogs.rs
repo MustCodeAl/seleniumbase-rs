@@ -179,7 +179,7 @@ pub(crate) struct PureDialogs {
 }
 
 impl PureDialogs {
-    pub(super) fn new(page: Page, watch: Arc<DialogWatch>) -> Self {
+    pub(crate) fn new(page: Page, watch: Arc<DialogWatch>) -> Self {
         Self { page, watch }
     }
 

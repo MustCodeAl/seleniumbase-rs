@@ -90,7 +90,7 @@ impl OptionKind {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct OptionSpec {
     /// The path of the field in [`Settings`] as it is serialized (`browser.proxy.server`,
-    /// `browser.switches.dark-mode`, `run.demo_mode`, `report.html`, `test.pdb`), or `none` when the
+    /// `browser.switches.dark-mode`, `run.demo_mode`, `report.html`, `test.debug_on_fail`), or `none` when the
     /// row has no field. Several rows may write one field (`browser.window_size`).
     pub field: &'static str,
     /// The canonical flag, without the dashes: `dark-mode`.
@@ -154,7 +154,7 @@ impl OptionSpec {
 
     /// The key a settings file writes at its top level for the row's setting (`dark_mode`,
     /// `demo`, `timeout_seconds`), or `None` when the setting has only the key of its table
-    /// (`[test] pdb`, `[report] html`).
+    /// (`[test] debug_on_fail`, `[report] html`).
     #[must_use]
     pub fn flat_key(&self) -> Option<&'static str> {
         if !self.has_field()
@@ -195,7 +195,7 @@ pub fn find_option(flag: &str) -> Option<&'static OptionSpec> {
 
 /// The keys a settings file writes at its top level (`dark_mode = true`): the variable of the row,
 /// then the key. The variable names the row, because several rows may write one field. A row
-/// not listed here has no key of its own (`[test] pdb`, `[report] html`).
+/// not listed here has no key of its own (`[test] debug_on_fail`, `[report] html`).
 const FLAT_KEYS: &[(&str, &str)] = &[
     ("SB_BROWSER", "browser"),
     ("SB_HEADLESS", "headless"),
@@ -282,9 +282,9 @@ const FLAT_KEYS: &[(&str, &str)] = &[
     ("SB_DISABLE_BEFOREUNLOAD", "disable_beforeunload"),
     ("SB_TIMEOUT_MULTIPLIER", "timeout_multiplier"),
     ("SB_RECORDER", "recorder"),
-    ("SB_REC_BEHAVE", "rec_behave"),
+    ("SB_REC_GHERKIN", "rec_gherkin"),
     ("SB_REC_PRINT", "rec_print"),
-    ("SB_REC_SB_MGR", "rec_sb_mgr"),
+    ("SB_REC_SCRIPT", "rec_script"),
 ];
 
 /// `--env`: one of the 24 environments, in lower case.
@@ -841,9 +841,9 @@ macro_rules! sb_test_options {
             (test.data.var3, "var3", [], [], "SB_VAR3", [value(Text)], "A free variable for the tests (SB_VAR3)"),
             (test.data.variables, "variables", [], [], "SB_VARIABLES", [custom(Dict, set_variables)], "A dictionary of values: JSON or a Python dictionary literal (SB_VARIABLES)"),
             // Debug modes, run control and evidence.
-            (test.pdb, "pdb", [], [], "SB_PDB", [switch], "Stop in a post-mortem prompt when a test fails (SB_PDB)"),
-            (test.trace, "trace", [], [], "SB_TRACE", [switch], "Stop in a prompt before each test's body (SB_TRACE)"),
-            (test.final_debug, "final-debug", ["fdebug", "final-trace", "ftrace"], [], "SB_FINAL_DEBUG", [switch], "Stop in a prompt after each test, before the browser quits (SB_FINAL_DEBUG)"),
+            (test.debug_on_fail, "sbdb", ["debug-on-fail", "debug"], [], "SB_SBDB", [switch], "Stop in an sbdb post-mortem prompt when a test fails (SB_SBDB)"),
+            (test.debug_on_start, "debug-on-start", [], [], "SB_DEBUG_ON_START", [switch], "Stop in an sbdb prompt before each test's body (SB_DEBUG_ON_START)"),
+            (test.debug_on_exit, "debug-on-exit", [], [], "SB_DEBUG_ON_EXIT", [switch], "Stop in an sbdb prompt after each test, before the browser quits (SB_DEBUG_ON_EXIT)"),
             (test.reruns, "reruns", [], [], "SB_RERUNS", [value(Count)], "Run a failing test again this many times (SB_RERUNS)"),
             (test.reruns_delay, "reruns-delay", [], [], "SB_RERUNS_DELAY", [value(Seconds)], "Seconds to wait between reruns (SB_RERUNS_DELAY)"),
             (test.time_limit, "time-limit", ["timelimit"], [], "SB_TIME_LIMIT", [value(Seconds)], "Fail a test that runs longer than this many seconds (SB_TIME_LIMIT)"),
@@ -864,18 +864,13 @@ macro_rules! sb_test_options {
             (report.with_s3_logging, "with-s3-logging", [], [], "SB_WITH_S3_LOGGING", [switch], "Upload each test's logs to S3 (SB_WITH_S3_LOGGING)"),
             // The recorder.
             (browser.switches, "rec", ["record", "recorder", "codegen"], ["recorder_ext"], "SB_RECORDER", [switch_in(RecorderMode, "recorder-mode")], "Record the browser actions as a test (SB_RECORDER)"),
-            (browser.switches, "rec-behave", ["rec-gherkin"], [], "SB_REC_BEHAVE", [switch_in(RecBehave, "rec-behave")], "Also write the recording as a Gherkin feature (SB_REC_BEHAVE)"),
+            (browser.switches, "rec-gherkin", [], ["rec_behave"], "SB_REC_GHERKIN", [switch_in(RecGherkin, "rec-gherkin")], "Also write the recording as a Gherkin feature (SB_REC_GHERKIN)"),
             (browser.switches, "rec-print", [], [], "SB_REC_PRINT", [switch_in(RecPrint, "rec-print")], "Print the recording when the test ends (SB_REC_PRINT)"),
-            (browser.switches, "rec-sb-mgr", [], [], "SB_REC_SB_MGR", [switch_in(RecSbMgr, "rec-sb-mgr")], "Write the recording as a script (SB_REC_SB_MGR)"),
+            (browser.switches, "rec-script", [], ["rec_sb_mgr"], "SB_REC_SCRIPT", [switch_in(RecScript, "rec-script")], "Write the recording as a script (SB_REC_SCRIPT)"),
             // Accepted and ignored, or not a flag.
             (none, "all-scripts", [], [], "", [cli("sbrs test runs every example after the tests")], "Run every example after the tests"),
-            (none, "with-testing-base", [], [], "", [noop("always on in the sb fixture, as upstream")], "Accepted and ignored"),
-            (none, "with-basic-test-info", [], [], "", [noop("always on in the sb fixture, as upstream")], "Accepted and ignored"),
-            (none, "with-page-source", [], [], "", [noop("always on in the sb fixture, as upstream")], "Accepted and ignored"),
-            (none, "with-screen-shots", [], [], "", [noop("always on in the sb fixture, as upstream")], "Accepted and ignored"),
             (none, "log-path", [], [], "", [noop("deprecated upstream; logs always go to latest_logs/")], "Accepted and ignored"),
             (none, "with-selenium", [], [], "", [noop("deprecated upstream; always on")], "Accepted and ignored"),
-            (none, "is-pytest", [], [], "", [noop("an internal pytest flag")], "Accepted and ignored"),
             (none, "uc-sub", ["uc-subprocess"], [], "", [noop("deprecated upstream; undetected mode always uses a subprocess")], "Accepted and ignored"),
             (none, "enable-ws", ["enable-web-security"], [], "", [noop("web security is never switched off unless asked")], "Accepted and ignored"),
             (none, "fast", ["fast-mode"], [], "", [noop("the CDP engine makes no wait to skip")], "Accepted and ignored"),
@@ -1011,9 +1006,9 @@ mod tests {
 
     #[test]
     fn a_switch_reads_true_and_false_and_refuses_the_rest() {
-        let (settings, problems) = read_all(&[("SB_DARK_MODE", "true"), ("SB_PDB", "1")]);
+        let (settings, problems) = read_all(&[("SB_DARK_MODE", "true"), ("SB_SBDB", "1")]);
         assert!(problems.is_empty());
-        assert!(settings.browser.has(LaunchSwitch::DarkMode) && settings.test.pdb);
+        assert!(settings.browser.has(LaunchSwitch::DarkMode) && settings.test.debug_on_fail);
 
         let (settings, problems) = read_all(&[("SB_DARK_MODE", "off")]);
         assert!(problems.is_empty() && !settings.browser.has(LaunchSwitch::DarkMode));

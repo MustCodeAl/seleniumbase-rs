@@ -66,6 +66,7 @@ impl OrphanGuard {
     }
 
     /// Puts the process `command` starts into the guarded group.
+    #[cfg(any(feature = "webdriver", test))]
     pub(crate) fn enroll(&self, command: &mut std::process::Command) {
         #[cfg(unix)]
         if let Some(group) = self.group() {

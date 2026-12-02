@@ -50,18 +50,18 @@ assert!(!args.is_empty() || !overrides.is_empty());
 | `override_user_agent` | `pub async fn override_user_agent(cdp: &CdpClient, user_agent: &str, locale: Option<&str>) -> Result<(), SeleniumBaseError>` | Sends `Network.setUserAgentOverride` (and optional `acceptLanguage`). |
 | `override_timezone` | `pub async fn override_timezone(cdp: &CdpClient, timezone_id: &str) -> Result<(), SeleniumBaseError>` | Sends `Emulation.setTimezoneOverride`. |
 | `override_geolocation` | `pub async fn override_geolocation(cdp: &CdpClient, latitude: f64, longitude: f64, accuracy: f64) -> Result<(), SeleniumBaseError>` | Sends `Emulation.setGeolocationOverride`. |
-| `clear_cdc_properties` | `pub async fn clear_cdc_properties(cdp: &CdpClient) -> Result<(), SeleniumBaseError>` | Evaluates `CLEAR_CDC_SCRIPT` via `Runtime.evaluate`, returning `SeleniumBaseError::Unsupported` on exception details. |
+| `clear_cdc_properties` | `pub async fn clear_cdc_properties(cdp: &CdpClient) -> Result<(), SeleniumBaseError>` | Evaluates `CLEAR_CDC_SCRIPT` via `Runtime.evaluate`, returning an `ErrorKind::CdpDriver` error on failure. |
 
 ---
 
 ## Core Layer-0 re-exports under `client`
 
-`seleniumbase_rs_stealth::client` re-exports core's undetected binary/process/behavior utilities alongside `apply`, `script`, `providers`, `evasions`, and `uc`:
+`seleniumbase_rs_stealth::client` re-exports core's Layer-0 utilities ([Stealth API: core](/stealth/api/core/overview)) alongside `apply`, `script`, `providers`, `evasions`, and `uc`:
 
 | Alias in `client` | Underlying module in `seleniumbase_rs` | Purpose |
 |---|---|---|
 | `client::patcher` | `seleniumbase_rs::undetected::patcher` | `ChromeBinaryPatcher`, `ChromedriverPatcher`, `EnginePatch`, `PatchPreset`, `PatchedBrowserBundle`, `engine_spoofing_args`, `find_system_chrome`, `find_system_chrome_with` |
-| `client::dprocess` | `seleniumbase_rs::undetected::dprocess` | Detached browser process spawning and reaping |
-| `client::reactor` | `seleniumbase_rs::undetected::reactor` | Process/handle watcher |
-| `client::behavior` / `humanize` | `seleniumbase_rs::sb_cdp::human::{behavior, humanize}` | Bezier mouse trajectories and Gaussian typing |
-| `client::cdp` | `seleniumbase_rs::browser::devtools` | Low-level `CdpClient` |
+| `client::dprocess` | `seleniumbase_rs::undetected::dprocess` | Detached browser process spawning and reaping (`start_detached`, `start_chromedriver`, `kill_process`) |
+| `client::reactor` | `seleniumbase_rs::undetected::reactor` | Background `CdpReactor` intercepting `Fetch.requestPaused` to mutate headers |
+| `client::behavior` / `humanize` | `seleniumbase_rs::sb_cdp::human::{behavior, humanize}` | Minimum-jerk Bézier mouse trajectories, `Behavior`, `Humanizer`, and Gaussian typing delays |
+| `client::cdp` | `seleniumbase_rs::browser::devtools` | Low-level `CdpClient` (without enabling detectable domains) |

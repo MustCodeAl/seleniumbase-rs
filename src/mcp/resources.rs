@@ -358,8 +358,9 @@ async fn session<S: DevSession>(ctx: &Ctx<S>) -> Value {
         Ok(Some(guard)) => guard,
     };
     let mut session = guard;
-    let engine = session.engine();
+    let engine = session.inner().engine();
     match session
+        .inner_mut()
         .evaluate(
             "({ url: location.href, title: document.title, ready_state: document.readyState })",
         )

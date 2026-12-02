@@ -294,11 +294,13 @@ impl DeferredAsserts {
     }
 
     /// The failures recorded so far, oldest first.
+    #[must_use]
     pub fn failures(&self) -> &[DeferredFailure] {
         &self.failures
     }
 
     /// How many assertions are queued and not yet run.
+    #[must_use]
     pub fn pending(&self) -> usize {
         self.items.len()
     }

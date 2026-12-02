@@ -5,6 +5,7 @@ pub mod color;
 pub mod extensions;
 pub(crate) mod geometry;
 pub mod keys;
+#[cfg(feature = "webdriver")]
 pub mod select;
 pub mod selectors;
 pub mod shadow;

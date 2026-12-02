@@ -79,13 +79,16 @@ use crate::config::settings::Settings;
 use crate::core::log_helper::TestId;
 use crate::error::Result;
 
+#[cfg(feature = "webdriver")]
 mod sb_case;
 mod sb_cdp_case;
 mod session;
+#[cfg(feature = "webdriver")]
 pub mod steps;
 
 pub use ::rstest_bdd::skip;
 pub use ::rstest_bdd_macros::{given, scenario, scenarios, then, when};
+#[cfg(feature = "webdriver")]
 pub use sb_case::SbCase;
 pub use sb_cdp_case::SbCdpCase;
 
@@ -119,6 +122,7 @@ fn plan_for(
 }
 
 /// The test's time limit in whole seconds, for the case's own (soft) limit.
+#[cfg(feature = "webdriver")]
 fn soft_limit(settings: &Settings) -> Option<u64> {
     let seconds = settings.test.time_limit?;
     let limit = std::time::Duration::try_from_secs_f64(seconds).ok()?;
@@ -134,6 +138,7 @@ fn soft_limit(settings: &Settings) -> Option<u64> {
 /// # Panics
 ///
 /// Panics when the settings are wrong or the browser does not start.
+#[cfg(feature = "webdriver")]
 #[rstest::fixture]
 pub async fn sb() -> SbCase {
     SbCase::launch()

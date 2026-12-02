@@ -5,19 +5,19 @@ title: "Changelog"
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
-## Latest release: v0.13.1
+## Latest release: v0.15.0
 
 <Columns cols={3}>
 
-<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.13.1">
-  v0.13.1 on GitHub.
+<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.15.0">
+  v0.15.0 on GitHub.
 </Card>
 
-<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.1.zip">
+<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.15.0.zip">
   The source of this release as a zip archive.
 </Card>
 
-<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.13.1.tar.gz">
+<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.15.0.tar.gz">
   The source of this release as a tarball.
 </Card>
 
@@ -26,13 +26,55 @@ Semantic Versioning.
 Install the prebuilt binaries (`mise`, `cargo binstall`, or the release archives) or build the command line from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.13.1 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.15.0 seleniumbase-rs-cli
 ```
 
 ## All releases
 
 <Update label="Unreleased" description="Next release" tags={[]}>
 
+
+</Update>
+
+<Update label="2026-12-01" description="v0.15.0" tags={["New", "Breaking"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.15.0) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.15.0.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.15.0.tar.gz)
+
+### Breaking
+
+- **BREAKING: Optional `webdriver` feature (`default = ["webdriver"]`, `Cargo.toml`, `src/`)**: Gated the WebDriver engine (`BaseCase`, `BrowserSession`, `Element`, `drivers`, driver downloaders, `thirtyfour`, `http`, `bytes`, `flate2`, `tar`, and `indicatif`) behind the default `webdriver` feature. Default builds keep both `BaseCase` and `sb_cdp` working out of the box; consumers disabling default features (`default-features = false`) now compile Pure CDP (`sb_cdp`) and Layer 0 stealth with zero `thirtyfour` or driver-downloader dependencies (add `features = ["webdriver"]` if `BaseCase` is needed alongside `default-features = false`).
+- **BREAKING: `BrowserConfig` is `#[non_exhaustive]` with unconditional `plugins` (`src/browser/config.rs`, `src/browser/options/plugins.rs`, `src/browser/options/mod.rs`)**: Marked `BrowserConfig` as `#[non_exhaustive]` (construct via `BrowserConfig::default()`, `BrowserConfig::builder()`, or `BrowserConfig::from_env()`, and update fields through `&mut` or `into_builder()`) and made `BrowserConfig::plugins: BrowserPlugins` unconditional (`BrowserPlugins` is an empty zero-sized type with `is_empty() == true` when feature `plugins` is disabled).
+- **BREAKING: `Session<S>` no longer implements `Deref` or `DerefMut` (`src/mcp/host.rs`)**: Removed `std::ops::Deref` and `std::ops::DerefMut` from `mcp::host::Session<S>` and replaced implicit dereferencing with explicit `inner(&self) -> &S`, `inner_mut(&mut self) -> &mut S`, `AsRef<S>`, and `AsMut<S>` accessors.
+- **BREAKING: Read-only capability trait and `BaseCase` methods take `&self` (`src/api/traits.rs`, `src/api/base_case.rs`, `src/api/base_case_impls/base_case_impl_extra.rs`, `src/browser/session/elements.rs`)**: Changed `BrowserApi::{title, url}`, `ElementApi::{text, attribute}`, `AssertionApi::{assert_title, assert_text}`, `BaseCase::{attribute, url, page_title}`, and `BrowserSession::attribute` from `&mut self` to `&self` so shared `&E` / `Arc<E>` callers can read and assert without exclusive locks.
+- **BREAKING: Fallible constructors renamed to `try_new` (`src/api/gui.rs`, `src/api/master_qa.rs`, `src/api/tour.rs`, `src/browser/options/proxy.rs`)**: Renamed `Gui::new`, `MasterQA::new`, `ProxyBypassList::new`, and `IntroJsColors::new` to `try_new` to match `C-CTOR`.
+- **BREAKING: Typed `FromStr` errors for `mcp::Profile` and `cli::scripts::run::Runner` (`src/mcp/mod.rs`, `src/cli/scripts/run.rs`)**: Changed `FromStr::Err` from `String` to `SeleniumBaseError` (`ErrorKind::Parse`).
+- **BREAKING: Rust-native `sbdb` debugger flags, prompt, and `TestSettings` (`src/config/test_options.rs`, `src/config/test_settings.rs`, `src/common/debug_prompt.rs`, `crates/cli/src/test_args.rs`)**: Replaced Python's `--pdb`/`SB_PDB`/`(Sb+)` debugger branding with `sbdb`: post-mortem failure flag `--sbdb` (aliases `--debug-on-fail`, `--debug`; `SB_SBDB`), start pause `--debug-on-start` (`SB_DEBUG_ON_START`), exit pause `--debug-on-exit` (`SB_DEBUG_ON_EXIT`), fields `TestSettings::{debug_on_fail, debug_on_start, debug_on_exit}`, and interactive prompt `(sbdb) ` (REPL and TUI).
+- **BREAKING: Rust-native `sbrs` subcommand and option cleanups (`crates/cli/src/`, `src/cli/scripts/`, `src/browser/config/`, `src/config/test_options.rs`)**: Renamed `sbrs behave-gui` (`gui-behave`) to `sbrs bdd`, `sbrs behave-options` to `sbrs bdd-options`, `mkrec --behave` to `--gherkin`, `--rec-behave`/`SB_REC_BEHAVE`/`recording_behave` to `--rec-gherkin`/`SB_REC_GHERKIN`/`recording_gherkin`, `--rec-sb-mgr`/`SB_REC_SB_MGR`/`recording_sb_mgr` to `--rec-script`/`SB_REC_SCRIPT`/`recording_script`, `sbrs test --co`/`--collect-only` to `--list`, and `get-*` page subcommands (`get-text`, `get-attribute`, `get-property`, `get-title`, `get-current-url`, `get-alert-text`, `get-cookies`, `get-value`, `get-window-position`, `get-local-storage-item`) to `text`, `attribute`, `property`, `title`, `url`, `alert-text`, `cookies`, `value`, `window-position`, and `local-storage-get`; removed the five dead Python pytest no-op flags (`--is-pytest`, `--with-testing-base`, `--with-basic-test-info`, `--with-page-source`, `--with-screen-shots`).
+
+### Added
+
+- **Lean Pure CDP crate `seleniumbase-rs-cdp` (`crates/cdp/`)**: Added a new default workspace crate wrapping `seleniumbase-rs` with `default-features = false`, re-exporting `sb_cdp::*`, `prelude`, `undetected`, `tokio`, `json`, shared selectors, cookies, error remediation, capability traits, and optional feature pass-throughs (`testing`, `bdd`, `plugins`, `visual`, `pdf`, `gui`, `turso`, `test-util`, `allure`) with zero `thirtyfour` or driver-downloader dependencies.
+- **Crates.io packaging metadata (`Cargo.toml`, `crates/cdp/Cargo.toml`)**: Added `readme`, `homepage`, `documentation`, `keywords`, `categories`, `exclude`, and `[package.metadata.docs.rs]` configuration.
+- **Curated `seleniumbase_rs::prelude` (`src/prelude.rs`, `src/lib.rs`)**: Added a collision-free prelude re-exporting core session/config types, `Selector`/`By`/`Cookie`/`Key`/`SelectBy`/`RetryPolicy`, error and remediation types (`Result`, `ResultExt`, `SeleniumBaseError`, `ErrorKind`, `ErrorRemediation`), all five capability traits, Pure CDP types (`Browser as CdpBrowser`, `LaunchOptions`, `Page`, `Locator`, `ResilientLocator`, `Captcha`, `SolveOptions`, `Solved`), `tokio`, and (under feature `testing`) `Sb`/`SbCdp`/`rstest`/`sb`/`sb_cdp`.
+- **Cross-engine `CaptchaApi` capability trait (`src/api/traits.rs`, `src/lib.rs`)**: Added the sealed `CaptchaApi` trait (`solve_captcha`, `solve_captcha_with`) implemented for both `BaseCase` and `sb_cdp::Page` over the shared pure-CDP solver engine, re-exported at the crate root.
+- **Recovery taxonomy `ErrorRemediation` and pretty formatter (`src/error.rs`, `src/lib.rs`)**: Added `ErrorRemediation` (`#[non_exhaustive]`: `Retry`, `RestartSession`, `SolveChallenge`, `FixInput`, `Terminal`, with `is_retryable()`, `as_str()`, and `Display`), `SeleniumBaseError::remediation()` / `ErrorKind::remediation()` (unwrapping `Context` chains), and `SeleniumBaseError::{format_pretty, pretty}` (sanitized, color-aware multi-line diagnostics with `[FAIL] sbrs::<category>`, remediation badge, deduplicated `caused by:` chain, and `hint:`).
+- **Library panic hook and `error-backtrace` formatting (`src/common/color.rs`, `src/error.rs`, `src/lib.rs`, `src/prelude.rs`, `src/testing/lifecycle.rs`, `src/api/runner.rs`, `crates/cli/src/diagnostic.rs`)**: Exported sanitized ANSI-highlighted `install_panic_hook()`, `format_backtrace()`, and `format_panic_info()` from the library (shared by `sbrs`/`sbrs-mcp` and installed for external `sb`/`sb_cdp`/`run_browser_test`/`run_cdp_test` runs), and wired `#[cfg(feature = "error-backtrace")]` on `SeleniumBaseError` (`backtrace()` getter plus formatted stack traces in `format_pretty` and `{:?}`).
+- **Shared `mise` gate tasks and CI integration (`mise.toml`, `.gitlab-ci.yml`, `.github/workflows/ci.yml`)**: Added repeatable test, matrix-lint, rustdoc, and diagram tasks (`test-no-default`, `test-cdp`, `test-gate`, `test-contracts`, `test-playwright`, `lint-matrix`, `doc-check`, `diagrams`, `gate-release`) to `mise.toml` and wired both `.gitlab-ci.yml` (`MISE_VERSION` `v2026.12.0`) and `.github/workflows/ci.yml` (`jdx/mise-action@v5`) to execute them.
+- **`BaseCase::pure_cdp_page()` (`src/api/base_case_impls/base_case_impl_misc.rs`)**: Exposed the attached pure-CDP `sb_cdp::Page` directly on `BaseCase` (`Option<sb_cdp::Page>`) without stepping down to `BrowserSession`.
+- **Interactive `sbdb` debugger visual and diagnostic upgrade (`src/common/debug_prompt.rs`, `src/common/debug_prompt/render.rs`, `src/cli/scripts/debug_tui.rs`)**: Added zero-dependency Unicode box tables for `find <css>` (up to 10 matches, total count, and first bounding box), `cookies`/`ck`, and `storage`/`ls`; sanitized HTML and JSON syntax highlighting for `js`, `p`, `pp`, and `html`; post-mortem `ErrorRemediation` badges (`[RETRY]`, `[RESTART SESSION]`, `[SOLVE CHALLENGE]`, `[FIX INPUT]`, `[TERMINAL]`) and recovery `hint:` lines via `Failure::{remediation, hint}`; and a responsive split-pane Ratatui `DebugTui` (wide `>= 96` split view with syntax-highlighted Source, Console, and Live Inspector, narrow `< 96` stacked fallback, `Tab` focus cycling, and scroll navigation).
+- **Opt-in HDR latency profiling feature `profiling` (`Cargo.toml`, `crates/cdp/Cargo.toml`, `src/common/profiling.rs`, `benches/cdp_profile.rs`)**: Added optional `quantum-pulse` HDR histogram latency profiling (`common::profiling::{BrowserOp, ProfileScope, scope, record, OpStats, ProfileReport, report, reset}` plus mocked Pure CDP benchmark `benches/cdp_profile.rs`), compiled away as a zero-sized no-op when disabled and forwarded by `seleniumbase-rs-cdp`.
+- **Standalone Mermaid validator/renderer and GitLab CI jobs (`tools/diagrams/`, `.gitlab-ci.yml`, `docs/why-rust/benchmarks.md`)**: Added the standalone native Rust `tools/diagrams` crate backed by `sebastian` (`--check` and `--render`, no Node or Chrome required), a manual/scheduled `diagrams` GitLab CI job, and a manual/scheduled `bench` job running `cargo bench --features "test-util profiling"` and `alloc` with `bench_output/` artifacts.
+- **Optional TokenSave integration for `seleniumbase-dev` (`Cargo.toml`, `crates/cli/Cargo.toml`, `src/mcp/dev/tokensave.rs`, `src/mcp/devtools/environment.rs`)**: Added the opt-in `mcp-tokensave` feature exposing the read-only `tokensave_query` tool on the `dev` MCP server (`tokensave tool ... --json` CLI bridge with zero added crate dependencies) and updated `diagnose_environment` to report `tokensave` CLI availability, `.tokensave/` index status, and `webdriver`/`profiling`/`mcp-tokensave` feature flags.
+- **Parity anti-hallucination generator upgrade (`tools/parity/render_docs.py`, `docs/why-rust/parity.md`)**: Distinguished `Python SeleniumBase (upstream)` vs `Rust (seleniumbase-rs)` in parity table headers and added a `<Visibility for="agents">` ground-truth block reminding assistants that Rust drops `get_` prefixes.
+- **Ecosystem architecture map and engine comparison docs (`docs/concepts/architecture.md`, `docs/concepts/webdriver.md`, `docs/concepts/captchas.md`, `docs/README.md`, `docs/why-rust/benchmarks.md`)**: Added a top-level crate/layer/feature architecture map page, a side-by-side `BaseCase` vs `sb_cdp` comparison table, upfront Rust `1.100` and C toolchain prerequisites, and an explicit library-overhead benchmark caveat.
+
+### Changed
+
+- **Pure CDP `Page::human_click` and `Page::human_type` wired through `Page::human` and `impl Into<Selector>` (`src/sb_cdp/page.rs`)**: Routed `Page::human_click` and `Page::human_type` through `self.human(Behavior::default())` (`Human::click` and `Human::type_text`) so they execute Fitts's-law curved pointer paths, tremor, overshoot, and Gaussian keystroke cadence instead of fixed delays, and widened both selector parameters from `&str` to `impl Into<Selector>`.
+- **Optional `toml_edit` in `seleniumbase-rs-cli` (`crates/cli/Cargo.toml`)**: Gated `toml_edit` behind the `mcp-server` feature so `--no-default-features` CLI builds skip it.
+- **Internal architecture and complexity cleanups (`src/browser/`, `src/api/recorder/`, `src/mcp/`)**: Eliminated internal mutual dependency cycles in `src/browser` by moving `Browser`/`DriverMode` into `browser::kind`, `ReuseClass` into `browser::options::session`, URL credential redaction into `browser::options::redact`, `From<&BrowserConfig> for StealthOptions` into `browser::config::stealth`, `platform_label` into `browser::download_progress`, `shown_text` into `browser::element`, and `dialogs` into `browser::dialogs` (preserving all public re-export paths); refactored high-cyclomatic dispatchers and fixtures in `src/api/recorder/rust_call.rs`, `src/api/recorder.rs`, `src/mcp/dev/diagnose.rs`, and `src/mcp/export.rs`.
+- **Documentation, attribute, and visibility hygiene (`src/`, `src/lib.rs`)**: Added the remaining `35` `# Errors` sections (including all `10` in `src/api/gui.rs`), replaced the remaining `Option::unwrap()` in `src/api/gui.rs`, applied `76` `#[must_use]` attributes across pure getters/constructors/predicates, narrowed all `28` `unreachable_pub` methods (`DriverElement` and `RunPlan`) to `pub(crate)`, and enabled `#![warn(unreachable_pub)]` plus `#![cfg_attr(not(test), warn(clippy::missing_errors_doc, clippy::must_use_candidate))]` in `src/lib.rs`.
+- **Stealth Layer 0, core module API references, and docs purge (`docs/`, `README.md`, `ROADMAP.md`, `llms.txt`, `context7.json`)**: Added API reference pages for Stealth Layer 0 and every remaining crate module, updated [traits.md](/api/traits) and [crate-root.md](/api/crate-root), cleared 23 completed historical design notes, purged stale pre-0.15.0 historical migration wording from active docs, and updated AI grounding files (`llms.txt`, `context7.json`) for `0.15.0`, `default = ["webdriver"]`, `default-features = false`, and `seleniumbase-rs-cdp`.
 
 </Update>
 

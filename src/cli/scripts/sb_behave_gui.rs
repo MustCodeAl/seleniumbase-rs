@@ -1,7 +1,7 @@
-//! `sbrs behave-gui --new`: a prompt-driven writer for Gherkin feature files.
+//! `sbrs bdd --new`: a prompt-driven writer for Gherkin feature files.
 //!
 //! This is the command that only writes a file, and it works in every build.
-//! `sbrs behave-gui` on its own is the Behave Commander terminal app
+//! `sbrs bdd` on its own is the BDD Commander terminal app
 //! (`behave_gui_tui`, feature `tui`), which lists feature files and runs their
 //! scenarios.
 
@@ -16,13 +16,17 @@ This directory holds Gherkin feature files for behavior-driven tests.
 
 Run them with rstest-bdd (feature `bdd` of seleniumbase-rs): bind each scenario to
 a test with `#[scenario]`, write the steps as `#[given]`, `#[when]` and
-`#[then]` functions, and run `cargo test` or `sbrs behave-gui`.
+`#[then]` functions, and run `cargo test` or `sbrs bdd`.
 A step matches its text without the keyword, for example `I open {url:string}`.
 ";
 
 /// Asks for a feature on the terminal and writes `features/<name>.feature`.
 ///
 /// See [`run_gui_in`] for what is asked and checked.
+///
+/// # Errors
+///
+/// Returns any I/O or validation error reported by [`run_gui_in`].
 pub fn run_gui() -> io::Result<PathBuf> {
     let stdin = io::stdin();
     let stdout = io::stdout();
@@ -41,6 +45,12 @@ pub fn run_gui() -> io::Result<PathBuf> {
 /// - An existing feature file is never replaced (the error is
 ///   [`io::ErrorKind::AlreadyExists`]), and an existing `README.md` in the
 ///   folder is left as it is.
+///
+/// # Errors
+///
+/// Returns [`io::ErrorKind::InvalidInput`] for an invalid feature stem,
+/// [`io::ErrorKind::UnexpectedEof`] on premature EOF, [`io::ErrorKind::AlreadyExists`]
+/// if the target already exists, or any I/O failure.
 pub fn run_gui_in(
     features_dir: &Path,
     mut input: impl BufRead,

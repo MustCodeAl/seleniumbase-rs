@@ -224,7 +224,7 @@ struct OsPointer {
 impl OsPointer {
     fn new() -> Result<Self, SeleniumBaseError> {
         Ok(Self {
-            gui: Gui::new()?,
+            gui: Gui::try_new()?,
             reader: Enigo::new(&Settings::default()).ok(),
         })
     }
