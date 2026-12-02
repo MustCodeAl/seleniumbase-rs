@@ -21,11 +21,16 @@
 //!
 //! A browser the library only attaches to keeps its own settings.
 
-use std::path::{Path, PathBuf};
+#[cfg(feature = "webdriver")]
+use std::path::Path;
+use std::path::PathBuf;
 
+#[cfg(feature = "webdriver")]
 use serde_json::{Map, Value, json};
+#[cfg(feature = "webdriver")]
 use thirtyfour::Capabilities;
 
+#[cfg(feature = "webdriver")]
 use crate::browser::kind::Browser;
 
 /// The name of the folder downloads are saved in, relative to the working
@@ -54,6 +59,7 @@ pub fn downloads_dir() -> PathBuf {
 
 /// The Chrome and Edge preferences that save downloads in `dir` without
 /// asking, by dotted name.
+#[cfg(feature = "webdriver")]
 fn chromium_preferences(dir: &Path) -> Map<String, Value> {
     let mut preferences = Map::new();
     preferences.insert(
@@ -71,6 +77,7 @@ fn chromium_preferences(dir: &Path) -> Map<String, Value> {
 }
 
 /// The Firefox preferences that save downloads in `dir` without asking.
+#[cfg(feature = "webdriver")]
 fn firefox_preferences(dir: &Path) -> Map<String, Value> {
     let mut preferences = Map::new();
     // 2 is "use the folder in `browser.download.dir`".
@@ -87,6 +94,7 @@ fn firefox_preferences(dir: &Path) -> Map<String, Value> {
 /// Adds to `options` (the `goog:chromeOptions`, `ms:edgeOptions` or
 /// `moz:firefoxOptions` object) the `preferences` that its `prefs` does not
 /// name yet.
+#[cfg(feature = "webdriver")]
 pub(crate) fn add_missing_preferences(options: &mut Value, preferences: Map<String, Value>) {
     if !options.is_object() {
         *options = json!({});
@@ -107,6 +115,7 @@ pub(crate) fn add_missing_preferences(options: &mut Value, preferences: Map<Stri
 /// Asks, in the capabilities `caps` of a WebDriver session for `browser`, for
 /// downloads to be saved in `dir`. A preference that `caps` already holds
 /// stays as it is; Safari and Internet Explorer have none to set.
+#[cfg(feature = "webdriver")]
 pub(crate) fn ask_for_downloads_in(caps: &mut Capabilities, browser: Browser, dir: &Path) {
     let (key, preferences) = match browser {
         Browser::Safari | Browser::InternetExplorer | Browser::Remote => return,
@@ -129,6 +138,7 @@ pub(crate) fn ask_for_downloads_in(caps: &mut Capabilities, browser: Browser, di
 /// Creates the downloads folder for a session of `browser` that was asked to
 /// save there, so the browser finds it. A failure is logged and does not stop
 /// the session: the browser then saves wherever it would by default.
+#[cfg(feature = "webdriver")]
 pub(crate) fn create_folder_for(browser: Browser) {
     if matches!(
         browser,
@@ -150,16 +160,19 @@ pub(crate) fn create_folder_for(browser: Browser) {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "webdriver")]
     fn dir() -> PathBuf {
         PathBuf::from("/work/downloaded_files")
     }
 
+    #[cfg(feature = "webdriver")]
     fn caps_with(key: &str, options: &Value) -> Capabilities {
         let mut caps = Capabilities::new();
         caps.set(key, options).unwrap();
         caps
     }
 
+    #[cfg(feature = "webdriver")]
     fn prefs(caps: &Capabilities, key: &str) -> Value {
         serde_json::to_value(caps).unwrap()[key]["prefs"].clone()
     }
@@ -175,6 +188,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn chrome_is_asked_to_save_there_without_prompting() {
         let mut caps = caps_with("goog:chromeOptions", &json!({ "args": ["--x"] }));
@@ -194,6 +208,7 @@ mod tests {
         assert_eq!(kept["goog:chromeOptions"]["args"], json!(["--x"]));
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn a_preference_that_is_set_already_wins_and_the_others_are_kept() {
         let mut caps = caps_with(
@@ -210,6 +225,7 @@ mod tests {
         assert_eq!(prefs["download.prompt_for_download"], false);
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn edge_and_firefox_use_their_own_options_and_preferences() {
         let mut edge = Capabilities::new();
@@ -227,6 +243,7 @@ mod tests {
         assert_eq!(prefs["browser.download.useDownloadDir"], true);
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn safari_and_internet_explorer_have_nothing_to_set() {
         for browser in [Browser::Safari, Browser::InternetExplorer] {
@@ -236,6 +253,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn prefs_that_are_not_a_map_are_left_alone() {
         let mut caps = caps_with("goog:chromeOptions", &json!({ "prefs": "odd" }));

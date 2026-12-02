@@ -333,7 +333,7 @@ where
 
 /// Waits up to `grace` for every cleanup from [`spawn_cleanup`], then closes
 /// the browsers kept for reuse (`--reuse-session`) that no test holds, as
-/// [`shutdown_reused_sessions`](crate::shutdown_reused_sessions) does, within
+/// `shutdown_reused_sessions` does, within
 /// the same grace period.
 ///
 /// Returns how many had not finished when the time ran out; closing the
@@ -350,6 +350,7 @@ pub async fn drain_cleanups(grace: Duration) -> usize {
             Err(_) => unfinished += 1,
         }
     }
+    #[cfg(feature = "webdriver")]
     if !crate::browser::reuse::close_idle_until(deadline).await {
         unfinished += 1;
     }

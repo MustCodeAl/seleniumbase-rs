@@ -23,7 +23,7 @@
 //!
 //! ## Helpers
 //!
-//! The two macros, [`selector!`] and [`sb_test!`], live in the [`macros`] module.
+//! The two macros, [`selector!`] and `sb_test!` (feature `webdriver`), live in the [`macros`] module.
 //!
 //! ## Stealth and wire impersonation
 //!
@@ -40,7 +40,7 @@
 //! process can disturb each other. [`install_tls_provider`] installs the TLS
 //! backend. [`init_tracing`], [`init_tracing_json`], [`init_tracing_from_runtime`],
 //! [`init_tracing_with_filter`] and [`init_tracing_json_with_filter`] install
-//! the log subscriber. [`shutdown_reused_sessions`] closes browsers another
+//! the log subscriber. `shutdown_reused_sessions` (feature `webdriver`) closes browsers another
 //! test may still be using. The failure-log registry, the shutdown registry
 //! and the reused-session table are process-wide as well.
 
@@ -87,6 +87,7 @@ pub mod config;
 )]
 mod cookie;
 pub mod core;
+#[cfg(feature = "webdriver")]
 pub mod drivers;
 pub mod error;
 pub mod js_code;
@@ -202,8 +203,10 @@ pub mod visual;
 /// `io-util` and `fs`); a program that needs another one lists `tokio` itself.
 pub use tokio;
 
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use api::base_case::{BaseCase, CookieExpiry, DriverId};
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use api::chart::{Chart, ChartType};
 #[cfg(feature = "gui")]
@@ -211,28 +214,39 @@ pub use api::chart::{Chart, ChartType};
 pub use api::gui::Gui;
 #[doc(inline)]
 pub use api::run_settings::{PauseKind, RunSettings, RunSettingsBuilder};
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
-pub use api::runner::{run_browser_test, run_cdp_test};
+pub use api::runner::run_browser_test;
+#[doc(inline)]
+pub use api::runner::run_cdp_test;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use api::switching::Alert;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use api::tour::TourTheme;
 #[doc(inline)]
 pub use api::traits::{AssertionApi, BrowserApi, CaptchaApi, ElementApi, ScreenshotApi};
 #[doc(inline)]
 pub use browser::config::{Browser, BrowserConfig, BrowserConfigBuilder, DriverMode};
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use browser::element::Element;
 #[doc(inline)]
 pub use browser::options::NetworkThrottle;
 #[doc(inline)]
 pub use browser::options::WebRtcPolicy;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use browser::reuse::shutdown_reused_sessions;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use browser::session::BrowserSession;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use browser::session::{BidiNetworkEvent, DEFAULT_BIDI_BUFFER_SIZE};
+#[doc(inline)]
+pub use common::color::install_panic_hook;
 #[doc(inline)]
 pub use common::tls::install_tls_provider;
 #[doc(inline)]
@@ -249,6 +263,7 @@ pub use error::{
 pub use sb_cdp::ResilientLocator;
 #[doc(inline)]
 pub use sb_cdp::{Key, SelectBy};
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use thirtyfour::bidi::BiDi;
 #[doc(inline)]
@@ -272,6 +287,7 @@ pub use utilities::retry::RetryPolicy;
 pub use utils::color::Color;
 #[doc(inline)]
 pub use utils::keys::Keys;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use utils::select::Select;
 #[doc(inline)]

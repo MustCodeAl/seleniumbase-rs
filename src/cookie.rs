@@ -1,8 +1,7 @@
 //! The cookie both engines share.
 //!
-//! [`Cookie`] is what [`BaseCase::get_cookie`](crate::BaseCase::get_cookie) and
-//! [`BaseCase::get_cookies`](crate::BaseCase::get_cookies) return and what
-//! [`BaseCase::add_cookie`](crate::BaseCase::add_cookie) takes in the WebDriver engine, and what
+//! [`Cookie`] is what `BaseCase::cookie` and `BaseCase::cookies` return and what
+//! `BaseCase::add_cookie` takes in the WebDriver engine, and what
 //! [`Cookies`](crate::sb_cdp::Cookies) hands out and takes in the pure CDP engine. It is one type,
 //! with the same fields and the same defaults, whichever engine the browser is driven by.
 //!
@@ -14,6 +13,7 @@ use std::fmt;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+#[cfg(feature = "webdriver")]
 use thirtyfour::cookie::{Cookie as WebDriverCookie, SameSite as WebDriverSameSite};
 
 /// The `SameSite` attribute of a cookie.
@@ -197,6 +197,7 @@ impl Cookie {
     /// `false`, the whole-second expiry becomes `expires` (a negative one reads as a session
     /// cookie), and the library's `Default` policy, which means "let the driver pick", becomes
     /// no policy.
+    #[cfg(feature = "webdriver")]
     #[expect(
         clippy::cast_precision_loss,
         reason = "a whole-second expiry since 1970 is far below 2^53, where an f64 is exact"
@@ -227,6 +228,7 @@ impl Cookie {
     /// An empty `domain` is left out, so the browser uses the page's. The expiry is cut to
     /// whole seconds, as WebDriver counts them, and a negative one (a session cookie) is left
     /// out.
+    #[cfg(feature = "webdriver")]
     #[expect(
         clippy::cast_possible_truncation,
         reason = "after trunc() a real expiry is a whole number of seconds that fits an i64"
@@ -280,6 +282,7 @@ mod tests {
     use super::*;
 
     /// A WebDriver cookie with every field set.
+    #[cfg(feature = "webdriver")]
     fn full_webdriver_cookie() -> WebDriverCookie {
         let mut cookie = WebDriverCookie::new("sid", "abc");
         cookie.set_path("/shop");
@@ -291,6 +294,7 @@ mod tests {
         cookie
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn a_webdriver_cookie_with_every_field_set_converts_field_by_field() {
         let cookie = Cookie::from_webdriver(&full_webdriver_cookie());
@@ -306,6 +310,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn a_webdriver_cookie_with_nothing_but_a_name_and_value_gets_the_defaults() {
         let cookie = Cookie::from_webdriver(&WebDriverCookie::new("a", "b"));
@@ -318,6 +323,7 @@ mod tests {
         assert_eq!(cookie, Cookie::new("a", "b"));
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn the_default_policy_of_the_driver_is_no_policy() {
         for (theirs, ours) in [
@@ -336,16 +342,12 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
-    fn a_negative_expiry_is_a_session_cookie_on_every_path() {
+    fn a_negative_expiry_is_a_session_cookie_on_webdriver() {
         let mut webdriver = WebDriverCookie::new("a", "b");
         webdriver.set_expiry(-1);
         assert_eq!(Cookie::from_webdriver(&webdriver).expires, None);
-
-        let protocol = json!({ "name": "a", "value": "b", "expires": -1 });
-        assert_eq!(Cookie::from_protocol(&protocol).expires, None);
-        let protocol = json!({ "name": "a", "value": "b", "expires": -1.0 });
-        assert_eq!(Cookie::from_protocol(&protocol).expires, None);
 
         // Going back, a negative expiry is not sent as a date in 1969.
         let session = Cookie {
@@ -355,6 +357,15 @@ mod tests {
         assert_eq!(session.to_webdriver().expiry, None);
     }
 
+    #[test]
+    fn a_negative_expiry_is_a_session_cookie_on_protocol() {
+        let protocol = json!({ "name": "a", "value": "b", "expires": -1 });
+        assert_eq!(Cookie::from_protocol(&protocol).expires, None);
+        let protocol = json!({ "name": "a", "value": "b", "expires": -1.0 });
+        assert_eq!(Cookie::from_protocol(&protocol).expires, None);
+    }
+
+    #[cfg(feature = "webdriver")]
     #[test]
     fn a_cookie_goes_to_the_webdriver_library_field_by_field() {
         let cookie = Cookie::new("sid", "abc")
@@ -375,6 +386,7 @@ mod tests {
         assert!(matches!(theirs.same_site, Some(WebDriverSameSite::Lax)));
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn an_empty_domain_is_left_out_and_the_expiry_is_cut_to_whole_seconds() {
         let theirs = Cookie::new("a", "b")
@@ -391,6 +403,7 @@ mod tests {
         assert_eq!(session.http_only, Some(false));
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn a_cookie_survives_the_trip_to_the_webdriver_library_and_back() {
         let cookie = Cookie::new("sid", "abc")

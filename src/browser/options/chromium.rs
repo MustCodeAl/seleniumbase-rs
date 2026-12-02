@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use crate::browser::options::{
     BrowserSettings, Bundled, LaunchSwitch, LocaleCode, SessionSettings, chrome_preferences,
-    emulated_phone, switch_args,
+    emulated_phone, switch_args, without_credentials,
 };
 use crate::error::SeleniumBaseError;
 use thirtyfour::LoggingPrefsLogLevel;
@@ -17,7 +17,7 @@ use thirtyfour::common::capabilities::chromium::ChromiumLikeCapabilities;
 pub use crate::browser::options::MOBILE_USER_AGENT;
 
 /// Chrome's port for its remote debugger when none is named.
-pub const DEFAULT_REMOTE_DEBUG_PORT: u16 = 9222;
+pub use crate::browser::options::DEFAULT_REMOTE_DEBUG_PORT;
 
 /// Collection of browser launch options that reduce automation fingerprints.
 #[derive(Clone, Default)]
@@ -78,19 +78,6 @@ impl std::fmt::Debug for StealthOptions {
             .field("browser", &self.browser)
             .field("session", &self.session)
             .finish()
-    }
-}
-
-/// `url` with any `user:password@` removed, for showing in a log or to a
-/// browser plugin.
-pub(crate) fn without_credentials(url: &str) -> String {
-    let (scheme, rest) = url.split_once("://").map_or(("", url), |(s, r)| (s, r));
-    let host_start = rest.rfind('@').map_or(0, |at| at + 1);
-    let rest = &rest[host_start..];
-    if scheme.is_empty() {
-        rest.to_owned()
-    } else {
-        format!("{scheme}://{rest}")
     }
 }
 
@@ -497,14 +484,5 @@ mod tests {
         assert!(!shown.contains("s3cret"), "{shown}");
         assert!(shown.contains("http://proxy.example:8080"), "{shown}");
         assert!(shown.contains("Authorization"), "{shown}");
-    }
-
-    #[test]
-    fn credentials_are_cut_from_urls_for_logs() {
-        assert_eq!(without_credentials("socks5://a:b@h:1"), "socks5://h:1");
-        assert_eq!(without_credentials("h:1"), "h:1");
-        assert_eq!(without_credentials("a:b@h:1"), "h:1");
-        // A password that itself contains an `@`.
-        assert_eq!(without_credentials("http://a:p@ss@h:1"), "http://h:1");
     }
 }

@@ -33,8 +33,11 @@
 //! ```
 
 mod browser_settings;
+#[cfg(feature = "webdriver")]
 pub mod chromium;
+mod redact;
 mod webrtc;
+pub(crate) use redact::without_credentials;
 pub use webrtc::WebRtcPolicy;
 
 mod capabilities;
@@ -59,6 +62,9 @@ mod switches;
 mod virtual_display;
 mod window;
 
+/// Chrome's port for its remote debugger when none is named.
+pub const DEFAULT_REMOTE_DEBUG_PORT: u16 = 9222;
+
 pub use browser_settings::BrowserSettings;
 
 pub use capabilities::CapabilityOverrides;
@@ -70,6 +76,7 @@ pub use chromium_settings::ChromiumSettings;
 pub(crate) use device::emulated_phone;
 pub use device::{DeviceMetrics, MOBILE_USER_AGENT};
 pub use driver::{DriverVersion, ReleaseChannel};
+#[cfg(feature = "webdriver")]
 pub(crate) use extensions::Bundled;
 pub use extensions::ExtensionArchive;
 pub use firefox::{FirefoxOptions, FirefoxPreference};

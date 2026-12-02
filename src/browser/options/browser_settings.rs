@@ -80,7 +80,7 @@ pub struct BrowserSettings {
     /// with [`ad_block_list`](Self::ad_block_list). The block belongs to a window, so the
     /// session repeats it for each window it switches to with `switch_to_window` or
     /// `switch_to_new_window`; a window reached some other way needs
-    /// [`BrowserSession::apply_ad_block`](crate::browser::session::BrowserSession::apply_ad_block).
+    /// `BrowserSession::apply_ad_block` (feature `webdriver`).
     ///
     /// What it does not reach, as seen in Chrome 155 (`tests/ad_block_chrome.rs`): a URL that
     /// names a port is not matched, and a frame of another site is not stopped from loading,

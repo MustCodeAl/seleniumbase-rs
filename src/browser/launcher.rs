@@ -79,60 +79,7 @@ impl Drop for DriverProcess {
     }
 }
 
-/// Ends `child` and reaps it.
-///
-/// `Child::wait` blocks. A current Tokio runtime reaps on its blocking pool, so a
-/// worker is not stalled. With no runtime, this thread waits, and dropping the
-/// handle still ends the process before it returns.
-pub(crate) fn reap_child(mut child: Child) {
-    let _ = child.kill();
-    hand_off(move || {
-        let _ = child.wait();
-    });
-}
-
-/// Runs `wait` now, or on the runtime's blocking pool when one is current.
-///
-/// `tokio::task::spawn_blocking` panics outside a runtime. [`Handle::try_current`]
-/// returns that absence, so a drop with no runtime still reaps before it returns.
-/// Dropping the [`JoinHandle`] detaches the wait. It is not cancelled, and a
-/// `spawn_blocking` task cannot be aborted once it has started.
-///
-/// [`Handle::try_current`]: tokio::runtime::Handle::try_current
-/// [`JoinHandle`]: tokio::task::JoinHandle
-fn hand_off(wait: impl FnOnce() + Send + 'static) {
-    match tokio::runtime::Handle::try_current() {
-        Ok(handle) => drop(handle.spawn_blocking(wait)),
-        Err(_outside_a_runtime) => wait(),
-    }
-}
-
-#[cfg(test)]
-mod hand_off_tests {
-    use std::sync::mpsc;
-    use std::time::Duration;
-
-    use super::hand_off;
-
-    /// On a current runtime the wait must still be blocked when `hand_off` returns.
-    #[tokio::test(flavor = "current_thread")]
-    async fn a_wait_on_a_runtime_is_not_finished_when_hand_off_returns() {
-        let (gate_tx, gate_rx) = mpsc::channel();
-        let (done_tx, done_rx) = mpsc::channel();
-        hand_off(move || {
-            let _ = gate_rx.recv_timeout(Duration::from_millis(500));
-            let _ = done_tx.send(());
-        });
-        assert!(
-            done_rx.try_recv().is_err(),
-            "the wait finished before hand_off returned"
-        );
-        let _ = gate_tx.send(());
-        done_rx
-            .recv_timeout(Duration::from_secs(2))
-            .expect("the blocking pool never finished the wait");
-    }
-}
+pub(crate) use crate::browser::virtual_display::reap_child;
 
 #[cfg(all(test, unix))]
 mod driver_process_tests {

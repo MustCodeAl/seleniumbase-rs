@@ -1,6 +1,6 @@
 //! Translating the action names of a JSON scenario.
 //!
-//! A [`Scenario`](crate::api::scenario::Scenario) names each step's action with
+//! A `Scenario` (`api::scenario::Scenario`, feature `webdriver`) names each step's action with
 //! an `action` field, in English: `{"action": "click", "css": "button"}`. Here
 //! the same step can be written in any language of the dictionary
 //! (`{"action": "点击", "css": "button"}`), and a file can be rewritten from one

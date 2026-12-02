@@ -4796,6 +4796,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "quantum-pulse"
+version = "0.1.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f373d27efe7b1a25db7df1557ad580db19a62056d7dcb0a8242876b64c42c48c"
+dependencies = [
+ "hdrhistogram",
+ "quantum-pulse-macros",
+]
+
+[[package]]
+name = "quantum-pulse-macros"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978774f05ef3a9c23ab0a5df553c69d9eb292fdf0bdfff4bfdcfc6a1b9b3381"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "quick-xml"
 version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5890,7 +5911,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anstream 0.6.21",
  "argon2",
@@ -5919,6 +5940,7 @@ dependencies = [
  "pdf-extract",
  "printpdf",
  "proc-macro2",
+ "quantum-pulse",
  "rand 0.10.3",
  "rand_distr",
  "ratatui",
@@ -5962,8 +5984,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "seleniumbase-rs-cdp"
+version = "0.15.0"
+dependencies = [
+ "seleniumbase-rs",
+]
+
+[[package]]
 name = "seleniumbase-rs-cli"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "dirs",
  "jiff",
@@ -5989,7 +6018,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-own-imports"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "rstest-bdd",
  "seleniumbase-rs",
@@ -5997,7 +6026,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-playwright"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "rustwright",
  "seleniumbase-rs",

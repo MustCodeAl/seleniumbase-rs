@@ -9,10 +9,9 @@
 //!
 //! #[tokio::main]
 //! async fn main() -> Result<()> {
-//!     let config = BrowserConfig::builder().headless(true).build()?;
-//!     run_browser_test(config, async |sb| {
-//!         sb.open("https://example.com").await?;
-//!         sb.assert_title("Example Domain").await
+//!     run_cdp_test(LaunchOptions::default(), async |page| {
+//!         page.goto("https://example.com").await?;
+//!         page.expect().to_have_title("Example Domain").await
 //!     })
 //!     .await
 //! }
@@ -22,20 +21,28 @@
 //! not collide with the [`Browser`] enum (`Browser::Chrome`, `Browser::Firefox`,
 //! and so on).
 
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use crate::api::base_case::BaseCase;
 #[doc(inline)]
 pub use crate::api::run_settings::{RunSettings, RunSettingsBuilder};
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
-pub use crate::api::runner::{run_browser_test, run_cdp_test};
+pub use crate::api::runner::run_browser_test;
+#[doc(inline)]
+pub use crate::api::runner::run_cdp_test;
 #[doc(inline)]
 pub use crate::api::traits::{AssertionApi, BrowserApi, CaptchaApi, ElementApi, ScreenshotApi};
 #[doc(inline)]
 pub use crate::browser::config::{Browser, BrowserConfig, BrowserConfigBuilder, DriverMode};
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use crate::browser::element::Element;
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use crate::browser::session::BrowserSession;
+#[doc(inline)]
+pub use crate::common::color::install_panic_hook;
 #[doc(inline)]
 pub use crate::cookie::{Cookie, SameSite};
 #[doc(inline)]
@@ -47,9 +54,12 @@ pub use crate::sb_cdp::{
     Browser as CdpBrowser, Captcha, Key, LaunchOptions, LaunchOptionsBuilder, Locator, Page,
     ResilientLocator, SelectBy, SolveOptions, Solved,
 };
+#[cfg(all(feature = "testing", feature = "webdriver"))]
+#[doc(inline)]
+pub use crate::testing::{Sb, sb};
 #[cfg(feature = "testing")]
 #[doc(inline)]
-pub use crate::testing::{Sb, SbCdp, rstest, sb, sb_cdp};
+pub use crate::testing::{SbCdp, rstest, sb_cdp};
 #[doc(inline)]
 pub use crate::tokio;
 #[doc(inline)]

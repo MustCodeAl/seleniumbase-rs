@@ -32,6 +32,8 @@ mod diagnose;
 mod help;
 mod no_browser;
 mod spec;
+#[cfg(feature = "mcp-tokensave")]
+mod tokensave;
 
 pub use cli::{InstallFuture, Installer};
 pub use no_browser::NoBrowser;
@@ -71,6 +73,8 @@ fn tools(installer: Installer) -> Vec<ToolDef<NoBrowser>> {
     tools.extend(cli::tools(installer));
     tools.extend(diagnose::tools());
     tools.extend(devtools::environment_tools());
+    #[cfg(feature = "mcp-tokensave")]
+    tools.extend(tokensave::tools());
     tools
 }
 
@@ -79,6 +83,7 @@ mod tests {
     use super::*;
 
     /// The tools of the server, in the order they are listed.
+    #[cfg(not(feature = "mcp-tokensave"))]
     const DEV_TOOLS: [&str; 12] = [
         "find_api",
         "parity_lookup",
@@ -92,6 +97,24 @@ mod tests {
         "explain_error",
         "check_config",
         "diagnose_environment",
+    ];
+
+    /// The tools of the server when `mcp-tokensave` is enabled.
+    #[cfg(feature = "mcp-tokensave")]
+    const DEV_TOOLS: [&str; 13] = [
+        "find_api",
+        "parity_lookup",
+        "python_to_rust",
+        "scaffold",
+        "scaffold_plugin",
+        "cli_help",
+        "list_plugins",
+        "plugin_info",
+        "install_driver",
+        "explain_error",
+        "check_config",
+        "diagnose_environment",
+        "tokensave_query",
     ];
 
     #[test]

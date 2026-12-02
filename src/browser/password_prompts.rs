@@ -23,9 +23,12 @@
 //! A browser the library only attaches to keeps its own settings.
 
 use serde_json::{Map, Value, json};
+#[cfg(feature = "webdriver")]
 use thirtyfour::Capabilities;
 
+#[cfg(feature = "webdriver")]
 use crate::browser::downloads::add_missing_preferences;
+#[cfg(feature = "webdriver")]
 use crate::browser::kind::Browser;
 
 /// The Chrome and Edge preferences that turn the password prompts off, by
@@ -48,6 +51,7 @@ pub(crate) fn preferences() -> Map<String, Value> {
 /// the password prompts to stay off. A preference that `caps` already holds
 /// stays as it is; Firefox, Safari and Internet Explorer have no such prompts
 /// to turn off, and a remote browser is left to its server.
+#[cfg(feature = "webdriver")]
 pub(crate) fn ask_for_quiet_passwords_in(caps: &mut Capabilities, browser: Browser) {
     let key = match browser {
         Browser::Firefox | Browser::Safari | Browser::InternetExplorer | Browser::Remote => return,
@@ -70,12 +74,14 @@ pub(crate) fn ask_for_quiet_passwords_in(caps: &mut Capabilities, browser: Brows
 mod tests {
     use super::*;
 
+    #[cfg(feature = "webdriver")]
     fn caps_with(key: &str, options: &Value) -> Capabilities {
         let mut caps = Capabilities::new();
         caps.set(key, options).unwrap();
         caps
     }
 
+    #[cfg(feature = "webdriver")]
     fn prefs(caps: &Capabilities, key: &str) -> Value {
         serde_json::to_value(caps).unwrap()[key]["prefs"].clone()
     }
@@ -92,6 +98,7 @@ mod tests {
         assert_eq!(preferences.len(), 3, "{preferences:?}");
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn chrome_is_asked_to_keep_the_prompts_off_and_keeps_its_other_options() {
         let mut caps = caps_with("goog:chromeOptions", &json!({ "args": ["--x"] }));
@@ -104,6 +111,7 @@ mod tests {
         assert_eq!(kept["goog:chromeOptions"]["args"], json!(["--x"]));
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn a_preference_that_is_set_already_wins_and_the_others_are_kept() {
         let mut caps = caps_with(
@@ -120,6 +128,7 @@ mod tests {
         assert_eq!(prefs["profile.password_manager_enabled"], false);
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn edge_uses_its_own_options() {
         let mut caps = Capabilities::new();
@@ -130,6 +139,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn browsers_without_these_prompts_have_nothing_to_set() {
         for browser in [
@@ -148,6 +158,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn prefs_that_are_not_a_map_are_left_alone() {
         let mut caps = caps_with("goog:chromeOptions", &json!({ "prefs": "odd" }));
@@ -155,6 +166,7 @@ mod tests {
         assert_eq!(prefs(&caps, "goog:chromeOptions"), json!("odd"));
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn the_downloads_and_the_prompts_preferences_sit_side_by_side() {
         let mut caps = Capabilities::new();

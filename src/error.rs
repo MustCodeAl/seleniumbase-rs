@@ -1,4 +1,5 @@
 use std::time::Duration;
+#[cfg(feature = "webdriver")]
 use thirtyfour::error::{WebDriverError, WebDriverErrorInner};
 use thiserror::Error;
 
@@ -256,9 +257,18 @@ pub enum ErrorKind {
 /// assert_eq!(error.to_string(), "buying the book: element not found: #buy (strategy: css selector)");
 /// assert_eq!(error.exit_code(), 3);
 /// ```
+#[cfg(feature = "error-backtrace")]
+fn capture_backtrace() -> Option<Box<std::backtrace::Backtrace>> {
+    let backtrace = std::backtrace::Backtrace::capture();
+    (backtrace.status() == std::backtrace::BacktraceStatus::Captured)
+        .then(|| Box::new(backtrace))
+}
+
 pub struct SeleniumBaseError {
     kind: Box<ErrorKind>,
     source: Option<Box<dyn std::error::Error + Send + Sync + 'static>>,
+    #[cfg(feature = "error-backtrace")]
+    backtrace: Option<Box<std::backtrace::Backtrace>>,
 }
 
 /// An error of this kind, with no cause.
@@ -267,6 +277,8 @@ impl From<ErrorKind> for SeleniumBaseError {
         Self {
             kind: Box::new(kind),
             source: None,
+            #[cfg(feature = "error-backtrace")]
+            backtrace: capture_backtrace(),
         }
     }
 }
@@ -339,7 +351,7 @@ pub struct DriverError {
     kind: DriverErrorKind,
     message: String,
     #[source]
-    source: Option<WebDriverError>,
+    source: Option<Box<dyn std::error::Error + Send + Sync + 'static>>,
 }
 
 impl DriverError {
@@ -372,16 +384,18 @@ impl DriverError {
     }
 
     /// The answer `error` carries, with the error kept as the source.
+    #[cfg(feature = "webdriver")]
     fn of(error: WebDriverError) -> Self {
         Self {
             kind: driver_kind(&error),
             message: error.to_string(),
-            source: Some(error),
+            source: Some(Box::new(error)),
         }
     }
 
     /// The message on one line, without the page data and the stack trace the driver adds:
     /// what a variant that holds a short reason carries.
+    #[cfg(feature = "webdriver")]
     pub(crate) fn summary(&self) -> String {
         summary(&self.message)
     }
@@ -440,6 +454,7 @@ pub enum DriverErrorKind {
 ///
 /// The WebDriver library's enum is `#[non_exhaustive]`, so a case this crate does not know is
 /// [`DriverErrorKind::Other`].
+#[cfg(feature = "webdriver")]
 pub(crate) fn driver_kind(error: &WebDriverError) -> DriverErrorKind {
     use DriverErrorKind as Kind;
     use WebDriverErrorInner as Inner;
@@ -468,6 +483,7 @@ pub(crate) fn driver_kind(error: &WebDriverError) -> DriverErrorKind {
 
 /// `message` on one line: without the page data and the stack trace that the driver adds, and
 /// with its lines joined by single spaces.
+#[cfg(feature = "webdriver")]
 fn summary(message: &str) -> String {
     message
         .lines()
@@ -486,6 +502,7 @@ fn summary(message: &str) -> String {
 /// The driver's `invalid session id` is [`BrowserDisconnected`](ErrorKind::BrowserDisconnected)
 /// and its `invalid selector` is [`InvalidSelector`](ErrorKind::InvalidSelector); every
 /// other answer is [`WebDriver`](ErrorKind::WebDriver) with its [`DriverErrorKind`].
+#[cfg(feature = "webdriver")]
 impl From<WebDriverError> for SeleniumBaseError {
     fn from(error: WebDriverError) -> Self {
         match error.as_inner() {
@@ -501,6 +518,7 @@ impl From<WebDriverError> for SeleniumBaseError {
     }
 }
 
+#[cfg(feature = "webdriver")]
 impl From<thirtyfour::bidi::BidiError> for SeleniumBaseError {
     fn from(error: thirtyfour::bidi::BidiError) -> Self {
         Self::from(WebDriverError::from(error))
@@ -520,6 +538,14 @@ impl SeleniumBaseError {
             out.write_char(' ')?;
             palette::DIM.write(out, hint, on)?;
         }
+        #[cfg(feature = "error-backtrace")]
+        if let Some(backtrace) = self.backtrace() {
+            out.write_char('\n')?;
+            out.write_str(&crate::common::color::format_backtrace(
+                &backtrace.to_string(),
+                on,
+            ))?;
+        }
         Ok(())
     }
 
@@ -529,6 +555,116 @@ impl SeleniumBaseError {
         let mut text = String::new();
         let _ = self.write_plain_or_styled(&mut text, on);
         text
+    }
+
+    /// Formats this error as a multi-line console diagnostic with a status
+    /// header, sanitized message, distinct source chain links, and recovery
+    /// hint.
+    ///
+    /// Pass `color = true` for ANSI styling or `color = false` for plain text
+    /// without escape sequences. All dynamic text passes through
+    /// [`crate::common::color::sanitize`] first so untrusted page or driver
+    /// data cannot inject terminal control sequences.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use seleniumbase_rs::SeleniumBaseError;
+    ///
+    /// let err = SeleniumBaseError::wait_timeout("visible #save", None);
+    /// let plain = err.format_pretty(false);
+    /// assert!(plain.starts_with("[FAIL] sbrs::wait_timeout [RETRY]\n"));
+    /// assert!(plain.contains("  x wait timeout: visible #save\n"));
+    /// assert!(plain.contains("  hint: "));
+    /// ```
+    #[must_use]
+    pub fn format_pretty(&self, color: bool) -> String {
+        use std::error::Error as _;
+        use std::fmt::Write as _;
+
+        use crate::common::color::{Color, Style, palette, sanitize};
+
+        let (badge, badge_style) = match self.remediation() {
+            ErrorRemediation::Retry => ("[RETRY]", palette::WARNING),
+            ErrorRemediation::RestartSession => ("[RESTART SESSION]", palette::ERROR),
+            ErrorRemediation::SolveChallenge => ("[SOLVE CHALLENGE]", palette::STEP),
+            ErrorRemediation::FixInput => ("[FIX INPUT]", palette::BANNER_LABEL),
+            ErrorRemediation::Terminal => ("[TERMINAL]", palette::ERROR),
+        };
+        let cause_style = Style::PLAIN.fg(Color::Yellow);
+
+        let message = sanitize(&self.to_string());
+        let mut out = String::with_capacity(message.len() + 160);
+        let _ = write!(
+            out,
+            "{} {} {}\n  {}",
+            palette::ERROR.paint("[FAIL]", color),
+            palette::BANNER_LABEL.paint(format!("sbrs::{}", self.category()), color),
+            badge_style.paint(badge, color),
+            palette::ERROR.paint(format!("x {message}"), color),
+        );
+
+        let mut seen = vec![message];
+        let mut current = self.source();
+        for _ in 0..16 {
+            let Some(source) = current else {
+                break;
+            };
+            let cause_text = sanitize(&source.to_string());
+            let duplicate = cause_text.is_empty()
+                || seen
+                    .iter()
+                    .any(|prev| prev == &cause_text || prev.ends_with(&format!(": {cause_text}")));
+            if !duplicate {
+                let _ = write!(
+                    out,
+                    "\n  {} {}",
+                    palette::DIM.paint("-> caused by:", color),
+                    cause_style.paint(&cause_text, color),
+                );
+                seen.push(cause_text);
+            }
+            current = source.source();
+        }
+
+        if let Some(hint) = self.hint() {
+            let clean_hint = sanitize(&hint);
+            let _ = write!(
+                out,
+                "\n  {} {}",
+                palette::WARNING.paint("hint:", color),
+                palette::PATH.paint(&clean_hint, color),
+            );
+        }
+
+        #[cfg(feature = "error-backtrace")]
+        if let Some(backtrace) = self.backtrace() {
+            out.push('\n');
+            out.push_str(&crate::common::color::format_backtrace(
+                &backtrace.to_string(),
+                color,
+            ));
+        }
+
+        out
+    }
+
+    /// Formats this error with [`Self::format_pretty`], enabling ANSI color
+    /// only when standard error allows color (`stderr_color()`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use seleniumbase_rs::SeleniumBaseError;
+    ///
+    /// let err = SeleniumBaseError::session_not_started();
+    /// let rendered = err.pretty();
+    /// assert!(rendered.contains("sbrs::session_not_started"));
+    /// assert!(rendered.contains("[RESTART SESSION]"));
+    /// ```
+    #[must_use]
+    pub fn pretty(&self) -> String {
+        self.format_pretty(crate::common::color::stderr_color())
     }
 }
 
@@ -627,7 +763,17 @@ impl SeleniumBaseError {
         Self {
             kind: Box::new(kind),
             source: Some(Box::new(source)),
+            #[cfg(feature = "error-backtrace")]
+            backtrace: capture_backtrace(),
         }
+    }
+
+    /// Returns the captured backtrace when the `error-backtrace` feature is
+    /// enabled and `RUST_BACKTRACE` was active when this error was created.
+    #[cfg(feature = "error-backtrace")]
+    #[must_use]
+    pub fn backtrace(&self) -> Option<&std::backtrace::Backtrace> {
+        self.backtrace.as_deref()
     }
 
     /// What went wrong.
@@ -949,6 +1095,7 @@ impl SeleniumBaseError {
     ///
     /// The driver's answer cannot say what was looked for; the calls that know it use this.
     /// Any other error is returned as it is.
+    #[cfg(feature = "webdriver")]
     pub(crate) fn naming_selector(self, selector: &str) -> Self {
         let found_nothing = matches!(
             &*self.kind,
@@ -1810,16 +1957,19 @@ mod tests {
     }
 
     /// The error `inner` becomes when `?` turns it into ours.
+    #[cfg(feature = "webdriver")]
     fn driver_said(inner: WebDriverErrorInner) -> SeleniumBaseError {
         SeleniumBaseError::from(WebDriverError::from_inner(inner))
     }
 
     /// What the driver sends with an answer, as the WebDriver library holds it.
+    #[cfg(feature = "webdriver")]
     fn info() -> thirtyfour::error::WebDriverErrorInfo {
         thirtyfour::error::WebDriverErrorInfo::new("the driver's words".to_owned())
     }
 
     /// The kind of the driver error that `error` is; panics with what it is instead.
+    #[cfg(feature = "webdriver")]
     fn kind_of_driver_error(error: SeleniumBaseError) -> DriverErrorKind {
         match error.kind() {
             ErrorKind::WebDriver(driver) => driver.kind(),
@@ -1827,6 +1977,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn every_case_of_the_webdriver_librarys_error_is_told_by_its_kind() {
         use DriverErrorKind as Kind;
@@ -1891,6 +2042,7 @@ mod tests {
         assert_eq!(kind_of_driver_error(fatal), Kind::Other);
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn an_invalid_session_id_is_a_browser_that_is_gone() {
         let error = driver_said(WebDriverErrorInner::InvalidSessionId(info()));
@@ -1902,6 +2054,7 @@ mod tests {
         assert!(error.is_transient());
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn an_invalid_selector_is_the_selector_error() {
         let error = driver_said(WebDriverErrorInner::InvalidSelector(info()));
@@ -1913,6 +2066,7 @@ mod tests {
         assert_eq!(error.exit_code(), 2);
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn a_driver_error_keeps_the_drivers_words_and_the_error_that_carried_them() {
         let error = driver_said(WebDriverErrorInner::NoSuchAlert(info()));
@@ -1934,6 +2088,7 @@ mod tests {
         assert!(std::error::Error::source(&by_hand).is_none());
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn a_summary_is_one_line_without_the_stack_trace() {
         use thirtyfour::error::{WebDriverErrorInfo, WebDriverErrorValue};
@@ -2010,9 +2165,10 @@ mod tests {
             SeleniumBaseError::browser_disconnected("reset"),
             SeleniumBaseError::session_not_started(),
             SeleniumBaseError::navigation("https://a.test", "dns"),
-            SeleniumBaseError::from(thirtyfour::error::WebDriverError::FatalError(
-                "boom".to_owned(),
-            )),
+            SeleniumBaseError::from(ErrorKind::WebDriver(DriverError::new(
+                DriverErrorKind::Other,
+                "boom",
+            ))),
             SeleniumBaseError::cdp_driver("boom"),
             SeleniumBaseError::playwright("boom"),
             SeleniumBaseError::patcher("chromedriver", "read only"),
@@ -2437,5 +2593,118 @@ mod tests {
             "solve_challenge"
         );
         assert!(!ErrorRemediation::FixInput.is_retryable());
+    }
+
+    #[test]
+    fn format_pretty_renders_plain_and_colored_diagnostics_with_causes() {
+        let root = std::io::Error::other("disk full");
+        let err = SeleniumBaseError::new(ErrorKind::Database("could not save".to_owned()), root);
+
+        let plain = err.format_pretty(false);
+        assert!(
+            !plain.contains('\x1b'),
+            "plain must have no escapes: {plain:?}"
+        );
+        assert!(
+            plain.starts_with("[FAIL] sbrs::database [TERMINAL]\n"),
+            "{plain}"
+        );
+        assert!(
+            plain.contains("  x database error: could not save\n"),
+            "{plain}"
+        );
+        assert!(plain.contains("  -> caused by: disk full\n"), "{plain}");
+        assert!(plain.contains("  hint: "), "{plain}");
+
+        let colored = err.format_pretty(true);
+        assert!(
+            colored.contains("\x1b[31;1m[FAIL]\x1b[0m"),
+            "bold red [FAIL]: {colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[36;1msbrs::database\x1b[0m"),
+            "bold cyan category: {colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[31;1m[TERMINAL]\x1b[0m"),
+            "bold red remediation badge: {colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[31;1mx database error: could not save\x1b[0m"),
+            "bold red message: {colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[2m-> caused by:\x1b[0m \x1b[33mdisk full\x1b[0m"),
+            "dim label + yellow cause: {colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[33;1mhint:\x1b[0m \x1b[36m"),
+            "yellow hint label + cyan hint text: {colored:?}"
+        );
+
+        // Deduplicates a direct I/O source whose text already ends the message.
+        let io_err = SeleniumBaseError::from(std::io::Error::other("permission denied"));
+        let io_plain = io_err.format_pretty(false);
+        assert!(
+            !io_plain.contains("-> caused by:"),
+            "duplicate suffix cause should be omitted: {io_plain}"
+        );
+    }
+
+    #[test]
+    fn format_pretty_covers_all_remediation_badges_and_sanitizes_escapes() {
+        let retry = SeleniumBaseError::wait_timeout("visible #save", None).format_pretty(false);
+        assert!(retry.contains("[RETRY]"), "{retry}");
+
+        let restart = SeleniumBaseError::session_not_started().format_pretty(false);
+        assert!(restart.contains("[RESTART SESSION]"), "{restart}");
+
+        let challenge =
+            SeleniumBaseError::captcha("Turnstile", 2, "not cleared").format_pretty(false);
+        assert!(challenge.contains("[SOLVE CHALLENGE]"), "{challenge}");
+
+        let fix = SeleniumBaseError::invalid_selector("[").format_pretty(false);
+        assert!(fix.contains("[FIX INPUT]"), "{fix}");
+
+        // Hostile terminal escapes in message, cause, and hint must be neutralized.
+        let hostile_cause = std::io::Error::other("bad\x1b]0;owned\x07");
+        let hostile = SeleniumBaseError::new(
+            ErrorKind::ElementNotFound {
+                selector: "#x\x1b[2J".to_owned(),
+                strategy: "css".to_owned(),
+            },
+            hostile_cause,
+        );
+        let plain = hostile.format_pretty(false);
+        assert!(
+            !plain.contains('\x1b') && !plain.contains('\x07'),
+            "{plain:?}"
+        );
+        assert!(plain.contains('\u{fffd}'), "{plain:?}");
+
+        let colored = hostile.format_pretty(true);
+        assert!(
+            !colored.contains("\x1b[2J")
+                && !colored.contains("\x1b]0;")
+                && !colored.contains('\x07'),
+            "{colored:?}"
+        );
+        assert!(colored.contains('\u{fffd}'), "{colored:?}");
+
+        let auto = SeleniumBaseError::session_not_started().pretty();
+        assert!(auto.contains("sbrs::session_not_started"), "{auto}");
+    }
+
+    #[cfg(feature = "error-backtrace")]
+    #[test]
+    fn error_backtrace_feature_exposes_backtrace_and_formats_in_color() {
+        let err = SeleniumBaseError::session_not_started();
+        // `backtrace()` compiles and returns Option without panicking whether RUST_BACKTRACE is set or not.
+        let _ = err.backtrace();
+
+        let captured = std::backtrace::Backtrace::force_capture();
+        let formatted = crate::common::color::format_backtrace(&captured.to_string(), true);
+        assert!(formatted.contains("stack backtrace:"));
+        assert!(formatted.contains('\x1b'));
     }
 }

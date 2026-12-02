@@ -196,6 +196,7 @@ impl<C: TestCase + 'static> Scenario<C> {
             .expect("the case is only taken when the scenario is dropped")
     }
 
+    #[cfg(feature = "webdriver")]
     #[expect(
         clippy::expect_used,
         reason = "the case is only taken when the scenario is dropped"

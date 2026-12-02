@@ -2,12 +2,12 @@
 //!
 //! These traits describe cross-cutting concerns of the test framework (browser
 //! control, element interaction, assertions, screenshots). They are implemented
-//! by [`crate::BaseCase`] (WebDriver) and by [`crate::sb_cdp::Page`] (Pure
+//! by `BaseCase` (WebDriver, feature `webdriver`) and by [`crate::sb_cdp::Page`] (Pure
 //! CDP), so a helper written once over the traits runs on either engine.
 //!
 //! None of them mentions an engine's own types. Finding an element and keeping
-//! the handle is engine-specific; [`BaseCase::find_element`] returns an
-//! [`Element`](crate::Element) for code that wants it, and a CDP `Page` offers
+//! the handle is engine-specific; `BaseCase::find_element` returns an
+//! `Element` for code that wants it, and a CDP `Page` offers
 //! `locator(..)`.
 //!
 //! The methods are native `async fn`s, with no boxed future. A trait declares each
@@ -34,12 +34,14 @@
 
 use std::path::PathBuf;
 
+#[cfg(feature = "webdriver")]
 use crate::api::base_case::BaseCase;
 use crate::sb_cdp::{Captcha, Page, SolveOptions, Solved};
 use crate::utils::selectors::Selector;
 
 mod private {
     pub trait EngineCapability {}
+    #[cfg(feature = "webdriver")]
     impl EngineCapability for crate::api::base_case::BaseCase {}
     impl EngineCapability for crate::sb_cdp::Page {}
 }
@@ -149,7 +151,7 @@ pub trait ScreenshotApi: private::EngineCapability {
 
 /// Cross-engine CAPTCHA challenge detection and solving.
 ///
-/// Implemented by both [`BaseCase`] and [`Page`] over the shared pure-CDP
+/// Implemented by both `BaseCase` (feature `webdriver`) and [`Page`] over the shared pure-CDP
 /// solver engine, so challenge-handling helpers work uniformly across engines.
 /// This trait is sealed and cannot be implemented for types outside `seleniumbase-rs`.
 pub trait CaptchaApi: private::EngineCapability {
@@ -165,6 +167,7 @@ pub trait CaptchaApi: private::EngineCapability {
     ) -> impl Future<Output = crate::Result<Option<Solved>>> + Send;
 }
 
+#[cfg(feature = "webdriver")]
 impl BrowserApi for BaseCase {
     async fn open(&mut self, url: &str) -> crate::Result<()> {
         BaseCase::open(self, url).await
@@ -195,6 +198,7 @@ impl BrowserApi for BaseCase {
     }
 }
 
+#[cfg(feature = "webdriver")]
 impl ElementApi for BaseCase {
     async fn click(&mut self, selector: impl Into<Selector> + Send) -> crate::Result<()> {
         BaseCase::click(self, selector).await
@@ -225,6 +229,7 @@ impl ElementApi for BaseCase {
     }
 }
 
+#[cfg(feature = "webdriver")]
 impl AssertionApi for BaseCase {
     async fn assert_title(&self, expected: &str) -> crate::Result<()> {
         BaseCase::assert_title(self, expected).await
@@ -247,6 +252,7 @@ impl AssertionApi for BaseCase {
     }
 }
 
+#[cfg(feature = "webdriver")]
 impl ScreenshotApi for BaseCase {
     async fn save_screenshot(&self, filename: &str) -> crate::Result<PathBuf> {
         BaseCase::save_screenshot(self, filename).await
@@ -367,6 +373,7 @@ impl ScreenshotApi for Page {
     }
 }
 
+#[cfg(feature = "webdriver")]
 impl CaptchaApi for BaseCase {
     async fn solve_captcha(&self) -> crate::Result<Option<Captcha>> {
         BaseCase::solve_captcha(self).await

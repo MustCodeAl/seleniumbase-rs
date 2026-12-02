@@ -1,6 +1,5 @@
-//! What a debug prompt shows besides the page: where in the test's source the
-//! pause happened, why it was reached, and a source listing in the manner of
-//! pdbp's sticky mode.
+//! What the `sbdb` debugger shows besides the page: where in the test's source
+//! the pause happened, why it was reached, and a syntax-highlighted source listing.
 //!
 //! ```text
 //! > tests/login.rs(11)
@@ -23,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 use super::PromptKind;
 use crate::common::color::{Color, Style, palette, sanitize};
-use crate::error::{ErrorKind, SeleniumBaseError};
+use crate::error::{ErrorKind, ErrorRemediation, SeleniumBaseError};
 use crate::utils::selectors::is_lookup_selector;
 
 /// Lines shown on each side of the line of a breakpoint.
@@ -49,9 +48,9 @@ const COMMENT: Style = Style::PLAIN.fg(Color::LightBlack);
 const NUMBER: Style = Style::PLAIN.fg(Color::Magenta);
 /// A macro name, such as `assert_eq!`.
 const MACRO: Style = Style::PLAIN.fg(Color::Cyan);
-/// The line numbers and the line of a header (pdbp's turquoise).
+/// The line numbers and the line of a header (cyan).
 const LINE_NUMBER: Style = palette::PATH;
-/// The file name in a header (pdbp's fuchsia).
+/// The file name in a header (magenta).
 const FILE_NAME: Style = Style::PLAIN.fg(Color::Magenta);
 /// The line the pause is at: bold cyan.
 const CURRENT_BAR: Style = Style::PLAIN.fg(Color::Cyan).bold();
@@ -59,6 +58,31 @@ const CURRENT_BAR: Style = Style::PLAIN.fg(Color::Cyan).bold();
 const POST_MORTEM_BAR: Style = Style::PLAIN.fg(Color::Red).bold();
 /// A line that names what failed: bold yellow.
 const FAILING_BAR: Style = Style::PLAIN.fg(Color::Yellow).bold();
+
+/// JSON object key.
+const JSON_KEY: Style = Style::PLAIN.fg(Color::Cyan);
+/// JSON string value.
+const JSON_STRING: Style = Style::PLAIN.fg(Color::Green);
+/// JSON numeric value.
+const JSON_NUMBER: Style = Style::PLAIN.fg(Color::Magenta);
+/// JSON `true`, `false`, or `null` literal.
+const JSON_LITERAL: Style = Style::PLAIN.fg(Color::Yellow);
+/// JSON structural punctuation (`{`, `}`, `[`, `]`, `:`, `,`).
+const JSON_PUNCT: Style = palette::DIM;
+
+/// HTML tag delimiter or name.
+const HTML_TAG: Style = Style::PLAIN.fg(Color::LightBlue);
+/// HTML attribute name.
+const HTML_ATTR_NAME: Style = Style::PLAIN.fg(Color::Yellow);
+/// HTML attribute value.
+const HTML_ATTR_VALUE: Style = Style::PLAIN.fg(Color::Green);
+/// HTML comment.
+const HTML_COMMENT: Style = palette::DIM;
+
+/// Unicode table header cell text.
+const TABLE_HEADER: Style = Style::PLAIN.fg(Color::Cyan).bold();
+/// Unicode table box-drawing borders.
+const TABLE_BORDER: Style = palette::DIM;
 
 /// A place in the source of a test: a file, a line and a column.
 ///
@@ -140,11 +164,13 @@ pub struct Failure {
     message: String,
     selector: Option<String>,
     url: Option<String>,
+    hint: Option<String>,
+    remediation: Option<ErrorRemediation>,
 }
 
 impl Failure {
-    /// The failure `error` describes: its kind, its message, and the selector
-    /// or the address it is about, when it has one.
+    /// The failure `error` describes: its kind, its message, any selector or
+    /// address it is about, its recovery hint, and its remediation class.
     #[must_use]
     pub fn from_error(error: &SeleniumBaseError) -> Self {
         let (selector, url) = match error.kind() {
@@ -166,6 +192,8 @@ impl Failure {
             message: error.to_string(),
             selector,
             url,
+            hint: error.hint(),
+            remediation: Some(error.remediation()),
         }
     }
 
@@ -191,6 +219,18 @@ impl Failure {
     #[must_use]
     pub fn url(&self) -> Option<&str> {
         self.url.as_deref()
+    }
+
+    /// Actionable advice for diagnosing or fixing the failure, when available.
+    #[must_use]
+    pub fn hint(&self) -> Option<&str> {
+        self.hint.as_deref()
+    }
+
+    /// Recommended recovery strategy for the failure, when available.
+    #[must_use]
+    pub const fn remediation(&self) -> Option<ErrorRemediation> {
+        self.remediation
     }
 
     /// The texts that, found in a line of the test, suggest it is the line that failed.
@@ -656,6 +696,481 @@ pub(super) fn highlight_rust(line: &str, color: bool) -> String {
     Source::from_lines("", vec![line.to_owned()]).highlighted(1, color)
 }
 
+/// Syntax category for one slice of a Rust source line in the TUI.
+#[cfg(feature = "tui")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RustSpanKind {
+    Plain,
+    Keyword,
+    Str,
+    Comment,
+    Number,
+    Macro,
+}
+
+/// Splits one Rust source line into syntax-tagged slices for TUI rendering.
+#[cfg(feature = "tui")]
+#[must_use]
+pub(crate) fn rust_line_spans(line: &str) -> Vec<(RustSpanKind, &str)> {
+    let tokens = lex(line);
+    let mut spans = Vec::new();
+    let mut at = 0;
+    for token in tokens {
+        let kind = match token.kind {
+            Kind::Keyword => RustSpanKind::Keyword,
+            Kind::Str => RustSpanKind::Str,
+            Kind::Comment => RustSpanKind::Comment,
+            Kind::Number => RustSpanKind::Number,
+            Kind::Macro => RustSpanKind::Macro,
+            Kind::Open | Kind::Close => continue,
+        };
+        if token.start > at
+            && let Some(plain) = line.get(at..token.start)
+        {
+            spans.push((RustSpanKind::Plain, plain));
+        }
+        if let Some(slice) = line.get(token.start..token.end) {
+            spans.push((kind, slice));
+        }
+        at = token.end;
+    }
+    if at < line.len()
+        && let Some(tail) = line.get(at..)
+    {
+        spans.push((RustSpanKind::Plain, tail));
+    }
+    spans
+}
+
+/// Sanitizes a table cell so control characters cannot reach the terminal and
+/// embedded line breaks or tabs cannot distort column alignment.
+fn clean_cell(raw: &str) -> String {
+    sanitize(raw)
+        .chars()
+        .map(|c| match c {
+            '\n' | '\r' | '\t' => ' ',
+            other => other,
+        })
+        .collect()
+}
+
+/// Clamps `text` to at most `max_width` characters, appending `...` when truncated.
+fn truncate_cell(text: &str, max_width: usize) -> String {
+    let count = text.chars().count();
+    if count <= max_width {
+        return text.to_owned();
+    }
+    if max_width <= 3 {
+        return text.chars().take(max_width).collect();
+    }
+    let mut out: String = text.chars().take(max_width - 3).collect();
+    out.push_str("...");
+    out
+}
+
+/// Truncates `text` to `width` characters and pads the right side with spaces.
+fn pad_cell(text: &str, width: usize) -> String {
+    let clamped = truncate_cell(text, width);
+    let len = clamped.chars().count();
+    let mut out = String::with_capacity(clamped.len() + width.saturating_sub(len));
+    out.push_str(&clamped);
+    for _ in len..width {
+        out.push(' ');
+    }
+    out
+}
+
+/// Renders one horizontal Unicode box border (`┌─┬─┐`, `├─┼─┤`, or `└─┴─┘`).
+fn table_border(left: char, mid: char, right: char, widths: &[usize], color: bool) -> String {
+    let mut line = String::new();
+    line.push(left);
+    for (idx, &width) in widths.iter().enumerate() {
+        if idx > 0 {
+            line.push(mid);
+        }
+        for _ in 0..(width + 2) {
+            line.push('─');
+        }
+    }
+    line.push(right);
+    TABLE_BORDER.paint(line, color)
+}
+
+/// Renders `rows` under `headers` as a Unicode box-drawing table.
+///
+/// Every header and cell is sanitized through [`sanitize`] and clamped to
+/// `max_col_widths` with `...` truncation. Returns a clean empty-state line
+/// when `headers` or `rows` is empty.
+#[must_use]
+pub(super) fn render_table(
+    headers: &[&str],
+    rows: &[Vec<String>],
+    max_col_widths: &[usize],
+    empty_message: &str,
+    color: bool,
+) -> String {
+    if headers.is_empty() || rows.is_empty() {
+        return palette::DIM.paint(format!("  {}", clean_cell(empty_message)), color);
+    }
+
+    let clean_headers: Vec<String> = headers.iter().map(|h| clean_cell(h)).collect();
+    let clean_rows: Vec<Vec<String>> = rows
+        .iter()
+        .map(|row| {
+            (0..headers.len())
+                .map(|col| {
+                    row.get(col)
+                        .map_or_else(String::new, |cell| clean_cell(cell))
+                })
+                .collect()
+        })
+        .collect();
+
+    let widths: Vec<usize> = (0..headers.len())
+        .map(|col| {
+            let cap = max_col_widths.get(col).copied().unwrap_or(40).max(1);
+            let mut width = clean_headers[col].chars().count().min(cap);
+            for row in &clean_rows {
+                width = width.max(row[col].chars().count().min(cap));
+            }
+            width.max(1)
+        })
+        .collect();
+
+    let pipe = TABLE_BORDER.paint("│", color);
+    let mut out = String::new();
+    out.push_str(&table_border('┌', '┬', '┐', &widths, color));
+    out.push('\n');
+
+    out.push_str(&pipe);
+    for (col, header) in clean_headers.iter().enumerate() {
+        out.push(' ');
+        out.push_str(&TABLE_HEADER.paint(pad_cell(header, widths[col]), color));
+        out.push(' ');
+        out.push_str(&pipe);
+    }
+    out.push('\n');
+
+    out.push_str(&table_border('├', '┼', '┤', &widths, color));
+    for row in &clean_rows {
+        out.push('\n');
+        out.push_str(&pipe);
+        for (col, cell) in row.iter().enumerate() {
+            out.push(' ');
+            out.push_str(&pad_cell(cell, widths[col]));
+            out.push(' ');
+            out.push_str(&pipe);
+        }
+    }
+    out.push('\n');
+    out.push_str(&table_border('└', '┴', '┘', &widths, color));
+    out
+}
+
+/// The index after a JSON number starting at `at`.
+fn json_number_end(bytes: &[u8], at: usize) -> usize {
+    let mut end = at;
+    if bytes.get(end) == Some(&b'-') {
+        end += 1;
+    }
+    while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+        end += 1;
+    }
+    if bytes.get(end) == Some(&b'.') && bytes.get(end + 1).is_some_and(u8::is_ascii_digit) {
+        end += 1;
+        while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+            end += 1;
+        }
+    }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let mut exp = end + 1;
+        if matches!(bytes.get(exp), Some(b'+' | b'-')) {
+            exp += 1;
+        }
+        if bytes.get(exp).is_some_and(u8::is_ascii_digit) {
+            end = exp;
+            while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+                end += 1;
+            }
+        }
+    }
+    end
+}
+
+/// The index after `true`, `false`, or `null` at `at` when bounded as a word.
+fn json_literal_end(text: &str, at: usize) -> Option<usize> {
+    let rest = text.get(at..)?;
+    for word in ["true", "false", "null"] {
+        if rest.starts_with(word) {
+            let end = at + word.len();
+            let boundary = text
+                .as_bytes()
+                .get(end)
+                .is_none_or(|&b| !(b.is_ascii_alphanumeric() || b == b'_'));
+            if boundary {
+                return Some(end);
+            }
+        }
+    }
+    None
+}
+
+/// Syntax-highlights JSON text using ANSI styles when `color` is enabled.
+///
+/// Input always passes through [`sanitize`] first so untrusted page data
+/// cannot inject terminal escape sequences.
+#[must_use]
+pub(super) fn highlight_json(text: &str, color: bool) -> String {
+    let clean = sanitize(text);
+    if !color {
+        return clean;
+    }
+    let bytes = clean.as_bytes();
+    let mut out = String::with_capacity(clean.len().saturating_mul(2));
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        match byte {
+            b'"' => {
+                let end = string_end(bytes, at + 1);
+                let mut next = end;
+                while bytes
+                    .get(next)
+                    .is_some_and(|&b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
+                {
+                    next += 1;
+                }
+                let style = if bytes.get(next) == Some(&b':') {
+                    JSON_KEY
+                } else {
+                    JSON_STRING
+                };
+                if let Some(slice) = clean.get(at..end) {
+                    let _ = style.write(&mut out, slice, true);
+                }
+                at = end;
+            }
+            b'{' | b'}' | b'[' | b']' | b':' | b',' => {
+                if let Some(slice) = clean.get(at..at + 1) {
+                    let _ = JSON_PUNCT.write(&mut out, slice, true);
+                }
+                at += 1;
+            }
+            b'0'..=b'9' => {
+                let end = json_number_end(bytes, at);
+                if let Some(slice) = clean.get(at..end) {
+                    let _ = JSON_NUMBER.write(&mut out, slice, true);
+                }
+                at = end;
+            }
+            b'-' if bytes.get(at + 1).is_some_and(u8::is_ascii_digit) => {
+                let end = json_number_end(bytes, at);
+                if let Some(slice) = clean.get(at..end) {
+                    let _ = JSON_NUMBER.write(&mut out, slice, true);
+                }
+                at = end;
+            }
+            b't' | b'f' | b'n' => {
+                if let Some(end) = json_literal_end(&clean, at) {
+                    if let Some(slice) = clean.get(at..end) {
+                        let _ = JSON_LITERAL.write(&mut out, slice, true);
+                    }
+                    at = end;
+                } else if let Some(ch) = clean.get(at..).and_then(|s| s.chars().next()) {
+                    out.push(ch);
+                    at += ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            _ => {
+                if let Some(ch) = clean.get(at..).and_then(|s| s.chars().next()) {
+                    out.push(ch);
+                    at += ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Highlights a quoted HTML attribute value starting at `at` with quote byte `quote`.
+fn highlight_html_quoted(clean: &str, at: usize, quote: u8, out: &mut String) -> usize {
+    let bytes = clean.as_bytes();
+    let end = bytes
+        .get(at + 1..)
+        .and_then(|rest| rest.iter().position(|&b| b == quote))
+        .map_or(bytes.len(), |offset| at + 1 + offset + 1);
+    if let Some(val) = clean.get(at..end) {
+        let _ = HTML_ATTR_VALUE.write(out, val, true);
+    }
+    end
+}
+
+/// Highlights an HTML attribute value right after `=`, preserving leading spaces.
+fn highlight_html_attr_value(clean: &str, at: usize, out: &mut String) -> usize {
+    let bytes = clean.as_bytes();
+    let mut pos = at;
+    while bytes
+        .get(pos)
+        .is_some_and(|&b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
+    {
+        pos += 1;
+    }
+    if let Some(ws) = clean.get(at..pos) {
+        out.push_str(ws);
+    }
+    match bytes.get(pos) {
+        Some(&quote @ (b'"' | b'\'')) => highlight_html_quoted(clean, pos, quote, out),
+        Some(&b'>') | None => pos,
+        Some(_) => {
+            let start = pos;
+            while let Some(ch) = clean.get(pos..).and_then(|s| s.chars().next()) {
+                if ch.is_ascii_whitespace() || ch == '>' {
+                    break;
+                }
+                if ch == '/' && bytes.get(pos + 1) == Some(&b'>') {
+                    break;
+                }
+                pos += ch.len_utf8();
+            }
+            if let Some(val) = clean.get(start..pos) {
+                let _ = HTML_ATTR_VALUE.write(out, val, true);
+            }
+            pos
+        }
+    }
+}
+
+/// Highlights one HTML tag starting at `at` (`<tag ...>`, `</tag>`, `<br/>`)
+/// and returns the byte index immediately after the tag.
+fn highlight_html_tag(clean: &str, at: usize, out: &mut String) -> usize {
+    let bytes = clean.as_bytes();
+    let mut pos = at + 1;
+    if bytes.get(pos) == Some(&b'/') {
+        pos += 1;
+    }
+    let mut name_end = pos;
+    while bytes
+        .get(name_end)
+        .is_some_and(|&b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b':' | b'_'))
+    {
+        name_end += 1;
+    }
+    if let Some(head) = clean.get(at..name_end) {
+        let _ = HTML_TAG.write(out, head, true);
+    }
+    pos = name_end;
+
+    while let Some(&byte) = bytes.get(pos) {
+        match byte {
+            b'>' => {
+                let _ = HTML_TAG.write(out, ">", true);
+                return pos + 1;
+            }
+            b'/' if bytes.get(pos + 1) == Some(&b'>') => {
+                let _ = HTML_TAG.write(out, "/>", true);
+                return pos + 2;
+            }
+            b' ' | b'\t' | b'\n' | b'\r' => {
+                let start = pos;
+                while bytes
+                    .get(pos)
+                    .is_some_and(|&b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
+                {
+                    pos += 1;
+                }
+                if let Some(ws) = clean.get(start..pos) {
+                    out.push_str(ws);
+                }
+            }
+            b'=' => {
+                let _ = palette::DIM.write(out, "=", true);
+                pos += 1;
+                pos = highlight_html_attr_value(clean, pos, out);
+            }
+            b'"' | b'\'' => {
+                pos = highlight_html_quoted(clean, pos, byte, out);
+            }
+            b'/' => {
+                let _ = HTML_TAG.write(out, "/", true);
+                pos += 1;
+            }
+            _ => {
+                let start = pos;
+                while let Some(ch) = clean.get(pos..).and_then(|s| s.chars().next()) {
+                    if ch.is_ascii_whitespace() || matches!(ch, '=' | '>' | '/' | '"' | '\'') {
+                        break;
+                    }
+                    pos += ch.len_utf8();
+                }
+                if pos == start {
+                    break;
+                }
+                if let Some(attr) = clean.get(start..pos) {
+                    let _ = HTML_ATTR_NAME.write(out, attr, true);
+                }
+            }
+        }
+    }
+    pos
+}
+
+/// Syntax-highlights HTML markup using ANSI styles when `color` is enabled.
+///
+/// Input always passes through [`sanitize`] first so untrusted page data
+/// cannot inject terminal escape sequences.
+#[must_use]
+pub(super) fn highlight_html(text: &str, color: bool) -> String {
+    let clean = sanitize(text);
+    if !color {
+        return clean;
+    }
+    let bytes = clean.as_bytes();
+    let mut out = String::with_capacity(clean.len().saturating_mul(2));
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        if byte == b'<' {
+            let rest = clean.get(at..).unwrap_or("");
+            if rest.starts_with("<!--") {
+                let end = rest
+                    .get(4..)
+                    .and_then(|body| body.find("-->"))
+                    .map_or(clean.len(), |offset| at + 4 + offset + 3);
+                if let Some(comment) = clean.get(at..end) {
+                    let _ = HTML_COMMENT.write(&mut out, comment, true);
+                }
+                at = end;
+            } else if rest.starts_with("<!") {
+                let end = rest.find('>').map_or(clean.len(), |offset| at + offset + 1);
+                if let Some(decl) = clean.get(at..end) {
+                    let _ = HTML_TAG.write(&mut out, decl, true);
+                }
+                at = end;
+            } else if bytes.get(at + 1).is_some_and(|&b| {
+                b.is_ascii_alphabetic()
+                    || (b == b'/' && bytes.get(at + 2).is_some_and(u8::is_ascii_alphabetic))
+            }) {
+                at = highlight_html_tag(&clean, at, &mut out);
+            } else {
+                out.push('<');
+                at += 1;
+            }
+        } else {
+            let next_lt = bytes
+                .get(at..)
+                .and_then(|rest| rest.iter().position(|&b| b == b'<'))
+                .map_or(bytes.len(), |offset| at + offset);
+            if let Some(plain) = clean.get(at..next_lt) {
+                out.push_str(plain);
+            }
+            at = next_lt;
+        }
+    }
+    out
+}
+
 /// What a marked line is marked for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum MarkKind {
@@ -685,7 +1200,7 @@ pub(super) struct View {
 }
 
 /// Whether the pause is before, after or around the whole body of a test
-/// (`--trace`, `--pdb`, `--final-debug`), as opposed to a call in it.
+/// (`--debug-on-start`, `--sbdb`, `--debug-on-exit`), as opposed to a call in it.
 const fn body_kind(kind: PromptKind) -> bool {
     matches!(
         kind,
@@ -785,9 +1300,9 @@ const fn bar_for(mark: MarkKind, kind: PromptKind) -> (&'static str, Style) {
 
 /// The numbered lines of `view`, one per line of text.
 ///
-/// pdbp's layout: a right-aligned number, then a two-character marker column,
+/// Layout: a right-aligned line number, then a two-character marker column,
 /// then the code. With `color` the numbers are cyan, the code is coloured by
-/// token, and a marked line is one bar padded to the widest line shown.
+/// token, and a marked line is highlighted with its marker symbol.
 pub(super) fn render_listing(
     source: &Source,
     view: &View,
@@ -823,9 +1338,9 @@ pub(super) fn render_listing(
     out
 }
 
-/// `> file(line)` and a newline, with the file magenta and the line cyan as in
-/// pdbp, and ` test body` before the newline when the pause is the `run` call
-/// that holds the test (the kinds that are not a breakpoint).
+/// `> file(line)` and a newline, with the file magenta and the line cyan, and
+/// ` test body` before the newline when the pause is the `run` call that holds
+/// the test (the kinds that are not a breakpoint).
 fn spot_header(kind: PromptKind, file: &str, line: u32, color: bool) -> String {
     format!(
         "> {}({}){}\n",
@@ -848,9 +1363,9 @@ pub(super) fn where_header(kind: PromptKind, spot: &SourceSpot, color: bool) -> 
 /// The header and the listing of a pause, ending with a blank line; empty
 /// when the scene has no spot.
 ///
-/// The header is `> file(line)`, with the file magenta and the line cyan as
-/// in pdbp, and ` test body` after it when the spot is the `run` call that
-/// holds the test. With `long` the window is wider (the `ll` command).
+/// The header is `> file(line)`, with the file magenta and the line cyan, and
+/// ` test body` after it when the spot is the `run` call that holds the test.
+/// With `long` the window is wider (the `ll` command).
 pub(super) fn code_block(kind: PromptKind, scene: &Scene, long: bool, color: bool) -> String {
     let Some(spot) = scene.spot() else {
         return String::new();
@@ -1384,5 +1899,224 @@ mod tests {
             code_block(PromptKind::Breakpoint, &Scene::default(), false, true),
             ""
         );
+    }
+
+    #[test]
+    fn failure_captures_hint_and_remediation_for_all_strategies() {
+        let retry = Failure::from_error(&SeleniumBaseError::wait_timeout("visible #save", None));
+        assert_eq!(retry.remediation(), Some(ErrorRemediation::Retry));
+        assert!(retry.hint().is_some_and(|h| !h.is_empty()));
+
+        let restart = Failure::from_error(&SeleniumBaseError::session_not_started());
+        assert_eq!(
+            restart.remediation(),
+            Some(ErrorRemediation::RestartSession)
+        );
+        assert!(restart.hint().is_some_and(|h| h.contains("BaseCase::new")));
+
+        let challenge =
+            Failure::from_error(&SeleniumBaseError::captcha("Turnstile", 2, "still visible"));
+        assert_eq!(
+            challenge.remediation(),
+            Some(ErrorRemediation::SolveChallenge)
+        );
+
+        let fix = Failure::from_error(&SeleniumBaseError::invalid_selector("[broken"));
+        assert_eq!(fix.remediation(), Some(ErrorRemediation::FixInput));
+
+        let terminal = element_gone();
+        assert_eq!(terminal.remediation(), Some(ErrorRemediation::Terminal));
+        assert!(terminal.hint().is_some_and(|h| h.contains("#go")));
+    }
+
+    #[test]
+    fn render_table_draws_aligned_unicode_box_borders() {
+        let rows = vec![
+            vec!["sid".to_owned(), "abc123".to_owned()],
+            vec!["theme".to_owned(), "dark".to_owned()],
+        ];
+        let table = render_table(&["Name", "Value"], &rows, &[20, 20], "none", false);
+        let expected = [
+            "┌───────┬────────┐",
+            "│ Name  │ Value  │",
+            "├───────┼────────┤",
+            "│ sid   │ abc123 │",
+            "│ theme │ dark   │",
+            "└───────┴────────┘",
+        ]
+        .join("\n");
+        assert_eq!(table, expected);
+
+        let colored = render_table(&["Name", "Value"], &rows, &[20, 20], "none", true);
+        assert!(colored.contains("\x1b[36;1mName \x1b[0m"), "{colored:?}");
+        assert!(
+            colored.contains("\x1b[2m┌───────┬────────┐\x1b[0m"),
+            "{colored:?}"
+        );
+    }
+
+    #[test]
+    fn render_table_shows_empty_state_when_no_rows() {
+        let plain = render_table(
+            &["Name", "Value"],
+            &[],
+            &[20, 20],
+            "No cookies found.",
+            false,
+        );
+        assert_eq!(plain, "  No cookies found.");
+        assert!(!plain.contains('┌'));
+
+        let colored = render_table(
+            &["Name", "Value"],
+            &[],
+            &[20, 20],
+            "No cookies found.",
+            true,
+        );
+        assert_eq!(colored, "\x1b[2m  No cookies found.\x1b[0m");
+    }
+
+    #[test]
+    fn render_table_clamps_long_cells_with_ellipsis_and_sanitizes_control_chars() {
+        let rows = vec![vec![
+            "very_long_column_value".to_owned(),
+            "line1\nline2\x1b[31m\x07".to_owned(),
+        ]];
+        let table = render_table(&["Key", "Val"], &rows, &[10, 14], "empty", false);
+        assert!(table.contains("very_lo..."), "{table}");
+        assert!(
+            !table.contains('\x1b') && !table.contains('\x07'),
+            "{table:?}"
+        );
+        let lines: Vec<&str> = table.lines().collect();
+        assert_eq!(
+            lines.len(),
+            5,
+            "embedded newline must not split rows: {table}"
+        );
+        let first_width = lines[0].chars().count();
+        for line in &lines {
+            assert_eq!(
+                line.chars().count(),
+                first_width,
+                "every table line must have identical width: {table}"
+            );
+        }
+    }
+
+    #[test]
+    fn highlight_json_paints_tokens_and_preserves_plain_text() {
+        let raw = r#"{"ok": true, "n": -3.5e2, "msg": "hi", "nil": null, "off": false}"#;
+        assert_eq!(highlight_json(raw, false), raw);
+
+        let painted = highlight_json(raw, true);
+        assert!(
+            painted.contains("\x1b[36m\"ok\"\x1b[0m"),
+            "key cyan: {painted:?}"
+        );
+        assert!(
+            painted.contains("\x1b[32m\"hi\"\x1b[0m"),
+            "string green: {painted:?}"
+        );
+        assert!(
+            painted.contains("\x1b[35m-3.5e2\x1b[0m"),
+            "number magenta: {painted:?}"
+        );
+        assert!(
+            painted.contains("\x1b[33mtrue\x1b[0m"),
+            "bool yellow: {painted:?}"
+        );
+        assert!(
+            painted.contains("\x1b[33mfalse\x1b[0m"),
+            "bool yellow: {painted:?}"
+        );
+        assert!(
+            painted.contains("\x1b[33mnull\x1b[0m"),
+            "null yellow: {painted:?}"
+        );
+        assert!(
+            painted.contains("\x1b[2m{\x1b[0m"),
+            "punct dim: {painted:?}"
+        );
+    }
+
+    #[test]
+    fn highlight_json_blocks_terminal_escape_injection() {
+        let hostile = "{\"k\": \"val\x1b[2J\x07\"}";
+        let plain = highlight_json(hostile, false);
+        assert!(
+            !plain.contains('\x1b') && !plain.contains('\x07'),
+            "{plain:?}"
+        );
+
+        let colored = highlight_json(hostile, true);
+        assert!(
+            !colored.contains("\x1b[2J") && !colored.contains('\x07'),
+            "{colored:?}"
+        );
+        assert!(colored.contains('\u{fffd}'), "{colored:?}");
+    }
+
+    #[test]
+    fn highlight_html_paints_tags_attributes_and_comments() {
+        let raw = "<!-- note --><div id=\"app\" class='hero' disabled>a < 2</div>";
+        assert_eq!(highlight_html(raw, false), raw);
+
+        let painted = highlight_html(raw, true);
+        assert!(
+            painted.contains("\x1b[2m<!-- note -->\x1b[0m"),
+            "comment dim: {painted:?}"
+        );
+        assert!(
+            painted.contains("\x1b[94m<div\x1b[0m"),
+            "opening tag light-blue: {painted:?}"
+        );
+        assert!(
+            painted.contains("\x1b[33mid\x1b[0m"),
+            "attr name yellow: {painted:?}"
+        );
+        assert!(
+            painted.contains("\x1b[32m\"app\"\x1b[0m"),
+            "double-quoted value green: {painted:?}"
+        );
+        assert!(
+            painted.contains("\x1b[32m'hero'\x1b[0m"),
+            "single-quoted value green: {painted:?}"
+        );
+        assert!(
+            painted.contains("\x1b[33mdisabled\x1b[0m"),
+            "boolean attr yellow: {painted:?}"
+        );
+        assert!(
+            painted.contains("\x1b[94m>\x1b[0ma < 2\x1b[94m</div\x1b[0m"),
+            "plain comparison untouched and closing tag colored: {painted:?}"
+        );
+    }
+
+    #[test]
+    fn highlight_html_sanitizes_hostile_escapes_and_handles_truncation() {
+        let hostile = "<p title=\"x\x1b]0;owned\x07\">ok</p>";
+        let colored = highlight_html(hostile, true);
+        assert!(
+            !colored.contains("\x1b]0;") && !colored.contains('\x07'),
+            "{colored:?}"
+        );
+        assert!(colored.contains('\u{fffd}'), "{colored:?}");
+
+        // Truncated comment and unclosed tag should terminate cleanly without panicking.
+        let truncated = "<!-- unclosed";
+        assert!(highlight_html(truncated, true).contains("<!-- unclosed"));
+        let unclosed_tag = "<div id=\"cut";
+        assert!(highlight_html(unclosed_tag, true).contains("<div"));
+    }
+
+    #[cfg(feature = "tui")]
+    #[test]
+    fn rust_line_spans_tags_keywords_strings_and_comments() {
+        let spans = rust_line_spans("let x = \"hi\"; // note");
+        assert!(spans.contains(&(RustSpanKind::Keyword, "let")));
+        assert!(spans.contains(&(RustSpanKind::Str, "\"hi\"")));
+        assert!(spans.contains(&(RustSpanKind::Comment, "// note")));
     }
 }

@@ -1,6 +1,9 @@
+#[cfg(feature = "webdriver")]
 use serde_json::json;
 
+#[cfg(feature = "webdriver")]
 use crate::browser::devtools::CdpClient;
+#[cfg(feature = "webdriver")]
 use crate::error::SeleniumBaseError;
 
 /// Minimal undetected-chrome (UC) script injected into every new document.
@@ -82,6 +85,7 @@ pub const CLEAR_CDC_SCRIPT: &str = r#"
 /// # Errors
 ///
 /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the CDP command fails.
+#[cfg(feature = "webdriver")]
 pub async fn apply_uc_stealth(cdp: &CdpClient) -> Result<(), SeleniumBaseError> {
     cdp.execute(
         "Page.addScriptToEvaluateOnNewDocument",
@@ -96,6 +100,7 @@ pub async fn apply_uc_stealth(cdp: &CdpClient) -> Result<(), SeleniumBaseError> 
 /// # Errors
 ///
 /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if `Runtime.evaluate` fails.
+#[cfg(feature = "webdriver")]
 pub async fn clear_cdc_properties(cdp: &CdpClient) -> Result<(), SeleniumBaseError> {
     cdp.execute(
         "Runtime.evaluate",
@@ -113,6 +118,7 @@ pub async fn clear_cdc_properties(cdp: &CdpClient) -> Result<(), SeleniumBaseErr
 /// # Errors
 ///
 /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the CDP command fails.
+#[cfg(feature = "webdriver")]
 pub async fn override_user_agent(
     cdp: &CdpClient,
     user_agent: &str,
@@ -135,6 +141,7 @@ pub async fn override_user_agent(
 /// # Errors
 ///
 /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the CDP command fails.
+#[cfg(feature = "webdriver")]
 pub async fn override_timezone(
     cdp: &CdpClient,
     timezone_id: &str,
@@ -152,6 +159,7 @@ pub async fn override_timezone(
 /// # Errors
 ///
 /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the CDP command fails.
+#[cfg(feature = "webdriver")]
 pub async fn override_geolocation(
     cdp: &CdpClient,
     latitude: f64,

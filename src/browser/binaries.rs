@@ -205,6 +205,7 @@ fn find_file(dir: &Path, names: &[&str], depth: usize) -> Option<PathBuf> {
 
 /// Looks for a file called one of `names` in `dir` and the folders under it, at
 /// most six levels down. Folders are never matched.
+#[cfg(feature = "webdriver")]
 pub(crate) fn find_executable(dir: &Path, names: &[&str]) -> Option<PathBuf> {
     find_file(dir, names, 6)
 }

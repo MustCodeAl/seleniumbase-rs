@@ -76,7 +76,7 @@ miette = { version = "7.6", default-features = false, features = ["fancy-no-sysc
 tracing.workspace = true
 # `sbrs-mcp install`: edits a client's config.toml (Codex) and keeps its comments and
 # other tables, and finds the `claude`, `codex` and `code` programs on PATH.
-toml_edit = "0.25"
+toml_edit = { version = "0.25", optional = true }
 which.workspace = true
 # `sbrs encrypt` and `sbrs decrypt` with no argument on a terminal: reads the text and the
 # passphrase without echo.
@@ -107,10 +107,12 @@ plugins-builtin = ["plugins", "seleniumbase-rs/plugins-builtin"]
 # `sbrs pdf-text` and `sbrs assert-pdf-text`.
 pdf = ["seleniumbase-rs/pdf"]
 # The `sbrs-mcp` binary.
-mcp-server = ["seleniumbase-rs/mcp-server"]
+mcp-server = ["seleniumbase-rs/mcp-server", "dep:toml_edit"]
 # `sbrs-mcp tools`, `call`, `resources`, `read`, `prompts` and `prompt`: the MCP client.
 mcp-client = ["mcp-server", "seleniumbase-rs/mcp-client"]
-# `sbrs commander`, `sbrs behave-gui` and `sbrs caseplans`.
+# Optional TokenSave query tool on `sbrs-mcp --server dev`.
+mcp-tokensave = ["mcp-server", "seleniumbase-rs/mcp-tokensave"]
+# `sbrs commander`, `sbrs bdd` and `sbrs caseplans`.
 tui = ["seleniumbase-rs/tui"]
 # Native dialogs and GUI automation (enigo/rfd).
 gui = ["seleniumbase-rs/gui"]
