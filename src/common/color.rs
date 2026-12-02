@@ -424,6 +424,8 @@ static PANIC_HOOK_INSTALLED: std::sync::Once = std::sync::Once::new();
 /// Safe to call multiple times: only the first call registers the hook. Control
 /// characters in panic messages or frame symbols are scrubbed with [`sanitize`]
 /// before reaching the terminal.
+/// It replaces the hook installed before it, so a hook that must keep running (one that records
+/// the panic message, as the `bdd` session's does) calls this first and then wraps it.
 ///
 /// # Examples
 ///

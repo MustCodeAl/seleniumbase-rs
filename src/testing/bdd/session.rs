@@ -310,6 +310,12 @@ thread_local! {
 fn watch_panics() {
     static HOOK: Once = Once::new();
     HOOK.call_once(|| {
+        // The coloured hook goes in first, so this one wraps it. `install_panic_hook` acts once,
+        // so the lifecycle's later call cannot replace this watcher and lose the message.
+        if !cfg!(test) {
+            crate::common::color::install_panic_hook();
+        }
+
         let earlier = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             let message = info
