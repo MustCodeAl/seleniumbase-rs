@@ -91,7 +91,7 @@ fn a_short_and_a_long_spelling_of_one_flag_count_as_the_flag_given_twice() {
 fn a_flag_given_twice_to_a_command_that_drives_a_browser_asks_for_no_session() {
     let dir = tempfile::tempdir().expect("temp dir");
     for command in [
-        &["get-text", "--css", "h1", "--css", "p"][..],
+        &["text", "--css", "h1", "--css", "p"][..],
         &["wait-for-text", "--css", "h1", "--text", "a", "--text", "b"],
         &["hover", "--css", "h1", "--css", "h1"],
     ] {

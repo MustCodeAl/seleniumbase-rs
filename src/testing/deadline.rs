@@ -8,7 +8,7 @@
 //!
 //! The deadline is shared (`Arc`) with the `BaseCase` the test drives, so time
 //! a person spends at a prompt does not count: a [`Suspension`] holds the clock
-//! while `breakpoint()`, `--trace` or `--pdb` waits for an answer.
+//! while `breakpoint()`, `--debug-on-start` or `--sbdb` waits for an answer.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -72,6 +72,7 @@ impl Deadline {
     }
 
     /// Replaces the limit (`set_time_limit` in the test); `None` removes it.
+    #[cfg(any(feature = "webdriver", test))]
     pub(crate) fn set_limit(&self, limit: Option<Duration>) {
         self.lock().limit = limit;
         self.changed.notify_waiters();

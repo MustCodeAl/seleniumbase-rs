@@ -38,7 +38,7 @@ Locale string for the browser context (SB_LOCALE)
 \fB\-\-start\-page, \-\-url, \-\-start_page\fR \fI<URL>\fR
 Page the browser opens first, Python's \-\-start\-page (SB_START_PAGE; aliases \-\-url and \-\-start_page)
 
-Every command starts its own browser and closes it at the end, so a command that acts on a page (get\-text, click, screenshot, assert\-element, ...) acts on this one: `sbrs \-\-url https://example.com get\-text \-\-css p`. A bare host gets `https://` and a local file becomes a `file://` URL. The command line wins over SB_START_PAGE, which wins over the `start_page` key of the settings file. Commands that open a URL of their own (open, smoke, download\-file, print\-pdf, pdf\-text, assert\-pdf\-text, record) refuse it.
+Every command starts its own browser and closes it at the end, so a command that acts on a page (text, click, screenshot, assert\-element, ...) acts on this one: `sbrs \-\-url https://example.com text \-\-css p`. A bare host gets `https://` and a local file becomes a `file://` URL. The command line wins over SB_START_PAGE, which wins over the `start_page` key of the settings file. Commands that open a URL of their own (open, smoke, download\-file, print\-pdf, pdf\-text, assert\-pdf\-text, record) refuse it.
 .TP
 \fB\-\-save\-screenshot, \-\-save_screenshot\fR
 Save a screenshot to latest_logs/ just before the browser closes, and print its path (SB_SAVE_SCREENSHOT)
@@ -314,11 +314,11 @@ Python's `\-\-rec`. Every test that runs writes `recordings/NAME_rec.rs` when it
 \fB\-\-rec\-print, \-\-rec_print\fR
 Print the recording when the test ends (SB_REC_PRINT)
 .TP
-\fB\-\-rec\-behave, \-\-rec_behave, \-\-rec\-gherkin\fR
-Also write the recording as a Gherkin feature (SB_REC_BEHAVE)
+\fB\-\-rec\-gherkin, \-\-rec_gherkin\fR
+Also write the recording as a Gherkin feature (SB_REC_GHERKIN)
 .TP
-\fB\-\-rec\-sb\-mgr, \-\-rec_sb_mgr\fR
-Write the recording as a script, not a test (SB_REC_SB_MGR)
+\fB\-\-rec\-script, \-\-rec_script\fR
+Write the recording as a script, not a test (SB_REC_SCRIPT)
 .TP
 \fB\-\-rec\-sleep, \-\-record\-sleep, \-\-rec_sleep, \-\-record_sleep\fR
 Keep the sleeps of the recording (SB_REC_SLEEP)
@@ -375,19 +375,19 @@ Click an element using CDP.
 \fBcdp\-type\-text\fR
 Type text using CDP input injection.
 .TP
-\fBget\-text\fR
+\fBtext\fR
 Print the visible text of an element.
 .TP
-\fBget\-attribute\fR
+\fBattribute\fR
 Print an element attribute value.
 .TP
-\fBget\-property\fR
+\fBproperty\fR
 Print an element property value.
 .TP
-\fBget\-title\fR
+\fBtitle\fR
 Print the page title.
 .TP
-\fBget\-current\-url\fR
+\fBurl\fR
 Print the current URL.
 .TP
 \fBclear\-cookies\fR
@@ -399,7 +399,7 @@ Accept the alert that the page opens when it loads.
 \fBdismiss\-alert\fR
 Dismiss the alert that the page opens when it loads.
 .TP
-\fBget\-alert\-text\fR
+\fBalert\-text\fR
 Print the text of the alert that the page opens when it loads.
 .TP
 \fBtype\-alert\-text\fR
@@ -408,7 +408,7 @@ Type text into the prompt that the page opens when it loads.
 \fBclear\-local\-storage\fR
 Clear the page local storage.
 .TP
-\fBget\-local\-storage\-item\fR
+\fBlocal\-storage\-get\fR
 Print a local storage value by key.
 .TP
 \fBset\-local\-storage\-item\fR
@@ -417,7 +417,7 @@ Set a local storage key/value pair.
 \fBremove\-local\-storage\-item\fR
 Remove a local storage entry by key.
 .TP
-\fBget\-cookies\fR
+\fBcookies\fR
 Print the cookies of the current page as JSON (the line starts with Cookies:).
 .TP
 \fBpatch\-chromedriver\fR
@@ -474,7 +474,7 @@ Assert the page title contains the expected text.
 \fBwait\-for\-ready\-state\-complete\fR
 Wait until the document readyState is complete.
 .TP
-\fBget\-window\-position\fR
+\fBwindow\-position\fR
 Print the browser window position.
 .TP
 \fBis\-element\-visible\fR
@@ -513,7 +513,7 @@ Append text to an input or textarea.
 \fBsend\-keys\fR
 Send keystrokes to an element.
 .TP
-\fBget\-value\fR
+\fBvalue\fR
 Print the value of a form element.
 .TP
 \fBclick\-visible\-elements\fR
@@ -564,7 +564,7 @@ Download a driver or a browser into ./downloaded_drivers/ (Python's `sbrs get`).
 \fBtest\fR
 Run the project's tests, or one example, through Cargo or cargo\-nextest.
 .TP
-\fBbehave\-options\fR
+\fBbdd\-options\fR
 Print how Python SeleniumBase's behave options map to `sbrs test`.
 .TP
 \fBoptions\fR
@@ -609,11 +609,8 @@ Launch the Case Plans Generator, a terminal app (needs a build with the `tui` fe
 \fIAliases: \fRcase\-plans, case_plans
 .RE
 .TP
-\fBbehave\-gui\fR
+\fBbdd\fR
 Launch the Behave Commander, a terminal app (needs a build with the `tui` feature).
-.RS
-\fIAliases: \fRgui\-behave
-.RE
 .TP
 \fBprint\fR
 Print a file, with a line number in front of every line if you ask for it.
@@ -1065,10 +1062,10 @@ Print help
 .RS 4
 sbrs \-\-url https://example.com cdp\-type\-text \-\-text hello
 .RE
-.SH "SBRS GET-TEXT"
+.SH "SBRS TEXT"
 Print the visible text of an element.
 .PP
-\fBUsage:\fR sbrs get\-text [OPTIONS]
+\fBUsage:\fR sbrs text [OPTIONS]
 .PP
 \fBOptions:\fR
 .PP
@@ -1082,12 +1079,12 @@ Print help
 .PP
 .PP
 .RS 4
-sbrs \-\-url https://example.com get\-text \-\-css p
+sbrs \-\-url https://example.com text \-\-css p
 .RE
-.SH "SBRS GET-ATTRIBUTE"
+.SH "SBRS ATTRIBUTE"
 Print an element attribute value.
 .PP
-\fBUsage:\fR sbrs get\-attribute [OPTIONS]
+\fBUsage:\fR sbrs attribute [OPTIONS]
 .PP
 \fBOptions:\fR
 .PP
@@ -1104,12 +1101,12 @@ Print help
 .PP
 .PP
 .RS 4
-sbrs \-\-url https://example.com get\-attribute \-\-css a \-\-attribute href
+sbrs \-\-url https://example.com attribute \-\-css a \-\-attribute href
 .RE
-.SH "SBRS GET-PROPERTY"
+.SH "SBRS PROPERTY"
 Print an element property value.
 .PP
-\fBUsage:\fR sbrs get\-property [OPTIONS]
+\fBUsage:\fR sbrs property [OPTIONS]
 .PP
 \fBOptions:\fR
 .PP
@@ -1126,12 +1123,12 @@ Print help
 .PP
 .PP
 .RS 4
-sbrs \-\-url https://example.com get\-property \-\-css input \-\-property value
+sbrs \-\-url https://example.com property \-\-css input \-\-property value
 .RE
-.SH "SBRS GET-TITLE"
+.SH "SBRS TITLE"
 Print the page title.
 .PP
-\fBUsage:\fR sbrs get\-title [OPTIONS]
+\fBUsage:\fR sbrs title [OPTIONS]
 .PP
 \fBOptions:\fR
 .PP
@@ -1142,12 +1139,12 @@ Print help
 .PP
 .PP
 .RS 4
-sbrs \-\-url https://example.com get\-title
+sbrs \-\-url https://example.com title
 .RE
-.SH "SBRS GET-CURRENT-URL"
+.SH "SBRS URL"
 Print the current URL.
 .PP
-\fBUsage:\fR sbrs get\-current\-url [OPTIONS]
+\fBUsage:\fR sbrs url [OPTIONS]
 .PP
 \fBOptions:\fR
 .PP
@@ -1158,7 +1155,7 @@ Print help
 .PP
 .PP
 .RS 4
-sbrs \-\-url https://example.com get\-current\-url
+sbrs \-\-url https://example.com url
 .RE
 .SH "SBRS CLEAR-COOKIES"
 Delete all browser cookies.
@@ -1208,10 +1205,10 @@ Print help
 .RS 4
 sbrs \-\-url https://example.com dismiss\-alert
 .RE
-.SH "SBRS GET-ALERT-TEXT"
+.SH "SBRS ALERT-TEXT"
 Print the text of the alert that the page opens when it loads.
 .PP
-\fBUsage:\fR sbrs get\-alert\-text [OPTIONS]
+\fBUsage:\fR sbrs alert\-text [OPTIONS]
 .PP
 \fBOptions:\fR
 .PP
@@ -1222,7 +1219,7 @@ Print help
 .PP
 .PP
 .RS 4
-sbrs \-\-url https://example.com get\-alert\-text
+sbrs \-\-url https://example.com alert\-text
 .RE
 .SH "SBRS TYPE-ALERT-TEXT"
 Type text into the prompt that the page opens when it loads.
@@ -1259,10 +1256,10 @@ Print help
 .RS 4
 sbrs \-\-url https://example.com \-\-user\-data\-dir ./profile clear\-local\-storage
 .RE
-.SH "SBRS GET-LOCAL-STORAGE-ITEM"
+.SH "SBRS LOCAL-STORAGE-GET"
 Print a local storage value by key.
 .PP
-\fBUsage:\fR sbrs get\-local\-storage\-item [OPTIONS]
+\fBUsage:\fR sbrs local\-storage\-get [OPTIONS]
 .PP
 \fBOptions:\fR
 .PP
@@ -1276,7 +1273,7 @@ Print help
 .PP
 .PP
 .RS 4
-sbrs \-\-url https://example.com get\-local\-storage\-item \-\-key theme
+sbrs \-\-url https://example.com local\-storage\-get \-\-key theme
 .RE
 .SH "SBRS SET-LOCAL-STORAGE-ITEM"
 Set a local storage key/value pair.
@@ -1319,10 +1316,10 @@ Print help
 .RS 4
 sbrs \-\-url https://example.com \-\-user\-data\-dir ./profile remove\-local\-storage\-item \-\-key theme
 .RE
-.SH "SBRS GET-COOKIES"
+.SH "SBRS COOKIES"
 Print the cookies of the current page as JSON (the line starts with Cookies:).
 .PP
-\fBUsage:\fR sbrs get\-cookies [OPTIONS]
+\fBUsage:\fR sbrs cookies [OPTIONS]
 .PP
 \fBOptions:\fR
 .PP
@@ -1333,7 +1330,7 @@ Print help
 .PP
 .PP
 .RS 4
-sbrs \-\-url https://example.com get\-cookies
+sbrs \-\-url https://example.com cookies
 .RE
 .SH "SBRS PATCH-CHROMEDRIVER"
 Patch a chromedriver binary to reduce detection surface.
@@ -1737,10 +1734,10 @@ Print help
 .RS 4
 sbrs \-\-url https://example.com wait\-for\-ready\-state\-complete
 .RE
-.SH "SBRS GET-WINDOW-POSITION"
+.SH "SBRS WINDOW-POSITION"
 Print the browser window position.
 .PP
-\fBUsage:\fR sbrs get\-window\-position [OPTIONS]
+\fBUsage:\fR sbrs window\-position [OPTIONS]
 .PP
 \fBOptions:\fR
 .PP
@@ -1751,7 +1748,7 @@ Print help
 .PP
 .PP
 .RS 4
-sbrs \-\-url https://example.com get\-window\-position
+sbrs \-\-url https://example.com window\-position
 .RE
 .SH "SBRS IS-ELEMENT-VISIBLE"
 Print whether an element is visible.
@@ -2002,10 +1999,10 @@ Print help
 .RS 4
 sbrs \-\-url https://example.com send\-keys \-\-css '#name' \-\-text hello
 .RE
-.SH "SBRS GET-VALUE"
+.SH "SBRS VALUE"
 Print the value of a form element.
 .PP
-\fBUsage:\fR sbrs get\-value [OPTIONS]
+\fBUsage:\fR sbrs value [OPTIONS]
 .PP
 \fBOptions:\fR
 .PP
@@ -2019,7 +2016,7 @@ Print help
 .PP
 .PP
 .RS 4
-sbrs \-\-url https://example.com get\-value \-\-css '#name'
+sbrs \-\-url https://example.com value \-\-css '#name'
 .RE
 .SH "SBRS CLICK-VISIBLE-ELEMENTS"
 Click all visible elements matching a selector.
@@ -2328,7 +2325,7 @@ Run the project's tests, or one example, through Cargo or cargo\-nextest.
 
 Every option of Python SeleniumBase's pytest plugin is a flag of `test`, in each of its spellings (`\-\-no\-sandbox`, `\-\-no_sandbox`, `\-\-dcsp`): the flags reach the tests as SB_* environment variables, which a test that loads `Settings` reads. The options before the command (`sbrs \-\-headless \-\-browser firefox test`) reach them too, and a flag after it wins. `\-\-plugin` reaches them as SB_PLUGINS, with the plugins the settings file and the variable already turn on; `\-\-plugin\-opt` cannot be passed on, so `sbrs test` refuses it.
 
-`\-k` and `\-m` select tests as pytest does (a marker is a module name), `\-n` sets how many run at once, `\-\-co` lists them, `\-\-pdb`, `\-\-trace` and `\-\-final\-debug` stop in a prompt (one test at a time, output shown), `\-\-reruns N` runs a failing test again, and `\-\-archive\-logs` keeps the old latest_logs folder, which a run otherwise empties. `\-c FILE` (or `\-\-settings\-file`) names the settings file the tests read.
+`\-k` and `\-m` select tests as pytest does (a marker is a module name), `\-n` sets how many run at once, `\-\-list` lists them, `\-\-sbdb`, `\-\-debug\-on\-start` and `\-\-debug\-on\-exit` stop in a prompt (one test at a time, output shown), `\-\-reruns N` runs a failing test again, and `\-\-archive\-logs` keeps the old latest_logs folder, which a run otherwise empties. `\-c FILE` (or `\-\-settings\-file`) names the settings file the tests read.
 
 `sbrs test` starts the run of the tests before Cargo and ends it after: `\-\-dashboard` writes dashboard.html (live while the tests run), `\-\-html PATH` and `\-\-junit\-xml PATH` write a report, `\-\-alluredir DIR` Allure results (the tested crate needs the library's `allure` feature), `\-\-show\-report` opens the report in a browser window and waits until it is closed, and `\-\-with\-db\-reporting` records the run in the results database. The exit status is Cargo's, or 1 when a report could not be written. After a plain `cargo test` use `sbrs report finish`.
 .PP
@@ -2361,7 +2358,7 @@ How many tests run at once, as pytest\-xdist's \-n: a number or `auto` (SB_THREA
 \fB\-s, \-\-no\-capture\fR
 Show what the tests print as they run (pytest's \-s).
 .TP
-\fB\-\-co, \-\-collect\-only\fR
+\fB\-\-list\fR
 List the tests that would run and how many (`collected N items`) without running them.
 .TP
 \fB\-\-all\-scripts\fR
@@ -2661,14 +2658,14 @@ A free variable for the tests (SB_VAR3)
 \fB\-\-variables\fR \fI<VALUE>\fR
 A dictionary of values: JSON or a Python dictionary literal (SB_VARIABLES)
 .TP
-\fB\-\-pdb\fR \fI<PDB>\fR
-Stop in a post\-mortem prompt when a test fails (SB_PDB)
+\fB\-\-sbdb\fR \fI<SBDB>\fR
+Stop in an sbdb post\-mortem prompt when a test fails (SB_SBDB)
 .TP
-\fB\-\-trace\fR \fI<TRACE>\fR
-Stop in a prompt before each test's body (SB_TRACE)
+\fB\-\-debug\-on\-start\fR \fI<DEBUG_ON_START>\fR
+Stop in an sbdb prompt before each test's body (SB_DEBUG_ON_START)
 .TP
-\fB\-\-final\-debug\fR \fI<FINAL_DEBUG>\fR
-Stop in a prompt after each test, before the browser quits (SB_FINAL_DEBUG)
+\fB\-\-debug\-on\-exit\fR \fI<DEBUG_ON_EXIT>\fR
+Stop in an sbdb prompt after each test, before the browser quits (SB_DEBUG_ON_EXIT)
 .TP
 \fB\-\-reruns\fR \fI<COUNT>\fR
 Run a failing test again this many times (SB_RERUNS)
@@ -2724,34 +2721,19 @@ Upload each test's logs to S3 (SB_WITH_S3_LOGGING)
 \fB\-\-rec\fR \fI<REC>\fR
 Record the browser actions as a test (SB_RECORDER)
 .TP
-\fB\-\-rec\-behave\fR \fI<REC_BEHAVE>\fR
-Also write the recording as a Gherkin feature (SB_REC_BEHAVE)
+\fB\-\-rec\-gherkin\fR \fI<REC_GHERKIN>\fR
+Also write the recording as a Gherkin feature (SB_REC_GHERKIN)
 .TP
 \fB\-\-rec\-print\fR \fI<REC_PRINT>\fR
 Print the recording when the test ends (SB_REC_PRINT)
 .TP
-\fB\-\-rec\-sb\-mgr\fR \fI<REC_SB_MGR>\fR
-Write the recording as a script (SB_REC_SB_MGR)
-.TP
-\fB\-\-with\-testing\-base\fR \fI<WITH_TESTING_BASE>\fR
-Accepted and ignored
-.TP
-\fB\-\-with\-basic\-test\-info\fR \fI<WITH_BASIC_TEST_INFO>\fR
-Accepted and ignored
-.TP
-\fB\-\-with\-page\-source\fR \fI<WITH_PAGE_SOURCE>\fR
-Accepted and ignored
-.TP
-\fB\-\-with\-screen\-shots\fR \fI<WITH_SCREEN_SHOTS>\fR
-Accepted and ignored
+\fB\-\-rec\-script\fR \fI<REC_SCRIPT>\fR
+Write the recording as a script (SB_REC_SCRIPT)
 .TP
 \fB\-\-log\-path\fR \fI<LOG_PATH>\fR
 Accepted and ignored
 .TP
 \fB\-\-with\-selenium\fR \fI<WITH_SELENIUM>\fR
-Accepted and ignored
-.TP
-\fB\-\-is\-pytest\fR \fI<IS_PYTEST>\fR
 Accepted and ignored
 .TP
 \fB\-\-uc\-sub\fR \fI<UC_SUB>\fR
@@ -2787,10 +2769,10 @@ sbrs test login
 .RS 4
 sbrs test \-k 'login and not slow' \-\-runner nextest \-\-headless \-\-browser firefox
 .RE
-.SH "SBRS BEHAVE-OPTIONS"
+.SH "SBRS BDD-OPTIONS"
 Print how Python SeleniumBase's behave options map to `sbrs test`.
 .PP
-\fBUsage:\fR sbrs behave\-options [OPTIONS]
+\fBUsage:\fR sbrs bdd\-options [OPTIONS]
 .PP
 \fBOptions:\fR
 .PP
@@ -2801,7 +2783,7 @@ Print help
 .PP
 .PP
 .RS 4
-sbrs behave\-options
+sbrs bdd\-options
 .RE
 .SH "SBRS OPTIONS"
 List the browser options: each flag, its `SB_*` variable and its key in the settings file.
@@ -3338,14 +3320,14 @@ sbrs caseplans \-\-starter
 .RS 4
 sbrs case_plans tests \-k login
 .RE
-.SH "SBRS BEHAVE-GUI"
+.SH "SBRS BDD"
 Launch the Behave Commander, a terminal app (needs a build with the `tui` feature).
 
 Lists the `.feature` files under PATH with their scenarios, runs the ones you mark with `cargo test` and shows the results. PATH is a folder of feature files or one file; by default `features`.
 
 A scenario is matched to the test your project binds to it with rstest\-bdd: one with no test named after it is reported as undefined. The Python command opens a Tkinter window; this one runs in the terminal.
 .PP
-\fBUsage:\fR sbrs behave\-gui [OPTIONS] [<PATH>]
+\fBUsage:\fR sbrs bdd [OPTIONS] [<PATH>]
 .PP
 \fBOptions:\fR
 .PP
@@ -3364,7 +3346,7 @@ A folder of feature files, or one `.feature` file.
 .PP
 .PP
 .RS 4
-sbrs behave\-gui features
+sbrs bdd features
 .RE
 .SH "SBRS PRINT"
 Print a file, with a line number in front of every line if you ask for it.
@@ -3724,8 +3706,8 @@ Python's `sbase mkrec` (also `codegen` and `record`). Starts a browser in Record
 \fB\-\-overwrite\fR
 Overwrite the file when it exists
 .TP
-\fB\-\-behave, \-\-gherkin\fR
-Also write the recording as a Gherkin feature (same as \-\-rec\-behave)
+\fB\-\-gherkin\fR
+Also write the recording as a Gherkin feature (same as \-\-rec\-gherkin)
 .TP
 \fB\-h, \-\-help\fR
 Print help
@@ -3743,7 +3725,7 @@ sbrs mkrec new_test.rs \-\-url seleniumbase.io/demo_page
 .SH "SBRS RECORDER"
 Launch the Recorder, a terminal app (needs a build with the `tui` feature).
 
-A form for the file name, the start page, the browser and the output format, and three actions. Record hands the terminal to `sbrs mkrec` and takes it back when the recording is over; Run starts the recorded test (`cargo test \-\-test NAME`); Replay runs `recordings/NAME_rec.json` in a fresh browser (`sbrs replay`). `\-\-url`, `\-\-browser`, `\-\-uc`, `\-\-cdp`, `\-\-ee`, `\-\-rec\-behave`, `\-\-rec\-sb\-mgr` and `\-\-rec\-sb\-cdp` fill the form in when the app starts.
+A form for the file name, the start page, the browser and the output format, and three actions. Record hands the terminal to `sbrs mkrec` and takes it back when the recording is over; Run starts the recorded test (`cargo test \-\-test NAME`); Replay runs `recordings/NAME_rec.json` in a fresh browser (`sbrs replay`). `\-\-url`, `\-\-browser`, `\-\-uc`, `\-\-cdp`, `\-\-ee`, `\-\-rec\-gherkin`, `\-\-rec\-script` and `\-\-rec\-sb\-cdp` fill the form in when the app starts.
 
 Python's `sbase recorder` opens a Tkinter window; this one runs in the terminal.
 .PP

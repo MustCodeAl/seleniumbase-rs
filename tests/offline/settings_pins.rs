@@ -516,6 +516,8 @@ const VARIABLES: [&str; 114] = [
     "SB_DASH_TITLE",
     "SB_DATA",
     "SB_DATABASE_ENV",
+    "SB_DEBUG_ON_EXIT",
+    "SB_DEBUG_ON_START",
     "SB_DEMO",
     "SB_DEMO_SLEEP",
     "SB_DEVICE_METRICS",
@@ -536,7 +538,6 @@ const VARIABLES: [&str; 114] = [
     "SB_EXTENSION_DIR",
     "SB_EXTENSION_ZIP",
     "SB_EXTERNAL_PDF",
-    "SB_FINAL_DEBUG",
     "SB_FINGERPRINT",
     "SB_FIREFOX_ARG",
     "SB_FIREFOX_PREF",
@@ -560,7 +561,6 @@ const VARIABLES: [&str; 114] = [
     "SB_NO_SANDBOX",
     "SB_NO_SCREENSHOT",
     "SB_PAGE_LOAD_STRATEGY",
-    "SB_PDB",
     "SB_PORT",
     "SB_PROTOCOL",
     "SB_PROXY",
@@ -568,10 +568,10 @@ const VARIABLES: [&str; 114] = [
     "SB_PROXY_DRIVER",
     "SB_PROXY_PAC_URL",
     "SB_RECORDER",
-    "SB_REC_BEHAVE",
+    "SB_REC_GHERKIN",
     "SB_REC_PRINT",
     "SB_REC_SB_CDP",
-    "SB_REC_SB_MGR",
+    "SB_REC_SCRIPT",
     "SB_REC_SLEEP",
     "SB_REMOTE_DEBUG",
     "SB_REMOTE_WEBDRIVER_TIMEOUT",
@@ -580,6 +580,7 @@ const VARIABLES: [&str; 114] = [
     "SB_REUSE_CLASS_SESSION",
     "SB_REUSE_SESSION",
     "SB_SAVE_SCREENSHOT",
+    "SB_SBDB",
     "SB_SERVER",
     "SB_SETTINGS_FILE",
     "SB_SKIP_JS_WAITS",
@@ -591,7 +592,6 @@ const VARIABLES: [&str; 114] = [
     "SB_TIMEOUT",
     "SB_TIMEOUT_MULTIPLIER",
     "SB_TIME_LIMIT",
-    "SB_TRACE",
     "SB_UC_CDP_EVENTS",
     "SB_USER_AGENT",
     "SB_USER_DATA_DIR",
@@ -741,11 +741,11 @@ fn the_test_table_still_reads_the_report_keys_it_held() {
     );
 
     // A report key is no key of the other tables.
-    let misplaced = Settings::from_file(toml("misplaced.toml", "[report]\npdb = true\n"))
+    let misplaced = Settings::from_file(toml("misplaced.toml", "[report]\nsbdb = true\n"))
         .unwrap_err()
         .to_string();
     assert!(
-        misplaced.contains("unknown setting \"pdb\" in the [report] table"),
+        misplaced.contains("unknown setting \"sbdb\" in the [report] table"),
         "{misplaced}"
     );
 }
@@ -764,10 +764,10 @@ fn finding_2_a_typo_in_the_test_table_is_refused() {
     let path = file_with(
         dir.path(),
         "alias.toml",
-        "[test]\nftrace = true\nreruns = 1\n",
+        "[test]\ndebug-on-fail = true\nreruns = 1\n",
     );
     let settings = Settings::from_file(path).expect("an alias of the row");
-    assert!(settings.test.final_debug);
+    assert!(settings.test.debug_on_fail);
 }
 
 /// Finding 3: the report options were held by `TestSettings` and `ReportSettings`, and

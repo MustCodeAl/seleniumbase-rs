@@ -31,15 +31,15 @@ fn a_selector_or_a_text_is_not_a_file_name() {
     // Before the value hints these fell back to file names, which is wrong for every one of
     // them and offered the files of the folder the person happened to be in.
     for line in [
-        "sbrs get-text --css ",
+        "sbrs text --css ",
         "sbrs assert-element --css ",
         "sbrs wait-for-text --css h1 --text ",
-        "sbrs get-attribute --css a --attribute ",
-        "sbrs get-property --css a --property ",
+        "sbrs attribute --css a --attribute ",
+        "sbrs property --css a --property ",
         "sbrs assert-attribute --css a --attribute href --value ",
         "sbrs select-option --css select --value ",
         "sbrs set-local-storage-item --key k --value ",
-        "sbrs get-local-storage-item --key ",
+        "sbrs local-storage-get --key ",
         "sbrs hover-and-click --hover-css ",
         "sbrs hover-and-click --hover-css a --click-css ",
         "sbrs drag-and-drop --source-css ",
@@ -70,7 +70,7 @@ fn a_url_is_not_a_file_name() {
         "sbrs mkrec x.rs --url ",
         "sbrs --start-page ",
         "sbrs --url ",
-        "sbrs get-title --url ",
+        "sbrs title --url ",
         "sbrs --webdriver ",
         "sbrs --proxy-pac-url ",
     ] {
@@ -99,7 +99,7 @@ fn a_file_is_completed_by_the_kind_the_command_takes() {
         ("sbrs choose-file input ", "\u{1}files"),
         ("sbrs mkdir ", "\u{1}dirs"),
         ("sbrs --user-data-dir ", "\u{1}dirs"),
-        ("sbrs get-title --extension-dir ", "\u{1}dirs"),
+        ("sbrs title --extension-dir ", "\u{1}dirs"),
         ("sbrs patch-chromedriver --path ", "\u{1}executables"),
         ("sbrs patch-chrome --path ", "\u{1}executables"),
         ("sbrs devtools --browser-path ", "\u{1}executables"),
@@ -168,7 +168,7 @@ fn translate_offers_the_language_flags_and_the_actions_after_the_file() {
 #[test]
 fn a_global_flag_completes_after_the_command() {
     assert_eq!(
-        complete("sbrs get-title --hea"),
+        complete("sbrs title --hea"),
         ["--headed", "--headless", "--headless1"]
     );
 }
@@ -179,7 +179,7 @@ fn a_global_flag_completes_after_the_command() {
 fn a_plugin_name_is_offered_from_the_plugins_of_the_build() {
     for line in [
         "sbrs --plugin ",
-        "sbrs get-title --plugin ",
+        "sbrs title --plugin ",
         "sbrs plugin info ",
     ] {
         let words = complete(line);

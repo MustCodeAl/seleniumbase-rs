@@ -59,14 +59,14 @@ const GLOBAL_FLAGS_HEADING: &str = "Global flags:";
 /// keep their error report.
 #[derive(Debug)]
 pub(crate) struct ArgumentError {
-    /// The command path without the program name, such as `["get-text"]`.
+    /// The command path without the program name, such as `["text"]`.
     command: Vec<String>,
     /// What is wrong, without the `error:` prefix.
     message: String,
 }
 
 impl ArgumentError {
-    /// An error about `command`, a top-level command such as `get-text`.
+    /// An error about `command`, a top-level command such as `text`.
     pub(crate) fn new(command: &str, message: impl Into<String>) -> Self {
         Self {
             command: vec![command.to_owned()],
@@ -474,10 +474,10 @@ mod tests {
 
     #[test]
     fn a_failure_page_has_the_examples_of_its_command_and_no_global_flags_list() {
-        let text = failure(&["get-text"]);
+        let text = failure(&["text"]);
         assert!(text.contains("Examples:"), "{text}");
         assert!(
-            text.contains("$ sbrs --url https://example.com get-text --css p"),
+            text.contains("$ sbrs --url https://example.com text --css p"),
             "{text}"
         );
         assert!(!text.contains("--proxy-pac-url"), "{text}");
@@ -486,14 +486,14 @@ mod tests {
 
     #[test]
     fn an_argument_error_prints_the_page_of_its_command_then_the_message() {
-        let error = ArgumentError::new("get-text", "get-text acts on a page");
+        let error = ArgumentError::new("text", "text acts on a page");
         let text = render_argument_error(&error);
-        let usage = text.find("Usage: sbrs get-text").expect("the usage line");
+        let usage = text.find("Usage: sbrs text").expect("the usage line");
         let message = text
-            .find("error: get-text acts on a page")
+            .find("error: text acts on a page")
             .expect("the message");
         assert!(usage < message, "{text}");
-        assert!(text.ends_with("error: get-text acts on a page\n"), "{text}");
+        assert!(text.ends_with("error: text acts on a page\n"), "{text}");
     }
 
     #[test]
@@ -565,8 +565,8 @@ mod tests {
     #[test]
     fn shell_words_group_quoted_text() {
         assert_eq!(
-            shell_words("sbrs get-text --css 'a b'  --text \"c d\" e"),
-            ["sbrs", "get-text", "--css", "a b", "--text", "c d", "e"]
+            shell_words("sbrs text --css 'a b'  --text \"c d\" e"),
+            ["sbrs", "text", "--css", "a b", "--text", "c d", "e"]
         );
     }
 

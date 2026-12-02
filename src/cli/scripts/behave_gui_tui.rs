@@ -1,5 +1,4 @@
-//! `sbrs behave-gui` as a terminal app (feature `tui`): the Python Behave
-//! Commander without Tkinter.
+//! `sbrs bdd` as a terminal app (feature `tui`): the BDD/Gherkin runner without Tkinter.
 //!
 //! It lists the feature files under a folder with their scenarios, lets the
 //! user mark some, runs them with `cargo test` and shows what
@@ -581,7 +580,7 @@ impl BehaveGui {
                 "",
                 &format!("Looked in: {}", self.looked_in),
                 "Feature files are the *.feature files of a folder (default: features/),",
-                "or pass a folder or a file: sbrs behave-gui <path>",
+                "or pass a folder or a file: sbrs bdd <path>",
             ]
             .join("\n");
             frame.render_widget(
@@ -1511,7 +1510,7 @@ mod tests {
                 &centered_in_frame(
                     "Feature files are the *.feature files of a folder (default: features/),",
                 ),
-                &centered_in_frame("or pass a folder or a file: sbrs behave-gui <path>"),
+                &centered_in_frame("or pass a folder or a file: sbrs bdd <path>"),
                 "",
             ],
         ));

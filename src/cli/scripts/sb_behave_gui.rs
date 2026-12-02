@@ -1,7 +1,7 @@
-//! `sbrs behave-gui --new`: a prompt-driven writer for Gherkin feature files.
+//! `sbrs bdd --new`: a prompt-driven writer for Gherkin feature files.
 //!
 //! This is the command that only writes a file, and it works in every build.
-//! `sbrs behave-gui` on its own is the Behave Commander terminal app
+//! `sbrs bdd` on its own is the BDD Commander terminal app
 //! (`behave_gui_tui`, feature `tui`), which lists feature files and runs their
 //! scenarios.
 
@@ -16,7 +16,7 @@ This directory holds Gherkin feature files for behavior-driven tests.
 
 Run them with rstest-bdd (feature `bdd` of seleniumbase-rs): bind each scenario to
 a test with `#[scenario]`, write the steps as `#[given]`, `#[when]` and
-`#[then]` functions, and run `cargo test` or `sbrs behave-gui`.
+`#[then]` functions, and run `cargo test` or `sbrs bdd`.
 A step matches its text without the keyword, for example `I open {url:string}`.
 ";
 

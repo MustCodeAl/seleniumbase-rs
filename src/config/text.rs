@@ -23,9 +23,8 @@ use crate::browser::config::{Browser, DriverMode, split_extension_dirs};
 use crate::browser::options::{
     BrowserSettings, CapabilityOverrides, CdpEventCapture, DeviceMetrics, DriverVersion,
     ExtensionArchive, FirefoxOptions, GridProtocol, LocaleCode, PageLoadStrategy, ProxyBypassList,
-    SessionSettings, VirtualDisplay, WindowPosition, WindowSize,
+    ReuseClass, SessionSettings, VirtualDisplay, WindowPosition, WindowSize,
 };
-use crate::browser::reuse::ReuseClass;
 use crate::config::layers::{Given, Inputs};
 use crate::config::settings::{Settings, parse_bool};
 use crate::error::SeleniumBaseError;
@@ -233,8 +232,7 @@ pub(crate) fn remote_debug(
     text: &str,
 ) -> Result<(), SeleniumBaseError> {
     let on = parse_bool(text)?;
-    browser.debugging_port =
-        on.then_some(crate::browser::options::chromium::DEFAULT_REMOTE_DEBUG_PORT);
+    browser.debugging_port = on.then_some(crate::browser::options::DEFAULT_REMOTE_DEBUG_PORT);
     browser.debugging_any_port = on;
     Ok(())
 }

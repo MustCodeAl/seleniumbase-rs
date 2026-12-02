@@ -62,7 +62,7 @@ fn populated() -> Settings {
         ("SB_ENV", "qa"),
         ("SB_ACCOUNT", "account-of-the-test"),
         ("SB_VARIABLES", r#"{"k":1}"#),
-        ("SB_PDB", "true"),
+        ("SB_SBDB", "true"),
         ("SB_HTML", "report.html"),
         ("SB_DASH_TITLE", "A_title"),
         ("SB_DASHBOARD", "true"),

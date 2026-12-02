@@ -737,8 +737,8 @@ fn without_a_browser(dir: &Path, args: &[&str]) -> Output {
 fn a_page_command_without_a_page_says_so_and_starts_no_browser() {
     let dir = tempfile::tempdir().unwrap();
     for (args, name) in [
-        (&["get-text", "--css", "h1"][..], "get-text"),
-        (&["get-title"], "get-title"),
+        (&["text", "--css", "h1"][..], "text"),
+        (&["title"], "title"),
         (&["--headless", "screenshot"], "screenshot"),
         (&["assert-element", "--css", "h1"], "assert-element"),
         (&["send-keys", "--css", "a", "--text", "b"], "send-keys"),
@@ -821,7 +821,7 @@ fn a_command_with_a_url_of_its_own_refuses_a_start_page() {
 #[test]
 fn a_global_option_is_refused_on_both_sides_of_the_command() {
     let dir = tempfile::tempdir().unwrap();
-    let output = without_a_browser(dir.path(), &["--headless", "get-title", "--headless"]);
+    let output = without_a_browser(dir.path(), &["--headless", "title", "--headless"]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(
         stderr(&output).contains("multiple times"),
@@ -830,13 +830,10 @@ fn a_global_option_is_refused_on_both_sides_of_the_command() {
     );
 
     // Either side alone is fine: the command goes on to the page check.
-    for args in [
-        &["--headless", "get-title"][..],
-        &["get-title", "--headless"],
-    ] {
+    for args in [&["--headless", "title"][..], &["title", "--headless"]] {
         let output = without_a_browser(dir.path(), args);
         assert!(
-            stderr(&output).contains("get-title acts on a page"),
+            stderr(&output).contains("title acts on a page"),
             "{args:?}: {}",
             stderr(&output)
         );

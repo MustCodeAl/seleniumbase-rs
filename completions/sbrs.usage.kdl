@@ -1,6 +1,6 @@
 name sbrs
 bin sbrs
-version "0.14.0 (seleniumbase-rs)"
+version "0.15.0 (seleniumbase-rs)"
 repository "https://github.com/MustCodeAl/seleniumbase-rs"
 about "SeleniumBaseRust CLI"
 long_about "A Rust port of the Python SeleniumBase testing framework. Provides browser automation, stealth/undetected modes, and a command-line helper."
@@ -463,19 +463,19 @@ flagset test-options {
     flag --variables help="A dictionary of values: JSON or a Python dictionary literal (SB_VARIABLES)" help_heading="Test data" {
         arg <VALUE>
     }
-    flag --pdb help="Stop in a post-mortem prompt when a test fails (SB_PDB)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
-        arg "[PDB]" required=#false {
+    flag --sbdb help="Stop in an sbdb post-mortem prompt when a test fails (SB_SBDB)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        alias --debug-on-fail --debug hide=#true
+        arg "[SBDB]" required=#false {
             choices "true" "false"
         }
     }
-    flag --trace help="Stop in a prompt before each test's body (SB_TRACE)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
-        arg "[TRACE]" required=#false {
+    flag --debug-on-start help="Stop in an sbdb prompt before each test's body (SB_DEBUG_ON_START)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[DEBUG_ON_START]" required=#false {
             choices "true" "false"
         }
     }
-    flag --final-debug help="Stop in a prompt after each test, before the browser quits (SB_FINAL_DEBUG)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
-        alias --fdebug --final-trace --ftrace hide=#true
-        arg "[FINAL_DEBUG]" required=#false {
+    flag --debug-on-exit help="Stop in an sbdb prompt after each test, before the browser quits (SB_DEBUG_ON_EXIT)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[DEBUG_ON_EXIT]" required=#false {
             choices "true" "false"
         }
     }
@@ -560,9 +560,8 @@ flagset test-options {
             choices "true" "false"
         }
     }
-    flag --rec-behave help="Also write the recording as a Gherkin feature (SB_REC_BEHAVE)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
-        alias --rec-gherkin hide=#true
-        arg "[REC_BEHAVE]" required=#false {
+    flag --rec-gherkin help="Also write the recording as a Gherkin feature (SB_REC_GHERKIN)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[REC_GHERKIN]" required=#false {
             choices "true" "false"
         }
     }
@@ -571,28 +570,8 @@ flagset test-options {
             choices "true" "false"
         }
     }
-    flag --rec-sb-mgr help="Write the recording as a script (SB_REC_SB_MGR)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
-        arg "[REC_SB_MGR]" required=#false {
-            choices "true" "false"
-        }
-    }
-    flag --with-testing-base help="Accepted and ignored" hide=#true help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
-        arg "[WITH_TESTING_BASE]" required=#false {
-            choices "true" "false"
-        }
-    }
-    flag --with-basic-test-info help="Accepted and ignored" hide=#true help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
-        arg "[WITH_BASIC_TEST_INFO]" required=#false {
-            choices "true" "false"
-        }
-    }
-    flag --with-page-source help="Accepted and ignored" hide=#true help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
-        arg "[WITH_PAGE_SOURCE]" required=#false {
-            choices "true" "false"
-        }
-    }
-    flag --with-screen-shots help="Accepted and ignored" hide=#true help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
-        arg "[WITH_SCREEN_SHOTS]" required=#false {
+    flag --rec-script help="Write the recording as a script (SB_REC_SCRIPT)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[REC_SCRIPT]" required=#false {
             choices "true" "false"
         }
     }
@@ -603,11 +582,6 @@ flagset test-options {
     }
     flag --with-selenium help="Accepted and ignored" hide=#true help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
         arg "[WITH_SELENIUM]" required=#false {
-            choices "true" "false"
-        }
-    }
-    flag --is-pytest help="Accepted and ignored" hide=#true help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
-        arg "[IS_PYTEST]" required=#false {
             choices "true" "false"
         }
     }
@@ -678,7 +652,7 @@ flag "--start-page --url --start_page" help="Page the browser opens first, Pytho
     long_help #"""
 Page the browser opens first, Python's --start-page (SB_START_PAGE; aliases --url and --start_page)
 
-Every command starts its own browser and closes it at the end, so a command that acts on a page (get-text, click, screenshot, assert-element, ...) acts on this one: `sbrs --url https://example.com get-text --css p`. A bare host gets `https://` and a local file becomes a `file://` URL. The command line wins over SB_START_PAGE, which wins over the `start_page` key of the settings file. Commands that open a URL of their own (open, smoke, download-file, print-pdf, pdf-text, assert-pdf-text, record) refuse it.
+Every command starts its own browser and closes it at the end, so a command that acts on a page (text, click, screenshot, assert-element, ...) acts on this one: `sbrs --url https://example.com text --css p`. A bare host gets `https://` and a local file becomes a `file://` URL. The command line wins over SB_START_PAGE, which wins over the `start_page` key of the settings file. Commands that open a URL of their own (open, smoke, download-file, print-pdf, pdf-text, assert-pdf-text, record) refuse it.
 """#
     arg <URL>
 }
@@ -1063,8 +1037,8 @@ Python's `--rec`. Every test that runs writes `recordings/NAME_rec.rs` when its 
 """#
 }
 flag "--rec-print --rec_print" help="Print the recording when the test ends (SB_REC_PRINT)" global=#true help_heading="Recorder options" bool_value=#true
-flag "--rec-behave --rec_behave --rec-gherkin" help="Also write the recording as a Gherkin feature (SB_REC_BEHAVE)" global=#true help_heading="Recorder options" bool_value=#true
-flag "--rec-sb-mgr --rec_sb_mgr" help="Write the recording as a script, not a test (SB_REC_SB_MGR)" global=#true help_heading="Recorder options" bool_value=#true
+flag "--rec-gherkin --rec_gherkin" help="Also write the recording as a Gherkin feature (SB_REC_GHERKIN)" global=#true help_heading="Recorder options" bool_value=#true
+flag "--rec-script --rec_script" help="Write the recording as a script, not a test (SB_REC_SCRIPT)" global=#true help_heading="Recorder options" bool_value=#true
 flag "--rec-sleep --record-sleep --rec_sleep --record_sleep" help="Keep the sleeps of the recording (SB_REC_SLEEP)" global=#true help_heading="Recorder options" bool_value=#true
 flag "-h --help" help="Print help" action=help builtin=#true
 flag "-V --version" help="Print version" action=version builtin=#true
@@ -1224,15 +1198,15 @@ cmd cdp-type-text help_heading="Page commands" help="Type text using CDP input i
     complete text type=none
     example "sbrs --url https://example.com cdp-type-text --text hello"
 }
-cmd get-text help_heading="Page commands" help="Print the visible text of an element." {
+cmd text help_heading="Page commands" help="Print the visible text of an element." {
     flag --css help="CSS selector for the target element" required=#true {
         arg <CSS>
     }
     flag "-h --help" help="Print help" action=help builtin=#true
     complete css type=none
-    example "sbrs --url https://example.com get-text --css p"
+    example "sbrs --url https://example.com text --css p"
 }
-cmd get-attribute help_heading="Page commands" help="Print an element attribute value." {
+cmd attribute help_heading="Page commands" help="Print an element attribute value." {
     flag --css help="CSS selector for the target element" required=#true {
         arg <CSS>
     }
@@ -1242,9 +1216,9 @@ cmd get-attribute help_heading="Page commands" help="Print an element attribute 
     flag "-h --help" help="Print help" action=help builtin=#true
     complete css type=none
     complete attribute type=none
-    example "sbrs --url https://example.com get-attribute --css a --attribute href"
+    example "sbrs --url https://example.com attribute --css a --attribute href"
 }
-cmd get-property help_heading="Page commands" help="Print an element property value." {
+cmd property help_heading="Page commands" help="Print an element property value." {
     flag --css help="CSS selector for the target element" required=#true {
         arg <CSS>
     }
@@ -1254,15 +1228,15 @@ cmd get-property help_heading="Page commands" help="Print an element property va
     flag "-h --help" help="Print help" action=help builtin=#true
     complete css type=none
     complete property type=none
-    example "sbrs --url https://example.com get-property --css input --property value"
+    example "sbrs --url https://example.com property --css input --property value"
 }
-cmd get-title help_heading="Page commands" help="Print the page title." {
+cmd title help_heading="Page commands" help="Print the page title." {
     flag "-h --help" help="Print help" action=help builtin=#true
-    example "sbrs --url https://example.com get-title"
+    example "sbrs --url https://example.com title"
 }
-cmd get-current-url help_heading="Page commands" help="Print the current URL." {
+cmd url help_heading="Page commands" help="Print the current URL." {
     flag "-h --help" help="Print help" action=help builtin=#true
-    example "sbrs --url https://example.com get-current-url"
+    example "sbrs --url https://example.com url"
 }
 cmd clear-cookies help_heading="Page commands" help="Delete all browser cookies." {
     flag "-h --help" help="Print help" action=help builtin=#true
@@ -1276,9 +1250,9 @@ cmd dismiss-alert help_heading="Page commands" help="Dismiss the alert that the 
     flag "-h --help" help="Print help" action=help builtin=#true
     example "sbrs --url https://example.com dismiss-alert"
 }
-cmd get-alert-text help_heading="Page commands" help="Print the text of the alert that the page opens when it loads." {
+cmd alert-text help_heading="Page commands" help="Print the text of the alert that the page opens when it loads." {
     flag "-h --help" help="Print help" action=help builtin=#true
-    example "sbrs --url https://example.com get-alert-text"
+    example "sbrs --url https://example.com alert-text"
 }
 cmd type-alert-text help_heading="Page commands" help="Type text into the prompt that the page opens when it loads." {
     flag --text help="Text to type into the alert prompt" required=#true {
@@ -1292,13 +1266,13 @@ cmd clear-local-storage help_heading="Page commands" help="Clear the page local 
     flag "-h --help" help="Print help" action=help builtin=#true
     example "sbrs --url https://example.com --user-data-dir ./profile clear-local-storage"
 }
-cmd get-local-storage-item help_heading="Page commands" help="Print a local storage value by key." {
+cmd local-storage-get help_heading="Page commands" help="Print a local storage value by key." {
     flag --key help="Storage key" required=#true {
         arg <KEY>
     }
     flag "-h --help" help="Print help" action=help builtin=#true
     complete key type=none
-    example "sbrs --url https://example.com get-local-storage-item --key theme"
+    example "sbrs --url https://example.com local-storage-get --key theme"
 }
 cmd set-local-storage-item help_heading="Page commands" help="Set a local storage key/value pair." {
     flag --key help="Storage key" required=#true {
@@ -1320,9 +1294,9 @@ cmd remove-local-storage-item help_heading="Page commands" help="Remove a local 
     complete key type=none
     example "sbrs --url https://example.com --user-data-dir ./profile remove-local-storage-item --key theme"
 }
-cmd get-cookies help_heading="Page commands" help="Print the cookies of the current page as JSON (the line starts with Cookies:)." {
+cmd cookies help_heading="Page commands" help="Print the cookies of the current page as JSON (the line starts with Cookies:)." {
     flag "-h --help" help="Print help" action=help builtin=#true
-    example "sbrs --url https://example.com get-cookies"
+    example "sbrs --url https://example.com cookies"
 }
 cmd patch-chromedriver help_heading="Drivers, grid and servers" help="Patch a chromedriver binary to reduce detection surface." {
     flag --path help="Path to the chromedriver binary" required=#true {
@@ -1550,9 +1524,9 @@ cmd wait-for-ready-state-complete help_heading="Page commands" help="Wait until 
     flag "-h --help" help="Print help" action=help builtin=#true
     example "sbrs --url https://example.com wait-for-ready-state-complete"
 }
-cmd get-window-position help_heading="Page commands" help="Print the browser window position." {
+cmd window-position help_heading="Page commands" help="Print the browser window position." {
     flag "-h --help" help="Print help" action=help builtin=#true
-    example "sbrs --url https://example.com get-window-position"
+    example "sbrs --url https://example.com window-position"
 }
 cmd is-element-visible help_heading="Page commands" help="Print whether an element is visible." {
     flag --css help="CSS selector for the target element" required=#true {
@@ -1670,13 +1644,13 @@ cmd send-keys help_heading="Page commands" help="Send keystrokes to an element."
     complete text type=none
     example "sbrs --url https://example.com send-keys --css '#name' --text hello"
 }
-cmd get-value help_heading="Page commands" help="Print the value of a form element." {
+cmd value help_heading="Page commands" help="Print the value of a form element." {
     flag --css help="CSS selector for the target element" required=#true {
         arg <CSS>
     }
     flag "-h --help" help="Print help" action=help builtin=#true
     complete css type=none
-    example "sbrs --url https://example.com get-value --css '#name'"
+    example "sbrs --url https://example.com value --css '#name'"
 }
 cmd click-visible-elements help_heading="Page commands" help="Click all visible elements matching a selector." {
     flag --css help="CSS selector for the target element" required=#true {
@@ -1844,7 +1818,7 @@ Run the project's tests, or one example, through Cargo or cargo-nextest.
 
 Every option of Python SeleniumBase's pytest plugin is a flag of `test`, in each of its spellings (`--no-sandbox`, `--no_sandbox`, `--dcsp`): the flags reach the tests as SB_* environment variables, which a test that loads `Settings` reads. The options before the command (`sbrs --headless --browser firefox test`) reach them too, and a flag after it wins. `--plugin` reaches them as SB_PLUGINS, with the plugins the settings file and the variable already turn on; `--plugin-opt` cannot be passed on, so `sbrs test` refuses it.
 
-`-k` and `-m` select tests as pytest does (a marker is a module name), `-n` sets how many run at once, `--co` lists them, `--pdb`, `--trace` and `--final-debug` stop in a prompt (one test at a time, output shown), `--reruns N` runs a failing test again, and `--archive-logs` keeps the old latest_logs folder, which a run otherwise empties. `-c FILE` (or `--settings-file`) names the settings file the tests read.
+`-k` and `-m` select tests as pytest does (a marker is a module name), `-n` sets how many run at once, `--list` lists them, `--sbdb`, `--debug-on-start` and `--debug-on-exit` stop in a prompt (one test at a time, output shown), `--reruns N` runs a failing test again, and `--archive-logs` keeps the old latest_logs folder, which a run otherwise empties. `-c FILE` (or `--settings-file`) names the settings file the tests read.
 
 `sbrs test` starts the run of the tests before Cargo and ends it after: `--dashboard` writes dashboard.html (live while the tests run), `--html PATH` and `--junit-xml PATH` write a report, `--alluredir DIR` Allure results (the tested crate needs the library's `allure` feature), `--show-report` opens the report in a browser window and waits until it is closed, and `--with-db-reporting` records the run in the results database. The exit status is Cargo's, or 1 when a report could not be written. After a plain `cargo test` use `sbrs report finish`.
 """#
@@ -1870,7 +1844,7 @@ Every option of Python SeleniumBase's pytest plugin is a flag of `test`, in each
     flag "-s --no-capture" help="Show what the tests print as they run (pytest's -s)." bool_value=#true {
         alias --nocapture hide=#true
     }
-    flag "--co --collect-only" help="List the tests that would run and how many (`collected N items`) without running them." bool_value=#true
+    flag --list help="List the tests that would run and how many (`collected N items`) without running them." bool_value=#true
     flag --all-scripts help="After the tests, run every example of the packages with `cargo run --example`." bool_value=#true
     flag --show-report help="Open the HTML report or the dashboard in a browser window when the tests end, and wait until the window is closed." bool_value=#true
     use test-options
@@ -1892,9 +1866,9 @@ Every option of Python SeleniumBase's pytest plugin is a flag of `test`, in each
     example "sbrs test login"
     example "sbrs test -k 'login and not slow' --runner nextest --headless --browser firefox"
 }
-cmd behave-options help_heading=Tests help="Print how Python SeleniumBase's behave options map to `sbrs test`." {
+cmd bdd-options help_heading=Tests help="Print how Python SeleniumBase's behave options map to `sbrs test`." {
     flag "-h --help" help="Print help" action=help builtin=#true
-    example "sbrs behave-options"
+    example "sbrs bdd-options"
 }
 cmd options help_heading="Info and setup" help="List the browser options: each flag, its `SB_*` variable and its key in the settings file." args_override_self=#false {
     long_help #"""
@@ -2197,8 +2171,7 @@ The Python command opens a Tkinter window; this one runs in the terminal.
     example "sbrs caseplans --starter"
     example "sbrs case_plans tests -k login"
 }
-cmd behave-gui help_heading=Tests help="Launch the Behave Commander, a terminal app (needs a build with the `tui` feature)." {
-    alias gui-behave
+cmd bdd help_heading=Tests help="Launch the Behave Commander, a terminal app (needs a build with the `tui` feature)." {
     long_help #"""
 Launch the Behave Commander, a terminal app (needs a build with the `tui` feature).
 
@@ -2210,7 +2183,7 @@ A scenario is matched to the test your project binds to it with rstest-bdd: one 
     flag "-h --help" help="Print help" action=help builtin=#true
     arg "[PATH]" help="A folder of feature files, or one `.feature` file."
     complete path type=path:feature
-    example "sbrs behave-gui features"
+    example "sbrs bdd features"
 }
 cmd print help_heading="Files and generators" help="Print a file, with a line number in front of every line if you ask for it." args_override_self=#false {
     long_help #"""
@@ -2381,7 +2354,7 @@ Create a new test file with the Recorder: record your actions in a browser, then
 Python's `sbase mkrec` (also `codegen` and `record`). Starts a browser in Recorder Mode, opening --url first when it is given, and waits: type `c` and press Enter at the prompt, or press SHIFT+ESC in the browser with --ee. The recording is written to `recordings/NAME_rec.rs` and `recordings/NAME_rec.json`, shown, and copied to FILE.
 """#
     flag --overwrite help="Overwrite the file when it exists" bool_value=#true
-    flag "--behave --gherkin" help="Also write the recording as a Gherkin feature (same as --rec-behave)" bool_value=#true
+    flag --gherkin help="Also write the recording as a Gherkin feature (same as --rec-gherkin)" bool_value=#true
     flag "-h --help" help="Print help" action=help builtin=#true
     arg <FILE> help="The test file to create (FILE.rs)"
     complete file type=path:rs
@@ -2391,7 +2364,7 @@ cmd recorder help_heading="Record and replay" help="Launch the Recorder, a termi
     long_help #"""
 Launch the Recorder, a terminal app (needs a build with the `tui` feature).
 
-A form for the file name, the start page, the browser and the output format, and three actions. Record hands the terminal to `sbrs mkrec` and takes it back when the recording is over; Run starts the recorded test (`cargo test --test NAME`); Replay runs `recordings/NAME_rec.json` in a fresh browser (`sbrs replay`). `--url`, `--browser`, `--uc`, `--cdp`, `--ee`, `--rec-behave`, `--rec-sb-mgr` and `--rec-sb-cdp` fill the form in when the app starts.
+A form for the file name, the start page, the browser and the output format, and three actions. Record hands the terminal to `sbrs mkrec` and takes it back when the recording is over; Run starts the recorded test (`cargo test --test NAME`); Replay runs `recordings/NAME_rec.json` in a fresh browser (`sbrs replay`). `--url`, `--browser`, `--uc`, `--cdp`, `--ee`, `--rec-gherkin`, `--rec-script` and `--rec-sb-cdp` fill the form in when the app starts.
 
 Python's `sbase recorder` opens a Tkinter window; this one runs in the terminal.
 """#

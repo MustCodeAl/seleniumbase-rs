@@ -69,12 +69,12 @@ pub enum LaunchSwitch {
     /// Print the recording when it is written (`--rec-print`, `rec_print`).
     /// Implies Recorder Mode.
     RecPrint,
-    /// Also write the recording as a Gherkin feature (`--rec-behave`,
-    /// `rec_behave`). Implies Recorder Mode.
-    RecBehave,
+    /// Also write the recording as a Gherkin feature (`--rec-gherkin`,
+    /// `rec_gherkin`). Implies Recorder Mode.
+    RecGherkin,
     /// Write the recording as a standalone script instead of a test
-    /// (`--rec-sb-mgr`, `rec_sb_mgr`). Implies Recorder Mode.
-    RecSbMgr,
+    /// (`--rec-script`, `rec_script`). Implies Recorder Mode.
+    RecScript,
 
     /// Force Chrome's dark theme on web pages (`--dark`, `dark_mode`), through
     /// `--enable-features=WebContentsForceDark`. Chromium only.
@@ -129,8 +129,8 @@ impl LaunchSwitch {
         Self::RecSbCdp,
         Self::RecorderMode,
         Self::RecPrint,
-        Self::RecBehave,
-        Self::RecSbMgr,
+        Self::RecGherkin,
+        Self::RecScript,
         Self::DarkMode,
         Self::Incognito,
         Self::Guest,
@@ -167,8 +167,8 @@ impl LaunchSwitch {
             "rec_sb_cdp" => Self::RecSbCdp,
             "recorder_mode" | "recorder" | "rec" | "record" | "codegen" => Self::RecorderMode,
             "rec_print" => Self::RecPrint,
-            "rec_behave" | "rec_gherkin" => Self::RecBehave,
-            "rec_sb_mgr" => Self::RecSbMgr,
+            "rec_behave" | "rec_gherkin" => Self::RecGherkin,
+            "rec_sb_mgr" | "rec_script" => Self::RecScript,
             "dark" | "dark_mode" => Self::DarkMode,
             "incognito" | "incognito_mode" => Self::Incognito,
             "guest" | "guest_mode" => Self::Guest,
@@ -394,8 +394,8 @@ mod tests {
             LaunchSwitch::RecSbCdp,
             LaunchSwitch::RecorderMode,
             LaunchSwitch::RecPrint,
-            LaunchSwitch::RecBehave,
-            LaunchSwitch::RecSbMgr,
+            LaunchSwitch::RecGherkin,
+            LaunchSwitch::RecScript,
         ]
         .into();
         assert!(chrome_preferences(&others).is_empty());
@@ -466,9 +466,10 @@ mod tests {
             ("--codegen", LaunchSwitch::RecorderMode),
             ("recorder_mode", LaunchSwitch::RecorderMode),
             ("--rec-print", LaunchSwitch::RecPrint),
-            ("--rec-behave", LaunchSwitch::RecBehave),
-            ("rec_behave", LaunchSwitch::RecBehave),
-            ("--rec-sb-mgr", LaunchSwitch::RecSbMgr),
+            ("--rec-gherkin", LaunchSwitch::RecGherkin),
+            ("rec_behave", LaunchSwitch::RecGherkin),
+            ("--rec-script", LaunchSwitch::RecScript),
+            ("rec_sb_mgr", LaunchSwitch::RecScript),
             ("--dark", LaunchSwitch::DarkMode),
             ("dark_mode", LaunchSwitch::DarkMode),
             ("--incognito", LaunchSwitch::Incognito),

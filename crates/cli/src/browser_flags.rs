@@ -120,13 +120,13 @@ macro_rules! browser_flags {
     (@next $n:tt $i:tt $f:tt $p:tt (browser.switches, "rec", $($r:tt)*) $($more:tt)*) => {
         browser_flags!(@next $n $i $f $p $($more)*);
     };
-    (@next $n:tt $i:tt $f:tt $p:tt (browser.switches, "rec-behave", $($r:tt)*) $($more:tt)*) => {
+    (@next $n:tt $i:tt $f:tt $p:tt (browser.switches, "rec-gherkin", $($r:tt)*) $($more:tt)*) => {
         browser_flags!(@next $n $i $f $p $($more)*);
     };
     (@next $n:tt $i:tt $f:tt $p:tt (browser.switches, "rec-print", $($r:tt)*) $($more:tt)*) => {
         browser_flags!(@next $n $i $f $p $($more)*);
     };
-    (@next $n:tt $i:tt $f:tt $p:tt (browser.switches, "rec-sb-mgr", $($r:tt)*) $($more:tt)*) => {
+    (@next $n:tt $i:tt $f:tt $p:tt (browser.switches, "rec-script", $($r:tt)*) $($more:tt)*) => {
         browser_flags!(@next $n $i $f $p $($more)*);
     };
 

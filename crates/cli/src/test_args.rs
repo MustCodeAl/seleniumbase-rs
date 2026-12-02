@@ -5,8 +5,8 @@
 //! with [`Settings`]. The options are the rows of the library's option table
 //! (`seleniumbase_rs::config::test_options`): this module builds one flag per
 //! row from the table itself with a macro, so a row added there is a flag here
-//! with no other change. The flags of pytest itself (`-k`, `-m`, `-n`, `-s`,
-//! `--co`) and the ones that choose what Cargo runs (`--test`, `--example`,
+//! with no other change. The test selection/run flags (`-k`, `-m`, `-n`, `-s`,
+//! `--list`) and the ones that choose what Cargo runs (`--test`, `--example`,
 //! `--release`, `--features`) are written by hand in [`TestArgs`].
 //!
 //! A switch is `--flag`, which is true, or `--flag=false`; a flag the settings
@@ -112,14 +112,14 @@ macro_rules! test_options {
     (@next $names:tt $ids:tt $fields:tt $pushes:tt (browser.switches, "rec", $($row:tt)*) $($more:tt)*) => {
         test_options!(@alias "Test run, debugging and reports" $names $ids $fields $pushes ("rec", $($row)*) $($more)*);
     };
-    (@next $names:tt $ids:tt $fields:tt $pushes:tt (browser.switches, "rec-behave", $($row:tt)*) $($more:tt)*) => {
-        test_options!(@alias "Test run, debugging and reports" $names $ids $fields $pushes ("rec-behave", $($row)*) $($more)*);
+    (@next $names:tt $ids:tt $fields:tt $pushes:tt (browser.switches, "rec-gherkin", $($row:tt)*) $($more:tt)*) => {
+        test_options!(@alias "Test run, debugging and reports" $names $ids $fields $pushes ("rec-gherkin", $($row)*) $($more)*);
     };
     (@next $names:tt $ids:tt $fields:tt $pushes:tt (browser.switches, "rec-print", $($row:tt)*) $($more:tt)*) => {
         test_options!(@alias "Test run, debugging and reports" $names $ids $fields $pushes ("rec-print", $($row)*) $($more)*);
     };
-    (@next $names:tt $ids:tt $fields:tt $pushes:tt (browser.switches, "rec-sb-mgr", $($row:tt)*) $($more:tt)*) => {
-        test_options!(@alias "Test run, debugging and reports" $names $ids $fields $pushes ("rec-sb-mgr", $($row)*) $($more)*);
+    (@next $names:tt $ids:tt $fields:tt $pushes:tt (browser.switches, "rec-script", $($row:tt)*) $($more:tt)*) => {
+        test_options!(@alias "Test run, debugging and reports" $names $ids $fields $pushes ("rec-script", $($row)*) $($more)*);
     };
 
 
@@ -360,8 +360,8 @@ pub(crate) struct TestArgs {
     #[usage(short = 's', long = "no-capture", aliases = ["nocapture"], bool_value)]
     pub(crate) no_capture: bool,
     /// List the tests that would run and how many (`collected N items`) without running them.
-    #[usage(long = "co", visible_aliases = ["collect-only"], bool_value)]
-    pub(crate) collect_only: bool,
+    #[usage(long = "list", bool_value)]
+    pub(crate) list: bool,
     /// After the tests, run every example of the packages with `cargo run --example`.
     #[usage(long = "all-scripts", bool_value)]
     pub(crate) all_scripts: bool,
@@ -432,7 +432,7 @@ pub(crate) struct Plan {
     /// The Cargo command of the tests.
     pub(crate) run: TestRun,
     pub(crate) runner: Runner,
-    /// List the tests and exit (`--co`).
+    /// List the tests and exit (`--list`).
     pub(crate) list: bool,
     /// An example is run, so the folders to reset are the working directory's.
     pub(crate) example: bool,
@@ -478,8 +478,8 @@ const ABSOLUTE_PATH_VARS: &[&str] = &["SB_HTML", "SB_JUNIT_XML", "SB_ALLURE_DIR"
 const RECORDER_SWITCHES: &[(&str, LaunchSwitch)] = &[
     ("SB_RECORDER", LaunchSwitch::RecorderMode),
     ("SB_REC_PRINT", LaunchSwitch::RecPrint),
-    ("SB_REC_BEHAVE", LaunchSwitch::RecBehave),
-    ("SB_REC_SB_MGR", LaunchSwitch::RecSbMgr),
+    ("SB_REC_GHERKIN", LaunchSwitch::RecGherkin),
+    ("SB_REC_SCRIPT", LaunchSwitch::RecScript),
 ];
 
 /// Read-only view over the parsed `SB_*` flag pairs.
@@ -552,7 +552,7 @@ impl TestArgs {
             config.or(flags.get("SB_SETTINGS_FILE")),
         );
 
-        let report = if self.collect_only || example {
+        let report = if self.list || example {
             None
         } else {
             let (updated_run, report) = self.attach_report_env(run, settings, &exported)?;
@@ -564,7 +564,7 @@ impl TestArgs {
         Ok(Plan {
             run,
             runner,
-            list: self.collect_only,
+            list: self.list,
             example,
             archive_logs: flags.is_on("SB_ARCHIVE_LOGS", settings.report.archive_logs),
             archive_downloads: flags
@@ -590,8 +590,10 @@ impl TestArgs {
             (Some(name), None) => TestTarget::Test(name.clone()),
             (None, None) => TestTarget::All,
         };
-        if matches!(target, TestTarget::Example(_)) && self.collect_only {
-            return Err(argument_error("--co lists tests, and an example has none"));
+        if matches!(target, TestTarget::Example(_)) && self.list {
+            return Err(argument_error(
+                "--list lists tests, and an example has none",
+            ));
         }
         if self.all_scripts && !matches!(target, TestTarget::All) {
             return Err(argument_error(
@@ -613,7 +615,7 @@ impl TestArgs {
             .release(self.release)
             .features(self.features.clone())
             .runner(runner)
-            .list(self.collect_only)
+            .list(self.list)
             .nocapture(self.no_capture || debug)
             .name_filter(name_filter)
             .harness_args(self.harness_args.clone());
@@ -741,9 +743,17 @@ fn active_debug_flag(
     runner: Runner,
 ) -> Result<Option<&'static str>, ArgumentError> {
     let debug = [
-        ("SB_PDB", "--pdb", settings.test.pdb),
-        ("SB_TRACE", "--trace", settings.test.trace),
-        ("SB_FINAL_DEBUG", "--final-debug", settings.test.final_debug),
+        ("SB_SBDB", "--sbdb", settings.test.debug_on_fail),
+        (
+            "SB_DEBUG_ON_START",
+            "--debug-on-start",
+            settings.test.debug_on_start,
+        ),
+        (
+            "SB_DEBUG_ON_EXIT",
+            "--debug-on-exit",
+            settings.test.debug_on_exit,
+        ),
     ]
     .into_iter()
     .find(|(var, _, fallback)| flags.is_on(var, *fallback))
@@ -946,7 +956,7 @@ impl Plan {
         Ok(failed)
     }
 
-    /// `--co`: the names of the tests, then `collected N items`. Nothing runs.
+    /// `--list`: the names of the tests, then `collected N items`. Nothing runs.
     fn list_tests(&self) -> Result<i32, Box<dyn std::error::Error>> {
         let mut command = self.run.command();
         command.stdout(Stdio::piped()).stderr(Stdio::inherit());
@@ -1048,7 +1058,7 @@ mod tests {
 
     #[test]
     fn options_that_do_nothing_are_accepted() {
-        assert!(env(&["--fast", "--with-selenium", "--is-pytest"]).is_empty());
+        assert!(env(&["--fast", "--with-selenium"]).is_empty());
     }
 
     #[test]
@@ -1092,7 +1102,7 @@ mod tests {
 
     #[test]
     fn a_listing_or_an_example_is_no_run() {
-        assert!(plan(&["--co", "--dashboard"]).unwrap().report.is_none());
+        assert!(plan(&["--list", "--dashboard"]).unwrap().report.is_none());
         assert!(
             plan(&["--example", "demo", "--dashboard"])
                 .unwrap()
@@ -1248,17 +1258,22 @@ mod tests {
 
     #[test]
     fn collecting_lists_the_tests() {
-        let p = plan(&["--co"]).unwrap();
+        let p = plan(&["--list"]).unwrap();
         assert!(p.list);
         assert_eq!(args_of(&p), ["test", "--", "--list"]);
-        assert!(plan(&["--collect-only"]).unwrap().list);
-        let error = plan(&["--co", "--example", "x"]).unwrap_err();
+        let error = plan(&["--list", "--example", "x"]).unwrap_err();
         assert!(error.to_string().contains("an example has none"), "{error}");
     }
 
     #[test]
     fn a_debug_mode_runs_one_test_at_a_time_with_its_output_shown() {
-        for flag in ["--pdb", "--trace", "--final-debug", "--ftrace"] {
+        for flag in [
+            "--sbdb",
+            "--debug-on-fail",
+            "--debug",
+            "--debug-on-start",
+            "--debug-on-exit",
+        ] {
             let p = plan(&[flag, "-n", "4"]).unwrap();
             assert_eq!(
                 args_of(&p),
@@ -1266,18 +1281,18 @@ mod tests {
                 "{flag}"
             );
         }
-        let error = plan(&["--pdb", "--runner", "nextest"]).unwrap_err();
+        let error = plan(&["--sbdb", "--runner", "nextest"]).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "--pdb needs the cargo runner: nextest gives tests no standard input"
+            "--sbdb needs the cargo runner: nextest gives tests no standard input"
         );
-        assert!(plan(&["--trace", "--runner=nextest"]).is_err());
+        assert!(plan(&["--debug-on-start", "--runner=nextest"]).is_err());
     }
 
     #[test]
     fn the_recorder_runs_the_tests_one_at_a_time() {
         let one = ["test", "--", "--test-threads", "1"];
-        for flag in ["--rec", "--rec-print", "--rec-behave", "--rec-sb-mgr"] {
+        for flag in ["--rec", "--rec-print", "--rec-gherkin", "--rec-script"] {
             assert_eq!(args_of(&plan(&[flag]).unwrap()), one, "{flag}");
         }
         // A thread count does not change that.
@@ -1297,13 +1312,13 @@ mod tests {
     #[test]
     fn a_debug_mode_of_the_settings_counts_too() {
         let mut settings = Settings::default();
-        settings.test.final_debug = true;
+        settings.test.debug_on_exit = true;
         let p = parse(&[]).plan(&settings, Vec::new(), None).unwrap();
         assert_eq!(
             args_of(&p),
             ["test", "--", "--test-threads", "1", "--nocapture"]
         );
-        let p = parse(&["--final-debug=false"])
+        let p = parse(&["--debug-on-exit=false"])
             .plan(&settings, Vec::new(), None)
             .unwrap();
         assert_eq!(args_of(&p), ["test"]);

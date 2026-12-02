@@ -1,8 +1,8 @@
 //! The debug prompts as a person sees them, on a real headless Chrome.
 //!
 //! Unlike `debug_prompt_chrome.rs`, which scripts a `DebugPrompt` by hand, these
-//! tests go through the calls a test makes (`page.breakpoint(..)`, the `pdb`
-//! setting of the fixture), so the prompt is the real one: it reads the
+//! tests go through the calls a test makes (`page.breakpoint(..)`, the
+//! `debug_on_fail` setting of the fixture), so the prompt is the real one: it reads the
 //! terminal, paints when the terminal allows, and lists the source of this very
 //! file. They need a terminal and a Chrome, so they are `#[ignore]`d. Run one in
 //! a terminal and type at the prompt:
@@ -53,7 +53,7 @@ async fn a_failing_test_ends_at_a_post_mortem() {
     let result = SbCdp::from_env()
         .configure(|settings| {
             settings.browser.headless = true;
-            settings.test.pdb = true;
+            settings.test.debug_on_fail = true;
         })
         .run(async |page| {
             page.goto(PAGE).await?;

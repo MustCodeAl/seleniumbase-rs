@@ -10,7 +10,7 @@ Generated from the usage spec of `sbrs` (`completions/sbrs.usage.kdl`) by `SB_UP
 
 </Info>
 
-<Badge>sbrs 0.14.0 (seleniumbase-rs)</Badge>
+<Badge>sbrs 0.15.0 (seleniumbase-rs)</Badge>
 
 A Rust port of the Python SeleniumBase testing framework. Provides browser automation, stealth/undetected modes, and a command-line helper.
 
@@ -24,6 +24,7 @@ sbrs [FLAGS] <SUBCOMMAND>
 |---|---|
 | [`sbrs accept-alert`](#sbrs-accept-alert) | Accept the alert that the page opens when it loads. |
 | [`sbrs add-text`](#sbrs-add-text) | Append text to an input or textarea. |
+| [`sbrs alert-text`](#sbrs-alert-text) | Print the text of the alert that the page opens when it loads. |
 | [`sbrs assert-attribute`](#sbrs-assert-attribute) | Assert an element attribute equals an expected value. |
 | [`sbrs assert-element`](#sbrs-assert-element) | Assert that an element exists. |
 | [`sbrs assert-link-text`](#sbrs-assert-link-text) | Assert a link with the given text is visible. |
@@ -31,8 +32,9 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs assert-text-not-visible`](#sbrs-assert-text-not-visible) | Assert that an element does not contain the given text. |
 | [`sbrs assert-text-visible`](#sbrs-assert-text-visible) | Assert that an element contains the expected text. |
 | [`sbrs assert-title`](#sbrs-assert-title) | Assert the page title contains the expected text. |
-| [`sbrs behave-gui`](#sbrs-behave-gui) | Launch the Behave Commander, a terminal app (needs a build with the `tui` feature). |
-| [`sbrs behave-options`](#sbrs-behave-options) | Print how Python SeleniumBase's behave options map to `sbrs test`. |
+| [`sbrs attribute`](#sbrs-attribute) | Print an element attribute value. |
+| [`sbrs bdd`](#sbrs-bdd) | Launch the Behave Commander, a terminal app (needs a build with the `tui` feature). |
+| [`sbrs bdd-options`](#sbrs-bdd-options) | Print how Python SeleniumBase's behave options map to `sbrs test`. |
 | [`sbrs cache-clear`](#sbrs-cache-clear) | Clear the browser cache via CDP. |
 | [`sbrs caseplans`](#sbrs-caseplans) | Launch the Case Plans Generator, a terminal app (needs a build with the `tui` feature). |
 | [`sbrs cdp`](#sbrs-cdp) | Execute a Chrome DevTools Protocol command. |
@@ -47,6 +49,7 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs commander`](#sbrs-commander) | Launch the Commander, a terminal app (needs a build with the `tui` feature). |
 | [`sbrs completions`](#sbrs-completions) | Generate a completion script for a supported shell, or a Fig spec. |
 | [`sbrs convert`](#sbrs-convert) | Convert an exported Selenium WebDriver test (Python) into a Rust test. |
+| [`sbrs cookies`](#sbrs-cookies) | Print the cookies of the current page as JSON (the line starts with Cookies:). |
 | [`sbrs decrypt`](#sbrs-decrypt) | Decrypt a token made by `sbrs encrypt`; read from stdin if TOKEN is omitted. Python's `sbrs unobfuscate` is the same command. |
 | [`sbrs deferred`](#sbrs-deferred) | Run several assertions, then report every failure at once. |
 | [`sbrs devtools`](#sbrs-devtools) | Launch Chrome with an open DevTools endpoint and print MCP client configs. |
@@ -58,16 +61,6 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs drag-and-drop`](#sbrs-drag-and-drop) | Drag one element onto another. |
 | [`sbrs encrypt`](#sbrs-encrypt) | Encrypt text with a passphrase (AES-256-GCM); read from stdin if TEXT is omitted. |
 | [`sbrs extract-objects`](#sbrs-extract-objects) | Move the selectors of a Rust test into page objects in `page_objects.rs`. |
-| [`sbrs get-alert-text`](#sbrs-get-alert-text) | Print the text of the alert that the page opens when it loads. |
-| [`sbrs get-attribute`](#sbrs-get-attribute) | Print an element attribute value. |
-| [`sbrs get-cookies`](#sbrs-get-cookies) | Print the cookies of the current page as JSON (the line starts with Cookies:). |
-| [`sbrs get-current-url`](#sbrs-get-current-url) | Print the current URL. |
-| [`sbrs get-local-storage-item`](#sbrs-get-local-storage-item) | Print a local storage value by key. |
-| [`sbrs get-property`](#sbrs-get-property) | Print an element property value. |
-| [`sbrs get-text`](#sbrs-get-text) | Print the visible text of an element. |
-| [`sbrs get-title`](#sbrs-get-title) | Print the page title. |
-| [`sbrs get-value`](#sbrs-get-value) | Print the value of a form element. |
-| [`sbrs get-window-position`](#sbrs-get-window-position) | Print the browser window position. |
 | [`sbrs grid-hub`](#sbrs-grid-hub) | Start, stop, restart or check a Selenium Grid hub. |
 | [`sbrs grid-node`](#sbrs-grid-node) | Start, stop, restart or check a Selenium Grid node. |
 | [`sbrs highlight-click`](#sbrs-highlight-click) | Highlight an element, then click it. |
@@ -86,6 +79,7 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs is-partial-link-text-visible`](#sbrs-is-partial-link-text-visible) | Print whether a link containing the given text is visible. |
 | [`sbrs is-text-visible`](#sbrs-is-text-visible) | Print whether the expected text is visible in an element. |
 | [`sbrs load-cookies`](#sbrs-load-cookies) | Load browser cookies from a JSON file. |
+| [`sbrs local-storage-get`](#sbrs-local-storage-get) | Print a local storage value by key. |
 | [`sbrs methods`](#sbrs-methods) | List the common methods of the test API, as they are called on `sb`. |
 | [`sbrs mkchart`](#sbrs-mkchart) | Create a test that shows a chart on a slide. |
 | [`sbrs mkdir`](#sbrs-mkdir) | Create a folder with a runnable browser-test suite. |
@@ -112,6 +106,7 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs print`](#sbrs-print) | Print a file, with a line number in front of every line if you ask for it. |
 | [`sbrs print-pdf`](#sbrs-print-pdf) | Print a page to PDF and save it to disk. |
 | [`sbrs prompt`](#sbrs-prompt) | Print one short line for a shell prompt: the installed Chrome's major version and whether a matching chromedriver is at hand. |
+| [`sbrs property`](#sbrs-property) | Print an element property value. |
 | [`sbrs proxy`](#sbrs-proxy) | Run a small forward proxy on this machine (HTTP and CONNECT, no authentication). |
 | [`sbrs recorder`](#sbrs-recorder) | Launch the Recorder, a terminal app (needs a build with the `tui` feature). |
 | [`sbrs remove-local-storage-item`](#sbrs-remove-local-storage-item) | Remove a local storage entry by key. |
@@ -130,6 +125,8 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs smooth-scroll-to`](#sbrs-smooth-scroll-to) | Smoothly scroll an element into view. |
 | [`sbrs solve-captcha`](#sbrs-solve-captcha) | Solve the CAPTCHA on the page and check that it cleared. |
 | [`sbrs test`](#sbrs-test) | Run the project's tests, or one example, through Cargo or cargo-nextest. |
+| [`sbrs text`](#sbrs-text) | Print the visible text of an element. |
+| [`sbrs title`](#sbrs-title) | Print the page title. |
 | [`sbrs trace`](#sbrs-trace) | Look at a recorded trace. |
 | [`sbrs trace show`](#sbrs-trace-show) | Open the viewer of a trace folder in the system's default browser. |
 | [`sbrs translate`](#sbrs-translate) | Write the actions of a JSON scenario in another language. |
@@ -137,6 +134,8 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs uc-click`](#sbrs-uc-click) | Perform a UC-mode click on an element. |
 | [`sbrs uc-type`](#sbrs-uc-type) | Perform UC-mode typing into an element. |
 | [`sbrs uncheck-if-checked`](#sbrs-uncheck-if-checked) | Uncheck a checkbox only if it is checked. |
+| [`sbrs url`](#sbrs-url) | Print the current URL. |
+| [`sbrs value`](#sbrs-value) | Print the value of a form element. |
 | [`sbrs version`](#sbrs-version) | Print the sbrs version, as `sbrs --version` does. |
 | [`sbrs wait-for-and-accept-alert`](#sbrs-wait-for-and-accept-alert) | Wait for an alert that the page opens, then accept it. |
 | [`sbrs wait-for-and-dismiss-alert`](#sbrs-wait-for-and-dismiss-alert) | Wait for an alert that the page opens, then dismiss it. |
@@ -144,6 +143,7 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs wait-for-element-present`](#sbrs-wait-for-element-present) | Wait until an element is present in the DOM. |
 | [`sbrs wait-for-ready-state-complete`](#sbrs-wait-for-ready-state-complete) | Wait until the document readyState is complete. |
 | [`sbrs wait-for-text`](#sbrs-wait-for-text) | Wait until an element contains the expected text. |
+| [`sbrs window-position`](#sbrs-window-position) | Print the browser window position. |
 
 ## Global flags
 
@@ -217,7 +217,7 @@ Locale string for the browser context (SB_LOCALE)
 
 Page the browser opens first, Python's --start-page (SB_START_PAGE; aliases --url and --start_page)
 
-Every command starts its own browser and closes it at the end, so a command that acts on a page (get-text, click, screenshot, assert-element, ...) acts on this one: `sbrs --url https://example.com get-text --css p`. A bare host gets `https://` and a local file becomes a `file://` URL. The command line wins over SB_START_PAGE, which wins over the `start_page` key of the settings file. Commands that open a URL of their own (open, smoke, download-file, print-pdf, pdf-text, assert-pdf-text, record) refuse it.
+Every command starts its own browser and closes it at the end, so a command that acts on a page (text, click, screenshot, assert-element, ...) acts on this one: `sbrs --url https://example.com text --css p`. A bare host gets `https://` and a local file becomes a `file://` URL. The command line wins over SB_START_PAGE, which wins over the `start_page` key of the settings file. Commands that open a URL of their own (open, smoke, download-file, print-pdf, pdf-text, assert-pdf-text, record) refuse it.
 
 Also: `--url`, `--start_page`
 
@@ -913,19 +913,19 @@ Also: `--rec_print`
 
 </ParamField>
 
-<ParamField query="--rec-behave" type="boolean">
+<ParamField query="--rec-gherkin" type="boolean">
 
-Also write the recording as a Gherkin feature (SB_REC_BEHAVE)
+Also write the recording as a Gherkin feature (SB_REC_GHERKIN)
 
-Also: `--rec_behave`, `--rec-gherkin`
+Also: `--rec_gherkin`
 
 </ParamField>
 
-<ParamField query="--rec-sb-mgr" type="boolean">
+<ParamField query="--rec-script" type="boolean">
 
-Write the recording as a script, not a test (SB_REC_SB_MGR)
+Write the recording as a script, not a test (SB_REC_SCRIPT)
 
-Also: `--rec_sb_mgr`
+Also: `--rec_script`
 
 </ParamField>
 
@@ -989,6 +989,18 @@ Text to append to the element
 
 ```bash Examples
 sbrs --url https://example.com add-text --css '#name' --text hello
+```
+
+## sbrs alert-text
+
+Print the text of the alert that the page opens when it loads.
+
+```bash Usage
+sbrs alert-text
+```
+
+```bash Examples
+sbrs --url https://example.com alert-text
 ```
 
 ## sbrs assert-attribute
@@ -1169,9 +1181,33 @@ Expected page title substring
 sbrs --url https://example.com assert-title --text Example
 ```
 
-## sbrs behave-gui
+## sbrs attribute
 
-Also: `gui-behave`
+Print an element attribute value.
+
+```bash Usage
+sbrs attribute <--css <CSS>> <--attribute <ATTRIBUTE>>
+```
+
+**Flags**
+
+<ParamField query="--css <CSS>" type="string" required>
+
+CSS selector for the target element
+
+</ParamField>
+
+<ParamField query="--attribute <ATTRIBUTE>" type="string" required>
+
+Attribute name to read or assert
+
+</ParamField>
+
+```bash Examples
+sbrs --url https://example.com attribute --css a --attribute href
+```
+
+## sbrs bdd
 
 Launch the Behave Commander, a terminal app (needs a build with the `tui` feature).
 
@@ -1180,7 +1216,7 @@ Lists the `.feature` files under PATH with their scenarios, runs the ones you ma
 A scenario is matched to the test your project binds to it with rstest-bdd: one with no test named after it is reported as undefined. The Python command opens a Tkinter window; this one runs in the terminal.
 
 ```bash Usage
-sbrs behave-gui [--new] [PATH]
+sbrs bdd [--new] [PATH]
 ```
 
 **Arguments**
@@ -1200,19 +1236,19 @@ Prompt for a name, a title and scenarios and write a new feature file instead; t
 </ParamField>
 
 ```bash Examples
-sbrs behave-gui features
+sbrs bdd features
 ```
 
-## sbrs behave-options
+## sbrs bdd-options
 
 Print how Python SeleniumBase's behave options map to `sbrs test`.
 
 ```bash Usage
-sbrs behave-options
+sbrs bdd-options
 ```
 
 ```bash Examples
-sbrs behave-options
+sbrs bdd-options
 ```
 
 ## sbrs cache-clear
@@ -1531,6 +1567,18 @@ Replace the converted file if it already exists.
 sbrs convert login.py
 ```
 
+## sbrs cookies
+
+Print the cookies of the current page as JSON (the line starts with Cookies:).
+
+```bash Usage
+sbrs cookies
+```
+
+```bash Examples
+sbrs --url https://example.com cookies
+```
+
 ## sbrs decrypt
 
 Also: `unobfuscate`
@@ -1804,178 +1852,6 @@ The Rust test file whose selectors become page objects.
 
 ```bash Examples
 sbrs extract-objects tests/login.rs
-```
-
-## sbrs get-alert-text
-
-Print the text of the alert that the page opens when it loads.
-
-```bash Usage
-sbrs get-alert-text
-```
-
-```bash Examples
-sbrs --url https://example.com get-alert-text
-```
-
-## sbrs get-attribute
-
-Print an element attribute value.
-
-```bash Usage
-sbrs get-attribute <--css <CSS>> <--attribute <ATTRIBUTE>>
-```
-
-**Flags**
-
-<ParamField query="--css <CSS>" type="string" required>
-
-CSS selector for the target element
-
-</ParamField>
-
-<ParamField query="--attribute <ATTRIBUTE>" type="string" required>
-
-Attribute name to read or assert
-
-</ParamField>
-
-```bash Examples
-sbrs --url https://example.com get-attribute --css a --attribute href
-```
-
-## sbrs get-cookies
-
-Print the cookies of the current page as JSON (the line starts with Cookies:).
-
-```bash Usage
-sbrs get-cookies
-```
-
-```bash Examples
-sbrs --url https://example.com get-cookies
-```
-
-## sbrs get-current-url
-
-Print the current URL.
-
-```bash Usage
-sbrs get-current-url
-```
-
-```bash Examples
-sbrs --url https://example.com get-current-url
-```
-
-## sbrs get-local-storage-item
-
-Print a local storage value by key.
-
-```bash Usage
-sbrs get-local-storage-item <--key <KEY>>
-```
-
-**Flags**
-
-<ParamField query="--key <KEY>" type="string" required>
-
-Storage key
-
-</ParamField>
-
-```bash Examples
-sbrs --url https://example.com get-local-storage-item --key theme
-```
-
-## sbrs get-property
-
-Print an element property value.
-
-```bash Usage
-sbrs get-property <--css <CSS>> <--property <PROPERTY>>
-```
-
-**Flags**
-
-<ParamField query="--css <CSS>" type="string" required>
-
-CSS selector for the target element
-
-</ParamField>
-
-<ParamField query="--property <PROPERTY>" type="string" required>
-
-Property name to read
-
-</ParamField>
-
-```bash Examples
-sbrs --url https://example.com get-property --css input --property value
-```
-
-## sbrs get-text
-
-Print the visible text of an element.
-
-```bash Usage
-sbrs get-text <--css <CSS>>
-```
-
-**Flags**
-
-<ParamField query="--css <CSS>" type="string" required>
-
-CSS selector for the target element
-
-</ParamField>
-
-```bash Examples
-sbrs --url https://example.com get-text --css p
-```
-
-## sbrs get-title
-
-Print the page title.
-
-```bash Usage
-sbrs get-title
-```
-
-```bash Examples
-sbrs --url https://example.com get-title
-```
-
-## sbrs get-value
-
-Print the value of a form element.
-
-```bash Usage
-sbrs get-value <--css <CSS>>
-```
-
-**Flags**
-
-<ParamField query="--css <CSS>" type="string" required>
-
-CSS selector for the target element
-
-</ParamField>
-
-```bash Examples
-sbrs --url https://example.com get-value --css '#name'
-```
-
-## sbrs get-window-position
-
-Print the browser window position.
-
-```bash Usage
-sbrs get-window-position
-```
-
-```bash Examples
-sbrs --url https://example.com get-window-position
 ```
 
 ## sbrs grid-hub
@@ -2616,6 +2492,26 @@ JSON file to load cookies from
 sbrs --url https://example.com --user-data-dir ./profile load-cookies --file cookies.json
 ```
 
+## sbrs local-storage-get
+
+Print a local storage value by key.
+
+```bash Usage
+sbrs local-storage-get <--key <KEY>>
+```
+
+**Flags**
+
+<ParamField query="--key <KEY>" type="string" required>
+
+Storage key
+
+</ParamField>
+
+```bash Examples
+sbrs --url https://example.com local-storage-get --key theme
+```
+
 ## sbrs methods
 
 List the common methods of the test API, as they are called on `sb`.
@@ -3035,7 +2931,7 @@ Create a new test file with the Recorder: record your actions in a browser, then
 Python's `sbase mkrec` (also `codegen` and `record`). Starts a browser in Recorder Mode, opening --url first when it is given, and waits: type `c` and press Enter at the prompt, or press SHIFT+ESC in the browser with --ee. The recording is written to `recordings/NAME_rec.rs` and `recordings/NAME_rec.json`, shown, and copied to FILE.
 
 ```bash Usage
-sbrs mkrec [--overwrite] [--behave] <FILE>
+sbrs mkrec [--overwrite] [--gherkin] <FILE>
 ```
 
 **Arguments**
@@ -3054,11 +2950,9 @@ Overwrite the file when it exists
 
 </ParamField>
 
-<ParamField query="--behave" type="boolean">
+<ParamField query="--gherkin" type="boolean">
 
-Also write the recording as a Gherkin feature (same as --rec-behave)
-
-Also: `--gherkin`
+Also write the recording as a Gherkin feature (same as --rec-gherkin)
 
 </ParamField>
 
@@ -3629,6 +3523,32 @@ Explain on standard error what was found and how
 sbrs prompt
 ```
 
+## sbrs property
+
+Print an element property value.
+
+```bash Usage
+sbrs property <--css <CSS>> <--property <PROPERTY>>
+```
+
+**Flags**
+
+<ParamField query="--css <CSS>" type="string" required>
+
+CSS selector for the target element
+
+</ParamField>
+
+<ParamField query="--property <PROPERTY>" type="string" required>
+
+Property name to read
+
+</ParamField>
+
+```bash Examples
+sbrs --url https://example.com property --css input --property value
+```
+
 ## sbrs proxy
 
 Run a small forward proxy on this machine (HTTP and CONNECT, no authentication).
@@ -3661,7 +3581,7 @@ sbrs proxy --port 8899
 
 Launch the Recorder, a terminal app (needs a build with the `tui` feature).
 
-A form for the file name, the start page, the browser and the output format, and three actions. Record hands the terminal to `sbrs mkrec` and takes it back when the recording is over; Run starts the recorded test (`cargo test --test NAME`); Replay runs `recordings/NAME_rec.json` in a fresh browser (`sbrs replay`). `--url`, `--browser`, `--uc`, `--cdp`, `--ee`, `--rec-behave`, `--rec-sb-mgr` and `--rec-sb-cdp` fill the form in when the app starts.
+A form for the file name, the start page, the browser and the output format, and three actions. Record hands the terminal to `sbrs mkrec` and takes it back when the recording is over; Run starts the recorded test (`cargo test --test NAME`); Replay runs `recordings/NAME_rec.json` in a fresh browser (`sbrs replay`). `--url`, `--browser`, `--uc`, `--cdp`, `--ee`, `--rec-gherkin`, `--rec-script` and `--rec-sb-cdp` fill the form in when the app starts.
 
 Python's `sbase recorder` opens a Tkinter window; this one runs in the terminal.
 
@@ -4078,7 +3998,7 @@ Run the project's tests, or one example, through Cargo or cargo-nextest.
 
 Every option of Python SeleniumBase's pytest plugin is a flag of `test`, in each of its spellings (`--no-sandbox`, `--no_sandbox`, `--dcsp`): the flags reach the tests as SB_* environment variables, which a test that loads `Settings` reads. The options before the command (`sbrs --headless --browser firefox test`) reach them too, and a flag after it wins. `--plugin` reaches them as SB_PLUGINS, with the plugins the settings file and the variable already turn on; `--plugin-opt` cannot be passed on, so `sbrs test` refuses it.
 
-`-k` and `-m` select tests as pytest does (a marker is a module name), `-n` sets how many run at once, `--co` lists them, `--pdb`, `--trace` and `--final-debug` stop in a prompt (one test at a time, output shown), `--reruns N` runs a failing test again, and `--archive-logs` keeps the old latest_logs folder, which a run otherwise empties. `-c FILE` (or `--settings-file`) names the settings file the tests read.
+`-k` and `-m` select tests as pytest does (a marker is a module name), `-n` sets how many run at once, `--list` lists them, `--sbdb`, `--debug-on-start` and `--debug-on-exit` stop in a prompt (one test at a time, output shown), `--reruns N` runs a failing test again, and `--archive-logs` keeps the old latest_logs folder, which a run otherwise empties. `-c FILE` (or `--settings-file`) names the settings file the tests read.
 
 `sbrs test` starts the run of the tests before Cargo and ends it after: `--dashboard` writes dashboard.html (live while the tests run), `--html PATH` and `--junit-xml PATH` write a report, `--alluredir DIR` Allure results (the tested crate needs the library's `allure` feature), `--show-report` opens the report in a browser window and waits until it is closed, and `--with-db-reporting` records the run in the results database. The exit status is Cargo's, or 1 when a report could not be written. After a plain `cargo test` use `sbrs report finish`.
 
@@ -4154,11 +4074,9 @@ Also: `--nocapture`, `-s`
 
 </ParamField>
 
-<ParamField query="--co" type="boolean">
+<ParamField query="--list" type="boolean">
 
 List the tests that would run and how many (`collected N items`) without running them.
-
-Also: `--collect-only`
 
 </ParamField>
 
@@ -4938,27 +4856,27 @@ A dictionary of values: JSON or a Python dictionary literal (SB_VARIABLES)
 
 </ParamField>
 
-<ParamField query="--pdb [PDB]" type="string">
+<ParamField query="--sbdb [SBDB]" type="string">
 
-Stop in a post-mortem prompt when a test fails (SB_PDB)
+Stop in an sbdb post-mortem prompt when a test fails (SB_SBDB)
 
-One of: `true`, `false`
-
-</ParamField>
-
-<ParamField query="--trace [TRACE]" type="string">
-
-Stop in a prompt before each test's body (SB_TRACE)
+Also: `--debug-on-fail`, `--debug`
 
 One of: `true`, `false`
 
 </ParamField>
 
-<ParamField query="--final-debug [FINAL_DEBUG]" type="string">
+<ParamField query="--debug-on-start [DEBUG_ON_START]" type="string">
 
-Stop in a prompt after each test, before the browser quits (SB_FINAL_DEBUG)
+Stop in an sbdb prompt before each test's body (SB_DEBUG_ON_START)
 
-Also: `--fdebug`, `--final-trace`, `--ftrace`
+One of: `true`, `false`
+
+</ParamField>
+
+<ParamField query="--debug-on-exit [DEBUG_ON_EXIT]" type="string">
+
+Stop in an sbdb prompt after each test, before the browser quits (SB_DEBUG_ON_EXIT)
 
 One of: `true`, `false`
 
@@ -5106,11 +5024,9 @@ One of: `true`, `false`
 
 </ParamField>
 
-<ParamField query="--rec-behave [REC_BEHAVE]" type="string">
+<ParamField query="--rec-gherkin [REC_GHERKIN]" type="string">
 
-Also write the recording as a Gherkin feature (SB_REC_BEHAVE)
-
-Also: `--rec-gherkin`
+Also write the recording as a Gherkin feature (SB_REC_GHERKIN)
 
 One of: `true`, `false`
 
@@ -5124,9 +5040,9 @@ One of: `true`, `false`
 
 </ParamField>
 
-<ParamField query="--rec-sb-mgr [REC_SB_MGR]" type="string">
+<ParamField query="--rec-script [REC_SCRIPT]" type="string">
 
-Write the recording as a script (SB_REC_SB_MGR)
+Write the recording as a script (SB_REC_SCRIPT)
 
 One of: `true`, `false`
 
@@ -5135,6 +5051,38 @@ One of: `true`, `false`
 ```bash Examples
 sbrs test login
 sbrs test -k 'login and not slow' --runner nextest --headless --browser firefox
+```
+
+## sbrs text
+
+Print the visible text of an element.
+
+```bash Usage
+sbrs text <--css <CSS>>
+```
+
+**Flags**
+
+<ParamField query="--css <CSS>" type="string" required>
+
+CSS selector for the target element
+
+</ParamField>
+
+```bash Examples
+sbrs --url https://example.com text --css p
+```
+
+## sbrs title
+
+Print the page title.
+
+```bash Usage
+sbrs title
+```
+
+```bash Examples
+sbrs --url https://example.com title
 ```
 
 ## sbrs trace
@@ -5386,6 +5334,38 @@ CSS selector for the target element
 sbrs --url https://example.com uncheck-if-checked --css '#agree'
 ```
 
+## sbrs url
+
+Print the current URL.
+
+```bash Usage
+sbrs url
+```
+
+```bash Examples
+sbrs --url https://example.com url
+```
+
+## sbrs value
+
+Print the value of a form element.
+
+```bash Usage
+sbrs value <--css <CSS>>
+```
+
+**Flags**
+
+<ParamField query="--css <CSS>" type="string" required>
+
+CSS selector for the target element
+
+</ParamField>
+
+```bash Examples
+sbrs --url https://example.com value --css '#name'
+```
+
 ## sbrs version
 
 Print the sbrs version, as `sbrs --version` does.
@@ -5532,5 +5512,17 @@ Maximum wait time in seconds
 
 ```bash Examples
 sbrs --url https://example.com wait-for-text --css p --text 'This domain is for use in' --timeout 5
+```
+
+## sbrs window-position
+
+Print the browser window position.
+
+```bash Usage
+sbrs window-position
+```
+
+```bash Examples
+sbrs --url https://example.com window-position
 ```
 

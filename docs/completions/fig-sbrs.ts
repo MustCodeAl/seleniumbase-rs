@@ -312,7 +312,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: "get-text",
+      name: "text",
       description: "Print the visible text of an element.",
       options: [
         {
@@ -330,7 +330,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: "get-attribute",
+      name: "attribute",
       description: "Print an element attribute value.",
       options: [
         {
@@ -356,7 +356,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: "get-property",
+      name: "property",
       description: "Print an element property value.",
       options: [
         {
@@ -382,7 +382,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: "get-title",
+      name: "title",
       description: "Print the page title.",
       options: [
         {
@@ -392,7 +392,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: "get-current-url",
+      name: "url",
       description: "Print the current URL.",
       options: [
         {
@@ -432,7 +432,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: "get-alert-text",
+      name: "alert-text",
       description: "Print the text of the alert that the page opens when it loads.",
       options: [
         {
@@ -470,7 +470,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: "get-local-storage-item",
+      name: "local-storage-get",
       description: "Print a local storage value by key.",
       options: [
         {
@@ -532,7 +532,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: "get-cookies",
+      name: "cookies",
       description: "Print the cookies of the current page as JSON (the line starts with Cookies:).",
       options: [
         {
@@ -935,7 +935,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: "get-window-position",
+      name: "window-position",
       description: "Print the browser window position.",
       options: [
         {
@@ -1201,7 +1201,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: "get-value",
+      name: "value",
       description: "Print the value of a form element.",
       options: [
         {
@@ -1568,7 +1568,7 @@ const completionSpec: Fig.Spec = {
           description: "Show what the tests print as they run (pytest's -s).",
         },
         {
-          name: ["--co", "--collect-only"],
+          name: "--list",
           description: "List the tests that would run and how many (`collected N items`) without running them.",
         },
         {
@@ -2375,28 +2375,28 @@ const completionSpec: Fig.Spec = {
           },
         },
         {
-          name: "--pdb",
-          description: "Stop in a post-mortem prompt when a test fails (SB_PDB)",
+          name: ["--sbdb", "--debug-on-fail", "--debug"],
+          description: "Stop in an sbdb post-mortem prompt when a test fails (SB_SBDB)",
           args: {
-            name: "pdb",
+            name: "sbdb",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: "--trace",
-          description: "Stop in a prompt before each test's body (SB_TRACE)",
+          name: "--debug-on-start",
+          description: "Stop in an sbdb prompt before each test's body (SB_DEBUG_ON_START)",
           args: {
-            name: "trace",
+            name: "debug_on_start",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--final-debug", "--fdebug", "--final-trace", "--ftrace"],
-          description: "Stop in a prompt after each test, before the browser quits (SB_FINAL_DEBUG)",
+          name: "--debug-on-exit",
+          description: "Stop in an sbdb prompt after each test, before the browser quits (SB_DEBUG_ON_EXIT)",
           args: {
-            name: "final_debug",
+            name: "debug_on_exit",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2550,10 +2550,10 @@ const completionSpec: Fig.Spec = {
           },
         },
         {
-          name: ["--rec-behave", "--rec-gherkin"],
-          description: "Also write the recording as a Gherkin feature (SB_REC_BEHAVE)",
+          name: "--rec-gherkin",
+          description: "Also write the recording as a Gherkin feature (SB_REC_GHERKIN)",
           args: {
-            name: "rec_behave",
+            name: "rec_gherkin",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2568,10 +2568,10 @@ const completionSpec: Fig.Spec = {
           },
         },
         {
-          name: "--rec-sb-mgr",
-          description: "Write the recording as a script (SB_REC_SB_MGR)",
+          name: "--rec-script",
+          description: "Write the recording as a script (SB_REC_SCRIPT)",
           args: {
-            name: "rec_sb_mgr",
+            name: "rec_script",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2596,7 +2596,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: "behave-options",
+      name: "bdd-options",
       description: "Print how Python SeleniumBase's behave options map to `sbrs test`.",
       options: [
         {
@@ -3070,7 +3070,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: ["behave-gui", "gui-behave"],
+      name: "bdd",
       description: "Launch the Behave Commander, a terminal app (needs a build with the `tui` feature).",
       options: [
         {
@@ -3344,8 +3344,8 @@ const completionSpec: Fig.Spec = {
           description: "Overwrite the file when it exists",
         },
         {
-          name: ["--behave", "--gherkin"],
-          description: "Also write the recording as a Gherkin feature (same as --rec-behave)",
+          name: "--gherkin",
+          description: "Also write the recording as a Gherkin feature (same as --rec-gherkin)",
         },
         {
           name: ["-h", "--help"],
@@ -4814,13 +4814,13 @@ const completionSpec: Fig.Spec = {
       isPersistent: true,
     },
     {
-      name: ["--rec-behave", "--rec_behave", "--rec-gherkin"],
-      description: "Also write the recording as a Gherkin feature (SB_REC_BEHAVE)",
+      name: ["--rec-gherkin", "--rec_gherkin"],
+      description: "Also write the recording as a Gherkin feature (SB_REC_GHERKIN)",
       isPersistent: true,
     },
     {
-      name: ["--rec-sb-mgr", "--rec_sb_mgr"],
-      description: "Write the recording as a script, not a test (SB_REC_SB_MGR)",
+      name: ["--rec-script", "--rec_script"],
+      description: "Write the recording as a script, not a test (SB_REC_SCRIPT)",
       isPersistent: true,
     },
     {

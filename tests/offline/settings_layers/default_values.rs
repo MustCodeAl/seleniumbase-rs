@@ -218,7 +218,12 @@ fn a_higher_source_that_gives_the_default_of_a_setting_still_wins() {
             "SB_DASHBOARD",
             "false",
         ),
-        ("test.pdb", "[test]\npdb = true\n", "SB_PDB", "false"),
+        (
+            "test.debug_on_fail",
+            "[test]\ndebug_on_fail = true\n",
+            "SB_SBDB",
+            "false",
+        ),
     ];
     let mut wrong = Vec::new();
     for (path, file, variable, default) in pins {

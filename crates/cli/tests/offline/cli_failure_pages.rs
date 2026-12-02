@@ -68,7 +68,7 @@ fn a_missing_argument_prints_the_page_of_the_command() {
     for (args, command) in [
         (&["mkfile"][..], "sbrs mkfile"),
         (&["grid-hub"], "sbrs grid-hub"),
-        (&["get-text"], "sbrs get-text"),
+        (&["text"], "sbrs text"),
         (&["plugin", "info"], "sbrs plugin info"),
     ] {
         let error = refused(&sbrs_with(&[], args));
@@ -89,7 +89,7 @@ fn a_command_that_wants_a_subcommand_prints_its_page() {
 
 #[test]
 fn the_page_of_a_command_leaves_out_the_list_of_global_flags() {
-    let error = refused(&sbrs_with(&[], &["get-text"]));
+    let error = refused(&sbrs_with(&[], &["text"]));
 
     assert!(!error.contains("--proxy-pac-url"), "{error}");
     assert!(error.contains("sbrs --help"), "{error}");
@@ -162,15 +162,15 @@ fn no_words_print_the_command_list_and_exit_with_status_2() {
 
 #[test]
 fn a_refusal_after_parsing_prints_the_page_of_the_command_then_the_reason() {
-    let error = refused(&sbrs_with(&[], &["get-text", "--css", "h1"]));
+    let error = refused(&sbrs_with(&[], &["text", "--css", "h1"]));
 
-    assert_page_then_error(&error, "sbrs get-text");
+    assert_page_then_error(&error, "sbrs text");
     assert!(
         error
             .trim_end()
             .lines()
             .last()
-            .is_some_and(|line| { line.starts_with("error: get-text acts on a page") }),
+            .is_some_and(|line| { line.starts_with("error: text acts on a page") }),
         "{error}"
     );
 }
@@ -188,9 +188,9 @@ fn a_command_that_opens_its_own_page_refuses_a_start_page_with_its_page_above() 
 
 #[test]
 fn a_repeated_global_flag_is_refused_with_the_page() {
-    let error = refused(&sbrs_with(&[], &["--headless", "get-title", "--headless"]));
+    let error = refused(&sbrs_with(&[], &["--headless", "title", "--headless"]));
 
-    assert_page_then_error(&error, "sbrs get-title");
+    assert_page_then_error(&error, "sbrs title");
     assert!(error.contains("multiple times"), "{error}");
 }
 
@@ -227,7 +227,7 @@ fn every_command_help_has_examples() {
     let root = stdout(&sbrs_with(&[], &["--help"]));
     assert!(root.contains("Page commands"), "{root}");
     for command in [
-        "get-text",
+        "text",
         "open",
         "test",
         "install",

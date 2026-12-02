@@ -29,6 +29,7 @@ fn default_browser_settings() -> BrowserSettings {
 use crate::error::SeleniumBaseError;
 
 mod builder;
+#[cfg(feature = "webdriver")]
 mod stealth;
 
 pub use super::kind::{Browser, DriverMode};
@@ -293,15 +294,14 @@ impl BrowserConfig {
     }
 
     /// Whether Recorder Mode is on: `recorder_mode`, or any option that
-    /// implies it (`rec_print`, `rec_behave`, `rec_sb_mgr`, `rec_sb_cdp`), as in
-    /// Python.
+    /// implies it (`rec_print`, `rec_gherkin`, `rec_script`, `rec_sb_cdp`).
     #[must_use]
     pub fn recorder_mode(&self) -> bool {
         [
             LaunchSwitch::RecorderMode,
             LaunchSwitch::RecPrint,
-            LaunchSwitch::RecBehave,
-            LaunchSwitch::RecSbMgr,
+            LaunchSwitch::RecGherkin,
+            LaunchSwitch::RecScript,
             LaunchSwitch::RecSbCdp,
         ]
         .into_iter()
@@ -315,17 +315,17 @@ impl BrowserConfig {
     }
 
     /// Whether the recording is also written as a Gherkin feature
-    /// ([`BrowserConfigBuilder::recording_behave`]).
+    /// ([`BrowserConfigBuilder::recording_gherkin`]).
     #[must_use]
-    pub fn rec_behave(&self) -> bool {
-        self.browser.has(LaunchSwitch::RecBehave)
+    pub fn rec_gherkin(&self) -> bool {
+        self.browser.has(LaunchSwitch::RecGherkin)
     }
 
     /// Whether the recording is written as a standalone script
-    /// ([`BrowserConfigBuilder::recording_sb_mgr`]).
+    /// ([`BrowserConfigBuilder::recording_script`]).
     #[must_use]
-    pub fn rec_sb_mgr(&self) -> bool {
-        self.browser.has(LaunchSwitch::RecSbMgr)
+    pub fn rec_script(&self) -> bool {
+        self.browser.has(LaunchSwitch::RecScript)
     }
 
     /// The run-wide settings; see [`BrowserConfigBuilder::run_settings`].
@@ -1097,12 +1097,12 @@ mod tests {
                 .expect("a valid config"),
             off.clone()
                 .into_builder()
-                .recording_behave(true)
+                .recording_gherkin(true)
                 .build()
                 .expect("a valid config"),
             off.clone()
                 .into_builder()
-                .recording_sb_mgr(true)
+                .recording_script(true)
                 .build()
                 .expect("a valid config"),
             off.clone()
@@ -1116,14 +1116,14 @@ mod tests {
         let on = off
             .into_builder()
             .recording_print(true)
-            .recording_behave(true)
+            .recording_gherkin(true)
             .build()
             .expect("a valid config");
-        assert!(on.rec_print() && on.rec_behave() && !on.rec_sb_mgr());
+        assert!(on.rec_print() && on.rec_gherkin() && !on.rec_script());
         let json = serde_json::to_value(&on).unwrap();
         assert_eq!(
             json["browser"]["switches"],
-            serde_json::json!({"rec-print": true, "rec-behave": true})
+            serde_json::json!({"rec-print": true, "rec-gherkin": true})
         );
     }
 
