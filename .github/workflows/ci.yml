@@ -319,14 +319,9 @@ jobs:
         with:
           version: "2026.12.0"
 
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Install mdbook
-        run: cargo install mdbook
-
+      # mise-action has run `mise install`, which installs the mdBook that mise.toml pins.
       - name: Build docs
-        run: mdbook build
+        run: mise run docs
 
       - name: Upload pages artifact
         uses: actions/upload-pages-artifact@v3
