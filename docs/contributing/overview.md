@@ -542,7 +542,7 @@ Feature flags control subscriber output:
 | Feature | Effect |
 |---|---|
 | `full-tracing` | Enables detailed span lifecycle logging. |
-| `error-backtrace` | Declared for backtraces on `SeleniumBaseError`; no code reads it yet. |
+| `error-backtrace` | A backtrace on every `SeleniumBaseError` when `RUST_BACKTRACE` is set (`backtrace()`; printed by `{:?}` and `format_pretty`). |
 
 Run the CLI with tracing enabled:
 

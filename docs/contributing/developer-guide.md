@@ -517,9 +517,10 @@ some_op().sb_context("while patching chromedriver")?;
 SeleniumBaseError::download_failed(url).log();
 ```
 
-The `error-backtrace` feature is declared but no code reads it yet, so it adds
-no backtrace to `SeleniumBaseError`. For the backtrace of a panic, set
-`RUST_BACKTRACE=1`.
+With the `error-backtrace` feature and `RUST_BACKTRACE=1` set, every
+`SeleniumBaseError` records where it was made: `backtrace()` returns it, and `{:?}` and
+`format_pretty` print it. For the backtrace of a panic, set `RUST_BACKTRACE=1`;
+`install_panic_hook()` (which `sbrs` and the test runners call) prints it in colour.
 
 ## Feature flags
 
@@ -546,7 +547,7 @@ contained:
 | `test-util` | off | Scripted mock CDP browser (`Browser::new_mocked`) for browserless tests. |
 | `full-tracing` | off | Verbose `tracing` span events for debugging. |
 | `tokio-console` | off | Live Tokio task console (`RUSTFLAGS="--cfg tokio_unstable"`). |
-| `error-backtrace` | off | Declared for backtraces on `SeleniumBaseError`; no code reads it yet. |
+| `error-backtrace` | off | A backtrace on every `SeleniumBaseError` when `RUST_BACKTRACE` is set. |
 
 JSON logs need no feature: set `SB_LOG_FORMAT=json` or call `init_tracing_json`.
 

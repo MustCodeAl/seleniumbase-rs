@@ -231,7 +231,7 @@ Only `webdriver` is enabled by default (`default = ["webdriver"]`). These pieces
 | `s3` | AWS S3 artifact uploads (GCS and Azure live in `seleniumbase-rs-plugin-cloud-logging`) |
 | `profiling` | HDR latency-percentile profiling (`common::profiling` via `quantum-pulse`) |
 | `full-tracing` | a timing-histogram layer in the subscriber the `init_tracing*` functions install |
-| `error-backtrace` | reserved for future backtrace support (no code reads it yet) |
+| `error-backtrace` | a backtrace on every `SeleniumBaseError` when `RUST_BACKTRACE` is set |
 
 Enable one with `--features`, for example
 `cargo build --features tui,turso`.

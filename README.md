@@ -538,7 +538,7 @@ dependencies.
 | `profiling` | Opt-in HDR latency-percentile profiling (`common::profiling` via `quantum-pulse`). |
 | `test-util` | Scripted mock browser (`Browser::new_mocked`) for tests without Chrome. |
 | `full-tracing` / `tokio-console` | Timing histograms or live Tokio task console for debugging. |
-| `error-backtrace` | Reserved error-backtrace flag. |
+| `error-backtrace` | Every `SeleniumBaseError` carries a backtrace when `RUST_BACKTRACE` (or `RUST_LIB_BACKTRACE`) is set: `backtrace()`, and `{:?}` and `format_pretty` print it. |
 
 Stealth Layers 1-3 (fingerprint spoofing, JS evasion providers, TLS/HTTP2/HTTP3 wire impersonation, and `HttpSession`/`HybridSession`) live in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth), and optional crawler, extractor, OCR, and GCS/Azure cloud-logging crates live in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins).
 

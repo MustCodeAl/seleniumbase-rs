@@ -185,7 +185,7 @@ changes. Pin to an exact version or a narrow range in production.
 | `allure` | Enables Allure 2 result output (`core::allure`). | no |
 | `profiling` | Enables HDR latency-percentile profiling (`common::profiling` via `quantum-pulse`). | no |
 | `full-tracing` / `tokio-console` | Enables `tracing-timing` histograms or live Tokio task inspection. | no |
-| `error-backtrace` | Reserved for future backtrace capture on every `SeleniumBaseError`. | no |
+| `error-backtrace` | A backtrace on every `SeleniumBaseError` when `RUST_BACKTRACE` is set (`backtrace()`; printed by `{:?}` and `format_pretty`). | no |
 
 When adding feature-gated code, use `#[cfg(feature = "...")]` and declare the
 dependency as `optional = true` in `Cargo.toml`.
