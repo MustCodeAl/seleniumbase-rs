@@ -78,12 +78,16 @@ mod captcha;
 mod channel;
 #[path = "proto/client.rs"]
 mod client;
+#[path = "session/clock.rs"]
+mod clock;
 #[path = "session/context.rs"]
 mod context;
 #[path = "session/context_options.rs"]
 mod context_options;
 #[path = "proto/core.rs"]
 pub(crate) mod core;
+#[path = "session/coverage.rs"]
+mod coverage;
 #[path = "session/download.rs"]
 mod download;
 #[path = "proto/endpoint.rs"]
@@ -142,6 +146,10 @@ pub(crate) mod tabs;
 mod trace;
 #[path = "proto/types.rs"]
 mod types;
+#[path = "trace/video.rs"]
+mod video;
+#[path = "session/webauthn.rs"]
+mod webauthn;
 #[path = "session/webrtc.rs"]
 mod webrtc;
 
@@ -169,9 +177,16 @@ pub use channel::{CdpInbox, CdpRequest, CdpTransport, TransportError};
 #[doc(inline)]
 pub use client::{CdpEvent, Events};
 #[doc(inline)]
+pub use clock::{VirtualClock, VirtualTimePolicy};
+#[doc(inline)]
 pub use context::BrowserContext;
 #[doc(inline)]
 pub use context_options::{ContextOptions, ContextOptionsBuilder, ContextRoute};
+#[doc(inline)]
+pub use coverage::{
+    CoverageOptions, CoverageRange, FunctionCoverage, JsCoverageRecorder, JsCoverageReport,
+    ScriptCoverage,
+};
 #[doc(inline)]
 pub use endpoint::{CHROME_DEVTOOLS_MCP_VERSION, DevToolsEndpoint, PLAYWRIGHT_MCP_VERSION};
 #[doc(inline)]
@@ -180,8 +195,9 @@ pub use expect::{LocatorExpect, PageExpect};
 pub use har::{
     DEFAULT_MAX_CONTENT_BYTES, Har, HarCache, HarCapture, HarContent, HarCookie, HarCreator,
     HarEntry, HarLog, HarNameValue, HarOptions, HarPage, HarPageTimings, HarPostData, HarRecorder,
-    HarRequest, HarResponse, HarStreamFormat, HarStreamStats, HarStreamWriter, HarTimings,
-    MAX_CONTENT_BYTES, SharedBuffer, stream_to_jsonl,
+    HarReplayOptions, HarReplayer, HarRequest, HarResponse, HarStreamFormat, HarStreamStats,
+    HarStreamWriter, HarTimings, HarUnmatchedPolicy, MAX_CONTENT_BYTES, SharedBuffer,
+    stream_to_jsonl,
 };
 #[cfg(feature = "webdriver")]
 pub(crate) use human::PointerSink;
@@ -223,6 +239,15 @@ pub use trace::{Trace, TraceOptions, TraceRecorder};
 #[doc(inline)]
 pub use types::{
     ElementInfo, OffsetFrom, PageInfo, Permission, Point, Rect, ScreenRect, Scroll, SelectBy, State,
+};
+#[doc(inline)]
+pub use video::{
+    ScreencastFormat, VideoCapture, VideoFormat, VideoFrame, VideoOptions, VideoRecorder,
+};
+#[doc(inline)]
+pub use webauthn::{
+    AuthenticatorProtocol, AuthenticatorTransport, Ctap2Version, VirtualAuthenticator,
+    VirtualAuthenticatorOptions, WebAuthnCredential,
 };
 #[doc(inline)]
 pub use webrtc::{AddressKind, CandidateKind, IceCandidate, WebRtcReport};

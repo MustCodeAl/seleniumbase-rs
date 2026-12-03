@@ -14,6 +14,7 @@ use super::page::Page;
 use crate::error::{ErrorKind, SeleniumBaseError};
 
 mod model;
+mod replay;
 mod stream;
 #[cfg(test)]
 mod tests;
@@ -23,6 +24,7 @@ pub use model::{
     HarNameValue, HarOptions, HarPage, HarPageTimings, HarPostData, HarRequest, HarResponse,
     HarTimings, MAX_CONTENT_BYTES,
 };
+pub use replay::{HarReplayOptions, HarReplayer, HarUnmatchedPolicy};
 pub use stream::{HarCapture, HarStreamFormat, HarStreamStats, HarStreamWriter, SharedBuffer};
 
 use model::{
