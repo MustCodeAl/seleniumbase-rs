@@ -184,6 +184,7 @@ impl Layer {
             LaunchSwitch::Incognito
             | LaunchSwitch::Guest
             | LaunchSwitch::NoSandbox
+            | LaunchSwitch::NoTestType
             | LaunchSwitch::BlockImages
             | LaunchSwitch::DisableJavaScript
             | LaunchSwitch::DisableCookies

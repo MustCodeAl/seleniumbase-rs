@@ -3,12 +3,18 @@
 All notable changes to `seleniumbase-rs`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). The target is feature parity with
-Python SeleniumBase 4.58.3 and `seleniumbase-mcp` (`ROADMAP.md` has the open
+Python SeleniumBase 4.59.2 and `seleniumbase-mcp` (`ROADMAP.md` has the open
 work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
 ### Added
+
+- **Upstream SeleniumBase `4.59.2` & `seleniumbase-mcp` parity sync (`parity/upstream.toml`, `parity/api.toml`, `src/api/base_case_impls/base_case_impl_common.rs`, `src/sb_cdp/`, `src/foundation/base/options/`)**:
+  - Synced upstream pin from `4.58.3` to `4.59.2` (`98a165fc63707e92ea16aed724c3b3c8c4f3aedc`) and `seleniumbase-mcp` to `ffd6f660b28658c5fc9e5526941c1f918023adfb` (`1.8.2`).
+  - Added `BaseCase::numeric_text`, `BaseCase::numeric_text_with_timeout`, and `Locator::numeric_text` (upstream `get_numeric_text`), plus `Locator::highlight_if_visible`.
+  - Added `LaunchSwitch::NoTestType`, `BrowserConfigBuilder::no_tt`, `LaunchOptionsBuilder::no_tt`, and `--no-tt` / `SB_NO_TT` to skip `--test-type` when launching Chromium.
+  - Ported headless CDP Mode stealth improvements: `VirtualDisplay::default()` updated to `1920x1080`, BCP 47 locale normalization (`normalize_locale`), `UserAgentMetadata` Client Hints in `Emulation.setUserAgentOverride` (stripping `Headless` in headless mode), virtual screen configuration (`Emulation.getScreenInfos` / `Emulation.updateScreen` with `1440x1056` `setDeviceMetricsOverride` fallback), and `Browser.setPermission` (`notifications` -> `prompt`).
 
 - **GitLab Renovate configuration (`renovate.json`, `Cargo.toml`)**: Added `renovate.json` covering Cargo, Dockerfile, GitHub Actions, GitLab CI, and mise dependencies with grouped minor/patch updates, and excluded `renovate.json` from the crate package.
 - **Built-in plugin features `plugin-json-capture`, `plugin-proxy-health`, and `plugin-response-cache` (`Cargo.toml`, `crates/cli/Cargo.toml`, `src/foundation/base/plugin_runtime/host.rs`, `src/mcp/devtools/environment.rs`)**: Added the three new built-in plugin features from `seleniumbase-rs-plugins` `0.12.0` and included them in `plugins-builtin`.

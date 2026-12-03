@@ -502,6 +502,59 @@ impl BaseCase {
         )
         .await
     }
+
+    /// Waits for and returns the trimmed numeric text of the element at `selector`.
+    ///
+    /// Maps Python SeleniumBase's `get_numeric_text(selector)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element does not appear or its text is
+    /// not a finite number within the default timeout, or
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed.
+    pub async fn numeric_text(
+        &self,
+        selector: impl Into<Selector>,
+    ) -> Result<String, SeleniumBaseError> {
+        self.numeric_text_with_timeout(selector, 0).await
+    }
+
+    /// Waits up to `timeout_secs` for and returns the trimmed numeric text of
+    /// the element at `selector`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
+    /// [`ErrorKind::WaitTimeout`] if the element does not appear or its text is
+    /// not a finite number within `timeout_secs`, or
+    /// [`ErrorKind::TestLifecycle`] if the test time limit elapsed.
+    pub async fn numeric_text_with_timeout(
+        &self,
+        selector: impl Into<Selector>,
+        timeout_secs: u64,
+    ) -> Result<String, SeleniumBaseError> {
+        let css: &Selector = &selector.into();
+        let checked = shadow_find::checked(css)?;
+        let timeout = self.effective_timeout(timeout_secs);
+        self.await_ready(css, Ready::Present).await?;
+        poll_until_found(
+            timeout,
+            format!("Element text for '{css}' was not numeric"),
+            || async {
+                let raw = self.session.text(checked.clone()).await?;
+                let trimmed = raw.trim();
+                if !trimmed.is_empty() && trimmed.parse::<f64>().is_ok_and(f64::is_finite) {
+                    Ok(Polled::Found(trimmed.to_owned()))
+                } else {
+                    Ok(Polled::Pending {
+                        seen: Some(format!("actual text: '{trimmed}'")),
+                    })
+                }
+            },
+        )
+        .await
+    }
 }
 
 #[cfg(test)]

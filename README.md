@@ -24,7 +24,7 @@ Chrome DevTools engine that needs no driver at all.
 
 <!-- auto-sync:START version-summary -->
 > [!NOTE]
-> Version **`0.15.0`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.58.3`** · **5** workspace crates (**3** binaries) · **847** indexed API methods · **109** CLI commands · **194** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
+> Version **`0.15.0`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.59.2`** · **5** workspace crates (**3** binaries) · **851** indexed API methods · **109** CLI commands · **194** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
 <!-- auto-sync:END version-summary -->
 
 ## Table of contents
@@ -639,11 +639,11 @@ comments for manual review.
 recorded status in [docs/why-rust/parity.md](./docs/why-rust/parity.md):
 
 <!-- auto-sync:START parity-summary -->
-Tracked upstream release: SeleniumBase **`4.58.3`** (synced `2026-11-24`, `1366` total upstream entries).
+Tracked upstream release: SeleniumBase **`4.59.2`** (synced `2026-12-03`, `1374` total upstream entries).
 
 | Implemented | Composed from other calls | Not applicable (with the reason) | Still planned | Total |
 | ---: | ---: | ---: | ---: | ---: |
-| 1103 | 208 | 55 | 0 | 1366 |
+| 1111 | 208 | 55 | 0 | 1374 |
 <!-- auto-sync:END parity-summary -->
 
 Two audits checked those claims: one fixed or re-marked 26 entries that did less

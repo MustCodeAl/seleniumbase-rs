@@ -567,6 +567,14 @@ One of: `true`, `false`
 
 </ParamField>
 
+<ParamField query="--no-tt [NO_TT]" type="string">
+
+Skip --test-type when launching Chromium (SB_NO_TT)
+
+One of: `true`, `false`
+
+</ParamField>
+
 <ParamField query="--swiftshader [SWIFTSHADER]" type="string">
 
 Render with SwiftShader, a software WebGL renderer (SB_SWIFTSHADER)
@@ -4469,6 +4477,14 @@ Chromium rules that map host names to addresses (SB_HOST_RESOLVER_RULES)
 <ParamField query="--no-sandbox [NO_SANDBOX]" type="string">
 
 Start Chromium without its sandbox (SB_NO_SANDBOX)
+
+One of: `true`, `false`
+
+</ParamField>
+
+<ParamField query="--no-tt [NO_TT]" type="string">
+
+Skip --test-type when launching Chromium (SB_NO_TT)
 
 One of: `true`, `false`
 

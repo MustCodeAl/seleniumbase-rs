@@ -245,6 +245,11 @@ flagset test-options {
             choices "true" "false"
         }
     }
+    flag --no-tt help="Skip --test-type when launching Chromium (SB_NO_TT)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[NO_TT]" required=#false {
+            choices "true" "false"
+        }
+    }
     flag --swiftshader help="Render with SwiftShader, a software WebGL renderer (SB_SWIFTSHADER)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
         arg "[SWIFTSHADER]" required=#false {
             choices "true" "false"
@@ -837,6 +842,11 @@ flag --host-resolver-rules help="Chromium rules that map host names to addresses
 }
 flag --no-sandbox help="Start Chromium without its sandbox (SB_NO_SANDBOX)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
     arg "[NO_SANDBOX]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --no-tt help="Skip --test-type when launching Chromium (SB_NO_TT)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[NO_TT]" required=#false {
         choices "true" "false"
     }
 }

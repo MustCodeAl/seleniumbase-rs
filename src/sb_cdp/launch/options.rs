@@ -259,7 +259,6 @@ impl LaunchOptions {
             "--disable-search-engine-choice-screen".to_owned(),
             "--disable-blink-features=AutomationControlled".to_owned(),
             "--disable-infobars".to_owned(),
-            "--test-type".to_owned(),
             // Chrome keeps only the last `--disable-features`, so there is one:
             // the library's own entry and the ones plugins ask for.
             format!(
@@ -280,6 +279,9 @@ impl LaunchOptions {
         }
         if self.no_sandbox {
             args.push("--no-sandbox".to_owned());
+        }
+        if !self.switches.contains(&LaunchSwitch::NoTestType) {
+            args.push("--test-type".to_owned());
         }
         if let Some(policy) = self.webrtc {
             args.push(crate::base::options::webrtc_chrome_flag(policy).to_owned());
@@ -799,6 +801,12 @@ impl LaunchOptionsBuilder {
     #[must_use]
     pub fn no_sandbox(self, no_sandbox: bool) -> Self {
         self.switch(LaunchSwitch::NoSandbox, no_sandbox)
+    }
+
+    /// Skips `--test-type` when launching Chromium (`--no-tt`, `no_tt`).
+    #[must_use]
+    pub fn no_tt(self, no_tt: bool) -> Self {
+        self.switch(LaunchSwitch::NoTestType, no_tt)
     }
 
     /// Appends a raw Chrome command-line argument. The arguments of a

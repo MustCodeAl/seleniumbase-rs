@@ -525,6 +525,37 @@ impl LocatorCore {
         Ok(value.as_str().unwrap_or_default().to_owned())
     }
 
+    pub(crate) async fn numeric_text(&self) -> Result<String, SeleniumBaseError> {
+        self.wait_present().await?;
+        let found = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+        self.tab
+            .poll(self.timeout, || {
+                let found = std::sync::Arc::clone(&found);
+                async move {
+                    let value = self.with_element("return __sbcdp.fieldText(el);").await?;
+                    let trimmed = value.as_str().unwrap_or_default().trim();
+                    if !trimmed.is_empty() && trimmed.parse::<f64>().is_ok_and(f64::is_finite) {
+                        if let Ok(mut slot) = found.lock() {
+                            *slot = Some(trimmed.to_owned());
+                        }
+                        return Ok(true);
+                    }
+                    Ok(false)
+                }
+            })
+            .await?;
+        let result = found.lock().ok().and_then(|mut slot| slot.take());
+        Ok(result.unwrap_or_default())
+    }
+
+    pub(crate) async fn highlight_if_visible(&self) -> Result<bool, SeleniumBaseError> {
+        if self.is_in_state(State::Visible).await? {
+            self.flash().await?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     pub(crate) async fn html(&self) -> Result<String, SeleniumBaseError> {
         self.wait_present().await?;
         let value = self.with_element("return el.outerHTML;").await?;
