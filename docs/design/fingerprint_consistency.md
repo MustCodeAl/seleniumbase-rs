@@ -51,8 +51,7 @@ Two paths deliver a `Fingerprint` (see `src/evasion/evasions.rs` and
   `Network.setUserAgentOverride` (user agent, `platform`, `Accept-Language`,
   Client Hints metadata), `Emulation.setLocaleOverride` (Intl),
   `Emulation.setTimezoneOverride` (Intl and `Date`),
-  `Emulation.setHardwareConcurrencyOverride` (the core count; step 2 of the
-  [implementation plan](/design/fingerprint_consistency_plan)),
+  `Emulation.setHardwareConcurrencyOverride` (the core count; step 2),
   `Emulation.setDeviceMetricsOverride` (screen size, pixel ratio, `mobile`; a
   desktop persona sends the desktop form, no viewport override and the
   persona's `screenWidth` and `screenHeight`, on both engines),
