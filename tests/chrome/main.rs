@@ -12,6 +12,8 @@ mod captcha_site;
 #[path = "../support/import_fixtures.rs"]
 mod import_fixtures;
 
+#[path = "cdp/accessibility_chrome.rs"]
+mod accessibility_chrome;
 #[path = "browser/ad_block_chrome.rs"]
 mod ad_block_chrome;
 #[path = "cdp/basecase_cdp_chrome.rs"]
