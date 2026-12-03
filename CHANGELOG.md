@@ -8,6 +8,10 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+### Added
+
+- **Automated code-to-docs sync system (`scripts/sync_docs_metadata.py`, `.githooks/pre-commit`, `mise.toml`, `.github/workflows/ci.yml`, `.gitlab-ci.yml`)**: Added a zero-dependency Python 3 metadata synchronizer (`--write` / `--check`) extracting version, MSRV, workspace crates/binaries, Cargo features, CLI commands (`completions/sbrs.usage.kdl`), MCP server tool counts (`src/mcp/` + snapshots), `api_index.json` method counts, and `parity/api.toml` summary counts into bounded `auto-sync` blocks in `README.md`, `llms.txt`, and `docs/` MDX reference pages; wired `mise run sync-docs`, `mise run check-docs`, and `mise run install-hooks`; added `.githooks/pre-commit`, CI doc-drift jobs (`docs-drift`), and unit tests in `scripts/test_sync_docs_metadata.py`.
+
 ### Changed
 
 - **Architecture cleanup to zero `deslop-please` and `cargo deslopfy` findings (`src/`, `crates/cli/`, `tests/`, `examples/`, `tools/docs_layout_tree.py`)**: Brought `deslop-please` (default, `-F "mcp-server test-util testing bdd"` and `--all-features`) and `cargo deslopfy` to zero findings with no suppressions, baselines or `lint-allow` comments. Split every source file over 2,000 lines (`base_case.rs`, `sbrs.rs`, `error.rs`, `selectors.rs`, `har.rs`, `importer/translate.rs` and others) into focused submodules; regrouped wide directories (`src/`, `src/api`, `src/browser`, `src/mcp`, `src/sb_cdp`, `crates/cli/src`, `tests/offline`, `tests/chrome`, `crates/cli/tests/offline`, `examples/`) under 15 entries each; broke all module cycles and tangles (including `settings <-> settings_file`, `artifacts <-> common`, `undetected::patcher <-> binary`); replaced field leaks with owner methods and `SeleniumBaseError` domain accessors (`invalid_config_message` and friends) while keeping `kind()`; and replaced swallowed errors, dropped `Result`s and blocking calls on async paths with logged, propagated or `spawn_blocking`/`tokio::fs` equivalents. Every public export path (`crate::error`, `src/lib.rs` re-exports, `parity/api.toml`, `api_index.json`) is unchanged.
