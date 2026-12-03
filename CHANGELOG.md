@@ -8,6 +8,15 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+### Added
+
+- **Pure-CDP runtime features in `sb_cdp` (`src/sb_cdp/`, `tests/offline/sb_cdp/`)**:
+  - **Offline HAR replay (`src/sb_cdp/har/replay.rs`)**: Added `Har::from_json`, `Har::load`, `Page::replay_har`, `Page::replay_har_with`, `Page::replay_har_file`, `HarReplayer`, `HarReplayOptions`, and `HarUnmatchedPolicy` (`Fallback`, `Abort`, `NotFound`) to replay recorded HAR 1.2 fixtures deterministically through `Page::intercept`.
+  - **CDP virtual clock control (`src/sb_cdp/session/clock.rs`)**: Added `Page::clock()` returning `VirtualClock` (`install`, `pause_at`, `pause`, `resume`, `set_policy`, `fast_forward`, `step_by`, `now_ms`) and `VirtualTimePolicy` over `Emulation.setVirtualTimePolicy`.
+  - **CI run video capture (`src/sb_cdp/trace/video.rs`)**: Added `Page::start_video` / `Page::start_video_with`, `VideoRecorder`, `VideoOptions`, `VideoCapture`, `VideoFrame`, `VideoFormat`, and `ScreencastFormat` for `Page.startScreencast` / `Page.stopScreencast` + `Page.screencastFrameAck` frame collection, disk export (`write_frames`), and optional `ffmpeg` MP4/WebM encoding (`encode`).
+  - **Frontend JS code coverage (`src/sb_cdp/session/coverage.rs`)**: Added `Page::start_js_coverage` / `Page::start_js_coverage_with`, `JsCoverageRecorder`, `CoverageOptions`, `JsCoverageReport`, `ScriptCoverage`, `FunctionCoverage`, and `CoverageRange` with LCOV export (`to_lcov`, `save_lcov`).
+  - **Passkeys / WebAuthn virtual authenticator (`src/sb_cdp/session/webauthn.rs`)**: Added `Page::add_virtual_authenticator`, `VirtualAuthenticator`, `VirtualAuthenticatorOptions`, `AuthenticatorProtocol`, `Ctap2Version`, `AuthenticatorTransport`, and `WebAuthnCredential` wrapping CDP `WebAuthn` virtual authenticator lifecycle and credential management.
+
 ### Changed
 
 - **Architecture cleanup to zero `deslop-please` and `cargo deslopfy` findings (`src/`, `crates/cli/`, `tests/`, `examples/`, `tools/docs_layout_tree.py`)**: Brought `deslop-please` (default, `-F "mcp-server test-util testing bdd"` and `--all-features`) and `cargo deslopfy` to zero findings with no suppressions, baselines or `lint-allow` comments. Split every source file over 2,000 lines (`base_case.rs`, `sbrs.rs`, `error.rs`, `selectors.rs`, `har.rs`, `importer/translate.rs` and others) into focused submodules; regrouped wide directories (`src/`, `src/api`, `src/browser`, `src/mcp`, `src/sb_cdp`, `crates/cli/src`, `tests/offline`, `tests/chrome`, `crates/cli/tests/offline`, `examples/`) under 15 entries each; broke all module cycles and tangles (including `settings <-> settings_file`, `artifacts <-> common`, `undetected::patcher <-> binary`); replaced field leaks with owner methods and `SeleniumBaseError` domain accessors (`invalid_config_message` and friends) while keeping `kind()`; and replaced swallowed errors, dropped `Result`s and blocking calls on async paths with logged, propagated or `spawn_blocking`/`tokio::fs` equivalents. Every public export path (`crate::error`, `src/lib.rs` re-exports, `parity/api.toml`, `api_index.json`) is unchanged.
