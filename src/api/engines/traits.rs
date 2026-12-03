@@ -37,7 +37,9 @@ use std::path::PathBuf;
 #[cfg(feature = "webdriver")]
 use crate::api::base_case::BaseCase;
 use crate::base::selectors::Selector;
-use crate::sb_cdp::{Captcha, Page, SolveOptions, Solved};
+use crate::sb_cdp::{
+    AccessibilityOptions, AccessibilityReport, Captcha, Page, SolveOptions, Solved,
+};
 
 mod private {
     pub trait EngineCapability {}
@@ -133,6 +135,26 @@ pub trait AssertionApi: private::EngineCapability {
 
     /// Assert that no JavaScript errors were logged on the current page.
     fn assert_no_js_errors(&self) -> impl Future<Output = crate::Result<()>> + Send;
+
+    /// Audit the current page with `axe-core` using default WCAG 2.2 Level AA options.
+    fn accessibility_report(
+        &self,
+    ) -> impl Future<Output = crate::Result<AccessibilityReport>> + Send;
+
+    /// Audit the current page with `axe-core` using custom `options`.
+    fn accessibility_report_with(
+        &self,
+        options: &AccessibilityOptions,
+    ) -> impl Future<Output = crate::Result<AccessibilityReport>> + Send;
+
+    /// Assert that the current page passes default `axe-core` WCAG 2.2 Level AA checks.
+    fn assert_accessibility(&self) -> impl Future<Output = crate::Result<()>> + Send;
+
+    /// Assert that the current page passes `axe-core` checks configured by `options`.
+    fn assert_accessibility_with(
+        &self,
+        options: &AccessibilityOptions,
+    ) -> impl Future<Output = crate::Result<()>> + Send;
 }
 
 /// Screenshot capture operations.
@@ -249,6 +271,25 @@ impl AssertionApi for BaseCase {
 
     async fn assert_no_js_errors(&self) -> crate::Result<()> {
         BaseCase::assert_no_js_errors(self).await
+    }
+
+    async fn accessibility_report(&self) -> crate::Result<AccessibilityReport> {
+        BaseCase::accessibility_report(self).await
+    }
+
+    async fn accessibility_report_with(
+        &self,
+        options: &AccessibilityOptions,
+    ) -> crate::Result<AccessibilityReport> {
+        BaseCase::accessibility_report_with(self, options).await
+    }
+
+    async fn assert_accessibility(&self) -> crate::Result<()> {
+        BaseCase::assert_accessibility(self).await
+    }
+
+    async fn assert_accessibility_with(&self, options: &AccessibilityOptions) -> crate::Result<()> {
+        BaseCase::assert_accessibility_with(self, options).await
     }
 }
 
@@ -370,6 +411,25 @@ impl AssertionApi for Page {
 
     async fn assert_no_js_errors(&self) -> crate::Result<()> {
         Page::assert_no_js_errors(self).await
+    }
+
+    async fn accessibility_report(&self) -> crate::Result<AccessibilityReport> {
+        Page::accessibility_report(self).await
+    }
+
+    async fn accessibility_report_with(
+        &self,
+        options: &AccessibilityOptions,
+    ) -> crate::Result<AccessibilityReport> {
+        Page::accessibility_report_with(self, options).await
+    }
+
+    async fn assert_accessibility(&self) -> crate::Result<()> {
+        Page::assert_accessibility(self).await
+    }
+
+    async fn assert_accessibility_with(&self, options: &AccessibilityOptions) -> crate::Result<()> {
+        Page::assert_accessibility_with(self, options).await
     }
 }
 
@@ -527,6 +587,32 @@ mod tests {
             self.note("assert_no_js_errors".to_owned());
             Ok(())
         }
+
+        async fn accessibility_report(&self) -> crate::Result<AccessibilityReport> {
+            self.note("accessibility_report".to_owned());
+            Ok(AccessibilityReport::default())
+        }
+
+        async fn accessibility_report_with(
+            &self,
+            _options: &AccessibilityOptions,
+        ) -> crate::Result<AccessibilityReport> {
+            self.note("accessibility_report_with".to_owned());
+            Ok(AccessibilityReport::default())
+        }
+
+        async fn assert_accessibility(&self) -> crate::Result<()> {
+            self.note("assert_accessibility".to_owned());
+            Ok(())
+        }
+
+        async fn assert_accessibility_with(
+            &self,
+            _options: &AccessibilityOptions,
+        ) -> crate::Result<()> {
+            self.note("assert_accessibility_with".to_owned());
+            Ok(())
+        }
     }
 
     impl ScreenshotApi for Recorder {
@@ -595,6 +681,7 @@ mod tests {
             sb.assert_text("Welcome", "#heading").await?;
             sb.assert_element("#dashboard").await?;
             sb.assert_no_js_errors().await?;
+            sb.assert_accessibility().await?;
             sb.save_screenshot("shot.png").await?;
             let _ = sb.solve_captcha().await?;
             sb.screenshot_as_png().await.map(|_| ())
@@ -654,6 +741,7 @@ mod tests {
                 "assert_text Welcome #heading",
                 "assert_element #dashboard",
                 "assert_no_js_errors",
+                "assert_accessibility",
                 "save_screenshot shot.png",
                 "solve_captcha",
             ]

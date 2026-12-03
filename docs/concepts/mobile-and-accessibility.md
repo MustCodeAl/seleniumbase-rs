@@ -412,8 +412,8 @@ purpose, and keep desktop tests separate.
 
 ### Role selectors and audits
 
-seleniumbase-rs does not bundle axe-core. It has its own pieces, which cover
-different ground.
+seleniumbase-rs bundles `axe-core` `4.14.1` (`MPL-2.0`) for live WCAG audits
+alongside its static `HtmlInspector` and role selectors.
 
 #### Role and label selectors
 
@@ -486,26 +486,44 @@ let result = HtmlInspector::inspect(html.as_str().unwrap_or_default())?;
 assert!(!result.has_errors(), "accessibility errors: {:?}", result.issues);
 ```
 
-#### Running axe-core yourself
+#### Auditing live pages with axe-core
 
-Load the axe-core file into the page and run it. Both engines can evaluate
-JavaScript, and `Page::evaluate` on the pure CDP engine awaits the promise that
-`axe.run()` returns.
+`assert_accessibility` and `accessibility_report` inject the bundled `axe-core`
+`4.14.1` runtime into the active page and await `axe.run()` across `sb_cdp::Page`,
+`BaseCase`, and the shared `AssertionApi` trait. Bundled injection evaluates
+inline inside an AMD/CommonJS guard wrapper so strict `script-src 'self'` CSPs
+and host loaders cannot break or hijack `window.axe`.
 
 ```rust,ignore src/main.rs
-let axe = std::fs::read_to_string("node_modules/axe-core/axe.min.js")?;
-page.evaluate(axe).await?;
-let violations = page
-    .evaluate("axe.run().then(r => r.violations.map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.length })))")
-    .await?;
-assert_eq!(violations.as_array().map(Vec::len), Some(0), "{violations}");
+use seleniumbase_rs::prelude::*;
+
+// Default audit runs WCAG 2.2 Level AA and fails on any violation.
+page.assert_accessibility().await?;
+sb.assert_accessibility().await?;
+
+// Customize tags, included selectors, impact threshold, or script source.
+let options = AccessibilityOptions::builder()
+    .wcag_level(WcagLevel::Wcag21Aa)
+    .best_practices(true)
+    .include("#main-content")
+    .minimum_impact(AccessibilityImpact::Serious)
+    .build()?;
+
+let report = page.accessibility_report_with(&options).await?;
+if !report.is_clean() {
+    report.save_json("target/a11y-report.json").await?;
+}
+page.assert_accessibility_with(&options).await?;
 ```
+
+Use `AccessibilitySource::Url` or `AccessibilitySource::Script` when a policy or
+test suite requires an external or custom `axe-core` build.
 
 <Tip>
 
-Start with `HtmlInspector` for the cheap, repeatable checks in every run, add
-axe-core for contrast and ARIA rules on key pages, and keep manual keyboard and
-screen-reader passes for releases.
+Start with `HtmlInspector` for the cheap, repeatable checks in every run, use
+`assert_accessibility` for live contrast, ARIA, and WCAG 2.0/2.1/2.2 audits,
+and keep manual keyboard and screen-reader passes for releases.
 
 </Tip>
 

@@ -83,6 +83,16 @@ const _: fn() = || {
     value::<seleniumbase_rs::StealthPolicy>();
     value::<seleniumbase_rs::ProxyConfig>();
     value::<seleniumbase_rs::CapturedFingerprint>();
+    value::<seleniumbase_rs::sb_cdp::WcagLevel>();
+    value::<seleniumbase_rs::sb_cdp::AccessibilityImpact>();
+    value::<seleniumbase_rs::sb_cdp::AccessibilitySource>();
+    value::<seleniumbase_rs::sb_cdp::AccessibilityOptions>();
+    handle::<seleniumbase_rs::sb_cdp::AccessibilityOptionsBuilder>();
+    value::<seleniumbase_rs::sb_cdp::AccessibilityReport>();
+    value::<seleniumbase_rs::sb_cdp::AccessibilityViolation>();
+    value::<seleniumbase_rs::sb_cdp::AccessibilityNode>();
+    value::<seleniumbase_rs::sb_cdp::AccessibilityCheck>();
+    value::<seleniumbase_rs::sb_cdp::AccessibilityRuleSummary>();
 };
 
 /// The WebDriver engine: the case a test owns, its session and its configuration.
@@ -144,7 +154,8 @@ fn the_pure_cdp_values_are_send_and_sync() {
 /// A cookie and a recorded action cross tasks; an error comes back from a spawned task.
 #[test]
 fn the_value_types_a_task_returns_are_send_and_sync() {
-    let cookie = seleniumbase_rs::Cookie::new("sid", "xyz").same_site(seleniumbase_rs::SameSite::Lax);
+    let cookie =
+        seleniumbase_rs::Cookie::new("sid", "xyz").same_site(seleniumbase_rs::SameSite::Lax);
     let selector = seleniumbase_rs::utils::selectors::Selector::css("#login");
     let err = seleniumbase_rs::SeleniumBaseError::cdp_driver("boom");
     let (ret_cookie, ret_sel, ret_err) = std::thread::spawn(move || (cookie, selector, err))

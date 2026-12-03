@@ -51,8 +51,10 @@ pub use crate::error::{
 };
 #[doc(inline)]
 pub use crate::sb_cdp::{
-    Browser as CdpBrowser, Captcha, Key, LaunchOptions, LaunchOptionsBuilder, Locator, Page,
-    ResilientLocator, SelectBy, SolveOptions, Solved,
+    AccessibilityImpact, AccessibilityOptions, AccessibilityOptionsBuilder, AccessibilityReport,
+    AccessibilitySource, AccessibilityViolation, Browser as CdpBrowser, Captcha, Key,
+    LaunchOptions, LaunchOptionsBuilder, Locator, Page, ResilientLocator, SelectBy, SolveOptions,
+    Solved, WcagLevel,
 };
 #[cfg(all(feature = "testing", feature = "webdriver"))]
 #[doc(inline)]

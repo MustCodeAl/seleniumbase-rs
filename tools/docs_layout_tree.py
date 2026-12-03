@@ -371,6 +371,7 @@ def foundation_detail():
 def sb_cdp_detail():
     """The subdirectories and top-level files of src/sb_cdp."""
     return [
+        _folder("accessibility", "axe-core WCAG accessibility audits and assertions", check="none"),
         _folder("actions", "input, expect, inject, intercept, messenger, breakpoint", check="none"),
         _folder("browser", "Browser lifecycle and state", check="none"),
         _folder("captcha", "captcha detection, solving, scripts, and GUI triggers", check="none"),

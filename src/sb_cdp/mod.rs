@@ -69,6 +69,7 @@
 //! the like are compositions such as `page.locator(sel).visible().first()`.
 //! The full mapping is in the parity table in the documentation.
 
+mod accessibility;
 #[path = "actions/breakpoint.rs"]
 mod breakpoint;
 mod browser;
@@ -146,6 +147,17 @@ mod webrtc;
 
 #[doc(inline)]
 pub use crate::cookie::{Cookie, SameSite};
+#[doc(inline)]
+pub use accessibility::{
+    AXE_CORE_VERSION, AccessibilityCheck, AccessibilityImpact, AccessibilityNode,
+    AccessibilityOptions, AccessibilityOptionsBuilder, AccessibilityReport,
+    AccessibilityRuleSummary, AccessibilitySource, AccessibilityViolation, WcagLevel,
+};
+#[cfg(feature = "webdriver")]
+pub(crate) use accessibility::{
+    AccessibilitySurface, accessibility_report, axe_inject_expression, axe_loaded_expression,
+    ensure_accessibility_passes,
+};
 #[doc(inline)]
 pub use browser::Browser;
 #[doc(inline)]
