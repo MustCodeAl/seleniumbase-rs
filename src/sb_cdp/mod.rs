@@ -70,6 +70,8 @@
 //! The full mapping is in the parity table in the documentation.
 
 mod accessibility;
+#[path = "actions/api_client.rs"]
+mod api_client;
 #[path = "actions/breakpoint.rs"]
 mod breakpoint;
 mod browser;
@@ -134,6 +136,8 @@ mod pool;
 mod proxy_auth;
 #[path = "dom/resilient.rs"]
 pub mod resilient;
+#[path = "actions/security_asserts.rs"]
+mod security_asserts;
 #[path = "session/session_store.rs"]
 mod session_store;
 #[path = "session/state.rs"]
@@ -148,6 +152,8 @@ mod trace;
 mod types;
 #[path = "trace/video.rs"]
 mod video;
+#[path = "actions/web_vitals.rs"]
+pub(crate) mod web_vitals;
 #[path = "session/webauthn.rs"]
 mod webauthn;
 #[path = "session/webrtc.rs"]
@@ -166,6 +172,8 @@ pub(crate) use accessibility::{
     AccessibilitySurface, accessibility_report, axe_inject_expression, axe_loaded_expression,
     ensure_accessibility_passes,
 };
+#[doc(inline)]
+pub use api_client::{ApiClient, ApiRequestBuilder, ApiResponse};
 #[doc(inline)]
 pub use browser::Browser;
 #[doc(inline)]
@@ -229,6 +237,11 @@ pub use pool::{BrowserPool, Lease, PoolOptions, PoolOptionsBuilder, PoolStats};
 #[doc(inline)]
 pub use resilient::ResilientLocator;
 #[doc(inline)]
+pub use security_asserts::{
+    CookieSecurityFinding, CookieSecurityPolicy, CookieSecurityReport, SecurityHeaderFinding,
+    SecurityHeaderPolicy, SecurityHeaderReport,
+};
+#[doc(inline)]
 pub use session_store::{Session, SessionBuilder, SessionStore};
 #[doc(inline)]
 pub use state::{
@@ -244,6 +257,8 @@ pub use types::{
 pub use video::{
     ScreencastFormat, VideoCapture, VideoFormat, VideoFrame, VideoOptions, VideoRecorder,
 };
+#[doc(inline)]
+pub use web_vitals::{WebVitals, WebVitalsBudget, WebVitalsReport, WebVitalsViolation};
 #[doc(inline)]
 pub use webauthn::{
     AuthenticatorProtocol, AuthenticatorTransport, Ctap2Version, VirtualAuthenticator,
