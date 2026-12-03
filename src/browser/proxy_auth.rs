@@ -18,8 +18,8 @@ use std::net::IpAddr;
 
 use serde_json::Value;
 
-use crate::browser::config::BrowserConfig;
-use crate::browser::options::{PacUrl, ProxyAddress};
+use crate::base::config::BrowserConfig;
+use crate::base::options::{PacUrl, ProxyAddress};
 use crate::error::SeleniumBaseError;
 use crate::sb_cdp;
 
@@ -155,8 +155,9 @@ impl ProxyAuthSidecar {
             .map_err(|error| {
                 SeleniumBaseError::cdp_driver(format!(
                     "the proxy login could not use the browser's DevTools endpoint at \
-                     {debugger_address}: {error}"
+                     {debugger_address}: {error:#}"
                 ))
+                .with_source(error)
             })?;
         Ok(Self { browser })
     }
@@ -181,7 +182,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::browser::kind::Browser;
+    use crate::base::kind::Browser;
 
     const PASSWORD: &str = "s3cret-proxy-password";
 

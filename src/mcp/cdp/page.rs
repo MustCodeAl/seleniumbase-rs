@@ -3,8 +3,10 @@
 use serde_json::{Value, json};
 
 use super::{Cdp, NO_WAIT, selector_prop, timeout_prop};
+use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::{is_missing, json_output, nonempty};
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 use crate::sb_cdp::State;
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
@@ -82,7 +84,7 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
 async fn find_elements(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector("selector")?;
     let timeout = args.seconds_or("timeout", 0.5)?;
-    let include_html = args.bool_or("include_html", false)?;
+    let include_html = args.bool_or("include_html", /* default = */ false)?;
     let session = ctx.session().await?;
 
     let found = session

@@ -4,8 +4,8 @@
 //! [`Humanizer`] out on the page: the pointer travels along a curve that
 //! speeds up and slows down, the click lands somewhere inside the element
 //! rather than on its exact centre, and text arrives with a human rhythm. The
-//! events are the same trusted DevTools input as [`Mouse`](super::Mouse) and
-//! [`Keyboard`](super::Keyboard); only the timing and the path differ.
+//! events are the same trusted DevTools input as `Mouse` and
+//! `Keyboard`; only the timing and the path differ.
 //!
 //! It is slower than the direct API by design. Use it where a page watches
 //! how input arrives.
@@ -24,15 +24,7 @@
 //! # }
 //! ```
 
-#[expect(
-    clippy::pedantic,
-    reason = "moved from evasion; pedantic cleanup tracked separately"
-)]
 pub mod behavior;
-#[expect(
-    clippy::pedantic,
-    reason = "moved from evasion; pedantic cleanup tracked separately"
-)]
 pub mod humanize;
 
 pub use behavior::{Behavior, BehaviorBuilder, Humanizer, KeyAction, Step};
@@ -43,9 +35,41 @@ use std::time::Duration;
 
 use serde_json::json;
 
+use super::core::TabCore;
+use super::input::{Button, Key, Keyboard, Mouse};
+use super::locator::Locator;
+use super::locator_core::LocatorCore;
+use super::page::Page;
 use super::sync::locked;
-use super::{Button, Key, Locator, Page, Point, Rect};
+use super::types::{Point, Rect};
+use crate::base::selectors::Selector;
 use crate::error::SeleniumBaseError;
+
+mod private {
+    #[expect(
+        private_interfaces,
+        reason = "sealed trait bridges internal LocatorCore without exposing private module"
+    )]
+    pub trait Target {
+        fn locator_core(&self) -> &super::LocatorCore;
+    }
+
+    impl Target for super::Locator {
+        #[expect(
+            private_interfaces,
+            reason = "sealed trait impl bridges internal core handle"
+        )]
+        fn locator_core(&self) -> &super::LocatorCore {
+            self.core()
+        }
+    }
+}
+
+/// Target elements accepted by [`Human::click`] and [`Human::type_text`].
+///
+/// Implemented for [`Locator`]; sealed against external implementations.
+pub trait HumanTarget: private::Target {}
+impl HumanTarget for Locator {}
 
 /// The pointer events a person's click or drag is made of.
 ///
@@ -53,7 +77,7 @@ use crate::error::SeleniumBaseError;
 /// that both play the same plans (see [`plan_click`] and [`plan_drag`]).
 /// `held` is whether the primary button is down while the pointer moves.
 pub(crate) trait PointerSink {
-    /// Moves the pointer to `at`.
+    /// Moves the pointer to viewport coordinates `at` while reporting whether the primary button is pressed.
     fn pointer_move(
         &self,
         at: Point,
@@ -66,29 +90,86 @@ pub(crate) trait PointerSink {
     fn pointer_up(&self, at: Point) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send;
 }
 
-impl PointerSink for Page {
+struct TabSink<'a>(&'a TabCore);
+
+impl PointerSink for TabSink<'_> {
     async fn pointer_move(&self, at: Point, held: bool) -> Result<(), SeleniumBaseError> {
         if held {
-            self.execute(
-                "Input.dispatchMouseEvent",
-                json!({
-                    "type": "mouseMoved", "x": at.x, "y": at.y,
-                    "button": "left", "buttons": 1, "clickCount": 0,
-                }),
-            )
-            .await?;
+            self.0
+                .execute(
+                    "Input.dispatchMouseEvent",
+                    json!({
+                        "type": "mouseMoved", "x": at.x, "y": at.y,
+                        "button": "left", "buttons": 1, "clickCount": 0,
+                    }),
+                )
+                .await?;
             Ok(())
         } else {
-            self.mouse().move_to(at).await
+            Mouse::new(self.0.clone()).move_to(at).await
         }
     }
 
     async fn pointer_down(&self, at: Point) -> Result<(), SeleniumBaseError> {
-        self.mouse().down(at, Button::Left).await
+        Mouse::new(self.0.clone()).down(at, Button::Left).await
     }
 
     async fn pointer_up(&self, at: Point) -> Result<(), SeleniumBaseError> {
-        self.mouse().up(at, Button::Left).await
+        Mouse::new(self.0.clone()).up(at, Button::Left).await
+    }
+}
+
+impl PointerSink for Page {
+    async fn pointer_move(&self, at: Point, held: bool) -> Result<(), SeleniumBaseError> {
+        TabSink(self.core()).pointer_move(at, held).await
+    }
+
+    async fn pointer_down(&self, at: Point) -> Result<(), SeleniumBaseError> {
+        TabSink(self.core()).pointer_down(at).await
+    }
+
+    async fn pointer_up(&self, at: Point) -> Result<(), SeleniumBaseError> {
+        TabSink(self.core()).pointer_up(at).await
+    }
+}
+
+impl Page {
+    /// Input on this page with a person's pace; see the `human` module
+    /// docs.
+    #[must_use]
+    pub fn human(&self, behavior: Behavior) -> Human {
+        Human::from_tab(self.core().clone(), behavior)
+    }
+
+    /// Types text into `selector` using the pure CDP [`Human`] engine (curved
+    /// pointer path to focus, then Gaussian human typing cadence).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if the element does not become actionable
+    /// in time or the browser rejects the input.
+    pub async fn human_type(
+        &self,
+        selector: impl Into<Selector>,
+        text: &str,
+    ) -> Result<(), SeleniumBaseError> {
+        let core = LocatorCore::new(self.core().clone(), selector.into());
+        self.human(Behavior::default()).type_core(&core, text).await
+    }
+
+    /// Clicks an element matched by `selector` using the pure CDP [`Human`]
+    /// engine (curved pointer path and natural dwell timing).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if the element does not become actionable
+    /// in time or the browser rejects the input.
+    pub async fn human_click(
+        &self,
+        selector: impl Into<Selector>,
+    ) -> Result<(), SeleniumBaseError> {
+        let core = LocatorCore::new(self.core().clone(), selector.into());
+        self.human(Behavior::default()).click_core(&core).await
     }
 }
 
@@ -173,14 +254,21 @@ pub(crate) fn plan_drag(
     }
 }
 
+#[derive(Clone, Copy)]
+enum ButtonState {
+    Released,
+    Held,
+}
+
 /// Plays pointer moves on the planned timeline: each is due a planned wait
 /// after the one before it, and the time the browser takes to take one in
 /// does not push the rest back, so a long path does not become a slow one.
 async fn play_steps<P: PointerSink>(
     sink: &P,
     steps: &[Step],
-    held: bool,
+    button: ButtonState,
 ) -> Result<(), SeleniumBaseError> {
+    let held = matches!(button, ButtonState::Held);
     let start = tokio::time::Instant::now();
     let mut due = Duration::ZERO;
     for step in steps {
@@ -196,7 +284,7 @@ pub(crate) async fn play_click<P: PointerSink>(
     sink: &P,
     plan: &ClickPlan,
 ) -> Result<(), SeleniumBaseError> {
-    play_steps(sink, &plan.path, false).await?;
+    play_steps(sink, &plan.path, ButtonState::Released).await?;
     tokio::time::sleep(plan.rest).await;
     sink.pointer_down(plan.landing).await?;
     tokio::time::sleep(plan.dwell).await;
@@ -208,10 +296,10 @@ pub(crate) async fn play_drag<P: PointerSink>(
     sink: &P,
     plan: &DragPlan,
 ) -> Result<(), SeleniumBaseError> {
-    play_steps(sink, &plan.approach, false).await?;
+    play_steps(sink, &plan.approach, ButtonState::Released).await?;
     tokio::time::sleep(plan.rest).await;
     sink.pointer_down(plan.press).await?;
-    play_steps(sink, &plan.stroke, true).await?;
+    play_steps(sink, &plan.stroke, ButtonState::Held).await?;
     tokio::time::sleep(plan.hold).await;
     sink.pointer_up(plan.release).await
 }
@@ -223,33 +311,28 @@ pub(crate) async fn play_drag<P: PointerSink>(
 /// the pointer used to be.
 #[derive(Debug, Clone)]
 pub struct Human {
-    page: Page,
-    state: Arc<Mutex<State>>,
+    tab: TabCore,
+    state: Arc<Mutex<HumanState>>,
 }
 
 #[derive(Debug)]
-struct State {
+struct HumanState {
     person: Humanizer,
     /// Where the pointer was last put, if it has been moved.
     pointer: Option<Point>,
 }
 
-impl Page {
-    /// Input on this page with a person's pace; see the `human` module
-    /// docs.
-    #[must_use]
-    pub fn human(&self, behavior: Behavior) -> Human {
-        Human {
-            page: self.clone(),
-            state: Arc::new(Mutex::new(State {
+impl Human {
+    fn from_tab(tab: TabCore, behavior: Behavior) -> Self {
+        Self {
+            tab,
+            state: Arc::new(Mutex::new(HumanState {
                 person: Humanizer::new(behavior),
                 pointer: None,
             })),
         }
     }
-}
 
-impl Human {
     /// Moves the pointer to `to`, along a human path.
     ///
     /// `target_width` is how big the target is, in pixels: a small target takes
@@ -277,9 +360,13 @@ impl Human {
     ///
     /// Returns an error if the element does not become actionable in time, or
     /// if the browser rejects the input.
-    pub async fn click(&self, target: &Locator) -> Result<(), SeleniumBaseError> {
-        let center = target.actionable_center().await?;
-        let size = target.bounding_box().await?;
+    pub async fn click(&self, target: &impl HumanTarget) -> Result<(), SeleniumBaseError> {
+        self.click_core(target.locator_core()).await
+    }
+
+    async fn click_core(&self, core: &LocatorCore) -> Result<(), SeleniumBaseError> {
+        let center = core.actionable_center().await?;
+        let size = core.bounding_box().await?;
         let area = Rect {
             x: center.x - size.width / 2.0,
             y: center.y - size.height / 2.0,
@@ -292,7 +379,7 @@ impl Human {
         };
 
         self.move_to(point, size.width.min(size.height)).await?;
-        let mouse = self.page.mouse();
+        let mouse = Mouse::new(self.tab.clone());
         mouse.down(point, Button::Left).await?;
         tokio::time::sleep(dwell).await;
         mouse.up(point, Button::Left).await
@@ -318,7 +405,7 @@ impl Human {
             let mut state = locked(&self.state);
             plan_click(&mut state.person, from, aim, tolerance)
         };
-        play_click(&self.page, &plan).await?;
+        play_click(&TabSink(&self.tab), &plan).await?;
         locked(&self.state).pointer = Some(plan.landing);
         Ok(plan.landing)
     }
@@ -342,7 +429,7 @@ impl Human {
             let mut state = locked(&self.state);
             plan_drag(&mut state.person, from, press, release, tolerance)
         };
-        play_drag(&self.page, &plan).await?;
+        play_drag(&TabSink(&self.tab), &plan).await?;
         locked(&self.state).pointer = Some(plan.release);
         Ok(())
     }
@@ -359,10 +446,14 @@ impl Human {
     /// See [`click`](Self::click).
     pub async fn type_text(
         &self,
-        target: &Locator,
+        target: &impl HumanTarget,
         text: impl AsRef<str>,
     ) -> Result<(), SeleniumBaseError> {
-        self.click(target).await?;
+        self.type_core(target.locator_core(), text.as_ref()).await
+    }
+
+    async fn type_core(&self, core: &LocatorCore, text: &str) -> Result<(), SeleniumBaseError> {
+        self.click_core(core).await?;
         let reaction = locked(&self.state).person.reaction();
         tokio::time::sleep(reaction).await;
         self.type_focused(text).await
@@ -376,7 +467,7 @@ impl Human {
     /// input.
     pub async fn type_focused(&self, text: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         let plan = locked(&self.state).person.typing_plan(text.as_ref());
-        let keyboard = self.page.keyboard();
+        let keyboard = Keyboard::new(self.tab.clone());
         for key in plan {
             tokio::time::sleep(key.wait).await;
             match key.action {
@@ -397,7 +488,7 @@ impl Human {
     pub async fn scroll_by(&self, dy: f64) -> Result<(), SeleniumBaseError> {
         let at = self.pointer().await?;
         let notches = locked(&self.state).person.scroll_plan(dy);
-        let mouse = self.page.mouse();
+        let mouse = Mouse::new(self.tab.clone());
         for notch in notches {
             tokio::time::sleep(notch.wait).await;
             mouse.wheel(at, 0.0, notch.dy).await?;
@@ -412,17 +503,17 @@ impl Human {
             return Ok(point);
         }
         let [width, height]: [f64; 2] = self
-            .page
+            .tab
             .evaluate_as("[window.innerWidth, window.innerHeight]")
             .await?;
         let start = locked(&self.state).person.resting_point(width, height);
-        self.page.mouse().move_to(start).await?;
+        Mouse::new(self.tab.clone()).move_to(start).await?;
         locked(&self.state).pointer = Some(start);
         Ok(start)
     }
 
     async fn play_path(&self, path: Vec<Step>) -> Result<(), SeleniumBaseError> {
-        let mouse = self.page.mouse();
+        let mouse = Mouse::new(self.tab.clone());
         let mut last = None;
         for step in path {
             if step.wait > Duration::ZERO {

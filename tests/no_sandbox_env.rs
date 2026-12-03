@@ -22,7 +22,7 @@ fn sandbox_off(builder: LaunchOptionsBuilder) -> Result<bool, String> {
                 .iter()
                 .any(|arg| arg == "--no-sandbox")
         })
-        .map_err(|error| error.to_string())
+        .map_err(|error| format!("{error:#}"))
 }
 
 /// With `SB_NO_SANDBOX` set to `value` (or removed), what the builder decides.

@@ -1932,7 +1932,7 @@ Needs a Selenium Server jar: --jar, SB_SELENIUM_SERVER_JAR, or the newest one in
     arg <ACTION> help="What to do with the Grid process." {
         choices {
             choice start help="Start it and wait until it is ready."
-            choice stop help="Stop it."
+            choice stop help="Shut down a running hub and release its bound port."
             choice restart help="Stop it if it is running, then start it."
             choice status help="Say whether it is running and ready."
         }
@@ -1981,7 +1981,7 @@ A node registers with the hub named by `--hub`, or with this machine's.
     arg <ACTION> help="What to do with the Grid process." {
         choices {
             choice start help="Start it and wait until it is ready."
-            choice stop help="Stop it."
+            choice stop help="Shut down a running hub and release its bound port."
             choice restart help="Stop it if it is running, then start it."
             choice status help="Say whether it is running and ready."
         }
@@ -2337,7 +2337,7 @@ cmd convert help_heading="Files and generators" help="Convert an exported Seleni
     long_help #"""
 Convert an exported Selenium WebDriver test (Python) into a Rust test.
 
-Python's `sbase convert` for a Selenium IDE or Katalon Recorder export: reads FILE.py as Selenium WebDriver code and writes FILE_SB.rs next to it. The original is kept, and an existing FILE_SB.rs is never replaced unless `--force` is given. What could not be converted stays as a `TODO` in the file and is listed on standard error; if a statement could not be read at all the exit status is 1. `import-python` converts any Python source and writes where you say.
+Python's `sbase convert` for a Selenium IDE or Katalon Recorder export: reads FILE.py as Selenium WebDriver code and writes FILE_SB.rs next to it. The original is kept, and an existing FILE_SB.rs is never replaced unless `--force` is given. What could not be converted stays as a placeholder comment in the file and is listed on standard error; if a statement could not be read at all the exit status is 1. `import-python` converts any Python source and writes where you say.
 """#
     flag --force help="Replace the converted file if it already exists." bool_value=#true
     flag "-h --help" help="Print help" action=help builtin=#true
@@ -2433,7 +2433,7 @@ cmd import-playwright help_heading="Files and generators" help="Convert Playwrig
             choices {
                 choice js help=JavaScript.
                 choice ts help=TypeScript.
-                choice python help=Python.
+                choice python help="Input script written with Python Playwright."
             }
         }
     }

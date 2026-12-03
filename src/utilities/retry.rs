@@ -524,7 +524,8 @@ mod tests {
             max_delay: Duration::from_millis(20),
         };
         let started = Instant::now();
-        let _: Result<(), ()> = policy.retry_blocking(|| Err(()), |_| true);
+        let result: Result<(), ()> = policy.retry_blocking(|| Err(()), |_| true);
+        assert_eq!(result, Err(()));
         // Two retries, 20 ms each.
         assert!(started.elapsed() >= Duration::from_millis(40));
     }

@@ -4,9 +4,11 @@ use serde_json::json;
 
 use super::Cdp;
 use crate::error::SeleniumBaseError;
-use crate::mcp::Started;
+use crate::mcp::ctx::Started;
+use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::nonempty;
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 use crate::sb_cdp::{Browser, LaunchOptions};
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
@@ -73,7 +75,7 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
              (--cdp-endpoint) to the same browser. Reports running=false when no browser runs.",
             Effect::Observe,
             Schema::new(),
-            get_devtools_endpoint,
+            |ctx, _| get_devtools_endpoint(ctx),
         ),
     ]
 }
@@ -86,15 +88,15 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     let headless = args
         .opt_bool("headless")?
         .unwrap_or(cfg!(target_os = "linux"));
-    let use_chromium = args.bool_or("use_chromium", false)?;
+    let use_chromium = args.bool_or("use_chromium", /* default = */ false)?;
     let url = nonempty(&args, "url")?.map(str::to_owned);
 
     let mut options = LaunchOptions::builder()
         .headless(headless)
         .use_chromium(use_chromium)
-        .incognito(args.bool_or("incognito", false)?)
-        .guest(args.bool_or("guest", false)?)
-        .ad_block(args.bool_or("ad_block", false)?);
+        .incognito(args.bool_or("incognito", /* default = */ false)?)
+        .guest(args.bool_or("guest", /* default = */ false)?)
+        .ad_block(args.bool_or("ad_block", /* default = */ false)?);
     if let Some(url) = &url {
         options = options.url(url.as_str());
     }
@@ -106,24 +108,11 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
             "not a tool argument: the operator sets the browser with SB_CHROME_BIN for the server",
         ));
     }
-    if let Some(path) = ctx.settings().browser_binary() {
-        if use_chromium {
-            return Err(ToolError::invalid(
-                "use_chromium",
-                "the operator set the browser executable (SB_CHROME_BIN), so use_chromium cannot change it",
-            ));
-        }
-        options = options.executable_path(path);
-    }
     if let Some(proxy) = nonempty(&args, "proxy")? {
         options = options.proxy(proxy);
     }
     // The operator's plugins (`sbrs-mcp --plugin`), never a tool argument.
-    let plugins = ctx.settings().plugin_selection();
-    plugins.ensure_supported()?;
-    #[cfg(feature = "plugins")]
-    let options = options.plugin_selection(plugins);
-    let options = options.build()?;
+    let options = ctx.configure_cdp_launch(options, use_chromium)?;
 
     let started = ctx
         .start(async move {
@@ -149,7 +138,7 @@ async fn close_browser(ctx: Ctx<Cdp>, _args: Args) -> Result<Output, ToolError> 
     Ok("The browser session was closed.".into())
 }
 
-async fn get_devtools_endpoint(ctx: Ctx<Cdp>, _args: Args) -> Result<Output, ToolError> {
+async fn get_devtools_endpoint(ctx: Ctx<Cdp>) -> Result<Output, ToolError> {
     let Some(session) = ctx.try_session().await else {
         return Ok(json!({
             "running": false,

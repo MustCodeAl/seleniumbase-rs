@@ -37,11 +37,11 @@ use async_trait::async_trait;
 use seleniumbase_rs_plugin::{PageHandle, PluginSet, TestInfo, TestOutcome, TestVerdict};
 use tokio::time::Instant;
 
-use super::deadline::{Deadline, exceeded_message};
 use super::evidence::{self, Subject};
 use crate::api::runner::{Ended, SkippableCase, drive_with};
 use crate::artifacts::{LATEST_LOGS_DIR, logs_root};
-use crate::browser::options::LaunchSwitch;
+use crate::base::options::LaunchSwitch;
+use crate::core::deadline::{Deadline, exceeded_message};
 
 use crate::common::debug_prompt::{
     DebugPrompt, Failure, PromptKind, PromptOutcome, PromptPage, Scene, SourceSpot,
@@ -306,7 +306,9 @@ impl Prompter for TerminalPrompter {
 /// a rerun or a fail page shows even in a test that passes.
 pub(crate) fn say_on_stderr(text: &str) {
     // A closed standard error is nothing to fail a test over.
-    let _ = std::io::stderr().lock().write_all(text.as_bytes());
+    if let Err(error) = std::io::stderr().lock().write_all(text.as_bytes()) {
+        tracing::debug!(%error, "could not write lifecycle message to stderr");
+    }
 }
 
 /// How an attempt ended before the lifecycle looked at it.
@@ -338,6 +340,7 @@ pub(crate) struct Lifecycle<'a> {
     pub(crate) prompter: &'a dyn Prompter,
     pub(crate) finalizers: &'a [Arc<dyn Finalizer>],
     pub(crate) say: &'a (dyn Fn(&str) + Sync),
+    pub(crate) panic_hook: fn(),
 }
 
 impl Lifecycle<'_> {
@@ -354,9 +357,7 @@ impl Lifecycle<'_> {
         L: AsyncFn(u32) -> Result<C>,
         B: AsyncFn(&mut C) -> Result<()>,
     {
-        if !cfg!(test) {
-            crate::common::color::install_panic_hook();
-        }
+        (self.panic_hook)();
         for finalizer in self.finalizers {
             finalizer.begin(&self.plan.test_id).await;
         }
@@ -681,7 +682,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::config::test_settings::TestSettings;
+    use crate::base::test_settings::TestSettings;
     use crate::core::log_helper::{BASIC_INFO_FILE, PAGE_SOURCE_FILE, SCREENSHOT_FILE};
 
     /// What happened, in order, across the cases of one test.
@@ -868,6 +869,7 @@ mod tests {
                 prompter: &self.prompter,
                 finalizers: &self.finalizers,
                 say: &say,
+                panic_hook: || {},
             };
             lifecycle
                 .run(
@@ -1439,9 +1441,11 @@ mod tests {
     }
 
     /// Edge, recording, with the old headless implementation.
-    fn edge_recording_headless1() -> crate::browser::options::BrowserSettings {
-        let mut browser = crate::browser::options::BrowserSettings::default();
-        browser.kind = crate::browser::config::Browser::Edge;
+    fn edge_recording_headless1() -> crate::base::options::BrowserSettings {
+        let mut browser = crate::base::options::BrowserSettings {
+            kind: crate::base::config::Browser::Edge,
+            ..Default::default()
+        };
         browser.set(LaunchSwitch::Headless1, true);
         browser.set(LaunchSwitch::RecorderMode, true);
         browser

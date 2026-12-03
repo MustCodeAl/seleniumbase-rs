@@ -120,7 +120,7 @@ fn download_is_not_the_driver_used(driver: ChromedriverFinding) -> bool {
 /// so a test can count the calls without downloading. `failures` are the problems the check
 /// already recorded. A repair that fails stays in [`DoctorFixReport::failures`].
 /// Creating the directory and installing the driver are independent.
-pub(crate) async fn apply_fixes<Install, Fut>(
+pub(crate) async fn apply_fixes<Install, Fut, E>(
     plan: &DoctorFixPlan,
     cache_dir: &Path,
     mut failures: Vec<String>,
@@ -128,14 +128,15 @@ pub(crate) async fn apply_fixes<Install, Fut>(
 ) -> DoctorFixReport
 where
     Install: FnOnce() -> Fut,
-    Fut: std::future::Future<Output = Result<PathBuf, String>>,
+    Fut: std::future::Future<Output = Result<PathBuf, E>>,
+    E: std::fmt::Display,
 {
     let mut lines = Vec::new();
     if plan.chrome_unfixable {
         lines.push(CANNOT_INSTALL_BROWSER.to_owned());
     }
     if plan.create_patch_cache {
-        match std::fs::create_dir_all(cache_dir) {
+        match tokio::fs::create_dir_all(cache_dir).await {
             Ok(()) => lines.push(format!(
                 "Fixed: created the patch cache directory {}",
                 cache_dir.display()

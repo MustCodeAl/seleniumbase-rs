@@ -121,7 +121,9 @@ fn serve() -> String {
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{PAGE}",
                 PAGE.len()
             );
-            let _ = stream.write_all(response.as_bytes());
+            if let Err(err) = stream.write_all(response.as_bytes()) {
+                eprintln!("test server write failed: {err}");
+            }
         }
     });
     format!("http://{address}/")

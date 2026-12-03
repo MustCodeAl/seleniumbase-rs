@@ -1,16 +1,16 @@
 // Tests of `set_content_to_frame`, `set_content_to_default` and
-// `set_content_to_parent` against a small fake browser behind the mock
+// `set_content_to_parent` against a small fake browser behind the scripted test
 // WebDriver in `webdriver_support`: windows with a URL, a source and the
 // counters the page keeps, one iframe, and frame entry and exit. The test that a
 // real Chrome swaps the page is `tests/set_content_to_frame_chrome.rs`.
 // Included (for tests only) at the end of `base_case.rs` like the files beside it.
 
 mod tests_frame_swap {
-    use super::webdriver_support::{element, MockWebDriver, Reply, Seen};
+    use super::webdriver_support::{element, start_with, MockWebDriver, Reply, Seen};
     use super::*;
     use serde_json::{json, Value};
     use std::collections::HashMap;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Mutex;
 
     const TOP_URL: &str = "https://site.test/page";
     const TOP_SOURCE: &str = "<html><body><h1>Top</h1><iframe id=\"f\"></iframe></body></html>";
@@ -166,17 +166,6 @@ mod tests_frame_swap {
         }
     }
 
-    /// A driver backed by a [`Fake`] whose iframe has `frame_src` as its `src`,
-    /// and the fake itself, so a test can look at the browser and change it.
-    fn start(frame_src: &str) -> (MockWebDriver, Arc<Mutex<Fake>>) {
-        let fake = Arc::new(Mutex::new(Fake::new(frame_src)));
-        let shared = Arc::clone(&fake);
-        let driver = MockWebDriver::start(json!({}), move |request| {
-            shared.lock().expect("the fake browser").answer(request)
-        });
-        (driver, fake)
-    }
-
     /// Every script the driver was asked to run, except the readiness polls.
     fn scripts(driver: &MockWebDriver) -> Vec<String> {
         driver
@@ -222,7 +211,7 @@ mod tests_frame_swap {
 
     #[tokio::test]
     async fn a_page_swapped_for_a_frame_comes_back_with_set_content_to_default() {
-        let (driver, fake) = start("");
+        let (driver, fake) = start_with(Fake::new(""), Fake::answer);
         let mut sb = driver.base_case().await;
 
         sb.set_content_to_frame("iframe#f").await.unwrap();
@@ -258,7 +247,7 @@ mod tests_frame_swap {
 
     #[tokio::test]
     async fn a_frame_can_be_named_instead_of_selected() {
-        let (driver, fake) = start("");
+        let (driver, fake) = start_with(Fake::new(""), Fake::answer);
         let mut sb = driver.base_case().await;
 
         sb.set_content_to_frame("named").await.unwrap();
@@ -274,7 +263,7 @@ mod tests_frame_swap {
 
     #[tokio::test]
     async fn a_frame_that_is_not_there_times_out_and_leaves_the_page_alone() {
-        let (driver, fake) = start("");
+        let (driver, fake) = start_with(Fake::new(""), Fake::answer);
         let mut sb = driver.base_case().await;
         sb.set_timeout(1).await.unwrap();
 
@@ -292,7 +281,7 @@ mod tests_frame_swap {
 
     #[tokio::test]
     async fn a_frame_with_an_http_src_opens_in_a_new_tab_and_default_returns_to_the_first() {
-        let (driver, fake) = start(FRAME_TAB_URL);
+        let (driver, fake) = start_with(Fake::new(FRAME_TAB_URL), Fake::answer);
         let mut sb = driver.base_case().await;
 
         sb.set_content_to_frame("iframe#f").await.unwrap();
@@ -332,7 +321,7 @@ mod tests_frame_swap {
 
     #[tokio::test]
     async fn with_nothing_swapped_default_and_parent_only_leave_the_frame() {
-        let (driver, fake) = start("");
+        let (driver, fake) = start_with(Fake::new(""), Fake::answer);
         let mut sb = driver.base_case().await;
 
         sb.switch_to_frame("iframe#f").await.unwrap();
@@ -351,7 +340,7 @@ mod tests_frame_swap {
 
     #[tokio::test]
     async fn a_swap_the_page_forgot_is_answered_with_a_refresh_once() {
-        let (driver, fake) = start("");
+        let (driver, fake) = start_with(Fake::new(""), Fake::answer);
         let mut sb = driver.base_case().await;
         sb.set_content_to_frame("iframe#f").await.unwrap();
         // The test navigates: the new document has no `cframe_swap`.
@@ -371,7 +360,7 @@ mod tests_frame_swap {
 
     #[tokio::test]
     async fn parent_undoes_one_swap_at_a_time_and_default_undoes_them_all() {
-        let (driver, fake) = start("");
+        let (driver, fake) = start_with(Fake::new(""), Fake::answer);
         let mut sb = driver.base_case().await;
         sb.set_content_to_frame("iframe#f").await.unwrap();
         fake.lock().unwrap().frame_source = SECOND_FRAME_SOURCE.to_owned();

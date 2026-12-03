@@ -2,12 +2,11 @@
 //! bundled extensions, and the language dictionaries.
 
 pub mod color;
-pub mod extensions;
-pub(crate) mod geometry;
-pub mod keys;
+pub use crate::base::extensions;
+pub use crate::base::keys;
 #[cfg(feature = "webdriver")]
 pub mod select;
-pub mod selectors;
-pub mod shadow;
+pub use crate::base::selectors;
+pub use crate::base::shadow;
 pub mod translate;
-pub mod urls;
+pub use crate::base::urls;

@@ -3,9 +3,104 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use super::ast::Expr;
+use super::ast::{Arg, Expr};
+use super::table::{Fill, P};
 use crate::utilities::importer::lexer::Comment;
-use crate::utilities::python_importer::{ImportDiagnostic, ImportSeverity};
+use crate::utilities::importer::script_import_options::{ImportDiagnostic, ImportSeverity};
+
+/// A call written in Rust.
+pub(super) struct Rendered {
+    /// The Rust expression, without a closing `;`.
+    pub(super) code: String,
+    /// What it gives back.
+    pub(super) ty: Ty,
+    /// It awaits, so it cannot sit inside the arguments of another call.
+    pub(super) awaits: bool,
+}
+
+impl Rendered {
+    /// A call that is not async.
+    pub(super) fn plain(code: impl Into<String>, ty: Ty) -> Self {
+        Self {
+            code: code.into(),
+            ty,
+            awaits: false,
+        }
+    }
+
+    /// A call that awaits.
+    pub(super) fn awaiting(code: impl Into<String>, ty: Ty) -> Self {
+        Self {
+            code: code.into(),
+            ty,
+            awaits: true,
+        }
+    }
+}
+
+/// The arguments of a call matched with the Python parameters.
+pub(super) struct Bound<'e> {
+    /// One slot per parameter.
+    pub(super) slots: Vec<Option<&'e Expr>>,
+    /// The positional arguments taken by a `*args` parameter.
+    pub(super) rest: Vec<&'e Expr>,
+}
+
+/// Matches the arguments of a call with Python's parameters: positional ones
+/// in order, keyword ones by name.
+pub(super) fn bind<'e>(params: &[P], args: &'e [Arg]) -> TResult<Bound<'e>> {
+    let mut slots: Vec<Option<&Expr>> = vec![None; params.len()];
+    let mut rest = Vec::new();
+    let mut next = 0;
+    let rest_index = params.iter().position(|param| param.fill == Fill::Rest);
+    for arg in args {
+        match arg {
+            Arg::Spread(text) => {
+                return Err(Skip::error(format!(
+                    "`{}` is not supported: write the arguments out",
+                    one_line(text)
+                )));
+            }
+            Arg::Pos(value) => {
+                if rest_index.is_some_and(|index| next >= index) {
+                    rest.push(value);
+                    continue;
+                }
+                if next >= params.len() {
+                    return Err(Skip::error("too many arguments"));
+                }
+                slots[next] = Some(value);
+                next += 1;
+            }
+            Arg::Kw(name, value) => {
+                let index = params
+                    .iter()
+                    .position(|param| param.name == name.as_str())
+                    .ok_or_else(|| {
+                        Skip::error(format!("the argument '{name}' is not supported"))
+                    })?;
+                if slots[index].is_some() || Some(index) == rest_index {
+                    return Err(Skip::error(format!("'{name}' is given twice")));
+                }
+                slots[index] = Some(value);
+            }
+        }
+    }
+    Ok(Bound { slots, rest })
+}
+
+/// The operand of a comparison that `assert_equal` takes.
+pub(super) fn compare_operand(value: &Val) -> TResult<String> {
+    match value.ty {
+        Ty::Str => Ok(value.code.clone()),
+        Ty::String => Ok(format!("{}.as_str()", value.operand())),
+        Ty::Int | Ty::Float | Ty::Bool => Ok(value.code.clone()),
+        Ty::List(_) => Ok(format!("&{}", value.operand())),
+        _ => Err(Skip::warn(
+            "these values cannot be compared by assert_equal",
+        )),
+    }
+}
 
 /// What the translator knows about the Rust type of a value.
 #[derive(Clone, Debug, PartialEq)]
@@ -16,9 +111,9 @@ pub(super) enum Ty {
     String,
     /// A whole number.
     Int,
-    /// A float.
+    /// IEEE-754 floating-point type (`f64`).
     Float,
-    /// A `bool`.
+    /// Boolean type (`bool`).
     Bool,
     /// A `Vec` of the element type (as it is when iterated by reference).
     List(Box<Ty>),
@@ -38,7 +133,7 @@ impl Ty {
         matches!(self, Self::Str | Self::String)
     }
 
-    /// A number.
+    /// Whether this expression has a numeric type (`Int` or `Float`).
     pub(super) fn is_number(&self) -> bool {
         matches!(self, Self::Int | Self::Float)
     }
@@ -49,7 +144,7 @@ impl Ty {
 pub(super) struct Val {
     /// The Rust code.
     pub(super) code: String,
-    /// Its type.
+    /// Inferred Rust type of the translated expression.
     pub(super) ty: Ty,
     /// It needs brackets when it is an operand.
     pub(super) compound: bool,
@@ -120,7 +215,7 @@ pub(super) type TResult<T> = Result<T, Skip>;
 pub(super) struct Var {
     /// Its Rust name.
     pub(super) rust: String,
-    /// Its type.
+    /// Inferred Rust type bound in scope.
     pub(super) ty: Ty,
     /// Where its `let` is in the output.
     pub(super) line_index: usize,
@@ -159,6 +254,8 @@ pub(super) struct Tr<'a> {
     /// The Python names whose assignment was not converted, so a later use is
     /// a consequence and not a new error.
     pub(super) failed: HashSet<String>,
+    /// Dispatcher for CDP-mode browser calls, injected at construction so `expr` need not import `cdp`.
+    cdp_call_handler: fn(&mut Tr<'a>, &str, &[Arg]) -> TResult<Rendered>,
 }
 
 impl<'a> Tr<'a> {
@@ -168,6 +265,7 @@ impl<'a> Tr<'a> {
         comments: &'a [Comment],
         code_lines: &'a HashSet<usize>,
         source: &'a str,
+        cdp_call_handler: fn(&mut Tr<'a>, &str, &[Arg]) -> TResult<Rendered>,
     ) -> Self {
         Self {
             diags,
@@ -189,7 +287,37 @@ impl<'a> Tr<'a> {
             failed: HashSet::new(),
 
             source,
+            cdp_call_handler,
         }
+    }
+
+    /// Dispatches a CDP-mode call through the injected handler.
+    pub(super) fn call_cdp(&mut self, method: &str, args: &[Arg]) -> TResult<Rendered> {
+        (self.cdp_call_handler)(self, method, args)
+    }
+
+    /// Configures whether this unit drives CDP mode and registers its receiver names.
+    pub(super) fn configure_unit(&mut self, cdp: bool, receivers: &[String]) {
+        self.cdp = cdp;
+        for receiver in receivers {
+            self.receivers.insert(receiver.clone());
+        }
+    }
+
+    /// Stops emitting source comments for the following section.
+    pub(super) fn disable_comments(&mut self) {
+        self.with_comments = false;
+    }
+
+    /// Enables emitting source comments starting at `floor` for the following section.
+    pub(super) fn enable_comments(&mut self, floor: usize) {
+        self.with_comments = true;
+        self.comment_floor = floor;
+    }
+
+    /// Consumes the translator state and returns generated lines and CDP imports.
+    pub(super) fn finish(self) -> (Vec<(usize, String)>, BTreeSet<&'static str>) {
+        (self.out, self.imports)
     }
 
     /// Writes one line at the current indentation.
@@ -198,22 +326,28 @@ impl<'a> Tr<'a> {
     }
 
     /// Records a diagnostic.
-    pub(super) fn diag(&mut self, line: usize, error: bool, message: impl Into<String>) {
+    pub(super) fn diag(
+        &mut self,
+        line: usize,
+        severity: ImportSeverity,
+        message: impl Into<String>,
+    ) {
         self.diags.push(ImportDiagnostic {
             line,
-            severity: if error {
-                ImportSeverity::Error
-            } else {
-                ImportSeverity::Warning
-            },
+            severity,
             message: message.into(),
         });
     }
 
-    /// Writes a `TODO` comment for `skip` and records it.
+    /// Emits a placeholder comment for `skip` and records its diagnostic.
     pub(super) fn todo(&mut self, line: usize, skip: &Skip, python: &str) {
         let message = one_line(&skip.message);
-        self.diag(line, skip.error, message.clone());
+        let severity = if skip.error {
+            ImportSeverity::Error
+        } else {
+            ImportSeverity::Warning
+        };
+        self.diag(line, severity, message.clone());
         self.emit(format!("// TODO(source line {line}): {message}"));
         let python = one_line(python);
         if !python.is_empty() {

@@ -319,14 +319,15 @@ mod debug_prompt_tests {
     async fn without_a_terminal_a_breakpoint_goes_on_at_once() {
         use std::io::IsTerminal;
         if std::io::stdin().is_terminal() {
-            return;
+            assert!(crate::common::debug_prompt::breakpoint_prompt_with(true, false).is_none());
+        } else {
+            let mut sb = BaseCase::without_session(BrowserConfig::default());
+
+            let started = std::time::Instant::now();
+            sb.breakpoint("nobody is here").await.unwrap();
+
+            assert!(started.elapsed() < Duration::from_secs(5));
         }
-        let mut sb = BaseCase::without_session(BrowserConfig::default());
-
-        let started = std::time::Instant::now();
-        sb.breakpoint("nobody is here").await.unwrap();
-
-        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

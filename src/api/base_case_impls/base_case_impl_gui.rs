@@ -278,12 +278,7 @@ impl BaseCase {
     /// coordinates are invalid, or [`ErrorKind::Gui`] if native input
     /// fails.
     pub async fn gui_hover_and_click(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
-        let css: &Selector = &selector.into();
-        let (x, y) = self.element_center_screen_coords(css).await?;
-        let mut gui = Gui::try_new()?;
-        gui.move_mouse(x, y)?;
-        gui.click()?;
-        Ok(())
+        self.gui_click_element(selector).await
     }
 
     // --- UC-mode GUI bypass aliases ---

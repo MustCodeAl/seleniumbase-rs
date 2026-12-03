@@ -45,7 +45,11 @@ impl DownloadProgress {
     /// A bar that draws nothing. Listing fetches use this.
     #[must_use]
     pub(crate) fn quiet() -> Self {
-        Self::new(String::new(), false, ProgressDrawTarget::hidden())
+        Self::new(
+            String::new(),
+            /* show = */ false,
+            ProgressDrawTarget::hidden(),
+        )
     }
 
     /// `show` draws on `target`. When it is false the target is not used and

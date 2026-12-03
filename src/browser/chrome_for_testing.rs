@@ -21,15 +21,15 @@ use std::time::Duration;
 use reqwest::Client;
 use serde_json::Value;
 
-use crate::browser::binaries::{
-    CHROME_FOR_TESTING_DIR, CHROME_HEADLESS_SHELL_DIR, DOWNLOADS_DIR, downloaded_executable,
-    find_executable,
+use crate::base::binaries::{
+    CHROME_FOR_TESTING_DIR, CHROME_HEADLESS_SHELL_DIR, DOWNLOADS_DIR, downloaded_driver_async,
+    downloaded_executable_async, find_executable_async,
 };
+use crate::base::driver_access::{CodeSignature, make_runnable_async};
+use crate::base::kind::Browser;
+use crate::base::options::{DriverVersion, ReleaseChannel};
 use crate::browser::download_progress::{DownloadProgress, archive_name, platform_label};
-use crate::browser::driver_access::{CodeSignature, make_runnable};
-use crate::browser::kind::Browser;
-use crate::browser::options::{DriverVersion, ReleaseChannel};
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The listing of the newest build of every release channel.
 const LAST_KNOWN_GOOD: &str = "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json";
@@ -159,24 +159,35 @@ fn http_client_with(
         let url = proxy_url(proxy);
         let proxy = reqwest::Proxy::all(&url).map_err(|error| {
             // The text can hold a password, so the URL is left out.
-            SeleniumBaseError::invalid_config(format!(
-                "the proxy for downloads is not valid: {error}"
-            ))
+            SeleniumBaseError::new(
+                ErrorKind::InvalidConfig("the proxy for downloads is not valid".to_owned()),
+                error,
+            )
         })?;
         builder = builder.proxy(proxy);
     }
-    builder
-        .build()
-        .map_err(|error| SeleniumBaseError::download("(client)", error.to_string()))
+    builder.build().map_err(|error| {
+        SeleniumBaseError::new(
+            ErrorKind::Download {
+                url: "(client)".to_owned(),
+                reason: "failed to build HTTP client".to_owned(),
+            },
+            error,
+        )
+    })
 }
 
 /// Fetches `url` and reads it as JSON.
 async fn fetch_json(client: &Client, url: &str) -> Result<Value, SeleniumBaseError> {
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|error| SeleniumBaseError::download(url, error.to_string()))?;
+    let response = client.get(url).send().await.map_err(|error| {
+        SeleniumBaseError::new(
+            ErrorKind::Download {
+                url: url.to_owned(),
+                reason: "download request failed".to_owned(),
+            },
+            error,
+        )
+    })?;
     if !response.status().is_success() {
         return Err(SeleniumBaseError::network(
             url,
@@ -184,10 +195,15 @@ async fn fetch_json(client: &Client, url: &str) -> Result<Value, SeleniumBaseErr
             response.status().to_string(),
         ));
     }
-    response
-        .json()
-        .await
-        .map_err(|error| SeleniumBaseError::download(url, error.to_string()))
+    response.json().await.map_err(|error| {
+        SeleniumBaseError::new(
+            ErrorKind::Download {
+                url: url.to_owned(),
+                reason: "invalid JSON in download response".to_owned(),
+            },
+            error,
+        )
+    })
 }
 
 /// Fetches `url` and returns its bytes, refusing a body of more than
@@ -210,11 +226,15 @@ async fn read_body(
     max_bytes: Option<u64>,
     progress: DownloadProgress,
 ) -> Result<Vec<u8>, SeleniumBaseError> {
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|error| SeleniumBaseError::download(url, error.to_string()))?;
+    let mut response = client.get(url).send().await.map_err(|error| {
+        SeleniumBaseError::new(
+            ErrorKind::Download {
+                url: url.to_owned(),
+                reason: "download request failed".to_owned(),
+            },
+            error,
+        )
+    })?;
     if !response.status().is_success() {
         return Err(SeleniumBaseError::network(
             url,
@@ -235,11 +255,15 @@ async fn read_body(
     let mut bytes = Vec::new();
     // Read piece by piece, so a server that sends more than it announced is
     // stopped at the limit instead of filling the memory.
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| SeleniumBaseError::download(url, error.to_string()))?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|error| {
+        SeleniumBaseError::new(
+            ErrorKind::Download {
+                url: url.to_owned(),
+                reason: "failed while reading response body".to_owned(),
+            },
+            error,
+        )
+    })? {
         bytes.extend_from_slice(&chunk);
         progress.advance(chunk.len() as u64);
         if let Some(limit) = max_bytes
@@ -401,13 +425,25 @@ fn unpack(archive: &[u8], dest: &Path) -> Result<(), SeleniumBaseError> {
         return unpack_tar_gz(archive, dest);
     }
     let mut zip = zip::ZipArchive::new(Cursor::new(archive)).map_err(|error| {
-        SeleniumBaseError::download("(archive)", format!("not a readable ZIP archive: {error}"))
+        SeleniumBaseError::new(
+            ErrorKind::Download {
+                url: "(archive)".to_owned(),
+                reason: "not a readable ZIP archive".to_owned(),
+            },
+            error,
+        )
     })?;
     fs::create_dir_all(dest)?;
     // `extract` refuses entries that climb out of `dest` and keeps the unix
     // permissions and symbolic links, which a browser bundle needs.
     zip.extract(dest).map_err(|error| {
-        SeleniumBaseError::download("(archive)", format!("cannot unpack the archive: {error}"))
+        SeleniumBaseError::new(
+            ErrorKind::Download {
+                url: "(archive)".to_owned(),
+                reason: "cannot unpack the archive".to_owned(),
+            },
+            error,
+        )
     })
 }
 
@@ -423,7 +459,13 @@ fn unpack_tar_gz(archive: &[u8], dest: &Path) -> Result<(), SeleniumBaseError> {
     let mut tar = tar::Archive::new(decoder);
     tar.set_overwrite(true);
     tar.unpack(dest).map_err(|error| {
-        SeleniumBaseError::download("(archive)", format!("cannot unpack the archive: {error}"))
+        SeleniumBaseError::new(
+            ErrorKind::Download {
+                url: "(archive)".to_owned(),
+                reason: "cannot unpack the archive".to_owned(),
+            },
+            error,
+        )
     })
 }
 
@@ -451,7 +493,9 @@ pub(crate) fn replace_with_unpacked(archive: &[u8], dest: &Path) -> Result<(), S
     let partial = sibling(dest, ".partial");
     remove_dir_if_exists(&partial)?;
     if let Err(error) = unpack(archive, &partial) {
-        let _ = remove_dir_if_exists(&partial);
+        if let Err(cleanup_error) = remove_dir_if_exists(&partial) {
+            tracing::warn!(%cleanup_error, path = %partial.display(), "could not clean partial unpack folder");
+        }
         return Err(error);
     }
     remove_dir_if_exists(dest)?;
@@ -474,13 +518,20 @@ pub(crate) async fn install_archive(
     let dest = dest.to_owned();
     tokio::task::spawn_blocking(move || replace_with_unpacked(&bytes, &dest))
         .await
-        .map_err(|error| SeleniumBaseError::download("(unpack)", error.to_string()))?
+        .map_err(|error| {
+            SeleniumBaseError::new(
+                ErrorKind::Download {
+                    url: "(unpack)".to_owned(),
+                    reason: "failed to join archive unpack task".to_owned(),
+                },
+                error,
+            )
+        })?
 }
 
-/// A chromedriver of Chrome `major` already in `root`, if any: a folder called
-/// `chromedriver-<major>.<...>` that holds the executable.
-fn downloaded_chromedriver_for_major(root: &Path, major: u32) -> Option<PathBuf> {
-    downloaded_for_major(root, "chromedriver", major, &CHROMEDRIVER_NAMES)
+/// Async wrapper around [`downloaded_chromedriver_for_major`] for Tokio callers.
+async fn downloaded_chromedriver_for_major_async(root: PathBuf, major: u32) -> Option<PathBuf> {
+    downloaded_for_major_async(root, "chromedriver", major, &CHROMEDRIVER_NAMES).await
 }
 
 /// A driver of browser `major` already in `root`, if any: the newest folder
@@ -492,9 +543,22 @@ pub(crate) fn downloaded_for_major(
     names: &[&str],
 ) -> Option<PathBuf> {
     let prefix = format!("{stem}-{major}.");
-    let mut folders: Vec<PathBuf> = fs::read_dir(root)
-        .ok()?
-        .filter_map(Result::ok)
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            tracing::warn!(%error, root = %root.display(), "could not read driver cache directory");
+            return None;
+        }
+    };
+    let mut folders: Vec<PathBuf> = entries
+        .filter_map(|entry| match entry {
+            Ok(entry) => Some(entry),
+            Err(error) => {
+                tracing::warn!(%error, root = %root.display(), "could not read driver cache entry");
+                None
+            }
+        })
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .filter(|entry| {
             entry
@@ -508,7 +572,24 @@ pub(crate) fn downloaded_for_major(
     folders
         .iter()
         .rev()
-        .find_map(|folder| find_executable(folder, names))
+        .find_map(|folder| crate::base::binaries::find_executable(folder, names))
+}
+
+/// Async wrapper around [`downloaded_for_major`] for callers on a Tokio runtime.
+pub(crate) async fn downloaded_for_major_async(
+    root: PathBuf,
+    stem: &'static str,
+    major: u32,
+    names: &'static [&'static str],
+) -> Option<PathBuf> {
+    match tokio::task::spawn_blocking(move || downloaded_for_major(&root, stem, major, names)).await
+    {
+        Ok(found) => found,
+        Err(error) => {
+            tracing::warn!(%error, "downloaded_for_major task failed");
+            None
+        }
+    }
 }
 
 /// Makes sure the chromedriver `version` means is in `downloaded_drivers/`, and
@@ -550,11 +631,8 @@ pub(crate) async fn install_chromedriver_from(
     proxy: Option<&str>,
 ) -> Result<PathBuf, SeleniumBaseError> {
     if *version == DriverVersion::Keep
-        && let Some(found) = crate::browser::driver_install::downloaded_driver(
-            root,
-            "chromedriver",
-            &CHROMEDRIVER_NAMES,
-        )
+        && let Some(found) =
+            downloaded_driver_async(root.to_path_buf(), "chromedriver", &CHROMEDRIVER_NAMES).await
     {
         return Ok(found);
     }
@@ -563,16 +641,18 @@ pub(crate) async fn install_chromedriver_from(
         DriverVersion::MatchBrowser | DriverVersion::Keep => browser_major,
         _ => None,
     };
-    if let Some(found) =
-        known_major.and_then(|major| downloaded_chromedriver_for_major(root, major))
+    if let Some(major) = known_major
+        && let Some(found) =
+            downloaded_chromedriver_for_major_async(root.to_path_buf(), major).await
     {
         return Ok(found);
     }
     if let DriverVersion::Exact(exact) = version
-        && let Some(found) = find_executable(
-            &root.join(format!("chromedriver-{exact}")),
+        && let Some(found) = find_executable_async(
+            root.join(format!("chromedriver-{exact}")),
             &CHROMEDRIVER_NAMES,
         )
+        .await
     {
         return Ok(found);
     }
@@ -588,14 +668,16 @@ pub(crate) async fn install_chromedriver_from(
     )
     .await?;
     let folder = root.join(format!("chromedriver-{}", build.version));
-    if let Some(found) = find_executable(&folder, &CHROMEDRIVER_NAMES) {
+    if let Some(found) = find_executable_async(folder.clone(), &CHROMEDRIVER_NAMES).await {
         return Ok(found);
     }
     install_archive(&client, &build.url, &folder, None).await?;
-    let executable = find_executable(&folder, &CHROMEDRIVER_NAMES).ok_or_else(|| {
-        SeleniumBaseError::download(&build.url, "the archive holds no chromedriver")
-    })?;
-    make_runnable(&executable, CodeSignature::Keep)?;
+    let executable = find_executable_async(folder, &CHROMEDRIVER_NAMES)
+        .await
+        .ok_or_else(|| {
+            SeleniumBaseError::download(&build.url, "the archive holds no chromedriver")
+        })?;
+    make_runnable_async(executable.clone(), CodeSignature::Keep).await?;
     Ok(executable)
 }
 
@@ -675,10 +757,12 @@ pub(crate) async fn install_browser_from(
         resolve_build_from(sources, &client, version, artifact, platform_label()?, None).await?;
     let dest = root.join(folder);
     install_archive(&client, &build.url, &dest, None).await?;
-    let executable = downloaded_executable(browser, &dest).ok_or_else(|| {
-        SeleniumBaseError::download(&build.url, "the archive holds no browser program")
-    })?;
-    make_runnable(&executable, CodeSignature::Keep)?;
+    let executable = downloaded_executable_async(browser, dest.clone())
+        .await
+        .ok_or_else(|| {
+            SeleniumBaseError::download(&build.url, "the archive holds no browser program")
+        })?;
+    make_runnable_async(executable.clone(), CodeSignature::Keep).await?;
     tracing::info!(version = %build.version, path = %executable.display(), "downloaded {browser}");
     Ok(executable)
 }
@@ -1153,7 +1237,7 @@ mod tests {
         ]);
         replace_with_unpacked(&archive, &dest).unwrap();
 
-        let found = find_executable(&dest, &CHROMEDRIVER_NAMES).unwrap();
+        let found = crate::base::binaries::find_executable(&dest, &CHROMEDRIVER_NAMES).unwrap();
         assert_eq!(found, dest.join("chromedriver-linux64/chromedriver"));
         #[cfg(unix)]
         {
@@ -1183,7 +1267,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dest = dir.path().join("inner");
         let archive = zip_of(&[("../escaped.txt", b"x", 0o644)]);
-        let _ = replace_with_unpacked(&archive, &dest);
+        if let Err(error) = replace_with_unpacked(&archive, &dest) {
+            assert!(!error.to_string().is_empty());
+        }
         assert!(!dir.path().join("escaped.txt").exists());
     }
 
@@ -1198,14 +1284,23 @@ mod tests {
         // A folder with no driver in it is passed over.
         fs::create_dir_all(dir.path().join("chromedriver-126.9.9.9")).unwrap();
 
-        let found = downloaded_chromedriver_for_major(dir.path(), 126).unwrap();
+        let found =
+            downloaded_for_major(dir.path(), "chromedriver", 126, &CHROMEDRIVER_NAMES).unwrap();
         assert_eq!(
             found,
             dir.path().join("chromedriver-126.0.2.2/chromedriver")
         );
-        assert_eq!(downloaded_chromedriver_for_major(dir.path(), 125), None);
         assert_eq!(
-            downloaded_chromedriver_for_major(&dir.path().join("none"), 126),
+            downloaded_for_major(dir.path(), "chromedriver", 125, &CHROMEDRIVER_NAMES),
+            None
+        );
+        assert_eq!(
+            downloaded_for_major(
+                &dir.path().join("none"),
+                "chromedriver",
+                126,
+                &CHROMEDRIVER_NAMES
+            ),
             None
         );
     }

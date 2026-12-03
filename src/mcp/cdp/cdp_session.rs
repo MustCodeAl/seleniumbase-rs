@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use crate::error::SeleniumBaseError;
-use crate::mcp::Closeable;
+use crate::mcp::ctx::Closeable;
 use crate::mcp::devtools::DevSession;
 use crate::mcp::failure::shorten;
 use crate::sb_cdp::{Browser, Page};
@@ -88,7 +88,7 @@ impl NetworkLog {
 /// Records the failed requests of one tab until it is dropped.
 #[derive(Debug)]
 pub(super) struct NetworkWatch {
-    page_id: String,
+    page: Page,
     log: Arc<Mutex<NetworkLog>>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -131,7 +131,7 @@ impl DevSession for Cdp {
         if self
             .network
             .as_ref()
-            .is_some_and(|watch| watch.page_id == self.page.id())
+            .is_some_and(|watch| watch.page.is_same_target(&self.page))
         {
             return Ok(true);
         }
@@ -149,7 +149,7 @@ impl DevSession for Cdp {
         });
         // A watch of another tab is dropped here, which stops it.
         self.network = Some(NetworkWatch {
-            page_id: self.page.id().to_owned(),
+            page: self.page.clone(),
             log,
             task,
         });

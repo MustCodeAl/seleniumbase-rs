@@ -190,7 +190,13 @@ impl BaseCase {
         level: u8,
     ) -> Result<(), SeleniumBaseError> {
         if let Err(error) = self.check_window(name, level).await {
-            let url = self.current_url().await.ok();
+            let url = match self.current_url().await {
+                Ok(url) => Some(url),
+                Err(url_error) => {
+                    tracing::debug!(%url_error, "deferred_check_window could not read current URL");
+                    None
+                }
+            };
             self.deferred.record_failure(url, error.to_string());
         }
         Ok(())
@@ -239,22 +245,6 @@ impl BaseCase {
         self.execute_script(&page_scripts::console_log_string_script(text))
             .await?;
         Ok(())
-    }
-
-    /// Shows `message` in the page as a success message with Messenger.
-    /// Corresponds to Python's `post_success_message(message, duration=None,
-    /// pause=True)`: `.duration(..)` and `.pause(..)` are the keywords. It
-    /// behaves as [`post_message`](Self::post_message) does, with the style
-    /// fixed to success.
-    pub fn post_success_message<'a>(&'a self, message: &'a str) -> PostMessage<'a> {
-        PostMessage::new(self, message, MessageStyle::Success)
-    }
-
-    /// Shows `message` in the page as an error message with Messenger.
-    /// Corresponds to Python's `post_error_message(message, duration=None,
-    /// pause=True)`; see [`post_success_message`](Self::post_success_message).
-    pub fn post_error_message<'a>(&'a self, message: &'a str) -> PostMessage<'a> {
-        PostMessage::new(self, message, MessageStyle::Error)
     }
 
     // Referral / traffic generators.
@@ -601,7 +591,7 @@ impl BaseCase {
     where
         F: FnOnce() -> Result<T, SeleniumBaseError>,
     {
-        f().map_err(|e| SeleniumBaseError::assertion_failed(format!("{}: {}", message, e)))
+        f().map_err(|e| SeleniumBaseError::assertion_failed(format!("{}: {:#}", message, e)).with_source(e))
     }
 
     /// Marks the current test as skipped with `message`.

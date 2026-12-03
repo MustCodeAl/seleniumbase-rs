@@ -133,10 +133,24 @@ fn kind(error: &(dyn Error + 'static), own: Option<&SeleniumBaseError>) -> &'sta
 
 /// The width of the terminal as `COLUMNS` says it, else 80.
 fn terminal_width() -> usize {
-    std::env::var("COLUMNS")
-        .ok()
-        .and_then(|columns| columns.trim().parse::<usize>().ok())
-        .map_or(DEFAULT_WIDTH, |columns| columns.clamp(40, 200))
+    let parsed = match std::env::var("COLUMNS") {
+        Ok(columns) => match columns.trim().parse::<usize>() {
+            Ok(width) => Some(width),
+            Err(error) => {
+                tracing::debug!(%error, columns = %columns, "ignoring invalid COLUMNS width");
+                None
+            }
+        },
+        Err(std::env::VarError::NotPresent) => None,
+        Err(error) => {
+            tracing::debug!(%error, "ignoring unreadable COLUMNS variable");
+            None
+        }
+    };
+    match parsed {
+        Some(columns) => columns.clamp(40, 200),
+        None => DEFAULT_WIDTH,
+    }
 }
 
 /// `failure` drawn as a report: with colour and box-drawing characters when `color`, else in

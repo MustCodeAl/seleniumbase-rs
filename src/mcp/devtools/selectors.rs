@@ -4,8 +4,10 @@ use serde_json::{Value, json};
 
 use super::{DevSession, bounded, page_op, selector_prop, tagged};
 use crate::error::selector_advice;
+use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::nonempty;
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
     vec![
@@ -78,7 +80,7 @@ pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
 async fn inspect_page<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, ToolError> {
     let limit = bounded(&args, "limit", 50, 500)?;
     let scope = nonempty(&args, "scope")?.map(tagged);
-    let include_hidden = args.bool_or("include_hidden", false)?;
+    let include_hidden = args.bool_or("include_hidden", /* default = */ false)?;
     let mut session = ctx.session().await?;
     let outline = page_op(
         session.inner_mut(),
@@ -133,15 +135,17 @@ async fn diagnose_selector<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Out
 
     let mut advice: Vec<String> = selector_advice(raw).into_iter().collect();
     if raw.contains(":contains(") {
-        let xpath = crate::utils::selectors::css_to_xpath(raw).ok();
-        advice.push(match xpath {
-            Some(xpath) => format!(
+        advice.push(match crate::utils::selectors::css_to_xpath(raw) {
+            Ok(xpath) => format!(
                 ":contains() is not CSS, and querySelector rejects it. The same element in \
                  XPath: {xpath}"
             ),
-            None => ":contains() is not CSS, and querySelector rejects it; use XPath such as \
-                     //button[contains(., \"text\")]."
-                .to_owned(),
+            Err(error) => {
+                tracing::debug!(%error, selector = raw, "failed to translate :contains() selector to XPath");
+                ":contains() is not CSS, and querySelector rejects it; use XPath such as \
+                 //button[contains(., \"text\")]."
+                    .to_owned()
+            }
         });
     }
     report["verdict"] = Value::from(verdict(&report));

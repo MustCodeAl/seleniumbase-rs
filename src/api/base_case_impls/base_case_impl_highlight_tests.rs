@@ -1,5 +1,5 @@
 // Tests of the highlight family and of what demo mode shows around actions and
-// assertions. They run against the mock WebDriver in `webdriver_support` (no
+// assertions. They run against the scripted test WebDriver in `webdriver_support` (no
 // browser needed): they check which scripts go to the page, with which element.
 // Included (for tests only) at the end of `base_case.rs` like the files beside
 // it.

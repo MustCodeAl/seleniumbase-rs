@@ -58,8 +58,8 @@ use rand::{RngExt, SeedableRng};
 use url::Url;
 
 use super::strip_comment;
+use crate::base::net::Proxy;
 use crate::error::SeleniumBaseError;
-use crate::sb_cdp::Proxy;
 
 /// Proxy schemes Chrome accepts in `--proxy-server`.
 const SCHEMES: [&str; 4] = ["http", "https", "socks4", "socks5"];
@@ -248,7 +248,11 @@ impl ProxyList {
             }
             let (name, spec) = split_name(line);
             list.insert(name, spec).map_err(|error| {
-                SeleniumBaseError::invalid_config(format!("proxy list line {}: {error}", index + 1))
+                SeleniumBaseError::invalid_config(format!(
+                    "proxy list line {}: {error:#}",
+                    index + 1
+                ))
+                .with_source(error)
             })?;
         }
         Ok(list)
@@ -304,7 +308,7 @@ impl ProxyList {
         self.insert(None, spec)
     }
 
-    /// The entry with this name.
+    /// Performs a case-sensitive exact-name lookup across loaded proxy definitions.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&ProxyEntry> {
         self.entries

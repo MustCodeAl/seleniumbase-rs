@@ -4,75 +4,16 @@
 //!
 //! The design, group by group, is `docs/design/basecase_over_cdp.md`.
 
-use std::sync::{Arc, Mutex, MutexGuard};
-
 use serde_json::Value;
 
+use crate::base::selectors::Selector;
+use crate::browser::dialogs::PureDialogs;
 use crate::browser::element::Element;
 use crate::cookie::Cookie;
 use crate::error::SeleniumBaseError;
 use crate::sb_cdp::{Locator, Page};
-use crate::utils::selectors::Selector;
 
-use super::{BrowserSession, DialogWatch, PureDialogs};
-
-/// The tab a direct CDP attachment drives.
-///
-/// It changes when the session switches tabs, which WebDriver's window switch
-/// does through `&self`, so it sits behind a lock: handed out as a clone and
-/// never held across an `.await`.
-#[derive(Default)]
-pub(crate) struct PageSlot(Mutex<Option<Tab>>);
-
-/// A tab and the watch of its dialogs.
-#[derive(Clone)]
-struct Tab {
-    page: Page,
-    dialogs: Arc<DialogWatch>,
-}
-
-impl PageSlot {
-    fn locked(&self) -> MutexGuard<'_, Option<Tab>> {
-        // The slot is only read and replaced, so a panic while it was held
-        // cannot have left it half-written.
-        crate::common::poison::locked(&self.0)
-    }
-
-    /// The tab, if the session is a direct CDP attachment.
-    pub(super) fn get(&self) -> Option<Page> {
-        self.locked().as_ref().map(|tab| tab.page.clone())
-    }
-
-    /// The dialogs of the tab, and the tab to answer them on.
-    pub(super) fn dialogs(&self) -> Option<PureDialogs> {
-        self.locked()
-            .as_ref()
-            .map(|tab| PureDialogs::new(tab.page.clone(), Arc::clone(&tab.dialogs)))
-    }
-
-    /// The watch of the dialogs of the tab.
-    pub(super) fn watch(&self) -> Option<Arc<DialogWatch>> {
-        self.locked().as_ref().map(|tab| Arc::clone(&tab.dialogs))
-    }
-
-    /// Makes `page` the tab the session drives.
-    pub(super) fn set(&self, page: Option<Page>) {
-        *self.locked() = page.map(|page| Tab {
-            dialogs: DialogWatch::start(&page),
-            page,
-        });
-    }
-
-    /// Takes the tab away, leaving the session with none.
-    pub(super) fn take(&self) -> Option<Page> {
-        self.locked().take().map(|tab| tab.page)
-    }
-
-    /// Whether the session is a direct CDP attachment.
-    pub(super) fn is_some(&self) -> bool {
-        self.locked().is_some()
-    }
-}
+use super::browser_session::BrowserSession;
 
 impl BrowserSession {
     /// A session on `page`, a tab of a browser the pure CDP engine drives, as a
@@ -164,8 +105,7 @@ impl BrowserSession {
     /// [`quit`](Self::quit).
     pub async fn window_handles(&self) -> Result<Vec<String>, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
-            let tabs = page.browser().list_pages().await?;
-            return Ok(tabs.into_iter().map(|tab| tab.id).collect());
+            return page.tab_handles().await;
         }
         let handles = self.webdriver()?.windows().await?;
         Ok(handles.iter().map(ToString::to_string).collect())
@@ -178,7 +118,7 @@ impl BrowserSession {
     /// See [`window_handles`](Self::window_handles).
     pub async fn window_handle(&self) -> Result<String, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
-            return Ok(page.id().to_string());
+            return Ok(page.to_string());
         }
         Ok(self.webdriver()?.window().await?.to_string())
     }
@@ -270,7 +210,7 @@ impl BrowserSession {
         Ok(())
     }
 
-    /// The locator for `selector` on `page`.
+    /// Resolves inside the active iframe scope when entered, or the top-level document otherwise.
     pub(super) fn cdp_locator(&self, page: &Page, selector: Selector) -> Locator {
         match self.frame_scope() {
             Some(frame) => frame.locator(selector),
@@ -289,11 +229,6 @@ impl BrowserSession {
     /// document: what a search starts from.
     pub(super) fn frame_scope(&self) -> Option<Locator> {
         self.entered_frames().last().cloned()
-    }
-
-    /// Back at the top document.
-    pub(super) fn leave_frames(&self) {
-        self.entered_frames().clear();
     }
 
     /// Switches into the frame `element` is, as WebDriver's `switch_to.frame`

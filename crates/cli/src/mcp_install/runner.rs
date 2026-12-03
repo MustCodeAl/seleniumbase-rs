@@ -1,7 +1,7 @@
 //! Running programs for the commands that look at the machine or start something beyond editing a
 //! config file: `brew list sbrs`, `git ls-remote`, and the upgrade command `upgrade --run` starts.
 //!
-//! Everything goes through the [`Runner`] an [`Env`](super::env::Env) holds, so a test hands the
+//! Everything goes through the [`Runner`] an `Env` holds, so a test hands the
 //! code a runner that answers from a script and records what it was asked to run. No test starts a
 //! real program through it.
 
@@ -37,7 +37,7 @@ impl Runner for SystemRunner {
         }
         let status = command
             .status()
-            .map_err(|e| format!("cannot run `{}`: {e}", cmd.display()))?;
+            .map_err(|e| format!("cannot run `{}`: {e:#}", cmd.display()))?;
         if status.success() {
             Ok(())
         } else {

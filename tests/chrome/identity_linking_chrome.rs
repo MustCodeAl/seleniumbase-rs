@@ -49,7 +49,7 @@ const FAVICON: &[u8] = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\
 
 /// What the server saw: the `Cookie` headers, the `If-None-Match` values, how
 /// many visitors asked for `/mark` without one, and the favicon requests.
-#[derive(Default, Debug)]
+#[derive(Default)]
 struct Seen {
     cookies: Vec<String>,
     if_none_match: Vec<String>,
@@ -57,6 +57,18 @@ struct Seen {
 
     visitors: usize,
     favicons: usize,
+}
+
+impl std::fmt::Debug for Seen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Seen")
+            .field("cookies", &format_args!("[{} redacted]", self.cookies.len()))
+            .field("if_none_match", &self.if_none_match)
+            .field("if_modified_since", &self.if_modified_since)
+            .field("visitors", &self.visitors)
+            .field("favicons", &self.favicons)
+            .finish()
+    }
 }
 
 fn header<'a>(request: &'a str, name: &str) -> Option<&'a str> {
@@ -148,8 +160,13 @@ fn serve(seen: Arc<Mutex<Seen>>) -> String {
                 "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
             );
-            let _ = stream.write_all(head.as_bytes());
-            let _ = stream.write_all(&body);
+            if let Err(err) = stream.write_all(head.as_bytes()) {
+                eprintln!("identity test server head write failed: {err}");
+                continue;
+            }
+            if let Err(err) = stream.write_all(&body) {
+                eprintln!("identity test server body write failed: {err}");
+            }
         }
     });
     format!("http://{address}/")

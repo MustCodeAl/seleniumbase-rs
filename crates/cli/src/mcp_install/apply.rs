@@ -54,7 +54,7 @@ pub enum Task<'a> {
     },
     /// Remove the entries called `names`.
     Uninstall {
-        /// The names.
+        /// Registered server entry keys targeted for removal.
         names: &'a [String],
     },
     /// Make the config hold `write`, replacing what is there under those names, and take the
@@ -265,8 +265,20 @@ fn plan_steps(
 /// Runs the steps, or shows their commands in a dry run. A client whose program is not on
 /// `PATH` is refused with the commands to type, in a dry run too, because the real run would
 /// stop there.
-fn drive(job: &Job<'_>, report: &mut ClientReport, steps: Vec<Step>, program: &str, found: bool) {
-    if !found && steps.iter().any(|step| !step.cmds.is_empty()) {
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ProgramPresence {
+    Found,
+    Missing,
+}
+
+fn drive(
+    job: &Job<'_>,
+    report: &mut ClientReport,
+    steps: Vec<Step>,
+    program: &str,
+    presence: ProgramPresence,
+) {
+    if presence == ProgramPresence::Missing && steps.iter().any(|step| !step.cmds.is_empty()) {
         let by_hand = steps
             .iter()
             .flat_map(|step| &step.cmds)
@@ -359,7 +371,12 @@ fn claude_code(job: &Job<'_>, path: &Path, task: &Task<'_>, report: &mut ClientR
             cwd: cwd.clone(),
         },
     );
-    drive(job, report, steps, "claude", found.is_some());
+    let presence = if found.is_some() {
+        ProgramPresence::Found
+    } else {
+        ProgramPresence::Missing
+    };
+    drive(job, report, steps, "claude", presence);
 }
 
 /// Writes `[mcp_servers.NAME]` tables into `path`.
@@ -434,5 +451,5 @@ fn codex(job: &Job<'_>, path: &Path, task: &Task<'_>, report: &mut ClientReport)
             cwd: None,
         },
     );
-    drive(job, report, steps, "codex", true);
+    drive(job, report, steps, "codex", ProgramPresence::Found);
 }

@@ -235,7 +235,10 @@ mod tests {
 
     fn parse(args: &[&str]) -> Result<DevCli, String> {
         let argv: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
-        DevCli::parse_from_argv(&argv).map_err(|err| format!("{err:?}"))
+        match DevCli::parse_from_argv(&argv) {
+            Ok(cli) => Ok(cli),
+            Err(err) => Err(format!("{err:?}")),
+        }
     }
 
     #[test]

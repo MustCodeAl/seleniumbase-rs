@@ -1,11 +1,12 @@
 //! Statements: assignments, loops, conditions, `try` and `with` as Rust.
 
 use super::ast::{Arg, Expr, Handler, Stmt, StmtKind};
-use super::expr::bind;
+use super::expr::CallHoist;
 use super::table::{K, TIMEOUT, typed};
-use super::tr::{Skip, Tr, Ty, one_line, py_repr, quote, rust_ident};
+use super::tr::{Skip, Tr, Ty, bind, one_line, py_repr, quote, rust_ident};
+use crate::utilities::python_importer::ImportSeverity;
 
-/// The first line of a statement's source, for a `TODO`.
+/// First line of a statement's source for unconverted placeholder comments.
 fn first_line(text: &str) -> String {
     one_line(text.lines().next().unwrap_or_default())
 }
@@ -115,7 +116,7 @@ impl Tr<'_> {
             .unwrap_or_default()
     }
 
-    /// A statement that is not translated: a `TODO` and a diagnostic.
+    /// Emits a placeholder comment and diagnostic for an untranslated statement.
     fn skip_stmt(&mut self, stmt: &Stmt, skip: &Skip) {
         let python = self.source_of(stmt);
         self.notes.clear();
@@ -125,7 +126,7 @@ impl Tr<'_> {
     /// Reports the arguments the last call dropped.
     fn flush_notes(&mut self, line: usize) {
         for note in std::mem::take(&mut self.notes) {
-            self.diag(line, false, note);
+            self.diag(line, ImportSeverity::Warning, note);
         }
     }
 
@@ -353,7 +354,7 @@ impl Tr<'_> {
                 }
                 self.failed.insert(name.clone());
 
-                let val = match self.value(value, false) {
+                let val = match self.value(value, CallHoist::KeepInline) {
                     Ok(val) if val.ty != Ty::Unit => val,
                     Ok(_) => {
                         let skip = Skip::warn("this call gives back nothing to assign");
@@ -397,7 +398,7 @@ impl Tr<'_> {
                 self.skip_stmt(stmt, &skip);
                 return;
             };
-            match self.value(value, true) {
+            match self.expr(value) {
                 Ok(val) => bound.push((name.clone(), val)),
                 Err(skip) => {
                     self.skip_stmt(stmt, &skip);
@@ -621,7 +622,7 @@ impl Tr<'_> {
 
     /// The pattern, the iterable and the names a `for` binds.
     fn for_header(&mut self, target: &Expr, iter: &Expr) -> Result<ForHeader, Skip> {
-        // enumerate(items)
+        // Translate Python `enumerate()` loops over a list.
         if let Expr::Call(func, args) = iter {
             if let (Expr::Name(function), [Arg::Pos(inner)]) = (&**func, args.as_slice()) {
                 if function == "enumerate" {

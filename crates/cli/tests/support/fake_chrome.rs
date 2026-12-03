@@ -40,7 +40,14 @@ impl FakeChrome {
         // macOS delays the first run of a script that was just written; run
         // it once here so the launch under test does not wait for that.
         let _ = Command::new(&script).status();
-        let _ = std::fs::remove_file(&record);
+        if let Err(error) = std::fs::remove_file(&record)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            panic!(
+                "failed to reset {} after script warm-up: {error}",
+                record.display()
+            );
+        }
         Self {
             dir,
             script,

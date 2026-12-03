@@ -1,7 +1,7 @@
 // Tests of how `BaseCase` reads and clicks form fields: the text of an
 // `<input>` or `<textarea>`, an attribute that is only a DOM property,
 // checkboxes that sit at zero opacity, `js_click`, `set_value`. They run
-// against the mock WebDriver in `webdriver_support` (no browser needed); the
+// against the scripted test WebDriver in `webdriver_support` (no browser needed); the
 // real-Chrome checks of the same behaviour are in `tests/form_fields_chrome.rs`.
 // Included (for tests only) at the end of `base_case.rs` like the files beside
 // it.
@@ -385,7 +385,13 @@ mod tests_form_attributes {
 
     /// The number in an option's element id (`o2` is 2).
     fn option_number(id: &str) -> usize {
-        id.trim_start_matches('o').parse().unwrap_or_default()
+        let Some(digits) = id.strip_prefix('o') else {
+            return 0;
+        };
+        digits.parse().unwrap_or_else(|error| {
+            eprintln!("unexpected option element id {id:?}: {error}");
+            0
+        })
     }
 
     /// A `<select id=pick>` of three options, "One", "Two" and "Three", with the

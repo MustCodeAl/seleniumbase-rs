@@ -1,5 +1,5 @@
 // Tests of the scripts `BaseCase` sends to a page and of how its waits end,
-// against the mock WebDriver in `webdriver_support` (no browser needed).
+// against the scripted test WebDriver in `webdriver_support` (no browser needed).
 // Included (for tests only) at the end of `base_case.rs` like the files beside it.
 
 /// A script cut into its code and its string literals, the way a JavaScript
@@ -578,7 +578,14 @@ mod tests_wait_errors {
     /// A driver whose page has the given `title`, finds an element for every
     /// lookup when `found` (and none otherwise), and answers every script with
     /// `answer`.
-    fn mock_page(title: &str, found: bool, answer: Value) -> MockWebDriver {
+    #[derive(Clone, Copy)]
+    enum MockElement {
+        Missing,
+        Present,
+    }
+
+    fn mock_page(title: &str, element_state: MockElement, answer: Value) -> MockWebDriver {
+        let found = matches!(element_state, MockElement::Present);
         let title = title.to_owned();
         MockWebDriver::start(json!({}), move |request| {
             match (request.method.as_str(), request.path.as_str()) {
@@ -609,7 +616,7 @@ mod tests_wait_errors {
 
     #[tokio::test]
     async fn a_title_that_never_matches_times_out_naming_the_title_it_saw() {
-        let driver = mock_page("Welcome page", false, Value::Null);
+        let driver = mock_page("Welcome page", MockElement::Missing, Value::Null);
         let mut sb = driver.base_case().await;
         let message = timed_out(sb.wait_for_title("Dashboard", 0).await);
         assert!(message.contains("Dashboard"), "{message}");
@@ -618,14 +625,14 @@ mod tests_wait_errors {
 
     #[tokio::test]
     async fn a_title_that_matches_ends_the_wait() {
-        let driver = mock_page("My Dashboard", false, Value::Null);
+        let driver = mock_page("My Dashboard", MockElement::Missing, Value::Null);
         let mut sb = driver.base_case().await;
         sb.wait_for_title("Dashboard", 0).await.unwrap();
     }
 
     #[tokio::test]
     async fn an_attribute_that_never_appears_times_out() {
-        let driver = mock_page("", false, json!(false));
+        let driver = mock_page("", MockElement::Missing, json!(false));
         let mut sb = driver.base_case().await;
         let message = timed_out(sb.wait_for_attribute("#app", "data-ready").timeout(Duration::ZERO).await);
         assert!(
@@ -642,7 +649,7 @@ mod tests_wait_errors {
 
     #[tokio::test]
     async fn an_attribute_that_never_goes_away_times_out() {
-        let driver = mock_page("", false, json!(true));
+        let driver = mock_page("", MockElement::Missing, json!(true));
         let mut sb = driver.base_case().await;
         let message = timed_out(
             sb.wait_for_attribute_not_present("#app", "data-busy").timeout(Duration::ZERO)
@@ -662,12 +669,12 @@ mod tests_wait_errors {
 
     /// A driver that answers every script with `answer`.
     fn driver_with_answer(answer: bool) -> MockWebDriver {
-        mock_page("", false, json!(answer))
+        mock_page("", MockElement::Missing, json!(answer))
     }
 
     #[tokio::test]
     async fn text_that_never_appears_times_out() {
-        let driver = mock_page("", false, json!(false));
+        let driver = mock_page("", MockElement::Missing, json!(false));
         let sb = driver.base_case().await;
         let message = timed_out(sb.wait_for_exact_text("All done", "#status", 0).await);
         assert!(
@@ -678,14 +685,14 @@ mod tests_wait_errors {
 
     #[tokio::test]
     async fn a_link_that_never_appears_times_out() {
-        let driver = mock_page("", false, Value::Null);
+        let driver = mock_page("", MockElement::Missing, Value::Null);
         let sb = driver.base_case().await;
         let message = timed_out(sb.wait_for_link_text("Sign in", 0).await);
         assert!(message.contains("Sign in"), "{message}");
         let message = timed_out(sb.wait_for_partial_link_text("Sign", 0).await);
         assert!(message.contains("Sign"), "{message}");
 
-        let driver = mock_page("", true, Value::Null);
+        let driver = mock_page("", MockElement::Present, Value::Null);
         let sb = driver.base_case().await;
         sb.wait_for_link_text("Sign in", 0).await.unwrap();
         sb.wait_for_partial_link_text("Sign", 0).await.unwrap();
@@ -693,7 +700,7 @@ mod tests_wait_errors {
 
     #[tokio::test]
     async fn none_of_the_elements_appearing_times_out_naming_them() {
-        let driver = mock_page("", false, Value::Null);
+        let driver = mock_page("", MockElement::Missing, Value::Null);
         let sb = driver.base_case().await;
         let message = timed_out(sb.wait_for_any_of_elements_present(&["#a", "#b"], 0).await);
         assert!(
@@ -701,7 +708,7 @@ mod tests_wait_errors {
             "{message}"
         );
 
-        let driver = mock_page("", true, Value::Null);
+        let driver = mock_page("", MockElement::Present, Value::Null);
         let sb = driver.base_case().await;
         sb.wait_for_any_of_elements_present(&["#a", "#b"], 0)
             .await
@@ -710,7 +717,7 @@ mod tests_wait_errors {
 
     #[tokio::test]
     async fn a_selector_that_cannot_match_is_reported_at_once() {
-        let driver = mock_page("", false, Value::Null);
+        let driver = mock_page("", MockElement::Missing, Value::Null);
         let sb = driver.base_case().await;
         let waited = tokio::time::timeout(
             Duration::from_secs(5),
@@ -736,7 +743,7 @@ mod tests_wait_errors {
             }
         }
 
-        let driver = mock_page("", false, Value::Null);
+        let driver = mock_page("", MockElement::Missing, Value::Null);
         let mut sb = driver.base_case().await;
         for text in ["", " ", "\t"] {
             let errors = [
@@ -1025,11 +1032,11 @@ mod tests_ready_state {
 
 // The run settings that hook into a page load or a wait (`--check-js`,
 // `--wfa`, `--disable-beforeunload`, `--skip-js-waits`, `--timeout-multiplier`),
-// against the mock WebDriver.
+// against the scripted test WebDriver.
 mod tests_page_load_hooks {
     use super::webdriver_support::{element, MockWebDriver, Reply};
     use super::*;
-    use crate::browser::config::Browser;
+    use crate::base::config::Browser;
     use serde_json::{json, Value};
     use std::time::Instant;
 

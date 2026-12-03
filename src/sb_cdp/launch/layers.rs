@@ -1,8 +1,8 @@
 //! The settings a launch is asked for, kept in layers, and the one rule that turns them into
 //! the options a launch reads.
 //!
-//! [`LaunchOptionsBuilder`](super::LaunchOptionsBuilder) writes the settings of the caller into
-//! one [`Layer`]. [`browser_config`](super::LaunchOptionsBuilder::browser_config) fills a second
+//! `LaunchOptionsBuilder` writes the settings of the caller into
+//! one [`Layer`]. `LaunchOptionsBuilder::browser_config` fills a second
 //! with what a [`BrowserConfig`](crate::BrowserConfig) says, and a fingerprint implies a third.
 //! The layers are merged when the options are built, by one rule that does not depend on the
 //! order of the calls:
@@ -21,14 +21,36 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::{
-    BrowserSource, DEFAULT_STARTUP_TIMEOUT, LaunchOptions, ProfileMode, Proxy, Redacted, bridge,
-};
-use crate::browser::options::{
-    DeviceMetrics, LaunchSwitch, MOBILE_USER_AGENT, PacUrl, ProxyBypassList, VirtualDisplay,
-    WebRtcPolicy, chrome_preferences, emulated_phone,
+use super::types::{BrowserSource, DEFAULT_STARTUP_TIMEOUT, ProfileMode, Proxy, Redacted};
+use crate::base::options::{
+    DeviceMetrics, LaunchSwitch, MOBILE_USER_AGENT, PacUrl, ProxyAddress, ProxyBypassList,
+    VirtualDisplay, WebRtcPolicy, chrome_preferences, emulated_phone,
 };
 use crate::error::SeleniumBaseError;
+
+/// A proxy address as Chrome reads it, with the login in front when there is
+/// one (the form [`Proxy::parse`] takes): a `socks5h` proxy is written
+/// `socks5`.
+pub(super) fn proxy_spec(address: &ProxyAddress) -> String {
+    let server = address.chrome_server();
+    match address.credentials() {
+        None => server,
+        Some((user, password)) => match server.split_once("://") {
+            Some((scheme, rest)) => format!("{scheme}://{user}:{password}@{rest}"),
+            None => format!("{user}:{password}@{server}"),
+        },
+    }
+}
+
+/// Reads a proxy string: the pure CDP engine's own lenient reading, or, for a
+/// proxy that came from a `BrowserConfig`, the check Python makes.
+pub(super) fn parse_proxy(text: &str, checked: bool) -> Result<Proxy, SeleniumBaseError> {
+    if checked {
+        Proxy::parse(&proxy_spec(&text.parse::<ProxyAddress>()?))
+    } else {
+        Proxy::parse(text)
+    }
+}
 
 /// A proxy as the caller wrote it, and whether it is read as Python reads one (when it came from
 /// a `BrowserConfig`) or as the pure CDP engine does.
@@ -79,7 +101,7 @@ pub(super) struct Layer {
     pub(super) host_resolver_rules: Vec<String>,
     /// Plugins named rather than built, added to the set by `resolve`.
     #[cfg(feature = "plugins")]
-    pub(super) selection: crate::config::plugins::PluginSelection,
+    pub(super) selection: crate::base::plugins::PluginSelection,
 }
 
 /// `lower`, then `upper`, as one list.
@@ -141,9 +163,23 @@ impl Layer {
     }
 
     /// Turns one of the library's on/off launch settings on or off in this layer. See
-    /// [`LaunchOptionsBuilder::switch`](super::LaunchOptionsBuilder::switch) for which ones the
+    /// `LaunchOptionsBuilder::switch` for which ones the
     /// pure CDP engine uses.
+    /// Turns `switch` on in this layer.
+    pub(super) fn enable_switch(&mut self, switch: LaunchSwitch) {
+        self.set_switch_state(switch, SwitchState::On);
+    }
+
     pub(super) fn set_switch(&mut self, switch: LaunchSwitch, on: bool) {
+        let state = if on {
+            SwitchState::On
+        } else {
+            SwitchState::Off
+        };
+        self.set_switch_state(switch, state);
+    }
+
+    fn set_switch_state(&mut self, switch: LaunchSwitch, state: SwitchState) {
         match switch {
             LaunchSwitch::Incognito
             | LaunchSwitch::Guest
@@ -160,7 +196,8 @@ impl Layer {
             | LaunchSwitch::Swiftshader
             | LaunchSwitch::Maximize
             | LaunchSwitch::DisableGpu => {
-                self.switches.insert(switch, on);
+                self.switches
+                    .insert(switch, matches!(state, SwitchState::On));
             }
             LaunchSwitch::Enable3dApis => {}
             other => {
@@ -168,6 +205,12 @@ impl Layer {
             }
         }
     }
+}
+
+#[derive(Clone, Copy)]
+enum SwitchState {
+    Off,
+    On,
 }
 
 /// The browser one layer asks for: a binary, Chromium, or (when asked not to) Chrome. The two
@@ -287,9 +330,9 @@ impl View {
         if self.merged.selection.is_empty() {
             return Ok(given);
         }
-        crate::plugin_host::add_selection(
+        crate::base::plugin_host_runtime::add_selection(
             given,
-            &crate::plugin_host::builtin_registry(),
+            &crate::base::plugin_host_runtime::builtin_registry(),
             &self.merged.selection,
         )
     }
@@ -302,15 +345,15 @@ fn profile_of(
     switches: BTreeMap<LaunchSwitch, bool>,
     no_sandbox_by_variable: bool,
 ) -> (ProfileMode, bool, BTreeSet<LaunchSwitch>) {
-    let on = |switch: LaunchSwitch| switches.get(&switch).copied();
-    let mode = if on(LaunchSwitch::Incognito) == Some(true) {
+    let switch_value = |switch: LaunchSwitch| switches.get(&switch).copied();
+    let mode = if switch_value(LaunchSwitch::Incognito) == Some(true) {
         ProfileMode::Incognito
-    } else if on(LaunchSwitch::Guest) == Some(true) {
+    } else if switch_value(LaunchSwitch::Guest) == Some(true) {
         ProfileMode::Guest
     } else {
         ProfileMode::Standard
     };
-    let no_sandbox = on(LaunchSwitch::NoSandbox).unwrap_or(no_sandbox_by_variable);
+    let no_sandbox = switch_value(LaunchSwitch::NoSandbox).unwrap_or(no_sandbox_by_variable);
     let rest = switches
         .into_iter()
         .filter(|(switch, on)| {
@@ -322,6 +365,50 @@ fn profile_of(
         .map(|(switch, _)| switch)
         .collect();
     (mode, no_sandbox, rest)
+}
+
+/// Unwrapped resolved fields produced by merging launch layers, before wrapping in `LaunchOptions`.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "internal resolved launch fields mirroring LaunchOptions flags"
+)]
+pub(super) struct AssembledOptions {
+    pub(super) url: Option<String>,
+    pub(super) cdp_url: Option<Redacted>,
+    pub(super) cdp_target: Option<String>,
+    pub(super) headless: Option<bool>,
+    pub(super) source: BrowserSource,
+    pub(super) mode: ProfileMode,
+    pub(super) ad_block: bool,
+    pub(super) proxy: Option<Proxy>,
+    pub(super) user_data_dir: Option<PathBuf>,
+    pub(super) user_agent: Option<String>,
+    pub(super) lang: Option<String>,
+    pub(super) timezone: Option<String>,
+    pub(super) geolocation: Option<(f64, f64, Option<f64>)>,
+    pub(super) platform: Option<String>,
+    pub(super) window_size: Option<(u32, u32)>,
+    pub(super) window_position: Option<(i32, i32)>,
+    pub(super) no_sandbox: bool,
+    pub(super) webrtc: Option<WebRtcPolicy>,
+    pub(super) shield_webrtc: bool,
+    pub(super) extra_args: Vec<String>,
+    pub(super) extensions: Vec<PathBuf>,
+    pub(super) prefs: Map<String, Value>,
+    pub(super) host_resolver_rules: Vec<String>,
+    pub(super) disable_features: Vec<String>,
+    pub(super) enable_features: Vec<String>,
+    pub(super) disable_quic: bool,
+    pub(super) switches: BTreeSet<LaunchSwitch>,
+    pub(super) device: Option<(DeviceMetrics, Option<String>)>,
+    pub(super) proxy_bypass_list: ProxyBypassList,
+    pub(super) proxy_pac_url: Option<PacUrl>,
+    pub(super) virtual_display: Option<VirtualDisplay>,
+    #[cfg(feature = "plugins")]
+    pub(super) plugins: seleniumbase_rs_plugin::PluginSet,
+    pub(super) startup_timeout: Duration,
+    pub(super) debugging_port: u16,
+    pub(super) given: Arc<Layers>,
 }
 
 /// What reading the layers turns into text that can fail to parse, and the plugins.
@@ -338,7 +425,7 @@ struct Parsed {
 
 impl Layers {
     /// Checks the combination and merges the layers into the options a launch reads.
-    pub(super) fn resolve(self) -> Result<LaunchOptions, SeleniumBaseError> {
+    pub(super) fn resolve_assembled(self) -> Result<AssembledOptions, SeleniumBaseError> {
         let view = View::of(&self);
         if view.merged.cdp_url.is_some() {
             view.check_attachable()?;
@@ -354,7 +441,7 @@ impl Layers {
             .merged
             .proxy
             .as_ref()
-            .map(|spec| bridge::parse_proxy(&spec.text.0, spec.checked))
+            .map(|spec| parse_proxy(&spec.text.0, spec.checked))
             .transpose()?;
         // The variable decides only when no layer says anything about the sandbox; a value
         // that is no boolean is an error, never a sandbox turned off by accident.
@@ -362,7 +449,7 @@ impl Layers {
         {
             false
         } else {
-            crate::config::env_vars::switch("SB_NO_SANDBOX")?.unwrap_or(false)
+            crate::base::env_read::switch("SB_NO_SANDBOX")?.unwrap_or(false)
         };
 
         let parsed = Parsed {
@@ -376,13 +463,16 @@ impl Layers {
     }
 
     /// The options of layers nothing has been set on: no combination to check.
-    pub(super) fn assemble_default() -> LaunchOptions {
+    pub(super) fn assemble_default_assembled() -> AssembledOptions {
         let layers = Self::default();
         let view = View::of(&layers);
-        let sandbox_off_by_variable = crate::config::env_vars::switch("SB_NO_SANDBOX")
-            .ok()
-            .flatten()
-            .unwrap_or(false);
+        let sandbox_off_by_variable = match crate::base::env_read::switch("SB_NO_SANDBOX") {
+            Ok(flag) => flag.unwrap_or(false),
+            Err(error) => {
+                tracing::warn!(%error, "ignoring invalid SB_NO_SANDBOX environment variable");
+                false
+            }
+        };
         layers.assemble(
             view,
             Parsed {
@@ -393,7 +483,7 @@ impl Layers {
     }
 
     /// Merges the layers into options, without checking the combination.
-    fn assemble(self, view: View, parsed: Parsed) -> LaunchOptions {
+    fn assemble(self, view: View, parsed: Parsed) -> AssembledOptions {
         let View {
             merged,
             mobile,
@@ -450,7 +540,7 @@ impl Layers {
             enable_features.push("WebContentsForceDark".to_owned());
         }
 
-        LaunchOptions {
+        AssembledOptions {
             url,
             cdp_url,
             cdp_target,
@@ -488,452 +578,5 @@ impl Layers {
             debugging_port: debugging_port.unwrap_or(0),
             given: Arc::new(self),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::path::Path;
-
-    use super::*;
-    use crate::browser::config::{Browser as BrowserKind, BrowserConfig};
-    use crate::sb_cdp::LaunchOptionsBuilder;
-
-    fn built(builder: LaunchOptionsBuilder) -> LaunchOptions {
-        builder.build().unwrap()
-    }
-
-    fn chromium_config() -> BrowserConfig {
-        BrowserConfig::builder()
-            .browser(BrowserKind::Chromium)
-            .build()
-            .expect("a valid config")
-    }
-
-    #[test]
-    fn a_browser_the_builder_names_replaces_the_one_the_config_names() {
-        let config = chromium_config();
-        let path_config = BrowserConfig::builder()
-            .browser_binary_path("/opt/config/chrome")
-            .build()
-            .expect("a valid config");
-        assert!(matches!(
-            built(LaunchOptions::builder()).source,
-            BrowserSource::Chrome
-        ));
-        assert!(matches!(
-            built(LaunchOptions::builder().browser_config(&config)).source,
-            BrowserSource::Chromium
-        ));
-        // A path of the builder beats Chromium of the config, before or after it.
-        for builder in [
-            LaunchOptions::builder()
-                .executable_path("/opt/builder/chrome")
-                .browser_config(&config),
-            LaunchOptions::builder()
-                .browser_config(&config)
-                .executable_path("/opt/builder/chrome"),
-        ] {
-            assert!(matches!(
-                built(builder).source,
-                BrowserSource::Path(path) if path == Path::new("/opt/builder/chrome")
-            ));
-        }
-        // Chromium of the builder beats the path of the config, and so does Chrome.
-        for chromium in [true, false] {
-            let expected = |source: &BrowserSource| {
-                matches!(source, BrowserSource::Chromium) == chromium
-                    && matches!(source, BrowserSource::Chrome) != chromium
-            };
-            for builder in [
-                LaunchOptions::builder()
-                    .use_chromium(chromium)
-                    .browser_config(&path_config),
-                LaunchOptions::builder()
-                    .browser_config(&path_config)
-                    .use_chromium(chromium),
-            ] {
-                assert!(expected(&built(builder).source));
-            }
-        }
-        // Chrome of the builder keeps Chrome over the config's Chromium.
-        assert!(matches!(
-            built(
-                LaunchOptions::builder()
-                    .browser_config(&config)
-                    .use_chromium(false)
-            )
-            .source,
-            BrowserSource::Chrome
-        ));
-    }
-
-    #[test]
-    fn chromium_and_a_path_are_refused_together_only_when_the_builder_gives_both() {
-        assert!(
-            LaunchOptions::builder()
-                .use_chromium(true)
-                .executable_path("/opt/chrome")
-                .build()
-                .is_err()
-        );
-        // Chromium of the config and the builder's path are two layers, not a conflict.
-        assert!(
-            LaunchOptions::builder()
-                .executable_path("/opt/chrome")
-                .browser_config(&chromium_config())
-                .build()
-                .is_ok()
-        );
-    }
-
-    #[test]
-    fn a_switch_is_decided_by_the_builder_when_it_says_anything() {
-        let mut config = BrowserConfig::default();
-        config.browser.set(LaunchSwitch::Incognito, true);
-        config.browser.set(LaunchSwitch::BlockImages, true);
-        config.browser.set(LaunchSwitch::NoSandbox, true);
-        let from_config = built(LaunchOptions::builder().browser_config(&config));
-        assert!(matches!(from_config.mode, ProfileMode::Incognito));
-        assert!(from_config.no_sandbox);
-        assert!(from_config.switches.contains(&LaunchSwitch::BlockImages));
-
-        for builder in [
-            LaunchOptions::builder()
-                .incognito(false)
-                .no_sandbox(false)
-                .switch(LaunchSwitch::BlockImages, false)
-                .browser_config(&config),
-            LaunchOptions::builder()
-                .browser_config(&config)
-                .incognito(false)
-                .no_sandbox(false)
-                .switch(LaunchSwitch::BlockImages, false),
-        ] {
-            let options = built(builder);
-            assert!(matches!(options.mode, ProfileMode::Standard));
-            assert!(!options.no_sandbox);
-            assert!(options.switches.is_empty());
-            assert!(options.prefs.is_empty());
-        }
-    }
-
-    #[test]
-    fn incognito_and_guest_are_refused_whichever_layer_gives_them() {
-        let mut config = BrowserConfig::default();
-        config.browser.set(LaunchSwitch::Incognito, true);
-        assert!(
-            LaunchOptions::builder()
-                .guest(true)
-                .browser_config(&config)
-                .build()
-                .is_err()
-        );
-        assert!(
-            LaunchOptions::builder()
-                .browser_config(&config)
-                .guest(true)
-                .build()
-                .is_err()
-        );
-        // Unless the builder turns the config's mode off.
-        let options = built(
-            LaunchOptions::builder()
-                .guest(true)
-                .incognito(false)
-                .browser_config(&config),
-        );
-        assert!(matches!(options.mode, ProfileMode::Guest));
-    }
-
-    #[test]
-    fn the_phone_is_on_for_a_screen_or_mobile_and_off_for_mobile_false() {
-        let screen = DeviceMetrics::new(360, 640, 2.0);
-        let config = BrowserConfig::builder()
-            .mobile(true)
-            .build()
-            .expect("a valid config");
-
-        // A screen of the builder turns the phone on, with the phone's agent.
-        let phone = built(LaunchOptions::builder().device_metrics(screen));
-        assert_eq!(phone.device, Some((screen, Some(MOBILE_USER_AGENT.into()))));
-        assert_eq!(phone.user_agent.as_deref(), Some(MOBILE_USER_AGENT));
-
-        // A config's `mobile` makes the default phone, with the screen of the builder if any.
-        let default_phone = built(LaunchOptions::builder().browser_config(&config));
-        assert!(default_phone.device.is_some());
-        let own_screen = built(
-            LaunchOptions::builder()
-                .browser_config(&config)
-                .device_metrics(screen),
-        );
-        assert_eq!(own_screen.device.map(|(metrics, _)| metrics), Some(screen));
-
-        // `mobile(false)` is final, before or after everything else.
-        for builder in [
-            LaunchOptions::builder()
-                .mobile(false)
-                .device_metrics(screen)
-                .browser_config(&config),
-            LaunchOptions::builder()
-                .browser_config(&config)
-                .device_metrics(screen)
-                .mobile(false),
-        ] {
-            let options = built(builder);
-            assert!(options.device.is_none());
-            assert_eq!(options.user_agent, None);
-        }
-    }
-
-    #[cfg(feature = "plugins")]
-    #[test]
-    fn the_plugins_of_the_builder_replace_the_configs_and_named_ones_come_after() {
-        use seleniumbase_rs_plugin::{Plugin, PluginSet, async_trait};
-
-        struct Mine;
-        struct Theirs;
-
-        #[async_trait]
-        impl Plugin for Mine {
-            fn name(&self) -> &'static str {
-                "mine"
-            }
-        }
-
-        #[async_trait]
-        impl Plugin for Theirs {
-            fn name(&self) -> &'static str {
-                "theirs"
-            }
-        }
-
-        let config = BrowserConfig::builder()
-            .plugins(PluginSet::new().with(Theirs).unwrap())
-            .build()
-            .expect("a valid config");
-        let mine = || PluginSet::new().with(Mine).unwrap();
-        assert_eq!(
-            built(LaunchOptions::builder().browser_config(&config))
-                .plugins
-                .names(),
-            ["theirs"]
-        );
-        for builder in [
-            LaunchOptions::builder()
-                .plugins(mine())
-                .browser_config(&config),
-            LaunchOptions::builder()
-                .browser_config(&config)
-                .plugins(mine()),
-        ] {
-            assert_eq!(built(builder).plugins.names(), ["mine"]);
-        }
-    }
-
-    #[test]
-    fn the_single_settings_of_the_builder_win_over_the_configs_in_either_order() {
-        let config = BrowserConfig::builder()
-            .ad_block(true)
-            .start_page("https://config.example/")
-            .user_data_dir("/config/profile")
-            .build()
-            .expect("a valid config");
-        let from_config = built(LaunchOptions::builder().browser_config(&config));
-        assert!(from_config.ad_block);
-        assert_eq!(from_config.url(), Some("https://config.example/"));
-        assert_eq!(
-            from_config.user_data_dir.as_deref(),
-            Some(Path::new("/config/profile"))
-        );
-
-        let own = |builder: LaunchOptionsBuilder| {
-            builder
-                .ad_block(false)
-                .url("https://own.example/")
-                .user_data_dir("/own/profile")
-        };
-        for builder in [
-            own(LaunchOptions::builder()).browser_config(&config),
-            own(LaunchOptions::builder().browser_config(&config)),
-        ] {
-            let options = built(builder);
-            assert!(!options.ad_block);
-            assert_eq!(options.url(), Some("https://own.example/"));
-            assert_eq!(
-                options.user_data_dir.as_deref(),
-                Some(Path::new("/own/profile"))
-            );
-        }
-    }
-
-    #[test]
-    fn an_unset_headless_follows_the_virtual_display_and_a_set_one_does_not() {
-        let display = VirtualDisplay::default();
-        let config = BrowserConfig::builder()
-            .headless(true)
-            .build()
-            .expect("a valid config");
-        assert_eq!(
-            built(LaunchOptions::builder().virtual_display(display)).headless,
-            Some(false)
-        );
-        // The config always says headless or headed, so the display only matters without one.
-        for builder in [
-            LaunchOptions::builder()
-                .virtual_display(display)
-                .browser_config(&config),
-            LaunchOptions::builder()
-                .browser_config(&config)
-                .virtual_display(display),
-        ] {
-            assert_eq!(built(builder).headless, Some(true));
-        }
-        assert_eq!(
-            built(
-                LaunchOptions::builder()
-                    .headless(true)
-                    .virtual_display(display)
-            )
-            .headless,
-            Some(true)
-        );
-    }
-
-    #[test]
-    fn a_proxy_is_checked_as_python_checks_it_only_where_the_config_gave_it() {
-        let bad = BrowserConfig::builder()
-            .proxy("ftp://proxy.example:21")
-            .build()
-            .expect("a valid config");
-        assert!(
-            LaunchOptions::builder()
-                .browser_config(&bad)
-                .build()
-                .is_err()
-        );
-        // The builder's proxy replaces the config's, and is read as the engine reads one.
-        for builder in [
-            LaunchOptions::builder()
-                .proxy("ftp://own.example:21")
-                .browser_config(&bad),
-            LaunchOptions::builder()
-                .browser_config(&bad)
-                .proxy("ftp://own.example:21"),
-        ] {
-            let options = built(builder);
-            assert_eq!(
-                options.proxy.as_ref().map(Proxy::server),
-                Some("ftp://own.example:21")
-            );
-        }
-    }
-
-    #[test]
-    fn the_port_and_the_timeout_of_the_builder_win_over_the_config() {
-        let mut config = BrowserConfig::default();
-        config.browser.debugging_port = Some(9333);
-        config.browser.debugging_any_port = false;
-        assert_eq!(
-            built(LaunchOptions::builder().browser_config(&config)).debugging_port,
-            9333
-        );
-        for builder in [
-            LaunchOptions::builder()
-                .debugging_port(9444)
-                .browser_config(&config),
-            LaunchOptions::builder()
-                .browser_config(&config)
-                .debugging_port(9444),
-        ] {
-            assert_eq!(built(builder).debugging_port, 9444);
-        }
-        assert_eq!(
-            built(LaunchOptions::builder()).startup_timeout,
-            DEFAULT_STARTUP_TIMEOUT
-        );
-        assert_eq!(
-            built(LaunchOptions::builder().startup_timeout(Duration::from_secs(3))).startup_timeout,
-            Duration::from_secs(3)
-        );
-    }
-
-    #[test]
-    fn the_lists_of_both_layers_are_kept_the_configs_first() {
-        let mut config = BrowserConfig::builder()
-            .locale("fr_FR")
-            .extension_dir("/ext/one, /ext/two")
-            .build()
-            .expect("a valid config");
-        config.browser.chromium.disable_features = vec!["FromConfig".to_owned()];
-        let options = built(
-            LaunchOptions::builder()
-                .disable_features(["FromBuilder"])
-                .extension("/ext/three")
-                .browser_config(&config)
-                .preference("intl.accept_languages", "xx"),
-        );
-        assert_eq!(options.disable_features, ["FromConfig", "FromBuilder"]);
-        assert_eq!(
-            options.extensions,
-            ["/ext/one", "/ext/two", "/ext/three"].map(PathBuf::from)
-        );
-        // The preference the config's locale implies yields to the one the builder sets.
-        assert_eq!(options.prefs["intl.accept_languages"], "xx");
-        assert_eq!(options.lang.as_deref(), Some("fr-FR"));
-    }
-
-    #[test]
-    fn default_options_are_the_ones_nothing_was_set_for() {
-        let profile = Path::new("/tmp/profile");
-        assert_eq!(
-            LaunchOptions::default().browser_args(profile),
-            built(LaunchOptions::builder()).browser_args(profile)
-        );
-    }
-
-    #[test]
-    fn builder_launch_settings_timezone_geolocation_platform() {
-        let options = built(
-            LaunchOptions::builder()
-                .timezone("America/New_York")
-                .geolocation(40.7128, -74.0060, Some(50.0))
-                .platform("Win32"),
-        );
-        assert_eq!(options.timezone(), Some("America/New_York"));
-        assert_eq!(options.geolocation(), Some((40.7128, -74.0060, Some(50.0))));
-        assert_eq!(options.platform(), Some("Win32"));
-    }
-
-    #[test]
-    fn browser_config_bridges_timezone_geolocation_platform_to_launch_options() {
-        let config = BrowserConfig::builder()
-            .timezone("Europe/London")
-            .geolocation(51.5074, -0.1278, None)
-            .platform("MacIntel")
-            .build()
-            .expect("a valid config");
-        assert_eq!(config.timezone(), Some("Europe/London"));
-        assert_eq!(config.geolocation(), Some((51.5074, -0.1278, None)));
-        assert_eq!(config.platform(), Some("MacIntel"));
-
-        let options = built(LaunchOptions::builder().browser_config(&config));
-        assert_eq!(options.timezone(), Some("Europe/London"));
-        assert_eq!(options.geolocation(), Some((51.5074, -0.1278, None)));
-        assert_eq!(options.platform(), Some("MacIntel"));
-
-        // Builder setting wins over config
-        let override_options = built(
-            LaunchOptions::builder()
-                .browser_config(&config)
-                .timezone("Asia/Tokyo")
-                .platform("Linux x86_64"),
-        );
-        assert_eq!(override_options.timezone(), Some("Asia/Tokyo"));
-        assert_eq!(
-            override_options.geolocation(),
-            Some((51.5074, -0.1278, None))
-        );
-        assert_eq!(override_options.platform(), Some("Linux x86_64"));
     }
 }

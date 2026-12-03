@@ -33,12 +33,16 @@ mod client;
 mod entry;
 mod env;
 mod external;
+#[path = "files/fsx.rs"]
 mod fsx;
+#[path = "files/jsonedit.rs"]
 mod jsonedit;
+#[path = "files/jsonfile.rs"]
 mod jsonfile;
 mod repair;
 mod report;
 mod runner;
+#[path = "files/tomlfile.rs"]
 mod tomlfile;
 mod upgrade;
 
@@ -47,95 +51,38 @@ mod tests;
 
 use std::fs;
 use std::io::{self, IsTerminal, Write};
-use std::path::PathBuf;
 
 use seleniumbase_rs::SeleniumBaseError;
 use seleniumbase_rs::cli::plugin_cmd::check_selection;
 use seleniumbase_rs::config::plugins::PluginSelection;
 
-pub use args::{ClientsArgs, InstallArgs, RepairArgs, UninstallArgs, UpgradeArgs};
-pub use repair::{RepairRequest, repair};
-pub use upgrade::{UpgradeRequest, upgrade};
+pub use args::{
+    ClientsArgs, ClientsRequest, InstallArgs, InstallRequest, RepairArgs, UninstallArgs,
+    UninstallRequest, UpgradeArgs,
+};
 
 /// One of the commands of this module, as `mcp_cmd::Command` hands it over.
 #[derive(Debug)]
 pub enum Action {
-    /// `install`.
+    /// Register MCP server entries into matching client configurations.
     Install(InstallArgs),
-    /// `uninstall`.
+    /// Remove registered MCP server entries from matching client configurations.
     Uninstall(UninstallArgs),
-    /// `clients`.
+    /// Print supported MCP clients and their current configuration paths.
     Clients(ClientsArgs),
-    /// `repair`.
+    /// Inspect and fix malformed or stale MCP server configurations.
     Repair(RepairArgs),
-    /// `upgrade`.
+    /// Update recorded binary paths across existing MCP client configurations.
     Upgrade(UpgradeArgs),
 }
 
 use apply::{Job, Scope, Task, perform, registered};
-use client::Client;
+use client::{Client, parse_clients};
 use entry::{Only, PlanInput, names, plan};
 use env::{Env, absolute, registration_binary};
-use report::{ClientReport, exit_code};
-
-/// What `install` was asked for.
-#[derive(Clone, Debug)]
-pub struct InstallRequest {
-    /// The client names, as typed.
-    pub clients: Vec<String>,
-    /// The program to register: the running binary.
-    pub exe: PathBuf,
-    /// The name of the browser entry.
-    pub name: String,
-    /// The browser toolset: `cdp`, `driver` or `sb`.
-    pub browser: String,
-    /// The folder for `SB_MCP_OUTPUT_DIR`; a folder of the user's data folder when `None`.
-    pub output_dir: Option<PathBuf>,
-    /// `--plugin` values.
-    pub plugins: Vec<String>,
-    /// `--plugin-opt` values.
-    pub plugin_opts: Vec<String>,
-    /// User or project config.
-    pub scope: Scope,
-    /// Which entries.
-    pub only: Only,
-    /// Show and change nothing.
-    pub dry_run: bool,
-    /// Replace a different entry of the same name.
-    pub force: bool,
-    /// Install into every client that [`Client::detected`] finds.
-    pub all: bool,
-    /// The line a person typed when no client was named on a terminal.
-    /// `None` when this is not a terminal, or when names or `--all` were given.
-    pub choice: Option<String>,
-}
-
-/// What `uninstall` was asked for.
-#[derive(Clone, Debug)]
-pub struct UninstallRequest {
-    /// The client names, as typed.
-    pub clients: Vec<String>,
-    /// The name of the browser entry.
-    pub name: String,
-    /// User or project config.
-    pub scope: Scope,
-    /// Which entries.
-    pub only: Only,
-    /// Show and change nothing.
-    pub dry_run: bool,
-    /// Remove the registration from every client that [`Client::detected`] finds.
-    pub all: bool,
-    /// The line a person typed when no client was named on a terminal.
-    /// `None` when this is not a terminal, or when names or `--all` were given.
-    pub choice: Option<String>,
-}
-
-/// What `clients` was asked for.
-#[derive(Clone, Debug)]
-pub struct ClientsRequest {
-    /// The name of the browser entry, to look for it and for `NAME-dev`.
-    pub name: String,
-}
+use repair::repair;
+use report::{ClientReport, check_name, exit_code, print_reports};
+use upgrade::upgrade;
 
 /// Runs the subcommand and returns the exit status of the program.
 pub fn run(action: Action) -> i32 {
@@ -349,54 +296,6 @@ fn parse_choice(line: &str, detected: &[Client], err: &mut dyn Write) -> Result<
     Ok(chosen)
 }
 
-/// The clients named on the command line, each once, or the reason to stop.
-fn parse_clients(requested: &[String], err: &mut dyn Write) -> Result<Vec<Client>, i32> {
-    if requested.is_empty() {
-        let _ = writeln!(
-            err,
-            "sbrs-mcp: name at least one client; the known clients are: {}",
-            Client::known_ids()
-        );
-        return Err(2);
-    }
-    let mut clients = Vec::new();
-    let mut unknown = Vec::new();
-    for name in requested {
-        match Client::from_id(name) {
-            Some(client) if clients.contains(&client) => {}
-            Some(client) => clients.push(client),
-            None => unknown.push(format!("`{name}`")),
-        }
-    }
-    if !unknown.is_empty() {
-        let _ = writeln!(
-            err,
-            "sbrs-mcp: unknown client {}; the known clients are: {}",
-            unknown.join(", "),
-            Client::known_ids()
-        );
-        return Err(2);
-    }
-    Ok(clients)
-}
-
-/// Whether `name` can name a server in every client: letters, digits, `-` and `_`.
-fn check_name(name: &str, err: &mut dyn Write) -> Result<(), i32> {
-    let fits = !name.is_empty()
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    if fits {
-        return Ok(());
-    }
-    let _ = writeln!(
-        err,
-        "sbrs-mcp: --name `{name}` is not a name every client accepts; use letters, digits, \
-         `-` and `_`"
-    );
-    Err(2)
-}
-
 /// Checks the plugin flags the way the server will at start, so that a mistake is reported
 /// now and not by a client that cannot start the server.
 fn check_plugins(plugins: &[String], options: &[String]) -> Result<(), SeleniumBaseError> {
@@ -406,18 +305,6 @@ fn check_plugins(plugins: &[String], options: &[String]) -> Result<(), SeleniumB
     let mut selection = PluginSelection::from_list("");
     selection.apply_flags(plugins, options)?;
     check_selection(&selection)
-}
-
-fn print_reports(
-    reports: &[ClientReport],
-    dry_run: bool,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) {
-    for report in reports {
-        // A closed pipe is the reader's choice; the status still says how the work went.
-        let _ = report.print(dry_run, out, err);
-    }
 }
 
 /// Registers the servers with the requested clients; returns the exit status: 0 when every
@@ -601,7 +488,11 @@ pub fn clients(
     let wanted = names(&request.name, Only::Both);
     for client in Client::ALL {
         // A closed pipe is the reader's choice.
-        let _ = write_client(env, client, &wanted, out);
+        if let Err(error) = write_client(env, client, &wanted, out)
+            && error.kind() != std::io::ErrorKind::BrokenPipe
+        {
+            tracing::warn!(%error, "failed to write client listing");
+        }
     }
     0
 }

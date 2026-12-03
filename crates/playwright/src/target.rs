@@ -1,4 +1,4 @@
-//! The handles a [`PlaywrightSidecar`](crate::PlaywrightSidecar) can attach beside.
+//! The handles a `PlaywrightSidecar` can attach beside.
 //!
 //! Both of this project's engines are targets: the pure CDP [`Page`] and the WebDriver
 //! [`BaseCase`]. A target tells the sidecar where its browser's DevTools endpoint is and
@@ -9,7 +9,7 @@ use std::time::Duration;
 use seleniumbase_rs::sb_cdp::{DevToolsEndpoint, Page};
 use seleniumbase_rs::{BaseCase, SeleniumBaseError};
 
-/// What a [`PlaywrightSidecar`](crate::PlaywrightSidecar) needs from its target.
+/// What a `PlaywrightSidecar` needs from its target.
 ///
 /// Public only because the sealed trait names it; nothing outside the crate can reach it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,13 +48,12 @@ mod private {
 }
 
 /// A handle of this project that is on one tab of a Chromium: an [`sb_cdp::Page`] or a
-/// [`BaseCase`](seleniumbase_rs::BaseCase). [`PlaywrightSidecar::attach`] takes either.
+/// [`BaseCase`](seleniumbase_rs::BaseCase). `PlaywrightSidecar::attach` takes either.
 ///
 /// The trait is sealed and cannot be implemented for types outside this crate,
 /// because what a target must tell the sidecar is the crate's business.
 ///
 /// [`sb_cdp::Page`]: seleniumbase_rs::sb_cdp::Page
-/// [`PlaywrightSidecar::attach`]: crate::PlaywrightSidecar::attach
 pub trait PlaywrightTarget: private::TargetAttachment {}
 
 impl PlaywrightTarget for Page {}
@@ -69,10 +68,11 @@ pub(crate) async fn attachment_of<T: PlaywrightTarget + ?Sized>(
 
 impl private::TargetAttachment for Page {
     async fn attachment(&self) -> Result<Attachment, SeleniumBaseError> {
+        let (endpoint, target_id) = self.devtools_target();
         Ok(Attachment {
-            endpoint: self.browser().devtools_endpoint(),
+            endpoint,
             hints: TabHints {
-                target_id: Some(self.id().to_owned()),
+                target_id: Some(target_id),
                 // A tab that cannot say its URL is still found by its id.
                 url: self.url().await.ok(),
             },

@@ -126,11 +126,13 @@ impl BaseCase {
             Ok(info) => info["product"].as_str().map(str::to_owned).ok_or_else(|| {
                 SeleniumBaseError::unsupported("Browser.getVersion reported no product".to_owned())
             }),
-            Err(cdp_error) => self.user_agent()
-                .await
-                .ok()
-                .and_then(|user_agent| product_from_user_agent(&user_agent))
-                .ok_or(cdp_error),
+            Err(cdp_error) => match self.user_agent().await {
+                Ok(user_agent) => product_from_user_agent(&user_agent).ok_or(cdp_error),
+                Err(ua_error) => {
+                    tracing::debug!(%ua_error, "user_agent fallback failed after Browser.getVersion error");
+                    Err(cdp_error)
+                }
+            },
         }
     }
 
@@ -210,7 +212,7 @@ impl BaseCase {
 #[cfg(test)]
 mod tests_browser {
     use super::*;
-    use crate::browser::config::{BrowserConfig, DriverMode};
+    use crate::base::config::{BrowserConfig, DriverMode};
     use crate::browser::session::BrowserSession;
     use serde_json::json;
 

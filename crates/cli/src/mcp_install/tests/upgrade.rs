@@ -562,6 +562,6 @@ fn the_program_in_a_cellar_is_registered_through_the_link_that_survives_an_upgra
     let lone = sb.root.join("elsewhere").join("sbrs-mcp");
     program(&lone, true);
     assert_eq!(crate::mcp_install::env::stable_path(lone.clone()), lone);
-    let _ = fs::remove_file(&link);
+    fs::remove_file(&link).expect("remove temporary symlink");
     assert_eq!(crate::mcp_install::env::stable_path(cellar.clone()), cellar);
 }

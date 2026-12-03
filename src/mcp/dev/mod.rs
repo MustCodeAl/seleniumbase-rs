@@ -38,7 +38,9 @@ mod tokensave;
 pub use cli::{InstallFuture, Installer};
 pub use no_browser::NoBrowser;
 
-use super::{Closeable, Host, Settings, ToolDef, devtools};
+use super::ctx::{Closeable, Settings, ToolDef};
+use super::devtools;
+use super::host::Host;
 
 const SERVER_NAME: &str = "seleniumbase-dev";
 

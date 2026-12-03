@@ -19,24 +19,21 @@ mod browser_session;
 mod capabilities;
 mod cdp;
 mod connect;
+#[path = "ops/elements.rs"]
 mod elements;
 mod emulation;
+mod entry;
 mod launch;
 mod lifecycle;
+#[path = "ops/navigation.rs"]
 mod navigation;
+#[path = "ops/page.rs"]
 mod page;
 #[cfg(feature = "plugins")]
 mod plugins;
 mod pure_cdp;
+#[path = "ops/waits.rs"]
 mod waits;
 
 pub use bidi::{BidiNetworkEvent, DEFAULT_BIDI_BUFFER_SIZE};
 pub use browser_session::BrowserSession;
-
-#[cfg(feature = "plugins")]
-pub(crate) use emulation::blocked_patterns;
-pub(crate) use pure_cdp::PageSlot;
-
-pub(crate) use crate::browser::dialogs::{DialogWatch, PureDialogs};
-
-pub(crate) use launch::server_url_for_joins;

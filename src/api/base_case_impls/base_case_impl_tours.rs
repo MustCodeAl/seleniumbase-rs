@@ -302,7 +302,9 @@ impl BaseCase {
         }
         if plan.library.blurs_focus() {
             // Python ignores a page that does not let go of the focus.
-            let _ = self.execute_script("document.activeElement.blur();").await;
+            if let Err(error) = self.execute_script("document.activeElement.blur();").await {
+                tracing::debug!(%error, "failed to blur active element before starting tour");
+            }
         }
         self.drive_tour(&plan).await
     }
@@ -356,8 +358,12 @@ impl BaseCase {
     async fn wait_visible_for(&self, css: &str, limit: Duration) {
         let end = tokio::time::Instant::now() + limit;
         while tokio::time::Instant::now() < end {
-            if self.is_element_visible(css).await.unwrap_or(false) {
-                return;
+            match self.is_element_visible(css).await {
+                Ok(true) => return,
+                Ok(false) => {}
+                Err(error) => {
+                    tracing::debug!(%error, selector = css, "wait_visible_for visibility probe failed");
+                }
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -367,7 +373,13 @@ impl BaseCase {
     /// it ended, or the window or the page is gone, which the libraries report
     /// as a script that throws.
     async fn tour_state(&self, library: Library) -> Option<TourState> {
-        let value = self.execute_script(library.probe_script()).await.ok()?;
+        let value = match self.execute_script(library.probe_script()).await {
+            Ok(value) => value,
+            Err(error) => {
+                tracing::debug!(%error, "tour_state probe script exited (tour ended or page navigated)");
+                return None;
+            }
+        };
         let flag = |field: &str| value[field].as_bool().unwrap_or(false);
         let text = |field: &str| value[field].as_str().unwrap_or_default().to_owned();
         Some(TourState {
@@ -429,17 +441,22 @@ impl BaseCase {
                 .await
                 .is_err()
         {
-            let _ = self
+            if let Err(error) = self
                 .execute_script(
                     "document.querySelectorAll('div.shepherd-content').forEach(\
                      function (node) { node.remove(); });",
                 )
-                .await;
+                .await
+            {
+                tracing::debug!(%error, "failed to clear missing shepherd tour step popup");
+            }
             let message = format!(
                 "Tour Error: {{'{}'}} was not found!",
                 crate::common::html_escape(element)
             );
-            let _ = self.post_error_message(&message).await;
+            if let Err(error) = self.post_error_message(&message).await {
+                tracing::debug!(%error, "failed to post shepherd tour error message");
+            }
         }
         self.execute_script(Library::Shepherd.advance_script())
             .await
@@ -448,7 +465,7 @@ impl BaseCase {
 
     /// Writes the script of the tour `name` into `folder` as `filename`, and
     /// returns the path.
-    fn write_tour_export(
+    async fn write_tour_export(
         &self,
         folder: &Path,
         name: &str,
@@ -460,12 +477,24 @@ impl BaseCase {
             .get(name)
             .ok_or_else(|| tours::missing_tour(name))?;
         let script = tour.export_script(name, url, &self.introjs_colors);
-        std::fs::create_dir_all(folder)?;
+        tokio::fs::create_dir_all(folder).await?;
         let path = crate::artifacts::confined_path(folder, filename)?;
-        std::fs::write(&path, script)?;
+        tokio::fs::write(&path, script).await?;
         println!("\n>>> [{}] was saved!\n", path.display());
         Ok(path)
     }
+}
+
+fn insert_tour<'a>(
+    sb: &'a mut BaseCase,
+    name: Option<&'a str>,
+    theme: TourTheme,
+) -> crate::api::call::CallFuture<'a, ()> {
+    Box::pin(async move {
+        let name = tours::name_or_default(name).to_owned();
+        sb.tours.insert(name, Tour::new(theme));
+        Ok(())
+    })
 }
 
 /// The call builder of [`BaseCase::create_tour`].
@@ -497,11 +526,7 @@ impl<'a> std::future::IntoFuture for CreateTour<'a> {
     type IntoFuture = crate::api::call::CallFuture<'a, ()>;
 
     fn into_future(self) -> Self::IntoFuture {
-        Box::pin(async move {
-            let name = tours::name_or_default(self.name).to_owned();
-            self.sb.tours.insert(name, Tour::new(self.theme));
-            Ok(())
-        })
+        insert_tour(self.sb, self.name, self.theme)
     }
 }
 
@@ -533,11 +558,7 @@ impl<'a> std::future::IntoFuture for CreateShepherdTour<'a> {
     type IntoFuture = crate::api::call::CallFuture<'a, ()>;
 
     fn into_future(self) -> Self::IntoFuture {
-        Box::pin(async move {
-            let name = tours::name_or_default(self.name).to_owned();
-            self.sb.tours.insert(name, Tour::new(self.theme));
-            Ok(())
-        })
+        insert_tour(self.sb, self.name, self.theme.into())
     }
 }
 
@@ -565,11 +586,7 @@ impl<'a> std::future::IntoFuture for CreateLibraryTour<'a> {
     type IntoFuture = crate::api::call::CallFuture<'a, ()>;
 
     fn into_future(self) -> Self::IntoFuture {
-        Box::pin(async move {
-            let name = tours::name_or_default(self.name).to_owned();
-            self.sb.tours.insert(name, Tour::new(self.theme));
-            Ok(())
-        })
+        insert_tour(self.sb, self.name, self.theme)
     }
 }
 
@@ -745,6 +762,7 @@ impl<'a> std::future::IntoFuture for ExportTour<'a> {
             };
             self.sb
                 .write_tour_export(Path::new(tours::EXPORT_FOLDER), name, filename, &url)
+                .await
         })
     }
 }
@@ -1091,6 +1109,7 @@ mod tests_tours {
         let folder = tempfile::tempdir().unwrap();
         let path = sb
             .write_tour_export(folder.path(), "hops", "my_tour.js", "https://example.test/a")
+            .await
             .unwrap();
         assert_eq!(path, folder.path().join("my_tour.js"));
         let script = std::fs::read_to_string(&path).unwrap();
@@ -1113,6 +1132,7 @@ mod tests_tours {
         assert_eq!(url, "https://example.test/start?x=1");
         let written = sb
             .write_tour_export(&path.path().join(tours::EXPORT_FOLDER), "default", tours::DEFAULT_FILENAME, &url)
+            .await
             .unwrap();
         assert!(written.ends_with("tours_exported/my_tour.js"), "{}", written.display());
         assert!(std::fs::read_to_string(written).unwrap().contains("example.test/start?x=1"));
@@ -1144,5 +1164,94 @@ mod tests_tours {
             !scripts.iter().any(|s| s.contains("<img src=x")),
             "{scripts:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests_call_future {
+    use std::future::IntoFuture;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use crate::api::base_case::BaseCase;
+    use crate::api::call::CallFuture;
+    use crate::base::config::BrowserConfig;
+    use crate::error::SeleniumBaseError;
+
+    /// A builder of the shape every keyword-argument method has: required
+    /// arguments in `new`, a method per keyword, `IntoFuture` to run it.
+    #[must_use = "nothing happens until the call is awaited"]
+    struct Probe<'a> {
+        sb: &'a BaseCase,
+        ran: &'a AtomicUsize,
+        loops: Option<usize>,
+    }
+
+    impl<'a> Probe<'a> {
+        fn new(sb: &'a BaseCase, ran: &'a AtomicUsize) -> Self {
+            Self {
+                sb,
+                ran,
+                loops: None,
+            }
+        }
+
+        fn loops(mut self, loops: usize) -> Self {
+            self.loops = Some(loops);
+            self
+        }
+    }
+
+    impl<'a> IntoFuture for Probe<'a> {
+        type Output = Result<usize, SeleniumBaseError>;
+        type IntoFuture = CallFuture<'a, usize>;
+
+        fn into_future(self) -> Self::IntoFuture {
+            Box::pin(async move {
+                let loops = self.loops.unwrap_or(1);
+                self.ran.fetch_add(loops, Ordering::SeqCst);
+                // The borrowed case is held across this await, which is what
+                // makes the future `Send` or not.
+                self.sb.sleep(0.0).await;
+                Ok(loops)
+            })
+        }
+    }
+
+    fn assert_send<T: Send>(_: &T) {}
+
+    fn case() -> BaseCase {
+        BaseCase::without_session(BrowserConfig::default())
+    }
+
+    #[test]
+    fn the_future_of_a_builder_is_send() {
+        let sb = case();
+        let ran = AtomicUsize::new(0);
+        let future = Probe::new(&sb, &ran).loops(2).into_future();
+        assert_send(&future);
+    }
+
+    #[test]
+    fn a_builder_does_nothing_until_it_is_awaited() {
+        let sb = case();
+        let ran = AtomicUsize::new(0);
+        let _probe = Probe::new(&sb, &ran).loops(3);
+        assert_eq!(ran.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn a_builder_runs_with_its_keyword_arguments_when_awaited() {
+        let sb = case();
+        let ran = AtomicUsize::new(0);
+
+        // Awaiting a builder runs the call, with the defaults of the keywords
+        // it was not given.
+        let result = Probe::new(&sb, &ran).await;
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(ran.load(Ordering::SeqCst), 1);
+
+        let result = Probe::new(&sb, &ran).loops(3).await;
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(ran.load(Ordering::SeqCst), 4);
     }
 }

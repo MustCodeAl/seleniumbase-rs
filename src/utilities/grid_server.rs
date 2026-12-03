@@ -36,7 +36,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use super::selenium_grid::{DEFAULT_HUB_PORT, GridUrl};
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The port a Grid node listens on unless told otherwise.
 pub const DEFAULT_NODE_PORT: u16 = 5555;
@@ -183,7 +183,7 @@ impl GridLaunch {
         &self.java
     }
 
-    /// The port it listens on.
+    /// TCP port this launch binds for incoming WebDriver requests.
     #[must_use]
     pub fn listen_port(&self) -> u16 {
         self.port
@@ -235,6 +235,78 @@ impl GridLaunch {
         let mut command = Command::new(&self.java);
         command.args(self.args());
         command
+    }
+
+    fn validate_for(&self, expected_role: GridRole) -> Result<(), SeleniumBaseError> {
+        if self.role != expected_role {
+            return Err(SeleniumBaseError::invalid_config(
+                "the launch is for a different Grid role than this process",
+            ));
+        }
+        if self.port == 0 {
+            return Err(SeleniumBaseError::invalid_config(
+                "the Grid port must not be 0",
+            ));
+        }
+        if !self.jar.is_file() {
+            return Err(SeleniumBaseError::invalid_config(format!(
+                "the Selenium Server jar {} does not exist; pass its path (it is not downloaded)",
+                self.jar.display()
+            )));
+        }
+        Ok(())
+    }
+
+    fn spawn_and_settle(
+        &self,
+        log: File,
+        log_path: &Path,
+        settle: Duration,
+    ) -> Result<std::process::Child, SeleniumBaseError> {
+        let mut command = self.command();
+        command
+            .stdin(Stdio::null())
+            .stdout(log.try_clone()?)
+            .stderr(log);
+        detach(&mut command);
+        let mut child = spawn_patiently(&mut command).map_err(|error| {
+            SeleniumBaseError::new(
+                ErrorKind::BrowserLaunch {
+                    binary: self.java.display().to_string(),
+                    reason: "could not start Java; is a Java runtime installed?".to_owned(),
+                },
+                error,
+            )
+        })?;
+        let deadline = Instant::now() + settle;
+        while Instant::now() < deadline {
+            if let Some(status) = child.try_wait()? {
+                return Err(SeleniumBaseError::browser_launch(
+                    self.java.display().to_string(),
+                    format!(
+                        "the Grid {} exited at once ({status}). End of {}:\n{}",
+                        self.role.as_str(),
+                        log_path.display(),
+                        log_tail(log_path, 15)
+                    ),
+                ));
+            }
+            std::thread::sleep(POLL);
+        }
+        Ok(child)
+    }
+
+    fn to_record(&self, pid: u32, log: PathBuf) -> GridRecord {
+        GridRecord {
+            role: self.role,
+            pid,
+            jar: self.jar.clone(),
+            port: self.port,
+            started_at: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_secs()),
+            log,
+        }
     }
 }
 
@@ -323,10 +395,13 @@ impl GridProcess {
             Err(error) => return Err(error.into()),
         };
         let record: GridRecord = serde_json::from_str(&text).map_err(|error| {
-            SeleniumBaseError::invalid_config(format!(
-                "the Grid record {} is damaged ({error}); delete it",
-                path.display()
-            ))
+            SeleniumBaseError::new(
+                ErrorKind::InvalidConfig(format!(
+                    "the Grid record {} is damaged; delete it",
+                    path.display()
+                )),
+                error,
+            )
         })?;
         Ok(if is_ours(&record)? {
             RunState::Running(record)
@@ -352,22 +427,7 @@ impl GridProcess {
         launch: &GridLaunch,
         settle: Duration,
     ) -> Result<GridRecord, SeleniumBaseError> {
-        if launch.role != self.role {
-            return Err(SeleniumBaseError::invalid_config(
-                "the launch is for a different Grid role than this process",
-            ));
-        }
-        if launch.port == 0 {
-            return Err(SeleniumBaseError::invalid_config(
-                "the Grid port must not be 0",
-            ));
-        }
-        if !launch.jar.is_file() {
-            return Err(SeleniumBaseError::invalid_config(format!(
-                "the Selenium Server jar {} does not exist; pass its path (it is not downloaded)",
-                launch.jar.display()
-            )));
-        }
+        launch.validate_for(self.role)?;
         match self.state()? {
             RunState::Running(record) => {
                 return Err(SeleniumBaseError::invalid_config(format!(
@@ -383,45 +443,9 @@ impl GridProcess {
         fs::create_dir_all(&self.dir)?;
         let log_path = self.log_path();
         let log = File::create(&log_path)?;
-        let mut command = launch.command();
-        command
-            .stdin(Stdio::null())
-            .stdout(log.try_clone()?)
-            .stderr(log);
-        detach(&mut command);
-        let mut child = spawn_patiently(&mut command).map_err(|error| {
-            SeleniumBaseError::browser_launch(
-                launch.java.display().to_string(),
-                format!("could not start Java ({error}); is a Java runtime installed?"),
-            )
-        })?;
+        let mut child = launch.spawn_and_settle(log, &log_path, settle)?;
 
-        let deadline = Instant::now() + settle;
-        while Instant::now() < deadline {
-            if let Some(status) = child.try_wait()? {
-                return Err(SeleniumBaseError::browser_launch(
-                    launch.java.display().to_string(),
-                    format!(
-                        "the Grid {} exited at once ({status}). End of {}:\n{}",
-                        self.role.as_str(),
-                        log_path.display(),
-                        log_tail(&log_path, 15)
-                    ),
-                ));
-            }
-            std::thread::sleep(POLL);
-        }
-
-        let record = GridRecord {
-            role: self.role,
-            pid: child.id(),
-            jar: launch.jar.clone(),
-            port: launch.port,
-            started_at: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |elapsed| elapsed.as_secs()),
-            log: log_path,
-        };
+        let record = launch.to_record(child.id(), log_path);
         if let Err(error) = self.write_record(&record) {
             let _ = child.kill();
             let _ = child.wait();
@@ -481,9 +505,9 @@ impl GridProcess {
             }
             RunState::Running(record) => record,
         };
-        signal(record.pid, false)?;
+        signal(record.pid, SignalKind::Graceful)?;
         if !wait_until_gone(&record, grace)? {
-            signal(record.pid, true)?;
+            signal(record.pid, SignalKind::Force)?;
             if !wait_until_gone(&record, Duration::from_secs(5))? {
                 return Err(SeleniumBaseError::browser_launch(
                     format!("process {}", record.pid),
@@ -627,7 +651,10 @@ fn process_command(pid: u32) -> Result<Option<String>, SeleniumBaseError> {
         .args(["-p", &pid.to_string(), "-o", "command="])
         .output()
         .map_err(|error| {
-            SeleniumBaseError::unsupported(format!("cannot list processes with `ps`: {error}"))
+            SeleniumBaseError::new(
+                ErrorKind::Unsupported("cannot list processes with `ps`".to_owned()),
+                error,
+            )
         })?;
     let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
     Ok((output.status.success() && !text.is_empty()).then_some(text))
@@ -640,27 +667,37 @@ fn process_command(pid: u32) -> Result<Option<String>, SeleniumBaseError> {
         .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
         .output()
         .map_err(|error| {
-            SeleniumBaseError::unsupported(format!(
-                "cannot list processes with `tasklist`: {error}"
-            ))
+            SeleniumBaseError::new(
+                ErrorKind::Unsupported("cannot list processes with `tasklist`".to_owned()),
+                error,
+            )
         })?;
     let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
     let listed = text.contains(&format!("\"{pid}\""));
     Ok(listed.then_some(text))
 }
 
-/// Asks a process to end (`force` false) or makes it end (`force` true).
-fn signal(pid: u32, force: bool) -> Result<(), SeleniumBaseError> {
+#[derive(Clone, Copy)]
+enum SignalKind {
+    Graceful,
+    Force,
+}
+
+/// Asks a process to end (`Graceful`) or makes it end (`Force`).
+fn signal(pid: u32, kind: SignalKind) -> Result<(), SeleniumBaseError> {
     #[cfg(unix)]
     let status = Command::new("kill")
-        .arg(if force { "-KILL" } else { "-TERM" })
+        .arg(match kind {
+            SignalKind::Graceful => "-TERM",
+            SignalKind::Force => "-KILL",
+        })
         .arg(pid.to_string())
         .status();
     #[cfg(not(unix))]
     let status = {
         let mut command = Command::new("taskkill");
         command.args(["/PID", &pid.to_string(), "/T"]);
-        if force {
+        if matches!(kind, SignalKind::Force) {
             command.arg("/F");
         }
         command.status()

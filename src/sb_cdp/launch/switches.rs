@@ -1,5 +1,5 @@
 //! The Chrome arguments the on/off switches of a
-//! [`LaunchOptionsBuilder`](super::LaunchOptionsBuilder) ask for.
+//! `LaunchOptionsBuilder` ask for.
 //! They become launch arguments when the options are built.
 //!
 //! The arguments come from the same function the WebDriver engine uses
@@ -9,34 +9,34 @@
 //! an extension is loaded over the protocol, which Chrome allows in an
 //! incognito window.
 
-use crate::browser::options::{BrowserSettings, LaunchSwitch, switch_args};
+use crate::base::options::{BrowserSettings, LaunchSwitch, switch_args};
 
-use super::LaunchOptions;
+use std::collections::BTreeSet;
 
-impl LaunchOptions {
-    /// The Chrome arguments the on/off switches ask for, in a fixed order.
-    ///
-    /// Developer tools and a maximized window need a window, so a headless
-    /// browser gets neither. Dark mode, incognito, guest and the sandbox have
-    /// arguments of their own elsewhere in [`browser_args`](Self::browser_args).
-    pub(super) fn switch_arguments(&self, headless: bool) -> Vec<String> {
-        let mut launch = BrowserSettings::default();
-        for switch in &self.switches {
-            let used = match switch {
-                LaunchSwitch::DisableWebSecurity
-                | LaunchSwitch::Swiftshader
-                | LaunchSwitch::DisableGpu => true,
-                LaunchSwitch::Devtools | LaunchSwitch::Maximize => !headless,
-                _ => false,
-            };
-            if used {
-                launch.set(*switch, true);
-            }
+/// The Chrome arguments the on/off switches ask for, in a fixed order.
+///
+/// Developer tools and a maximized window need a window, so a headless
+/// browser gets neither. Dark mode, incognito, guest and the sandbox have
+/// arguments of their own elsewhere in `LaunchOptions::browser_args`.
+pub(super) fn switch_arguments(switches: &BTreeSet<LaunchSwitch>, headless: bool) -> Vec<String> {
+    let mut launch = BrowserSettings::default();
+    for switch in switches {
+        let used = match switch {
+            LaunchSwitch::DisableWebSecurity
+            | LaunchSwitch::Swiftshader
+            | LaunchSwitch::DisableGpu => true,
+            LaunchSwitch::Devtools | LaunchSwitch::Maximize => !headless,
+            _ => false,
+        };
+        if used {
+            launch.set(*switch, true);
         }
-        // `headless` is `false` on purpose: it would switch the GPU off, which
-        // this engine does not do by itself.
-        switch_args(&launch, false, false)
     }
+    // `headless` is `false` on purpose: it would switch the GPU off, which
+    // this engine does not do by itself.
+    switch_args(
+        &launch, /* headless = */ false, /* loads_extensions = */ false,
+    )
 }
 
 #[cfg(test)]
@@ -45,9 +45,10 @@ mod tests {
 
     use serde_json::json;
 
-    use super::*;
-    use crate::browser::options::{DeviceMetrics, VirtualDisplay};
-    use crate::sb_cdp::LaunchOptionsBuilder;
+    use crate::base::options::LaunchSwitch;
+    use crate::base::options::{DeviceMetrics, VirtualDisplay};
+    use crate::sb_cdp::launch::options::LaunchOptions;
+    use crate::sb_cdp::launch::options::LaunchOptionsBuilder;
 
     fn args(builder: LaunchOptionsBuilder) -> Vec<String> {
         builder

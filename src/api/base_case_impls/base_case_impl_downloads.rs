@@ -67,9 +67,15 @@ async fn wait_for_downloaded_name(
         folder_has_match(folder, &re)
     })
     .await
-    .map_err(|error| match error.kind() { ErrorKind::WaitTimeout(_) => SeleniumBaseError::assertion_failed(format!(
-        "No downloaded file matched regex '{regex}' after {timeout_secs}s"
-    )), _ => error, })
+    .map_err(|error| {
+        if error.is_wait_timeout() {
+            SeleniumBaseError::assertion_failed(format!(
+                "No downloaded file matched regex '{regex}' after {timeout_secs}s"
+            ))
+        } else {
+            error
+        }
+    })
 }
 
 impl BaseCase {

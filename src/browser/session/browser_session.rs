@@ -1,20 +1,80 @@
 //! `BrowserSession`: a WebDriver session, its optional CDP client and its
 //! optional auto-started driver process.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use thirtyfour::prelude::WebDriver;
+use tracing::{info, instrument};
 
-use super::pure_cdp::PageSlot;
-use crate::browser::devtools::CdpClient;
+use crate::base::devtools::CdpClient;
+use crate::base::virtual_display::XvfbProcess;
+use crate::browser::dialogs::{DialogWatch, PureDialogs};
 use crate::browser::launcher::DriverProcess;
 #[cfg(feature = "plugins")]
 use crate::browser::plugin_hooks::SessionPlugins;
 use crate::browser::proxy_auth::ProxyAuthSidecar;
 use crate::browser::reuse::Lease;
-use crate::browser::virtual_display::XvfbProcess;
 use crate::error::SeleniumBaseError;
+use crate::sb_cdp::Page;
+
+/// The tab a direct CDP attachment drives.
+///
+/// It changes when the session switches tabs, which WebDriver's window switch
+/// does through `&self`, so it sits behind a lock: handed out as a clone and
+/// never held across an `.await`.
+#[derive(Default)]
+pub(crate) struct PageSlot(Mutex<Option<Tab>>);
+
+/// Active CDP page target paired with its background dialog-dismissal task.
+#[derive(Clone)]
+struct Tab {
+    page: Page,
+    dialogs: Arc<DialogWatch>,
+}
+
+impl PageSlot {
+    fn locked(&self) -> MutexGuard<'_, Option<Tab>> {
+        // The slot is only read and replaced, so a panic while it was held
+        // cannot have left it half-written.
+        crate::common::poison::locked(&self.0)
+    }
+
+    /// The tab, if the session is a direct CDP attachment.
+    pub(super) fn get(&self) -> Option<Page> {
+        self.locked().as_ref().map(|tab| tab.page.clone())
+    }
+
+    /// The dialogs of the tab, and the tab to answer them on.
+    pub(super) fn dialogs(&self) -> Option<PureDialogs> {
+        self.locked()
+            .as_ref()
+            .map(|tab| PureDialogs::new(tab.page.clone(), Arc::clone(&tab.dialogs)))
+    }
+
+    /// The watch of the dialogs of the tab.
+    pub(super) fn watch(&self) -> Option<Arc<DialogWatch>> {
+        self.locked().as_ref().map(|tab| Arc::clone(&tab.dialogs))
+    }
+
+    /// Makes `page` the tab the session drives.
+    pub(super) fn set(&self, page: Option<Page>) {
+        *self.locked() = page.map(|page| Tab {
+            dialogs: DialogWatch::start(&page),
+            page,
+        });
+    }
+
+    /// Takes the tab away, leaving the session with none.
+    pub(super) fn take(&self) -> Option<Page> {
+        self.locked().take().map(|tab| tab.page)
+    }
+
+    /// Whether the session is a direct CDP attachment.
+    pub(super) fn is_some(&self) -> bool {
+        self.locked().is_some()
+    }
+}
 
 /// Owns a WebDriver session, optional CDP client, and optional auto-started driver process.
 pub struct BrowserSession {
@@ -158,5 +218,138 @@ impl BrowserSession {
             #[cfg(feature = "plugins")]
             plugins: None,
         }
+    }
+
+    /// Back at the top document.
+    pub(super) fn leave_frames(&self) {
+        crate::common::poison::locked(&self.frames).clear();
+    }
+
+    /// Gives the window the session is on the packages and `on_page_created`
+    /// of its browser plugins (feature `plugins`).
+    ///
+    /// The session does this itself for its first window and for each window
+    /// it opens with [`switch_to_new_window`](Self::switch_to_new_window).
+    /// Call it after reaching a window some other way, such as a pop-up the
+    /// page opened. It does nothing for a session without plugins.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for the first package or hook that
+    /// fails.
+    #[cfg(feature = "plugins")]
+    pub async fn apply_plugins_to_window(&self) -> Result<(), SeleniumBaseError> {
+        match &self.plugins {
+            Some(plugins) => plugins.prepare_window(self.webdriver()?).await,
+            None => Ok(()),
+        }
+    }
+
+    /// Lets go of the driver without ending its session: the browser stays
+    /// open for the next test.
+    pub(super) fn keep_browser_open(&mut self) {
+        // The next lease starts a login client of its own.
+        self.proxy_login = None;
+        self.cdp = None;
+        if let Some(driver) = self.driver.take() {
+            let _ = driver.leak();
+        }
+    }
+
+    /// Closes the browser session and any auto-started driver process.
+    ///
+    /// A session on a browser kept for reuse gives the browser back instead,
+    /// open, for the next test.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if closing the active driver session or
+    /// CDP browser fails.
+    #[instrument(skip(self))]
+    pub async fn quit(&mut self) -> Result<(), SeleniumBaseError> {
+        if let Some(page) = self.external_page.take() {
+            return page.close_browser().await;
+        }
+        if let Some(lease) = self.reuse.take() {
+            info!("giving the browser back for reuse");
+            self.keep_browser_open();
+            drop(lease);
+            return Ok(());
+        }
+        info!("quitting browser session");
+        if let Some(sidecar) = self.proxy_login.take() {
+            sidecar.close().await;
+        }
+        // The plugins hear it while the browser still runs.
+        #[cfg(feature = "plugins")]
+        if let Some(plugins) = self.plugins.take() {
+            plugins.close().await;
+        }
+        let attached_debugger = std::mem::replace(&mut self.attached_debugger, false);
+        if let Some(driver) = self.driver.take() {
+            if attached_debugger
+                && let Err(error) = CdpClient::new(&driver)
+                    .execute("Browser.close", json!({}))
+                    .await
+            {
+                tracing::debug!(%error, "failed to close attached CDP browser on quit");
+            }
+            driver.quit().await?;
+        }
+        if let Some(mut process) = self.driver_process.take() {
+            process.kill();
+        }
+        // The browser is gone, so its screen can be too.
+        self.virtual_display = None;
+        Ok(())
+    }
+}
+
+impl Drop for BrowserSession {
+    /// Best-effort cleanup when a session is dropped without an explicit
+    /// `quit()` call. This improves disposability (Twelve-Factor IX) by
+    /// reducing leaked browser/driver processes in short-lived scripts.
+    fn drop(&mut self) {
+        if self.reuse.is_some() {
+            // The browser stays open; the lease, dropped with the session,
+            // gives it back.
+            self.keep_browser_open();
+            return;
+        }
+        if self.driver.is_none() {
+            return;
+        }
+        let attached_debugger = std::mem::replace(&mut self.attached_debugger, false);
+        let driver = self.driver.take();
+        let process = self.driver_process.take();
+        let virtual_display = self.virtual_display.take();
+        #[cfg(feature = "plugins")]
+        let plugins = self.plugins.take();
+        // `drop` cannot await, so the cleanup runs in the background. It is
+        // registered so a program that exits next can wait for it with
+        // `common::shutdown::drain_cleanups`.
+        crate::common::shutdown::spawn_cleanup(async move {
+            #[cfg(feature = "plugins")]
+            if let Some(plugins) = plugins {
+                plugins.close().await;
+            }
+            if let Some(driver) = driver {
+                if attached_debugger
+                    && let Err(error) = CdpClient::new(&driver)
+                        .execute("Browser.close", json!({}))
+                        .await
+                {
+                    tracing::debug!(%error, "failed to close attached CDP browser during drop");
+                }
+                if let Err(error) = driver.quit().await {
+                    tracing::debug!(%error, "failed to quit WebDriver session during drop");
+                }
+            }
+            if let Some(mut process) = process {
+                process.kill();
+            }
+            drop(virtual_display);
+        });
     }
 }

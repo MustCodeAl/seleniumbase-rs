@@ -12,8 +12,10 @@ use tokio::process::Command;
 
 use super::NoBrowser;
 use crate::error::SeleniumBaseError;
+use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::{json_output, nonempty};
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 /// Maximum execution time for one `tokensave tool` invocation.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(15);
@@ -57,7 +59,7 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
                     "Path to an indexed project directory (defaults to the current directory)",
                 ),
             ),
-        tokensave_query,
+        |_, args| tokensave_query(args),
     )]
 }
 
@@ -142,15 +144,18 @@ fn parse_tool_stdout(raw: &str) -> Result<Output, ToolError> {
 }
 
 /// Handles the `tokensave_query` MCP tool call.
-async fn tokensave_query(_ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, ToolError> {
+async fn tokensave_query(args: Args) -> Result<Output, ToolError> {
     let binary = which::which("tokensave").map_err(|err| {
-        ToolError::Failed(SeleniumBaseError::mcp(
-            "tokensave_query",
-            format!(
-                "tokensave CLI was not found on PATH ({err}); install with \
+        ToolError::Failed(
+            SeleniumBaseError::mcp(
+                "tokensave_query",
+                format!(
+                    "tokensave CLI was not found on PATH ({err:#}); install with \
                  `cargo binstall tokensave` or see https://github.com/aovestdipaperino/tokensave"
-            ),
-        ))
+                ),
+            )
+            .with_source(err),
+        )
     })?;
     run_tokensave(&binary, &args).await
 }
@@ -180,10 +185,13 @@ async fn run_tokensave(binary: &Path, args: &Args) -> Result<Output, ToolError> 
             ))
         })?
         .map_err(|err| {
-            ToolError::Failed(SeleniumBaseError::mcp(
-                "tokensave_query",
-                format!("failed to run {}: {err}", bin_buf.display()),
-            ))
+            ToolError::Failed(
+                SeleniumBaseError::mcp(
+                    "tokensave_query",
+                    format!("failed to run {}: {err:#}", bin_buf.display()),
+                )
+                .with_source(err),
+            )
         })?;
 
     if !output.status.success() {

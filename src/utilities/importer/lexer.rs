@@ -18,7 +18,7 @@ use std::fmt;
 pub(super) enum Dialect {
     /// JavaScript and TypeScript.
     Js,
-    /// Python.
+    /// Python Playwright scripts.
     Python,
 }
 
@@ -545,15 +545,20 @@ impl<'a> Lexer<'a> {
                             && self.rest().len() >= 6
                             && self.rest()[2..6].chars().all(|d| d.is_ascii_hexdigit()) =>
                     {
-                        let low = u32::from_str_radix(&self.rest()[2..6], 16).unwrap_or(0);
-                        if (0xDC00..=0xDFFF).contains(&low) {
-                            for _ in 0..6 {
-                                self.bump();
+                        let digits = &self.rest()[2..6];
+                        match u32::from_str_radix(digits, 16) {
+                            Ok(low) if (0xDC00..=0xDFFF).contains(&low) => {
+                                for _ in 0..6 {
+                                    self.bump();
+                                }
+                                let combined = 0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00);
+                                out.push(char::from_u32(combined).unwrap_or('\u{fffd}'));
                             }
-                            let combined = 0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00);
-                            out.push(char::from_u32(combined).unwrap_or('\u{fffd}'));
-                        } else {
-                            out.push('\u{fffd}');
+                            Ok(_) => out.push('\u{fffd}'),
+                            Err(error) => {
+                                tracing::debug!(%error, digits, "invalid surrogate hex escape");
+                                out.push('\u{fffd}');
+                            }
                         }
                     }
                     Some(code) => out.push(char::from_u32(code).unwrap_or('\u{fffd}')),

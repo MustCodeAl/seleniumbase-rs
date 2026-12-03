@@ -113,9 +113,10 @@ pub fn ensure_port_is_free(port: u16) -> Result<(), SeleniumBaseError> {
         .map(drop)
         .map_err(|error| {
             SeleniumBaseError::invalid_config(format!(
-                "port {port} on 127.0.0.1 is not free ({error}); another browser may already \
+                "port {port} on 127.0.0.1 is not free ({error:#}); another browser may already \
                  be listening there. Pass --port 0 to let Chrome pick a free port, or another port"
             ))
+            .with_source(error)
         })
 }
 

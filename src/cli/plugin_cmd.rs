@@ -32,7 +32,7 @@ use std::path::Path;
 use crate::browser::config::BrowserConfig;
 use crate::config::plugins::{PLUGINS_ENV, PluginSelection};
 use crate::config::settings::Settings;
-#[cfg(any(feature = "plugins", doc))]
+#[cfg(doc)]
 use crate::error::ErrorKind;
 use crate::error::SeleniumBaseError;
 
@@ -278,6 +278,39 @@ impl PluginChoice {
             );
         }
     }
+
+    /// Formats `sbrs plugin list` output for this selection.
+    #[must_use]
+    pub fn list(&self) -> String {
+        list(&self.selection)
+    }
+
+    /// Formats `sbrs plugin info` output for `name` using this selection.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] when this build has no plugin called `name`.
+    pub fn info(&self, name: &str) -> Result<String, SeleniumBaseError> {
+        info(name, &self.selection)
+    }
+
+    /// Writes this plugin selection onto `settings`.
+    pub fn apply_to_settings(&self, settings: &mut Settings) {
+        settings.plugins = self.selection.clone();
+    }
+
+    /// Applies this plugin selection onto `config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] when plugins are disabled in this build, or
+    /// [`ErrorKind::Plugin`] when a plugin rejects the configuration.
+    pub fn apply_to_config(
+        &self,
+        config: BrowserConfig,
+    ) -> Result<BrowserConfig, SeleniumBaseError> {
+        apply_to_config(config, &self.selection)
+    }
 }
 
 /// Gives `config` the plugins `selection` names. The same as
@@ -438,7 +471,7 @@ pub fn check_origins_with(
     Ok(())
 }
 
-/// [`list`] for the plugins of `registry`.
+/// Formats the built-in plugin summary table from a caller-supplied `registry` and `selection`.
 #[cfg(feature = "plugins")]
 #[must_use]
 pub fn list_with(registry: &Registry, selection: &PluginSelection) -> String {
@@ -499,11 +532,11 @@ pub fn list_with(registry: &Registry, selection: &PluginSelection) -> String {
     text
 }
 
-/// [`info`] for the plugins of `registry`.
+/// Formats metadata and capability details for `name` within a caller-supplied `registry`.
 ///
 /// # Errors
 ///
-/// As [`info`].
+/// Returns an error when `name` is not registered in `registry`.
 #[cfg(feature = "plugins")]
 pub fn info_with(
     registry: &Registry,
@@ -642,15 +675,7 @@ fn unknown(name: &str, registry: &Registry) -> SeleniumBaseError {
 /// plugin error, as a usage error: exit status 2 and no advice about hooks.
 #[cfg(feature = "plugins")]
 fn as_usage_error(error: SeleniumBaseError) -> SeleniumBaseError {
-    match error.kind() {
-        ErrorKind::Plugin { plugin, reason } if plugin.is_empty() => {
-            SeleniumBaseError::invalid_config(reason.clone())
-        }
-        ErrorKind::Plugin { plugin, reason } => {
-            SeleniumBaseError::invalid_config(format!("plugin `{plugin}`: {reason}"))
-        }
-        _ => error,
-    }
+    error.into_plugin_usage_error()
 }
 
 /// The plugin `name` built with the options `selection` gives it, and, when it
@@ -858,22 +883,25 @@ fn read_task_input_from(
         let mut text = String::new();
         stdin.read_to_string(&mut text).map_err(|error| {
             SeleniumBaseError::invalid_config(format!(
-                "cannot read the task input from standard input: {error}"
+                "cannot read the task input from standard input: {error:#}"
             ))
+            .with_source(error)
         })?;
         (text, "standard input".to_owned())
     } else {
         let text = std::fs::read_to_string(source).map_err(|error| {
             SeleniumBaseError::invalid_config(format!(
-                "cannot read the task input file {source}: {error}"
+                "cannot read the task input file {source}: {error:#}"
             ))
+            .with_source(error)
         })?;
         (text, format!("file {source}"))
     };
     serde_json::from_str(&text).map_err(|error| {
         SeleniumBaseError::invalid_config(format!(
-            "the task input from {from} is not JSON: {error}"
+            "the task input from {from} is not JSON: {error:#}"
         ))
+        .with_source(error)
     })
 }
 
@@ -928,17 +956,21 @@ impl std::fmt::Debug for JsonlSink {
 }
 
 #[cfg(feature = "plugins")]
+fn to_plugin_error(error: &dyn std::error::Error) -> seleniumbase_rs_plugin::PluginError {
+    seleniumbase_rs_plugin::PluginError::other(format!("{error:#}"))
+}
+
+#[cfg(feature = "plugins")]
 impl seleniumbase_rs_plugin::Sink for JsonlSink {
     fn record(&self, line: &Value) -> seleniumbase_rs_plugin::Result<()> {
         use std::io::Write as _;
 
-        let mut text = serde_json::to_string(line)
-            .map_err(|error| seleniumbase_rs_plugin::PluginError::other(error.to_string()))?;
+        let mut text = serde_json::to_string(line).map_err(|e| to_plugin_error(&e))?;
         text.push('\n');
         let mut out = crate::common::poison::locked(&self.out);
         out.write_all(text.as_bytes())
             .and_then(|()| out.flush())
-            .map_err(|error| seleniumbase_rs_plugin::PluginError::other(error.to_string()))
+            .map_err(|e| to_plugin_error(&e))
     }
 }
 
@@ -970,9 +1002,9 @@ impl seleniumbase_rs_plugin::Prompt for TerminalPrompt {
         );
         tokio::task::spawn_blocking(|| std::io::stdin().read_line(&mut String::new()))
             .await
-            .map_err(|error| seleniumbase_rs_plugin::PluginError::other(error.to_string()))?
+            .map_err(|e| to_plugin_error(&e))?
             .map(drop)
-            .map_err(|error| seleniumbase_rs_plugin::PluginError::other(error.to_string()))
+            .map_err(|e| to_plugin_error(&e))
     }
 }
 

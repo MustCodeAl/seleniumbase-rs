@@ -34,10 +34,9 @@ use figment::{Metadata, Profile, Provider};
 
 use crate::config::browser_options::{ArgList, FileEntries, canonical_entries};
 use crate::config::env_vars::row_of;
-use crate::config::layers::{Given, Layer, Refused, describe, extract, merge_into};
-use crate::config::settings::{Settings, SettingsProblem};
+use crate::config::layers::{Layer, Refused, SettingsProblem, describe, merge_into};
 use crate::config::test_options::{OptionSpec, TEST_OPTIONS, Variables, read_variables};
-use crate::config::text::text_of;
+use crate::config::text::{Given, text_of};
 use crate::error::SeleniumBaseError;
 
 /// What a settings file says.
@@ -63,7 +62,8 @@ impl SettingsFile {
     /// every one.
     pub(crate) fn read(path: &Path) -> Result<Self, SeleniumBaseError> {
         let content = fs::read_to_string(path).map_err(|e| {
-            SeleniumBaseError::invalid_config(format!("failed to read settings: {e}"))
+            SeleniumBaseError::invalid_config(format!("failed to read settings: {e:#}"))
+                .with_source(e)
         })?;
         Self::parse(path, &content)
     }
@@ -76,18 +76,22 @@ impl SettingsFile {
         } else {
             "failed to parse settings"
         };
-        let failed = |error: &dyn std::fmt::Display| {
-            SeleniumBaseError::invalid_config(format!("{what}: {error}"))
-        };
         let parsed = if toml {
-            toml::from_str::<toml::Table>(content)
-                .map_err(|error| error.to_string())
-                .and_then(|table| serde_json::to_value(table).map_err(|e| e.to_string()))
+            let table = toml::from_str::<toml::Table>(content).map_err(|error| {
+                SeleniumBaseError::invalid_config(format!("{what}: {error:#}")).with_source(error)
+            })?;
+            serde_json::to_value(table).map_err(|error| {
+                SeleniumBaseError::invalid_config(format!("{what}: {error:#}")).with_source(error)
+            })?
         } else {
-            serde_json::from_str::<serde_json::Value>(content).map_err(|error| error.to_string())
+            serde_json::from_str::<serde_json::Value>(content).map_err(|error| {
+                SeleniumBaseError::invalid_config(format!("{what}: {error:#}")).with_source(error)
+            })?
         };
-        let serde_json::Value::Object(entries) = parsed.map_err(|error| failed(&error))? else {
-            return Err(failed(&"the file must hold one object"));
+        let serde_json::Value::Object(entries) = parsed else {
+            return Err(SeleniumBaseError::invalid_config(format!(
+                "{what}: the file must hold one object"
+            )));
         };
         let FileEntries {
             groups,
@@ -111,12 +115,13 @@ impl SettingsFile {
 
         // The tables and the settings of a group are the file's own values; figment's
         // extraction reads them with serde, as `check` finds out value by value.
-        let mut dict = match Value::serialize(serde_json::Value::Object(groups))
-            .map_err(|error| failed(&error))?
-        {
-            Value::Dict(_, dict) => dict,
-            _ => Dict::new(),
-        };
+        let mut dict =
+            match Value::serialize(serde_json::Value::Object(groups)).map_err(|error| {
+                SeleniumBaseError::invalid_config(format!("{what}: {error:#}")).with_source(error)
+            })? {
+                Value::Dict(_, dict) => dict,
+                _ => Dict::new(),
+            };
 
         // The flat keys of the browser and the session are the text of their variable.
         let mut texts: BTreeMap<&'static str, String> = BTreeMap::new();
@@ -186,33 +191,39 @@ impl SettingsFile {
         })
     }
 
-    /// The settings of the file alone, over the defaults.
+    /// Extracts a settings value from this file's validated layer, naming the file
+    /// and the key as the file wrote it on failure.
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for the first value that is refused, naming the file
-    /// and the key as the file wrote it.
-    pub(crate) fn settings(&self) -> Result<Settings, SeleniumBaseError> {
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for the first value that is refused.
+    pub(crate) fn extract_with<T>(
+        &self,
+        extract: impl FnOnce(&Layer) -> Result<T, Box<figment::Error>>,
+    ) -> Result<T, SeleniumBaseError> {
         if let Some(first) = self.refused.first() {
             return Err(SeleniumBaseError::invalid_config(inner_message(
                 &first.problem.error,
             )));
         }
-        extract(&[&self.layer]).map_err(|error| {
+        extract(&self.layer).map_err(|error| {
             SeleniumBaseError::invalid_config(format!("{}: {}", self.what, self.refusal(&error)))
         })
     }
 
     /// Every value of the file that is refused, in the order of the option table: the flat
-    /// values the readers refuse, then the values of the tables that serde refuses. Each one
-    /// that serde refuses is left out of the layer and the rest is read again, so that every
+    /// values the readers refuse, then the values of the tables that `probe` refuses. Each one
+    /// that `probe` refuses is left out of the layer and the rest is read again, so that every
     /// problem is found, and not only the first.
-    pub(crate) fn check(&mut self) -> Vec<Refused> {
+    pub(crate) fn check_with(
+        &mut self,
+        mut probe: impl FnMut(&Layer) -> Result<(), Box<figment::Error>>,
+    ) -> Vec<Refused> {
         let mut problems = std::mem::take(&mut self.refused);
         // A value in each table of the file is the most that can be refused, so the loop ends;
         // the bound is the guard against a key that cannot be left out.
         for _ in 0..TEST_OPTIONS.len() * 2 {
-            let Err(error) = extract(&[&self.layer]) else {
+            let Err(error) = probe(&self.layer) else {
                 break;
             };
             let path = error.path.join(".");
@@ -383,10 +394,9 @@ fn file_name(path: &Path) -> String {
 
 /// The text of an `InvalidConfig` error without the words that the error type puts before it.
 fn inner_message(error: &SeleniumBaseError) -> String {
-    match error.kind() {
-        crate::error::ErrorKind::InvalidConfig(text) => text.clone(),
-        _ => error.to_string(),
-    }
+    error
+        .invalid_config_message()
+        .map_or_else(|| error.to_string(), str::to_owned)
 }
 
 #[cfg(test)]

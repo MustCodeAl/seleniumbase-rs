@@ -8,8 +8,7 @@ fn send_sync<T: Send + Sync>() {}
 
 fn debug<T: Debug>() {}
 
-#[test]
-fn the_public_handles_are_send_and_sync() {
+const _: fn() = || {
     send_sync::<seleniumbase_rs::BaseCase>();
     send_sync::<seleniumbase_rs::BrowserSession>();
     send_sync::<seleniumbase_rs::sb_cdp::Browser>();
@@ -21,19 +20,49 @@ fn the_public_handles_are_send_and_sync() {
     send_sync::<seleniumbase_rs::sb_cdp::Lease>();
     send_sync::<seleniumbase_rs::sb_cdp::Cookies>();
     send_sync::<seleniumbase_rs::api::run_settings::RunSettings>();
+    debug::<seleniumbase_rs::BaseCase>();
+    debug::<seleniumbase_rs::BrowserSession>();
+};
+
+#[test]
+fn the_public_handles_are_send_and_sync() {
+    let config = seleniumbase_rs::BrowserConfig::default();
+    let selector = seleniumbase_rs::utils::selectors::Selector::css("#submit");
+    let (sent_config, sent_selector) = std::thread::spawn(move || (config, selector))
+        .join()
+        .expect("worker thread returns Send types");
+    assert_eq!(sent_selector.as_str(), "#submit");
+    assert_eq!(
+        sent_config.browser.kind,
+        seleniumbase_rs::Browser::default()
+    );
 }
+
+#[cfg(feature = "testing")]
+const _: fn() = || {
+    send_sync::<seleniumbase_rs::testing::Sb>();
+    send_sync::<seleniumbase_rs::testing::SbCdp>();
+};
 
 #[cfg(feature = "testing")]
 #[test]
 fn the_fixtures_are_send_and_sync() {
-    send_sync::<seleniumbase_rs::testing::Sb>();
-    send_sync::<seleniumbase_rs::testing::SbCdp>();
+    let settings = seleniumbase_rs::Settings::default();
+    let sb = seleniumbase_rs::testing::Sb::new(settings.clone());
+    let cdp = seleniumbase_rs::testing::SbCdp::new(settings);
+    let (sb_debug, cdp_debug) = std::thread::spawn(move || (format!("{sb:?}"), format!("{cdp:?}")))
+        .join()
+        .expect("worker thread inspects fixtures");
+    assert!(sb_debug.starts_with("Sb {"), "{sb_debug}");
+    assert!(cdp_debug.starts_with("SbCdp {"), "{cdp_debug}");
 }
 
 #[test]
 fn the_main_types_have_debug() {
-    debug::<seleniumbase_rs::BaseCase>();
-    debug::<seleniumbase_rs::BrowserSession>();
+    let err = seleniumbase_rs::SeleniumBaseError::cdp_driver("disconnected");
+    let config = seleniumbase_rs::BrowserConfig::default();
+    assert!(format!("{err:?}").contains("disconnected"));
+    assert!(format!("{config:?}").contains("BrowserConfig"));
 }
 
 #[test]

@@ -1,7 +1,5 @@
 // Screenshot, PDF, and file helpers.
 
-use crate::api::misc_calls::SaveFileAs;
-
 impl BaseCase {
     /// Saves a full-page screenshot to the logs directory.
     ///
@@ -18,7 +16,7 @@ impl BaseCase {
     /// [`ErrorKind::WebDriver`] /
     /// [`ErrorKind::CdpDriver`] if capturing the screenshot fails.
     pub async fn save_screenshot(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
-        let dir = ensure_latest_logs_dir()?;
+        let dir = ensure_latest_logs_dir_async().await?;
         let path = crate::artifacts::confined_path(&dir, filename)?;
         self.session.screenshot(&path).await?;
         Ok(path)
@@ -36,7 +34,7 @@ impl BaseCase {
     /// a plain file name, [`ErrorKind::Io`] if creating the log folder or
     /// writing the PDF fails, or the errors of [`print_to_pdf`](Self::print_to_pdf).
     pub async fn save_as_pdf_to_logs(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
-        let dir = self.test_logs_dir()?;
+        let dir = self.test_logs_dir_async().await?;
         let path = crate::artifacts::confined_path(&dir, filename)?;
         self.print_to_pdf(&path).await?;
         Ok(path)
@@ -56,27 +54,12 @@ impl BaseCase {
     /// [`ErrorKind::CdpDriver`] if capturing the screenshot fails.
     pub async fn save_element_as_image_file(&mut self, selector: impl Into<Selector>, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
         let css: &Selector = &selector.into();
-        let dir = ensure_latest_logs_dir()?;
+        let dir = ensure_latest_logs_dir_async().await?;
         let path = crate::artifacts::confined_path(&dir, filename)?;
         let selector = shadow_find::checked(css)?;
         let element = self.session.find(selector).await?;
-        fs::write(&path, element.screenshot_png().await?)?;
+        tokio::fs::write(&path, element.screenshot_png().await?).await?;
         Ok(path)
-    }
-
-    /// Fetches `file_url` and saves it as `new_file_name`, as Python's
-    /// `save_file_as(file_url, new_file_name, destination_folder=None)` does:
-    /// [`download_file`](Self::download_file) under a name of your choosing.
-    /// Returns the path of the file. The keyword is
-    /// [`SaveFileAs::destination_folder`].
-    ///
-    /// `new_file_name` must be a plain file name, as for [`Self::save_screenshot`].
-    pub fn save_file_as<'a>(
-        &'a self,
-        file_url: &'a str,
-        new_file_name: &'a str,
-    ) -> SaveFileAs<'a> {
-        SaveFileAs::new(self, file_url, new_file_name)
     }
 
     /// Reads the contents of a file from the logs directory.

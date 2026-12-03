@@ -24,9 +24,10 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use super::ctx::{Ctx, ProbeFuture, ToolDef};
 use super::failure::shorten;
-use super::host::ProbeFuture;
-use super::{Args, Ctx, Effect, Prop, Schema, ToolDef, ToolError};
+use super::schema::{Prop, Schema};
+use super::tool::{Args, Effect, ToolError};
 use crate::error::SeleniumBaseError;
 use crate::utils::selectors::SelectorRef;
 
@@ -167,7 +168,7 @@ pub(super) fn environment_tools<S: Send + 'static>() -> Vec<ToolDef<S>> {
          running. Needs no browser.",
         Effect::Inspect,
         Schema::new(),
-        environment::diagnose_environment::<S>,
+        |ctx, _| environment::diagnose_environment::<S>(ctx),
     )]
 }
 

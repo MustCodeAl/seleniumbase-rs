@@ -36,8 +36,8 @@ use serde_json::Value;
 use tokio::sync::oneshot;
 
 use crate::common::debug_prompt::PromptPage;
+use crate::core::deadline::Deadline;
 use crate::error::{Result, SeleniumBaseError};
-use crate::testing::Deadline;
 use crate::testing::lifecycle::{
     Finalizer, Lifecycle, Plan, TerminalPrompter, TestCase, say_on_stderr,
 };
@@ -161,9 +161,12 @@ impl<C: TestCase + 'static> Scenario<C> {
             .name("sb-scenario".to_owned())
             .spawn(move || run_thread(&plan, &finalizers, &launch, ready))
             .map_err(|error| {
-                SeleniumBaseError::test_lifecycle(format!(
-                    "the scenario's browser thread did not start: {error}"
-                ))
+                SeleniumBaseError::new(
+                    crate::error::ErrorKind::TestLifecycle(
+                        "the scenario's browser thread did not start".to_owned(),
+                    ),
+                    error,
+                )
             })?;
         match handover.await {
             Ok(Ok((case, back))) => Ok(Self {
@@ -173,15 +176,40 @@ impl<C: TestCase + 'static> Scenario<C> {
             }),
             Ok(Err(error)) => {
                 // The thread has nothing more to do once it has said why.
-                let _ = thread.join();
+                match tokio::task::spawn_blocking(move || thread.join()).await {
+                    Ok(Ok(Ok(()))) => {}
+                    Ok(Ok(Err(thread_error))) => {
+                        tracing::warn!(
+                            error = %thread_error,
+                            "scenario browser thread failed after launch error"
+                        );
+                    }
+                    Ok(Err(_panic)) => {
+                        tracing::warn!("scenario browser thread panicked after launch error");
+                    }
+                    Err(join_error) => {
+                        tracing::warn!(
+                            error = %join_error,
+                            "failed to wait for scenario browser thread"
+                        );
+                    }
+                }
                 Err(error)
             }
-            Err(_) => Err(match thread.join() {
-                Err(_) => SeleniumBaseError::test_lifecycle(
-                    "the scenario's browser thread panicked".to_owned(),
-                ),
-                Ok(_) => lost(),
-            }),
+            Err(_) => Err(
+                match tokio::task::spawn_blocking(move || thread.join()).await {
+                    Ok(Err(_)) => SeleniumBaseError::test_lifecycle(
+                        "the scenario's browser thread panicked".to_owned(),
+                    ),
+                    Ok(Ok(_)) => lost(),
+                    Err(join_error) => SeleniumBaseError::new(
+                        crate::error::ErrorKind::TestLifecycle(
+                            "waiting for the scenario's browser thread failed".to_owned(),
+                        ),
+                        join_error,
+                    ),
+                },
+            ),
         }
     }
 
@@ -205,6 +233,16 @@ impl<C: TestCase + 'static> Scenario<C> {
         self.case
             .as_mut()
             .expect("the case is only taken when the scenario is dropped")
+    }
+}
+
+impl Scenario<crate::api::runner::CdpCase> {
+    pub(crate) fn browser(&self) -> &crate::sb_cdp::Browser {
+        self.case().browser()
+    }
+
+    pub(crate) fn page(&self) -> &crate::sb_cdp::Page {
+        self.case().page()
     }
 }
 
@@ -261,6 +299,7 @@ fn run_thread<C: TestCase>(
             prompter: &TerminalPrompter,
             finalizers,
             say: &say_on_stderr,
+            panic_hook: crate::common::color::install_panic_hook,
         };
         let result = lifecycle
             .run(
@@ -312,9 +351,7 @@ fn watch_panics() {
     HOOK.call_once(|| {
         // The coloured hook goes in first, so this one wraps it. `install_panic_hook` acts once,
         // so the lifecycle's later call cannot replace this watcher and lose the message.
-        if !cfg!(test) {
-            crate::common::color::install_panic_hook();
-        }
+        crate::common::color::install_panic_hook();
 
         let earlier = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {

@@ -11,23 +11,6 @@ enum Ready {
     Clickable,
 }
 
-/// What [`BaseCase::load_cookies_with`] does with the expiry of the cookies it
-/// adds. Python's `expiry` argument of `load_cookies`, as a type.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum CookieExpiry {
-    /// Drop the expiry, so the cookies last for the browser session (Python's
-    /// `expiry=False`). The default.
-    #[default]
-    Session,
-    /// Expire the cookies 24 hours from now (Python's `expiry=True`).
-    Day,
-    /// Keep the expiry the cookies were saved with (Python's `expiry=-1`).
-    Saved,
-    /// Expire the cookies this many minutes from now (Python's
-    /// `expiry=minutes`). Zero drops the expiry, like [`Session`](Self::Session).
-    Minutes(u32),
-}
-
 /// `<base>/saved_cookies/<file name>`: the file Python's cookie helpers use
 /// for the cookies called `name`.
 ///
@@ -48,18 +31,14 @@ fn saved_cookies_path(base: &Path, name: &str) -> Result<PathBuf, SeleniumBaseEr
 /// Returns [`ErrorKind::InvalidConfig`] if the file cannot be read or
 /// is not JSON.
 fn read_saved_cookies(path: &Path) -> Result<Value, SeleniumBaseError> {
-    let text = std::fs::read_to_string(path).map_err(|e| {
-        SeleniumBaseError::invalid_config(format!(
-            "Failed to read the cookies in {}: {e}",
+    let text = std::fs::read_to_string(path).map_err(|e| { SeleniumBaseError::invalid_config(format!(
+            "Failed to read the cookies in {}: {e:#}",
             path.display()
-        ))
-    })?;
-    serde_json::from_str(text.trim()).map_err(|e| {
-        SeleniumBaseError::invalid_config(format!(
-            "{} does not hold cookies as JSON: {e}",
+        )).with_source(e) })?;
+    serde_json::from_str(text.trim()).map_err(|e| { SeleniumBaseError::invalid_config(format!(
+            "{} does not hold cookies as JSON: {e:#}",
             path.display()
-        ))
-    })
+        )).with_source(e) })
 }
 
 /// The host of `origin` (`scheme://host[:port]`) without its port: a cookie's
@@ -103,12 +82,10 @@ fn saved_cookie(entry: Value, path: &Path) -> Result<Cookie, SeleniumBaseError> 
             path.display()
         )));
     }
-    serde_json::from_value(entry).map_err(|e| {
-        SeleniumBaseError::invalid_config(format!(
-            "{} holds a cookie that cannot be used: {e}",
+    serde_json::from_value(entry).map_err(|e| { SeleniumBaseError::invalid_config(format!(
+            "{} holds a cookie that cannot be used: {e:#}",
             path.display()
-        ))
-    })
+        )).with_source(e) })
 }
 
 /// The time now, in whole seconds since the Unix epoch.
@@ -214,10 +191,10 @@ impl BaseCase {
         let element = self.find_element(css).await?;
         let rect = element.bounding_box().await?;
         let metrics = self
-            .execute_script(&format!("return {};", crate::utils::geometry::WINDOW_METRICS_SCRIPT))
+            .execute_script(&format!("return {};", crate::base::geometry::WINDOW_METRICS_SCRIPT))
             .await?;
         let metrics: [f64; 6] = serde_json::from_value(metrics)?;
-        Ok(crate::utils::geometry::screen_rect(rect, metrics))
+        Ok(crate::base::geometry::screen_rect(rect, metrics))
     }
 
     /// The centre of the element in screen coordinates. Corresponds to
@@ -243,34 +220,24 @@ impl BaseCase {
         js_escape(code)
     }
 
-    /// Shows `message` in the page with Messenger and, by default, waits for it
-    /// to go. Python's `post_message(message, duration=None, pause=True,
-    /// style="info")`: the message is the argument, and `.duration(..)`,
-    /// `.pause(..)` and `.style(..)` are the keywords; see [`PostMessage`].
-    /// The message is HTML, as in Python. It stays for the run's message
-    /// duration (2.55 s unless `RunSettingsBuilder::message_duration` says
-    /// otherwise), at most 0.75 s where nobody watches, and the call returns
-    /// 0.15 s after it has gone. Where Messenger cannot be loaded the message
-    /// is printed instead, as in Python, so awaiting the builder does not fail
-    /// because of the page.
-    pub fn post_message<'a>(&'a self, message: &'a str) -> PostMessage<'a> {
-        PostMessage::new(self, message, MessageStyle::Info)
-    }
-
-    /// Shows the message `call` describes and waits as it asks: the work of
-    /// awaiting a [`PostMessage`]. The message stays for `call`'s duration, else
-    /// the run's message duration, at most 0.75 s where nobody watches.
-    pub(crate) async fn show_messenger_message(&self, call: &PostMessage<'_>) {
-        let shown = self.message_time(call.duration);
+    /// Shows `message` in the page using Messenger and optionally pauses.
+    pub(crate) async fn show_messenger_message(
+        &self,
+        message: &str,
+        duration: Option<Duration>,
+        pause: bool,
+        style: MessageStyle,
+    ) {
+        let shown = self.message_time(duration);
         let options = MessageOptions {
             duration: shown,
-            pause: call.pause,
-            style: call.style,
+            pause,
+            style,
         };
-        if !self.post_with_messenger(call.message, &options).await {
-            println!("{}", fallback_line(call.style, call.message));
+        if !self.post_with_messenger(message, &options).await {
+            println!("{}", fallback_line(style, message));
         }
-        if call.pause {
+        if pause {
             tokio::time::sleep(shown + MESSAGE_SETTLE).await;
         }
     }
@@ -330,7 +297,7 @@ impl BaseCase {
         let file = Path::new(name).file_name().ok_or_else(|| {
             SeleniumBaseError::invalid_config(format!("{name:?} is not a usable file name"))
         })?;
-        let path = self.test_logs_dir()?.join(file);
+        let path = self.test_logs_dir_async().await?.join(file);
         self.save_page_source_to_path(&path).await?;
         Ok(path)
     }
@@ -344,7 +311,11 @@ impl BaseCase {
     ///
     /// Returns an error if the screenshot cannot be taken or written.
     pub async fn save_teardown_screenshot(&self) -> Result<PathBuf, SeleniumBaseError> {
-        let path = artifact_path(&self.test_logs_dir()?, "teardown_screenshot", "png");
+        let path = artifact_path(
+            &self.test_logs_dir_async().await?,
+            "teardown_screenshot",
+            "png",
+        );
         self.save_screenshot_to_path(&path).await?;
         Ok(path)
     }
@@ -411,7 +382,7 @@ impl BaseCase {
     /// file name, and the I/O error if the file exists but cannot be removed.
     pub async fn delete_saved_cookies(&self, name: &str) -> Result<(), SeleniumBaseError> {
         let path = saved_cookies_path(&std::env::current_dir()?, name)?;
-        match std::fs::remove_file(&path) {
+        match tokio::fs::remove_file(&path).await {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
         }

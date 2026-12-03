@@ -1,5 +1,5 @@
 // Tests of `switch_to_frame`, `frame_switch`, `switch_to_window` and
-// `switch_to_alert` against a small fake browser behind the mock WebDriver in
+// `switch_to_alert` against a small fake browser behind the scripted test WebDriver in
 // `webdriver_support`: frames (with an id, a name, a display state and frames
 // inside), windows, and an alert. The tests that a real Chrome does the same are
 // in `tests/frames_windows_alerts_chrome.rs`.
@@ -130,7 +130,10 @@ mod tests_switching {
                 ("GET", path) if path.starts_with("/element/f") && path.ends_with("/displayed") => {
                     let index = path["/element/f".len()..path.len() - "/displayed".len()]
                         .parse::<usize>()
-                        .unwrap_or(usize::MAX);
+                        .unwrap_or_else(|error| {
+                            eprintln!("invalid test frame path {path:?}: {error}");
+                            usize::MAX
+                        });
                     match self.here().get(index) {
                         Some(frame) => Reply::Value(json!(frame.displayed)),
                         None => Reply::Error(404, "stale element reference"),
@@ -210,12 +213,7 @@ mod tests_switching {
     /// A driver backed by a [`Fake`] whose page holds `frames`, and the fake
     /// itself, so a test can look at the browser and change it.
     fn start(frames: Vec<FakeFrame>) -> (MockWebDriver, Arc<Mutex<Fake>>) {
-        let fake = Arc::new(Mutex::new(Fake::new(frames)));
-        let shared = Arc::clone(&fake);
-        let driver = MockWebDriver::start(json!({}), move |request| {
-            shared.lock().expect("the fake browser").answer(request)
-        });
-        (driver, fake)
+        super::webdriver_support::start_with(Fake::new(frames), Fake::answer)
     }
 
     /// The frames the driver is in, as the path of indexes.

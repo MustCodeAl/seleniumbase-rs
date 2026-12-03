@@ -123,7 +123,7 @@ impl Target {
 pub struct ServerSummary {
     /// The server's name.
     pub name: String,
-    /// Its version.
+    /// Implementation release string reported during MCP handshake.
     pub version: String,
     /// A display title, when it has one.
     pub title: Option<String>,
@@ -233,7 +233,7 @@ pub struct PromptSummary {
     pub title: Option<String>,
     /// What the prompt is for.
     pub description: Option<String>,
-    /// Its arguments.
+    /// Declared template placeholders accepted when rendering the prompt.
     pub arguments: Vec<PromptArgSummary>,
 }
 
@@ -332,7 +332,10 @@ fn client_info() -> ClientConfig {
         "clientInfo": { "name": "sbrs-mcp", "version": env!("CARGO_PKG_VERSION") },
     });
     // The fields are public API of the protocol; a mismatch is a bug of this module.
-    serde_json::from_value(info).unwrap_or_default()
+    serde_json::from_value(info).unwrap_or_else(|error| {
+        tracing::error!(%error, "failed to deserialize MCP ClientConfig literal; using defaults");
+        ClientConfig::default()
+    })
 }
 
 impl McpClient {
@@ -368,8 +371,9 @@ impl McpClient {
                 let mut child = command.spawn().map_err(|error| {
                     SeleniumBaseError::mcp(
                         &label,
-                        format!("cannot start {}: {error}", program.display()),
+                        format!("cannot start {}: {error:#}", program.display()),
                     )
+                    .with_source(error)
                 })?;
                 let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
                     end_child(&mut child, Duration::ZERO).await;
@@ -508,7 +512,9 @@ impl McpClient {
         on_progress: Option<ProgressCallback>,
     ) -> Result<CallOutcome, SeleniumBaseError> {
         let params = serde_json::from_value(json!({ "name": tool, "arguments": arguments }))
-            .map_err(|error| SeleniumBaseError::mcp(&self.label, error.to_string()))?;
+            .map_err(|error| {
+                SeleniumBaseError::mcp(&self.label, format!("{error:#}")).with_source(error)
+            })?;
         self.set_progress(on_progress);
         let answer = self
             .request("tools/call", self.service.call_tool(params))
@@ -569,8 +575,9 @@ impl McpClient {
         &self,
         uri: &str,
     ) -> Result<Vec<ResourceContent>, SeleniumBaseError> {
-        let params = serde_json::from_value(json!({ "uri": uri }))
-            .map_err(|error| SeleniumBaseError::mcp(&self.label, error.to_string()))?;
+        let params = serde_json::from_value(json!({ "uri": uri })).map_err(|error| {
+            SeleniumBaseError::mcp(&self.label, format!("{error:#}")).with_source(error)
+        })?;
         let answer = self
             .request("resources/read", self.service.read_resource(params))
             .await?;
@@ -631,7 +638,9 @@ impl McpClient {
         arguments: Map<String, Value>,
     ) -> Result<PromptOutcome, SeleniumBaseError> {
         let params = serde_json::from_value(json!({ "name": name, "arguments": arguments }))
-            .map_err(|error| SeleniumBaseError::mcp(&self.label, error.to_string()))?;
+            .map_err(|error| {
+                SeleniumBaseError::mcp(&self.label, format!("{error:#}")).with_source(error)
+            })?;
         let answer = self
             .request("prompts/get", self.service.get_prompt(params))
             .await?;

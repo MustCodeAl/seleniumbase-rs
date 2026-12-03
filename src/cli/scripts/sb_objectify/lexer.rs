@@ -4,6 +4,8 @@
 //! punctuation, string literals (plain and raw) and, as one kind, everything else. Every token
 //! keeps its byte range, so a caller can edit the source text around it.
 
+use crate::utils::translate::scenario::string_end;
+
 /// What a token is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -28,14 +30,145 @@ pub(super) struct Token {
 /// The tokens of a source text, without its whitespace and comments.
 #[derive(Debug, Default)]
 pub(super) struct Lexed {
-    pub(super) tokens: Vec<Token>,
+    tokens: Vec<Token>,
     /// For a bracket, the index of the token that closes or opens it.
-    pub(super) partner: Vec<Option<usize>>,
+    partner: Vec<Option<usize>>,
     /// The byte ranges of the strings and block comments that contain a line break.
     multiline: Vec<(usize, usize)>,
 }
 
 impl Lexed {
+    /// How many tokens are in the lexed stream.
+    pub(super) fn len(&self) -> usize {
+        self.tokens.len()
+    }
+
+    /// The kind of the token at `index`, if present.
+    pub(super) fn kind(&self, index: usize) -> Option<Kind> {
+        self.tokens.get(index).map(|token| token.kind)
+    }
+
+    /// Whether the token at `index` has `kind`.
+    pub(super) fn is_kind(&self, index: usize, kind: Kind) -> bool {
+        self.tokens
+            .get(index)
+            .is_some_and(|token| token.kind == kind)
+    }
+
+    /// Byte range `(start, end)` spanned from token `first` through `last`.
+    pub(super) fn span(&self, first: usize, last: usize) -> Option<(usize, usize)> {
+        let head = self.tokens.get(first)?;
+        let tail = self.tokens.get(last)?;
+        Some((head.start, tail.end))
+    }
+
+    /// Byte range `(start, end)` if token `index` is a string literal.
+    pub(super) fn str_span(&self, index: usize) -> Option<(usize, usize)> {
+        let token = self.tokens.get(index)?;
+        (token.kind == Kind::Str).then_some((token.start, token.end))
+    }
+
+    /// Whether `source` consists of a single string literal spanning all bytes.
+    pub(super) fn is_single_str(&self, source_len: usize) -> bool {
+        matches!(
+            self.tokens.as_slice(),
+            [token] if token.kind == Kind::Str && token.start == 0 && token.end == source_len
+        )
+    }
+
+    /// Closing parenthesis token index if `index` is an identifier called via `.name(...)`.
+    pub(super) fn method_call_close(&self, index: usize) -> Option<usize> {
+        let is_call = index > 0 && self.is_punct(index - 1, b'.') && self.is_punct(index + 1, b'(');
+        if !is_call {
+            return None;
+        }
+        self.partner.get(index + 1).copied().flatten()
+    }
+
+    /// Token ranges of comma-separated arguments inside `(from..close)`.
+    pub(super) fn call_arguments(&self, from: usize, close: usize) -> Vec<std::ops::Range<usize>> {
+        let mut arguments = Vec::new();
+        let mut begin = from;
+        let mut i = from;
+        while i < close {
+            match self.tokens[i].kind {
+                Kind::Punct(b'(' | b'[' | b'{') => {
+                    if let Some(Some(end)) = self.partner.get(i) {
+                        i = *end;
+                    }
+                }
+                Kind::Punct(b',') => {
+                    if begin < i {
+                        arguments.push(begin..i);
+                    }
+                    begin = i + 1;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        if begin < close {
+            arguments.push(begin..close);
+        }
+        arguments
+    }
+
+    /// Whether a top-level `mod <name>` declaration is present.
+    pub(super) fn has_top_level_mod(&self, source: &str, name: &str) -> bool {
+        let mut depth = 0_usize;
+        for (index, token) in self.tokens.iter().enumerate() {
+            match token.kind {
+                Kind::Punct(b'{') => depth += 1,
+                Kind::Punct(b'}') => depth = depth.saturating_sub(1),
+                Kind::Ident
+                    if depth == 0
+                        && self.is_ident(source, index, "mod")
+                        && self.is_ident(source, index + 1, name) =>
+                {
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// Byte offset where the first item after any `#![...]` inner attributes begins.
+    pub(super) fn first_item_start(&self) -> Option<usize> {
+        let mut first = 0;
+        while self.is_punct(first, b'#')
+            && self.is_punct(first + 1, b'!')
+            && self.is_punct(first + 2, b'[')
+        {
+            match self.partner[first + 2] {
+                Some(close) => first = close + 1,
+                None => break,
+            }
+        }
+        self.tokens.get(first).map(|token| token.start)
+    }
+
+    /// Byte offset of a top-level `mod <name>;` token, if any.
+    pub(super) fn top_level_mod_semicolon_start(&self, source: &str, name: &str) -> Option<usize> {
+        let mut depth = 0_usize;
+        for (index, token) in self.tokens.iter().enumerate() {
+            match token.kind {
+                Kind::Punct(b'{') => depth += 1,
+                Kind::Punct(b'}') => depth = depth.saturating_sub(1),
+                Kind::Ident
+                    if depth == 0
+                        && self.is_ident(source, index, "mod")
+                        && self.is_ident(source, index + 1, name)
+                        && self.is_punct(index + 2, b';') =>
+                {
+                    return Some(token.start);
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
     /// The text of the token at `index`; empty when there is none.
     pub(super) fn text<'a>(&self, source: &'a str, index: usize) -> &'a str {
         self.tokens
@@ -183,19 +316,6 @@ fn block_comment_end(bytes: &[u8], start: usize) -> usize {
             }
         } else {
             i += 1;
-        }
-    }
-    bytes.len()
-}
-
-/// The end of the string whose opening quote is at `quote`.
-fn string_end(bytes: &[u8], quote: usize) -> usize {
-    let mut i = quote + 1;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' => i += 2,
-            b'"' => return i + 1,
-            _ => i += 1,
         }
     }
     bytes.len()

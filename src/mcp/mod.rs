@@ -27,24 +27,41 @@
 //! # }
 //! ```
 
+#[path = "runtime/ctx.rs"]
+mod ctx;
 mod devtools;
 #[cfg(feature = "plugin-imap")]
+#[path = "tools/email.rs"]
 mod email;
+#[path = "tools/export.rs"]
 mod export;
+#[path = "state/failure.rs"]
 mod failure;
 
+#[path = "runtime/host.rs"]
 mod host;
+#[path = "runtime/http.rs"]
 mod http;
+#[path = "state/journal.rs"]
 mod journal;
+#[path = "state/pagetools.rs"]
 mod pagetools;
 
+#[path = "runtime/progress.rs"]
 mod progress;
+#[path = "state/prompts.rs"]
 mod prompts;
+#[path = "state/refs.rs"]
 mod refs;
+#[path = "state/resources.rs"]
 mod resources;
+#[path = "runtime/schema.rs"]
 mod schema;
+#[path = "runtime/support.rs"]
 mod support;
+#[path = "runtime/tool.rs"]
 mod tool;
+#[path = "tools/webdriver.rs"]
 mod webdriver;
 
 pub mod cdp;
@@ -54,13 +71,15 @@ pub mod client;
 pub mod dev;
 pub mod driver;
 pub mod sb;
+#[path = "tools/stealth.rs"]
 mod stealth;
 
-pub use failure::FailureReport;
-pub use host::{
-    Closeable, Ctx, Host, OUTPUT_DIR_VAR, Session, Settings, SettingsBuilder, Started,
-    UNTRUSTED_META_KEY, UNTRUSTED_NOTICE,
+pub use ctx::{
+    Closeable, Ctx, OUTPUT_DIR_VAR, Profile, Session, Settings, SettingsBuilder, Started, ToolDef,
+    ToolFuture,
 };
+pub use failure::FailureReport;
+pub use host::{Host, UNTRUSTED_META_KEY, UNTRUSTED_NOTICE};
 pub use http::{
     DEFAULT_IDLE, DEFAULT_LISTEN, DEFAULT_MAX_SESSIONS, DEFAULT_PATH, HttpOptions,
     HttpOptionsBuilder, HttpServer, TOKEN_VAR, generate_token, serve_http,
@@ -75,7 +94,7 @@ pub use schema::{Prop, Schema};
 /// The type of the bearer token (`HttpOptions::token`, `generate_token`,
 /// `client::Target::Http`) and the trait whose `expose_secret` reads it.
 pub use secrecy::{ExposeSecret, SecretString};
-pub use tool::{Args, Effect, Output, ToolDef, ToolError, ToolFuture};
+pub use tool::{Args, Effect, Output, ToolError};
 
 use std::time::Duration;
 
@@ -89,54 +108,6 @@ use crate::common::shutdown::{
     Outcome, Shutdown, cleanup_within, drain_cleanups, timeout_from_env,
 };
 use crate::error::SeleniumBaseError;
-
-/// Which server to run.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Profile {
-    /// The Pure CDP engine: no WebDriver.
-    Cdp,
-    /// WebDriver with the `Driver()` toolset.
-    Driver,
-    /// WebDriver with the broader `SB()` toolset and the stealth tools.
-    Sb,
-    /// No browser: tools for developing with the library, using `sbrs` and
-    /// diagnosing problems. Load it next to one of the others.
-    Dev,
-}
-
-impl Profile {
-    /// Every profile, in the order they are documented.
-    pub const ALL: [Self; 4] = [Self::Cdp, Self::Driver, Self::Sb, Self::Dev];
-
-    /// The name used on the command line.
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Cdp => "cdp",
-            Self::Driver => "driver",
-            Self::Sb => "sb",
-            Self::Dev => "dev",
-        }
-    }
-}
-
-impl std::str::FromStr for Profile {
-    type Err = crate::error::SeleniumBaseError;
-
-    fn from_str(name: &str) -> Result<Self, Self::Err> {
-        Self::ALL
-            .into_iter()
-            .find(|profile| profile.name() == name)
-            .ok_or_else(|| {
-                let known: Vec<_> = Self::ALL.iter().map(|profile| profile.name()).collect();
-                crate::error::SeleniumBaseError::parse(
-                    name,
-                    format!("an MCP server profile: {}", known.join(", ")),
-                )
-            })
-    }
-}
 
 /// Runs the chosen server over stdio until the client disconnects or the
 /// process is sent SIGINT or SIGTERM, then closes the browser.

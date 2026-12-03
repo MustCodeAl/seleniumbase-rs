@@ -16,8 +16,6 @@
 //! when it imports a path this file does not list. No feature is needed: the plugin takes this
 //! crate with `default-features = false`.
 
-#![allow(dead_code, unused_imports)]
-
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -34,57 +32,109 @@ fn is_debug_and_clone<T: Debug + Clone>() {}
 
 fn is_send_and_sync<T: Send + Sync + 'static>() {}
 
-/// `DevToolsChannel` derives `Debug` and `Clone` over a `Browser` and a `CdpInbox`, and hands
-/// them and `Page` to callbacks on other threads.
-#[test]
-fn the_types_the_plugin_derives_and_shares_over() {
+const _: fn() = || {
     is_debug_and_clone::<Browser>();
     is_debug_and_clone::<CdpInbox>();
     is_debug_and_clone::<CdpRequest>();
     is_send_and_sync::<Browser>();
     is_send_and_sync::<CdpInbox>();
     is_send_and_sync::<Page>();
+};
+
+/// `DevToolsChannel` derives `Debug` and `Clone` over a `Browser` and a `CdpInbox`, and hands
+/// them and `Page` to callbacks on other threads.
+#[test]
+fn the_types_the_plugin_derives_and_shares_over() {
+    let request = CdpRequest {
+        id: 1,
+        method: "Runtime.evaluate".to_owned(),
+        params: json!({ "expression": "1 + 1" }),
+        session_id: Some("tab-1".to_owned()),
+    };
+    let debug = format!("{request:?}");
+    let cloned = request.clone();
+    let returned = std::thread::spawn(move || cloned)
+        .join()
+        .expect("worker thread returns cloned request");
+    assert_eq!(returned.id, 1);
+    assert_eq!(returned.method, "Runtime.evaluate");
+    assert_eq!(returned.session_id.as_deref(), Some("tab-1"));
+    assert!(debug.contains("Runtime.evaluate"), "{debug}");
 }
 
 /// `DevToolsChannel::new(transport: impl CdpTransport)` is called with a closure over a
 /// `CdpRequest`, and `cef::channel` and `webview2::channel` read every field of the request.
 #[test]
 fn a_closure_over_a_request_is_a_transport() {
-    fn takes_a_transport(_transport: impl CdpTransport) {}
+    fn run_transport(
+        transport: impl CdpTransport,
+        request: CdpRequest,
+    ) -> Result<(), TransportError> {
+        transport.send(request)
+    }
 
-    takes_a_transport(move |request: CdpRequest| -> Result<(), TransportError> {
-        // `cef::channel`.
-        let native: i32 = i32::try_from(request.id)?;
-        let mut message = json!({
-            "id": native,
-            "method": request.method,
-            "params": request.params,
-        });
-        if let Some(session) = request.session_id {
-            message["sessionId"] = Value::String(session);
-        }
-        let _text: String = message.to_string();
-        Ok(())
-    });
-    takes_a_transport(move |request: CdpRequest| -> Result<(), TransportError> {
-        // `webview2::channel`.
-        let inbox: Option<CdpInbox> = None;
-        let _inbox = inbox.as_ref().ok_or("the channel is not ready")?;
-        let _method: String = request.method;
-        let _params_json: String = request.params.to_string();
-        let _session_id: Option<String> = request.session_id;
-        let _id: u64 = request.id;
-        Err("the browser is gone".into())
-    });
+    let sample = || CdpRequest {
+        id: 42,
+        method: "Page.enable".to_owned(),
+        params: json!({}),
+        session_id: Some("s1".to_owned()),
+    };
+
+    let cef_result = run_transport(
+        move |request: CdpRequest| -> Result<(), TransportError> {
+            // `cef::channel`.
+            let native: i32 = i32::try_from(request.id)?;
+            let mut message = json!({
+                "id": native,
+                "method": request.method,
+                "params": request.params,
+            });
+            if let Some(session) = request.session_id {
+                message["sessionId"] = Value::String(session);
+            }
+            assert_eq!(message["id"], 42);
+            Ok(())
+        },
+        sample(),
+    );
+    assert!(cef_result.is_ok(), "{cef_result:?}");
+
+    let webview_err = run_transport(
+        move |request: CdpRequest| -> Result<(), TransportError> {
+            // `webview2::channel`.
+            let inbox: Option<CdpInbox> = None;
+            let _inbox = inbox.as_ref().ok_or("the channel is not ready")?;
+            let _method: String = request.method;
+            let _params_json: String = request.params.to_string();
+            let _session_id: Option<String> = request.session_id;
+            let _id: u64 = request.id;
+            Err("the browser is gone".into())
+        },
+        sample(),
+    )
+    .unwrap_err();
+    assert!(
+        webview_err.to_string().contains("the channel is not ready"),
+        "{webview_err}"
+    );
+
     // A `TransportError` is made from what the plugin's callbacks fail with.
-    takes_a_transport(|_: CdpRequest| -> Result<(), TransportError> {
-        let _parsed: Value = serde_json::from_slice(b"{}")?;
-        let _narrowed = i32::try_from(7_usize)?;
-        Ok(())
-    });
+    let ok = run_transport(
+        |_: CdpRequest| -> Result<(), TransportError> {
+            let _parsed: Value = serde_json::from_slice(b"{}")?;
+            let _narrowed = i32::try_from(7_usize)?;
+            Ok(())
+        },
+        sample(),
+    );
+    assert!(ok.is_ok(), "{ok:?}");
 }
 
 /// The calls of `DevToolsChannel` and the two bridges, in the types the plugin passes.
+#[expect(
+    dead_code,
+    reason = "compile-time API surface verification for Tauri plugin"
+)]
 async fn the_calls_the_plugin_makes(
     browser: &Browser,
     inbox: &CdpInbox,

@@ -20,7 +20,7 @@ pub(super) enum Value {
     Text(String),
     /// `#true` or `#false`.
     Flag(bool),
-    /// `#null`.
+    /// Explicit KDL literal indicating an absent value.
     Null,
 }
 
@@ -95,6 +95,12 @@ impl std::error::Error for SpecError {}
 type Parsed<T> = Result<T, SpecError>;
 
 /// The text of a document and where the reader is in it.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum BlockScope {
+    TopLevel,
+    Braced,
+}
+
 struct Reader<'a> {
     text: &'a str,
     at: usize,
@@ -212,14 +218,16 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn nodes(&mut self, nested: bool) -> Parsed<Vec<Node>> {
+    fn nodes(&mut self, scope: BlockScope) -> Parsed<Vec<Node>> {
         let mut nodes = Vec::new();
         loop {
             self.skip_between_nodes()?;
             match self.peek() {
-                None if nested => return self.error("a `{` is never closed"),
+                None if scope == BlockScope::Braced => {
+                    return self.error("a `{` is never closed");
+                }
                 None => return Ok(nodes),
-                Some('}') if nested => {
+                Some('}') if scope == BlockScope::Braced => {
                     self.next_char();
                     return Ok(nodes);
                 }
@@ -255,7 +263,7 @@ impl<'a> Reader<'a> {
                 Some('/') if self.starts_with("//") => return Ok(node),
                 Some('{') => {
                     self.next_char();
-                    node.children = self.nodes(true)?;
+                    node.children = self.nodes(BlockScope::Braced)?;
                     self.skip_inline()?;
                     return Ok(node);
                 }
@@ -272,7 +280,7 @@ impl<'a> Reader<'a> {
                 self.skip_inline()?;
                 if self.peek() == Some('{') {
                     self.next_char();
-                    self.nodes(true)?;
+                    self.nodes(BlockScope::Braced)?;
                 } else {
                     self.entry(&mut Node::default())?;
                 }
@@ -495,7 +503,7 @@ impl Token {
 
 /// The nodes of a KDL document.
 pub(super) fn parse_document(source: &str) -> Parsed<Vec<Node>> {
-    Reader::new(source).nodes(false)
+    Reader::new(source).nodes(BlockScope::TopLevel)
 }
 
 // ----------------------------------------------------------------------

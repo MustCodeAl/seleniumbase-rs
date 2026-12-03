@@ -15,6 +15,23 @@ impl BaseCase {
         self.qa_session.as_ref()
     }
 
+    /// Returns `true` if the active MasterQA session exists and every check passed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`] if no QA session is active.
+    pub fn qa_all_passed(&self) -> Result<bool, SeleniumBaseError> {
+        self.qa_session
+            .as_ref()
+            .map(MasterQaSession::all_passed)
+            .ok_or_else(|| SeleniumBaseError::unsupported("the QA session was lost".to_owned()))
+    }
+
+    /// How long MasterQA waits before popping up its confirmation prompt.
+    pub(crate) fn verify_delay(&self) -> Duration {
+        self.run_settings.verify_delay()
+    }
+
     /// Starts a new MasterQA verification session.
     pub fn start_qa_session(&mut self, title: &str) -> &mut MasterQaSession {
         self.qa_session.insert(MasterQaSession::new(title))
@@ -79,13 +96,13 @@ const MASTERQA_ALERT_SETTLE: Duration = Duration::from_millis(50);
 
 // What the checks of a MasterQA run need from the case: the dialog, its
 // fallback and the facts a result row records. The wrapper that keeps count
-// of the checks is [`MasterQA`](crate::api::master_qa::MasterQA).
+// of the checks is `MasterQA`.
 impl BaseCase {
     /// Shows MasterQA's check number `count`, asking `question`, and waits
     /// for the person's verdict: `true` for YES / PASS, `false` for NO / FAIL.
     ///
     /// The page is waited for first. The box is a jquery-confirm dialog
-    /// ([`jqc::masterqa_dialog_script`]); when the page cannot load
+    /// (`jqc::masterqa_dialog_script`); when the page cannot load
     /// jquery-confirm, the question is asked with the browser's own
     /// `confirm` box instead, as Python does.
     pub(crate) async fn masterqa_ask(
@@ -97,9 +114,12 @@ impl BaseCase {
         let script = jqc::masterqa_dialog_script(count, question);
         match self.run_jqc_dialog(&script, jqc::FOCUS_BOX).await {
             Ok(answer) => Ok(answer.button == jqc::MASTERQA_PASS),
-            Err(error) if matches!(error.kind(), ErrorKind::Download { .. }) => {
-                self.masterqa_confirm(question, crate::api::master_qa::MAX_IDLE_TIME_BEFORE_QUIT)
-                    .await
+            Err(error) if error.is_download() => {
+                self.masterqa_confirm(
+                    question,
+                    crate::api::master_qa_model::MAX_IDLE_TIME_BEFORE_QUIT,
+                )
+                .await
             }
             Err(error) => Err(error),
         }
@@ -138,7 +158,9 @@ impl BaseCase {
                 Err(_) => break,
             }
             if std::time::Instant::now() >= deadline {
-                let _ = self.quit().await;
+                if let Err(error) = self.quit().await {
+                    tracing::warn!(%error, "failed to quit browser after MasterQA idle timeout");
+                }
                 let seconds = if max_idle.subsec_nanos() == 0 {
                     max_idle.as_secs().to_string()
                 } else {
@@ -159,12 +181,16 @@ impl BaseCase {
     pub(crate) async fn masterqa_page_url(&self) -> String {
         match self.current_url().await {
             Ok(url) => url,
-            Err(_) => self
-                .execute_script("return document.URL")
-                .await
-                .ok()
-                .and_then(|url| url.as_str().map(str::to_owned))
-                .unwrap_or_default(),
+            Err(url_error) => {
+                tracing::debug!(%url_error, "MasterQA current_url failed; falling back to document.URL");
+                match self.execute_script("return document.URL").await {
+                    Ok(url) => url.as_str().map(str::to_owned).unwrap_or_default(),
+                    Err(script_error) => {
+                        tracing::debug!(%script_error, "MasterQA document.URL fallback failed");
+                        String::new()
+                    }
+                }
+            }
         }
     }
 
@@ -177,15 +203,25 @@ impl BaseCase {
     /// the first, as Python's MasterQA does after an error. It does what it
     /// can and ignores a failure.
     pub(crate) async fn masterqa_close_extra_window(&mut self) {
-        let Ok(handles) = self.all_window_handles().await else {
-            return;
+        let handles = match self.all_window_handles().await {
+            Ok(handles) => handles,
+            Err(error) => {
+                tracing::debug!(%error, "MasterQA could not list open windows");
+                return;
+            }
         };
         if handles.len() < 2 {
             return;
         }
-        let _ = self.switch_to_window(&handles[1]).await;
-        let _ = self.close_window().await;
-        let _ = self.switch_to_window(&handles[0]).await;
+        if let Err(error) = self.switch_to_window(&handles[1]).await {
+            tracing::debug!(%error, "failed to focus extra MasterQA window before closing");
+        }
+        if let Err(error) = self.close_window().await {
+            tracing::debug!(%error, "failed to close extra MasterQA window");
+        }
+        if let Err(error) = self.switch_to_window(&handles[0]).await {
+            tracing::debug!(%error, "failed to switch back to primary MasterQA window");
+        }
     }
 }
 
@@ -193,7 +229,7 @@ impl BaseCase {
 #[cfg(test)]
 mod tests_masterqa {
     use super::*;
-    use crate::api::master_qa::QaStep;
+    use crate::api::master_qa_model::QaStep;
 
     #[test]
     fn markdown_report_format() {
@@ -287,7 +323,7 @@ mod tests_masterqa {
     #[test]
     fn a_session_the_test_never_started_is_not_made_by_reporting() {
         let sb = BaseCase::with_session(BrowserConfig::default(), BrowserSession::disconnected());
-        let _ = sb.save_qa_report();
+        assert!(sb.save_qa_report().is_err());
         assert!(sb.qa_session().is_none());
     }
 }

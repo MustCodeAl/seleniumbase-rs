@@ -18,7 +18,7 @@
 //! so versions live side by side. An archive over [`MAX_ARCHIVE_BYTES`] is
 //! refused, an entry that would land outside its folder is not written, and
 //! the executable is made runnable (the execute bit, and on macOS no quarantine
-//! flag; see [`make_runnable`]).
+//! flag; see [`driver_access::make_runnable`](crate::browser::driver_access::make_runnable)).
 //!
 //! On a terminal each archive shows a progress bar. A pipe prints nothing.
 //!
@@ -39,19 +39,18 @@
 //! # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 //! ```
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use reqwest::Client;
 
-use crate::browser::binaries::{DOWNLOADS_DIR, find_executable};
+use crate::base::binaries::{DOWNLOADS_DIR, downloaded_driver_async, find_executable_async};
+use crate::base::driver_access::{CodeSignature, make_runnable_async};
+use crate::base::options::DriverVersion;
 use crate::browser::chrome_for_testing::{
-    downloaded_for_major, fetch_bytes, http_client, install_archive,
+    downloaded_for_major_async, fetch_bytes, http_client, install_archive,
 };
-use crate::browser::driver_access::{CodeSignature, make_runnable};
-use crate::browser::options::DriverVersion;
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// Where geckodriver is released.
 pub const GECKODRIVER_RELEASES: &str = "https://github.com/mozilla/geckodriver/releases";
@@ -95,7 +94,7 @@ pub(crate) const MSEDGEDRIVER_NAMES: [&str; 2] = ["msedgedriver", "msedgedriver.
 ///
 /// # Errors
 ///
-/// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) for a system geckodriver publishes
+/// Returns [`ErrorKind::Unsupported`] for a system geckodriver publishes
 /// no build for.
 pub fn geckodriver_asset(os: &str, arch: &str) -> Result<&'static str, SeleniumBaseError> {
     match (os, arch) {
@@ -154,7 +153,13 @@ fn geckodriver_url_in(releases: &str, tag: &str, asset: &str) -> String {
 /// `.../releases/tag/v0.37.1` gives `v0.37.1`.
 fn tag_from_release_url(url: &str) -> Option<String> {
     let (_, tag) = url.trim_end_matches('/').rsplit_once("/releases/tag/")?;
-    geckodriver_tag(tag).ok()
+    match geckodriver_tag(tag) {
+        Ok(tag) => Some(tag),
+        Err(error) => {
+            tracing::debug!(%error, %url, "release URL tail is not a valid geckodriver tag");
+            None
+        }
+    }
 }
 
 /// The name Microsoft gives the platform of `os` and `arch` in its msedgedriver
@@ -162,7 +167,7 @@ fn tag_from_release_url(url: &str) -> Option<String> {
 ///
 /// # Errors
 ///
-/// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) for a system Microsoft publishes
+/// Returns [`ErrorKind::Unsupported`] for a system Microsoft publishes
 /// no msedgedriver for.
 pub fn edgedriver_platform(os: &str, arch: &str) -> Result<&'static str, SeleniumBaseError> {
     match (os, arch) {
@@ -270,53 +275,20 @@ pub fn read_release_text(bytes: &[u8]) -> Result<String, SeleniumBaseError> {
     }
 }
 
-/// A version of a driver's folder name, as numbers, for picking the newest:
-/// `geckodriver-v0.37.1` gives `[0, 37, 1]`.
-fn folder_version(name: &str, stem: &str) -> Option<Vec<u32>> {
-    let rest = name.strip_prefix(stem)?.strip_prefix('-')?;
-    let rest = rest.strip_prefix('v').unwrap_or(rest);
-    rest.split('.').map(|part| part.parse().ok()).collect()
-}
-
-/// The driver `program` (named by `stem` and `names`) that `root` holds: a file
-/// right in it, else the one in the newest `<stem>-<version>/` folder.
-pub(crate) fn downloaded_driver(root: &Path, stem: &str, names: &[&str]) -> Option<PathBuf> {
-    if let Some(flat) = names
-        .iter()
-        .map(|name| root.join(name))
-        .find(|path| path.is_file())
-    {
-        return Some(flat);
-    }
-    let mut folders: Vec<(Vec<u32>, PathBuf)> = fs::read_dir(root)
-        .ok()?
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .filter_map(|entry| {
-            let version = folder_version(entry.file_name().to_str()?, stem)?;
-            Some((version, entry.path()))
-        })
-        .collect();
-    folders.sort();
-    folders
-        .iter()
-        .rev()
-        .find_map(|(_, folder)| find_executable(folder, names))
-}
-
 /// Downloads the archive at `url` into `folder` and returns the executable in
 /// it, made runnable.
 async fn install_driver_archive(
     client: &Client,
     url: &str,
     folder: &Path,
-    names: &[&str],
+    names: &'static [&'static str],
     what: &str,
 ) -> Result<PathBuf, SeleniumBaseError> {
     install_archive(client, url, folder, Some(MAX_ARCHIVE_BYTES)).await?;
-    let executable = find_executable(folder, names)
+    let executable = find_executable_async(folder.to_path_buf(), names)
+        .await
         .ok_or_else(|| SeleniumBaseError::download(url, format!("the archive holds no {what}")))?;
-    make_runnable(&executable, CodeSignature::Keep)?;
+    make_runnable_async(executable.clone(), CodeSignature::Keep).await?;
     tracing::info!(path = %executable.display(), "downloaded {what}");
     Ok(executable)
 }
@@ -331,11 +303,15 @@ async fn latest_geckodriver_tag(
     releases: &str,
 ) -> Result<String, SeleniumBaseError> {
     let url = format!("{releases}/latest");
-    let response = client
-        .head(&url)
-        .send()
-        .await
-        .map_err(|error| SeleniumBaseError::download(&url, error.to_string()))?;
+    let response = client.head(&url).send().await.map_err(|error| {
+        SeleniumBaseError::new(
+            ErrorKind::Download {
+                url: url.clone(),
+                reason: "geckodriver release check failed".to_owned(),
+            },
+            error,
+        )
+    })?;
     if !response.status().is_success() {
         return Err(SeleniumBaseError::network(
             &url,
@@ -389,9 +365,10 @@ pub(crate) async fn install_geckodriver_from(
         Some(version) => Some(geckodriver_tag(version)?),
     };
     let asset = geckodriver_asset(std::env::consts::OS, std::env::consts::ARCH)?;
-    let in_folder =
-        |tag: &str| find_executable(&root.join(format!("geckodriver-{tag}")), &GECKODRIVER_NAMES);
-    if let Some(found) = pinned.as_deref().and_then(in_folder) {
+    if let Some(tag) = pinned.as_deref()
+        && let Some(found) =
+            find_executable_async(root.join(format!("geckodriver-{tag}")), &GECKODRIVER_NAMES).await
+    {
         return Ok(found);
     }
     let client = http_client(proxy)?;
@@ -399,7 +376,9 @@ pub(crate) async fn install_geckodriver_from(
         Some(tag) => tag,
         None => latest_geckodriver_tag(&client, hosts.geckodriver_releases).await?,
     };
-    if let Some(found) = in_folder(&tag) {
+    if let Some(found) =
+        find_executable_async(root.join(format!("geckodriver-{tag}")), &GECKODRIVER_NAMES).await
+    {
         return Ok(found);
     }
     install_driver_archive(
@@ -452,7 +431,8 @@ pub(crate) async fn install_msedgedriver_from(
     proxy: Option<&str>,
 ) -> Result<PathBuf, SeleniumBaseError> {
     if *version == DriverVersion::Keep
-        && let Some(found) = downloaded_driver(root, "msedgedriver", &MSEDGEDRIVER_NAMES)
+        && let Some(found) =
+            downloaded_driver_async(root.to_path_buf(), "msedgedriver", &MSEDGEDRIVER_NAMES).await
     {
         return Ok(found);
     }
@@ -462,17 +442,17 @@ pub(crate) async fn install_msedgedriver_from(
         DriverVersion::MatchBrowser | DriverVersion::Keep => edge_major,
         _ => None,
     };
-    if let Some(found) = known_major
-        .and_then(|major| downloaded_for_major(root, "msedgedriver", major, &MSEDGEDRIVER_NAMES))
+    if let Some(major) = known_major
+        && let Some(found) = downloaded_for_major_async(
+            root.to_path_buf(),
+            "msedgedriver",
+            major,
+            &MSEDGEDRIVER_NAMES,
+        )
+        .await
     {
         return Ok(found);
     }
-    let in_folder = |build: &str| {
-        find_executable(
-            &root.join(format!("msedgedriver-{build}")),
-            &MSEDGEDRIVER_NAMES,
-        )
-    };
     if let DriverVersion::Exact(exact) = version {
         // The build becomes part of a path and a URL, so it must be a number.
         if !is_build(exact) {
@@ -481,7 +461,12 @@ pub(crate) async fn install_msedgedriver_from(
                 "an msedgedriver build such as 155.0.4283.45",
             ));
         }
-        if let Some(found) = in_folder(exact) {
+        if let Some(found) = find_executable_async(
+            root.join(format!("msedgedriver-{exact}")),
+            &MSEDGEDRIVER_NAMES,
+        )
+        .await
+        {
             return Ok(found);
         }
     }
@@ -492,7 +477,13 @@ pub(crate) async fn install_msedgedriver_from(
         let stable =
             read_release_text(&fetch_bytes(&client, &listing, Some(MAX_LISTING_BYTES)).await?)?;
         let major = DriverVersion::major_before(&stable)?;
-        if let Some(found) = downloaded_for_major(root, "msedgedriver", major, &MSEDGEDRIVER_NAMES)
+        if let Some(found) = downloaded_for_major_async(
+            root.to_path_buf(),
+            "msedgedriver",
+            major,
+            &MSEDGEDRIVER_NAMES,
+        )
+        .await
         {
             return Ok(found);
         }
@@ -512,7 +503,12 @@ pub(crate) async fn install_msedgedriver_from(
             read_release_text(&fetch_bytes(&client, &listing, Some(MAX_LISTING_BYTES)).await?)?
         }
     };
-    if let Some(found) = in_folder(&build) {
+    if let Some(found) = find_executable_async(
+        root.join(format!("msedgedriver-{build}")),
+        &MSEDGEDRIVER_NAMES,
+    )
+    .await
+    {
         return Ok(found);
     }
     install_driver_archive(
@@ -527,9 +523,12 @@ pub(crate) async fn install_msedgedriver_from(
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
+    use crate::base::binaries::downloaded_driver;
+    use crate::base::options::ReleaseChannel;
     use crate::browser::chrome_for_testing::replace_with_unpacked;
-    use crate::browser::options::ReleaseChannel;
 
     #[test]
     fn each_system_gets_the_geckodriver_archive_published_for_it() {
@@ -804,103 +803,140 @@ mod tests {
 
     #[test_log::test(tokio::test)]
     async fn the_msedgedriver_that_follows_the_installed_edge_is_read_from_the_listing() {
-        let Ok(platform) = edgedriver_platform(std::env::consts::OS, std::env::consts::ARCH) else {
-            return; // Microsoft publishes no msedgedriver for this machine.
-        };
-        let server = MockServer::start_async().await;
-        let edge = server.base_url();
-        let listing_url = edgedriver_listing_url_in(
-            &edge,
-            &DriverVersion::Milestone(155),
-            None,
-            std::env::consts::OS,
-        )
-        .unwrap();
-        let listing_path = listing_url.strip_prefix(&edge).unwrap().to_owned();
-        let listing = server
-            .mock_async(|when, then| {
-                when.method(GET).path(listing_path.clone());
-                then.status(200).body(microsoft_listing("155.0.4283.45"));
-            })
-            .await;
-        let archive = server
-            .mock_async(|when, then| {
-                when.method(GET)
-                    .path(format!("/155.0.4283.45/edgedriver_{platform}.zip"));
-                then.status(200)
-                    .body(zip_with("msedgedriver", b"#!/bin/sh\n"));
-            })
-            .await;
-        let releases = server.url("/unused");
         let root = tempfile::tempdir().unwrap();
+        match edgedriver_platform(std::env::consts::OS, std::env::consts::ARCH) {
+            Err(_) => {
+                let err = install_msedgedriver_from(
+                    &hosts_of("http://127.0.0.1:1", "http://127.0.0.1:1"),
+                    root.path(),
+                    &DriverVersion::MatchBrowser,
+                    Some(155),
+                    None,
+                )
+                .await
+                .unwrap_err();
+                assert!(err.to_string().contains("msedgedriver"), "{err}");
+            }
+            Ok(platform) => {
+                let server = MockServer::start_async().await;
+                let edge = server.base_url();
+                let listing_url = edgedriver_listing_url_in(
+                    &edge,
+                    &DriverVersion::Milestone(155),
+                    None,
+                    std::env::consts::OS,
+                )
+                .unwrap();
+                let listing_path = listing_url.strip_prefix(&edge).unwrap().to_owned();
+                let listing = server
+                    .mock_async(|when, then| {
+                        when.method(GET).path(listing_path.clone());
+                        then.status(200).body(microsoft_listing("155.0.4283.45"));
+                    })
+                    .await;
+                let archive = server
+                    .mock_async(|when, then| {
+                        when.method(GET)
+                            .path(format!("/155.0.4283.45/edgedriver_{platform}.zip"));
+                        then.status(200)
+                            .body(zip_with("msedgedriver", b"#!/bin/sh\n"));
+                    })
+                    .await;
+                let releases = server.url("/unused");
 
-        let found = install_msedgedriver_from(
-            &hosts_of(&releases, &edge),
-            root.path(),
-            &DriverVersion::MatchBrowser,
-            Some(155),
-            None,
-        )
-        .await
-        .unwrap();
+                let found = install_msedgedriver_from(
+                    &hosts_of(&releases, &edge),
+                    root.path(),
+                    &DriverVersion::MatchBrowser,
+                    Some(155),
+                    None,
+                )
+                .await
+                .unwrap();
 
-        listing.assert_async().await;
-        archive.assert_async().await;
-        assert_eq!(
-            found,
-            root.path().join("msedgedriver-155.0.4283.45/msedgedriver")
-        );
+                listing.assert_async().await;
+                archive.assert_async().await;
+                assert_eq!(
+                    found,
+                    root.path().join("msedgedriver-155.0.4283.45/msedgedriver")
+                );
+            }
+        }
     }
 
     #[test_log::test(tokio::test)]
     async fn an_exact_msedgedriver_build_goes_straight_to_its_archive() {
-        let Ok(platform) = edgedriver_platform(std::env::consts::OS, std::env::consts::ARCH) else {
-            return; // Microsoft publishes no msedgedriver for this machine.
-        };
-        let server = MockServer::start_async().await;
-        let archive = server
-            .mock_async(|when, then| {
-                when.method(GET)
-                    .path(format!("/154.0.1.2/edgedriver_{platform}.zip"));
-                then.status(200)
-                    .body(zip_with("msedgedriver", b"#!/bin/sh\n"));
-            })
-            .await;
-        let (releases, edge) = (server.url("/unused"), server.base_url());
         let root = tempfile::tempdir().unwrap();
         let version = DriverVersion::Exact("154.0.1.2".into());
+        match edgedriver_platform(std::env::consts::OS, std::env::consts::ARCH) {
+            Err(_) => {
+                let err = install_msedgedriver_from(
+                    &hosts_of("http://127.0.0.1:1", "http://127.0.0.1:1"),
+                    root.path(),
+                    &version,
+                    None,
+                    None,
+                )
+                .await
+                .unwrap_err();
+                assert!(err.to_string().contains("msedgedriver"), "{err}");
+            }
+            Ok(platform) => {
+                let server = MockServer::start_async().await;
+                let archive = server
+                    .mock_async(|when, then| {
+                        when.method(GET)
+                            .path(format!("/154.0.1.2/edgedriver_{platform}.zip"));
+                        then.status(200)
+                            .body(zip_with("msedgedriver", b"#!/bin/sh\n"));
+                    })
+                    .await;
+                let (releases, edge) = (server.url("/unused"), server.base_url());
 
-        let found = install_msedgedriver_from(
-            &hosts_of(&releases, &edge),
-            root.path(),
-            &version,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
-        let again = install_msedgedriver_from(
-            &hosts_of(&releases, &edge),
-            root.path(),
-            &version,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+                let found = install_msedgedriver_from(
+                    &hosts_of(&releases, &edge),
+                    root.path(),
+                    &version,
+                    None,
+                    None,
+                )
+                .await
+                .unwrap();
+                let again = install_msedgedriver_from(
+                    &hosts_of(&releases, &edge),
+                    root.path(),
+                    &version,
+                    None,
+                    None,
+                )
+                .await
+                .unwrap();
 
-        assert_eq!(
-            found,
-            root.path().join("msedgedriver-154.0.1.2/msedgedriver")
-        );
-        assert_eq!(again, found);
-        archive.assert_calls_async(1).await;
+                assert_eq!(
+                    found,
+                    root.path().join("msedgedriver-154.0.1.2/msedgedriver")
+                );
+                assert_eq!(again, found);
+                archive.assert_calls_async(1).await;
+            }
+        }
     }
 
     #[test_log::test(tokio::test)]
     async fn a_listing_that_names_no_build_is_an_error_and_nothing_is_downloaded() {
+        let root = tempfile::tempdir().unwrap();
         if edgedriver_platform(std::env::consts::OS, std::env::consts::ARCH).is_err() {
-            return; // Microsoft publishes no msedgedriver for this machine.
+            let err = install_msedgedriver_from(
+                &hosts_of("http://127.0.0.1:1", "http://127.0.0.1:1"),
+                root.path(),
+                &DriverVersion::Milestone(155),
+                None,
+                None,
+            )
+            .await
+            .unwrap_err();
+            assert!(err.to_string().contains("msedgedriver"), "{err}");
+            return;
         }
         let server = MockServer::start_async().await;
         let edge = server.base_url();
@@ -963,7 +999,7 @@ mod tests {
         ]);
         replace_with_unpacked(&archive, &dest).unwrap();
 
-        let found = find_executable(&dest, &GECKODRIVER_NAMES).unwrap();
+        let found = crate::base::binaries::find_executable(&dest, &GECKODRIVER_NAMES).unwrap();
         assert_eq!(found, dest.join("geckodriver"));
         assert!(!dir.path().join("escaped.txt").exists());
         #[cfg(unix)]
@@ -1038,9 +1074,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_build_that_is_not_a_number_never_reaches_a_path_or_the_network() {
-        if edgedriver_platform(std::env::consts::OS, std::env::consts::ARCH).is_err() {
-            return;
-        }
         let dir = tempfile::tempdir().unwrap();
         let error = install_msedgedriver_in(
             dir.path(),
@@ -1050,7 +1083,11 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert!(error.to_string().contains("../../etc"), "{error}");
+        if edgedriver_platform(std::env::consts::OS, std::env::consts::ARCH).is_ok() {
+            assert!(error.to_string().contains("../../etc"), "{error}");
+        } else {
+            assert!(error.to_string().contains("msedgedriver"), "{error}");
+        }
     }
 
     /// A server on localhost that answers every request with `body`, and tells
@@ -1075,8 +1112,11 @@ mod tests {
             }
             let length = announce.map_or(String::new(), |n| format!("Content-Length: {n}\r\n"));
             let head = format!("HTTP/1.1 200 OK\r\n{length}Connection: close\r\n\r\n");
-            let _ = stream.write_all(head.as_bytes()).await;
-            let _ = stream.write_all(&body).await;
+            if let Err(error) = stream.write_all(head.as_bytes()).await {
+                tracing::debug!(%error, "driver_install mock server head write failed");
+            } else if let Err(error) = stream.write_all(&body).await {
+                tracing::debug!(%error, "driver_install mock server body write failed");
+            }
             String::from_utf8_lossy(&seen).into_owned()
         });
         (url, task)
@@ -1103,19 +1143,5 @@ mod tests {
         );
         let request = task.await.unwrap();
         assert!(request.starts_with("GET /file HTTP/1.1"), "{request}");
-    }
-
-    #[test]
-    fn the_folder_version_is_read_as_numbers() {
-        assert_eq!(
-            folder_version("geckodriver-v0.37.1", "geckodriver"),
-            Some(vec![0, 37, 1])
-        );
-        assert_eq!(
-            folder_version("msedgedriver-155.0.4283.45", "msedgedriver"),
-            Some(vec![155, 0, 4283, 45])
-        );
-        assert_eq!(folder_version("geckodriver-old", "geckodriver"), None);
-        assert_eq!(folder_version("chromedriver-1.2.3.4", "geckodriver"), None);
     }
 }
