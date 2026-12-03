@@ -2,9 +2,53 @@
 
 #[cfg(feature = "gui")]
 use crate::api::dialog::{
-    choose_file, save_file, show_confirm, show_message, show_prompt, DialogResult,
+    DialogResult, choose_file, save_file, show_confirm, show_message, show_prompt,
 };
 use crate::api::html_inspector::{HtmlInspection, HtmlInspector};
+use crate::sb_cdp::{
+    AccessibilityOptions, AccessibilityReport, AccessibilitySurface, accessibility_report,
+    axe_inject_expression, axe_loaded_expression, ensure_accessibility_passes,
+};
+
+impl AccessibilitySurface for BaseCase {
+    async fn is_axe_loaded(&self) -> Result<bool, SeleniumBaseError> {
+        Ok(self
+            .execute_script(&format!("return {};", axe_loaded_expression()))
+            .await?
+            .as_bool()
+            == Some(true))
+    }
+
+    async fn inject_axe_script(&self, script: &str) -> Result<(), SeleniumBaseError> {
+        let expr = axe_inject_expression(script);
+        if self
+            .execute_script(&format!("return {expr};"))
+            .await?
+            .as_bool()
+            == Some(true)
+        {
+            return Ok(());
+        }
+        Err(SeleniumBaseError::cdp_driver(
+            "axe-core script ran but did not expose window.axe.run",
+        ))
+    }
+
+    async fn inject_axe_url(&self, url: &str) -> Result<(), SeleniumBaseError> {
+        self.load_page_resource(PageResource::Script, url, Some(axe_loaded_expression()))
+            .await
+    }
+
+    async fn run_axe(&self, promise_expression: &str) -> Result<Value, SeleniumBaseError> {
+        let script = format!(
+            "var done = arguments[arguments.length - 1];\n\
+             Promise.resolve({promise_expression}).then(done, function(err) {{\n\
+               done({{ ok: false, error: (err && err.message) ? String(err.message) : String(err) }});\n\
+             }});"
+        );
+        self.execute_async_script(&script).await
+    }
+}
 
 impl BaseCase {
     /// Displays a native message dialog.
@@ -74,6 +118,73 @@ impl BaseCase {
                 messages.join("; ")
             )));
         }
+        Ok(())
+    }
+
+    /// Audits the current page with `axe-core` using default options
+    /// ([`WcagLevel::Wcag22Aa`](crate::sb_cdp::WcagLevel::Wcag22Aa)).
+    ///
+    /// Delegates to [`Page::accessibility_report`](crate::sb_cdp::Page::accessibility_report)
+    /// when attached directly over CDP, or runs through WebDriver `execute_async_script`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::WebDriver`] / [`ErrorKind::CdpDriver`] if script execution
+    /// fails, or [`ErrorKind::Json`] if the report cannot be parsed.
+    pub async fn accessibility_report(&self) -> Result<AccessibilityReport, SeleniumBaseError> {
+        self.accessibility_report_with(&AccessibilityOptions::default())
+            .await
+    }
+
+    /// Audits the current page with `axe-core` using custom `options`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::WebDriver`] / [`ErrorKind::CdpDriver`] if script execution
+    /// fails, [`ErrorKind::Download`] if a URL script fails to load, or
+    /// [`ErrorKind::Json`] if the report cannot be parsed.
+    pub async fn accessibility_report_with(
+        &self,
+        options: &AccessibilityOptions,
+    ) -> Result<AccessibilityReport, SeleniumBaseError> {
+        if let Some(page) = self.session.pure_cdp_page() {
+            return page.accessibility_report_with(options).await;
+        }
+        accessibility_report(self, options).await
+    }
+
+    /// Asserts that the current page passes `axe-core` WCAG 2.2 Level AA
+    /// checks ([`AccessibilityOptions::default`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] detailing any violating rules and
+    /// elements, or the errors of
+    /// [`accessibility_report`](Self::accessibility_report).
+    pub async fn assert_accessibility(&self) -> Result<(), SeleniumBaseError> {
+        self.assert_accessibility_with(&AccessibilityOptions::default())
+            .await
+    }
+
+    /// Asserts that the current page passes `axe-core` checks configured by
+    /// `options`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`] when violations meet
+    /// `options.minimum_impact()` (or any violation when unset), or the errors
+    /// of [`accessibility_report_with`](Self::accessibility_report_with).
+    pub async fn assert_accessibility_with(
+        &self,
+        options: &AccessibilityOptions,
+    ) -> Result<(), SeleniumBaseError> {
+        let report = self.accessibility_report_with(options).await?;
+        ensure_accessibility_passes(&report, options)?;
+        let message = demo::label_message("ASSERT ACCESSIBILITY");
+        self.demo_assert_success(&message, Some(&Selector::css("html")))
+            .await;
         Ok(())
     }
 }
