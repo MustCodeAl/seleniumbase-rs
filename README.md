@@ -22,10 +22,10 @@
 server. It gives you `BaseCase`, the familiar test API, on WebDriver, plus a pure
 Chrome DevTools engine that needs no driver at all.
 
+<!-- auto-sync:START version-summary -->
 > [!NOTE]
-> Young and moving fast: version `0.15.0`, installed from GitHub (not on
-> crates.io). See [Project status](#project-status) for what is verified and what
-> is not.
+> Version **`0.15.0`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.58.3`** · **5** workspace crates (**3** binaries) · **847** indexed API methods · **109** CLI commands · **194** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
+<!-- auto-sync:END version-summary -->
 
 ## Table of contents
 
@@ -461,17 +461,16 @@ See [Playwright Mode](./docs/guides/browser-engines/playwright-mode.md).
 `sbrs-mcp` serves a browser to any Model Context Protocol client over
 stdio. Pick a toolset with `--server`:
 
-| `--server` | Engine | Tools |
-|------------|--------|-------|
-| `cdp` | Pure CDP, no WebDriver | 40 |
-| `driver` | WebDriver, the `Driver()` toolset + debugging tools | 39 |
-| `sb` (default) | WebDriver, the `SB()` toolset + stealth & debugging tools | 103 |
-| `dev` | No browser: the library, the `sbrs` command line and diagnosing problems | 12 |
+<!-- auto-sync:START mcp-servers -->
+| `--server` | Server ID | Engine | Tools | Notes |
+| --- | --- | --- | ---: | --- |
+| `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 40 | +`wait_for_email` when `plugin-imap` is enabled with options |
+| `driver` | `seleniumbase-driver` | WebDriver, `Driver()` toolset + debugging tools | 39 | — |
+| `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 103 | — |
+| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 12 | +`tokensave_query` when `mcp-tokensave` is enabled (13 total) |
 
-Load `dev` next to one browser server: `find_api`, `parity_lookup`,
-`python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`,
-`install_driver`, `explain_error`, `check_config` and
-`diagnose_environment`.
+Default `dev` tools (12; plus `tokensave_query` with feature `mcp-tokensave`): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`.
+<!-- auto-sync:END mcp-servers -->
 
 ```bash
 cargo build --release --bin sbrs-mcp
@@ -519,26 +518,30 @@ Set `default-features = false` (or depend on `seleniumbase-rs-cdp`) to compile
 Pure CDP and Layer 0 stealth with zero `thirtyfour` or driver-downloader
 dependencies.
 
-| Feature | Purpose |
-|---------|---------|
-| `webdriver` *(default)* | WebDriver engine (`BaseCase`, `BrowserSession`, `Element`, `drivers`, driver downloaders, `thirtyfour`). |
-| `cli` | Library helpers for `sbrs` and the Python, Playwright, Puppeteer, and Selenium IDE importers. |
-| `testing` | `rstest` fixtures (`sb`, `sb_cdp`), reruns, time limits, failure evidence, and debug prompts. |
-| `bdd` | Gherkin `.feature` scenarios via `rstest-bdd` (`testing::bdd`). |
-| `mcp-server` | `mcp::{cdp, driver, sb, dev}` servers using `rmcp` and `axum`. |
-| `mcp-client` | `mcp::client` (`McpClient`) over stdio and streamable HTTP. |
-| `plugins` / `plugins-builtin` | Browser plugin hooks (`plugin_api`, `plugin_host`) and built-in plugins (`plugin-*`). |
-| `tui` | Terminal apps (`sbrs commander`, `sbrs caseplans`, `sbrs bdd`) and split-pane `sbdb` debug TUI. |
-| `gui` | Native OS dialogs and GUI automation (links GTK and X11 on Linux). |
-| `visual` | Structural-similarity screenshot comparison (`visual::VisualBaseline`). |
-| `pdf` | PDF text extraction (`api::pdf`). |
-| `s3` | AWS S3 artifact uploads. |
-| `turso` | Embedded database: `ResultStore`, `ProfileVault`, and `sbrs report history`. |
-| `allure` | Allure 2 result writer (`core::allure`). |
-| `profiling` | Opt-in HDR latency-percentile profiling (`common::profiling` via `quantum-pulse`). |
-| `test-util` | Scripted mock browser (`Browser::new_mocked`) for tests without Chrome. |
-| `full-tracing` / `tokio-console` | Timing histograms or live Tokio task console for debugging. |
-| `error-backtrace` | Every `SeleniumBaseError` carries a backtrace when `RUST_BACKTRACE` (or `RUST_LIB_BACKTRACE`) is set: `backtrace()`, and `{:?}` and `format_pretty` print it. |
+<!-- auto-sync:START feature-flags -->
+| Feature | Enables / dependencies | Description |
+| --- | --- | --- |
+| `webdriver` *(default)* | `dep:thirtyfour`, `dep:http`, `dep:bytes`, `dep:flate2`, `dep:tar`, `dep:indicatif` | WebDriver engine (`BaseCase`, `BrowserSession`, `Element`, `drivers`, driver downloaders, and `thirtyfour`). Pure CDP (`sb_cdp`) and Layer 0 stealth compile without it. |
+| `cli` | `webdriver` | The library half of the `sbrs` command line (`seleniumbase_rs::cli`: scaffolding, the scripts and their reports, plugin management). Off by default, so a crate that only drives a browser does not compile it; `crates/cli`, `mcp-server` and `tui` turn it on. |
+| `tui` | `dep:ratatui`, `dep:crossterm`, `cli` | Interactive Commander TUI (`sbrs commander`). |
+| `gui` | `dep:enigo`, `dep:rfd` | Native OS dialogs and GUI automation (enigo/rfd). |
+| `full-tracing` | `dep:tracing-timing` | Extra tracing integrations (timing histograms, actix actor instrumentation). |
+| `tokio-console` | `dep:console-subscriber`, `tokio/tracing` | Serves tokio-console (https://github.com/tokio-rs/console). Build with RUSTFLAGS="--cfg tokio_unstable"; never on by default. |
+| `error-backtrace` | *(no extra dependencies)* | Capture a backtrace for every SeleniumBaseError (useful for debugging). |
+| `s3` | `dep:object_store`, `object_store/aws`, `dep:bytes` | Uploads screenshots and artifacts to Amazon S3 (`object_store`). |
+| `mcp-server` | `webdriver`, `dep:rmcp`, `dep:axum`, `cli`, `dep:subtle`, `dep:secrecy` | Enables `webdriver`, `rmcp`, `axum`, `cli`, `subtle`, `secrecy`. |
+| `mcp-client` | `mcp-server`, `rmcp/client`, `rmcp/transport-child-process`, `rmcp/transport-streamable-http-client-reqwest` | `mcp::client`: an MCP client (`McpClient`) for the servers of this crate and any other one, over a child process's stdio or streamable HTTP. `sbrs-mcp tools\|call\|...` is built on it. The first two of rmcp's features are the client and the child process; the third is the HTTP client on the reqwest of this crate (its TLS provider is the one `install_tls_provider` sets). |
+| `test-util` | *(no extra dependencies)* | Scripted mock browser for testing code that drives pages without Chrome. |
+| `turso` | `dep:turso` | Embedded Turso database: `ResultStore` (test-run reporting, `sbrs report`) and `ProfileVault` (encrypted browser-profile storage). |
+| `plugins`, `plugin-*`, `plugins-builtin` | `dep:seleniumbase-rs-plugin` | Browser plugins (ADR 004) for both engines: `LaunchOptionsBuilder::plugins` (pure CDP) and `BrowserConfigBuilder::plugins` (WebDriver), with hooks at launch, connect, every new tab or window and close. The API is re-exported as `seleniumbase_rs::plugin_api`. Individual built-ins: `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-imap`, `plugin-tor`; `plugins-builtin` enables all of them. |
+| `visual` | `dep:image-compare`, `dep:image` | Visual regression testing (`visual::VisualBaseline`, `BaseCase::assert_visual_match`): screenshots compared with a saved baseline by structural similarity, with a diff image on a mismatch. Pure Rust. |
+| `pdf` | `dep:pdf-extract` | PDF text extraction: the module `api::pdf`, `BaseCase::get_pdf_text` and `assert_pdf_text`, and `sbrs pdf-text` / `assert-pdf-text`. It is optional because pdf-extract (lopdf, fonts, ciphers) is 34 of the crates of a default build. |
+| `testing` | `dep:rstest` | Test fixtures for `cargo test`: `testing::{sb, sb_cdp}` (rstest), the per-test lifecycle that reads the run configuration (reruns, time limit, evidence on failure, debug prompts) and the test id. See `docs/tutorials/writing_tests.md`. |
+| `bdd` | `testing`, `dep:rstest-bdd`, `dep:rstest-bdd-macros` | Gherkin features as cargo tests (rstest-bdd; replaces the removed `behave` module): `testing::bdd::{sb, sb_cdp, SbCase, SbCdpCase}`. The crates are optional and the macros' own dependency tree (i18n, rust-embed, gherkin) comes with them. The harness crates are not used: an async step cannot run on that path. |
+| `allure` | *(no extra dependencies)* | Allure results (`core::allure`, `SB_ALLURE_DIR`). The feature has no dependency on purpose: the results are written with serde, and allure-rust-commons would add a crate for a sink that is told the duration of each test afterwards (its facade stamps the time of its own calls). |
+| `profiling` | `dep:quantum-pulse` | Opt-in HDR latency-percentile profiling (`common::profiling`) backed by `quantum-pulse`. Off by default: zero dependencies and zero runtime cost when disabled. |
+| `mcp-tokensave` | `mcp-server` | Optional TokenSave CLI bridge (`tokensave_query` on `seleniumbase-dev`) when `tokensave` is on PATH. |
+<!-- auto-sync:END feature-flags -->
 
 Stealth Layers 1-3 (fingerprint spoofing, JS evasion providers, TLS/HTTP2/HTTP3 wire impersonation, and `HttpSession`/`HybridSession`) live in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth), and optional crawler, extractor, OCR, and GCS/Azure cloud-logging crates live in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins).
 
@@ -635,9 +638,13 @@ comments for manual review.
 **Parity.** Every API of Python SeleniumBase 4.58.3 and its MCP server has a
 recorded status in [docs/why-rust/parity.md](./docs/why-rust/parity.md):
 
-| Implemented | Composed from other calls | Not applicable (with the reason) | Still planned |
-|---:|---:|---:|---:|
-| 1103 | 208 | 55 | 0 |
+<!-- auto-sync:START parity-summary -->
+Tracked upstream release: SeleniumBase **`4.58.3`** (synced `2026-11-24`, `1366` total upstream entries).
+
+| Implemented | Composed from other calls | Not applicable (with the reason) | Still planned | Total |
+| ---: | ---: | ---: | ---: | ---: |
+| 1103 | 208 | 55 | 0 | 1366 |
+<!-- auto-sync:END parity-summary -->
 
 Two audits checked those claims: one fixed or re-marked 26 entries that did less
 than the Python method, the other 34 that promised more than the Rust did.

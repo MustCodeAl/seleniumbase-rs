@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Pre-commit hook: sync and verify documentation metadata and layout trees when
+# source code, workspace manifests, CLI usage specs, MCP snapshots, or parity
+# manifests are staged.
+#
+# Enable with: mise run install-hooks  (sets `git config core.hooksPath .githooks`)
+# Set SBRS_HOOK_CHECK_ONLY=1 to fail on drift without auto-staging updates.
+set -euo pipefail
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+
+staged_files=$(git diff --cached --name-only --diff-filter=ACMRD)
+if [ -z "$staged_files" ]; then
+  exit 0
+fi
+
+trigger_pattern='^(src/|crates/|Cargo\.toml$|parity/(api|upstream)\.toml$|completions/sbrs\.usage\.kdl$|tests/offline/snapshots/offline__mcp_tool_lists__.*\.snap$|tools/docs_layout_tree\.py$|scripts/sync_docs_metadata\.py$)'
+if ! printf '%s\n' "$staged_files" | grep -Eq "$trigger_pattern"; then
+  exit 0
+fi
+
+parity_staged=0
+if printf '%s\n' "$staged_files" | grep -Eq '^parity/(api|upstream)\.toml$'; then
+  parity_staged=1
+fi
+
+synced_targets=(
+  "README.md"
+  "llms.txt"
+  "CONTRIBUTING.md"
+  "docs/concepts/architecture.md"
+  "docs/ecosystem/mcp/server.md"
+  "docs/guides/get-started/building.md"
+  "docs/ecosystem/cli/usage.md"
+  "docs/api/api_reference.md"
+  "docs/contributing/overview.md"
+  "docs/contributing/developer-guide.md"
+  "docs/contributing/from-source.md"
+  "docs/guides/production/docker.md"
+  "docs/guides/write-tests/rust-test-tooling.md"
+  "docs/why-rust/parity.md"
+)
+
+if [ "${SBRS_HOOK_CHECK_ONLY:-0}" = "1" ]; then
+  python3 -I -B scripts/sync_docs_metadata.py --check
+  python3 -I -B tools/docs_layout_tree.py --check
+  if [ "$parity_staged" -eq 1 ]; then
+    tmp_parity=$(mktemp)
+    trap 'rm -f "$tmp_parity"' EXIT
+    python3 -I -B tools/parity/render_docs.py --out "$tmp_parity"
+    diff -u docs/why-rust/parity.md "$tmp_parity"
+  fi
+  exit 0
+fi
+
+unstaged_docs=$(git diff --name-only -- "${synced_targets[@]}" 2>/dev/null || true)
+if [ -n "$unstaged_docs" ]; then
+  if ! python3 -I -B scripts/sync_docs_metadata.py --check >/dev/null 2>&1 \
+    || ! python3 -I -B tools/docs_layout_tree.py --check >/dev/null 2>&1; then
+    echo "pre-commit: docs are out of sync and you have unstaged edits in:" >&2
+    printf '  %s\n' "$unstaged_docs" >&2
+    echo "Run 'mise run sync-docs' and stage the updated docs before committing." >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+python3 -I -B scripts/sync_docs_metadata.py --write
+python3 -I -B tools/docs_layout_tree.py
+if [ "$parity_staged" -eq 1 ]; then
+  python3 -I -B tools/parity/render_docs.py
+fi
+
+changed_docs=$(git diff --name-only -- "${synced_targets[@]}" 2>/dev/null || true)
+if [ -n "$changed_docs" ]; then
+  while IFS= read -r doc_path; do
+    [ -n "$doc_path" ] && git add -- "$doc_path"
+  done <<< "$changed_docs"
+  echo "pre-commit: synced and staged updated docs:"
+  printf '  %s\n' "$changed_docs"
+fi
+
+python3 -I -B scripts/sync_docs_metadata.py --check
+python3 -I -B tools/docs_layout_tree.py --check

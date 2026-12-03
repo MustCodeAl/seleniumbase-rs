@@ -10,6 +10,10 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ### Added
 
+- **Automated code-to-docs sync system (`scripts/sync_docs_metadata.py`, `.githooks/pre-commit`, `mise.toml`, `.github/workflows/ci.yml`, `.gitlab-ci.yml`)**: Added a zero-dependency Python 3 metadata synchronizer (`--write` / `--check`) extracting version, MSRV, workspace crates/binaries, Cargo features, CLI commands (`completions/sbrs.usage.kdl`), MCP server tool counts (`src/mcp/` + snapshots), `api_index.json` method counts, and `parity/api.toml` summary counts into bounded `auto-sync` blocks in `README.md`, `llms.txt`, and `docs/` MDX reference pages; wired `mise run sync-docs`, `mise run check-docs`, and `mise run install-hooks`; added `.githooks/pre-commit`, CI doc-drift jobs (`docs-drift`), and unit tests in `scripts/test_sync_docs_metadata.py`.
+
+### Added
+
 - **WCAG accessibility assertions and reporting via bundled `axe-core` `4.14.1` (`src/sb_cdp/accessibility/`, `src/api/base_case_impls/base_case_impl_dialog_inspector.rs`, `src/api/engines/traits.rs`, `src/prelude.rs`, `THIRD_PARTY_NOTICES.md`)**: Added `assert_accessibility()`, `assert_accessibility_with()`, `accessibility_report()`, and `accessibility_report_with()` on `sb_cdp::Page`, `BaseCase` (both CDP-attached and plain WebDriver paths), and `AssertionApi`. Added strongly typed `WcagLevel`, `AccessibilityOptions` / `AccessibilityOptionsBuilder`, `AccessibilityImpact`, `AccessibilitySource` (`Bundled`, `Script`, `Url`), `AccessibilityReport` (`format_summary()`, `save_json()`), `AccessibilityViolation`, `AccessibilityNode`, `AccessibilityCheck`, and `AccessibilityRuleSummary`, plus vendored `MPL-2.0` `axe.min.js` `4.14.1` attribution in `THIRD_PARTY_NOTICES.md`.
 
 ### Changed
