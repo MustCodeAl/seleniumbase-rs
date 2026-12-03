@@ -8,8 +8,14 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+### Added
+
+- **GitLab Renovate configuration (`renovate.json`, `Cargo.toml`)**: Added `renovate.json` covering Cargo, Dockerfile, GitHub Actions, GitLab CI, and mise dependencies with grouped minor/patch updates, and excluded `renovate.json` from the crate package.
+- **Built-in plugin features `plugin-json-capture`, `plugin-proxy-health`, and `plugin-response-cache` (`Cargo.toml`, `crates/cli/Cargo.toml`, `src/foundation/base/plugin_runtime/host.rs`, `src/mcp/devtools/environment.rs`)**: Added the three new built-in plugin features from `seleniumbase-rs-plugins` `0.12.0` and included them in `plugins-builtin`.
+
 ### Changed
 
+- **Ecosystem dependency & plugin pin upgrades (`Cargo.toml`, `crates/cli/Cargo.toml`, `Cargo.lock`, `crates/cli/src/style.rs`)**: Updated `seleniumbase-rs-plugin*` git pins to `618cf4e1e6c350b98a8607220cdc15b21f92ca34` (`0.12.0`, wiring `seleniumbase-rs-plugin-block-resources` and `seleniumbase-rs-plugin-imap` directly and aliasing `plugin-tor` to `plugin-shield`); upgraded `anstream` to `1.0` (`1.0.1`), `anstyle` to `1.0.14` (`1.0.15`), and `owo-colors` to `4.4.2` with `NO_COLOR`/`CLICOLOR`-aware CLI styling helpers in `crates/cli/src/style.rs`; and refreshed `Cargo.lock` (`thirtyfour` `0.38.3`, `rustwright` `0.3.1`, `rmcp` `3.12.1`, `zip` `9.9.0`, `usage-rs`/`usage-lib`/`usage-dynamic` `7.5.0`, `turso` `0.8.4`).
 - **Architecture cleanup to zero `deslop-please` and `cargo deslopfy` findings (`src/`, `crates/cli/`, `tests/`, `examples/`, `tools/docs_layout_tree.py`)**: Brought `deslop-please` (default, `-F "mcp-server test-util testing bdd"` and `--all-features`) and `cargo deslopfy` to zero findings with no suppressions, baselines or `lint-allow` comments. Split every source file over 2,000 lines (`base_case.rs`, `sbrs.rs`, `error.rs`, `selectors.rs`, `har.rs`, `importer/translate.rs` and others) into focused submodules; regrouped wide directories (`src/`, `src/api`, `src/browser`, `src/mcp`, `src/sb_cdp`, `crates/cli/src`, `tests/offline`, `tests/chrome`, `crates/cli/tests/offline`, `examples/`) under 15 entries each; broke all module cycles and tangles (including `settings <-> settings_file`, `artifacts <-> common`, `undetected::patcher <-> binary`); replaced field leaks with owner methods and `SeleniumBaseError` domain accessors (`invalid_config_message` and friends) while keeping `kind()`; and replaced swallowed errors, dropped `Result`s and blocking calls on async paths with logged, propagated or `spawn_blocking`/`tokio::fs` equivalents. Every public export path (`crate::error`, `src/lib.rs` re-exports, `parity/api.toml`, `api_index.json`) is unchanged.
 
 ### Fixed

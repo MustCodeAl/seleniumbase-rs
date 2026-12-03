@@ -37,6 +37,8 @@ tempfile = { version = "3.27", default-features = false }
 tokio = "1.53"
 tracing = "0.1"
 which = "8.0"
+anstream = "1.0"
+owo-colors = "4"
 
 
 [workspace.lints.rust]
@@ -110,6 +112,7 @@ exclude = [
     "llms.txt",
     "man/",
     "parity/",
+    "renovate.json",
     "scripts/",
     "tests/chrome/",
     "tools/",
@@ -376,8 +379,10 @@ image = { version = "0.25", optional = true, default-features = false, features 
 # `Plugin` a built-in implements is not the one this crate calls.
 # `tests/plugin_features.rs` fails when they differ. A plugin crate added with
 # `cargo add --git` needs the same `--rev` (see docs/tutorials/plugins.md).
-seleniumbase-rs-plugin = { version = "0.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0666904475f4f1f422f8f426f169f6a0e533e824", optional = true }
-seleniumbase-rs-plugins-builtin = { version = "0.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0666904475f4f1f422f8f426f169f6a0e533e824", optional = true }
+seleniumbase-rs-plugin = { version = "0.12", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "618cf4e1e6c350b98a8607220cdc15b21f92ca34", optional = true }
+seleniumbase-rs-plugins-builtin = { version = "0.12", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "618cf4e1e6c350b98a8607220cdc15b21f92ca34", optional = true }
+seleniumbase-rs-plugin-block-resources = { version = "0.12", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "618cf4e1e6c350b98a8607220cdc15b21f92ca34", optional = true }
+seleniumbase-rs-plugin-imap = { version = "0.12", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "618cf4e1e6c350b98a8607220cdc15b21f92ca34", optional = true }
 # `visual`: structural similarity (SSIM) between a screenshot and its baseline.
 # MIT; no default features; brings rayon and itertools, and `image` without
 # defaults (the PNG codec comes from the `image` line above).
@@ -389,8 +394,8 @@ rstest = { version = "0.28", default-features = false, optional = true }
 # `bdd`: Gherkin features through rstest-bdd (see the feature below).
 rstest-bdd = { workspace = true, optional = true }
 rstest-bdd-macros = { version = "0.6", optional = true }
-anstream = "0.6"
-owo-colors = "4"
+anstream.workspace = true
+owo-colors.workspace = true
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 zeroize = { version = "1", default-features = false, features = ["alloc"] }
 subtle = { version = "2.6", optional = true }
@@ -441,17 +446,20 @@ plugins = ["dep:seleniumbase-rs-plugin"]
 # only its own plugin crate. They are enabled by name: `[plugins] enable = [...]`
 # in the settings file, `SB_PLUGINS`, or `plugins_named` on the launch builders.
 plugin-shield = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/shield"]
-plugin-block-resources = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/block-resources"]
+plugin-block-resources = ["plugins", "dep:seleniumbase-rs-plugin-block-resources"]
 plugin-crx = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/crx"]
 plugin-fetcher = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/fetcher"]
 plugin-extractor = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/extractor"]
 plugin-batcher = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/batcher"]
 plugin-crawler = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/crawler"]
 plugin-browser = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/browser"]
-plugin-imap = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/imap"]
-plugin-tor = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/tor"]
+plugin-json-capture = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/json-capture"]
+plugin-proxy-health = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/proxy-health"]
+plugin-response-cache = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/response-cache"]
+plugin-imap = ["plugins", "dep:seleniumbase-rs-plugin-imap"]
+plugin-tor = ["plugin-shield"]
 # Every built-in plugin.
-plugins-builtin = ["plugin-shield", "plugin-block-resources", "plugin-crx", "plugin-fetcher", "plugin-extractor", "plugin-batcher", "plugin-crawler", "plugin-browser", "plugin-imap", "plugin-tor"]
+plugins-builtin = ["plugin-shield", "plugin-block-resources", "plugin-crx", "plugin-fetcher", "plugin-extractor", "plugin-batcher", "plugin-crawler", "plugin-browser", "plugin-json-capture", "plugin-proxy-health", "plugin-response-cache", "plugin-imap", "plugin-tor"]
 # Visual regression testing (`visual::VisualBaseline`,
 # `BaseCase::assert_visual_match`): screenshots compared with a saved baseline
 # by structural similarity, with a diff image on a mismatch. Pure Rust.

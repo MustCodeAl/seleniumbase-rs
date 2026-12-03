@@ -166,6 +166,7 @@ seleniumbase-rs/               # the workspace root
 │   │   │   ├── sbrs.rs        # the sbrs command line
 │   │   │   ├── mcp_server.rs  # the sbrs-mcp server
 │   │   │   ├── sbrs_dev.rs    # the sbrs-dev plugin development CLI (`sbrs-dev plugin new|preview|check`)
+│   │   │   ├── style.rs       # anstyle, anstream, and owo-colors CLI styling helpers
 │   │   │   └── mcp_install/   # sbrs-mcp install, uninstall, clients, repair and upgrade
 │   │   └── tests/             # every test that runs the real sbrs or sbrs-mcp binary
 │   ├── own-imports/           # tests that import only seleniumbase_rs: the proof that its re-exports work

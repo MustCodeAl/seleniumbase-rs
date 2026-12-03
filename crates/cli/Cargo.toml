@@ -82,6 +82,9 @@ which.workspace = true
 # passphrase without echo.
 rpassword = "7.5"
 secrecy = "0.10.3"
+anstream.workspace = true
+anstyle = "1.0.14"
+owo-colors.workspace = true
 
 [features]
 # The prebuilt binaries and `cargo install` carry PDF text extraction, the MCP
@@ -101,6 +104,9 @@ plugin-extractor = ["plugins", "seleniumbase-rs/plugin-extractor"]
 plugin-batcher = ["plugins", "seleniumbase-rs/plugin-batcher"]
 plugin-crawler = ["plugins", "seleniumbase-rs/plugin-crawler"]
 plugin-browser = ["plugins", "seleniumbase-rs/plugin-browser"]
+plugin-json-capture = ["plugins", "seleniumbase-rs/plugin-json-capture"]
+plugin-proxy-health = ["plugins", "seleniumbase-rs/plugin-proxy-health"]
+plugin-response-cache = ["plugins", "seleniumbase-rs/plugin-response-cache"]
 plugin-imap = ["plugins", "seleniumbase-rs/plugin-imap"]
 plugin-tor = ["plugins", "seleniumbase-rs/plugin-tor"]
 plugins-builtin = ["plugins", "seleniumbase-rs/plugins-builtin"]
