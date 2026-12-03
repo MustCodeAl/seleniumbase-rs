@@ -120,6 +120,8 @@ variables:
   # where it puts it.
   MISE_VERSION: "v2026.12.0"
   MISE_INSTALL_PATH: /usr/local/bin/mise
+  # The mr-boxington (mbx) release fetched for non-release Rust jobs.
+  MBX_VERSION: "v1.32.0"
 
 # When a job is added to a pipeline. Merge requests and the default branch run it by itself; a
 # pipeline made by hand holds it as a manual job that does not block the pipeline.
@@ -155,36 +157,60 @@ variables:
     - mise exec -- rustup component add clippy rustfmt
     - mise exec -- rustup show active-toolchain
 
-# The cargo registry and the build folder, keyed by Cargo.lock. The cache is saved even when the
-# job fails, since a failed test run still built every dependency. The executables of the tests
-# are about 100 MB each and are linked again on the next run, so they are dropped before the
-# upload.
-.target_cache:
+# Installs the static Linux x86_64 mbx binary with SHA-256 verification and enables mise's global
+# Cargo wrapper so `mise exec -- cargo ...` and `mise run ...` share `$CI_PROJECT_DIR/.mbx/`.
+.mbx_install:
+  - |
+    if ! command -v mbx >/dev/null; then
+      tmp=$(mktemp -d)
+      archive="mbx-x86_64-unknown-linux-musl.tar.gz"
+      release="https://github.com/jdx/mr-boxington/releases/download/${MBX_VERSION}"
+      (
+        cd "$tmp"
+        curl -fsSLO "${release}/${archive}"
+        curl -fsSLO "${release}/SHA256SUMS"
+        grep "  ${archive}\$" SHA256SUMS | sha256sum --check --strict -
+        tar -xzf "${archive}" -C /usr/local/bin
+      )
+      rm -rf "$tmp"
+    fi
+  - mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/mise"
+  - mbx --version
+  - mbx setup --global --yes
+  - export PATH="$HOME/.local/share/mbx/bin:$PATH"
+  - mise exec -- which cargo
+
+# The cargo registry and mbx content-addressed action store inside `$CI_PROJECT_DIR` (GitLab
+# caches only paths under the project folder). `MBX_TARGET_VIEWS=0` keeps Cargo's local `target/`
+# out of the cache so the archive stays small and shares crate artifacts across jobs, feature
+# combinations, and Cargo.lock updates. `MBX_GC_AUTO=0` keeps restored entries available during
+# the job; `after_script` caps `.mbx/` to 3 GiB before upload.
+.mbx_cache:
+  variables:
+    MBX_CACHE_DIR: $CI_PROJECT_DIR/.mbx
+    MBX_TARGET_VIEWS: "0"
+    MBX_GC_AUTO: "0"
+    MBX_SUMMARY: "ci"
+  before_script:
+    - !reference [.rust, before_script]
+    - !reference [.mbx_install]
   cache:
-    key:
-      prefix: rust-target
-      files:
-        - Cargo.lock
+    key: "mbx-rust-${RUST_VERSION}"
     paths:
       - .cargo/registry/index/
       - .cargo/registry/cache/
       - .cargo/git/db/
-      - target/
+      - .mbx/
     when: always
   after_script:
-    - |
-      [ -d target/debug ] || exit 0
-      rm -rf target/doc target/debug/incremental target/debug/examples target/tmp
-      find target/debug -maxdepth 1 -type f -delete
-      find target/debug/deps -type f -perm /111 ! -name '*.so' -delete
+    - '[ -x /usr/local/bin/mbx ] && mbx gc --max-size 3GiB || true'
 
 # fmt and clippy of "Build and check", on every pipeline: cheap next to the tests, and they
-# catch most mistakes. The first run, and the first after a change of Cargo.lock, builds every
-# dependency once for the cache.
+# catch most mistakes. The first run populates `.mbx/` for later jobs and pipelines.
 gate:
   extends:
     - .rust
-    - .target_cache
+    - .mbx_cache
   rules:
     - !reference [.rules_automatic]
   timeout: 2h
@@ -204,7 +230,7 @@ gate:
 test:
   extends:
     - .rust
-    - .target_cache
+    - .mbx_cache
   rules:
     - !reference [.rules_automatic]
   timeout: 3h
@@ -324,13 +350,17 @@ docs:
 # MANUAL. The `msrv` job of ci.yml: the declared Rust version builds everything with the gui and
 # tui features, which need GTK and X11 headers.
 msrv:
-  extends: .rust
+  extends:
+    - .rust
+    - .mbx_cache
+  cache:
+    policy: pull
   rules:
     - !reference [.rules_automatic]
   before_script:
     - apt-get update -qq
     - apt-get install -y -qq --no-install-recommends libgtk-3-dev libx11-dev libxdo-dev libxkbcommon-dev libxtst-dev libssl-dev pkg-config
-    - !reference [.rust, before_script]
+    - !reference [.mbx_cache, before_script]
   script:
     - grep -q "^rust-version = \"$RUST_VERSION\"" Cargo.toml
     - grep -q "^rust = \"$RUST_VERSION\"" mise.toml
@@ -352,7 +382,7 @@ msrv:
 chrome:
   extends:
     - .rust
-    - .target_cache
+    - .mbx_cache
   rules:
     - !reference [.rules_automatic]
   timeout: 3h
@@ -363,7 +393,7 @@ chrome:
   before_script:
     - apt-get update -qq
     - apt-get install -y -qq --no-install-recommends chromium chromium-driver ca-certificates
-    - !reference [.rust, before_script]
+    - !reference [.mbx_cache, before_script]
     - mkdir -p /etc/chromium.d
     - echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage"' > /etc/chromium.d/zz-no-sandbox
     - |
@@ -397,7 +427,7 @@ chrome:
 chrome:undetected:
   extends:
     - .rust
-    - .target_cache
+    - .mbx_cache
   rules:
     - !reference [.rules_by_hand]
   timeout: 2h
@@ -409,7 +439,7 @@ chrome:undetected:
   before_script:
     - apt-get update -qq
     - apt-get install -y -qq --no-install-recommends chromium chromium-driver xvfb git ca-certificates
-    - !reference [.rust, before_script]
+    - !reference [.mbx_cache, before_script]
     - mkdir -p /etc/chromium.d
     - echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage"' > /etc/chromium.d/zz-no-sandbox
     - chromium --version
@@ -496,7 +526,7 @@ bench:
   stage: test
   extends:
     - .rust
-    - .target_cache
+    - .mbx_cache
   cache:
     policy: pull
   rules:
@@ -507,7 +537,7 @@ bench:
   before_script:
     - apt-get update -qq
     - apt-get install -y -qq --no-install-recommends chromium ca-certificates
-    - !reference [.rust, before_script]
+    - !reference [.mbx_cache, before_script]
     - mkdir -p /etc/chromium.d
     - echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage"' > /etc/chromium.d/zz-no-sandbox
     - chromium --version
@@ -530,7 +560,11 @@ bench:
 # scheduled pipelines; manual on merge-request, branch, web, and API pipelines.
 diagrams:
   stage: test
-  extends: .rust
+  extends:
+    - .rust
+    - .mbx_cache
+  cache:
+    policy: pull
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
     - when: manual
@@ -543,13 +577,10 @@ diagrams:
 # Builds `sbrs` and `sbrs-mcp` for Linux x86_64 and Linux arm64 and stages release `.tgz` archives
 # with completions, man pages, Warp workflows, README.md, LICENSE and SHA256SUMS-linux, matching
 # the archive layout of `.github/workflows/release.yml` and `[package.metadata.binstall]`.
+# Kept off shared compiler caches so published release artifacts are always compiled cleanly.
 release:binaries:
   stage: test
-  extends:
-    - .rust
-    - .target_cache
-  cache:
-    policy: pull
+  extends: .rust
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/'
     - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"

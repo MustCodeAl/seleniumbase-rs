@@ -17,7 +17,13 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - uses: Swatinem/rust-cache@v2
+      - name: Set up mbx cache
+        uses: jdx/mr-boxington-action@v1
+        with:
+          # Keep tag-triggered release artifacts off shared CI caches.
+          backend: ${{ startsWith(github.ref, 'refs/tags/') && 'local' || 'github' }}
+          cache-key-suffix: completions
+          save-on-pull-request: true
 
       # The default feature set includes `gui` (enigo/rfd), which links
       # against GTK and X11 on Linux.
@@ -32,7 +38,7 @@ jobs:
       - name: Generate completions
         run: |
           mkdir -p target/completions
-          sbrs() { cargo run --quiet --package seleniumbase-rs-cli --bin sbrs -- "$@"; }
+          sbrs() { mbx run --quiet --package seleniumbase-rs-cli --bin sbrs -- "$@"; }
           sbrs completions bash > target/completions/sbrs.bash
           sbrs completions zsh > target/completions/_sbrs
           sbrs completions fish > target/completions/sbrs.fish
