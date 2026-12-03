@@ -10,6 +10,12 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ### Added
 
+- **Standalone `deslopfy` project checker (`tools/deslopfy/`)**: Added the standalone `seleniumbase-rs-deslopfy` crate enforcing zero `deslopfy-baseline.toml`, zero inline suppression markers, and clean `cargo deslopfy --format json` (plus optional `--with-deslop-please`) checks.
+- **`deslopfy_check` tool on `seleniumbase-dev` (`src/mcp/dev/deslopfy.rs`, `src/mcp/dev/mod.rs`)**: Exposed the read-only `deslopfy_check` MCP tool on `sbrs-mcp --server dev` to run `cargo deslopfy --format json` confined to the workspace directory with structured JSON output and graceful handling when `cargo-deslopfy` is absent.
+- **Developer Warp workflows (`.warp/workflows/`)**: Added `sbrs-deslopfy.yaml`, `sbrs-gate.yaml`, `sbrs-sync-docs.yaml`, and `sbrs-mcp.yaml`.
+
+### Added
+
 - **GitLab Renovate configuration (`renovate.json`, `Cargo.toml`)**: Added `renovate.json` covering Cargo, Dockerfile, GitHub Actions, GitLab CI, and mise dependencies with grouped minor/patch updates, and excluded `renovate.json` from the crate package.
 - **Built-in plugin features `plugin-json-capture`, `plugin-proxy-health`, and `plugin-response-cache` (`Cargo.toml`, `crates/cli/Cargo.toml`, `src/foundation/base/plugin_runtime/host.rs`, `src/mcp/devtools/environment.rs`)**: Added the three new built-in plugin features from `seleniumbase-rs-plugins` `0.12.0` and included them in `plugins-builtin`.
 

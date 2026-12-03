@@ -1,0 +1,17 @@
+# Standalone project-invariant and deslopfy checker for seleniumbase-rs.
+#
+# Run all repo invariant checks alongside `cargo deslopfy --format json`:
+#   cargo run --manifest-path tools/deslopfy/Cargo.toml -- --check
+#
+# It is its own workspace, so the library's workspace and Cargo.lock do not include it.
+[package]
+name = "seleniumbase-rs-deslopfy"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[dependencies]
+serde_json = "1.0"
+
+[workspace]
+members = ["."]

@@ -811,6 +811,7 @@ LAYOUT = D(
       F("sync_docs_metadata.py", "mise run sync-docs: keeps README.md, llms.txt, and docs/ metadata blocks in sync with code and manifests"),
       F("test_sync_docs_metadata.py", "unit tests for scripts/sync_docs_metadata.py")),
     D("tools", "scripts for the docs, the parity manifests, Mermaid diagrams, the Linux check and the release archives",
+      D("deslopfy", "standalone deslopfy and zero-suppression invariant checker"),
       D("diagrams", "native Rust Mermaid diagram validator and SVG renderer built on sebastian"),
       D("mdx-check", "mise run mdx: builds every docs page as Docs7 does"),
       D("parity", "extracts, seeds and renders the parity manifest (docs/why-rust/parity.md)"),

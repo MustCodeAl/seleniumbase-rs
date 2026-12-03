@@ -13,7 +13,7 @@ Start here if you are an AI agent working in the repository or using the crate.
 - **Public API index (`api_index.json`):** `847` methods (`BaseCase`: `664`, Pure CDP: `183` across `Page` `86`, `Locator` `56`, `Browser` `36`, `BrowserContext` `5`).
 - **Upstream parity (`SeleniumBase 4.58.3`, synced `2026-11-24`):** `1103` implemented, `208` composed, `55` not-applicable, `0` planned (`1366` total).
 - **CLI (`sbrs`):** `109` top-level commands in `completions/sbrs.usage.kdl`.
-- **MCP servers (`sbrs-mcp`):** `cdp` (40), `driver` (39), `sb` (103), `dev` (12) (`194` total default tools; `dev` adds `tokensave_query` under `mcp-tokensave`, `cdp` adds `wait_for_email` when `plugin-imap` is configured).
+- **MCP servers (`sbrs-mcp`):** `cdp` (40), `driver` (39), `sb` (103), `dev` (13) (`195` total default tools; `dev` adds `tokensave_query` under `mcp-tokensave`, `cdp` adds `wait_for_email` when `plugin-imap` is configured).
 <!-- auto-sync:END llms-metadata -->
 
 ## Critical API facts (do not guess)

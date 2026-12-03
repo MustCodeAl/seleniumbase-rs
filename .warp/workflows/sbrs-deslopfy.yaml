@@ -1,0 +1,12 @@
+---
+name: Run deslopfy and repo invariant checks
+command: "cargo run --manifest-path tools/deslopfy/Cargo.toml -- --check --format {{format}}"
+tags: ["sbrs", "seleniumbase-rs", "lint"]
+description: Runs cargo deslopfy and zero-suppression repository invariant checks.
+arguments:
+  - name: format
+    description: Output format (text or json)
+    default_value: text
+source_url: "https://github.com/MustCodeAl/seleniumbase-rs"
+author: seleniumbase-rs
+shells: []

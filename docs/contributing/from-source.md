@@ -390,6 +390,7 @@ both, so a plain `cargo build` or `cargo test` at the root covers both.
 <LayoutFile name="test_sync_docs_metadata.py" note="unit tests for scripts/sync_docs_metadata.py" />
 </LayoutDir>
 <LayoutDir name="tools" note="scripts for the docs, the parity manifests, Mermaid diagrams, the Linux check and the release archives">
+<LayoutDir name="deslopfy" note="standalone deslopfy and zero-suppression invariant checker" />
 <LayoutDir name="diagrams" note="native Rust Mermaid diagram validator and SVG renderer built on sebastian" />
 <LayoutDir name="mdx-check" note="mise run mdx: builds every docs page as Docs7 does" />
 <LayoutDir name="parity" note="extracts, seeds and renders the parity manifest (docs/why-rust/parity.md)" />
