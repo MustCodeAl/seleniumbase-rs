@@ -26,8 +26,13 @@ fn pinned_rev(manifest: &Table) -> String {
     rev
 }
 
-/// The two dependencies on the plugins repository.
-const PLUGINS_REPO_DEPS: [&str; 2] = ["seleniumbase-rs-plugin", "seleniumbase-rs-plugins-builtin"];
+/// All dependencies on the plugins repository.
+const PLUGINS_REPO_DEPS: [&str; 4] = [
+    "seleniumbase-rs-plugin",
+    "seleniumbase-rs-plugins-builtin",
+    "seleniumbase-rs-plugin-block-resources",
+    "seleniumbase-rs-plugin-imap",
+];
 
 fn manifest_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -180,15 +185,15 @@ fn each_builtin_plugin_has_a_feature_that_turns_on_exactly_its_own_crate() {
 
     for plugin in [
         "shield",
-        "block-resources",
         "crx",
         "fetcher",
         "extractor",
         "batcher",
         "crawler",
         "browser",
-        "imap",
-        "tor",
+        "json-capture",
+        "proxy-health",
+        "response-cache",
     ] {
         assert_eq!(
             feature(&manifest, &format!("plugin-{plugin}")),
@@ -201,6 +206,21 @@ fn each_builtin_plugin_has_a_feature_that_turns_on_exactly_its_own_crate() {
         );
     }
     assert_eq!(
+        feature(&manifest, "plugin-block-resources"),
+        ["plugins", "dep:seleniumbase-rs-plugin-block-resources"],
+        "plugin-block-resources"
+    );
+    assert_eq!(
+        feature(&manifest, "plugin-imap"),
+        ["plugins", "dep:seleniumbase-rs-plugin-imap"],
+        "plugin-imap"
+    );
+    assert_eq!(
+        feature(&manifest, "plugin-tor"),
+        ["plugin-shield"],
+        "plugin-tor"
+    );
+    assert_eq!(
         feature(&manifest, "plugins-builtin"),
         [
             "plugin-shield",
@@ -211,6 +231,9 @@ fn each_builtin_plugin_has_a_feature_that_turns_on_exactly_its_own_crate() {
             "plugin-batcher",
             "plugin-crawler",
             "plugin-browser",
+            "plugin-json-capture",
+            "plugin-proxy-health",
+            "plugin-response-cache",
             "plugin-imap",
             "plugin-tor"
         ],

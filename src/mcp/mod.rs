@@ -322,7 +322,7 @@ mod tests {
         let (shutdown, trigger) = Shutdown::manual();
         trigger.fire(Signal::Interrupt);
 
-        let result = run_on(host, server_end, shutdown, Duration::from_secs(10)).await;
+        let result = Box::pin(run_on(host, server_end, shutdown, Duration::from_secs(10))).await;
 
         assert!(result.is_ok(), "{result:?}");
         assert!(closed.load(Ordering::SeqCst), "the browser was left open");
@@ -359,7 +359,7 @@ mod tests {
         trigger.fire(Signal::Terminate);
         let started = tokio::time::Instant::now();
 
-        let result = run_on(host, server_end, shutdown, Duration::from_secs(7)).await;
+        let result = Box::pin(run_on(host, server_end, shutdown, Duration::from_secs(7))).await;
 
         assert!(result.is_ok(), "{result:?}");
         assert_eq!(started.elapsed(), Duration::from_secs(7));

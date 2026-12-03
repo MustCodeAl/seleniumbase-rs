@@ -724,6 +724,7 @@ LAYOUT = D(
           F("sbrs.rs", "the sbrs command line", highlight=True),
           F("mcp_server.rs", "the sbrs-mcp server", highlight=True),
           F("sbrs_dev.rs", "the sbrs-dev plugin development CLI (`sbrs-dev plugin new|preview|check`)", highlight=True),
+          F("style.rs", "anstyle, anstream, and owo-colors CLI styling helpers"),
           D("mcp_install", "sbrs-mcp install, uninstall, clients, repair and upgrade", *cli_install_files(), open=True, check="all"),
           *cli_package_detail(),
           open=True, check="all"),

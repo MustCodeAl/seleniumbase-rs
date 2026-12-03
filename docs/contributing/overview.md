@@ -341,6 +341,7 @@ prompt that runs the checks, is in
 <LayoutFile name="sbrs.rs" highlight note="the sbrs command line" />
 <LayoutFile name="mcp_server.rs" highlight note="the sbrs-mcp server" />
 <LayoutFile name="sbrs_dev.rs" highlight note="the sbrs-dev plugin development CLI (`sbrs-dev plugin new|preview|check`)" />
+<LayoutFile name="style.rs" note="anstyle, anstream, and owo-colors CLI styling helpers" />
 <LayoutDir name="mcp_install" note="sbrs-mcp install, uninstall, clients, repair and upgrade" />
 </LayoutDir>
 <LayoutDir name="tests" note="every test that runs the real sbrs or sbrs-mcp binary" />

@@ -43,6 +43,8 @@ use seleniumbase_rs::{
 };
 use serde_json::{Value, json};
 
+mod style;
+
 // The sources name the parser crate `usage`; the dependency is `usage-rs`, which is the name
 // the derives of usage 7 write their code against (see its entry in `Cargo.toml`).
 extern crate usage_rs as usage;
@@ -346,7 +348,7 @@ fn main() -> std::process::ExitCode {
         // The thread panicked; the panic message has been printed already.
         Ok(Err(_)) => std::process::ExitCode::FAILURE,
         Err(error) => {
-            eprintln!("error: could not start sbrs: {error}");
+            style::eprint_error(format!("could not start sbrs: {error}"));
             std::process::ExitCode::FAILURE
         }
     }
@@ -378,7 +380,7 @@ fn run_command() -> std::process::ExitCode {
         if let Err(error) = std::io::stdout().lock().write_all(answer.as_bytes())
             && error.kind() != std::io::ErrorKind::BrokenPipe
         {
-            eprintln!("warning: could not write completion output: {error}");
+            anstream::eprintln!("warning: could not write completion output: {error}");
         }
         return std::process::ExitCode::SUCCESS;
     }
