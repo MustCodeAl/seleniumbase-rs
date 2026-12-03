@@ -186,6 +186,7 @@ seleniumbase-rs/               # the workspace root
 ├── fuzz/                      # cargo-fuzz targets for the importers, Selenium IDE files and selectors
 ├── .config/                   # configuration of tools
 ├── .agents/                   # local assistant skills and automation definitions
+├── .githooks/                 # version-controlled git hooks (enable via mise run install-hooks)
 ├── .github/                   # GitHub Actions
 ├── .gitlab-ci.yml             # GitLab CI: gate, test, supply-chain and docs jobs, the GitLab security scanners, and the manual msrv and chrome jobs
 ├── .warp/                     # the Warp terminal
@@ -651,6 +652,14 @@ binary-signature detection.
 - A user-visible change also gets an entry in `CHANGELOG.md`.
 - Say what was verified and how. A claim like "works in Chrome" needs a real
   Chrome behind it; otherwise say it was checked against the mock or by reading.
+- Keep auto-synced metadata blocks (`<!-- auto-sync:START ... -->` in root docs
+  and `{/* auto-sync:START ... */}` in `docs/`), layout trees, and parity docs in
+  sync with `mise run sync-docs` (or `mise run sync-docs --full` after public API
+  or CLI changes), and verify with `mise run check-docs`.
+- Enable the pre-commit hook once per clone with `mise run install-hooks`
+  (`git config core.hooksPath .githooks`); it automatically syncs and stages
+  metadata/layout docs when `src/**`, `crates/**`, `Cargo.toml`, or
+  `parity/api.toml` changes are committed.
 - Build the book locally before pushing: `mdbook build`.
 
 ## Working with AI Assistants

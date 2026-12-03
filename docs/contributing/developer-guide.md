@@ -267,6 +267,8 @@ presentations, and optional stealth/CDP integrations.
 </LayoutDir>
 <LayoutDir name="scripts" note="helper scripts">
 <LayoutFile name="check-consumers.sh" note="mise run contracts: checks what the repositories that build on this crate use" />
+<LayoutFile name="sync_docs_metadata.py" note="mise run sync-docs: keeps README.md, llms.txt, and docs/ metadata blocks in sync with code and manifests" />
+<LayoutFile name="test_sync_docs_metadata.py" note="unit tests for scripts/sync_docs_metadata.py" />
 </LayoutDir>
 <LayoutDir name="tools" note="scripts for the docs, the parity manifests, Mermaid diagrams, the Linux check and the release archives">
 <LayoutDir name="diagrams" note="native Rust Mermaid diagram validator and SVG renderer built on sebastian" />
@@ -284,6 +286,9 @@ presentations, and optional stealth/CDP integrations.
 <LayoutFile name="nextest.toml" note="the nextest configuration and its chrome test group" />
 </LayoutDir>
 <LayoutDir name=".agents" note="local assistant skills and automation definitions" />
+<LayoutDir name=".githooks" note="version-controlled git hooks (enable via mise run install-hooks)">
+<LayoutFile name="pre-commit" note="syncs and checks metadata and layout docs when code or manifests are staged" />
+</LayoutDir>
 <LayoutDir name=".github" note="GitHub Actions">
 <LayoutDir name="workflows" note="ci, docker, completions, release and upstream-watch" />
 </LayoutDir>

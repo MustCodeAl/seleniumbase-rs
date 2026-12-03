@@ -371,6 +371,7 @@ def foundation_detail():
 def sb_cdp_detail():
     """The subdirectories and top-level files of src/sb_cdp."""
     return [
+        _folder("accessibility", "axe-core WCAG accessibility audits and assertions", check="none"),
         _folder("actions", "input, expect, inject, intercept, messenger, breakpoint", check="none"),
         _folder("browser", "Browser lifecycle and state", check="none"),
         _folder("captcha", "captcha detection, solving, scripts, and GUI triggers", check="none"),
@@ -806,7 +807,9 @@ LAYOUT = D(
     D("apps", "desktop GUI applications",
       D("sbrs-desktop", "SeleniumBase Commander Desktop GUI built with Tauri 3")),
     D("scripts", "helper scripts",
-      F("check-consumers.sh", "mise run contracts: checks what the repositories that build on this crate use")),
+      F("check-consumers.sh", "mise run contracts: checks what the repositories that build on this crate use"),
+      F("sync_docs_metadata.py", "mise run sync-docs: keeps README.md, llms.txt, and docs/ metadata blocks in sync with code and manifests"),
+      F("test_sync_docs_metadata.py", "unit tests for scripts/sync_docs_metadata.py")),
     D("tools", "scripts for the docs, the parity manifests, Mermaid diagrams, the Linux check and the release archives",
       D("diagrams", "native Rust Mermaid diagram validator and SVG renderer built on sebastian"),
       D("mdx-check", "mise run mdx: builds every docs page as Docs7 does"),
@@ -824,6 +827,8 @@ LAYOUT = D(
     D(".config", "configuration of tools",
       F("nextest.toml", "the nextest configuration and its chrome test group")),
     D(".agents", "local assistant skills and automation definitions"),
+    D(".githooks", "version-controlled git hooks (enable via mise run install-hooks)",
+      F("pre-commit", "syncs and checks metadata and layout docs when code or manifests are staged")),
     D(".github", "GitHub Actions",
       D("workflows", "ci, docker, completions, release and upstream-watch")),
     F(".gitlab-ci.yml", "GitLab CI: gate, test, supply-chain and docs jobs, the GitLab security scanners, and the manual msrv and chrome jobs"),

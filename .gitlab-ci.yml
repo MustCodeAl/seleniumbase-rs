@@ -15,6 +15,7 @@
 #   gate               fmt and clippy
 #   test               the whole test suite and rustdoc
 #   supply-chain       cargo deny and cargo audit
+#   docs-drift         metadata, layout-tree, parity-docs drift check and Python unit tests
 #   docs               mise run mdx and mdbook build, only when the docs or their tooling change
 #   msrv               MANUAL: cargo check with the gui and tui features
 #   chrome             MANUAL: the real-Chrome tests, one binary at a time
@@ -251,6 +252,31 @@ supply-chain:
     - export PATH="$CI_PROJECT_DIR/.cargo-audit/bin:$PATH"
     - mise exec -- cargo deny --all-features --workspace check
     - mise exec -- cargo audit
+
+# Fast zero-Rust check that README.md, llms.txt, layout trees, and parity docs match code/manifests.
+docs-drift:
+  stage: test
+  image: ghcr.io/jdx/mise:2026.12.0-debian
+  variables:
+    MISE_ENABLE_TOOLS: python
+    MISE_DATA_DIR: $CI_PROJECT_DIR/.mise
+    MISE_CACHE_DIR: $CI_PROJECT_DIR/.mise/cache
+  cache:
+    key:
+      prefix: mise-docs-drift-amd64
+      files:
+        - mise.toml
+    paths:
+      - .mise/installs/
+      - .mise/cache/
+    when: always
+  rules:
+    - !reference [.rules_automatic]
+  before_script:
+    - !reference [.mise_install]
+  script:
+    - mise run check-docs
+    - mise exec -- python3 -I -B -m unittest discover -s scripts -p 'test_*.py' -v
 
 # The Docs7 check (every page builds as MDX, the navigation and the layout trees are current)
 # and the mdBook build. mise installs what mise.toml pins (Python, mdBook) and Bun, which

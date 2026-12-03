@@ -29,6 +29,22 @@ Summary for AI exports: `sbrs` is the command line of the `seleniumbase-rs-cli` 
 
 </Visibility>
 
+## Command inventory
+
+{/* auto-sync:START cli-commands */}
+`completions/sbrs.usage.kdl` currently declares **109** top-level `sbrs` commands across **7** groups (see the [CLI reference](/ecosystem/cli/reference) for every flag and argument).
+
+| Group | Count | Commands |
+| --- | ---: | --- |
+| Page commands | 66 | `accept-alert`, `add-text`, `alert-text`, `assert-attribute`, `assert-element`, `assert-link-text`, `assert-pdf-text`, `assert-text-not-visible`, `assert-text-visible`, `assert-title`, `attribute`, `cache-clear`, `cdp`, `cdp-click-element`, `cdp-type-text`, `check-if-unchecked`, `choose-file`, `clear-cookies`, `clear-local-storage`, `click-partial-link-text`, `click-visible-elements`, `cookies`, `deferred`, `dismiss-alert`, `download-file`, `drag-and-drop`, `highlight-click`, `hover`, `hover-and-click`, `human-click`, `human-type`, `is-checked`, `is-element-visible`, `is-link-text-visible`, `is-partial-link-text-visible`, `is-text-visible`, `load-cookies`, `local-storage-get`, `open`, `pdf-text`, `print-pdf`, `property`, `remove-local-storage-item`, `save-cookies`, `save-source`, `screenshot`, `select-option`, `send-keys`, `set-local-storage-item`, `smoke`, `smooth-scroll-to`, `text`, `title`, `type-alert-text`, `uc-click`, `uc-type`, `uncheck-if-checked`, `url`, `value`, `wait-for-and-accept-alert`, `wait-for-and-dismiss-alert`, `wait-for-element-not-visible`, `wait-for-element-present`, `wait-for-ready-state-complete`, `wait-for-text`, `window-position` |
+| Files and generators | 14 | `convert`, `extract-objects`, `import-playwright`, `import-puppeteer`, `import-python`, `inject-objects`, `mkchart`, `mkdir`, `mkfile`, `mkpres`, `objectify`, `print`, `revert-objects`, `translate` |
+| Record and replay | 4 | `mkrec`, `recorder`, `replay`, `trace` (show) |
+| Tests | 6 | `bdd`, `bdd-options`, `caseplans`, `commander`, `run-scenario`, `test` |
+| Drivers, grid and servers | 8 | `devtools`, `download` (server), `grid-hub`, `grid-node`, `install`, `patch-chrome`, `patch-chromedriver`, `proxy` |
+| Security | 3 | `decrypt`, `encrypt`, `solve-captcha` |
+| Info and setup | 8 | `completions`, `doctor`, `methods`, `options`, `plugin` (list, info, run, install, uninstall, upgrade, search, enable, disable, directory), `prompt`, `report` (finish), `version` |
+{/* auto-sync:END cli-commands */}
+
 ## Build the CLI
 
 ```bash

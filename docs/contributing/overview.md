@@ -401,6 +401,8 @@ prompt that runs the checks, is in
 </LayoutDir>
 <LayoutDir name="scripts" note="helper scripts">
 <LayoutFile name="check-consumers.sh" note="mise run contracts: checks what the repositories that build on this crate use" />
+<LayoutFile name="sync_docs_metadata.py" note="mise run sync-docs: keeps README.md, llms.txt, and docs/ metadata blocks in sync with code and manifests" />
+<LayoutFile name="test_sync_docs_metadata.py" note="unit tests for scripts/sync_docs_metadata.py" />
 </LayoutDir>
 <LayoutDir name="tools" note="scripts for the docs, the parity manifests, Mermaid diagrams, the Linux check and the release archives">
 <LayoutDir name="diagrams" note="native Rust Mermaid diagram validator and SVG renderer built on sebastian" />
@@ -418,6 +420,9 @@ prompt that runs the checks, is in
 <LayoutFile name="nextest.toml" note="the nextest configuration and its chrome test group" />
 </LayoutDir>
 <LayoutDir name=".agents" note="local assistant skills and automation definitions" />
+<LayoutDir name=".githooks" note="version-controlled git hooks (enable via mise run install-hooks)">
+<LayoutFile name="pre-commit" note="syncs and checks metadata and layout docs when code or manifests are staged" />
+</LayoutDir>
 <LayoutDir name=".github" note="GitHub Actions">
 <LayoutDir name="workflows" note="ci, docker, completions, release and upstream-watch" />
 </LayoutDir>
@@ -1064,6 +1069,14 @@ binary-signature detection.
 - A user-visible change also gets an entry in `CHANGELOG.md`.
 - Say what was verified and how. A claim like "works in Chrome" needs a real
   Chrome behind it; otherwise say it was checked against the mock or by reading.
+- Keep auto-synced metadata blocks (`<!-- auto-sync:START ... -->` in root docs
+  and `{/* auto-sync:START ... */}` in `docs/`), layout trees, and parity docs in
+  sync with `mise run sync-docs` (or `mise run sync-docs --full` after public API
+  or CLI changes), and verify with `mise run check-docs`.
+- Enable the pre-commit hook once per clone with `mise run install-hooks`
+  (`git config core.hooksPath .githooks`); it automatically syncs and stages
+  metadata/layout docs when `src/**`, `crates/**`, `Cargo.toml`, or
+  `parity/api.toml` changes are committed.
 - Build the book locally before pushing: `mdbook build`.
 
 ## Working with AI Assistants
