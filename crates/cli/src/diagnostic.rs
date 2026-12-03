@@ -25,7 +25,7 @@ use seleniumbase_rs::common::color::format_backtrace;
 pub(crate) use seleniumbase_rs::common::color::install_panic_hook;
 
 /// The width a report wraps at on a terminal that does not say how wide it is.
-const DEFAULT_WIDTH: usize = 80;
+pub(crate) const DEFAULT_WIDTH: usize = 80;
 
 /// The code of an error that is neither a `SeleniumBaseError` nor an I/O error.
 const GENERIC_CODE: &str = "error";

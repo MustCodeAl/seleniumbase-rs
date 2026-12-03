@@ -19,6 +19,9 @@ pub(super) type Reply = oneshot::Receiver<Result<Value, String>>;
 /// seconds; navigation has its own, separate limit.
 pub(super) const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Capacity of the CDP event broadcast channel before slow listeners miss events.
+pub(super) const EVENT_BACKLOG: usize = 1024;
+
 /// A protocol event pushed by the browser, such as `Page.loadEventFired`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CdpEvent {

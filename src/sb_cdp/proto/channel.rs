@@ -54,7 +54,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, oneshot};
 
-use super::sync::{CdpEvent, Pending, Reply, await_reply, dispatch, locked};
+use super::sync::{CdpEvent, EVENT_BACKLOG, Pending, Reply, await_reply, dispatch, locked};
 use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The target id of the page a channel reaches, as `Page::id` reports it.
@@ -63,9 +63,6 @@ pub(crate) const CHANNEL_TARGET: &str = "channel";
 /// The session the library files the channel's own page under. It never goes
 /// out: a command for it is sent with no `sessionId`.
 pub(crate) const CHANNEL_SESSION: &str = "channel";
-
-/// How many events a slow listener can fall behind before it misses some.
-const EVENT_BACKLOG: usize = 1024;
 
 /// The error a [`CdpTransport`] returns when it cannot hand a command over.
 pub type TransportError = Box<dyn std::error::Error + Send + Sync>;

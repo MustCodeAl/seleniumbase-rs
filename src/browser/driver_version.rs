@@ -27,7 +27,7 @@ use tokio::process::Command;
 ///
 /// Both programs answer at once. The limit covers a first run on macOS, where
 /// the system checks a freshly downloaded binary before it starts.
-const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Whether a driver and a browser can work together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

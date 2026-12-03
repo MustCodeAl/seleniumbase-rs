@@ -20,6 +20,8 @@ Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...)
 | `is_selected(selector)` | Returns true if the element is selected. |
 | `is_text_visible(text, selector)` | Returns true if text visible. |
 | `text(selector)` | Returns element text. |
+| `numeric_text(selector)` | Waits for the element's trimmed text to parse as a finite number and returns it (Python's `get_numeric_text`). |
+| `numeric_text_with_timeout(selector, timeout_secs)` | Same as `numeric_text`, with an explicit timeout in seconds. |
 | `attribute(selector, attr)` | Returns what Selenium's `attribute` returns: the DOM property of that name when the element has one (what was typed into an `<input>`, not the `value=""` its markup holds; the chosen `value` of a `<select>`; the resolved `href` or `src` of a link or an image), and otherwise the attribute. `checked`, `selected` and the other boolean attributes are `"true"` or `None` by what the element is now. `None` when neither is set. |
 | `select_options(selector)` | Returns the options of a `<select>` as text. `.attribute("value")` or `.attribute("index")` reads those of each option instead; `.timeout(..)` sets the wait. |
 | `property(selector, prop)` | Returns property value. |

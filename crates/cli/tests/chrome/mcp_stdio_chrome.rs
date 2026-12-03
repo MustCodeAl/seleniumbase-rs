@@ -577,6 +577,7 @@ async fn the_dev_server_speaks_mcp_over_stdio_and_needs_no_browser() {
             "explain_error",
             "check_config",
             "diagnose_environment",
+            "deslopfy_check",
         ]
     );
     for tool in &tools {

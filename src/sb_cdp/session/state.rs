@@ -463,15 +463,20 @@ impl Emulation {
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) for an unknown locale.
     pub async fn locale(&self, locale: &str) -> Result<(), SeleniumBaseError> {
+        let (accept_lang, primary) = super::types::normalize_locale(locale);
+        let override_locale = if primary.is_empty() { locale } else { &primary };
         self.tab
-            .execute("Emulation.setLocaleOverride", json!({ "locale": locale }))
+            .execute(
+                "Emulation.setLocaleOverride",
+                json!({ "locale": override_locale }),
+            )
             .await?;
         // The language travels in the user-agent override, which has to name
         // the user agent too. Keep what the page reports now.
         let current = self.tab.evaluate(CURRENT_AGENT_SCRIPT).await?;
         let mut params = json!({
             "userAgent": current["userAgent"].as_str().unwrap_or_default(),
-            "acceptLanguage": locale,
+            "acceptLanguage": if accept_lang.is_empty() { locale } else { &accept_lang },
         });
         if current["metadata"].is_object() {
             params["userAgentMetadata"] = current["metadata"].clone();
@@ -518,6 +523,18 @@ impl Emulation {
         let mut params = json!({ "userAgent": user_agent });
         if let Some(platform) = platform {
             params["platform"] = json!(platform);
+        }
+        if let Some(metadata) = super::types::build_user_agent_metadata(user_agent, platform) {
+            let mut with_meta = params.clone();
+            with_meta["userAgentMetadata"] = metadata;
+            if self
+                .tab
+                .execute("Emulation.setUserAgentOverride", with_meta)
+                .await
+                .is_ok()
+            {
+                return Ok(());
+            }
         }
         self.tab
             .execute("Emulation.setUserAgentOverride", params)
@@ -729,5 +746,47 @@ impl Page {
     #[must_use]
     pub fn emulation(&self) -> Emulation {
         Emulation::new(self.core().clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::types::{build_user_agent_metadata, normalize_locale};
+    use serde_json::json;
+
+    #[test]
+    fn normalize_locale_handles_bcp47_forms() {
+        assert_eq!(
+            normalize_locale("en_us"),
+            ("en-US".to_owned(), "en-US".to_owned())
+        );
+        assert_eq!(
+            normalize_locale("en_US, fr_fr "),
+            ("en-US,fr-FR".to_owned(), "en-US".to_owned())
+        );
+        assert_eq!(
+            normalize_locale("es-419"),
+            ("es-419".to_owned(), "es-419".to_owned())
+        );
+        assert_eq!(normalize_locale("de"), ("de".to_owned(), "de".to_owned()));
+    }
+
+    #[test]
+    fn build_user_agent_metadata_extracts_chrome_client_hints() {
+        let ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.7444.0 Safari/537.36";
+        let meta = build_user_agent_metadata(ua, None).expect("chrome metadata");
+        assert_eq!(meta["platform"], "macOS");
+        assert_eq!(meta["platformVersion"], "10.15.7");
+        assert_eq!(meta["architecture"], "arm");
+        assert_eq!(meta["bitness"], "64");
+        assert_eq!(meta["mobile"], false);
+        assert_eq!(meta["formFactors"], json!(["Desktop"]));
+        let brands = meta["brands"].as_array().unwrap();
+        assert!(
+            brands
+                .iter()
+                .any(|b| b["brand"] == "Google Chrome" && b["version"] == "142")
+        );
+        assert!(build_user_agent_metadata("CustomAgent/1.0", None).is_none());
     }
 }

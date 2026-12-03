@@ -35,7 +35,7 @@ use crate::error::{ErrorKind, SeleniumBaseError};
 const LAST_KNOWN_GOOD: &str = "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json";
 
 /// The listing of the newest build of every Chrome major version.
-const MILESTONE_LISTING: &str = "https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone-with-downloads.json";
+pub(crate) const MILESTONE_LISTING: &str = "https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone-with-downloads.json";
 
 /// Where every published build lives, by version and platform.
 const STORAGE_ROOT: &str = "https://storage.googleapis.com/chrome-for-testing-public";
@@ -62,7 +62,7 @@ impl Sources<'static> {
 }
 
 /// The names a chromedriver executable goes by.
-const CHROMEDRIVER_NAMES: [&str; 2] = ["chromedriver", "chromedriver.exe"];
+pub(crate) const CHROMEDRIVER_NAMES: [&str; 2] = ["chromedriver", "chromedriver.exe"];
 
 /// A program that Chrome for Testing publishes.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

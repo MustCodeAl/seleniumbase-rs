@@ -1,9 +1,9 @@
 ---
-title: "SeleniumBase for Rust"
+title: "SeleniumBaseRust"
 sidebarTitle: "Introduction"
 ---
 
-Welcome to the SeleniumBase for Rust book. This guide explains how to build
+Welcome to the SeleniumBaseRust book. This guide explains how to build
 browser automation scripts, end-to-end tests, and operational tooling with
 `seleniumbase-rs`.
 
@@ -413,7 +413,7 @@ Keep [CLI Usage](/ecosystem/cli/usage) and
 
 ## Current status
 
-Every API of Python SeleniumBase 4.58.3 has a recorded status in the
+Every API of Python SeleniumBase 4.59.2 has a recorded status in the
 [parity table](/why-rust/parity). Development happens on
 [MustCodeAl/seleniumbase-rs](https://github.com/MustCodeAl/seleniumbase-rs),
 and releases are tagged there.

@@ -77,7 +77,7 @@ APIs retain their feature gates.
 | `init_tracing()`, `init_tracing_json()` | Install the global `tracing` subscriber (text or JSON) and bridge `log`. They read `RUST_LOG` (default `info`) and ignore a second call. |
 | `init_tracing_with_filter(filter)`, `init_tracing_json_with_filter(filter)` | The same with an `EnvFilter` string; an unparsable filter falls back to `RUST_LOG`, then `info`. The process environment is not changed. |
 | `init_tracing_from_runtime(&RuntimeConfig)` | Uses `SB_LOG_LEVEL` and `SB_LOG_FORMAT`; without a valid `SB_LOG_LEVEL` the filter is `RUST_LOG`, then `info`. |
-| `UPSTREAM_SELENIUMBASE_VERSION` | The constant `"4.58.3"`, the Python SeleniumBase version the API tracks. |
+| `UPSTREAM_SELENIUMBASE_VERSION` | The constant `"4.59.2"`, the Python SeleniumBase version the API tracks. |
 
 ### Macros
 

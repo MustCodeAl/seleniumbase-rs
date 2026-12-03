@@ -110,11 +110,13 @@ pub enum LaunchSwitch {
     /// Run Chrome headless with `chrome-headless-shell` (`--headless1`), the
     /// old headless implementation.
     Headless1,
+    /// Skip `--test-type` when launching Chromium (`--no-tt`, `no_tt`).
+    NoTestType,
 }
 
 impl LaunchSwitch {
     /// Every switch.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::BlockImages,
         Self::DisableJavaScript,
         Self::DisableCookies,
@@ -142,6 +144,7 @@ impl LaunchSwitch {
         Self::NoSandbox,
         Self::DisableGpu,
         Self::Headless1,
+        Self::NoTestType,
     ];
 
     /// The switch a Python SeleniumBase option name stands for, if any.
@@ -180,6 +183,7 @@ impl LaunchSwitch {
             "no_sandbox" => Self::NoSandbox,
             "disable_gpu" => Self::DisableGpu,
             "headless1" => Self::Headless1,
+            "no_tt" | "no_test_type" => Self::NoTestType,
             _ => return None,
         })
     }
@@ -490,6 +494,8 @@ mod tests {
             ("--no-sandbox", LaunchSwitch::NoSandbox),
             ("--disable-gpu", LaunchSwitch::DisableGpu),
             ("--headless1", LaunchSwitch::Headless1),
+            ("--no-tt", LaunchSwitch::NoTestType),
+            ("no_tt", LaunchSwitch::NoTestType),
         ];
         for (name, switch) in cases {
             assert_eq!(LaunchSwitch::from_python_name(name), Some(switch), "{name}");

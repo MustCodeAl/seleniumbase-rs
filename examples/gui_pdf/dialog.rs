@@ -25,7 +25,7 @@
 use seleniumbase_rs::api::dialog::{show_confirm, show_message, show_prompt};
 
 fn main() {
-    show_message("Welcome", "Welcome to SeleniumBase for Rust!");
+    show_message("Welcome", "Welcome to SeleniumBaseRust!");
 
     if !show_confirm("Continue?", "Do you want to continue?") {
         println!("You chose not to continue.");

@@ -1,6 +1,6 @@
 name sbrs
 bin sbrs
-version "0.15.0 (seleniumbase-rs)"
+version "0.16.0 (seleniumbase-rs)"
 repository "https://github.com/MustCodeAl/seleniumbase-rs"
 about "SeleniumBaseRust CLI"
 long_about "A Rust port of the Python SeleniumBase testing framework. Provides browser automation, stealth/undetected modes, and a command-line helper."
@@ -242,6 +242,11 @@ flagset test-options {
     }
     flag --no-sandbox help="Start Chromium without its sandbox (SB_NO_SANDBOX)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
         arg "[NO_SANDBOX]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --no-tt help="Skip --test-type when launching Chromium (SB_NO_TT)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[NO_TT]" required=#false {
             choices "true" "false"
         }
     }
@@ -837,6 +842,11 @@ flag --host-resolver-rules help="Chromium rules that map host names to addresses
 }
 flag --no-sandbox help="Start Chromium without its sandbox (SB_NO_SANDBOX)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
     arg "[NO_SANDBOX]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --no-tt help="Skip --test-type when launching Chromium (SB_NO_TT)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[NO_TT]" required=#false {
         choices "true" "false"
     }
 }
@@ -1845,6 +1855,7 @@ Every option of Python SeleniumBase's pytest plugin is a flag of `test`, in each
         alias --nocapture hide=#true
     }
     flag --list help="List the tests that would run and how many (`collected N items`) without running them." bool_value=#true
+    flag --watch help="Watch source and test files for changes and re-run affected tests." conflicts=--list bool_value=#true
     flag --all-scripts help="After the tests, run every example of the packages with `cargo run --example`." bool_value=#true
     flag --show-report help="Open the HTML report or the dashboard in a browser window when the tests end, and wait until the window is closed." bool_value=#true
     use test-options

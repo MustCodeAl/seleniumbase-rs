@@ -1,7 +1,7 @@
 ---
 title: "Waits and assertions"
 sidebarTitle: "Waits and assertions"
-description: "Wait for elements and text, assert on the page, and collect deferred assertions."
+description: "Wait for elements and text, run DOM, accessibility, Web Vitals, security, API, and deferred assertions."
 ---
 
 <Note>
@@ -15,7 +15,6 @@ Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...)
 | Method | Description |
 |--------|-------------|
 | `wait_for_element(selector)` | Waits for element visible (Python's alias of `wait_for_element_visible`), for the default timeout; `.timeout(Duration)` sets another. |
-
 | `wait_for_element_present(selector, timeout)` | Waits for element in DOM. |
 | `wait_for_element_visible(selector, timeout)` | Waits for element visible. |
 | `wait_for_element_not_visible(selector, timeout)` | Waits for element invisible. |
@@ -76,3 +75,68 @@ is called. Useful for soft assertions.
 | `deferred_assert_non_empty_text(selector)` | Checks the element shows some text. |
 | `deferred_check_window(name, level)` | Runs `check_window` and records a difference as a failure. |
 | `process_deferred_asserts()` | Fails if any deferred assertion failed. |
+
+## Accessibility (`axe-core`)
+
+`BaseCase` injects the bundled `axe-core` `4.14.1` engine (offline, CSP-safe) and shares the same `AccessibilityOptions`, `WcagLevel`, `AccessibilityImpact`, `AccessibilitySource`, and `AccessibilityReport` types as [Pure CDP Page](/api/pure-cdp/page#accessibility-axe-core).
+
+| Method | Description |
+|--------|-------------|
+| `assert_accessibility()` | Runs default WCAG 2.2 Level AA checks (`AccessibilityOptions::default()`) and fails with `AssertionFailed` on any violation. |
+| `assert_accessibility_with(&options)` | Runs checks configured by `AccessibilityOptions` and fails when violations meet `minimum_impact`. |
+| `accessibility_report()` | Returns the full `AccessibilityReport` without failing on violations. |
+| `accessibility_report_with(&options)` | Returns an `AccessibilityReport` for custom options. |
+
+## In-test API client, Web Vitals, and security checks
+
+Verify backend APIs with the active session's cookies, enforce Core Web Vitals budgets, and assert HTTP security header and cookie policies directly from a `BaseCase` test. All option and report types live in `seleniumbase_rs::sb_cdp` (documented on [Pure CDP Page](/api/pure-cdp/page)).
+
+| Method | Description |
+|--------|-------------|
+| `api()` | Async. Snapshots the session's active cookies and current HTTP/HTTPS URL into an `ApiClient` for REST and GraphQL requests (`get`, `post`, `put`, `patch`, `delete`, `graphql`, `request`). |
+| `web_vitals()` | Captures `WebVitals` (`lcp_ms`, `cls`, `inp_ms`, `fcp_ms`, `ttfb_ms`) from `PerformanceObserver` / `PerformanceNavigationTiming`. |
+| `assert_web_vitals(&budget)` | Captures Web Vitals and verifies them against `WebVitalsBudget`, returning `WebVitalsReport` or failing with `AssertionFailed`. |
+| `security_headers()` | Fetches lowercased HTTP response headers for the current URL using active session cookies (`BTreeMap<String, String>`). |
+| `assert_security_headers(&policy)` | Evaluates response headers against `SecurityHeaderPolicy` (`baseline()`, `strict()`, or custom rules), returning `SecurityHeaderReport`. |
+| `assert_cookie_security(&policy)` | Audits all session cookies against `CookieSecurityPolicy` (`Secure`, `HttpOnly`, `SameSite`, `Path`, `Domain`), returning `CookieSecurityReport`. |
+
+<CodeGroup>
+
+```rust,no_run Accessibility & Web Vitals
+use seleniumbase_rs::BaseCase;
+use seleniumbase_rs::sb_cdp::{
+    AccessibilityImpact, AccessibilityOptions, WcagLevel, WebVitalsBudget,
+};
+
+async fn quality_checks(sb: &BaseCase) -> seleniumbase_rs::Result<()> {
+    let a11y = AccessibilityOptions::builder()
+        .wcag_level(WcagLevel::Wcag22Aa)
+        .minimum_impact(AccessibilityImpact::Serious)
+        .build()?;
+    sb.assert_accessibility_with(&a11y).await?;
+
+    let budget = WebVitalsBudget::good().max_ttfb_ms(800.0);
+    sb.assert_web_vitals(&budget).await?;
+    Ok(())
+}
+```
+
+```rust,no_run API & Security
+use seleniumbase_rs::BaseCase;
+use seleniumbase_rs::json::json;
+use seleniumbase_rs::sb_cdp::{CookieSecurityPolicy, SecurityHeaderPolicy};
+
+async fn backend_and_security(sb: &BaseCase) -> seleniumbase_rs::Result<()> {
+    let api = sb.api().await?;
+    api.get("/api/profile")
+        .await?
+        .assert_status_ok()?
+        .assert_json_path("authenticated", &json!(true))?;
+
+    sb.assert_security_headers(&SecurityHeaderPolicy::baseline()).await?;
+    sb.assert_cookie_security(&CookieSecurityPolicy::strict()).await?;
+    Ok(())
+}
+```
+
+</CodeGroup>

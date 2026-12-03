@@ -1,7 +1,7 @@
 ---
 title: "Pure CDP: Network"
 sidebarTitle: "Network"
-description: "Intercept requests, record a HAR, trace a tab, and download files on a pure CDP page."
+description: "Intercept requests, record or replay HAR archives, trace a tab, capture CI video, and download files on a pure CDP page."
 ---
 
 <Note>
@@ -67,10 +67,39 @@ async fn stub_config(page: &Page) -> Result<(), seleniumbase_rs::SeleniumBaseErr
 | On `Har` | Description |
 |--------|-------------|
 | `log` | The `HarLog`: `version`, `creator`, `browser`, `pages`, `entries`, `comment`. |
+| `from_json(json)` | Parses a HAR 1.2 JSON string into a `Har`. |
+| `load(path)` | Reads and parses a `.har` file from `path`. |
 | `to_json()` | The log as a JSON string. |
 | `save(path)` | Writes that JSON to `path`. |
 
 The other HAR types (`HarEntry`, `HarRequest`, `HarResponse`, `HarTimings`, and the rest re-exported next to `Har`) are the HAR 1.2 records. Their fields are public.
+
+## Offline HAR replay
+
+Replay recorded HAR 1.2 archives deterministically through `Page::intercept` so tests run offline without touching live backends.
+
+| Method / Type | Description |
+|---------------|-------------|
+| `page.replay_har(&har)` | Replays every recorded entry in `har` with `HarReplayOptions::default()`. Returns `HarReplayer`. |
+| `page.replay_har_with(&har, options)` | Replays `har` with custom `HarReplayOptions`. |
+| `page.replay_har_file(path, options)` | Loads a `.har` file from disk and starts replaying it. |
+| `HarReplayer` | Active replay handle with `entry_count()`, `log() -> Vec<Seen>`, and `stop().await?`. Stops automatically when dropped. |
+| `HarReplayOptions` | Builder methods: `new()`, `unmatched(HarUnmatchedPolicy)`, `ignore_query(bool)`, `url_filter(filter)`. |
+| `HarUnmatchedPolicy` | `Fallback` (default: forward unmatched requests to the network), `Abort` (`BlockedByClient`), or `NotFound` (HTTP 404). |
+
+```rust,no_run
+use seleniumbase_rs::sb_cdp::{HarReplayOptions, HarUnmatchedPolicy, Page};
+
+async fn replay_offline(page: &Page) -> seleniumbase_rs::Result<()> {
+    let opts = HarReplayOptions::new()
+        .ignore_query(true)
+        .unmatched(HarUnmatchedPolicy::NotFound);
+    let replayer = page.replay_har_file("tests/fixtures/checkout.har", opts).await?;
+    page.goto("https://shop.example.com/checkout").await?;
+    replayer.stop().await?;
+    Ok(())
+}
+```
 
 ## Streaming HAR and JSON Lines Capture
 
@@ -80,6 +109,7 @@ For long-running sessions, `page.stream_to_jsonl(path)` streams network entries 
 |---|---|
 | `page.stream_to_jsonl(path)` | Starts streaming network entries to `path` in JSON Lines format (`HarStreamFormat::JsonLines`). Returns a `HarCapture`. |
 | `page.stream_to_jsonl_with(path, options)` | Starts streaming to `path` with custom `HarOptions`. Returns a `HarCapture`. |
+| `page.start_har_stream(writer)` / `start_har_stream_with(writer, options)` / `attach_har_writer(writer)` | Streams network entries into a custom `HarStreamWriter` (with default or custom `HarOptions`). Returns a `HarCapture`. |
 | `HarCapture` | An in-progress streaming capture session. Exposes `entries_streamed()`, `bytes_written()`, `stats()`, `attach_writer(writer)`, and `finish().await? -> HarStreamStats`. |
 | `HarStreamWriter` | Configurable async streaming writer constructed from file path (`from_path(path)`), or any async write sink (`from_writer(sink)`). Formats: `jsonl()`, `har_chunks()`, `raw_events()`. |
 | `HarStreamFormat` | Stream serialization format: `JsonLines` (one `HarEntry` per line), `HarChunks` (chunked HAR 1.2 JSON), `RawEvents` (raw CDP event stream). |
@@ -115,6 +145,33 @@ What is left out of the recording: the text given to `fill`, `type_text`, `send_
 `TraceOptions::new()` is the default: 1000 actions, 64 MiB of screenshots and snapshots, 2000 console messages and 2000 requests. `max_actions`, `max_bytes`, `max_console_messages` and `max_requests` lower or raise those, up to 10_000 actions, 128 MiB, 20_000 console messages and 20_000 requests. The viewer repeats pictures inside `index.html` up to a separate budget of 192 MiB. Past the byte budget, later actions are still noted, without pictures.
 
 `sbrs trace show FOLDER` opens that `index.html`.
+
+## Video capture
+
+Capture compositor frames over CDP `Page.startScreencast` for CI failure artifacts, saving raw frames or encoding MP4/WebM with `ffmpeg`.
+
+| Method / Type | Description |
+|---------------|-------------|
+| `page.start_video()` | Starts screencast capture with `VideoOptions::default()` (JPEG quality 80, 15 fps, up to 10,000 frames). Returns `VideoRecorder`. |
+| `page.start_video_with(options)` | Starts capture with custom `VideoOptions`. |
+| `VideoOptions` | Builder methods: `new()`, `format(ScreencastFormat)` (`Jpeg` or `Png`), `quality(0..=100)`, `max_width(px)`, `max_height(px)`, `every_nth_frame(n)`, `fps(fps)`, `max_frames(limit)`. |
+| `VideoRecorder` | Active recording handle with `frame_count()` and `stop().await? -> VideoCapture`. |
+| `VideoCapture` | Collected frames with `frames() -> &[VideoFrame]`, `frame_count()`, `is_empty()`, `write_frames(dir) -> Result<Vec<PathBuf>>`, `encode(output, VideoFormat)`, and `encode_with_binary(ffmpeg_bin, output, VideoFormat)`. |
+| `VideoFormat` | Output container for `ffmpeg`: `Mp4` (H.264 `libx264`, `yuv420p`) or `Webm` (VP9 `libvpx-vp9`), with `extension()`. |
+
+```rust,no_run
+use seleniumbase_rs::sb_cdp::{Page, VideoFormat, VideoOptions};
+
+async fn record_ci_run(page: &Page) -> seleniumbase_rs::Result<()> {
+    let recorder = page
+        .start_video_with(VideoOptions::new().max_width(1280).fps(15))
+        .await?;
+    page.goto("https://example.com").await?;
+    let capture = recorder.stop().await?;
+    capture.encode("latest_logs/run.mp4", VideoFormat::Mp4)?;
+    Ok(())
+}
+```
 
 ## Downloads
 

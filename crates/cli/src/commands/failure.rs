@@ -23,6 +23,7 @@ use usage::spec::Spec;
 use usage::{Command, Error, Parser};
 
 use crate::Cli;
+use crate::diagnostic::DEFAULT_WIDTH;
 
 /// The first word of a completion request, which the completion scripts send to the binary.
 /// `Cli::parse` answers it; it must reach no failure page.
@@ -33,9 +34,6 @@ const PROGRAM: &str = "sbrs";
 
 /// The heading of a command that has none of its own.
 const OTHER_COMMANDS: &str = "Other commands";
-
-/// The width of the compact root page when the terminal's is not known.
-const DEFAULT_WIDTH: usize = 80;
 
 /// The help headings of the commands, in the order the compact root page lists them. A heading
 /// that is not here follows them in the order the commands declare it.

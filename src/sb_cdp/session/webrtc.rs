@@ -35,33 +35,8 @@ use std::net::IpAddr;
 use serde_json::json;
 
 use super::page::Page;
+use super::types::RELAY_ONLY_SHIM;
 use crate::error::SeleniumBaseError;
-
-/// Makes every `RTCPeerConnection` relay-only and drops its STUN servers, so
-/// it gathers no candidate of its own and contacts no third party.
-pub(super) const RELAY_ONLY_SHIM: &str = r"(() => {
-  if (window.__sbWebRtcShield || !window.RTCPeerConnection) return;
-  window.__sbWebRtcShield = true;
-  const Native = window.RTCPeerConnection;
-  const isRelay = (server) => [].concat(server.urls || server.url || [])
-    .every((url) => /^turns?:/i.test(url));
-  function Shielded(config, constraints) {
-    const given = config || {};
-    const shielded = Object.assign({}, given, {
-      iceTransportPolicy: 'relay',
-      iceServers: (given.iceServers || []).filter(isRelay),
-    });
-    return new Native(shielded, constraints);
-  }
-  Shielded.prototype = Native.prototype;
-  Object.setPrototypeOf(Shielded, Native);
-  if (Native.generateCertificate) Shielded.generateCertificate = Native.generateCertificate.bind(Native);
-  for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
-    if (name in window) {
-      Object.defineProperty(window, name, { value: Shielded, writable: true, configurable: true });
-    }
-  }
-})();";
 
 /// Gathers ICE candidates the way a tracking script would: no STUN server, so
 /// nothing leaves the machine, just the local candidates a page can learn.

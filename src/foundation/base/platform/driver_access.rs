@@ -29,7 +29,7 @@
 //! ```
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, ExitStatus};
 
 use crate::error::SeleniumBaseError;
@@ -168,7 +168,7 @@ pub fn spawn_repairing(
 /// permission repairs and synchronous spawns never stall an async worker.
 #[cfg(feature = "webdriver")]
 pub(crate) async fn spawn_repairing_async(
-    binary: PathBuf,
+    binary: std::path::PathBuf,
     configure: impl Fn(&mut Command) + Send + Sync + 'static,
 ) -> Result<Child, SeleniumBaseError> {
     let label = binary.display().to_string();

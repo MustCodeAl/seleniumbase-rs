@@ -110,7 +110,7 @@ export const LayoutFile = ({ name, note, highlight = false }) => (
 
 {/* layout-tree-component:end */}
 
-[SeleniumBase for Rust](https://github.com/MustCodeAl/seleniumbase-rs): browser
+[SeleniumBaseRust](https://github.com/MustCodeAl/seleniumbase-rs): browser
 automation and testing from Rust, with the `sbrs` CLI and the `sbrs-mcp` MCP server.
 
 <GitHub.Repo repo="MustCodeAl/homebrew-tap" />

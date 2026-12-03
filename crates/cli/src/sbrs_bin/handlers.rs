@@ -1329,12 +1329,61 @@ pub(crate) async fn run_test_cmd(
     if prepared.forward_plugins {
         forwarded.push(("SB_PLUGINS".to_owned(), prepared.selection.to_list()));
     }
+    if test.watch {
+        return run_watch_test_cmd(config_path, &test, prepared, forwarded).await;
+    }
     let plan = test.plan(&prepared.settings, forwarded, config_path)?;
     let code = plan.execute().await?;
     if code != 0 {
         std::process::exit(code);
     }
     Ok(())
+}
+
+async fn run_watch_test_cmd(
+    config_path: Option<&str>,
+    test: &TestArgs,
+    prepared: &PreparedRun,
+    forwarded: Vec<(String, String)>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let cwd = std::env::current_dir()?;
+    let roots = crate::watch::default_watch_roots(&cwd);
+    let mut snapshot = crate::watch::snapshot_tree(&roots);
+
+    let initial_plan = test.plan(&prepared.settings, forwarded.clone(), config_path)?;
+    let _ = initial_plan.execute().await?;
+    eprintln!(
+        "Watching {} root(s) for changes (Ctrl-C to stop)...",
+        roots.len()
+    );
+
+    loop {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {
+                eprintln!("Watch stopped.");
+                return Ok(());
+            }
+            _ = tokio::time::sleep(crate::watch::DEFAULT_POLL_INTERVAL) => {}
+        }
+        let next = crate::watch::snapshot_tree(&roots);
+        let changed = crate::watch::diff_snapshots(&snapshot, &next);
+        if changed.is_empty() {
+            continue;
+        }
+        snapshot = next;
+        let names: Vec<String> = changed
+            .iter()
+            .take(3)
+            .map(|p| p.display().to_string())
+            .collect();
+        eprintln!("Change detected ({}); re-running...", names.join(", "));
+        if let Some(affected) = crate::watch::select_affected_test(&changed) {
+            eprintln!("Selected affected test target: {affected}");
+        }
+        let plan = test.plan(&prepared.settings, forwarded.clone(), config_path)?;
+        let _ = plan.execute().await?;
+        eprintln!("Waiting for changes (Ctrl-C to stop)...");
+    }
 }
 
 pub(crate) async fn run_print_pdf_cmd(

@@ -1,4 +1,4 @@
-//! # SeleniumBase for Rust
+//! # SeleniumBaseRust
 //!
 //! A Rust port of the Python SeleniumBase testing framework. It provides a
 //! `BaseCase` API for browser automation, stealth/undetected modes via CDP,
@@ -61,7 +61,7 @@
 #![cfg_attr(not(test), warn(clippy::allow_attributes_without_reason))]
 
 /// The version of Python SeleniumBase whose API this crate tracks.
-pub const UPSTREAM_SELENIUMBASE_VERSION: &str = "4.58.3";
+pub const UPSTREAM_SELENIUMBASE_VERSION: &str = "4.59.2";
 
 pub mod api;
 #[path = "foundation/artifacts.rs"]

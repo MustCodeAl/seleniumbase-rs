@@ -35,8 +35,8 @@ use crate::utils::selectors::SelectorRef;
 /// `(<script>)(op, args)`.
 const SCRIPT: &str = include_str!("devtools.js");
 
-/// How long `diagnose_environment` waits for a busy session before saying so.
-const SESSION_WAIT: Duration = Duration::from_secs(1);
+/// How long `diagnose_environment` and `sbrs://session` wait for a busy session before saying so.
+pub(super) const SESSION_WAIT: Duration = Duration::from_secs(1);
 
 /// What the developer tools need from a browser session.
 pub(crate) trait DevSession: Send + Sync + 'static {

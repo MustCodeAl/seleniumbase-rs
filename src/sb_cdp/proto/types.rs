@@ -402,6 +402,151 @@ pub(super) fn redact_credentials(text: &str) -> String {
     clean
 }
 
+/// Normalizes a locale or comma-separated `Accept-Language` list into BCP 47
+/// `(accept_language, primary_locale)`.
+pub(crate) fn normalize_locale(locale: &str) -> (String, String) {
+    let mut formatted = Vec::new();
+    for raw in locale.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        let normalized = raw.replace('_', "-");
+        let parts: Vec<&str> = normalized.split('-').collect();
+        let tag = match parts.as_slice() {
+            [lang] => lang.to_ascii_lowercase(),
+            [lang, region] => {
+                let lang = lang.to_ascii_lowercase();
+                if region.len() == 2 {
+                    format!("{lang}-{}", region.to_ascii_uppercase())
+                } else if region.len() == 3 && region.bytes().all(|b| b.is_ascii_digit()) {
+                    format!("{lang}-{region}")
+                } else {
+                    let mut chars = region.chars();
+                    let cap = chars.next().map_or_else(String::new, |first| {
+                        format!(
+                            "{}{}",
+                            first.to_ascii_uppercase(),
+                            chars.as_str().to_ascii_lowercase()
+                        )
+                    });
+                    format!("{lang}-{cap}")
+                }
+            }
+            _ => normalized,
+        };
+        formatted.push(tag);
+    }
+    let primary = formatted.first().cloned().unwrap_or_default();
+    (formatted.join(","), primary)
+}
+
+fn extract_ua_token<'a>(user_agent: &'a str, prefix: &str) -> Option<&'a str> {
+    let rest = user_agent.split_once(prefix)?.1;
+    let token = rest.split_whitespace().next()?;
+    (!token.is_empty()).then_some(token)
+}
+
+fn detect_ua_platform(user_agent: &str, override_platform: Option<&str>) -> (&'static str, String) {
+    if let Some(p) = override_platform {
+        let label = match p {
+            "MacIntel" | "macOS" => "macOS",
+            "Win32" | "Win64" | "Windows" => "Windows",
+            "Linux x86_64" | "Linux aarch64" | "Linux" => "Linux",
+            _ => return ("", String::new()),
+        };
+        return (label, detect_os_version(user_agent));
+    }
+    if user_agent.contains("Macintosh") || user_agent.contains("Mac OS") {
+        ("macOS", detect_os_version(user_agent))
+    } else if user_agent.contains("Windows") {
+        ("Windows", detect_os_version(user_agent))
+    } else if user_agent.contains("Linux") {
+        ("Linux", detect_os_version(user_agent))
+    } else {
+        ("", String::new())
+    }
+}
+
+fn detect_os_version(user_agent: &str) -> String {
+    if let Some(rest) = user_agent.split_once("Mac OS X ").map(|(_, r)| r) {
+        let ver: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '_' || *c == '.')
+            .map(|c| if c == '_' { '.' } else { c })
+            .collect();
+        if !ver.is_empty() {
+            return ver;
+        }
+    }
+    for marker in ["Windows NT ", "Windows ", "Linux "] {
+        if let Some(rest) = user_agent.split_once(marker).map(|(_, r)| r) {
+            let ver: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_digit() || *c == '.')
+                .collect();
+            if !ver.is_empty() {
+                return ver;
+            }
+        }
+    }
+    String::new()
+}
+
+/// Builds CDP `userAgentMetadata` (Client Hints) from a desktop/Chromium `User-Agent` string.
+pub(crate) fn build_user_agent_metadata(
+    user_agent: &str,
+    platform_override: Option<&str>,
+) -> Option<serde_json::Value> {
+    let (brand_name, full_ver) = if let Some(v) = extract_ua_token(user_agent, "Edg/") {
+        ("Microsoft Edge", v)
+    } else if let Some(v) = extract_ua_token(user_agent, "Chromium/") {
+        ("Chromium", v)
+    } else {
+        ("Google Chrome", extract_ua_token(user_agent, "Chrome/")?)
+    };
+    let major = full_ver.split('.').next().unwrap_or(full_ver);
+    let (ua_platform, platform_version) = detect_ua_platform(user_agent, platform_override);
+    let architecture = if user_agent.contains("Macintosh")
+        || cfg!(any(target_arch = "aarch64", target_arch = "arm"))
+    {
+        "arm"
+    } else {
+        "x86"
+    };
+    let bitness = if user_agent.contains("WOW64")
+        || user_agent.contains("Win64")
+        || user_agent.contains("x86_64")
+        || user_agent.to_ascii_lowercase().contains("arm64")
+        || cfg!(target_pointer_width = "64")
+    {
+        "64"
+    } else {
+        "32"
+    };
+    let is_mobile = user_agent.contains("Mobile");
+    let mut brands = vec![
+        serde_json::json!({ "brand": "Not:A-Brand", "version": "99" }),
+        serde_json::json!({ "brand": "Chromium", "version": major }),
+    ];
+    let mut full_list = vec![
+        serde_json::json!({ "brand": "Not:A-Brand", "version": "99.0.0.0" }),
+        serde_json::json!({ "brand": "Chromium", "version": full_ver }),
+    ];
+    if brand_name != "Chromium" {
+        brands.push(serde_json::json!({ "brand": brand_name, "version": major }));
+        full_list.push(serde_json::json!({ "brand": brand_name, "version": full_ver }));
+    }
+    Some(serde_json::json!({
+        "brands": brands,
+        "fullVersionList": full_list,
+        "platform": ua_platform,
+        "platformVersion": platform_version,
+        "architecture": architecture,
+        "model": "",
+        "mobile": is_mobile,
+        "bitness": bitness,
+        "wow64": false,
+        "formFactors": [if is_mobile { "Mobile" } else { "Desktop" }],
+    }))
+}
+
 #[cfg(test)]
 mod plain_path_tests {
     use crate::sb_cdp::types::*;

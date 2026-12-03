@@ -94,6 +94,7 @@ pub(super) static GENERATED: &[Call] = &[
     call(&["get_local_storage_keys"], "local_storage_keys", &[], Flow::Await, Ret::ListStr),
     call(&["get_locale_code"], "locale_code", &[], Flow::Await, Ret::Str),
     call(&["get_mfa_code"], "mfa_code", &[s("totp_key")], Flow::Try, Ret::Str),
+    call(&["get_numeric_text"], "numeric_text", &[s("selector"), BY, TIMEOUT], Flow::Await, Ret::Str),
     call(&["get_origin"], "origin", &[], Flow::Await, Ret::Str),
     call(&["get_parent"], "parent", &[s("element"), BY, TIMEOUT], Flow::Await, Ret::Other),
     call(&["get_partial_link_text_attribute"], "partial_link_text_attribute", &[s("link_text"), s("attribute"), omit("hard_fail")], Flow::Await, Ret::OptStr),

@@ -383,7 +383,15 @@ def cli_text():
 def mcp_tool_names():
     names = {}
     for server in ("cdp", "driver", "sb", "stealth"):
-        text = (SRC / "mcp" / f"{server}.rs").read_text(encoding="utf-8")
+        folder = SRC / "mcp" / server
+        if folder.is_dir():
+            text = "\n".join(
+                p.read_text(encoding="utf-8") for p in sorted(folder.rglob("*.rs"))
+            )
+        elif (SRC / "mcp" / f"{server}.rs").exists():
+            text = (SRC / "mcp" / f"{server}.rs").read_text(encoding="utf-8")
+        else:
+            text = ""
         names[server] = set(re.findall(r'ToolDef::new\(\s*"(\w+)"', text))
     names["sb"] |= names["stealth"]
     return names

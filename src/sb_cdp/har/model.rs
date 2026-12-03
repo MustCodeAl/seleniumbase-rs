@@ -652,6 +652,35 @@ pub struct Har {
 }
 
 impl Har {
+    /// Parses a HAR 1.2 archive from a JSON string.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Json`](crate::ErrorKind::Json) if `json` is not a valid HAR archive.
+    pub fn from_json(json: &str) -> Result<Self, SeleniumBaseError> {
+        Ok(serde_json::from_str(json)?)
+    }
+
+    /// Reads and parses a HAR 1.2 archive from `path`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the file cannot be read, or
+    /// [`ErrorKind::Json`](crate::ErrorKind::Json) if it is not valid HAR JSON.
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, SeleniumBaseError> {
+        let path = path.as_ref();
+        let raw = std::fs::read_to_string(path).map_err(|error| {
+            SeleniumBaseError::new(
+                ErrorKind::Io(std::io::Error::new(
+                    error.kind(),
+                    format!("cannot read the HAR {}: {error:#}", path.display()),
+                )),
+                error,
+            )
+        })?;
+        Self::from_json(&raw)
+    }
+
     /// The archive as indented JSON.
     ///
     /// # Errors

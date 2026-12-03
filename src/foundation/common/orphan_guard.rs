@@ -36,15 +36,16 @@ pub(crate) struct OrphanGuard {
 
 /// Lightweight handle to an [`OrphanGuard`]'s process group that can move into
 /// `spawn_blocking` closures while the [`OrphanGuard`] stays alive on the caller.
+#[cfg(any(feature = "webdriver", test))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ProcessGroup {
     #[cfg(unix)]
     id: Option<i32>,
 }
 
+#[cfg(any(feature = "webdriver", test))]
 impl ProcessGroup {
     /// Puts the process `command` starts into the guarded group.
-    #[cfg(any(feature = "webdriver", test))]
     pub(crate) fn enroll(self, command: &mut std::process::Command) {
         #[cfg(unix)]
         if let Some(group) = self.id {
@@ -80,6 +81,7 @@ impl OrphanGuard {
     }
 
     /// A [`Copy`] handle to the guard's process group.
+    #[cfg(any(feature = "webdriver", test))]
     #[cfg(any(feature = "webdriver", test))]
     pub(crate) fn process_group(&self) -> ProcessGroup {
         ProcessGroup {

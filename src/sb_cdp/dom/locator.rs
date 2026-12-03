@@ -201,6 +201,18 @@ impl Locator {
         self.core().text().await
     }
 
+    /// Waits for and returns the trimmed finite numeric text of the first match
+    /// (Python's `get_numeric_text`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time,
+    /// or [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if the text is not a finite number
+    /// before the locator's timeout expires.
+    pub async fn numeric_text(&self) -> Result<String, SeleniumBaseError> {
+        self.core().numeric_text().await
+    }
+
     /// The outer HTML of the first match.
     ///
     /// # Errors
@@ -545,6 +557,16 @@ impl Locator {
         duration: Duration,
     ) -> Result<(), SeleniumBaseError> {
         self.core().flash_with(color, duration).await
+    }
+
+    /// Outlines the first match briefly if it is currently visible, returning
+    /// whether it was highlighted (Python's `highlight_if_visible`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid.
+    pub async fn highlight_if_visible(&self) -> Result<bool, SeleniumBaseError> {
+        self.core().highlight_if_visible().await
     }
 
     /// Captures the first match as PNG bytes.

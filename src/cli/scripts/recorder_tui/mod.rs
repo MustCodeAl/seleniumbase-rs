@@ -30,7 +30,7 @@ use ratatui::widgets::{Block, Borders, Paragraph};
 
 use super::sb_recorder::{MkrecOptions, validate_file_name};
 use crate::common::shutdown::Shutdown;
-use crate::common::tui_kit::{self, Input, Machine, TextBuffer, clip};
+use crate::common::tui_kit::{self, DEFAULT_SIZE, Input, Machine, TextBuffer, clip};
 use crate::utils::urls::normalize_page_url;
 
 /// The file the form starts with (Python's `new_recording.py`).
@@ -42,9 +42,6 @@ const INVALID_URL: &str = "Enter a valid URL! (Eg. seleniumbase.io)";
 /// What Python says when MS Edge is asked for with UC Mode.
 const EDGE_WITH_UC: &str = "MS Edge cannot be combined with UC Mode \
     because it uses msedgedriver, not chromedriver!";
-
-/// The screen size assumed until the terminal says otherwise.
-const DEFAULT_SIZE: (u16, u16) = (80, 24);
 
 /// The rows of the form, one for each [`Field`].
 const FORM_ROWS: u16 = 9;

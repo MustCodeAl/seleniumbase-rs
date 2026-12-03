@@ -3,12 +3,12 @@
 
 [seleniumbase]
 repository = "https://github.com/seleniumbase/SeleniumBase"
-version = "4.58.3"
-commit = "e5df9be35f492b45663ea4342805218d8a7c2936"
+version = "4.59.2"
+commit = "98a165fc63707e92ea16aed724c3b3c8c4f3aedc"
 
 [seleniumbase_mcp]
 repository = "https://github.com/seleniumbase/seleniumbase-mcp"
-commit = "cecbdc68f84b88d482a0de34de329a6b6a6cef0a"
+commit = "ffd6f660b28658c5fc9e5526941c1f918023adfb"
 
 [sync]
-date = "2026-11-24"
+date = "2026-12-03"

@@ -19,7 +19,6 @@
 
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::time::Duration;
 
 use base64::Engine as _;
 use serde_json::{Value, json};
@@ -49,9 +48,7 @@ pub const OUTPUT_TEMPLATE: &str = "sbrs://output/{+path}";
 /// travels in one message, so a bigger file is refused instead of read.
 pub const MAX_OUTPUT_BYTES: u64 = 8 * 1024 * 1024;
 
-/// How long reading `sbrs://session` waits for a tool call that is using the
-/// browser before it says the browser is busy.
-const SESSION_WAIT: Duration = Duration::from_secs(1);
+use super::devtools::SESSION_WAIT;
 
 /// What a resource read produced.
 #[derive(Debug, Clone, PartialEq, Eq)]

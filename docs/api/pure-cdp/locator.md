@@ -42,6 +42,7 @@ These return another `Locator`. They do not query yet.
 | `info()` | An `ElementInfo` snapshot: `tag`, `text` (`innerText`), `html`, `attributes`, `rect`, `visible`. |
 | `infos()` | One `ElementInfo` per match. |
 | `text()` | Rendered text of the first match. |
+| `numeric_text()` | Waits until the first match's trimmed text parses as a finite number and returns it (Python's `get_numeric_text`). |
 | `html()` | Outer HTML of the first match. |
 | `attribute(name)` | The attribute, or `None` when it is absent. |
 | `bounding_box()` | A `Rect` in the document, not the viewport (`x`, `y`, `width`, `height`, CSS pixels). |
@@ -89,6 +90,7 @@ Actions wait until the element can take the action, then run. `click_if_visible`
 | `remove()` | Removes the element from the DOM. |
 | `flash()` | Flashes the element so a person can see it. |
 | `flash_with(color, duration)` | Flashes it in `color` for a `Duration`. |
+| `highlight_if_visible()` | Outlines the first match briefly if it is currently visible and returns whether it was highlighted (Python's `highlight_if_visible`). |
 | `expect()` | A `LocatorExpect` for this locator. |
 
 ## LocatorExpect

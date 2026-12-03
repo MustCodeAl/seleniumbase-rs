@@ -78,6 +78,10 @@ mod reporting_run;
 mod sb_cdp_accessibility;
 #[path = "sb_cdp/sb_cdp_captcha_mock.rs"]
 mod sb_cdp_captcha_mock;
+#[path = "sb_cdp/runtime/sb_cdp_clock.rs"]
+mod sb_cdp_clock;
+#[path = "sb_cdp/runtime/sb_cdp_coverage.rs"]
+mod sb_cdp_coverage;
 #[path = "sb_cdp/sb_cdp_download.rs"]
 mod sb_cdp_download;
 #[path = "sb_cdp/sb_cdp_extension_ids.rs"]
@@ -86,6 +90,8 @@ mod sb_cdp_extension_ids;
 mod sb_cdp_frames;
 #[path = "sb_cdp/sb_cdp_har.rs"]
 mod sb_cdp_har;
+#[path = "sb_cdp/runtime/sb_cdp_har_replay.rs"]
+mod sb_cdp_har_replay;
 #[path = "sb_cdp/sb_cdp_intercept.rs"]
 mod sb_cdp_intercept;
 #[path = "sb_cdp/sb_cdp_page_inject.rs"]
@@ -97,6 +103,10 @@ mod sb_cdp_plugin_hooks;
 
 #[path = "sb_cdp/sb_cdp_proxy.rs"]
 mod sb_cdp_proxy;
+#[path = "sb_cdp/runtime/sb_cdp_video.rs"]
+mod sb_cdp_video;
+#[path = "sb_cdp/runtime/sb_cdp_webauthn.rs"]
+mod sb_cdp_webauthn;
 #[path = "reporting_plugins/sb_fixture.rs"]
 mod sb_fixture;
 #[path = "reporting_plugins/sb_fixture_plugins.rs"]

@@ -11,7 +11,7 @@ Ground truth for AI agents (v0.15.0): the left column (`Python SeleniumBase (ups
 
 </Visibility>
 
-This crate tracks SeleniumBase **4.58.3** (`e5df9be35f`) and seleniumbase-mcp (`cecbdc68f8`), synced 2026-11-24.
+This crate tracks SeleniumBase **4.59.2** (`98a165fc63`) and seleniumbase-mcp (`ffd6f660b2`), synced 2026-12-03.
 
 | Status | Meaning |
 | --- | --- |
@@ -24,13 +24,13 @@ This crate tracks SeleniumBase **4.58.3** (`e5df9be35f`) and seleniumbase-mcp (`
 
 | Surface | Total | implemented | composed | not-applicable | planned |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [BaseCase methods](#basecase-methods) | 453 | 443 | 3 | 7 | 0 |
-| [Driver methods](#driver-methods) | 80 | 77 | 3 | 0 | 0 |
-| [CDP Mode methods](#cdp-mode-methods) | 215 | 15 | 186 | 14 | 0 |
+| [BaseCase methods](#basecase-methods) | 454 | 444 | 3 | 7 | 0 |
+| [Driver methods](#driver-methods) | 81 | 78 | 3 | 0 | 0 |
+| [CDP Mode methods](#cdp-mode-methods) | 217 | 17 | 186 | 14 | 0 |
 | [Command-line commands](#command-line-commands) | 36 | 32 | 4 | 0 | 0 |
-| [pytest options](#pytest-options) | 263 | 239 | 0 | 24 | 0 |
-| [`SB()` arguments](#sb()-arguments) | 107 | 99 | 1 | 7 | 0 |
-| [`Driver()` arguments](#driver()-arguments) | 74 | 60 | 11 | 3 | 0 |
+| [pytest options](#pytest-options) | 265 | 241 | 0 | 24 | 0 |
+| [`SB()` arguments](#sb()-arguments) | 108 | 100 | 1 | 7 | 0 |
+| [`Driver()` arguments](#driver()-arguments) | 75 | 61 | 11 | 3 | 0 |
 | [MCP: CDP server](#mcp-cdp-server) | 24 | 24 | 0 | 0 | 0 |
 | [MCP: Driver server](#mcp-driver-server) | 26 | 26 | 0 | 0 | 0 |
 | [MCP: SB server](#mcp-sb-server) | 88 | 88 | 0 | 0 | 0 |
@@ -240,6 +240,7 @@ This crate tracks SeleniumBase **4.58.3** (`e5df9be35f`) and seleniumbase-mcp (`
 | `get_locale_code` | implemented | `BaseCase::locale_code` |  |
 | `get_mfa_code` | implemented | `BaseCase::mfa_code` |  |
 | `get_new_driver` | implemented | `BaseCase::new_driver` | Differs: Returns a DriverId, not the driver object. The browser options of Python's arguments go in a BrowserConfig: get_new_driver_with(config). |
+| `get_numeric_text` | implemented | `BaseCase::numeric_text` | Drops the Python get_ prefix; numeric_text_with_timeout accepts an explicit timeout. |
 | `get_origin` | implemented | `BaseCase::origin` |  |
 | `get_page_source` | implemented | `BaseCase::page_source` |  |
 | `get_page_title` | implemented | `BaseCase::page_title` |  |
@@ -525,6 +526,7 @@ Methods of Python's `Driver()`.
 | `get_cookie_string` | implemented | `BaseCase::cookie_string` |  |
 | `get_current_url` | implemented | `BaseCase::current_url` |  |
 | `get_locale_code` | implemented | `BaseCase::locale_code` |  |
+| `get_numeric_text` | implemented | `BaseCase::numeric_text` |  |
 | `get_origin` | implemented | `BaseCase::origin` |  |
 | `get_page_source` | implemented | `BaseCase::page_source` |  |
 | `get_parent` | implemented | `BaseCase::parent` |  |
@@ -673,6 +675,7 @@ Python `sb.cdp.*`; Rust holds the selector in a `Locator`.
 | `get_mfa_code` | composed | `BaseCase::mfa_code` | BaseCase::mfa_code computes the TOTP code and needs no browser; it is a method of the WebDriver-engine BaseCase. |
 | `get_navigation_history` | composed | `Page::execute` | Raw protocol call: `page.execute(..)` with `Page.getNavigationHistory`. |
 | `get_nested_element` | composed | `Locator::locator` | Call `page.locator(selector).locator(..)`; the Locator holds the selector, so it is not an argument of the call. It finds an element inside a frame of any origin, as `nested_click` does. |
+| `get_numeric_text` | implemented | `Locator::numeric_text` | Drops the Python get_ prefix; the Locator holds the selector and timeout. |
 | `get_origin` | implemented | `Page::origin` | `page.origin()` is `window.location.origin`. |
 | `get_page_source` | composed | `Page::content` | `page.content()` returns the page's HTML. |
 | `get_page_title` | composed | `Page::title` | `page.title()`. |
@@ -714,6 +717,7 @@ Python `sb.cdp.*`; Rust holds the selector in a `Locator`.
 | `gui_press_keys` | composed | `Gui::press_keys` | `Gui::press_keys(&[..])` holds the modifier keys while it presses the others; it needs feature `gui`. |
 | `gui_write` | composed | `Gui::write` | `Gui::write` from api::gui (feature `gui`): it moves the real pointer and keyboard in screen coordinates, outside the page. |
 | `highlight` | composed | `Locator::flash` | `page.locator(selector).flash()` outlines the element briefly; it has no loops or colour options. |
+| `highlight_if_visible` | implemented | `Locator::highlight_if_visible` |  |
 | `highlight_overlay` | composed | `Locator::flash` | `page.locator(selector).flash()` outlines the element briefly; it draws no overlay. |
 | `hover_and_click` | composed | `Locator::hover` | Hover with `page.locator(hover_selector).hover()`, then click the second Locator: two calls instead of one. |
 | `hover_element` | composed | `Locator::hover` | `page.locator(selector).hover()`. |
@@ -1003,9 +1007,11 @@ Python `--option` flags.
 | `--no-csp` | implemented | `BrowserConfigBuilder::disable_csp` | Loads the bundled Disable CSP extension, which removes the Content-Security-Policy headers. Chromium only. |
 | `--no-sandbox` | implemented | `BrowserConfigBuilder::no_sandbox` |  |
 | `--no-screenshot` | implemented | `ReportSettings::no_screenshot` | `sbrs test --no-screenshot` (also `--ns`), `SB_NO_SCREENSHOT` or `no_screenshot` in the `[test]` table: the evidence of a failing test (`latest_logs/<test id>/`) has no screenshot.png, only the page source and the test info. It wins over --screenshot, as in Python. |
+| `--no-tt` | implemented | `BrowserConfigBuilder::no_tt` | Also --no-tt on sbrs test and SB_NO_TT. |
 | `--no_csp` | implemented | `BrowserConfigBuilder::disable_csp` | Loads the bundled Disable CSP extension, which removes the Content-Security-Policy headers. Chromium only. |
 | `--no_sandbox` | implemented | `BrowserConfigBuilder::no_sandbox` |  |
 | `--no_screenshot` | implemented | `ReportSettings::no_screenshot` | A Python spelling of --no-screenshot; `sbrs test` takes both. |
+| `--no_tt` | implemented | `BrowserConfigBuilder::no_tt` | A Python spelling of --no-tt; sbrs test takes --no-tt. |
 | `--ns` | implemented | `ReportSettings::no_screenshot` | A spelling of --no-screenshot; see there. |
 | `--open-devtools` | implemented | `BrowserConfigBuilder::devtools` |  |
 | `--open_devtools` | implemented | `BrowserConfigBuilder::devtools` |  |
@@ -1114,8 +1120,8 @@ Python `--option` flags.
 | `--with-testing-base` | not-applicable |  | Retired pytest no-op (not accepted by `sbrs test`): always on in the `sb` and `sb_cdp` fixtures, where a failing test leaves its screenshot, page source and test info in `latest_logs/<test id>/`. A test that runs through `Plugins::run_browser_test` gets the same with `ScreenshotOnFailurePlugin` and `PageSourceOnFailurePlugin`. |
 | `--with-testing_base` | not-applicable |  | Retired pytest no-op (not accepted by `sbrs test`), because the evidence of a failing test is always written by the `sb` and `sb_cdp` fixtures. |
 | `--xvfb` | implemented | `BrowserConfigBuilder::virtual_display` | Starts Xvfb for a headed session on Linux that starts its own driver; ignored elsewhere, as in Python. |
-| `--xvfb-metrics` | implemented | `VirtualDisplay::new` | WIDTH,HEIGHT of the virtual screen; 1366,768 when not given. |
-| `--xvfb_metrics` | implemented | `VirtualDisplay::new` | WIDTH,HEIGHT of the virtual screen; 1366,768 when not given. |
+| `--xvfb-metrics` | implemented | `VirtualDisplay::new` | WIDTH,HEIGHT of the virtual screen; 1920,1080 when not given. |
+| `--xvfb_metrics` | implemented | `VirtualDisplay::new` | WIDTH,HEIGHT of the virtual screen; 1920,1080 when not given. |
 
 ## `SB()` arguments
 
@@ -1180,6 +1186,7 @@ Keyword arguments of `SB()`.
 | `mobile` | implemented | `BrowserSettings::mobile` |  |
 | `multi_proxy` | not-applicable |  | Accepted and ignored by `sbrs test`: each pure CDP browser answers its own proxy login over the protocol (LaunchOptionsBuilder::proxy), so browsers running in parallel can use different authenticated proxies with no switch. The WebDriver engine logs in to one through a DevTools client beside chromedriver (Chrome and Edge, a driver on this machine; a remote grid with a login is refused). |
 | `no_screenshot` | implemented | `ReportSettings::no_screenshot` | `no_screenshot` in the `[test]` table, `SB_NO_SCREENSHOT`, `sbrs test --no-screenshot`: the evidence of a failing test has no screenshot.png. It wins over save_screenshot. |
+| `no_tt` | implemented | `BrowserConfigBuilder::no_tt` |  |
 | `page_load_strategy` | implemented | `BrowserConfigBuilder::page_load_strategy` | The `pageLoadStrategy` capability: normal, eager or none. |
 | `pls` | implemented | `BrowserConfigBuilder::page_load_strategy` | The `pageLoadStrategy` capability: normal, eager or none. |
 | `port` | implemented | `BrowserConfigBuilder::grid` | `grid(protocol, servername, port)` builds the URL Python builds: an https:// server forces https, another scheme is dropped, the port is left out when it is the protocol's own, `/wd/hub` is added, and `localhost` keeps the local driver. `BrowserConfig::webdriver_url` takes the whole URL. |
@@ -1229,7 +1236,7 @@ Keyword arguments of `SB()`.
 | `window_position` | implemented | `BrowserConfigBuilder::window_position` | Chrome's `--window-position`; a Firefox window is moved once it runs. |
 | `window_size` | implemented | `BrowserConfigBuilder::window_size` | Chrome's `--window-size`; a Firefox window is resized once it runs. |
 | `xvfb` | implemented | `BrowserConfigBuilder::virtual_display` | Starts Xvfb for a headed session on Linux that starts its own driver; ignored elsewhere, as in Python. |
-| `xvfb_metrics` | implemented | `VirtualDisplay::new` | WIDTH,HEIGHT of the virtual screen; 1366,768 when not given. |
+| `xvfb_metrics` | implemented | `VirtualDisplay::new` | WIDTH,HEIGHT of the virtual screen; 1920,1080 when not given. |
 
 ## `Driver()` arguments
 
@@ -1285,6 +1292,7 @@ Keyword arguments of `Driver()`.
 | `mobile` | implemented | `BrowserSettings::mobile` | The pure CDP engine has LaunchOptionsBuilder::mobile and device_metrics: every tab, also one opened later, gets the same phone (390 by 715 at a ratio of 3 unless metrics are given). Python's pure CDP default is 412 by 732. |
 | `multi_proxy` | composed | `LaunchOptionsBuilder::proxy` | Each pure CDP browser answers its own proxy login over the protocol, so browsers running in parallel can use different authenticated proxies with no switch. The WebDriver engine logs in to one through a DevTools client beside chromedriver (Chrome and Edge, a driver on this machine; a remote grid with a login is refused). |
 | `no_sandbox` | implemented | `BrowserConfigBuilder::no_sandbox` |  |
+| `no_tt` | implemented | `BrowserConfigBuilder::no_tt` |  |
 | `page_load_strategy` | implemented | `BrowserConfigBuilder::page_load_strategy` | The `pageLoadStrategy` capability: normal, eager or none. |
 | `pls` | implemented | `BrowserConfigBuilder::page_load_strategy` | The `pageLoadStrategy` capability: normal, eager or none. |
 | `port` | implemented | `BrowserConfigBuilder::grid` | `grid(protocol, servername, port)` builds the URL Python builds: an https:// server forces https, another scheme is dropped, the port is left out when it is the protocol's own, `/wd/hub` is added, and `localhost` keeps the local driver. `BrowserConfig::webdriver_url` takes the whole URL. |

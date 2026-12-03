@@ -391,7 +391,7 @@ impl BrowserCore {
     }
 
     /// Plugin set active on this browser.
-    #[cfg(feature = "plugins")]
+    #[cfg(all(feature = "plugins", feature = "testing"))]
     pub(crate) fn plugins(&self) -> &seleniumbase_rs_plugin::PluginSet {
         &self.inner.options.plugins
     }
@@ -936,35 +936,141 @@ impl BrowserCore {
             )
             .await?;
         }
+        let headless = self.inner.options.is_headless() && self.inner.options.device.is_none();
         if let Some((configured_ua, platform, lang)) =
             self.inner.options.fallback_user_agent_override()
         {
-            let ua = match configured_ua {
-                Some(ua) => ua.to_owned(),
-                None => send(
-                    "Runtime.evaluate",
-                    json!({ "expression": "navigator.userAgent", "returnByValue": true }),
-                )
-                .await
-                .ok()
-                .and_then(|res| {
-                    res.pointer("/result/value")
-                        .and_then(Value::as_str)
-                        .map(ToOwned::to_owned)
-                })
-                .unwrap_or_default(),
-            };
-            let mut params = Map::new();
-            params.insert("userAgent".to_owned(), json!(ua));
-            if let Some(platform) = platform {
-                params.insert("platform".to_owned(), json!(platform));
-            }
-            if let Some(lang) = lang {
-                params.insert("acceptLanguage".to_owned(), json!(lang));
-            }
-            send("Emulation.setUserAgentOverride", Value::Object(params)).await?;
+            self.apply_user_agent_override(session, configured_ua, platform, lang, headless)
+                .await?;
+        } else if headless {
+            self.apply_user_agent_override(session, None, None, None, headless)
+                .await?;
+        }
+        if headless {
+            self.apply_headless_stealth(session).await;
         }
         Ok(())
+    }
+
+    async fn apply_user_agent_override(
+        &self,
+        session: &str,
+        configured_ua: Option<&str>,
+        platform: Option<&str>,
+        lang: Option<&str>,
+        headless: bool,
+    ) -> Result<(), SeleniumBaseError> {
+        let client = &self.inner.client;
+        let mut ua = match configured_ua {
+            Some(ua) => ua.to_owned(),
+            None => match client
+                .send(
+                    "Runtime.evaluate",
+                    json!({ "expression": "navigator.userAgent", "returnByValue": true }),
+                    Some(session),
+                )
+                .await
+            {
+                Ok(res) => res
+                    .pointer("/result/value")
+                    .and_then(Value::as_str)
+                    .map_or_else(String::new, ToOwned::to_owned),
+                Err(error) => {
+                    tracing::debug!(%error, "could not read navigator.userAgent");
+                    String::new()
+                }
+            },
+        };
+        if headless && ua.contains("Headless") {
+            ua = ua.replace("Headless", "");
+        }
+        let mut params = Map::new();
+        params.insert("userAgent".to_owned(), json!(ua));
+        if let Some(platform) = platform {
+            params.insert("platform".to_owned(), json!(platform));
+        }
+        if let Some(lang) = lang {
+            let (accept_lang, _) = super::types::normalize_locale(lang);
+            let value = if accept_lang.is_empty() {
+                lang
+            } else {
+                &accept_lang
+            };
+            params.insert("acceptLanguage".to_owned(), json!(value));
+        }
+        if let Some(metadata) = super::types::build_user_agent_metadata(&ua, platform) {
+            let mut with_meta = params.clone();
+            with_meta.insert("userAgentMetadata".to_owned(), metadata);
+            if client
+                .send(
+                    "Emulation.setUserAgentOverride",
+                    Value::Object(with_meta),
+                    Some(session),
+                )
+                .await
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+        client
+            .send(
+                "Emulation.setUserAgentOverride",
+                Value::Object(params),
+                Some(session),
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn apply_headless_stealth(&self, session: &str) {
+        let screen_updated = async {
+            let infos = self.execute("Emulation.getScreenInfos", json!({})).await?;
+            let id = infos
+                .pointer("/screenInfos/0/id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| SeleniumBaseError::cdp_driver("no virtual screens available"))?;
+            self.execute(
+                "Emulation.updateScreen",
+                json!({
+                    "screenId": id,
+                    "width": 1920,
+                    "height": 1080,
+                    "workAreaInsets": { "bottom": 16 },
+                }),
+            )
+            .await
+        }
+        .await
+        .is_ok();
+        if !screen_updated {
+            let _ = self
+                .inner
+                .client
+                .send(
+                    "Emulation.setDeviceMetricsOverride",
+                    json!({
+                        "width": 1440,
+                        "height": 1056,
+                        "deviceScaleFactor": 1,
+                        "mobile": false,
+                    }),
+                    Some(session),
+                )
+                .await;
+        }
+        if let Err(error) = self
+            .execute(
+                "Browser.setPermission",
+                json!({
+                    "permission": { "name": "notifications" },
+                    "setting": "prompt",
+                }),
+            )
+            .await
+        {
+            tracing::debug!(%error, "could not set headless notifications permission");
+        }
     }
 
     async fn apply_network_policies_base(&self, session: &str) -> Result<(), SeleniumBaseError> {
@@ -1600,6 +1706,7 @@ impl TabCore {
     }
 
     /// Returns whether another tab shares this target id.
+    #[cfg(any(feature = "mcp-server", test))]
     pub(crate) fn is_same_target(&self, other: &TabCore) -> bool {
         self.data.id == other.data.id
     }

@@ -125,10 +125,12 @@ pub(crate) struct CdpCase {
 }
 
 impl CdpCase {
+    #[cfg(any(feature = "testing", test))]
     pub(crate) fn browser(&self) -> &Browser {
         &self.browser
     }
 
+    #[cfg(any(feature = "testing", test))]
     pub(crate) fn page(&self) -> &Page {
         &self.page
     }

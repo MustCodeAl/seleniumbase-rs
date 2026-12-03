@@ -44,7 +44,7 @@ Submodules: `config::{ad_block_list, browser_options, env_vars, plugins, proxy_l
 
 | Module / Type | Role |
 |---|---|
-| `browser::config` | `BrowserConfig` (`#[non_exhaustive]`, `builder()`, `from_env()`, `into_builder()`, unconditional `plugins: BrowserPlugins`), `Browser` enum, `DriverMode` (`WebDriver`, `Cdp`, `Uc`). |
+| `browser::config` | `BrowserConfig` (`#[non_exhaustive]`, `builder()`, `from_env()`, `into_builder()`, `no_tt(bool)` / `SB_NO_TT`, unconditional `plugins: BrowserPlugins`), `Browser` enum, `DriverMode` (`WebDriver`, `Cdp`, `Uc`), `LaunchSwitch` (including `NoTestType`). |
 | `browser::session` | `BrowserSession`, `connect(config)`, `pure_cdp_page()`, `webdriver()`, `devtools()`, `bidi_listen_network()`, `BidiNetworkEvent`, `DEFAULT_BIDI_BUFFER_SIZE`. |
 | `browser::element` | `Element` wrapper for WebDriver nodes or attached CDP `Locator` (`as_webdriver_element()`, `as_locator()`). |
 | `browser::options` | `StealthOptions`, `CapabilityOverrides`, `NetworkThrottle`, `WebRtcPolicy`, `DeviceMetrics`, `plugins::BrowserPlugins`. |

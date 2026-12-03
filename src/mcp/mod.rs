@@ -394,7 +394,7 @@ mod tests {
                 assert_eq!(names, expected);
                 assert_eq!(
                     names.len(),
-                    12 + usize::from(cfg!(feature = "mcp-tokensave"))
+                    13 + usize::from(cfg!(feature = "mcp-tokensave"))
                 );
 
                 send(
