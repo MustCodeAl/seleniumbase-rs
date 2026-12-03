@@ -6,15 +6,13 @@ use reqwest::Client;
 use zip::ZipArchive;
 
 use crate::base::driver_access::{CodeSignature, make_runnable};
+use crate::browser::chrome_for_testing::MILESTONE_LISTING;
 pub(crate) use crate::browser::download_progress::platform_label;
 use crate::browser::download_progress::{DownloadProgress, archive_name};
 use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The Chrome for Testing listing of the newest stable build.
 const STABLE_LISTING: &str = "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json";
-
-/// The Chrome for Testing listing of the newest build of every milestone.
-const MILESTONE_LISTING: &str = "https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone-with-downloads.json";
 
 /// The two listings the chromedriver download reads: the published ones are [`LISTINGS`], and the
 /// tests point them at a mock server.

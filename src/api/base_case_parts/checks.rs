@@ -865,4 +865,97 @@ impl BaseCase {
         })
     }
 
+    /// Returns an [`ApiClient`](crate::sb_cdp::ApiClient) pre-populated with
+    /// the active browser session's cookies (and current URL as `base_url` when
+    /// it is HTTP/HTTPS).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if reading cookies from the session fails.
+    pub async fn api(&self) -> Result<crate::sb_cdp::ApiClient, SeleniumBaseError> {
+        let cookies = self.cookies().await?;
+        let mut client = crate::sb_cdp::ApiClient::from_cookies(cookies);
+        if let Ok(url) = self.current_url().await
+            && (url.starts_with("http://") || url.starts_with("https://"))
+        {
+            client = client.base_url(url);
+        }
+        Ok(client)
+    }
+
+    /// Captures Core Web Vitals (`LCP`, `CLS`, `INP`, `FCP`, `TTFB`) from the
+    /// active page's `PerformanceObserver` / `PerformanceNavigationTiming` entries.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if script execution fails or the returned
+    /// payload cannot be parsed.
+    pub async fn web_vitals(&self) -> Result<crate::sb_cdp::WebVitals, SeleniumBaseError> {
+        let raw = self
+            .execute_script(&format!(
+                "return {};",
+                crate::sb_cdp::web_vitals::WEB_VITALS_PROBE_JS
+            ))
+            .await?;
+        crate::sb_cdp::web_vitals::parse_web_vitals(raw)
+    }
+
+    /// Captures Web Vitals from the active page and asserts they satisfy `budget`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if script execution fails or any metric
+    /// exceeds its configured threshold in `budget`.
+    pub async fn assert_web_vitals(
+        &self,
+        budget: &crate::sb_cdp::WebVitalsBudget,
+    ) -> Result<crate::sb_cdp::WebVitalsReport, SeleniumBaseError> {
+        let vitals = self.web_vitals().await?;
+        budget.check(&vitals)
+    }
+
+    /// Fetches the HTTP response headers for the current page URL using the
+    /// active browser cookies.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if reading the current URL, reading cookies,
+    /// or fetching the response headers fails.
+    pub async fn security_headers(
+        &self,
+    ) -> Result<std::collections::BTreeMap<String, String>, SeleniumBaseError> {
+        let url = self.current_url().await?;
+        let resp = self.api().await?.get(&url).await?;
+        Ok(resp.into_headers())
+    }
+
+    /// Asserts that the current page's HTTP response headers satisfy `policy`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if fetching headers fails or any required
+    /// security header is missing or invalid.
+    pub async fn assert_security_headers(
+        &self,
+        policy: &crate::sb_cdp::SecurityHeaderPolicy,
+    ) -> Result<crate::sb_cdp::SecurityHeaderReport, SeleniumBaseError> {
+        let url = self.current_url().await?;
+        let headers = self.api().await?.get(&url).await?.into_headers();
+        policy.check(&url, &headers)
+    }
+
+    /// Asserts that all cookies in the active browser session satisfy `policy`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if reading cookies fails or any cookie
+    /// violates `policy`.
+    pub async fn assert_cookie_security(
+        &self,
+        policy: &crate::sb_cdp::CookieSecurityPolicy,
+    ) -> Result<crate::sb_cdp::CookieSecurityReport, SeleniumBaseError> {
+        let cookies = self.cookies().await?;
+        policy.check(&cookies)
+    }
+
 }

@@ -50,11 +50,11 @@ flowchart TD
 {/* auto-sync:START workspace-crates */}
 | Crate | Path | Version | Binaries | Role |
 | --- | --- | --- | --- | --- |
-| `seleniumbase-rs` | `.` | `0.15.0` | *(library)* | Rust browser automation framework with a driverless Pure CDP engine, WebDriver BaseCase API, Layer 0 stealth, and MCP servers. |
-| `seleniumbase-rs-cdp` | `crates/cdp` | `0.15.0` | *(library)* | Lean pure-CDP browser automation engine from seleniumbase-rs with no WebDriver or driver-binary dependency. |
-| `seleniumbase-rs-cli` *(workspace-only)* | `crates/cli` | `0.15.0` | `sbrs`, `sbrs-mcp`, `sbrs-dev` | The sbrs command line and the sbrs-mcp MCP server of seleniumbase-rs. |
-| `seleniumbase-rs-own-imports` *(workspace-only)* | `crates/own-imports` | `0.15.0` | *(library)* | Tests that compile with only seleniumbase-rs imported: the proof that its re-exports work. |
-| `seleniumbase-rs-playwright` *(workspace-only)* | `crates/playwright` | `0.15.0` | *(library)* | Stealthy Playwright Mode for seleniumbase-rs: rustwright attached to a stealthy CDP browser. |
+| `seleniumbase-rs` | `.` | `0.16.0` | *(library)* | Rust browser automation framework with a driverless Pure CDP engine, WebDriver BaseCase API, Layer 0 stealth, and MCP servers. |
+| `seleniumbase-rs-cdp` | `crates/cdp` | `0.16.0` | *(library)* | Lean pure-CDP browser automation engine from seleniumbase-rs with no WebDriver or driver-binary dependency. |
+| `seleniumbase-rs-cli` *(workspace-only)* | `crates/cli` | `0.16.0` | `sbrs`, `sbrs-mcp`, `sbrs-dev` | The sbrs command line and the sbrs-mcp MCP server of seleniumbase-rs. |
+| `seleniumbase-rs-own-imports` *(workspace-only)* | `crates/own-imports` | `0.16.0` | *(library)* | Tests that compile with only seleniumbase-rs imported: the proof that its re-exports work. |
+| `seleniumbase-rs-playwright` *(workspace-only)* | `crates/playwright` | `0.16.0` | *(library)* | Stealthy Playwright Mode for seleniumbase-rs: rustwright attached to a stealthy CDP browser. |
 {/* auto-sync:END workspace-crates */}
 
 ## Stealth layering

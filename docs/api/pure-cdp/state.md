@@ -1,12 +1,12 @@
 ---
 title: "Pure CDP: State"
 sidebarTitle: "State"
-description: "Cookies, storage, the window, emulation and a fingerprint plan on a pure CDP page."
+description: "Cookies, storage, window bounds, emulation, virtual clock, JS code coverage (LCOV), WebAuthn passkeys, and StealthPlan on a pure CDP page."
 ---
 
 <Note>
 
-Methods are listed as `name(arguments)`. End an async call with `.await?`. Get the handles from a `Page`: `cookies()`, `local_storage()`, `session_storage()`, `window()` and `emulation()`. Argument names are explained in [Reading the API reference](/api/api_reference#reading-this-page).
+Methods are listed as `name(arguments)`. End an async call with `.await?`. Get tab handles from a `Page`: `cookies()`, `local_storage()`, `session_storage()`, `window()`, `emulation()`, `clock()`, `start_js_coverage()`, and `add_virtual_authenticator(options)`. Argument names are explained in [Reading the API reference](/api/api_reference#reading-this-page).
 
 </Note>
 
@@ -91,6 +91,88 @@ page.emulation()
     .await?;
 // ... load the page, then put the connection back.
 page.emulation().network_throttle(&NetworkThrottle::default()).await?;
+```
+
+## Virtual clock
+
+`page.clock()` returns a `VirtualClock` backed by CDP `Emulation.setVirtualTimePolicy` for deterministic timer, debounce, and session-expiration tests.
+
+| Method | Description |
+|--------|-------------|
+| `install(initial_time_ms)` | Enables virtual time and pauses the clock, optionally starting at `initial_time_ms` (Unix epoch ms). |
+| `pause_at(epoch_ms)` | Installs and pauses virtual time at `epoch_ms`. |
+| `pause()` | Freezes virtual time at its current instant. |
+| `resume()` | Resumes normal virtual time progression (`VirtualTimePolicy::Advance`). |
+| `set_policy(policy, budget, initial_time_ms)` | Sends `Emulation.setVirtualTimePolicy` with `VirtualTimePolicy` (`Advance`, `Pause`, or `PauseIfNetworkFetchesPending`), optional `Duration` budget, and optional start epoch ms. Returns `Option<f64>` (`virtualTimeTicksBase`). |
+| `fast_forward(duration)` | Advances virtual time by `duration` and waits for `Emulation.virtualTimeBudgetExpired`. |
+| `step_by(step, count)` | Calls `fast_forward(step)` `count` times in sequence. |
+| `now_ms()` | Evaluates `Date.now()` in the page and returns Unix epoch milliseconds (`i64`). |
+
+```rust,no_run
+use std::time::Duration;
+use seleniumbase_rs::sb_cdp::Page;
+
+async fn test_expiry(page: &Page) -> seleniumbase_rs::Result<()> {
+    let clock = page.clock();
+    clock.pause_at(1_735_689_600_000).await?;
+    page.goto("https://example.com/session").await?;
+    clock.fast_forward(Duration::from_secs(3600)).await?;
+    let now = clock.now_ms().await?;
+    assert!(now >= 1_735_693_200_000);
+    Ok(())
+}
+```
+
+## JavaScript code coverage
+
+Collect V8 precise JavaScript execution coverage over CDP `Profiler` and export standard LCOV tracefiles.
+
+| Method / Type | Description |
+|---------------|-------------|
+| `page.start_js_coverage()` | Starts precise coverage with `CoverageOptions::default()` (`call_count = true`, `detailed = true`, `include_sources = true`). Returns `JsCoverageRecorder`. |
+| `page.start_js_coverage_with(options)` | Starts coverage with custom `CoverageOptions` (`call_count`, `detailed`, `allow_triggered_updates`, `include_sources`). |
+| `JsCoverageRecorder::take()` | Snapshots a `JsCoverageReport` without stopping the profiler. |
+| `JsCoverageRecorder::stop()` | Takes the final `JsCoverageReport` and stops `Profiler.stopPreciseCoverage`. |
+| `JsCoverageReport` | Holds `scripts` (`Vec<ScriptCoverage>`) and `timestamp`; provides `script_count()`, `is_empty()`, `to_lcov() -> String`, and `save_lcov(path)`. |
+| `ScriptCoverage`, `FunctionCoverage`, `CoverageRange` | Structured V8 script, function, and byte-offset execution count records. |
+
+```rust,no_run
+use seleniumbase_rs::sb_cdp::Page;
+
+async fn collect_frontend_lcov(page: &Page) -> seleniumbase_rs::Result<()> {
+    let cov = page.start_js_coverage().await?;
+    page.goto("https://example.com/app").await?;
+    page.locator("#run-flow").click().await?;
+    let report = cov.stop().await?;
+    report.save_lcov("latest_logs/frontend.lcov")?;
+    Ok(())
+}
+```
+
+## Passkeys and WebAuthn
+
+Attach virtual FIDO2/CTAP2 or U2F authenticators over CDP `WebAuthn` to test passkey registration and login without physical hardware.
+
+| Method / Type | Description |
+|---------------|-------------|
+| `page.add_virtual_authenticator(options)` | Enables `WebAuthn` and attaches an authenticator configured by `VirtualAuthenticatorOptions`, returning `VirtualAuthenticator`. |
+| `VirtualAuthenticatorOptions` | Defaults to CTAP 2.1, `Internal` transport, resident keys, user verification, and automatic presence simulation. Builders: `protocol(AuthenticatorProtocol)` (`Ctap2` or `U2f`), `ctap2_version(Ctap2Version)` (`Ctap2_0`, `Ctap2_1`), `transport(AuthenticatorTransport)` (`Internal`, `Usb`, `Nfc`, `Ble`, `Cable`), `has_resident_key`, `has_user_verification`, `automatic_presence_simulation`, `is_user_verified`, `enable_ui`. |
+| `VirtualAuthenticator` | `id()`, `credentials() -> Result<Vec<WebAuthnCredential>>`, `clear_credentials()`, `remove_credential(id)`, `set_user_verified(bool)`, `set_automatic_presence_simulation(bool)`, and `remove().await?`. |
+| `WebAuthnCredential` | Stored passkey metadata (`credential_id`, `is_resident_credential`, `rp_id`, `private_key`, `user_handle`, `sign_count`, `large_blob`, `backup_eligibility`, `backup_state`; sensitive fields redacted in `Debug`). |
+
+```rust,no_run
+use seleniumbase_rs::sb_cdp::{Page, VirtualAuthenticatorOptions};
+
+async fn register_passkey(page: &Page) -> seleniumbase_rs::Result<()> {
+    let auth = page
+        .add_virtual_authenticator(VirtualAuthenticatorOptions::new())
+        .await?;
+    page.goto("https://example.com/passkeys").await?;
+    page.locator("#register-passkey").click().await?;
+    assert!(!auth.credentials().await?.is_empty());
+    auth.remove().await?;
+    Ok(())
+}
 ```
 
 ## StealthPlan

@@ -637,3 +637,70 @@ async fn clicking_the_active_element_calls_click_on_the_focused_one() {
     assert!(sent[0].contains("document.activeElement"), "{}", sent[0]);
     assert!(sent[0].contains(".click()"), "{}", sent[0]);
 }
+
+#[test_log::test(tokio::test)]
+async fn numeric_text_waits_for_a_finite_number() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let (page, mock) = quick_page().await;
+    let calls = AtomicUsize::new(0);
+    mock.on("Runtime.evaluate", move |params| {
+        let expr = params["expression"].as_str().unwrap_or_default();
+        if expr.contains("__sbcdp.resolve(") && expr.contains(".length > 0") {
+            return Ok(value(json!(true)));
+        }
+        if expr.contains("__sbcdp.resolve(") && expr.ends_with(".length") {
+            return Ok(value(json!(1)));
+        }
+        if expr.contains("__sbcdp.fieldText") {
+            let n = calls.fetch_add(1, Ordering::Relaxed);
+            let text = if n == 0 { "loading..." } else { " 42.5 " };
+            return Ok(value(json!(text)));
+        }
+        Ok(value(Value::Null))
+    });
+
+    let got = page
+        .locator("#price")
+        .with_timeout(Duration::from_secs(2))
+        .numeric_text()
+        .await
+        .unwrap();
+    assert_eq!(got, "42.5");
+}
+
+#[test_log::test(tokio::test)]
+async fn highlight_if_visible_flashes_only_when_visible() {
+    let (page, mock) = quick_page().await;
+    mock.on("Runtime.evaluate", |params| {
+        let expr = params["expression"].as_str().unwrap_or_default();
+        if expr.contains("__sbcdp.resolve(") && expr.ends_with(".length") {
+            return Ok(value(json!(1)));
+        }
+        if expr.contains("__sbcdp.visible") {
+            return Ok(value(json!(false)));
+        }
+        Ok(value(Value::Null))
+    });
+    assert!(
+        !page
+            .locator("#hidden")
+            .highlight_if_visible()
+            .await
+            .unwrap()
+    );
+
+    mock.on("Runtime.evaluate", |params| {
+        let expr = params["expression"].as_str().unwrap_or_default();
+        if expr.contains("__sbcdp.resolve(") && expr.contains(".length > 0") {
+            return Ok(value(json!(true)));
+        }
+        if expr.contains("__sbcdp.resolve(") && expr.ends_with(".length") {
+            return Ok(value(json!(1)));
+        }
+        if expr.contains("__sbcdp.visible") {
+            return Ok(value(json!(true)));
+        }
+        Ok(value(Value::Null))
+    });
+    assert!(page.locator("#shown").highlight_if_visible().await.unwrap());
+}

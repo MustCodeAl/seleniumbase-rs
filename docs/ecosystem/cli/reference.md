@@ -10,7 +10,7 @@ Generated from the usage spec of `sbrs` (`completions/sbrs.usage.kdl`) by `SB_UP
 
 </Info>
 
-<Badge>sbrs 0.15.0 (seleniumbase-rs)</Badge>
+<Badge>sbrs 0.16.0 (seleniumbase-rs)</Badge>
 
 A Rust port of the Python SeleniumBase testing framework. Provides browser automation, stealth/undetected modes, and a command-line helper.
 
@@ -562,6 +562,14 @@ Chromium rules that map host names to addresses (SB_HOST_RESOLVER_RULES)
 <ParamField query="--no-sandbox [NO_SANDBOX]" type="string">
 
 Start Chromium without its sandbox (SB_NO_SANDBOX)
+
+One of: `true`, `false`
+
+</ParamField>
+
+<ParamField query="--no-tt [NO_TT]" type="string">
+
+Skip --test-type when launching Chromium (SB_NO_TT)
 
 One of: `true`, `false`
 
@@ -4080,6 +4088,12 @@ List the tests that would run and how many (`collected N items`) without running
 
 </ParamField>
 
+<ParamField query="--watch" type="boolean">
+
+Watch source and test files for changes and re-run affected tests.
+
+</ParamField>
+
 <ParamField query="--all-scripts" type="boolean">
 
 After the tests, run every example of the packages with `cargo run --example`.
@@ -4469,6 +4483,14 @@ Chromium rules that map host names to addresses (SB_HOST_RESOLVER_RULES)
 <ParamField query="--no-sandbox [NO_SANDBOX]" type="string">
 
 Start Chromium without its sandbox (SB_NO_SANDBOX)
+
+One of: `true`, `false`
+
+</ParamField>
+
+<ParamField query="--no-tt [NO_TT]" type="string">
+
+Skip --test-type when launching Chromium (SB_NO_TT)
 
 One of: `true`, `false`
 

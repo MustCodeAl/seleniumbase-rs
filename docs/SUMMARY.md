@@ -5,7 +5,7 @@ hidden: true
 
 # Summary
 
-- [SeleniumBase for Rust](README.md)
+- [SeleniumBaseRust](README.md)
 - [Getting Started](guides/get-started/getting-started.md)
 - [Building and installing](guides/get-started/building.md)
   - [Deployment](guides/production/deployment.md)
@@ -190,6 +190,7 @@ hidden: true
     - [langchain](plugins/community/langchain.md)
     - [ocr](plugins/community/ocr.md)
     - [owasp](plugins/community/owasp.md)
+    - [visual-cloud](plugins/community/visual-cloud.md)
 - [Ecosystem](ecosystem/overview.md)
   - [Tauri plugin](ecosystem/integrations/tauri/overview.md)
     - [Test your app (driver)](ecosystem/integrations/tauri/driver.md)

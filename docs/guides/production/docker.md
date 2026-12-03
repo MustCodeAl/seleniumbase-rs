@@ -110,7 +110,7 @@ export const LayoutFile = ({ name, note, highlight = false }) => (
 
 {/* layout-tree-component:end */}
 
-Run SeleniumBase for Rust tests inside a container for reproducible CI/CD builds.
+Run SeleniumBaseRust tests inside a container for reproducible CI/CD builds.
 This guide covers building the image, running the CLI, using Docker Compose, and
 configuring CI.
 

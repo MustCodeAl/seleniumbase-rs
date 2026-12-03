@@ -632,6 +632,7 @@ def cli_package_detail():
         _file("commands_meta.rs", "command metadata"),
         _file("handlers.rs", "command handlers"),
         _file("tests.rs", "tests of sbrs binary dispatch"),
+        _file("watch.rs", "polling file watcher and affected-test selector for sbrs test --watch"),
     )
     spec = _folder(
         "spec", "usage specs, completions, and reference generation",

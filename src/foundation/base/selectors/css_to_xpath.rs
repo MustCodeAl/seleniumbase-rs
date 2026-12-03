@@ -38,6 +38,7 @@ impl CssStep {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum XPathRoot {
     /// From the root of the document (`//...`).
+    #[cfg(any(feature = "webdriver", test))]
     Document,
     /// From the context node (`.//...`), staying inside an element.
     ContextNode,
@@ -291,6 +292,7 @@ impl<'a> CssParser<'a> {
     fn complex(&mut self) -> Result<String, SeleniumBaseError> {
         let mut path = match self.root {
             XPathRoot::ContextNode => ".".to_owned(),
+            #[cfg(any(feature = "webdriver", test))]
             XPathRoot::Document => String::new(),
         };
         let mut combinator = CssCombinator::Descendant;

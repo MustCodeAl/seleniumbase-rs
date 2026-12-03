@@ -187,6 +187,7 @@ mod tests {
         assert_eq!(feature.scenarios[1].steps[0].full_text(), "Then b");
     }
 
+    #[cfg(feature = "webdriver")]
     fn recorder_sample() -> crate::api::recording::ActionRecorder {
         use crate::api::recording::{ActionRecorder, RecordedCommand};
         let mut recorder = ActionRecorder::default();
@@ -205,6 +206,7 @@ mod tests {
         recorder
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn recorded_feature_parses_into_exact_steps_without_injection() {
         use crate::api::recording::{ActionRecorder, RecordedCommand};
@@ -237,6 +239,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn every_gherkin_step_is_a_step_the_outline_reader_reads() {
         let feature = recorder_sample().to_gherkin("Sign up");

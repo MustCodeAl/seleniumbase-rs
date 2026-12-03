@@ -1,17 +1,17 @@
 # seleniumbase-rs
 
-> A Rust port of Python SeleniumBase 4.58.3 and its MCP server: a `BaseCase` test API over WebDriver (`default = ["webdriver"]`), a pure Chrome DevTools Protocol engine (`sb_cdp`) with no driver (available without `thirtyfour` or driver downloaders via `default-features = false` or the `seleniumbase-rs-cdp` crate), five shared capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`), a curated `prelude`, a uniform `ErrorRemediation` recovery taxonomy, undetected-Chrome Layer 0 patching and humanized input, a browser pool, request interception, the `sbdb` interactive debugger, and MCP servers that let AI agents drive, debug and write browser tests. Version 0.15.0 (not on crates.io).
+> A Rust port of Python SeleniumBase 4.59.2 and its MCP server: a `BaseCase` test API over WebDriver (`default = ["webdriver"]`), a pure Chrome DevTools Protocol engine (`sb_cdp`) with no driver (available without `thirtyfour` or driver downloaders via `default-features = false` or the `seleniumbase-rs-cdp` crate), five shared capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`), a curated `prelude`, a uniform `ErrorRemediation` recovery taxonomy, undetected-Chrome Layer 0 patching and humanized input, a browser pool, request interception and offline HAR replay, virtual clock, CI video capture, JS coverage LCOV, Passkeys/WebAuthn virtual authenticators, axe-core accessibility assertions, in-test API client, Web Vitals & security assertions, `sbrs test --watch`, the `sbdb` interactive debugger, and MCP servers that let AI agents drive, debug and write browser tests. Version 0.16.0 (not on crates.io).
 
 Start here if you are an AI agent working in the repository or using the crate.
 
 <!-- auto-sync:START llms-metadata -->
 ## Synced project metadata
 
-- **Version & toolchain:** `v0.15.0` · Rust edition `2024` · MSRV `Rust 1.100` · License `MIT`.
+- **Version & toolchain:** `v0.16.0` · Rust edition `2024` · MSRV `Rust 1.100` · License `MIT`.
 - **Workspace crates (5):** `seleniumbase-rs` (`.`), `seleniumbase-rs-cdp` (`crates/cdp`), `seleniumbase-rs-cli` (`crates/cli`) [bins: sbrs, sbrs-mcp, sbrs-dev], `seleniumbase-rs-own-imports` (`crates/own-imports`), `seleniumbase-rs-playwright` (`crates/playwright`).
 - **Cargo features (34 named, `default = ['webdriver']`):** `webdriver`, `cli`, `tui`, `gui`, `full-tracing`, `tokio-console`, `error-backtrace`, `s3`, `mcp-server`, `mcp-client`, `test-util`, `turso`, `plugins`, `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`, `plugin-tor`, `plugins-builtin`, `visual`, `pdf`, `testing`, `bdd`, `allure`, `profiling`, `mcp-tokensave`.
-- **Public API index (`api_index.json`):** `847` methods (`BaseCase`: `664`, Pure CDP: `183` across `Page` `86`, `Locator` `56`, `Browser` `36`, `BrowserContext` `5`).
-- **Upstream parity (`SeleniumBase 4.58.3`, synced `2026-11-24`):** `1103` implemented, `208` composed, `55` not-applicable, `0` planned (`1366` total).
+- **Public API index (`api_index.json`):** `872` methods (`BaseCase`: `672`, Pure CDP: `200` across `Page` `101`, `Locator` `58`, `Browser` `36`, `BrowserContext` `5`).
+- **Upstream parity (`SeleniumBase 4.59.2`, synced `2026-12-03`):** `1111` implemented, `208` composed, `55` not-applicable, `0` planned (`1374` total).
 - **CLI (`sbrs`):** `109` top-level commands in `completions/sbrs.usage.kdl`.
 - **MCP servers (`sbrs-mcp`):** `cdp` (40), `driver` (39), `sb` (103), `dev` (13) (`195` total default tools; `dev` adds `tokensave_query` under `mcp-tokensave`, `cdp` adds `wait_for_email` when `plugin-imap` is configured).
 <!-- auto-sync:END llms-metadata -->

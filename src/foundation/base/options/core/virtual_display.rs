@@ -10,7 +10,7 @@ use crate::error::SeleniumBaseError;
 /// A virtual X display (Xvfb) for a browser to open its window on.
 ///
 /// Python SeleniumBase starts one on Linux with `--xvfb`, sized by
-/// `--xvfb-metrics=WIDTH,HEIGHT` (1366 by 768 when not given). It lets a test
+/// `--xvfb-metrics=WIDTH,HEIGHT` (1920 by 1080 when not given). It lets a test
 /// run headed, with a real window, on a server with no screen. Only Linux has
 /// Xvfb: on any other system a session ignores this setting, as Python does.
 /// A headless session needs no screen and ignores it too.
@@ -20,7 +20,7 @@ use crate::error::SeleniumBaseError;
 /// ```
 /// use seleniumbase_rs::browser::options::VirtualDisplay;
 ///
-/// assert_eq!(VirtualDisplay::default().to_string(), "1366,768");
+/// assert_eq!(VirtualDisplay::default().to_string(), "1920,1080");
 /// let big: VirtualDisplay = "1920,1080".parse()?;
 /// assert_eq!(big.xvfb_args(99), [":99", "-screen", "0", "1920x1080x24", "-nolisten", "tcp"]);
 /// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
@@ -88,9 +88,9 @@ impl VirtualDisplay {
 }
 
 impl Default for VirtualDisplay {
-    /// 1366 by 768, the size Python SeleniumBase uses.
+    /// 1920 by 1080, the size Python SeleniumBase uses.
     fn default() -> Self {
-        Self::new(1366, 768)
+        Self::new(1920, 1080)
     }
 }
 
@@ -123,7 +123,8 @@ mod tests {
 
     #[test]
     fn the_default_is_the_size_python_uses() {
-        assert_eq!(VirtualDisplay::default(), VirtualDisplay::new(1366, 768));
+        assert_eq!(VirtualDisplay::default(), VirtualDisplay::new(1920, 1080));
+        assert_eq!(VirtualDisplay::default().to_string(), "1920,1080");
     }
 
     #[test]

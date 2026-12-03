@@ -856,6 +856,11 @@ status = "implemented"
 rust = "BaseCase::new_driver"
 divergence = "Returns a DriverId, not the driver object. The browser options of Python's arguments go in a BrowserConfig: get_new_driver_with(config)."
 
+[basecase."get_numeric_text"]
+status = "implemented"
+rust = "BaseCase::numeric_text"
+note = "Drops the Python get_ prefix; numeric_text_with_timeout accepts an explicit timeout."
+
 [basecase."get_origin"]
 status = "implemented"
 rust = "BaseCase::origin"
@@ -2352,6 +2357,11 @@ status = "composed"
 rust = "Locator::locator"
 note = "Call `page.locator(selector).locator(..)`; the Locator holds the selector, so it is not an argument of the call. It finds an element inside a frame of any origin, as `nested_click` does."
 
+[cdp."get_numeric_text"]
+status = "implemented"
+rust = "Locator::numeric_text"
+note = "Drops the Python get_ prefix; the Locator holds the selector and timeout."
+
 [cdp."get_origin"]
 status = "implemented"
 rust = "Page::origin"
@@ -2558,6 +2568,10 @@ note = "`Gui::write` from api::gui (feature `gui`): it moves the real pointer an
 status = "composed"
 rust = "Locator::flash"
 note = "`page.locator(selector).flash()` outlines the element briefly; it has no loops or colour options."
+
+[cdp."highlight_if_visible"]
+status = "implemented"
+rust = "Locator::highlight_if_visible"
 
 [cdp."highlight_overlay"]
 status = "composed"
@@ -3297,6 +3311,10 @@ rust = "BaseCase::current_url"
 [driver."get_locale_code"]
 status = "implemented"
 rust = "BaseCase::locale_code"
+
+[driver."get_numeric_text"]
+status = "implemented"
+rust = "BaseCase::numeric_text"
 
 [driver."get_origin"]
 status = "implemented"
@@ -4305,6 +4323,10 @@ note = "Each pure CDP browser answers its own proxy login over the protocol, so 
 status = "implemented"
 rust = "BrowserConfigBuilder::no_sandbox"
 
+[options_driver."no_tt"]
+status = "implemented"
+rust = "BrowserConfigBuilder::no_tt"
+
 [options_driver."page_load_strategy"]
 status = "implemented"
 rust = "BrowserConfigBuilder::page_load_strategy"
@@ -5151,6 +5173,11 @@ status = "implemented"
 rust = "ReportSettings::no_screenshot"
 note = "`sbrs test --no-screenshot` (also `--ns`), `SB_NO_SCREENSHOT` or `no_screenshot` in the `[test]` table: the evidence of a failing test (`latest_logs/<test id>/`) has no screenshot.png, only the page source and the test info. It wins over --screenshot, as in Python."
 
+[options_pytest."--no-tt"]
+status = "implemented"
+rust = "BrowserConfigBuilder::no_tt"
+note = "Also --no-tt on sbrs test and SB_NO_TT."
+
 [options_pytest."--no_csp"]
 status = "implemented"
 rust = "BrowserConfigBuilder::disable_csp"
@@ -5164,6 +5191,11 @@ rust = "BrowserConfigBuilder::no_sandbox"
 status = "implemented"
 rust = "ReportSettings::no_screenshot"
 note = "A Python spelling of --no-screenshot; `sbrs test` takes both."
+
+[options_pytest."--no_tt"]
+status = "implemented"
+rust = "BrowserConfigBuilder::no_tt"
+note = "A Python spelling of --no-tt; sbrs test takes --no-tt."
 
 [options_pytest."--ns"]
 status = "implemented"
@@ -5699,12 +5731,12 @@ note = "Starts Xvfb for a headed session on Linux that starts its own driver; ig
 [options_pytest."--xvfb-metrics"]
 status = "implemented"
 rust = "VirtualDisplay::new"
-note = "WIDTH,HEIGHT of the virtual screen; 1366,768 when not given."
+note = "WIDTH,HEIGHT of the virtual screen; 1920,1080 when not given."
 
 [options_pytest."--xvfb_metrics"]
 status = "implemented"
 rust = "VirtualDisplay::new"
-note = "WIDTH,HEIGHT of the virtual screen; 1366,768 when not given."
+note = "WIDTH,HEIGHT of the virtual screen; 1920,1080 when not given."
 
 [options_sb."account"]
 status = "implemented"
@@ -5975,6 +6007,10 @@ status = "implemented"
 rust = "ReportSettings::no_screenshot"
 note = "`no_screenshot` in the `[test]` table, `SB_NO_SCREENSHOT`, `sbrs test --no-screenshot`: the evidence of a failing test has no screenshot.png. It wins over save_screenshot."
 
+[options_sb."no_tt"]
+status = "implemented"
+rust = "BrowserConfigBuilder::no_tt"
+
 [options_sb."page_load_strategy"]
 status = "implemented"
 rust = "BrowserConfigBuilder::page_load_strategy"
@@ -6220,4 +6256,4 @@ note = "Starts Xvfb for a headed session on Linux that starts its own driver; ig
 [options_sb."xvfb_metrics"]
 status = "implemented"
 rust = "VirtualDisplay::new"
-note = "WIDTH,HEIGHT of the virtual screen; 1366,768 when not given."
+note = "WIDTH,HEIGHT of the virtual screen; 1920,1080 when not given."

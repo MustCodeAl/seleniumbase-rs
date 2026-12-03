@@ -387,6 +387,7 @@ impl Page {
     }
 
     /// Reports whether `other` refers to the same DevTools target as this page.
+    #[cfg(any(feature = "mcp-server", test))]
     pub(crate) fn is_same_target(&self, other: &Page) -> bool {
         self.core().is_same_target(other.core())
     }

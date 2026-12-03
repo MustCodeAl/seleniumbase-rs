@@ -25,20 +25,16 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_config};
 
 pub use super::sync::CdpEvent;
-use super::sync::{Pending, Reply, await_reply, dispatch, locked};
+use super::sync::{EVENT_BACKLOG, Pending, Reply, await_reply, dispatch, locked};
 use crate::error::{ErrorKind, SeleniumBaseError};
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// How long the WebSocket handshake with a DevTools endpoint may take.
-pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const CDP_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How long [`Client::close`] waits for the browser to take the close frame.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
-
-/// Capacity of the event channel. A subscriber that falls this far behind
-/// misses events rather than slowing the reader task down.
-const EVENT_BACKLOG: usize = 1024;
 
 /// The largest message the connection takes from the browser: 256 MiB, as in
 /// Puppeteer.
@@ -170,7 +166,7 @@ impl Client {
     /// Gives up after [`CONNECT_TIMEOUT`] when the endpoint takes the
     /// connection but never finishes the handshake.
     pub(crate) async fn connect(ws_url: &str) -> Result<Self, SeleniumBaseError> {
-        Self::connect_within(ws_url, CONNECT_TIMEOUT).await
+        Self::connect_within(ws_url, CDP_CONNECT_TIMEOUT).await
     }
 
     /// [`connect`](Self::connect) with the handshake bounded by `timeout`.

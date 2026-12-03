@@ -88,6 +88,7 @@ impl Page {
     }
 
     /// Lists target handles for all open tabs in this page's browser.
+    #[cfg(feature = "webdriver")]
     pub(crate) async fn tab_handles(&self) -> Result<Vec<String>, SeleniumBaseError> {
         let tabs = self.core().data().browser.list_pages().await?;
         Ok(tabs.into_iter().map(|tab| tab.id).collect())

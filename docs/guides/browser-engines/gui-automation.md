@@ -4,7 +4,7 @@ sidebarTitle: "GUI automation"
 ---
 
 Some scenarios require controlling the operating system's mouse and keyboard
-instead of the browser. SeleniumBase for Rust exposes GUI automation helpers via
+instead of the browser. SeleniumBaseRust exposes GUI automation helpers via
 `enigo`. Use these helpers only when WebDriver cannot reach the target, because
 they move the real cursor and depend on screen state.
 

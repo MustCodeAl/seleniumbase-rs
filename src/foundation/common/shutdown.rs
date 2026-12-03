@@ -339,6 +339,7 @@ type IdleCloser =
 static IDLE_CLOSER: Mutex<Option<IdleCloser>> = Mutex::new(None);
 
 /// Registers the hook that [`drain_cleanups`] runs to close idle reused browsers.
+#[cfg(feature = "webdriver")]
 pub(crate) fn register_idle_closer(closer: IdleCloser) {
     *crate::common::poison::locked(&IDLE_CLOSER) = Some(closer);
 }

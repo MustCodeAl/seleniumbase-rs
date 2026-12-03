@@ -363,6 +363,7 @@ impl BrowserConfig {
 /// replaced: `http://hub:4444/wd/hub` would send `POST /wd/session`, and a
 /// server behind a path prefix (such as tauri-plugin-sbrs-automation's token)
 /// would never be reached.
+#[cfg(any(feature = "webdriver", test))]
 pub(crate) fn server_url_for_joins(url: &str) -> String {
     if url.ends_with('/') {
         url.to_owned()
@@ -1052,6 +1053,11 @@ impl BrowserConfigBuilder {
     /// already do.
     pub fn no_sandbox(self, on: bool) -> Self {
         self.switch(LaunchSwitch::NoSandbox, on)
+    }
+
+    /// Skip `--test-type` when launching Chromium (`--no-tt`, `no_tt`).
+    pub fn no_tt(self, on: bool) -> Self {
+        self.switch(LaunchSwitch::NoTestType, on)
     }
 
     /// Switch the GPU off, headed sessions too (`--disable-gpu`). Chromium

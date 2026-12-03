@@ -178,7 +178,7 @@ See [Encryption and certificates](/concepts/encryption).
 
 The test case of the WebDriver engine: one object whose methods open pages, find elements by selector, click, type, wait and assert. It is the Rust version of Python SeleniumBase's `BaseCase`.
 
-See [Getting Started with SeleniumBase for Rust](/guides/get-started/getting-started).
+See [Getting Started with SeleniumBaseRust](/guides/get-started/getting-started).
 
 ### Behave
 
@@ -1312,7 +1312,7 @@ See [Pure CDP](/guides/browser-engines/pure-cdp).
 
 <Badge color="yellow">Project</Badge>
 
-The page that records, for every API of Python SeleniumBase 4.58.3, how this crate covers it: with an item of the same name (implemented), with other items (composed), not at all because there is nothing to port (not-applicable), or not yet (planned).
+The page that records, for every API of Python SeleniumBase 4.59.2, how this crate covers it: with an item of the same name (implemented), with other items (composed), not at all because there is nothing to port (not-applicable), or not yet (planned).
 
 See [API parity with Python SeleniumBase](/why-rust/parity).
 

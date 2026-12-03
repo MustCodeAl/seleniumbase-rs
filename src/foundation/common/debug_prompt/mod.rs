@@ -110,7 +110,7 @@ mod tests;
 pub mod tui;
 
 pub use commands::breakpoint_prompt;
-#[cfg(test)]
+#[cfg(all(test, feature = "webdriver"))]
 pub(crate) use commands::breakpoint_prompt_with;
 pub(crate) use commands::folder_name;
 use commands::{PageInfo, PauseContext, banner_async, parse, save_screenshot};

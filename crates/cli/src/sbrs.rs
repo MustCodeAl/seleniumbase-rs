@@ -102,6 +102,8 @@ mod trace;
 mod test_args;
 #[path = "flags/test_session.rs"]
 mod test_session;
+#[path = "sbrs_bin/watch.rs"]
+mod watch;
 
 use failure::ArgumentError;
 use recorder_flags::RecorderFlags;

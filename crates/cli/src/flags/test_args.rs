@@ -362,6 +362,9 @@ pub(crate) struct TestArgs {
     /// List the tests that would run and how many (`collected N items`) without running them.
     #[usage(long = "list", bool_value)]
     pub(crate) list: bool,
+    /// Watch source and test files for changes and re-run affected tests.
+    #[usage(long = "watch", bool_value, conflicts("--list"))]
+    pub(crate) watch: bool,
     /// After the tests, run every example of the packages with `cargo run --example`.
     #[usage(long = "all-scripts", bool_value)]
     pub(crate) all_scripts: bool,

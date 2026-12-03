@@ -183,4 +183,12 @@ mod tests {
             .unwrap_err();
         assert!(error.to_string().contains(".pac"), "{error}");
     }
+
+    #[test]
+    fn no_tt_omits_test_type_flag() {
+        let default_args = args(LaunchOptions::builder());
+        assert!(default_args.contains(&"--test-type".to_owned()));
+        let no_tt_args = args(LaunchOptions::builder().no_tt(true));
+        assert!(!no_tt_args.contains(&"--test-type".to_owned()));
+    }
 }

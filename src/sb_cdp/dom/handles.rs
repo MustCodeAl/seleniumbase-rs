@@ -50,7 +50,7 @@ impl Browser {
         &self.core
     }
 
-    #[cfg(feature = "plugins")]
+    #[cfg(all(feature = "plugins", feature = "testing"))]
     pub(crate) fn plugins(&self) -> &PluginSet {
         self.core.plugins()
     }
@@ -496,16 +496,19 @@ impl Page {
     }
 
     /// Closes the browser that owns this page.
+    #[cfg(feature = "webdriver")]
     pub(crate) async fn close_browser(&self) -> Result<(), SeleniumBaseError> {
         self.browser().close().await
     }
 
     /// Opens a new tab in this page's browser.
+    #[cfg(feature = "webdriver")]
     pub(crate) async fn new_tab(&self) -> Result<Page, SeleniumBaseError> {
         self.browser().new_page().await
     }
 
     /// Looks up a tab in this page's browser by target handle.
+    #[cfg(feature = "webdriver")]
     pub(crate) async fn tab_for_handle(&self, handle: &str) -> Result<Page, SeleniumBaseError> {
         self.browser().page(handle).await
     }

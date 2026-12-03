@@ -60,8 +60,7 @@ pub const MAX_DRIVER_BYTES: u64 = 128 * 1024 * 1024;
 /// bound keeps a typo out of a URL.
 pub const MAX_REVISION: u64 = 99_999_999;
 
-/// The names a chromedriver executable goes by.
-const CHROMEDRIVER_NAMES: [&str; 2] = ["chromedriver", "chromedriver.exe"];
+use super::chrome_for_testing::CHROMEDRIVER_NAMES;
 
 /// The file in `downloaded_drivers/chromium/` that names its revision.
 const REVISION_FILE: &str = "REVISION";

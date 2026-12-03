@@ -171,7 +171,7 @@ assert_eq!(s1, SelectorRef::Css("#submit"));
 
 ## Shadow DOM
 
-Web Components often hide markup inside Shadow DOM trees. SeleniumBase for Rust
+Web Components often hide markup inside Shadow DOM trees. SeleniumBaseRust
 reads `::shadow` selectors in every method that takes a selector, as Python
 SeleniumBase does, so you click, type into, read and assert on elements inside
 a shadow root the same way as on any other element, and the call waits for the

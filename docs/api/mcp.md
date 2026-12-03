@@ -4,9 +4,9 @@ sidebarTitle: "MCP server & client"
 description: "API reference for seleniumbase_rs::mcp (features mcp-server and mcp-client): Profile, serve, Host, Session<S>, HttpOptions, HttpServer, serve_http, FailureReport, ToolDef, ResourceDef, PromptDef, and McpClient."
 ---
 
-<Badge color="blue">Feature: mcp-server</Badge> <Badge color="purple">Feature: mcp-client</Badge>
+<Badge color="blue">Feature: mcp-server</Badge> <Badge color="purple">Feature: mcp-client</Badge> <Badge color="green">Feature: mcp-tokensave</Badge>
 
-`seleniumbase_rs::mcp` provides both the Model Context Protocol servers (`cdp`, `driver`, `sb`, `dev`) and a typed MCP client (`mcp::client`, enabled by `mcp-client`).
+`seleniumbase_rs::mcp` provides both the Model Context Protocol servers (`cdp`, `driver`, `sb`, `dev`) and a typed MCP client (`mcp::client`, enabled by `mcp-client`). The optional `mcp-tokensave` feature adds the read-only `tokensave_query` tool to `mcp::dev`.
 
 ```toml Cargo.toml
 [dependencies]
@@ -22,6 +22,18 @@ seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", featu
 | `serve_with` | `pub async fn serve_with(profile: Profile, settings: Settings) -> Result<(), SeleniumBaseError>` | Same as `serve`, using explicit `Settings` (e.g., custom `plugin_selection` or `output_dir`). |
 
 Submodules exposing each server's `host(settings)` constructor: `mcp::cdp`, `mcp::driver`, `mcp::sb`, `mcp::dev`.
+
+### Developer diagnostics server (`mcp::dev`)
+
+`Profile::Dev` (`sbrs-mcp --server dev`) runs without launching a browser and exposes 13 read-only/diagnostic tools by default (14 with `mcp-tokensave`):
+
+| Group | Tools | Notes |
+|---|---|---|
+| API & parity lookup | `find_api`, `parity_lookup` | Queries the embedded `api_index.json` and `parity/api.toml` tables. |
+| Authoring & scaffolding | `python_to_rust`, `scaffold`, `scaffold_plugin` | Converts Python SeleniumBase/Selenium code and generates Rust test or plugin crates. |
+| CLI & plugins | `cli_help`, `list_plugins`, `plugin_info`, `install_driver` | Inspects `sbrs` commands and built-in plugins (`install_driver` is the only tool that writes to disk). |
+| Diagnostics & quality | `explain_error`, `check_config`, `diagnose_environment`, `deslopfy_check` | Explains `SeleniumBaseError` text, validates settings, inspects Chrome/driver installs, and runs workspace-confined `cargo deslopfy --format json` (accepting optional `project` and `changed_since`). |
+| Code intelligence *(feature `mcp-tokensave`)* | `tokensave_query` | Runs read-only `tokensave tool <command> --json` queries (`status`, `search`, `context`, `callers`, `callees`, `impact`, `read`, `files`, `health`, `affected`, `diff`) via the local `tokensave` CLI. |
 
 ---
 

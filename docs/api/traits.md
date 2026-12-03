@@ -13,7 +13,7 @@ Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...)
 ## Capability traits
 
 `seleniumbase_rs::{BrowserApi, ElementApi, AssertionApi, ScreenshotApi, CaptchaApi}` are
-five small sealed traits (defined in `src/api/traits.rs`) whose methods are native
+five small sealed traits (defined in `src/api/engines/traits.rs`) whose methods are native
 `async fn`s, with no `#[async_trait]` and no boxed future. The future every method
 returns is `Send`, so a helper written over the traits can be handed to
 `tokio::spawn`. Both engines
@@ -101,6 +101,10 @@ own over `BaseCase` and `sb_cdp::Page` that implements the traits by matching.
 | `assert_element(&self, selector: impl Into<Selector> + Send) -> Result<()>` | Fails unless the element is present in the DOM (visible or not). | `locator(selector).expect().to_exist()`. |
 | `assert_text(&self, expected: &str, selector: impl Into<Selector> + Send) -> Result<()>` | Fails unless the element's text contains `expected`. | `locator(selector).expect().to_contain_text(expected)`. |
 | `assert_no_js_errors(&self) -> Result<()>` | Fails if the browser log holds a `SEVERE` entry (a few known CDN sources are ignored). | Fails if the document raised an uncaught script error; the message names the first. |
+| `accessibility_report(&self) -> Result<AccessibilityReport>` | `BaseCase::accessibility_report()` (bundled `axe-core` `4.14.1`, WCAG 2.2 AA). | `Page::accessibility_report()`. |
+| `accessibility_report_with(&self, options: &AccessibilityOptions) -> Result<AccessibilityReport>` | `BaseCase::accessibility_report_with(options)`. | `Page::accessibility_report_with(options)`. |
+| `assert_accessibility(&self) -> Result<()>` | `BaseCase::assert_accessibility()`. | `Page::assert_accessibility()`. |
+| `assert_accessibility_with(&self, options: &AccessibilityOptions) -> Result<()>` | `BaseCase::assert_accessibility_with(options)`. | `Page::assert_accessibility_with(options)`. |
 
 <Note>
 

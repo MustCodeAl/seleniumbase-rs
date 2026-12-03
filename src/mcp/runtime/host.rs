@@ -25,7 +25,7 @@ use serde_json::{Map, Value};
 #[cfg(test)]
 use super::ctx::ProbeFuture;
 use super::ctx::{Closeable, Ctx, Probe, RefVerify, Settings, ToolDef};
-use super::failure::{FailureReport, PROBE_TIMEOUT, concerns_page, focus_selector};
+use super::failure::{FAILURE_PROBE_TIMEOUT, FailureReport, concerns_page, focus_selector};
 use super::journal::CallRecord;
 use super::progress::{Progress, ProgressSink};
 use super::prompts::PromptDef;
@@ -481,13 +481,16 @@ impl<S: Send + 'static> Host<S> {
         let page = match self.shared.probe {
             Some(probe) if concerns_page(error) => {
                 let selector = focus_selector(error, arguments);
-                tokio::time::timeout(PROBE_TIMEOUT, probe(self.shared.ctx.clone(), selector))
-                    .await
-                    .unwrap_or_else(|_| {
-                        Some(serde_json::json!({
-                            "unavailable": "the page did not answer within 2 seconds"
-                        }))
-                    })
+                tokio::time::timeout(
+                    FAILURE_PROBE_TIMEOUT,
+                    probe(self.shared.ctx.clone(), selector),
+                )
+                .await
+                .unwrap_or_else(|_| {
+                    Some(serde_json::json!({
+                        "unavailable": "the page did not answer within 2 seconds"
+                    }))
+                })
             }
             _ => None,
         };
@@ -839,7 +842,7 @@ mod tests {
             .await
             .unwrap_err();
 
-        assert_eq!(started.elapsed(), PROBE_TIMEOUT);
+        assert_eq!(started.elapsed(), FAILURE_PROBE_TIMEOUT);
         assert_eq!(report.kind, "element_not_found");
         assert_eq!(
             report.page.unwrap()["unavailable"],
