@@ -1845,6 +1845,7 @@ Every option of Python SeleniumBase's pytest plugin is a flag of `test`, in each
         alias --nocapture hide=#true
     }
     flag --list help="List the tests that would run and how many (`collected N items`) without running them." bool_value=#true
+    flag --watch help="Watch source and test files for changes and re-run affected tests." conflicts=--list bool_value=#true
     flag --all-scripts help="After the tests, run every example of the packages with `cargo run --example`." bool_value=#true
     flag --show-report help="Open the HTML report or the dashboard in a browser window when the tests end, and wait until the window is closed." bool_value=#true
     use test-options

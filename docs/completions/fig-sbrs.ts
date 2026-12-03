@@ -1572,6 +1572,10 @@ const completionSpec: Fig.Spec = {
           description: "List the tests that would run and how many (`collected N items`) without running them.",
         },
         {
+          name: "--watch",
+          description: "Watch source and test files for changes and re-run affected tests.",
+        },
+        {
           name: "--all-scripts",
           description: "After the tests, run every example of the packages with `cargo run --example`.",
         },

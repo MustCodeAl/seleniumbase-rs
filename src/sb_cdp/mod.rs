@@ -69,6 +69,8 @@
 //! the like are compositions such as `page.locator(sel).visible().first()`.
 //! The full mapping is in the parity table in the documentation.
 
+#[path = "actions/api_client.rs"]
+mod api_client;
 #[path = "actions/breakpoint.rs"]
 mod breakpoint;
 mod browser;
@@ -129,6 +131,8 @@ mod pool;
 mod proxy_auth;
 #[path = "dom/resilient.rs"]
 pub mod resilient;
+#[path = "actions/security_asserts.rs"]
+mod security_asserts;
 #[path = "session/session_store.rs"]
 mod session_store;
 #[path = "session/state.rs"]
@@ -141,11 +145,15 @@ pub(crate) mod tabs;
 mod trace;
 #[path = "proto/types.rs"]
 mod types;
+#[path = "actions/web_vitals.rs"]
+pub(crate) mod web_vitals;
 #[path = "session/webrtc.rs"]
 mod webrtc;
 
 #[doc(inline)]
 pub use crate::cookie::{Cookie, SameSite};
+#[doc(inline)]
+pub use api_client::{ApiClient, ApiRequestBuilder, ApiResponse};
 #[doc(inline)]
 pub use browser::Browser;
 #[doc(inline)]
@@ -201,6 +209,11 @@ pub use pool::{BrowserPool, Lease, PoolOptions, PoolOptionsBuilder, PoolStats};
 #[doc(inline)]
 pub use resilient::ResilientLocator;
 #[doc(inline)]
+pub use security_asserts::{
+    CookieSecurityFinding, CookieSecurityPolicy, CookieSecurityReport, SecurityHeaderFinding,
+    SecurityHeaderPolicy, SecurityHeaderReport,
+};
+#[doc(inline)]
 pub use session_store::{Session, SessionBuilder, SessionStore};
 #[doc(inline)]
 pub use state::{
@@ -212,5 +225,7 @@ pub use trace::{Trace, TraceOptions, TraceRecorder};
 pub use types::{
     ElementInfo, OffsetFrom, PageInfo, Permission, Point, Rect, ScreenRect, Scroll, SelectBy, State,
 };
+#[doc(inline)]
+pub use web_vitals::{WebVitals, WebVitalsBudget, WebVitalsReport, WebVitalsViolation};
 #[doc(inline)]
 pub use webrtc::{AddressKind, CandidateKind, IceCandidate, WebRtcReport};

@@ -4080,6 +4080,12 @@ List the tests that would run and how many (`collected N items`) without running
 
 </ParamField>
 
+<ParamField query="--watch" type="boolean">
+
+Watch source and test files for changes and re-run affected tests.
+
+</ParamField>
+
 <ParamField query="--all-scripts" type="boolean">
 
 After the tests, run every example of the packages with `cargo run --example`.

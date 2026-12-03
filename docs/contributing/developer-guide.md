@@ -951,6 +951,7 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="commands_meta.rs" note="command metadata" />
 <LayoutFile name="handlers.rs" note="command handlers" />
 <LayoutFile name="tests.rs" note="tests of sbrs binary dispatch" />
+<LayoutFile name="watch.rs" note="polling file watcher and affected-test selector for sbrs test --watch" />
 </LayoutDir>
 <LayoutDir name="spec" open note="usage specs, completions, and reference generation">
 <LayoutFile name="completion.rs" note="the patched PowerShell completion script" />

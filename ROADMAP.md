@@ -382,16 +382,16 @@ page gets (puppeteer-extra and Zorilla are examples of the ecosystem). Design an
 ## 9. Planned Feature Backlog (post-0.15.0; do not start until requested)
 
 1. **`assert_accessibility()` on `BaseCase` and `sb_cdp::Page`**: run axe-core through CDP for WCAG compliance checks alongside the existing static `api::html_inspector` and MCP accessibility tree (allow MPL-2.0 in `deny.toml`).
-2. **In-test API checks with browser cookies**: REST and GraphQL request/JSON-assertion helpers on `BaseCase` and `sb_cdp::Page` using the active browser session's cookies (core counterpart alongside `HybridSession` in `seleniumbase-rs-stealth`).
+2. **In-test API checks with browser cookies** *(done)*: REST and GraphQL request/JSON-assertion helpers on `BaseCase` and `sb_cdp::Page` (`ApiClient`, `ApiResponse`, `page.api()`, `sb.api()`) using the active browser session's cookies (core counterpart alongside `HybridSession` in `seleniumbase-rs-stealth`).
 3. **CI run video capture**: record frames via CDP `Page.startScreencast` and encode video artifacts with `ffmpeg` when installed.
-4. **Visual cloud upload plugin (lowest priority)**: Percy / Applitools snapshot upload plugin in `seleniumbase-rs-plugins`.
+4. **Visual cloud upload plugin (lowest priority)** *(done)*: Percy / Applitools snapshot upload plugin (`plugins/community/visual-cloud`) in `seleniumbase-rs-plugins`.
 5. **Offline HAR replay**: serve recorded HAR fixtures through `Page::intercept` (`sb_cdp::har`) for deterministic offline test playback.
 6. **CDP virtual clock control**: freeze, set, or fast-forward browser time through CDP for testing timers, countdowns, and session expiration.
-7. **Web Vitals budgets (`assert_web_vitals`)**: capture LCP, CLS, and INP inside the page and fail on budget regressions.
+7. **Web Vitals budgets (`assert_web_vitals`)** *(done)*: capture LCP, CLS, and INP inside the page (`WebVitals`, `WebVitalsBudget`, `WebVitalsReport`) and fail on budget regressions.
 8. **Frontend JavaScript code coverage**: collect CDP precise JS coverage during a run and export LCOV reports.
 9. **Passkeys (`WebAuthn` virtual authenticator)**: manage CDP virtual authenticators so tests can register and authenticate with passkeys.
-10. **Security header and cookie assertions**: assert on response security headers (CSP, HSTS) and cookie attributes (`Secure`, `HttpOnly`, `SameSite`) from captured network events.
-11. **`sbrs test --watch` mode**: keep the browser session warm and re-run affected tests on file save.
+10. **Security header and cookie assertions** *(done)*: assert on response security headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy) and cookie attributes (`Secure`, `HttpOnly`, `SameSite`, `Path`, `Domain`).
+11. **`sbrs test --watch` mode** *(done)*: poll source/test files and re-run affected tests on file save.
 12. **Driverless Firefox via WebDriver BiDi (after 1.0)**: add a Firefox backend alongside Chrome/CDP for the driverless engine.
 
 ## Publishing
