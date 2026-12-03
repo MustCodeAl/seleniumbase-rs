@@ -124,6 +124,17 @@ Summary for AI exports (v0.15.0): install Rust 1.100 (rustup), a C compiler and 
 
 </Visibility>
 
+{/* auto-sync:START build-metadata */}
+| Property | Current value |
+| --- | --- |
+| Workspace version | `0.15.0` |
+| Rust edition / MSRV | Edition `2024`, Rust `1.100` |
+| Library default features | `webdriver` |
+| CLI default features (`seleniumbase-rs-cli`) | `pdf`, `mcp-server`, `mcp-client`, `plugins-builtin` |
+| Workspace crates (5) | `seleniumbase-rs` (`.`), `seleniumbase-rs-cdp` (`crates/cdp`), `seleniumbase-rs-cli` (`crates/cli`), `seleniumbase-rs-own-imports` (`crates/own-imports`), `seleniumbase-rs-playwright` (`crates/playwright`) |
+| Upstream SeleniumBase parity target | `4.58.3` (synced `2026-11-24`) |
+{/* auto-sync:END build-metadata */}
+
 ## What you need
 
 Pick your system below and paste its box into a terminal. Each box installs what
@@ -548,25 +559,30 @@ package `seleniumbase-rs-cli` turns `pdf`, `mcp-server`, `mcp-client`, and
 `plugin-*` to the library. Build the library alone with
 `cargo build -p seleniumbase-rs` (or `--no-default-features` for Pure CDP only).
 
-| Feature | Adds | Note |
-|---|---|---|
-| `webdriver` *(default)* | WebDriver engine (`BaseCase`, `BrowserSession`, `Element`, `drivers`, driver downloaders, `thirtyfour`) | disable via `default-features = false` or depend on `seleniumbase-rs-cdp` for Pure CDP only |
-| `cli` | `seleniumbase_rs::cli` helpers and Python/Playwright/Selenium IDE importers | enables `webdriver` |
-| `testing` | `rstest` fixtures (`sb`, `sb_cdp`), reruns, time limits, failure evidence | |
-| `bdd` | Gherkin `.feature` scenarios (`testing::bdd` via `rstest-bdd`) | enables `testing` |
-| `mcp-server` | `mcp::{cdp, driver, sb, dev}` servers (`rmcp`, `axum`) | enables `webdriver` and `cli` |
-| `mcp-client` | `mcp::client` (`McpClient`) | enables `mcp-server` |
-| `plugins`, `plugin-*`, `plugins-builtin` | browser plugin hooks and built-in plugins | from `seleniumbase-rs-plugins` |
-| `tui` | `sbrs commander`, `sbrs caseplans`, `sbrs bdd`, and split-pane `sbdb` debug TUI | enables `cli`; without it `sbrs commander` prints a hint and exits with status 2 |
-| `gui` | native OS dialogs and GUI automation (`Gui`) | links GTK and X11 on Linux |
-| `pdf` | PDF text extraction (`api::pdf`) | pure Rust (`pdf-extract`) |
-| `s3` | uploading reports and artifacts to Amazon S3 | GCS and Azure uploaders live in `seleniumbase-rs-plugin-cloud-logging` |
-| `turso` | `ResultStore`, `ProfileVault`, `sbrs report` | embedded database |
-| `allure` | Allure 2 result writer (`core::allure`) | no extra dependencies |
-| `profiling` | HDR latency-percentile profiling (`common::profiling` via `quantum-pulse`) | off by default; also forwarded by `seleniumbase-rs-cdp` |
-| `full-tracing`, `tokio-console`, `error-backtrace` | timing histograms, live Tokio task console, or error backtrace flag | for debugging |
-| `test-util` | the scripted mock browser (`Browser::new_mocked`) | for tests that drive pages without Chrome |
-| `visual` | `visual::VisualBaseline` and `BaseCase::assert_visual_match`: screenshots compared with a baseline by structural similarity, with a diff image on a mismatch (`image-compare`, `image` with PNG only) | pure Rust; brings `rayon`; see [Visual regression testing](/api/remaining-helpers#visual-regression-testing-pixels) |
+{/* auto-sync:START feature-flags */}
+| Feature | Enables / dependencies | Description |
+| --- | --- | --- |
+| `webdriver` *(default)* | `dep:thirtyfour`, `dep:http`, `dep:bytes`, `dep:flate2`, `dep:tar`, `dep:indicatif` | WebDriver engine (`BaseCase`, `BrowserSession`, `Element`, `drivers`, driver downloaders, and `thirtyfour`). Pure CDP (`sb_cdp`) and Layer 0 stealth compile without it. |
+| `cli` | `webdriver` | The library half of the `sbrs` command line (`seleniumbase_rs::cli`: scaffolding, the scripts and their reports, plugin management). Off by default, so a crate that only drives a browser does not compile it; `crates/cli`, `mcp-server` and `tui` turn it on. |
+| `tui` | `dep:ratatui`, `dep:crossterm`, `cli` | Interactive Commander TUI (`sbrs commander`). |
+| `gui` | `dep:enigo`, `dep:rfd` | Native OS dialogs and GUI automation (enigo/rfd). |
+| `full-tracing` | `dep:tracing-timing` | Extra tracing integrations (timing histograms, actix actor instrumentation). |
+| `tokio-console` | `dep:console-subscriber`, `tokio/tracing` | Serves tokio-console (https://github.com/tokio-rs/console). Build with RUSTFLAGS="--cfg tokio_unstable"; never on by default. |
+| `error-backtrace` | *(no extra dependencies)* | Capture a backtrace for every SeleniumBaseError (useful for debugging). |
+| `s3` | `dep:object_store`, `object_store/aws`, `dep:bytes` | Uploads screenshots and artifacts to Amazon S3 (`object_store`). |
+| `mcp-server` | `webdriver`, `dep:rmcp`, `dep:axum`, `cli`, `dep:subtle`, `dep:secrecy` | Enables `webdriver`, `rmcp`, `axum`, `cli`, `subtle`, `secrecy`. |
+| `mcp-client` | `mcp-server`, `rmcp/client`, `rmcp/transport-child-process`, `rmcp/transport-streamable-http-client-reqwest` | `mcp::client`: an MCP client (`McpClient`) for the servers of this crate and any other one, over a child process's stdio or streamable HTTP. `sbrs-mcp tools\|call\|...` is built on it. The first two of rmcp's features are the client and the child process; the third is the HTTP client on the reqwest of this crate (its TLS provider is the one `install_tls_provider` sets). |
+| `test-util` | *(no extra dependencies)* | Scripted mock browser for testing code that drives pages without Chrome. |
+| `turso` | `dep:turso` | Embedded Turso database: `ResultStore` (test-run reporting, `sbrs report`) and `ProfileVault` (encrypted browser-profile storage). |
+| `plugins`, `plugin-*`, `plugins-builtin` | `dep:seleniumbase-rs-plugin` | Browser plugins (ADR 004) for both engines: `LaunchOptionsBuilder::plugins` (pure CDP) and `BrowserConfigBuilder::plugins` (WebDriver), with hooks at launch, connect, every new tab or window and close. The API is re-exported as `seleniumbase_rs::plugin_api`. Individual built-ins: `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-imap`, `plugin-tor`; `plugins-builtin` enables all of them. |
+| `visual` | `dep:image-compare`, `dep:image` | Visual regression testing (`visual::VisualBaseline`, `BaseCase::assert_visual_match`): screenshots compared with a saved baseline by structural similarity, with a diff image on a mismatch. Pure Rust. |
+| `pdf` | `dep:pdf-extract` | PDF text extraction: the module `api::pdf`, `BaseCase::get_pdf_text` and `assert_pdf_text`, and `sbrs pdf-text` / `assert-pdf-text`. It is optional because pdf-extract (lopdf, fonts, ciphers) is 34 of the crates of a default build. |
+| `testing` | `dep:rstest` | Test fixtures for `cargo test`: `testing::{sb, sb_cdp}` (rstest), the per-test lifecycle that reads the run configuration (reruns, time limit, evidence on failure, debug prompts) and the test id. See `docs/tutorials/writing_tests.md`. |
+| `bdd` | `testing`, `dep:rstest-bdd`, `dep:rstest-bdd-macros` | Gherkin features as cargo tests (rstest-bdd; replaces the removed `behave` module): `testing::bdd::{sb, sb_cdp, SbCase, SbCdpCase}`. The crates are optional and the macros' own dependency tree (i18n, rust-embed, gherkin) comes with them. The harness crates are not used: an async step cannot run on that path. |
+| `allure` | *(no extra dependencies)* | Allure results (`core::allure`, `SB_ALLURE_DIR`). The feature has no dependency on purpose: the results are written with serde, and allure-rust-commons would add a crate for a sink that is told the duration of each test afterwards (its facade stamps the time of its own calls). |
+| `profiling` | `dep:quantum-pulse` | Opt-in HDR latency-percentile profiling (`common::profiling`) backed by `quantum-pulse`. Off by default: zero dependencies and zero runtime cost when disabled. |
+| `mcp-tokensave` | `mcp-server` | Optional TokenSave CLI bridge (`tokensave_query` on `seleniumbase-dev`) when `tokensave` is on PATH. |
+{/* auto-sync:END feature-flags */}
 
 Combine them with `--features "mcp-server tui"`. OCR lives in [`seleniumbase-rs-plugin-ocr`](/plugins/community/ocr), cloud logging for GCS/Azure lives in [`seleniumbase-rs-plugin-cloud-logging`](/plugins/community/cloud-logging), and wire/fingerprint stealth lives in [`seleniumbase-rs-stealth`](/stealth/session/first-fetch).
 

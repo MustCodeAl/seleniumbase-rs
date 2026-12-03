@@ -303,6 +303,26 @@ jobs:
           # is a graph root, and crates/cli (the binaries) goes unchecked.
           arguments: --all-features --workspace
 
+  docs-drift:
+    name: Docs sync & drift check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup mise and Python
+        uses: jdx/mise-action@v5
+        with:
+          version: "2026.12.0"
+        env:
+          MISE_ENABLE_TOOLS: python
+
+      - name: Check metadata, layout trees, and parity docs
+        run: mise run check-docs
+
+      - name: Run doc sync unit tests
+        run: python3 -I -B -m unittest discover -s scripts -p 'test_*.py' -v
+
   docs:
     name: Build and publish docs
     runs-on: ubuntu-latest

@@ -116,12 +116,16 @@ our own for developing, debugging and testing, and a fourth server, `dev`, that
 starts no browser and helps with the library, the `sbrs` command line and
 finding out what is wrong:
 
-| `--server` | Engine | Tools |
-| --- | --- | --- |
-| `cdp` | Pure CDP (no WebDriver) | 24 + 9 developer tools + `get_devtools_endpoint` (and `wait_for_email` when the operator turned the [imap plugin](/plugins/community/imap) on) |
-| `driver` | WebDriver, `Driver()` toolset | 26 + 8 debugging tools |
-| `sb` (default) | WebDriver, `SB()` toolset, plus this crate's stealth tools | 88 + 7 stealth + 9 developer tools |
-| `dev` | None: no browser | 12 tools for the library, the command line and diagnosing problems |
+{/* auto-sync:START mcp-servers */}
+| `--server` | Server ID | Engine | Tools | Notes |
+| --- | --- | --- | ---: | --- |
+| `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 40 | +`wait_for_email` when `plugin-imap` is enabled with options |
+| `driver` | `seleniumbase-driver` | WebDriver, `Driver()` toolset + debugging tools | 39 | — |
+| `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 103 | — |
+| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 12 | +`tokensave_query` when `mcp-tokensave` is enabled (13 total) |
+
+Default `dev` tools (12; plus `tokensave_query` with feature `mcp-tokensave`): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`.
+{/* auto-sync:END mcp-servers */}
 
 <Info>
 

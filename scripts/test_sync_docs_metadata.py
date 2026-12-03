@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""Unit tests for scripts/sync_docs_metadata.py."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import pathlib
+import re
+import sys
+import tempfile
+import unittest
+
+SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import sync_docs_metadata as sdm  # noqa: E402
+
+REPO_ROOT = SCRIPTS_DIR.parent
+
+
+def _write(path: pathlib.Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8", newline="\n")
+
+
+def _build_fixture_repo(root: pathlib.Path) -> None:
+    _write(
+        root / "Cargo.toml",
+        """[workspace]
+members = ["crates/cdp", "crates/cli"]
+default-members = [".", "crates/cli"]
+
+[workspace.package]
+version = "0.15.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/example/seleniumbase-rs"
+
+[package]
+name = "seleniumbase-rs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+homepage = "https://example.docs7.io"
+documentation = "https://docs.rs/seleniumbase-rs"
+description = "Core browser automation library."
+
+[features]
+default = ["webdriver"]
+# WebDriver engine support.
+webdriver = ["dep:thirtyfour"]
+# Optional PDF extraction.
+pdf = ["dep:pdf-extract"]
+""",
+    )
+    _write(
+        root / "crates" / "cdp" / "Cargo.toml",
+        """[package]
+name = "seleniumbase-rs-cdp"
+version.workspace = true
+description = "Lean pure-CDP facade."
+""",
+    )
+    _write(
+        root / "crates" / "cli" / "Cargo.toml",
+        """[package]
+name = "seleniumbase-rs-cli"
+version.workspace = true
+publish = false
+description = "CLI and MCP server binaries."
+
+[[bin]]
+name = "sbrs"
+path = "src/sbrs.rs"
+
+[[bin]]
+name = "sbrs-mcp"
+path = "src/mcp_server.rs"
+required-features = ["mcp-server"]
+
+[features]
+default = ["pdf", "mcp-server"]
+""",
+    )
+    _write(
+        root / "parity" / "upstream.toml",
+        """[seleniumbase]
+version = "4.58.3"
+commit = "abcdef123456"
+
+[seleniumbase_mcp]
+commit = "123456abcdef"
+
+[sync]
+date = "2026-11-24"
+""",
+    )
+    _write(
+        root / "parity" / "api.toml",
+        """[basecase."open"]
+status = "implemented"
+rust = "BaseCase::open"
+
+[basecase."legacy_hook"]
+status = "planned"
+
+[cdp."click"]
+status = "composed"
+rust = "Locator::click"
+""",
+    )
+    _write(
+        root / "completions" / "sbrs.usage.kdl",
+        """cmd open help_heading="Page commands" help="Open a URL." {
+}
+cmd version help_heading="Info and setup" help="Print version." {
+}
+cmd encrypt help_heading=Security help="Encrypt text." {
+}
+cmd plugin help_heading="Info and setup" help="Manage plugins." {
+    cmd list help="List plugins." {
+    }
+}
+""",
+    )
+    for profile, count in [("cdp", 2), ("driver", 3), ("sb", 4), ("dev", 1)]:
+        _write(
+            root / "src" / "mcp" / profile / "mod.rs",
+            f'const SERVER_NAME: &str = "seleniumbase-{profile}";\n',
+        )
+        tools = [{"name": f"tool_{profile}_{i}"} for i in range(count)]
+        if profile == "dev":
+            tools = [{"name": "find_api"}]
+        snap_body = json.dumps(
+            {
+                "server": f"seleniumbase-{profile}",
+                "tool_count": len(tools),
+                "tools": tools,
+            },
+            indent=2,
+        )
+        _write(
+            root / "tests" / "offline" / "snapshots" / f"offline__mcp_tool_lists__{profile}.snap",
+            f"---\nsource: tests/offline/mcp_tool_lists.rs\nexpression: text\n---\n{snap_body}\n",
+        )
+    _write(
+        root / "src" / "mcp" / "dev" / "api_index.json",
+        json.dumps(
+            [
+                {"name": "open", "owner": "BaseCase", "engine": "basecase"},
+                {"name": "click", "owner": "BaseCase", "engine": "basecase"},
+                {"name": "goto", "owner": "Page", "engine": "cdp"},
+            ]
+        ),
+    )
+
+    _write(
+        root / "README.md",
+        """# Title
+
+Human intro stays untouched.
+
+<!-- auto-sync:START version-summary -->
+STALE
+<!-- auto-sync:END version-summary -->
+
+<!-- auto-sync:START mcp-servers -->
+STALE
+<!-- auto-sync:END mcp-servers -->
+
+<!-- auto-sync:START feature-flags -->
+STALE
+<!-- auto-sync:END feature-flags -->
+
+<!-- auto-sync:START parity-summary -->
+STALE
+<!-- auto-sync:END parity-summary -->
+
+Human footer stays untouched.
+""",
+    )
+    _write(
+        root / "llms.txt",
+        """# seleniumbase-rs
+
+<!-- auto-sync:START llms-metadata -->
+STALE
+<!-- auto-sync:END llms-metadata -->
+
+## Keep me
+""",
+    )
+    _write(
+        root / "docs" / "concepts" / "architecture.md",
+        """---
+title: "Architecture"
+---
+
+{/* auto-sync:START workspace-crates */}
+STALE
+{/* auto-sync:END workspace-crates */}
+
+{/* auto-sync:START feature-matrix */}
+STALE
+{/* auto-sync:END feature-matrix */}
+""",
+    )
+    _write(
+        root / "docs" / "ecosystem" / "mcp" / "server.md",
+        """---
+title: "MCP servers"
+---
+
+{/* auto-sync:START mcp-servers */}
+STALE
+{/* auto-sync:END mcp-servers */}
+""",
+    )
+    _write(
+        root / "docs" / "guides" / "get-started" / "building.md",
+        """---
+title: "Building"
+---
+
+{/* auto-sync:START build-metadata */}
+STALE
+{/* auto-sync:END build-metadata */}
+
+{/* auto-sync:START feature-flags */}
+STALE
+{/* auto-sync:END feature-flags */}
+""",
+    )
+    _write(
+        root / "docs" / "ecosystem" / "cli" / "usage.md",
+        """---
+title: "CLI usage"
+---
+
+{/* auto-sync:START cli-commands */}
+STALE
+{/* auto-sync:END cli-commands */}
+""",
+    )
+    _write(
+        root / "docs" / "api" / "api_reference.md",
+        """---
+title: "API reference"
+---
+
+{/* auto-sync:START api-index-summary */}
+STALE
+{/* auto-sync:END api-index-summary */}
+""",
+    )
+
+
+class SyncDocsMetadataTests(unittest.TestCase):
+    def test_live_repo_metadata_extraction(self) -> None:
+        meta = sdm.extract_metadata(REPO_ROOT)
+        self.assertTrue(meta.version)
+        self.assertTrue(meta.msrv)
+        crate_names = [c.name for c in meta.crates]
+        self.assertIn("seleniumbase-rs", crate_names)
+        self.assertIn("seleniumbase-rs-cdp", crate_names)
+        self.assertIn("seleniumbase-rs-cli", crate_names)
+        self.assertGreater(len(meta.cli_commands), 50)
+        self.assertEqual([s.profile for s in meta.mcp_servers], ["cdp", "driver", "sb", "dev"])
+        self.assertGreater(meta.api_index.total, 500)
+        self.assertGreater(meta.parity_totals.total, 1000)
+
+    def test_live_repo_check_is_clean(self) -> None:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = sdm.run_sync(REPO_ROOT, write=False)
+        self.assertEqual(rc, 0, msg=out.getvalue())
+
+    def test_live_mdx_blocks_are_mdx_safe(self) -> None:
+        for rel_path, is_mdx, _sections in sdm.TARGETS:
+            if not is_mdx:
+                continue
+            text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+            self.assertNotIn("<!--", text, msg=f"HTML comment found in MDX doc {rel_path}")
+            for match in re.finditer(
+                r"\{/\*\s*auto-sync:START\s+[^*]+\*/\}(.*?)\{/\*\s*auto-sync:END\s+[^*]+\*/\}",
+                text,
+                re.DOTALL,
+            ):
+                block = match.group(1)
+                parts = block.split("`")
+                for idx in range(0, len(parts), 2):
+                    segment = parts[idx]
+                    for ch in "{}<>":
+                        self.assertNotIn(
+                            ch,
+                            segment,
+                            msg=f"Unescaped {ch!r} in MDX auto-sync block of {rel_path}: {segment!r}",
+                        )
+
+    def test_write_preserves_prose_and_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _build_fixture_repo(root)
+
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(sdm.run_sync(root, write=True), 0)
+
+            readme = (root / "README.md").read_text(encoding="utf-8")
+            self.assertIn("Human intro stays untouched.", readme)
+            self.assertIn("Human footer stays untouched.", readme)
+            self.assertIn("0.15.0", readme)
+            self.assertIn("1.100", readme)
+
+            # Check mode must pass immediately after write.
+            check_out = io.StringIO()
+            with contextlib.redirect_stdout(check_out):
+                self.assertEqual(sdm.run_sync(root, write=False), 0)
+
+            # Second write must be byte-for-byte identical.
+            before = {
+                rel: (root / rel).read_text(encoding="utf-8")
+                for rel, _, _ in sdm.TARGETS
+            }
+            second_out = io.StringIO()
+            with contextlib.redirect_stdout(second_out):
+                self.assertEqual(sdm.run_sync(root, write=True), 0)
+            after = {
+                rel: (root / rel).read_text(encoding="utf-8")
+                for rel, _, _ in sdm.TARGETS
+            }
+            self.assertEqual(before, after)
+            self.assertIn("docs metadata is up to date", second_out.getvalue())
+
+    def test_check_detects_drift_without_mutating_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _build_fixture_repo(root)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=True), 0)
+
+            # Mutate Cargo.toml version/MSRV/features, KDL commands, MCP snapshot, and parity.
+            cargo_path = root / "Cargo.toml"
+            cargo_text = cargo_path.read_text(encoding="utf-8")
+            cargo_text = cargo_text.replace('version = "0.15.0"', 'version = "0.16.0"')
+            cargo_text = cargo_text.replace('rust-version = "1.100"', 'rust-version = "1.101"')
+            cargo_text += '# Experimental async hooks.\nasync-hooks = []\n'
+            _write(cargo_path, cargo_text)
+
+            kdl_path = root / "completions" / "sbrs.usage.kdl"
+            _write(
+                kdl_path,
+                kdl_path.read_text(encoding="utf-8")
+                + 'cmd new-cmd help_heading="Tests" help="Run new command." {\n}\n',
+            )
+
+            snap_path = root / "tests" / "offline" / "snapshots" / "offline__mcp_tool_lists__dev.snap"
+            snap_body = json.dumps(
+                {
+                    "server": "seleniumbase-dev",
+                    "tool_count": 2,
+                    "tools": [{"name": "find_api"}, {"name": "check_config"}],
+                },
+                indent=2,
+            )
+            _write(
+                snap_path,
+                f"---\nsource: tests/offline/mcp_tool_lists.rs\nexpression: text\n---\n{snap_body}\n",
+            )
+
+            parity_path = root / "parity" / "api.toml"
+            _write(
+                parity_path,
+                parity_path.read_text(encoding="utf-8").replace('status = "planned"', 'status = "implemented"'),
+            )
+
+            before_readme = (root / "README.md").read_text(encoding="utf-8")
+            diff_out = io.StringIO()
+            err_out = io.StringIO()
+            with contextlib.redirect_stdout(diff_out), contextlib.redirect_stderr(err_out):
+                rc = sdm.run_sync(root, write=False)
+            self.assertEqual(rc, 1)
+            self.assertIn("0.15.0", diff_out.getvalue())
+            self.assertIn("+> Version **`0.16.0`**", diff_out.getvalue())
+            self.assertIn("out of sync", err_out.getvalue())
+            # --check must never mutate files on disk.
+            self.assertEqual((root / "README.md").read_text(encoding="utf-8"), before_readme)
+
+            # Running --write reconciles all updated metadata.
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=True), 0)
+            updated_readme = (root / "README.md").read_text(encoding="utf-8")
+            self.assertIn("0.16.0", updated_readme)
+            self.assertIn("1.101", updated_readme)
+            self.assertIn("`async-hooks`", updated_readme)
+            self.assertIn("`check_config`", updated_readme)
+            self.assertIn("| 2 | 1 | 0 | 0 | 3 |", updated_readme)
+            updated_cli_doc = (root / "docs" / "ecosystem" / "cli" / "usage.md").read_text(encoding="utf-8")
+            self.assertIn("`new-cmd`", updated_cli_doc)
+
+    def test_malformed_and_invalid_markers_exit_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _build_fixture_repo(root)
+
+            # 1. Missing END marker.
+            _write(
+                root / "llms.txt",
+                "# seleniumbase-rs\n\n<!-- auto-sync:START llms-metadata -->\n",
+            )
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=False), 2)
+
+            # 2. HTML comment inside an MDX file under docs/.
+            _write(
+                root / "llms.txt",
+                "# seleniumbase-rs\n\n<!-- auto-sync:START llms-metadata -->\n<!-- auto-sync:END llms-metadata -->\n",
+            )
+            _write(
+                root / "docs" / "api" / "api_reference.md",
+                "<!-- auto-sync:START api-index-summary -->\n<!-- auto-sync:END api-index-summary -->\n",
+            )
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=False), 2)
+
+            # 3. Missing required section marker.
+            _write(root / "docs" / "api" / "api_reference.md", "---\ntitle: \"API\"\n---\n")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=False), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
