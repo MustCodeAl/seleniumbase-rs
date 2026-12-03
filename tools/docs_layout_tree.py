@@ -807,6 +807,7 @@ LAYOUT = D(
     D("scripts", "helper scripts",
       F("check-consumers.sh", "mise run contracts: checks what the repositories that build on this crate use")),
     D("tools", "scripts for the docs, the parity manifests, Mermaid diagrams, the Linux check and the release archives",
+      D("deslopfy", "standalone deslopfy and zero-suppression invariant checker"),
       D("diagrams", "native Rust Mermaid diagram validator and SVG renderer built on sebastian"),
       D("mdx-check", "mise run mdx: builds every docs page as Docs7 does"),
       D("parity", "extracts, seeds and renders the parity manifest (docs/why-rust/parity.md)"),

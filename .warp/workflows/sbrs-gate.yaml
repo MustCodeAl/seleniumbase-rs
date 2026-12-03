@@ -1,0 +1,9 @@
+---
+name: Run full seleniumbase-rs release gate
+command: mise run gate-release
+tags: ["sbrs", "seleniumbase-rs", "ci"]
+description: Runs formatting, clippy matrix, tests, rustdoc, diagrams, and cargo-deny checks.
+arguments: []
+source_url: "https://github.com/MustCodeAl/seleniumbase-rs"
+author: seleniumbase-rs
+shells: []

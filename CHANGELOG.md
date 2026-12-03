@@ -8,6 +8,12 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+### Added
+
+- **Standalone `deslopfy` project checker (`tools/deslopfy/`)**: Added the standalone `seleniumbase-rs-deslopfy` crate enforcing zero `deslopfy-baseline.toml`, zero inline suppression markers, and clean `cargo deslopfy --format json` (plus optional `--with-deslop-please`) checks.
+- **`deslopfy_check` tool on `seleniumbase-dev` (`src/mcp/dev/deslopfy.rs`, `src/mcp/dev/mod.rs`)**: Exposed the read-only `deslopfy_check` MCP tool on `sbrs-mcp --server dev` to run `cargo deslopfy --format json` confined to the workspace directory with structured JSON output and graceful handling when `cargo-deslopfy` is absent.
+- **Developer Warp workflows (`.warp/workflows/`)**: Added `sbrs-deslopfy.yaml`, `sbrs-gate.yaml`, `sbrs-sync-docs.yaml`, and `sbrs-mcp.yaml`.
+
 ### Changed
 
 - **Architecture cleanup to zero `deslop-please` and `cargo deslopfy` findings (`src/`, `crates/cli/`, `tests/`, `examples/`, `tools/docs_layout_tree.py`)**: Brought `deslop-please` (default, `-F "mcp-server test-util testing bdd"` and `--all-features`) and `cargo deslopfy` to zero findings with no suppressions, baselines or `lint-allow` comments. Split every source file over 2,000 lines (`base_case.rs`, `sbrs.rs`, `error.rs`, `selectors.rs`, `har.rs`, `importer/translate.rs` and others) into focused submodules; regrouped wide directories (`src/`, `src/api`, `src/browser`, `src/mcp`, `src/sb_cdp`, `crates/cli/src`, `tests/offline`, `tests/chrome`, `crates/cli/tests/offline`, `examples/`) under 15 entries each; broke all module cycles and tangles (including `settings <-> settings_file`, `artifacts <-> common`, `undetected::patcher <-> binary`); replaced field leaks with owner methods and `SeleniumBaseError` domain accessors (`invalid_config_message` and friends) while keeping `kind()`; and replaced swallowed errors, dropped `Result`s and blocking calls on async paths with logged, propagated or `spawn_blocking`/`tokio::fs` equivalents. Every public export path (`crate::error`, `src/lib.rs` re-exports, `parity/api.toml`, `api_index.json`) is unchanged.
