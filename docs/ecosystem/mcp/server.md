@@ -122,9 +122,9 @@ finding out what is wrong:
 | `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 40 | +`wait_for_email` when `plugin-imap` is enabled with options |
 | `driver` | `seleniumbase-driver` | WebDriver, `Driver()` toolset + debugging tools | 39 | — |
 | `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 103 | — |
-| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 12 | +`tokensave_query` when `mcp-tokensave` is enabled (13 total) |
+| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 13 | +`tokensave_query` when `mcp-tokensave` is enabled (13 total) |
 
-Default `dev` tools (12; plus `tokensave_query` with feature `mcp-tokensave`): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`.
+Default `dev` tools (13; plus `tokensave_query` with feature `mcp-tokensave`): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `deslopfy_check`.
 {/* auto-sync:END mcp-servers */}
 
 <Info>

@@ -4,7 +4,7 @@ expression: text
 ---
 {
   "server": "seleniumbase-dev",
-  "tool_count": 12,
+  "tool_count": 13,
   "tools": [
     {
       "annotations": {
@@ -451,6 +451,32 @@ expression: text
         "type": "object"
       },
       "name": "diagnose_environment",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Run Deslopfy Check"
+      },
+      "description": "Run `cargo deslopfy --format json` on a Cargo workspace or crate inside the current working directory and return structured JSON findings (read-only; fails cleanly if `cargo-deslopfy` is not installed).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_since": {
+            "description": "Optional git revision passed to `--changed-since <rev>` (for example `origin/main`)",
+            "type": "string"
+          },
+          "project": {
+            "description": "Workspace or crate directory inside the current working directory (defaults to `.`)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deslopfy_check",
       "untrusted": false
     }
   ]

@@ -1,0 +1,12 @@
+---
+name: Start the sbrs-mcp server
+command: "sbrs-mcp --server {{server}}"
+tags: ["sbrs", "seleniumbase-rs", "mcp"]
+description: Starts an sbrs-mcp stdio server for the selected profile (cdp, driver, sb, or dev).
+arguments:
+  - name: server
+    description: MCP server profile (cdp, driver, sb, or dev)
+    default_value: dev
+source_url: "https://github.com/MustCodeAl/seleniumbase-rs"
+author: seleniumbase-rs
+shells: []

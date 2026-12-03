@@ -10,7 +10,7 @@
 //! | Find the right method | `find_api`, `parity_lookup` |
 //! | Write Rust tests | `python_to_rust`, `scaffold`, `scaffold_plugin` |
 //! | Use the command line | `cli_help`, `list_plugins`, `plugin_info`, `install_driver` |
-//! | Diagnose | `explain_error`, `check_config`, `diagnose_environment` |
+//! | Diagnose | `explain_error`, `check_config`, `diagnose_environment`, `deslopfy_check` |
 //!
 //! Only `install_driver` changes anything (it downloads a driver); the rest read
 //! embedded data or look at the machine. The design is in
@@ -28,6 +28,7 @@
 mod api;
 mod author;
 mod cli;
+mod deslopfy;
 mod diagnose;
 mod help;
 mod no_browser;
@@ -75,9 +76,24 @@ fn tools(installer: Installer) -> Vec<ToolDef<NoBrowser>> {
     tools.extend(cli::tools(installer));
     tools.extend(diagnose::tools());
     tools.extend(devtools::environment_tools());
+    tools.extend(deslopfy::tools());
     #[cfg(feature = "mcp-tokensave")]
     tools.extend(tokensave::tools());
     tools
+}
+
+/// Decodes at most `max_bytes` from `bytes` without splitting UTF-8 sequences.
+pub(super) fn bounded_utf8(bytes: &[u8], max_bytes: usize) -> String {
+    let slice = if bytes.len() > max_bytes {
+        let mut end = max_bytes;
+        while end > 0 && (bytes[end] & 0xc0) == 0x80 {
+            end -= 1;
+        }
+        &bytes[..end]
+    } else {
+        bytes
+    };
+    String::from_utf8_lossy(slice).into_owned()
 }
 
 #[cfg(test)]
@@ -86,23 +102,6 @@ mod tests {
 
     /// The tools of the server, in the order they are listed.
     #[cfg(not(feature = "mcp-tokensave"))]
-    const DEV_TOOLS: [&str; 12] = [
-        "find_api",
-        "parity_lookup",
-        "python_to_rust",
-        "scaffold",
-        "scaffold_plugin",
-        "cli_help",
-        "list_plugins",
-        "plugin_info",
-        "install_driver",
-        "explain_error",
-        "check_config",
-        "diagnose_environment",
-    ];
-
-    /// The tools of the server when `mcp-tokensave` is enabled.
-    #[cfg(feature = "mcp-tokensave")]
     const DEV_TOOLS: [&str; 13] = [
         "find_api",
         "parity_lookup",
@@ -116,6 +115,25 @@ mod tests {
         "explain_error",
         "check_config",
         "diagnose_environment",
+        "deslopfy_check",
+    ];
+
+    /// The tools of the server when `mcp-tokensave` is enabled.
+    #[cfg(feature = "mcp-tokensave")]
+    const DEV_TOOLS: [&str; 14] = [
+        "find_api",
+        "parity_lookup",
+        "python_to_rust",
+        "scaffold",
+        "scaffold_plugin",
+        "cli_help",
+        "list_plugins",
+        "plugin_info",
+        "install_driver",
+        "explain_error",
+        "check_config",
+        "diagnose_environment",
+        "deslopfy_check",
         "tokensave_query",
     ];
 

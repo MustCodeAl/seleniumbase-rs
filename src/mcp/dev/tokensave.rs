@@ -12,7 +12,7 @@ use tokio::process::Command;
 
 use super::NoBrowser;
 use crate::error::SeleniumBaseError;
-use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::ctx::ToolDef;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::{json_output, nonempty};
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
@@ -105,20 +105,6 @@ fn build_cli_args(
     Ok(cli_args)
 }
 
-/// Decodes at most `MAX_OUTPUT_BYTES` from `bytes` without splitting UTF-8 sequences.
-fn bounded_utf8(bytes: &[u8]) -> String {
-    let slice = if bytes.len() > MAX_OUTPUT_BYTES {
-        let mut end = MAX_OUTPUT_BYTES;
-        while end > 0 && (bytes[end] & 0xc0) == 0x80 {
-            end -= 1;
-        }
-        &bytes[..end]
-    } else {
-        bytes
-    };
-    String::from_utf8_lossy(slice).into_owned()
-}
-
 /// Parses `tokensave tool ... --json` stdout into JSON or structured text.
 fn parse_tool_stdout(raw: &str) -> Result<Output, ToolError> {
     let trimmed = raw.trim();
@@ -195,7 +181,7 @@ async fn run_tokensave(binary: &Path, args: &Args) -> Result<Output, ToolError> 
         })?;
 
     if !output.status.success() {
-        let stderr = bounded_utf8(&output.stderr);
+        let stderr = super::bounded_utf8(&output.stderr, MAX_OUTPUT_BYTES);
         let detail = stderr.trim();
         let message = if detail.is_empty() {
             format!("`tokensave tool {command}` exited with {}", output.status)
@@ -211,7 +197,7 @@ async fn run_tokensave(binary: &Path, args: &Args) -> Result<Output, ToolError> 
         )));
     }
 
-    parse_tool_stdout(&bounded_utf8(&output.stdout))
+    parse_tool_stdout(&super::bounded_utf8(&output.stdout, MAX_OUTPUT_BYTES))
 }
 
 #[cfg(test)]
