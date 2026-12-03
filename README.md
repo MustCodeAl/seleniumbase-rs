@@ -24,7 +24,7 @@ Chrome DevTools engine that needs no driver at all.
 
 <!-- auto-sync:START version-summary -->
 > [!NOTE]
-> Version **`0.15.0`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.58.3`** · **5** workspace crates (**3** binaries) · **856** indexed API methods · **109** CLI commands · **195** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
+> Version **`0.15.0`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.58.3`** · **5** workspace crates (**3** binaries) · **868** indexed API methods · **109** CLI commands · **195** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
 <!-- auto-sync:END version-summary -->
 
 ## Table of contents
