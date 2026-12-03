@@ -16,14 +16,7 @@ use ratatui::text::Text;
 use ratatui::widgets::{Block, Borders, HighlightSpacing, List, ListItem, ListState, Paragraph};
 
 use super::feature_files::{self, FeatureFile, ScenarioRun, Verdict};
-use crate::common::tui_kit::{Input, Machine, clip, draw_hints, follow};
-
-/// The screen size assumed until the terminal says otherwise.
-const DEFAULT_SIZE: (u16, u16) = (80, 24);
-
-/// Rows of the screen that are not the list: the header (3), the borders of
-/// the list (2), and the input, status and hint rows (3).
-const LIST_CHROME: u16 = 8;
+use crate::common::tui_kit::{DEFAULT_SIZE, Input, LIST_CHROME, Machine, clip, draw_hints, follow};
 
 /// Rows of the results screen that are not the list: the header (3), the
 /// borders of the list (2), the details block (4) and the hint row (1).

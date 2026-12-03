@@ -17,7 +17,7 @@ use crate::utils::selectors::is_lookup_selector;
 
 /// How long the page may take to describe itself after a failure. A failure
 /// report must never wait on a page that has hung.
-pub(crate) const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+pub(crate) const FAILURE_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// How much of a long text argument a report repeats.
 const ARGUMENT_LIMIT: usize = 200;

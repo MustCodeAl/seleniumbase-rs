@@ -1,4 +1,4 @@
-//! # SeleniumBase for Rust
+//! # SeleniumBaseRust
 //!
 //! A Rust port of the Python SeleniumBase testing framework. It provides a
 //! `BaseCase` API for browser automation, stealth/undetected modes via CDP,

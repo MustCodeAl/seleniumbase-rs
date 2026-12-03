@@ -5,19 +5,19 @@ title: "Changelog"
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
-## Latest release: v0.15.0
+## Latest release: v0.16.0
 
 <Columns cols={3}>
 
-<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.15.0">
-  v0.15.0 on GitHub.
+<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.16.0">
+  v0.16.0 on GitHub.
 </Card>
 
-<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.15.0.zip">
+<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.16.0.zip">
   The source of this release as a zip archive.
 </Card>
 
-<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.15.0.tar.gz">
+<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.16.0.tar.gz">
   The source of this release as a tarball.
 </Card>
 
@@ -26,13 +26,53 @@ Semantic Versioning.
 Install the prebuilt binaries (`mise`, `cargo binstall`, or the release archives) or build the command line from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.15.0 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.16.0 seleniumbase-rs-cli
 ```
 
 ## All releases
 
 <Update label="Unreleased" description="Next release" tags={[]}>
 
+
+</Update>
+
+<Update label="2026-12-03" description="v0.16.0" tags={["New", "Fix"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.16.0) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.16.0.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.16.0.tar.gz)
+
+### Added
+
+- **WCAG accessibility assertions and reporting via bundled `axe-core` `4.14.1` (`src/sb_cdp/accessibility/`, `src/api/base_case_impls/base_case_impl_dialog_inspector.rs`, `src/api/engines/traits.rs`, `src/prelude.rs`, `THIRD_PARTY_NOTICES.md`)**: Added `assert_accessibility()`, `assert_accessibility_with()`, `accessibility_report()`, and `accessibility_report_with()` on `sb_cdp::Page`, `BaseCase` (both CDP-attached and plain WebDriver paths), and `AssertionApi`. Added strongly typed `WcagLevel`, `AccessibilityOptions` / `AccessibilityOptionsBuilder`, `AccessibilityImpact`, `AccessibilitySource` (`Bundled`, `Script`, `Url`), `AccessibilityReport` (`format_summary()`, `save_json()`), `AccessibilityViolation`, `AccessibilityNode`, `AccessibilityCheck`, and `AccessibilityRuleSummary`, plus vendored `MPL-2.0` `axe.min.js` `4.14.1` attribution in `THIRD_PARTY_NOTICES.md`.
+- **Pure-CDP runtime features in `sb_cdp` (`src/sb_cdp/`, `tests/offline/sb_cdp/`)**:
+  - **Offline HAR replay (`src/sb_cdp/har/replay.rs`)**: Added `Har::from_json`, `Har::load`, `Page::replay_har`, `Page::replay_har_with`, `Page::replay_har_file`, `HarReplayer`, `HarReplayOptions`, and `HarUnmatchedPolicy` (`Fallback`, `Abort`, `NotFound`) to replay recorded HAR 1.2 fixtures deterministically through `Page::intercept`.
+  - **CDP virtual clock control (`src/sb_cdp/session/clock.rs`)**: Added `Page::clock()` returning `VirtualClock` (`install`, `pause_at`, `pause`, `resume`, `set_policy`, `fast_forward`, `step_by`, `now_ms`) and `VirtualTimePolicy` over `Emulation.setVirtualTimePolicy`.
+  - **CI run video capture (`src/sb_cdp/trace/video.rs`)**: Added `Page::start_video` / `Page::start_video_with`, `VideoRecorder`, `VideoOptions`, `VideoCapture`, `VideoFrame`, `VideoFormat`, and `ScreencastFormat` for `Page.startScreencast` / `Page.stopScreencast` + `Page.screencastFrameAck` frame collection, disk export (`write_frames`), and optional `ffmpeg` MP4/WebM encoding (`encode`).
+  - **Frontend JS code coverage (`src/sb_cdp/session/coverage.rs`)**: Added `Page::start_js_coverage` / `Page::start_js_coverage_with`, `JsCoverageRecorder`, `CoverageOptions`, `JsCoverageReport`, `ScriptCoverage`, `FunctionCoverage`, and `CoverageRange` with LCOV export (`to_lcov`, `save_lcov`).
+  - **Passkeys / WebAuthn virtual authenticator (`src/sb_cdp/session/webauthn.rs`)**: Added `Page::add_virtual_authenticator`, `VirtualAuthenticator`, `VirtualAuthenticatorOptions`, `AuthenticatorProtocol`, `Ctap2Version`, `AuthenticatorTransport`, and `WebAuthnCredential` wrapping CDP `WebAuthn` virtual authenticator lifecycle and credential management.
+- **In-test API client (`sb_cdp::ApiClient`, `ApiResponse`, `Page::api`, `BaseCase::api`)**: Added REST (`get`, `post`, `put`, `patch`, `delete`) and `graphql` helpers that automatically attach matching cookies from the active browser session, with chainable assertions (`assert_status`, `assert_status_ok`, `assert_header`, `assert_header_contains`, `assert_body_contains`, `assert_json_path`, `assert_json_contains`).
+- **Web Vitals budgets (`sb_cdp::WebVitals`, `WebVitalsBudget`, `WebVitalsReport`, `Page::web_vitals`, `Page::assert_web_vitals`, `BaseCase::web_vitals`, `BaseCase::assert_web_vitals`)**: Added an in-page `PerformanceObserver` / `PerformanceNavigationTiming` probe for LCP, CLS, INP, FCP, and TTFB with structured budget violation diagnostics.
+- **Security header and cookie assertions (`SecurityHeaderPolicy`, `CookieSecurityPolicy`, `assert_security_headers`, `assert_cookie_security`)**: Added response security header checks (CSP, HSTS, `X-Frame-Options`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, custom headers) and cookie attribute checks (`Secure`, `HttpOnly`, `SameSite`, `Path`, `Domain`) on both `sb_cdp::Page` and `BaseCase`.
+- **`sbrs test --watch` (`crates/cli/src/sbrs_bin/watch.rs`, `crates/cli/src/flags/test_args.rs`)**: Added a polling file-watcher mode to `sbrs test` that detects modified/created `.rs`/`.toml`/`.feature` files, identifies affected test targets, and re-runs tests cleanly until Ctrl-C.
+- **Upstream SeleniumBase `4.59.2` & `seleniumbase-mcp` `1.8.2` parity sync (`parity/upstream.toml`, `parity/api.toml`, `src/api/base_case_impls/base_case_impl_common.rs`, `src/sb_cdp/`, `src/foundation/base/options/`)**:
+  - Synced upstream pin from `4.58.3` to `4.59.2` (`98a165fc63707e92ea16aed724c3b3c8c4f3aedc`) and `seleniumbase-mcp` to `ffd6f660b28658c5fc9e5526941c1f918023adfb` (`1.8.2`).
+  - Added `BaseCase::numeric_text`, `BaseCase::numeric_text_with_timeout`, and `Locator::numeric_text` (upstream `get_numeric_text`), plus `Locator::highlight_if_visible`.
+  - Added `LaunchSwitch::NoTestType`, `BrowserConfigBuilder::no_tt`, `LaunchOptionsBuilder::no_tt`, and `--no-tt` / `SB_NO_TT` to skip `--test-type` when launching Chromium.
+  - Ported headless CDP Mode stealth improvements: `VirtualDisplay::default()` updated to `1920x1080`, BCP 47 locale normalization (`normalize_locale`), `UserAgentMetadata` Client Hints in `Emulation.setUserAgentOverride` (stripping `Headless` in headless mode), virtual screen configuration (`Emulation.getScreenInfos` / `Emulation.updateScreen` with `1440x1056` `setDeviceMetricsOverride` fallback), and `Browser.setPermission` (`notifications` -> `prompt`).
+- **Automated code-to-docs sync system (`scripts/sync_docs_metadata.py`, `.githooks/pre-commit`, `mise.toml`, `.github/workflows/ci.yml`, `.gitlab-ci.yml`)**: Added a zero-dependency Python 3 metadata synchronizer (`--write` / `--check`) extracting version, MSRV, workspace crates/binaries, Cargo features, CLI commands (`completions/sbrs.usage.kdl`), MCP server tool counts (`src/mcp/` + snapshots), `api_index.json` method counts, and `parity/api.toml` summary counts into bounded `auto-sync` blocks in `README.md`, `llms.txt`, and `docs/` MDX reference pages; wired `mise run sync-docs`, `mise run check-docs`, and `mise run install-hooks`; added `.githooks/pre-commit`, CI doc-drift jobs (`docs-drift`), and unit tests in `scripts/test_sync_docs_metadata.py`.
+- **Standalone `deslopfy` project checker, `deslopfy_check` dev MCP tool, and Warp workflows (`tools/deslopfy/`, `src/mcp/dev/deslopfy.rs`, `.warp/workflows/`)**: Added the standalone `seleniumbase-rs-deslopfy` crate enforcing zero `deslopfy-baseline.toml` and zero inline suppressions, exposed read-only `deslopfy_check` on `sbrs-mcp --server dev`, and added `.warp/workflows/` YAML workflows (`sbrs-deslopfy`, `sbrs-gate`, `sbrs-sync-docs`, `sbrs-mcp`).
+- **GitLab Renovate configuration (`renovate.json`, `Cargo.toml`)**: Added `renovate.json` covering Cargo, Dockerfile, GitHub Actions, GitLab CI, and mise dependencies with grouped minor/patch updates, and excluded `renovate.json` from the crate package.
+- **Built-in plugin features `plugin-json-capture`, `plugin-proxy-health`, and `plugin-response-cache` (`Cargo.toml`, `crates/cli/Cargo.toml`, `src/foundation/base/plugin_runtime/host.rs`, `src/mcp/devtools/environment.rs`)**: Added the three new built-in plugin features from `seleniumbase-rs-plugins` and included them in `plugins-builtin`.
+
+### Changed
+
+- **Ecosystem dependency & plugin pin upgrades (`Cargo.toml`, `crates/cli/Cargo.toml`, `Cargo.lock`, `crates/cli/src/style.rs`)**: Updated `seleniumbase-rs-plugin*` git pins to `674948e6d4936a63bc71196c3a7c13a493e8b95d` (`0.13.0`, wiring `seleniumbase-rs-plugin-block-resources` and `seleniumbase-rs-plugin-imap` directly and aliasing `plugin-tor` to `plugin-shield`); upgraded `anstream` to `1.0` (`1.0.1`), `anstyle` to `1.0.14` (`1.0.15`), and `owo-colors` to `4.4.2` with `NO_COLOR`/`CLICOLOR`-aware CLI styling helpers in `crates/cli/src/style.rs`; and refreshed `Cargo.lock` (`thirtyfour` `0.38.3`, `rustwright` `0.3.1`, `rmcp` `3.12.1`, `zip` `9.9.0`, `usage-rs`/`usage-lib`/`usage-dynamic` `7.5.0`, `turso` `0.8.4`).
+- **Architecture cleanup to zero `deslop-please` and `cargo deslopfy` findings (`src/`, `crates/cli/`, `tests/`, `examples/`, `tools/docs_layout_tree.py`)**: Brought `deslop-please` (default, `-F "mcp-server test-util testing bdd"` and `--all-features`) and `cargo deslopfy` to zero findings with no suppressions, baselines or `lint-allow` comments. Split every source file over 2,000 lines (`base_case.rs`, `sbrs.rs`, `error.rs`, `selectors.rs`, `har.rs`, `importer/translate.rs` and others) into focused submodules; regrouped wide directories (`src/`, `src/api`, `src/browser`, `src/mcp`, `src/sb_cdp`, `crates/cli/src`, `tests/offline`, `tests/chrome`, `crates/cli/tests/offline`, `examples/`) under 15 entries each; broke all module cycles and tangles (including `settings <-> settings_file`, `artifacts <-> common`, `undetected::patcher <-> binary`); replaced field leaks with owner methods and `SeleniumBaseError` domain accessors (`invalid_config_message` and friends) while keeping `kind()`; and replaced swallowed errors, dropped `Result`s and blocking calls on async paths with logged, propagated or `spawn_blocking`/`tokio::fs` equivalents. Every public export path (`crate::error`, `src/lib.rs` re-exports, `parity/api.toml`, `api_index.json`) is unchanged.
+- **Documentation & link audit (`README.md`, `CONTRIBUTING.md`, `ROADMAP.md`, `AGENTS.md`, `CLAUDE.md`, `llms.txt`, `docs/`)**: Fixed all outdated relative documentation links in `README.md`, `CONTRIBUTING.md`, and `docs/stealth/api/core/uc-reactor-cdp.md`, synced all upstream version references to `4.59.2`, and updated `README.md` / `llms.txt` for `0.16.0`.
+
+### Fixed
+
+- **`--no-default-features` and `seleniumbase-rs-cdp` compilation (`src/foundation/`, `src/api/engines/runner.rs`, `src/sb_cdp/`)**: Restored `#[cfg(feature = "webdriver")]` and `#[cfg(any(feature = "testing", test))]` gates on internal helpers after the module refactor so lean pure-CDP builds pass strict `clippy -D warnings`.
+- **`sbrs convert` exits with the I/O status for an unreadable file (`src/cli/scripts/tools/sb_convert.rs`)**: A missing or unreadable input (and a failed write) keeps its I/O error kind under the `failed to read`/`failed to write` context, so the command exits with the I/O status again instead of the generic context status.
 
 </Update>
 

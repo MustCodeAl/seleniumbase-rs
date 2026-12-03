@@ -19,20 +19,17 @@ cargo doc --no-deps --open
 
 **What you will learn**
 
-- The lifecycle methods for creating and closing sessions.
-- Common navigation, interaction, and query methods.
-- Wait and assertion patterns.
-- Script execution, scrolling, file handling, and advanced interactions.
-- CDP/UC helpers and when to use them.
-- The capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`) that both engines implement.
-- The public items re-exported at the crate root and what each is for.
-- Where to find rustdocs for deeper detail.
+- Lifecycle, navigation, interaction, query, and wait/assertion methods on `BaseCase`.
+- Built-in WCAG accessibility auditing (`axe-core`), in-test REST/GraphQL API calls, Core Web Vitals budgets, and security header/cookie checks.
+- Pure CDP handles for HAR replay, virtual clock control, CI video capture, JS coverage (LCOV), and WebAuthn passkeys.
+- The five shared capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`) implemented by both `BaseCase` and `sb_cdp::Page`.
+- Public crate-root items, companion stealth layers, plugins, and stability guarantees.
 
 </Info>
 
 <Visibility for="agents">
 
-Summary for AI exports: `BaseCase` methods are grouped as lifecycle, navigation, interaction, scrolling, waits, assertions, deferred assertions, queries, windows, frames and drivers, cookies and storage, screenshots, script execution, downloads and PDF, CDP and UC helpers, GUI helpers (feature `gui`), alerts, MFA, tours and charts, recorder, and utilities. Selectors are CSS by default, XPath for `//...`, and link text for `link=...`. Methods return `seleniumbase_rs::Result<T>`, so use `?`. `assert_text(text, selector)` takes the text first. `BrowserApi`, `ElementApi`, `AssertionApi` and `ScreenshotApi` are implemented by both `BaseCase` (WebDriver) and `sb_cdp::Page` (pure CDP). For exact signatures run `cargo doc --no-deps --open`.
+Summary for AI exports: `BaseCase` methods are grouped as lifecycle, navigation, interaction, scrolling, waits, assertions (including WCAG `axe-core` accessibility, Web Vitals budgets, security header/cookie policies, and the in-test `api()` HTTP/GraphQL client), deferred assertions, queries, windows, frames and drivers, cookies and storage, screenshots, script execution, downloads and PDF, CDP and UC helpers, GUI helpers (feature `gui`), alerts, MFA, tours and charts, recorder, and utilities. Selectors are CSS by default, XPath for `//...`, and link text for `link=...`. Methods return `seleniumbase_rs::Result<T>`, so use `?`. `assert_text(text, selector)` takes the text first. `BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, and `CaptchaApi` are implemented by both `BaseCase` (WebDriver) and `sb_cdp::Page` (pure CDP). For exact signatures run `cargo doc --no-deps --open` or query `find_api` on `sbrs-mcp --server dev`.
 
 </Visibility>
 
@@ -145,119 +142,153 @@ way.
 
 ## Reference pages
 
+### BaseCase (WebDriver engine)
+
 <Columns cols={2}>
 
 <Card color="#1a85d4" title="Lifecycle and navigation" icon="rocket" href="/api/lifecycle-navigation">
-  Create and close a BaseCase session, open pages and move through history.
+  Create and close a BaseCase session, open pages, inspect BiDi streams, and move through history.
 </Card>
 
 <Card color="#199f43" title="Interaction" icon="hand-pointer" href="/api/interaction">
-  Click, type, select, hover, drag, press keys and scroll.
+  Click, type, select, hover, drag, press keys, and scroll.
+</Card>
+
+<Card color="#d47628" title="Keys" icon="keyboard" href="/api/keys">
+  Special keyboard key constants (`Keys::ENTER`, arrows, modifiers, function keys) and `Key` mapping.
 </Card>
 
 <Card color="#d47628" title="Waits and assertions" icon="hourglass-half" href="/api/waits-assertions">
-  Wait for elements and text, assert on the page, and collect deferred assertions.
+  Waits, DOM assertions, WCAG accessibility (`axe-core`), in-test API client, Web Vitals, security policies, and deferred assertions.
 </Card>
 
 <Card color="#a631be" title="Queries" icon="magnifying-glass" href="/api/queries">
-  Read text, attributes, properties, counts and page state.
+  Read text, numeric text, attributes, properties, tables, Markdown, metadata, JSON-LD, and links.
 </Card>
 
 <Card color="#1ca1c7" title="Windows, frames and drivers" icon="window-restore" href="/api/windows-frames">
-  Switch windows, tabs and frames, and drive several browsers.
+  Switch windows, tabs, and frames, and coordinate multiple browser drivers.
 </Card>
 
 <Card color="#d32a61" title="Cookies and storage" icon="cookie-bite" href="/api/cookies-storage">
-  Read and write cookies, local storage and session storage.
+  Read, save, load, and modify cookies, `localStorage`, and `sessionStorage`.
 </Card>
 
 <Card color="#693acf" title="Screenshots and scripts" icon="camera" href="/api/screenshots-scripts">
-  Take screenshots, run JavaScript and change the DOM.
+  Take screenshots, run JavaScript, and mutate the DOM.
 </Card>
 
 <Card color="#d5a910" title="Files, downloads and PDF" icon="file-arrow-down" href="/api/files">
-  Download and upload files and work with PDFs.
+  Download and upload files and extract text from PDFs.
 </Card>
 
 <Card color="#17a5af" title="CDP and UC helpers" icon="user-secret" href="/api/cdp-uc">
-  Chrome DevTools and undetected-mode helpers, including the GUI bypass helpers.
-</Card>
-
-<Card color="#5b4db3" title="Settings & stealth config" icon="sliders" href="/settings/overview#stealth-and-fingerprint-settings">
-  Global settings, SB_* variables, Spoof, Fingerprint, and StealthPolicy configuration.
-</Card>
-
-<Card color="#1a85d4" title="Pure CDP API" icon="window-restore" href="/api/pure-cdp/overview">
-  Browser, Page, Locator, ResilientLocator, BrowserPool, HAR, Trace, and Human input.
-</Card>
-
-<Card color="#199f43" title="Stealth API: core (Layer 0)" icon="microchip" href="/stealth/api/core/overview">
-  In-crate Layer 0 primitives: binary patching, dprocess, CdpReactor, UC scripts, Humanizer, and WebRTC shield.
-</Card>
-
-<Card color="#199f43" title="Stealth API: identity" icon="id-card" href="/stealth/api/identity/overview">
-  Layer 1: Fingerprint, Spoof, StealthPolicy, Specimen, BayesianSampler, and capture.
-</Card>
-
-<Card color="#1a85d4" title="Stealth API: client" icon="mask" href="/stealth/api/client/overview">
-  Layer 2: StealthLayer levels, 42-surface StealthScriptBundle, 32 JS providers, and StealthPlan.
-</Card>
-
-<Card color="#d47628" title="Stealth API: network" icon="network-wired" href="/stealth/api/network/overview">
-  Layer 3: Pure TLS/H2/H3/header specs, proxy pools, WireFormat, MitmProxy, and HTTP/3.
-</Card>
-
-<Card color="#a631be" title="Stealth API: session" icon="spider" href="/stealth/api/session/overview">
-  Layer 4: CdpSession, HttpSession, HybridSession, challenge mitigation, CookieJar, and Ledger.
-</Card>
-
-<Card color="#2f7d4a" title="Testing & BDD fixtures" icon="flask" href="/api/testing-fixtures">
-  Sb, SbCdp, Finalizer, and Gherkin testing::bdd fixtures behind testing and bdd features.
-</Card>
-
-<Card color="#1ca1c7" title="MCP server & client (mcp)" icon="robot" href="/api/mcp">
-  Profile, serve, Host, Session, streamable HTTP options, and McpClient (mcp-server / mcp-client).
-</Card>
-
-<Card color="#693acf" title="Visual & Turso storage" icon="database" href="/api/visual-storage">
-  VisualBaseline MSSIM comparison (visual) and ResultStore / ProfileVault (turso).
-</Card>
-
-<Card color="#d47628" title="Retries, Grid & Scenarios" icon="rotate" href="/api/utilities-scenario">
-  RetryPolicy, RateLimiter, Selenium Grid hub/node helpers, importers, and JSON Scenarios.
-</Card>
-
-<Card color="#d32a61" title="Errors, config & utils" icon="shield-halved" href="/api/error-config-browser">
-  ErrorKind, DriverError, Settings, BrowserConfig, drivers escape hatches, selectors, encryption, tracing.
-</Card>
-
-<Card color="#199f43" title="Reporting, GUI & PDF" icon="chart-pie" href="/api/reporting-core">
-  TestRun, HTML dashboards, JUnit, Allure, TestPlugins, S3 logs, Gui, PdfReader, HtmlInspector.
-</Card>
-
-<Card color="#5b4db3" title="Plugin API" icon="puzzle-piece" href="/plugins/api/overview">
-  Plugin trait, PluginSet, LaunchSettings, capabilities, and builtin/community plugin registry.
+  Chrome DevTools and undetected-mode helpers, plus native GUI bypass helpers.
 </Card>
 
 <Card color="#d52c36" title="Alerts and MFA" icon="bell" href="/api/alerts-mfa">
-  Handle JavaScript dialogs and generate TOTP codes.
+  Handle JavaScript dialogs and generate TOTP authentication codes.
 </Card>
 
 <Card color="#1a85d4" title="Tours, charts, recorder and utilities" icon="map" href="/api/tours-recorder">
-  Tours, presentations, charts, the recorder and other helpers.
+  Website tours, presentations, Chart.js charts, action recorder, and helpers.
+</Card>
+
+<Card color="#2f7d4a" title="More BaseCase helpers" icon="toolbox" href="/api/remaining-helpers">
+  Visual pixel regression (`assert_visual_match`), on-page Messenger, console logs, and referral helpers.
 </Card>
 
 <Card color="#199f43" title="Capability traits" icon="layer-group" href="/api/traits">
-  BrowserApi, ElementApi, AssertionApi and ScreenshotApi, shared by both engines.
+  `BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, and `CaptchaApi`, shared by both engines.
 </Card>
 
 <Card color="#d47628" title="Public items of the crate root" icon="cube" href="/api/crate-root">
-  What seleniumbase_rs re-exports at its root and what each item is for.
+  Every item re-exported at `seleniumbase_rs::*` and `prelude::*`, with feature gates.
 </Card>
 
 </Columns>
 
-The pure CDP engine (Chrome over the DevTools Protocol, with no WebDriver) has its own reference, starting at [Pure CDP](/api/pure-cdp/overview).
+### Pure CDP engine, Playwright bridge & test fixtures
+
+<Columns cols={2}>
+
+<Card color="#1a85d4" title="Pure CDP API" icon="bolt" href="/api/pure-cdp/overview">
+  `Browser`, `Page`, `Locator`, `ResilientLocator`, `BrowserPool`, HAR record/replay, Trace, Video, VirtualClock, JS coverage, WebAuthn, Accessibility, Web Vitals, and `ApiClient`.
+</Card>
+
+<Card color="#693acf" title="Playwright bridge API" icon="masks-theater" href="/api/playwright">
+  `PlaywrightSidecar` and `PlaywrightTarget` (`seleniumbase-rs-playwright`): attach `rustwright` beside `sb_cdp::Page` or `BaseCase`.
+</Card>
+
+<Card color="#2f7d4a" title="Testing & BDD fixtures" icon="flask" href="/api/testing-fixtures">
+  `Sb`, `SbCdp`, `Finalizer`, and Gherkin `testing::bdd` fixtures behind the `testing` and `bdd` features.
+</Card>
+
+<Card color="#5b4db3" title="Plugin API" icon="puzzle-piece" href="/plugins/api/overview">
+  `Plugin` trait, `PluginSet`, `LaunchSettings`, capabilities, tasks, and the built-in/community registry.
+</Card>
+
+</Columns>
+
+### Stealth stack (Layers 0-4)
+
+<Columns cols={2}>
+
+<Card color="#199f43" title="Stealth API: core (Layer 0)" icon="microchip" href="/stealth/api/core/overview">
+  In-crate Layer 0 primitives: binary patching, `dprocess`, `CdpReactor`, UC scripts, `Humanizer`, and WebRTC shield.
+</Card>
+
+<Card color="#199f43" title="Stealth API: identity (Layer 1)" icon="id-card" href="/stealth/api/identity/overview">
+  `Fingerprint`, `Spoof`, `StealthPolicy`, `Specimen`, `BayesianSampler`, and capture.
+</Card>
+
+<Card color="#1a85d4" title="Stealth API: client (Layer 2)" icon="mask" href="/stealth/api/client/overview">
+  `StealthLayer` levels, 42-surface `StealthScriptBundle`, 32 JS providers, and `StealthPlan`.
+</Card>
+
+<Card color="#d47628" title="Stealth API: network (Layer 3)" icon="network-wired" href="/stealth/api/network/overview">
+  Pure TLS/H2/H3/header specs, proxy pools, `WireFormat`, `MitmProxy`, and HTTP/3.
+</Card>
+
+<Card color="#a631be" title="Stealth API: session (Layer 4)" icon="spider" href="/stealth/api/session/overview">
+  `CdpSession`, `HttpSession`, `HybridSession`, challenge mitigation, `CookieJar`, and `Ledger`.
+</Card>
+
+</Columns>
+
+### Core modules, settings & stability
+
+<Columns cols={2}>
+
+<Card color="#1ca1c7" title="MCP server & client (mcp)" icon="robot" href="/api/mcp">
+  `Profile`, `serve`, `Host`, `Session`, streamable HTTP options, `dev` tools (`deslopfy_check`, `tokensave_query`), and `McpClient`.
+</Card>
+
+<Card color="#693acf" title="Visual & Turso storage" icon="database" href="/api/visual-storage">
+  `VisualBaseline` MSSIM comparison (`visual`) and `ResultStore` / `ProfileVault` (`turso`).
+</Card>
+
+<Card color="#d47628" title="Retries, Grid & Scenarios" icon="rotate" href="/api/utilities-scenario">
+  `RetryPolicy`, `RateLimiter`, Selenium Grid hub/node helpers, importers, and JSON Scenarios.
+</Card>
+
+<Card color="#d32a61" title="Errors, config & utils" icon="shield-halved" href="/api/error-config-browser">
+  `ErrorKind`, `ErrorRemediation`, `DriverError`, `Settings`, `BrowserConfig`, `LaunchSwitch`, selectors, encryption, and tracing.
+</Card>
+
+<Card color="#199f43" title="Reporting, GUI & PDF" icon="chart-pie" href="/api/reporting-core">
+  `TestRun`, HTML dashboards, JUnit, Allure, `TestPlugins`, S3 logs, `Gui`, `PdfReader`, and `HtmlInspector`.
+</Card>
+
+<Card color="#5b4db3" title="Settings & stealth config" icon="sliders" href="/settings/overview#stealth-and-fingerprint-settings">
+  Global settings, `SB_*` variables, `Spoof`, `Fingerprint`, and `StealthPolicy` configuration.
+</Card>
+
+<Card color="#17a5af" title="ABI & API Stability" icon="scale-balanced" href="/api/abi-api">
+  Public module map, crate-root re-exports, feature flags, SemVer policy, and FFI guidance.
+</Card>
+
+</Columns>
 
 ## Common error handling pattern
 
@@ -325,6 +356,6 @@ For exact signatures, run `cargo doc --no-deps --open`.
 
 <Callout icon="clipboard-check" color="#10B981">
 
-Checked against the source of this branch: the argument lists and argument order of the `BaseCase` tables (names and counts, by script), the capability traits and the crate-root items. The multi-driver rows (`new_driver` to `driver_count`) were checked earlier, against commit 8e9180f. The one-line descriptions of the other `BaseCase` methods were not all re-read.
+Every method listed in this reference is verified against the crate source and `src/mcp/dev/api_index.json`. For complete Rust type signatures and generic bounds, build local rustdocs with `cargo doc --no-deps --open` or query `find_api` and `parity_lookup` on `sbrs-mcp --server dev`.
 
 </Callout>

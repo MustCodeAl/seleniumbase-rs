@@ -57,7 +57,7 @@ mdbook build
 ```
 
 Features, binaries, the Dockerfile and build-time tips are in
-[docs/building.md](docs/building.md).
+[docs/guides/get-started/building.md](docs/guides/get-started/building.md).
 
 Read `CLAUDE.md` once even if you are not using an AI assistant: it is a short map
 of the modules, the commands and the things that have bitten before.
@@ -446,7 +446,7 @@ at 60 minutes, raise the timeout under Settings, CI/CD, General pipelines.
 
 ## Parity with Python SeleniumBase
 
-The project's goal is that every API of Python SeleniumBase 4.58.3 (and of its
+The project's goal is that every API of Python SeleniumBase 4.59.2 (and of its
 MCP server) exists here or has a stated reason why not.
 
 - `parity/api.toml` records one entry per upstream API with a `status`:

@@ -181,10 +181,10 @@ const TOKEN_VERSION: u32 = 2;
 const LEGACY_MAX_ITERATIONS: u32 = 10_000_000;
 
 /// Bytes of the AES-GCM nonce.
-const NONCE_LEN: usize = 12;
+pub(crate) const NONCE_LEN: usize = 12;
 
 /// Bytes of the AES-GCM tag, which ends the ciphertext.
-const TAG_LEN: usize = 16;
+pub(crate) const TAG_LEN: usize = 16;
 
 /// Bytes of a token's costs and salt: the part of its header that is authenticated.
 const COSTS_AND_SALT_LEN: usize = 8 + SALT_LEN;

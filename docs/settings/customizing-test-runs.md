@@ -3,7 +3,7 @@ title: "Customizing Test Runs"
 sidebarTitle: "Customize runs"
 ---
 
-SeleniumBase for Rust can be configured through the `BrowserConfig` builder, a
+SeleniumBaseRust can be configured through the `BrowserConfig` builder, a
 global config file, environment variables, or CLI flags. This guide explains the
 full hierarchy and shows how to make each source of configuration work for your
 workflow.

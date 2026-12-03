@@ -24,6 +24,12 @@ use ratatui::style::{Color, Style};
 use ratatui::widgets::Paragraph;
 use ratatui::{Frame, Terminal};
 
+/// The screen size assumed until the terminal reports its dimensions.
+pub(crate) const DEFAULT_SIZE: (u16, u16) = (80, 24);
+
+/// Rows of a standard list screen taken by chrome (header, borders, filter/status/hint rows).
+pub(crate) const LIST_CHROME: u16 = 8;
+
 /// A key press, reduced to what the apps react to.
 ///
 /// In raw mode Ctrl-C is a key, not a signal, so it is an [`Input`] like the

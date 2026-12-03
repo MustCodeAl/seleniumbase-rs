@@ -53,7 +53,7 @@ async fn attach_header_reactor(port: u16) -> Result<CdpReactor> {
 }
 ```
 
-On Pure CDP (`sb_cdp::Page`), per-page request interception and header/body rewriting are built directly into [`Page::intercept`](/api/pure-cdp).
+On Pure CDP (`sb_cdp::Page`), per-page request interception and header/body rewriting are built directly into [`Page::intercept`](/api/pure-cdp/network).
 
 ---
 

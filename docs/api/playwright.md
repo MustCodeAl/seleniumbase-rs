@@ -15,14 +15,14 @@ This page is the reference for the crate `seleniumbase-rs-playwright`. The guide
 
 Stealthy Playwright Mode, as in Python SeleniumBase: [`rustwright`](https://github.com/Skyvern-AI/rustwright), a Rust port of Playwright with a native CDP engine, attaches to a stealthy browser through its DevTools endpoint (`connect_over_cdp`). The browser keeps its fingerprint, proxy and launch switches.
 
-The stealthy browser is driven with this project's own API: the capability traits `BrowserApi`, `ElementApi`, `AssertionApi` and `ScreenshotApi` that `sb_cdp::Page` and `BaseCase` implement, plus their SeleniumBase extras such as `solve_captcha`. The bridge wraps no Playwright call. Playwright joins, on the same tab, for what that API does not do.
+The stealthy browser is driven with this project's own API: the five capability traits `BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, and `CaptchaApi` that `sb_cdp::Page` and `BaseCase` implement, plus their SeleniumBase extras such as `solve_captcha`. The bridge wraps no Playwright call. Playwright joins, on the same tab, for what that API does not do.
 
 The bridge is a separate crate, not a feature of the library. `seleniumbase-rs` has no `playwright` feature and no `rustwright` dependency; a project that does not list the bridge never compiles `rustwright`. It is a bridge, not a `Plugin`. Add it next to the library:
 
 ```toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.15.0" }
-seleniumbase-rs-playwright = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.15.0" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.0" }
+seleniumbase-rs-playwright = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.0" }
 ```
 
 The crate root has three public items:

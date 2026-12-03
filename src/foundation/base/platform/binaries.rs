@@ -605,6 +605,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "webdriver")]
     #[test]
     fn the_folder_version_is_read_as_numbers() {
         assert_eq!(

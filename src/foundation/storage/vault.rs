@@ -44,11 +44,11 @@ use turso::{Connection, Database};
 use zeroize::Zeroizing;
 
 use super::db;
-use crate::common::encryption::{PBKDF2_ITERATIONS, SALT_LEN, derive_key};
+use crate::common::encryption::{NONCE_LEN, PBKDF2_ITERATIONS, SALT_LEN, TAG_LEN, derive_key};
 use crate::error::{Result, SeleniumBaseError};
 
 const KIND: &str = "vault";
-const SCHEMA_VERSION: i64 = 1;
+const VAULT_SCHEMA_VERSION: i64 = 1;
 const SCHEMA: &str = "
 CREATE TABLE docs (
     collection TEXT NOT NULL,
@@ -61,12 +61,6 @@ CREATE TABLE docs (
 
 /// What the vault seals to prove a passphrase is the right one.
 const CHECK_PLAINTEXT: &[u8] = b"seleniumbase-rs profile vault";
-
-/// Nonce bytes that start every sealed document.
-const NONCE_LEN: usize = 12;
-
-/// Bytes of the AES-GCM tag, which ends every sealed document.
-const TAG_LEN: usize = 16;
 
 /// The longest collection or id accepted, in bytes.
 const MAX_NAME_LEN: usize = 256;
@@ -131,7 +125,7 @@ impl ProfileVault {
             ));
         }
         let conn = database.connect()?;
-        db::prepare(&conn, KIND, SCHEMA_VERSION, SCHEMA).await?;
+        db::prepare(&conn, KIND, VAULT_SCHEMA_VERSION, SCHEMA).await?;
 
         let (salt, iterations, check) = match read_header(&conn).await? {
             Some(header) => header,

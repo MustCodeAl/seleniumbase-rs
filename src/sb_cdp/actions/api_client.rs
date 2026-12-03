@@ -18,7 +18,7 @@ use super::state::Cookies;
 use crate::cookie::Cookie;
 use crate::error::SeleniumBaseError;
 
-const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+const DEFAULT_API_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Source of cookies attached to outgoing API requests.
 #[derive(Debug, Clone)]
@@ -93,7 +93,7 @@ impl ApiClient {
             cookies,
             base_url: None,
             default_headers: Vec::new(),
-            timeout: DEFAULT_TIMEOUT,
+            timeout: DEFAULT_API_TIMEOUT,
             client,
         }
     }

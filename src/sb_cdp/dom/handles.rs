@@ -50,7 +50,7 @@ impl Browser {
         &self.core
     }
 
-    #[cfg(feature = "plugins")]
+    #[cfg(all(feature = "plugins", feature = "testing"))]
     pub(crate) fn plugins(&self) -> &PluginSet {
         self.core.plugins()
     }

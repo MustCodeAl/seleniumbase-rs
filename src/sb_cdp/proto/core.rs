@@ -391,7 +391,7 @@ impl BrowserCore {
     }
 
     /// Plugin set active on this browser.
-    #[cfg(feature = "plugins")]
+    #[cfg(all(feature = "plugins", feature = "testing"))]
     pub(crate) fn plugins(&self) -> &seleniumbase_rs_plugin::PluginSet {
         &self.inner.options.plugins
     }
@@ -1706,7 +1706,7 @@ impl TabCore {
     }
 
     /// Returns whether another tab shares this target id.
-    #[cfg(any(feature = "webdriver", test))]
+    #[cfg(any(feature = "mcp-server", test))]
     pub(crate) fn is_same_target(&self, other: &TabCore) -> bool {
         self.data.id == other.data.id
     }

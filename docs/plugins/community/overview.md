@@ -23,6 +23,7 @@ Community plugins can be distributed as independent crates (discovered on GitHub
 | [`langchain`](/plugins/community/langchain) | `MustCodeAl/seleniumbase-rs-plugins` | `SeleniumBaseLoader` (Markdown + head metadata for RAG) and `SeleniumBaseTool` (agent action schema & runner) |
 | [`ocr`](/plugins/community/ocr) | `MustCodeAl/seleniumbase-rs-plugins` | Pinned OCR model cache resolution (`OCR_MODELS`, `SB_OCR_MODELS`), PNG validation, and OCR `Task` orchestration |
 | [`owasp`](/plugins/community/owasp) | `MustCodeAl/seleniumbase-rs-plugins` | Passive OWASP Top 10:2021 auditor (headers, CSP, CORS, cookies, JWTs, DOM/storage, forms, client-side SCA, SARIF 2.1.0, async PTK bridge) |
+| [`visual-cloud`](/plugins/community/visual-cloud) | `MustCodeAl/seleniumbase-rs-plugins` | Upload visual regression DOM snapshots to Percy (`PercyUploader`) and PNG checkpoints to Applitools Eyes (`ApplitoolsUploader`) |
 | [`tauri-plugin-sbrs-automation`](/ecosystem/integrations/tauri/overview) | `MustCodeAl/tauri-plugin-sbrs-automation` | Desktop app Tauri 3 integration for WebDriver testing, CDP discovery, and `stealth` webview fingerprinting via `seleniumbase-rs-stealth` |
 
 ## Scaffold a new community plugin
@@ -81,6 +82,10 @@ See [Writing your own](/plugins/writing-your-own) for the step-by-step plugin tr
 
 <Card title="owasp" icon="lock" color="#1a85d4" href="/plugins/community/owasp">
   Passive headers, CSP, JWT, cookie, DOM, forms, and SCA security auditing with SARIF output.
+</Card>
+
+<Card title="visual-cloud" icon="images" color="#693acf" href="/plugins/community/visual-cloud">
+  Upload DOM snapshots to Percy and PNG checkpoints to Applitools Eyes.
 </Card>
 
 </Columns>

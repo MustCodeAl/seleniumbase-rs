@@ -1184,11 +1184,11 @@ mod proofs {
     };
 
     /// The longest selector the proofs explore: every UTF-8 text of up to this many bytes.
-    const MAX_BYTES: usize = 6;
+    const MAX_SELECTOR_BYTES: usize = 6;
 
-    fn any_str(bytes: &[u8; MAX_BYTES]) -> Option<&str> {
+    fn any_str(bytes: &[u8; MAX_SELECTOR_BYTES]) -> Option<&str> {
         let len: usize = kani::any();
-        kani::assume(len <= MAX_BYTES);
+        kani::assume(len <= MAX_SELECTOR_BYTES);
         std::str::from_utf8(&bytes[..len]).ok()
     }
 
@@ -1197,7 +1197,7 @@ mod proofs {
     #[kani::proof]
     #[kani::unwind(8)]
     fn any_selector_text_is_classified_without_panicking() {
-        let bytes: [u8; MAX_BYTES] = kani::any();
+        let bytes: [u8; MAX_SELECTOR_BYTES] = kani::any();
         let Some(text) = any_str(&bytes) else { return };
         let _ = SelectorRef::auto(text);
         let _ = is_xpath_selector(text);

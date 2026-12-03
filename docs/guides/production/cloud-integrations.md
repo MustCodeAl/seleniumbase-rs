@@ -3,7 +3,7 @@ title: "Cloud Integrations Tutorial"
 sidebarTitle: "Cloud uploads"
 ---
 
-SeleniumBase for Rust can upload test artifacts (screenshots, logs, PDFs) to
+SeleniumBaseRust can upload test artifacts (screenshots, logs, PDFs) to
 Amazon S3 directly from core (`s3` feature), and to Azure Blob Storage and
 Google Cloud Storage via [`seleniumbase-rs-plugin-cloud-logging`](/plugins/community/cloud-logging)
 in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins).

@@ -2,7 +2,7 @@
 authors = ["SeleniumBase Rust contributors"]
 language = "en"
 src = "docs"
-title = "SeleniumBase for Rust"
+title = "SeleniumBaseRust"
 
 [build]
 build-dir = "book"

@@ -1,6 +1,6 @@
 {
   "$schema": "https://context7.com/schema/docs7.json",
-  "name": "SeleniumBase for Rust",
+  "name": "SeleniumBaseRust",
   "colors": {
     "primary": "#CE422B",
     "light": "#F07B5F",
@@ -18,7 +18,7 @@
     "metatags": {
       "canonical": "https://mustcodeal-seleniumbase-rs.docs7.io",
       "robots": "index, follow",
-      "og:site_name": "SeleniumBase for Rust"
+      "og:site_name": "SeleniumBaseRust"
     },
     "organization": {
       "name": "seleniumbase-rs",
@@ -1323,7 +1323,8 @@
                   "plugins/community/cloud-logging",
                   "plugins/community/langchain",
                   "plugins/community/ocr",
-                  "plugins/community/owasp"
+                  "plugins/community/owasp",
+                  "plugins/community/visual-cloud"
                 ]
               },
               "plugins/overview",

@@ -8,7 +8,7 @@ guarantees that apply, and how to integrate the crate with foreign code.
 
 <Visibility for="agents">
 
-Summary for AI exports: the crate root re-exports `BaseCase`, `BrowserConfig`, `Browser`, `DriverMode`, `BrowserSession`, `SelectorRef`, the capability traits `BrowserApi`, `ElementApi`, `AssertionApi` and `ScreenshotApi`, `run_browser_test`, `Result` and `SeleniumBaseError`. Rust has no stable ABI: treat the API as source-compatible only, and use a C shim for foreign code. The crate follows Semantic Versioning, but as a `0.x` crate its minor releases may break the API, so pin the version. Fingerprints, JS evasion providers, wire impersonation, and hybrid stealth sessions live in the unified 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`).
+Summary for AI exports: the crate root re-exports `BaseCase`, `BrowserConfig`, `Browser`, `DriverMode`, `BrowserSession`, `SelectorRef`, all five capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`), `run_browser_test`, `run_cdp_test`, `Result`, and `SeleniumBaseError`. Rust has no stable ABI: treat the API as source-compatible only, and use a C shim for foreign code. The crate follows Semantic Versioning, but as a `0.x` crate its minor releases may break the API, so pin the version. Fingerprints, JS evasion providers, wire impersonation, and hybrid stealth sessions live in the unified 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`).
 
 </Visibility>
 
@@ -20,26 +20,29 @@ The crate root exposes the following modules:
 |---|---|
 | `api` | `BaseCase`, capability traits, tours, charts, recorder, scenario runner, CDP page/driver helpers. |
 | `artifacts` | The `latest_logs` folder, collision-free artifact names, and the check that keeps a caller-supplied file name inside it. |
-| `behave` | Gherkin/BDD parser, step registry, and runner. |
-| `browser` | `BrowserConfig`, `BrowserSession`, driver launching, and optional Playwright session. |
+| `browser` | `BrowserConfig`, `BrowserSession`, driver launching, and BiDi network streams. |
 | `cli` | `sbrs` command-line script implementations. |
-| `common` | Decorators, obfuscation, and shared exception types. |
+| `common` | Encryption, obfuscation, TLS provider setup, panic hooks, and graceful shutdown helpers. |
 | `config` | Settings, proxy lists, and ad-block lists. |
-| `core` | Test result records and the JSON and HTML reports made from them. |
-| `drivers` | The raw WebDriver types of the escape hatches: `WebElement` behind an `Element` (`as_webdriver_element()`), `WebDriver` behind a session (`BrowserSession::webdriver()`), and `WebDriverError` for the calls made on them, so a project needs no `thirtyfour` line. Extra capabilities are `browser::options::CapabilityOverrides`, given to `BrowserConfigBuilder::capabilities`. See [Imports and dependencies](/guides/get-started/getting-started#imports-and-dependencies). |
-
-| `error` | `SeleniumBaseError` and the `Result<T>` alias. |
+| `core` | Test result records, Allure/JUnit emitters, and JSON/HTML reports. |
+| `drivers` | Raw WebDriver escape hatches (`WebElement`, `WebDriver`, `WebDriverError`, feature `webdriver`). See [Imports and dependencies](/guides/get-started/getting-started#imports-and-dependencies). |
+| `error` | `SeleniumBaseError`, `ErrorKind`, `ErrorRemediation`, `DriverError`, and `Result<T>`. |
 | `js_code` | `quote`, which turns a Rust string into a JavaScript string literal for the scripts the crate builds. |
-| `json` | `json!`, `Value` and the parsing functions of `serde_json` that the API uses, so a project needs no `serde_json` line. |
-
-| `macros` | `#[macro_export]` convenience macros (also re-exported at the crate root). |
-| `mcp` | MCP servers (`cdp`, `driver`, `sb`, `dev`) and the types to build more: `Host`, `ToolDef`, `Args`, `Output`, `ToolError`. Behind the `mcp-server` feature. |
-| `plugins` | Reporting and logging plugin interfaces (S3, screenshots, page source, driver manager, observer). |
+| `json` | `json!`, `Value`, and the parsing functions of `serde_json` that the API uses. |
+| `macros` | `#[macro_export]` convenience macros (`selector!`, `sb_test!`). |
+| `mcp` | MCP servers (`cdp`, `driver`, `sb`, `dev`), `McpClient`, and `Host`/`ToolDef` types (features `mcp-server`, `mcp-client`, `mcp-tokensave`). |
+| `plugin_api`, `builtin_plugins`, `plugin_host` | Browser plugin trait re-export (`seleniumbase-rs-plugin`), built-in plugins, and `PluginSelection` host registry (feature `plugins`). |
+| `plugins` | Reporting and logging test-plugin interfaces (S3, screenshots, page source, driver manager, observer). |
+| `prelude` | Ergonomic glob import for sessions, selectors, errors, capability traits, and testing fixtures. |
 | `resources` | Where downloaded browser drivers live and how a chromedriver is found. |
-| `sb_cdp` | Pure CDP engine: `Browser`, `Page`, `Locator`, input, human-paced input (`sb_cdp::human`), cookies/storage/window/emulation, retrying expectations, CAPTCHA solving, isolated `BrowserContext`s, a `BrowserPool` with an in-memory `SessionStore`, and (with `test-util`) a mock browser. |
+| `sb_cdp` | Pure CDP engine: `Browser`, `Page`, `Locator`, `ResilientLocator`, input/human, cookies/storage/window/emulation, HAR record/replay, Trace, CI video capture, `VirtualClock`, JS coverage (LCOV), WebAuthn, `axe-core` accessibility, `ApiClient`, Web Vitals, security assertions, CAPTCHA solving, `BrowserContext`, `BrowserPool`, and (with `test-util`) `MockCtrl`. |
+| `storage` | Embedded Turso database `ResultStore` and `ProfileVault` (feature `turso`). |
+| `testing` | `rstest` browser fixtures (`Sb`, `SbCdp`, `Finalizer`) and Gherkin `testing::bdd` (features `testing`, `bdd`). |
+| `tracing_util` | Idempotent `tracing` + `log`-bridge subscriber initialization. |
 | `undetected` | Undetected-Chrome launch helpers (`uc`), binary patching (`patcher`), detached process management (`dprocess`), and CDP request reactor (`reactor`). |
-| `utilities` | Selenium IDE, Grid, and Python-to-Rust importer. |
+| `utilities` | Selenium IDE, Grid, retries, rate limiting, and Python/Playwright/Puppeteer importers. |
 | `utils` | Selectors, shadow DOM helpers, translations, and extension builders. |
+| `visual` | Pixel-level MSSIM `VisualBaseline` comparison (feature `visual`). |
 
 <Note>
 
@@ -65,20 +68,19 @@ The most common types are re-exported from the crate root for convenience:
 | `ChromedriverPatcher`, `ChromeBinaryPatcher`, `EnginePatch`, `BinaryFormat`, `BinaryMarkerReport`, `BinaryPatchRule`, `MarkerCounts`, `PatchPreset`, `patch_chromedriver` | yes |
 | `Chart`, `ChartType`, `TourTheme`, `Gui`, `Alert`, `Color`, `RetryPolicy` | yes |
 | `run_browser_test`, `run_cdp_test`, `RunSettings`, `RunSettingsBuilder`, `PauseKind`, `Settings`, `SettingsOverrides`, `RuntimeConfig`, `LogFormat` | yes |
-| `AssertionApi`, `BrowserApi`, `ElementApi`, `ScreenshotApi` | yes |
-| `Result<T>`, `SeleniumBaseError`, `ResultExt`, `DriverError`, `DriverErrorKind` | yes |
+| `AssertionApi`, `BrowserApi`, `CaptchaApi`, `ElementApi`, `ScreenshotApi` | yes |
+| `Result<T>`, `SeleniumBaseError`, `ErrorKind`, `ErrorRemediation`, `ResultExt`, `DriverError`, `DriverErrorKind` | yes |
 | `import_python`, `ImportDiagnostic`, `ImportOptions`, `ImportResult`, `ImportSeverity`, `PythonSource` | yes |
 
-The two `#[macro_export]` macros, `selector!` and `sb_test!`, are also imported from the crate
-root:
+The two `#[macro_export]` macros, `selector!` and `sb_test!` (feature `webdriver`), are also imported from the crate root:
 
 ```rust
-use seleniumbase_rs::{selector, sb_test, sb_open, uc_config};
+use seleniumbase_rs::{selector, sb_test};
 ```
 
 ## Capability traits
 
-The public API is organized into capability traits in `api::traits`. They are
+The public API is organized into five capability traits in `api::traits`. They are
 implemented by `BaseCase` (WebDriver) and by `sb_cdp::Page` (Pure CDP), and can
 be used to write helpers that run on either engine. None of their signatures
 mentions an engine's own types. Their methods are native `async fn`s whose futures
@@ -89,12 +91,13 @@ dyn compatible, so take a generic or an `impl Trait`, not a `dyn`:
 |---|---|
 | `BrowserApi` | Navigation and lifecycle: `open`, `quit`, `refresh`, `go_back`, `go_forward`, `title`, `url`. |
 | `ElementApi` | Interacting with elements: `click`, `double_click`, `type_text`, `text`, `attribute`. (Holding an element handle is engine-specific: `BaseCase::find_element` returns an `Element`, a `Page` offers `locator(..)`.) |
-| `AssertionApi` | Test assertions: `assert_title`, `assert_element`, `assert_text`, `assert_no_js_errors`. |
+| `AssertionApi` | Test assertions: `assert_title`, `assert_element`, `assert_text`, `assert_no_js_errors`, `accessibility_report`, `accessibility_report_with`, `assert_accessibility`, `assert_accessibility_with`. |
 | `ScreenshotApi` | Screenshot capture: `save_screenshot`, `screenshot_as_png`. |
+| `CaptchaApi` | Cross-engine CAPTCHA solving: `solve_captcha`, `solve_captcha_with`. |
 
 ```mermaid
 flowchart LR
-  A["BaseCase (WebDriver)"] -- implements --> T["BrowserApi, ElementApi, AssertionApi, ScreenshotApi"]
+  A["BaseCase (WebDriver)"] -- implements --> T["BrowserApi, ElementApi, AssertionApi, ScreenshotApi, CaptchaApi"]
   B["sb_cdp::Page (Pure CDP)"] -- implements --> T
   H["your helper"] -- needs --> T
 ```
@@ -175,6 +178,7 @@ changes. Pin to an exact version or a narrow range in production.
 | `s3` | Enables AWS S3 artifact uploads (GCS and Azure live in `seleniumbase-rs-plugin-cloud-logging`). | no |
 | `mcp-server` | Enables the `mcp` module and `sbrs-mcp` servers using `rmcp` and `axum`. | no |
 | `mcp-client` | Enables `mcp::client` (`McpClient`). | no |
+| `mcp-tokensave` | Enables the `tokensave_query` code-intelligence tool on `mcp::dev`. | no |
 | `plugins` / `plugins-builtin` | Enables browser plugin hooks (`plugin_api`, `plugin_host`) and built-in plugins. | no |
 | `visual` | Enables SSIM screenshot comparison (`visual::VisualBaseline`). | no |
 | `pdf` | Enables PDF text extraction (`api::pdf`). | no |

@@ -127,7 +127,7 @@ Summary for AI exports (v0.15.0): install Rust 1.100 (rustup), a C compiler and 
 {/* auto-sync:START build-metadata */}
 | Property | Current value |
 | --- | --- |
-| Workspace version | `0.15.0` |
+| Workspace version | `0.16.0` |
 | Rust edition / MSRV | Edition `2024`, Rust `1.100` |
 | Library default features | `webdriver` |
 | CLI default features (`seleniumbase-rs-cli`) | `pdf`, `mcp-server`, `mcp-client`, `plugins-builtin` |
