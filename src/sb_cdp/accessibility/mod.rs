@@ -47,10 +47,77 @@ use std::time::Duration;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::error::SeleniumBaseError;
+use crate::sb_cdp::page::Page;
 
-pub(crate) use engine::{AccessibilitySurface, accessibility_report, ensure_accessibility_passes};
 #[cfg(feature = "webdriver")]
-pub(crate) use engine::{axe_inject_expression, axe_loaded_expression};
+pub(crate) use engine::{
+    AccessibilitySurface, accessibility_report, axe_inject_expression, axe_loaded_expression,
+    ensure_accessibility_passes,
+};
+
+impl Page {
+    /// Audits the current document with `axe-core` using default options
+    /// ([`WcagLevel::Wcag22Aa`]).
+    ///
+    /// Returns the full [`AccessibilityReport`] without failing when violations
+    /// are found. Call [`assert_accessibility`](Self::assert_accessibility) to
+    /// assert zero violations.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if script
+    /// injection or `axe.run` fails, or [`ErrorKind::Json`](crate::ErrorKind::Json)
+    /// if the returned report cannot be parsed.
+    pub async fn accessibility_report(&self) -> Result<AccessibilityReport, SeleniumBaseError> {
+        self.accessibility_report_with(&AccessibilityOptions::default())
+            .await
+    }
+
+    /// Audits the current document with `axe-core` using custom `options`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if script
+    /// injection or `axe.run` fails, [`ErrorKind::Download`](crate::ErrorKind::Download)
+    /// if [`AccessibilitySource::Url`] fails to load, or
+    /// [`ErrorKind::Json`](crate::ErrorKind::Json) if the report cannot be parsed.
+    pub async fn accessibility_report_with(
+        &self,
+        options: &AccessibilityOptions,
+    ) -> Result<AccessibilityReport, SeleniumBaseError> {
+        engine::accessibility_report(self, options).await
+    }
+
+    /// Asserts that the current document passes `axe-core` WCAG 2.2 Level AA
+    /// checks ([`AccessibilityOptions::default`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed)
+    /// detailing any violating rules and elements, or the errors of
+    /// [`accessibility_report`](Self::accessibility_report).
+    pub async fn assert_accessibility(&self) -> Result<(), SeleniumBaseError> {
+        self.assert_accessibility_with(&AccessibilityOptions::default())
+            .await
+    }
+
+    /// Asserts that the current document passes `axe-core` checks configured by
+    /// `options`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::AssertionFailed`](crate::ErrorKind::AssertionFailed)
+    /// when violations meet `options.minimum_impact()` (or any violation when
+    /// unset), or the errors of
+    /// [`accessibility_report_with`](Self::accessibility_report_with).
+    pub async fn assert_accessibility_with(
+        &self,
+        options: &AccessibilityOptions,
+    ) -> Result<(), SeleniumBaseError> {
+        let report = self.accessibility_report_with(options).await?;
+        engine::ensure_accessibility_passes(&report, options)
+    }
+}
 
 /// The pinned `axe-core` release bundled with this crate (`MPL-2.0`).
 pub const AXE_CORE_VERSION: &str = "4.14.1";
@@ -437,9 +504,34 @@ impl AccessibilityOptions {
         }
         tags
     }
+
+    /// Ensures `axe-core` is loaded into `surface` according to `self.source`.
+    pub(super) async fn inject_into<S: engine::AccessibilitySurface + Sync>(
+        &self,
+        surface: &S,
+        bundled_js: &str,
+    ) -> Result<(), SeleniumBaseError> {
+        if surface.is_axe_loaded().await? {
+            return Ok(());
+        }
+        match &self.source {
+            AccessibilitySource::Bundled => surface.inject_axe_script(bundled_js).await,
+            AccessibilitySource::Script(custom) => surface.inject_axe_script(custom).await,
+            AccessibilitySource::Url(url) => {
+                surface.inject_axe_url(url).await?;
+                if !surface.is_axe_loaded().await? {
+                    return Err(SeleniumBaseError::download(
+                        url,
+                        "script loaded but did not define window.axe.run",
+                    ));
+                }
+                Ok(())
+            }
+        }
+    }
 }
 
-/// Builder for [`AccessibilityOptions`].
+/// Validates and assembles WCAG presets, rule overrides, DOM scopes, and script source into [`AccessibilityOptions`].
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct AccessibilityOptionsBuilder {
     wcag_level: WcagLevel,
@@ -1054,7 +1146,8 @@ mod tests {
             WcagLevel::Wcag22Aa.tags(),
             ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
         );
-        assert!(WcagLevel::All.tags().is_empty());
+        let no_tags: &[&str] = &[];
+        assert_eq!(WcagLevel::All.tags(), no_tags);
 
         for level in [
             WcagLevel::Wcag2A,

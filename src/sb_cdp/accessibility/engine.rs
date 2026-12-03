@@ -1,14 +1,10 @@
 //! Shared `axe-core` injection, execution, and result parsing for
 //! [`Page`](crate::sb_cdp::Page) and `BaseCase`.
 
-use std::future::Future;
-
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::{
-    AccessibilityOptions, AccessibilityReport, AccessibilitySource, AccessibilityViolation,
-};
+use super::{AccessibilityOptions, AccessibilityReport, AccessibilityViolation};
 use crate::error::SeleniumBaseError;
 use crate::sb_cdp::inject::TagSource;
 use crate::sb_cdp::page::Page;
@@ -43,6 +39,7 @@ pub(crate) trait AccessibilitySurface {
 impl AccessibilitySurface for Page {
     async fn is_axe_loaded(&self) -> Result<bool, SeleniumBaseError> {
         Ok(self
+            .core()
             .eval_labelled("", axe_loaded_expression())
             .await?
             .as_bool()
@@ -51,7 +48,7 @@ impl AccessibilitySurface for Page {
 
     async fn inject_axe_script(&self, script: &str) -> Result<(), SeleniumBaseError> {
         let expr = axe_inject_expression(script);
-        if self.eval_labelled("", &expr).await?.as_bool() == Some(true) {
+        if self.core().eval_labelled("", &expr).await?.as_bool() == Some(true) {
             return Ok(());
         }
         Err(SeleniumBaseError::cdp_driver(
@@ -60,18 +57,11 @@ impl AccessibilitySurface for Page {
     }
 
     async fn inject_axe_url(&self, url: &str) -> Result<(), SeleniumBaseError> {
-        self.add_script_tag(TagSource::url(url)).await?;
-        if self.is_axe_loaded().await? {
-            return Ok(());
-        }
-        Err(SeleniumBaseError::download(
-            url,
-            "script loaded but did not define window.axe.run",
-        ))
+        self.add_script_tag(TagSource::url(url)).await
     }
 
     async fn run_axe(&self, promise_expression: &str) -> Result<Value, SeleniumBaseError> {
-        self.eval_labelled("", promise_expression).await
+        self.core().eval_labelled("", promise_expression).await
     }
 }
 
@@ -95,13 +85,7 @@ pub(crate) async fn accessibility_report<S: AccessibilitySurface + Sync>(
     surface: &S,
     options: &AccessibilityOptions,
 ) -> Result<AccessibilityReport, SeleniumBaseError> {
-    if !surface.is_axe_loaded().await? {
-        match options.source() {
-            AccessibilitySource::Bundled => surface.inject_axe_script(AXE_MIN_JS).await?,
-            AccessibilitySource::Script(custom) => surface.inject_axe_script(custom).await?,
-            AccessibilitySource::Url(url) => surface.inject_axe_url(url).await?,
-        }
-    }
+    options.inject_into(surface, AXE_MIN_JS).await?;
     let expr = build_axe_run_expression(options);
     let outcome = surface.run_axe(&expr).await?;
     parse_axe_outcome(outcome)
@@ -271,7 +255,8 @@ mod tests {
 
     #[test]
     fn bundled_axe_contains_mpl_header_and_expected_version() {
-        assert!(AXE_MIN_JS.contains("Mozilla Public License"));
+        assert!(AXE_MIN_JS.contains("Mozilla Public"));
+        assert!(AXE_MIN_JS.contains("http://mozilla.org/MPL/2.0/"));
         assert!(AXE_MIN_JS.contains("4.14.1"));
         assert!(AXE_MIN_JS.contains("window.axe=axe"));
     }
@@ -288,7 +273,7 @@ mod tests {
             .unwrap();
 
         let expr = build_axe_run_expression(&opts);
-        assert!(expr.contains(r#""include":["#main"]"#));
+        assert!(expr.contains(r##""include":["#main"]"##));
         assert!(expr.contains(r#""exclude":[".ads"]"#));
         assert!(expr.contains(r#""values":["wcag2a","wcag2aa","wcag21a","wcag21aa"]"#));
         assert!(expr.contains(r#""region":{"enabled":false}"#));
