@@ -289,7 +289,7 @@ mod the_imap_plugin_as_the_email_tool_uses_it {
     use std::time::Duration;
 
     use seleniumbase_rs_plugin::{Clock, Configurable, PluginError, Timer, async_trait};
-    use seleniumbase_rs_plugins_builtin::imap::{
+    use seleniumbase_rs_plugin_imap::{
         DEFAULT_SINCE_SECS, Found, Imap, ImapConfig, MAX_TIMEOUT_SECS, MailSource, Query, RawMail,
         wait_for,
     };

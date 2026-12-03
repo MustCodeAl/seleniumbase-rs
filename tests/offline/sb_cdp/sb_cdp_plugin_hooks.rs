@@ -922,6 +922,18 @@ mod the_browser_plugin {
         folder
     }
 
+    fn crx_plugin(options: Value) -> PluginSet {
+        build(&PluginSelection::new().enable("crx").options("crx", options)).unwrap()
+    }
+
+    fn crx_launch_options(headless: bool, options: Value) -> LaunchOptions {
+        LaunchOptions::builder()
+            .headless(headless)
+            .plugins(crx_plugin(options))
+            .build()
+            .unwrap()
+    }
+
     fn browser_plugin(options: Value) -> PluginSet {
         build(
             &PluginSelection::new()
@@ -972,7 +984,7 @@ mod the_browser_plugin {
         );
 
         let browser = Browser::launch_mocked(
-            launch_options(
+            crx_launch_options(
                 true,
                 json!({ "extension_dir": [folder], "wait_for_workers": true }),
             ),
@@ -995,7 +1007,7 @@ mod the_browser_plugin {
         );
 
         let error = Browser::launch_mocked(
-            launch_options(
+            crx_launch_options(
                 true,
                 json!({ "extension_dir": [folder], "wait_for_workers": true, "worker_timeout_secs": 1 }),
             ),
@@ -1091,7 +1103,15 @@ mod the_browser_plugin {
         let Outcome::Completed(summary) = outcome else {
             panic!("the task did not complete");
         };
-        assert_eq!(summary, json!({ "session": "login", "cookies": 1 }));
+        assert_eq!(
+            summary,
+            json!({
+                "session": "login",
+                "cookies": 1,
+                "storage_origins": 0,
+                "tabs": 0
+            })
+        );
         assert_eq!(entries(&told), ["Sign in, then press Enter."]);
         assert!(sessions.join("login.json").exists());
     }

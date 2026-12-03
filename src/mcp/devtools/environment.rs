@@ -207,7 +207,7 @@ const LOW_DISK: u64 = 1024 * 1024 * 1024;
 /// The cargo features that change what this library can do, with whether this
 /// build has each. A feature that is off makes the calls that need it fail
 /// with an error that names it.
-const FEATURES: [(&str, bool); 24] = [
+const FEATURES: [(&str, bool); 27] = [
     ("webdriver", cfg!(feature = "webdriver")),
     ("mcp-server", cfg!(feature = "mcp-server")),
     ("mcp-tokensave", cfg!(feature = "mcp-tokensave")),
@@ -225,6 +225,12 @@ const FEATURES: [(&str, bool); 24] = [
     ("plugin-batcher", cfg!(feature = "plugin-batcher")),
     ("plugin-crawler", cfg!(feature = "plugin-crawler")),
     ("plugin-browser", cfg!(feature = "plugin-browser")),
+    ("plugin-json-capture", cfg!(feature = "plugin-json-capture")),
+    ("plugin-proxy-health", cfg!(feature = "plugin-proxy-health")),
+    (
+        "plugin-response-cache",
+        cfg!(feature = "plugin-response-cache"),
+    ),
     ("plugin-imap", cfg!(feature = "plugin-imap")),
     ("plugin-tor", cfg!(feature = "plugin-tor")),
     ("plugins-builtin", cfg!(feature = "plugins-builtin")),

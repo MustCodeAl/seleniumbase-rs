@@ -15,7 +15,7 @@
 use std::sync::Arc;
 
 use seleniumbase_rs_plugin::{Clock, Configurable, PluginError};
-use seleniumbase_rs_plugins_builtin::imap::{
+use seleniumbase_rs_plugin_imap::{
     DEFAULT_SINCE_SECS, Found, Imap, ImapConfig, MAX_TIMEOUT_SECS, Query,
 };
 use serde_json::{Map, Value, json};
@@ -236,7 +236,7 @@ mod tests {
     use std::time::Duration;
 
     use seleniumbase_rs_plugin::{Timer, async_trait};
-    use seleniumbase_rs_plugins_builtin::imap::{MailSource, RawMail, wait_for};
+    use seleniumbase_rs_plugin_imap::{MailSource, RawMail, wait_for};
 
     use super::*;
     use crate::plugin_host::test_variable::with_password_set;

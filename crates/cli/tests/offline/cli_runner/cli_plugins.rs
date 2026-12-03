@@ -127,12 +127,17 @@ fn plugin_list_shows_every_builtin_plugin_and_none_is_on_by_default() {
         ("extractor", "core"),
         ("batcher", "environment"),
         ("crawler", "testing"),
-        ("browser", "extension"),
+        ("browser", "environment"),
         ("imap", "testing"),
         ("tor", "privacy"),
     ] {
         let columns = row(&text, name);
         assert_eq!(columns[1], category, "{name}");
+        assert_eq!(columns[2], "no", "{name} is off");
+        assert!(columns.len() > 3, "{name} has a summary: {columns:?}");
+    }
+    for name in ["json-capture", "proxy-health", "response-cache"] {
+        let columns = row(&text, name);
         assert_eq!(columns[2], "no", "{name} is off");
         assert!(columns.len() > 3, "{name} has a summary: {columns:?}");
     }
@@ -484,10 +489,7 @@ fn plugin_info_of_an_unknown_name_exits_2_and_lists_the_known_ones() {
     assert!(stdout(&output).is_empty(), "{}", stdout(&output));
     let message = stderr(&output);
     assert!(message.contains("`sheild`"), "{message}");
-    assert!(
-        message.contains("known: shield, block-resources, crx"),
-        "{message}"
-    );
+    assert!(message.contains("known: shield, crx"), "{message}");
 }
 
 #[test]
@@ -586,37 +588,27 @@ fn the_webdriver_engine_refuses_the_fetcher_because_it_cannot_host_a_task_or_int
 }
 
 #[test]
-fn naming_crx_and_browser_together_is_refused_before_a_browser_starts() {
-    // `browser` declares that it cannot share a set with `crx`. The names build a set; the check
-    // every launch makes refuses the pair, whichever name comes first, and names both plugins.
-    for names in [["crx", "browser"], ["browser", "crx"]] {
-        let run = against_a_fake_server(
-            None,
-            &[],
-            &[
-                "--plugin",
-                names[0],
-                "--plugin",
-                names[1],
-                "--plugin-opt",
-                "crx.files=[]",
-            ],
-            &OPEN,
-        );
+fn naming_crx_and_browser_together_builds_and_runs_both() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let run = run(
+        dir.path(),
+        &[],
+        &[
+            "--plugin",
+            "crx",
+            "--plugin",
+            "browser",
+            "--plugin-opt",
+            "crx.files=[]",
+            "plugin",
+            "list",
+        ],
+    );
 
-        assert!(!run.output.status.success(), "{names:?}: {}", run.stderr());
-        let message = run.stderr();
-        assert!(
-            message.contains("cannot be combined"),
-            "{names:?}: {message}"
-        );
-        assert!(message.contains("`browser`"), "{names:?}: {message}");
-        assert!(message.contains("`crx`"), "{names:?}: {message}");
-        assert!(
-            run.driver.chrome_args().is_none(),
-            "{names:?}: no browser session was started"
-        );
-    }
+    assert!(run.status.success(), "{}", stderr(&run));
+    let text = stdout(&run);
+    assert_eq!(row(&text, "crx")[2], "yes");
+    assert_eq!(row(&text, "browser")[2], "yes");
 }
 
 #[test]
@@ -664,9 +656,14 @@ fn other_commands_that_start_a_browser_get_the_plugins_too() {
 
 #[test]
 fn the_plugins_table_of_the_settings_file_turns_a_plugin_on() {
-    let file = "[plugins]\nenable = [\"shield\"]\n";
+    let dir = tempfile::tempdir().expect("temp dir");
+    std::fs::write(
+        dir.path().join("trusted.toml"),
+        "[plugins]\nenable = [\"shield\"]\n",
+    )
+    .unwrap();
 
-    let run = against_a_fake_server(Some(file), &[], &[], &OPEN);
+    let run = against_a_fake_server_in(dir.path(), &[], &["--config", "trusted.toml"], &OPEN);
 
     assert!(run.output.status.success(), "{}", run.stderr());
     assert!(run.has_switch(SHIELD_SWITCH), "{:?}", run.chrome_args());
@@ -720,26 +717,27 @@ fn sb_plugins_turns_a_plugin_on_and_replaces_the_names_of_the_file() {
 
 #[test]
 fn a_plugin_flag_adds_to_the_variable_and_the_file() {
-    let file = "[plugins]\nenable = [\"block-resources\"]\n";
+    let dir = tempfile::tempdir().expect("temp dir");
+    std::fs::write(
+        dir.path().join("trusted.toml"),
+        "[plugins]\nenable = [\"shield\"]\n",
+    )
+    .unwrap();
 
-    let run = against_a_fake_server(
-        Some(file),
-        &[],
-        &["--plugin", "shield", "--plugin", "block-resources"],
+    let run = against_a_fake_server_in(
+        dir.path(),
+        &[("SB_LOG_LEVEL", "info")],
+        &["--config", "trusted.toml", "--plugin", "shield"],
         &OPEN,
     );
 
     assert!(run.output.status.success(), "{}", run.stderr());
     assert!(run.has_switch(SHIELD_SWITCH), "shield was added");
-    assert!(
-        !run.blocked_urls().is_empty(),
-        "block-resources, enabled by the file and named again, ran once"
-    );
 
     let on_the_variable = against_a_fake_server(
         None,
-        &[("SB_PLUGINS", "shield")],
-        &["--plugin", "block-resources"],
+        &[("SB_PLUGINS", "shield"), ("SB_LOG_LEVEL", "info")],
+        &["--plugin", "shield"],
         &OPEN,
     );
     assert!(
@@ -748,7 +746,6 @@ fn a_plugin_flag_adds_to_the_variable_and_the_file() {
         on_the_variable.stderr()
     );
     assert!(on_the_variable.has_switch(SHIELD_SWITCH));
-    assert!(!on_the_variable.blocked_urls().is_empty());
 }
 
 #[test]
@@ -757,7 +754,7 @@ fn a_plugin_option_flag_beats_the_file_key_by_key() {
                 extra_block_hosts = [\"tracker.example\"]\n";
     let strict_rule = "--host-resolver-rules=";
 
-    let from_file = against_a_fake_server(Some(file), &[], &[], &OPEN);
+    let from_file = against_a_fake_server(Some(file), &[], &["--plugin", "shield"], &OPEN);
     assert!(from_file.output.status.success(), "{}", from_file.stderr());
     assert!(
         !from_file.has_switch_starting(strict_rule),
@@ -768,7 +765,12 @@ fn a_plugin_option_flag_beats_the_file_key_by_key() {
     let flagged = against_a_fake_server(
         Some(file),
         &[],
-        &["--plugin-opt", r#"shield.level="strict""#],
+        &[
+            "--plugin",
+            "shield",
+            "--plugin-opt",
+            r#"shield.level="strict""#,
+        ],
         &OPEN,
     );
     assert!(flagged.output.status.success(), "{}", flagged.stderr());
@@ -817,7 +819,7 @@ fn assert_refused_before_a_browser(run: &Run, wanted: &[&str]) {
 #[test]
 fn an_unknown_plugin_is_refused_with_the_known_names_and_no_browser_starts() {
     let run = against_a_fake_server(None, &[], &["--plugin", "sheild"], &OPEN);
-    assert_refused_before_a_browser(&run, &["`sheild`", "known: shield, block-resources, crx"]);
+    assert_refused_before_a_browser(&run, &["`sheild`", "known: shield, crx"]);
 
     let from_variable = against_a_fake_server(None, &[("SB_PLUGINS", "shield,sheild")], &[], &OPEN);
     assert_refused_before_a_browser(&from_variable, &["`sheild`"]);
@@ -915,9 +917,9 @@ fn a_command_that_starts_no_browser_ignores_the_plugin_options_even_when_they_ar
 #[test]
 fn a_flag_that_turns_a_plugin_back_on_keeps_the_options_of_the_file() {
     let file = "[plugins]\nenable = [\"shield\"]\n\n[plugins.shield]\nlevel = \"strict\"\n";
-    let variable = [("SB_PLUGINS", "block-resources")];
+    let variable = [("SB_PLUGINS", "")];
 
-    // The variable does not name shield, so shield is off.
+    // The variable clears shield, so shield is off.
     let without = against_a_fake_server(Some(file), &variable, &[], &OPEN);
     assert!(without.output.status.success(), "{}", without.stderr());
     assert!(
@@ -935,31 +937,33 @@ fn a_flag_that_turns_a_plugin_back_on_keeps_the_options_of_the_file() {
         "the strict level of the file: {:?}",
         back.chrome_args()
     );
-    assert!(
-        !back.blocked_urls().is_empty(),
-        "block-resources, named by the variable, ran too"
-    );
 }
 
 #[test]
 fn each_active_plugin_is_logged_with_the_place_that_turned_it_on() {
     let info = [("SB_LOG_LEVEL", "info")];
-    let file = "[plugins]\nenable = [\"shield\"]\n";
+    let dir = tempfile::tempdir().expect("temp dir");
+    std::fs::write(
+        dir.path().join("trusted.toml"),
+        "[plugins]\nenable = [\"shield\"]\n",
+    )
+    .unwrap();
 
-    let from_file = against_a_fake_server(Some(file), &info, &[], &OPEN);
+    let from_file =
+        against_a_fake_server_in(dir.path(), &info, &["--config", "trusted.toml"], &OPEN);
     assert!(from_file.output.status.success(), "{}", from_file.stderr());
     let log = from_file.stderr();
     for wanted in [
         "plugin enabled",
         "shield",
-        "the settings file in the current folder",
+        "the settings file named by --config",
     ] {
         assert!(log.contains(wanted), "{wanted:?} in:\n{log}");
     }
 
-    let from_flag = against_a_fake_server(None, &info, &["--plugin", "block-resources"], &OPEN);
+    let from_flag = against_a_fake_server(None, &info, &["--plugin", "shield"], &OPEN);
     let log = from_flag.stderr();
-    assert!(log.contains("block-resources"), "{log}");
+    assert!(log.contains("shield"), "{log}");
     assert!(log.contains("--plugin"), "{log}");
 
     let from_variable = against_a_fake_server(
@@ -1212,7 +1216,12 @@ fn devtools_reads_the_plugins_table_and_sb_plugins_and_the_option_flags() {
     let file = "[plugins]\nenable = [\"shield\"]\n";
 
     let from_file = fake_chrome::FakeChrome::new();
-    devtools(&from_file, Some(file), &[], &[]);
+    devtools(
+        &from_file,
+        Some(file),
+        &[],
+        &["--config", "sbase_config.toml"],
+    );
     assert!(
         from_file
             .args()
@@ -1222,12 +1231,17 @@ fn devtools_reads_the_plugins_table_and_sb_plugins_and_the_option_flags() {
     );
 
     let off = fake_chrome::FakeChrome::new();
-    devtools(&off, Some(file), &[("SB_PLUGINS", "")], &[]);
+    let off_out = devtools(
+        &off,
+        Some(file),
+        &[("SB_PLUGINS", ""), ("SB_LOG_LEVEL", "info")],
+        &["--config", "sbase_config.toml"],
+    );
+    assert!(off.args().is_some(), "{}", stderr(&off_out));
     assert!(
-        !off.args()
-            .expect("started")
-            .iter()
-            .any(|arg| arg == SHIELD_SWITCH)
+        !stderr(&off_out).contains("plugin enabled"),
+        "{}",
+        stderr(&off_out)
     );
 
     let strict = fake_chrome::FakeChrome::new();
@@ -1253,12 +1267,15 @@ fn devtools_reads_only_the_plugin_table_of_a_file_that_is_wrong_for_a_browser() 
     let file = "headless = \"maybe\"\n[plugins]\nenable = [\"shield\"]\n";
     let chrome = fake_chrome::FakeChrome::new();
 
-    let output = devtools(&chrome, Some(file), &[], &[]);
+    let output = devtools(&chrome, Some(file), &[], &["--config", "sbase_config.toml"]);
 
-    let args = chrome.args().unwrap_or_else(|| {
-        panic!("the browser was started: {}", stderr(&output));
-    });
-    assert!(args.iter().any(|arg| arg == SHIELD_SWITCH), "{args:?}");
+    assert!(
+        chrome
+            .args()
+            .unwrap_or_else(|| panic!("the browser was started: {}", stderr(&output)))
+            .iter()
+            .any(|arg| arg == SHIELD_SWITCH)
+    );
 }
 
 #[cfg(unix)]

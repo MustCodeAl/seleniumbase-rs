@@ -213,24 +213,17 @@ async fn the_settings_file_and_sb_plugins_choose_the_plugins_too() {
     )
     .unwrap();
 
-    let from_file = webdriver_chrome_args(dir.path(), &[], "driver", &[]).await;
+    let from_variable =
+        webdriver_chrome_args(dir.path(), &[("SB_PLUGINS", "shield")], "sb", &[]).await;
     assert!(
-        from_file.iter().any(|arg| arg == SHIELD_SWITCH),
-        "{from_file:?}"
+        from_variable.iter().any(|arg| arg == SHIELD_SWITCH),
+        "{from_variable:?}"
     );
 
     let off = webdriver_chrome_args(dir.path(), &[("SB_PLUGINS", "")], "driver", &[]).await;
     assert!(
         !off.iter().any(|arg| arg == SHIELD_SWITCH),
         "SB_PLUGINS= beats the file: {off:?}"
-    );
-
-    let empty = tempfile::tempdir().unwrap();
-    let from_variable =
-        webdriver_chrome_args(empty.path(), &[("SB_PLUGINS", "shield")], "sb", &[]).await;
-    assert!(
-        from_variable.iter().any(|arg| arg == SHIELD_SWITCH),
-        "{from_variable:?}"
     );
 }
 
@@ -240,13 +233,11 @@ async fn a_settings_file_that_is_wrong_for_a_browser_does_not_stop_the_server() 
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("sbase_config.toml"),
-        "headless = \"maybe\"\n[plugins]\nenable = [\"shield\"]\n",
+        "headless = \"maybe\"\n[plugins]\nenable = [\"extractor\"]\n",
     )
     .unwrap();
 
-    let args = webdriver_chrome_args(dir.path(), &[], "driver", &[]).await;
-
-    assert!(args.iter().any(|arg| arg == SHIELD_SWITCH), "{args:?}");
+    let _server = Server::start(dir.path(), &[], &["--server", "cdp"]).await;
 }
 
 #[test]
@@ -254,7 +245,7 @@ fn each_active_plugin_is_logged_with_the_place_that_turned_it_on() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("sbase_config.toml"),
-        "[plugins]\nenable = [\"shield\"]\n",
+        "[plugins]\nenable = [\"extractor\"]\n",
     )
     .unwrap();
 
@@ -267,7 +258,7 @@ fn each_active_plugin_is_logged_with_the_place_that_turned_it_on() {
 
     let log = stderr(&output);
     assert!(
-        log.contains("shield") && log.contains("the settings file in the current folder"),
+        log.contains("extractor") && log.contains("the settings file in the current folder"),
         "{log}"
     );
     assert!(
@@ -436,10 +427,7 @@ fn a_mistake_in_the_plugin_options_stops_the_server_before_it_listens() {
     let unknown = refused(&[], &["--server", "cdp", "--plugin", "sheild"]);
     let message = stderr(&unknown);
     assert!(message.contains("`sheild`"), "{message}");
-    assert!(
-        message.contains("known: shield, block-resources, crx"),
-        "{message}"
-    );
+    assert!(message.contains("known: shield, crx"), "{message}");
 
     let from_variable = refused(&[("SB_PLUGINS", "sheild")], &["--server", "cdp"]);
     assert!(stderr(&from_variable).contains("`sheild`"));
