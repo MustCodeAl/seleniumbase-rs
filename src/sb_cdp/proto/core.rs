@@ -1706,6 +1706,7 @@ impl TabCore {
     }
 
     /// Returns whether another tab shares this target id.
+    #[cfg(any(feature = "webdriver", test))]
     pub(crate) fn is_same_target(&self, other: &TabCore) -> bool {
         self.data.id == other.data.id
     }

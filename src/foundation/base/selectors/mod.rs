@@ -43,6 +43,7 @@ use crate::base::shadow::{is_shadow_selector, shadow_chain};
 #[cfg(doc)]
 use crate::error::ErrorKind;
 use crate::error::SeleniumBaseError;
+#[cfg(any(feature = "mcp-server", test, doc))]
 pub(crate) use crate::error::selector::is_lookup_selector;
 use crate::error::selector::{AutoKind, classify_auto};
 pub use crate::error::selector::{
@@ -54,7 +55,9 @@ mod css_to_xpath;
 mod tests;
 mod xpath;
 
-pub(crate) use css_to_xpath::{css_to_relative_xpath, css_to_xpath};
+pub(crate) use css_to_xpath::css_to_relative_xpath;
+#[cfg(any(feature = "webdriver", test))]
+pub(crate) use css_to_xpath::css_to_xpath;
 pub(crate) use xpath::xpath_root_branch;
 pub use xpath::xpath_to_css;
 #[cfg(test)]
@@ -225,6 +228,7 @@ const CONTAINS_PSEUDO: &str = ":contains(";
 
 /// What separates the pieces of a chain in the name of an element found from
 /// another one (`#cart >> .row`), as `Locator`'s `Display` writes it.
+#[cfg(any(feature = "webdriver", test))]
 pub(crate) const CHAIN_SEPARATOR: &str = " >> ";
 
 /// What an element found by position is called: `element at (10, 20)`.
@@ -236,6 +240,7 @@ pub(crate) fn point_name(x: i64, y: i64) -> String {
 }
 
 /// The start of [`point_name`].
+#[cfg(any(feature = "webdriver", test))]
 const POINT_NAME: &str = "element at (";
 
 /// Whether `name`, as an error or an element carries it, is a selector the page

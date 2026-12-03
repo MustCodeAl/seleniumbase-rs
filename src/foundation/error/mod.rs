@@ -16,6 +16,7 @@ use std::time::Duration;
 
 pub use driver::{DriverError, DriverErrorKind};
 pub(crate) use format::remediation_badge;
+#[cfg(any(feature = "webdriver", feature = "mcp-server", test))]
 pub(crate) use hint::{closest_match, selector_advice};
 pub use kind::ErrorKind;
 pub use remediation::ErrorRemediation;

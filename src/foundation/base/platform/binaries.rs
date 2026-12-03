@@ -321,6 +321,7 @@ pub(crate) fn locate_with(
 
 /// The driver `program` (named by `stem` and `names`) that `root` holds: a file
 /// right in it, else the one in the newest `<stem>-<version>/` folder.
+#[cfg(feature = "webdriver")]
 pub(crate) fn downloaded_driver(root: &Path, stem: &str, names: &[&str]) -> Option<PathBuf> {
     if let Some(flat) = names
         .iter()
@@ -359,6 +360,7 @@ pub(crate) fn downloaded_driver(root: &Path, stem: &str, names: &[&str]) -> Opti
 }
 
 /// Async wrapper around [`downloaded_driver`] for callers on a Tokio runtime.
+#[cfg(feature = "webdriver")]
 pub(crate) async fn downloaded_driver_async(
     root: PathBuf,
     stem: &'static str,
@@ -375,6 +377,7 @@ pub(crate) async fn downloaded_driver_async(
 
 /// A version of a driver's folder name, as numbers, for picking the newest:
 /// `geckodriver-v0.37.1` gives `[0, 37, 1]`.
+#[cfg(feature = "webdriver")]
 fn folder_version(name: &str, stem: &str) -> Option<Vec<u32>> {
     let rest = name.strip_prefix(stem)?.strip_prefix('-')?;
     let rest = rest.strip_prefix('v').unwrap_or(rest);
