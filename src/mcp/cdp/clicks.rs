@@ -1,8 +1,10 @@
 //! Clicking, hovering and dragging.
 
 use super::{Cdp, HOVER_PAUSE, NO_WAIT, selector_prop, timeout_prop};
+use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::nonempty;
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
     vec![
@@ -77,7 +79,7 @@ async fn click_element(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         return Ok(format!("Clicked match #{nth} of {selector}").into());
     }
 
-    if args.bool_or("all_matches", false)? {
+    if args.bool_or("all_matches", /* default = */ false)? {
         let visible = page.locator(&selector).with_timeout(NO_WAIT).visible();
         let total = visible.count().await?;
         let mut clicked = 0_usize;
@@ -92,7 +94,7 @@ async fn click_element(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         return Ok(format!("Clicked {clicked} visible matches of {selector}").into());
     }
 
-    if args.bool_or("only_if_visible", false)? {
+    if args.bool_or("only_if_visible", /* default = */ false)? {
         let first = page
             .locator(&selector)
             .with_timeout(NO_WAIT)

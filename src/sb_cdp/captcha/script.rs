@@ -13,7 +13,7 @@
 
 use serde_json::{Value, json};
 
-use super::Captcha;
+use super::types::Captcha;
 
 /// The JavaScript every script begins with. `__DATA__` becomes the JSON of
 /// [`data`].
@@ -200,7 +200,7 @@ fn wrap(body: &str) -> String {
 /// Scrolls the first visible widget to the middle of the viewport and returns
 /// `{ kind, x, y, width, height, inView }` for it, or `null`.
 #[cfg(any(feature = "gui", test))]
-pub(super) fn locate() -> String {
+pub(crate) fn locate() -> String {
     wrap("return find(true, -1);")
 }
 
@@ -253,7 +253,7 @@ pub(super) const VIEWPORT: &str = "[window.innerWidth, window.innerHeight]";
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::sb_cdp::captcha::script::*;
 
     #[test]
     fn the_library_carries_every_selector_as_data() {

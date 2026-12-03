@@ -1,0 +1,1215 @@
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+#[cfg(feature = "plugins")]
+use seleniumbase_rs_plugin::{LaunchSettings, ProfileView};
+use serde_json::{Map, Value};
+
+use super::layers::{AssembledOptions, Layer, Layers, ProxySpec};
+use super::types::{BrowserSource, ProfileMode, Proxy, Redacted};
+use crate::base::config::BrowserConfig;
+use crate::base::options::{
+    DeviceMetrics, LaunchSwitch, PacUrl, ProxyBypassList, VirtualDisplay, WebRtcPolicy,
+};
+#[cfg(feature = "plugins")]
+use crate::base::plugin_convert as convert;
+#[cfg(feature = "plugins")]
+use crate::error::ErrorKind;
+use crate::error::SeleniumBaseError;
+use crate::undetected::patcher::find_system_chrome;
+
+/// How to launch a Pure CDP browser.
+///
+/// Build one with [`LaunchOptions::builder`]; the default launches a visible
+/// browser on macOS and Windows and a headless one on Linux.
+///
+/// # Examples
+///
+/// ```
+/// use seleniumbase_rs::sb_cdp::LaunchOptions;
+///
+/// let options = LaunchOptions::builder()
+///     .headless(true)
+///     .incognito(true)
+///     .window_size(1280, 800)
+///     .build()?;
+/// assert!(options.is_headless());
+/// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
+/// ```
+#[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the options mirror the independent on/off switches of the builder"
+)]
+pub struct LaunchOptions {
+    pub(crate) url: Option<String>,
+    pub(crate) cdp_url: Option<Redacted>,
+    /// The window to drive when attaching: a target id, or part of its URL.
+    pub(crate) cdp_target: Option<String>,
+
+    pub(crate) headless: Option<bool>,
+    pub(crate) source: BrowserSource,
+    pub(crate) mode: ProfileMode,
+    pub(crate) ad_block: bool,
+    pub(crate) proxy: Option<Proxy>,
+    pub(crate) user_data_dir: Option<PathBuf>,
+    pub(crate) user_agent: Option<String>,
+    pub(crate) lang: Option<String>,
+    pub(crate) timezone: Option<String>,
+    pub(crate) geolocation: Option<(f64, f64, Option<f64>)>,
+    pub(crate) platform: Option<String>,
+    pub(crate) window_size: Option<(u32, u32)>,
+    pub(crate) window_position: Option<(i32, i32)>,
+    pub(crate) no_sandbox: bool,
+    pub(crate) webrtc: Option<WebRtcPolicy>,
+    pub(crate) shield_webrtc: bool,
+    /// The settings these options were made from, kept so that one of them can change and the
+    /// options be made again (`into_builder`). The fields above are
+    /// what they came to.
+    pub(super) given: Arc<Layers>,
+    pub(crate) extra_args: Vec<String>,
+    /// Unpacked extension folders, loaded over the protocol once the browser runs.
+    pub(crate) extensions: Vec<PathBuf>,
+    /// Preferences written into the profile before the browser starts.
+    pub(crate) prefs: Map<String, Value>,
+    /// `--host-resolver-rules` entries, joined into the one switch Chrome reads.
+    /// Only plugins set these.
+    pub(crate) host_resolver_rules: Vec<String>,
+    /// Features to turn off, merged with the library's own into one
+    /// `--disable-features` switch. Only plugins set these.
+    pub(crate) disable_features: Vec<String>,
+    /// Features to turn on, as one `--enable-features` switch. Only plugins
+    /// set these.
+    pub(crate) enable_features: Vec<String>,
+    /// Whether to pass `--disable-quic`. Only plugins set it.
+    pub(crate) disable_quic: bool,
+    /// The on/off settings that are on (block images, dark mode, devtools, ...).
+    pub(crate) switches: BTreeSet<LaunchSwitch>,
+    /// The phone every tab is made, and the user agent it reports.
+    pub(crate) device: Option<(DeviceMetrics, Option<String>)>,
+    /// Hosts that skip the proxy.
+    pub(crate) proxy_bypass_list: ProxyBypassList,
+    /// The proxy auto-config file; a login it asks for is answered over the
+    /// protocol.
+    pub(crate) proxy_pac_url: Option<PacUrl>,
+    /// The virtual screen a headed browser opens its window on (Linux).
+    pub(crate) virtual_display: Option<VirtualDisplay>,
+
+    /// The plugins whose hooks run at launch, for every tab and at close.
+    #[cfg(feature = "plugins")]
+    pub(crate) plugins: seleniumbase_rs_plugin::PluginSet,
+    pub(crate) startup_timeout: Duration,
+    /// The DevTools port on `127.0.0.1`; `0` lets Chrome pick a free one.
+    pub(crate) debugging_port: u16,
+}
+
+impl Default for LaunchOptions {
+    fn default() -> Self {
+        Self::from_assembled(Layers::assemble_default_assembled())
+    }
+}
+
+impl LaunchOptions {
+    pub(super) fn from_assembled(a: AssembledOptions) -> Self {
+        Self {
+            url: a.url,
+            cdp_url: a.cdp_url,
+            cdp_target: a.cdp_target,
+            headless: a.headless,
+            source: a.source,
+            mode: a.mode,
+            ad_block: a.ad_block,
+            proxy: a.proxy,
+            user_data_dir: a.user_data_dir,
+            user_agent: a.user_agent,
+            lang: a.lang,
+            timezone: a.timezone,
+            geolocation: a.geolocation,
+            platform: a.platform,
+            window_size: a.window_size,
+            window_position: a.window_position,
+            no_sandbox: a.no_sandbox,
+            webrtc: a.webrtc,
+            shield_webrtc: a.shield_webrtc,
+            extra_args: a.extra_args,
+            extensions: a.extensions,
+            prefs: a.prefs,
+            host_resolver_rules: a.host_resolver_rules,
+            disable_features: a.disable_features,
+            enable_features: a.enable_features,
+            disable_quic: a.disable_quic,
+            switches: a.switches,
+            device: a.device,
+            proxy_bypass_list: a.proxy_bypass_list,
+            proxy_pac_url: a.proxy_pac_url,
+            virtual_display: a.virtual_display,
+            #[cfg(feature = "plugins")]
+            plugins: a.plugins,
+            startup_timeout: a.startup_timeout,
+            debugging_port: a.debugging_port,
+            given: a.given,
+        }
+    }
+}
+
+impl LaunchOptions {
+    /// The external debugger or authenticated Tauri discovery URL, if set.
+    #[must_use]
+    pub fn cdp_url(&self) -> Option<&str> {
+        self.cdp_url.as_ref().map(|url| url.0.as_str())
+    }
+
+    /// The window an attached browser is asked to drive, if one was named with
+    /// [`cdp_target`](LaunchOptionsBuilder::cdp_target): a target id, or part
+    /// of the window's URL.
+    #[must_use]
+    pub fn cdp_target(&self) -> Option<&str> {
+        self.cdp_target.as_deref()
+    }
+
+    /// Whether the browser will run headless once defaults are applied.
+    #[must_use]
+    pub fn is_headless(&self) -> bool {
+        self.headless.unwrap_or(cfg!(target_os = "linux"))
+    }
+
+    /// The proxy the browser will use, if any.
+    #[must_use]
+    pub fn proxy(&self) -> Option<&Proxy> {
+        self.proxy.as_ref()
+    }
+
+    /// The page the browser opens once it has started, if one was set.
+    #[must_use]
+    pub fn url(&self) -> Option<&str> {
+        self.url.as_deref()
+    }
+
+    /// The user agent the browser will be started with (`--user-agent`), if one was set.
+    #[must_use]
+    pub fn user_agent(&self) -> Option<&str> {
+        self.user_agent.as_deref()
+    }
+
+    /// The language the browser will be started with (`--lang`), if one was set.
+    #[must_use]
+    pub fn lang(&self) -> Option<&str> {
+        self.lang.as_deref()
+    }
+
+    /// The timezone for emulation (`Emulation.setTimezoneOverride`), if set.
+    #[must_use]
+    pub fn timezone(&self) -> Option<&str> {
+        self.timezone.as_deref()
+    }
+
+    /// The geolocation coordinates for emulation (`Emulation.setGeolocationOverride`), if set.
+    #[must_use]
+    pub fn geolocation(&self) -> Option<(f64, f64, Option<f64>)> {
+        self.geolocation
+    }
+
+    /// The platform for emulation (`Emulation.setUserAgentOverride`), if set.
+    #[must_use]
+    pub fn platform(&self) -> Option<&str> {
+        self.platform.as_deref()
+    }
+
+    /// The plugins whose hooks run at launch, for every tab, and at close (feature `plugins`).
+    #[cfg(feature = "plugins")]
+    #[must_use]
+    pub fn plugins(&self) -> &seleniumbase_rs_plugin::PluginSet {
+        &self.plugins
+    }
+
+    /// The command-line arguments Chrome will be started with.
+    ///
+    /// `profile_dir` is the profile directory in use, which may be a
+    /// throwaway temporary one.
+    #[must_use]
+    pub fn browser_args(&self, profile_dir: &Path) -> Vec<String> {
+        let headless = self.is_headless();
+        // A maximized window takes the screen, so no size is asked for.
+        let maximized = !headless && self.switches.contains(&LaunchSwitch::Maximize);
+
+        // Chrome keeps only the last of a switch, so the four that plugins set
+        // are folded together with the same switch in `extra_args` (a list
+        // switch is joined; the WebRTC policy of the options wins) and left out
+        // of what follows.
+        let mut extra_args = self.extra_args.clone();
+        let disable_features =
+            with_switch_values(&mut extra_args, "disable-features", &self.disable_features);
+        let enable_features =
+            with_switch_values(&mut extra_args, "enable-features", &self.enable_features);
+        let host_resolver_rules = with_switch_values(
+            &mut extra_args,
+            "host-resolver-rules",
+            &self.host_resolver_rules,
+        );
+        if self.webrtc.is_some() {
+            take_switch_values(&mut extra_args, "force-webrtc-ip-handling-policy");
+        }
+        let mut args = vec![
+            format!("--remote-debugging-port={}", self.debugging_port),
+            format!("--user-data-dir={}", profile_dir.display()),
+            "--no-first-run".to_owned(),
+            "--no-default-browser-check".to_owned(),
+            "--disable-search-engine-choice-screen".to_owned(),
+            "--disable-blink-features=AutomationControlled".to_owned(),
+            "--disable-infobars".to_owned(),
+            "--test-type".to_owned(),
+            // Chrome keeps only the last `--disable-features`, so there is one:
+            // the library's own entry and the ones plugins ask for.
+            format!(
+                "--disable-features={}",
+                feature_list(&["Translate"], &disable_features)
+            ),
+            // Keeps macOS from prompting for keychain access on launch.
+            "--password-store=basic".to_owned(),
+            "--use-mock-keychain".to_owned(),
+        ];
+        if self.is_headless() {
+            args.push("--headless=new".to_owned());
+        }
+        match self.mode {
+            ProfileMode::Standard => {}
+            ProfileMode::Incognito => args.push("--incognito".to_owned()),
+            ProfileMode::Guest => args.push("--guest".to_owned()),
+        }
+        if self.no_sandbox {
+            args.push("--no-sandbox".to_owned());
+        }
+        if let Some(policy) = self.webrtc {
+            args.push(crate::base::options::webrtc_chrome_flag(policy).to_owned());
+        }
+        if !enable_features.is_empty() {
+            args.push(format!(
+                "--enable-features={}",
+                feature_list(&[], &enable_features)
+            ));
+        }
+        if !host_resolver_rules.is_empty() {
+            args.push(format!(
+                "--host-resolver-rules={}",
+                feature_list(&[], &host_resolver_rules)
+            ));
+        }
+        if self.disable_quic {
+            args.push("--disable-quic".to_owned());
+        }
+        if let Some(proxy) = &self.proxy {
+            // Chrome ignores credentials here; they are supplied over the
+            // protocol when the proxy asks for them.
+            args.push(format!("--proxy-server={}", proxy.server()));
+        }
+        if let Some(hosts) = self.proxy_bypass_list.to_chrome_value() {
+            args.push(format!("--proxy-bypass-list={hosts}"));
+        }
+        if let Some(pac) = &self.proxy_pac_url {
+            // Chrome is never given the login; the protocol answers it.
+            args.push(format!("--proxy-pac-url={}", pac.url()));
+        }
+
+        if let Some(user_agent) = &self.user_agent {
+            args.push(format!("--user-agent={user_agent}"));
+        }
+        if let Some(lang) = &self.lang {
+            args.push(format!("--lang={lang}"));
+        }
+        if let Some((width, height)) = self.window_size.filter(|_| !maximized) {
+            args.push(format!("--window-size={width},{height}"));
+        }
+        if let Some((x, y)) = self.window_position {
+            args.push(format!("--window-position={x},{y}"));
+        }
+        args.extend(super::switches::switch_arguments(&self.switches, headless));
+
+        if !self.extensions.is_empty() {
+            // Branded Chrome ignores `--load-extension` since version 137; this
+            // switch lets `Extensions.loadUnpacked` load them instead.
+            args.push("--enable-unsafe-extension-debugging".to_owned());
+        }
+        args.extend(extra_args);
+        // The first page the browser opens.
+        args.push("about:blank".to_owned());
+        args
+    }
+
+    /// Finds a browser binary according to these launch options.
+    pub(super) fn resolve_binary(&self) -> Result<PathBuf, SeleniumBaseError> {
+        match &self.source {
+            BrowserSource::Path(path) => {
+                if path.exists() {
+                    Ok(path.clone())
+                } else {
+                    Err(SeleniumBaseError::browser_launch(
+                        path.display().to_string(),
+                        "the executable does not exist",
+                    ))
+                }
+            }
+            BrowserSource::Chromium => {
+                let on_path = ["chromium", "chromium-browser", "chrome-headless-shell"]
+                    .into_iter()
+                    .find_map(|name| which::which(name).ok());
+                let app_bundle = Path::new("/Applications/Chromium.app/Contents/MacOS/Chromium");
+                on_path
+                    .or_else(|| app_bundle.exists().then(|| app_bundle.to_path_buf()))
+                    .ok_or_else(|| {
+                        SeleniumBaseError::browser_launch(
+                            "chromium",
+                            "no Chromium was found; install it or set executable_path",
+                        )
+                    })
+            }
+            BrowserSource::Chrome => find_system_chrome().ok_or_else(|| {
+                SeleniumBaseError::browser_launch(
+                    "google-chrome",
+                    "no Chrome was found; install it, enable use_chromium, or set executable_path",
+                )
+            }),
+        }
+    }
+
+    /// Returns proxy credentials configured via the proxy or PAC URL, if any.
+    pub(crate) fn proxy_credentials(&self) -> Option<(String, String)> {
+        self.proxy
+            .as_ref()
+            .and_then(Proxy::credentials)
+            .map(|(user, pass)| (user.to_owned(), pass.to_owned()))
+            .or_else(|| {
+                self.proxy_pac_url
+                    .as_ref()
+                    .and_then(PacUrl::credentials)
+                    .map(|(user, pass)| (user.to_owned(), pass.to_owned()))
+            })
+    }
+
+    /// Returns device-emulation CDP commands when a mobile device preset is active.
+    pub(crate) fn device_emulation_commands(&self) -> Vec<(&'static str, Value)> {
+        match &self.device {
+            Some((metrics, user_agent)) => metrics.emulation_commands(user_agent.as_deref()),
+            None => Vec::new(),
+        }
+    }
+
+    /// Returns `(user_agent, platform, lang)` when non-device emulation overrides are set.
+    pub(crate) fn fallback_user_agent_override(
+        &self,
+    ) -> Option<(Option<&str>, Option<&str>, Option<&str>)> {
+        if self.device.is_none()
+            && (self.platform.is_some() || self.user_agent.is_some() || self.lang.is_some())
+        {
+            Some((
+                self.user_agent.as_deref(),
+                self.platform.as_deref(),
+                self.lang.as_deref(),
+            ))
+        } else {
+            None
+        }
+    }
+
+    /// Reports whether CSP bypass should be enabled on attached tabs.
+    pub(crate) fn disables_csp(&self) -> bool {
+        self.switches.contains(&LaunchSwitch::DisableCsp)
+    }
+
+    /// The `--proxy-bypass-list` and `--proxy-pac-url` switches these options
+    /// give Chrome; the PAC file's login is never included.
+    #[cfg(feature = "plugins")]
+    fn proxy_switches(&self) -> Vec<String> {
+        let mut switches = Vec::new();
+        if let Some(hosts) = self.proxy_bypass_list.to_chrome_value() {
+            switches.push(format!("--proxy-bypass-list={hosts}"));
+        }
+        if let Some(pac) = &self.proxy_pac_url {
+            switches.push(format!("--proxy-pac-url={}", pac.url()));
+        }
+        switches
+    }
+
+    /// Builds the start-up settings a plugin may inspect and adjust from these options.
+    #[cfg(feature = "plugins")]
+    pub(crate) fn to_launch_settings(&self) -> LaunchSettings {
+        let mut settings = LaunchSettings::default();
+        settings.args.clone_from(&self.extra_args);
+        settings.args.extend(self.proxy_switches());
+        settings.prefs.clone_from(&self.prefs);
+        settings.extensions.clone_from(&self.extensions);
+        settings.proxy = self.proxy.as_ref().map(|proxy| proxy.server().to_owned());
+        settings.headless = self.is_headless();
+        settings
+            .host_resolver_rules
+            .clone_from(&self.host_resolver_rules);
+        settings.disable_features.clone_from(&self.disable_features);
+        settings.enable_features.clone_from(&self.enable_features);
+        settings.disable_quic = self.disable_quic;
+        settings.webrtc_policy = self.webrtc.map(convert::webrtc_to_api);
+        settings.set_profile(match &self.user_data_dir {
+            Some(folder) => ProfileView::Persistent(folder.clone()),
+            None => ProfileView::Ephemeral,
+        });
+        settings
+    }
+
+    /// Applies launch settings updated by plugins back into these options.
+    #[cfg(feature = "plugins")]
+    pub(crate) fn apply_launch_settings(
+        &mut self,
+        settings: LaunchSettings,
+    ) -> Result<(), SeleniumBaseError> {
+        let LaunchSettings {
+            mut args,
+            prefs,
+            extensions,
+            proxy,
+            headless,
+            host_resolver_rules,
+            webrtc_policy,
+            disable_features,
+            enable_features,
+            disable_quic,
+            ..
+        } = settings;
+        // The switches `to_launch_settings` added for the PAC file and the bypass list come back out:
+        // the options give them to Chrome. One a plugin removed is a setting it removed.
+        for switch in self.proxy_switches() {
+            match args.iter().position(|arg| *arg == switch) {
+                Some(at) => {
+                    args.remove(at);
+                }
+                None if switch.starts_with("--proxy-pac-url=") => self.proxy_pac_url = None,
+                None => self.proxy_bypass_list = ProxyBypassList::default(),
+            }
+        }
+        self.extra_args = args;
+        self.prefs = prefs;
+        self.extensions = extensions;
+        self.host_resolver_rules = host_resolver_rules;
+        self.disable_features = disable_features;
+        self.enable_features = enable_features;
+        self.disable_quic = disable_quic;
+        self.webrtc = webrtc_policy
+            .map(convert::webrtc_from_api)
+            .transpose()?
+            .flatten();
+        if proxy.as_deref() != self.proxy.as_ref().map(Proxy::server) {
+            self.proxy = proxy
+                .as_deref()
+                .map(Proxy::parse)
+                .transpose()
+                .map_err(|error| {
+                    // The proxy itself is not shown: it may carry a password.
+                    SeleniumBaseError::new(
+                        ErrorKind::InvalidConfig(format!(
+                            "the proxy a plugin set is not valid ({error:#})"
+                        )),
+                        error,
+                    )
+                })?;
+        }
+        // Left alone, an unset choice stays unset rather than becoming this
+        // platform's default.
+        if headless != self.is_headless() {
+            self.headless = Some(headless);
+        }
+        Ok(())
+    }
+}
+
+/// The value of the switch called `name` in `arg`, however it is spelled
+/// (`--name=v`, `-name=v` or `name=v`).
+fn switch_value<'a>(arg: &'a str, name: &str) -> Option<&'a str> {
+    arg.trim_start_matches('-')
+        .strip_prefix(name)?
+        .strip_prefix('=')
+}
+
+/// Removes every `--name=...` switch from `args` and returns the comma-separated
+/// entries of their values, in order.
+fn take_switch_values(args: &mut Vec<String>, name: &str) -> Vec<String> {
+    let mut values = Vec::new();
+    args.retain(|arg| match switch_value(arg, name) {
+        Some(value) => {
+            values.extend(value.split(',').map(str::to_owned));
+            false
+        }
+        None => true,
+    });
+    values
+}
+
+/// `own`, then the entries of the switch `name` found in `args` (which are
+/// removed from it), as one list.
+fn with_switch_values(args: &mut Vec<String>, name: &str, own: &[String]) -> Vec<String> {
+    let mut values = own.to_vec();
+    values.extend(take_switch_values(args, name));
+    values
+}
+
+/// The entries of `own` and then those of `extra`, each once, joined with the
+/// comma Chrome separates the values of one switch with.
+fn feature_list(own: &[&str], extra: &[String]) -> String {
+    let mut items: Vec<&str> = Vec::new();
+    for item in own.iter().copied().chain(extra.iter().map(String::as_str)) {
+        let item = item.trim();
+        if !item.is_empty() && !items.contains(&item) {
+            items.push(item);
+        }
+    }
+    items.join(",")
+}
+
+/// Builds [`LaunchOptions`]. Setters never fail and never read each other, so the
+/// order of the calls does not matter; [`build`](Self::build) checks the combination.
+///
+/// A setting made here wins over the same setting of a [`BrowserConfig`](crate::BrowserConfig) given to
+/// [`browser_config`](Self::browser_config); a setting nothing sets has its default.
+#[derive(Debug, Clone, Default)]
+pub struct LaunchOptionsBuilder {
+    given: Box<Layers>,
+}
+
+impl LaunchOptions {
+    /// Starts building launch options.
+    #[must_use]
+    pub fn builder() -> LaunchOptionsBuilder {
+        LaunchOptionsBuilder::default()
+    }
+
+    /// A builder holding the settings these options were made from, to change
+    /// some of them and [`build`](LaunchOptionsBuilder::build) the options
+    /// again.
+    #[must_use]
+    pub fn into_builder(self) -> LaunchOptionsBuilder {
+        LaunchOptionsBuilder {
+            given: Box::new(Arc::unwrap_or_clone(self.given)),
+        }
+    }
+}
+
+impl LaunchOptionsBuilder {
+    /// Attaches instead of launching, reusing the existing connection pipeline.
+    /// Accepts an HTTP debugger, a browser WebSocket, or an authenticated Tauri
+    /// plugin URL. Launch-only settings cannot change an already-running app.
+    /// The fingerprint and attach-compatible plugins apply to the windows the
+    /// automation opens or picks, and to no other window of the app (see
+    /// [`cdp_target`](Self::cdp_target)).
+    ///
+    /// The browser belongs to the app, so what cannot be applied to it is
+    /// refused by [`build`](Self::build) with
+    /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig): a proxy or PAC file (a
+    /// fingerprint's proxy too), and a user agent or locale without a
+    /// fingerprint, which applies both to the windows it prepares.
+    ///
+    /// ```no_run
+    /// use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
+    /// # async fn demo() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
+    /// let options = LaunchOptions::builder().cdp_url("http://127.0.0.1:9222").build()?;
+    /// let browser = Browser::launch(options).await?;
+    /// browser.close().await?; // The external app keeps running.
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn cdp_url(mut self, url: impl Into<String>) -> Self {
+        self.given.set.cdp_url = Some(Redacted(url.into()));
+        self
+    }
+
+    /// Names the window to drive when attaching with
+    /// [`cdp_url`](Self::cdp_url): a target id, or part of the window's URL.
+    ///
+    /// An app can own several windows, and only the one that is picked gets
+    /// the fingerprint and the plugins. Without a target the first window is
+    /// the one. Has no effect on a browser the library launches.
+    ///
+    /// ```no_run
+    /// use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
+    /// # async fn demo() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
+    /// let options = LaunchOptions::builder()
+    ///     .cdp_url("http://127.0.0.1:9222")
+    ///     .cdp_target("/settings")
+    ///     .build()?;
+    /// let browser = Browser::launch(options).await?;
+    /// let settings = browser.select_page("/settings").await?; // The other windows are left alone.
+    /// # drop(settings);
+    /// browser.close().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn cdp_target(mut self, target: impl Into<String>) -> Self {
+        self.given.set.cdp_target = Some(target.into());
+        self
+    }
+
+    /// Sets Chrome's WebRTC IP-handling policy, the same flag a `Fingerprint`
+    /// applies. Chrome's own behaviour is kept unless this is called. A policy
+    /// set here wins over the one a fingerprint applies via `seleniumbase-rs-stealth`.
+    ///
+    /// The flag limits which addresses are offered but does not stop a page
+    /// seeing `.local` host candidates; for that, use
+    /// [`shield_webrtc`](Self::shield_webrtc).
+    #[must_use]
+    pub fn webrtc_policy(mut self, policy: WebRtcPolicy) -> Self {
+        self.given.set.webrtc = Some(policy);
+        self
+    }
+
+    /// Makes WebRTC relay-only in every tab, so none gathers a candidate or
+    /// contacts a STUN server. Pages that need a WebRTC call to connect will
+    /// not. See `Page::shield_webrtc`.
+    #[must_use]
+    pub fn shield_webrtc(mut self, shield: bool) -> Self {
+        self.given.set.shield_webrtc = Some(shield);
+        self
+    }
+
+    /// Navigates to `url` as soon as the browser is up.
+    #[must_use]
+    pub fn url(mut self, url: impl Into<String>) -> Self {
+        self.given.set.url = Some(url.into());
+        self
+    }
+
+    /// Forces headless (`true`) or headed (`false`) mode.
+    ///
+    /// Unset, the browser is headless on Linux, where there is usually no
+    /// display, and headed elsewhere; a [`virtual_display`](Self::virtual_display)
+    /// makes it headed.
+    #[must_use]
+    pub fn headless(mut self, headless: bool) -> Self {
+        self.given.set.headless = Some(headless);
+        self
+    }
+
+    /// Prefers Chromium over Google Chrome when locating the browser.
+    /// `use_chromium(false)` keeps Chrome even when a
+    /// [`browser_config`](Self::browser_config) names Chromium.
+    #[must_use]
+    pub fn use_chromium(mut self, use_chromium: bool) -> Self {
+        self.given.set.use_chromium = Some(use_chromium);
+        self
+    }
+
+    /// Uses the browser at `path` instead of searching for one.
+    #[must_use]
+    pub fn executable_path(mut self, path: impl Into<PathBuf>) -> Self {
+        self.given.set.executable_path = Some(path.into());
+        self
+    }
+
+    /// Launches in incognito mode.
+    #[must_use]
+    pub fn incognito(self, incognito: bool) -> Self {
+        self.switch(LaunchSwitch::Incognito, incognito)
+    }
+
+    /// Launches in guest mode.
+    #[must_use]
+    pub fn guest(self, guest: bool) -> Self {
+        self.switch(LaunchSwitch::Guest, guest)
+    }
+
+    /// Blocks requests to common advertising and tracking hosts.
+    ///
+    /// A basic block list applied through the protocol, not a full content
+    /// blocker.
+    #[must_use]
+    pub fn ad_block(mut self, ad_block: bool) -> Self {
+        self.given.set.ad_block = Some(ad_block);
+        self
+    }
+
+    /// Routes traffic through a proxy: `SERVER:PORT` or
+    /// `USER:PASS@SERVER:PORT`.
+    #[must_use]
+    pub fn proxy(mut self, proxy: impl Into<String>) -> Self {
+        self.given.set.proxy = Some(ProxySpec {
+            text: Redacted(proxy.into()),
+            checked: false,
+        });
+        self
+    }
+
+    /// Keeps the browser profile in `dir` instead of a throwaway directory.
+    #[must_use]
+    pub fn user_data_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.given.set.user_data_dir = Some(dir.into());
+        self
+    }
+
+    /// Overrides the `User-Agent` header.
+    #[must_use]
+    pub fn user_agent(mut self, user_agent: impl Into<String>) -> Self {
+        self.given.set.user_agent = Some(user_agent.into());
+        self
+    }
+
+    /// Sets the browser UI and `Accept-Language` locale, such as `en-US`.
+    #[must_use]
+    pub fn lang(mut self, lang: impl Into<String>) -> Self {
+        self.given.set.lang = Some(lang.into());
+        self
+    }
+
+    /// Sets the emulation timezone ID, such as `"America/New_York"`.
+    #[must_use]
+    pub fn timezone(mut self, timezone: impl Into<String>) -> Self {
+        self.given.set.timezone = Some(timezone.into());
+        self
+    }
+
+    /// Sets the emulation geolocation coordinates (latitude, longitude, and optional accuracy in meters).
+    #[must_use]
+    pub fn geolocation(mut self, latitude: f64, longitude: f64, accuracy: Option<f64>) -> Self {
+        self.given.set.geolocation = Some((latitude, longitude, accuracy));
+        self
+    }
+
+    /// Sets the emulation platform, such as `"Win32"` or `"MacIntel"`.
+    #[must_use]
+    pub fn platform(mut self, platform: impl Into<String>) -> Self {
+        self.given.set.platform = Some(platform.into());
+        self
+    }
+
+    /// Sets the initial window size in pixels.
+    #[must_use]
+    pub fn window_size(mut self, width: u32, height: u32) -> Self {
+        self.given.set.window_size = Some((width, height));
+        self
+    }
+
+    /// Sets the initial window position in pixels.
+    #[must_use]
+    pub fn window_position(mut self, x: i32, y: i32) -> Self {
+        self.given.set.window_position = Some((x, y));
+        self
+    }
+
+    /// Passes `--no-sandbox`, which Chrome needs when run as root in a
+    /// container. Also enabled by `SB_NO_SANDBOX=true` (or `1`, `yes`, `on`; `false`, `0`, `no`,
+    /// `off` and an empty value keep the sandbox; any other value makes `build` fail). This
+    /// setting overrides the variable either way.
+    #[must_use]
+    pub fn no_sandbox(self, no_sandbox: bool) -> Self {
+        self.switch(LaunchSwitch::NoSandbox, no_sandbox)
+    }
+
+    /// Appends a raw Chrome command-line argument. The arguments of a
+    /// [`browser_config`](Self::browser_config) come first, so Chrome, which keeps
+    /// the last of a switch, takes the ones given here.
+    #[must_use]
+    pub fn arg(mut self, arg: impl Into<String>) -> Self {
+        self.given.set.extra_args.push(arg.into());
+        self
+    }
+
+    /// Loads the unpacked extension in `dir` once the browser runs.
+    ///
+    /// Branded Chrome ignores `--load-extension` since version 137, so the
+    /// extension is loaded over the protocol (`Extensions.loadUnpacked`), which
+    /// needs `--enable-unsafe-extension-debugging`; the launch adds that switch.
+    /// A browser attached with `Browser::connect`
+    /// loads none.
+    #[must_use]
+    pub fn extension(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.given.set.extensions.push(dir.into());
+        self
+    }
+
+    /// Sets a browser preference, as in Chrome's `Preferences` file, before
+    /// the browser starts.
+    ///
+    /// A dotted `name` is a path, so `"intl.accept_languages"` and
+    /// `"intl"` with `{"accept_languages": ...}` mean the same; dots inside the
+    /// keys of an object `value` are kept. The preferences are merged into the
+    /// profile's `Default/Preferences`, the one in
+    /// [`user_data_dir`](Self::user_data_dir) included.
+    #[must_use]
+    pub fn preference(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.given.set.prefs.insert(name.into(), value.into());
+        self
+    }
+
+    /// The plugins whose hooks run when the browser starts, for every tab it
+    /// opens and when it closes (feature `plugins`, ADR 004).
+    ///
+    /// `Browser::launch` checks the set, lets each
+    /// plugin change the start-up settings (arguments, preferences, extensions,
+    /// proxy, headless), starts the browser and calls `on_browser`; every tab
+    /// the library attaches to gets the plugins' packages and `on_page_created`;
+    /// `Browser::close` calls `on_close`. An error from
+    /// any hook but `on_close` stops the launch or the tab.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use seleniumbase_rs::plugin_api::{async_trait, PageHandle, Plugin, PluginSet, Result};
+    /// use seleniumbase_rs::sb_cdp::LaunchOptions;
+    ///
+    /// struct Hello;
+    ///
+    /// #[async_trait]
+    /// impl Plugin for Hello {
+    ///     fn name(&self) -> &str {
+    ///         "hello"
+    ///     }
+    ///
+    ///     async fn on_page_created(&self, page: &dyn PageHandle) -> Result<()> {
+    ///         page.add_init_script("console.log('hello from a plugin')").await
+    ///     }
+    /// }
+    ///
+    /// let plugins = PluginSet::new().with(Hello)?;
+    /// let options = LaunchOptions::builder().headless(true).plugins(plugins).build()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[cfg(feature = "plugins")]
+    #[must_use]
+    pub fn plugins(mut self, plugins: seleniumbase_rs_plugin::PluginSet) -> Self {
+        self.given.set.plugins = Some(plugins);
+        self
+    }
+
+    /// Adds the built-in plugins called `names` (feature `plugins`), after the
+    /// ones given to [`plugins`](Self::plugins).
+    ///
+    /// The names are the cargo features `plugin-shield`,
+    /// `plugin-block-resources` and `plugin-crx` (`plugins-builtin` for all),
+    /// resolved by [`plugin_host::builtin_registry`](crate::plugin_host::builtin_registry)
+    /// when [`build`](Self::build) runs. Each plugin gets its default options;
+    /// use [`plugin_selection`](Self::plugin_selection) to give options.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use seleniumbase_rs::sb_cdp::LaunchOptions;
+    ///
+    /// // A name this build does not have is an error, and says which it has.
+    /// let error = LaunchOptions::builder()
+    ///     .plugins_named(["no-such-plugin"])
+    ///     .build()
+    ///     .unwrap_err();
+    /// assert!(error.to_string().contains("no-such-plugin"));
+    /// ```
+    #[cfg(feature = "plugins")]
+    #[must_use]
+    pub fn plugins_named<I, S>(mut self, names: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        for name in names {
+            self.given.set.selection = std::mem::take(&mut self.given.set.selection).enable(name);
+        }
+        self
+    }
+
+    /// Adds the plugins a [`PluginSelection`](crate::config::plugins::PluginSelection)
+    /// names, with their options (feature `plugins`): the `[plugins]` table of
+    /// the settings file and `SB_PLUGINS`, as `Settings::plugins` holds them.
+    ///
+    /// [`build`](Self::build) reports an unknown name, options a plugin
+    /// refuses and a plugin named twice as [`ErrorKind::Plugin`](crate::ErrorKind::Plugin).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use seleniumbase_rs::config::settings::Settings;
+    /// use seleniumbase_rs::sb_cdp::LaunchOptions;
+    ///
+    /// # fn demo() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
+    /// let settings = Settings::load()?;
+    /// let options = LaunchOptions::builder()
+    ///     .plugin_selection(&settings.plugins)
+    ///     .build()?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[cfg(feature = "plugins")]
+    #[must_use]
+    pub fn plugin_selection(mut self, selection: &crate::base::plugins::PluginSelection) -> Self {
+        self.given.set.selection.extend(selection);
+        self
+    }
+
+    /// Sets how long to wait for the browser to become reachable.
+    #[must_use]
+    pub fn startup_timeout(mut self, timeout: Duration) -> Self {
+        self.given.set.startup_timeout = Some(timeout);
+        self
+    }
+
+    /// Makes Chrome listen for the DevTools Protocol on `port` of `127.0.0.1`
+    /// instead of a free port it picks (`0`, the default).
+    ///
+    /// A fixed port lets other DevTools clients, such as `chrome-devtools-mcp
+    /// --browserUrl http://127.0.0.1:9222`, find the browser. A port something
+    /// already listens on is refused before Chrome starts. Chrome publishes the
+    /// `DevToolsActivePort` file only for a port it picks, so on a fixed port
+    /// the launch reads the endpoint from `/json/version`. Chrome refuses the
+    /// endpoint on its default profile directory, so keep
+    /// [`user_data_dir`](Self::user_data_dir) unset or pointed at a profile of
+    /// its own.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::path::Path;
+    /// use seleniumbase_rs::sb_cdp::LaunchOptions;
+    ///
+    /// let options = LaunchOptions::builder().debugging_port(9222).build()?;
+    /// let args = options.browser_args(Path::new("/tmp/profile"));
+    /// assert!(args.contains(&"--remote-debugging-port=9222".to_owned()));
+    /// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
+    /// ```
+    #[must_use]
+    pub fn debugging_port(mut self, port: u16) -> Self {
+        self.given.set.debugging_port = Some(port);
+        self
+    }
+
+    /// Makes the browser a phone: every tab gets Chrome's mobile emulation
+    /// (a 390 by 715 screen at a pixel ratio of 3, touch input, and the
+    /// `Android` user agent with matching client hints), as the WebDriver
+    /// engine does with `mobile`.
+    ///
+    /// A [`user_agent`](Self::user_agent) set by the caller is reported
+    /// instead of the phone's. `mobile(false)` turns the phone off whatever
+    /// else asks for one, [`device_metrics`](Self::device_metrics) and a
+    /// config's `mobile` included, in whatever order the calls are made.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use seleniumbase_rs::sb_cdp::LaunchOptions;
+    ///
+    /// let options = LaunchOptions::builder().mobile(true).build()?;
+    /// assert!(options.user_agent().is_some_and(|agent| agent.contains("Android")));
+    /// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
+    /// ```
+    #[must_use]
+    pub fn mobile(mut self, on: bool) -> Self {
+        self.given.set.mobile = Some(on);
+        self
+    }
+
+    /// Sets the phone screen that [`mobile`](Self::mobile) emulates, and turns
+    /// mobile emulation on (Python's `--metrics`, `d_width`, `d_height` and
+    /// `d_p_r`) unless `mobile(false)` was given.
+    #[must_use]
+    pub fn device_metrics(mut self, metrics: DeviceMetrics) -> Self {
+        self.given.set.device_metrics = Some(metrics);
+        self
+    }
+
+    /// Forces Chrome's dark theme on web pages (`--enable-features=WebContentsForceDark`).
+    ///
+    /// To change only what `prefers-color-scheme` reports, use
+    /// `Emulation::color_scheme`.
+    #[must_use]
+    pub fn dark_mode(self, on: bool) -> Self {
+        self.switch(LaunchSwitch::DarkMode, on)
+    }
+
+    /// Opens the developer tools with each tab (`--auto-open-devtools-for-tabs`).
+    /// A headless browser has no window to show them in, and gets nothing.
+    #[must_use]
+    pub fn devtools(self, on: bool) -> Self {
+        self.switch(LaunchSwitch::Devtools, on)
+    }
+
+    /// Switches web security off (`--disable-web-security`, and certificate
+    /// errors are ignored): cross-origin requests and bad certificates are
+    /// allowed.
+    #[must_use]
+    pub fn disable_web_security(self, on: bool) -> Self {
+        self.switch(LaunchSwitch::DisableWebSecurity, on)
+    }
+
+    /// Renders with `SwiftShader`, a software WebGL renderer, for a machine with
+    /// no GPU.
+    #[must_use]
+    pub fn swiftshader(self, on: bool) -> Self {
+        self.switch(LaunchSwitch::Swiftshader, on)
+    }
+
+    /// Opens the window maximized (`--start-maximized`) and sends no
+    /// [`window_size`](Self::window_size). A headless browser has no window,
+    /// and gets neither.
+    #[must_use]
+    pub fn maximize(self, on: bool) -> Self {
+        self.switch(LaunchSwitch::Maximize, on)
+    }
+
+    /// Chromium features to switch off, joined with the library's own and the
+    /// plugins' into the one `--disable-features` switch Chrome reads.
+    #[must_use]
+    pub fn disable_features<I, S>(mut self, features: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.given
+            .set
+            .disable_features
+            .extend(features.into_iter().map(Into::into));
+        self
+    }
+
+    /// Chromium features to switch on, joined into the one `--enable-features`
+    /// switch Chrome reads.
+    #[must_use]
+    pub fn enable_features<I, S>(mut self, features: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.given
+            .set
+            .enable_features
+            .extend(features.into_iter().map(Into::into));
+        self
+    }
+
+    /// Adds a rule that maps host names to addresses, such as
+    /// `MAP example.com 127.0.0.1`. The rules of every call are joined into
+    /// the one `--host-resolver-rules` switch Chrome reads.
+    #[must_use]
+    pub fn host_resolver_rules(mut self, rules: impl Into<String>) -> Self {
+        self.given.set.host_resolver_rules.push(rules.into());
+        self
+    }
+
+    /// The hosts that skip the [`proxy`](Self::proxy) (`--proxy-bypass-list`).
+    #[must_use]
+    pub fn proxy_bypass_list(mut self, list: ProxyBypassList) -> Self {
+        self.given.set.proxy_bypass_list = Some(list);
+        self
+    }
+
+    /// The proxy auto-config (PAC) file to use (`--proxy-pac-url`), written
+    /// `[user:password@]URL`; the URL must end in `.pac`.
+    ///
+    /// Chrome is never given the login. A PAC file that asks for one is
+    /// answered over the protocol, as a proxy is. [`build`](Self::build)
+    /// refuses a URL that is not a PAC file address.
+    #[must_use]
+    pub fn proxy_pac_url(mut self, url: impl Into<String>) -> Self {
+        self.given.set.proxy_pac_url = Some(Redacted(url.into()));
+        self
+    }
+
+    /// Runs a headed browser on a virtual screen (`Xvfb`), for a Linux
+    /// machine with no display. Other systems, and a headless browser, start
+    /// none.
+    ///
+    /// Unless [`headless`](Self::headless) is set, here or by a
+    /// [`browser_config`](Self::browser_config), the browser is headed.
+    /// Screens smaller than 1024 by 768 are raised to that.
+    #[must_use]
+    pub fn virtual_display(mut self, display: VirtualDisplay) -> Self {
+        self.given.set.virtual_display = Some(display);
+        self
+    }
+
+    /// Turns one of the library's on/off launch settings on or off, as the
+    /// WebDriver engine reads it from a `BrowserConfig`. A switch turned on or
+    /// off here is decided by this call, whatever a
+    /// [`browser_config`](Self::browser_config) says of it.
+    ///
+    /// The engine uses `BlockImages`, `DisableJavaScript`, `DisableCookies`,
+    /// `DoNotTrack` and `ExternalPdf` (profile preferences), `DisableCsp`
+    /// (`Page.setBypassCSP` in every tab), `DarkMode`, `Incognito`, `Guest`,
+    /// `Devtools`, `DisableWebSecurity`, `Swiftshader`, `Maximize`,
+    /// `DisableGpu` and `NoSandbox`. `Enable3dApis` changes nothing, since this
+    /// engine never switches the GPU off by itself. The others belong to the
+    /// WebDriver engine and are logged at debug level and left out.
+    #[must_use]
+    pub fn switch(mut self, switch: LaunchSwitch, on: bool) -> Self {
+        self.given.set.set_switch(switch, on);
+        self
+    }
+
+    /// Everything of `config` that the pure CDP engine can use, as Python's
+    /// `sb_cdp.Chrome(**kwargs)` reads the same options.
+    ///
+    /// Headless or headed, the browser (a binary path, or Chromium), the user
+    /// agent, the locale (`--lang` and `intl.accept_languages`), the proxy and
+    /// its bypass list, a PAC file, the profile folder, unpacked extension
+    /// folders, the start page, extra arguments, mobile emulation and its
+    /// screen, the window size and position, the virtual display, the
+    /// remote debugging port, `ad_block`, a fingerprint, the on/off switches
+    /// (see [`switch`](Self::switch)), the disabled features and the host
+    /// resolver rules.
+    ///
+    /// What only the WebDriver engine can use (the page load strategy,
+    /// capabilities, the driver version, Firefox options, the DevTools event
+    /// log, extension archives, a custom ad block list, a WebDriver URL) is
+    /// listed at debug level and left out. A proxy or PAC address that is not
+    /// well formed makes [`build`](Self::build) fail, as it makes the WebDriver
+    /// engine fail.
+    ///
+    /// The config is one layer under the settings of the builder: a setting
+    /// made on the builder wins over the config's, then the config's wins
+    /// over the fingerprint's, whatever the order of the calls. The lists
+    /// (arguments, extensions, preferences, features) are added together, the
+    /// config's first. A second call replaces the config of the first.
+    ///
+    /// With a `cdp_url` the browser is attached to, not launched, and only
+    /// what can reach a running app is taken: a proxy, a PAC file, and a user
+    /// agent or locale without a fingerprint make [`build`](Self::build) fail
+    /// with [`InvalidConfig`](crate::ErrorKind::InvalidConfig), instead of
+    /// being dropped without a word.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::path::Path;
+    /// use seleniumbase_rs::sb_cdp::LaunchOptions;
+    /// use seleniumbase_rs::BrowserConfig;
+    ///
+    /// let config = BrowserConfig::builder().headless(true).mobile(true).build()?;
+    /// let options = LaunchOptions::builder().browser_config(&config).build()?;
+    /// assert!(options.is_headless());
+    /// assert!(options
+    ///     .browser_args(Path::new("/tmp/profile"))
+    ///     .iter()
+    ///     .any(|arg| arg.starts_with("--user-agent=") && arg.contains("Android")));
+    ///
+    /// // A setting of the builder wins over the config's, before or after it.
+    /// let headed = LaunchOptions::builder()
+    ///     .headless(false)
+    ///     .browser_config(&config)
+    ///     .build()?;
+    /// assert!(!headed.is_headless());
+    /// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
+    /// ```
+    #[must_use]
+    pub fn browser_config(mut self, config: &BrowserConfig) -> Self {
+        self.given.config = Layer::from_config(config);
+        self
+    }
+
+    /// Checks the combination and produces the options.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `incognito` and
+    /// `guest` are both set, when `use_chromium` is combined with an explicit
+    /// executable path, when a fingerprint is combined with mobile emulation,
+    /// when the proxy or the PAC address cannot be parsed, or when an
+    /// attached browser ([`cdp_url`](Self::cdp_url)) is given what only a
+    /// launch can use, and [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) when a plugin named
+    /// with `plugins_named` or `plugin_selection` (feature `plugins`) is
+    /// unknown, refuses its options or is named twice.
+    pub fn build(self) -> Result<LaunchOptions, SeleniumBaseError> {
+        Layers::resolve_assembled(*self.given).map(LaunchOptions::from_assembled)
+    }
+}

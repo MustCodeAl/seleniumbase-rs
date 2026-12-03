@@ -58,7 +58,9 @@ fn serve() -> String {
                      Connection: close\r\n\r\n{body}",
                     body.len()
                 );
-                let _ = stream.write_all(response.as_bytes());
+                if let Err(error) = stream.write_all(response.as_bytes()) {
+                    eprintln!("test HTTP server write failed: {error}");
+                }
             });
         }
     });

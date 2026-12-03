@@ -1,4 +1,4 @@
-//! What a [`MasterQA`](super::MasterQA) run writes down: the question of a
+//! What a `MasterQA` run writes down: the question of a
 //! check, the rows of `results_table.csv`, the text printed at the end and the
 //! `report.html` page.
 //!
@@ -280,7 +280,7 @@ pub(crate) fn results_page(counts: &Counts, archive_dir: &Path, rows: &[Row]) ->
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::api::master_qa::report::*;
 
     const DEFAULT: &str = "Does the page look good?";
 

@@ -48,7 +48,7 @@ pub struct ExtractReport {
 /// What `inject-objects` or `revert-objects` did to the test file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RewriteReport {
-    /// The test file.
+    /// Test source updated with extracted page-object calls.
     pub test_file: PathBuf,
     /// How many selectors were replaced by page objects, or page objects by selectors.
     pub changed: usize,
@@ -235,16 +235,18 @@ pub fn revert_text(
     let mut restored = BTreeSet::new();
     // The literals restored on each line, and where the last of them ends.
     let mut by_line: BTreeMap<usize, (Vec<&str>, usize)> = BTreeMap::new();
-    for index in 0..lexed.tokens.len() {
+    for index in 0..lexed.len() {
         let Some(reference) = reference(source, &lexed, index) else {
             continue;
         };
         let Some(literal) = objects.literal(reference.module, reference.name) else {
             continue;
         };
-        let end = lexed.tokens[reference.last].end;
+        let Some((start, end)) = lexed.span(reference.first, reference.last) else {
+            continue;
+        };
         edits.push(Edit {
-            start: lexed.tokens[reference.first].start,
+            start,
             end,
             text: literal.to_owned(),
         });
@@ -281,7 +283,7 @@ pub fn revert_text(
             }
         }
     }
-    let still_used = (0..lexed.tokens.len()).any(|index| {
+    let still_used = (0..lexed.len()).any(|index| {
         lexed.is_ident(source, index, "page_objects")
             && !restored.contains(&index)
             && !(index > 0 && lexed.is_ident(source, index - 1, "mod"))
@@ -313,9 +315,7 @@ fn reference<'a>(source: &'a str, lexed: &Lexed, index: usize) -> Option<Referen
     let colons = [index + 1, index + 2, index + 4, index + 5];
     let words = [index + 3, index + 6];
     if !colons.iter().all(|at| lexed.is_punct(*at, b':'))
-        || !words
-            .iter()
-            .all(|at| lexed.tokens.get(*at).is_some_and(|t| t.kind == Kind::Ident))
+        || !words.iter().all(|at| lexed.is_kind(*at, Kind::Ident))
     {
         return None;
     }
@@ -342,33 +342,11 @@ fn reference<'a>(source: &'a str, lexed: &Lexed, index: usize) -> Option<Referen
 /// The edit that declares `mod page_objects;`, unless the file has the module already: a new
 /// line above the first item (and above its docs), after the inner attributes.
 fn declare_module(source: &str, lexed: &Lexed) -> Option<Edit> {
-    let mut depth = 0_usize;
-    for (index, token) in lexed.tokens.iter().enumerate() {
-        match token.kind {
-            Kind::Punct(b'{') => depth += 1,
-            Kind::Punct(b'}') => depth = depth.saturating_sub(1),
-            Kind::Ident
-                if depth == 0
-                    && lexed.is_ident(source, index, "mod")
-                    && lexed.is_ident(source, index + 1, "page_objects") =>
-            {
-                return None;
-            }
-            _ => {}
-        }
+    if lexed.has_top_level_mod(source, "page_objects") {
+        return None;
     }
-    let mut first = 0;
-    while lexed.is_punct(first, b'#')
-        && lexed.is_punct(first + 1, b'!')
-        && lexed.is_punct(first + 2, b'[')
-    {
-        match lexed.partner[first + 2] {
-            Some(close) => first = close + 1,
-            None => break,
-        }
-    }
-    let token = lexed.tokens.get(first)?;
-    let mut at = line_start(source, token.start);
+    let first_start = lexed.first_item_start()?;
+    let mut at = line_start(source, first_start);
     while at > 0 {
         let previous = line_start(source, at - 1);
         if source
@@ -389,41 +367,27 @@ fn declare_module(source: &str, lexed: &Lexed) -> Option<Edit> {
 
 /// The edit that removes the line `mod page_objects;`, if the file has exactly that line.
 fn module_line(source: &str, lexed: &Lexed) -> Option<Edit> {
-    let mut depth = 0_usize;
-    for (index, token) in lexed.tokens.iter().enumerate() {
-        match token.kind {
-            Kind::Punct(b'{') => depth += 1,
-            Kind::Punct(b'}') => depth = depth.saturating_sub(1),
-            Kind::Ident
-                if depth == 0
-                    && lexed.is_ident(source, index, "mod")
-                    && lexed.is_ident(source, index + 1, "page_objects")
-                    && lexed.is_punct(index + 2, b';') =>
-            {
-                let start = line_start(source, token.start);
-                let end = line_end(source, token.start);
-                if source.get(start..text_end(source, end)) != Some(MODULE_LINE) {
-                    return None;
-                }
-                return Some(Edit {
-                    start,
-                    end: (end + 1).min(source.len()),
-                    text: String::new(),
-                });
-            }
-            _ => {}
-        }
+    let token_start = lexed.top_level_mod_semicolon_start(source, "page_objects")?;
+    let start = line_start(source, token_start);
+    let end = line_end(source, token_start);
+    if source.get(start..text_end(source, end)) != Some(MODULE_LINE) {
+        return None;
     }
-    None
+    Some(Edit {
+        start,
+        end: (end + 1).min(source.len()),
+        text: String::new(),
+    })
 }
 
 /// Reads the text of a page objects file.
 fn read_objects(text: &str) -> Result<PageObjects, SeleniumBaseError> {
-    PageObjects::parse(text).map_err(|message| {
-        SeleniumBaseError::invalid_config(format!(
+    match PageObjects::parse(text) {
+        Ok(objects) => Ok(objects),
+        Err(message) => Err(SeleniumBaseError::invalid_config(format!(
             "{PAGE_OBJECTS_FILE} cannot be read: {message}; move it aside or fix it"
-        ))
-    })
+        ))),
+    }
 }
 
 /// The error for a file that cannot be read or written.

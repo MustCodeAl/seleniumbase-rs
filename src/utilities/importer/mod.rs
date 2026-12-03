@@ -1,20 +1,20 @@
 //! Converting Playwright and Puppeteer tests and scripts into Rust tests for
-//! the pure CDP engine ([`sb_cdp`](crate::sb_cdp)).
+//! the pure CDP engine (`sb_cdp`).
 //!
 //! [`import_playwright`] reads `@playwright/test` files, `playwright codegen`
 //! output and pytest-playwright, sync and async Python scripts.
 //! [`import_puppeteer`] reads Puppeteer scripts, jest-puppeteer and Mocha
 //! tests, and the Chrome DevTools Recorder's JSON export. Both write one
-//! `#[tokio::test]` per test that launches a [`Browser`](crate::sb_cdp::Browser)
-//! and drives its page with [`Page`](crate::sb_cdp::Page) and
-//! [`Locator`](crate::sb_cdp::Locator) calls, the way
-//! [`ActionRecorder::to_cdp_test`](crate::api::recorder::ActionRecorder::to_cdp_test)
+//! `#[tokio::test]` per test that launches a `sb_cdp::Browser`
+//! and drives its page with `sb_cdp::Page` and
+//! `sb_cdp::Locator` calls, the way
+//! `ActionRecorder::to_cdp_test`
 //! writes a recording.
 //!
 //! Anything the importer does not convert (request interception, event
 //! handlers, popups, loops, conditionals, helper functions, page objects,
 //! fixtures other than the page) is kept in place as a
-//! `// TODO(playwright): <statement>` (or `TODO(puppeteer)`) comment with an
+//! placeholder comment (`playwright` or `puppeteer`) with an
 //! [`ImportDiagnostic`] naming its line, so nothing is dropped silently;
 //! [`ScriptImport::is_complete`] is then `false`. `docs/playwright-migration.md`
 //! and `docs/puppeteer-migration.md` list every mapping.
@@ -51,19 +51,18 @@ mod program;
 pub(crate) mod pyconv;
 mod recorder;
 mod script_import;
-mod script_import_options;
+pub(crate) mod script_import_options;
 
 mod selector;
 mod translate;
 
 use crate::error::ErrorKind;
 use std::collections::HashSet;
-use std::fmt;
-use std::path::Path;
 
-pub use crate::utilities::python_importer::{ImportDiagnostic, ImportSeverity};
 pub use script_import::ScriptImport;
-pub use script_import_options::ScriptImportOptions;
+pub use script_import_options::{
+    ImportDiagnostic, ImportSeverity, ScriptImportOptions, ScriptLanguage,
+};
 
 use crate::SeleniumBaseError;
 
@@ -75,100 +74,6 @@ use translate::{Flavor, Translator, Var};
 /// The largest source file the importers read: 2 MB.
 pub const MAX_SOURCE_BYTES: usize = 2 * 1024 * 1024;
 
-/// The language of a source file.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
-pub enum ScriptLanguage {
-    /// JavaScript (`.js`, `.mjs`, `.cjs`).
-    JavaScript,
-    /// TypeScript (`.ts`, `.mts`, `.cts`); type annotations are read past.
-    TypeScript,
-    /// Python (`.py`).
-    Python,
-    /// The Chrome DevTools Recorder's JSON export (`.json`), for Puppeteer.
-    RecorderJson,
-}
-
-impl ScriptLanguage {
-    /// The language a file extension stands for, if it is one of ours.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use std::path::Path;
-    /// use seleniumbase_rs::utilities::importer::ScriptLanguage;
-    ///
-    /// assert_eq!(ScriptLanguage::from_path(Path::new("login.spec.ts")), Some(ScriptLanguage::TypeScript));
-    /// assert_eq!(ScriptLanguage::from_path(Path::new("test_login.py")), Some(ScriptLanguage::Python));
-    /// assert_eq!(ScriptLanguage::from_path(Path::new("notes.txt")), None);
-    /// ```
-    #[must_use]
-    pub fn from_path(path: &Path) -> Option<Self> {
-        let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-        match extension.as_str() {
-            "js" | "mjs" | "cjs" | "jsx" => Some(Self::JavaScript),
-            "ts" | "mts" | "cts" | "tsx" => Some(Self::TypeScript),
-            "py" => Some(Self::Python),
-            "json" => Some(Self::RecorderJson),
-            _ => None,
-        }
-    }
-
-    /// Guesses the language from the source text: a JSON object with
-    /// `"steps"` is a Recorder export, Python is recognised by `def` and its
-    /// Playwright imports, TypeScript by type annotations; anything else is
-    /// JavaScript.
-    #[must_use]
-    pub fn detect(source: &str) -> Self {
-        let trimmed = source.trim_start_matches('\u{feff}').trim_start();
-        if trimmed.starts_with('{') && trimmed.contains("\"steps\"") {
-            return Self::RecorderJson;
-        }
-        let python = source.lines().any(|line| {
-            let line = line.trim_start();
-            line.starts_with("def ")
-                || line.starts_with("async def ")
-                || line.starts_with("from playwright.")
-                || line.starts_with("import pytest")
-                || line.starts_with("with sync_playwright()")
-        });
-        if python {
-            return Self::Python;
-        }
-        let typescript = [
-            ": Page",
-            ": Browser",
-            ": Locator",
-            "import type ",
-            "interface ",
-            ": string",
-            ": number",
-            ": Promise<",
-        ]
-        .iter()
-        .any(|marker| source.contains(marker));
-        if typescript {
-            Self::TypeScript
-        } else {
-            Self::JavaScript
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::JavaScript => "JavaScript",
-            Self::TypeScript => "TypeScript",
-            Self::Python => "Python",
-            Self::RecorderJson => "Recorder JSON",
-        }
-    }
-}
-
-impl fmt::Display for ScriptLanguage {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.name())
-    }
-}
-
 /// Converts Playwright tests or a Playwright script (JavaScript, TypeScript
 /// or Python) into Rust tests for the pure CDP engine.
 ///
@@ -178,7 +83,7 @@ impl fmt::Display for ScriptLanguage {
 /// [`MAX_SOURCE_BYTES`] or a Recorder JSON file, and
 /// [`ErrorKind::Parse`] when the source cannot be tokenized (a string
 /// or comment that is never closed). Statements the importer does not convert
-/// are not errors: they become `TODO`s and diagnostics.
+/// are not errors: they become unconverted placeholder comments and diagnostics.
 pub fn import_playwright(
     source: &str,
     options: &ScriptImportOptions,
@@ -313,16 +218,10 @@ fn import(
             add_test(name, case.skip.clone(), lines, &mut names);
         }
         if structure.cases.is_empty() {
-            translator.diagnostics.push(ImportDiagnostic {
-                line: 1,
-                severity: ImportSeverity::Warning,
-                message: format!("no {tag} test or script was found"),
-            });
+            translator.warn_empty(tag);
         }
     }
-    let rust = emit::render(tool, &tests, &file_todos, &translator.needs);
-    let mut diagnostics = translator.diagnostics;
-    diagnostics.sort_by_key(|diagnostic| diagnostic.line);
+    let (rust, diagnostics) = translator.render_script(tool, &tests, &file_todos);
     Ok(ScriptImport {
         rust,
         diagnostics,

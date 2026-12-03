@@ -11,11 +11,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use super::apply::{Job, Scope, Task, perform, registered};
-use super::client::Client;
+use super::client::{Client, parse_clients};
 use super::entry::{Entry, Existing, LaunchSpec, Only, names};
 use super::env::Env;
-use super::report::ClientReport;
-use super::{check_name, parse_clients};
+use super::report::{ClientReport, check_name};
 
 /// What `repair` was asked for.
 #[derive(Clone, Debug)]
@@ -163,7 +162,7 @@ impl<'a> Probe<'a> {
 
 /// `path` with its links resolved, or as it is when it cannot be (a program that is not there).
 fn resolved(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    super::fsx::canonicalize_or_warn(path)
 }
 
 /// What an entry's command turns out to be.
@@ -519,8 +518,16 @@ fn settle(
     for warning in &report.warnings {
         let _ = writeln!(err, "warning: {}: {warning}", client.id());
     }
-    let _ = report.print_preview(out);
-    let _ = report.print_problem(out, err);
+    if let Err(error) = report.print_preview(out)
+        && error.kind() != std::io::ErrorKind::BrokenPipe
+    {
+        tracing::warn!(%error, "failed to print repair preview");
+    }
+    if let Err(error) = report.print_problem(out, err)
+        && error.kind() != std::io::ErrorKind::BrokenPipe
+    {
+        tracing::warn!(%error, "failed to print repair problem");
+    }
     let wrote = if report.problem.is_some() {
         report.exit_code()
     } else {

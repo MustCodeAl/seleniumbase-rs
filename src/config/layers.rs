@@ -1,5 +1,5 @@
-//! The layers of the settings: what the two providers [`EnvVars`](super::env_vars::EnvVars)
-//! and [`SettingsFile`](super::settings_file::SettingsFile) have in common, and the one place
+//! The layers of the settings: what the two providers `EnvVars`
+//! and `SettingsFile` have in common, and the one place
 //! where [`figment`] merges them.
 //!
 //! The settings of a run come from up to four sources, each over the one before: the defaults,
@@ -13,14 +13,23 @@
 //!
 //! Nothing in this module is public: no figment type is part of the API of the crate.
 
-use std::collections::BTreeMap;
-
 use figment::value::{Dict, Empty, Map, Tag, Value};
 use figment::{Figment, Metadata, Profile, Provider};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 
-use crate::config::settings::{Settings, SettingsProblem};
-use crate::config::text;
+use crate::config::text::Inputs;
 use crate::error::SeleniumBaseError;
+
+/// Something wrong with the settings, and where it came from.
+#[derive(Debug)]
+pub struct SettingsProblem {
+    /// The settings file, an `SB_*` variable, or `validation` or `plugins` for a check of the
+    /// result.
+    pub source: String,
+    /// What is wrong.
+    pub error: SeleniumBaseError,
+}
 
 /// The settings one source gives, as a dictionary at the paths of the serialized [`Settings`],
 /// and what the source is called in an error.
@@ -54,11 +63,13 @@ impl Layer {
         Self::new(Metadata::named("defaults"), Dict::new())
     }
 
-    /// The settings `settings` already have, as one layer: the lowest source when variables or
-    /// explicit pairs are laid over a `Settings` that code built.
-    pub(crate) fn of_settings(settings: &Settings) -> Result<Self, SeleniumBaseError> {
-        match Value::serialize(settings).map_err(unserializable)? {
-            Value::Dict(_, dict) => Ok(Self::new(Metadata::named("code"), dict)),
+    /// Serializes `value` as one layer named `source`.
+    pub(crate) fn from_serializable<T: Serialize>(
+        source: &'static str,
+        value: &T,
+    ) -> Result<Self, SeleniumBaseError> {
+        match Value::serialize(value).map_err(unserializable)? {
+            Value::Dict(_, dict) => Ok(Self::new(Metadata::named(source), dict)),
             other => Err(SeleniumBaseError::invalid_config(format!(
                 "the settings serialize as {}, not as a table",
                 other.to_actual()
@@ -102,51 +113,6 @@ impl Provider for Layer {
     }
 }
 
-/// What a source gave for a variable of [`Inputs`].
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Given {
-    /// The text of the variable, or of the flat key of a settings file.
-    Text(String),
-    /// The items of the array form of a flat key of a settings file
-    /// (`chromium_arg = ["--a", "--b"]`).
-    Items(Vec<String>),
-}
-
-/// The variables that no path of the settings holds by itself, as the layers gave them.
-///
-/// A setting that two variables write together (the virtual display and its size, the
-/// DevTools events of every session and of the undetected ones, the Chromium switches and
-/// the features they name) cannot be read one source at a time: half of it may come from the
-/// file and half from the environment, and what a source's half shows in the settings (a size
-/// with no display) may be nothing. So each source keeps the variables it gave, as it was
-/// given, the source nearest the top that gives a variable decides it, and the setting is
-/// worked out from the variables of all the sources once the layers are merged
-/// ([`text::replay`]).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Inputs {
-    given: BTreeMap<&'static str, Given>,
-}
-
-impl Inputs {
-    /// Records what a source gave for `variable`; a later record replaces an earlier one.
-    pub(crate) fn give(&mut self, variable: &'static str, given: Given) {
-        self.given.insert(variable, given);
-    }
-
-    /// What the layers gave for `variable`, if anything.
-    pub(crate) fn get(&self, variable: &str) -> Option<&Given> {
-        self.given.get(variable)
-    }
-
-    /// The inputs `over` laid over these: for each variable `over` gives, its value replaces
-    /// ours.
-    pub(crate) fn lay(&mut self, over: &Self) {
-        for (variable, given) in &over.given {
-            self.given.insert(variable, given.clone());
-        }
-    }
-}
-
 /// A setting that a source refused, and the row of the option table it belongs to. The
 /// problems of all sources are listed in the order of the rows, whichever source gave each.
 pub(crate) struct Refused {
@@ -156,27 +122,28 @@ pub(crate) struct Refused {
     pub(crate) problem: SettingsProblem,
 }
 
-/// The settings of `layers`, the first layer lowest, deserialized.
-///
-/// # Errors
-///
-/// The figment error of the first value that is not a setting of its type; it carries the
-/// metadata of the layer the value came from and the path of the key.
-pub(crate) fn extract(layers: &[&Layer]) -> Result<Settings, Box<figment::Error>> {
+/// Merges `layers`, extracts `T`, and lets `finish` post-process it with merged variable inputs.
+pub(crate) fn extract_with<T: DeserializeOwned>(
+    layers: &[&Layer],
+    finish: impl FnOnce(&mut T, &Inputs) -> Result<(), SeleniumBaseError>,
+) -> Result<T, Box<figment::Error>> {
     let mut figment = Figment::new();
     let mut inputs = Inputs::default();
     for layer in layers {
         figment = figment.merge(*layer);
         inputs.lay(&layer.inputs);
     }
-    let mut settings: Settings = figment.extract().map_err(Box::new)?;
-    // A switch that a higher layer turned off is no entry: the map holds the switches that are on.
-    settings.browser.switches.retain(|_, on| *on);
-    // The settings that several variables write are worked out from the variables of all the
-    // layers, now that the layers are merged.
-    text::replay(&mut settings, &inputs)
-        .map_err(|error| Box::new(figment::Error::from(error.to_string())))?;
-    Ok(settings)
+    let mut value: T = figment.extract().map_err(Box::new)?;
+    finish(&mut value, &inputs)
+        .map_err(|error| Box::new(figment::Error::from(format!("{error:#}"))))?;
+    Ok(value)
+}
+
+/// Constructs a single-entry layer for probing `path` with `candidate`.
+pub(crate) fn probe_layer(path: &str, candidate: Value) -> Layer {
+    let mut dict = Dict::new();
+    put(&mut dict, path, candidate);
+    Layer::new(Metadata::named("probe"), dict)
 }
 
 /// What a figment error says, naming its source: the layer's name, the key as that source
@@ -239,24 +206,6 @@ pub(crate) fn flag(on: bool) -> Value {
 /// An empty list.
 pub(crate) fn no_items() -> Value {
     Value::Array(Tag::Default, Vec::new())
-}
-
-/// The value that is the default of the setting at `path` of the serialized settings, for a
-/// setting the serializer leaves out when it holds its default (`skip_serializing_if`: an
-/// option that is unset, a list with no item, a switch that is off).
-///
-/// A source that gave such a setting a value that is its default must still win over a lower
-/// source, so its layer needs a value at the path. The type of the setting decides which value
-/// is the default, so each of the three that stand for it is tried on the settings, and the
-/// first that they accept is the one. `None` for a path none of them stands for.
-pub(crate) fn empty_at(path: &str) -> Option<Value> {
-    [nothing(), no_items(), flag(false)]
-        .into_iter()
-        .find(|candidate| {
-            let mut dict = Dict::new();
-            put(&mut dict, path, candidate.clone());
-            extract(&[&Layer::new(Metadata::named("probe"), dict)]).is_ok()
-        })
 }
 
 fn forget_at(dict: &mut Dict, path: &[String]) -> bool {
@@ -337,6 +286,7 @@ mod tests {
 
     #[test]
     fn the_inputs_of_a_higher_layer_replace_the_lower_ones_variable_by_variable() {
+        use crate::config::text::Given;
         let given = |text: &str| Given::Text(text.to_owned());
         let mut inputs = Inputs::default();
         inputs.give("SB_XVFB", given("true"));
@@ -353,56 +303,6 @@ mod tests {
             Some(&Given::Items(vec!["--a".to_owned()]))
         );
         assert_eq!(inputs.get("SB_DISABLE_FEATURES"), None);
-    }
-
-    #[test]
-    fn the_default_of_a_setting_the_serializer_leaves_out_is_the_value_its_type_accepts() {
-        // An option that is unset, a list with no item and a switch that is off.
-        assert!(matches!(
-            empty_at("browser.debugging_port"),
-            Some(Value::Empty(_, Empty::None))
-        ));
-        assert!(matches!(
-            empty_at("browser.extensions"),
-            Some(Value::Array(_, items)) if items.is_empty()
-        ));
-        assert!(matches!(
-            empty_at("report.dashboard"),
-            Some(Value::Bool(_, false))
-        ));
-        // A number and an enum take the unset value too (figment leaves the field out and serde
-        // fills its default), so a field that gains `skip_serializing_if` later is covered.
-        assert!(matches!(
-            empty_at("run.timeout_multiplier"),
-            Some(Value::Empty(_, Empty::None))
-        ));
-        assert!(matches!(empty_at("test.runner"), Some(Value::Empty(..))));
-        // A field the group does not have is refused as well.
-        assert!(empty_at("run.no_such_field").is_none());
-    }
-
-    #[test]
-    fn an_unset_value_over_a_number_or_a_name_leaves_the_default_of_the_setting() {
-        let mut low = Dict::new();
-        put(&mut low, "run.timeout_multiplier", Value::from(3_u32));
-        put(&mut low, "test.runner", text("nextest"));
-        let mut high = Dict::new();
-        put(&mut high, "run.timeout_multiplier", nothing());
-        put(&mut high, "test.runner", nothing());
-        let low = Layer::new(Metadata::named("low"), low);
-        let high = Layer::new(Metadata::named("high"), high);
-        let over = extract(&[&low, &high]).expect("the layers are settings");
-        let lone = extract(&[&low]).expect("the layer is settings");
-        let seen = |settings: &Settings| {
-            let whole = serde_json::to_value(settings).expect("the settings serialize");
-            (
-                whole["run"]["timeout_multiplier"].clone(),
-                whole["test"]["runner"].clone(),
-            )
-        };
-        let defaults = seen(&Settings::default());
-        assert_ne!(seen(&lone), defaults, "the lower layer sets both");
-        assert_eq!(seen(&over), defaults);
     }
 
     #[test]

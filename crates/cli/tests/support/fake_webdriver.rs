@@ -145,7 +145,9 @@ fn answer(mut stream: TcpStream, seen: &Mutex<Vec<Seen>>, recorded: &str) {
          Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    let _ = stream.write_all(response.as_bytes());
+    if let Err(error) = stream.write_all(response.as_bytes()) {
+        eprintln!("fake webdriver write failed: {error}");
+    }
 }
 
 /// The method, target and JSON body of the request on `stream`.

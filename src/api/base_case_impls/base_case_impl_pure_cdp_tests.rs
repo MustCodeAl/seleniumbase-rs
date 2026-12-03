@@ -469,11 +469,11 @@ mod tests_pure_cdp {
         let (sb, mock) = case().await;
         Page::one().script(&mock);
         one_cookie(&mock);
-        let path = std::env::temp_dir().join(format!("sbrs-pure-cdp-cookies-{}.json", std::process::id()));
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("cookies.json");
 
         sb.save_cookies_to_path(&path).await.unwrap();
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        let _ = std::fs::remove_file(&path);
 
         assert_eq!(saved[0]["name"], json!("sid"));
         assert_eq!(saved[0]["value"], json!("abc"));
@@ -649,7 +649,7 @@ mod tests_pure_cdp {
     async fn an_action_that_opens_a_dialog_is_let_go_instead_of_waited_for() {
         let (browser, mock) = Browser::new_mocked();
         let page = browser.default_page().await.unwrap();
-        let watch = crate::browser::session::DialogWatch::start(&page);
+        let watch = crate::browser::dialogs::DialogWatch::start(&page);
         let emitter = mock.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(30)).await;

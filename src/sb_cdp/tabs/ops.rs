@@ -1,0 +1,907 @@
+//! Core protocol lifecycle operations over `BrowserCore`, `ContextCore`, and `TabCore`.
+
+#[cfg(feature = "plugins")]
+use std::panic::AssertUnwindSafe;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+#[cfg(feature = "plugins")]
+use futures_util::FutureExt as _;
+#[cfg(feature = "plugins")]
+use seleniumbase_rs_plugin::{
+    BrowserFamily, BrowserHandle, BrowserId, Clock, ContextHandle, ContextId, ContextSettings,
+    Engine, ExtensionWorker, LoadedExtension, NavOrigin, NavOutcome, Navigation, PageHandle,
+    PageId, PluginError, Prompt, Result as PluginResult, Sink, TaskContext, async_trait,
+};
+#[cfg(feature = "plugins")]
+use serde_json::Value;
+use serde_json::json;
+
+use super::channel::{CHANNEL_SESSION, CHANNEL_TARGET};
+use super::client::Client;
+use super::context_options::{ContextOptions, ContextRoute};
+#[cfg(any(test, feature = "test-util"))]
+use super::core::MOCK_WS_URL;
+use super::core::{
+    BrowserCore, ContextCore, ContextTarget, DEFAULT_DOWNLOAD_DIR, GRACEFUL_CLOSE, LOCAL_HOST,
+    TabCore, TargetKind, devtools_authority,
+};
+use super::launch::{LaunchOptions, Proxy, launch};
+#[cfg(feature = "plugins")]
+use super::plugin_hooks::{refused, service_workers};
+#[cfg(feature = "webdriver")]
+use super::proxy_auth::Credentials;
+use super::sync::locked;
+use super::types::{DEFAULT_TIMEOUT, plain_url};
+#[cfg(feature = "plugins")]
+use crate::base::plugin_guard as guard;
+#[cfg(feature = "plugins")]
+use crate::base::plugin_timer::TokioTimer;
+use crate::base::urls::normalize_page_url;
+use crate::error::{ErrorKind, SeleniumBaseError};
+
+/// Enables tab protocol domains, injects helpers, and installs plugin network/hooks.
+async fn prepare_session(
+    browser: &BrowserCore,
+    target: &str,
+    session: &str,
+) -> Result<(), SeleniumBaseError> {
+    browser.prepare_base_session(session).await?;
+    #[cfg(feature = "plugins")]
+    super::plugin_network::start_router(browser, target, session).await?;
+    #[cfg(feature = "plugins")]
+    {
+        let tab = TabCore::new(
+            browser.clone(),
+            target.into(),
+            session.into(),
+            DEFAULT_TIMEOUT,
+        );
+        let plugin_tab = PluginTab::new(tab);
+        super::plugin_hooks::on_page_created(&browser.inner().options.plugins, &plugin_tab).await?;
+    };
+    #[cfg(not(feature = "plugins"))]
+    let _ = target;
+    Ok(())
+}
+
+/// Returns the attached session id for `id`, preparing the session on first attach.
+async fn session_for(browser: &BrowserCore, id: &str) -> Result<Arc<str>, SeleniumBaseError> {
+    let known = locked(&browser.inner().sessions).get(id).cloned();
+    if let Some(session) = known {
+        return Ok(session);
+    }
+    let session: Arc<str> = if browser.inner().client.is_channel() {
+        if id != CHANNEL_TARGET {
+            return Err(SeleniumBaseError::cdp_driver(format!(
+                "a browser over a DevTools channel has the one page {CHANNEL_TARGET:?}, not {id:?}"
+            )));
+        }
+        CHANNEL_SESSION.into()
+    } else {
+        let response = browser
+            .execute(
+                "Target.attachToTarget",
+                json!({ "targetId": id, "flatten": true }),
+            )
+            .await?;
+        response["sessionId"]
+            .as_str()
+            .ok_or_else(|| SeleniumBaseError::cdp_driver("attach returned no sessionId"))?
+            .into()
+    };
+    prepare_session(browser, id, &session).await?;
+    browser.note_page(id);
+    locked(&browser.inner().sessions).insert(id.to_owned(), Arc::clone(&session));
+    Ok(session)
+}
+
+/// Attaches to target `id` and returns its [`TabCore`].
+pub(super) async fn attach_tab_core(
+    browser: &BrowserCore,
+    id: &str,
+) -> Result<TabCore, SeleniumBaseError> {
+    let session = session_for(browser, id).await?;
+    Ok(TabCore::new(
+        browser.clone(),
+        id.into(),
+        session,
+        DEFAULT_TIMEOUT,
+    ))
+}
+
+/// Returns the first tab core, opening a blank one if none exists.
+pub(super) async fn default_tab_core(browser: &BrowserCore) -> Result<TabCore, SeleniumBaseError> {
+    match browser.list_pages().await?.into_iter().next() {
+        Some(info) => attach_tab_core(browser, &info.id).await,
+        None => open_tab_core(browser, None, TargetKind::Tab, None).await,
+    }
+}
+
+/// Returns the most recently opened tab core.
+pub(super) async fn newest_tab_core(browser: &BrowserCore) -> Result<TabCore, SeleniumBaseError> {
+    let infos = browser.list_pages().await?;
+    let newest = infos
+        .last()
+        .ok_or_else(SeleniumBaseError::session_not_started)?;
+    attach_tab_core(browser, &newest.id).await
+}
+
+/// Picks one open tab by target id or URL substring and attaches to it.
+pub(super) async fn select_tab_core(
+    browser: &BrowserCore,
+    selector: &str,
+) -> Result<TabCore, SeleniumBaseError> {
+    if selector.is_empty() {
+        return Err(SeleniumBaseError::invalid_config(
+            "a tab selector (a target id or part of a URL) cannot be empty",
+        ));
+    }
+    let tabs = browser.list_pages().await?;
+    let chosen = tabs
+        .iter()
+        .find(|tab| tab.id == selector)
+        .or_else(|| tabs.iter().find(|tab| tab.url.contains(selector)))
+        .ok_or_else(|| {
+            SeleniumBaseError::cdp_driver(format!(
+                "no open tab has the target id or URL text {selector:?}"
+            ))
+        })?;
+    attach_tab_core(browser, &chosen.id).await
+}
+
+/// Creates a new tab or window on `browser` and navigates it to `url` if given.
+pub(super) async fn open_tab_core(
+    browser: &BrowserCore,
+    url: Option<&str>,
+    kind: TargetKind,
+    context: Option<ContextTarget<'_>>,
+) -> Result<TabCore, SeleniumBaseError> {
+    if browser.inner().client.is_channel() {
+        return Err(SeleniumBaseError::cdp_driver(
+            "a browser over a DevTools channel drives the one page the channel reaches; \
+             it cannot open tabs or windows",
+        ));
+    }
+    let mut params =
+        json!({ "url": "about:blank", "newWindow": matches!(kind, TargetKind::Window) });
+    if let Some(context) = &context {
+        params["browserContextId"] = json!(context.id);
+    }
+    let response = browser.execute("Target.createTarget", params).await?;
+    let id = response["targetId"]
+        .as_str()
+        .ok_or_else(|| SeleniumBaseError::cdp_driver("Target.createTarget returned no targetId"))?;
+    browser.note_page(id);
+    #[cfg(feature = "plugins")]
+    if let Some(context) = &context {
+        locked(&browser.inner().tab_contexts).insert(id.to_owned(), context.id.to_owned());
+    }
+
+    let session = match session_for(browser, id).await {
+        Ok(session) => session,
+        Err(error) => {
+            if matches!(error.kind(), ErrorKind::Plugin { .. }) {
+                browser.forget_page(id);
+                browser.close_rejected_target(id).await;
+            }
+            return Err(error);
+        }
+    };
+    if let Some(credentials) = context.and_then(|context| context.credentials) {
+        browser.inner().auth.register(&session, credentials.clone());
+        browser.enable_tab_proxy_login(&session).await?;
+        browser.ensure_proxy_auth();
+    }
+    let tab = TabCore::new(browser.clone(), id.into(), session, DEFAULT_TIMEOUT);
+    if let Some(url) = url
+        && let Err(error) = goto_tab(&tab, url).await
+    {
+        if matches!(error.kind(), ErrorKind::Plugin { .. }) {
+            browser.close_rejected_target(id).await;
+            browser.forget_page(id);
+        }
+        return Err(error);
+    }
+    Ok(tab)
+}
+
+async fn create_context_core(
+    browser: &BrowserCore,
+    options: ContextOptions,
+) -> Result<ContextCore, SeleniumBaseError> {
+    let mut params = json!({});
+    let bypass = options.bypass_hosts();
+    if let Some(proxy) = options.proxy_config() {
+        params["proxyServer"] = json!(proxy.server());
+        if !bypass.is_empty() {
+            params["proxyBypassList"] = json!(bypass.join(";"));
+        }
+    }
+    let response = browser
+        .execute("Target.createBrowserContext", params)
+        .await?;
+    let id = response["browserContextId"].as_str().ok_or_else(|| {
+        SeleniumBaseError::cdp_driver("Target.createBrowserContext returned no browserContextId")
+    })?;
+    if let Some(proxy) = options.proxy_config() {
+        locked(&browser.inner().context_routes).insert(
+            id.to_owned(),
+            ContextRoute {
+                proxy: proxy.clone(),
+                bypass: bypass.to_vec(),
+            },
+        );
+    }
+    Ok(ContextCore::new(
+        browser.clone(),
+        id.into(),
+        options
+            .proxy_config()
+            .and_then(Proxy::credentials)
+            .map(|(user, pass)| (user.to_owned(), pass.to_owned())),
+    ))
+}
+
+pub(super) async fn new_context_core(
+    browser: &BrowserCore,
+    options: ContextOptions,
+) -> Result<ContextCore, SeleniumBaseError> {
+    #[cfg(feature = "plugins")]
+    let options =
+        super::plugin_hooks::before_context(&browser.inner().options.plugins, options).await?;
+    let context = create_context_core(browser, options).await?;
+    #[cfg(feature = "plugins")]
+    {
+        let link = ContextLink::new(context.clone());
+        if let Err(error) =
+            super::plugin_hooks::on_context_created(&browser.inner().options.plugins, &link).await
+        {
+            if let Err(failure) = dispose_context(&context).await {
+                tracing::event!(
+                    name: "cdp.plugin.context.dispose_failed",
+                    tracing::Level::WARN,
+                    error = %failure,
+                    "a context a plugin stopped could not be disposed of: {{error}}",
+                );
+            }
+            return Err(error);
+        }
+    }
+    Ok(context)
+}
+
+pub(super) async fn open_context_page(
+    context: &ContextCore,
+    url: Option<&str>,
+) -> Result<TabCore, SeleniumBaseError> {
+    let kind = if context.has_pages() {
+        TargetKind::Tab
+    } else {
+        TargetKind::Window
+    };
+    let tab = open_tab_core(
+        &context.data().browser,
+        url,
+        kind,
+        Some(ContextTarget {
+            id: &context.data().id,
+            credentials: context.data().credentials.as_ref(),
+        }),
+    )
+    .await?;
+    context.record_page(&tab.data().id);
+    Ok(tab)
+}
+
+pub(super) async fn dispose_context(context: &ContextCore) -> Result<(), SeleniumBaseError> {
+    let outcome = context.dispose_base().await;
+    #[cfg(feature = "plugins")]
+    if outcome.is_ok() && !context.data().gone.swap(true, Ordering::SeqCst) {
+        super::plugin_hooks::on_context_closed(
+            &context.data().browser.inner().options.plugins,
+            &context.data().id,
+        )
+        .await;
+    }
+    outcome
+}
+
+pub(super) async fn goto_tab(tab: &TabCore, url: &str) -> Result<(), SeleniumBaseError> {
+    tab.traced(
+        "goto",
+        String::new,
+        || Some(plain_url(url)),
+        goto_tab_untraced(tab, url),
+    )
+    .await
+}
+
+async fn goto_tab_untraced(tab: &TabCore, url: &str) -> Result<(), SeleniumBaseError> {
+    let url = normalize_page_url(url)?;
+    #[cfg(feature = "plugins")]
+    if !tab.data().browser.inner().options.plugins.is_empty() {
+        return navigate_tab(tab, url, NavOrigin::Program).await;
+    }
+    tab.load(url).await
+}
+
+/// Whether the tab, at `current`, is already on `wanted`.
+pub(super) fn is_same_page(current: &str, wanted: &str) -> bool {
+    crate::base::urls::is_same_page_url(current, wanted)
+}
+
+#[cfg(feature = "plugins")]
+fn forward_protocol_events(browser: &BrowserCore) {
+    let names = browser.inner().options.plugins.protocol_events();
+    if names.is_empty() {
+        return;
+    }
+    let mut events = browser.inner().client.events();
+    let inner = browser.downgrade();
+    let task = tokio::spawn(async move {
+        while let Some(event) = events.next().await {
+            if !names.contains(&event.method) {
+                continue;
+            }
+            let Some(inner) = inner.upgrade() else {
+                break;
+            };
+            let core = BrowserCore::from_inner(inner);
+            super::plugin_hooks::deliver_event(
+                &core.inner().options.plugins,
+                &BrowserLink { browser: &core },
+                event,
+            )
+            .await;
+        }
+    });
+    locked(&browser.inner().tasks).push(task);
+}
+
+pub(super) async fn launch_core(options: LaunchOptions) -> Result<BrowserCore, SeleniumBaseError> {
+    if let Some(address) = options.cdp_url().map(str::to_owned) {
+        return attach_endpoint_core(&address, options).await;
+    }
+    #[cfg(feature = "plugins")]
+    let options = super::plugin_hooks::before_launch(options).await?;
+    let launched = launch_retrying_core(&options).await;
+    #[cfg(feature = "plugins")]
+    settle_plugins_core(&launched, &options.plugins).await;
+    launched
+}
+
+async fn launch_retrying_core(options: &LaunchOptions) -> Result<BrowserCore, SeleniumBaseError> {
+    let mut attempt = 0_u8;
+    loop {
+        attempt += 1;
+        match launch_once_core(options).await {
+            Ok(core) => return Ok(core),
+            Err(error) if attempt < 2 && !matches!(error.kind(), ErrorKind::Plugin { .. }) => {
+                tracing::event!(
+                    name: "cdp.browser.launch.retry",
+                    tracing::Level::WARN,
+                    attempt,
+                    error = %error,
+                    "launch attempt {{attempt}} failed, retrying: {{error}}",
+                );
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+async fn launch_once_core(options: &LaunchOptions) -> Result<BrowserCore, SeleniumBaseError> {
+    let launched = launch(options).await?;
+    let client = Arc::new(Client::connect(&launched.ws_url).await?);
+    let core = BrowserCore::from_parts(
+        client,
+        Some(launched.child),
+        launched.profile,
+        Some(launched.guard),
+        (LOCAL_HOST.to_owned(), launched.port),
+        launched.ws_url,
+        options.clone(),
+    );
+    *locked(&core.inner().display) = launched.display;
+
+    start_core(&core).await?;
+    Ok(core)
+}
+
+#[cfg(feature = "plugins")]
+async fn settle_plugins_core(
+    launched: &Result<BrowserCore, SeleniumBaseError>,
+    plugins: &seleniumbase_rs_plugin::PluginSet,
+) {
+    match launched {
+        Ok(core) => core.inner().plugins_open.store(true, Ordering::SeqCst),
+        Err(_) => super::plugin_hooks::on_close(plugins).await,
+    }
+}
+
+async fn start_core(core: &BrowserCore) -> Result<(), SeleniumBaseError> {
+    if core.inner().auth.has_launch_credentials() {
+        core.ensure_proxy_auth();
+    }
+    for dir in &core.inner().options.extensions {
+        let loaded = core
+            .execute(
+                "Extensions.loadUnpacked",
+                json!({ "path": dir.to_string_lossy() }),
+            )
+            .await
+            .map_err(|error| {
+                SeleniumBaseError::new(
+                    ErrorKind::InvalidConfig(format!(
+                        "the extension in {} could not be loaded: {error:#}",
+                        dir.display()
+                    )),
+                    error,
+                )
+            })?;
+        if let Some(id) = loaded["id"].as_str() {
+            locked(&core.inner().extension_ids).push(id.to_owned());
+            #[cfg(feature = "plugins")]
+            locked(&core.inner().loaded_extensions).push((id.to_owned(), dir.clone()));
+        }
+    }
+    #[cfg(feature = "plugins")]
+    super::plugin_hooks::on_browser(
+        &core.inner().options.plugins,
+        &BrowserLink { browser: core },
+    )
+    .await?;
+    #[cfg(feature = "plugins")]
+    forward_protocol_events(core);
+    let tab = default_tab_core(core).await?;
+    core.use_default_download_dir(Path::new(DEFAULT_DOWNLOAD_DIR))
+        .await;
+    if let Some(url) = &core.inner().options.url {
+        goto_tab(&tab, url).await?;
+    }
+    Ok(())
+}
+
+pub(super) async fn attach_core(
+    host: &str,
+    port: u16,
+    options: LaunchOptions,
+) -> Result<BrowserCore, SeleniumBaseError> {
+    attach_endpoint_core(
+        &format!("http://{}", devtools_authority(host, port)),
+        options,
+    )
+    .await
+}
+
+async fn attach_endpoint_core(
+    address: &str,
+    options: LaunchOptions,
+) -> Result<BrowserCore, SeleniumBaseError> {
+    let (endpoint, version) = super::endpoint::resolve(address, options.startup_timeout).await?;
+    let http = url::Url::parse(endpoint.http_url())
+        .map_err(|_error| SeleniumBaseError::cdp_driver("invalid resolved DevTools address"))?;
+    let host = http
+        .host_str()
+        .ok_or_else(|| SeleniumBaseError::cdp_driver("missing DevTools host"))?;
+    let port = http
+        .port_or_known_default()
+        .ok_or_else(|| SeleniumBaseError::cdp_driver("missing DevTools port"))?;
+    let ws_url = endpoint.websocket_url().to_owned();
+    let client =
+        Arc::new(Client::connect(&ws_url).await.map_err(|_error| {
+            SeleniumBaseError::cdp_driver("cannot connect to debugger WebSocket")
+        })?);
+    #[cfg(feature = "plugins")]
+    let version = if version.get("User-Agent").is_none() {
+        let actual = client.send("Browser.getVersion", json!({}), None).await?;
+        json!({ "User-Agent": actual["userAgent"] })
+    } else {
+        version
+    };
+    #[cfg(not(feature = "plugins"))]
+    let _ = version;
+    #[cfg(feature = "plugins")]
+    let options = {
+        let mut options = options;
+        options.plugins = super::plugin_hooks::for_attach(&options.plugins, &version)?;
+        options
+    };
+    let core = BrowserCore::from_parts(
+        client,
+        None,
+        None,
+        None,
+        (host.to_owned(), port),
+        ws_url,
+        options,
+    );
+    core.inner().attached.store(true, Ordering::SeqCst);
+    #[cfg(feature = "plugins")]
+    super::plugin_hooks::on_browser(
+        &core.inner().options.plugins,
+        &BrowserLink { browser: &core },
+    )
+    .await?;
+    #[cfg(feature = "plugins")]
+    core.inner().plugins_open.store(true, Ordering::SeqCst);
+    #[cfg(feature = "plugins")]
+    forward_protocol_events(&core);
+
+    Ok(core)
+}
+
+#[cfg(feature = "webdriver")]
+pub(super) async fn connect_answering_proxy_core(
+    host: &str,
+    port: u16,
+    credentials: Credentials,
+) -> Result<BrowserCore, SeleniumBaseError> {
+    let mut core = attach_core(host, port, LaunchOptions::default()).await?;
+    core.set_proxy_credentials(credentials)?;
+    core.answer_proxy_in_every_tab().await?;
+    Ok(core)
+}
+
+#[cfg(test)]
+pub(super) async fn answering_proxy_core(
+    mut core: BrowserCore,
+    credentials: super::proxy_auth::Credentials,
+) -> Result<BrowserCore, SeleniumBaseError> {
+    core.set_proxy_credentials(credentials)?;
+    core.answer_proxy_in_every_tab().await?;
+    Ok(core)
+}
+
+#[cfg(any(test, feature = "test-util"))]
+pub(super) async fn launch_mocked_core(
+    options: LaunchOptions,
+    mock: &super::mock::MockCtrl,
+) -> Result<BrowserCore, SeleniumBaseError> {
+    #[cfg(feature = "plugins")]
+    let options = super::plugin_hooks::before_launch(options).await?;
+    #[cfg(feature = "plugins")]
+    let plugins = options.plugins.clone();
+    let core = BrowserCore::from_parts(
+        Arc::new(Client::mocked(mock.clone())),
+        None,
+        None,
+        None,
+        (LOCAL_HOST.to_owned(), 0),
+        MOCK_WS_URL.to_owned(),
+        options,
+    );
+    let launched = start_core(&core).await.map(|()| core);
+    #[cfg(feature = "plugins")]
+    settle_plugins_core(&launched, &plugins).await;
+    launched
+}
+
+pub(super) async fn close_core(core: &BrowserCore) -> Result<(), SeleniumBaseError> {
+    #[cfg(feature = "plugins")]
+    if core.inner().plugins_open.swap(false, Ordering::SeqCst) {
+        super::plugin_hooks::before_close(
+            &core.inner().options.plugins,
+            &BrowserLink { browser: core },
+        )
+        .await;
+        super::plugin_hooks::on_close(&core.inner().options.plugins).await;
+    }
+    let tasks: Vec<_> = locked(&core.inner().tasks).drain(..).collect();
+    for task in tasks {
+        task.abort();
+    }
+    if core.inner().attached.load(Ordering::SeqCst) {
+        core.release_attached().await;
+    }
+
+    if let Some(mut child) = core.inner().process.lock().await.take() {
+        let _ =
+            tokio::time::timeout(GRACEFUL_CLOSE, core.execute("Browser.close", json!({}))).await;
+        if tokio::time::timeout(GRACEFUL_CLOSE, child.wait())
+            .await
+            .is_err()
+        {
+            let _ = child.kill().await;
+        }
+    }
+    core.inner().client.close().await;
+    Ok(())
+}
+
+#[cfg(feature = "plugins")]
+pub(super) async fn run_task_core(
+    core: &BrowserCore,
+    name: &str,
+    input: &Value,
+    sink: &dyn Sink,
+    prompt: &dyn Prompt,
+) -> Result<Value, SeleniumBaseError> {
+    let plugins = &core.inner().options.plugins;
+    let named = |error: PluginError| SeleniumBaseError::plugin(name, error.to_string());
+    let task = plugins.task(name).map_err(named)?;
+    let clock = plugins
+        .clock()
+        .or_else(|| crate::base::plugin_timer::timed(plugins.clone()).clock())
+        .ok_or_else(|| SeleniumBaseError::plugin(name, "the plugin set has no clock"))?;
+    let link = BrowserLink { browser: core };
+    let guarded = plugins.guarded_browser(name, &link).map_err(named)?;
+    let cx = TaskContext::new(&guarded, input, sink, plugins, &clock, prompt);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a plugin task panic becomes a plugin error instead of unwinding across the browser session"
+    )]
+    match AssertUnwindSafe(task.run(&cx)).catch_unwind().await {
+        Ok(result) => result.map_err(named),
+        Err(payload) => Err(SeleniumBaseError::plugin(
+            name,
+            format!(
+                "its task panicked: {}",
+                crate::common::panic_message(payload.as_ref())
+            ),
+        )),
+    }
+}
+
+/// Runs a navigation through plugins on `tab`.
+#[cfg(feature = "plugins")]
+pub(super) async fn navigate_tab(
+    tab: &TabCore,
+    url: String,
+    origin: NavOrigin,
+) -> Result<(), SeleniumBaseError> {
+    let plugins = &tab.data().browser.inner().options.plugins;
+    let plugin_tab = PluginTab::new(tab.clone());
+    let navigation = plugins
+        .before_navigate(&plugin_tab, &Navigation::new(url, origin))
+        .await?;
+    let result = tab.load(navigation.url.clone()).await;
+    let outcome = outcome_of(tab, navigation.url, &result).await;
+    for error in plugins.after_navigate(&plugin_tab, &outcome).await {
+        tracing::event!(
+            name: "cdp.plugin.after_navigate.failed",
+            tracing::Level::WARN,
+            error = %error,
+            "a plugin failed after a navigation: {{error}}",
+        );
+    }
+    result
+}
+
+/// How a navigation to `url` ended, as the plugins are told.
+#[cfg(feature = "plugins")]
+async fn outcome_of(
+    tab: &TabCore,
+    url: String,
+    result: &Result<(), SeleniumBaseError>,
+) -> NavOutcome {
+    match result {
+        Err(error) => NavOutcome::new(url).failed(
+            error
+                .navigation_reason()
+                .map_or_else(|| error.to_string(), str::to_owned),
+        ),
+        Ok(()) => match document_status(tab).await {
+            Some(status) => NavOutcome::new(url).status(status),
+            None => NavOutcome::new(url),
+        },
+    }
+}
+
+/// The HTTP status of the document the tab loaded (`responseStatus` of navigation timing).
+#[cfg(feature = "plugins")]
+async fn document_status(tab: &TabCore) -> Option<u16> {
+    let answer = match tab
+        .execute(
+            "Runtime.evaluate",
+            json!({
+                "expression": "(performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0",
+                "returnByValue": true,
+            }),
+        )
+        .await
+    {
+        Ok(answer) => answer,
+        Err(error) => {
+            tracing::debug!(%error, "document_status could not evaluate navigation responseStatus");
+            return None;
+        }
+    };
+    let status = u16::try_from(answer["result"]["value"].as_u64()?).ok()?;
+    (status > 0).then_some(status)
+}
+
+#[cfg(feature = "plugins")]
+/// The browser, as plugins see it.
+#[derive(Debug)]
+struct BrowserLink<'a> {
+    browser: &'a BrowserCore,
+}
+
+#[cfg(feature = "plugins")]
+#[async_trait]
+impl BrowserHandle for BrowserLink<'_> {
+    fn engine(&self) -> Engine {
+        Engine::Cdp
+    }
+
+    fn family(&self) -> BrowserFamily {
+        BrowserFamily::Chromium
+    }
+
+    fn id(&self) -> BrowserId {
+        BrowserId::new(format!(
+            "cdp:{}:{}",
+            self.browser.debugging_host(),
+            self.browser.debugging_port()
+        ))
+    }
+
+    fn extensions(&self) -> Vec<LoadedExtension> {
+        self.browser
+            .loaded_extensions()
+            .into_iter()
+            .map(|(id, path)| LoadedExtension::new(id, path))
+            .collect()
+    }
+
+    async fn extension_workers(&self) -> PluginResult<Vec<ExtensionWorker>> {
+        let ids: Vec<String> = self
+            .browser
+            .loaded_extensions()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let targets = self
+            .browser
+            .execute("Target.getTargets", json!({}))
+            .await
+            .map_err(|error| refused(&error))?;
+        Ok(service_workers(&ids, &targets))
+    }
+
+    fn clock(&self) -> Option<Clock> {
+        Some(Clock::new(Arc::new(TokioTimer)))
+    }
+
+    async fn new_context<'a>(
+        &'a self,
+        settings: ContextSettings,
+    ) -> PluginResult<Box<dyn ContextHandle + 'a>> {
+        let options = ContextOptions::from_settings(settings).map_err(|error| refused(&error))?;
+        let context = new_context_core(self.browser, options)
+            .await
+            .map_err(|error| refused(&error))?;
+        Ok(Box::new(ContextLink::new(context)))
+    }
+
+    async fn new_page<'a>(&'a self, url: Option<&str>) -> PluginResult<Box<dyn PageHandle + 'a>> {
+        let tab = open_tab_core(self.browser, url, TargetKind::Tab, None)
+            .await
+            .map_err(|error| refused(&error))?;
+        Ok(Box::new(PluginTab::new(tab)))
+    }
+
+    async fn send(&self, method: &str, params: Value) -> PluginResult<Value> {
+        guard::refuse_interception(method)?;
+        self.browser
+            .execute(method, params)
+            .await
+            .map_err(|error| refused(&error))
+    }
+}
+
+/// A browser context, as plugins see it.
+#[cfg(feature = "plugins")]
+#[derive(Debug)]
+struct ContextLink {
+    context: ContextCore,
+    id: ContextId,
+}
+
+#[cfg(feature = "plugins")]
+impl ContextLink {
+    fn new(context: ContextCore) -> Self {
+        let id = ContextId::new(&*context.data().id);
+        Self { context, id }
+    }
+}
+
+#[cfg(feature = "plugins")]
+#[async_trait]
+impl ContextHandle for ContextLink {
+    fn id(&self) -> &ContextId {
+        &self.id
+    }
+
+    async fn new_page<'a>(&'a self, url: Option<&str>) -> PluginResult<Box<dyn PageHandle + 'a>> {
+        let tab = open_context_page(&self.context, url)
+            .await
+            .map_err(|error| refused(&error))?;
+        Ok(Box::new(PluginTab::new(tab)))
+    }
+
+    async fn dispose(&self) -> PluginResult<()> {
+        dispose_context(&self.context)
+            .await
+            .map_err(|error| refused(&error))
+    }
+}
+
+/// Internal plugin-facing tab wrapper over [`TabCore`].
+#[cfg(feature = "plugins")]
+#[derive(Debug)]
+pub(super) struct PluginTab {
+    tab: TabCore,
+}
+
+#[cfg(feature = "plugins")]
+impl PluginTab {
+    pub(super) fn new(tab: TabCore) -> Self {
+        Self { tab }
+    }
+
+    fn tab_link(&self) -> super::plugin_hooks::TabLink<'_> {
+        let inner = self.tab.data().browser.inner();
+        super::plugin_hooks::TabLink::new(
+            &inner.client,
+            &self.tab.data().session,
+            &inner.plugin_blocked,
+        )
+    }
+}
+
+#[cfg(feature = "plugins")]
+#[async_trait]
+impl PageHandle for PluginTab {
+    fn engine(&self) -> Engine {
+        Engine::Cdp
+    }
+
+    async fn send(&self, method: &str, params: Value) -> PluginResult<Value> {
+        self.tab_link().send(method, params).await
+    }
+
+    async fn add_init_script(&self, source: &str) -> PluginResult<()> {
+        self.tab_link().add_init_script(source).await
+    }
+
+    async fn evaluate(&self, expression: &str) -> PluginResult<Value> {
+        PageHandle::evaluate(&self.tab_link(), expression).await
+    }
+
+    fn id(&self) -> PageId {
+        PageId::new(&*self.tab.data().id)
+    }
+
+    fn context(&self) -> Option<ContextId> {
+        self.tab
+            .data()
+            .browser
+            .tab_context(&self.tab.data().id)
+            .map(ContextId::new)
+    }
+
+    async fn url(&self) -> PluginResult<String> {
+        self.tab.url().await.map_err(|error| refused(&error))
+    }
+
+    async fn navigate(&self, url: &str) -> PluginResult<()> {
+        goto_tab(&self.tab, url)
+            .await
+            .map_err(|error| refused(&error))
+    }
+
+    async fn block_urls(&self, patterns: &[String]) -> PluginResult<()> {
+        self.tab_link().block_urls(patterns).await
+    }
+
+    async fn close(&self) -> PluginResult<()> {
+        self.tab.close().await.map_err(|error| refused(&error))
+    }
+}

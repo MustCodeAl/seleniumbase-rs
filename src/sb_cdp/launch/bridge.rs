@@ -1,7 +1,7 @@
 //! Reading a [`BrowserConfig`] into pure CDP launch options.
 //!
 //! Python's `sb_cdp.Chrome(**kwargs)` takes the same options as the WebDriver
-//! engine; [`LaunchOptionsBuilder::browser_config`](super::LaunchOptionsBuilder::browser_config) gives a pure CDP test the
+//! engine; `LaunchOptionsBuilder::browser_config` gives a pure CDP test the
 //! settings a `BaseCase` test gets from the settings file and `SB_*`.
 
 use std::net::{Ipv4Addr, TcpListener};
@@ -9,37 +9,11 @@ use std::net::{Ipv4Addr, TcpListener};
 use serde_json::{Map, json};
 
 use super::layers::{Layer, ProxySpec};
-use super::{Proxy, Redacted};
-use crate::browser::config::{Browser as BrowserKind, BrowserConfig};
-use crate::browser::options::{
-    BrowserSettings, ChromiumSettings, LaunchSwitch, LocaleCode, ProxyAddress, ProxySettings,
-    SessionSettings,
+use super::types::Redacted;
+use crate::base::config::{Browser as BrowserKind, BrowserConfig};
+use crate::base::options::{
+    BrowserSettings, ChromiumSettings, LaunchSwitch, LocaleCode, ProxySettings, SessionSettings,
 };
-use crate::error::SeleniumBaseError;
-
-/// A proxy address as Chrome reads it, with the login in front when there is
-/// one (the form [`Proxy::parse`] takes): a `socks5h` proxy is written
-/// `socks5`.
-pub(super) fn proxy_spec(address: &ProxyAddress) -> String {
-    let server = address.chrome_server();
-    match address.credentials() {
-        None => server,
-        Some((user, password)) => match server.split_once("://") {
-            Some((scheme, rest)) => format!("{scheme}://{user}:{password}@{rest}"),
-            None => format!("{user}:{password}@{server}"),
-        },
-    }
-}
-
-/// Reads a proxy string: the pure CDP engine's own lenient reading, or, for a
-/// proxy that came from a [`BrowserConfig`], the check Python makes.
-pub(super) fn parse_proxy(text: &str, checked: bool) -> Result<Proxy, SeleniumBaseError> {
-    if checked {
-        Proxy::parse(&proxy_spec(&text.parse::<ProxyAddress>()?))
-    } else {
-        Proxy::parse(text)
-    }
-}
 
 /// The settings of `config` that the pure CDP engine cannot use, by name.
 pub(super) fn unused_settings(config: &BrowserConfig) -> Vec<&'static str> {
@@ -114,7 +88,7 @@ fn debugging_port(browser: &BrowserSettings) -> Option<u16> {
 impl Layer {
     /// Everything of `config` that the pure CDP engine can use, as Python's
     /// `sb_cdp.Chrome(**kwargs)` reads the same options, for the config layer of
-    /// [`LaunchOptionsBuilder::browser_config`](super::LaunchOptionsBuilder::browser_config).
+    /// `LaunchOptionsBuilder::browser_config`.
     ///
     /// A setting the config only turns on (`mobile`, `ad_block`, a switch) is set when it is on
     /// and left unset when it is off, so that it cannot undo what a layer above it asks for.
@@ -235,7 +209,7 @@ impl Layer {
             ..Self::default()
         };
         for switch in browser.switches_on() {
-            layer.set_switch(switch, true);
+            layer.enable_switch(switch);
         }
         layer
     }
@@ -243,9 +217,14 @@ impl Layer {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::browser::options::{CapabilityOverrides, CdpEventCapture, PageLoadStrategy};
-    use crate::sb_cdp::LaunchOptionsBuilder;
+    use crate::base::config::BrowserConfig;
+    use crate::base::options::{
+        CapabilityOverrides, CdpEventCapture, LaunchSwitch, PageLoadStrategy, ProxyAddress,
+    };
+    use crate::sb_cdp::launch::bridge::unused_settings;
+    use crate::sb_cdp::launch::layers::{parse_proxy, proxy_spec};
+    use crate::sb_cdp::launch::options::LaunchOptionsBuilder;
+    use crate::sb_cdp::launch::types::Proxy;
 
     #[test]
     fn a_plain_config_leaves_nothing_unused() {

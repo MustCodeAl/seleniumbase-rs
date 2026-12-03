@@ -998,9 +998,9 @@ fn git_clone(url: &str, dest: &Path) -> Result<(), PluginManagerError> {
         .arg(url)
         .arg(dest)
         .output()
-        .map_err(|e| PluginManagerError::GitFailed {
-            operation: "clone".to_owned(),
-            details: e.to_string(),
+        .map_err(|source| PluginManagerError::Io {
+            path: dest.to_path_buf(),
+            source,
         })?;
     if !output.status.success() {
         return Err(PluginManagerError::GitFailed {
@@ -1016,9 +1016,9 @@ fn git_pull(dest: &Path) -> Result<(), PluginManagerError> {
         .current_dir(dest)
         .args(["pull", "--ff-only"])
         .output()
-        .map_err(|e| PluginManagerError::GitFailed {
-            operation: "pull".to_owned(),
-            details: e.to_string(),
+        .map_err(|source| PluginManagerError::Io {
+            path: dest.to_path_buf(),
+            source,
         })?;
     if !output.status.success() {
         return Err(PluginManagerError::GitFailed {

@@ -48,7 +48,7 @@ impl Cmd {
         }
         let output = command
             .output()
-            .map_err(|e| format!("cannot run `{}`: {e}", self.display()))?;
+            .map_err(|e| format!("cannot run `{}`: {e:#}", self.display()))?;
         if output.status.success() {
             return Ok(());
         }

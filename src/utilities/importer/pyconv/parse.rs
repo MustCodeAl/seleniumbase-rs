@@ -34,7 +34,7 @@ type PResult<T> = Result<T, String>;
 pub(super) struct Module {
     /// Its statements.
     pub(super) stmts: Vec<Stmt>,
-    /// Its comments.
+    /// Comments extracted alongside statements, in source order.
     pub(super) comments: Vec<Comment>,
     /// The lines that hold a token (a comment on one of them is a trailing
     /// comment).

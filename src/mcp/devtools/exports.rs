@@ -5,9 +5,11 @@ use serde_json::{Value, json};
 
 use super::{DevSession, bounded, page_op};
 use crate::error::SeleniumBaseError;
+use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::export::{current_session, export};
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::{json_output, nonempty, write_file};
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
     vec![
@@ -64,8 +66,7 @@ async fn capture_debug_bundle<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
         "debug_bundles/{label}_{}",
         jiff::Zoned::now().strftime("%Y%m%d_%H%M%S_%3f")
     );
-    let settings = ctx.settings().clone();
-    let path_of = |file: &str| settings.output_path(Some(&folder), file);
+    let path_of = |file: &str| ctx.output_path(Some(&folder), file);
 
     let mut problems: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
@@ -97,7 +98,7 @@ async fn capture_debug_bundle<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
     let console = page_op(session.inner_mut(), "console", &json!({ "limit": 500 })).await;
     let timeline = page_op(session.inner_mut(), "resources", &json!({ "limit": 500 })).await;
     let page_errors = session.inner_mut().page_errors().await;
-    let recorded = session.inner_mut().network_failures(false);
+    let recorded = session.inner_mut().network_failures(/* clear = */ false);
     let cookies = session.inner_mut().cookie_names().await;
     drop(session);
 
@@ -135,7 +136,7 @@ async fn capture_debug_bundle<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
     write_file(&path, text.as_bytes()).await?;
     files.push(path.display().to_string());
     json_output(json!({
-        "folder": settings.output_path(None, &folder)?.display().to_string(),
+        "folder": ctx.output_path(None, &folder)?.display().to_string(),
         "files": files,
         "problems": bundle["problems"],
     }))
@@ -171,9 +172,7 @@ async fn export_session_as_test<S: DevSession>(
         ));
     }
     let code = exported.recorder.to_rust_test(name);
-    let path = ctx
-        .settings()
-        .output_path(Some("exported_tests"), &format!("{name}.rs"))?;
+    let path = ctx.output_path(Some("exported_tests"), &format!("{name}.rs"))?;
     write_file(&path, code.as_bytes()).await?;
     let skipped: Vec<Value> = exported
         .skipped

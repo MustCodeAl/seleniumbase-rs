@@ -24,7 +24,7 @@
 //!
 //! Selectors are plain strings classified the way SeleniumBase classifies
 //! them: `"#id"` is CSS, `"//div"` is XPath, `"link=Home"` is a link. Use
-//! [`Selector`](crate::utils::selectors::Selector) to state the kind
+//! `Selector` to state the kind
 //! explicitly.
 //!
 //! # Examples
@@ -69,41 +69,79 @@
 //! the like are compositions such as `page.locator(sel).visible().first()`.
 //! The full mapping is in the parity table in the documentation.
 
+#[path = "actions/breakpoint.rs"]
 mod breakpoint;
 mod browser;
 mod captcha;
+#[path = "proto/channel.rs"]
 mod channel;
+#[path = "proto/client.rs"]
 mod client;
+#[path = "session/context.rs"]
 mod context;
+#[path = "session/context_options.rs"]
+mod context_options;
+#[path = "proto/core.rs"]
+pub(crate) mod core;
+#[path = "session/download.rs"]
 mod download;
+#[path = "proto/endpoint.rs"]
 pub(crate) mod endpoint;
-mod expect;
+#[path = "actions/expect.rs"]
+pub(crate) mod expect;
 mod frames;
 #[cfg(feature = "gui")]
+#[path = "captcha/gui.rs"]
 pub mod gui_captcha;
+#[path = "dom/handles.rs"]
+mod handles;
 mod har;
 pub mod human;
+#[path = "actions/inject.rs"]
 mod inject;
+#[path = "actions/input.rs"]
 mod input;
+#[path = "actions/intercept.rs"]
 mod intercept;
+#[path = "actions/intercept_types.rs"]
+mod intercept_types;
 mod launch;
+#[path = "dom/locator.rs"]
 mod locator;
+#[path = "dom/locator_core.rs"]
+pub(crate) mod locator_core;
+#[path = "actions/messenger.rs"]
 pub(crate) mod messenger;
 #[cfg(any(test, feature = "test-util"))]
+#[path = "proto/mock.rs"]
 mod mock;
+#[path = "dom/page.rs"]
 mod page;
 #[cfg(feature = "plugins")]
+#[path = "hooks/plugin_hooks.rs"]
 pub(crate) mod plugin_hooks;
 #[cfg(feature = "plugins")]
+#[path = "hooks/plugin_network.rs"]
 mod plugin_network;
+#[path = "session/pool.rs"]
 mod pool;
+#[path = "proto/proxy_auth.rs"]
 mod proxy_auth;
+#[path = "dom/resilient.rs"]
 pub mod resilient;
+#[path = "session/session_store.rs"]
 mod session_store;
+#[path = "session/state.rs"]
 mod state;
+#[path = "proto/sync.rs"]
 pub(crate) mod sync;
+#[path = "tabs/ops.rs"]
+mod tab_ops;
+pub(crate) mod tabs;
 mod trace;
+#[path = "proto/types.rs"]
 mod types;
+#[path = "session/webrtc.rs"]
 mod webrtc;
 
 #[doc(inline)]
@@ -119,7 +157,9 @@ pub use channel::{CdpInbox, CdpRequest, CdpTransport, TransportError};
 #[doc(inline)]
 pub use client::{CdpEvent, Events};
 #[doc(inline)]
-pub use context::{BrowserContext, ContextOptions, ContextOptionsBuilder, ContextRoute};
+pub use context::BrowserContext;
+#[doc(inline)]
+pub use context_options::{ContextOptions, ContextOptionsBuilder, ContextRoute};
 #[doc(inline)]
 pub use endpoint::{CHROME_DEVTOOLS_MCP_VERSION, DevToolsEndpoint, PLAYWRIGHT_MCP_VERSION};
 #[doc(inline)]
@@ -172,9 +212,5 @@ pub use trace::{Trace, TraceOptions, TraceRecorder};
 pub use types::{
     ElementInfo, OffsetFrom, PageInfo, Permission, Point, Rect, ScreenRect, Scroll, SelectBy, State,
 };
-/// The Chrome switch for a WebRTC policy, for the WebDriver engine's plugin
-/// hooks, which pass it as a launch argument.
-#[cfg(all(feature = "plugins", feature = "webdriver"))]
-pub(crate) use webrtc::chrome_flag as webrtc_chrome_flag;
 #[doc(inline)]
 pub use webrtc::{AddressKind, CandidateKind, IceCandidate, WebRtcReport};

@@ -76,7 +76,9 @@ pub fn serve() -> String {
                      Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 );
-                let _ = stream.write_all(response.as_bytes());
+                if let Err(err) = stream.write_all(response.as_bytes()) {
+                    eprintln!("test server write failed: {err}");
+                }
             });
         }
     });

@@ -3670,7 +3670,7 @@ sbrs mkchart tests/chart.rs \-\-ja
 .SH "SBRS CONVERT"
 Convert an exported Selenium WebDriver test (Python) into a Rust test.
 
-Python's `sbase convert` for a Selenium IDE or Katalon Recorder export: reads FILE.py as Selenium WebDriver code and writes FILE_SB.rs next to it. The original is kept, and an existing FILE_SB.rs is never replaced unless `\-\-force` is given. What could not be converted stays as a `TODO` in the file and is listed on standard error; if a statement could not be read at all the exit status is 1. `import\-python` converts any Python source and writes where you say.
+Python's `sbase convert` for a Selenium IDE or Katalon Recorder export: reads FILE.py as Selenium WebDriver code and writes FILE_SB.rs next to it. The original is kept, and an existing FILE_SB.rs is never replaced unless `\-\-force` is given. What could not be converted stays as a placeholder comment in the file and is listed on standard error; if a statement could not be read at all the exit status is 1. `import\-python` converts any Python source and writes where you say.
 .PP
 \fBUsage:\fR sbrs convert [OPTIONS] <FILE>
 .PP

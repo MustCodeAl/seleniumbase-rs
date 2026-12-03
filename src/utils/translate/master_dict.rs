@@ -2,9 +2,9 @@
 //!
 //! One [`Entry`] per `BaseCase` method that a JSON scenario or a recorded test
 //! can name, with the word for it in every [`Language`]. The table is the one
-//! source of truth: the per-language modules ([`chinese`](super::chinese),
-//! [`dutch`](super::dutch), ...) read from it, so a language can never lack a
-//! word another has, and a word is added in one place.
+//! source of truth: the per-language modules (`chinese`, `dutch`, ...) read from
+//! it, so a language can never lack a word another has, and a word is added in
+//! one place.
 //!
 //! Translations are written as identifiers: a phrase is joined with `_`
 //! (`double_click` is `doble_clic` in Spanish), so a translated name can be

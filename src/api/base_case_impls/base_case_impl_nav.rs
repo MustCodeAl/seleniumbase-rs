@@ -32,7 +32,10 @@ impl BaseCase {
         if !self.run_settings.wait_for_angularjs() {
             return Ok(());
         }
-        match self.wait_for_angularjs(ANGULARJS_HOOK_WAIT_SECS).await { Err(error) if matches!(error.kind(), ErrorKind::WaitTimeout(_)) => Ok(()), other => other, }
+        match self.wait_for_angularjs(ANGULARJS_HOOK_WAIT_SECS).await {
+            Err(error) if error.is_wait_timeout() => Ok(()),
+            other => other,
+        }
     }
 
     /// The run settings' hooks for a page that has just loaded: the AngularJS

@@ -32,7 +32,7 @@
 //! These three are all that this module holds; the version is the one this crate
 //! builds against (`thirtyfour` 0.38), so a type from here is always the one the API expects.
 //! A program that needs a part of `thirtyfour` that is not listed lists the crate itself.
-//! The pure CDP engine ([`sb_cdp`](crate::sb_cdp)) does not use any of these.
+//! The pure CDP engine (`sb_cdp`) does not use any of these.
 //!
 //! There is no `Key` here. The named key of this crate is [`Key`](crate::Key), at the crate root,
 //! and both engines take it (`Element::press`, `Locator::press`); `thirtyfour`'s own `Key`, the

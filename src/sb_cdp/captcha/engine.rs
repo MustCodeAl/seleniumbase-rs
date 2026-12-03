@@ -1,4 +1,4 @@
-//! The solve loop that [`Page::solve_captcha_with`](crate::sb_cdp::Page::solve_captcha_with)
+//! The solve loop that `Page::solve_captcha_with`
 //! and `BaseCase::solve_captcha_with` share.
 //!
 //! The loop is written against [`Surface`], the little the solver needs from a
@@ -31,11 +31,12 @@ use std::time::Duration;
 use serde_json::Value;
 use tokio::time::{Instant, sleep};
 
-use super::{Captcha, Evidence, SolveOptions, Solved, script};
+use super::script;
+use super::types::{Captcha, Evidence, SolveOptions, Solved};
 use crate::error::SeleniumBaseError;
 use crate::sb_cdp::human::{Humanizer, Rng};
 use crate::sb_cdp::human::{PointerSink, plan_click, plan_drag, play_click, play_drag};
-use crate::sb_cdp::{Point, Rect};
+use crate::sb_cdp::types::{Point, Rect};
 
 /// The longest gap between two readings of the page while verifying.
 const POLL: Duration = Duration::from_millis(150);
@@ -61,7 +62,7 @@ const GONE_READINGS: u32 = 2;
 
 /// What the solver needs from a browser tab.
 ///
-/// A seam for the Pure CDP [`Page`](crate::sb_cdp::Page) and `BaseCase`: both
+/// A seam for the Pure CDP `Page` and `BaseCase`: both
 /// read the page with a script, move a trusted pointer, and list the cookies.
 pub(crate) trait Surface: PointerSink {
     /// Evaluates a script expression in the page and returns its value.
@@ -158,10 +159,22 @@ impl Check {
 }
 
 /// What the page looked like when the widget was pressed.
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 struct Baseline {
     epoch: Option<String>,
     cookies: Vec<String>,
+}
+
+impl std::fmt::Debug for Baseline {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Baseline")
+            .field("epoch", &self.epoch)
+            .field(
+                "cookies",
+                &format_args!("[{} cookie name(s)]", self.cookies.len()),
+            )
+            .finish()
+    }
 }
 
 /// How a press ended.
@@ -174,8 +187,17 @@ enum Verdict {
     Failed(String),
 }
 
-async fn probe<S: Surface>(surface: &S, scroll: bool) -> Result<Probe, SeleniumBaseError> {
-    Ok(parse_probe(&surface.eval(&script::probe(scroll)).await?))
+#[derive(Clone, Copy)]
+enum ProbeScroll {
+    InPlace,
+    IntoView,
+}
+
+async fn probe<S: Surface>(surface: &S, scroll: ProbeScroll) -> Result<Probe, SeleniumBaseError> {
+    let should_scroll = matches!(scroll, ProbeScroll::IntoView);
+    Ok(parse_probe(
+        &surface.eval(&script::probe(should_scroll)).await?,
+    ))
 }
 
 async fn check<S: Surface>(surface: &S, kind: Captcha) -> Result<Option<Check>, SeleniumBaseError> {
@@ -185,12 +207,12 @@ async fn check<S: Surface>(surface: &S, kind: Captcha) -> Result<Option<Check>, 
 
 /// The wait between two readings of the page while verifying.
 fn poll_interval(options: &SolveOptions) -> Duration {
-    (options.verify_timeout / 20).clamp(Duration::from_millis(5), POLL)
+    options.poll_interval(POLL)
 }
 
 /// The wait between two readings of a widget that is settling.
 fn sample_interval(options: &SolveOptions) -> Duration {
-    (options.settle / 3).clamp(Duration::from_millis(5), SAMPLE)
+    (options.settle_duration() / 3).clamp(Duration::from_millis(5), SAMPLE)
 }
 
 /// Whether two readings of a widget are the same place and size, to within
@@ -215,10 +237,7 @@ fn backoff(base: Duration, attempt: u32, rng: &mut Rng) -> Duration {
 /// The wait before press number `attempt + 1`: the options' retry policy when
 /// they have one, otherwise [`backoff`].
 fn wait_before(options: &SolveOptions, attempt: u32, rng: &mut Rng) -> Duration {
-    match &options.retry_policy {
-        Some(policy) => policy.delay_for_attempt(attempt as usize + 1),
-        None => backoff(options.backoff, attempt, rng),
-    }
+    options.wait_before(attempt, |base| backoff(base, attempt, rng))
 }
 
 /// Finds the widget, waiting for one that is on its way, and first waiting out an interstitial:
@@ -237,7 +256,7 @@ async fn locate<S: Surface>(
     // and only then is a page still marked as a challenge at the end an error, not `None`.
     let mut waited_out = false;
     loop {
-        match probe(surface, false).await {
+        match probe(surface, ProbeScroll::InPlace).await {
             Ok(found) => {
                 if let Some(seen) = found.widget {
                     return Ok(Some(seen.captcha));
@@ -265,7 +284,7 @@ async fn locate<S: Surface>(
             Err(error) => {
                 if !interstitial
                     || !page_is_being_replaced(&error)
-                    || since.elapsed() >= options.interstitial_timeout
+                    || options.interstitial_elapsed(since.elapsed())
                     || started.elapsed() >= locate_ceiling(options, waited_out)
                 {
                     return Err(error);
@@ -280,11 +299,7 @@ async fn locate<S: Surface>(
 /// less than the locate timeout for one that is also drawing its widget, and the locate timeout
 /// for any other page with a widget on its way.
 fn wait_limit(options: &SolveOptions, interstitial: bool, pending: bool) -> Duration {
-    match (interstitial, pending) {
-        (true, true) => options.interstitial_timeout.max(options.locate_timeout),
-        (true, false) => options.interstitial_timeout,
-        (false, _) => options.locate_timeout,
-    }
+    options.locate_wait(interstitial, pending)
 }
 
 /// The error for a page that is still a challenge page when the search for a widget ends. Not
@@ -315,13 +330,7 @@ fn page_is_being_replaced(error: &SeleniumBaseError) -> bool {
 /// too once a reading has been an interstitial. A page that goes back and forth between a
 /// challenge page and one with a widget on its way does not start the clock again each time.
 fn locate_ceiling(options: &SolveOptions, waited_out: bool) -> Duration {
-    if waited_out {
-        options
-            .locate_timeout
-            .saturating_add(options.interstitial_timeout)
-    } else {
-        options.locate_timeout
-    }
+    options.locate_ceiling(waited_out)
 }
 
 /// Reads the widget until it has stood still, in view, for the settle time.
@@ -335,7 +344,7 @@ async fn settle<S: Surface>(
 ) -> Result<Option<Rect>, SeleniumBaseError> {
     let sample = sample_interval(options);
     let started = Instant::now();
-    let mut scroll = true;
+    let mut scroll = ProbeScroll::IntoView;
     let mut still: Option<(Rect, Instant)> = None;
 
     loop {
@@ -346,11 +355,11 @@ async fn settle<S: Surface>(
         let reading = seen.map(|seen| seen.area);
         match seen {
             Some(seen) if seen.in_view => {
-                scroll = false;
+                scroll = ProbeScroll::InPlace;
 
                 match still {
                     Some((area, since)) if same_place(area, seen.area) => {
-                        if since.elapsed() >= options.settle {
+                        if since.elapsed() >= options.settle_duration() {
                             return Ok(Some(seen.area));
                         }
                     }
@@ -359,7 +368,7 @@ async fn settle<S: Surface>(
             }
             // Not wholly in the viewport, or not there: scroll to it again.
             _ => {
-                scroll = true;
+                scroll = ProbeScroll::IntoView;
                 still = None;
             }
         }
@@ -389,7 +398,7 @@ async fn press<S: Surface>(
             size.get(index).and_then(Value::as_f64).unwrap_or(fallback)
         };
         let start = person.resting_point(axis(0, 1024.0), axis(1, 768.0));
-        surface.pointer_move(start, false).await?;
+        surface.pointer_move(start, /* held = */ false).await?;
         start
     };
     match plan.release {
@@ -455,8 +464,8 @@ async fn verify<S: Surface>(
             }
             last = Some(now);
         }
-        if let Some(expression) = &options.marker {
-            let marker = surface.eval(&format!("!!({expression})")).await;
+        if let Some(probe) = options.marker_probe() {
+            let marker = surface.eval(&probe).await;
             if matches!(marker, Ok(Value::Bool(true))) {
                 return Ok(Verdict::Cleared(Evidence::Marker));
             }
@@ -473,31 +482,17 @@ async fn verify<S: Surface>(
             }
         }
 
-        let verifiable =
-            fields > 0 || options.marker.is_some() || options.clearance_cookie.is_some();
-        let wait = if verifiable {
-            options.verify_timeout
-        } else {
-            options.verify_timeout.min(UNVERIFIED_WAIT)
-        };
+        let (verifiable, wait) = options.verify_window(fields, UNVERIFIED_WAIT);
         if started.elapsed() >= wait {
             if !verifiable {
                 return Ok(Verdict::Unverified);
             }
-            let mut reason = if fields > 0 {
-                format!("the response field stayed empty for {wait:.1?} after the press")
-            } else if options.marker.is_some() {
-                format!("the success marker stayed false for {wait:.1?} after the press")
-            } else {
-                let name = options.clearance_cookie.as_deref().unwrap_or_default();
-                format!(
-                    "the clearance cookie {name} did not arrive within {wait:.1?} after the press"
-                )
-            };
-            if last.as_ref().is_some_and(|check| check.widget) {
-                reason.push_str("; the widget is still shown");
-            }
-            return Ok(Verdict::Failed(reason));
+            let widget_shown = last.as_ref().is_some_and(|check| check.widget);
+            return Ok(Verdict::Failed(options.verify_failure_reason(
+                fields,
+                wait,
+                widget_shown,
+            )));
         }
         sleep(poll).await;
     }
@@ -506,10 +501,7 @@ async fn verify<S: Surface>(
 /// The cookies whose arrival shows that the visitor was let through: the one the vendor sets
 /// and the one the options name.
 fn clearance_cookies(kind: Captcha, options: &SolveOptions) -> Vec<&str> {
-    kind.clearance_cookie()
-        .into_iter()
-        .chain(options.clearance_cookie.as_deref())
-        .collect()
+    options.clearance_cookies(kind)
 }
 
 /// What a round came to.
@@ -581,7 +573,7 @@ pub(crate) async fn solve<S: Surface>(
     let started = Instant::now();
     let rounds = options.rounds_allowed();
     let mut hand = Hand {
-        person: Humanizer::new(options.behavior),
+        person: Humanizer::new(options.pointer_behavior()),
         spread: Rng::from_entropy(),
         pointer: None,
         presses: 0,
@@ -605,7 +597,7 @@ pub(crate) async fn solve<S: Surface>(
                     %reason,
                     "the round ended without a result; cooling down before the next one"
                 );
-                sleep(options.cooldown).await;
+                sleep(options.cooldown_between_rounds()).await;
                 round += 1;
             }
         }
@@ -634,9 +626,16 @@ async fn run_round<S: Surface>(
         // The mark of this document and the cookies before the press, to tell
         // afterwards what the press changed.
         let epoch = surface.eval(&script::epoch()).await?;
+        let cookies = match surface.cookie_names().await {
+            Ok(names) => names,
+            Err(error) => {
+                tracing::debug!(%error, "could not read baseline cookies before captcha press");
+                Vec::new()
+            }
+        };
         let baseline = Baseline {
             epoch: epoch.as_str().map(str::to_owned),
-            cookies: surface.cookie_names().await.unwrap_or_default(),
+            cookies,
         };
 
         // The widget may already be clear: it solved itself, or an earlier
@@ -685,7 +684,7 @@ mod tests {
 
     use serde_json::json;
 
-    use super::*;
+    use crate::sb_cdp::captcha::engine::*;
     use crate::sb_cdp::human::Behavior;
 
     /// One thing the solver did to the scripted tab.

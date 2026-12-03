@@ -1,0 +1,446 @@
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use crate::base::config::{Browser as BrowserKind, BrowserConfig};
+use crate::base::options::{DeviceMetrics, LaunchSwitch, MOBILE_USER_AGENT, VirtualDisplay};
+use crate::sb_cdp::launch::options::LaunchOptions;
+use crate::sb_cdp::launch::options::LaunchOptionsBuilder;
+use crate::sb_cdp::launch::types::{BrowserSource, DEFAULT_STARTUP_TIMEOUT, ProfileMode, Proxy};
+
+fn built(builder: LaunchOptionsBuilder) -> LaunchOptions {
+    builder.build().unwrap()
+}
+
+fn chromium_config() -> BrowserConfig {
+    BrowserConfig::builder()
+        .browser(BrowserKind::Chromium)
+        .build()
+        .expect("a valid config")
+}
+
+#[test]
+fn a_browser_the_builder_names_replaces_the_one_the_config_names() {
+    let config = chromium_config();
+    let path_config = BrowserConfig::builder()
+        .browser_binary_path("/opt/config/chrome")
+        .build()
+        .expect("a valid config");
+    assert!(matches!(
+        built(LaunchOptions::builder()).source,
+        BrowserSource::Chrome
+    ));
+    assert!(matches!(
+        built(LaunchOptions::builder().browser_config(&config)).source,
+        BrowserSource::Chromium
+    ));
+    // A path of the builder beats Chromium of the config, before or after it.
+    for builder in [
+        LaunchOptions::builder()
+            .executable_path("/opt/builder/chrome")
+            .browser_config(&config),
+        LaunchOptions::builder()
+            .browser_config(&config)
+            .executable_path("/opt/builder/chrome"),
+    ] {
+        assert!(matches!(
+            built(builder).source,
+            BrowserSource::Path(path) if path == Path::new("/opt/builder/chrome")
+        ));
+    }
+    // Chromium of the builder beats the path of the config, and so does Chrome.
+    for chromium in [true, false] {
+        let expected = |source: &BrowserSource| {
+            matches!(source, BrowserSource::Chromium) == chromium
+                && matches!(source, BrowserSource::Chrome) != chromium
+        };
+        for builder in [
+            LaunchOptions::builder()
+                .use_chromium(chromium)
+                .browser_config(&path_config),
+            LaunchOptions::builder()
+                .browser_config(&path_config)
+                .use_chromium(chromium),
+        ] {
+            assert!(expected(&built(builder).source));
+        }
+    }
+    // Chrome of the builder keeps Chrome over the config's Chromium.
+    assert!(matches!(
+        built(
+            LaunchOptions::builder()
+                .browser_config(&config)
+                .use_chromium(false)
+        )
+        .source,
+        BrowserSource::Chrome
+    ));
+}
+
+#[test]
+fn chromium_and_a_path_are_refused_together_only_when_the_builder_gives_both() {
+    assert!(
+        LaunchOptions::builder()
+            .use_chromium(true)
+            .executable_path("/opt/chrome")
+            .build()
+            .is_err()
+    );
+    // Chromium of the config and the builder's path are two layers, not a conflict.
+    assert!(
+        LaunchOptions::builder()
+            .executable_path("/opt/chrome")
+            .browser_config(&chromium_config())
+            .build()
+            .is_ok()
+    );
+}
+
+#[test]
+fn a_switch_is_decided_by_the_builder_when_it_says_anything() {
+    let mut config = BrowserConfig::default();
+    config.browser.set(LaunchSwitch::Incognito, true);
+    config.browser.set(LaunchSwitch::BlockImages, true);
+    config.browser.set(LaunchSwitch::NoSandbox, true);
+    let from_config = built(LaunchOptions::builder().browser_config(&config));
+    assert!(matches!(from_config.mode, ProfileMode::Incognito));
+    assert!(from_config.no_sandbox);
+    assert!(from_config.switches.contains(&LaunchSwitch::BlockImages));
+
+    for builder in [
+        LaunchOptions::builder()
+            .incognito(false)
+            .no_sandbox(false)
+            .switch(LaunchSwitch::BlockImages, false)
+            .browser_config(&config),
+        LaunchOptions::builder()
+            .browser_config(&config)
+            .incognito(false)
+            .no_sandbox(false)
+            .switch(LaunchSwitch::BlockImages, false),
+    ] {
+        let options = built(builder);
+        assert!(matches!(options.mode, ProfileMode::Standard));
+        assert!(!options.no_sandbox);
+        assert!(options.switches.is_empty());
+        assert!(options.prefs.is_empty());
+    }
+}
+
+#[test]
+fn incognito_and_guest_are_refused_whichever_layer_gives_them() {
+    let mut config = BrowserConfig::default();
+    config.browser.set(LaunchSwitch::Incognito, true);
+    assert!(
+        LaunchOptions::builder()
+            .guest(true)
+            .browser_config(&config)
+            .build()
+            .is_err()
+    );
+    assert!(
+        LaunchOptions::builder()
+            .browser_config(&config)
+            .guest(true)
+            .build()
+            .is_err()
+    );
+    // Unless the builder turns the config's mode off.
+    let options = built(
+        LaunchOptions::builder()
+            .guest(true)
+            .incognito(false)
+            .browser_config(&config),
+    );
+    assert!(matches!(options.mode, ProfileMode::Guest));
+}
+
+#[test]
+fn the_phone_is_on_for_a_screen_or_mobile_and_off_for_mobile_false() {
+    let screen = DeviceMetrics::new(360, 640, 2.0);
+    let config = BrowserConfig::builder()
+        .mobile(true)
+        .build()
+        .expect("a valid config");
+
+    // A screen of the builder turns the phone on, with the phone's agent.
+    let phone = built(LaunchOptions::builder().device_metrics(screen));
+    assert_eq!(phone.device, Some((screen, Some(MOBILE_USER_AGENT.into()))));
+    assert_eq!(phone.user_agent.as_deref(), Some(MOBILE_USER_AGENT));
+
+    // A config's `mobile` makes the default phone, with the screen of the builder if any.
+    let default_phone = built(LaunchOptions::builder().browser_config(&config));
+    assert!(default_phone.device.is_some());
+    let own_screen = built(
+        LaunchOptions::builder()
+            .browser_config(&config)
+            .device_metrics(screen),
+    );
+    assert_eq!(own_screen.device.map(|(metrics, _)| metrics), Some(screen));
+
+    // `mobile(false)` is final, before or after everything else.
+    for builder in [
+        LaunchOptions::builder()
+            .mobile(false)
+            .device_metrics(screen)
+            .browser_config(&config),
+        LaunchOptions::builder()
+            .browser_config(&config)
+            .device_metrics(screen)
+            .mobile(false),
+    ] {
+        let options = built(builder);
+        assert!(options.device.is_none());
+        assert_eq!(options.user_agent, None);
+    }
+}
+
+#[cfg(feature = "plugins")]
+#[test]
+fn the_plugins_of_the_builder_replace_the_configs_and_named_ones_come_after() {
+    use seleniumbase_rs_plugin::{Plugin, PluginSet, async_trait};
+
+    struct Mine;
+    struct Theirs;
+
+    #[async_trait]
+    impl Plugin for Mine {
+        fn name(&self) -> &'static str {
+            "mine"
+        }
+    }
+
+    #[async_trait]
+    impl Plugin for Theirs {
+        fn name(&self) -> &'static str {
+            "theirs"
+        }
+    }
+
+    let config = BrowserConfig::builder()
+        .plugins(PluginSet::new().with(Theirs).unwrap())
+        .build()
+        .expect("a valid config");
+    let mine = || PluginSet::new().with(Mine).unwrap();
+    assert_eq!(
+        built(LaunchOptions::builder().browser_config(&config))
+            .plugins
+            .names(),
+        ["theirs"]
+    );
+    for builder in [
+        LaunchOptions::builder()
+            .plugins(mine())
+            .browser_config(&config),
+        LaunchOptions::builder()
+            .browser_config(&config)
+            .plugins(mine()),
+    ] {
+        assert_eq!(built(builder).plugins.names(), ["mine"]);
+    }
+}
+
+#[test]
+fn the_single_settings_of_the_builder_win_over_the_configs_in_either_order() {
+    let config = BrowserConfig::builder()
+        .ad_block(true)
+        .start_page("https://config.example/")
+        .user_data_dir("/config/profile")
+        .build()
+        .expect("a valid config");
+    let from_config = built(LaunchOptions::builder().browser_config(&config));
+    assert!(from_config.ad_block);
+    assert_eq!(from_config.url(), Some("https://config.example/"));
+    assert_eq!(
+        from_config.user_data_dir.as_deref(),
+        Some(Path::new("/config/profile"))
+    );
+
+    let own = |builder: LaunchOptionsBuilder| {
+        builder
+            .ad_block(false)
+            .url("https://own.example/")
+            .user_data_dir("/own/profile")
+    };
+    for builder in [
+        own(LaunchOptions::builder()).browser_config(&config),
+        own(LaunchOptions::builder().browser_config(&config)),
+    ] {
+        let options = built(builder);
+        assert!(!options.ad_block);
+        assert_eq!(options.url(), Some("https://own.example/"));
+        assert_eq!(
+            options.user_data_dir.as_deref(),
+            Some(Path::new("/own/profile"))
+        );
+    }
+}
+
+#[test]
+fn an_unset_headless_follows_the_virtual_display_and_a_set_one_does_not() {
+    let display = VirtualDisplay::default();
+    let config = BrowserConfig::builder()
+        .headless(true)
+        .build()
+        .expect("a valid config");
+    assert_eq!(
+        built(LaunchOptions::builder().virtual_display(display)).headless,
+        Some(false)
+    );
+    // The config always says headless or headed, so the display only matters without one.
+    for builder in [
+        LaunchOptions::builder()
+            .virtual_display(display)
+            .browser_config(&config),
+        LaunchOptions::builder()
+            .browser_config(&config)
+            .virtual_display(display),
+    ] {
+        assert_eq!(built(builder).headless, Some(true));
+    }
+    assert_eq!(
+        built(
+            LaunchOptions::builder()
+                .headless(true)
+                .virtual_display(display)
+        )
+        .headless,
+        Some(true)
+    );
+}
+
+#[test]
+fn a_proxy_is_checked_as_python_checks_it_only_where_the_config_gave_it() {
+    let bad = BrowserConfig::builder()
+        .proxy("ftp://proxy.example:21")
+        .build()
+        .expect("a valid config");
+    assert!(
+        LaunchOptions::builder()
+            .browser_config(&bad)
+            .build()
+            .is_err()
+    );
+    // The builder's proxy replaces the config's, and is read as the engine reads one.
+    for builder in [
+        LaunchOptions::builder()
+            .proxy("ftp://own.example:21")
+            .browser_config(&bad),
+        LaunchOptions::builder()
+            .browser_config(&bad)
+            .proxy("ftp://own.example:21"),
+    ] {
+        let options = built(builder);
+        assert_eq!(
+            options.proxy.as_ref().map(Proxy::server),
+            Some("ftp://own.example:21")
+        );
+    }
+}
+
+#[test]
+fn the_port_and_the_timeout_of_the_builder_win_over_the_config() {
+    let mut config = BrowserConfig::default();
+    config.browser.debugging_port = Some(9333);
+    config.browser.debugging_any_port = false;
+    assert_eq!(
+        built(LaunchOptions::builder().browser_config(&config)).debugging_port,
+        9333
+    );
+    for builder in [
+        LaunchOptions::builder()
+            .debugging_port(9444)
+            .browser_config(&config),
+        LaunchOptions::builder()
+            .browser_config(&config)
+            .debugging_port(9444),
+    ] {
+        assert_eq!(built(builder).debugging_port, 9444);
+    }
+    assert_eq!(
+        built(LaunchOptions::builder()).startup_timeout,
+        DEFAULT_STARTUP_TIMEOUT
+    );
+    assert_eq!(
+        built(LaunchOptions::builder().startup_timeout(Duration::from_secs(3))).startup_timeout,
+        Duration::from_secs(3)
+    );
+}
+
+#[test]
+fn the_lists_of_both_layers_are_kept_the_configs_first() {
+    let mut config = BrowserConfig::builder()
+        .locale("fr_FR")
+        .extension_dir("/ext/one, /ext/two")
+        .build()
+        .expect("a valid config");
+    config.browser.chromium.disable_features = vec!["FromConfig".to_owned()];
+    let options = built(
+        LaunchOptions::builder()
+            .disable_features(["FromBuilder"])
+            .extension("/ext/three")
+            .browser_config(&config)
+            .preference("intl.accept_languages", "xx"),
+    );
+    assert_eq!(options.disable_features, ["FromConfig", "FromBuilder"]);
+    assert_eq!(
+        options.extensions,
+        ["/ext/one", "/ext/two", "/ext/three"].map(PathBuf::from)
+    );
+    // The preference the config's locale implies yields to the one the builder sets.
+    assert_eq!(options.prefs["intl.accept_languages"], "xx");
+    assert_eq!(options.lang.as_deref(), Some("fr-FR"));
+}
+
+#[test]
+fn default_options_are_the_ones_nothing_was_set_for() {
+    let profile = Path::new("/tmp/profile");
+    assert_eq!(
+        LaunchOptions::default().browser_args(profile),
+        built(LaunchOptions::builder()).browser_args(profile)
+    );
+}
+
+#[test]
+fn builder_launch_settings_timezone_geolocation_platform() {
+    let options = built(
+        LaunchOptions::builder()
+            .timezone("America/New_York")
+            .geolocation(40.7128, -74.0060, Some(50.0))
+            .platform("Win32"),
+    );
+    assert_eq!(options.timezone(), Some("America/New_York"));
+    assert_eq!(options.geolocation(), Some((40.7128, -74.0060, Some(50.0))));
+    assert_eq!(options.platform(), Some("Win32"));
+}
+
+#[test]
+fn browser_config_bridges_timezone_geolocation_platform_to_launch_options() {
+    let config = BrowserConfig::builder()
+        .timezone("Europe/London")
+        .geolocation(51.5074, -0.1278, None)
+        .platform("MacIntel")
+        .build()
+        .expect("a valid config");
+    assert_eq!(config.timezone(), Some("Europe/London"));
+    assert_eq!(config.geolocation(), Some((51.5074, -0.1278, None)));
+    assert_eq!(config.platform(), Some("MacIntel"));
+
+    let options = built(LaunchOptions::builder().browser_config(&config));
+    assert_eq!(options.timezone(), Some("Europe/London"));
+    assert_eq!(options.geolocation(), Some((51.5074, -0.1278, None)));
+    assert_eq!(options.platform(), Some("MacIntel"));
+
+    // Builder setting wins over config
+    let override_options = built(
+        LaunchOptions::builder()
+            .browser_config(&config)
+            .timezone("Asia/Tokyo")
+            .platform("Linux x86_64"),
+    );
+    assert_eq!(override_options.timezone(), Some("Asia/Tokyo"));
+    assert_eq!(
+        override_options.geolocation(),
+        Some((51.5074, -0.1278, None))
+    );
+    assert_eq!(override_options.platform(), Some("Linux x86_64"));
+}

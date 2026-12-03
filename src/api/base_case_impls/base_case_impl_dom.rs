@@ -76,9 +76,9 @@ impl BaseCase {
     /// [`ErrorKind::CdpDriver`] if fetching the page source fails.
     pub async fn save_page_source(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
         let source = self.page_source().await?;
-        let dir = ensure_latest_logs_dir()?;
+        let dir = ensure_latest_logs_dir_async().await?;
         let path = crate::artifacts::confined_path(&dir, filename)?;
-        fs::write(&path, source)?;
+        tokio::fs::write(&path, source).await?;
         Ok(path)
     }
 
@@ -90,7 +90,7 @@ impl BaseCase {
     /// [`ErrorKind::InvalidConfig`] if the path cannot become a
     /// `file://` URL, or the errors of [`open`](Self::open) if navigating to it fails.
     pub async fn load_html_file(&mut self, path: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
-        let abs = std::fs::canonicalize(path)?;
+        let abs = tokio::fs::canonicalize(path).await?;
         let url = url::Url::from_file_path(&abs)
             .map_err(|_| SeleniumBaseError::invalid_config("invalid file path".to_owned()))?;
         self.open(url.as_str()).await
@@ -559,7 +559,7 @@ impl BaseCase {
             y: i64,
         ) -> Result<Option<Element>, SeleniumBaseError> {
             let script = format!("return document.elementFromPoint({}, {});", x, y);
-            self.element_from_script(&script, crate::utils::selectors::point_name(x, y))
+            self.element_from_script(&script, crate::base::selectors::point_name(x, y))
                 .await
         }
 
@@ -578,7 +578,7 @@ impl BaseCase {
             quote(css.as_str())
         );
         // Named as `Element::parent` names its result.
-        let name = format!("{css}{}..", crate::utils::selectors::CHAIN_SEPARATOR);
+        let name = format!("{css}{}..", crate::base::selectors::CHAIN_SEPARATOR);
         self.element_from_script(&script, name).await
     }
     
@@ -646,7 +646,7 @@ async fn fetch_text(url: &str) -> Result<String, SeleniumBaseError> {
 /// The origin of `url`, serialized the way `window.location.origin` does.
 fn origin_of_url(url: &str) -> Result<String, SeleniumBaseError> {
     let parsed = url::Url::parse(url)
-        .map_err(|e| SeleniumBaseError::invalid_config(format!("invalid URL '{url}': {e}")))?;
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("invalid URL '{url}': {e:#}")).with_source(e))?;
     // Chrome reports a local file's origin as `file://`; the URL standard calls it opaque.
     if parsed.scheme() == "file" {
         return Ok("file://".to_owned());

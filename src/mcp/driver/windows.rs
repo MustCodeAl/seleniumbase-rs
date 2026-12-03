@@ -1,8 +1,10 @@
 //! Moving focus into an iframe and back out.
 
 use crate::api::base_case::BaseCase;
+use crate::mcp::ctx::ToolDef;
+use crate::mcp::schema::{Prop, Schema};
+use crate::mcp::tool::Effect;
 use crate::mcp::webdriver as w;
-use crate::mcp::{Effect, Prop, Schema, ToolDef};
 
 pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
     vec![

@@ -120,41 +120,62 @@ pub fn tools(args: ToolsArgs) -> i32 {
     })
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum OutcomeFormat {
+    Pretty,
+    Raw,
+}
+
 /// Prints what a call returned and saves its images; returns 1 when the tool reported a failure.
-fn report(outcome: &CallOutcome, raw: bool, dir: Option<&Path>, counter: &mut usize) -> i32 {
+async fn report(
+    outcome: &CallOutcome,
+    format: OutcomeFormat,
+    dir: Option<&Path>,
+    counter: &mut usize,
+) -> i32 {
     let written = finish(output::write_outcome(
         outcome,
-        raw,
+        format == OutcomeFormat::Raw,
         &mut io::stdout().lock(),
     ));
     if written != OK {
         return written;
     }
-    save_images(outcome, dir, counter);
+    save_images(outcome, dir, counter).await;
     if outcome.is_error { FAILED } else { OK }
 }
 
-fn save_images(outcome: &CallOutcome, dir: Option<&Path>, counter: &mut usize) {
+async fn save_images(outcome: &CallOutcome, dir: Option<&Path>, counter: &mut usize) {
     if outcome.images.is_empty() {
         return;
     }
-    let Some(dir) = dir else {
+    let Some(dir) = dir.map(Path::to_path_buf) else {
         eprintln!(
             "sbrs-mcp: the result has {} image(s); --out DIR saves them",
             outcome.images.len()
         );
         return;
     };
-    match output::save_images(outcome, dir, counter) {
-        Ok(paths) => {
+    let outcome_owned = outcome.clone();
+    let mut next_counter = *counter;
+    let display_dir = dir.clone();
+    let saved = tokio::task::spawn_blocking(move || {
+        let res = output::save_images(&outcome_owned, &dir, &mut next_counter);
+        (res, next_counter)
+    })
+    .await;
+    match saved {
+        Ok((Ok(paths), updated)) => {
+            *counter = updated;
             for path in paths {
                 eprintln!("sbrs-mcp: saved {}", path.display());
             }
         }
-        Err(error) => eprintln!(
+        Ok((Err(error), _)) => eprintln!(
             "sbrs-mcp: cannot save the images in {}: {error}",
-            dir.display()
+            display_dir.display()
         ),
+        Err(error) => eprintln!("sbrs-mcp: saving images panicked: {error}"),
     }
 }
 
@@ -176,7 +197,19 @@ pub fn call(args: CallArgs) -> i32 {
     session(&connect, async move |client| {
         let callback = show.then(progress_callback);
         match client.call(&tool, arguments, callback).await {
-            Ok(outcome) => report(&outcome, raw, out.as_deref(), &mut 0),
+            Ok(outcome) => {
+                report(
+                    &outcome,
+                    if raw {
+                        OutcomeFormat::Raw
+                    } else {
+                        OutcomeFormat::Pretty
+                    },
+                    out.as_deref(),
+                    &mut 0,
+                )
+                .await
+            }
             Err(error) => fail(&error),
         }
     })
@@ -194,10 +227,12 @@ pub fn batch(args: BatchArgs) -> i32 {
     } = args;
     let text = match &file {
         Some(path) => std::fs::read_to_string(path).map_err(|error| {
-            SeleniumBaseError::invalid_config(format!("cannot read {}: {error}", path.display()))
+            SeleniumBaseError::invalid_config(format!("cannot read {}: {error:#}", path.display()))
+                .with_source(error)
         }),
         None => io::read_to_string(io::stdin()).map_err(|error| {
-            SeleniumBaseError::invalid_config(format!("cannot read standard input: {error}"))
+            SeleniumBaseError::invalid_config(format!("cannot read standard input: {error:#}"))
+                .with_source(error)
         }),
     };
     let calls = match text.and_then(|text| args::batch_calls(&text)) {
@@ -215,10 +250,12 @@ pub fn batch(args: BatchArgs) -> i32 {
                 Ok(outcome) if raw => {
                     let written =
                         output::write_outcome_json(&call.tool, &outcome, &mut io::stdout().lock());
-                    save_images(&outcome, out.as_deref(), &mut images);
+                    save_images(&outcome, out.as_deref(), &mut images).await;
                     finish(written).max(if outcome.is_error { FAILED } else { OK })
                 }
-                Ok(outcome) => report(&outcome, false, out.as_deref(), &mut images),
+                Ok(outcome) => {
+                    report(&outcome, OutcomeFormat::Pretty, out.as_deref(), &mut images).await
+                }
                 Err(error) => fail(&error),
             };
             if result != OK {
@@ -274,12 +311,29 @@ pub fn read(args: ReadArgs) -> i32 {
             return MISTAKE;
         }
         match client.read_resource(&uri).await {
-            Ok(contents) => finish(output::write_contents(
-                &contents,
-                out.as_deref(),
-                &mut io::stdout().lock(),
-                &mut io::stderr().lock(),
-            )),
+            Ok(contents) => {
+                let out_dir = out;
+                let (res, stdout_buf, stderr_buf) = match tokio::task::spawn_blocking(move || {
+                    let (mut out_buf, mut err_buf) = (Vec::new(), Vec::new());
+                    let res = output::write_contents(
+                        &contents,
+                        out_dir.as_deref(),
+                        &mut out_buf,
+                        &mut err_buf,
+                    );
+                    (res, out_buf, err_buf)
+                })
+                .await
+                {
+                    Ok(done) => done,
+                    Err(error) => return finish(Err(io::Error::other(error))),
+                };
+                use io::Write as _;
+                if let Err(error) = io::stderr().lock().write_all(&stderr_buf) {
+                    tracing::warn!(%error, "failed to write captured MCP tool stderr");
+                }
+                finish(res.and_then(|()| io::stdout().lock().write_all(&stdout_buf)))
+            }
             Err(error) => fail(&error),
         }
     })

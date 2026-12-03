@@ -1,8 +1,10 @@
 //! Waiting for elements and text.
 
 use crate::api::base_case::BaseCase;
+use crate::mcp::ctx::ToolDef;
+use crate::mcp::schema::{Prop, Schema};
+use crate::mcp::tool::Effect;
 use crate::mcp::webdriver::{self as w, selector_prop, timeout_prop};
-use crate::mcp::{Effect, Prop, Schema, ToolDef};
 
 pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
     vec![

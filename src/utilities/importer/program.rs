@@ -5,7 +5,7 @@
 //! The result is a list of cases, each with the statements to translate in
 //! order (setup: the declarations and `before` hooks of its groups; body;
 //! teardown: the `after` hooks), plus the statements outside any test that
-//! become file-level `TODO`s.
+//! become file-level placeholder comments.
 
 use std::collections::{HashMap, HashSet};
 
@@ -213,8 +213,15 @@ fn declares_page(stmts: &[Stmt]) -> bool {
     })
 }
 
+/// Whether the surrounding scope already binds `page` locally (`let page;`).
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum PageScope {
+    DeclaredInGroup,
+    NotDeclared,
+}
+
 /// The page binding and the other fixtures of a test function.
-fn fixtures(func: &Function, page_declared: bool) -> (PageBinding, Vec<(String, Obj)>) {
+fn fixtures(func: &Function, page_scope: PageScope) -> (PageBinding, Vec<(String, Obj)>) {
     let mut objects = Vec::new();
     let mut page = None;
     for param in &func.params {
@@ -232,11 +239,13 @@ fn fixtures(func: &Function, page_declared: bool) -> (PageBinding, Vec<(String, 
             }
         }
     }
-    let page = page.unwrap_or(if func.params.is_empty() && !page_declared {
-        PageBinding::Global
-    } else {
-        PageBinding::Opened
-    });
+    let page = page.unwrap_or(
+        if func.params.is_empty() && page_scope == PageScope::NotDeclared {
+            PageBinding::Global
+        } else {
+            PageBinding::Opened
+        },
+    );
     (page, objects)
 }
 
@@ -255,15 +264,19 @@ pub(super) fn js(stmts: &[Stmt]) -> Structure {
         .iter()
         .any(|stmt| matches!(role(stmt), Role::Test { .. } | Role::Describe { .. }));
     if has_tests {
-        let page_declared = declares_page(stmts);
-        walk_group(stmts, &Group::default(), page_declared, &mut out);
+        let page_scope = if declares_page(stmts) {
+            PageScope::DeclaredInGroup
+        } else {
+            PageScope::NotDeclared
+        };
+        walk_group(stmts, &Group::default(), page_scope, &mut out);
     } else {
         js_script(stmts, &mut out);
     }
     out
 }
 
-fn walk_group(stmts: &[Stmt], outer: &Group, page_declared: bool, out: &mut Structure) {
+fn walk_group(stmts: &[Stmt], outer: &Group, page_scope: PageScope, out: &mut Structure) {
     let mut group = outer.clone();
     // Hooks apply to every test of their group, wherever they are written,
     // so they are gathered first. Inner teardown runs before outer teardown.
@@ -293,7 +306,7 @@ fn walk_group(stmts: &[Stmt], outer: &Group, page_declared: bool, out: &mut Stru
                     ));
                     continue;
                 };
-                let (page, objects) = fixtures(func, page_declared);
+                let (page, objects) = fixtures(func, page_scope);
                 let mut titles = group.titles.clone();
                 titles.push(title);
                 out.cases.push(Case {
@@ -318,7 +331,7 @@ fn walk_group(stmts: &[Stmt], outer: &Group, page_declared: bool, out: &mut Stru
                 inner.titles.push(title.unwrap_or_default());
                 inner.skip = skip.or_else(|| group.skip.clone());
                 if let FnBody::Block(body) = &func.body {
-                    walk_group(body, &inner, page_declared, out);
+                    walk_group(body, &inner, page_scope, out);
                 }
             }
             Role::Before(None) | Role::After(None) => out.todos.push((
@@ -551,7 +564,7 @@ pub(super) fn python(stmts: &[Stmt]) -> Structure {
                 Err(reason) => out.todos.push(((*stmt).clone(), reason)),
             }
         }
-        let (page, objects) = fixtures(func, true);
+        let (page, objects) = fixtures(func, PageScope::DeclaredInGroup);
         out.cases.push(Case {
             title: vec![(*name).clone()],
             skip,

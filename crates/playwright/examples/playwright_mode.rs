@@ -36,15 +36,26 @@ fn serve() -> std::io::Result<u16> {
     let port = listener.local_addr()?.port();
     thread::spawn(move || {
         for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
+            let mut stream = match stream {
+                Ok(stream) => stream,
+                Err(err) => {
+                    eprintln!("playwright_mode mock server accept failed: {err}");
+                    continue;
+                }
+            };
             let mut request = [0_u8; 2048];
-            let _ = stream.read(&mut request);
+            if let Err(err) = stream.read(&mut request) {
+                eprintln!("playwright_mode mock server read failed: {err}");
+                continue;
+            }
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
                  Connection: close\r\n\r\n{PAGE}",
                 PAGE.len()
             );
-            let _ = stream.write_all(response.as_bytes());
+            if let Err(err) = stream.write_all(response.as_bytes()) {
+                eprintln!("playwright_mode mock server write failed: {err}");
+            }
         }
     });
     Ok(port)

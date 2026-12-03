@@ -158,13 +158,13 @@ fn parse_log_format(value: &str) -> Result<LogFormat, SeleniumBaseError> {
 fn parse_u64(value: &str, name: &str) -> Result<u64, SeleniumBaseError> {
     value
         .parse()
-        .map_err(|e| SeleniumBaseError::invalid_config(format!("{name}: {e}")))
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("{name}: {e:#}")).with_source(e))
 }
 
 fn parse_u16(value: &str, name: &str) -> Result<u16, SeleniumBaseError> {
     value
         .parse()
-        .map_err(|e| SeleniumBaseError::invalid_config(format!("{name}: {e}")))
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("{name}: {e:#}")).with_source(e))
 }
 
 #[cfg(test)]

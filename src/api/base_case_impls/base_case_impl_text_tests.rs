@@ -1,6 +1,6 @@
 // Tests of the text assertions and waits: the order of their arguments (the
 // text first and the selector second, as in Python SeleniumBase) and what they
-// look at. They run against the mock WebDriver in `webdriver_support` (no
+// look at. They run against the scripted test WebDriver in `webdriver_support` (no
 // browser needed). Included (for tests only) at the end of `base_case.rs` like
 // the files beside it.
 
@@ -10,22 +10,29 @@ mod tests_text_argument_order {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
+    #[derive(Clone, Copy)]
+    enum HeadingVisibility {
+        Displayed,
+        Hidden,
+    }
+
     /// A page with one element, `h1`, which is displayed and says "Welcome".
     /// Every other selector finds nothing.
     fn welcome_page() -> MockWebDriver {
-        heading(true)
+        heading(HeadingVisibility::Displayed)
     }
 
-    /// A page whose only element, `h1`, says "Welcome" and is `displayed` or
-    /// not. Every other selector finds nothing.
-    fn heading(displayed: bool) -> MockWebDriver {
-        page(|_| "Welcome", displayed)
+    /// A page whose only element, `h1`, says "Welcome" with visibility `state`.
+    /// Every other selector finds nothing.
+    fn heading(state: HeadingVisibility) -> MockWebDriver {
+        page(|_| "Welcome", state)
     }
 
-    /// A page whose only element, `h1`, is `displayed` or not and says
+    /// A page whose only element, `h1`, has visibility `state` and says
     /// `says(n)` the n-th time its text is read (counting from 0), so a test
     /// can have the text arrive late. Every other selector finds nothing.
-    fn page(says: fn(usize) -> &'static str, displayed: bool) -> MockWebDriver {
+    fn page(says: fn(usize) -> &'static str, state: HeadingVisibility) -> MockWebDriver {
+        let displayed = matches!(state, HeadingVisibility::Displayed);
         let reads = Arc::new(AtomicUsize::new(0));
         MockWebDriver::start(json!({}), move |request| {
             let asked_for_h1 = request.body["value"].as_str() == Some("h1");
@@ -131,7 +138,7 @@ mod tests_text_argument_order {
 
     #[tokio::test]
     async fn text_in_an_element_that_is_not_displayed_is_not_visible() {
-        let driver = heading(false);
+        let driver = heading(HeadingVisibility::Hidden);
         let sb = driver.base_case().await;
 
         sb.wait_for_text_visible("Welcome", "h1", 0)
@@ -188,7 +195,7 @@ mod tests_text_argument_order {
     async fn the_text_assertions_wait_for_text_that_shows_up_late() {
         // Python's `assert_text` waits for the text; this one used to read the
         // text once and fail on a page that was still loading.
-        let late = || page(|read| if read < 2 { "Loading" } else { "Welcome" }, true);
+        let late = || page(|read| if read < 2 { "Loading" } else { "Welcome" }, HeadingVisibility::Displayed);
         for check in 0..3 {
             let driver = late();
             let mut sb = driver.base_case().await;
@@ -204,7 +211,7 @@ mod tests_text_argument_order {
 
     #[tokio::test]
     async fn the_not_visible_assertions_wait_for_the_text_to_go() {
-        let going = || page(|read| if read < 2 { "Welcome" } else { "Bye" }, true);
+        let going = || page(|read| if read < 2 { "Welcome" } else { "Bye" }, HeadingVisibility::Displayed);
         let driver = going();
         let mut sb = driver.base_case().await;
         sb.set_timeout(5).await.unwrap();
@@ -220,7 +227,7 @@ mod tests_text_argument_order {
             .expect("the text is gone on the third look");
 
         // Text that stays is reported once the timeout ends.
-        let driver = heading(true);
+        let driver = heading(HeadingVisibility::Displayed);
         let mut sb = driver.base_case().await;
         sb.set_timeout(0).await.unwrap();
         sb.assert_text_not_visible("Welcome", "h1")
@@ -230,7 +237,7 @@ mod tests_text_argument_order {
 
     #[tokio::test]
     async fn exact_text_ignores_whitespace_at_the_ends() {
-        let driver = page(|_| "  Welcome \n", true);
+        let driver = page(|_| "  Welcome \n", HeadingVisibility::Displayed);
         let mut sb = driver.base_case().await;
         sb.set_timeout(0).await.unwrap();
 
@@ -242,7 +249,7 @@ mod tests_text_argument_order {
 
     #[tokio::test]
     async fn text_in_an_element_that_is_not_displayed_does_not_pass_an_assertion() {
-        let driver = heading(false);
+        let driver = heading(HeadingVisibility::Hidden);
         let mut sb = driver.base_case().await;
         sb.set_timeout(0).await.unwrap();
 
@@ -253,7 +260,7 @@ mod tests_text_argument_order {
 
     #[tokio::test]
     async fn a_deferred_text_check_waits_a_couple_of_seconds_whatever_the_default_timeout() {
-        let driver = page(|read| if read < 2 { "Loading" } else { "Welcome" }, true);
+        let driver = page(|read| if read < 2 { "Loading" } else { "Welcome" }, HeadingVisibility::Displayed);
         let mut sb = driver.base_case().await;
         sb.set_timeout(0).await.unwrap();
 
@@ -293,7 +300,7 @@ mod tests_text_argument_order {
 
     #[tokio::test]
     async fn find_text_waits_for_text_that_shows_up_late() {
-        let driver = page(|read| if read < 2 { "Loading" } else { "Welcome" }, true);
+        let driver = page(|read| if read < 2 { "Loading" } else { "Welcome" }, HeadingVisibility::Displayed);
         let mut sb = driver.base_case().await;
         sb.set_timeout(5).await.unwrap();
         sb.find_text("Welcome", "h1")

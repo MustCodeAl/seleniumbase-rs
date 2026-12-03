@@ -1,9 +1,8 @@
-// Tests of `get_cookie`, `get_cookies` and `add_cookie` against a mock
+// Tests of `get_cookie`, `get_cookies` and `add_cookie` against a scripted test
 // WebDriver (no browser). Included (for tests only) at the end of
 // `base_case.rs` like the files beside it.
 
 mod tests_cookie_calls {
-    use crate::browser::config::DriverMode;
     use crate::cookie::SameSite;
     use super::webdriver_support::{MockWebDriver, Reply};
     use super::*;
@@ -91,15 +90,6 @@ mod tests_cookie_calls {
         })
     }
 
-    /// A [`BaseCase`] in DevTools mode on `driver`.
-    async fn devtools_case(driver: &MockWebDriver) -> BaseCase {
-        let mut config = BrowserConfig::builder().webdriver_url(driver.url().to_owned()).mode(DriverMode::Cdp).build().expect("a valid config");
-        config.session.auto_start_driver = false;
-        BaseCase::new(config)
-            .await
-            .expect("the mock accepts a session")
-    }
-
     /// The cookies the driver was asked to add, oldest first.
     fn added(driver: &MockWebDriver) -> Vec<Value> {
         driver
@@ -146,7 +136,7 @@ mod tests_cookie_calls {
     #[tokio::test]
     async fn the_cookies_of_a_devtools_session_are_ours_too() {
         let driver = page_with_cookies();
-        let sb = devtools_case(&driver).await;
+        let sb = driver.cdp_base_case().await;
         assert_eq!(sb.cookies().await.unwrap(), [sid(), theme()]);
         assert!(
             driver.requests("/cookie").is_empty(),
@@ -168,7 +158,8 @@ mod tests_cookie_calls {
             .await.cookies()
             .await
             .unwrap();
-        let over_devtools = devtools_case(&page_with_cookies())
+        let over_devtools = page_with_cookies()
+            .cdp_base_case()
             .await.cookies()
             .await
             .unwrap();
@@ -279,7 +270,7 @@ mod tests_cookie_calls {
                 _ => Reply::Value(Value::Null),
             }
         });
-        let sb = devtools_case(&driver).await;
+        let sb = driver.cdp_base_case().await;
 
         let error = sb.cookies().await.unwrap_err();
 
@@ -289,7 +280,7 @@ mod tests_cookie_calls {
     #[tokio::test]
     async fn a_devtools_session_asks_for_the_cookies_of_the_current_url_only() {
         let driver = page_with_cookies();
-        let sb = devtools_case(&driver).await;
+        let sb = driver.cdp_base_case().await;
 
         sb.cookies().await.unwrap();
 

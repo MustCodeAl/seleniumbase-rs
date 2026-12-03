@@ -4,8 +4,10 @@ use serde_json::Value;
 
 use super::Cdp;
 use crate::error::SeleniumBaseError;
-use crate::mcp::support::{cookie_file, json_output};
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::schema::{Prop, Schema};
+use crate::mcp::support::json_output;
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
     vec![
@@ -66,8 +68,7 @@ async fn manage_cookies(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> 
             Ok("Cookies cleared.".into())
         }
         _ => {
-            let (path, name) =
-                cookie_file(ctx.settings(), args.str_or("filename", "cookies.txt")?)?;
+            let (path, name) = ctx.cookie_file(args.str_or("filename", "cookies.txt")?)?;
 
             if action == "save" {
                 if let Some(dir) = path.parent() {
@@ -78,10 +79,14 @@ async fn manage_cookies(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> 
                 let saved = cookies.save(&path, None).await?;
                 Ok(format!("Saved {saved} cookies to {name}").into())
             } else {
-                if !path.exists() {
-                    return Err(ToolError::Refused(format!(
-                        "{name} does not exist in the cookie directory"
-                    )));
+                match tokio::fs::try_exists(&path).await {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        return Err(ToolError::Refused(format!(
+                            "{name} does not exist in the cookie directory"
+                        )));
+                    }
+                    Err(error) => return Err(SeleniumBaseError::from(error).into()),
                 }
                 let loaded = cookies.load(&path, None).await?;
                 Ok(format!("Loaded {loaded} cookies from {name}").into())

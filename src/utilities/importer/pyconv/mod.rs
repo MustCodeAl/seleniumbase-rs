@@ -19,7 +19,7 @@
 //!
 //! The Python methods and their Rust calls are in [`table`] (the `BaseCase`
 //! methods) and [`cdp`] (the pure CDP calls); the tests check both against the
-//! real signatures. What is not translated stays as a `TODO` comment with a
+//! real signatures. What is not translated stays as a placeholder comment with a
 //! diagnostic, so nothing is dropped silently.
 
 mod ast;
@@ -40,7 +40,7 @@ use std::collections::{BTreeSet, HashSet};
 use tr::{Tr, rust_ident};
 use units::{Cases, Unit};
 
-use crate::utilities::python_importer::{ImportDiagnostic, ImportSeverity};
+use crate::utilities::importer::script_import_options::{ImportDiagnostic, ImportSeverity};
 
 /// A converted file.
 pub(crate) struct Converted {
@@ -117,13 +117,15 @@ pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
             &module.comments,
             &module.code_lines,
             source,
+            Tr::cdp_call,
         );
         translate_unit(&mut tr, unit);
+        let (lines, imports) = tr.finish();
         written.push(Written {
             name,
-            lines: tr.out,
+            lines,
             cdp: unit.cdp,
-            imports: tr.imports,
+            imports,
             cases: None,
         });
     }
@@ -153,10 +155,7 @@ pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
 
 /// Translates the statements of one test into `tr`.
 fn translate_unit(tr: &mut Tr<'_>, unit: &Unit) {
-    tr.cdp = unit.cdp;
-    for receiver in &unit.receivers {
-        tr.receivers.insert(receiver.clone());
-    }
+    tr.configure_unit(unit.cdp, &unit.receivers);
     if let Some(cases) = &unit.cases {
         for (name, ty) in cases.names.iter().zip(&cases.types) {
             tr.declare(name, ty.clone());
@@ -167,12 +166,12 @@ fn translate_unit(tr: &mut Tr<'_>, unit: &Unit) {
             "// {args}: the browser settings come from the SB_* variables and the settings file"
         ));
     }
-    tr.with_comments = false;
+    tr.disable_comments();
     tr.stmts(&unit.prologue);
-    tr.with_comments = true;
-    tr.comment_floor = if unit.name.is_empty() { 0 } else { unit.line };
+    let floor = if unit.name.is_empty() { 0 } else { unit.line };
+    tr.enable_comments(floor);
     tr.stmts(&unit.body);
-    tr.with_comments = false;
+    tr.disable_comments();
     tr.stmts(&unit.epilogue);
 }
 
@@ -278,7 +277,7 @@ fn render(doc: Option<&str>, test_name: &str, todos: &[String], tests: &[Written
     out
 }
 
-/// One test function.
+/// Renders one converted `#[rstest]` / `#[tokio::test]` function.
 fn render_test(test: &Written) -> String {
     let mut out = String::from("#[rstest]\n");
     let mut params = String::new();

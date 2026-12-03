@@ -1,0 +1,647 @@
+//! The [`Locator`]: a lazy, auto-waiting handle to elements on a page.
+
+use std::time::Duration;
+
+pub use super::handles::Locator;
+use super::input::Key;
+use super::types::{ElementInfo, OffsetFrom, Rect, SelectBy, State};
+use crate::base::selectors::Selector;
+use crate::error::SeleniumBaseError;
+
+impl Locator {
+    /// How long actions on this locator wait for an element to be ready.
+    #[must_use]
+    pub fn timeout(&self) -> Duration {
+        self.core().timeout()
+    }
+
+    // ------------------------------------------------------------------
+    // Narrowing
+    // ------------------------------------------------------------------
+
+    /// Returns a locator that waits `timeout` instead of the page default.
+    #[must_use]
+    pub fn with_timeout(&self, timeout: Duration) -> Self {
+        self.wrap(self.core().with_timeout(timeout))
+    }
+
+    /// Returns a locator that fails when it matches more than one element.
+    ///
+    /// A plain locator acts on the first match, which is the wrong element when
+    /// a selector turns out to be too loose. A strict one works like Playwright's
+    /// strict mode: every action, every read of one element and every wait returns
+    /// [`ErrorKind::StrictModeViolation`](crate::ErrorKind::StrictModeViolation), which says how many matched, as
+    /// soon as it sees more than one, without waiting for the timeout. No match
+    /// at all waits and fails as usual.
+    ///
+    /// [`count`](Self::count), [`infos`](Self::infos), [`all`](Self::all) and
+    /// [`all_waiting`](Self::all_waiting) are about every match, and stay allowed.
+    /// So does a match picked with [`first`](Self::first), [`last`](Self::last) or
+    /// [`nth`](Self::nth). Narrowing further keeps the locator strict. The matches
+    /// of every frame count, also in frames of another origin, where a plain
+    /// locator stops at the first frame that holds a match.
+    ///
+    /// ```no_run
+    /// # use seleniumbase_rs::sb_cdp::Page;
+    /// # async fn demo(page: Page) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
+    /// // Fails if the page has a second "Save" button, rather than clicking one.
+    /// page.locator("button.save").strict().click().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn strict(&self) -> Self {
+        self.wrap(self.core().strict())
+    }
+
+    /// Searches *inside* the elements this locator matches.
+    ///
+    /// Where those elements are frames (`iframe`, `frame`), it searches the
+    /// frame's own document, whatever its origin: a frame of the page's own
+    /// origin is read by the page script, and a `data:` frame, a sandboxed one,
+    /// a frame of another origin or of another site is entered through the
+    /// protocol. This is Python's `nested_click(parent, selector)` and
+    /// `get_nested_element`. When several frames the page script cannot read
+    /// match the locator so far, the first that holds a match is used.
+    ///
+    /// ```no_run
+    /// # use seleniumbase_rs::sb_cdp::Page;
+    /// # async fn demo(page: Page) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
+    /// // Python: sb.cdp.nested_click("iframe#myFrame3", ".fBox")
+    /// page.locator("iframe#myFrame3").locator(".fBox").click().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn locator(&self, selector: impl Into<Selector>) -> Self {
+        self.wrap(self.core().locator(selector.into()))
+    }
+
+    /// Keeps only the match at `index` (zero-based).
+    #[must_use]
+    pub fn nth(&self, index: usize) -> Self {
+        self.wrap(self.core().nth(index))
+    }
+
+    /// Keeps only the first match.
+    #[must_use]
+    pub fn first(&self) -> Self {
+        self.wrap(self.core().first())
+    }
+
+    /// Keeps only the last match.
+    #[must_use]
+    pub fn last(&self) -> Self {
+        self.wrap(self.core().last())
+    }
+
+    /// Keeps only matches that are currently visible.
+    ///
+    /// Applied before [`nth`](Self::nth), so `visible().nth(2)` is the third
+    /// *visible* element.
+    #[must_use]
+    pub fn visible(&self) -> Self {
+        self.wrap(self.core().visible())
+    }
+
+    /// Moves to the parent of each match.
+    #[must_use]
+    pub fn parent(&self) -> Self {
+        self.wrap(self.core().parent())
+    }
+
+    // ------------------------------------------------------------------
+    // Resolution
+    // ------------------------------------------------------------------
+
+    /// How many elements match right now. Does not wait.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid.
+    pub async fn count(&self) -> Result<usize, SeleniumBaseError> {
+        self.core().count().await
+    }
+
+    /// Waits until the locator reaches `state`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if it does not in time.
+    pub async fn wait_for(&self, state: State) -> Result<(), SeleniumBaseError> {
+        self.core().wait_for(state).await
+    }
+
+    /// One locator per current match, each pinned to its position.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid.
+    pub async fn all(&self) -> Result<Vec<Self>, SeleniumBaseError> {
+        Ok(self
+            .core()
+            .all()
+            .await?
+            .into_iter()
+            .map(|core| self.wrap(core))
+            .collect())
+    }
+
+    /// Waits up to the locator's timeout for a first match, then returns one
+    /// locator per match, as [`all`](Self::all) does.
+    ///
+    /// This is what Python's `find_elements`, `find_all` and `select_all` do:
+    /// they poll until something matches. Where they raise nothing and give an
+    /// empty list when the time runs out, so does this. Use
+    /// [`wait_for`](Self::wait_for) to get an error for that instead.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid.
+    pub async fn all_waiting(&self) -> Result<Vec<Self>, SeleniumBaseError> {
+        Ok(self
+            .core()
+            .all_waiting()
+            .await?
+            .into_iter()
+            .map(|core| self.wrap(core))
+            .collect())
+    }
+
+    // ------------------------------------------------------------------
+    // Reading
+    // ------------------------------------------------------------------
+
+    /// Everything about the first match at this moment.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn info(&self) -> Result<ElementInfo, SeleniumBaseError> {
+        self.core().info().await
+    }
+
+    /// Snapshots every current match. Does not wait; empty if nothing matches.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid.
+    pub async fn infos(&self) -> Result<Vec<ElementInfo>, SeleniumBaseError> {
+        self.core().infos().await
+    }
+
+    /// The rendered text of the first match, or the value of an `<input>` or
+    /// `<textarea>`, which have no rendered text (Python's `get_text` and
+    /// `text_all` read the value too).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn text(&self) -> Result<String, SeleniumBaseError> {
+        self.core().text().await
+    }
+
+    /// The outer HTML of the first match.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn html(&self) -> Result<String, SeleniumBaseError> {
+        self.core().html().await
+    }
+
+    /// The value of attribute `name`, or `None` if the element lacks it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn attribute(
+        &self,
+        name: impl AsRef<str>,
+    ) -> Result<Option<String>, SeleniumBaseError> {
+        self.core().attribute(name.as_ref()).await
+    }
+
+    /// Position and size of the first match, relative to the document.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn bounding_box(&self) -> Result<Rect, SeleniumBaseError> {
+        self.core().bounding_box().await
+    }
+
+    /// Position and size of the first match relative to the window's visible
+    /// area, whatever the page is scrolled to.
+    ///
+    /// This is what Python's `get_element_rect` and `get_element_position`
+    /// return. [`bounding_box`](Self::bounding_box) measures from the top of
+    /// the document instead, so the two differ by how far the page is scrolled.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn viewport_rect(&self) -> Result<Rect, SeleniumBaseError> {
+        self.core().viewport_rect().await
+    }
+
+    /// Whether any match is visible right now. Does not wait.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid.
+    pub async fn is_visible(&self) -> Result<bool, SeleniumBaseError> {
+        self.core().is_visible().await
+    }
+
+    /// Whether any element matches right now. Does not wait.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid.
+    pub async fn exists(&self) -> Result<bool, SeleniumBaseError> {
+        self.core().exists().await
+    }
+
+    /// Whether a checkbox or radio button is checked.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn is_checked(&self) -> Result<bool, SeleniumBaseError> {
+        self.core().is_checked().await
+    }
+
+    /// Whether an `<option>`, checkbox or radio button is selected.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn is_selected(&self) -> Result<bool, SeleniumBaseError> {
+        self.core().is_selected().await
+    }
+
+    /// Whether the control accepts input.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn is_enabled(&self) -> Result<bool, SeleniumBaseError> {
+        self.core().is_enabled().await
+    }
+
+    // ------------------------------------------------------------------
+    // Pointer actions
+    // ------------------------------------------------------------------
+
+    /// Clicks the centre of the first match.
+    ///
+    /// Waits for the element to be visible, scrolls it into view, and clicks
+    /// with real mouse events.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) or
+    /// [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable) if the element does not
+    /// become ready in time.
+    pub async fn click(&self) -> Result<(), SeleniumBaseError> {
+        self.core().click().await
+    }
+
+    /// Double-clicks the first match.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn double_click(&self) -> Result<(), SeleniumBaseError> {
+        self.core().double_click().await
+    }
+
+    /// Right-clicks the first match.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn right_click(&self) -> Result<(), SeleniumBaseError> {
+        self.core().right_click().await
+    }
+
+    /// Moves the pointer over the first match.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn hover(&self) -> Result<(), SeleniumBaseError> {
+        self.core().hover().await
+    }
+
+    /// Presses the primary button on the first match, holds it for `hold`, and
+    /// releases it there.
+    ///
+    /// Corresponds to Python's `click_and_hold(selector, timeframe=2)`.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn click_and_hold(&self, hold: Duration) -> Result<(), SeleniumBaseError> {
+        self.core().click_and_hold(hold).await
+    }
+
+    /// Drags the first match onto the first match of `target`.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click); applies to both locators.
+    pub async fn drag_to(&self, target: &Locator) -> Result<(), SeleniumBaseError> {
+        self.core().drag_to(target.core()).await
+    }
+
+    // ------------------------------------------------------------------
+    // Keyboard and form actions
+    // ------------------------------------------------------------------
+
+    /// Gives the first match keyboard focus.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn focus(&self) -> Result<(), SeleniumBaseError> {
+        self.core().focus().await
+    }
+
+    /// Empties the field.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn clear(&self) -> Result<(), SeleniumBaseError> {
+        self.core().clear().await
+    }
+
+    /// Replaces the field's content with `text`, inserted in one step.
+    ///
+    /// Fast, and the page still receives genuine `input` events. It sends no
+    /// per-key events; use [`type_text`](Self::type_text) where those matter.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn fill(&self, text: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
+        self.core().fill(text.as_ref()).await
+    }
+
+    /// Types `text` into the field one key at a time, after what is there.
+    ///
+    /// Python's `send_keys`. Use [`type_text`](Self::type_text) to replace
+    /// what the field holds instead.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn send_keys(&self, text: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
+        self.core().send_keys(text.as_ref()).await
+    }
+
+    /// Empties the field, then types `text` into it one key at a time.
+    ///
+    /// Python's `type`, which "clears the text field first". Each character is
+    /// a key event the page can see, unlike [`fill`](Self::fill), which inserts
+    /// the text in one step. Use [`send_keys`](Self::send_keys) to type after
+    /// what the field holds instead.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn type_text(&self, text: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
+        self.core().type_text(text.as_ref()).await
+    }
+
+    /// Sets the control's value directly and fires `input` and `change`.
+    ///
+    /// For controls that ignore key events, such as range sliders.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn set_value(&self, value: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
+        self.core().set_value(value.as_ref()).await
+    }
+
+    /// Focuses the first match and presses `key`.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn press(&self, key: Key) -> Result<(), SeleniumBaseError> {
+        self.core().press(key).await
+    }
+
+    /// Chooses an option in a `<select>` dropdown.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if there is no such
+    /// option.
+    pub async fn select_option(&self, by: SelectBy<'_>) -> Result<(), SeleniumBaseError> {
+        self.core().select_option(by).await
+    }
+
+    /// Makes a checkbox or radio button checked, clicking only if needed.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn check(&self) -> Result<(), SeleniumBaseError> {
+        self.core().check().await
+    }
+
+    /// Makes a checkbox unchecked, clicking only if needed.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn uncheck(&self) -> Result<(), SeleniumBaseError> {
+        self.core().uncheck().await
+    }
+
+    /// Sets a checkbox to `checked`, clicking only if it differs.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn set_checked(&self, checked: bool) -> Result<(), SeleniumBaseError> {
+        self.core().set_checked(checked).await
+    }
+
+    /// Submits the form that contains the first match.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotInteractable`](crate::ErrorKind::ElementNotInteractable) if the element is
+    /// not inside a form.
+    pub async fn submit(&self) -> Result<(), SeleniumBaseError> {
+        self.core().submit().await
+    }
+
+    /// Scrolls the first match to the middle of the viewport.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn scroll_into_view(&self) -> Result<(), SeleniumBaseError> {
+        self.core().scroll_into_view().await
+    }
+
+    // ------------------------------------------------------------------
+    // Page changes and capture
+    // ------------------------------------------------------------------
+
+    /// Sets an attribute on every current match.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid.
+    pub async fn set_attribute(
+        &self,
+        name: impl AsRef<str>,
+        value: impl AsRef<str>,
+    ) -> Result<(), SeleniumBaseError> {
+        self.core()
+            .set_attribute(name.as_ref(), value.as_ref())
+            .await
+    }
+
+    /// Removes every current match from the page.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid.
+    pub async fn remove(&self) -> Result<(), SeleniumBaseError> {
+        self.core().remove().await
+    }
+
+    /// Briefly outlines the first match, to show where a script is acting.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn flash(&self) -> Result<(), SeleniumBaseError> {
+        self.core().flash().await
+    }
+
+    /// Outlines the first match in `color` (any CSS colour, such as `#44CC88`)
+    /// for `duration`, then restores its style.
+    ///
+    /// The outline is removed in the page; this returns at once. Python's
+    /// `flash(duration, color, pause)` waits `pause` seconds afterwards, which
+    /// here is a `tokio::time::sleep`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn flash_with(
+        &self,
+        color: &str,
+        duration: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.core().flash_with(color, duration).await
+    }
+
+    /// Captures the first match as PNG bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in
+    /// time, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser cannot capture.
+    pub async fn screenshot(&self) -> Result<Vec<u8>, SeleniumBaseError> {
+        self.core().screenshot().await
+    }
+
+    /// Clicks `x` pixels right of and `y` pixels below a corner of the first
+    /// match, or of its centre, scrolling it into view first.
+    ///
+    /// Python's `click_with_offset(selector, x, y, center=False)`, with
+    /// [`OffsetFrom`] for `center`: the offset
+    /// is measured from the element's top-left corner, or, with
+    /// [`OffsetFrom::Center`], from its centre. A negative offset goes left or up.
+    ///
+    /// # Errors
+    ///
+    /// See [`click`](Self::click).
+    pub async fn click_with_offset(
+        &self,
+        x: f64,
+        y: f64,
+        from: OffsetFrom,
+    ) -> Result<(), SeleniumBaseError> {
+        self.core().click_with_offset(x, y, from).await
+    }
+
+    /// Clicks the first match if it is visible now, and says whether it
+    /// clicked. It looks once and does not wait.
+    ///
+    /// Python's `click_if_visible(selector)` with its default `timeout=0`; use
+    /// [`click_if_visible_with_timeout`](Self::click_if_visible_with_timeout)
+    /// to wait for the element. It gives `false`, not an error, when the
+    /// element is not visible or disappears before the click. Unlike Python,
+    /// which suppresses every error, an invalid selector or a lost connection
+    /// is still an error.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is
+    /// invalid, or the browser's error if it fails.
+    pub async fn click_if_visible(&self) -> Result<bool, SeleniumBaseError> {
+        self.core().click_if_visible().await
+    }
+
+    /// [`click_if_visible`](Self::click_if_visible), waiting up to `timeout`
+    /// for the element to become visible.
+    ///
+    /// # Errors
+    ///
+    /// As [`click_if_visible`](Self::click_if_visible).
+    pub async fn click_if_visible_with_timeout(
+        &self,
+        timeout: Duration,
+    ) -> Result<bool, SeleniumBaseError> {
+        self.core().click_if_visible_with_timeout(timeout).await
+    }
+
+    /// The first match's rectangle in screen coordinates, as a desktop
+    /// automation tool needs it. Corresponds to Python's
+    /// `get_gui_element_rect`.
+    ///
+    /// The browser's toolbar height is estimated from the window's outer and
+    /// inner sizes, so the result is exact for a normal window and approximate
+    /// when the toolbar and a docked panel are both open.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches, or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the page cannot be measured.
+    pub async fn screen_rect(&self) -> Result<Rect, SeleniumBaseError> {
+        self.core().screen_rect().await
+    }
+
+    /// Runs `body` with the matched DOM element bound as `el` in page JavaScript.
+    #[cfg(feature = "webdriver")]
+    pub(crate) async fn with_element(
+        &self,
+        body: &str,
+    ) -> Result<serde_json::Value, SeleniumBaseError> {
+        self.core().with_element(body).await
+    }
+
+    /// The absolute `http(s)`, `ftp` and `file` URLs in the `href` and `src`
+    /// attributes of the first match and everything inside it, in page order
+    /// and without repeats. Relative links are resolved against the page URL.
+    /// Corresponds to Python's `get_all_urls`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches.
+    pub async fn urls(&self) -> Result<Vec<String>, SeleniumBaseError> {
+        self.core().urls().await
+    }
+}

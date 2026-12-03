@@ -5,89 +5,18 @@
 //! sits inside the arguments of another call.
 
 use super::ast::{Arg, BinOp, Expr, FPart, UnOp};
-use super::table::{Call, Fill, Flow, K, P, Ret, lookup};
-use super::tr::{Skip, TResult, Tr, Ty, Val, one_line, py_repr, quote};
+use super::table::{Call, Fill, Flow, K, P, Ret, TABLE};
 
-/// A call written in Rust.
-pub(super) struct Rendered {
-    /// The Rust expression, without a closing `;`.
-    pub(super) code: String,
-    /// What it gives back.
-    pub(super) ty: Ty,
-    /// It awaits, so it cannot sit inside the arguments of another call.
-    pub(super) awaits: bool,
+/// The Python method `name` (or an alias of it) and its Rust call.
+fn lookup(name: &str) -> Option<&'static Call> {
+    TABLE
+        .iter()
+        .chain(super::generated::GENERATED.iter())
+        .find(|entry| entry.py.contains(&name))
 }
-
-impl Rendered {
-    /// A call that is not async.
-    pub(super) fn plain(code: impl Into<String>, ty: Ty) -> Self {
-        Self {
-            code: code.into(),
-            ty,
-            awaits: false,
-        }
-    }
-
-    /// A call that awaits.
-    pub(super) fn awaiting(code: impl Into<String>, ty: Ty) -> Self {
-        Self {
-            code: code.into(),
-            ty,
-            awaits: true,
-        }
-    }
-}
-
-/// The arguments of a call matched with the Python parameters.
-pub(super) struct Bound<'e> {
-    /// One slot per parameter.
-    pub(super) slots: Vec<Option<&'e Expr>>,
-    /// The positional arguments taken by a `*args` parameter.
-    pub(super) rest: Vec<&'e Expr>,
-}
-
-/// Matches the arguments of a call with Python's parameters: positional ones
-/// in order, keyword ones by name.
-pub(super) fn bind<'e>(params: &[P], args: &'e [Arg]) -> TResult<Bound<'e>> {
-    let mut slots: Vec<Option<&Expr>> = vec![None; params.len()];
-    let mut rest = Vec::new();
-    let mut next = 0;
-    let rest_index = params.iter().position(|param| param.fill == Fill::Rest);
-    for arg in args {
-        match arg {
-            Arg::Spread(text) => {
-                return Err(Skip::error(format!(
-                    "`{}` is not supported: write the arguments out",
-                    one_line(text)
-                )));
-            }
-            Arg::Pos(value) => {
-                if rest_index.is_some_and(|index| next >= index) {
-                    rest.push(value);
-                    continue;
-                }
-                if next >= params.len() {
-                    return Err(Skip::error("too many arguments"));
-                }
-                slots[next] = Some(value);
-                next += 1;
-            }
-            Arg::Kw(name, value) => {
-                let index = params
-                    .iter()
-                    .position(|param| param.name == name.as_str())
-                    .ok_or_else(|| {
-                        Skip::error(format!("the argument '{name}' is not supported"))
-                    })?;
-                if slots[index].is_some() || Some(index) == rest_index {
-                    return Err(Skip::error(format!("'{name}' is given twice")));
-                }
-                slots[index] = Some(value);
-            }
-        }
-    }
-    Ok(Bound { slots, rest })
-}
+use super::tr::{
+    Bound, Rendered, Skip, TResult, Tr, Ty, Val, bind, compare_operand, one_line, py_repr, quote,
+};
 
 /// A piece of a string that is built from parts.
 pub(super) enum Piece {
@@ -146,19 +75,6 @@ fn hint_for(method: &str) -> &str {
     method
 }
 
-/// The operand of a comparison that `assert_equal` takes.
-pub(super) fn compare_operand(value: &Val) -> TResult<String> {
-    match value.ty {
-        Ty::Str => Ok(value.code.clone()),
-        Ty::String => Ok(format!("{}.as_str()", value.operand())),
-        Ty::Int | Ty::Float | Ty::Bool => Ok(value.code.clone()),
-        Ty::List(_) => Ok(format!("&{}", value.operand())),
-        _ => Err(Skip::warn(
-            "these values cannot be compared by assert_equal",
-        )),
-    }
-}
-
 /// A float literal for a whole number written in Python.
 fn float_literal(code: &str) -> String {
     if code.chars().all(|c| c.is_ascii_digit()) {
@@ -177,16 +93,23 @@ fn number(text: &str, float: bool) -> Val {
     Val::new(code, if float { Ty::Float } else { Ty::Int })
 }
 
+/// Whether an awaiting call inside an expression is lifted into a `let` binding.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum CallHoist {
+    HoistToLet,
+    KeepInline,
+}
+
 impl Tr<'_> {
     /// The expression as Rust code; an awaiting call is first written to a
     /// `let`.
     pub(super) fn expr(&mut self, expr: &Expr) -> TResult<Val> {
-        self.value(expr, true)
+        self.value(expr, CallHoist::HoistToLet)
     }
 
-    /// The expression as Rust code. With `hoist` false an awaiting call stays
-    /// in the code (for the right side of a `let`).
-    pub(super) fn value(&mut self, expr: &Expr, hoist: bool) -> TResult<Val> {
+    /// The expression as Rust code. With [`CallHoist::KeepInline`], an awaiting call
+    /// stays in the expression (for the right side of a `let`).
+    pub(super) fn value(&mut self, expr: &Expr, hoist: CallHoist) -> TResult<Val> {
         match expr {
             Expr::Str(text) => Ok(Val::new(quote(text), Ty::Str)),
             Expr::FStr(parts) => self.fstring(parts),
@@ -216,12 +139,11 @@ impl Tr<'_> {
         }
     }
 
-    /// A rendered call as a value.
-    fn rendered_value(&mut self, rendered: Rendered, hint: &str, hoist: bool) -> TResult<Val> {
+    fn rendered_value(&mut self, rendered: Rendered, hint: &str, hoist: CallHoist) -> TResult<Val> {
         if rendered.ty == Ty::Unit {
             return Err(Skip::warn("this call gives back nothing"));
         }
-        if rendered.awaits && hoist {
+        if rendered.awaits && hoist == CallHoist::HoistToLet {
             let name = self.temp(hint);
             self.emit(format!("let {name} = {};", rendered.code));
             return Ok(Val::new(name, rendered.ty));
@@ -281,7 +203,7 @@ impl Tr<'_> {
                     if is_colorama(value) {
                         continue;
                     }
-                    let value = self.value(value, true)?;
+                    let value = self.expr(value)?;
                     if !matches!(
                         value.ty,
                         Ty::Str | Ty::String | Ty::Int | Ty::Float | Ty::Bool | Ty::List(_)
@@ -301,7 +223,7 @@ impl Tr<'_> {
         }
         let mut vals = Vec::new();
         for item in items {
-            vals.push(self.value(item, true)?);
+            vals.push(self.expr(item)?);
         }
         if vals.iter().all(|value| value.ty.is_text()) {
             let mut codes = Vec::new();
@@ -366,7 +288,7 @@ impl Tr<'_> {
             )));
         }
 
-        let value = self.value(base, true)?;
+        let value = self.expr(base)?;
         match (&value.ty, attr) {
             (Ty::Alert | Ty::Locator, "text") => {
                 let name = self.temp("text");
@@ -381,8 +303,8 @@ impl Tr<'_> {
     }
 
     fn index(&mut self, base: &Expr, index: &Expr) -> TResult<Val> {
-        let list = self.value(base, true)?;
-        let position = self.value(index, true)?;
+        let list = self.expr(base)?;
+        let position = self.expr(index)?;
         let Ty::Int = position.ty else {
             return Err(Skip::warn(
                 "only a list can be indexed, with a whole number",
@@ -542,7 +464,7 @@ impl Tr<'_> {
         }
         let mut vals = Vec::new();
         for operand in &operands {
-            vals.push(self.value(operand, true)?);
+            vals.push(self.expr(operand)?);
         }
         if vals.iter().all(|value| value.ty.is_text()) {
             let mut pieces = Vec::new();
@@ -610,7 +532,7 @@ impl Tr<'_> {
                         return Err(Skip::error("the % format has more fields than values"));
                     };
                     used += 1;
-                    let value = self.value(arg, true)?;
+                    let value = self.expr(arg)?;
                     pieces.push(Piece::Arg(value));
                 }
                 _ => return Err(Skip::warn("this % format field is not translated")),
@@ -904,7 +826,7 @@ impl Tr<'_> {
     /// A call of a browser method.
     pub(super) fn render_call(&mut self, method: &str, args: &[Arg]) -> TResult<Rendered> {
         if self.cdp {
-            return self.cdp_call(method, args);
+            return self.call_cdp(method, args);
         }
         if let Some(rendered) = self.render_special_call(method, args)? {
             return Ok(rendered);
@@ -992,7 +914,7 @@ impl Tr<'_> {
         ))
     }
 
-    /// A call from the table.
+    /// Renders a `BaseCase` call matched in `table::TABLE` or `generated::GENERATED`.
     fn table_call(&mut self, call: &Call, args: &[Arg]) -> TResult<Rendered> {
         let bound = bind(call.params, args)?;
         let (rust_args, chain) = self.rust_arguments_chained(call.params, &bound)?;
@@ -1315,6 +1237,59 @@ impl Tr<'_> {
                 Ty::Unit
             },
         ))
+    }
+
+    /// The selector of `find_element(selector)`.
+    pub(super) fn one_selector(&mut self, method: &str, args: &[Arg]) -> TResult<String> {
+        match args {
+            [Arg::Pos(selector)] | [Arg::Pos(selector), Arg::Kw(..)] => self.str_arg(selector),
+            _ => Err(Skip::error(format!("{method} takes one selector"))),
+        }
+    }
+
+    /// A method of a `Locator` held in a variable.
+    fn locator_method(&mut self, locator: &Val, method: &str, args: &[&Expr]) -> TResult<Rendered> {
+        let base = locator.operand();
+        let none = |code: String| Ok(Rendered::awaiting(code, Ty::Unit));
+        match (method, args) {
+            ("click", []) => none(format!("{base}.click().await?")),
+            ("hover", []) => none(format!("{base}.hover().await?")),
+            ("double_click", []) => none(format!("{base}.double_click().await?")),
+            ("clear", []) => none(format!("{base}.clear().await?")),
+            ("flash" | "highlight", _) => none(format!("{base}.flash().await?")),
+            ("type" | "type_text" | "fill", [text]) => {
+                let text = self.str_arg(text)?;
+                none(format!("{base}.type_text({text}).await?"))
+            }
+            ("send_keys" | "add_text", [text]) => {
+                let text = self.str_arg(text)?;
+                none(format!("{base}.send_keys({text}).await?"))
+            }
+            ("get_text" | "text", []) => Ok(Rendered::awaiting(
+                format!("{base}.text().await?"),
+                Ty::String,
+            )),
+            ("find_element" | "query_selector" | "querySelector" | "select", [selector]) => {
+                let selector = self.str_arg(selector)?;
+                Ok(Rendered::plain(
+                    format!("{base}.locator({selector})"),
+                    Ty::Locator,
+                ))
+            }
+            (
+                "find_elements" | "query_selector_all" | "querySelectorAll" | "select_all",
+                [selector],
+            ) => {
+                let selector = self.str_arg(selector)?;
+                Ok(Rendered::awaiting(
+                    format!("{base}.locator({selector}).all_waiting().await?"),
+                    Ty::List(Box::new(Ty::Locator)),
+                ))
+            }
+            _ => Err(Skip::warn(format!(
+                "the element method `.{method}()` is not translated"
+            ))),
+        }
     }
 }
 

@@ -380,7 +380,9 @@ async fn contexts_interception_and_human_input_enable_none_of_them() {
         .unwrap();
     let _ = page.solve_captcha().await;
     in_context.close().await.unwrap();
-    let _ = interception.stop().await;
+    if let Err(err) = interception.stop().await {
+        eprintln!("interception stop after context close: {err}");
+    }
     context.dispose().await.unwrap();
 
     assert!(!mock.calls_to("Fetch.enable").is_empty());

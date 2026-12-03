@@ -108,7 +108,9 @@ fn serve() -> String {
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n{cookie}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
-            let _ = stream.write_all(response.as_bytes());
+            if let Err(err) = stream.write_all(response.as_bytes()) {
+                eprintln!("test server write failed: {err}");
+            }
         }
     });
     format!("http://{address}")
@@ -128,7 +130,9 @@ fn serve_other_origin() -> String {
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{BODY}",
                 BODY.len()
             );
-            let _ = stream.write_all(response.as_bytes());
+            if let Err(err) = stream.write_all(response.as_bytes()) {
+                eprintln!("test server write failed: {err}");
+            }
         }
     });
     format!("http://{address}")
@@ -766,8 +770,12 @@ fn serve_routes() -> String {
                 _ => ("text/html", PAGE.as_bytes().to_vec()),
             };
             let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
-            let _ = stream.write_all(head.as_bytes());
-            let _ = stream.write_all(&body);
+            if let Err(err) = stream.write_all(head.as_bytes()) {
+                eprintln!("test server write failed: {err}");
+            }
+            if let Err(err) = stream.write_all(&body) {
+                eprintln!("test server write failed: {err}");
+            }
         }
     });
     format!("http://{address}")
@@ -901,7 +909,9 @@ fn serve_password_proxy(
                 } else {
                     "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"test\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
                 };
-                let _ = stream.write_all(response.as_bytes());
+                if let Err(err) = stream.write_all(response.as_bytes()) {
+                    eprintln!("test server write failed: {err}");
+                }
             });
         }
     });
@@ -1014,19 +1024,20 @@ async fn webrtc_gathers_candidates_by_default_and_the_shield_stops_it() {
         println!(
             "this machine gathers no candidates at all, so the shield cannot be shown to help"
         );
-        return;
-    }
-    assert!(
-        !open.is_clean(),
-        "an unshielded page should reveal candidates"
-    );
+        assert!(open.is_clean(), "no candidates means clean report: {open:?}");
+    } else {
+        assert!(
+            !open.is_clean(),
+            "an unshielded page should reveal candidates"
+        );
 
-    let shielded = webrtc_report_under(true).await;
-    assert!(
-        shielded.candidates().is_empty(),
-        "a shielded page gathers nothing: {shielded:?}"
-    );
-    assert!(shielded.is_clean());
+        let shielded = webrtc_report_under(true).await;
+        assert!(
+            shielded.candidates().is_empty(),
+            "a shielded page gathers nothing: {shielded:?}"
+        );
+        assert!(shielded.is_clean());
+    }
 }
 
 #[tokio::test]
@@ -1072,16 +1083,17 @@ async fn a_running_tab_can_be_shielded_after_the_fact() {
     .unwrap();
     let page = browser.default_page().await.unwrap();
     page.goto(format!("{base}/")).await.unwrap();
-    if page.webrtc_report().await.unwrap().candidates().is_empty() {
+    let before = page.webrtc_report().await.unwrap();
+    if before.candidates().is_empty() {
         println!("no candidates on this machine; nothing to shield");
-        return;
+        assert!(before.is_clean(), "no candidates means clean report: {before:?}");
+    } else {
+        page.shield_webrtc().await.unwrap();
+        assert!(
+            page.webrtc_report().await.unwrap().is_clean(),
+            "the current document is shielded"
+        );
     }
-
-    page.shield_webrtc().await.unwrap();
-    assert!(
-        page.webrtc_report().await.unwrap().is_clean(),
-        "the current document is shielded"
-    );
 
     page.goto(format!("{base}/cookie")).await.unwrap();
     assert!(

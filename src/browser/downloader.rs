@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use reqwest::Client;
 use zip::ZipArchive;
 
+use crate::base::driver_access::{CodeSignature, make_runnable};
 pub(crate) use crate::browser::download_progress::platform_label;
 use crate::browser::download_progress::{DownloadProgress, archive_name};
-use crate::browser::driver_access::{CodeSignature, make_runnable};
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The Chrome for Testing listing of the newest stable build.
 const STABLE_LISTING: &str = "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json";
@@ -89,12 +89,9 @@ pub(crate) async fn download_chrome_driver_from(
         }
     };
 
-    fs::create_dir_all(dest_dir).map_err(io_error)?;
+    tokio::fs::create_dir_all(dest_dir).await?;
 
-    let dest_path = extract_chromedriver(client, &download_url, dest_dir).await?;
-    // Executable, and free of the macOS quarantine flag if the archive had one.
-    make_runnable(&dest_path, CodeSignature::Keep)?;
-    Ok(dest_path)
+    extract_chromedriver(client, &download_url, dest_dir).await
 }
 
 async fn fetch_version_info(
@@ -109,7 +106,10 @@ async fn fetch_version_info(
     if !response.status().is_success() {
         return Err(map_network_error(url, response));
     }
-    response.json().await.map_err(io_error)
+    response
+        .json()
+        .await
+        .map_err(|e| map_download_error(url, e))
 }
 
 fn chromedriver_download_url(
@@ -178,21 +178,59 @@ async fn extract_chromedriver(
     let progress = DownloadProgress::on_stdout(archive_name(download_url));
     progress.start(response.content_length());
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(io_error)? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| map_download_error(download_url, e))?
+    {
         bytes.extend_from_slice(&chunk);
         progress.advance(chunk.len() as u64);
     }
     progress.finish();
+    let dest_dir = dest_dir.to_owned();
+    let url = download_url.to_owned();
+    tokio::task::spawn_blocking(move || unpack_chromedriver(&bytes, &dest_dir, &url))
+        .await
+        .map_err(|err| {
+            SeleniumBaseError::new(
+                ErrorKind::Download {
+                    url: download_url.to_owned(),
+                    reason: "failed to join chromedriver unpack task".to_owned(),
+                },
+                err,
+            )
+        })?
+}
+
+fn unpack_chromedriver(
+    bytes: &[u8],
+    dest_dir: &Path,
+    download_url: &str,
+) -> Result<PathBuf, SeleniumBaseError> {
     let reader = Cursor::new(bytes);
     let mut archive = ZipArchive::new(reader).map_err(|e| {
-        SeleniumBaseError::download(download_url, format!("failed to open ZIP archive: {e}"))
+        SeleniumBaseError::new(
+            ErrorKind::Download {
+                url: download_url.to_owned(),
+                reason: "failed to open ZIP archive".to_owned(),
+            },
+            e,
+        )
     })?;
 
     for index in 0..archive.len() {
-        let mut file = archive.by_index(index).map_err(io_error)?;
+        let mut file = archive.by_index(index).map_err(|e| {
+            SeleniumBaseError::new(
+                ErrorKind::Download {
+                    url: download_url.to_owned(),
+                    reason: "failed to read ZIP entry".to_owned(),
+                },
+                e,
+            )
+        })?;
         let file_name = file
             .enclosed_name()
-            .and_then(|path| path.file_name().map(|name| name.to_owned()));
+            .and_then(|path| path.file_name().map(ToOwned::to_owned));
 
         let Some(file_name) = file_name else {
             continue;
@@ -206,10 +244,12 @@ async fn extract_chromedriver(
             match fs::remove_file(&dest_path) {
                 Ok(()) => {}
                 Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-                Err(err) => return Err(io_error(err)),
+                Err(err) => return Err(err.into()),
             }
-            let mut outfile = File::create(&dest_path).map_err(io_error)?;
-            io::copy(&mut file, &mut outfile).map_err(io_error)?;
+            let mut outfile = File::create(&dest_path)?;
+            io::copy(&mut file, &mut outfile)?;
+            // Executable, and free of the macOS quarantine flag if the archive had one.
+            make_runnable(&dest_path, CodeSignature::Keep)?;
             return Ok(dest_path);
         }
     }
@@ -220,12 +260,17 @@ async fn extract_chromedriver(
     ))
 }
 
-fn io_error(err: impl std::fmt::Display) -> SeleniumBaseError {
-    SeleniumBaseError::from(std::io::Error::other(err.to_string()))
-}
-
-fn map_download_error(url: impl Into<String>, err: impl std::fmt::Display) -> SeleniumBaseError {
-    SeleniumBaseError::download(url, err.to_string())
+fn map_download_error<E: std::error::Error + Send + Sync + 'static>(
+    url: impl Into<String>,
+    err: E,
+) -> SeleniumBaseError {
+    SeleniumBaseError::new(
+        ErrorKind::Download {
+            url: url.into(),
+            reason: "download request failed".to_owned(),
+        },
+        err,
+    )
 }
 
 fn map_network_error(url: impl Into<String>, response: reqwest::Response) -> SeleniumBaseError {
@@ -245,10 +290,15 @@ mod tests {
     use httpmock::prelude::*;
 
     fn http_client(_proxy: Option<&str>) -> Result<Client, SeleniumBaseError> {
-        Client::builder()
-            .no_proxy()
-            .build()
-            .map_err(|error| SeleniumBaseError::browser_launch("http", error.to_string()))
+        Client::builder().no_proxy().build().map_err(|error| {
+            SeleniumBaseError::new(
+                ErrorKind::BrowserLaunch {
+                    binary: "http".to_owned(),
+                    reason: "failed to build test HTTP client".to_owned(),
+                },
+                error,
+            )
+        })
     }
 
     /// A zip archive that holds these files.

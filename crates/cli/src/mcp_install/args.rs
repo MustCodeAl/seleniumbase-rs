@@ -4,7 +4,67 @@ use std::path::PathBuf;
 
 use super::apply::Scope;
 use super::entry::Only;
-use super::{ClientsRequest, InstallRequest, RepairRequest, UninstallRequest, UpgradeRequest};
+use super::repair::RepairRequest;
+use super::upgrade::UpgradeRequest;
+
+/// What `install` was asked for.
+#[derive(Clone, Debug)]
+pub struct InstallRequest {
+    /// The client names, as typed.
+    pub clients: Vec<String>,
+    /// The program to register: the running binary.
+    pub exe: PathBuf,
+    /// The name of the browser entry.
+    pub name: String,
+    /// The browser toolset: `cdp`, `driver` or `sb`.
+    pub browser: String,
+    /// The folder for `SB_MCP_OUTPUT_DIR`; a folder of the user's data folder when `None`.
+    pub output_dir: Option<PathBuf>,
+    /// `--plugin` values.
+    pub plugins: Vec<String>,
+    /// `--plugin-opt` values.
+    pub plugin_opts: Vec<String>,
+    /// User or project config.
+    pub scope: Scope,
+    /// Which entries.
+    pub only: Only,
+    /// Show and change nothing.
+    pub dry_run: bool,
+    /// Replace a different entry of the same name.
+    pub force: bool,
+    /// Install into every client that `Client::detected` finds.
+    pub all: bool,
+    /// The line a person typed when no client was named on a terminal.
+    /// `None` when this is not a terminal, or when names or `--all` were given.
+    pub choice: Option<String>,
+}
+
+/// What `uninstall` was asked for.
+#[derive(Clone, Debug)]
+pub struct UninstallRequest {
+    /// The client names, as typed.
+    pub clients: Vec<String>,
+    /// The name of the browser entry.
+    pub name: String,
+    /// User or project config.
+    pub scope: Scope,
+    /// Which entries.
+    pub only: Only,
+    /// Show and change nothing.
+    pub dry_run: bool,
+    /// Remove the registration from every client that `Client::detected` finds.
+    pub all: bool,
+    /// The line a person typed when no client was named on a terminal.
+    /// `None` when this is not a terminal, or when names or `--all` were given.
+    pub choice: Option<String>,
+}
+
+/// What `clients` was asked for.
+#[derive(Clone, Debug)]
+pub struct ClientsRequest {
+    /// The name of the browser entry, to look for it and for `NAME-dev`.
+    pub name: String,
+}
 
 /// The browser toolsets `install` can register.
 #[derive(Clone, Copy, Debug, usage::ValueEnum)]

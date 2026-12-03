@@ -58,7 +58,9 @@ fn serve() -> u16 {
                  Connection: close\r\n\r\n{FIXTURE}",
                 FIXTURE.len()
             );
-            let _ = stream.write_all(response.as_bytes());
+            if let Err(err) = stream.write_all(response.as_bytes()) {
+                eprintln!("test server write failed: {err}");
+            }
         }
     });
     port

@@ -1,7 +1,9 @@
 //! Running JavaScript in the page.
 
 use super::Cdp;
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::schema::{Prop, Schema};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
     vec![ToolDef::new(

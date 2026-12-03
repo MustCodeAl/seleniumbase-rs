@@ -1,5 +1,5 @@
 // Tests of the helpers that take Python's keyword arguments as call builders
-// (`crate::api::misc_calls`), against the mock WebDriver in `webdriver_support`
+// (sibling `misc_calls` module), against the scripted test WebDriver in `webdriver_support`
 // (no browser needed). Included (for tests only) at the end of `base_case.rs`
 // like the files beside it.
 
@@ -281,20 +281,28 @@ mod tests_misc_calls {
         let log = Arc::clone(&heads);
         std::thread::spawn(move || {
             for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { continue };
+                let mut stream = match stream {
+                    Ok(stream) => stream,
+                    Err(error) => {
+                        tracing::debug!(%error, "mock file server accept failed");
+                        continue;
+                    }
+                };
                 let mut buffer = [0_u8; 4096];
                 let read = stream.read(&mut buffer).unwrap_or(0);
                 let head = String::from_utf8_lossy(&buffer[..read]).into_owned();
                 let found = head.starts_with("GET /report.csv");
                 log.lock().unwrap().push(head);
                 let (status, body) = if found { ("200 OK", "a,b\n1,2\n") } else { ("404 Not Found", "no") };
-                let _ = stream.write_all(
+                if let Err(error) = stream.write_all(
                     format!(
                         "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                         body.len()
                     )
                     .as_bytes(),
-                );
+                ) {
+                    tracing::debug!(%error, "mock file server response write failed");
+                }
             }
         });
         (base, heads)

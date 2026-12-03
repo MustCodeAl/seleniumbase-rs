@@ -1,5 +1,5 @@
 // Tests of the pauses demo mode and slow mode make after an action, and of how
-// long a posted message stays. They run against the mock WebDriver in
+// long a posted message stays. They run against the scripted test WebDriver in
 // `webdriver_support` (no browser needed). Included (for tests only) at the end
 // of `base_case.rs` like the files beside it.
 
@@ -317,7 +317,7 @@ mod tests_messages {
     }
 
 
-    /// A case on a mock where Messenger takes every message at once: each
+    /// A case on a scripted test where Messenger takes every message at once: each
     /// script answers true.
     async fn messenger_case(config: BrowserConfig) -> (MockWebDriver, BaseCase) {
         let driver = MockWebDriver::start(json!({}), |request| match request.path.as_str() {

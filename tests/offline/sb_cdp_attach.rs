@@ -159,7 +159,9 @@ async fn serve_http(
     }
     .to_string();
     let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
-    let _ = stream.write_all(reply.as_bytes()).await;
+    if let Err(err) = stream.write_all(reply.as_bytes()).await {
+        eprintln!("test server write failed: {err}");
+    }
 }
 
 impl Drop for AttachServer {
@@ -380,7 +382,9 @@ async fn canned_http(response: Vec<u8>) -> (String, JoinHandle<()>) {
                     Err(_) => break,
                 }
             }
-            let _ = stream.write_all(&response).await;
+            if let Err(err) = stream.write_all(&response).await {
+                eprintln!("test server write failed: {err}");
+            }
             let _ = stream.shutdown().await;
         }
     });

@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 use thirtyfour::common::capabilities::chromium::ChromiumLikeCapabilities;
 use thirtyfour::prelude::DesiredCapabilities;
 
-use crate::browser::config::{Browser, BrowserConfig};
-use crate::browser::options::{BrowserSettings, LaunchSwitch, firefox_preferences};
+use crate::base::config::{Browser, BrowserConfig};
+use crate::base::options::{BrowserSettings, LaunchSwitch, firefox_preferences};
 use crate::error::SeleniumBaseError;
 
 /// The capabilities a session for `config` asks the WebDriver server for: what
@@ -17,14 +17,14 @@ pub(super) fn session_capabilities(
     let mut caps = browser_capabilities(config)?;
     // Downloads go to ./downloaded_files, as in Python; what the capabilities
     // the caller gave name for themselves (merged next) wins.
-    crate::browser::downloads::ask_for_downloads_in(
+    crate::base::downloads::ask_for_downloads_in(
         &mut caps,
         config.browser.kind,
-        &crate::browser::downloads::downloads_dir(),
+        &crate::base::downloads::downloads_dir(),
     );
     // Chrome's password prompts take the keyboard from the page, so they stay
     // off, as in Python; what the capabilities the caller gave name wins.
-    crate::browser::password_prompts::ask_for_quiet_passwords_in(&mut caps, config.browser.kind);
+    crate::base::password_prompts::ask_for_quiet_passwords_in(&mut caps, config.browser.kind);
     keep_recorder_dialogs_open(&mut caps, config);
 
     config.session.capabilities.apply_to(&mut caps);
@@ -186,19 +186,19 @@ fn firefox_preferences_for(
     let launch = &config.browser;
     let mut from_settings = firefox_preferences(launch.switches_on());
     if let Some(proxy) = &config.browser.proxy.server {
-        let proxy: crate::browser::options::ProxyAddress = proxy.parse()?;
+        let proxy: crate::base::options::ProxyAddress = proxy.parse()?;
         if proxy.credentials().is_some() {
             return Err(SeleniumBaseError::invalid_config(
-                crate::browser::config::FIREFOX_PROXY_LOGIN,
+                crate::base::config::FIREFOX_PROXY_LOGIN,
             ));
         }
         from_settings.extend(proxy.firefox_preferences(&launch.proxy.bypass_list));
     }
     if let Some(pac) = &config.browser.proxy.pac_url {
-        let pac: crate::browser::options::PacUrl = pac.parse()?;
+        let pac: crate::base::options::PacUrl = pac.parse()?;
         if pac.credentials().is_some() {
             return Err(SeleniumBaseError::invalid_config(
-                crate::browser::config::FIREFOX_PROXY_LOGIN,
+                crate::base::config::FIREFOX_PROXY_LOGIN,
             ));
         }
         from_settings.extend(pac.firefox_preferences());
@@ -216,7 +216,7 @@ fn apply_chromium_capabilities<C: ChromiumLikeCapabilities>(
     caps: &mut C,
     config: &BrowserConfig,
 ) -> Result<(), SeleniumBaseError> {
-    crate::browser::options::chromium::StealthOptions::from(config).apply_to(caps)
+    crate::base::options::chromium::StealthOptions::from(config).apply_to(caps)
 }
 
 /// Capabilities that attach a new WebDriver session to an already-running
@@ -245,9 +245,7 @@ mod capability_tests {
     use serde_json::json;
 
     use super::*;
-    use crate::browser::options::{
-        CapabilityOverrides, FirefoxOptions, PageLoadStrategy, WindowSize,
-    };
+    use crate::base::options::{CapabilityOverrides, FirefoxOptions, PageLoadStrategy, WindowSize};
 
     /// `prefs` without the preferences that name the downloads folder.
     fn without_downloads(prefs: &Value) -> Value {
@@ -262,7 +260,7 @@ mod capability_tests {
     fn chrome_is_asked_to_save_downloads_in_downloaded_files() {
         let caps = caps_json(&BrowserConfig::default());
         let prefs = &caps["goog:chromeOptions"]["prefs"];
-        let folder = crate::browser::downloads::downloads_dir();
+        let folder = crate::base::downloads::downloads_dir();
         assert_eq!(
             prefs["download.default_directory"],
             folder.to_string_lossy().as_ref()
@@ -294,7 +292,7 @@ mod capability_tests {
         for config in [
             BrowserConfig::default(),
             BrowserConfig::builder()
-                .mode(crate::browser::config::DriverMode::Uc)
+                .mode(crate::base::config::DriverMode::Uc)
                 .build()
                 .expect("a valid config"),
             BrowserConfig::builder()
@@ -302,7 +300,7 @@ mod capability_tests {
                 .build()
                 .expect("a valid config"),
         ] {
-            let expected = crate::browser::options::chromium::StealthOptions::from(&config)
+            let expected = crate::base::options::chromium::StealthOptions::from(&config)
                 .args()
                 .unwrap();
             let caps = caps_json(&config);

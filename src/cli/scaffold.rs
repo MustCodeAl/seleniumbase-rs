@@ -465,6 +465,20 @@ impl Scaffold {
         }
         Ok(created)
     }
+
+    /// Writes a single generated file below the root and returns its relative path.
+    ///
+    /// # Errors
+    ///
+    /// Returns any [`ScaffoldError`] produced by [`Self::write_all`].
+    pub(crate) fn write_generated_file(
+        &self,
+        name: RelativeName,
+        contents: String,
+    ) -> Result<PathBuf, ScaffoldError> {
+        let mut created = self.write_all(&[GeneratedFile::new(name, contents)])?;
+        Ok(created.remove(0))
+    }
 }
 
 /// Fails if the closest existing folder above `target` resolves outside `root`.

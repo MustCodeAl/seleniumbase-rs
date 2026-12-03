@@ -64,13 +64,17 @@
 pub const UPSTREAM_SELENIUMBASE_VERSION: &str = "4.58.3";
 
 pub mod api;
+#[path = "foundation/artifacts.rs"]
 pub mod artifacts;
 
 pub mod browser;
 pub mod cli;
+#[path = "foundation/common/mod.rs"]
 pub mod common;
 pub mod config;
 // The Microsoft Pragmatic Rust Guidelines lint set, held to for this module.
+#[path = "foundation/base/mod.rs"]
+mod base;
 #[warn(
     clippy::pedantic,
     clippy::allow_attributes_without_reason,
@@ -85,13 +89,19 @@ pub mod config;
     trivial_numeric_casts,
     unused_lifetimes
 )]
+#[path = "foundation/cookie.rs"]
 mod cookie;
+#[path = "foundation/core/mod.rs"]
 pub mod core;
 #[cfg(feature = "webdriver")]
 pub mod drivers;
+#[path = "foundation/error/mod.rs"]
 pub mod error;
+#[path = "foundation/js_code/mod.rs"]
 pub mod js_code;
+#[path = "foundation/json.rs"]
 pub mod json;
+#[path = "foundation/macros.rs"]
 pub mod macros;
 // The Microsoft Pragmatic Rust Guidelines lint set, held to for this module.
 #[cfg(feature = "mcp-server")]
@@ -145,12 +155,17 @@ pub use seleniumbase_rs_plugins_builtin as builtin_plugins;
 /// registry of the built-in plugins, and the functions the launch builders
 /// call for `plugins_named` and `plugin_selection`.
 #[cfg(feature = "plugins")]
+#[path = "ext/plugin_host/mod.rs"]
 pub mod plugin_host;
+#[path = "ext/plugins/mod.rs"]
 pub mod plugins;
 pub mod prelude;
+#[path = "foundation/resources/mod.rs"]
 pub mod resources;
 #[cfg(feature = "turso")]
+#[path = "foundation/storage/mod.rs"]
 pub mod storage;
+#[path = "ext/undetected/mod.rs"]
 pub mod undetected;
 // The Microsoft Pragmatic Rust Guidelines lint set, held to for this module.
 #[warn(
@@ -174,6 +189,7 @@ pub mod sb_cdp;
 #[cfg(feature = "testing")]
 pub mod testing;
 
+#[path = "foundation/tracing_util/mod.rs"]
 pub mod tracing_util;
 pub mod utilities;
 pub mod utils;
@@ -193,6 +209,7 @@ pub mod utils;
     trivial_numeric_casts,
     unused_lifetimes
 )]
+#[path = "foundation/visual.rs"]
 pub mod visual;
 
 /// The Tokio runtime this crate runs on, under its own name, so a program or a test needs

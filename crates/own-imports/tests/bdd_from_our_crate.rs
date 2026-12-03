@@ -3,11 +3,6 @@
 //! The manifest of this crate lists neither `rstest-bdd` nor `rstest-bdd-macros` nor `rstest`.
 //! If the macro re-exports did not carry everything the macros expand to, this file would
 //! not compile. The steps use a plain counter, not a browser, so the test runs anywhere.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "rstest-bdd's step macros wrap a step that is not async in `catch_unwind`"
-)]
-
 use seleniumbase_rs::testing::bdd::{given, scenario, skip, then, when};
 use seleniumbase_rs::testing::{fixture, rstest};
 
@@ -22,31 +17,39 @@ fn counter() -> Counter {
     Counter::default()
 }
 
-#[given("the counter holds {n:u32}")]
-fn the_counter_holds_to_begin_with(counter: &mut Counter, n: u32) {
-    counter.value = n;
-}
+#[expect(
+    clippy::disallowed_methods,
+    reason = "rstest-bdd's step macros wrap a step that is not async in `catch_unwind`"
+)]
+mod steps {
+    use super::*;
 
-#[when("I add {n:u32}")]
-fn i_add(counter: &mut Counter, n: u32) {
-    counter.value += n;
-}
+    #[given("the counter holds {n:u32}")]
+    fn the_counter_holds_to_begin_with(counter: &mut Counter, n: u32) {
+        counter.value = n;
+    }
 
-#[when("I add {n:u32} twice")]
-fn i_add_twice(counter: &mut Counter, n: u32) {
-    counter.value += 2 * n;
-}
+    #[when("I add {n:u32}")]
+    fn i_add(counter: &mut Counter, n: u32) {
+        counter.value += n;
+    }
 
-#[then("the counter holds {n:u32}")]
-fn the_counter_holds(counter: &Counter, n: u32) {
-    assert_eq!(counter.value, n);
-}
+    #[when("I add {n:u32} twice")]
+    fn i_add_twice(counter: &mut Counter, n: u32) {
+        counter.value += 2 * n;
+    }
 
-/// A step that ends its scenario early with `skip!`, which the module re-exports too. No
-/// scenario of this file uses it; the file only has to compile.
-#[then("the counter is left unchecked")]
-fn the_counter_is_left_unchecked() {
-    skip!("on purpose");
+    #[then("the counter holds {n:u32}")]
+    fn the_counter_holds(counter: &Counter, n: u32) {
+        assert_eq!(counter.value, n);
+    }
+
+    /// A step that ends its scenario early with `skip!`, which the module re-exports too. No
+    /// scenario of this file uses it; the file only has to compile.
+    #[then("the counter is left unchecked")]
+    fn the_counter_is_left_unchecked() {
+        skip!("on purpose");
+    }
 }
 
 #[scenario(

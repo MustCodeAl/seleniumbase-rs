@@ -35,14 +35,15 @@
 //! # Ok::<(), &str>(())
 //! ```
 
-use crate::browser::options::{LaunchSwitch, WindowSize};
-use crate::config::layers::{Given, Inputs, empty_at, flag, no_items, nothing, put};
-use crate::config::text::{self, OptionValue};
+use crate::base::options::{LaunchSwitch, WindowSize};
+use crate::config::layers::{flag, no_items, nothing, put};
+use crate::config::settings::empty_at;
+use crate::config::text::{self, Given, Inputs, OptionValue};
 use figment::value::{Dict, Value};
 use std::path::PathBuf;
 
+use crate::base::test_settings::TestData;
 use crate::config::settings::{Settings, SettingsProblem};
-use crate::config::test_settings::TestData;
 use crate::error::SeleniumBaseError;
 
 /// What an option is and how it is read.
@@ -288,17 +289,13 @@ const FLAT_KEYS: &[(&str, &str)] = &[
 ];
 
 /// `--env`: one of the 24 environments, in lower case.
-fn set_env(settings: &mut Settings, _name: &str, text: &str) -> Result<(), SeleniumBaseError> {
+fn set_env(settings: &mut Settings, text: &str) -> Result<(), SeleniumBaseError> {
     settings.test.data.env = Some(TestData::parse_env(text)?);
     Ok(())
 }
 
 /// `--variables`: a JSON object or a Python dictionary literal.
-fn set_variables(
-    settings: &mut Settings,
-    _name: &str,
-    text: &str,
-) -> Result<(), SeleniumBaseError> {
+fn set_variables(settings: &mut Settings, text: &str) -> Result<(), SeleniumBaseError> {
     settings.test.data.variables = TestData::parse_variables(text)?;
     Ok(())
 }
@@ -315,7 +312,7 @@ fn read(
     {
         // A value a type refuses (a window size, a driver mode) says what it expected and
         // not where it came from; as an `InvalidConfig` it gets the variable and the flag.
-        let error = if matches!(error.kind(), crate::error::ErrorKind::InvalidConfig(_)) {
+        let error = if error.invalid_config_message().is_some() {
             error
         } else {
             SeleniumBaseError::invalid_config(error.to_string())
@@ -410,7 +407,7 @@ macro_rules! apply_row {
     ($s:ident, $var:ident, $problems:ident, $env:literal, [switch_in($v:ident, $k:literal)], $($p:ident).+) => {
         read($var, $problems, $env, |_name, text| {
             $s.browser
-                .set(LaunchSwitch::$v, crate::config::settings::parse_bool(text)?);
+                .set(LaunchSwitch::$v, crate::config::text::parse_bool(text)?);
             Ok(())
         })
     };
@@ -430,7 +427,7 @@ macro_rules! apply_row {
         })
     };
     ($s:ident, $var:ident, $problems:ident, $env:literal, [custom($t:ident, $f:path)], $($p:ident).+) => {
-        read($var, $problems, $env, |name, text| $f(&mut *$s, name, text))
+        read($var, $problems, $env, |_, text| $f(&mut *$s, text))
     };
     ($s:ident, $var:ident, $problems:ident, $env:literal, [sets($v:literal)], $($p:ident).+) => {};
     ($s:ident, $var:ident, $problems:ident, $env:literal, [noop($why:literal)], $($p:ident).+) => {};
@@ -441,8 +438,8 @@ macro_rules! apply_row {
 /// Reads the variable `$env` with the reader `$reader` of one group of the settings.
 macro_rules! derived {
     ($s:ident, $var:ident, $problems:ident, $env:literal, $group:ident, $reader:path) => {
-        read($var, $problems, $env, |name, text| {
-            $reader(&mut $s.$group, name, text)
+        read($var, $problems, $env, |_, text| {
+            $reader(&mut $s.$group, text)
         })
     };
 }
@@ -520,7 +517,7 @@ pub(crate) fn read_variables(raw: &dyn Fn(&str) -> Option<String>) -> Variables 
         && raw("SB_UC")
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty())
-            .is_some_and(|text| match crate::config::settings::parse_bool(&text) {
+            .is_some_and(|text| match crate::config::text::parse_bool(&text) {
                 Ok(on) => on,
                 Err(error) => {
                     problems.push(SettingsProblem {
@@ -635,7 +632,7 @@ impl Absent {
             Self::Skip => None,
             Self::Nothing => Some(nothing()),
             Self::NoItems => Some(no_items()),
-            Self::Off => Some(flag(false)),
+            Self::Off => Some(flag(/* on = */ false)),
             Self::Default => empty_at(path),
         }
     }
@@ -776,7 +773,6 @@ macro_rules! sb_test_options {
             (session.grid.server, "server", [], ["servername"], "SB_SERVER", [value(Text)], "The Selenium Grid server to connect to (SB_SERVER)"),
             (session.grid.port, "port", [], [], "SB_PORT", [value(Port)], "The port of the Selenium Grid server (SB_PORT)"),
             (session.grid.protocol, "protocol", [], [], "SB_PROTOCOL", [value(Text)], "The protocol of the Selenium Grid server: http or https (SB_PROTOCOL)"),
-            // Chromium switches.
             (browser.chromium.args, "chromium-arg", [], [], "SB_CHROMIUM_ARG", [value(List)], "Extra Chromium switches, separated by commas (SB_CHROMIUM_ARG)"),
             (browser.switches, "dark-mode", ["dark"], [], "SB_DARK_MODE", [switch_in(DarkMode, "dark-mode")], "Force Chrome's dark theme on web pages (SB_DARK_MODE)"),
             (browser.switches, "devtools", ["open-devtools"], [], "SB_DEVTOOLS", [switch_in(Devtools, "devtools")], "Open the developer tools with each tab (headed only) (SB_DEVTOOLS)"),
@@ -832,7 +828,6 @@ macro_rules! sb_test_options {
             (session.crumbs, "crumbs", [], [], "SB_CRUMBS", [switch], "Delete the cookies when a reused browser is handed to the next test (SB_CRUMBS)"),
             (run.timeout_multiplier, "timeout-multiplier", [], [], "SB_TIMEOUT_MULTIPLIER", [value(Float)], "Multiply the default waits by this number (SB_TIMEOUT_MULTIPLIER)"),
             (run.record_sleep, "rec-sleep", ["record-sleep"], [], "SB_REC_SLEEP", [switch], "Keep the sleeps of a recording (SB_REC_SLEEP)"),
-            // Test data.
             (test.data.env, "env", [], ["environment"], "SB_ENV", [custom(Env, set_env)], "The environment the tests run against: qa, staging, production, ... (SB_ENV)"),
             (test.data.account, "account", [], [], "SB_ACCOUNT", [value(Text)], "A free account name for the tests (SB_ACCOUNT)"),
             (test.data.data, "data", [], [], "SB_DATA", [value(Text)], "Free test data (SB_DATA)"),
@@ -862,7 +857,6 @@ macro_rules! sb_test_options {
             (report.with_db_reporting, "with-db-reporting", [], [], "SB_WITH_DB_REPORTING", [switch], "Record each test's outcome in the results database (SB_WITH_DB_REPORTING)"),
             (report.database_env, "database-env", [], [], "SB_DATABASE_ENV", [value(Text)], "Which results database to use (SB_DATABASE_ENV)"),
             (report.with_s3_logging, "with-s3-logging", [], [], "SB_WITH_S3_LOGGING", [switch], "Upload each test's logs to S3 (SB_WITH_S3_LOGGING)"),
-            // The recorder.
             (browser.switches, "rec", ["record", "recorder", "codegen"], ["recorder_ext"], "SB_RECORDER", [switch_in(RecorderMode, "recorder-mode")], "Record the browser actions as a test (SB_RECORDER)"),
             (browser.switches, "rec-gherkin", [], ["rec_behave"], "SB_REC_GHERKIN", [switch_in(RecGherkin, "rec-gherkin")], "Also write the recording as a Gherkin feature (SB_REC_GHERKIN)"),
             (browser.switches, "rec-print", [], [], "SB_REC_PRINT", [switch_in(RecPrint, "rec-print")], "Print the recording when the test ends (SB_REC_PRINT)"),
@@ -911,7 +905,7 @@ mod tests {
 
     use super::*;
 
-    use crate::browser::config::{Browser, DriverMode};
+    use crate::base::config::{Browser, DriverMode};
     use std::path::PathBuf;
 
     fn read_all(pairs: &[(&str, &str)]) -> (Settings, Vec<SettingsProblem>) {
@@ -929,7 +923,7 @@ mod tests {
         } = read_variables(&var);
         let layer = crate::config::layers::Layer::new(figment::Metadata::named("test"), dict)
             .with_inputs(inputs);
-        let settings = crate::config::layers::extract(&[&layer]).expect("the variables extract");
+        let settings = Settings::extract(&[&layer]).expect("the variables extract");
         (settings, problems)
     }
 

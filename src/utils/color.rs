@@ -1,6 +1,6 @@
 //! Color helper matching Python Selenium's `selenium.webdriver.support.color.Color`.
 
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// Color representation matching Python Selenium's `selenium.webdriver.support.color.Color`.
 ///
@@ -85,7 +85,7 @@ impl Color {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Parse`](crate::ErrorKind::Parse) if the string cannot be parsed as a color.
+    /// Returns [`ErrorKind::Parse`] if the string cannot be parsed as a color.
     pub fn from_string(value: &str) -> Result<Self, SeleniumBaseError> {
         let trimmed = value.trim().to_ascii_lowercase();
 
@@ -138,47 +138,61 @@ impl Color {
         )
     }
 
+    fn parse_hex_byte(digits: &str, hex: &str) -> Result<u8, SeleniumBaseError> {
+        u8::from_str_radix(digits, 16).map_err(|error| {
+            SeleniumBaseError::new(
+                ErrorKind::Parse {
+                    input: hex.to_owned(),
+                    expected: "hexadecimal color digit".to_owned(),
+                },
+                error,
+            )
+        })
+    }
+
+    fn parse_component<T>(part: &str, expected: &str) -> Result<T, SeleniumBaseError>
+    where
+        T: std::str::FromStr,
+        T::Err: std::error::Error + Send + Sync + 'static,
+    {
+        part.parse().map_err(|error| {
+            SeleniumBaseError::new(
+                ErrorKind::Parse {
+                    input: part.to_owned(),
+                    expected: expected.to_owned(),
+                },
+                error,
+            )
+        })
+    }
+
     fn from_hex(hex: &str) -> Result<Self, SeleniumBaseError> {
         let s = hex.trim_start_matches('#');
         match s.len() {
             3 => {
-                let r = u8::from_str_radix(&s[0..1].repeat(2), 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
-                let g = u8::from_str_radix(&s[1..2].repeat(2), 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
-                let b = u8::from_str_radix(&s[2..3].repeat(2), 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
+                let r = Self::parse_hex_byte(&s[0..1].repeat(2), hex)?;
+                let g = Self::parse_hex_byte(&s[1..2].repeat(2), hex)?;
+                let b = Self::parse_hex_byte(&s[2..3].repeat(2), hex)?;
                 Ok(Self::new(r, g, b, 1.0))
             }
             4 => {
-                let r = u8::from_str_radix(&s[0..1].repeat(2), 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
-                let g = u8::from_str_radix(&s[1..2].repeat(2), 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
-                let b = u8::from_str_radix(&s[2..3].repeat(2), 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
-                let a = u8::from_str_radix(&s[3..4].repeat(2), 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
+                let r = Self::parse_hex_byte(&s[0..1].repeat(2), hex)?;
+                let g = Self::parse_hex_byte(&s[1..2].repeat(2), hex)?;
+                let b = Self::parse_hex_byte(&s[2..3].repeat(2), hex)?;
+                let a = Self::parse_hex_byte(&s[3..4].repeat(2), hex)?;
                 Ok(Self::new(r, g, b, f64::from(a) / 255.0))
             }
             6 => {
-                let r = u8::from_str_radix(&s[0..2], 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
-                let g = u8::from_str_radix(&s[2..4], 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
-                let b = u8::from_str_radix(&s[4..6], 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
+                let r = Self::parse_hex_byte(&s[0..2], hex)?;
+                let g = Self::parse_hex_byte(&s[2..4], hex)?;
+                let b = Self::parse_hex_byte(&s[4..6], hex)?;
                 Ok(Self::new(r, g, b, 1.0))
             }
             8 => {
-                let r = u8::from_str_radix(&s[0..2], 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
-                let g = u8::from_str_radix(&s[2..4], 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
-                let b = u8::from_str_radix(&s[4..6], 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
-                let a = u8::from_str_radix(&s[6..8], 16)
-                    .map_err(|e| SeleniumBaseError::parse(hex, e.to_string()))?;
+                let r = Self::parse_hex_byte(&s[0..2], hex)?;
+                let g = Self::parse_hex_byte(&s[2..4], hex)?;
+                let b = Self::parse_hex_byte(&s[4..6], hex)?;
+                let a = Self::parse_hex_byte(&s[6..8], hex)?;
                 Ok(Self::new(r, g, b, f64::from(a) / 255.0))
             }
             _ => Err(SeleniumBaseError::parse(hex, "3, 4, 6, or 8 hex digits")),
@@ -193,29 +207,15 @@ impl Color {
             .trim();
         let parts: Vec<&str> = inside.split(',').map(str::trim).collect();
         if parts.len() == 3 {
-            let r: u8 = parts[0].parse().map_err(|e: std::num::ParseIntError| {
-                SeleniumBaseError::parse(parts[0], e.to_string())
-            })?;
-            let g: u8 = parts[1].parse().map_err(|e: std::num::ParseIntError| {
-                SeleniumBaseError::parse(parts[1], e.to_string())
-            })?;
-            let b: u8 = parts[2].parse().map_err(|e: std::num::ParseIntError| {
-                SeleniumBaseError::parse(parts[2], e.to_string())
-            })?;
+            let r: u8 = Self::parse_component(parts[0], "integer in 0..=255")?;
+            let g: u8 = Self::parse_component(parts[1], "integer in 0..=255")?;
+            let b: u8 = Self::parse_component(parts[2], "integer in 0..=255")?;
             Ok(Self::new(r, g, b, 1.0))
         } else if parts.len() == 4 {
-            let r: u8 = parts[0].parse().map_err(|e: std::num::ParseIntError| {
-                SeleniumBaseError::parse(parts[0], e.to_string())
-            })?;
-            let g: u8 = parts[1].parse().map_err(|e: std::num::ParseIntError| {
-                SeleniumBaseError::parse(parts[1], e.to_string())
-            })?;
-            let b: u8 = parts[2].parse().map_err(|e: std::num::ParseIntError| {
-                SeleniumBaseError::parse(parts[2], e.to_string())
-            })?;
-            let a: f64 = parts[3].parse().map_err(|e: std::num::ParseFloatError| {
-                SeleniumBaseError::parse(parts[3], e.to_string())
-            })?;
+            let r: u8 = Self::parse_component(parts[0], "integer in 0..=255")?;
+            let g: u8 = Self::parse_component(parts[1], "integer in 0..=255")?;
+            let b: u8 = Self::parse_component(parts[2], "integer in 0..=255")?;
+            let a: f64 = Self::parse_component(parts[3], "alpha float")?;
             Ok(Self::new(r, g, b, a))
         } else {
             Err(SeleniumBaseError::parse(

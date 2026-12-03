@@ -26,12 +26,13 @@
 //! on through the command line's `plugins-builtin`.
 
 #![cfg(feature = "plugins")]
-#![allow(dead_code, unused_imports, clippy::unused_async)]
 
-use std::sync::Arc;
-
-use serde_json::{Value, json};
-
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::unused_async,
+    reason = "compile-time API surface verification for plugins crate"
+)]
 mod imports {
     //! The plugin API as `src/` imports it.
 
@@ -90,9 +91,11 @@ mod imports {
     }
 }
 
+#[expect(
+    dead_code,
+    reason = "compile-time API surface verification for plugins crate"
+)]
 mod a_plugin_as_the_host_sees_it {
-    use std::sync::Arc;
-
     use seleniumbase_rs::BrowserConfig;
     use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
     use seleniumbase_rs_plugin::{
@@ -271,6 +274,12 @@ mod a_plugin_as_the_host_sees_it {
 /// `plugin-imap`): the paths of its `use` lines, the calls it makes, and a wait that runs against
 /// a mailbox held in memory, which is the part of the plugin the tool's own tests rely on.
 #[cfg(feature = "plugin-imap")]
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::unused_async,
+    reason = "compile-time API surface verification for plugins crate"
+)]
 mod the_imap_plugin_as_the_email_tool_uses_it {
     use std::collections::HashSet;
     use std::future::{Future, ready};
