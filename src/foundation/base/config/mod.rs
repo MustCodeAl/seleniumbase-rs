@@ -1054,6 +1054,11 @@ impl BrowserConfigBuilder {
         self.switch(LaunchSwitch::NoSandbox, on)
     }
 
+    /// Skip `--test-type` when launching Chromium (`--no-tt`, `no_tt`).
+    pub fn no_tt(self, on: bool) -> Self {
+        self.switch(LaunchSwitch::NoTestType, on)
+    }
+
     /// Switch the GPU off, headed sessions too (`--disable-gpu`). Chromium
     /// only.
     pub fn disable_gpu(self, on: bool) -> Self {

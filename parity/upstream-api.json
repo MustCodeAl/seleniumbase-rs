@@ -1516,7 +1516,16 @@
         "d_width",
         "d_height",
         "d_p_r",
+        "no_tt",
         "**kwargs"
+      ]
+    },
+    {
+      "name": "get_numeric_text",
+      "params": [
+        "selector",
+        "by",
+        "timeout"
       ]
     },
     {
@@ -1766,7 +1775,8 @@
         "selector",
         "by",
         "loops",
-        "scroll"
+        "scroll",
+        "timeout"
       ]
     },
     {
@@ -3727,7 +3737,8 @@
       "name": "get_attribute",
       "params": [
         "selector",
-        "attribute"
+        "attribute",
+        "timeout"
       ]
     },
     {
@@ -3848,6 +3859,13 @@
       "params": [
         "parent_selector",
         "selector"
+      ]
+    },
+    {
+      "name": "get_numeric_text",
+      "params": [
+        "selector",
+        "timeout"
       ]
     },
     {
@@ -4076,6 +4094,14 @@
     },
     {
       "name": "highlight",
+      "params": [
+        "selector",
+        "scroll",
+        "timeout"
+      ]
+    },
+    {
+      "name": "highlight_if_visible",
       "params": [
         "selector",
         "scroll",
@@ -4850,6 +4876,13 @@
     },
     {
       "name": "get_locale_code",
+      "params": [
+        "*args",
+        "**kwargs"
+      ]
+    },
+    {
+      "name": "get_numeric_text",
       "params": [
         "*args",
         "**kwargs"
@@ -6152,6 +6185,7 @@
       "mobile",
       "multi_proxy",
       "no_sandbox",
+      "no_tt",
       "page_load_strategy",
       "pls",
       "port",
@@ -6330,9 +6364,11 @@
       "--no-csp",
       "--no-sandbox",
       "--no-screenshot",
+      "--no-tt",
       "--no_csp",
       "--no_sandbox",
       "--no_screenshot",
+      "--no_tt",
       "--ns",
       "--open-devtools",
       "--open_devtools",
@@ -6502,6 +6538,7 @@
       "mobile",
       "multi_proxy",
       "no_screenshot",
+      "no_tt",
       "page_load_strategy",
       "pls",
       "port",
@@ -6555,10 +6592,10 @@
     ]
   },
   "seleniumbase": {
-    "commit": "e5df9be35f492b45663ea4342805218d8a7c2936",
-    "version": "4.58.3"
+    "commit": "98a165fc63707e92ea16aed724c3b3c8c4f3aedc",
+    "version": "4.59.2"
   },
   "seleniumbase_mcp": {
-    "commit": "cecbdc68f84b88d482a0de34de329a6b6a6cef0a"
+    "commit": "ffd6f660b28658c5fc9e5526941c1f918023adfb"
   }
 }

@@ -132,7 +132,7 @@ Summary for AI exports (v0.15.0): install Rust 1.100 (rustup), a C compiler and 
 | Library default features | `webdriver` |
 | CLI default features (`seleniumbase-rs-cli`) | `pdf`, `mcp-server`, `mcp-client`, `plugins-builtin` |
 | Workspace crates (5) | `seleniumbase-rs` (`.`), `seleniumbase-rs-cdp` (`crates/cdp`), `seleniumbase-rs-cli` (`crates/cli`), `seleniumbase-rs-own-imports` (`crates/own-imports`), `seleniumbase-rs-playwright` (`crates/playwright`) |
-| Upstream SeleniumBase parity target | `4.58.3` (synced `2026-11-24`) |
+| Upstream SeleniumBase parity target | `4.59.2` (synced `2026-12-03`) |
 {/* auto-sync:END build-metadata */}
 
 ## What you need

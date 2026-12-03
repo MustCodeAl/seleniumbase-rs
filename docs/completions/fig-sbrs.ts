@@ -1976,6 +1976,15 @@ const completionSpec: Fig.Spec = {
           },
         },
         {
+          name: "--no-tt",
+          description: "Skip --test-type when launching Chromium (SB_NO_TT)",
+          args: {
+            name: "no_tt",
+            isOptional: true,
+            suggestions: ["true", "false"],
+          },
+        },
+        {
           name: "--swiftshader",
           description: "Render with SwiftShader, a software WebGL renderer (SB_SWIFTSHADER)",
           args: {
@@ -4417,6 +4426,16 @@ const completionSpec: Fig.Spec = {
       isPersistent: true,
       args: {
         name: "no_sandbox",
+        isOptional: true,
+        suggestions: ["true", "false"],
+      },
+    },
+    {
+      name: "--no-tt",
+      description: "Skip --test-type when launching Chromium (SB_NO_TT)",
+      isPersistent: true,
+      args: {
+        name: "no_tt",
         isOptional: true,
         suggestions: ["true", "false"],
       },

@@ -39,13 +39,13 @@ Summary for AI exports: `BaseCase` methods are grouped as lifecycle, navigation,
 ## Indexed API overview
 
 {/* auto-sync:START api-index-summary */}
-Current build index (`src/mcp/dev/api_index.json`): **868** public methods indexed for `find_api`, alongside **1366** tracked upstream SeleniumBase `4.58.3` entries (1103 implemented, 208 composed, 55 not-applicable, 0 planned).
+Current build index (`src/mcp/dev/api_index.json`): **872** public methods indexed for `find_api`, alongside **1374** tracked upstream SeleniumBase `4.59.2` entries (1111 implemented, 208 composed, 55 not-applicable, 0 planned).
 
 | Type | Engine | Indexed public methods |
 | --- | --- | ---: |
-| `BaseCase` | WebDriver (`BaseCase`) | 670 |
+| `BaseCase` | WebDriver (`BaseCase`) | 672 |
 | `Page` | Pure CDP (`sb_cdp::Page`) | 101 |
-| `Locator` | Pure CDP (`sb_cdp::Locator`) | 56 |
+| `Locator` | Pure CDP (`sb_cdp::Locator`) | 58 |
 | `Browser` | Pure CDP (`sb_cdp::Browser`) | 36 |
 | `BrowserContext` | Pure CDP (`sb_cdp::BrowserContext`) | 5 |
 {/* auto-sync:END api-index-summary */}

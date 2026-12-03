@@ -497,7 +497,7 @@ fn check_lists_every_problem_in_the_order_of_the_table() {
 
 /// Every variable the table reads, as of the first step of `docs/design/settings_v2.md`.
 /// A variable dropped or renamed by the regroup fails here; one added is added here.
-const VARIABLES: [&str; 114] = [
+const VARIABLES: [&str; 115] = [
     "SB_ACCOUNT",
     "SB_AD_BLOCK",
     "SB_ALLURE_DIR",
@@ -559,6 +559,7 @@ const VARIABLES: [&str; 114] = [
     "SB_MOBILE",
     "SB_MODE",
     "SB_NO_SANDBOX",
+    "SB_NO_TT",
     "SB_NO_SCREENSHOT",
     "SB_PAGE_LOAD_STRATEGY",
     "SB_PORT",

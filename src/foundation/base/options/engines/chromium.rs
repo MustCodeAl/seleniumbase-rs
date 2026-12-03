@@ -167,7 +167,7 @@ impl StealthOptions {
         }
 
         if self.uc || self.session.driver_mode() == crate::base::kind::DriverMode::Cdp {
-            apply_undetected_args(caps)?;
+            apply_undetected_args(caps, self.browser.has(LaunchSwitch::NoTestType))?;
         }
 
         self.apply_launch_settings(caps)?;
@@ -361,8 +361,12 @@ const UC_ARGS: [&str; 18] = [
 /// Adds the standard undetected-chrome launch arguments.
 fn apply_undetected_args<C: ChromiumLikeCapabilities>(
     caps: &mut C,
+    no_test_type: bool,
 ) -> Result<(), SeleniumBaseError> {
     for arg in UC_ARGS {
+        if no_test_type && arg == "--test-type" {
+            continue;
+        }
         caps.add_arg(arg)?;
     }
     caps.add_exclude_switch("enable-automation")?;
