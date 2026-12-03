@@ -28,7 +28,7 @@ pub(crate) fn timed(plugins: PluginSet) -> PluginSet {
     if plugins.clock().is_some() {
         plugins
     } else {
-        plugins.with_timer(Arc::new(TokioTimer))
+        plugins.into_builder().timer(Arc::new(TokioTimer)).build()
     }
 }
 

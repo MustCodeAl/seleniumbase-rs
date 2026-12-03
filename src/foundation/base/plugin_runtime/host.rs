@@ -48,7 +48,8 @@ use crate::base::plugin_timer::timed;
 /// The cargo features that add a built-in plugin, for messages.
 const BUILTIN_FEATURES: &str = "plugin-shield, plugin-block-resources, plugin-crx, \
                                 plugin-fetcher, plugin-extractor, plugin-batcher, plugin-crawler, \
-                                plugin-browser, plugin-imap, plugin-tor \
+                                plugin-browser, plugin-json-capture, plugin-proxy-health, \
+                                plugin-response-cache, plugin-imap, plugin-tor \
                                 (plugins-builtin turns them all on)";
 
 /// The built-in plugins this build contains, by name.
@@ -57,36 +58,68 @@ const BUILTIN_FEATURES: &str = "plugin-shield, plugin-block-resources, plugin-cr
 /// none is.
 #[must_use]
 pub fn builtin_registry() -> Registry {
-    #[cfg(any(
-        feature = "plugin-shield",
-        feature = "plugin-block-resources",
-        feature = "plugin-fetcher",
-        feature = "plugin-extractor",
-        feature = "plugin-batcher",
-        feature = "plugin-crawler",
-        feature = "plugin-browser",
-        feature = "plugin-imap",
-        feature = "plugin-tor",
-        feature = "plugin-crx"
-    ))]
+    #[cfg_attr(
+        not(any(
+            feature = "plugin-shield",
+            feature = "plugin-block-resources",
+            feature = "plugin-imap"
+        )),
+        expect(
+            unused_mut,
+            reason = "mutated when shield, block-resources, or imap is enabled"
+        )
+    )]
+    let mut registry = {
+        #[cfg(any(
+            feature = "plugin-shield",
+            feature = "plugin-fetcher",
+            feature = "plugin-extractor",
+            feature = "plugin-batcher",
+            feature = "plugin-crawler",
+            feature = "plugin-browser",
+            feature = "plugin-json-capture",
+            feature = "plugin-proxy-health",
+            feature = "plugin-response-cache",
+            feature = "plugin-crx"
+        ))]
+        {
+            seleniumbase_rs_plugins_builtin::registry()
+        }
+        #[cfg(not(any(
+            feature = "plugin-shield",
+            feature = "plugin-fetcher",
+            feature = "plugin-extractor",
+            feature = "plugin-batcher",
+            feature = "plugin-crawler",
+            feature = "plugin-browser",
+            feature = "plugin-json-capture",
+            feature = "plugin-proxy-health",
+            feature = "plugin-response-cache",
+            feature = "plugin-crx"
+        )))]
+        {
+            Registry::new()
+        }
+    };
+    #[cfg(feature = "plugin-shield")]
     {
-        seleniumbase_rs_plugins_builtin::registry()
+        registry = registry.with(seleniumbase_rs_plugin::Descriptor::of::<
+            seleniumbase_rs_plugins_builtin::shield::Tor,
+        >());
     }
-    #[cfg(not(any(
-        feature = "plugin-shield",
-        feature = "plugin-block-resources",
-        feature = "plugin-fetcher",
-        feature = "plugin-extractor",
-        feature = "plugin-batcher",
-        feature = "plugin-crawler",
-        feature = "plugin-browser",
-        feature = "plugin-imap",
-        feature = "plugin-tor",
-        feature = "plugin-crx"
-    )))]
+    #[cfg(feature = "plugin-block-resources")]
     {
-        Registry::new()
+        registry = registry.with(seleniumbase_rs_plugin::Descriptor::of::<
+            seleniumbase_rs_plugin_block_resources::BlockResources,
+        >());
     }
+    #[cfg(feature = "plugin-imap")]
+    {
+        registry = registry.with(seleniumbase_rs_plugin::Descriptor::of::<
+            seleniumbase_rs_plugin_imap::Imap,
+        >());
+    }
+    registry
 }
 
 /// The plugins `selection` names, built from the built-in registry, as a
@@ -501,21 +534,7 @@ mod tests {
         };
 
         assert_eq!(
-            built(json!({ "extension_dir": ["my-extension"] }))
-                .unwrap()
-                .names(),
-            ["browser"]
-        );
-        // The worker and session options build.
-        assert_eq!(
-            built(json!({
-                "extension_dir": ["my-extension"],
-                "wait_for_workers": true,
-                "worker_timeout_secs": 5,
-                "session": "login",
-            }))
-            .unwrap()
-            .names(),
+            built(json!({ "session": "login" })).unwrap().names(),
             ["browser"]
         );
         // Saving a session needs Unix file permissions.
@@ -536,9 +555,8 @@ mod tests {
         // An option the plugin does not have is refused, not ignored, and so is
         // one without the option it needs.
         for bad in [
-            json!({ "extension_zips": ["a.crx"] }),
+            json!({ "extension_dir": ["my-extension"] }),
             json!({ "save_on_close": true }),
-            json!({ "worker_timeout_secs": 5 }),
         ] {
             let error = built(bad).unwrap_err();
             assert!(
@@ -695,7 +713,7 @@ mod tests {
 
     #[cfg(all(feature = "plugin-crx", feature = "plugin-browser"))]
     #[test]
-    fn crx_and_browser_build_together_but_the_launch_check_refuses_the_pair() {
+    fn crx_and_browser_build_and_pass_launch_check_together() {
         let context = seleniumbase_rs_plugin::LaunchContext {
             engine: seleniumbase_rs_plugin::Engine::Cdp,
             family: seleniumbase_rs_plugin::BrowserFamily::Chromium,
@@ -710,19 +728,13 @@ mod tests {
 
             // Naming both is not an error of the name list: the set is built.
             let set = build(&selection).unwrap();
-            assert_eq!(set.names(), names);
+            let mut built_names = set.names();
+            built_names.sort_unstable();
+            assert_eq!(built_names, ["browser", "crx"]);
 
-            // The check every launch makes refuses it, naming both plugins.
-            let error = SeleniumBaseError::from(set.check(&context).unwrap_err());
-            assert!(
-                matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "browser"),
-                "{error:?}"
-            );
-            let text = error.to_string();
-            assert!(
-                text.contains("`browser` cannot be combined with plugin `crx`"),
-                "{text}"
-            );
+            // Since v0.12.0, `browser` no longer loads extensions directly, so `crx` and `browser`
+            // compose cleanly on launch.
+            set.check(&context).unwrap();
         }
     }
 
@@ -734,12 +746,15 @@ mod tests {
         feature = "plugin-batcher",
         feature = "plugin-crawler",
         feature = "plugin-browser",
+        feature = "plugin-json-capture",
+        feature = "plugin-proxy-health",
+        feature = "plugin-response-cache",
         feature = "plugin-imap",
         feature = "plugin-tor",
         feature = "plugin-crx"
     ))]
     #[test]
-    fn plugins_builtin_knows_the_ten_official_plugins() {
+    fn plugins_builtin_knows_the_thirteen_official_plugins() {
         let mut names = builtin_registry().names();
         names.sort_unstable();
         assert_eq!(
@@ -753,6 +768,9 @@ mod tests {
                 "extractor",
                 "fetcher",
                 "imap",
+                "json-capture",
+                "proxy-health",
+                "response-cache",
                 "shield",
                 "tor"
             ]
@@ -767,6 +785,9 @@ mod tests {
         feature = "plugin-batcher",
         feature = "plugin-crawler",
         feature = "plugin-browser",
+        feature = "plugin-json-capture",
+        feature = "plugin-proxy-health",
+        feature = "plugin-response-cache",
         feature = "plugin-imap",
         feature = "plugin-tor",
         feature = "plugin-crx"

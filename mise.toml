@@ -203,6 +203,57 @@ run = "sh tools/release/build-binaries.sh"
 description = "Write the layout trees of the docs pages again, and every copy of the tree component"
 run = "python3 -I tools/docs_layout_tree.py"
 
+# Sync bounded metadata blocks, layout trees, and parity docs. Pass `--full` to also regenerate
+# api_index.json, CLI completions/man/reference, and `cargo rdme` (when installed).
+[tasks.sync-docs]
+description = "Sync docs metadata, layout trees, and parity docs (pass --full for Cargo-based generators)"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+if [ "${1:-}" = "--full" ]; then
+  SB_UPDATE_API_INDEX=1 cargo test -p seleniumbase-rs --features mcp-server api_index
+  SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec
+  SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs-mcp man_page
+  if command -v cargo-rdme >/dev/null 2>&1 && grep -q '<!-- cargo-rdme -->' README.md; then
+    cargo rdme
+  fi
+elif [ "$#" -gt 0 ]; then
+  echo "usage: mise run sync-docs [--full]" >&2
+  exit 2
+fi
+python3 -I -B scripts/sync_docs_metadata.py --write
+python3 -I -B tools/docs_layout_tree.py
+python3 -I -B tools/parity/render_docs.py
+'''
+
+[tasks.check-docs]
+description = "Fast non-mutating drift check for docs metadata, layout trees, and parity docs (pass --diagrams to include Mermaid check)"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+with_diagrams=0
+for arg in "$@"; do
+  case "$arg" in
+    --diagrams) with_diagrams=1 ;;
+    *) echo "usage: mise run check-docs [--diagrams]" >&2; exit 2 ;;
+  esac
+done
+python3 -I -B scripts/sync_docs_metadata.py --check
+python3 -I -B tools/docs_layout_tree.py --check
+tmp_parity=$(mktemp)
+trap 'rm -f "$tmp_parity"' EXIT
+python3 -I -B tools/parity/render_docs.py --out "$tmp_parity"
+diff -u docs/why-rust/parity.md "$tmp_parity"
+if [ "$with_diagrams" -eq 1 ]; then
+  cargo run --manifest-path tools/diagrams/Cargo.toml -- --check README.md docs
+fi
+'''
+
+[tasks.install-hooks]
+description = "Enable version-controlled git hooks from .githooks/"
+run = "git config core.hooksPath .githooks"
+
 [tasks.serve-docs]
 description = "Serve the mdBook locally for editing"
 run = "mdbook serve --open"

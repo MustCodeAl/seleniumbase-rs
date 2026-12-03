@@ -13,6 +13,8 @@ use seleniumbase_rs::cli::{plugin_manager, plugin_scaffold};
 
 extern crate usage_rs as usage;
 
+mod style;
+
 #[derive(Debug, usage::Cli)]
 #[usage(
     name = "sbrs-dev",
@@ -176,7 +178,7 @@ impl usage::Run for DevPluginNewArgs {
         }
 
         if !has_name {
-            eprintln!("error: <NAME> is required when --no-tui is set");
+            style::eprint_error("<NAME> is required when --no-tui is set");
             return Ok(2);
         }
 
@@ -222,7 +224,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(code) => ExitCode::from(code),
         Err(err) => {
-            eprintln!("error: {err}");
+            style::eprint_error(err);
             ExitCode::from(2)
         }
     }

@@ -74,6 +74,8 @@ mod recorder_rstest_compiles;
 mod reporting_renderers;
 #[path = "reporting_plugins/reporting_run.rs"]
 mod reporting_run;
+#[path = "sb_cdp/sb_cdp_accessibility.rs"]
+mod sb_cdp_accessibility;
 #[path = "sb_cdp/sb_cdp_captcha_mock.rs"]
 mod sb_cdp_captcha_mock;
 #[path = "sb_cdp/sb_cdp_download.rs"]

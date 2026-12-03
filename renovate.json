@@ -1,0 +1,75 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "schedule": [
+    "before 6am on Monday"
+  ],
+  "prConcurrentLimit": 5,
+  "prHourlyLimit": 2,
+  "enabledManagers": [
+    "cargo",
+    "dockerfile",
+    "github-actions",
+    "gitlabci",
+    "gitlabci-include",
+    "mise"
+  ],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "before 6am on Monday"
+    ]
+  },
+  "packageRules": [
+    {
+      "description": "Group non-major Cargo updates into one weekly MR",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "cargo minor and patch dependencies"
+    },
+    {
+      "description": "Keep internal git-pinned plugin crates updated manually with contract verification",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchPackageNames": [
+        "seleniumbase-rs-plugin",
+        "seleniumbase-rs-plugins-builtin"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Group Rust toolchain updates across Dockerfile, mise, and CI",
+      "matchPackageNames": [
+        "rust"
+      ],
+      "groupName": "rust toolchain"
+    },
+    {
+      "description": "Group mise tool updates",
+      "matchManagers": [
+        "mise"
+      ],
+      "groupName": "mise tools"
+    },
+    {
+      "description": "Group GitHub Actions and GitLab CI updates",
+      "matchManagers": [
+        "github-actions",
+        "gitlabci",
+        "gitlabci-include"
+      ],
+      "groupName": "ci workflows and templates"
+    }
+  ]
+}
