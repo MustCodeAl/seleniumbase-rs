@@ -1,6 +1,6 @@
 // Shadow DOM piercing helpers for BaseCase.
 
-use crate::utils::shadow::is_shadow_selector;
+use crate::base::shadow::is_shadow_selector;
 
 
 impl BaseCase {

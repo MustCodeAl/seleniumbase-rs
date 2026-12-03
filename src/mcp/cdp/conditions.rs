@@ -1,8 +1,10 @@
 //! Waiting for a condition, and asserting one.
 
 use super::{Cdp, NO_WAIT, timeout_prop};
+use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::nonempty;
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 use crate::sb_cdp::State;
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
@@ -189,7 +191,7 @@ async fn assert_condition(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError
                 .with_timeout(timeout)
                 .expect()
                 .timeout(timeout);
-            if args.bool_or("exact", false)? {
+            if args.bool_or("exact", /* default = */ false)? {
                 expect.to_have_text(expected).await?;
             } else {
                 expect.to_contain_text(expected).await?;

@@ -9,11 +9,6 @@
 //! An example pulls this file in with `mod local_site;`. Cargo does not build
 //! the folder as an example of its own, because it has no `main.rs`.
 
-#![allow(
-    dead_code,
-    reason = "every example uses a different part of this module"
-)]
-
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
@@ -23,12 +18,20 @@ use std::time::Duration;
 use seleniumbase_rs::SeleniumBaseError;
 
 /// The path [`Site::serve_demo`] serves [`DEMO_PAGE`] at.
+#[allow(
+    dead_code,
+    reason = "every example uses a different subset of local_site"
+)]
 pub const DEMO_PATH: &str = "/";
 
 /// A page with one of everything the examples need: a heading, a form, a text
 /// input, buttons, two dropdowns, links, a menu that opens on hover, an element
 /// that appears 700 ms after the page loads, an alert, and a footer far below
 /// the fold.
+#[allow(
+    dead_code,
+    reason = "every example uses a different subset of local_site"
+)]
 pub const DEMO_PAGE: &str = r##"<!doctype html>
 <html lang="en">
 <head>
@@ -108,6 +111,10 @@ pub const DEMO_PAGE: &str = r##"<!doctype html>
 /// # Errors
 ///
 /// Returns [`ErrorKind::AssertionFailed`](seleniumbase_rs::ErrorKind::AssertionFailed) when `condition` is false.
+#[allow(
+    dead_code,
+    reason = "every example uses a different subset of local_site"
+)]
 pub fn ensure(condition: bool, expectation: &str) -> seleniumbase_rs::Result<()> {
     if condition {
         Ok(())
@@ -119,10 +126,18 @@ pub fn ensure(condition: bool, expectation: &str) -> seleniumbase_rs::Result<()>
 }
 
 /// A web server on a free loopback port. It serves until the process exits.
+#[allow(
+    dead_code,
+    reason = "every example uses a different subset of local_site"
+)]
 pub struct Site {
     origin: String,
 }
 
+#[allow(
+    dead_code,
+    reason = "every example uses a different subset of local_site"
+)]
 impl Site {
     /// Serves `pages`, a list of `(path, html)` pairs, and answers any other
     /// path with a 404.
@@ -177,8 +192,12 @@ fn respond(mut stream: TcpStream, pages: &[(String, String)]) {
         return;
     }
     let mut buffer = [0_u8; 4096];
-    let Ok(read) = stream.read(&mut buffer) else {
-        return;
+    let read = match stream.read(&mut buffer) {
+        Ok(read) => read,
+        Err(error) => {
+            eprintln!("local_site connection read failed: {error}");
+            return;
+        }
     };
     let request = String::from_utf8_lossy(&buffer[..read]);
     let target = request.split_whitespace().nth(1).unwrap_or("/");
@@ -194,6 +213,8 @@ fn respond(mut stream: TcpStream, pages: &[(String, String)]) {
     );
     if stream.write_all(head.as_bytes()).is_ok() {
         // The result is ignored on purpose; see the function comment.
-        let _ = stream.write_all(body.as_bytes());
+        if let Err(err) = stream.write_all(body.as_bytes()) {
+            eprintln!("test server write failed: {err}");
+        }
     }
 }

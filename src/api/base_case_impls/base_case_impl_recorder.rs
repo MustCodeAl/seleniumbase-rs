@@ -25,8 +25,9 @@ static RECORDER_BREAKPOINT_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::co
 fn say_on_stdout(text: &str) {
     use std::io::Write;
     let mut out = std::io::stdout();
-    let _ = out.write_all(text.as_bytes());
-    let _ = out.flush();
+    if let Err(error) = out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        tracing::debug!(%error, "could not write recorder prompt to stdout");
+    }
 }
 
 /// The local clock in milliseconds since the Unix epoch.
@@ -115,7 +116,7 @@ impl BaseCase {
             .devtools()?
             .execute(
                 "Page.addScriptToEvaluateOnNewDocument",
-                serde_json::json!({ "source": crate::api::recorder::recorder_injection() }),
+                serde_json::json!({ "source": crate::api::recording::recorder_injection() }),
             )
             .await?;
         Ok(())
@@ -128,7 +129,7 @@ impl BaseCase {
         if activated.as_str() == Some("yes") {
             return Ok(false);
         }
-        self.execute_script(crate::api::recorder::RECORDER_JS)
+        self.execute_script(crate::api::recording::RECORDER_JS)
             .await?;
         Ok(true)
     }
@@ -166,11 +167,16 @@ impl BaseCase {
         self.begin_recording().await?;
         self.register_recorder_script().await?;
         // Python suppresses a failure here: the page may be on its way elsewhere.
-        let _ = self.run_recorder_script().await;
+        if let Err(error) = self.run_recorder_script().await {
+            tracing::debug!(%error, "initial run_recorder_script failed while activating recorder");
+        }
         say_on_stdout(&format!("\n{RECORDER_ACTIVE}\n"));
-        let _ = self
+        if let Err(error) = self
             .post_message("Recorder Mode ACTIVE.<br>[ESC]: Pause. [~`]: Resume.")
-            .await;
+            .await
+        {
+            tracing::debug!(%error, "failed to display recorder banner message");
+        }
         Ok(())
     }
 
@@ -180,7 +186,7 @@ impl BaseCase {
     /// `file` pages are recorded; any other tab has none.
     async fn recorded_actions_on_active_tab(&self) -> Result<Vec<RawAction>, SeleniumBaseError> {
         let url = self.current_url().await?;
-        if !crate::api::recorder::recordable(&url) {
+        if !crate::api::recording::recordable(&url) {
             return Ok(Vec::new());
         }
         let stored = self.execute_script(RECORDED_ACTIONS_SCRIPT).await?;
@@ -188,7 +194,7 @@ impl BaseCase {
             return Ok(Vec::new());
         };
         let mut actions = RawAction::parse_list(json)?;
-        crate::api::recorder::add_parent_frame_switches(&mut actions);
+        crate::api::recording::add_parent_frame_switches(&mut actions);
         Ok(actions)
     }
 
@@ -206,14 +212,14 @@ impl BaseCase {
     /// Returns the driver's error when the page cannot be read.
     pub async fn save_recorded_actions(&mut self) -> Result<(), SeleniumBaseError> {
         let url = self.current_url().await?;
-        if !crate::api::recorder::recordable(&url) {
+        if !crate::api::recording::recordable(&url) {
             return Ok(());
         }
         let actions = self.recorded_actions_on_active_tab().await?;
         self.recording.stash.extend(actions);
         self.recording
             .stash_origins
-            .push(crate::api::recorder::origin_of(&url));
+            .push(crate::api::recording::origin_of(&url));
         Ok(())
     }
 
@@ -246,14 +252,20 @@ impl BaseCase {
         // An iframe blur opens a popout helper tab (`window.name` prefixed with
         // `__sb_recorder_frame_`) so clicks inside the frame can be captured;
         // replay uses `switch_to_frame` in the same tab, so never emit `n_tab`.
-        let info = self
+        let info = match self
             .execute_script(
                 "var isFrame = (window.name || '').startsWith('__sb_recorder_frame_'); \
                  if (isFrame) { window.name = ''; } \
                  return [isFrame, !!window.opener || document.referrer !== ''];",
             )
             .await
-            .ok();
+        {
+            Ok(info) => Some(info),
+            Err(error) => {
+                tracing::debug!(%error, handle = %handle, "note_new_tab could not inspect window state");
+                None
+            }
+        };
         let is_frame = info
             .as_ref()
             .and_then(|value| value.get(0))
@@ -333,17 +345,21 @@ impl BaseCase {
         let Ok(url) = self.current_url().await else {
             return false;
         };
-        if crate::api::recorder::recordable(&url) {
+        if crate::api::recording::recordable(&url) {
             if !self.recording.on && self.begin_recording().await.is_err() {
                 return false;
             }
-            let _ = self.register_recorder_script().await;
-            let _ = self.run_recorder_script().await;
+            if let Err(error) = self.register_recorder_script().await {
+                tracing::debug!(%error, "watch_tick failed to register recorder script");
+            }
+            if let Err(error) = self.run_recorder_script().await {
+                tracing::debug!(%error, "watch_tick failed to run recorder script");
+            }
             if let (Ok(handle), Ok(actions)) = (
                 self.current_window_handle().await,
                 self.recorded_actions_on_active_tab().await,
             ) {
-                let current_origin = crate::api::recorder::origin_of(&url);
+                let current_origin = crate::api::recording::origin_of(&url);
                 let prev_origin = self.recording.last_origins.get(&handle).cloned();
                 let origin_changed = prev_origin
                     .as_ref()
@@ -395,9 +411,12 @@ impl BaseCase {
                 return Ok(RecorderEnd::NoWindowLeft);
             }
             // Armed again on every look: each new document loses the listener.
-            let _ = self
-                .execute_script(crate::api::recorder::SHIFT_ESC_JS)
-                .await;
+            if let Err(error) = self
+                .execute_script(crate::api::recording::SHIFT_ESC_JS)
+                .await
+            {
+                tracing::debug!(%error, "failed to arm SHIFT+ESC listener during recorder watch");
+            }
             let seen = self.execute_script("return document.sb_esc_end;").await;
             if seen.is_ok_and(|seen| seen.as_str() == Some("yes")) {
                 return Ok(RecorderEnd::ShiftEsc);
@@ -405,7 +424,7 @@ impl BaseCase {
             if started.elapsed() >= limit {
                 return Ok(RecorderEnd::TimeLimit);
             }
-            tokio::time::sleep(crate::api::recorder::WATCH_TICK).await;
+            tokio::time::sleep(crate::api::recording::WATCH_TICK).await;
         }
     }
 
@@ -478,28 +497,28 @@ impl BaseCase {
         #[cfg(feature = "testing")]
         let _clock_stopped = self.deadline.as_ref().map(|deadline| deadline.suspend());
 
-        let exit = crate::api::recorder::run_prompt(
+        let exit = crate::api::recording::run_prompt(
             message,
             out,
             read_line,
             async || self.watch_tick().await,
-            crate::api::recorder::WATCH_TICK,
+            crate::api::recording::WATCH_TICK,
             color,
         )
         .await?;
         self.extend_time_limit(started.elapsed());
         match exit {
-            crate::api::recorder::BreakpointExit::Quit => {
+            crate::api::recording::BreakpointExit::Quit => {
                 self.skip_test("recorder breakpoint: quit")
             }
-            crate::api::recorder::BreakpointExit::Continue => {
+            crate::api::recording::BreakpointExit::Continue => {
                 if let Err(error) = self.save_screenshot_to_logs().await {
                     let _ = writeln!(out, "(could not save a screenshot: {error})");
                 }
                 Ok(())
             }
-            crate::api::recorder::BreakpointExit::InputClosed
-            | crate::api::recorder::BreakpointExit::WindowsGone => Ok(()),
+            crate::api::recording::BreakpointExit::InputClosed
+            | crate::api::recording::BreakpointExit::WindowsGone => Ok(()),
         }
     }
 
@@ -521,7 +540,13 @@ impl BaseCase {
             .await
             .map(|handles| handles.iter().map(ToString::to_string).collect())
             .unwrap_or_default();
-        let current = self.current_window_handle().await.ok();
+        let current = match self.current_window_handle().await {
+            Ok(handle) => Some(handle),
+            Err(error) => {
+                tracing::debug!(%error, "harvest_tabs could not read current window handle");
+                None
+            }
+        };
         let mut order: Vec<String> = current
             .iter()
             .filter(|handle| handles.contains(handle))
@@ -536,14 +561,26 @@ impl BaseCase {
         for handle in &order {
             let live = match self.switch_to_window(handle).await {
                 Ok(()) => match self.current_url().await {
-                    Ok(url) if crate::api::recorder::recordable(&url) => {
-                        origins.push(crate::api::recorder::origin_of(&url));
-                        self.recorded_actions_on_active_tab().await.ok()
+                    Ok(url) if crate::api::recording::recordable(&url) => {
+                        origins.push(crate::api::recording::origin_of(&url));
+                        match self.recorded_actions_on_active_tab().await {
+                            Ok(actions) => Some(actions),
+                            Err(error) => {
+                                tracing::debug!(%error, handle = %handle, "harvest_tabs could not read actions from tab");
+                                None
+                            }
+                        }
                     }
                     Ok(_) => Some(Vec::new()),
-                    Err(_) => None,
+                    Err(error) => {
+                        tracing::debug!(%error, handle = %handle, "harvest_tabs could not read tab URL");
+                        None
+                    }
                 },
-                Err(_) => None,
+                Err(error) => {
+                    tracing::debug!(%error, handle = %handle, "harvest_tabs could not focus tab");
+                    None
+                }
             };
             match live {
                 Some(tab) => {
@@ -613,7 +650,7 @@ impl BaseCase {
         self.recording.finished = true;
         let (mut raw, origins) = self.harvest_tabs().await?;
         let fallback_origin = origins.first().cloned().unwrap_or_default();
-        let extras = crate::api::recorder::extra_raw_actions(
+        let extras = crate::api::recording::extra_raw_actions(
             &self.recorded_actions()?,
             &raw,
             self.recording.clock_offset_ms,
@@ -648,7 +685,7 @@ impl BaseCase {
             // The banner goes to standard output, which may be a terminal.
             color: crate::common::color::use_color(&std::io::stdout()),
         };
-        let saved = crate::api::recorder::write_recording(
+        let saved = crate::api::recording::write_recording(
             &recorder.actions,
             &target,
             &options,
@@ -742,11 +779,10 @@ mod tests_recorder_mode {
         config
     }
 
-    fn temp(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("sbrs-rec-mode-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
+    fn temp(_name: &str) -> (tempfile::TempDir, PathBuf) {
+        let root = tempfile::tempdir().expect("temp dir");
+        let folder = root.path().join("recording");
+        (root, folder)
     }
 
     fn now() -> i64 {
@@ -782,7 +818,7 @@ mod tests_recorder_mode {
     async fn another_browser_is_refused_before_it_starts() {
         let driver = browser(vec![tab("w1", "about:blank", Value::Null)], now());
         let mut config = config(&driver);
-        config.browser.kind = crate::browser::config::Browser::Firefox;
+        config.browser.kind = crate::base::config::Browser::Firefox;
         let error = BaseCase::new(config)
             .await
             .expect_err("Firefox cannot record");
@@ -838,12 +874,12 @@ mod tests_recorder_mode {
         let mut sb = BaseCase::new(config(&driver)).await.unwrap();
         // A call the page cannot see, between the two tabs' actions.
         sb.recorder.lock().unwrap().actions.push(RecordedAction {
-            command: crate::api::recorder::RecordedCommand::Hover {
+            command: crate::api::recording::RecordedCommand::Hover {
                 selector: "#h".to_owned(),
             },
             timestamp_ms: u128::try_from(base + 100_700).unwrap(),
         });
-        let folder = temp("harvest");
+        let (_root, folder) = temp("harvest");
         sb.set_recording_output(
             RecordingTarget::new("shop", "Shop", "test_checkout").in_folder(&folder),
         );
@@ -870,7 +906,6 @@ mod tests_recorder_mode {
         assert!(saved.json.exists());
         // It runs once.
         assert!(sb.finish_recording().await.unwrap().is_none());
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
@@ -883,7 +918,7 @@ mod tests_recorder_mode {
             .build()
             .expect("a valid config");
         let mut sb = BaseCase::new(config).await.unwrap();
-        let folder = temp("off");
+        let (_root, folder) = temp("off");
         sb.set_recording_output(RecordingTarget::new("off", "Off", "t").in_folder(&folder));
         assert!(!sb.recorder_mode());
         assert!(sb.finish_recording().await.unwrap().is_none());
@@ -896,7 +931,7 @@ mod tests_recorder_mode {
         let base = now();
         let stored = json!([["begin", "https://a.test", "https://a.test/", base + 100_000]]);
         let driver = browser(vec![tab("w1", "https://a.test/", stored)], base);
-        let folder = temp("quit");
+        let (_root, folder) = temp("quit");
         let mut one = BaseCase::new(config(&driver)).await.unwrap();
         one.set_recording_output(
             RecordingTarget::new("pair", "Pair", "test_one").in_folder(&folder),
@@ -915,7 +950,6 @@ mod tests_recorder_mode {
         );
         let prelude = "use seleniumbase_rs::testing::{rstest, sb, Sb};";
         assert_eq!(code.matches(prelude).count(), 1, "{code}");
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]

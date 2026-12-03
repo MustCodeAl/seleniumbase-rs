@@ -15,7 +15,7 @@ use super::runner::{Runner, SystemRunner};
 pub enum Os {
     /// macOS.
     Mac,
-    /// Windows.
+    /// Microsoft Windows operating system environment.
     Windows,
     /// Linux and the other Unix systems.
     Linux,
@@ -82,8 +82,8 @@ impl Env {
         let grok_home = std::env::var_os("GROK_HOME")
             .filter(|value| !value.is_empty())
             .map_or_else(|| home.join(".grok"), PathBuf::from);
-        let cwd =
-            std::env::current_dir().map_err(|e| format!("cannot read the current folder: {e}"))?;
+        let cwd = std::env::current_dir()
+            .map_err(|e| format!("cannot read the current folder: {e:#}"))?;
         let cargo_home = std::env::var_os("CARGO_HOME")
             .filter(|value| !value.is_empty())
             .map_or_else(
@@ -160,9 +160,9 @@ pub fn absolute(path: &Path, base: &Path) -> PathBuf {
 /// A message when the path cannot be found or resolved.
 pub fn running_binary() -> Result<PathBuf, String> {
     let exe = std::env::current_exe()
-        .map_err(|e| format!("cannot find the path of this program: {e}"))?;
+        .map_err(|e| format!("cannot find the path of this program: {e:#}"))?;
     let resolved = std::fs::canonicalize(&exe)
-        .map_err(|e| format!("cannot resolve {}: {e}", exe.display()))?;
+        .map_err(|e| format!("cannot resolve {}: {e:#}", exe.display()))?;
     Ok(strip_verbatim(resolved))
 }
 

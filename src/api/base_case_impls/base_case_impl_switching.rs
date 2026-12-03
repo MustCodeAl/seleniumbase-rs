@@ -1,4 +1,4 @@
-// What the calls of `crate::api::switching` do: wait for a frame, a window or an
+// What the calls of the sibling `switching` module do: wait for a frame, a window or an
 // alert, and switch to it.
 // This file is included at the end of `base_case.rs` so it shares the same scope.
 
@@ -90,7 +90,13 @@ impl BaseCase {
                 }
                 if found.is_none()
                     && let Ok(element) = self.session.find(Selector::from(locator.as_str())).await
-                    && (invisible || element.is_visible().await.unwrap_or(false))
+                    && (invisible
+                        || Self::elem_is_visible(
+                            &element,
+                            VisibilityOnError::Hidden,
+                            "switch_to_frame",
+                        )
+                        .await)
                 {
                     found = Some(element);
                 }
@@ -110,9 +116,10 @@ impl BaseCase {
         &mut self,
         frame: &FrameRef,
         timeout: Option<Duration>,
-        invisible: bool,
+        visibility: FrameVisibility,
     ) -> Result<(), SeleniumBaseError> {
         self.check_time_limit()?;
+        let invisible = matches!(visibility, FrameVisibility::AllowHidden);
         let presence = if invisible { "present" } else { "visible" };
         let failure = format!("Frame {{{frame}}} was not {presence}");
         let this = &*self;
@@ -127,25 +134,11 @@ impl BaseCase {
         Ok(())
     }
 
-    /// The Python-shaped `with frame_switch(frame):`: enters `frame`, runs
-    /// `steps`, and leaves the frame again whether or not `steps` succeeded.
-    pub(crate) async fn run_frame_switch<T>(
-        &mut self,
-        frame: &FrameRef,
-        timeout: Option<Duration>,
-        steps: impl AsyncFnOnce(&mut Self) -> Result<T, SeleniumBaseError>,
-    ) -> Result<T, SeleniumBaseError> {
-        self.run_switch_to_frame(frame, timeout, false).await?;
-        let outcome = steps(self).await;
+    async fn exit_frame_after(&mut self, frame: &FrameRef) -> Result<(), SeleniumBaseError> {
         if matches!(frame, FrameRef::Locator(_)) {
             self.record("switch_to_parent_frame", None, None);
         }
-        let left = self.switch_to_parent_frame().await;
-        // The steps' own error comes first: leaving a frame after a failed step
-        // may fail for the same reason.
-        let value = outcome?;
-        left?;
-        Ok(value)
+        self.switch_to_parent_frame().await
     }
 
     /// The Python-shaped `switch_to_window`: waits for `window`, then switches
@@ -194,5 +187,163 @@ impl BaseCase {
                         Arc::clone(&self.recorder),
                     )),
                 }
+    }
+}
+
+impl BaseCase {
+    /// Waits for a frame and switches into it. Corresponds to Python's `switch_to_frame`.
+    ///
+    /// `frame` is a selector (CSS or XPath), the `id` or the `name` of the frame, or its
+    /// position among the frames of the current document (`0` is the first). A text is
+    /// tried as an `id`, then as a `name`, then as a selector, as Python does; a selector
+    /// needs a frame that is displayed. The call waits for the frame for the case's
+    /// timeout. Python's keyword arguments are builder methods:
+    /// [`timeout`](crate::api::switching::SwitchToFrame::timeout) and [`invisible`](crate::api::switching::SwitchToFrame::invisible).
+    ///
+    /// Leave the frame with [`switch_to_parent_frame`](Self::switch_to_parent_frame) or
+    /// [`switch_to_default_content`](Self::switch_to_default_content), or use
+    /// [`frame_switch`](Self::frame_switch), which leaves it for you.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WaitTimeout`] if no such frame appears in time.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # async fn demo(sb: &mut seleniumbase_rs::BaseCase) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
+    /// sb.switch_to_frame("iframeResult").await?;                   // an id or a name
+    /// sb.assert_text("HTML Iframes", "h2").await?;
+    /// sb.switch_to_frame("iframe[title*=\"Iframe\"]").await?;       // a selector, one level down
+    /// sb.switch_to_default_content().await?;
+    /// sb.switch_to_frame(0).await?;                                // the first frame
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn switch_to_frame(&mut self, frame: impl Into<FrameRef>) -> crate::api::switching::SwitchToFrame<'_> {
+        crate::api::switching::SwitchToFrame::new(self, frame.into())
+    }
+
+    /// Switches into a frame for a block of steps and leaves it after. Corresponds to
+    /// Python's `with self.frame_switch(frame):`.
+    ///
+    /// The frame is given as for [`switch_to_frame`](Self::switch_to_frame). The call waits
+    /// until [`FrameSwitch::run`](crate::api::switching::FrameSwitch::run) is awaited with the steps to do inside the frame, which
+    /// replace the body of Python's `with` block. The case goes back to the parent frame when
+    /// the steps end, also when they fail, so a frame cannot be left open by mistake.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # async fn demo(sb: &mut seleniumbase_rs::BaseCase) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
+    /// sb.frame_switch("iframeResult")
+    ///     .run(async |sb| {
+    ///         sb.assert_text("HTML Iframes", "h2").await?;
+    ///         sb.frame_switch("iframe[title*=\"Iframe\"]")
+    ///             .run(async |sb| sb.assert_text("This page is displayed in an iframe", "h1").await)
+    ///             .await
+    ///     })
+    ///     .await?;
+    /// // Back in the top document.
+    /// sb.click("button#runbtn").await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn frame_switch(&mut self, frame: impl Into<FrameRef>) -> crate::api::switching::FrameSwitch<'_, Self> {
+        crate::api::switching::FrameSwitch::new(self, frame.into())
+    }
+
+    /// Waits for a window and switches to it. Corresponds to Python's `switch_to_window`.
+    ///
+    /// `window` is a window handle, or the position of the window among the open ones:
+    /// `0` is the first tab, `1` the second and `-1` the newest (see [`WindowRef`]). The
+    /// call waits for the window for the case's timeout, or for
+    /// [`timeout`](crate::api::switching::SwitchToWindow::timeout), as Python's `timeout` does.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WaitTimeout`] if no such window is open in time.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # async fn demo(sb: &mut seleniumbase_rs::BaseCase) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
+    /// sb.open_new_window().await?;
+    /// sb.switch_to_window(0).await?;                  // back to the first tab
+    /// sb.switch_to_window(-1).await?;                 // the newest tab
+    /// let handles = sb.all_window_handles().await?;
+    /// sb.switch_to_window(&handles[0]).await?;        // a handle
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn switch_to_window(&self, window: impl Into<WindowRef>) -> crate::api::switching::SwitchToWindow<'_> {
+        crate::api::switching::SwitchToWindow::new(self, window.into())
+    }
+
+    /// Waits for an alert, confirm box or prompt and returns a handle on it.
+    /// Corresponds to Python's `switch_to_alert`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WaitTimeout`] if no alert opens in time.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # async fn demo(sb: &mut seleniumbase_rs::BaseCase) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
+    /// sb.execute_script("window.prompt(\"My Prompt\", \"text\");").await?;
+    /// let alert = sb.switch_to_alert().await?;
+    /// sb.assert_equal(alert.text().await?.as_str(), "My Prompt")?;
+    /// alert.dismiss().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn switch_to_alert(&self) -> crate::api::switching::SwitchToAlert<'_> {
+        crate::api::switching::SwitchToAlert::new(self)
+    }
+}
+
+impl crate::api::switching::SwitchHost for BaseCase {
+    fn run_switch_to_frame<'a>(
+        &'a mut self,
+        frame: FrameRef,
+        timeout: Option<Duration>,
+        visibility: FrameVisibility,
+    ) -> crate::api::call::CallFuture<'a, ()> {
+        Box::pin(async move { Self::run_switch_to_frame(self, &frame, timeout, visibility).await })
+    }
+
+    fn run_switch_to_window<'a>(
+        &'a self,
+        window: WindowRef,
+        timeout: Option<Duration>,
+    ) -> crate::api::call::CallFuture<'a, ()> {
+        Box::pin(async move { Self::run_switch_to_window(self, &window, timeout).await })
+    }
+
+    fn run_switch_to_alert(
+        &self,
+        timeout: Option<Duration>,
+    ) -> crate::api::call::CallFuture<'_, Alert> {
+        Box::pin(async move { Self::run_switch_to_alert(self, timeout).await })
+    }
+}
+
+impl crate::api::switching::FrameSwitchHost for BaseCase {
+    fn run_enter_visible_frame<'a>(
+        &'a mut self,
+        frame: &'a FrameRef,
+        timeout: Option<Duration>,
+    ) -> crate::api::call::CallFuture<'a, ()> {
+        Box::pin(async move {
+            Self::run_switch_to_frame(self, frame, timeout, FrameVisibility::VisibleOnly).await
+        })
+    }
+
+    fn run_exit_frame_after<'a>(
+        &'a mut self,
+        frame: &'a FrameRef,
+    ) -> crate::api::call::CallFuture<'a, ()> {
+        Box::pin(async move { self.exit_frame_after(frame).await })
     }
 }

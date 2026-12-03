@@ -37,7 +37,11 @@ pub(crate) fn assert_current(relative: &str, generated: &str) {
         }
         std::fs::write(&path, generated).expect("write the man page");
     } else {
-        let committed = std::fs::read_to_string(&path).unwrap_or_default();
+        let committed = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => panic!("failed to read {}: {error}", path.display()),
+        };
         assert!(
             committed == generated,
             "{relative} is stale: run SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs --bin sbrs-mcp man_page"

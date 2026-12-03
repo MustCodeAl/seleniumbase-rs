@@ -25,9 +25,9 @@ use thirtyfour::common::types::SessionId;
 use thirtyfour::error::WebDriverError;
 use thirtyfour::prelude::{By, WebDriver, WebElement};
 
+use crate::base::selectors::{Selector, SelectorRef};
+use crate::base::shadow::{is_shadow_selector, shadow_chain};
 use crate::error::{DriverErrorKind, SeleniumBaseError, driver_kind};
-use crate::utils::selectors::{Selector, SelectorRef};
-use crate::utils::shadow::{is_shadow_selector, shadow_chain};
 
 /// What the wire calls a CSS locator.
 const CSS: &str = "css selector";

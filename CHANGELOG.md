@@ -8,6 +8,14 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+### Changed
+
+- **Architecture cleanup to zero `deslop-please` and `cargo deslopfy` findings (`src/`, `crates/cli/`, `tests/`, `examples/`, `tools/docs_layout_tree.py`)**: Brought `deslop-please` (default, `-F "mcp-server test-util testing bdd"` and `--all-features`) and `cargo deslopfy` to zero findings with no suppressions, baselines or `lint-allow` comments. Split every source file over 2,000 lines (`base_case.rs`, `sbrs.rs`, `error.rs`, `selectors.rs`, `har.rs`, `importer/translate.rs` and others) into focused submodules; regrouped wide directories (`src/`, `src/api`, `src/browser`, `src/mcp`, `src/sb_cdp`, `crates/cli/src`, `tests/offline`, `tests/chrome`, `crates/cli/tests/offline`, `examples/`) under 15 entries each; broke all module cycles and tangles (including `settings <-> settings_file`, `artifacts <-> common`, `undetected::patcher <-> binary`); replaced field leaks with owner methods and `SeleniumBaseError` domain accessors (`invalid_config_message` and friends) while keeping `kind()`; and replaced swallowed errors, dropped `Result`s and blocking calls on async paths with logged, propagated or `spawn_blocking`/`tokio::fs` equivalents. Every public export path (`crate::error`, `src/lib.rs` re-exports, `parity/api.toml`, `api_index.json`) is unchanged.
+
+### Fixed
+
+- **`sbrs convert` exits with the I/O status for an unreadable file (`src/cli/scripts/tools/sb_convert.rs`)**: A missing or unreadable input (and a failed write) keeps its I/O error kind under the `failed to read`/`failed to write` context, so the command exits with the I/O status again instead of the generic context status.
+
 ## [0.15.0] - 2026-12-01
 
 ### Breaking

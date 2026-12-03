@@ -74,7 +74,7 @@ impl BaseCase {
 
     /// Gives the case the hard time limit of the lifecycle that runs it.
     #[cfg(feature = "testing")]
-    pub(crate) fn set_deadline(&mut self, deadline: Arc<crate::testing::Deadline>) {
+    pub(crate) fn set_deadline(&mut self, deadline: Arc<crate::core::deadline::Deadline>) {
         self.deadline = Some(deadline);
     }
 }
@@ -82,7 +82,7 @@ impl BaseCase {
 #[cfg(test)]
 mod test_data_tests {
     use super::*;
-    use crate::config::test_settings::TestData;
+    use crate::base::test_settings::TestData;
 
     fn case_with(data: TestData) -> BaseCase {
             let config = BrowserConfig {

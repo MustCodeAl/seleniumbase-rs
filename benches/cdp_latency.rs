@@ -14,11 +14,12 @@
 use std::future::Future;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, Page, State};
+use seleniumbase_rs::tokio;
+use tokio::process::Command;
 
 const FIXTURE: &str = r##"<!doctype html><html><head><title>Bench</title></head><body>
 <h1 id="title">Bench page</h1>
@@ -34,12 +35,20 @@ fn serve() -> String {
     let address = listener.local_addr().expect("bound address");
     thread::spawn(move || {
         for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
+            let mut stream = match stream {
+                Ok(stream) => stream,
+                Err(error) => {
+                    eprintln!("bench server accept error: {error}");
+                    continue;
+                }
+            };
             // One thread per connection: Chrome opens spare connections that
             // never send a request, and a server that waits on each in turn
             // would starve the real ones.
             thread::spawn(move || {
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                if let Err(error) = stream.set_read_timeout(Some(Duration::from_secs(2))) {
+                    eprintln!("bench server read timeout error: {error}");
+                }
                 let mut buffer = [0_u8; 1024];
                 if stream.read(&mut buffer).unwrap_or(0) == 0 {
                     return;
@@ -48,7 +57,9 @@ fn serve() -> String {
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{FIXTURE}",
                     FIXTURE.len()
                 );
-                let _ = stream.write_all(response.as_bytes());
+                if let Err(error) = stream.write_all(response.as_bytes()) {
+                    eprintln!("bench server write error: {error}");
+                }
             });
         }
     });
@@ -148,13 +159,21 @@ async fn wait_delay(page: &Page, n: usize) -> Spread {
 }
 
 /// Resident memory of this process, in KiB.
-fn rss_kib() -> u64 {
+async fn rss_kib() -> u64 {
     let pid = std::process::id().to_string();
-    Command::new("ps")
+    let out = match Command::new("ps")
         .args(["-o", "rss=", "-p", &pid])
         .output()
+        .await
+    {
+        Ok(out) => out,
+        Err(error) => {
+            eprintln!("failed to run ps for rss_kib: {error}");
+            return 0;
+        }
+    };
+    String::from_utf8(out.stdout)
         .ok()
-        .and_then(|out| String::from_utf8(out.stdout).ok())
         .and_then(|text| text.trim().parse().ok())
         .unwrap_or(0)
 }
@@ -169,7 +188,6 @@ async fn main() {
         thread::available_parallelism().map_or(0, usize::from)
     );
 
-    // ----- start-up -----------------------------------------------------
     println!("## Start-up\n");
     println!("| step | runs | median | p95 | fastest |");
     println!("|---|---|---|---|---|");
@@ -289,12 +307,11 @@ async fn main() {
     browser.close().await.unwrap();
     println!();
 
-    // ----- memory ----------------------------------------------------------
     println!("## Memory of the driving process\n");
     println!("Resident memory of this process (not Chrome's) as browsers are added.\n");
     println!("| Chrome processes driven | resident memory |");
     println!("|---|---|");
-    let baseline = rss_kib();
+    let baseline = rss_kib().await;
     println!("| 0 | {:.1} MiB |", baseline as f64 / 1024.0);
     let mut browsers = Vec::new();
     for count in 1..=8_usize {
@@ -304,7 +321,7 @@ async fn main() {
         page.locator("#btn").click().await.unwrap();
         browsers.push(browser);
         if count == 1 || count == 4 || count == 8 {
-            println!("| {count} | {:.1} MiB |", rss_kib() as f64 / 1024.0);
+            println!("| {count} | {:.1} MiB |", rss_kib().await as f64 / 1024.0);
         }
     }
     for browser in browsers {

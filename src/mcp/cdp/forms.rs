@@ -1,7 +1,9 @@
 //! Typing, choosing options and focus.
 
 use super::{Cdp, selector_prop, timeout_prop};
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::schema::{Prop, Schema};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 use crate::sb_cdp::{Key, SelectBy};
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {

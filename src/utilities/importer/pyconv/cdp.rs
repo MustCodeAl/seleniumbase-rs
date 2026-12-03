@@ -1,14 +1,13 @@
 //! Pure CDP tests: Python's `sb_cdp.Chrome()` and CDP Mode calls as `Page`
-//! and `Locator` calls of the pure CDP engine ([`sb_cdp`](crate::sb_cdp)).
+//! and `Locator` calls of the pure CDP engine (`sb_cdp`).
 //!
 //! The calls are the ones the action recorder writes for its pure CDP
 //! programs (`src/api/recorder/cdp.rs`) and the ones the examples port
 //! (`tests/examples_parity/cdp.rs`) uses, so they are known to compile.
 
 use super::ast::{Arg, Expr};
-use super::expr::{Rendered, bind, compare_operand};
 use super::table::{ASSERT_TIMEOUT, BY, Fill, HTML, K, P, TIMEOUT, by_named, n, omit, s, sd};
-use super::tr::{Skip, TResult, Tr, Ty, Val, quote};
+use super::tr::{Rendered, Skip, TResult, Tr, Ty, bind, compare_operand, quote};
 
 /// A Python method and the pure CDP statement that does the same.
 struct CdpCall {
@@ -84,7 +83,7 @@ const SELECT: &[P] = &[
     TIMEOUT,
 ];
 
-/// The table.
+/// Pure CDP method mappings checked before `BaseCase` fallbacks.
 static CDP_TABLE: &[CdpCall] = &[
     unit(
         &["goto", "open", "visit", "open_url"],
@@ -710,14 +709,6 @@ impl Tr<'_> {
         Ok(Rendered::plain(code, Ty::Unit))
     }
 
-    /// The selector of `find_element(selector)`.
-    pub(super) fn one_selector(&mut self, method: &str, args: &[Arg]) -> TResult<String> {
-        match args {
-            [Arg::Pos(selector)] | [Arg::Pos(selector), Arg::Kw(..)] => self.str_arg(selector),
-            _ => Err(Skip::error(format!("{method} takes one selector"))),
-        }
-    }
-
     /// A click on the link whose text is the argument; `prefix` is `link=` or
     /// `p_link=`.
     fn cdp_link(&mut self, prefix: &str, args: &[Arg]) -> TResult<Rendered> {
@@ -732,55 +723,5 @@ impl Tr<'_> {
             format!("page.locator({selector}).click().await?"),
             Ty::Unit,
         ))
-    }
-
-    /// A method of a `Locator` held in a variable.
-    pub(super) fn locator_method(
-        &mut self,
-        locator: &Val,
-        method: &str,
-        args: &[&Expr],
-    ) -> TResult<Rendered> {
-        let base = locator.operand();
-        let none = |code: String| Ok(Rendered::awaiting(code, Ty::Unit));
-        match (method, args) {
-            ("click", []) => none(format!("{base}.click().await?")),
-            ("hover", []) => none(format!("{base}.hover().await?")),
-            ("double_click", []) => none(format!("{base}.double_click().await?")),
-            ("clear", []) => none(format!("{base}.clear().await?")),
-            ("flash" | "highlight", _) => none(format!("{base}.flash().await?")),
-            ("type" | "type_text" | "fill", [text]) => {
-                let text = self.str_arg(text)?;
-                none(format!("{base}.type_text({text}).await?"))
-            }
-            ("send_keys" | "add_text", [text]) => {
-                let text = self.str_arg(text)?;
-                none(format!("{base}.send_keys({text}).await?"))
-            }
-            ("get_text" | "text", []) => Ok(Rendered::awaiting(
-                format!("{base}.text().await?"),
-                Ty::String,
-            )),
-            ("find_element" | "query_selector" | "querySelector" | "select", [selector]) => {
-                let selector = self.str_arg(selector)?;
-                Ok(Rendered::plain(
-                    format!("{base}.locator({selector})"),
-                    Ty::Locator,
-                ))
-            }
-            (
-                "find_elements" | "query_selector_all" | "querySelectorAll" | "select_all",
-                [selector],
-            ) => {
-                let selector = self.str_arg(selector)?;
-                Ok(Rendered::awaiting(
-                    format!("{base}.locator({selector}).all_waiting().await?"),
-                    Ty::List(Box::new(Ty::Locator)),
-                ))
-            }
-            _ => Err(Skip::warn(format!(
-                "the element method `.{method}()` is not translated"
-            ))),
-        }
     }
 }

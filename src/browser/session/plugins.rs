@@ -3,35 +3,16 @@
 
 use serde_json::Value;
 
-use crate::browser::config::BrowserConfig;
+use crate::base::config::BrowserConfig;
 use crate::browser::plugin_hooks::{self, SessionPlugins};
 use crate::error::SeleniumBaseError;
 
-use super::BrowserSession;
+use super::browser_session::BrowserSession;
 use super::emulation::fingerprint_blocklist;
 
 /// Browser plugins (feature `plugins`, ADR 004); see
 /// [`BrowserConfigBuilder::plugins`](crate::BrowserConfigBuilder::plugins).
 impl BrowserSession {
-    /// Gives the window the session is on the packages and `on_page_created`
-    /// of its browser plugins (feature `plugins`).
-    ///
-    /// The session does this itself for its first window and for each window
-    /// it opens with [`switch_to_new_window`](Self::switch_to_new_window).
-    /// Call it after reaching a window some other way, such as a pop-up the
-    /// page opened. It does nothing for a session without plugins.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for the first package or hook that
-    /// fails.
-    pub async fn apply_plugins_to_window(&self) -> Result<(), SeleniumBaseError> {
-        match &self.plugins {
-            Some(plugins) => plugins.prepare_window(self.webdriver()?).await,
-            None => Ok(()),
-        }
-    }
-
     /// [`connect`](Self::connect) for a configuration with plugins.
     pub(super) async fn connect_with_plugins(
         config: BrowserConfig,
@@ -49,7 +30,7 @@ impl BrowserSession {
         };
         session.check_server_for(&plugins, family).await?;
         session
-            .start_plugins(SessionPlugins::new(plugins, family), &config)
+            .start_plugins(SessionPlugins::new(plugins, family))
             .await?;
         Ok(session)
     }
@@ -85,13 +66,9 @@ impl BrowserSession {
     ///
     /// The first hook that fails. The browser is closed then: one without
     /// what its plugins add is not handed out.
-    async fn start_plugins(
-        &mut self,
-        plugins: SessionPlugins,
-        config: &BrowserConfig,
-    ) -> Result<(), SeleniumBaseError> {
+    async fn start_plugins(&mut self, plugins: SessionPlugins) -> Result<(), SeleniumBaseError> {
         let mut blocked = plugin_hooks::blocked_urls_of(&self.ad_block);
-        for url in fingerprint_blocklist(config) {
+        for url in fingerprint_blocklist() {
             if !blocked.contains(&url) {
                 blocked.push(url);
             }
@@ -131,10 +108,7 @@ impl BrowserSession {
         }
         let family = plugin_hooks::family_of(prepared.browser.kind)?;
         self.check_server_for(prepared.plugins(), family).await?;
-        self.start_plugins(
-            SessionPlugins::new(prepared.plugins().clone(), family),
-            &prepared,
-        )
-        .await
+        self.start_plugins(SessionPlugins::new(prepared.plugins().clone(), family))
+            .await
     }
 }

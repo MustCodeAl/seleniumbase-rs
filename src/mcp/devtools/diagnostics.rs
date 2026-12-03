@@ -5,8 +5,10 @@ use serde_json::{Map, Value, json};
 
 use super::{DevSession, bounded, page_op};
 use crate::error::SeleniumBaseError;
+use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::failure::shorten;
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::schema::{Prop, Schema};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
     vec![
@@ -108,7 +110,10 @@ async fn audit_page<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, To
     let html = page["html"].as_str().unwrap_or_default().to_owned();
     let result = tokio::task::spawn_blocking(move || HtmlInspector::inspect(&html))
         .await
-        .map_err(|error| SeleniumBaseError::unsupported(format!("the audit stopped: {error}")))??;
+        .map_err(|error| {
+            SeleniumBaseError::unsupported(format!("the audit stopped: {error:#}"))
+                .with_source(error)
+        })??;
 
     let mut by_rule = Map::new();
     let mut issues = Vec::new();
@@ -161,8 +166,8 @@ async fn get_console_messages<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
         "log" => Some(&["error", "warning", "info", "log"]),
         _ => None,
     };
-    let start = args.bool_or("start", false)?;
-    let clear = args.bool_or("clear", false)?;
+    let start = args.bool_or("start", /* default = */ false)?;
+    let clear = args.bool_or("clear", /* default = */ false)?;
     let limit = bounded(&args, "limit", 100, 500)?;
     let mut session = ctx.session().await?;
     let mut messages = page_op(
@@ -196,15 +201,18 @@ async fn get_console_messages<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
 }
 
 async fn get_failed_requests<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, ToolError> {
-    let watch = args.bool_or("watch", false)?;
-    let clear = args.bool_or("clear", false)?;
+    let watch = args.bool_or("watch", /* default = */ false)?;
+    let clear = args.bool_or("clear", /* default = */ false)?;
     let limit = bounded(&args, "limit", 100, 500)?;
     let mut session = ctx.session().await?;
     let timeline = page_op(session.inner_mut(), "resources", &json!({ "limit": limit })).await?;
     let watching = if watch {
         session.inner_mut().watch_network().await?
     } else {
-        session.inner_mut().network_failures(false).is_some()
+        session
+            .inner_mut()
+            .network_failures(/* clear = */ false)
+            .is_some()
     };
     let recorded = session.inner_mut().network_failures(clear);
     let engine = session.inner().engine();

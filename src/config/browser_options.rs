@@ -29,101 +29,16 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use serde::de::Deserializer;
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-#[cfg(test)]
-use crate::config::settings::Settings;
 use crate::config::test_options::{
     OptionKind, OptionSpec, TEST_OPTIONS, find_option, written_paths,
 };
+pub use crate::config::text::ArgList;
 use crate::error::SeleniumBaseError;
 
 /// The top-level keys of a settings file that hold a table of their own.
 const TABLES: [&str; 5] = ["plugins", "fingerprint", "test", "report", "run"];
-
-/// A list of Chromium switches, written in a settings file either as a comma-separated
-/// string or as an array.
-///
-/// A string (and the variable `SB_CHROMIUM_ARG`, and the flag `--chromium-arg`) is split at
-/// the commas, as Python SeleniumBase splits it. The items of an array are kept as they are,
-/// so a switch whose value holds a comma needs the array form.
-///
-/// # Examples
-///
-/// ```
-/// use seleniumbase_rs::config::browser_options::ArgList;
-///
-/// let text = ArgList::from_text("--mute-audio, lang=fr");
-/// assert_eq!(text.items(), ["--mute-audio", "lang=fr"]);
-///
-/// let array: ArgList = serde_json::from_str(r#"["--host-resolver-rules=MAP a b,EXCLUDE c"]"#)?;
-/// assert_eq!(array.items(), ["--host-resolver-rules=MAP a b,EXCLUDE c"]);
-/// # Ok::<(), serde_json::Error>(())
-/// ```
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(transparent)]
-pub struct ArgList(Vec<String>);
-
-impl ArgList {
-    /// The items of `text`, split at the commas, trimmed, without the empty ones.
-    #[must_use]
-    pub fn from_text(text: &str) -> Self {
-        Self(
-            text.split(',')
-                .map(str::trim)
-                .filter(|item| !item.is_empty())
-                .map(str::to_owned)
-                .collect(),
-        )
-    }
-
-    /// The items, in the order they were written.
-    #[must_use]
-    pub fn items(&self) -> &[String] {
-        &self.0
-    }
-
-    /// Whether the list has no item.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-}
-
-impl From<&str> for ArgList {
-    fn from(text: &str) -> Self {
-        Self::from_text(text)
-    }
-}
-
-impl From<Vec<String>> for ArgList {
-    fn from(items: Vec<String>) -> Self {
-        Self(items)
-    }
-}
-
-impl<'de> Deserialize<'de> for ArgList {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Written {
-            Text(String),
-            Items(Vec<String>),
-        }
-        Ok(match Written::deserialize(deserializer)? {
-            Written::Text(text) => Self::from_text(&text),
-            Written::Items(items) => Self(
-                items
-                    .into_iter()
-                    .map(|item| item.trim().to_owned())
-                    .filter(|item| !item.is_empty())
-                    .collect(),
-            ),
-        })
-    }
-}
 
 /// The key of the settings file that `key` stands for, if it is one: a table of the file
 /// (`plugins`, `fingerprint`, `test`, `report`) or the field of a row of the option table.
@@ -491,16 +406,6 @@ pub(crate) struct FileEntries {
     pub(crate) written: BTreeMap<String, String>,
 }
 
-/// Reads the settings file `path` whose text is `content` (TOML for a `.toml` name, JSON
-/// otherwise) without checking the values.
-///
-/// A key may be spelled with dashes or under an alias of its option (see
-/// [`settings_key`]); a key that is no setting is an error.
-#[cfg(test)]
-pub(crate) fn parse_settings(path: &Path, content: &str) -> Result<Settings, SeleniumBaseError> {
-    crate::config::settings_file::SettingsFile::parse(path, content)?.settings()
-}
-
 /// The rows `sbrs options` lists: the options of the browser and the page, or with `all` the
 /// ones of the test run too. A row that is accepted and ignored, or that is no option of
 /// the settings, is left out.
@@ -679,49 +584,6 @@ pub fn render_options_markdown(all: bool) -> String {
 mod tests {
     use super::*;
 
-    use crate::browser::options::{LaunchSwitch, PageLoadStrategy};
-
-    #[test]
-    fn the_recorder_switches_and_the_threads_are_read_flat_or_in_the_test_table() {
-        let flat = toml_file("recorder = true\nrec_print = true\nthreads = 4\n").unwrap();
-        let table = toml_file("[test]\nrecorder = true\nrec-print = true\nthreads = 4\n").unwrap();
-        assert!(flat.browser.has(LaunchSwitch::RecorderMode));
-        assert!(flat.browser.has(LaunchSwitch::RecPrint));
-        assert!(!flat.browser.has(LaunchSwitch::RecGherkin));
-        assert_eq!(flat.test.threads, Some(4));
-        assert_eq!(flat, table);
-        // Written twice, in the table and flat, it is one setting twice.
-        let error = message(toml_file("threads = 4\n[test]\nthreads = 2\n").unwrap_err());
-        assert!(error.contains("are the same setting"), "{error}");
-        let error = message(toml_file("recorder = true\n[test]\nrec = true\n").unwrap_err());
-        assert!(error.contains("are the same setting (recorder)"), "{error}");
-    }
-
-    #[test]
-    fn a_value_the_file_gives_is_read_like_the_variable_and_not_repeated_when_refused() {
-        let error = message(toml_file("window_size = \"hunter2\"\n").unwrap_err());
-        assert!(error.contains("window_size"), "{error}");
-        assert!(!error.contains("hunter2"), "{error}");
-        // A number, a boolean and a null are texts too; a table is not.
-        let settings = toml_file("port = 4445\nmobile = true\nuser_data_dir = \"\"\n").unwrap();
-        assert_eq!(settings.session.grid.port, Some(4445));
-        assert!(settings.browser.mobile);
-        assert!(toml_file("port = [1]\n").is_err());
-        let json = parse_settings(Path::new("settings.json"), r#"{"locale": null}"#).unwrap();
-        assert_eq!(json.browser.lang, None);
-    }
-
-    fn toml_file(content: &str) -> Result<Settings, SeleniumBaseError> {
-        parse_settings(Path::new("sbase_config.toml"), content)
-    }
-
-    fn message(error: SeleniumBaseError) -> String {
-        match error.into_kind() {
-            crate::error::ErrorKind::InvalidConfig(message) => message,
-            other => other.to_string(),
-        }
-    }
-
     #[test]
     fn a_key_is_found_by_field_dashes_and_alias() {
         assert_eq!(settings_key("dark_mode"), Some("dark_mode"));
@@ -766,92 +628,6 @@ mod tests {
                 .and_then(OptionSpec::flat_key)
                 .is_none()
         );
-    }
-
-    #[test]
-    fn a_file_may_spell_its_keys_with_dashes_and_aliases() {
-        let settings = toml_file("block-images = true\ndark = true\ntimeout = 30\n").unwrap();
-        assert!(settings.browser.has(LaunchSwitch::BlockImages));
-        assert!(settings.browser.has(LaunchSwitch::DarkMode));
-        assert_eq!(
-            settings.run.default_timeout,
-            Some(std::time::Duration::from_secs(30))
-        );
-    }
-
-    #[test]
-    fn a_json_file_is_read_the_same_way() {
-        let settings = parse_settings(
-            Path::new("settings.json"),
-            r#"{"block-images": true, "pls": "eager"}"#,
-        )
-        .unwrap();
-        assert!(settings.browser.has(LaunchSwitch::BlockImages));
-        assert_eq!(
-            settings.session.page_load_strategy,
-            Some(PageLoadStrategy::Eager)
-        );
-    }
-
-    #[test]
-    fn an_unknown_key_is_refused_and_names_the_listing() {
-        let error = message(toml_file("blok_images = true\n").unwrap_err());
-        assert_eq!(
-            error,
-            "unknown setting \"blok_images\" in sbase_config.toml; \
-             `sbrs options` lists the browser options"
-        );
-        let error = message(
-            parse_settings(Path::new("/tmp/x/settings.json"), r#"{"nope": 1}"#).unwrap_err(),
-        );
-        assert!(
-            error.contains("unknown setting \"nope\" in settings.json"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn a_setting_written_twice_under_two_names_is_refused() {
-        let error = message(toml_file("dark = true\ndark_mode = false\n").unwrap_err());
-        assert!(
-            error.contains("are the same setting (dark_mode)"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn a_json_file_that_is_not_an_object_is_refused() {
-        let error = message(parse_settings(Path::new("settings.json"), "[1]").unwrap_err());
-        assert!(error.contains("one object"), "{error}");
-    }
-
-    #[test]
-    fn the_tables_of_the_file_are_kept() {
-        let settings = toml_file("[test]\ndebug_on_fail = true\n").unwrap();
-        assert!(settings.test.debug_on_fail);
-    }
-
-    #[test]
-    fn chromium_arg_is_a_string_split_at_commas_or_an_array_that_is_not() {
-        let text = toml_file("chromium_arg = \"--a=1, --b,--c\"\n").unwrap();
-        assert_eq!(text.browser.chromium.args, ["--a=1", "--b", "--c"]);
-        let array = toml_file(
-            "chromium_arg = [\"--host-resolver-rules=MAP a b,EXCLUDE c\", \"--mute-audio\"]\n",
-        )
-        .unwrap();
-        assert_eq!(
-            array.browser.chromium.args,
-            ["--host-resolver-rules=MAP a b,EXCLUDE c", "--mute-audio"]
-        );
-    }
-
-    #[test]
-    fn the_variable_of_chromium_arg_is_split_at_commas() {
-        let mut settings = Settings::default();
-        settings
-            .apply_options(&[("SB_CHROMIUM_ARG", "--a, --b".to_owned())])
-            .unwrap();
-        assert_eq!(settings.browser.chromium.args, ["--a", "--b"]);
     }
 
     #[test]

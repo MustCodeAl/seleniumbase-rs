@@ -27,7 +27,7 @@ pub(crate) fn request(
     request.revision = revision;
     request
         .validate()
-        .map_err(|error| ArgumentError::new("install", error.to_string()))?;
+        .map_err(|error| ArgumentError::with_source("install", error))?;
     Ok(request)
 }
 

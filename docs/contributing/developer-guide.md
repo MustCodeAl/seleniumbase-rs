@@ -180,32 +180,19 @@ presentations, and optional stealth/CDP integrations.
 <LayoutFile name="rust-toolchain.toml" note="pins Rust 1.100 with clippy and rustfmt" />
 <LayoutDir name="src" open note="the library (no binary): both engines, the MCP tools, the library half of the command line">
 <LayoutFile name="lib.rs" highlight note="the crate root and its public re-exports" />
-<LayoutFile name="error.rs" highlight note="SeleniumBaseError: hints, exit codes, selector advice" />
-<LayoutDir name="api" note="BaseCase (base_case.rs, base_case_impls/), the capability traits, recorder, scenario, charts, tours" />
-<LayoutDir name="browser" note="BrowserConfig, the launcher, the WebDriver session, driver access and downloads" />
+<LayoutDir name="api" note="BaseCase (base_case.rs, base_case_impls/, base_case_parts/), builders, engines, recording, scenario" />
+<LayoutDir name="browser" note="the launcher, the WebDriver session, driver installers, and downloads" />
 <LayoutDir name="sb_cdp" note="the pure CDP engine: Browser, Page, Locator, human input, pool, mock" />
-<LayoutDir name="undetected" note="undetected-Chrome launch helpers, binary patching, detached processes and the CDP reactor" />
+<LayoutDir name="ext" note="extension layers: undetected Chrome patching, reporting plugins, and plugin host (feature plugins live in seleniumbase-rs-plugins)" />
+<LayoutDir name="foundation" note="shared base types, error handling, core reports, common helpers, storage, and JS assets" />
 <LayoutDir name="mcp" note="the MCP servers cdp, driver, sb and dev, and their tools" />
 <LayoutDir name="cli" note="the library half of sbrs, with no parser: commands.rs, scaffold.rs, scripts/" />
 <LayoutDir name="testing" note="the rstest sb fixtures; bdd/: Gherkin through rstest-bdd" />
-<LayoutDir name="plugins" note="reporting and logging plugins" />
-<LayoutDir name="plugin_host" note="resolves plugin names to a PluginSet (feature plugins); the plugins are in the seleniumbase-rs-plugins repository" />
-<LayoutDir name="config" note="settings, runtime config, proxy and ad-block lists" />
-<LayoutDir name="core" note="test result records and the Allure, JUnit and dashboard writers" />
-<LayoutDir name="common" note="graceful shutdown, encryption, obfuscation, test ids, the sbdb debug prompt, optional profiling" />
-<LayoutDir name="storage" note="ResultStore and ProfileVault (feature turso)" />
+<LayoutDir name="config" note="settings, runtime config, browser/test options, proxy and ad-block lists" />
 <LayoutDir name="utilities" note="RetryPolicy, the grid server, Selenium Grid and IDE, the Python importer" />
-<LayoutDir name="utils" note="selectors, shadow DOM, URLs, geometry, bundled extensions, translations" />
-<LayoutDir name="resources" note="files the crate manages on disk, such as downloaded browser drivers" />
-<LayoutDir name="js_code" note="building blocks for the JavaScript the crate sends to a page" />
-<LayoutFile name="artifacts.rs" note="where the files of a test run go (latest_logs) and how they are named" />
-<LayoutFile name="cookie.rs" note="Cookie and SameSite, the one cookie type of both engines" />
+<LayoutDir name="utils" note="color, select, and translation helpers" />
 <LayoutFile name="drivers.rs" note="the WebDriver types behind BaseCase, under this crate's name" />
-<LayoutFile name="json.rs" note="JSON values and json!, under this crate's name" />
-<LayoutFile name="macros.rs" note="convenience macros for tests, such as sb_test!" />
 <LayoutFile name="prelude.rs" note="curated prelude re-exporting core types, traits, and error helpers" />
-<LayoutFile name="tracing_util.rs" note="tracing initialization helpers" />
-<LayoutFile name="visual.rs" note="feature visual: VisualBaseline, screenshot baselines compared by SSIM" />
 </LayoutDir>
 <LayoutDir name="crates" open note="the workspace members besides the library">
 <LayoutDir name="cdp" open note="the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies">
@@ -220,11 +207,6 @@ presentations, and optional stealth/CDP integrations.
 <LayoutFile name="sbrs.rs" highlight note="the sbrs command line" />
 <LayoutFile name="mcp_server.rs" highlight note="the sbrs-mcp server" />
 <LayoutFile name="sbrs_dev.rs" highlight note="the sbrs-dev plugin development CLI (`sbrs-dev plugin new|preview|check`)" />
-<LayoutFile name="fig.rs" note="the Fig completion spec" />
-<LayoutFile name="report.rs" note="sbrs report" />
-<LayoutFile name="reference.rs" note="renders docs/ecosystem/cli/reference.md from the usage spec" />
-<LayoutFile name="strict.rs" note="refuses, with status 2, what the parser is too loose about" />
-<LayoutFile name="trace.rs" note="sbrs trace show: opens a trace folder's viewer" />
 <LayoutDir name="mcp_install" note="sbrs-mcp install, uninstall, clients, repair and upgrade" />
 </LayoutDir>
 <LayoutDir name="tests" note="every test that runs the real sbrs or sbrs-mcp binary" />
@@ -596,7 +578,7 @@ capability trait.
 {/* layout-tree:start src/api */}
 
 <LayoutTree>
-<LayoutDir name="api" note="BaseCase (base_case.rs, base_case_impls/), the capability traits, recorder, scenario, charts, tours">
+<LayoutDir name="api" note="BaseCase (base_case.rs, base_case_impls/, base_case_parts/), builders, engines, recording, scenario">
 <LayoutFile name="base_case.rs" note="the BaseCase struct and its constructors" />
 <LayoutDir name="base_case_impls" open note="BaseCase helpers, one file per domain">
 <LayoutFile name="base_case_impl_actions.rs" note="action chains and input helpers" />
@@ -604,6 +586,7 @@ capability trait.
 <LayoutFile name="base_case_impl_alerts.rs" note="alerts" />
 <LayoutFile name="base_case_impl_bidi.rs" note="WebDriver BiDi event streaming" />
 <LayoutFile name="base_case_impl_browser.rs" note="browser helpers" />
+<LayoutFile name="base_case_impl_builders.rs" note="builder helpers" />
 <LayoutFile name="base_case_impl_cdp_page.rs" note="CDP page helpers" />
 <LayoutFile name="base_case_impl_cdp_tests.rs" note="tests of the CDP helpers" />
 <LayoutFile name="base_case_impl_charts.rs" note="charts" />
@@ -618,7 +601,10 @@ capability trait.
 <LayoutFile name="base_case_impl_drivers.rs" note="driver helpers" />
 <LayoutFile name="base_case_impl_element_tests.rs" note="tests of the element helpers" />
 <LayoutFile name="base_case_impl_esc.rs" note="ending a test when ESC is pressed" />
+<LayoutFile name="base_case_impl_evidence.rs" note="evidence capture helpers" />
 <LayoutFile name="base_case_impl_extra.rs" note="extra helpers" />
+<LayoutFile name="base_case_impl_extra_ops.rs" note="extra operations" />
+<LayoutFile name="base_case_impl_extra_tests.rs" note="tests of the extra helpers" />
 <LayoutFile name="base_case_impl_form_tests.rs" note="tests of the form helpers" />
 <LayoutFile name="base_case_impl_frame_tests.rs" note="tests of the frame helpers" />
 <LayoutFile name="base_case_impl_gui.rs" note="GUI helpers" />
@@ -640,6 +626,7 @@ capability trait.
 <LayoutFile name="base_case_impl_pure_cdp_tests.rs" note="tests of BaseCase on a direct CDP attachment" />
 <LayoutFile name="base_case_impl_rec_cdp.rs" note="recorder helpers for CDP" />
 <LayoutFile name="base_case_impl_recorder.rs" note="recorder helpers" />
+<LayoutFile name="base_case_impl_replay.rs" note="replay helpers" />
 <LayoutFile name="base_case_impl_shadow.rs" note="shadow DOM helpers" />
 <LayoutFile name="base_case_impl_storage.rs" note="cookies and storage" />
 <LayoutFile name="base_case_impl_switch_tests.rs" note="tests of window and frame switching" />
@@ -650,52 +637,81 @@ capability trait.
 <LayoutFile name="base_case_impl_traffic_tests.rs" note="tests of the traffic helpers" />
 <LayoutFile name="base_case_impl_window.rs" note="window helpers" />
 </LayoutDir>
-<LayoutFile name="call.rs" note="one call a test makes" />
-<LayoutFile name="cdp_driver.rs" note="CdpDriver, the DevTools client used from BaseCase" />
-<LayoutFile name="cdp_page.rs" note="CdpPage, one page of that client" />
-<LayoutFile name="chart.rs" note="charts" />
-<LayoutFile name="deferred.rs" note="assertions that run later" />
-<LayoutFile name="demo.rs" note="demo mode: highlight an element and pause" />
-<LayoutFile name="dialog.rs" note="dialogs" />
-<LayoutFile name="gui.rs" note="GUI automation, feature gui" />
-<LayoutFile name="html.rs" note="HTML reports and pages" />
-<LayoutFile name="html_inspector.rs" note="the HTML inspector" />
-<LayoutFile name="jqc.rs" note="jQuery-style helpers" />
-<LayoutDir name="master_qa" open note="MasterQA reports">
-<LayoutFile name="report.rs" note="the MasterQA report" />
-<LayoutFile name="wrapper_tests.rs" note="tests of the MasterQA wrapper" />
+<LayoutDir name="base_case_parts" open note="BaseCase action, check, alias, and wait parts">
+<LayoutFile name="actions.rs" note="action part helpers" />
+<LayoutFile name="aliases.rs" note="method aliases" />
+<LayoutFile name="checks.rs" note="assertion and check helpers" />
+<LayoutFile name="storage_waits.rs" note="storage and wait helpers" />
 </LayoutDir>
-<LayoutFile name="master_qa.rs" note="MasterQA" />
-<LayoutFile name="membership.rs" note="membership helpers" />
+<LayoutDir name="builders" open note="fluent builders and deferred assertions">
+<LayoutFile name="call.rs" note="one call a test makes" />
+<LayoutFile name="deferred.rs" note="assertions that run later" />
+<LayoutFile name="deferred_model.rs" note="deferred assertion model" />
+<LayoutFile name="demo.rs" note="demo mode: highlight an element and pause" />
+<LayoutFile name="demo_helpers.rs" note="demo mode helpers" />
+<LayoutFile name="jqc.rs" note="jQuery-style helpers" />
+<LayoutFile name="jqc_model.rs" note="jQuery-style helper model" />
 <LayoutFile name="messages.rs" note="messages shown on the page" />
 <LayoutFile name="misc_calls.rs" note="miscellaneous calls" />
-<LayoutFile name="mod.rs" note="the api module" />
+<LayoutFile name="misc_types.rs" note="miscellaneous call types" />
+<LayoutFile name="switching.rs" note="switching windows and frames" />
+<LayoutFile name="switching_types.rs" note="window and frame switching types" />
+</LayoutDir>
+<LayoutDir name="engines" open note="shared engine traits, runner, and WebDriver CDP wrappers">
+<LayoutFile name="cdp_driver.rs" note="CdpDriver, the DevTools client used from BaseCase" />
+<LayoutFile name="cdp_page.rs" note="CdpPage, one page of that client" />
+<LayoutFile name="chrome_support.rs" note="Chrome support helpers" />
+<LayoutFile name="runner.rs" note="run_browser_test" />
+<LayoutFile name="traits.rs" note="BrowserApi, ElementApi, AssertionApi and ScreenshotApi" />
+</LayoutDir>
+<LayoutDir name="helpers" open note="BaseCase domain helpers: charts, dialogs, HTML, PDF, tours">
+<LayoutFile name="chart.rs" note="charts" />
+<LayoutFile name="dialog.rs" note="dialogs" />
+<LayoutFile name="html.rs" note="HTML reports and pages" />
+<LayoutFile name="html_inspector.rs" note="the HTML inspector" />
+<LayoutFile name="master_qa_model.rs" note="MasterQA report model" />
+<LayoutFile name="membership.rs" note="membership helpers" />
 <LayoutFile name="page_scripts.rs" note="scripts BaseCase runs in the page" />
 <LayoutFile name="pdf.rs" note="PDF helpers, feature pdf" />
+<LayoutFile name="plugin_session_tests.rs" note="tests of plugin session wiring" />
 <LayoutFile name="presentation.rs" note="presentations" />
-<LayoutDir name="recorder" open note="the page recorder: state, generated output and its page script">
+<LayoutFile name="reuse_session_tests.rs" note="tests of session reuse" />
+<LayoutFile name="run_settings.rs" note="the settings of one test run" />
+<LayoutFile name="tour.rs" note="tours" />
+</LayoutDir>
+<LayoutDir name="master_qa" open note="MasterQA wrapper and reports">
+<LayoutFile name="mod.rs" note="MasterQA" />
+<LayoutFile name="report.rs" note="the MasterQA report" />
+<LayoutFile name="wrapper.rs" note="the MasterQA wrapper" />
+<LayoutFile name="wrapper_tests.rs" note="tests of the MasterQA wrapper" />
+</LayoutDir>
+<LayoutFile name="mod.rs" note="the api module" />
+<LayoutDir name="recorder" open note="the recorder on BaseCase">
+<LayoutFile name="breakpoint.rs" note="the interactive recorder breakpoint" />
+<LayoutFile name="mod.rs" note="the recorder module" />
+<LayoutFile name="replay.rs" note="recorder replay helpers" />
+</LayoutDir>
+<LayoutDir name="recording" open note="the page recorder: state, commands, and code generation">
 <LayoutFile name="breakpoint.rs" note="the pause while a person records" />
 <LayoutFile name="cdp.rs" note="recording over CDP" />
-<LayoutFile name="command.rs" note="the typed recorded commands (RecordedCommand)" />
+<LayoutDir name="command" open note="the typed recorded commands (RecordedCommand)">
+<LayoutFile name="mod.rs" note="command dispatch" />
+<LayoutFile name="model.rs" note="RecordedCommand model" />
+<LayoutFile name="tests.rs" note="tests of recorded commands" />
+</LayoutDir>
 <LayoutFile name="extras.rs" note="extra recorded actions" />
 <LayoutFile name="generate.rs" note="turns a recording into a test" />
-<LayoutDir name="js" open note="scripts the recorder runs in the page">
-<LayoutFile name="recorder.js" note="the recorder script" />
-<LayoutFile name="shift_esc.js" note="SHIFT+ESC ends the recording" />
-</LayoutDir>
+<LayoutFile name="mod.rs" note="the recording module" />
+<LayoutFile name="model.rs" note="the recording model" />
 <LayoutFile name="output.rs" note="where a recording is written" />
 <LayoutFile name="process.rs" note="processes the recorded actions" />
 <LayoutFile name="raw.rs" note="the raw recording" />
-<LayoutFile name="rust_call.rs" note="the Rust call each recorded command becomes" />
+<LayoutFile name="rust_code.rs" note="the Rust call each recorded command becomes" />
 <LayoutFile name="state.rs" note="the recorder state" />
+<LayoutFile name="tests.rs" note="tests of recording" />
+<LayoutFile name="types.rs" note="recording types" />
 </LayoutDir>
-<LayoutFile name="recorder.rs" note="the recorder on BaseCase" />
-<LayoutFile name="run_settings.rs" note="the settings of one test run" />
-<LayoutFile name="runner.rs" note="run_browser_test" />
 <LayoutFile name="scenario.rs" note="scenarios: several steps in one browser" />
-<LayoutFile name="switching.rs" note="switching windows and frames" />
-<LayoutFile name="tour.rs" note="tours" />
-<LayoutFile name="traits.rs" note="BrowserApi, ElementApi, AssertionApi and ScreenshotApi" />
 </LayoutDir>
 </LayoutTree>
 
@@ -708,52 +724,25 @@ Launch and session plumbing:
 {/* layout-tree:start src/browser */}
 
 <LayoutTree>
-<LayoutDir name="browser" note="BrowserConfig, the launcher, the WebDriver session, driver access and downloads">
-<LayoutFile name="binaries.rs" note="finding browser binaries" />
+<LayoutDir name="browser" note="the launcher, the WebDriver session, driver installers, and downloads">
 <LayoutFile name="chrome_for_testing.rs" note="Chrome for Testing builds" />
 <LayoutFile name="chromium_snapshots.rs" note="Chromium snapshot builds" />
-<LayoutFile name="config.rs" note="BrowserConfig and its builder" />
-<LayoutFile name="devtools.rs" note="CdpClient, the DevTools client of the WebDriver engine" />
 <LayoutFile name="dialogs.rs" note="the JavaScript dialog a direct CDP attachment has open" />
 <LayoutFile name="download_progress.rs" note="progress bars for downloads, quiet when not on a terminal" />
-<LayoutFile name="devtools.rs" note="the WebDriver engine's DevTools client (CdpClient)" />
 <LayoutFile name="downloader.rs" note="downloading a browser or a driver" />
-<LayoutFile name="downloads.rs" note="the downloaded_files folder browsers save into" />
-<LayoutFile name="driver_access.rs" note="repairs and runs drivers" />
 <LayoutFile name="driver_install.rs" note="installs geckodriver and msedgedriver" />
 <LayoutFile name="driver_version.rs" note="matches chromedriver to Chrome" />
-<LayoutFile name="element.rs" note="Element, the element the WebDriver engine found" />
-<LayoutFile name="kind.rs" note="Browser and DriverMode enums" />
+<LayoutDir name="element" open note="Element, the element the WebDriver engine found">
+<LayoutFile name="cdp.rs" note="CDP-backed element helpers" />
+<LayoutFile name="mod.rs" note="the Element struct and its actions" />
+<LayoutFile name="tests.rs" note="tests of Element" />
+</LayoutDir>
 <LayoutFile name="launcher.rs" note="chromedriver discovery, startup and StealthOptions" />
 <LayoutFile name="mod.rs" note="the browser module" />
-<LayoutDir name="options" open note="typed launch settings">
-<LayoutFile name="browser_settings.rs" note="BrowserSettings, what both engines start" />
-<LayoutFile name="capabilities.rs" note="capabilities added to the session" />
-<LayoutFile name="cdp_events.rs" note="which DevTools events are logged" />
-<LayoutFile name="chromium.rs" note="StealthOptions and engine spoofing launch arguments" />
-<LayoutFile name="chromium_args.rs" note="Chromium switches" />
-<LayoutFile name="chromium_settings.rs" note="Chromium settings with no switch of their own" />
-<LayoutFile name="device.rs" note="mobile device emulation" />
-<LayoutFile name="driver.rs" note="driver settings" />
-<LayoutFile name="extensions.rs" note="extensions to load" />
-<LayoutFile name="firefox.rs" note="Firefox arguments and preferences" />
-<LayoutFile name="locale.rs" note="the locale" />
-<LayoutFile name="network.rs" note="NetworkThrottle, how the network is slowed down or cut off" />
-<LayoutFile name="mod.rs" note="the options module" />
-<LayoutFile name="page_load.rs" note="how long a navigation waits" />
-<LayoutFile name="plugins.rs" note="plugins turned on for the browser" />
-<LayoutFile name="proxy.rs" note="the proxy" />
-<LayoutFile name="proxy_settings.rs" note="ProxySettings, the proxy a browser uses" />
-<LayoutFile name="redact.rs" note="credential redaction for URLs in debug output and logs" />
-<LayoutFile name="remote.rs" note="a remote WebDriver server" />
-<LayoutFile name="session.rs" note="SessionSettings and GridSettings, what only a WebDriver session reads" />
-<LayoutFile name="switches.rs" note="browser switches" />
-<LayoutFile name="virtual_display.rs" note="a virtual display" />
-<LayoutFile name="webrtc.rs" note="WebRtcPolicy enum for Chromium IP handling" />
-<LayoutFile name="window.rs" note="window size and position" />
+<LayoutDir name="plugin_hooks" open note="calls the plugin set from the WebDriver engine">
+<LayoutFile name="conversion_tests.rs" note="tests of hook payload conversions" />
+<LayoutFile name="mod.rs" note="plugin hook dispatch" />
 </LayoutDir>
-<LayoutFile name="password_prompts.rs" note="password prompts" />
-<LayoutFile name="plugin_hooks.rs" note="calls the plugin set from the WebDriver engine" />
 <LayoutFile name="proxy_auth.rs" note="proxy authentication" />
 <LayoutFile name="reuse.rs" note="reused sessions and --crumbs" />
 <LayoutDir name="session" open note="BrowserSession, the WebDriver wrapper and the CDP session cache">
@@ -762,35 +751,47 @@ Launch and session plumbing:
 <LayoutFile name="capabilities.rs" note="the capabilities each browser is asked for" />
 <LayoutFile name="cdp.rs" note="DevTools commands of the session" />
 <LayoutFile name="connect.rs" note="starting a session, a leased one, or a direct CDP attachment" />
-<LayoutFile name="elements.rs" note="finding and using elements" />
 <LayoutFile name="emulation.rs" note="the ad block and the phone emulation" />
+<LayoutFile name="entry.rs" note="session launch entry point" />
 <LayoutFile name="launch.rs" note="the driver, the browser program and the virtual screen" />
 <LayoutFile name="lifecycle.rs" note="reconnect, quit and the cleanup on drop" />
 <LayoutFile name="mod.rs" note="the BrowserSession struct and its accessors" />
+<LayoutDir name="ops" open note="session DOM, wait, page, and navigation operations">
+<LayoutFile name="elements.rs" note="finding and using elements" />
 <LayoutFile name="navigation.rs" note="opening pages and moving through history" />
 <LayoutFile name="page.rs" note="the page: title, source, scripts" />
-<LayoutFile name="plugins.rs" note="browser plugins (feature plugins)" />
-<LayoutFile name="pure_cdp.rs" note="windows, frames, cookies and the scope of a direct CDP attachment" />
 <LayoutFile name="waits.rs" note="waiting for elements and text" />
 </LayoutDir>
+<LayoutFile name="plugins.rs" note="browser plugins (feature plugins)" />
+<LayoutFile name="pure_cdp.rs" note="windows, frames, cookies and the scope of a direct CDP attachment" />
+</LayoutDir>
 <LayoutFile name="shadow_find.rs" note="finding elements in a shadow root" />
-<LayoutFile name="virtual_display.rs" note="opens a virtual display on Linux" />
 </LayoutDir>
 </LayoutTree>
 
 {/* layout-tree:end */}
 
-### `src/undetected/`
+### `src/ext/undetected/`
 
 Undetected-Chrome launch helpers, binary patching, detached process management,
 and the background CDP request reactor (fingerprints, `profile_payloads`, and JS
 evasion providers live in
 [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)):
 
-{/* layout-tree:start src/undetected */}
+{/* layout-tree:start src/ext/undetected */}
 
 <LayoutTree>
-<LayoutDir name="undetected" note="undetected-Chrome launch helpers, binary patching, detached processes and the CDP reactor" />
+<LayoutDir name="undetected" open note="undetected-Chrome launch helpers, binary patching, detached processes and the CDP reactor">
+<LayoutFile name="dprocess.rs" note="detached chromedriver and browser processes" />
+<LayoutFile name="mod.rs" note="the undetected module" />
+<LayoutDir name="patcher" open note="ChromedriverPatcher, ChromeBinaryPatcher, and EnginePatch">
+<LayoutFile name="binary.rs" note="Chrome binary patcher" />
+<LayoutFile name="mod.rs" note="chromedriver patcher and module root" />
+<LayoutFile name="tests.rs" note="tests of binary patching" />
+</LayoutDir>
+<LayoutFile name="reactor.rs" note="the background CDP Fetch interceptor" />
+<LayoutFile name="uc.rs" note="undetected-chromedriver mode" />
+</LayoutDir>
 </LayoutTree>
 
 {/* layout-tree:end */}
@@ -813,29 +814,28 @@ tests share it. It has no command-line parser.
 <LayoutFile name="prompt.rs" note="the shell prompt line" />
 <LayoutFile name="scaffold.rs" note="sbrs mkdir and mkfile" />
 <LayoutDir name="scripts" open note="shared by the binaries, the MCP server and the golden tests">
-<LayoutFile name="all_scripts.rs" note="the script registry" />
-<LayoutFile name="behave_gui_tui.rs" note="the sbrs bdd terminal app" />
+<LayoutDir name="bdd" open note="Gherkin feature discovery, case plans, and behave options">
 <LayoutFile name="behave_options.rs" note="how Python behave options map to sbrs test" />
 <LayoutFile name="case_plans.rs" note="case plans" />
-<LayoutFile name="caseplans_tui.rs" note="the caseplans terminal app" />
-<LayoutFile name="debug_tui.rs" note="interactive TUI breakpoint debugger" />
-<LayoutFile name="discovery.rs" note="finds tests" />
 <LayoutFile name="feature_files.rs" note="Gherkin feature files" />
 <LayoutFile name="gherkin_outline.rs" note="Gherkin outlines" />
-<LayoutFile name="logo_helper.rs" note="the logo" />
+<LayoutFile name="sb_behave_gui.rs" note="sbrs bdd" />
+<LayoutFile name="sb_caseplans.rs" note="sbrs caseplans" />
+</LayoutDir>
 <LayoutFile name="mod.rs" note="the scripts module" />
-<LayoutFile name="plugin_scaffold_tui.rs" note="interactive TUI wizard for `sbrs-dev plugin new`" />
-<LayoutFile name="recorder_tui.rs" note="the recorder terminal app" />
-<LayoutFile name="rich_helper.rs" note="terminal formatting" />
+<LayoutDir name="recorder_tui" open note="the recorder terminal app">
+<LayoutFile name="mod.rs" note="recorder TUI implementation" />
+<LayoutFile name="tests.rs" note="tests of the recorder TUI" />
+</LayoutDir>
+<LayoutDir name="runner" open note="test discovery, filtering, execution, and grid runners">
+<LayoutFile name="all_scripts.rs" note="the script registry" />
+<LayoutFile name="discovery.rs" note="finds tests" />
 <LayoutFile name="run.rs" note="runs a selection of tests" />
 <LayoutFile name="run_filter.rs" note="the -k and -m filters" />
 <LayoutFile name="run_logs.rs" note="logs of a test run" />
-<LayoutFile name="sb_behave_gui.rs" note="sbrs bdd" />
-<LayoutFile name="sb_caseplans.rs" note="sbrs caseplans" />
-<LayoutFile name="sb_commander.rs" note="sbrs commander" />
-<LayoutFile name="sb_convert.rs" note="sbrs convert" />
 <LayoutFile name="sb_grid.rs" note="sbrs grid-hub and grid-node" />
 <LayoutFile name="sb_install.rs" note="sbrs install" />
+</LayoutDir>
 <LayoutFile name="sb_mkchart.rs" note="sbrs mkchart" />
 <LayoutFile name="sb_mkdir.rs" note="sbrs mkdir" />
 <LayoutFile name="sb_mkfile.rs" note="sbrs mkfile" />
@@ -849,10 +849,20 @@ tests share it. It has no command-line parser.
 <LayoutFile name="tests.rs" note="tests of objectify" />
 </LayoutDir>
 <LayoutFile name="sb_objectify.rs" note="sbrs objectify, extract-objects, inject-objects and revert-objects" />
+<LayoutDir name="tools" open note="CLI tools: convert, print, recorder, translate, formatting">
+<LayoutFile name="logo_helper.rs" note="the logo" />
+<LayoutFile name="rich_helper.rs" note="terminal formatting" />
+<LayoutFile name="sb_convert.rs" note="sbrs convert" />
 <LayoutFile name="sb_print.rs" note="sbrs print" />
 <LayoutFile name="sb_recorder.rs" note="sbrs recorder" />
 <LayoutFile name="sb_translate.rs" note="sbrs translate" />
-<LayoutFile name="tui_kit.rs" note="shared pieces of the terminal apps" />
+</LayoutDir>
+<LayoutDir name="tui" open note="interactive terminal apps">
+<LayoutFile name="behave_gui_tui.rs" note="the sbrs bdd terminal app" />
+<LayoutFile name="caseplans_tui.rs" note="the caseplans terminal app" />
+<LayoutFile name="plugin_scaffold_tui.rs" note="interactive TUI wizard for `sbrs-dev plugin new`" />
+<LayoutFile name="sb_commander.rs" note="sbrs commander" />
+</LayoutDir>
 </LayoutDir>
 </LayoutDir>
 </LayoutTree>
@@ -873,11 +883,6 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="sbrs.rs" highlight note="the sbrs command line" />
 <LayoutFile name="mcp_server.rs" highlight note="the sbrs-mcp server" />
 <LayoutFile name="sbrs_dev.rs" highlight note="the sbrs-dev plugin development CLI (`sbrs-dev plugin new|preview|check`)" />
-<LayoutFile name="fig.rs" note="the Fig completion spec" />
-<LayoutFile name="report.rs" note="sbrs report" />
-<LayoutFile name="reference.rs" note="renders docs/ecosystem/cli/reference.md from the usage spec" />
-<LayoutFile name="strict.rs" note="refuses, with status 2, what the parser is too loose about" />
-<LayoutFile name="trace.rs" note="sbrs trace show: opens a trace folder's viewer" />
 <LayoutDir name="mcp_install" open note="sbrs-mcp install, uninstall, clients, repair and upgrade">
 <LayoutFile name="apply.rs" note="writes one client's config" />
 <LayoutFile name="args.rs" note="the install, uninstall, clients, repair and upgrade command line" />
@@ -885,9 +890,12 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="entry.rs" note="the two server entries" />
 <LayoutFile name="env.rs" note="the machine and the Homebrew path to register, faked by tests" />
 <LayoutFile name="external.rs" note="the claude and codex programs" />
+<LayoutDir name="files" open note="file-format editors for client configs">
 <LayoutFile name="fsx.rs" note="atomic writes and the backup" />
 <LayoutFile name="jsonedit.rs" note="edits JSON as text" />
 <LayoutFile name="jsonfile.rs" note="the JSON layouts" />
+<LayoutFile name="tomlfile.rs" note="edits Codex config.toml" />
+</LayoutDir>
 <LayoutFile name="mod.rs" note="install, uninstall and clients; dispatches repair and upgrade" />
 <LayoutFile name="repair.rs" note="sbrs-mcp repair: what is broken in an entry, and the fix" />
 <LayoutFile name="report.rs" note="what one client prints" />
@@ -897,7 +905,6 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="upgrade.rs" note="tests of sbrs-mcp upgrade" />
 </LayoutDir>
 <LayoutFile name="tests.rs" note="tests against a temporary folder" />
-<LayoutFile name="tomlfile.rs" note="edits Codex config.toml" />
 <LayoutFile name="upgrade.rs" note="sbrs-mcp upgrade: rewrites the entries, finds the upgrade command" />
 </LayoutDir>
 <LayoutDir name="args" open note="argument structs of the sbrs subcommands">
@@ -911,13 +918,23 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="report.rs" note="sbrs report finish and, with the turso feature, report history" />
 <LayoutFile name="tools.rs" note="the smaller tool commands" />
 </LayoutDir>
-<LayoutFile name="browser_flags.rs" note="the browser options, their SB_ variables and the settings file" />
-<LayoutFile name="completion.rs" note="the patched PowerShell completion script" />
+<LayoutDir name="commands" open note="subcommand implementations for sbrs">
 <LayoutFile name="crypto.rs" note="sbrs encrypt and decrypt" />
-<LayoutFile name="diagnostic.rs" note="the miette report printed when a command fails" />
 <LayoutFile name="failure.rs" note="a command line that does not parse prints the command page, then the error" />
 <LayoutFile name="history.rs" note="sbrs report history" />
 <LayoutFile name="info.rs" note="sbrs version and the info commands" />
+<LayoutFile name="proxy.rs" note="sbrs proxy" />
+<LayoutFile name="report.rs" note="sbrs report" />
+<LayoutFile name="trace.rs" note="sbrs trace show: opens a trace folder's viewer" />
+</LayoutDir>
+<LayoutFile name="diagnostic.rs" note="the miette report printed when a command fails" />
+<LayoutDir name="flags" open note="shared flag structs and environment variable bindings">
+<LayoutFile name="browser_flags.rs" note="the browser options, their SB_ variables and the settings file" />
+<LayoutFile name="plugin_flags.rs" note="the --plugin flag, in a struct of its own so that it can complete the plugin names" />
+<LayoutFile name="recorder_flags.rs" note="the recorder flags" />
+<LayoutFile name="test_args.rs" note="sbrs test" />
+<LayoutFile name="test_session.rs" note="the test run sbrs test starts and finishes" />
+</LayoutDir>
 <LayoutDir name="mcp_client" open note="sbrs mcp, the MCP client">
 <LayoutFile name="args.rs" note="the client command line" />
 <LayoutFile name="mod.rs" note="the mcp_client module" />
@@ -928,13 +945,21 @@ owns the dependencies only they use (the `usage` command-line parser).
 </LayoutDir>
 <LayoutFile name="mcp_cmd.rs" note="sbrs mcp" />
 <LayoutFile name="man.rs" note="renders the man pages man/man1/*.1 from the usage specs (tests only)" />
+<LayoutDir name="sbrs_bin" open note="helpers split out of sbrs.rs">
+<LayoutFile name="args_types.rs" note="parsed CLI argument types" />
+<LayoutFile name="commands.rs" note="command dispatch" />
+<LayoutFile name="commands_meta.rs" note="command metadata" />
+<LayoutFile name="handlers.rs" note="command handlers" />
+<LayoutFile name="tests.rs" note="tests of sbrs binary dispatch" />
+</LayoutDir>
+<LayoutDir name="spec" open note="usage specs, completions, and reference generation">
+<LayoutFile name="completion.rs" note="the patched PowerShell completion script" />
+<LayoutFile name="fig.rs" note="the Fig completion spec" />
 <LayoutFile name="plugin_catalog.rs" note="the plugins with a task as commands of sbrs plugin: a usage-dynamic catalog" />
-<LayoutFile name="plugin_flags.rs" note="the --plugin flag, in a struct of its own so that it can complete the plugin names" />
-<LayoutFile name="proxy.rs" note="sbrs proxy" />
-<LayoutFile name="recorder_flags.rs" note="the recorder flags" />
+<LayoutFile name="reference.rs" note="renders docs/ecosystem/cli/reference.md from the usage spec" />
 <LayoutFile name="runtime_values.rs" note="the completion words only the running program knows: plugins, presets" />
-<LayoutFile name="test_args.rs" note="sbrs test" />
-<LayoutFile name="test_session.rs" note="the test run sbrs test starts and finishes" />
+<LayoutFile name="strict.rs" note="refuses, with status 2, what the parser is too loose about" />
+</LayoutDir>
 </LayoutDir>
 <LayoutDir name="tests" note="every test that runs the real sbrs or sbrs-mcp binary" />
 </LayoutDir>
@@ -956,7 +981,12 @@ helpers.
 <LayoutFile name="emit.rs" note="writes the Rust test" />
 <LayoutFile name="lexer.rs" note="tokenizes Python" />
 <LayoutFile name="mod.rs" note="the importer module" />
-<LayoutFile name="parser.rs" note="parses Python" />
+<LayoutDir name="parser" open note="parses Python">
+<LayoutFile name="ast.rs" note="Python AST nodes" />
+<LayoutFile name="cursor.rs" note="token cursor" />
+<LayoutFile name="mod.rs" note="the parser module" />
+<LayoutFile name="tests.rs" note="tests of the Python parser" />
+</LayoutDir>
 <LayoutFile name="program.rs" note="a parsed program" />
 <LayoutDir name="pyconv" open note="converts a Python test into Rust">
 <LayoutFile name="ast.rs" note="the Python syntax the converter reads" />
@@ -976,10 +1006,18 @@ helpers.
 <LayoutFile name="script_import_options.rs" note="ScriptImportOptions, how to import" />
 <LayoutFile name="selector.rs" note="selectors in the imported test" />
 <LayoutFile name="tests.rs" note="tests of the importer" />
-<LayoutFile name="translate.rs" note="translates one call" />
+<LayoutDir name="translate" open note="translates one call">
+<LayoutFile name="locator_assert.rs" note="translates locator assertions" />
+<LayoutFile name="mod.rs" note="the translate module" />
+<LayoutFile name="tables.rs" note="translation lookup tables" />
+<LayoutFile name="tests.rs" note="tests of call translation" />
+</LayoutDir>
 </LayoutDir>
 <LayoutFile name="mod.rs" note="the utilities module" />
-<LayoutFile name="python_importer.rs" note="imports a Python SeleniumBase test" />
+<LayoutDir name="python_importer" open note="imports a Python SeleniumBase test">
+<LayoutFile name="mod.rs" note="the python_importer module" />
+<LayoutFile name="tests.rs" note="tests of python_importer" />
+</LayoutDir>
 <LayoutFile name="retry.rs" note="RetryPolicy and RateLimiter" />
 <LayoutFile name="selenium_grid.rs" note="Selenium Grid helpers" />
 <LayoutFile name="selenium_ide.rs" note="the Selenium IDE parser" />

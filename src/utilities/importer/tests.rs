@@ -1,5 +1,7 @@
 //! The exact Rust each mapping writes, in the JavaScript and the Python
-//! spelling, and what becomes a `TODO`.
+//! spelling, and what becomes an unconverted placeholder comment.
+
+use std::path::Path;
 
 use super::*;
 
@@ -551,6 +553,7 @@ fn values_read_from_the_page_and_used_later() {
 #[test]
 fn a_value_that_is_never_used_is_named_with_an_underscore() {
     let import = js("const unused = await page.title();");
+    assert!(import.is_complete(), "{:?}", import.diagnostics);
     has(&import, "let _unused = page.title().await?;");
 }
 
@@ -697,7 +700,7 @@ fn python_asserts() {
 }
 
 // ----------------------------------------------------------------------
-// What becomes a TODO
+// Unconverted statements
 // ----------------------------------------------------------------------
 
 #[test]

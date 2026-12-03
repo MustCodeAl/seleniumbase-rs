@@ -1,11 +1,11 @@
 //! Selectors: Playwright's selector engines and Puppeteer's query handlers,
-//! turned into the steps of a pure CDP [`Locator`](crate::sb_cdp::Locator).
+//! turned into the steps of a pure CDP `sb_cdp::Locator`.
 //!
 //! CSS and XPath pass through. Text, role and label selectors become the
 //! [`Selector`](crate::utils::selectors::Selector) helpers that
 //! approximate them in XPath. What has no counterpart (shadow-root piercing,
 //! layout selectors such as `:near()`, regular expressions) is refused with a
-//! reason, which the translator turns into a `TODO`.
+//! reason, which the translator turns into a placeholder comment.
 //!
 //! Every loop here is bounded by the length of the selector; nothing recurses
 //! on the input.
@@ -33,9 +33,9 @@ pub(super) enum Step {
     HasText(String),
     /// `.nth(n)`.
     Nth(usize),
-    /// `.last()`.
+    /// Picks the last element matched by the preceding step.
     Last,
-    /// `.visible()`.
+    /// Filters the preceding step to visible elements.
     Visible,
 }
 
@@ -476,12 +476,16 @@ fn unescape_css(text: &str) -> String {
             if chars.peek() == Some(&' ') {
                 chars.next();
             }
-            let code = u32::from_str_radix(&hex, 16).unwrap_or(0xfffd);
-            out.push(
-                char::from_u32(code)
+            let ch = match u32::from_str_radix(&hex, 16) {
+                Ok(code) => char::from_u32(code)
                     .filter(|c| *c != '\0')
                     .unwrap_or('\u{fffd}'),
-            );
+                Err(error) => {
+                    tracing::debug!(%error, digits = %hex, "invalid CSS hex escape");
+                    '\u{fffd}'
+                }
+            };
+            out.push(ch);
         }
     }
     out

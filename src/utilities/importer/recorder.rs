@@ -118,10 +118,19 @@ fn choose_selector(entries: &[(String, Expr)]) -> Result<Vec<Step>, String> {
         candidates.push((rank, text));
     }
     candidates.sort_by_key(|(rank, _)| *rank);
-    candidates
-        .iter()
-        .find_map(|(_, text)| selector::puppeteer(text).ok())
-        .ok_or_else(|| "none of the step's selectors is one the importer converts".to_owned())
+    for (_, text) in &candidates {
+        match selector::puppeteer(text) {
+            Ok(steps) => return Ok(steps),
+            Err(reason) => {
+                tracing::debug!(
+                    selector = %text,
+                    %reason,
+                    "skipping unsupported recorder selector candidate"
+                );
+            }
+        }
+    }
+    Err("none of the step's selectors is one the importer converts".to_owned())
 }
 
 /// Translates the steps of a recording into the current test, and returns
@@ -217,10 +226,7 @@ fn step_locator(
     translator.locator(&steps)
 }
 
-fn step_viewport(
-    entries: &[(String, Expr)],
-    _translator: &mut Translator<'_>,
-) -> Result<Vec<String>, String> {
+fn step_viewport(entries: &[(String, Expr)]) -> Result<Vec<String>, String> {
     if matches!(field(entries, "isMobile"), Some(Expr::Bool(true))) {
         return Err("a mobile viewport is not converted".to_owned());
     }
@@ -268,7 +274,7 @@ fn step_change(
 ) -> Result<Vec<String>, String> {
     let value = text_field(entries, "value")?;
     let target = step_locator(entries, translator)?;
-    translator.needs.helpers.insert(Helper::Change);
+    translator.need_helper(Helper::Change);
     Ok(vec![format!(
         "support::change(&{target}, {}).await?;",
         rust_str(value)
@@ -294,7 +300,7 @@ fn step_scroll(
     }
     let y = number_field(entries, "y").unwrap_or(0.0);
     let y = float(y).ok_or("a scroll offset that is not a number")?;
-    translator.needs.sb_cdp.insert("Scroll");
+    translator.need_sb_cdp("Scroll");
     Ok(vec![format!("page.scroll(Scroll::To({y})).await?;")])
 }
 
@@ -313,14 +319,11 @@ fn step_wait_for_element(
     let visible = !matches!(field(entries, "visible"), Some(Expr::Bool(false)));
     let state = if visible { "Visible" } else { "Present" };
     let target = step_locator(entries, translator)?;
-    translator.needs.sb_cdp.insert("State");
+    translator.need_sb_cdp("State");
     Ok(vec![format!("{target}.wait_for(State::{state}).await?;")])
 }
 
-fn step_wait_for_expression(
-    entries: &[(String, Expr)],
-    _translator: &mut Translator<'_>,
-) -> Result<Vec<String>, String> {
+fn step_wait_for_expression(entries: &[(String, Expr)]) -> Result<Vec<String>, String> {
     let expression = text_field(entries, "expression")?;
     Ok(vec![format!(
         "page.wait_for_function({}).await?;",
@@ -354,7 +357,7 @@ fn step_lines(step: &Expr, translator: &mut Translator<'_>) -> Result<Vec<String
             let url = text_field(entries, "url")?;
             return Ok(vec![format!("page.goto({}).await?;", rust_str(url))]);
         }
-        StepKind::SetViewport => step_viewport(entries, translator)?,
+        StepKind::SetViewport => step_viewport(entries)?,
         StepKind::Click(click_kind) => step_click(click_kind, entries, translator)?,
         StepKind::Hover => step_hover(entries, translator)?,
         StepKind::Change => step_change(entries, translator)?,
@@ -362,7 +365,7 @@ fn step_lines(step: &Expr, translator: &mut Translator<'_>) -> Result<Vec<String
         StepKind::NoOp => Vec::new(),
         StepKind::Scroll => step_scroll(entries, translator)?,
         StepKind::WaitForElement => step_wait_for_element(entries, translator)?,
-        StepKind::WaitForExpression => step_wait_for_expression(entries, translator)?,
+        StepKind::WaitForExpression => step_wait_for_expression(entries)?,
     };
     // A step that was recorded to cause a navigation waits for the new page.
     if has_navigation_event(entries) {

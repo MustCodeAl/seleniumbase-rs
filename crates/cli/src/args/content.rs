@@ -82,10 +82,7 @@ impl PrintArgs {
     /// A failure to read it carries the file's name and has the status of a local file error.
     pub(crate) fn run(&self) -> Result<(), Box<dyn Error>> {
         let text = sb_print::print_file(&self.file).map_err(|error| {
-            std::io::Error::new(
-                error.kind(),
-                format!("failed to read {}: {error}", self.file),
-            )
+            crate::failure::wrap_io_error(error, format!("failed to read {}", self.file))
         })?;
         if self.numbers {
             print!("{}", sb_print::number_lines(&text));
@@ -188,7 +185,7 @@ pub(crate) struct ConvertArgs {
 impl ConvertArgs {
     /// Converts the file, prints where the Rust went and what could not be converted.
     ///
-    /// As `import-python`, a statement the importer could only leave as a `TODO` is a warning
+    /// As `import-python`, a statement the importer could only leave as a placeholder comment is a warning
     /// and a statement it could not read at all an error: the file is still written, and the
     /// command then fails (status 1).
     pub(crate) fn run(&self) -> Result<(), Box<dyn Error>> {

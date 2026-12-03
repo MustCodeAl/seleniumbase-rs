@@ -47,7 +47,7 @@ impl BaseCase {
 
         let bytes = BASE64_STANDARD
             .decode(data)
-            .map_err(|e| SeleniumBaseError::unsupported(format!("Failed to decode PDF: {e}")))?;
+            .map_err(|e| SeleniumBaseError::unsupported(format!("Failed to decode PDF: {e:#}")).with_source(e))?;
 
         tokio::fs::write(filename, bytes).await?;
         Ok(())

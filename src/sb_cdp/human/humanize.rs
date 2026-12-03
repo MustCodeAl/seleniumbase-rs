@@ -15,9 +15,9 @@
 //! assert_eq!(path[0], Point::new(0.0, 0.0));
 //! ```
 
-pub use crate::sb_cdp::Point;
+pub use super::super::types::Point;
 
-/// A small deterministic PRNG (SplitMix64) used for jitter.
+/// A small deterministic PRNG (`SplitMix64`) used for jitter.
 #[derive(Clone, Debug)]
 pub struct Rng {
     state: u64,
@@ -70,8 +70,13 @@ impl Rng {
     }
 
     /// Returns a float in `[0.0, 1.0)`.
+    #[must_use]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "upper 53 bits fit exactly in an IEEE-754 f64 significand"
+    )]
     pub fn next_f64(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
+        (self.next_u64() >> 11) as f64 / 9_007_199_254_740_992.0_f64
     }
 
     /// Returns a float in `[min, max)`.
@@ -145,6 +150,7 @@ impl rand::TryRng for Rng {
 /// Two control points are derived from the endpoints with seeded jitter so the
 /// arc looks natural. Returns exactly `steps` points (>= 2) including both
 /// endpoints.
+#[must_use]
 pub fn bezier_mouse_path(start: Point, end: Point, steps: u32, seed: u64) -> Vec<Point> {
     let steps = steps.max(2);
     let mut rng = Rng::new(seed);
@@ -162,9 +168,9 @@ pub fn bezier_mouse_path(start: Point, end: Point, steps: u32, seed: u64) -> Vec
         start.y + dy * 0.7 - dx * jitter(&mut rng),
     );
 
-    let mut path = Vec::with_capacity(steps as usize);
+    let mut path = Vec::with_capacity(usize::try_from(steps).unwrap_or(2));
     for i in 0..steps {
-        let t = i as f64 / (steps - 1) as f64;
+        let t = f64::from(i) / f64::from(steps - 1);
         let mt = 1.0 - t;
         // Cubic Bézier.
         let x = mt * mt * mt * start.x
@@ -190,6 +196,13 @@ pub fn bezier_mouse_path(start: Point, end: Point, steps: u32, seed: u64) -> Vec
 ///
 /// Delays vary between `min_ms` and `max_ms`, with a small extra pause after
 /// whitespace to mimic natural typing cadence.
+#[must_use]
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "human keystroke intervals in milliseconds are small non-negative integers"
+)]
 pub fn keystroke_delays(text: &str, min_ms: u64, max_ms: u64, seed: u64) -> Vec<u64> {
     let (min_ms, max_ms) = if min_ms <= max_ms {
         (min_ms, max_ms)
@@ -211,6 +224,13 @@ pub fn keystroke_delays(text: &str, min_ms: u64, max_ms: u64, seed: u64) -> Vec<
 }
 
 /// Returns a single humanized delay in `[min_ms, max_ms]`.
+#[must_use]
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "human keystroke intervals in milliseconds are small non-negative integers"
+)]
 pub fn keystroke_delay(min_ms: u64, max_ms: u64, seed: u64) -> u64 {
     let (min_ms, max_ms) = if min_ms <= max_ms {
         (min_ms, max_ms)
@@ -223,7 +243,7 @@ pub fn keystroke_delay(min_ms: u64, max_ms: u64, seed: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::sb_cdp::human::humanize::*;
 
     #[test]
     fn path_keeps_endpoints_and_count() {
@@ -306,12 +326,20 @@ mod tests {
             (0..20_000).map(|_| rng.gaussian(50.0, 8.0)).collect()
         };
         let values = draw(21);
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "test draws 20_000 samples, exact in f64"
+        )]
         let count = values.len() as f64;
         let mean = values.iter().sum::<f64>() / count;
         let deviation = (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / count).sqrt();
         assert!((mean - 50.0).abs() < 0.3, "mean {mean}");
         assert!((deviation - 8.0).abs() < 0.3, "deviation {deviation}");
         // About 68% within one sigma, as a bell curve has.
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "sample count is <= 20_000, exact in f64"
+        )]
         let within = values.iter().filter(|v| (**v - 50.0).abs() < 8.0).count() as f64;
         assert!((within / count - 0.6827).abs() < 0.02, "{}", within / count);
         assert!(values.iter().all(|v| v.is_finite()));

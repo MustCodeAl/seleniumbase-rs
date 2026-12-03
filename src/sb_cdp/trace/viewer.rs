@@ -97,12 +97,18 @@ pub(super) fn screenshot_len(len: usize) -> usize {
 /// The bytes `text` takes inside the viewer's data, quotes included: the
 /// length of the same escaping [`script_json`] applies.
 pub(super) fn text_len(text: &str) -> usize {
-    script_json(&Value::String(text.to_owned())).map_or(usize::MAX, |json| json.len())
+    match script_json(&Value::String(text.to_owned())) {
+        Ok(json) => json.len(),
+        Err(error) => {
+            tracing::debug!(%error, "trace viewer could not escape text to compute length");
+            usize::MAX
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::sb_cdp::trace::viewer::*;
     use serde_json::json;
 
     /// Data with the strings a hostile page or caller would use.

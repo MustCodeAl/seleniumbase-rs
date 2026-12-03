@@ -1,0 +1,324 @@
+//! The settings of a test run that are not about the browser: test data, debug
+//! modes, reruns and what the recorder writes (the reports are `ReportSettings`).
+//!
+//! [`TestSettings`] is the `[test]` table of the settings file and the
+//! `SB_*` variables of the options in `test_options`.
+//! [`TestData`] is the part a test reads: `sb.env()`, `sb.data()`, `sb.var1()`
+//! and `sb.variables()` in Python SeleniumBase.
+//!
+//! # Examples
+//!
+//! ```
+//! use seleniumbase_rs::config::test_settings::{TestData, TestSettings};
+//!
+//! let settings: TestSettings = toml::from_str(
+//!     r#"
+//!     env = "qa"
+//!     reruns = 2
+//!     reruns_delay = 0.5
+//!
+//!     runner = "nextest"
+//!     debug_on_fail = true
+//!     "#,
+//! )?;
+//! assert_eq!(settings.data.env(), "qa");
+//! assert_eq!(settings.reruns, 2);
+//!
+//! let variables = TestData::parse_variables("{'KEY1': 'VALUE', 'KEY2': 123}")?;
+//! assert_eq!(variables["KEY2"], 123);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::error::SeleniumBaseError;
+
+/// The values Python SeleniumBase accepts for `--env`; `test` is the default.
+pub const VALID_ENVS: [&str; 24] = [
+    "qa",
+    "rc",
+    "staging",
+    "develop",
+    "production",
+    "performance",
+    "replica",
+    "fedramp",
+    "offline",
+    "online",
+    "master",
+    "remote",
+    "legacy",
+    "local",
+    "alpha",
+    "beta",
+    "demo",
+    "gdpr",
+    "main",
+    "test",
+    "gov",
+    "new",
+    "old",
+    "uat",
+];
+
+/// The data a run hands to its tests (`--env`, `--account`, `--data`,
+/// `--var1`, `--var2`, `--var3` and `--variables`).
+///
+/// A test reads it from the `BaseCase`; the library gives it no meaning.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TestData {
+    /// The environment the tests run against (`SB_ENV`, one of
+    /// [`VALID_ENVS`], lower case). `None` is `test`; see [`env`](Self::env).
+    pub env: Option<String>,
+    /// A free account name (`SB_ACCOUNT`).
+    pub account: Option<String>,
+    /// Free test data (`SB_DATA`).
+    pub data: Option<String>,
+    /// A free variable (`SB_VAR1`).
+    pub var1: Option<String>,
+    /// A free variable (`SB_VAR2`).
+    pub var2: Option<String>,
+    /// A free variable (`SB_VAR3`).
+    pub var3: Option<String>,
+    /// A dictionary of values (`SB_VARIABLES`): a JSON object, or the
+    /// Python dictionary literal Python SeleniumBase accepts. See
+    /// [`parse_variables`](Self::parse_variables).
+    pub variables: Map<String, Value>,
+}
+
+impl TestData {
+    /// The environment (`sb.env` and `sb.environment` in Python): `test`
+    /// when none was given.
+    #[must_use]
+    pub fn env(&self) -> &str {
+        self.env.as_deref().unwrap_or("test")
+    }
+
+    /// Checks `text` as an `--env` value and returns it in lower case.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) naming the 24 choices when
+    /// `text` is not one of [`VALID_ENVS`] (any letter case).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use seleniumbase_rs::config::test_settings::TestData;
+    ///
+    /// assert_eq!(TestData::parse_env("QA")?, "qa");
+    /// assert!(TestData::parse_env("nosuch").is_err());
+    /// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
+    /// ```
+    pub fn parse_env(text: &str) -> Result<String, SeleniumBaseError> {
+        let env = text.trim().to_ascii_lowercase();
+        if VALID_ENVS.contains(&env.as_str()) {
+            Ok(env)
+        } else {
+            Err(SeleniumBaseError::invalid_config(format!(
+                "invalid value '{}' for --env (SB_ENV): choose from {}",
+                text.trim(),
+                VALID_ENVS.join(", ")
+            )))
+        }
+    }
+
+    /// Reads the text of `--variables` (`SB_VARIABLES`): a JSON object, or
+    /// the Python dictionary literal that Python SeleniumBase reads with
+    /// `ast.literal_eval` (single-quoted strings, `True`, `False`, `None` and
+    /// trailing commas).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when the text is not a
+    /// dictionary.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use seleniumbase_rs::config::test_settings::TestData;
+    ///
+    /// assert_eq!(TestData::parse_variables(r#"{"k": 1}"#)?["k"], 1);
+    /// assert_eq!(TestData::parse_variables("{'k': 1}")?["k"], 1);
+    /// assert!(TestData::parse_variables("[1, 2]").is_err());
+    /// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
+    /// ```
+    pub fn parse_variables(text: &str) -> Result<Map<String, Value>, SeleniumBaseError> {
+        let refusal = || {
+            SeleniumBaseError::invalid_config(
+                "Expecting a dictionary for \"variables\"!\n\
+             Eg. --variables='{\"KEY1\":\"VALUE\",\"KEY2\":123}'"
+                    .to_owned(),
+            )
+        };
+        let text = text.trim();
+        let value = serde_json::from_str::<Value>(text)
+            .or_else(|_| {
+                serde_json::from_str::<Value>(
+                    &crate::base::python_literals::python_literal_to_json(text),
+                )
+            })
+            .map_err(|_| refusal())?;
+        match value {
+            Value::Object(map) => Ok(map),
+            _ => Err(refusal()),
+        }
+    }
+}
+
+/// The `[test]` table of the settings file: the settings of a run that are
+/// not about the browser.
+///
+/// Every field has an `SB_*` variable and a flag of `sbrs test`; the table of
+/// them is `TEST_OPTIONS`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TestSettings {
+    /// The data tests read (`--env`, `--account`, `--data`, `--var1..3`,
+    /// `--variables`); the keys sit directly in the `[test]` table.
+    #[serde(flatten)]
+    pub data: TestData,
+    /// Stop in an `sbdb` post-mortem prompt when a test fails (`SB_SBDB`, `--sbdb`, `--debug-on-fail`, `--debug`).
+    pub debug_on_fail: bool,
+    /// Stop in an `sbdb` prompt before a test's body (`SB_DEBUG_ON_START`, `--debug-on-start`).
+    pub debug_on_start: bool,
+    /// Stop in an `sbdb` prompt after every test, before the browser quits
+    /// (`SB_DEBUG_ON_EXIT`, `--debug-on-exit`).
+    pub debug_on_exit: bool,
+    /// Run a failing test again this many times (`SB_RERUNS`, `--reruns`).
+    pub reruns: u32,
+    /// Seconds to wait between reruns (`SB_RERUNS_DELAY`, `--reruns-delay`).
+    pub reruns_delay: f64,
+    /// Fail a test that runs longer than this many seconds
+    /// (`SB_TIME_LIMIT`, `--time-limit`).
+    pub time_limit: Option<f64>,
+    /// The number of parallel test threads (`SB_THREADS`); `sbrs test` reads it. The file
+    /// writes it flat (`threads = 4`) or here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub threads: Option<usize>,
+
+    /// Which test runner `sbrs test` uses: `cargo` or `nextest`
+    /// (`SB_TEST_RUNNER`, `--runner`).
+    pub runner: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn there_are_twenty_four_environments_and_test_is_the_default() {
+        assert_eq!(VALID_ENVS.len(), 24);
+        assert!(VALID_ENVS.contains(&"test"));
+        assert_eq!(TestData::default().env(), "test");
+        let qa = TestData {
+            env: Some("qa".to_owned()),
+            ..TestData::default()
+        };
+        assert_eq!(qa.env(), "qa");
+    }
+
+    #[test]
+    fn an_environment_is_lower_cased_and_checked() {
+        assert_eq!(TestData::parse_env(" Staging ").unwrap(), "staging");
+        let error = TestData::parse_env("nosuch").unwrap_err().to_string();
+        assert!(
+            error.contains("invalid value 'nosuch' for --env (SB_ENV): choose from qa, rc,"),
+            "{error}"
+        );
+        assert!(error.ends_with("new, old, uat"), "{error}");
+    }
+
+    #[test]
+    fn variables_are_read_from_json_and_from_a_python_literal() {
+        for text in [
+            r#"{"k": 1}"#,
+            "{'k': 1}",
+            "{'k': 1,}",
+            " { 'k' : 1 } ",
+            "{\"k\": 1}",
+        ] {
+            let variables = TestData::parse_variables(text).unwrap();
+            assert_eq!(variables["k"], 1, "{text}");
+        }
+    }
+
+    #[test]
+    fn python_values_become_json_values() {
+        let variables = TestData::parse_variables(
+            "{'on': True, 'off': False, 'none': None, 'list': [1, 'a',], 'nested': {'x': 1.5}}",
+        )
+        .unwrap();
+        assert_eq!(variables["on"], true);
+        assert_eq!(variables["off"], false);
+        assert!(variables["none"].is_null());
+        assert_eq!(variables["list"], serde_json::json!([1, "a"]));
+        assert_eq!(variables["nested"]["x"], 1.5);
+    }
+
+    #[test]
+    fn quotes_inside_strings_survive() {
+        let variables = TestData::parse_variables(
+            r#"{'a': "it's", 'b': 'say "hi"', 'c': 'it\'s', 'd': "x,}"}"#,
+        )
+        .unwrap();
+        assert_eq!(variables["a"], "it's");
+        assert_eq!(variables["b"], "say \"hi\"");
+        assert_eq!(variables["c"], "it's");
+        assert_eq!(variables["d"], "x,}");
+    }
+
+    #[test]
+    fn anything_but_a_dictionary_is_refused_with_the_python_hint() {
+        for text in ["", "[1, 2]", "42", "abc", "{'k': }", "{'k': 1", "'text'"] {
+            let error = TestData::parse_variables(text).unwrap_err().to_string();
+            assert!(
+                error.contains("Expecting a dictionary for \"variables\"!"),
+                "{text}: {error}"
+            );
+            assert!(error.contains("Eg. --variables='{\"KEY1\":\"VALUE\",\"KEY2\":123}'"));
+        }
+    }
+
+    #[test]
+    fn the_defaults_change_nothing() {
+        let settings = TestSettings::default();
+        assert!(!settings.debug_on_fail && !settings.debug_on_start && !settings.debug_on_exit);
+        assert_eq!(settings.reruns, 0);
+        assert!(settings.time_limit.is_none() && settings.runner.is_none());
+        assert!(settings.threads.is_none() && settings.runner.is_none());
+        assert_eq!(settings.data, TestData::default());
+    }
+
+    #[test]
+    fn the_test_table_of_a_settings_file_is_read() {
+        let settings: TestSettings = toml::from_str(
+            r#"
+            env = "qa"
+            var1 = "x"
+            debug_on_fail = true
+            reruns = 3
+            reruns_delay = 0.25
+            time_limit = 30
+            runner = "nextest"
+
+            [variables]
+            k = 1
+
+            [variables.nested]
+            qa = "results-qa.db"
+            "#,
+        )
+        .unwrap();
+        assert_eq!(settings.data.env(), "qa");
+        assert_eq!(settings.data.var1.as_deref(), Some("x"));
+        assert_eq!(settings.data.variables["k"], 1);
+        assert!(settings.debug_on_fail);
+        assert_eq!((settings.reruns, settings.reruns_delay), (3, 0.25));
+        assert_eq!(settings.time_limit, Some(30.0));
+        assert_eq!(settings.runner.as_deref(), Some("nextest"));
+        assert!(settings.threads.is_none());
+    }
+}

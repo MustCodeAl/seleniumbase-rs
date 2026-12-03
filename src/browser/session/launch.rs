@@ -8,16 +8,16 @@ use std::time::Duration;
 use thirtyfour::prelude::WebDriver;
 use tracing::info;
 
-use crate::browser::binaries;
-use crate::browser::binaries::Platform;
+use crate::base::binaries;
+use crate::base::binaries::Platform;
+use crate::base::config::{Browser, BrowserConfig, server_url_for_joins};
+use crate::base::options::{BrowserSettings, DriverVersion, LaunchSwitch, ReleaseChannel};
+use crate::base::virtual_display::{self, BrowserWindow, XvfbProcess};
 use crate::browser::chrome_for_testing::{
     install_chrome_for_testing, install_chrome_headless_shell,
 };
 use crate::browser::chromium_snapshots::install_chromium;
-use crate::browser::config::{Browser, BrowserConfig};
 use crate::browser::launcher::{DriverProcess, launch_driver_for};
-use crate::browser::options::{BrowserSettings, DriverVersion, LaunchSwitch, ReleaseChannel};
-use crate::browser::virtual_display::{self, BrowserWindow, XvfbProcess};
 use crate::error::SeleniumBaseError;
 
 use super::capabilities::{debugger_attach_capabilities, session_capabilities};
@@ -58,23 +58,8 @@ async fn connect_with_caps(
     }
 }
 
-/// `url` with a trailing slash on its path, the form a WebDriver client needs.
-///
-/// thirtyfour joins each command path (`session`, `session/{id}/url`, ...) onto
-/// the server URL as a relative URL, so a last path segment without a slash is
-/// replaced: `http://hub:4444/wd/hub` would send `POST /wd/session`, and a
-/// server behind a path prefix (such as tauri-plugin-sbrs-automation's token)
-/// would never be reached.
-pub(crate) fn server_url_for_joins(url: &str) -> String {
-    if url.ends_with('/') {
-        url.to_owned()
-    } else {
-        format!("{url}/")
-    }
-}
-
 async fn try_connect(config: &BrowserConfig, url: &str) -> Result<WebDriver, SeleniumBaseError> {
-    crate::browser::downloads::create_folder_for(config.browser.kind);
+    crate::base::downloads::create_folder_for(config.browser.kind).await;
     let caps = session_capabilities(config)?;
     connect_with_caps(config, url, caps).await
 }
@@ -159,7 +144,7 @@ fn apply_headless_variants(config: &mut BrowserConfig) {
 /// Python SeleniumBase's `--xvfb` does the same on Linux and nothing elsewhere. A
 /// session that connects to a driver somebody else started cannot have its
 /// browser moved to another screen, so it gets none either.
-pub(super) fn start_virtual_display(
+pub(super) async fn start_virtual_display(
     config: &BrowserConfig,
 ) -> Result<Option<XvfbProcess>, SeleniumBaseError> {
     let Some(screen) = config.browser.virtual_display else {
@@ -181,7 +166,18 @@ pub(super) fn start_virtual_display(
         );
         return Ok(None);
     }
-    XvfbProcess::start(screen).map(Some)
+    tokio::task::spawn_blocking(move || XvfbProcess::start(screen))
+        .await
+        .map_err(|error| {
+            SeleniumBaseError::new(
+                crate::error::ErrorKind::BrowserLaunch {
+                    binary: "Xvfb".to_owned(),
+                    reason: "virtual display task failed".to_owned(),
+                },
+                error,
+            )
+        })?
+        .map(Some)
 }
 
 /// Settles the port of Chrome's remote debugger before the browser starts.
@@ -222,7 +218,6 @@ pub(super) async fn connect_driver(
     let mut config = config.clone();
     apply_headless_variants(&mut config);
     resolve_browser_binary(&mut config).await?;
-    patch_chrome_binary_if_needed(&mut config).await?;
 
     let mut process: Option<DriverProcess> = None;
     let mut url = config.session.webdriver_url();
@@ -268,7 +263,7 @@ async fn resolve_browser_binary(config: &mut BrowserConfig) -> Result<(), Seleni
         .has(LaunchSwitch::ProxyForDriverDownload)
         .then_some(config.browser.proxy.server.as_deref())
         .flatten();
-    let found = match binaries::locate(config.browser.kind) {
+    let found = match binaries::locate_async(config.browser.kind).await {
         Some(found) => found,
         // Chrome for Testing, chrome-headless-shell and Chromium are downloads, so a missing
         // one is fetched: the stable build of the first two, the newest snapshot of Chromium.
@@ -318,12 +313,6 @@ fn missing_browser_message(browser: Browser) -> String {
     }
 }
 
-async fn patch_chrome_binary_if_needed(
-    _config: &mut BrowserConfig,
-) -> Result<(), SeleniumBaseError> {
-    Ok(())
-}
-
 #[cfg(test)]
 mod server_url_tests {
     use super::server_url_for_joins;
@@ -365,7 +354,7 @@ mod server_url_tests {
 #[cfg(test)]
 mod headless_variant_tests {
     use super::*;
-    use crate::browser::config::DriverMode;
+    use crate::base::config::DriverMode;
 
     fn settled(config: BrowserConfig) -> BrowserConfig {
         let mut config = config;

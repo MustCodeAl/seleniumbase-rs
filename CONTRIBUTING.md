@@ -142,32 +142,19 @@ seleniumbase-rs/               # the workspace root
 ├── rust-toolchain.toml        # pins Rust 1.100 with clippy and rustfmt
 ├── src/                       # the library (no binary): both engines, the MCP tools, the library half of the command line
 │   ├── lib.rs                 # the crate root and its public re-exports
-│   ├── error.rs               # SeleniumBaseError: hints, exit codes, selector advice
-│   ├── api/                   # BaseCase (base_case.rs, base_case_impls/), the capability traits, recorder, scenario, charts, tours
-│   ├── browser/               # BrowserConfig, the launcher, the WebDriver session, driver access and downloads
+│   ├── api/                   # BaseCase (base_case.rs, base_case_impls/, base_case_parts/), builders, engines, recording, scenario
+│   ├── browser/               # the launcher, the WebDriver session, driver installers, and downloads
 │   ├── sb_cdp/                # the pure CDP engine: Browser, Page, Locator, human input, pool, mock
-│   ├── undetected/            # undetected-Chrome launch helpers, binary patching, detached processes and the CDP reactor
+│   ├── ext/                   # extension layers: undetected Chrome patching, reporting plugins, and plugin host (feature plugins live in seleniumbase-rs-plugins)
+│   ├── foundation/            # shared base types, error handling, core reports, common helpers, storage, and JS assets
 │   ├── mcp/                   # the MCP servers cdp, driver, sb and dev, and their tools
 │   ├── cli/                   # the library half of sbrs, with no parser: commands.rs, scaffold.rs, scripts/
 │   ├── testing/               # the rstest sb fixtures; bdd/: Gherkin through rstest-bdd
-│   ├── plugins/               # reporting and logging plugins
-│   ├── plugin_host/           # resolves plugin names to a PluginSet (feature plugins); the plugins are in the seleniumbase-rs-plugins repository
-│   ├── config/                # settings, runtime config, proxy and ad-block lists
-│   ├── core/                  # test result records and the Allure, JUnit and dashboard writers
-│   ├── common/                # graceful shutdown, encryption, obfuscation, test ids, the sbdb debug prompt, optional profiling
-│   ├── storage/               # ResultStore and ProfileVault (feature turso)
+│   ├── config/                # settings, runtime config, browser/test options, proxy and ad-block lists
 │   ├── utilities/             # RetryPolicy, the grid server, Selenium Grid and IDE, the Python importer
-│   ├── utils/                 # selectors, shadow DOM, URLs, geometry, bundled extensions, translations
-│   ├── resources/             # files the crate manages on disk, such as downloaded browser drivers
-│   ├── js_code/               # building blocks for the JavaScript the crate sends to a page
-│   ├── artifacts.rs           # where the files of a test run go (latest_logs) and how they are named
-│   ├── cookie.rs              # Cookie and SameSite, the one cookie type of both engines
+│   ├── utils/                 # color, select, and translation helpers
 │   ├── drivers.rs             # the WebDriver types behind BaseCase, under this crate's name
-│   ├── json.rs                # JSON values and json!, under this crate's name
-│   ├── macros.rs              # convenience macros for tests, such as sb_test!
-│   ├── prelude.rs             # curated prelude re-exporting core types, traits, and error helpers
-│   ├── tracing_util.rs        # tracing initialization helpers
-│   └── visual.rs              # feature visual: VisualBaseline, screenshot baselines compared by SSIM
+│   └── prelude.rs             # curated prelude re-exporting core types, traits, and error helpers
 ├── crates/                    # the workspace members besides the library
 │   ├── cdp/                   # the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies
 │   │   ├── Cargo.toml         # depends on seleniumbase-rs with default-features = false
@@ -179,11 +166,6 @@ seleniumbase-rs/               # the workspace root
 │   │   │   ├── sbrs.rs        # the sbrs command line
 │   │   │   ├── mcp_server.rs  # the sbrs-mcp server
 │   │   │   ├── sbrs_dev.rs    # the sbrs-dev plugin development CLI (`sbrs-dev plugin new|preview|check`)
-│   │   │   ├── fig.rs         # the Fig completion spec
-│   │   │   ├── report.rs      # sbrs report
-│   │   │   ├── reference.rs   # renders docs/ecosystem/cli/reference.md from the usage spec
-│   │   │   ├── strict.rs      # refuses, with status 2, what the parser is too loose about
-│   │   │   ├── trace.rs       # sbrs trace show: opens a trace folder's viewer
 │   │   │   └── mcp_install/   # sbrs-mcp install, uninstall, clients, repair and upgrade
 │   │   └── tests/             # every test that runs the real sbrs or sbrs-mcp binary
 │   ├── own-imports/           # tests that import only seleniumbase_rs: the proof that its re-exports work

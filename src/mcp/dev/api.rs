@@ -17,8 +17,10 @@ use serde_json::{Map, Value, json};
 
 use super::NoBrowser;
 use crate::error::closest_match;
+use crate::mcp::ctx::ToolDef;
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::json_output;
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 /// The index of public methods, written by `index_gen`.
 const INDEX_JSON: &str = include_str!("api_index.json");
@@ -54,7 +56,12 @@ pub(super) struct ApiEntry {
 /// The embedded index.
 fn index() -> &'static [ApiEntry] {
     static INDEX: OnceLock<Vec<ApiEntry>> = OnceLock::new();
-    INDEX.get_or_init(|| serde_json::from_str(INDEX_JSON).unwrap_or_default())
+    INDEX.get_or_init(|| {
+        serde_json::from_str(INDEX_JSON).unwrap_or_else(|error| {
+            tracing::error!(%error, "embedded API index JSON failed to parse");
+            Vec::new()
+        })
+    })
 }
 
 /// The tools of this file.
@@ -92,7 +99,7 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
                         .min(1.0)
                         .default(10),
                 ),
-            find_api,
+            |_, args| std::future::ready(find_api(&args)),
         ),
         ToolDef::new(
             "parity_lookup",
@@ -109,7 +116,7 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
                      or `uc_open_with_reconnect`",
                 ),
             ),
-            parity_lookup,
+            |_, args| std::future::ready(parity_lookup(&args)),
         ),
     ]
 }
@@ -219,7 +226,7 @@ pub(super) fn search<'a>(index: &'a [ApiEntry], query: &str, engine: &str) -> Op
     Some(Found { matches })
 }
 
-async fn find_api(_ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, ToolError> {
+fn find_api(args: &Args) -> Result<Output, ToolError> {
     let query = args.str("query")?;
     let engine = args.choice("engine", &["basecase", "cdp", "any"], "any")?;
     let limit = match args.opt_usize("limit")? {
@@ -279,7 +286,12 @@ async fn find_api(_ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, ToolError>
 /// The parsed manifest, in file order of its sections.
 fn parity() -> &'static toml::Table {
     static PARITY: OnceLock<toml::Table> = OnceLock::new();
-    PARITY.get_or_init(|| PARITY_TOML.parse().unwrap_or_default())
+    PARITY.get_or_init(|| {
+        PARITY_TOML.parse().unwrap_or_else(|error| {
+            tracing::error!(%error, "embedded parity manifest TOML failed to parse");
+            toml::Table::new()
+        })
+    })
 }
 
 /// What a section of the manifest lists, in words.
@@ -419,7 +431,7 @@ pub(super) fn lookup(table: &toml::Table, raw: &str) -> Value {
     result
 }
 
-async fn parity_lookup(_ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, ToolError> {
+fn parity_lookup(args: &Args) -> Result<Output, ToolError> {
     let raw = args.str("python_name")?;
     if raw.trim().is_empty() {
         return Err(ToolError::invalid("python_name", "give a Python name"));

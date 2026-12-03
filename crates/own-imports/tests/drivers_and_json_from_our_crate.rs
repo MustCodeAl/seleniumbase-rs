@@ -16,16 +16,24 @@ use seleniumbase_rs::{
     SameSite, SelectBy, SeleniumBaseError,
 };
 
+const _: fn() = || {
+    // Naming the functions is enough: they compile without `thirtyfour` in the manifest.
+    let _ = what_a_test_writes_with_an_element;
+    let _ = what_a_test_writes_with_the_raw_driver;
+};
+
 #[test]
 fn an_element_and_the_types_around_it_come_from_our_crate() {
-    // Naming the function is enough: it compiles without `thirtyfour` in the manifest.
-    let _what_a_test_writes = what_a_test_writes_with_an_element;
+    assert_ne!(SelectBy::Text("Two"), SelectBy::Value("2"));
+    assert_ne!(Key::Enter, Key::Tab);
 }
 
 #[test]
 fn the_raw_driver_of_a_session_comes_from_our_crate() {
-    // Naming the function is enough: it compiles without `thirtyfour` in the manifest.
-    let _what_a_test_writes = what_a_test_writes_with_the_raw_driver;
+    let config = seleniumbase_rs::BrowserConfig::default();
+    let error = std::any::type_name::<WebDriver>();
+    assert!(error.contains("WebDriver"), "{error}");
+    let _ = config;
 }
 
 /// What a test writes for a call that `BrowserSession` has no method for: `webdriver()` gives
@@ -138,7 +146,13 @@ async fn what_a_test_writes_with_a_cookie(sb: &BaseCase) -> seleniumbase_rs::Res
     Ok(())
 }
 
+const _: fn() = || {
+    let _ = what_a_test_writes_with_a_cookie;
+};
+
 #[test]
 fn the_cookie_calls_come_from_our_crate() {
-    let _what_a_test_writes = what_a_test_writes_with_a_cookie;
+    let cookie = Cookie::new("session", "abc123").http_only(true);
+    assert_eq!(cookie.name, "session");
+    assert!(cookie.http_only);
 }

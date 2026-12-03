@@ -30,14 +30,7 @@ const LINK_CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 /// the same way on every poll, so the wait helpers report such an error at
 /// once instead of polling until the timeout.
 fn is_permanent_wait_error(error: &SeleniumBaseError) -> bool {
-    matches!(
-            error.kind(),
-            ErrorKind::InvalidSelector(_)
-                | ErrorKind::InvalidConfig(_)
-                | ErrorKind::Unsupported(_)
-                | ErrorKind::SessionNotStarted
-                | ErrorKind::BrowserDisconnected { .. }
-        )
+    error.is_permanent_wait()
 }
 
 /// What one check of a wait found.
@@ -137,7 +130,7 @@ where
 /// the status of the link itself is the answer, and gives up after
 /// [`LINK_CHECK_TIMEOUT`].
 fn link_check_client() -> Result<&'static reqwest::Client, SeleniumBaseError> {
-    static CLIENT: std::sync::OnceLock<Result<reqwest::Client, String>> =
+    static CLIENT: std::sync::OnceLock<Result<reqwest::Client, std::sync::Arc<reqwest::Error>>> =
         std::sync::OnceLock::new();
     CLIENT
         .get_or_init(|| {
@@ -146,10 +139,13 @@ fn link_check_client() -> Result<&'static reqwest::Client, SeleniumBaseError> {
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(LINK_CHECK_TIMEOUT)
                 .build()
-                .map_err(|e| e.to_string())
+                .map_err(std::sync::Arc::new)
         })
         .as_ref()
-        .map_err(|reason| SeleniumBaseError::invalid_config(reason.clone()))
+        .map_err(|error| {
+            SeleniumBaseError::invalid_config(format!("{error:#}"))
+                .with_source(std::sync::Arc::clone(error))
+        })
 }
 
 /// HTTP status code `url` answers with.
@@ -189,7 +185,7 @@ async fn check_links(links: Vec<String>) -> Vec<(String, Result<u16, SeleniumBas
 }
 
 fn regex_or_err(pattern: &str) -> Result<Regex, SeleniumBaseError> {
-    Regex::new(pattern).map_err(|e| SeleniumBaseError::invalid_config(e.to_string()))
+    Regex::new(pattern).map_err(|e| SeleniumBaseError::invalid_config(format!("{e:#}")).with_source(e))
 }
 
 impl BaseCase {
@@ -262,9 +258,15 @@ impl BaseCase {
         let timeout = self.default_wait_secs();
         poll_until_true(timeout, String::new(), || self.is_element_present(css))
             .await
-            .map_err(|error| match error.kind() { ErrorKind::WaitTimeout(_) => SeleniumBaseError::assertion_failed(format!(
-                "Element '{css}' was not present after {timeout}s"
-            )), _ => error, })
+            .map_err(|error| {
+                if error.is_wait_timeout() {
+                    SeleniumBaseError::assertion_failed(format!(
+                        "Element '{css}' was not present after {timeout}s"
+                    ))
+                } else {
+                    error
+                }
+            })
     }
 
     /// Asserts that every selector in `selectors` is displayed, waiting for
@@ -340,9 +342,15 @@ impl BaseCase {
             || async { Ok(!self.is_exact_text_visible(text, css).await?) },
         )
         .await
-        .map_err(|error| match error.kind() { ErrorKind::WaitTimeout(_) => SeleniumBaseError::assertion_failed(format!(
-            "Exact text '{text}' was unexpectedly visible in '{css}'"
-        )), _ => error, })
+        .map_err(|error| {
+            if error.is_wait_timeout() {
+                SeleniumBaseError::assertion_failed(format!(
+                    "Exact text '{text}' was unexpectedly visible in '{css}'"
+                ))
+            } else {
+                error
+            }
+        })
     }
 
     /// Asserts that `css` has non-empty visible text.
@@ -520,7 +528,9 @@ mod tests_common {
                 let response = format!(
                     "HTTP/1.1 {status} X\r\n{location}Content-Length: 0\r\nConnection: close\r\n\r\n"
                 );
-                let _ = stream.write_all(response.as_bytes());
+                if let Err(error) = stream.write_all(response.as_bytes()) {
+                    tracing::debug!(%error, "mock server write failed");
+                }
             }
         });
         format!("http://{address}")
@@ -588,7 +598,8 @@ mod tests_common {
     #[tokio::test(start_paused = true)]
     async fn poll_never_sleeps_past_the_deadline() {
         let started = tokio::time::Instant::now();
-        let _ = poll_until_true(1, "slow".to_owned(), || async { Ok(false) }).await;
+        let result = poll_until_true(1, "slow".to_owned(), || async { Ok(false) }).await;
+        assert!(result.is_err());
         assert_eq!(started.elapsed(), Duration::from_secs(1));
     }
 
@@ -666,70 +677,8 @@ mod tests_common {
     }
 }
 
-/// Helpers for the tests that need a real Chrome (marked `#[ignore]`).
-///
-/// Run them with `cargo test --lib -- --ignored`. They launch a headless
-/// Chrome through the Pure CDP engine and serve pages from a loopback port, so
-/// they need no WebDriver and no network.
 #[cfg(test)]
-pub(crate) mod chrome_support {
-    use std::io::{Read, Write};
-    use std::net::TcpListener;
-
-    use crate::sb_cdp::{Browser, LaunchOptions, Page};
-
-    /// Serves `(path, status, extra headers, body)` routes on a loopback port
-    /// and returns its `http://host:port` base. An unknown path answers 404.
-    pub fn serve(routes: Vec<(&'static str, u16, String, String)>) -> String {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
-        let address = listener.local_addr().expect("bound address");
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { continue };
-                let mut buffer = [0_u8; 4096];
-                let read = stream.read(&mut buffer).unwrap_or(0);
-                let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
-                let path = request
-                    .lines()
-                    .next()
-                    .and_then(|line| line.split(' ').nth(1))
-                    .unwrap_or("/");
-                let (status, headers, body) = routes
-                    .iter()
-                    .find(|route| route.0 == path)
-                    .map_or((404, String::new(), String::new()), |route| {
-                        (route.1, route.2.clone(), route.3.clone())
-                    });
-                let response = format!(
-                    "HTTP/1.1 {status} X\r\n{headers}Content-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-                let _ = stream.write_all(response.as_bytes());
-            }
-        });
-        format!("http://{address}")
-    }
-
-    /// Launches a headless Chrome and opens `url` in its first tab.
-    pub async fn open(url: &str) -> (Browser, Page) {
-        let options = LaunchOptions::builder()
-            .headless(true)
-            .no_sandbox(std::env::var_os("CI").is_some())
-            .window_size(1000, 800)
-            .build()
-            .expect("launch options");
-        let browser = Browser::launch(options).await.expect("Chrome starts");
-        let page = browser.default_page().await.expect("a first tab");
-        page.goto(url).await.expect("the page loads");
-        (browser, page)
-    }
-
-    /// Serves `html` at `/` and opens it.
-    pub async fn open_html(html: &str) -> (Browser, Page) {
-        let base = serve(vec![("/", 200, String::new(), html.to_owned())]);
-        open(&format!("{base}/")).await
-    }
-}
+pub(crate) use crate::api::chrome_support;
 
 /// A minimal W3C WebDriver server on a loopback port, for the tests that need
 /// a [`BaseCase`] with a WebDriver session but no browser.
@@ -741,173 +690,35 @@ pub(crate) mod chrome_support {
 /// request is recorded, so a test can say what was sent.
 #[cfg(test)]
 pub(crate) mod webdriver_support {
-    use std::io::{Read, Write};
-    use std::net::{TcpListener, TcpStream};
-    use std::sync::{Arc, Mutex};
-
-    use serde_json::{json, Value};
+    pub use crate::common::webdriver_mock::{MockWebDriver, Reply, Seen, element, start_with};
 
     use super::{BaseCase, BrowserConfig};
 
-    /// The key W3C WebDriver gives an element reference.
-    const ELEMENT_KEY: &str = "element-6066-11e4-a52e-4f735466cecf";
-
-    /// An element reference for the element with `id`.
-    pub fn element(id: &str) -> Value {
-        json!({ ELEMENT_KEY: id })
-    }
-
-    /// What the server answers a command with.
-    pub enum Reply {
-        /// The command succeeded and returned this `value`.
-        Value(Value),
-        /// The command failed: the HTTP status and the W3C error code.
-        Error(u16, &'static str),
-    }
-
-    /// A request the server received.
-    #[derive(Clone, Debug)]
-    pub struct Seen {
-        pub method: String,
-        /// Relative to the session: `/title`, not `/session/mock/title`.
-        pub path: String,
-        pub body: Value,
-    }
-
-    /// The running server.
-    pub struct MockWebDriver {
-        url: String,
-        seen: Arc<Mutex<Vec<Seen>>>,
-    }
-
     impl MockWebDriver {
-        /// Starts the server. `capabilities` is what a new session reports.
-        pub fn start(
-            capabilities: Value,
-            respond: impl Fn(&Seen) -> Reply + Send + Sync + 'static,
-        ) -> Self {
-            let listener = TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
-            let address = listener.local_addr().expect("bound address");
-            let seen = Arc::new(Mutex::new(Vec::new()));
-            let respond: Arc<dyn Fn(&Seen) -> Reply + Send + Sync> = Arc::new(respond);
-            let log = Arc::clone(&seen);
-            std::thread::spawn(move || {
-                for stream in listener.incoming() {
-                    let Ok(stream) = stream else { continue };
-                    let (log, respond, capabilities) =
-                        (Arc::clone(&log), Arc::clone(&respond), capabilities.clone());
-                    std::thread::spawn(move || answer(stream, &log, &*respond, &capabilities));
-                }
-            });
-            Self {
-                url: format!("http://{address}"),
-                seen,
-            }
-        }
-
-        /// The address of the server, for a [`BrowserConfig`] that is not made
-        /// by [`base_case`](Self::base_case).
-        pub fn url(&self) -> &str {
-            &self.url
-        }
-
-        /// The requests received for `path` so far, oldest first.
-        pub fn requests(&self, path: &str) -> Vec<Seen> {
-            self.seen
-                .lock()
-                .expect("request log")
-                .iter()
-                .filter(|request| request.path == path)
-                .cloned()
-                .collect()
-        }
-
-        /// Every request received so far, oldest first, so a test can check
-        /// the order in which commands were sent.
-        pub fn all_requests(&self) -> Vec<Seen> {
-            self.seen.lock().expect("request log").clone()
-        }
-
         /// A [`BaseCase`] whose session is on this server.
         pub async fn base_case(&self) -> BaseCase {
-            let mut config = BrowserConfig::builder().webdriver_url(self.url.clone()).build().expect("a valid config");
+            let mut config = BrowserConfig::builder()
+                .webdriver_url(self.url().to_owned())
+                .build()
+                .expect("a valid config");
             config.session.auto_start_driver = false;
             BaseCase::new(config)
                 .await
                 .expect("the mock WebDriver accepts a session")
         }
-    }
 
-    /// Reads one request, answers it, and closes the connection.
-    fn answer(
-        mut stream: TcpStream,
-        seen: &Mutex<Vec<Seen>>,
-        respond: &(dyn Fn(&Seen) -> Reply + Send + Sync),
-        capabilities: &Value,
-    ) {
-        let Some((method, target, body)) = read_request(&mut stream) else {
-            return;
-        };
-        let path = target
-            .strip_prefix("/session/mock")
-            .unwrap_or(&target)
-            .to_owned();
-        let request = Seen { method, path, body };
-        let reply = match (request.method.as_str(), request.path.as_str()) {
-            ("POST", "/session") => {
-                Reply::Value(json!({ "sessionId": "mock", "capabilities": capabilities }))
-            }
-            ("POST", "/timeouts") | ("DELETE", "") => Reply::Value(Value::Null),
-            _ => respond(&request),
-        };
-        seen.lock().expect("request log").push(request);
-        let (status, value) = match reply {
-            Reply::Value(value) => (200, value),
-            Reply::Error(status, code) => (
-                status,
-                json!({ "error": code, "message": code, "stacktrace": "" }),
-            ),
-        };
-        let body = json!({ "value": value }).to_string();
-        let response = format!(
-            "HTTP/1.1 {status} X\r\nContent-Type: application/json; charset=utf-8\r\n\
-             Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        );
-        let _ = stream.write_all(response.as_bytes());
-    }
-
-    /// The method, target and JSON body of the request on `stream`.
-    fn read_request(stream: &mut TcpStream) -> Option<(String, String, Value)> {
-        let mut buffer = Vec::new();
-        let mut chunk = [0_u8; 4096];
-        let header_end = loop {
-            if let Some(at) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
-                break at + 4;
-            }
-            let read = stream.read(&mut chunk).ok().filter(|read| *read > 0)?;
-            buffer.extend_from_slice(&chunk[..read]);
-        };
-        let head = String::from_utf8_lossy(&buffer[..header_end]).into_owned();
-        let mut request_line = head.lines().next()?.split(' ');
-        let method = request_line.next()?.to_owned();
-        let target = request_line.next()?.to_owned();
-        let length = head
-            .lines()
-            .find_map(|line| {
-                let (name, value) = line.split_once(':')?;
-                name.eq_ignore_ascii_case("content-length")
-                    .then(|| value.trim().parse::<usize>().ok())
-                    .flatten()
-            })
-            .unwrap_or(0);
-        while buffer.len() < header_end + length {
-            let read = stream.read(&mut chunk).ok().filter(|read| *read > 0)?;
-            buffer.extend_from_slice(&chunk[..read]);
+        /// A [`BaseCase`] in DevTools mode whose session is on this server.
+        pub async fn cdp_base_case(&self) -> BaseCase {
+            let mut config = BrowserConfig::builder()
+                .webdriver_url(self.url().to_owned())
+                .mode(crate::base::config::DriverMode::Cdp)
+                .build()
+                .expect("a valid config");
+            config.session.auto_start_driver = false;
+            BaseCase::new(config)
+                .await
+                .expect("the scripted test accepts a session")
         }
-        let body =
-            serde_json::from_slice(&buffer[header_end..header_end + length]).unwrap_or(Value::Null);
-        Some((method, target, body))
     }
 }
 
@@ -1054,7 +865,7 @@ mod tests_with_a_driver {
 
     #[tokio::test]
     async fn the_domain_url_is_a_pure_function_of_its_argument() {
-        let sb = BaseCase::without_session(crate::browser::config::BrowserConfig::default());
+        let sb = BaseCase::without_session(crate::base::config::BrowserConfig::default());
         for (url, domain) in [
             ("http://localhost:8080/a/b?c=d#e", "http://localhost:8080"),
             (
@@ -1101,7 +912,9 @@ mod devtools_endpoint_tests {
                      Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 );
-                let _ = stream.write_all(response.as_bytes());
+                if let Err(error) = stream.write_all(response.as_bytes()) {
+                    tracing::debug!(%error, "mock server write failed");
+                }
             }
         });
         address.to_string()
@@ -1179,5 +992,68 @@ mod devtools_endpoint_tests {
     
             assert!(matches!(error.kind(), ErrorKind::SessionNotStarted), "{error:?}");
         }
+}
+
+#[cfg(test)]
+mod tests_membership {
+    use crate::api::base_case::BaseCase;
+    use crate::base::config::BrowserConfig;
+    use crate::error::ErrorKind;
+
+    fn case() -> BaseCase {
+        BaseCase::without_session(BrowserConfig::default())
+    }
+
+    #[test]
+    fn an_element_of_a_slice_an_array_or_a_vec_is_in_it() {
+        let sb = case();
+        sb.assert_in(2, &[1, 2, 3]).unwrap();
+        sb.assert_in("b", &["a", "b"]).unwrap();
+        sb.assert_in(3, &[1, 2, 3][..]).unwrap();
+        let names = vec![String::from("a"), String::from("b")];
+        sb.assert_in(String::from("b"), &names).unwrap();
+
+        sb.assert_in(4, &[1, 2, 3]).unwrap_err();
+        sb.assert_in(String::from("c"), &names).unwrap_err();
+    }
+
+    #[test]
+    fn a_substring_is_in_a_string() {
+        // Python: assert_in(framework, title.lower())
+        let sb = case();
+        let title = String::from("TodoMVC: Backbone.js");
+        sb.assert_in("backbone", &title.to_lowercase()).unwrap();
+        sb.assert_in("ell", "hello").unwrap();
+        sb.assert_in(String::from("lo"), "hello").unwrap();
+        let lo = String::from("lo");
+        sb.assert_in(&lo, "hello").unwrap();
+        sb.assert_in(lo, "hello").unwrap();
+        sb.assert_in('e', "hello").unwrap();
+        sb.assert_in("hello", "hello").unwrap();
+
+        sb.assert_in("xyz", "hello").unwrap_err();
+        sb.assert_in("backbone", &title).unwrap_err();
+        sb.assert_in('z', &title).unwrap_err();
+    }
+
+    #[test]
+    fn assert_not_in_is_the_other_way_round() {
+        let sb = case();
+        sb.assert_not_in("xyz", "hello").unwrap();
+        sb.assert_not_in(4, &[1, 2, 3]).unwrap();
+        sb.assert_not_in("ell", "hello").unwrap_err();
+        sb.assert_not_in(2, &[1, 2, 3]).unwrap_err();
+    }
+
+    #[test]
+    fn the_failure_names_the_item_and_the_container() {
+        let sb = case();
+        let error = sb.assert_in("xyz", "hello").unwrap_err();
+        assert!(
+            matches!(error.kind(), ErrorKind::AssertionFailed(message)
+            if message.contains("xyz") && message.contains("hello")),
+            "{error:?}"
+        );
+    }
 }
 

@@ -1,8 +1,10 @@
 //! Saving the page, written to the server's output directory.
 
 use super::Cdp;
+use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::{nonempty, write_file};
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
     vec![ToolDef::new(
@@ -33,9 +35,7 @@ async fn save_page(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         _ => "page.pdf",
     };
     let name = nonempty(&args, "filename")?.unwrap_or(default_name);
-    let path = ctx
-        .settings()
-        .output_path(nonempty(&args, "folder")?, name)?;
+    let path = ctx.output_path(nonempty(&args, "folder")?, name)?;
     let session = ctx.session().await?;
     let page = &session.inner().page;
 

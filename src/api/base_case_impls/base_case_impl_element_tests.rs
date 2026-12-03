@@ -2,7 +2,7 @@
 // element that is displayed (`assert_element`, `wait_for_element`,
 // `assert_elements`, `add_text`, `update_text`) or only in the DOM
 // (`assert_element_present`, `wait_for_query_selector`), and that they wait
-// for it as Python's do. They run against the mock WebDriver in
+// for it as Python's do. They run against the scripted test WebDriver in
 // `webdriver_support` (no browser needed). Included (for tests only) at the end
 // of `base_case.rs` like the files beside it.
 
@@ -12,7 +12,7 @@ mod tests_selector_forms {
     use serde_json::{json, Value};
 
     /// A page whose every lookup finds the element `a`, displayed and enabled.
-    fn any_selector_finds_a() -> MockWebDriver {
+    pub(super) fn any_selector_finds_a() -> MockWebDriver {
         MockWebDriver::start(json!({}), |request| {
             match (request.method.as_str(), request.path.as_str()) {
                 ("POST", "/element") => Reply::Value(element("a")),
@@ -86,22 +86,10 @@ mod tests_selector_forms {
 /// method of the file is called with each form a selector takes, and the
 /// driver must be sent the same requests every time.
 mod tests_selector_forms_by_file {
-    use super::webdriver_support::{element, MockWebDriver, Reply};
+    use super::tests_selector_forms::any_selector_finds_a;
+    use super::webdriver_support::MockWebDriver;
     use super::Selector;
-    use crate::api::recorder::RecordedCommand;
-    use serde_json::{json, Value};
-
-    /// A page whose every lookup finds the element `a`, displayed and enabled.
-    fn any_selector_finds_a() -> MockWebDriver {
-        MockWebDriver::start(json!({}), |request| {
-            match (request.method.as_str(), request.path.as_str()) {
-                ("POST", "/element") => Reply::Value(element("a")),
-                ("POST", "/elements") => Reply::Value(json!([element("a")])),
-                ("GET", "/element/a/displayed" | "/element/a/enabled") => Reply::Value(json!(true)),
-                _ => Reply::Value(Value::Null),
-            }
-        })
-    }
+    use crate::api::recording::RecordedCommand;
 
     /// The method, path and body of each request sent after the first
     /// `skipped` ones (the session's own).
@@ -181,7 +169,7 @@ mod tests_selector_forms_by_file {
     the_forms_reach_the_same_calls!(highlight_highlight_if_visible, |sb, selector| sb
         .highlight_if_visible(selector));
     // base_case_impl_cdp_page.rs
-    // Its methods need the pure CDP engine, which a mock WebDriver is not; the
+    // Its methods need the pure CDP engine, which `MockWebDriver` does not implement; the
     // Chrome tests of the `cdp_*` methods cover them.
 
     #[tokio::test]

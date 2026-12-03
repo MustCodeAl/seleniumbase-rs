@@ -6,26 +6,24 @@
 //! lifecycle, downloading chromedriver, geckodriver and msedgedriver when none
 //! is found.
 
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::browser::binaries::{DOWNLOADS_DIR, locate};
+use crate::base::binaries::{DOWNLOADS_DIR, downloaded_driver, locate_async};
+use crate::base::config::{Browser, BrowserConfig};
+use crate::base::driver_access::{
+    CodeSignature, killed_by_the_system, make_runnable_async, spawn_repairing_async,
+};
 use crate::browser::chrome_for_testing::install_chromedriver;
-use crate::browser::config::{Browser, BrowserConfig};
 use crate::browser::downloader::download_chrome_driver_for;
-use crate::browser::driver_access::{
-    CodeSignature, killed_by_the_system, make_runnable, spawn_repairing,
-};
-use crate::browser::driver_install::{
-    downloaded_driver, install_geckodriver, install_msedgedriver,
-};
+use crate::browser::driver_install::{install_geckodriver, install_msedgedriver};
 use crate::browser::driver_version::{Fit, binary_major, fit};
 
-use crate::browser::options::{DriverVersion, LaunchSwitch};
+use crate::base::options::{DriverVersion, LaunchSwitch};
 use crate::common::orphan_guard::OrphanGuard;
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 use crate::undetected::patcher::find_system_chrome;
 
 /// A running WebDriver process launched by the crate.
@@ -79,7 +77,7 @@ impl Drop for DriverProcess {
     }
 }
 
-pub(crate) use crate::browser::virtual_display::reap_child;
+pub(crate) use crate::base::virtual_display::reap_child;
 
 #[cfg(all(test, unix))]
 mod driver_process_tests {
@@ -125,8 +123,8 @@ mod driver_process_tests {
 ///
 /// # Errors
 ///
-/// Returns [`ErrorKind::BrowserLaunch`](crate::ErrorKind::BrowserLaunch) or
-/// [`ErrorKind::Io`](crate::ErrorKind::Io) if the binary cannot be located,
+/// Returns [`ErrorKind::BrowserLaunch`] or
+/// [`ErrorKind::Io`] if the binary cannot be located,
 /// repaired, or started.
 pub async fn launch_chromedriver() -> Result<DriverProcess, SeleniumBaseError> {
     let binary = ensure_chromedriver_binary().await?;
@@ -141,8 +139,8 @@ pub async fn launch_chromedriver() -> Result<DriverProcess, SeleniumBaseError> {
 ///
 /// # Errors
 ///
-/// Returns [`ErrorKind::BrowserLaunch`](crate::ErrorKind::BrowserLaunch) or
-/// [`ErrorKind::Io`](crate::ErrorKind::Io) if allocating a port, repairing the
+/// Returns [`ErrorKind::BrowserLaunch`] or
+/// [`ErrorKind::Io`] if allocating a port, repairing the
 /// binary, or spawning `chromedriver` fails.
 pub async fn launch_chromedriver_at(
     binary: &Path,
@@ -153,20 +151,28 @@ pub async fn launch_chromedriver_at(
 
     let binary_str = binary.display().to_string();
     let guard = OrphanGuard::start();
-    let configure = |command: &mut std::process::Command| {
-        command
-            .arg(format!("--port={port}"))
-            .arg("--disable-dev-shm-usage")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        if let Some(display) = display {
-            command.env("DISPLAY", display);
-        }
-        guard.enroll(command);
+    let group = guard.process_group();
+    let make_config = || {
+        let binary = binary.to_path_buf();
+        let display = display.map(str::to_owned);
+        (binary, move |command: &mut std::process::Command| {
+            command
+                .arg(format!("--port={port}"))
+                .arg("--disable-dev-shm-usage")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            if let Some(display) = &display {
+                command.env("DISPLAY", display);
+            }
+            group.enroll(command);
+        })
     };
-    let mut child = spawn_repairing(binary, configure).inspect_err(|err| {
-        err.log_in_context("launch_chromedriver");
-    })?;
+    let (spawn_path, configure) = make_config();
+    let mut child = spawn_repairing_async(spawn_path, configure)
+        .await
+        .inspect_err(|err| {
+            err.log_in_context("launch_chromedriver");
+        })?;
 
     let mut repaired = false;
     loop {
@@ -178,8 +184,9 @@ pub async fn launch_chromedriver_at(
                 // macOS kills a driver whose signature or quarantine flag it
                 // rejects. Fix the file and start it once more.
                 repaired = true;
-                make_runnable(binary, CodeSignature::Resign)?;
-                child = spawn_repairing(binary, configure)?;
+                make_runnable_async(binary.to_path_buf(), CodeSignature::Resign).await?;
+                let (spawn_path, configure) = make_config();
+                child = spawn_repairing_async(spawn_path, configure).await?;
             }
             Waited::Exited(status) => {
                 let err = SeleniumBaseError::browser_launch(
@@ -215,10 +222,22 @@ enum Waited {
 pub(crate) fn find_free_port() -> Result<u16, SeleniumBaseError> {
     let addr = SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, 0));
     let listener = TcpListener::bind(addr).map_err(|e| {
-        SeleniumBaseError::browser_launch("127.0.0.1:0", format!("bind failed: {e}"))
+        SeleniumBaseError::new(
+            ErrorKind::BrowserLaunch {
+                binary: "127.0.0.1:0".to_owned(),
+                reason: "bind failed".to_owned(),
+            },
+            e,
+        )
     })?;
     let port = listener.local_addr().map_err(|e| {
-        SeleniumBaseError::browser_launch("127.0.0.1:0", format!("local_addr failed: {e}"))
+        SeleniumBaseError::new(
+            ErrorKind::BrowserLaunch {
+                binary: "127.0.0.1:0".to_owned(),
+                reason: "local_addr failed".to_owned(),
+            },
+            e,
+        )
     })?;
     drop(listener);
     Ok(port.port())
@@ -261,6 +280,16 @@ pub(crate) fn choose_debug_port(
     Ok(other)
 }
 
+async fn path_exists_async(path: &Path) -> bool {
+    match tokio::fs::try_exists(path).await {
+        Ok(exists) => exists,
+        Err(error) => {
+            tracing::debug!(%error, path = %path.display(), "could not check whether path exists");
+            false
+        }
+    }
+}
+
 /// Poll the port until the driver accepts a TCP connection, its process ends,
 /// or the timeout passes.
 async fn wait_for_port(
@@ -272,7 +301,7 @@ async fn wait_for_port(
     let addr = format!("127.0.0.1:{port}");
     let deadline = Instant::now() + timeout;
     loop {
-        if TcpStream::connect(&addr).is_ok() {
+        if tokio::net::TcpStream::connect(&addr).await.is_ok() {
             return Ok(Waited::Ready);
         }
         if let Ok(Some(status)) = child.try_wait() {
@@ -321,15 +350,18 @@ async fn ensure_chromedriver_binary() -> Result<PathBuf, SeleniumBaseError> {
     let mut last_error = None;
     for &major in attempts {
         match download_chrome_driver_for(major).await {
-            Ok(path) if path.exists() => return Ok(path),
-            Ok(_) => {}
+            Ok(path) => {
+                if path_exists_async(&path).await {
+                    return Ok(path);
+                }
+            }
             Err(error) => {
                 tracing::warn!(%error, ?major, "chromedriver download failed");
                 last_error = Some(error);
             }
         }
     }
-    if existing.exists() {
+    if path_exists_async(&existing).await {
         tracing::warn!("using the chromedriver on disk although its version does not match");
         return Ok(existing);
     }
@@ -347,7 +379,7 @@ async fn ensure_chromedriver_binary() -> Result<PathBuf, SeleniumBaseError> {
 /// `existing` (the one in `downloaded_drivers/`) is used when its major version
 /// is the browser's or when either version cannot be read.
 async fn chromedriver_on_hand(existing: &Path, browser: Option<u32>) -> Option<PathBuf> {
-    if existing.exists() {
+    if path_exists_async(existing).await {
         match fit(binary_major(existing).await, browser) {
             Fit::Mismatch { driver, browser } => {
                 tracing::warn!(
@@ -475,17 +507,29 @@ fn download_proxy(config: &BrowserConfig) -> Option<String> {
         .flatten()
 }
 
+async fn find_downloaded_or_on_path_async(program: DriverProgram) -> Option<PathBuf> {
+    match tokio::task::spawn_blocking(move || {
+        find_downloaded_or_on_path(program, Path::new(DOWNLOADS_DIR), &|name| {
+            which::which(name).ok()
+        })
+    })
+    .await
+    {
+        Ok(found) => found,
+        Err(error) => {
+            tracing::warn!(%error, ?program, "driver discovery task failed");
+            None
+        }
+    }
+}
+
 /// The geckodriver a Firefox session runs: one in `downloaded_drivers/`, else
 /// the one on the `PATH`, else the newest release, downloaded.
 ///
 /// One geckodriver drives a range of Firefox versions, so no version is
 /// compared.
 async fn ensure_geckodriver(config: &BrowserConfig) -> Result<PathBuf, SeleniumBaseError> {
-    let found = find_downloaded_or_on_path(
-        DriverProgram::Geckodriver,
-        Path::new(DOWNLOADS_DIR),
-        &|name| which::which(name).ok(),
-    );
+    let found = find_downloaded_or_on_path_async(DriverProgram::Geckodriver).await;
     match found {
         Some(found) => Ok(found),
         None => install_geckodriver(None, download_proxy(config).as_deref()).await,
@@ -502,12 +546,11 @@ async fn ensure_geckodriver(config: &BrowserConfig) -> Result<PathBuf, SeleniumB
 /// is downloaded when it does not, or when there is none; a driver that does
 /// not fit is the last resort when nothing could be downloaded.
 async fn ensure_msedgedriver(config: &BrowserConfig) -> Result<PathBuf, SeleniumBaseError> {
-    let edge = match config
-        .browser
-        .executable_path
-        .clone()
-        .or_else(|| locate(Browser::Edge))
-    {
+    let edge_path = match config.browser.executable_path.clone() {
+        Some(path) => Some(path),
+        None => locate_async(Browser::Edge).await,
+    };
+    let edge = match edge_path {
         Some(program) => binary_major(&program).await,
         None => None,
     };
@@ -515,11 +558,7 @@ async fn ensure_msedgedriver(config: &BrowserConfig) -> Result<PathBuf, Selenium
     if let Some(version) = &config.session.driver_version {
         return install_msedgedriver(version, edge, proxy.as_deref()).await;
     }
-    let found = find_downloaded_or_on_path(
-        DriverProgram::Msedgedriver,
-        Path::new(DOWNLOADS_DIR),
-        &|name| which::which(name).ok(),
-    );
+    let found = find_downloaded_or_on_path_async(DriverProgram::Msedgedriver).await;
     let stale = match found {
         Some(found) => match fit(binary_major(&found).await, edge) {
             Fit::Mismatch { driver, browser } => {
@@ -637,11 +676,7 @@ async fn keep_chromedriver(
     browser: Option<PathBuf>,
     proxy: Option<&str>,
 ) -> Result<PathBuf, SeleniumBaseError> {
-    let found = find_downloaded_or_on_path(
-        DriverProgram::Chromedriver,
-        Path::new(DOWNLOADS_DIR),
-        &|name| which::which(name).ok(),
-    );
+    let found = find_downloaded_or_on_path_async(DriverProgram::Chromedriver).await;
     if let Some(found) = found {
         return Ok(found);
     }
@@ -693,19 +728,38 @@ pub async fn launch_driver_for(
             }
         };
         if config.is_uc_enabled()
-            || config.session.driver_mode() == crate::browser::config::DriverMode::Cdp
+            || config.session.driver_mode() == crate::base::config::DriverMode::Cdp
         {
-            let patcher = crate::undetected::patcher::ChromedriverPatcher::new(&binary);
-            if let Ok(true) = patcher.needs_patch() {
-                if let Err(err) = patcher.patch(crate::undetected::patcher::EnginePatch::all()) {
+            let patch_path = binary.clone();
+            match tokio::task::spawn_blocking(move || {
+                let patcher = crate::undetected::patcher::ChromedriverPatcher::new(&patch_path);
+                match patcher.needs_patch() {
+                    Ok(true) => patcher
+                        .patch(crate::undetected::patcher::EnginePatch::all())
+                        .map(Some),
+                    Ok(false) => Ok(None),
+                    Err(err) => Err(err),
+                }
+            })
+            .await
+            {
+                Ok(Ok(Some(_))) => {
+                    tracing::info!(
+                        path = %binary.display(),
+                        "auto-patched chromedriver for stealth mode"
+                    );
+                }
+                Ok(Ok(None)) => {}
+                Ok(Err(err)) => {
                     tracing::warn!(
                         error = %err,
                         "auto-patching chromedriver for stealth mode failed; continuing with unpatched binary"
                     );
-                } else {
-                    tracing::info!(
-                        path = %binary.display(),
-                        "auto-patched chromedriver for stealth mode"
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        error = %err,
+                        "auto-patching chromedriver task failed; continuing with unpatched binary"
                     );
                 }
             }
@@ -717,13 +771,25 @@ pub async fn launch_driver_for(
         DriverProgram::Msedgedriver => ensure_msedgedriver(config).await?,
         _ => {
             let name = program.executable_names()[0];
-            find_driver_program(
-                program,
-                Path::new(DOWNLOADS_DIR),
-                &|path| path.is_file(),
-                &|name| which::which(name).ok(),
-            )
-            .ok_or_else(|| {
+            let found = tokio::task::spawn_blocking(move || {
+                find_driver_program(
+                    program,
+                    Path::new(DOWNLOADS_DIR),
+                    &|path| path.is_file(),
+                    &|name| which::which(name).ok(),
+                )
+            })
+            .await
+            .map_err(|err| {
+                SeleniumBaseError::new(
+                    ErrorKind::BrowserLaunch {
+                        binary: name.to_owned(),
+                        reason: "driver lookup task failed".to_owned(),
+                    },
+                    err,
+                )
+            })?;
+            found.ok_or_else(|| {
                 SeleniumBaseError::browser_launch(
                     name,
                     format!(
@@ -754,17 +820,24 @@ async fn launch_driver_binary(
     let binary_str = binary.display().to_string();
     let arguments = args(port);
     let guard = OrphanGuard::start();
-    let configure = |command: &mut std::process::Command| {
-        command
-            .args(&arguments)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        if let Some(display) = display {
-            command.env("DISPLAY", display);
-        }
-        guard.enroll(command);
+    let group = guard.process_group();
+    let make_config = || {
+        let binary = binary.to_path_buf();
+        let arguments = arguments.clone();
+        let display = display.map(str::to_owned);
+        (binary, move |command: &mut std::process::Command| {
+            command
+                .args(&arguments)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            if let Some(display) = &display {
+                command.env("DISPLAY", display);
+            }
+            group.enroll(command);
+        })
     };
-    let mut child = spawn_repairing(binary, configure)?;
+    let (spawn_path, configure) = make_config();
+    let mut child = spawn_repairing_async(spawn_path, configure).await?;
     let mut repaired = false;
     loop {
         match wait_for_port(port, Duration::from_secs(15), &binary_str, &mut child).await? {
@@ -773,8 +846,9 @@ async fn launch_driver_binary(
                 if cfg!(target_os = "macos") && !repaired && killed_by_the_system(status) =>
             {
                 repaired = true;
-                make_runnable(binary, CodeSignature::Resign)?;
-                child = spawn_repairing(binary, configure)?;
+                make_runnable_async(binary.to_path_buf(), CodeSignature::Resign).await?;
+                let (spawn_path, configure) = make_config();
+                child = spawn_repairing_async(spawn_path, configure).await?;
             }
             Waited::Exited(status) => {
                 return Err(SeleniumBaseError::browser_launch(
@@ -1154,23 +1228,31 @@ mod driver_program_tests {
 
     #[tokio::test]
     async fn a_driver_that_cannot_be_found_is_an_error_that_names_it() {
-        // Neither driver exists in this crate's working directory or, on a
-        // machine without Opera, on the PATH.
-        if which::which("operadriver").is_ok() {
-            return;
+        if let Ok(found) = which::which("operadriver") {
+            assert!(found.exists(), "discovered operadriver should exist");
+            assert_eq!(
+                find_driver_program(
+                    DriverProgram::Operadriver,
+                    Path::new("/nonexistent-downloads"),
+                    &|_| false,
+                    &|_| None,
+                ),
+                None
+            );
+        } else {
+            let config = BrowserConfig::builder()
+                .browser(Browser::Opera)
+                .build()
+                .expect("a valid config");
+            let Err(error) = launch_driver_for(&config, None).await else {
+                panic!("operadriver was found where none should be");
+            };
+            let text = error.to_string();
+            assert!(text.contains("operadriver"), "{text}");
+            assert!(
+                text.contains("BrowserConfigBuilder::webdriver_url"),
+                "{text}"
+            );
         }
-        let config = BrowserConfig::builder()
-            .browser(Browser::Opera)
-            .build()
-            .expect("a valid config");
-        let Err(error) = launch_driver_for(&config, None).await else {
-            panic!("operadriver was found where none should be");
-        };
-        let text = error.to_string();
-        assert!(text.contains("operadriver"), "{text}");
-        assert!(
-            text.contains("BrowserConfigBuilder::webdriver_url"),
-            "{text}"
-        );
     }
 }

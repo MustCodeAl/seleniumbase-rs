@@ -17,7 +17,7 @@ use std::path::PathBuf;
 
 use url::Url;
 
-use crate::cli::scaffold::{GeneratedFile, RelativeName, Scaffold, ScaffoldError, rust_fn_name};
+use crate::cli::scaffold::{RelativeName, Scaffold, ScaffoldError, rust_fn_name};
 use crate::utils::translate::Language;
 
 /// The page the example test opens when no URL is given.
@@ -262,7 +262,7 @@ impl TestFile {
             None => Url::parse(url).map_err(|error| ScaffoldError::InvalidValue {
                 what: "URL",
                 value: url.to_owned(),
-                reason: error.to_string(),
+                reason: format!("{error:#}"),
             })?,
         };
         if !matches!(parsed.scheme(), "http" | "https" | "file") {
@@ -623,9 +623,7 @@ async fn steps(page: &Page) -> Result<()> {{
     /// Any [`ScaffoldError`] from [`Scaffold::write_all`]; in particular
     /// [`ScaffoldError::AlreadyExists`] unless the scaffold is replacing files.
     pub fn create(&self, scaffold: &Scaffold) -> Result<PathBuf, ScaffoldError> {
-        let mut created =
-            scaffold.write_all(&[GeneratedFile::new(self.name.clone(), self.render())])?;
-        Ok(created.remove(0))
+        scaffold.write_generated_file(self.name.clone(), self.render())
     }
 }
 

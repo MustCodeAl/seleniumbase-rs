@@ -105,7 +105,7 @@ pub enum Marks {
 }
 
 impl Marks {
-    /// The mark of `status`.
+    /// Glyph rendered beside a single WebDriver check outcome.
     #[must_use]
     pub const fn mark(self, status: DriverStatus) -> &'static str {
         match (self, status) {
@@ -255,12 +255,32 @@ impl FileStamp {
     /// cannot be read.
     #[must_use]
     pub fn of(path: &Path) -> Option<Self> {
-        let metadata = std::fs::metadata(path).ok()?;
-        let modified = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+        let metadata = match std::fs::metadata(path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(error) => {
+                tracing::debug!(path = %path.display(), %error, "cannot stat program for version cache");
+                return None;
+            }
+        };
+        let modified = match metadata.modified() {
+            Ok(modified) => modified,
+            Err(error) => {
+                tracing::debug!(path = %path.display(), %error, "cannot read modification time");
+                return None;
+            }
+        };
+        let duration = match modified.duration_since(UNIX_EPOCH) {
+            Ok(duration) => duration,
+            Err(error) => {
+                tracing::debug!(path = %path.display(), %error, "modification time predates Unix epoch");
+                return None;
+            }
+        };
         Some(Self {
             len: metadata.len(),
-            modified_secs: modified.as_secs(),
-            modified_nanos: modified.subsec_nanos(),
+            modified_secs: duration.as_secs(),
+            modified_nanos: duration.subsec_nanos(),
         })
     }
 }
@@ -323,10 +343,17 @@ impl VersionCache {
     /// be read is an empty cache.
     #[must_use]
     pub fn open(path: PathBuf) -> Self {
-        let entries = std::fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let entries = match std::fs::read(&path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+                tracing::warn!(%error, path = %path.display(), "ignoring corrupt CLI prompt version cache");
+                BTreeMap::new()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+            Err(error) => {
+                tracing::warn!(%error, path = %path.display(), "failed to read CLI prompt version cache");
+                BTreeMap::new()
+            }
+        };
         Self {
             path: Some(path),
             entries,
@@ -461,11 +488,22 @@ async fn program_major(
     now: SystemTime,
     notes: &mut Vec<String>,
 ) -> Option<u32> {
-    if let Some(major) = major_without_running(program) {
+    let probe_path = program.to_path_buf();
+    let (bundle_major, stamp) = tokio::task::spawn_blocking(move || {
+        let major = major_without_running(&probe_path);
+        let stamp = if major.is_none() {
+            FileStamp::of(&probe_path)
+        } else {
+            None
+        };
+        (major, stamp)
+    })
+    .await
+    .unwrap_or((None, None));
+    if let Some(major) = bundle_major {
         notes.push(format!("{what} version {major}: read from its files"));
         return Some(major);
     }
-    let stamp = FileStamp::of(program);
     if let Some(major) = stamp.and_then(|stamp| cache.get(program, stamp, now)) {
         notes.push(format!("{what} version {}: from the cache", shown(major)));
         return major;
@@ -514,7 +552,8 @@ pub async fn probe(
 ) -> Probe {
     let mut notes = Vec::new();
     let binary = match browser {
-        BrowserLocation::Given { path, source } if path.is_file() => {
+        BrowserLocation::Given { path, source } if matches!(tokio::fs::metadata(path).await, Ok(meta) if meta.is_file()) =>
+        {
             notes.push(format!("browser: {} (from {source})", path.display()));
             path
         }

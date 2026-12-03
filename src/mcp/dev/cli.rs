@@ -12,11 +12,12 @@ use serde_json::json;
 use tokio::sync::Mutex;
 
 use super::NoBrowser;
-use crate::cli::plugin_cmd;
 use crate::cli::scripts::sb_install::{self, DriverName};
 use crate::error::SeleniumBaseError;
+use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::{json_output, nonempty};
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 /// How long `<driver> --version` may take.
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
@@ -49,7 +50,7 @@ pub(super) fn tools(installer: Installer) -> Vec<ToolDef<NoBrowser>> {
              and names the cargo feature that adds them (plugins-builtin).",
             Effect::Inspect,
             Schema::new(),
-            list_plugins,
+            |ctx, _| std::future::ready(Ok(list_plugins(&ctx))),
         ),
         ToolDef::new(
             "plugin_info",
@@ -96,15 +97,12 @@ pub(super) fn tools(installer: Installer) -> Vec<ToolDef<NoBrowser>> {
 // plugins
 // ----------------------------------------------------------------------
 
-async fn list_plugins(ctx: Ctx<NoBrowser>, _args: Args) -> Result<Output, ToolError> {
-    Ok(plugin_cmd::list(ctx.settings().plugin_selection()).into())
+fn list_plugins(ctx: &Ctx<NoBrowser>) -> Output {
+    ctx.list_plugins().into()
 }
 
 async fn plugin_info(ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, ToolError> {
-    let name = args.str("name")?;
-    plugin_cmd::info(name, ctx.settings().plugin_selection())
-        .map(Output::from)
-        .map_err(|error| ToolError::invalid("name", error.to_string()))
+    ctx.plugin_info(args.str("name")?).map(Output::from)
 }
 
 // ----------------------------------------------------------------------
@@ -189,7 +187,8 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use crate::mcp::Settings;
+    use crate::cli::plugin_cmd;
+    use crate::mcp::ctx::Settings;
 
     async fn call(tool: &str, arguments: Value) -> Result<Output, ToolError> {
         super::super::host(Settings::new("out"))

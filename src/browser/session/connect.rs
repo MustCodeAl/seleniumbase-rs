@@ -5,56 +5,53 @@ use std::sync::Mutex;
 
 use serde_json::Value;
 use thirtyfour::prelude::WebDriver;
-use tracing::{info, instrument};
+use tracing::{debug, info, warn};
 
-use crate::browser::config::BrowserConfig;
-use crate::browser::devtools::CdpClient;
-use crate::browser::options::LaunchSwitch;
-use crate::browser::proxy_auth::{self, ProxyAuthSidecar};
+use crate::base::config::BrowserConfig;
+use crate::base::devtools::CdpClient;
+use crate::base::options::LaunchSwitch;
+use crate::base::virtual_display::XvfbProcess;
+use crate::browser::proxy_auth;
 use crate::browser::reuse::{self, Lease, ReuseKey, SessionAddress};
-use crate::browser::virtual_display::XvfbProcess;
 use crate::error::SeleniumBaseError;
 
+use super::browser_session::{BrowserSession, PageSlot};
 use super::emulation::{ad_block_commands, launch_emulation_commands, mobile_commands};
 use super::launch::{
     apply_window_rect, connect_driver, resolve_remote_debug, start_virtual_display,
     validate_mode_support,
 };
-use super::{BrowserSession, PageSlot};
 
 impl BrowserSession {
-    /// Starts a browser for `config` and connects to it, or, with
-    /// [`SessionSettings::reuse`](crate::browser::options::SessionSettings::reuse) on, attaches to a browser kept for
-    /// reuse (see [`crate::browser::reuse`]).
-    ///
-    /// With browser plugins (feature `plugins`,
-    /// `BrowserConfigBuilder::plugins`) the set is checked and `before_launch`
-    /// runs before the browser is asked for; once it runs, `on_browser` and,
-    /// for its window, the packages and `on_page_created`. A refusal or a hook
-    /// that fails stops the session with [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) and
-    /// closes a browser that was started.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for invalid settings,
-    /// [`ErrorKind::BrowserLaunch`](crate::ErrorKind::BrowserLaunch) if the browser or driver cannot
-    /// be started, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) or
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if connecting to the session or proxy
-    /// fails, and [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) if a plugin (feature `plugins`)
-    /// refuses or fails during launch.
-    #[instrument(skip(config))]
-    pub async fn connect(config: BrowserConfig) -> Result<Self, SeleniumBaseError> {
-        if config.cdp_url.is_some() || config.cdp_discovery {
-            return Self::connect_cdp(&config).await;
+    /// Starts a browser for `config` on a reused browser, or on a new one that is then kept
+    /// for reuse.
+    pub(super) async fn connect_reused(config: BrowserConfig) -> Result<Self, SeleniumBaseError> {
+        let key = ReuseKey::of(&config);
+        while let Some((lease, address)) = reuse::lease_idle(&key) {
+            match reuse::attach(&config, &address).await {
+                Ok(driver) => {
+                    debug!(session = %address.session_id, "reusing a browser");
+                    return Self::attached_with_login(
+                        &config,
+                        driver,
+                        lease,
+                        &address.capabilities,
+                    )
+                    .await;
+                }
+                Err(error) => {
+                    warn!(
+                        %error,
+                        session = %address.session_id,
+                        "a browser kept for reuse cannot be used again; closing it"
+                    );
+                    lease.discard();
+                }
+            }
         }
-        #[cfg(feature = "plugins")]
-        if !config.plugins().is_empty() {
-            return Self::connect_with_plugins(config).await;
-        }
-        if config.session.reuse {
-            return reuse::connect(config).await;
-        }
-        Self::connect_new(config).await
+        let mut session = Self::connect_new(config).await?;
+        session.share(key);
+        Ok(session)
     }
 
     /// Starts a browser for `config` and connects to it, whatever its reuse
@@ -65,7 +62,7 @@ impl BrowserSession {
         }
         info!(browser = ?config.browser.kind, headless = config.browser.headless, "connecting browser session");
         let (remote_debug, ad_block) = refuse_what_cannot_work(&mut config)?;
-        let virtual_display = start_virtual_display(&config)?;
+        let virtual_display = start_virtual_display(&config).await?;
         let (driver, driver_process) =
             connect_driver(&config, virtual_display.as_ref().map(XvfbProcess::display)).await?;
         place_window(&driver, &config).await?;
@@ -95,7 +92,9 @@ impl BrowserSession {
         };
         // The proxy must be answerable before the first page loads.
         if let Err(error) = session.begin_proxy_login(&config).await {
-            let _ = session.quit().await;
+            if let Err(quit_error) = session.quit().await {
+                tracing::warn!(%quit_error, "failed to quit session after proxy login error");
+            }
             return Err(error);
         }
         session.initialize_mode(&config).await?;
@@ -175,39 +174,6 @@ impl BrowserSession {
         let mut session = Self::attached(config, driver, lease)?;
         session.begin_proxy_login_with(config, capabilities).await?;
         Ok(session)
-    }
-
-    /// Starts answering the proxy's password prompts when `config` has a proxy
-    /// with a login, reading the browser's DevTools address from the session's
-    /// capabilities.
-    pub(super) async fn begin_proxy_login(
-        &mut self,
-        config: &BrowserConfig,
-    ) -> Result<(), SeleniumBaseError> {
-        let capabilities = self.driver.as_ref().map_or(Value::Null, |driver| {
-            serde_json::to_value(driver.handle().capabilities()).unwrap_or(Value::Null)
-        });
-        self.begin_proxy_login_with(config, &capabilities).await
-    }
-
-    /// [`begin_proxy_login`](Self::begin_proxy_login) with the capabilities
-    /// given.
-    async fn begin_proxy_login_with(
-        &mut self,
-        config: &BrowserConfig,
-        capabilities: &Value,
-    ) -> Result<(), SeleniumBaseError> {
-        let Some(credentials) = proxy_auth::login_for(config)? else {
-            return Ok(());
-        };
-        let address = proxy_auth::debugger_address(capabilities).ok_or_else(|| {
-            SeleniumBaseError::cdp_driver(
-                "the browser did not report a DevTools address (debuggerAddress), so its proxy \
-                 cannot be logged in to",
-            )
-        })?;
-        self.proxy_login = Some(ProxyAuthSidecar::attach(&address, credentials).await?);
-        Ok(())
     }
 
     /// Connects through the pure engine's existing config, identity and plugin bridge.

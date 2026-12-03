@@ -72,9 +72,16 @@ fn addon_path(path: &Path) -> Result<String, SeleniumBaseError> {
     }
     // Not `canonicalize`: on Windows that gives a `\\?\` path geckodriver may not read.
     // There is no `..` left to resolve, and a link is followed by `metadata`.
-    let absolute = std::path::absolute(given).map_err(|error| refuse(&error.to_string()))?;
-    let found = std::fs::metadata(&absolute)
-        .map_err(|error| refuse(&format!("cannot be read ({error})")))?;
+    let absolute = std::path::absolute(given).map_err(|error| {
+        SeleniumBaseError::invalid_config(format!("the add-on path {path:?}: {error:#}"))
+            .with_source(error)
+    })?;
+    let found = std::fs::metadata(&absolute).map_err(|error| {
+        SeleniumBaseError::invalid_config(format!(
+            "the add-on path {path:?} cannot be read ({error:#})"
+        ))
+        .with_source(error)
+    })?;
     let is_xpi = absolute
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("xpi"));
@@ -128,7 +135,13 @@ impl BaseCase {
         lifetime: AddonLifetime,
     ) -> Result<String, SeleniumBaseError> {
         self.require_firefox("install_addon")?;
-        let path = addon_path(path.as_ref())?;
+        let raw_path = path.as_ref().to_path_buf();
+        let path = tokio::task::spawn_blocking(move || addon_path(&raw_path))
+            .await
+            .map_err(|error| {
+                SeleniumBaseError::invalid_config(format!("add-on validation panicked: {error:#}"))
+                    .with_source(error)
+            })??;
         let reply = self.session.webdriver()?
             .cmd(GeckoAddonCommand::Install { path, temporary: lifetime == AddonLifetime::Temporary })
             .await?;
@@ -157,7 +170,7 @@ impl BaseCase {
 
     /// Refuses, naming `what`, unless the session is a Firefox one.
     fn require_firefox(&self, what: &str) -> Result<(), SeleniumBaseError> {
-        if self.config.browser.kind == crate::browser::config::Browser::Firefox {
+        if self.config.browser.kind == crate::base::config::Browser::Firefox {
             return Ok(());
         }
         Err(SeleniumBaseError::unsupported(format!(
@@ -173,7 +186,7 @@ impl BaseCase {
 mod tests_addon {
     use super::webdriver_support::{MockWebDriver, Reply};
     use super::*;
-    use crate::browser::config::Browser;
+    use crate::base::config::Browser;
     use serde_json::json;
     use thirtyfour::common::command::FormatRequestData;
 

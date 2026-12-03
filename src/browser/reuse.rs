@@ -1,10 +1,10 @@
 //! One browser for many tests: Python's `--reuse-session` (`--rs`,
 //! `--reuse_session`) and `--reuse-class-session` (`--rcs`).
 //!
-//! With [`SessionSettings::reuse`](crate::browser::options::SessionSettings::reuse) on, [`BrowserSession::connect`] (and so
-//! [`BaseCase::new`](crate::BaseCase::new)) does not always start a browser: it
+//! With [`SessionSettings::reuse`](crate::browser::options::SessionSettings::reuse) on, `BrowserSession::connect` (and so
+//! `BaseCase::new`) does not always start a browser: it
 //! borrows one that an earlier test started with the same configuration and has
-//! finished with, and [`BaseCase::quit`](crate::BaseCase::quit) (or dropping the
+//! finished with, and `BaseCase::quit` (or dropping the
 //! case) gives it back instead of closing it.
 //!
 //! # How it works
@@ -83,12 +83,11 @@ use thirtyfour::prelude::{WebDriver, WebDriverResult};
 use thirtyfour::session::http::{Body, HttpClient};
 use tracing::{debug, info, warn};
 
-use crate::browser::config::BrowserConfig;
-use crate::browser::devtools::CdpClient;
+use crate::base::config::BrowserConfig;
+use crate::base::devtools::CdpClient;
+pub use crate::base::options::ReuseClass;
+use crate::base::virtual_display::XvfbProcess;
 use crate::browser::launcher::DriverProcess;
-pub use crate::browser::options::ReuseClass;
-use crate::browser::session::BrowserSession;
-use crate::browser::virtual_display::XvfbProcess;
 use crate::error::SeleniumBaseError;
 
 /// The environment variable that sets [`idle_timeout`], in whole seconds.
@@ -111,57 +110,7 @@ const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 const CLEAR_STORAGE: &str = "try { window.localStorage.clear(); } catch (e) {} \
                              try { window.sessionStorage.clear(); } catch (e) {}";
 
-/// The environment variable that turns [`crumbs`] on: `1`, `true`, `yes` or
-/// `on` (`sbrs test --crumbs` sets it).
-pub const CRUMBS_VAR: &str = "SB_CRUMBS";
-
-/// What [`set_crumbs`] last set, if it was called.
-static CRUMBS: Mutex<Option<bool>> = Mutex::new(None);
-
-/// Sets whether a browser that is reused has its cookies deleted between
-/// tests, which is Python's `--crumbs`. It is a setting of the process, like
-/// [`set_idle_timeout`], and takes precedence over [`CRUMBS_VAR`].
-pub fn set_crumbs(on: bool) {
-    *crate::common::poison::locked(&CRUMBS) = Some(on);
-}
-
-/// Whether a browser that is reused has its cookies deleted between tests
-/// (Python's `--crumbs`): what [`set_crumbs`] set, else [`CRUMBS_VAR`], else
-/// off, so the cookies stay, as they do in Python. The other windows are closed
-/// and the page and its storage are reset either way.
-#[must_use]
-pub fn crumbs() -> bool {
-    let set = *crate::common::poison::locked(&CRUMBS);
-    set.unwrap_or_else(|| {
-        static FROM_ENV: OnceLock<bool> = OnceLock::new();
-        *FROM_ENV.get_or_init(|| {
-            let value = crate::config::env_vars::text(CRUMBS_VAR);
-            parse_crumbs(value.as_deref()).unwrap_or_else(|error| {
-                warn!(%error, "ignoring {CRUMBS_VAR}; cookies are kept between tests");
-                false
-            })
-        })
-    })
-}
-
-/// Reads the value of [`CRUMBS_VAR`] as a flag: unset or blank is off.
-///
-/// # Errors
-///
-/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a value that is not one of
-/// `1`, `true`, `yes`, `on`, `0`, `false`, `no` or `off` (in any case).
-pub fn parse_crumbs(value: Option<&str>) -> Result<bool, SeleniumBaseError> {
-    let Some(text) = value.map(str::trim).filter(|text| !text.is_empty()) else {
-        return Ok(false);
-    };
-    match text.to_ascii_lowercase().as_str() {
-        "1" | "true" | "yes" | "on" => Ok(true),
-        "0" | "false" | "no" | "off" => Ok(false),
-        _ => Err(SeleniumBaseError::invalid_config(format!(
-            "{CRUMBS_VAR} must be true or false, got {text:?}"
-        ))),
-    }
-}
+pub use crate::base::env_read::{CRUMBS_VAR, crumbs, parse_crumbs, set_crumbs};
 
 /// What two sessions must share to use the same browser: the configuration the
 /// browser was started with, less what does not change the browser (the start
@@ -193,7 +142,7 @@ impl ReuseKey {
 pub(crate) struct SessionAddress {
     /// The WebDriver server.
     pub(crate) server_url: String,
-    /// The session on it.
+    /// Server-assigned session identifier attached to subsequent WebDriver HTTP requests.
     pub(crate) session_id: String,
     /// The capabilities the server reported when the session was created.
     pub(crate) capabilities: Value,
@@ -309,6 +258,42 @@ impl Registry {
         })
     }
 
+    /// Records the start of the background reaper if none is running yet.
+    fn try_claim_reaper(&mut self) -> bool {
+        if self.reaper_running {
+            return false;
+        }
+        self.reaper_running = true;
+        true
+    }
+
+    /// Marks the reaper stopped when an external spawn failed.
+    fn release_reaper_claim(&mut self) {
+        self.reaper_running = false;
+    }
+
+    /// Collects expired browsers and stops the reaper when no entries remain.
+    fn reap_tick(&mut self, timeout: Duration) -> (Vec<Entry>, bool) {
+        let expired = self.take_expired(timeout);
+        let done = self.entries.is_empty();
+        if done {
+            self.reaper_running = false;
+        }
+        (expired, done)
+    }
+
+    /// Snapshots every reused session held in the registry.
+    fn sessions(&self) -> Vec<ReusedSession> {
+        self.entries
+            .iter()
+            .map(|entry| ReusedSession {
+                server_url: entry.address.server_url.clone(),
+                session_id: entry.address.session_id.clone(),
+                leased: entry.idle_since.is_none(),
+            })
+            .collect()
+    }
+
     /// Takes out every browser no test holds.
     fn take_idle(&mut self) -> Vec<Entry> {
         self.take_where(|entry| entry.idle_since.is_some())
@@ -381,8 +366,9 @@ pub fn parse_idle_timeout(value: Option<&str>) -> Result<Duration, SeleniumBaseE
         .map(Duration::from_secs)
         .map_err(|error| {
             SeleniumBaseError::invalid_config(format!(
-                "{IDLE_TIMEOUT_VAR} must be a whole number of seconds, got {text:?}: {error}"
+                "{IDLE_TIMEOUT_VAR} must be a whole number of seconds, got {text:?}: {error:#}"
             ))
+            .with_source(error)
         })
 }
 
@@ -395,17 +381,15 @@ fn poll_interval(timeout: Duration) -> Duration {
 /// Starts the reaper unless it is running. It stops by itself when the registry
 /// is empty, and is started again by the next browser registered.
 fn ensure_reaper(registry: &mut Registry) {
-    if registry.reaper_running {
+    if !registry.try_claim_reaper() {
         return;
     }
-    match std::thread::Builder::new()
+    if let Err(error) = std::thread::Builder::new()
         .name("sb-reuse-reaper".to_owned())
         .spawn(reap_until_empty)
     {
-        Ok(_) => registry.reaper_running = true,
-        Err(error) => {
-            warn!(%error, "could not start the thread that closes idle reused browsers");
-        }
+        registry.release_reaper_claim();
+        warn!(%error, "could not start the thread that closes idle reused browsers");
     }
 }
 
@@ -415,15 +399,7 @@ fn reap_until_empty() {
     loop {
         let timeout = idle_timeout();
         std::thread::sleep(poll_interval(timeout));
-        let (expired, done) = {
-            let mut registry = registry();
-            let expired = registry.take_expired(timeout);
-            let done = registry.entries.is_empty();
-            if done {
-                registry.reaper_running = false;
-            }
-            (expired, done)
-        };
+        let (expired, done) = registry().reap_tick(timeout);
         if !expired.is_empty() {
             info!(
                 count = expired.len(),
@@ -449,17 +425,26 @@ fn close_all(entries: Vec<Entry>) {
     crate::install_tls_provider();
     // A runtime of its own: this runs on a plain thread, often while the
     // program exits, never inside another runtime.
-    let runtime = tokio::runtime::Builder::new_current_thread()
+    let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .inspect_err(|error| warn!(%error, "no runtime to end reused sessions with"))
-        .ok();
+    {
+        Ok(runtime) => Some(runtime),
+        Err(error) => {
+            warn!(%error, "no runtime to end reused sessions with");
+            None
+        }
+    };
     // reqwest builds its client inside a runtime.
     let client = runtime.as_ref().and_then(|runtime| {
-        runtime
-            .block_on(async { reqwest::Client::builder().timeout(CLOSE_TIMEOUT).build() })
-            .inspect_err(|error| warn!(%error, "no HTTP client to end reused sessions with"))
-            .ok()
+        match runtime.block_on(async { reqwest::Client::builder().timeout(CLOSE_TIMEOUT).build() })
+        {
+            Ok(client) => Some(client),
+            Err(error) => {
+                warn!(%error, "no HTTP client to end reused sessions with");
+                None
+            }
+        }
     });
     for entry in entries {
         let url = format!(
@@ -529,6 +514,12 @@ pub fn shutdown_reused_sessions() -> usize {
     shutdown(global())
 }
 
+fn close_idle_hook(
+    deadline: tokio::time::Instant,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send>> {
+    Box::pin(close_idle_until(deadline))
+}
+
 /// Closes the reused browsers that no test holds, as
 /// [`shutdown_reused_sessions`] does, for async code: the closing runs on a
 /// thread of its own, and is waited for until `deadline`. Returns `false` if it
@@ -567,15 +558,7 @@ pub struct ReusedSession {
 /// The browsers this process keeps for reuse.
 #[must_use]
 pub fn reused_sessions() -> Vec<ReusedSession> {
-    registry()
-        .entries
-        .iter()
-        .map(|entry| ReusedSession {
-            server_url: entry.address.server_url.clone(),
-            session_id: entry.address.session_id.clone(),
-            leased: entry.idle_since.is_none(),
-        })
-        .collect()
+    registry().sessions()
 }
 
 /// A session's hold on a reused browser. Dropping it gives the browser back.
@@ -612,53 +595,24 @@ pub(crate) fn register(
     driver_process: Option<DriverProcess>,
     virtual_display: Option<XvfbProcess>,
 ) -> Lease {
+    crate::common::shutdown::register_idle_closer(close_idle_hook);
     let mut registry = registry();
     let id = registry.insert_leased(key, address, driver_process, virtual_display);
     ensure_reaper(&mut registry);
     Lease { id: Some(id) }
 }
 
-/// A session for `config` on a reused browser, or on a new one that is then
-/// kept for reuse.
-pub(crate) async fn connect(config: BrowserConfig) -> Result<BrowserSession, SeleniumBaseError> {
-    let key = ReuseKey::of(&config);
-    while let Some((id, address)) = lease_idle(&key) {
-        let lease = Lease { id: Some(id) };
-        match attach(&config, &address).await {
-            Ok(driver) => {
-                debug!(session = %address.session_id, "reusing a browser");
-                return BrowserSession::attached_with_login(
-                    &config,
-                    driver,
-                    lease,
-                    &address.capabilities,
-                )
-                .await;
-            }
-            Err(error) => {
-                warn!(
-                    %error,
-                    session = %address.session_id,
-                    "a browser kept for reuse cannot be used again; closing it"
-                );
-                lease.discard();
-            }
-        }
-    }
-    let mut session = BrowserSession::connect_new(config).await?;
-    session.share(key);
-    Ok(session)
-}
-
 /// Leases an idle browser for `key` from the registry of this process. The
 /// registry is locked only for the call.
-fn lease_idle(key: &ReuseKey) -> Option<(u64, SessionAddress)> {
-    registry().lease(key)
+pub(crate) fn lease_idle(key: &ReuseKey) -> Option<(Lease, SessionAddress)> {
+    registry()
+        .lease(key)
+        .map(|(id, address)| (Lease { id: Some(id) }, address))
 }
 
 /// A client attached to the session at `address`, after the browser was
 /// cleaned for the next test.
-async fn attach(
+pub(crate) async fn attach(
     config: &BrowserConfig,
     address: &SessionAddress,
 ) -> Result<WebDriver, SeleniumBaseError> {
@@ -668,7 +622,7 @@ async fn attach(
         .map_or(DEFAULT_REQUEST_TIMEOUT, Duration::from_secs);
     let client = AttachClient::new(address, timeout)?;
     crate::install_tls_provider();
-    let server_url = crate::browser::session::server_url_for_joins(&address.server_url);
+    let server_url = crate::base::config::server_url_for_joins(&address.server_url);
     let driver = WebDriver::builder(server_url.as_str(), thirtyfour::Capabilities::new())
         .client(client)
         .request_timeout(timeout)
@@ -685,13 +639,15 @@ async fn attach(
 
 /// Cleans a reused browser for the next test. See the
 /// [module documentation](self#how-it-works).
-async fn reset(
+pub(crate) async fn reset(
     driver: &WebDriver,
     config: &BrowserConfig,
     crumbs: bool,
 ) -> Result<(), SeleniumBaseError> {
     // An open dialog would make the commands below fail.
-    let _ = driver.dismiss_alert().await;
+    if let Err(error) = driver.dismiss_alert().await {
+        tracing::debug!(%error, "dismiss_alert before session reuse reset returned error");
+    }
     let windows = driver.windows().await?;
     if let Some((first, others)) = windows.split_first() {
         for window in others {
@@ -708,7 +664,9 @@ async fn reset(
     if !cleared {
         driver.delete_all_cookies().await?;
     }
-    let _ = driver.execute(CLEAR_STORAGE, Vec::new()).await;
+    if let Err(error) = driver.execute(CLEAR_STORAGE, Vec::new()).await {
+        tracing::debug!(%error, "failed to clear storage before session reuse");
+    }
     driver.goto("about:blank").await?;
     Ok(())
 }
@@ -729,7 +687,8 @@ struct AttachClient {
 impl AttachClient {
     fn new(address: &SessionAddress, timeout: Duration) -> Result<Self, SeleniumBaseError> {
         let http = http_client(timeout).map_err(|error| {
-            SeleniumBaseError::unsupported(format!("cannot build an HTTP client: {error}"))
+            SeleniumBaseError::unsupported(format!("cannot build an HTTP client: {error:#}"))
+                .with_source(error)
         })?;
         Ok(Self {
             http,
@@ -774,7 +733,10 @@ impl HttpClient for AttachClient {
         // A client of its own, for a runtime other than the one this one was
         // made in.
         Arc::new(Self {
-            http: http_client(self.timeout).unwrap_or_default(),
+            http: http_client(self.timeout).unwrap_or_else(|error| {
+                tracing::warn!(%error, "failed to build HttpClient for reused session; using default client");
+                reqwest::Client::default()
+            }),
             timeout: self.timeout,
             session: self.session.clone(),
         })
@@ -784,7 +746,7 @@ impl HttpClient for AttachClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::browser::config::{Browser, DriverMode};
+    use crate::base::config::{Browser, DriverMode};
 
     /// A clock that moves only when told to.
     struct FakeClock(Mutex<Instant>);
@@ -1150,23 +1112,16 @@ mod tests {
     }
 }
 
-/// `BaseCase` and `BrowserSession` with reuse on, against the mock WebDriver
-/// of `webdriver_support`.
+/// `Registry::shutdown` against the mock WebDriver (keeps `entries` private).
 #[cfg(test)]
-mod tests_with_a_driver {
-    use crate::error::ErrorKind;
-    use std::sync::atomic::{AtomicBool, Ordering};
-
+mod shutdown_driver_tests {
     use super::*;
-    use crate::BaseCase;
-    use crate::api::base_case::webdriver_support::{MockWebDriver, Reply, Seen};
-    use crate::browser::config::Browser;
+    use crate::common::webdriver_mock::{MockWebDriver, Reply, Seen};
 
     fn method_and_path(request: &Seen) -> (&str, &str) {
         (request.method.as_str(), request.path.as_str())
     }
 
-    /// A mock browser with the windows `windows`.
     fn mock_with_windows(windows: &'static [&'static str]) -> MockWebDriver {
         MockWebDriver::start(json!({ "browserName": "chrome" }), move |request| {
             match method_and_path(request) {
@@ -1176,337 +1131,12 @@ mod tests_with_a_driver {
         })
     }
 
-    /// A configuration that reuses browsers of `driver`. The server's address
-    /// is part of the key, so the tests do not share browsers with each other.
-    fn reusing(driver: &MockWebDriver) -> BrowserConfig {
-        // Most of these tests look at how a browser is cleaned, cookies included,
-        // which is what crumbs ask for; the process-wide setting is on for all of
-        // them, and `cookies_are_kept_unless_crumbs_are_on` calls `reset` itself.
-        set_crumbs(true);
-        let mut config = BrowserConfig::builder()
-            .webdriver_url(driver.url())
-            .reuse_session(true)
-            .build()
-            .expect("a valid config");
-        config.session.auto_start_driver = false;
-        config
-    }
-
-    fn new_session_requests(driver: &MockWebDriver) -> usize {
-        driver
-            .requests("/session")
-            .iter()
-            .filter(|request| request.method == "POST")
-            .count()
-    }
-
     fn ended_sessions(driver: &MockWebDriver) -> usize {
         driver
             .requests("")
             .iter()
             .filter(|request| request.method == "DELETE")
             .count()
-    }
-
-    /// Runs `work` on a Tokio runtime of its own on another thread, as a second
-    /// `#[tokio::test]` would.
-    fn on_another_runtime<T, F, Fut>(work: F) -> T
-    where
-        F: FnOnce() -> Fut + Send + 'static,
-        Fut: std::future::Future<Output = T>,
-        T: Send + 'static,
-    {
-        std::thread::spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(work())
-        })
-        .join()
-        .unwrap()
-    }
-
-    #[tokio::test]
-    async fn a_second_case_on_another_runtime_attaches_to_the_first_browser() {
-        let driver = mock_with_windows(&["w1"]);
-        let config = reusing(&driver);
-
-        let first_config = config.clone();
-        let first_id = on_another_runtime(move || async move {
-            let mut first = BaseCase::new(first_config).await.unwrap();
-            let id = first.session_id();
-            first.quit().await.unwrap();
-            id
-        });
-        let before = driver.all_requests().len();
-
-        let mut second = BaseCase::new(config).await.unwrap();
-        assert_eq!(second.session_id(), first_id);
-        second.quit().await.unwrap();
-
-        assert_eq!(
-            new_session_requests(&driver),
-            1,
-            "only the first case starts a browser"
-        );
-        assert_eq!(
-            ended_sessions(&driver),
-            0,
-            "quitting gives the browser back"
-        );
-        let sent: Vec<(String, String)> = driver.all_requests()[before..]
-            .iter()
-            .map(|r| (r.method.clone(), r.path.clone()))
-            .collect();
-        let at = |method: &str, path: &str| {
-            sent.iter()
-                .position(|(m, p)| m == method && p == path)
-                .unwrap_or_else(|| panic!("{method} {path} was not sent: {sent:?}"))
-        };
-        let (dismiss, windows, cookies, storage, blank) = (
-            at("POST", "/alert/dismiss"),
-            at("GET", "/window/handles"),
-            at("POST", "/goog/cdp/execute"),
-            at("POST", "/execute/sync"),
-            at("POST", "/url"),
-        );
-        assert!(
-            dismiss < windows && windows < cookies && cookies < storage && storage < blank,
-            "{sent:?}"
-        );
-        let requests = driver.all_requests();
-        let cdp = &requests[before + cookies];
-        assert_eq!(cdp.body["cmd"], "Network.clearBrowserCookies");
-        assert_eq!(requests[before + blank].body["url"], "about:blank");
-    }
-
-    #[tokio::test]
-    async fn every_window_but_the_first_is_closed() {
-        let driver = mock_with_windows(&["w1", "w2", "w3"]);
-        let config = reusing(&driver);
-        BaseCase::new(config.clone())
-            .await
-            .unwrap()
-            .quit()
-            .await
-            .unwrap();
-        let before = driver.all_requests().len();
-
-        let mut second = BaseCase::new(config).await.unwrap();
-        second.quit().await.unwrap();
-
-        let windows: Vec<String> = driver.all_requests()[before..]
-            .iter()
-            .filter(|r| r.path == "/window" && r.method != "GET")
-            .map(|r| match r.method.as_str() {
-                "DELETE" => "close".to_owned(),
-                _ => format!("to {}", r.body["handle"].as_str().unwrap_or_default()),
-            })
-            .collect();
-        assert_eq!(windows, ["to w2", "close", "to w3", "close", "to w1"]);
-    }
-
-    /// `reset` run by hand on a new session of `driver`, with `crumbs` as given.
-    async fn reset_by_hand(driver: &MockWebDriver, config: &BrowserConfig, crumbs: bool) {
-        crate::install_tls_provider();
-        let url = crate::browser::session::server_url_for_joins(driver.url());
-        let web = thirtyfour::WebDriver::new(url, thirtyfour::DesiredCapabilities::chrome())
-            .await
-            .unwrap();
-        reset(&web, config, crumbs).await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn cookies_are_kept_unless_crumbs_are_on() {
-        let driver = mock_with_windows(&["w1"]);
-        let config = reusing(&driver);
-
-        reset_by_hand(&driver, &config, false).await;
-        assert!(
-            driver.requests("/goog/cdp/execute").is_empty(),
-            "no cookie is deleted without crumbs"
-        );
-        assert!(
-            driver
-                .requests("/cookie")
-                .iter()
-                .all(|r| r.method != "DELETE")
-        );
-        // The rest of the cleaning is the same either way.
-        assert!(
-            !driver.requests("/execute/sync").is_empty(),
-            "storage is cleared"
-        );
-        assert!(
-            driver
-                .requests("/url")
-                .iter()
-                .any(|r| r.body["url"] == "about:blank")
-        );
-
-        reset_by_hand(&driver, &config, true).await;
-        let cdp = driver.requests("/goog/cdp/execute");
-        assert_eq!(cdp.len(), 1, "crumbs delete the cookies");
-        assert_eq!(cdp[0].body["cmd"], "Network.clearBrowserCookies");
-    }
-
-    #[test]
-    fn crumbs_are_read_from_the_environment_variable() {
-        assert!(!parse_crumbs(None).unwrap());
-        assert!(!parse_crumbs(Some("  ")).unwrap());
-        for on in ["1", "true", "YES", " on "] {
-            assert!(parse_crumbs(Some(on)).unwrap(), "{on}");
-        }
-        for off in ["0", "false", "No", "off"] {
-            assert!(!parse_crumbs(Some(off)).unwrap(), "{off}");
-        }
-        let error = parse_crumbs(Some("maybe")).unwrap_err();
-        assert!(
-            matches!(error.kind(), ErrorKind::InvalidConfig(m)
-            if m.contains("SB_CRUMBS") && m.contains("maybe")),
-            "{error:?}"
-        );
-        set_crumbs(true);
-        assert!(crumbs(), "the setting of the process wins");
-    }
-
-    #[tokio::test]
-    async fn a_firefox_session_deletes_cookies_through_webdriver() {
-        let driver = MockWebDriver::start(json!({ "browserName": "firefox" }), |request| {
-            match method_and_path(request) {
-                ("GET", "/window/handles") => Reply::Value(json!(["w1"])),
-                _ => Reply::Value(Value::Null),
-            }
-        });
-        let config = reusing(&driver)
-            .into_builder()
-            .browser(Browser::Firefox)
-            .build()
-            .expect("a valid config");
-        BaseCase::new(config.clone())
-            .await
-            .unwrap()
-            .quit()
-            .await
-            .unwrap();
-        BaseCase::new(config).await.unwrap().quit().await.unwrap();
-
-        assert_eq!(new_session_requests(&driver), 1);
-        assert!(
-            driver
-                .requests("/cookie")
-                .iter()
-                .any(|r| r.method == "DELETE")
-        );
-        assert!(driver.requests("/goog/cdp/execute").is_empty());
-    }
-
-    #[tokio::test]
-    async fn two_cases_at_once_get_two_browsers_which_are_both_kept() {
-        let driver = mock_with_windows(&["w1"]);
-        let config = reusing(&driver);
-
-        let mut first = BaseCase::new(config.clone()).await.unwrap();
-        let mut second = BaseCase::new(config.clone()).await.unwrap();
-        assert_eq!(
-            new_session_requests(&driver),
-            2,
-            "the first browser is held"
-        );
-        first.quit().await.unwrap();
-        second.quit().await.unwrap();
-
-        let mut third = BaseCase::new(config.clone()).await.unwrap();
-        let mut fourth = BaseCase::new(config).await.unwrap();
-        assert_eq!(new_session_requests(&driver), 2, "both browsers are reused");
-        third.quit().await.unwrap();
-        fourth.quit().await.unwrap();
-        assert_eq!(ended_sessions(&driver), 0);
-    }
-
-    #[tokio::test]
-    async fn a_browser_that_no_longer_answers_is_closed_and_replaced() {
-        let gone = Arc::new(AtomicBool::new(false));
-        let flag = Arc::clone(&gone);
-        let driver =
-            MockWebDriver::start(json!({}), move |request| match method_and_path(request) {
-                ("GET", "/window/handles") if flag.load(Ordering::SeqCst) => {
-                    Reply::Error(404, "invalid session id")
-                }
-                ("GET", "/window/handles") => Reply::Value(json!(["w1"])),
-                _ => Reply::Value(Value::Null),
-            });
-        let config = reusing(&driver);
-        BaseCase::new(config.clone())
-            .await
-            .unwrap()
-            .quit()
-            .await
-            .unwrap();
-        gone.store(true, Ordering::SeqCst);
-
-        let mut second = BaseCase::new(config).await.unwrap();
-        assert_eq!(
-            new_session_requests(&driver),
-            2,
-            "a new browser replaces it"
-        );
-        // The broken one is closed in the background.
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while ended_sessions(&driver) == 0 && Instant::now() < deadline {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        assert_eq!(ended_sessions(&driver), 1);
-        second.quit().await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_case_that_is_dropped_gives_its_browser_back() {
-        let driver = mock_with_windows(&["w1"]);
-        let config = reusing(&driver);
-        drop(BaseCase::new(config.clone()).await.unwrap());
-        BaseCase::new(config).await.unwrap().quit().await.unwrap();
-        assert_eq!(new_session_requests(&driver), 1);
-        assert_eq!(ended_sessions(&driver), 0);
-    }
-
-    #[tokio::test]
-    async fn without_reuse_every_case_starts_and_ends_its_own_session() {
-        let driver = mock_with_windows(&["w1"]);
-        let config = reusing(&driver)
-            .into_builder()
-            .reuse_session(false)
-            .build()
-            .expect("a valid config");
-        BaseCase::new(config.clone())
-            .await
-            .unwrap()
-            .quit()
-            .await
-            .unwrap();
-        BaseCase::new(config).await.unwrap().quit().await.unwrap();
-        assert_eq!(new_session_requests(&driver), 2);
-        assert_eq!(ended_sessions(&driver), 2);
-    }
-
-    #[tokio::test]
-    async fn an_extra_driver_is_never_shared() {
-        let driver = mock_with_windows(&["w1"]);
-        let config = reusing(&driver);
-        let mut sb = BaseCase::new(config.clone()).await.unwrap();
-        sb.new_driver().await.unwrap();
-        sb.quit().await.unwrap();
-        assert_eq!(
-            ended_sessions(&driver),
-            1,
-            "the extra driver's own session ends"
-        );
-        drop(sb);
-        // The first browser was parked, held, and is given back when the case
-        // is dropped; it is reused next.
-        BaseCase::new(config).await.unwrap().quit().await.unwrap();
-        assert_eq!(new_session_requests(&driver), 2);
     }
 
     #[tokio::test]

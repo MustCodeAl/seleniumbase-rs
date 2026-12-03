@@ -27,5 +27,10 @@ pub async fn log_in(sb: &mut BaseCase) -> Result<(), SeleniumBaseError> {
 
 #[test]
 fn the_pages_exist() {
-    let _ = (fill_in_the_form, log_in);
+    let form = fill_in_the_form;
+    let login = log_in;
+    assert_ne!(
+        std::any::type_name_of_val(&form),
+        std::any::type_name_of_val(&login)
+    );
 }

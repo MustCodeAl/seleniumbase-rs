@@ -206,7 +206,7 @@ impl BaseCase {
 #[cfg(test)]
 mod bidi_base_case_tests {
     use super::*;
-    use crate::browser::config::BrowserConfig;
+    use crate::base::config::BrowserConfig;
 
     #[tokio::test]
     async fn base_case_without_session_returns_session_not_started() {

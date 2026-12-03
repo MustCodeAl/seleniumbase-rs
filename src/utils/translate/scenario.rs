@@ -90,7 +90,7 @@ pub fn scenario_to_english(json: &str) -> String {
 
 /// Where the closing quote of the string that opens at `start` is, as an index
 /// one past it. A string that never closes ends at the end of the text.
-fn string_end(bytes: &[u8], start: usize) -> usize {
+pub(crate) fn string_end(bytes: &[u8], start: usize) -> usize {
     let mut i = start + 1;
     while i < bytes.len() {
         match bytes[i] {

@@ -1,0 +1,931 @@
+use super::*;
+
+/// The error of a token that would not open. The library's own error names the cipher and its
+/// hint is about browsers; the usual cause is the passphrase, which the person gave.
+pub(crate) fn wrong_passphrase(
+    error: seleniumbase_rs::SeleniumBaseError,
+) -> seleniumbase_rs::SeleniumBaseError {
+    if error.is_authentication() {
+        seleniumbase_rs::SeleniumBaseError::invalid_config(
+            "decryption failed: the passphrase in SB_ENCRYPTION_KEY is wrong, or the token \
+             was modified",
+        )
+    } else {
+        error
+    }
+}
+
+/// Return the on-disk path a URL-ish argument points at, when it is local.
+pub(crate) fn local_path_for(url: &str) -> Option<PathBuf> {
+    let candidate = match url.strip_prefix("file://") {
+        Some(rest) => PathBuf::from(rest),
+        None if url.contains("://") => return None,
+        None => PathBuf::from(url),
+    };
+    candidate.exists().then_some(candidate)
+}
+
+/// Turn a local path or URL into something a browser can navigate to.
+pub(crate) fn navigable_url(url: &str) -> Result<String, Box<dyn std::error::Error>> {
+    match local_path_for(url) {
+        Some(path) if !url.starts_with("file://") => {
+            let absolute = std::fs::canonicalize(&path)?;
+            Ok(format!("file://{}", absolute.display()))
+        }
+        _ => Ok(url.to_string()),
+    }
+}
+
+/// Async version of [`navigable_url`] for commands already inside the Tokio runtime.
+pub(crate) async fn navigable_url_async(url: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let candidate = match url.strip_prefix("file://") {
+        Some(rest) => Some(PathBuf::from(rest)),
+        None if url.contains("://") => None,
+        None => Some(PathBuf::from(url)),
+    };
+    if let Some(path) = candidate
+        && !url.starts_with("file://")
+        && tokio::fs::try_exists(&path).await?
+    {
+        let absolute = tokio::fs::canonicalize(&path).await?;
+        return Ok(format!("file://{}", absolute.display()));
+    }
+    Ok(url.to_string())
+}
+
+/// Solves the CAPTCHA on the open page, then checks what the caller expects of the page
+/// after it.
+///
+/// Prints what the solver did. `expect_text` (any letter case) must be in the text of the
+/// page within `wait` seconds, which is how a run shows that the site's own page loaded and
+/// not only that the challenge went away. `expect_cookie` must be among the browser's cookies.
+pub(crate) async fn solve_captcha_and_expect(
+    sb: &BaseCase,
+    expect_text: Option<&str>,
+    expect_cookie: Option<&str>,
+    wait: u64,
+) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
+    if !sb.is_cdp_mode_active() {
+        return Err(seleniumbase_rs::SeleniumBaseError::unsupported(
+            "solve-captcha presses with DevTools input events: add --cdp or --uc",
+        ));
+    }
+
+    let options = seleniumbase_rs::sb_cdp::SolveOptions::default();
+    match sb.solve_captcha_with(&options).await? {
+        Some(solved) => println!("Solved a {} CAPTCHA: {solved}", solved.captcha),
+        None => println!("No supported CAPTCHA was found on the page."),
+    }
+    if let Some(text) = expect_text {
+        let needle = serde_json::to_string(&text.to_lowercase())?;
+        let script = format!(
+            "return !!document.body && document.body.innerText.toLowerCase().includes({needle});"
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(wait);
+        while sb.execute_script(&script).await? != Value::Bool(true) {
+            if std::time::Instant::now() >= deadline {
+                return Err(seleniumbase_rs::SeleniumBaseError::assertion_failed(
+                    format!(
+                        "the text '{text}' is not on the page {wait} seconds after the CAPTCHA"
+                    ),
+                ));
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        }
+        println!("The page shows '{text}'.");
+    }
+    if let Some(name) = expect_cookie {
+        let cookies = sb.cookies().await?;
+        if !cookies.iter().any(|cookie| cookie.name == name) {
+            return Err(seleniumbase_rs::SeleniumBaseError::assertion_failed(
+                format!("the browser holds no cookie named '{name}'"),
+            ));
+        }
+        println!("The browser holds the cookie '{name}'.");
+    }
+    Ok(())
+}
+
+/// Creates the parent folder of `path` if it does not already exist.
+pub(crate) async fn ensure_parent_dir(path: &Path) -> std::io::Result<()> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    Ok(())
+}
+
+/// Writes `bytes` to `path`, creating the folder it names first.
+pub(crate) async fn write_creating_parent(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    ensure_parent_dir(path).await?;
+    tokio::fs::write(path, bytes).await
+}
+
+/// Returns whether `path` currently exists as a directory without blocking the runtime.
+pub(crate) async fn path_is_dir(path: &Path) -> bool {
+    match tokio::fs::metadata(path).await {
+        Ok(meta) => meta.is_dir(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => {
+            tracing::debug!(path = %path.display(), %error, "cannot inspect directory metadata");
+            false
+        }
+    }
+}
+
+/// Returns file size in bytes if `path` can be stat'd, logging non-NotFound errors cleanly.
+pub(crate) async fn file_len_or_zero(path: &Path) -> u64 {
+    match tokio::fs::metadata(path).await {
+        Ok(meta) => meta.len(),
+        Err(error) => {
+            tracing::debug!(path = %path.display(), %error, "cannot read saved file size");
+            0
+        }
+    }
+}
+
+impl Commands {
+    /// Whether the command starts a browser through `BaseCase`, so that the plugins the
+    /// command line names must exist and are given to that browser.
+    ///
+    /// `devtools` is not here: it starts a browser of its own, in the Pure CDP engine, and
+    /// checks and gives it the plugins itself. `test` is not here either: the tests it runs
+    /// are built by the project, with the plugins the project has, so it only passes the
+    /// names on.
+    pub(crate) fn launches_browser(&self) -> bool {
+        match self {
+            Self::Version
+            | Self::PatchChromedriver { .. }
+            | Self::PatchChrome { .. }
+            | Self::Encrypt { .. }
+            | Self::Decrypt { .. }
+            | Self::Doctor(_)
+            | Self::Methods
+            | Self::Prompt(_)
+            | Self::Install { .. }
+            | Self::Test(_)
+            | Self::GridHub(_)
+            | Self::GridNode(_)
+            | Self::Proxy(_)
+            | Self::Download(_)
+            | Self::Translate(_)
+            | Self::Convert(_)
+            | Self::Mkdir(_)
+            | Self::Mkfile(_)
+            | Self::Commander { .. }
+            | Self::Recorder
+            | Self::Caseplans { .. }
+            | Self::Bdd { .. }
+            | Self::Print(_)
+            | Self::ExtractObjects(_)
+            | Self::InjectObjects(_)
+            | Self::Objectify(_)
+            | Self::RevertObjects(_)
+            | Self::Mkpres(_)
+            | Self::Mkchart(_)
+            | Self::Completions { .. }
+            | Self::ImportPython { .. }
+            | Self::ImportPlaywright { .. }
+            | Self::ImportPuppeteer { .. }
+            | Self::Devtools { .. }
+            | Self::Plugin(_)
+            | Self::Trace(_) => false,
+            #[cfg(feature = "turso")]
+            Self::Report(_) => false,
+            _ => true,
+        }
+    }
+
+    /// Whether the command speaks the DevTools Protocol, so that it needs a
+    /// session with a DevTools connection when no mode was asked for.
+    pub(crate) fn needs_devtools(&self) -> bool {
+        matches!(
+            self,
+            Self::Cdp { .. }
+                | Self::CacheClear
+                | Self::CdpClickElement { .. }
+                | Self::CdpTypeText { .. }
+                | Self::PrintPdf { .. }
+                | Self::PdfText { .. }
+                | Self::AssertPdfText { .. }
+        )
+    }
+
+    /// Whether the command acts on, or reads, the page the browser is on. Every `sbrs`
+    /// command starts a fresh browser, so such a command needs a start page (`--url`,
+    /// `SB_START_PAGE` or the settings file) and is refused without one, before any browser
+    /// starts. `cdp` is exempt: it speaks to the browser, not to a page.
+    pub(crate) fn needs_page(&self) -> bool {
+        self.acts_on_page()
+            || self.changes_profile()
+            || matches!(
+                self,
+                // Read what the page holds.
+                Self::Text { .. }
+                        | Self::Attribute { .. }
+                        | Self::Property { .. }
+                        | Self::Value { .. }
+                        | Self::Title
+                        | Self::Url
+                        | Self::Cookies
+                        | Self::LocalStorageGet { .. }
+                        | Self::WindowPosition
+                        | Self::IsElementVisible { .. }
+                        | Self::IsTextVisible { .. }
+                        | Self::IsChecked { .. }
+                        | Self::IsLinkTextVisible { .. }
+                        | Self::IsPartialLinkTextVisible { .. }
+                        | Self::AssertElement { .. }
+                        | Self::AssertTextVisible { .. }
+                        | Self::AssertTextNotVisible { .. }
+                        | Self::AssertAttribute { .. }
+                        | Self::AssertTitle { .. }
+                        | Self::AssertLinkText { .. }
+                        | Self::WaitForText { .. }
+                        | Self::WaitForElementPresent { .. }
+                        | Self::WaitForElementNotVisible { .. }
+                        | Self::WaitForReadyStateComplete
+                        | Self::Screenshot { .. }
+                        | Self::SaveSource { .. }
+                        | Self::SaveCookies { .. }
+                        // Answer an alert that the page opens when it loads.
+                        | Self::AcceptAlert
+                        | Self::DismissAlert
+                        | Self::AlertText
+                        | Self::TypeAlertText { .. }
+                        | Self::WaitForAndAcceptAlert { .. }
+                        | Self::WaitForAndDismissAlert { .. }
+            )
+    }
+
+    /// Whether the command changes the page, so that where the browser ended up is worth
+    /// saying: these print `Now at: <url> (<title>)` after they act.
+    pub(crate) fn acts_on_page(&self) -> bool {
+        matches!(
+            self,
+            Self::Hover { .. }
+                | Self::HoverAndClick { .. }
+                | Self::SelectOption { .. }
+                | Self::DragAndDrop { .. }
+                | Self::CdpClickElement { .. }
+                | Self::CdpTypeText { .. }
+                | Self::AddText { .. }
+                | Self::SendKeys { .. }
+                | Self::ClickVisibleElements { .. }
+                | Self::HighlightClick { .. }
+                | Self::CheckIfUnchecked { .. }
+                | Self::UncheckIfChecked { .. }
+                | Self::HumanType { .. }
+                | Self::HumanClick { .. }
+                | Self::SmoothScrollTo { .. }
+                | Self::UcClick { .. }
+                | Self::UcType { .. }
+                | Self::SolveCaptcha { .. }
+                | Self::ClickPartialLinkText { .. }
+        )
+    }
+
+    /// Whether the command's only lasting effect is on the browser profile (cookies, local
+    /// storage, the cache). A fresh browser throws its profile away, so these need
+    /// `--user-data-dir`.
+    pub(crate) fn changes_profile(&self) -> bool {
+        matches!(
+            self,
+            Self::ClearCookies
+                | Self::LoadCookies { .. }
+                | Self::SetLocalStorageItem { .. }
+                | Self::RemoveLocalStorageItem { .. }
+                | Self::ClearLocalStorage
+                | Self::CacheClear
+        )
+    }
+
+    /// Whether the command names the page it opens itself, so a start page is a second one.
+    pub(crate) fn opens_own_url(&self) -> bool {
+        matches!(
+            self,
+            Self::Open { .. }
+                | Self::Smoke { .. }
+                | Self::DownloadFile { .. }
+                | Self::PrintPdf { .. }
+                | Self::PdfText { .. }
+                | Self::AssertPdfText { .. }
+        )
+    }
+}
+
+/// The name a command is typed as (`text`), for what a refusal says about it.
+pub(crate) fn command_name(command: &Commands) -> String {
+    let debug = format!("{command:?}");
+    let variant: String = debug
+        .chars()
+        .take_while(char::is_ascii_alphanumeric)
+        .collect();
+    let mut name = String::with_capacity(variant.len() + 4);
+    for (at, letter) in variant.chars().enumerate() {
+        if letter.is_ascii_uppercase() {
+            if at > 0 {
+                name.push('-');
+            }
+            name.push(letter.to_ascii_lowercase());
+        } else {
+            name.push(letter);
+        }
+    }
+    name
+}
+
+/// Refuses what only the command and its options together show to be a mistake.
+///
+/// `start_page_given` is whether the command line itself named a start page (`start_page` is
+/// the page after the command line, `SB_START_PAGE` and the settings file have been
+/// merged), and `user_data_dir` the profile folder the same sources name.
+///
+/// # Errors
+///
+/// An [`ArgumentError`] for a page command with no page to act on, a command that changes
+/// the profile with no profile to keep, and a command that opens a URL of its own given a
+/// start page on the command line.
+pub(crate) fn check_page_arguments(
+    command: &Commands,
+    start_page_given: bool,
+    start_page: Option<&str>,
+    user_data_dir: Option<&str>,
+) -> Result<(), ArgumentError> {
+    let name = command_name(command);
+    if start_page_given && command.opens_own_url() {
+        return Err(ArgumentError::new(
+            &name,
+            format!("{name} opens its own URL; leave out --start-page"),
+        ));
+    }
+    if command.needs_page() && start_page.is_none() {
+        return Err(ArgumentError::new(
+            &name,
+            format!(
+                "{name} acts on a page, and every sbrs command starts a fresh browser; give the \
+             page: sbrs --url https://example.com {name} …"
+            ),
+        ));
+    }
+    if command.changes_profile() && user_data_dir.is_none() {
+        return Err(ArgumentError::new(
+            &name,
+            format!(
+                "{name} changes the profile, which a fresh browser throws away; add --user-data-dir DIR"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// What a page command does after it has acted and before its browser quits.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PageEnd {
+    /// Print `Now at: <url> (<title>)`, so a click that navigates shows where it went.
+    pub(crate) now_at: bool,
+    /// Save a screenshot to `latest_logs/` and print its path (the global `--save-screenshot`).
+    pub(crate) screenshot: bool,
+}
+
+impl PageEnd {
+    /// Says where the browser is and saves the screenshot, as asked, and quits the browser.
+    pub(crate) async fn finish(self, sb: &mut BaseCase) -> Result<(), Box<dyn std::error::Error>> {
+        if self.now_at {
+            let url = sb.current_url().await?;
+            let title = sb.title().await?;
+            println!("Now at: {url} ({title})");
+        }
+        if self.screenshot {
+            let path = sb.save_screenshot_to_logs().await?;
+            println!("Saved screenshot: {}", path.display());
+        }
+        sb.quit().await?;
+        Ok(())
+    }
+}
+
+/// Turns a start page into a URL a browser can open: a local path becomes a `file://` URL, a
+/// bare host gets `https://`, and anything with a scheme (`about:blank`, `data:`) stays as it is.
+pub(crate) fn start_page_url(page: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let url = navigable_url(page)?;
+    let has_scheme = url.contains("://")
+        || ["about:", "data:", "blob:", "javascript:"]
+            .iter()
+            .any(|scheme| url.starts_with(scheme));
+    Ok(if has_scheme {
+        url
+    } else {
+        format!("https://{url}")
+    })
+}
+
+impl Commands {
+    /// Whether the command opens no page of its own and takes none: the commands that read
+    /// files, write files or print. A marker for the tests.
+    #[cfg(test)]
+    pub(crate) fn opens_no_page(&self) -> bool {
+        !self.launches_browser()
+    }
+}
+
+/// Download `url` to `dest` over plain HTTP. Returns the number of bytes written.
+pub(crate) async fn http_download(
+    url: &str,
+    dest: &Path,
+) -> Result<u64, Box<dyn std::error::Error>> {
+    seleniumbase_rs::install_tls_provider();
+    let bytes = reqwest::get(url).await?.error_for_status()?.bytes().await?;
+    write_creating_parent(dest, &bytes).await?;
+    Ok(bytes.len() as u64)
+}
+
+/// Resolve `url` to a PDF on disk, rendering the page when it is not already a PDF.
+///
+/// Returns the PDF path plus an optional scratch directory that must outlive it.
+#[cfg(feature = "pdf")]
+pub(crate) async fn resolve_pdf(
+    sb: &mut BaseCase,
+    url: &str,
+    save_pdf: Option<&str>,
+) -> Result<(PathBuf, Option<tempfile::TempDir>), Box<dyn std::error::Error>> {
+    if let Some(path) = local_path_for(url) {
+        if looks_like_pdf(url) {
+            return Ok((path, None));
+        }
+    } else if looks_like_pdf(url) && !url.contains("://") {
+        return Err(format!("PDF file not found: {url}").into());
+    }
+
+    let (holder, path) = match save_pdf {
+        Some(target) => (None, PathBuf::from(target)),
+        None => {
+            let dir = tempfile::tempdir()?;
+            let path = dir.path().join("page.pdf");
+            (Some(dir), path)
+        }
+    };
+    ensure_parent_dir(&path).await?;
+    let target = path.to_str().ok_or("PDF output path is not valid UTF-8")?;
+
+    if looks_like_pdf(url) {
+        http_download(url, &path).await?;
+    } else {
+        sb.open(&navigable_url_async(url).await?).await?;
+        sb.print_to_pdf(target).await?;
+    }
+    Ok((path, holder))
+}
+
+/// The passphrase for `encrypt` and `decrypt`.
+///
+/// It is read from the environment and not from an argument, so it does not
+/// end up in shell history or a process listing.
+pub(crate) fn encryption_passphrase() -> Result<secrecy::SecretString, Box<dyn std::error::Error>> {
+    match std::env::var("SB_ENCRYPTION_KEY") {
+        Ok(passphrase) if !passphrase.is_empty() => Ok(secrecy::SecretString::from(passphrase)),
+        _ => Err("set the SB_ENCRYPTION_KEY environment variable to the passphrase to use".into()),
+    }
+}
+
+/// `value` if given, otherwise all of standard input without its trailing
+/// newline, so `echo secret | sbrs encrypt` works.
+pub(crate) fn text_or_stdin(value: Option<String>) -> Result<String, Box<dyn std::error::Error>> {
+    if let Some(value) = value {
+        return Ok(value);
+    }
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
+    Ok(text.trim_end_matches(['\n', '\r']).to_owned())
+}
+
+/// Runs `download server`: saves the Selenium Server jar, then prints where it is and its
+/// SHA-256, saying whether that was checked against the checksum pinned in this build.
+pub(crate) async fn run_download(
+    command: &args::tools::DownloadCommand,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let args::tools::DownloadCommand::Server(server) = command;
+    let folder = Path::new(seleniumbase_rs::browser::binaries::DOWNLOADS_DIR);
+    let jar = sb_grid::download_server(server.version.as_deref(), folder).await?;
+    println!("{}", jar.path.display());
+    if jar.reused {
+        eprintln!("It was downloaded already.");
+    }
+    if jar.verified {
+        println!(
+            "SHA-256 {}: verified against the checksum pinned in this build",
+            jar.sha256
+        );
+    } else {
+        println!(
+            "SHA-256 {}: not verified (only Selenium Server {} has a checksum pinned in this build)",
+            jar.sha256,
+            sb_grid::SERVER_VERSION
+        );
+    }
+    Ok(())
+}
+
+/// Runs `grid-hub` or `grid-node` and prints what happened.
+pub(crate) async fn run_grid(
+    role: GridRole,
+    args: &GridArgs,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut command = sb_grid::GridCommand::new(role, args.action.into(), default_state_dir());
+    command.jar = args.jar.clone();
+    command.java = args.java.clone();
+    command.host = args.host.clone();
+    command.port = args.port;
+    command.hub = args.hub.clone();
+    command.session_timeout = args.session_timeout.map(Duration::from_secs);
+    command.wait = Duration::from_secs(args.wait);
+    command.verbose = args.verbose;
+    command.skip_port_check = args.skip_port_check;
+    command.extra_args = args.extra_args.clone();
+    for line in sb_grid::run(&command).await? {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+/// `sbrs recorder`: the Recorder terminal app. The options of the command line that name what
+/// its form asks for (the page, the browser, Stealth Mode, how the recording ends and what it is
+/// written as) are the form's first answers, as Python's app reads them from its command line.
+#[cfg(feature = "tui")]
+pub(crate) fn run_recorder_app(args: &Cli) -> Result<(), Box<dyn std::error::Error>> {
+    let start = recorder_tui::Start {
+        url: args.start_page.clone(),
+        browser: args.browser.map(|browser| browser.name().to_owned()),
+        uc: args.uc || args.cdp,
+        esc_end: args.esc_end,
+        behave: args.recorder.rec_gherkin,
+        sb_mgr: args.recorder.rec_script,
+        sb_cdp: args.rec_sb_cdp,
+    };
+    if let Err(e) = recorder_tui::run(&start) {
+        eprintln!("Failed to run the recorder: {e}");
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+/// What the commands that are terminal apps do in a build without the `tui`
+/// feature: say how to get it, and leave the terminal alone.
+#[cfg(not(feature = "tui"))]
+pub(crate) fn no_terminal_ui() -> ! {
+    eprintln!(
+        "this sbrs was built without the terminal UI; reinstall it with \
+         `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs \
+         seleniumbase-rs-cli --features tui`"
+    );
+    std::process::exit(2);
+}
+
+/// What `pdf-text` and `assert-pdf-text` do in a build without the `pdf`
+/// feature: say how to get it, before a browser is started.
+#[cfg(not(feature = "pdf"))]
+pub(crate) fn no_pdf_support() -> ! {
+    eprintln!(
+        "this sbrs was built without PDF text extraction; reinstall it with \
+         `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs \
+         seleniumbase-rs-cli --features pdf`"
+    );
+    std::process::exit(2);
+}
+
+/// Where the file-generating commands create files: the current directory.
+pub(crate) fn here(replace: bool) -> Scaffold {
+    Scaffold::new(".").replacing(replace)
+}
+
+/// Reports what a file-generating command created, or why it could not: the
+/// reason goes to standard error and the exit status is 1.
+pub(crate) fn report_created(outcome: Result<Vec<PathBuf>, ScaffoldError>) {
+    match outcome {
+        Ok(paths) => {
+            for path in paths {
+                println!("Created {}", path.display());
+            }
+        }
+        Err(error) => {
+            eprintln!("sbrs: {error}");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// `error` with what the command was doing in front of its message.
+///
+/// The result is an I/O error of the same kind, so `main` still gives it the
+/// exit status of a failed local file operation.
+pub(crate) fn context(doing: &str, error: std::io::Error) -> std::io::Error {
+    std::io::Error::new(error.kind(), format!("failed to {doing}: {error}"))
+}
+
+/// What `sbrs doctor` found wrong, each problem with how to fix it: the error that gives the
+/// command a failing exit status (1, "a check failed") unless `--warn-only` is given.
+#[derive(Debug)]
+pub(crate) struct DoctorFailed {
+    pub(crate) problems: Vec<String>,
+}
+
+impl std::fmt::Display for DoctorFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let count = self.problems.len();
+        let noun = if count == 1 { "problem" } else { "problems" };
+        write!(f, "sbrs doctor found {count} {noun}")?;
+        for problem in &self.problems {
+            write!(f, "\n  - {problem}")?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for DoctorFailed {}
+
+/// The download `sbrs install chromedriver` runs, with no version: the driver for the
+/// installed Chrome. It does not download a browser.
+pub(crate) async fn install_doctor_chromedriver()
+-> Result<PathBuf, Box<dyn std::error::Error + Send + Sync>> {
+    let request =
+        args_install::request(DriverArg::Chromedriver, None, /* path = */ false, None)?;
+    let installed = sb_install::install(&request).await?;
+    Ok(installed.path)
+}
+
+pub(crate) fn print_doctor_config(
+    runtime: &RuntimeConfig,
+    problems: &[seleniumbase_rs::SeleniumBaseError],
+    webdriver_url: &str,
+    chrome_bin_variable: Option<&Path>,
+) {
+    for problem in problems {
+        println!("Invalid variable, default used: {problem}");
+    }
+    println!("SB_WEBDRIVER_URL: {webdriver_url}");
+    println!(
+        "SB_CHROME_BIN: {}",
+        chrome_bin_variable
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "(auto-detect)".to_owned())
+    );
+    println!(
+        "SB_PATCH_CACHE_DIR: {}",
+        runtime
+            .patch_cache_dir
+            .as_deref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "(platform cache)".to_owned())
+    );
+    println!(
+        "SB_LOG_LEVEL: {}",
+        runtime
+            .log_level
+            .as_deref()
+            .unwrap_or("(unset: RUST_LOG, then info)")
+    );
+    println!("SB_LOG_FORMAT: {:?}", runtime.log_format);
+    println!(
+        "SB_SHUTDOWN_TIMEOUT_SECS: {}",
+        runtime.shutdown_timeout.as_secs()
+    );
+}
+
+pub(crate) fn inspect_doctor_browser(
+    chrome_bin: Option<&Path>,
+    failures: &mut Vec<String>,
+) -> bool {
+    println!();
+    println!("Browser binary");
+    match chrome_bin {
+        Some(path) if path.exists() => {
+            println!("  Found: {}", path.display());
+            true
+        }
+        Some(path) => {
+            println!("  Configured path missing: {}", path.display());
+            println!("  Hint: set SB_CHROME_BIN to a valid Chrome/Chromium executable");
+            failures.push(format!(
+                "the browser at {} does not exist: set SB_CHROME_BIN to a valid Chrome or \
+                 Chromium executable",
+                path.display()
+            ));
+            false
+        }
+        None => {
+            println!("  Not found");
+            println!("  Hint: install Google Chrome/Chromium or set SB_CHROME_BIN");
+            failures.push(
+                "no Chrome or Chromium was found: install Google Chrome or Chromium, or set \
+                 SB_CHROME_BIN to its executable"
+                    .to_owned(),
+            );
+            false
+        }
+    }
+}
+
+pub(crate) fn inspect_doctor_patch_cache(chrome_bin: Option<&Path>, cache_dir: &Path) {
+    println!();
+    println!("Patch cache");
+    let Some(path) = chrome_bin else {
+        println!("  Skipped (no Chrome binary found)");
+        return;
+    };
+    let patcher = ChromeBinaryPatcher::new(path).cache_dir(cache_dir);
+    match patcher.patched_path() {
+        Ok(p) if p.exists() => println!("  Cached patched binary: {}", p.display()),
+        Ok(p) => {
+            println!("  Cache path: {}", p.display());
+            println!("  Hint: run `sbrs patch-chrome --path <chrome>` to populate the cache");
+        }
+        Err(e) => {
+            println!("  Unable to compute cache path: {e}");
+            println!("  Hint: verify the Chrome path and cache directory are writable");
+        }
+    }
+}
+
+pub(crate) async fn inspect_doctor_chromedriver(
+    chrome_bin: Option<&Path>,
+    failures: &mut Vec<String>,
+) -> (args_doctor::ChromedriverFinding, Option<u32>) {
+    println!();
+    println!("Chromedriver");
+    match assets::lookup_chromedriver() {
+        assets::DriverLookup::Found(path) => {
+            println!("  Found: {}", path.display());
+            let pinned = std::env::var_os(assets::CHROMEDRIVER_PATH_VAR)
+                .is_some_and(|value| !value.is_empty());
+            let driver = binary_major(&path).await;
+            let browser = match chrome_bin {
+                Some(chrome) => binary_major(chrome).await,
+                None => None,
+            };
+            match (driver, browser) {
+                (Some(driver), Some(browser)) if driver == browser => {
+                    println!("  Version: {driver} (matches Chrome {browser})");
+                }
+                (Some(driver), Some(browser)) => {
+                    println!("  Version: {driver}, but Chrome is {browser}");
+                    failures.push(format!(
+                        "chromedriver {driver} cannot drive Chrome {browser}: a chromedriver only \
+                         drives its own Chrome version, so run `sbrs install chromedriver` to fetch the \
+                         matching one"
+                    ));
+                    println!(
+                        "  Hint: a chromedriver only drives its own Chrome version; \
+                         run `sbrs install chromedriver` to fetch the matching one"
+                    );
+                }
+                (Some(driver), None) => println!("  Version: {driver}"),
+                (None, _) => {}
+            }
+            match ChromedriverPatcher::new(&path).needs_patch() {
+                Ok(true) => {
+                    println!("  Status: contains automation markers");
+                    println!(
+                        "  Hint: run `sbrs patch-chromedriver --path {}`",
+                        path.display()
+                    );
+                }
+                Ok(false) => println!("  Status: no obvious automation markers"),
+                Err(e) => println!("  Status: unable to inspect binary ({e})"),
+            }
+            (
+                args_doctor::ChromedriverFinding::Found {
+                    major: driver,
+                    pinned,
+                },
+                browser,
+            )
+        }
+        assets::DriverLookup::MissingConfigured(path) => {
+            println!(
+                "  {} is set to {}, which is not a file",
+                assets::CHROMEDRIVER_PATH_VAR,
+                path.display()
+            );
+            println!("  Hint: fix or unset CHROMEDRIVER_PATH, or run `sbrs install chromedriver`");
+            (
+                args_doctor::ChromedriverFinding::Missing { configured: true },
+                None,
+            )
+        }
+        assets::DriverLookup::NotFound => {
+            println!("  Not found in {}/ or on PATH", assets::DRIVERS_DIR);
+            println!("  Hint: run `sbrs install chromedriver` or set CHROMEDRIVER_PATH");
+            (
+                args_doctor::ChromedriverFinding::Missing { configured: false },
+                None,
+            )
+        }
+    }
+}
+
+pub(crate) async fn run_doctor(options: &DoctorArgs) -> Result<(), Box<dyn std::error::Error>> {
+    println!("seleniumbase-rs environment diagnostics");
+    println!("========================================");
+    // What is wrong, one sentence each with its fix: they decide the exit status.
+    let mut failures: Vec<String> = Vec::new();
+
+    let (runtime, problems) = RuntimeConfig::from_env_lenient();
+    // The browser settings are read as `Settings` reads them (a blank value is unset), not by
+    // `RuntimeConfig`.
+    let webdriver_url = seleniumbase_rs::config::env_vars::text("SB_WEBDRIVER_URL")
+        .unwrap_or_else(|| seleniumbase_rs::browser::options::DEFAULT_WEBDRIVER_URL.to_owned());
+    let chrome_bin_variable =
+        seleniumbase_rs::config::env_vars::text("SB_CHROME_BIN").map(std::path::PathBuf::from);
+    print_doctor_config(
+        &runtime,
+        &problems,
+        &webdriver_url,
+        chrome_bin_variable.as_deref(),
+    );
+
+    let chrome_bin = chrome_bin_variable.or_else(find_system_chrome);
+    let chrome_present = inspect_doctor_browser(chrome_bin.as_deref(), &mut failures);
+    let cache_dir = args_doctor::patch_cache_directory(runtime.patch_cache_dir.clone());
+    inspect_doctor_patch_cache(chrome_bin.as_deref(), &cache_dir);
+    let (chromedriver, chrome_major) =
+        inspect_doctor_chromedriver(chrome_bin.as_deref(), &mut failures).await;
+
+    if options.fix {
+        let findings = args_doctor::DoctorFindings {
+            chrome_present,
+            chromedriver,
+            chrome_major,
+            patch_cache_exists: path_is_dir(&cache_dir).await,
+        };
+        let plan = args_doctor::plan_fixes(&findings);
+        let report =
+            args_doctor::apply_fixes(&plan, &cache_dir, failures, install_doctor_chromedriver)
+                .await;
+        for line in &report.lines {
+            println!("{line}");
+        }
+        failures = report.failures;
+    }
+
+    if !failures.is_empty() {
+        if !options.warn_only {
+            return Err(Box::new(DoctorFailed { problems: failures }));
+        }
+        println!();
+        println!("Problems (--warn-only: the exit status stays 0)");
+        for failure in &failures {
+            println!("  - {failure}");
+        }
+    }
+
+    Ok(())
+}
+
+/// `sbrs prompt`: the line for a shell prompt, or nothing when no browser is
+/// found. Nothing it finds is an error; `--verbose` notes go to standard error
+/// so that `$(sbrs prompt --verbose)` still holds only the line.
+pub(crate) async fn run_prompt(options: &PromptArgs) -> Result<(), Box<dyn std::error::Error>> {
+    let browser = prompt::locate_browser(
+        options.browser_path.as_deref(),
+        seleniumbase_rs::config::env_vars::text("SB_CHROME_BIN")
+            .map(std::ffi::OsString::from)
+            .as_deref(),
+        find_system_chrome,
+    );
+    let driver = assets::lookup_chromedriver();
+    let cache_path = prompt::VersionCache::default_path().filter(|_| !options.no_cache);
+    let mut cache = cache_path
+        .clone()
+        .map_or_else(prompt::VersionCache::disabled, prompt::VersionCache::open);
+    let now = std::time::SystemTime::now();
+    let found = prompt::probe(&browser, &driver, &mut cache, now).await;
+    // A cache that cannot be written only makes the next prompt slower.
+    let saved = cache.save(now);
+    if options.verbose {
+        for note in &found.notes {
+            eprintln!("sbrs prompt: {note}");
+        }
+        match (&cache_path, saved) {
+            (None, _) => eprintln!("sbrs prompt: cache: off"),
+            (Some(path), Ok(())) => eprintln!("sbrs prompt: cache: {}", path.display()),
+            (Some(path), Err(error)) => {
+                eprintln!(
+                    "sbrs prompt: cache: could not write {}: {error}",
+                    path.display()
+                );
+            }
+        }
+    }
+    if let Some(segment) = &found.segment {
+        let marks = if options.ascii {
+            prompt::Marks::Ascii
+        } else {
+            prompt::Marks::Unicode
+        };
+        let mut out = std::io::stdout().lock();
+        writeln!(out, "{}", options.format.render(segment, marks))?;
+        out.flush()?;
+    }
+    Ok(())
+}

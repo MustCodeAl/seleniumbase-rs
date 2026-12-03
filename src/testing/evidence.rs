@@ -71,7 +71,7 @@ pub(crate) async fn take_failure(
         folder: test_folder(root, subject.test_id),
         ..Taken::default()
     };
-    taken.last_page = page.url().await.ok();
+    taken.last_page = current_page_url(page).await;
     if screenshot {
         take_screenshot(page, &mut taken).await;
     }
@@ -97,10 +97,20 @@ pub(crate) async fn take_pass(root: &Path, subject: &Subject<'_>, page: &dyn Pro
         folder: test_folder(root, subject.test_id),
         ..Taken::default()
     };
-    taken.last_page = page.url().await.ok();
+    taken.last_page = current_page_url(page).await;
     take_screenshot(page, &mut taken).await;
     take_source(page, &mut taken).await;
     taken
+}
+
+async fn current_page_url(page: &dyn PromptPage) -> Option<String> {
+    match page.url().await {
+        Ok(url) => Some(url),
+        Err(error) => {
+            tracing::debug!(%error, "could not capture current URL for evidence");
+            None
+        }
+    }
 }
 
 async fn take_screenshot(page: &dyn PromptPage, taken: &mut Taken) {
@@ -154,7 +164,13 @@ fn capitalized(name: &str) -> String {
 /// The version of the browser, read from its user agent, when the page can
 /// tell.
 async fn browser_version(browser: &str, page: &dyn PromptPage) -> Option<String> {
-    let agent = page.evaluate("navigator.userAgent").await.ok()?;
+    let agent = match page.evaluate("navigator.userAgent").await {
+        Ok(agent) => agent,
+        Err(error) => {
+            tracing::debug!(%error, "could not read navigator.userAgent for evidence");
+            return None;
+        }
+    };
     version_in(agent.as_str()?, browser)
 }
 

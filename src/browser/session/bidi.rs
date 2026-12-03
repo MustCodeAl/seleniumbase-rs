@@ -9,7 +9,7 @@ use thirtyfour::bidi::modules::network::{InterceptGuard, InterceptPhase};
 use thirtyfour::bidi::{BidiEvent, RequestId};
 use tokio::sync::mpsc::{Receiver, channel};
 
-use super::BrowserSession;
+use super::browser_session::BrowserSession;
 use crate::error::SeleniumBaseError;
 
 /// Default capacity for asynchronous BiDi event streaming channels.

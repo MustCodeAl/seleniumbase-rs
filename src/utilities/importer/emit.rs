@@ -67,7 +67,7 @@ pub(super) struct Needs {
     pub(super) helpers: BTreeSet<Helper>,
 }
 
-/// The tool a file was imported from, for its header and its `TODO` tag.
+/// The tool a file was imported from, for its header and its unconverted comment tag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Tool {
     Playwright,
@@ -90,8 +90,8 @@ impl Tool {
     }
 }
 
-/// The longest source text a `TODO` line quotes.
-const TODO_TEXT_LIMIT: usize = 240;
+/// Maximum source text length quoted in an unconverted statement comment.
+const PLACEHOLDER_TEXT_LIMIT: usize = 240;
 
 /// Whether `c` must be written as a `\u{...}` escape: control characters,
 /// the invisible and bidirectional formatting characters (the "Trojan Source"
@@ -155,7 +155,7 @@ pub(super) fn comment_text(text: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// `text` on one line and at most [`TODO_TEXT_LIMIT`] characters long.
+/// `text` on one line and at most `limit` characters long.
 pub(super) fn one_line(text: &str, limit: usize) -> String {
     let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if joined.chars().count() > limit {
@@ -167,9 +167,9 @@ pub(super) fn one_line(text: &str, limit: usize) -> String {
     }
 }
 
-/// The text a `TODO` quotes for a statement.
+/// Formats `text` to quote inside an unconverted statement comment, capped at [`PLACEHOLDER_TEXT_LIMIT`].
 pub(super) fn todo_source(text: &str) -> String {
-    one_line(text, TODO_TEXT_LIMIT)
+    one_line(text, PLACEHOLDER_TEXT_LIMIT)
 }
 
 /// Rust's keywords, strict and reserved, in the 2021 and 2024 editions.
@@ -260,7 +260,7 @@ pub(super) fn whole(n: f64) -> Option<u64> {
     (n.is_finite() && n >= 0.0 && n.fract() == 0.0 && n <= 9.0e15).then_some(n as u64)
 }
 
-/// Renders the file: the header, the imports, the file-level `TODO`s, one
+/// Renders the file: the header, the imports, file-level unconverted comments, one
 /// `#[tokio::test]` per test and the support module the tests use.
 pub(super) fn render(tool: Tool, tests: &[TestOut], file_todos: &[Line], needs: &Needs) -> String {
     let mut out = String::new();

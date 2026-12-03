@@ -9,7 +9,7 @@
 /// The kind of a Python parameter, and so of the Rust argument.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum K {
-    /// A string (`&str`).
+    /// Borrowed string slice parameter (`&str`).
     Str,
     /// A whole number.
     Int,
@@ -51,7 +51,7 @@ pub(super) enum Fill {
 pub(super) struct P {
     /// Its name in Python.
     pub(super) name: &'static str,
-    /// Its kind.
+    /// Expected Rust type mapping for the parameter.
     pub(super) kind: K,
     /// What happens to it.
     pub(super) fill: Fill,
@@ -73,11 +73,11 @@ pub(super) enum Flow {
 pub(super) enum Ret {
     /// Nothing.
     Unit,
-    /// A `String`.
+    /// Owned `String` return value.
     Str,
     /// An `Option<String>`; the call is written with `.unwrap_or_default()`.
     OptStr,
-    /// A `bool`.
+    /// Boolean return value (`bool`).
     Bool,
     /// A `Vec<String>`.
     ListStr,
@@ -111,7 +111,7 @@ pub(super) const fn s(name: &'static str) -> P {
     }
 }
 
-/// A string with a default.
+/// String parameter using `default` when omitted in Python.
 pub(super) const fn sd(name: &'static str, default: &'static str) -> P {
     P {
         name,
@@ -260,18 +260,10 @@ const fn get(
     call(py, rust, params, Flow::Await, ret)
 }
 
-/// The Python method `name` (or an alias of it) and its Rust call.
-pub(super) fn lookup(name: &str) -> Option<&'static Call> {
-    TABLE
-        .iter()
-        .chain(super::generated::GENERATED.iter())
-        .find(|entry| entry.py.contains(&name))
-}
-
 /// Python's text selector: `html` when left out.
 pub(super) const HTML: &str = "\"html\"";
 
-/// The table.
+/// Hand-curated Python `BaseCase` method mappings.
 pub(super) static TABLE: &[Call] = &[
     // Navigation and windows.
     act(&["open", "visit", "open_url"], "open", &[s("url")]),
@@ -325,7 +317,7 @@ pub(super) static TABLE: &[Call] = &[
     ),
     act(&["set_content_to_default"], "set_content_to_default", &[]),
     act(&["set_content_to_parent"], "set_content_to_parent", &[]),
-    // Alerts.
+    // Browser alert dialogs.
     act(&["accept_alert"], "accept_alert", &[TIMEOUT]),
     act(&["dismiss_alert"], "dismiss_alert", &[TIMEOUT]),
     get(&["is_alert_present"], "is_alert_present", &[], Ret::Bool),

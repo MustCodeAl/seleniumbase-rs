@@ -133,24 +133,141 @@ name = "seleniumbase_rs"
 path = "src/lib.rs"
 
 [[example]]
+name = "basic_snippets"
+path = "examples/basics/basic_snippets.rs"
+
+[[example]]
+name = "basic_test"
+path = "examples/basics/basic_test.rs"
+
+[[example]]
+name = "browser_test_runner"
+path = "examples/basics/browser_test_runner.rs"
+
+[[example]]
+name = "selectors"
+path = "examples/basics/selectors.rs"
+
+[[example]]
+name = "settings_config"
+path = "examples/basics/settings_config.rs"
+
+[[example]]
+name = "waits_assertions"
+path = "examples/basics/waits_assertions.rs"
+
+[[example]]
+name = "cdp_mode"
+path = "examples/cdp/cdp_mode.rs"
+
+[[example]]
+name = "network_throttle"
+path = "examples/cdp/network_throttle.rs"
+
+[[example]]
+name = "raw_google"
+path = "examples/cdp/raw_google.rs"
+
+[[example]]
+name = "shadow_dom"
+path = "examples/cdp/shadow_dom.rs"
+
+[[example]]
+name = "uc_mode_test"
+path = "examples/cdp/uc_mode_test.rs"
+
+[[example]]
+name = "uc_stealth"
+path = "examples/cdp/uc_stealth.rs"
+
+[[example]]
+name = "chart_maker"
+path = "examples/features/chart_maker.rs"
+
+[[example]]
+name = "cloud_upload"
+path = "examples/features/cloud_upload.rs"
+
+[[example]]
+name = "cookies_storage"
+path = "examples/features/cookies_storage.rs"
+
+[[example]]
+name = "html_inspector"
+path = "examples/features/html_inspector.rs"
+
+[[example]]
+name = "js_execution"
+path = "examples/features/js_execution.rs"
+
+[[example]]
+name = "masterqa"
+path = "examples/features/masterqa.rs"
+
+[[example]]
+name = "screenshots"
+path = "examples/features/screenshots.rs"
+
+[[example]]
+name = "tour_maker"
+path = "examples/features/tour_maker.rs"
+
+[[example]]
 name = "dialog"
+path = "examples/gui_pdf/dialog.rs"
 required-features = ["gui"]
 
 [[example]]
 name = "dialogs"
+path = "examples/gui_pdf/dialogs.rs"
 required-features = ["gui"]
 
 [[example]]
 name = "gui_automation"
+path = "examples/gui_pdf/gui_automation.rs"
 required-features = ["gui"]
 
 [[example]]
 name = "pdf_example"
+path = "examples/gui_pdf/pdf_example.rs"
 required-features = ["pdf"]
 
 [[example]]
 name = "selenium_ide"
+path = "examples/gui_pdf/selenium_ide.rs"
 required-features = ["cli"]
+
+[[example]]
+name = "totp_login"
+path = "examples/gui_pdf/totp_login.rs"
+
+[[example]]
+name = "engine_patching"
+path = "examples/workflows/engine_patching.rs"
+
+[[example]]
+name = "multi_login"
+path = "examples/workflows/multi_login.rs"
+
+[[example]]
+name = "record_replay"
+path = "examples/workflows/record_replay.rs"
+
+[[example]]
+name = "recorder_test"
+path = "examples/workflows/recorder_test.rs"
+
+[[example]]
+name = "remaining_helpers"
+path = "examples/workflows/remaining_helpers.rs"
+
+[[example]]
+name = "stealth_fingerprint"
+path = "examples/workflows/stealth_fingerprint.rs"
+
+[[example]]
+name = "stealth_options"
+path = "examples/workflows/stealth_options.rs"
 
 # Timing harnesses without a framework: `cargo bench --bench cdp_latency`
 # drives a real Chrome, `cargo bench --bench cpu` needs no browser.

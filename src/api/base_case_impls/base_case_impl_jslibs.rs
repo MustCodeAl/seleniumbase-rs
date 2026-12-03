@@ -3,7 +3,7 @@
 // jQuery, loaded from its own CDN by `BaseCase::activate_jquery`, and the
 // scripts and settings of Messenger, which the pure CDP engine uses too. The
 // messages `post_message` and its relatives show are built from them.
-use crate::api::messages::{fallback_line, PostMessage};
+use crate::api::demo_helpers::fallback_line;
 use crate::sb_cdp::messenger::{
     activate_script, post_markup_script, theme_script, MessageOptions, MessageStyle,
     MessengerLocation, MessengerSettings, JQUERY_URL,
@@ -11,7 +11,7 @@ use crate::sb_cdp::messenger::{
 
 // The jquery-confirm dialogs of `get_jqc_*`; `JqcDefaults` is imported with
 // the case that holds it.
-use crate::api::jqc::{self, Answer, JqcButton, JqcButtonInput, JqcFormInputs, JqcTextInput};
+use crate::api::jqc_model::{self as jqc, Answer};
 
 /// How often a dialog is asked whether it is still open (Python: 0.05 s).
 const JQC_POLL: Duration = Duration::from_millis(50);
@@ -221,77 +221,6 @@ impl BaseCase {
         &self.jqc
     }
 
-    /// Pops up a jquery-confirm box with `buttons` and returns the text of the
-    /// button that was clicked, as Python's `get_jqc_button_input(message,
-    /// buttons, options=None)` does.
-    ///
-    /// `message` is HTML. A button is a text, a text and a colour name
-    /// (`("Yes!", "green")`) or a [`JqcButton`]; the colours are `blue`,
-    /// `green`, `red`, `orange`, `purple`, `default` and `dark`. With one
-    /// button Enter, `y` and `1` click it; with several, `y` clicks `Yes`, `n`
-    /// clicks `No` and the number keys click the buttons. The call waits for
-    /// the person for as long as it takes, unless
-    /// [`set_time_limit`](Self::set_time_limit) ends the test first. Python's
-    /// `options` is the builder method `.options([("theme", "modern"),
-    /// ("width", "450px")])`.
-    ///
-    /// In a headless browser, or on a virtual display, no dialog opens and the
-    /// text of the last button comes back at once.
-    ///
-    /// # Errors
-    ///
-    /// Awaiting the call returns [`ErrorKind::InvalidConfig`] if there
-    /// is no button, a colour or an option is not valid, or the dialog closed
-    /// without an answer because the page went away, and
-    /// [`ErrorKind::Download`] if the page cannot load jquery-confirm.
-    pub fn jqc_button_input<'a, B: Into<JqcButton>>(
-        &'a self,
-        message: &'a str,
-        buttons: impl IntoIterator<Item = B>,
-    ) -> JqcButtonInput<'a> {
-        let buttons = buttons.into_iter().map(Into::into).collect();
-        JqcButtonInput::new(self, message, buttons, self.jqc.clone())
-    }
-
-    /// Pops up a jquery-confirm box with one input and returns the text
-    /// submitted, as Python's `get_jqc_text_input(message, button=None,
-    /// options=None)` does. Enter submits.
-    ///
-    /// Python's `button` is the builder method `.button(...)`, a text or a text
-    /// and a colour; the default is a blue `Submit`. Python's `options` is
-    /// `.options(...)`.
-    ///
-    /// In a headless browser, or on a virtual display, no dialog opens and `""`
-    /// comes back at once.
-    ///
-    /// # Errors
-    ///
-    /// As for [`jqc_button_input`](Self::jqc_button_input), except that
-    /// having no button is not an error.
-    pub fn jqc_text_input<'a>(&'a self, message: &'a str) -> JqcTextInput<'a> {
-        JqcTextInput::new(self, message, self.jqc.clone())
-    }
-
-    /// Pops up a jquery-confirm box with an input and buttons and returns the
-    /// text typed and the text of the button clicked, as Python's
-    /// `get_jqc_form_inputs(message, buttons, options=None)` does. With one
-    /// button, Enter clicks it.
-    ///
-    /// In a headless browser, or on a virtual display, no dialog opens and
-    /// `("", last button text)` comes back at once.
-    ///
-    /// # Errors
-    ///
-    /// As for [`jqc_button_input`](Self::jqc_button_input).
-    pub fn jqc_form_inputs<'a, B: Into<JqcButton>>(
-        &'a self,
-        message: &'a str,
-        buttons: impl IntoIterator<Item = B>,
-    ) -> JqcFormInputs<'a> {
-        let buttons = buttons.into_iter().map(Into::into).collect();
-        JqcFormInputs::new(self, message, buttons, self.jqc.clone())
-    }
-
     /// Opens the dialog `script` builds, focuses `focus`, and waits for the
     /// person to answer it.
     ///
@@ -308,7 +237,9 @@ impl BaseCase {
         self.execute_script(script).await?;
         tokio::time::sleep(JQC_SETTLE).await;
         // Python ignores a failure to focus: the box may be gone already.
-        let _ = self.execute_script(focus).await;
+        if let Err(error) = self.execute_script(focus).await {
+            tracing::debug!(%error, "failed to focus jquery-confirm dialog");
+        }
         loop {
             tokio::time::sleep(JQC_POLL).await;
             self.check_time_limit()?;

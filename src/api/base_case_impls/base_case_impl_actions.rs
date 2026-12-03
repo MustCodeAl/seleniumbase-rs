@@ -50,14 +50,22 @@ impl BaseCase {
             quote(css.as_str())
         );
 
-        let rect = self.execute_script(&script).await.ok().and_then(|val| {
-            let arr = val.as_array()?;
-            if arr.len() == 4 {
-                Some((arr[0].as_f64()?, arr[1].as_f64()?, arr[2].as_f64()?, arr[3].as_f64()?))
-            } else {
+        let rect = match self.execute_script(&script).await {
+            Ok(val) => {
+                let arr = val.as_array();
+                arr.and_then(|arr| {
+                    if arr.len() == 4 {
+                        Some((arr[0].as_f64()?, arr[1].as_f64()?, arr[2].as_f64()?, arr[3].as_f64()?))
+                    } else {
+                        None
+                    }
+                })
+            }
+            Err(error) => {
+                tracing::debug!(%error, "human_click rect script failed; falling back to WebDriver click");
                 None
             }
-        });
+        };
 
         let mut rng = Rng::from_entropy();
 
@@ -82,7 +90,9 @@ impl BaseCase {
             let path = bezier_mouse_path(start, target, steps, seed);
 
             for pt in path {
-                let _ = self.dispatch_mouse("mouseMoved", pt.x, pt.y, 0).await;
+                if let Err(error) = self.dispatch_mouse("mouseMoved", pt.x, pt.y, 0).await {
+                    tracing::debug!(%error, "human_click mouseMoved event failed");
+                }
                 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small positive number of milliseconds or steps, rounded")]
                 let step_ms = rng.range(8.0, 16.0).round() as u64;
                 tokio::time::sleep(Duration::from_millis(step_ms)).await;
@@ -92,13 +102,17 @@ impl BaseCase {
             let rest_ms = rng.range(40.0, 90.0).round() as u64;
             tokio::time::sleep(Duration::from_millis(rest_ms)).await;
 
-            let _ = self.dispatch_mouse("mousePressed", target.x, target.y, 1).await;
+            if let Err(error) = self.dispatch_mouse("mousePressed", target.x, target.y, 1).await {
+                tracing::debug!(%error, "human_click mousePressed event failed");
+            }
 
             #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small positive number of milliseconds or steps, rounded")]
             let dwell_ms = rng.range(50.0, 110.0).round() as u64;
             tokio::time::sleep(Duration::from_millis(dwell_ms)).await;
 
-            let _ = self.dispatch_mouse("mouseReleased", target.x, target.y, 0).await;
+            if let Err(error) = self.dispatch_mouse("mouseReleased", target.x, target.y, 0).await {
+                tracing::debug!(%error, "human_click mouseReleased event failed");
+            }
         }
 
         // Complete click via session element to ensure click listeners fire on all engines

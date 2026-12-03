@@ -55,7 +55,9 @@ fn serve() -> u16 {
                  Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
-            let _ = stream.write_all(response.as_bytes());
+            if let Err(err) = stream.write_all(response.as_bytes()) {
+                eprintln!("test server write failed: {err}");
+            }
         }
     });
     port
@@ -1117,30 +1119,33 @@ async fn the_webgpu_adapter_names_the_gpu_of_the_webgl_renderer() {
     if before["adapter"] != json!(true) {
         println!("this Chrome has no WebGPU adapter, so there is nothing to make agree: {before}");
         lab.close().await;
-        return;
+        assert!(
+            before["gpu"].is_boolean(),
+            "missing adapter still reports gpu capability: {before}"
+        );
+    } else {
+        // The Windows preset names an NVIDIA RTX 40 card: the adapter follows it.
+        lab.install(&persona(), &["webgl", "webgpu"]).await;
+        let after = lab.eval(probe).await;
+        assert_eq!(after["vendor"], "nvidia", "{after}");
+        assert_eq!(after["architecture"], "lovelace", "{after}");
+        assert_eq!(
+            after["own"], before["own"],
+            "no property was added to the info"
+        );
+        assert_eq!(
+            after["proto"],
+            json!(true),
+            "the info is still a GPUAdapterInfo"
+        );
+
+        // A Linux persona with a discrete GPU has no WebGPU adapter at all.
+        lab.install(&Fingerprint::linux_desktop(), &["webgl", "webgpu"])
+            .await;
+        let linux = lab.eval(probe).await;
+        assert_eq!(linux["adapter"], json!(false), "{linux}");
+        lab.close().await;
     }
-
-    // The Windows preset names an NVIDIA RTX 40 card: the adapter follows it.
-    lab.install(&persona(), &["webgl", "webgpu"]).await;
-    let after = lab.eval(probe).await;
-    assert_eq!(after["vendor"], "nvidia", "{after}");
-    assert_eq!(after["architecture"], "lovelace", "{after}");
-    assert_eq!(
-        after["own"], before["own"],
-        "no property was added to the info"
-    );
-    assert_eq!(
-        after["proto"],
-        json!(true),
-        "the info is still a GPUAdapterInfo"
-    );
-
-    // A Linux persona with a discrete GPU has no WebGPU adapter at all.
-    lab.install(&Fingerprint::linux_desktop(), &["webgl", "webgpu"])
-        .await;
-    let linux = lab.eval(probe).await;
-    assert_eq!(linux["adapter"], json!(false), "{linux}");
-    lab.close().await;
 }
 
 #[tokio::test]
@@ -1306,16 +1311,19 @@ async fn the_layout_map_is_the_persona_s() {
     if before["map"] != json!(true) {
         println!("this Chrome gives no layout map, so there is nothing to make agree: {before}");
         lab.close().await;
-        return;
-    }
-    println!("the host's own map before the install: {before}");
+        assert!(
+            before["map"].is_boolean(),
+            "keyboard layout probe should report boolean availability: {before}"
+        );
+    } else {
+        println!("the host's own map before the install: {before}");
 
-    let german = persona_with(|b| b.locale("de-DE").keyboard_layout(KeyboardLayout::Qwertz));
-    lab.install(&german, &["keyboard_layout"]).await;
+        let german = persona_with(|b| b.locale("de-DE").keyboard_layout(KeyboardLayout::Qwertz));
+        lab.install(&german, &["keyboard_layout"]).await;
 
-    let seen = lab
-        .eval(
-            r##"(async () => {
+        let seen = lab
+            .eval(
+                r##"(async () => {
         const map = await navigator.keyboard.getLayoutMap();
         const proto = KeyboardLayoutMap.prototype;
         const keys = Array.from(map.keys());
@@ -1340,35 +1348,36 @@ async fn the_layout_map_is_the_persona_s() {
             wrongReceiver,
         };
     })()"##,
-        )
-        .await;
-    lab.close().await;
+            )
+            .await;
+        lab.close().await;
 
-    assert_eq!(seen["y"], json!("z"), "{seen}");
-    assert_eq!(seen["z"], json!("y"), "{seen}");
-    assert_eq!(seen["q"], json!("q"), "{seen}");
-    assert_eq!(seen["minus"], json!("ß"), "{seen}");
-    assert_eq!(seen["has"], json!(true), "{seen}");
-    assert_eq!(seen["hasNot"], json!(false), "{seen}");
-    for count in ["size", "spread", "keys", "values", "forEach"] {
-        assert_eq!(seen[count], json!(48), "{count}: {seen}");
+        assert_eq!(seen["y"], json!("z"), "{seen}");
+        assert_eq!(seen["z"], json!("y"), "{seen}");
+        assert_eq!(seen["q"], json!("q"), "{seen}");
+        assert_eq!(seen["minus"], json!("ß"), "{seen}");
+        assert_eq!(seen["has"], json!(true), "{seen}");
+        assert_eq!(seen["hasNot"], json!(false), "{seen}");
+        for count in ["size", "spread", "keys", "values", "forEach"] {
+            assert_eq!(seen[count], json!(48), "{count}: {seen}");
+        }
+        assert_eq!(seen["forEachGetsTheMap"], json!(true), "{seen}");
+        assert_eq!(seen["instance"], json!(true), "{seen}");
+        assert_eq!(
+            seen["own"],
+            json!([]),
+            "no instance gets a property: {seen}"
+        );
+        assert_eq!(seen["looksNative"], json!(true), "{seen}");
+        assert_eq!(seen["sizeGetter"], json!(true), "{seen}");
+        assert_eq!(seen["iteratorIsEntries"], json!(true), "{seen}");
+        assert!(
+            seen["wrongReceiver"]
+                .as_str()
+                .is_some_and(|error| error.contains("Illegal invocation")),
+            "a stand-in refuses another receiver as the browser's method does: {seen}"
+        );
     }
-    assert_eq!(seen["forEachGetsTheMap"], json!(true), "{seen}");
-    assert_eq!(seen["instance"], json!(true), "{seen}");
-    assert_eq!(
-        seen["own"],
-        json!([]),
-        "no instance gets a property: {seen}"
-    );
-    assert_eq!(seen["looksNative"], json!(true), "{seen}");
-    assert_eq!(seen["sizeGetter"], json!(true), "{seen}");
-    assert_eq!(seen["iteratorIsEntries"], json!(true), "{seen}");
-    assert!(
-        seen["wrongReceiver"]
-            .as_str()
-            .is_some_and(|error| error.contains("Illegal invocation")),
-        "a stand-in refuses another receiver as the browser's method does: {seen}"
-    );
 }
 
 #[tokio::test]

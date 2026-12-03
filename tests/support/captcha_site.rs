@@ -135,7 +135,9 @@ fn answer(mut stream: TcpStream, far: &str) {
          Cache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    let _ = stream.write_all(response.as_bytes());
+    if let Err(err) = stream.write_all(response.as_bytes()) {
+        eprintln!("test server write failed: {err}");
+    }
 }
 
 /// A thread for each connection: Chrome opens sockets it never writes to.

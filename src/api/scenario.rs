@@ -155,7 +155,7 @@ pub enum ScenarioStep {
     TypeText {
         /// Selector of the field.
         css: String,
-        /// The text to type.
+        /// Replacement keystrokes written into the cleared element.
         text: String,
     },
     /// Assert that an element's text contains a string.
@@ -246,24 +246,24 @@ pub enum ScenarioStep {
     DismissAlert,
     /// Type into the open JavaScript prompt.
     TypeAlertText {
-        /// The text to type.
+        /// Response string entered into the JavaScript prompt input.
         text: String,
     },
     /// Remove every item from `localStorage`.
     ClearLocalStorage,
-    /// Remove one `localStorage` item.
+    /// Delete a single entry by key from the origin's `localStorage`.
     RemoveLocalStorageItem {
         /// The item's key.
         key: String,
     },
-    /// Set a `localStorage` item.
+    /// Persist or update a key/value pair in the origin's `localStorage`.
     SetLocalStorageItem {
         /// The item's key.
         key: String,
         /// The value to store.
         value: String,
     },
-    /// Switch to a window by its handle.
+    /// Activate the browser tab or window identified by its WebDriver handle.
     SwitchToWindow {
         /// The window handle.
         handle: String,
@@ -277,7 +277,7 @@ pub enum ScenarioStep {
     JsType {
         /// Selector of the field.
         css: String,
-        /// The text to set.
+        /// Replacement value assigned directly to the DOM field property.
         text: String,
     },
     /// Set an attribute on an element.
@@ -286,7 +286,7 @@ pub enum ScenarioStep {
         css: String,
         /// The attribute's name.
         attribute: String,
-        /// The value to set.
+        /// String written to the DOM element's target attribute.
         value: String,
     },
     /// Remove an attribute from an element.
@@ -496,9 +496,10 @@ pub fn write_dashboard<P: AsRef<std::path::Path>>(
     };
     crate::core::dashboard::write_dashboard(path, &run, &options).map_err(|e| {
         SeleniumBaseError::invalid_config(format!(
-            "failed to write dashboard '{}': {e}",
+            "failed to write dashboard '{}': {e:#}",
             path.display()
         ))
+        .with_source(e)
     })
 }
 
@@ -776,7 +777,7 @@ mod tests {
     #[ignore = "launches a real Chrome through chromedriver"]
     #[serial_test::serial(chrome)]
     async fn runs_a_scenario_against_a_real_browser() {
-        use crate::browser::config::BrowserConfig;
+        use crate::base::config::BrowserConfig;
         use std::io::{Read, Write};
 
         const PAGE: &str = r#"<!doctype html><title>Scenario</title>
@@ -789,13 +790,15 @@ mod tests {
                 let Ok(mut stream) = stream else { continue };
                 let mut buffer = [0_u8; 2048];
                 let _ = stream.read(&mut buffer);
-                let _ = stream.write_all(
+                if let Err(error) = stream.write_all(
                     format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{PAGE}",
                         PAGE.len()
                     )
                     .as_bytes(),
-                );
+                ) {
+                    tracing::debug!(%error, "mock scenario server response write failed");
+                }
             }
         });
 

@@ -4,16 +4,16 @@
 
 use serde_json::{Value, json};
 
-use crate::browser::config::BrowserConfig;
-use crate::browser::devtools::CdpClient;
-use crate::browser::options::{CdpEvent, NetworkThrottle};
-use crate::browser::proxy_auth;
+use crate::base::config::BrowserConfig;
+use crate::base::devtools::CdpClient;
+use crate::base::options::{CdpEvent, NetworkThrottle};
+use crate::browser::proxy_auth::{self, ProxyAuthSidecar};
 use crate::cookie::Cookie;
 use crate::error::SeleniumBaseError;
 use crate::sb_cdp::DevToolsEndpoint;
 use crate::undetected::uc;
 
-use super::BrowserSession;
+use super::browser_session::BrowserSession;
 
 /// How long [`BrowserSession::devtools_endpoint`] waits for a driver's browser
 /// to answer its `/json/version` probe.
@@ -64,7 +64,7 @@ impl BrowserSession {
     /// advertises no WebSocket.
     pub async fn devtools_endpoint(&self) -> Result<DevToolsEndpoint, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
-            return Ok(page.browser().devtools_endpoint());
+            return Ok(page.devtools_endpoint());
         }
         let capabilities =
             serde_json::to_value(self.webdriver()?.handle().capabilities()).unwrap_or(Value::Null);
@@ -120,7 +120,7 @@ impl BrowserSession {
     /// fails.
     pub async fn activate_cdp_mode(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
-            for method in crate::browser::devtools::DEFAULT_DOMAIN_COMMANDS {
+            for method in crate::base::devtools::DEFAULT_DOMAIN_COMMANDS {
                 page.execute(method, json!({})).await?;
             }
             return Ok(());
@@ -409,22 +409,31 @@ impl BrowserSession {
                 && ua.contains("HeadlessChrome")
             {
                 let stealth_ua = ua.replace("HeadlessChrome", "Chrome");
-                let _ =
+                if let Err(error) =
                     uc::override_user_agent(cdp, &stealth_ua, None, config.browser.lang.as_deref())
-                        .await;
+                        .await
+                {
+                    tracing::debug!(%error, "failed to override HeadlessChrome user agent");
+                }
             }
         }
         // Also scrub any WebDriver markers from the current document for pages already loaded.
         if let Ok(driver) = self.webdriver() {
-            let _ = driver
+            if let Err(error) = driver
                 .execute(
                     "try { delete navigator.webdriver; } catch(e) {}",
                     Vec::new(),
                 )
-                .await;
-            let _ = driver
+                .await
+            {
+                tracing::debug!(%error, "failed to scrub navigator.webdriver from page");
+            }
+            if let Err(error) = driver
                 .execute(crate::undetected::uc::CLEAR_CDC_SCRIPT, Vec::new())
-                .await;
+                .await
+            {
+                tracing::debug!(%error, "failed to clear cdc markers from page");
+            }
         }
         Ok(())
     }
@@ -455,6 +464,39 @@ impl BrowserSession {
                 "CDP is unavailable for this session. Enable mode cdp or uc.".to_owned(),
             )
         })
+    }
+
+    /// Starts answering the proxy's password prompts when `config` has a proxy
+    /// with a login, reading the browser's DevTools address from the session's
+    /// capabilities.
+    pub(super) async fn begin_proxy_login(
+        &mut self,
+        config: &BrowserConfig,
+    ) -> Result<(), SeleniumBaseError> {
+        let capabilities = self.driver.as_ref().map_or(Value::Null, |driver| {
+            serde_json::to_value(driver.handle().capabilities()).unwrap_or(Value::Null)
+        });
+        self.begin_proxy_login_with(config, &capabilities).await
+    }
+
+    /// [`begin_proxy_login`](Self::begin_proxy_login) with the capabilities
+    /// given.
+    pub(super) async fn begin_proxy_login_with(
+        &mut self,
+        config: &BrowserConfig,
+        capabilities: &Value,
+    ) -> Result<(), SeleniumBaseError> {
+        let Some(credentials) = proxy_auth::login_for(config)? else {
+            return Ok(());
+        };
+        let address = proxy_auth::debugger_address(capabilities).ok_or_else(|| {
+            SeleniumBaseError::cdp_driver(
+                "the browser did not report a DevTools address (debuggerAddress), so its proxy \
+                 cannot be logged in to",
+            )
+        })?;
+        self.proxy_login = Some(ProxyAuthSidecar::attach(&address, credentials).await?);
+        Ok(())
     }
 }
 
@@ -502,9 +544,9 @@ mod network_throttle_tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::api::base_case::webdriver_support::{MockWebDriver, Reply};
-    use crate::browser::config::DriverMode;
-    use crate::browser::options::NetworkThrottle;
+    use crate::base::config::DriverMode;
+    use crate::base::options::NetworkThrottle;
+    use crate::common::webdriver_mock::{MockWebDriver, Reply};
     use crate::sb_cdp::Browser;
 
     fn slow() -> NetworkThrottle {
@@ -694,13 +736,10 @@ mod network_throttle_tests {
     }
 
     #[tokio::test]
-    async fn a_session_that_is_not_connected_is_not_started() {
+    async fn a_session_that_is_not_connected_has_no_endpoint() {
         let session = BrowserSession::disconnected();
 
-        let error = session
-            .set_network_throttle(&slow())
-            .await
-            .expect_err("no session");
+        let error = session.devtools_endpoint().await.expect_err("no session");
 
         assert!(
             matches!(error.kind(), ErrorKind::SessionNotStarted),

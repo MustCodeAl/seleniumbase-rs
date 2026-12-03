@@ -28,10 +28,22 @@ COPY crates/cdp/Cargo.toml ./crates/cdp/Cargo.toml
 COPY crates/cli/Cargo.toml ./crates/cli/Cargo.toml
 COPY crates/own-imports/Cargo.toml ./crates/own-imports/Cargo.toml
 COPY crates/playwright/Cargo.toml ./crates/playwright/Cargo.toml
-RUN mkdir -p src crates/cdp/src crates/cli/src crates/own-imports/src crates/playwright/src benches examples tests && \
+RUN mkdir -p src crates/cdp/src crates/cli/src crates/own-imports/src crates/playwright/src benches \
+             examples/basics examples/cdp examples/features examples/gui_pdf examples/workflows tests && \
     touch src/lib.rs crates/cdp/src/lib.rs crates/own-imports/src/lib.rs crates/playwright/src/lib.rs \
           benches/cdp_latency.rs benches/cpu.rs benches/alloc.rs benches/alloc_sites.rs benches/cdp_profile.rs \
-          examples/dialog.rs examples/dialogs.rs examples/gui_automation.rs examples/pdf_example.rs examples/selenium_ide.rs && \
+          examples/basics/basic_snippets.rs examples/basics/basic_test.rs examples/basics/browser_test_runner.rs \
+          examples/basics/selectors.rs examples/basics/settings_config.rs examples/basics/waits_assertions.rs \
+          examples/cdp/cdp_mode.rs examples/cdp/network_throttle.rs examples/cdp/raw_google.rs \
+          examples/cdp/shadow_dom.rs examples/cdp/uc_mode_test.rs examples/cdp/uc_stealth.rs \
+          examples/features/chart_maker.rs examples/features/cloud_upload.rs examples/features/cookies_storage.rs \
+          examples/features/html_inspector.rs examples/features/js_execution.rs examples/features/masterqa.rs \
+          examples/features/screenshots.rs examples/features/tour_maker.rs \
+          examples/gui_pdf/dialog.rs examples/gui_pdf/dialogs.rs examples/gui_pdf/gui_automation.rs \
+          examples/gui_pdf/pdf_example.rs examples/gui_pdf/selenium_ide.rs examples/gui_pdf/totp_login.rs \
+          examples/workflows/engine_patching.rs examples/workflows/multi_login.rs examples/workflows/record_replay.rs \
+          examples/workflows/recorder_test.rs examples/workflows/remaining_helpers.rs \
+          examples/workflows/stealth_fingerprint.rs examples/workflows/stealth_options.rs && \
     echo 'fn main() {}' > crates/cli/src/sbrs.rs && \
     echo 'fn main() {}' > crates/cli/src/mcp_server.rs && \
     echo 'fn main() {}' > crates/cli/src/sbrs_dev.rs

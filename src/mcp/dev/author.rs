@@ -14,9 +14,11 @@ use crate::cli::scaffold::{GeneratedFile, ScaffoldError};
 use crate::cli::scripts::sb_mkdir::Suite;
 use crate::cli::scripts::sb_mkfile::TestFile;
 use crate::error::SeleniumBaseError;
+use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::devtools::is_test_name;
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::nonempty;
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 use crate::utilities::python_importer::{
     ImportOptions, ImportSeverity, PythonSource, import_python,
 };
@@ -213,9 +215,12 @@ async fn python_to_rust(_ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, Tool
     let result = tokio::task::spawn_blocking(move || import_python(&code, &options))
         .await
         .map_err(|error| {
-            ToolError::Failed(SeleniumBaseError::python_migration(format!(
-                "the importer stopped on this input: {error}"
-            )))
+            ToolError::Failed(
+                SeleniumBaseError::python_migration(format!(
+                    "the importer stopped on this input: {error:#}"
+                ))
+                .with_source(error),
+            )
         })?;
     let family = match result.detected_source {
         PythonSource::SeleniumBase => "seleniumbase",
@@ -261,7 +266,7 @@ async fn scaffold(_ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, ToolError>
     let kind = args.choice("kind", &["test", "suite"], "test")?;
     let name = args.str("name")?;
     let url = nonempty(&args, "url")?;
-    let basic = args.bool_or("basic", false)?;
+    let basic = args.bool_or("basic", /* default = */ false)?;
     let bad = |error: ScaffoldError| {
         let argument = match error {
             ScaffoldError::InvalidValue { .. } => "url",
@@ -330,7 +335,7 @@ async fn scaffold_plugin(_ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, Too
     let backend = nonempty(&args, "backend")?.map(ToOwned::to_owned);
     let focus = args.str_or("focus", "general")?;
     let integrations = nonempty(&args, "integrations")?.map(ToOwned::to_owned);
-    let headless = args.bool_or("headless", false)?;
+    let headless = args.bool_or("headless", /* default = */ false)?;
     let dev_env = args.choice(
         "dev_env",
         &["cargo", "mise", "docker", "gitlab-ci", "github-actions"],
@@ -371,7 +376,7 @@ async fn scaffold_plugin(_ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, Too
     };
 
     let (files, instructions) = render_plugin_files(&opts)
-        .map_err(|error| ToolError::invalid("name", error.to_string()))?;
+        .map_err(|error| ToolError::invalid("name", format!("{error:#}")))?;
 
     let mut text = format!(
         "Scaffold for plugin {name}. Nothing was written; create these {} file(s) yourself.\n",
@@ -392,7 +397,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::mcp::Settings;
+    use crate::mcp::ctx::Settings;
 
     fn host() -> crate::mcp::Host<NoBrowser> {
         super::super::host(Settings::new("out"))

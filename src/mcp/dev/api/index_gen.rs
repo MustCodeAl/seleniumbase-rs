@@ -57,7 +57,6 @@ impl<'a> Source<'a> {
     }
 }
 
-/// `#[cfg(test)]`.
 fn is_cfg_test(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
         attr.path().is_ident("cfg")

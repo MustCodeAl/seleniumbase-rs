@@ -1,7 +1,7 @@
 // Tests of where the `*_to_logs` helpers write: the folder of the test that is
 // running (`latest_logs/<test id>` while a recorder records it), found on the
 // calling thread or, for a test recorded on another thread such as a Gherkin
-// scenario, by the test's id. They run against the mock WebDriver in
+// scenario, by the test's id. They run against the scripted test WebDriver in
 // `webdriver_support` (no browser needed). Included (for tests only) at the end
 // of `base_case.rs` like the files beside it.
 
@@ -27,33 +27,35 @@ mod tests_to_logs {
 
     /// The names of the entries of `dir`.
     fn names(dir: &Path) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir(dir)
-            .map(|entries| {
-                entries
-                    .flatten()
-                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                    .collect()
-            })
-            .unwrap_or_default();
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+            Err(error) => panic!("failed to read test logs directory {}: {error}", dir.display()),
+        };
+        let mut names: Vec<String> = entries
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
         names.sort();
         names
     }
 
-    /// Runs every helper that saves "to the logs" and returns the files of the
-    /// ones that say where they wrote. The two data helpers write a log file
-    /// whose name is the time, so a test looks for it in the folder.
-    async fn run_every_helper(sb: &BaseCase) -> Vec<PathBuf> {
+    /// Runs the synchronous helpers that save "to the logs" and returns `(json, rust)`.
+    fn run_sync_helpers(sb: &BaseCase) -> [PathBuf; 2] {
         let (json, rust) = sb.save_recording_to_logs().unwrap();
         sb.save_data_to_logs("data").unwrap();
         sb.append_data_to_logs("more data").unwrap();
+        [json, rust]
+    }
+
+    /// Runs the async helpers that save "to the logs" and returns their written paths.
+    async fn run_async_helpers(sb: &BaseCase) -> Vec<PathBuf> {
         vec![
             sb.save_screenshot_to_logs().await.unwrap(),
             sb.save_page_source_to_logs().await.unwrap(),
             sb.save_as_html_to_logs("saved.html").await.unwrap(),
             // The PDF has a test of its own: it needs a CDP session.
             sb.save_teardown_screenshot().await.unwrap(),
-            json,
-            rust,
         ]
     }
 
@@ -63,17 +65,22 @@ mod tests_to_logs {
             .any(|name| name.starts_with("sb_") && name.ends_with(".log"))
     }
 
-    #[tokio::test]
-    async fn the_helpers_write_into_the_folder_of_the_running_test() {
+    #[test]
+    fn the_helpers_write_into_the_folder_of_the_running_test() {
         let root = tempfile::tempdir().unwrap();
         let folder = root.path().join("running");
         let _recorded = Active::here(&folder);
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let driver = page();
-        let sb = driver.base_case().await;
+        let sb = rt.block_on(driver.base_case());
 
-        let written = run_every_helper(&sb).await;
+        let mut all = run_sync_helpers(&sb).to_vec();
+        all.extend(rt.block_on(run_async_helpers(&sb)));
 
-        for path in &written {
+        for path in &all {
             assert_eq!(path.parent(), Some(folder.as_path()), "{path:?}");
             assert!(path.is_file(), "{path:?} was not written");
         }
@@ -85,17 +92,22 @@ mod tests_to_logs {
         );
     }
 
-    #[tokio::test]
-    async fn a_test_recorded_on_another_thread_still_gets_its_files() {
+    #[test]
+    fn a_test_recorded_on_another_thread_still_gets_its_files() {
         // A scenario's recorder runs on the scenario's own thread, and the
         // steps, which call the helpers, run on this one.
         let root = tempfile::tempdir().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let driver = page();
-        let sb = driver.base_case().await;
+        let sb = rt.block_on(driver.base_case());
         let folder = root.path().join(sb.test_id());
         let _recorded = Active::elsewhere(&folder);
 
-        let written = run_every_helper(&sb).await;
+        let mut written = run_sync_helpers(&sb).to_vec();
+        written.extend(rt.block_on(run_async_helpers(&sb)));
 
         for path in &written {
             assert_eq!(path.parent(), Some(folder.as_path()), "{path:?}");
@@ -143,7 +155,7 @@ mod tests_to_logs {
         let folder = root.path().join("running");
         let _recorded = Active::here(&folder);
         let driver = page();
-        let mut config = BrowserConfig::builder().webdriver_url(driver.url().to_owned()).mode(crate::browser::config::DriverMode::Cdp).build().expect("a valid config");
+        let mut config = BrowserConfig::builder().webdriver_url(driver.url().to_owned()).mode(crate::base::config::DriverMode::Cdp).build().expect("a valid config");
         config.session.auto_start_driver = false;
         let sb = BaseCase::new(config).await.unwrap();
 

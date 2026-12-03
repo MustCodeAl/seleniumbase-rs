@@ -54,11 +54,13 @@
 #[cfg(feature = "bdd")]
 pub mod bdd;
 
-mod deadline;
 mod evidence;
+mod finalizer;
 mod fixture;
 mod lifecycle;
 mod report;
+
+pub use finalizer::RunFinalizer;
 
 /// The `rstest` crate under its own name. What `#[rstest]` and `#[fixture]` expand to
 /// starts with `rstest::`, which resolves here when a test file imports
@@ -75,4 +77,4 @@ pub use fixture::{Sb, sb};
 pub use fixture::{SbCdp, sb_cdp};
 pub use lifecycle::{AttemptEnd, Finalizer, Outcome};
 
-pub(crate) use deadline::Deadline;
+pub(crate) use crate::core::deadline::Deadline;

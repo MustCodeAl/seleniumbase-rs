@@ -2,8 +2,10 @@
 //! elements.
 
 use crate::api::base_case::BaseCase;
+use crate::mcp::ctx::ToolDef;
+use crate::mcp::schema::Schema;
+use crate::mcp::tool::Effect;
 use crate::mcp::webdriver::{self as w, selector_prop};
-use crate::mcp::{Effect, Schema, ToolDef};
 
 pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
     vec![
@@ -13,7 +15,7 @@ pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
             "Get the URL of the current page.",
             Effect::Observe,
             Schema::new(),
-            w::get_current_url,
+            |ctx, _| w::get_current_url(ctx),
         ),
         ToolDef::new(
             "get_title",
@@ -21,7 +23,7 @@ pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
             "Get the title of the current page.",
             Effect::Observe,
             Schema::new(),
-            w::get_title,
+            |ctx, _| w::get_title(ctx),
         ),
         ToolDef::new(
             "get_page_source",
@@ -29,7 +31,7 @@ pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
             "Get the full HTML source of the current page.",
             Effect::Observe,
             Schema::new(),
-            w::get_page_source,
+            |ctx, _| w::get_page_source(ctx),
         ),
         ToolDef::new(
             "get_text",

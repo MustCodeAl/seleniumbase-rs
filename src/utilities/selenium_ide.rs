@@ -17,7 +17,7 @@ pub struct IdeCommand {
 }
 
 impl IdeCommand {
-    /// Creates a command with its target and value.
+    /// Builds a parsed command; pass `""` for `value` when the step takes no input.
     #[must_use]
     pub fn new(
         command: impl Into<String>,

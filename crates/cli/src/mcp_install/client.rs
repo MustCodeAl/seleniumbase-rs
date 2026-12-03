@@ -8,59 +8,63 @@
 //! - LM Studio: its documentation says to open the file from the app (Program, Install, Edit
 //!   mcp.json) and never gives its path.
 
+use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::PathBuf;
 
+use serde_json::{Map, Value};
+
+use super::entry::LaunchSpec;
 use super::env::{Env, Os};
-use super::jsonfile::{Layout, LayoutKind};
 
 /// A client `sbrs-mcp install` can register with.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Client {
-    /// Antigravity.
+    /// Google Antigravity IDE configuration target.
     Antigravity,
-    /// AugmentCode.
+    /// AugmentCode editor extension configuration target.
     AugmentCode,
     /// Claude Code, through its `claude mcp` commands.
     ClaudeCode,
     /// The Claude desktop app.
     ClaudeDesktop,
-    /// Cline.
+    /// Cline editor extension configuration target.
     Cline,
     /// The OpenAI Codex CLI.
     Codex,
     /// GitHub Copilot.
     Copilot,
-    /// Cursor.
+    /// Cursor code editor configuration target.
     Cursor,
     /// Factory Droid.
     Droid,
-    /// The Gemini CLI.
+    /// Google Gemini terminal client configuration target.
     GeminiCli,
     /// Grok Build.
     Grok,
-    /// Hermes.
+    /// Hermes coding agent configuration target.
     Hermes,
     /// Kilo CLI.
     Kilo,
     /// Kimi CLI.
     Kimi,
-    /// Kiro.
+    /// Kiro IDE configuration target.
     Kiro,
     /// Oh My Pi (OMP).
     Omp,
-    /// opencode.
+    /// OpenCode terminal coding agent configuration target.
     Opencode,
-    /// openclaw.
+    /// OpenClaw coding agent configuration target.
     Openclaw,
-    /// Pi.
+    /// Pi coding agent CLI configuration target.
     Pi,
-    /// Plank.
+    /// Plank workspace assistant configuration target.
     Plank,
     /// Qwen Code.
     Qwen,
-    /// Roo Code.
+    /// Roo Code editor extension configuration target.
     RooCode,
-    /// Trae.
+    /// Trae IDE configuration target.
     Trae,
     /// Mistral Vibe.
     Vibe,
@@ -68,7 +72,7 @@ pub enum Client {
     Vscode,
     /// Warp terminal.
     Warp,
-    /// Zed.
+    /// Zed code editor configuration target.
     Zed,
 }
 
@@ -84,58 +88,6 @@ pub enum Kind {
     /// A TOML file of `[mcp_servers.NAME]` tables, written directly.
     Toml,
 }
-
-const ALIASES: &[(&str, Client)] = &[
-    ("claude-code", Client::ClaudeCode),
-    ("gemini-cli", Client::GeminiCli),
-    ("github-copilot", Client::Copilot),
-    ("factory-droid", Client::Droid),
-    ("augment", Client::AugmentCode),
-    ("roo", Client::RooCode),
-    ("mistral-vibe", Client::Vibe),
-];
-
-/// Clients whose user path (`$HOME/<dir>/<file>`) and project path (`$CWD/<dir>/<file>`) match.
-const DOT_CLIENTS: &[(Client, &str, &str)] = &[
-    (Client::AugmentCode, ".augment", "config.json"),
-    (Client::Cursor, ".cursor", "mcp.json"),
-    (Client::Droid, ".factory", "mcp.json"),
-    (Client::GeminiCli, ".gemini", "settings.json"),
-    (Client::Hermes, ".hermes", "config.json"),
-    (Client::Kilo, ".kilo", "config.json"),
-    (Client::Kimi, ".kimi", "mcp.json"),
-    (Client::Kiro, ".kiro", "settings.json"),
-    (Client::Omp, ".omp", "mcp.json"),
-    (Client::Openclaw, ".openclaw", "config.json"),
-    (Client::Pi, ".pi", "mcp.json"),
-    (Client::Plank, ".plank", "config.json"),
-    (Client::Qwen, ".qwen", "mcp.json"),
-    (Client::Vibe, ".vibe", "config.json"),
-];
-
-/// Clients with a fixed relative path under `$HOME` that differs from their project path.
-const HOME_USER_PATHS: &[(Client, &str)] = &[
-    (Client::Antigravity, ".gemini/antigravity/settings.json"),
-    (Client::ClaudeCode, ".claude.json"),
-    (Client::Copilot, ".config/github-copilot/mcp.json"),
-];
-
-/// VS Code extension clients whose user config lives inside `Code/User/globalStorage/<id>/settings/`.
-const VSCODE_EXTENSION_CLIENTS: &[(Client, &str)] = &[
-    (Client::Cline, "saoudrizwan.claude-dev"),
-    (Client::RooCode, "rooveterinaryinc.roo-cline"),
-];
-
-/// Project paths (relative to `env.cwd`) that differ from [`DOT_CLIENTS`].
-const PROJECT_PATHS: &[(Client, &str)] = &[
-    (Client::Antigravity, ".antigravity/mcp.json"),
-    (Client::ClaudeCode, ".mcp.json"),
-    (Client::Copilot, ".github/copilot-mcp.json"),
-    (Client::Grok, ".grok/config.toml"),
-    (Client::Trae, ".trae/mcp.json"),
-    (Client::Vscode, ".vscode/mcp.json"),
-    (Client::Warp, ".warp/mcp.json"),
-];
 
 impl Client {
     /// Every client, in the order `clients` lists them.
@@ -237,10 +189,17 @@ impl Client {
 
     /// The client called `id`, if there is one.
     pub fn from_id(id: &str) -> Option<Self> {
-        ALIASES
-            .iter()
-            .find_map(|&(alias, client)| (alias == id).then_some(client))
-            .or_else(|| Self::ALL.into_iter().find(|client| client.id() == id))
+        let aliased = match id {
+            "claude-code" => Some(Self::ClaudeCode),
+            "gemini-cli" => Some(Self::GeminiCli),
+            "github-copilot" => Some(Self::Copilot),
+            "factory-droid" => Some(Self::Droid),
+            "augment" => Some(Self::AugmentCode),
+            "roo" => Some(Self::RooCode),
+            "mistral-vibe" => Some(Self::Vibe),
+            _ => None,
+        };
+        aliased.or_else(|| Self::ALL.into_iter().find(|client| client.id() == id))
     }
 
     /// The names of all the clients, for a message.
@@ -389,15 +348,69 @@ impl Client {
         }
     }
 
+    /// Clients whose user path (`$HOME/<dir>/<file>`) and project path (`$CWD/<dir>/<file>`) match.
+    const fn dot_client_path(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::AugmentCode => Some((".augment", "config.json")),
+            Self::Cursor => Some((".cursor", "mcp.json")),
+            Self::Droid => Some((".factory", "mcp.json")),
+            Self::GeminiCli => Some((".gemini", "settings.json")),
+            Self::Hermes => Some((".hermes", "config.json")),
+            Self::Kilo => Some((".kilo", "config.json")),
+            Self::Kimi => Some((".kimi", "mcp.json")),
+            Self::Kiro => Some((".kiro", "settings.json")),
+            Self::Omp => Some((".omp", "mcp.json")),
+            Self::Openclaw => Some((".openclaw", "config.json")),
+            Self::Pi => Some((".pi", "mcp.json")),
+            Self::Plank => Some((".plank", "config.json")),
+            Self::Qwen => Some((".qwen", "mcp.json")),
+            Self::Vibe => Some((".vibe", "config.json")),
+            _ => None,
+        }
+    }
+
+    /// Clients with a fixed relative path under `$HOME` that differs from their project path.
+    const fn home_user_path(self) -> Option<&'static str> {
+        match self {
+            Self::Antigravity => Some(".gemini/antigravity/settings.json"),
+            Self::ClaudeCode => Some(".claude.json"),
+            Self::Copilot => Some(".config/github-copilot/mcp.json"),
+            _ => None,
+        }
+    }
+
+    /// VS Code extension clients whose user config lives inside `Code/User/globalStorage/<id>/settings/`.
+    const fn vscode_extension_id(self) -> Option<&'static str> {
+        match self {
+            Self::Cline => Some("saoudrizwan.claude-dev"),
+            Self::RooCode => Some("rooveterinaryinc.roo-cline"),
+            _ => None,
+        }
+    }
+
+    /// Project paths (relative to `env.cwd`) that differ from dot-folder clients.
+    const fn project_rel_path(self) -> Option<&'static str> {
+        match self {
+            Self::Antigravity => Some(".antigravity/mcp.json"),
+            Self::ClaudeCode => Some(".mcp.json"),
+            Self::Copilot => Some(".github/copilot-mcp.json"),
+            Self::Grok => Some(".grok/config.toml"),
+            Self::Trae => Some(".trae/mcp.json"),
+            Self::Vscode => Some(".vscode/mcp.json"),
+            Self::Warp => Some(".warp/mcp.json"),
+            _ => None,
+        }
+    }
+
     /// The user-level config file, or `None` where the client has none.
     pub fn user_path(self, env: &Env) -> Option<PathBuf> {
-        if let Some((dir, file)) = dot_client_path(self) {
+        if let Some((dir, file)) = self.dot_client_path() {
             return Some(env.home.join(dir).join(file));
         }
-        if let Some(rel) = lookup_entry(self, HOME_USER_PATHS) {
+        if let Some(rel) = self.home_user_path() {
             return Some(join_rel(&env.home, rel));
         }
-        if let Some(ext_id) = lookup_entry(self, VSCODE_EXTENSION_CLIENTS) {
+        if let Some(ext_id) = self.vscode_extension_id() {
             return Some(
                 app_support_base(env)
                     .join("Code")
@@ -446,10 +459,10 @@ impl Client {
 
     /// The project-level config file in the working folder, or `None` where there is none.
     pub fn project_path(self, env: &Env) -> Option<PathBuf> {
-        if let Some((dir, file)) = dot_client_path(self) {
+        if let Some((dir, file)) = self.dot_client_path() {
             return Some(env.cwd.join(dir).join(file));
         }
-        if let Some(rel) = lookup_entry(self, PROJECT_PATHS) {
+        if let Some(rel) = self.project_rel_path() {
             return Some(join_rel(&env.cwd, rel));
         }
         match self {
@@ -472,18 +485,6 @@ impl Client {
         self.program()
             .is_some_and(|program| env.find_program(program).is_some())
     }
-}
-
-fn dot_client_path(client: Client) -> Option<(&'static str, &'static str)> {
-    DOT_CLIENTS
-        .iter()
-        .find_map(|&(candidate, dir, file)| (candidate == client).then_some((dir, file)))
-}
-
-fn lookup_entry(client: Client, table: &[(Client, &'static str)]) -> Option<&'static str> {
-    table
-        .iter()
-        .find_map(|&(candidate, value)| (candidate == client).then_some(value))
 }
 
 fn join_rel(base: &std::path::Path, rel: &str) -> PathBuf {
@@ -537,6 +538,170 @@ fn opencode_file(dir: &std::path::Path) -> PathBuf {
     } else {
         json
     }
+}
+
+/// Where a client keeps its servers in the file and how one entry looks.
+#[derive(Clone, Copy, Debug)]
+pub struct Layout {
+    /// The top-level key that holds the servers by name.
+    pub key: &'static str,
+    /// The shape of an entry.
+    pub kind: LayoutKind,
+}
+
+/// The shapes of an entry.
+#[derive(Clone, Copy, Debug)]
+pub enum LayoutKind {
+    /// `{ "command": ..., "args": [...], "env": {...} }`, with `"type": "stdio"` when `typed`.
+    Plain {
+        /// Whether the entry carries `"type": "stdio"`.
+        typed: bool,
+    },
+    /// opencode: `{ "type": "local", "command": [program, args...], "environment": {...} }`.
+    Opencode,
+}
+
+impl Layout {
+    /// The entry that starts `spec`.
+    pub fn entry(&self, spec: &LaunchSpec) -> Value {
+        let mut object = Map::new();
+        match self.kind {
+            LayoutKind::Plain { typed } => {
+                if typed {
+                    object.insert("type".to_owned(), "stdio".into());
+                }
+                object.insert("command".to_owned(), spec.command.clone().into());
+                object.insert("args".to_owned(), strings_value(&spec.args));
+                if !spec.env.is_empty() {
+                    object.insert("env".to_owned(), map_value(&spec.env));
+                }
+            }
+            LayoutKind::Opencode => {
+                object.insert("type".to_owned(), "local".into());
+                let mut command = vec![spec.command.clone()];
+                command.extend(spec.args.iter().cloned());
+                object.insert("command".to_owned(), strings_value(&command));
+                if !spec.env.is_empty() {
+                    object.insert("environment".to_owned(), map_value(&spec.env));
+                }
+                object.insert("enabled".to_owned(), true.into());
+            }
+        }
+        Value::Object(object)
+    }
+
+    /// The process `entry` starts, or `None` when it is not a local stdio server in this
+    /// layout, or is switched off.
+    pub fn parse(&self, entry: &Value) -> Option<LaunchSpec> {
+        let object = entry.as_object()?;
+        match self.kind {
+            LayoutKind::Plain { .. } => {
+                if object
+                    .get("type")
+                    .is_some_and(|kind| kind.as_str() != Some("stdio"))
+                {
+                    return None;
+                }
+                Some(LaunchSpec {
+                    command: object.get("command")?.as_str()?.to_owned(),
+                    args: optional(object.get("args"), strings)?,
+                    env: optional(object.get("env"), string_map)?,
+                })
+            }
+            LayoutKind::Opencode => {
+                if object
+                    .get("type")
+                    .is_some_and(|kind| kind.as_str() != Some("local"))
+                {
+                    return None;
+                }
+                if object
+                    .get("enabled")
+                    .is_some_and(|on| on.as_bool() == Some(false))
+                {
+                    return None;
+                }
+                let mut command = strings(object.get("command")?)?;
+                if command.is_empty() {
+                    return None;
+                }
+                let program = command.remove(0);
+                Some(LaunchSpec {
+                    command: program,
+                    args: command,
+                    env: optional(object.get("environment"), string_map)?,
+                })
+            }
+        }
+    }
+}
+
+fn strings_value(items: &[String]) -> Value {
+    Value::Array(items.iter().cloned().map(Value::String).collect())
+}
+
+fn map_value(map: &BTreeMap<String, String>) -> Value {
+    Value::Object(
+        map.iter()
+            .map(|(key, value)| (key.clone(), Value::String(value.clone())))
+            .collect(),
+    )
+}
+
+fn strings(value: &Value) -> Option<Vec<String>> {
+    value
+        .as_array()?
+        .iter()
+        .map(|item| item.as_str().map(str::to_owned))
+        .collect()
+}
+
+fn string_map(value: &Value) -> Option<BTreeMap<String, String>> {
+    value
+        .as_object()?
+        .iter()
+        .map(|(key, item)| item.as_str().map(|text| (key.clone(), text.to_owned())))
+        .collect()
+}
+
+/// `read(value)` for a key that is there, the default for one that is not, and `None` for a
+/// key whose value `read` cannot make sense of.
+fn optional<T: Default>(value: Option<&Value>, read: fn(&Value) -> Option<T>) -> Option<T> {
+    match value {
+        None => Some(T::default()),
+        Some(value) => read(value),
+    }
+}
+
+/// The clients named on the command line, each once, or the reason to stop.
+pub(super) fn parse_clients(requested: &[String], err: &mut dyn Write) -> Result<Vec<Client>, i32> {
+    if requested.is_empty() {
+        let _ = writeln!(
+            err,
+            "sbrs-mcp: name at least one client; the known clients are: {}",
+            Client::known_ids()
+        );
+        return Err(2);
+    }
+    let mut clients = Vec::new();
+    let mut unknown = Vec::new();
+    for name in requested {
+        match Client::from_id(name) {
+            Some(client) if clients.contains(&client) => {}
+            Some(client) => clients.push(client),
+            None => unknown.push(format!("`{name}`")),
+        }
+    }
+    if !unknown.is_empty() {
+        let _ = writeln!(
+            err,
+            "sbrs-mcp: unknown client {}; the known clients are: {}",
+            unknown.join(", "),
+            Client::known_ids()
+        );
+        return Err(2);
+    }
+    Ok(clients)
 }
 
 #[cfg(test)]

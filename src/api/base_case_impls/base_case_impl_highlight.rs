@@ -1,78 +1,32 @@
 // Python's highlight family, `flash`, and the work Demo Mode does around an
 // action: the outline before it, the green flash and Messenger message after an
-// assertion that passed. The call builders and the page scripts are in
-// `crate::api::demo`; this file holds what needs the case's private state.
+// assertion that passed. The call builders are in the sibling `demo` module, and the
+// shared pure helpers and scripts are in `crate::api::demo_helpers`.
 
-use crate::api::demo::{
-    self, Flash, Highlight, HighlightClick, HighlightElements, HighlightIfVisible, HighlightType,
-};
+use crate::api::demo_helpers::{self as demo, FlashScroll};
 use crate::api::run_settings::DEFAULT_HIGHLIGHT_LOOPS;
 
 /// How much longer than the message lasts the demo-mode message waits (Python:
 /// `msg_dur + 0.07`).
+#[derive(Clone, Copy)]
+enum HighlightScroll {
+    Stay,
+    IntoView,
+}
+
+impl HighlightScroll {
+    fn from_scroll(scroll: bool) -> Self {
+        if scroll {
+            Self::IntoView
+        } else {
+            Self::Stay
+        }
+    }
+}
+
 const DEMO_MESSAGE_SETTLE: Duration = Duration::from_millis(70);
 
 impl BaseCase {
-    /// Scrolls to the element `selector` picks, slowly, and outlines it with a
-    /// box shadow that cycles through colours, then puts its style back.
-    /// Corresponds to Python's `highlight(selector, loops=None, scroll=True,
-    /// timeout=None)`: the keywords are the builder's
-    /// [`loops`](Highlight::loops), [`scroll`](Highlight::scroll) and
-    /// [`timeout`](Highlight::timeout).
-    ///
-    /// The call waits until the animation has ended: four loops of about 0.2 s,
-    /// or `--highlights` (which wins over `loops`), halved where nobody watches.
-    ///
-    /// # Errors
-    ///
-    /// Returns the wait error if the element is not visible within the timeout,
-    /// or [`ErrorKind::TestLifecycle`] after
-    /// skipping the test if ESC was pressed (`--esc-end`).
-    ///
-    /// # Examples
-    ///
-    /// ```no_run
-    /// # use seleniumbase_rs::api::base_case::BaseCase;
-    /// # async fn demo(sb: &BaseCase) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
-    /// sb.highlight("h1").await?;
-    /// sb.highlight("h1").loops(2).scroll(false).await?;
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub fn highlight<'a>(&'a self, selector: impl Into<Selector>) -> Highlight<'a> { Highlight::new(self, selector) }
-
-    /// Highlights the element `selector` picks, then clicks it. Corresponds to
-    /// Python's `highlight_click(selector, loops=3, scroll=True, timeout=None)`.
-    /// In demo mode the click does the highlighting, so the call only waits for
-    /// the element and clicks.
-    pub fn highlight_click<'a>(&'a mut self, selector: impl Into<Selector>) -> HighlightClick<'a> { HighlightClick::new(self, selector) }
-
-    /// Highlights the field `selector` picks, then replaces its text with
-    /// `text`. Corresponds to Python's `highlight_type(selector, text, loops=3,
-    /// scroll=True, timeout=None)`, which is `highlight_update_text`.
-    pub fn highlight_type<'a>(&'a mut self, selector: impl Into<Selector>, text: &'a str) -> HighlightType<'a> { HighlightType::new(self, selector, text) }
-
-    /// Highlights the field `selector` picks, then replaces its text with
-    /// `text`. Corresponds to Python's `highlight_update_text(selector, text,
-    /// loops=3, scroll=True, timeout=None)`.
-    pub fn highlight_update_text<'a>(&'a mut self, selector: impl Into<Selector>, text: &'a str) -> HighlightType<'a> { HighlightType::new(self, selector, text) }
-
-    /// Highlights the element `selector` picks if it is visible, and does
-    /// nothing, with no error, if it is not. Corresponds to Python's
-    /// `highlight_if_visible(selector, loops=4, scroll=True)`.
-    pub fn highlight_if_visible<'a>(&'a self, selector: impl Into<Selector>) -> HighlightIfVisible<'a> { HighlightIfVisible::new(self, selector) }
-
-    /// Highlights every visible element `selector` matches, one after the
-    /// other. Corresponds to Python's `highlight_elements(selector, loops=None,
-    /// scroll=True, limit=0)`; [`limit`](HighlightElements::limit) 0 is all.
-    pub fn highlight_elements<'a>(&'a self, selector: impl Into<Selector>) -> HighlightElements<'a> { HighlightElements::new(self, selector) }
-
-    /// Paints a quickly-vanishing dot over the element `selector` picks.
-    /// Corresponds to Python's `flash(selector, duration=1, color="44CC88",
-    /// pause=0)`: the keywords are [`duration`](Flash::duration),
-    /// [`color`](Flash::color) and [`pause`](Flash::pause).
-    pub fn flash<'a>(&'a self, selector: impl Into<Selector>) -> Flash<'a> { Flash::new(self, selector) }
-
     /// Scrolls to the element `selector` picks, flashes it green, shows `message`
     /// as a Messenger success message (HTML, as in Python) and waits until it
     /// has gone. Corresponds to Python's `post_message_and_highlight(message,
@@ -143,9 +97,13 @@ impl BaseCase {
         &self,
         element: &Element,
         loops: u32,
-        scroll: bool,
+        scroll: HighlightScroll,
     ) -> Result<(), SeleniumBaseError> {
-        let script = demo::highlight_animation_script(loops, demo::STEP_MS, scroll);
+        let script = demo::highlight_animation_script(
+            loops,
+            demo::STEP_MS,
+            matches!(scroll, HighlightScroll::IntoView),
+        );
         self.run_on_element(&script, element).await?;
         tokio::time::sleep(demo::SETTLE).await;
         Ok(())
@@ -157,7 +115,7 @@ impl BaseCase {
     timeout: Duration,) -> Result<(), SeleniumBaseError> { self.skip_if_esc().await?;
     let element = self.visible_element(css, timeout).await?;
     let loops = self.highlight_loops(loops, DEFAULT_HIGHLIGHT_LOOPS);
-    self.animate_highlight(&element, loops, scroll).await }
+    self.animate_highlight(&element, loops, HighlightScroll::from_scroll(scroll)).await }
 
     /// The work of [`highlight_click`](Self::highlight_click).
     pub(crate) async fn run_highlight_click(&mut self, css: &Selector, loops: Option<u32>,
@@ -165,7 +123,7 @@ impl BaseCase {
     timeout: Duration,) -> Result<(), SeleniumBaseError> { let element = self.visible_element(css, timeout).await?;
     if !self.run_settings.demo_mode() {
         let loops = self.highlight_loops(loops, demo::CLICK_LOOPS);
-        self.animate_highlight(&element, loops, scroll).await?;
+        self.animate_highlight(&element, loops, HighlightScroll::from_scroll(scroll)).await?;
     }
     self.click(css).await }
 
@@ -176,15 +134,16 @@ impl BaseCase {
     timeout: Duration,) -> Result<(), SeleniumBaseError> { let element = self.visible_element(css, timeout).await?;
     if !self.run_settings.demo_mode() {
         let loops = self.highlight_loops(loops, demo::CLICK_LOOPS);
-        self.animate_highlight(&element, loops, scroll).await?;
+        self.animate_highlight(&element, loops, HighlightScroll::from_scroll(scroll)).await?;
     }
     self.update_text(css, text).await }
 
     /// The work of [`highlight_if_visible`](Self::highlight_if_visible).
     pub(crate) async fn run_highlight_if_visible(&self, css: &Selector, loops: Option<u32>,
-    scroll: bool,) -> Result<(), SeleniumBaseError> { if !self.is_element_visible(css).await.unwrap_or(false) {
-        return Ok(());
-    }
+    scroll: bool,) -> Result<(), SeleniumBaseError> {
+        if !self.visible_or_log(css, "highlight_if_visible").await {
+            return Ok(());
+        }
     // A page that changes under the highlight is not a failure; only ESC
     // ends the test.
     match self
@@ -203,8 +162,9 @@ impl BaseCase {
     let loops = self.highlight_loops(loops, DEFAULT_HIGHLIGHT_LOOPS);
     let mut count = 0_usize;
     for element in elements {
-        let shown = element.is_visible().await.unwrap_or(false);
-        if shown && self.animate_highlight(&element, loops, scroll).await.is_ok() {
+        let shown =
+            Self::elem_is_visible(&element, VisibilityOnError::Hidden, "highlight_elements").await;
+        if shown && self.animate_highlight(&element, loops, HighlightScroll::from_scroll(scroll)).await.is_ok() {
             count += 1;
         }
         if limit > 0 && count >= limit {
@@ -224,9 +184,12 @@ impl BaseCase {
     let element = self.visible_element(css, demo::DEFAULT_TIMEOUT).await?;
     let id = format!("flash-{:016x}", rand::rng().random::<u64>());
     // A page that cannot show the dot is not a failure, as in Python.
-    let _ = self
+    if let Err(error) = self
         .run_on_element(&demo::flash_script(color, duration, &id), &element)
-        .await;
+        .await
+    {
+        tracing::debug!(%error, "flash_script failed on element");
+    }
     if !pause.is_zero() {
         tokio::time::sleep(pause).await;
     }
@@ -237,7 +200,7 @@ impl BaseCase {
     /// show is the action's business, not this one's.
     pub(crate) async fn demo_outline(&self, css: &Selector) -> Result<(), SeleniumBaseError> { let element = self.visible_element(css, demo::DEMO_OUTLINE_TIMEOUT).await?;
     let loops = self.highlight_loops(None, DEFAULT_HIGHLIGHT_LOOPS);
-    self.animate_highlight(&element, loops, true).await }
+    self.animate_highlight(&element, loops, HighlightScroll::IntoView).await }
 
     /// What slow mode does to the element of an action: wait 0.08 s, scroll
     /// to it slowly, wait 0.12 s.
@@ -252,9 +215,13 @@ impl BaseCase {
     /// `css` picks green (none for a message only) and shows `markup` as a
     /// Messenger success message, as Python's `__highlight_with_assert_success`
     /// does. Does nothing outside demo mode, and never fails the assertion.
-    pub(crate) async fn demo_assert_success(&self, markup: &str, css: Option<&Selector>) { if self.run_settings.demo_mode() {
-        let _ = self.show_assert_success(markup, css).await;
-    } }
+    pub(crate) async fn demo_assert_success(&self, markup: &str, css: Option<&Selector>) {
+        if self.run_settings.demo_mode()
+            && let Err(error) = self.show_assert_success(markup, css).await
+        {
+            tracing::debug!(%error, "demo_assert_success highlight skipped");
+        }
+    }
 
     /// The effect of a passed assertion: scroll, five-colour flash, the
     /// message (and its wait), then the element's shadow put back.
@@ -263,7 +230,7 @@ impl BaseCase {
         return Ok(());
     };
     let element = self.visible_element(css, demo::DEFAULT_TIMEOUT).await?;
-    let script = demo::success_flash_script(demo::STEP_MS, true);
+    let script = demo::success_flash_script(demo::STEP_MS, FlashScroll::IntoView);
     self.run_on_element(&script, &element).await?;
     self.post_demo_success_message(markup).await;
     let restored = self

@@ -12,8 +12,10 @@ mod session;
 mod waits;
 mod windows;
 
+use super::ctx::{Settings, ToolDef};
+use super::devtools;
+use super::host::Host;
 use super::webdriver as w;
-use super::{Host, Settings, ToolDef, devtools};
 use crate::api::base_case::BaseCase;
 
 const SERVER_NAME: &str = "seleniumbase-driver";
@@ -48,7 +50,7 @@ const DEBUG_TOOLS: [&str; 6] = [
 #[must_use]
 pub fn host(settings: Settings) -> Host<BaseCase> {
     let mut tools =
-        super::tool::mark_untrusted(tools(), &["get_text", "get_page_source", "execute_script"]);
+        super::ctx::mark_untrusted(tools(), &["get_text", "get_page_source", "execute_script"]);
     tools.push(w::page_info_tool());
     tools.extend(devtools::tools_named(&DEBUG_TOOLS));
     tools.extend(devtools::environment_tools());

@@ -10,8 +10,7 @@
 //!   [`wait_until_ready`] polls it, so a test run can wait for a Grid that is
 //!   still starting.
 //!
-//! Starting and stopping a Grid hub or node is in
-//! [`grid_server`](super::grid_server).
+//! Starting and stopping a Grid hub or node is in `grid_server`.
 //!
 //! # Examples
 //!
@@ -133,7 +132,7 @@ impl GridUrl {
         }
     }
 
-    /// The scheme.
+    /// HTTP or HTTPS transport scheme used to connect to the Grid.
     #[must_use]
     pub fn scheme(&self) -> Scheme {
         self.scheme
@@ -145,7 +144,7 @@ impl GridUrl {
         &self.host
     }
 
-    /// The port.
+    /// TCP port number, defaulting to the scheme's standard port when omitted.
     #[must_use]
     pub fn port(&self) -> u16 {
         self.port
@@ -226,7 +225,12 @@ impl FromStr for GridUrl {
         } else {
             Url::parse(&format!("http://{text}"))
         }
-        .map_err(|error| invalid(&error.to_string()))?;
+        .map_err(|error| {
+            SeleniumBaseError::new(
+                ErrorKind::InvalidConfig(format!("{shown} is not a Selenium Grid address")),
+                error,
+            )
+        })?;
 
         let scheme = match url.scheme() {
             "http" => Scheme::Http,
@@ -381,14 +385,26 @@ pub async fn fetch_status(grid: &GridUrl) -> Result<GridStatus, SeleniumBaseErro
         // A proxy in the environment is for the outside world.
         client = client.no_proxy();
     }
-    let client = client
-        .build()
-        .map_err(|error| SeleniumBaseError::network(&url, 0, error.to_string()))?;
-    let response = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|error| SeleniumBaseError::network(&url, 0, error.to_string()))?;
+    let client = client.build().map_err(|error| {
+        SeleniumBaseError::new(
+            ErrorKind::Network {
+                url: url.clone(),
+                status: 0,
+                reason: "failed to build HTTP client for Grid status request".to_owned(),
+            },
+            error,
+        )
+    })?;
+    let response = client.get(&url).send().await.map_err(|error| {
+        SeleniumBaseError::new(
+            ErrorKind::Network {
+                url: url.clone(),
+                status: 0,
+                reason: "Grid status request failed".to_owned(),
+            },
+            error,
+        )
+    })?;
     let status = response.status();
     if !status.is_success() {
         return Err(SeleniumBaseError::network(
@@ -397,10 +413,16 @@ pub async fn fetch_status(grid: &GridUrl) -> Result<GridStatus, SeleniumBaseErro
             status.to_string(),
         ));
     }
-    let json: Value = response
-        .json()
-        .await
-        .map_err(|error| SeleniumBaseError::network(&url, status.as_u16(), error.to_string()))?;
+    let json: Value = response.json().await.map_err(|error| {
+        SeleniumBaseError::new(
+            ErrorKind::Network {
+                url: url.clone(),
+                status: status.as_u16(),
+                reason: "invalid JSON in Grid status response".to_owned(),
+            },
+            error,
+        )
+    })?;
     GridStatus::from_json(&json)
 }
 
@@ -641,7 +663,9 @@ mod tests {
                     "HTTP/1.1 {line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 );
-                let _ = socket.write_all(reply.as_bytes()).await;
+                if let Err(error) = socket.write_all(reply.as_bytes()).await {
+                    tracing::debug!(%error, "test Grid server write failed");
+                }
                 let _ = socket.shutdown().await;
             }
         });

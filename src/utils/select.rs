@@ -1,8 +1,8 @@
 //! Dropdown select helper matching Python Selenium's `selenium.webdriver.support.select.Select`.
 
+use crate::base::net::SelectBy;
 use crate::browser::element::Element;
 use crate::error::SeleniumBaseError;
-use crate::sb_cdp::SelectBy;
 
 /// Dropdown `<select>` element helper matching Python Selenium's `Select(webelement)`.
 ///

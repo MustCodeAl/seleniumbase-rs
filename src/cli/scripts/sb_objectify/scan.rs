@@ -35,12 +35,15 @@ pub(super) fn scan(source: &str, lexed: &Lexed) -> Vec<Found> {
     let mut url: Option<String> = None;
     let mut blocks: Vec<bool> = Vec::new();
     let mut mod_depth = 0_usize;
-    for (index, token) in lexed.tokens.iter().enumerate() {
-        match token.kind {
+    for index in 0..lexed.len() {
+        let Some(kind) = lexed.kind(index) else {
+            continue;
+        };
+        match kind {
             Kind::Punct(b'{') => {
                 let is_mod = index >= 2
                     && lexed.is_ident(source, index - 2, "mod")
-                    && lexed.tokens[index - 1].kind == Kind::Ident;
+                    && lexed.is_kind(index - 1, Kind::Ident);
                 blocks.push(is_mod);
                 if is_mod {
                     mod_depth += 1;
@@ -57,13 +60,10 @@ pub(super) fn scan(source: &str, lexed: &Lexed) -> Vec<Found> {
                     url = None;
                     continue;
                 }
-                let is_call =
-                    index > 0 && lexed.is_punct(index - 1, b'.') && lexed.is_punct(index + 1, b'(');
-                let close = lexed.partner.get(index + 1).copied().flatten();
-                let (true, Some(close)) = (is_call, close) else {
+                let Some(close) = lexed.method_call_close(index) else {
                     continue;
                 };
-                let arguments = arguments(lexed, index + 2, close);
+                let arguments = lexed.call_arguments(index + 2, close);
                 if is_navigation_method(name) {
                     url = literal_argument(source, lexed, &arguments, 0)
                         .map(|(_, _, text)| literal_value(text).to_owned());
@@ -89,35 +89,6 @@ pub(super) fn scan(source: &str, lexed: &Lexed) -> Vec<Found> {
     found
 }
 
-/// The token ranges of the arguments between the parenthesis that opens before `from` and the
-/// one at `close`.
-fn arguments(lexed: &Lexed, from: usize, close: usize) -> Vec<Range<usize>> {
-    let mut arguments = Vec::new();
-    let mut begin = from;
-    let mut i = from;
-    while i < close {
-        match lexed.tokens[i].kind {
-            Kind::Punct(b'(' | b'[' | b'{') => {
-                if let Some(Some(end)) = lexed.partner.get(i) {
-                    i = *end;
-                }
-            }
-            Kind::Punct(b',') => {
-                if begin < i {
-                    arguments.push(begin..i);
-                }
-                begin = i + 1;
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    if begin < close {
-        arguments.push(begin..close);
-    }
-    arguments
-}
-
 /// The string literal that is, on its own, the argument at `position`: where it starts and ends
 /// and its text. A literal that spans lines is not one.
 fn literal_argument<'a>(
@@ -130,13 +101,10 @@ fn literal_argument<'a>(
     if range.len() != 1 {
         return None;
     }
-    let token = lexed.tokens.get(range.start)?;
-    if token.kind != Kind::Str {
-        return None;
-    }
-    let text = source.get(token.start..token.end)?;
+    let (start, end) = lexed.str_span(range.start)?;
+    let text = source.get(start..end)?;
     if text.contains(['\n', '\r']) {
         return None;
     }
-    Some((token.start, token.end, text))
+    Some((start, end, text))
 }

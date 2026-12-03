@@ -1,0 +1,1409 @@
+use super::*;
+
+/// Which importer `import_script` runs.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ScriptTool {
+    Playwright,
+    Puppeteer,
+}
+
+/// `sbrs import-playwright` and `sbrs import-puppeteer`: the Rust goes to
+/// `output` or standard output, one diagnostic line per placeholder comment to standard
+/// error. As with `import-python`, a gap is a warning and the exit status is
+/// 0; a statement the importer could not read at all is an error (status 1);
+/// a file it cannot read fails with the I/O status, and a source it refuses
+/// (too large, the wrong tool) with status 2.
+pub(crate) async fn import_script(
+    tool: ScriptTool,
+    file: &str,
+    output: Option<&str>,
+    language: Option<ScriptLanguage>,
+    test_name: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let source = tokio::fs::read_to_string(file)
+        .await
+        .map_err(|error| failure::wrap_io_error(error, format!("failed to read {file}")))?;
+    let path = Path::new(file);
+    let default_name = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("imported_test");
+    let options = ScriptImportOptions {
+        language: language.or_else(|| ScriptLanguage::from_path(path)),
+        test_name: test_name.unwrap_or(default_name).to_owned(),
+    };
+    let (result, name) = match tool {
+        ScriptTool::Playwright => (import_playwright(&source, &options)?, "Playwright"),
+        ScriptTool::Puppeteer => (import_puppeteer(&source, &options)?, "Puppeteer"),
+    };
+    if let Some(path) = output {
+        tokio::fs::write(path, &result.rust).await?;
+    } else {
+        print!("{}", result.rust);
+    }
+    for diagnostic in &result.diagnostics {
+        eprintln!(
+            "{:?} at line {}: {}",
+            diagnostic.severity, diagnostic.line, diagnostic.message
+        );
+    }
+    if result
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity == ImportSeverity::Error)
+    {
+        return Err(format!("{name} import completed with errors; review generated TODOs.").into());
+    }
+    Ok(())
+}
+
+/// What `sbrs completions` writes: a shell's completion script, a Fig spec, the usage spec or the man page.
+#[derive(Clone, Copy, Debug, usage::ValueEnum)]
+pub(crate) enum CompletionFormat {
+    Bash,
+    Zsh,
+    Fish,
+    Elvish,
+    Powershell,
+    /// A Fig completion spec (TypeScript), the format of the withfig/autocomplete
+    /// repository that Warp's built-in completions, inshellisense and Amazon Q use.
+    Fig,
+    /// A usage spec (KDL) for jdx/usage and mise, which turn it into completions,
+    /// Markdown and man pages.
+    Usage,
+    /// The man page of `sbrs` (roff), the same page as `man/man1/sbrs.1` of the repository:
+    /// write it to a `man1` folder of `MANPATH` and `man sbrs` reads it.
+    Man,
+}
+
+/// The usage spec, generated from the declarations above by a test in this file.
+pub(crate) const USAGE_SPEC: &str = include_str!("../../../../completions/sbrs.usage.kdl");
+
+/// The man page of `sbrs`, which usage writes from the usage spec: a test keeps the file current.
+pub(crate) const MAN_PAGE: &str = include_str!("../../../../man/man1/sbrs.1");
+
+impl CompletionFormat {
+    /// The shell this format is for, or `None` for the Fig and usage specs.
+    pub(crate) fn shell(self) -> Option<usage::complete::Shell> {
+        use usage::complete::Shell;
+        match self {
+            Self::Bash => Some(Shell::Bash),
+            Self::Zsh => Some(Shell::Zsh),
+            Self::Fish => Some(Shell::Fish),
+            Self::Elvish => Some(Shell::Elvish),
+            Self::Powershell => Some(Shell::PowerShell),
+            Self::Fig | Self::Usage | Self::Man => None,
+        }
+    }
+}
+
+/// The plugins a command line asks for: the `[plugins]` table of the settings file and
+/// `SB_PLUGINS` (nothing else of the settings is read), with `--plugin` and `--plugin-opt`
+/// on top, and where each name came from.
+pub(crate) fn plugin_choice(
+    args: &Cli,
+) -> Result<PluginChoice, seleniumbase_rs::SeleniumBaseError> {
+    PluginChoice::load(
+        args.config.as_deref(),
+        &args.plugin_flags.plugin,
+        &args.plugin_opt,
+    )
+}
+
+/// `sbrs plugin` lifecycle & runtime commands (`list`, `info`, `install`, `uninstall`,
+/// `enable`, `disable`, `upgrade`, `search`, `directory`, `run`).
+pub(crate) fn format_plugin_upgrade(
+    store_dir: &Path,
+    name: Option<&str>,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let outcomes = seleniumbase_rs::cli::plugin_manager::upgrade_plugins(store_dir, name)?;
+    if outcomes.is_empty() {
+        return Ok("No user-installed plugins to upgrade.\n".to_owned());
+    }
+    let mut buf = String::new();
+    for o in outcomes {
+        buf.push_str(&format!(
+            "{:<20}  v{:<10}  {}\n",
+            o.name, o.version, o.detail
+        ));
+    }
+    Ok(buf)
+}
+
+pub(crate) fn format_plugin_search(
+    store_dir: &Path,
+    query: Option<&str>,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let hits = seleniumbase_rs::cli::plugin_manager::search_plugins(store_dir, query)?;
+    if hits.is_empty() {
+        return Ok("No matching plugins found.\n".to_owned());
+    }
+    let mut buf =
+        String::from("NAME                  SOURCE                  INSTALLED  SUMMARY\n");
+    for h in hits {
+        let inst = if h.installed { "yes" } else { "no" };
+        buf.push_str(&format!(
+            "{:<20}  {:<22}  {:<9}  {}\n",
+            h.name, h.source_label, inst, h.summary
+        ));
+    }
+    Ok(buf)
+}
+
+pub(crate) async fn run_plugin(
+    command: &PluginCommand,
+    args: &Cli,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let choice = plugin_choice(args)?;
+    let store_dir = seleniumbase_rs::cli::plugin_manager::resolve_plugins_dir(None);
+    let text = match command {
+        PluginCommand::List => {
+            let mut out = choice.list();
+            if let Ok(Some(extra)) =
+                seleniumbase_rs::cli::plugin_manager::format_installed_section(&store_dir)
+            {
+                out.push_str(&extra);
+            }
+            out
+        }
+        PluginCommand::Info(info) => choice.info(&info.name)?,
+        PluginCommand::Run(run) => return run_plugin_task(run, args).await,
+        PluginCommand::Install(install) => {
+            let outcome = seleniumbase_rs::cli::plugin_manager::install_plugin(
+                &store_dir,
+                &install.source,
+                install.name.as_deref(),
+                install.force,
+            )?;
+            format!("{}\n", outcome.message)
+        }
+        PluginCommand::Uninstall(target) => {
+            let removed =
+                seleniumbase_rs::cli::plugin_manager::uninstall_plugin(&store_dir, &target.name)?;
+            format!("Removed plugin `{}` ({})\n", target.name, removed.display())
+        }
+        PluginCommand::Upgrade(upgrade) => {
+            format_plugin_upgrade(&store_dir, upgrade.name.as_deref())?
+        }
+        PluginCommand::Search(search) => format_plugin_search(&store_dir, search.query.as_deref())?,
+        PluginCommand::Enable(target) | PluginCommand::Disable(target) => {
+            let enable = matches!(command, PluginCommand::Enable(_));
+            let msg = seleniumbase_rs::cli::plugin_manager::set_plugin_enabled(
+                &store_dir,
+                &target.name,
+                enable,
+            )?;
+            format!("{msg}\n")
+        }
+        PluginCommand::Directory(dir) => {
+            let info =
+                seleniumbase_rs::cli::plugin_manager::directory_info(&store_dir, dir.ensure)?;
+            format!(
+                "Plugins directory: {}\nInstalled folder:  {}\nRegistry file:     {}\nExists:            {}\nInstalled plugins: {}\n",
+                info.root.display(),
+                info.installed_dir.display(),
+                info.registry_path.display(),
+                if info.exists { "yes" } else { "no" },
+                info.installed_count
+            )
+        }
+        // `parse_command_line` has turned these words into `plugin run` or refused them.
+        PluginCommand::External(words) => {
+            let name = words
+                .first()
+                .map(|word| word.to_string_lossy().into_owned());
+            return Err(ArgumentError::new(
+                plugin_catalog::PARENT,
+                format!("unrecognized subcommand '{}'", name.unwrap_or_default()),
+            )
+            .into());
+        }
+    };
+    std::io::stdout().lock().write_all(text.as_bytes())?;
+    Ok(())
+}
+
+/// Adds the option `variable` with the text `value` to `options` when the flag was given.
+pub(crate) fn give(
+    options: &mut Vec<(&'static str, String)>,
+    variable: &'static str,
+    value: Option<String>,
+) {
+    if let Some(value) = value {
+        options.push((variable, value));
+    }
+}
+
+/// Adds the option `variable` as `true` or `false` to `options` when the flag was given.
+pub(crate) fn give_switch(
+    options: &mut Vec<(&'static str, String)>,
+    variable: &'static str,
+    on: Option<bool>,
+) {
+    give(options, variable, on.map(|on| on.to_string()));
+}
+
+/// `sbrs plugin run NAME`: launches a browser with the plugins the command line names and the
+/// plugin `NAME`, runs the task of `NAME` on it, and closes it. The results go to `--out` (or
+/// standard output) as JSON lines; the summary of the task goes to standard error.
+pub(crate) fn load_settings(
+    config_path: Option<&str>,
+) -> Result<Settings, Box<dyn std::error::Error>> {
+    Ok(match config_path {
+        Some(path) => Settings::load_from(path)?,
+        None => Settings::load()?,
+    })
+}
+
+pub(crate) fn push_common_browser_options(
+    options: &mut Vec<(&'static str, String)>,
+    args: &Cli,
+    proxy: Option<String>,
+    start_page: Option<String>,
+) {
+    give(
+        options,
+        "SB_BROWSER",
+        args.browser.map(|browser| browser.name().to_owned()),
+    );
+    give_switch(
+        options,
+        "SB_HEADLESS",
+        args.headless
+            .then_some(true)
+            .or_else(|| args.headed.then_some(false)),
+    );
+    give(
+        options,
+        "SB_USER_AGENT",
+        args.user_agent.clone().or_else(|| args.agent.clone()),
+    );
+    give(options, "SB_LOCALE", args.locale.clone());
+    give_switch(options, "SB_AD_BLOCK", args.ad_block.then_some(true));
+    give(options, "SB_PROXY", proxy);
+    give(options, "SB_USER_DATA_DIR", args.user_data_dir.clone());
+    give(options, "SB_EXTENSION_DIR", args.extension_dir.clone());
+    give(
+        options,
+        FINGERPRINT_ENV,
+        args.fingerprint
+            .as_ref()
+            .map(|file| file.display().to_string()),
+    );
+    give(options, START_PAGE_ENV, start_page);
+}
+
+#[cfg(feature = "plugins")]
+pub(crate) async fn run_plugin_task(
+    run: &PluginRunArgs,
+    args: &Cli,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use seleniumbase_rs::plugin_host;
+
+    // The task's plugin is named by the command line, whatever else turned it on.
+    let mut names = args.plugin_flags.plugin.clone();
+    if !names.contains(&run.name) {
+        names.push(run.name.clone());
+    }
+    let choice = PluginChoice::load(args.config.as_deref(), &names, &args.plugin_opt)?;
+
+    let mut settings = load_settings(args.config.as_deref())?;
+    let mut options: Vec<(&'static str, String)> = Vec::new();
+    let proxy = resolve_proxy(args.proxy.as_deref(), args.proxy_list.as_deref())?;
+    let start_page = args.start_page.as_deref().map(start_page_url).transpose()?;
+    push_common_browser_options(&mut options, args, proxy, start_page);
+    SettingsOverrides { options }.try_apply(&mut settings)?;
+    settings.check_fingerprint()?;
+    choice.apply_to_settings(&mut settings);
+
+    // Every mistake in the name, the options and the input is reported before a browser starts.
+    let options = plugin_cmd::task_launch_options(settings, &run.name)?;
+    // After the options, so that a name with no task is told with the names that have one.
+    choice.check()?;
+    choice.log();
+
+    let input = plugin_cmd::read_task_input(run.input.as_deref())?;
+    let sink = plugin_cmd::JsonlSink::open(run.out.as_deref())?;
+
+    match plugin_host::run_task(
+        options,
+        &run.name,
+        &input,
+        &sink,
+        &plugin_cmd::TerminalPrompt,
+    )
+    .await?
+    {
+        Outcome::Completed(summary) => {
+            eprintln!("{}", serde_json::to_string_pretty(&summary)?);
+            Ok(())
+        }
+        Outcome::Interrupted(signal) => {
+            eprintln!("{signal}: the task `{}` was stopped", run.name);
+            std::process::exit(signal.exit_code());
+        }
+    }
+}
+
+/// `sbrs plugin run NAME` in a build without plugins: there is none to run.
+#[cfg(not(feature = "plugins"))]
+pub(crate) async fn run_plugin_task(
+    run: &PluginRunArgs,
+    _args: &Cli,
+) -> Result<(), Box<dyn std::error::Error>> {
+    plugin_cmd::info(&run.name, &PluginSelection::new())?;
+    Ok(())
+}
+
+pub(crate) async fn run_import_python(
+    file: &str,
+    output: Option<&str>,
+    source: ImportSourceArg,
+    test_name: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let python = tokio::fs::read_to_string(file)
+        .await
+        .map_err(|error| failure::wrap_io_error(error, format!("failed to read {file}")))?;
+    let default_name = std::path::Path::new(file)
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("imported_python_test");
+    let result = import_python(
+        &python,
+        &ImportOptions {
+            source: match source {
+                ImportSourceArg::Auto => PythonSource::Auto,
+                ImportSourceArg::SeleniumBase => PythonSource::SeleniumBase,
+                ImportSourceArg::Selenium => PythonSource::Selenium,
+            },
+            test_name: test_name.unwrap_or(default_name).to_owned(),
+        },
+    );
+    if let Some(path) = output {
+        tokio::fs::write(path, &result.rust).await?;
+    } else {
+        print!("{}", result.rust);
+    }
+    for diagnostic in &result.diagnostics {
+        eprintln!(
+            "{:?} at line {}: {}",
+            diagnostic.severity, diagnostic.line, diagnostic.message
+        );
+    }
+    if result
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity == ImportSeverity::Error)
+    {
+        return Err("Python import completed with errors; review generated TODOs.".into());
+    }
+    Ok(())
+}
+
+pub(crate) async fn try_run_scaffold_or_import(
+    args: &Cli,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    match &args.command {
+        Commands::ImportPython {
+            file,
+            output,
+            source,
+            test_name,
+        } => {
+            run_import_python(file, output.as_deref(), *source, test_name.as_deref()).await?;
+        }
+        Commands::ImportPlaywright {
+            file,
+            output,
+            language,
+            test_name,
+        } => {
+            import_script(
+                ScriptTool::Playwright,
+                file,
+                output.as_deref(),
+                language.map(ScriptLanguage::from),
+                test_name.as_deref(),
+            )
+            .await?;
+        }
+        Commands::ImportPuppeteer {
+            file,
+            output,
+            language,
+            test_name,
+        } => {
+            import_script(
+                ScriptTool::Puppeteer,
+                file,
+                output.as_deref(),
+                language.map(ScriptLanguage::from),
+                test_name.as_deref(),
+            )
+            .await?;
+        }
+        Commands::Mkdir(mkdir) => report_created(
+            mkdir
+                .suite()
+                .and_then(|suite| suite.create(&here(mkdir.force))),
+        ),
+        Commands::Mkfile(mkfile) => {
+            mkfile.check()?;
+            report_created(
+                mkfile
+                    .test_file()
+                    .and_then(|test| test.create(&here(mkfile.force)))
+                    .map(|path| vec![path]),
+            );
+        }
+        Commands::Mkpres(mkpres) => report_created(
+            mkpres
+                .presentation_file()
+                .and_then(|deck| deck.create(&here(mkpres.force)))
+                .map(|path| vec![path]),
+        ),
+        Commands::Mkchart(mkchart) => report_created(
+            mkchart
+                .chart_file()
+                .and_then(|chart| chart.create(&here(mkchart.force)))
+                .map(|path| vec![path]),
+        ),
+        Commands::Translate(translate) => translate.run()?,
+        Commands::Print(print) => print.run()?,
+        Commands::Convert(convert) => convert.run()?,
+        Commands::ExtractObjects(objects) => objects.run()?,
+        Commands::InjectObjects(objects) => objects.inject()?,
+        Commands::Objectify(objects) => objects.objectify()?,
+        Commands::RevertObjects(objects) => objects.run()?,
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+pub(crate) async fn try_run_offline_command(
+    args: &Cli,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    if try_run_scaffold_or_import(args).await? {
+        return Ok(true);
+    }
+    match &args.command {
+        Commands::Completions { shell } => {
+            let completion = match (shell, shell.shell()) {
+                (_, Some(shell)) => Cli::completion_script(shell),
+                (CompletionFormat::Usage, None) => USAGE_SPEC.to_owned(),
+                (CompletionFormat::Man, None) => MAN_PAGE.to_owned(),
+                (_, None) => fig::spec(Cli::spec()),
+            };
+            std::io::stdout().write_all(completion.as_bytes())?;
+        }
+        Commands::GridHub(grid) => run_grid(GridRole::Hub, grid).await?,
+        Commands::GridNode(grid) => run_grid(GridRole::Node, grid).await?,
+        Commands::Proxy(proxy) => proxy::run(proxy).await?,
+        Commands::Download(download) => run_download(&download.command).await?,
+        Commands::Report(report) => report::run(report).await?,
+        Commands::Encrypt { text: None } if crypto::prompts() => {
+            crypto::interactive(crypto::Kind::Encrypt).await?;
+        }
+        Commands::Decrypt { token: None } if crypto::prompts() => {
+            crypto::interactive(crypto::Kind::Decrypt).await?;
+        }
+        Commands::Devtools { .. } => run_devtools(args).await?,
+        #[cfg(feature = "tui")]
+        Commands::Recorder => run_recorder_app(args)?,
+        #[cfg(not(feature = "tui"))]
+        Commands::Recorder => no_terminal_ui(),
+        Commands::Options(options) => print!("{}", browser_flags::options_listing(options)),
+        Commands::BddOptions => print!("{}", behave_options::render()),
+        Commands::Methods => print!("{}", info::methods_listing()),
+        Commands::Prompt(options) => run_prompt(options).await?,
+        Commands::Plugin(plugin) => run_plugin(&plugin.command, args).await?,
+        Commands::Trace(TraceArgs {
+            command: TraceCommand::Show(show),
+        }) => match trace::show(&show.folder, show.print) {
+            0 => {}
+            status => std::process::exit(status),
+        },
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+pub(crate) struct PreparedRun {
+    pub(crate) config: BrowserConfig,
+    pub(crate) settings: Settings,
+    pub(crate) overrides: SettingsOverrides,
+    pub(crate) after: PageEnd,
+    pub(crate) selection: PluginSelection,
+    pub(crate) start_page_set: bool,
+    pub(crate) forward_plugins: bool,
+}
+
+pub(crate) fn collect_browser_overrides(
+    args: &Cli,
+    proxy: Option<String>,
+    start_page_flag: Option<String>,
+) -> Result<Vec<(&'static str, String)>, Box<dyn std::error::Error>> {
+    let mut browser_options = args
+        .browser_flags
+        .options()
+        .map_err(|message| ArgumentError::new(&command_name(&args.command), message))?;
+    browser_options.extend(args.recorder.options());
+    let gives = |variable: &str| browser_options.iter().any(|(name, _)| *name == variable);
+    if args.browser.is_some() && gives("SB_BROWSER") {
+        return Err(ArgumentError::new(
+            &command_name(&args.command),
+            "choose --browser or a browser flag such as --firefox, not both",
+        )
+        .into());
+    }
+    if args.webdriver.is_some() && gives("SB_SERVER") {
+        return Err(ArgumentError::new(
+            &command_name(&args.command),
+            "choose --webdriver or --server, not both",
+        )
+        .into());
+    }
+
+    let mut options: Vec<(&'static str, String)> = Vec::new();
+    push_common_browser_options(&mut options, args, proxy, start_page_flag);
+    give(
+        &mut options,
+        "SB_MODE",
+        args.cdp
+            .then(|| "cdp".to_owned())
+            .or_else(|| args.uc.then(|| "uc".to_owned())),
+    );
+    give(&mut options, "SB_PROXY_PAC_URL", args.proxy_pac_url.clone());
+    give_switch(
+        &mut options,
+        "SB_REUSE_SESSION",
+        args.reuse_session.then_some(true),
+    );
+    give_switch(
+        &mut options,
+        "SB_REUSE_CLASS_SESSION",
+        args.reuse_class_session.then_some(true),
+    );
+    give_switch(&mut options, "SB_MOBILE", args.mobile.then_some(true));
+    give_switch(&mut options, "SB_ESC_END", args.esc_end.then_some(true));
+    give_switch(
+        &mut options,
+        "SB_REC_SB_CDP",
+        args.rec_sb_cdp.then_some(true),
+    );
+    options.extend(browser_options);
+    Ok(options)
+}
+
+pub(crate) fn resolve_plugin_selection(
+    args: &Cli,
+    config: &mut BrowserConfig,
+) -> Result<PluginSelection, Box<dyn std::error::Error>> {
+    let launches = args.command.launches_browser();
+    let is_test = matches!(args.command, Commands::Test(_));
+    let choice = if launches || is_test {
+        Some(PluginChoice::load(
+            args.config.as_deref(),
+            &args.plugin_flags.plugin,
+            &args.plugin_opt,
+        )?)
+    } else {
+        None
+    };
+    if is_test && !args.plugin_opt.is_empty() {
+        return Err(seleniumbase_rs::SeleniumBaseError::invalid_config(
+            "`sbrs test` cannot pass --plugin-opt to the tests: SB_PLUGINS carries plugin names \
+             only. Put the options in the [plugins.NAME] table of the settings file",
+        )
+        .into());
+    }
+    if let (true, Some(choice)) = (launches, &choice) {
+        choice.check()?;
+        choice.log();
+        *config = choice.apply_to_config(std::mem::take(config))?;
+    }
+    Ok(choice.map_or_else(PluginSelection::new, PluginChoice::into_selection))
+}
+
+pub(crate) fn prepare_browser_run(args: &Cli) -> Result<PreparedRun, Box<dyn std::error::Error>> {
+    if args.cdp && args.uc {
+        return Err("Choose either --cdp or --uc, not both.".into());
+    }
+
+    let mut settings = load_settings(args.config.as_deref())?;
+    let proxy = resolve_proxy(args.proxy.as_deref(), args.proxy_list.as_deref())?;
+    let start_page_flag = args.start_page.as_deref().map(start_page_url).transpose()?;
+    let options = collect_browser_overrides(args, proxy, start_page_flag.clone())?;
+    let overrides = SettingsOverrides { options };
+    overrides.try_apply(&mut settings)?;
+    settings.check_fingerprint()?;
+    check_page_arguments(
+        &args.command,
+        start_page_flag.is_some(),
+        settings.browser.url.as_deref(),
+        settings
+            .browser
+            .user_data_dir
+            .as_deref()
+            .and_then(std::path::Path::to_str),
+    )?;
+
+    let mut config = settings.to_browser_config();
+    let default_mode = if (args.command.needs_devtools() || settings.fingerprint.file.is_some())
+        && config.browser.kind.is_chromium_based()
+    {
+        DriverMode::Cdp
+    } else {
+        DriverMode::WebDriver
+    };
+    let mode = settings.session.mode.unwrap_or(default_mode);
+    if let Some(url) = args.webdriver.as_deref() {
+        config.session.webdriver_url = Some(url.to_owned());
+    }
+    config.session.mode = Some(mode);
+    config.session.auto_start_driver = true;
+    config.browser.url = if args.command.opens_own_url() {
+        None
+    } else {
+        settings
+            .browser
+            .url
+            .as_deref()
+            .map(start_page_url)
+            .transpose()?
+    };
+    let start_page_set = config.browser.url.is_some();
+    let after = PageEnd {
+        now_at: args.command.acts_on_page(),
+        screenshot: args.save_screenshot || settings.report.save_screenshot,
+    };
+
+    let forward_plugins = !args.plugin_flags.plugin.is_empty();
+    let selection = resolve_plugin_selection(args, &mut config)?;
+
+    Ok(PreparedRun {
+        config,
+        settings,
+        overrides,
+        after,
+        selection,
+        start_page_set,
+        forward_plugins,
+    })
+}
+
+pub(crate) fn run_patch_chromedriver_cmd(
+    path: &str,
+    inspect: bool,
+    restore: bool,
+    preset: Option<PatchPresetArg>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if inspect && restore {
+        return Err(seleniumbase_rs::SeleniumBaseError::patcher(
+            path,
+            "cannot pass both --inspect and --restore",
+        )
+        .into());
+    }
+    let patcher = ChromedriverPatcher::new(path);
+    if inspect {
+        let report = patcher.inspect()?;
+        println!("{report}");
+        if report.needs_patch() {
+            println!("Status: core automation markers found (run without --inspect to patch)");
+        } else if report.has_any_markers() {
+            println!("Status: extended markers present (use `--preset aggressive` to scrub all)");
+        } else {
+            println!("Status: clean (no known automation markers found)");
+        }
+    } else if restore {
+        patcher.restore()?;
+        println!("Restored chromedriver binary from backup at: {path}");
+    } else {
+        let chosen: PatchPreset = preset.map_or(PatchPreset::All, Into::into);
+        patcher.patch(chosen.to_patch())?;
+        println!("Successfully patched chromedriver binary at: {path} (preset: {chosen})");
+    }
+    Ok(())
+}
+
+pub(crate) fn run_patch_chrome_cmd(
+    path: &str,
+    cache_dir: Option<String>,
+    inspect: bool,
+    preset: Option<PatchPresetArg>,
+    with_companions: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if inspect {
+        let patcher = ChromeBinaryPatcher::new(path);
+        let reports = if with_companions {
+            patcher.inspect_bundle()?
+        } else {
+            vec![patcher.inspect()?]
+        };
+        for report in reports {
+            println!("{report}");
+        }
+        return Ok(());
+    }
+    let cache = patch_cache_dir(
+        cache_dir,
+        seleniumbase_rs::config::env_vars::text("SB_PATCH_CACHE_DIR"),
+    );
+    let patcher = ChromeBinaryPatcher::new(path).cache_dir(cache);
+    let chosen: PatchPreset = preset.map_or(PatchPreset::ChromeBinary, Into::into);
+    if with_companions {
+        let bundle = patcher.patch_bundle(chosen.to_patch())?;
+        println!(
+            "Patched Chrome binary available at: {} (preset: {chosen})",
+            bundle.executable.display()
+        );
+        if let Some(companion) = bundle.companion {
+            println!(
+                "Patched companion library available at: {}",
+                companion.display()
+            );
+        } else {
+            println!("No companion framework/DLL found alongside {path}");
+        }
+    } else {
+        let patched = patcher.patch(chosen.to_patch())?;
+        println!(
+            "Patched Chrome binary available at: {} (preset: {chosen})",
+            patched.display()
+        );
+    }
+    Ok(())
+}
+
+pub(crate) async fn run_mkrec_cmd(
+    config: BrowserConfig,
+    file: String,
+    overwrite: bool,
+    gherkin: bool,
+    esc_end: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut options = sb_recorder::MkrecOptions::new(file);
+    options.overwrite = overwrite;
+    options.esc_end = esc_end;
+    options.behave = gherkin;
+    options.color = seleniumbase_rs::common::color::use_color(&std::io::stdout());
+    let stderr_color = seleniumbase_rs::common::color::use_color(&std::io::stderr());
+
+    if let Err(message) = options.check() {
+        eprintln!(
+            "{}",
+            sb_recorder::error_banner(&message.to_string(), stderr_color)
+        );
+        std::process::exit(1);
+    }
+    let outcome = sb_recorder::run_mkrec(config, &options, &mut std::io::stdout()).await?;
+    if outcome.copied_to.is_none() {
+        eprintln!(
+            "{}",
+            sb_recorder::error_banner(
+                &format!("nothing was recorded, so {} was not written", options.file),
+                stderr_color,
+            )
+        );
+        std::process::exit(1);
+    }
+    if outcome.interrupted {
+        std::process::exit(0);
+    }
+    Ok(())
+}
+
+pub(crate) async fn run_scenario_cmd(
+    config: BrowserConfig,
+    after: PageEnd,
+    file: String,
+    dashboard: Option<String>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let scenario_json = tokio::fs::read_to_string(&file).await?;
+    let scenario: Scenario = serde_json::from_str(&scenario_json)?;
+    let mut sb = BaseCase::new(config).await?;
+    let summary = run_scenario(&mut sb, &scenario).await?;
+
+    if let Some(dashboard_path) = dashboard.as_deref() {
+        write_dashboard(&summary, dashboard_path)?;
+        println!("Dashboard written: {dashboard_path}");
+    } else {
+        let logs_dir = ensure_latest_logs_dir()?;
+        let dashboard_path = artifact_path(&logs_dir, "dashboard", "html");
+        write_dashboard(&summary, &dashboard_path)?;
+        println!("Dashboard written: {}", dashboard_path.display());
+    }
+
+    println!(
+        "Scenario '{}' steps: total={}, passed={}, failed={}",
+        summary.scenario_name, summary.total_steps, summary.passed_steps, summary.failed_steps
+    );
+    if !summary.errors.is_empty() {
+        println!("Errors:");
+        for error in &summary.errors {
+            println!("- {error}");
+        }
+    }
+
+    let (json_file, rust_file) = sb.save_recording_to_logs()?;
+    println!("Recording json: {}", json_file.display());
+    println!("Recording script: {}", rust_file.display());
+    after.finish(&mut sb).await?;
+    if summary.failed_steps > 0 {
+        return Err(format!(
+            "scenario '{}' failed: {} of {} steps failed",
+            summary.scenario_name, summary.failed_steps, summary.total_steps
+        )
+        .into());
+    }
+    Ok(())
+}
+
+pub(crate) async fn run_download_file_cmd(
+    config: BrowserConfig,
+    after: PageEnd,
+    url: String,
+    output: Option<String>,
+    timeout: u64,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let dest = match output.as_deref() {
+        Some(path) => PathBuf::from(path),
+        None => std::env::current_dir()?.join(download_file_name(&url)),
+    };
+    let browser_name = dest
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("download")
+        .to_string();
+
+    let mut sb = BaseCase::new(config).await?;
+    let downloaded = match sb
+        .download_file_in_browser(&url, &browser_name, timeout)
+        .await
+    {
+        Ok(path) => {
+            if path != dest {
+                ensure_parent_dir(&dest).await?;
+                tokio::fs::copy(&path, &dest).await?;
+            }
+            true
+        }
+        Err(err) => {
+            eprintln!("Browser download unavailable ({err}); falling back to HTTP.");
+            false
+        }
+    };
+    after.finish(&mut sb).await?;
+    if !downloaded {
+        http_download(&url, &dest).await?;
+    }
+    let size = file_len_or_zero(&dest).await;
+    println!("Saved {} ({size} bytes)", dest.display());
+    Ok(())
+}
+
+pub(crate) async fn run_deferred_cmd(
+    config: BrowserConfig,
+    after: PageEnd,
+    asserts: Vec<String>,
+    spec: Option<String>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut specs = parse_deferred_specs(&asserts)?;
+    if let Some(path) = spec.as_deref() {
+        let raw = tokio::fs::read_to_string(path).await?;
+        specs.extend(parse_deferred_spec_json(&raw)?);
+    }
+    if specs.is_empty() {
+        return Err("no assertions provided: pass --assert or --spec".into());
+    }
+
+    let mut sb = BaseCase::new(config).await?;
+    let mut results = Vec::with_capacity(specs.len());
+    for entry in &specs {
+        let outcome = match entry {
+            DeferredSpec::Element(selector) => sb.assert_element(selector).await,
+            DeferredSpec::Text(selector, expected) => sb.assert_text(expected, selector).await,
+            DeferredSpec::Title(expected) => sb.assert_title_contains(expected).await,
+            DeferredSpec::Url(expected) => sb.assert_url_contains(expected).await,
+        };
+        results.push(DeferredResult {
+            description: entry.describe(),
+            error: outcome.err().map(|err| err.to_string()),
+        });
+    }
+    after.finish(&mut sb).await?;
+
+    print!("{}", format_deferred_summary(&results));
+    if results.iter().any(|result| !result.passed()) {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+pub(crate) async fn run_replay_cmd(
+    config: BrowserConfig,
+    after: PageEnd,
+    file: String,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let actions: Vec<RecordedAction> = RecorderSession::load(Path::new(&file))?;
+    if actions.is_empty() {
+        return Err(format!("no actions found in '{file}'").into());
+    }
+    let mut sb = BaseCase::new(config).await?;
+    let report = RecorderSession::replay(&mut sb, &actions).await?;
+    after.finish(&mut sb).await?;
+
+    for step in &report.steps {
+        match &step.error {
+            Some(err) => println!("FAIL  {} -> {err}", step.description),
+            None => println!("ok    {}", step.description),
+        }
+    }
+    println!(
+        "Replayed {} step(s): {} passed, {} failed, {} skipped",
+        report.steps.len(),
+        report.passed(),
+        report.failed(),
+        report.skipped
+    );
+    if !report.skipped_names.is_empty() {
+        println!("Skipped: {}", report.skipped_names.join(", "));
+    }
+    if !report.is_success() {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+pub(crate) async fn try_run_page_navigation_or_capture(
+    command: &Commands,
+    sb: &mut BaseCase,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    match command {
+        Commands::Open { url } => {
+            sb.open(url).await?;
+            println!("Title: {}", sb.title().await?);
+        }
+        Commands::Smoke {
+            url,
+            title_contains,
+        } => {
+            sb.open(url).await?;
+            if let Some(expected) = title_contains.as_deref() {
+                sb.assert_title_contains(expected).await?;
+                println!("Assertion passed: title contains '{expected}'");
+            } else {
+                println!("Loaded: {}", sb.title().await?);
+            }
+        }
+        Commands::Cdp { cmd, params } => {
+            let result = if let Some(raw_params) = params.as_deref() {
+                let parsed: Value = serde_json::from_str(raw_params)?;
+                sb.execute_cdp_with_params(cmd, parsed).await?
+            } else {
+                sb.execute_cdp(cmd).await?
+            };
+            println!("{result}");
+        }
+        Commands::CacheClear => {
+            sb.clear_browser_cache().await?;
+            println!("CDP cache clear command sent.");
+        }
+        Commands::Screenshot { path } => {
+            if let Some(target_path) = path.as_deref() {
+                let png = sb.screenshot_as_png().await?;
+                write_creating_parent(Path::new(target_path), &png).await?;
+                println!("Saved screenshot: {target_path}");
+            } else {
+                let out = sb.save_screenshot_to_logs().await?;
+                println!("Saved screenshot: {}", out.display());
+            }
+        }
+        Commands::SaveSource { path } => {
+            if let Some(target_path) = path.as_deref() {
+                let source = sb.page_source().await?;
+                write_creating_parent(Path::new(target_path), source.as_bytes()).await?;
+                println!("Saved page source: {target_path}");
+            } else {
+                let out = sb.save_page_source_to_logs().await?;
+                println!("Saved page source: {}", out.display());
+            }
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+pub(crate) async fn try_run_page_element_action(
+    command: &Commands,
+    sb: &mut BaseCase,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    match command {
+        Commands::Hover { css } => {
+            sb.hover(css).await?;
+            println!("Hovered over element '{css}'");
+        }
+        Commands::HoverAndClick {
+            hover_css,
+            click_css,
+        } => {
+            sb.hover_and_click(hover_css, click_css).await?;
+            println!("Hovered '{hover_css}' and clicked '{click_css}'");
+        }
+        Commands::SelectOption { css, text, value } => {
+            if let Some(t) = text.as_deref() {
+                sb.select_option_by_text(css, t).await?;
+                println!("Selected option by text '{t}' on '{css}'");
+            } else if let Some(v) = value.as_deref() {
+                sb.select_option_by_value(css, v).await?;
+                println!("Selected option by value '{v}' on '{css}'");
+            } else {
+                println!("Must provide either --text or --value for SelectOption");
+            }
+        }
+        Commands::DragAndDrop {
+            source_css,
+            target_css,
+        } => {
+            sb.drag_and_drop(source_css, target_css).await?;
+            println!("Dragged '{source_css}' and dropped on '{target_css}'");
+        }
+        Commands::CdpClickElement { css } => {
+            sb.cdp_click(css).await?;
+            println!("CDP clicked element '{css}'");
+        }
+        Commands::CdpTypeText { text } => {
+            sb.cdp_insert_text(text).await?;
+            println!("CDP typed text '{text}'");
+        }
+        Commands::HighlightClick { css } => {
+            sb.highlight_click(css).await?;
+            println!("Highlighted and clicked '{css}'");
+        }
+        Commands::CheckIfUnchecked { css } => {
+            sb.check_if_unchecked(css).await?;
+            println!("Checked '{css}'");
+        }
+        Commands::UncheckIfChecked { css } => {
+            sb.uncheck_if_checked(css).await?;
+            println!("Unchecked '{css}'");
+        }
+        Commands::AddText { css, text } => {
+            sb.add_text(css, text).await?;
+            println!("Added text to '{css}'");
+        }
+        Commands::SendKeys { css, text } => {
+            sb.send_keys(css, text).await?;
+            println!("Sent keys to '{css}'");
+        }
+        Commands::ClickVisibleElements { css } => {
+            sb.click_visible_elements(css).await?;
+            println!("Clicked visible elements matching '{css}'");
+        }
+        Commands::ClickPartialLinkText { text } => {
+            sb.click_partial_link_text(text).await?;
+            println!("Clicked partial link text '{text}'");
+        }
+        Commands::HumanType { css, text } => {
+            sb.human_type(css, text).await?;
+            println!("Human typed into '{css}'");
+        }
+        Commands::HumanClick { css } => {
+            sb.human_click(css).await?;
+            println!("Human clicked '{css}'");
+        }
+        Commands::SmoothScrollTo { css } => {
+            sb.smooth_scroll_to(css).await?;
+            println!("Smooth scrolled to '{css}'");
+        }
+        Commands::UcClick { css } => {
+            sb.uc_click(css).await?;
+            println!("UC clicked '{css}'");
+        }
+        Commands::UcType { css, text } => {
+            sb.uc_type(css, text).await?;
+            println!("UC typed into '{css}'");
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+pub(crate) async fn try_run_page_state_or_alert(
+    command: &Commands,
+    sb: &mut BaseCase,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    match command {
+        Commands::ClearCookies => {
+            sb.clear_browser_cookies().await?;
+            println!("Cookies cleared");
+        }
+        Commands::Cookies => {
+            let cookies = sb.cookies().await?;
+            println!("Cookies: {}", serde_json::to_string(&cookies)?);
+        }
+        Commands::SaveCookies { file } => {
+            sb.save_cookies_to_path(Path::new(file)).await?;
+            println!("Saved cookies to '{file}'");
+        }
+        Commands::LoadCookies { file } => {
+            sb.load_cookies_from_path(Path::new(file), seleniumbase_rs::CookieExpiry::Saved)
+                .await?;
+            println!("Loaded cookies from '{file}'");
+        }
+        Commands::AcceptAlert => {
+            sb.accept_alert().await?;
+            println!("Accepted alert");
+        }
+        Commands::DismissAlert => {
+            sb.dismiss_alert().await?;
+            println!("Dismissed alert");
+        }
+        Commands::AlertText => println!("Alert text: {}", sb.alert_text().await?),
+        Commands::TypeAlertText { text } => {
+            sb.type_alert_text(text).await?;
+            println!("Typed alert text: {text}");
+        }
+        Commands::WaitForAndAcceptAlert { timeout } => {
+            sb.wait_for_and_accept_alert(*timeout).await?;
+            println!("Waited for and accepted alert");
+        }
+        Commands::WaitForAndDismissAlert { timeout } => {
+            sb.wait_for_and_dismiss_alert(*timeout).await?;
+            println!("Waited for and dismissed alert");
+        }
+        Commands::ClearLocalStorage => {
+            sb.clear_local_storage().await?;
+            println!("Cleared local storage");
+        }
+        Commands::LocalStorageGet { key } => {
+            let val = sb.local_storage_item(key).await?;
+            println!("Local storage item '{key}': {val}");
+        }
+        Commands::SetLocalStorageItem { key, value } => {
+            sb.set_local_storage_item(key, value).await?;
+            println!("Set local storage item '{key}' to '{value}'");
+        }
+        Commands::RemoveLocalStorageItem { key } => {
+            sb.remove_local_storage_item(key).await?;
+            println!("Removed local storage item '{key}'");
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+pub(crate) async fn try_run_page_query_or_assert(
+    command: &Commands,
+    sb: &mut BaseCase,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    match command {
+        Commands::AssertElement { css } => {
+            sb.assert_element(css).await?;
+            println!("Assertion passed: element exists for selector '{css}'");
+        }
+        Commands::WaitForText { css, text, timeout } => {
+            sb.wait_for_text(text, css, *timeout).await?;
+            println!("Text found for selector '{css}': {text}");
+        }
+        Commands::Text { css } => println!("Text for '{css}': {}", sb.text(css).await?),
+        Commands::Attribute { css, attribute } => match sb.attribute(css, attribute).await? {
+            Some(v) => println!("Attribute '{attribute}' for '{css}': {v}"),
+            None => println!("Attribute '{attribute}' not found for '{css}'"),
+        },
+        Commands::Property { css, property } => match sb.property(css, property).await? {
+            Some(v) => println!("Property '{property}' for '{css}': {v}"),
+            None => println!("Property '{property}' not found for '{css}'"),
+        },
+        Commands::Title => println!("Title: {}", sb.title().await?),
+        Commands::Url => println!("Current URL: {}", sb.current_url().await?),
+        Commands::AssertTextVisible { css, text } => {
+            sb.assert_text_visible(text, css).await?;
+            println!("Text '{text}' is visible in '{css}'");
+        }
+        Commands::AssertTextNotVisible { css, text } => {
+            sb.assert_text_not_visible(text, css).await?;
+            println!("Text '{text}' is not visible in '{css}'");
+        }
+        Commands::AssertAttribute {
+            css,
+            attribute,
+            value,
+        } => {
+            sb.assert_attribute(css, attribute, value).await?;
+            println!("Attribute '{attribute}' of '{css}' is '{value}'");
+        }
+        Commands::AssertTitle { text } => {
+            sb.assert_title(text).await?;
+            println!("Title is '{text}'");
+        }
+        Commands::WaitForReadyStateComplete => {
+            sb.wait_for_ready_state_complete().await?;
+            println!("Ready state complete");
+        }
+        Commands::WindowPosition => {
+            let (x, y) = sb.window_position().await?;
+            println!("Window position: x={x}, y={y}");
+        }
+        Commands::IsElementVisible { css } => {
+            let visible = sb.is_element_visible(css).await?;
+            println!("Element '{css}' is visible: {visible}");
+        }
+        Commands::IsTextVisible { css, text } => {
+            let visible = sb.is_text_visible(text, css).await?;
+            println!("Text '{text}' in '{css}' is visible: {visible}");
+        }
+        Commands::WaitForElementNotVisible { css, timeout } => {
+            sb.wait_for_element_not_visible(css, *timeout).await?;
+            println!("Element '{css}' is not visible");
+        }
+        Commands::IsChecked { css } => {
+            let checked = sb.is_checked(css).await?;
+            println!("Element '{css}' is checked: {checked}");
+        }
+        Commands::WaitForElementPresent { css, timeout } => {
+            sb.wait_for_element_present(css, *timeout).await?;
+            println!("Element '{css}' is present");
+        }
+        Commands::Value { css } => println!("Value of '{css}': {}", sb.value(css).await?),
+        Commands::IsLinkTextVisible { text } => {
+            let visible = sb.is_link_text_visible(text).await?;
+            println!("Link text '{text}' is visible: {visible}");
+        }
+        Commands::IsPartialLinkTextVisible { text } => {
+            let visible = sb.is_partial_link_text_visible(text).await?;
+            println!("Partial link text '{text}' is visible: {visible}");
+        }
+        Commands::AssertLinkText { text } => {
+            sb.assert_link_text(text).await?;
+            println!("Link text '{text}' asserted");
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+pub(crate) async fn run_page_action(
+    command: Commands,
+    sb: &mut BaseCase,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if try_run_page_navigation_or_capture(&command, sb).await?
+        || try_run_page_element_action(&command, sb).await?
+        || try_run_page_state_or_alert(&command, sb).await?
+        || try_run_page_query_or_assert(&command, sb).await?
+    {
+        return Ok(());
+    }
+    unreachable!("non-page commands handled before run_page_action")
+}
+
+#[cfg(feature = "tui")]
+pub(crate) fn run_tui_or_exit(
+    label: &str,
+    outcome: impl FnOnce() -> Result<(), Box<dyn std::error::Error>>,
+) {
+    if let Err(e) = outcome() {
+        eprintln!("Failed to run {label}: {e}");
+        std::process::exit(1);
+    }
+}
+
+pub(crate) async fn run_test_cmd(
+    config_path: Option<&str>,
+    test: TestArgs,
+    prepared: &PreparedRun,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut forwarded: Vec<(String, String)> = prepared
+        .overrides
+        .env()
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect();
+    if !prepared.config.is_default_webdriver_url() {
+        forwarded.push((
+            "SB_WEBDRIVER_URL".to_owned(),
+            prepared.config.session.webdriver_url(),
+        ));
+    }
+    if prepared.forward_plugins {
+        forwarded.push(("SB_PLUGINS".to_owned(), prepared.selection.to_list()));
+    }
+    let plan = test.plan(&prepared.settings, forwarded, config_path)?;
+    let code = plan.execute().await?;
+    if code != 0 {
+        std::process::exit(code);
+    }
+    Ok(())
+}
+
+pub(crate) async fn run_print_pdf_cmd(
+    config: BrowserConfig,
+    after: PageEnd,
+    url: &str,
+    output: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut sb = BaseCase::new(config).await?;
+    sb.open(&navigable_url_async(url).await?).await?;
+    ensure_parent_dir(Path::new(output)).await?;
+    sb.print_to_pdf(output).await?;
+    after.finish(&mut sb).await?;
+    let size = file_len_or_zero(Path::new(output)).await;
+    println!("Saved PDF: {output} ({size} bytes)");
+    Ok(())
+}
+
+#[cfg(feature = "pdf")]
+pub(crate) async fn run_pdf_text_cmd(
+    config: BrowserConfig,
+    after: PageEnd,
+    url: &str,
+    save_pdf: Option<&str>,
+    expected_text: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut sb = BaseCase::new(config).await?;
+    let (path, _scratch) = resolve_pdf(&mut sb, url, save_pdf).await?;
+    let target = path.to_str().ok_or("PDF path is not valid UTF-8")?;
+    match expected_text {
+        Some(text) => {
+            let outcome = sb.assert_pdf_text(target, text);
+            after.finish(&mut sb).await?;
+            outcome?;
+            println!("Assertion passed: PDF contains '{text}'");
+        }
+        None => {
+            let text = sb.pdf_text(target)?;
+            after.finish(&mut sb).await?;
+            println!("{text}");
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn run_choose_file_cmd(
+    config: BrowserConfig,
+    after: PageEnd,
+    start_page_set: bool,
+    selector: &str,
+    file: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut sb = BaseCase::new(config).await?;
+    if !start_page_set {
+        sb.open(&html_data_url(&blank_file_input_page(selector)))
+            .await?;
+    }
+    let outcome = sb.choose_file(selector, file).await;
+    let value = match outcome {
+        Ok(()) => sb.value(selector).await.unwrap_or_default(),
+        Err(err) => {
+            let _ = sb.quit().await;
+            return Err(err.into());
+        }
+    };
+    after.finish(&mut sb).await?;
+    println!("Uploaded '{file}' into '{selector}'");
+    if !value.is_empty() {
+        println!("Input value: {value}");
+    }
+    Ok(())
+}

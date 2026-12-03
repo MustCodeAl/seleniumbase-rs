@@ -28,13 +28,13 @@
 //! dev-dependencies for `Browser::new_mocked` and `MockCtrl`), so `plugin_api` items are behind
 //! `#[cfg(feature = "plugins")]` and mocked browser items are behind `#[cfg(feature = "test-util")]`.
 
-#![allow(
+#[allow(
     dead_code,
     unused_imports,
     clippy::unused_async,
-    clippy::items_after_statements
+    clippy::items_after_statements,
+    reason = "compile-time API surface verification for stealth crates"
 )]
-
 mod imports {
     //! The imports of the stealth repository, as written there.
 
@@ -227,6 +227,13 @@ mod imports {
     }
 }
 
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::unused_async,
+    clippy::items_after_statements,
+    reason = "compile-time API surface verification for stealth crates"
+)]
 mod calls {
     //! The signatures the stealth crates call, as they call them.
 
@@ -269,7 +276,7 @@ mod calls {
         let _: fn(&Proxy) -> bool = Proxy::has_credentials;
 
         let err = SeleniumBaseError::cdp_driver("gone");
-        let _ = match err.kind() {
+        let kind = match err.kind() {
             ErrorKind::InvalidConfig(msg) => msg.as_str(),
             ErrorKind::Io(io_err) => {
                 let _ = io_err.kind();
@@ -287,6 +294,8 @@ mod calls {
             }
             _ => "other",
         };
+        assert_eq!(kind, "gone");
+        assert!(err.to_string().contains("gone"), "{err}");
     }
 
     /// `src/network/wire/fetch` and `src/session/cdp.rs`.
@@ -631,7 +640,7 @@ mod calls {
         let behavior: Behavior = Behavior::builder()
             .seed(7)
             .build()
-            .map_err(|error| SeleniumBaseError::stealth(error.to_string()))?;
+            .map_err(|error| SeleniumBaseError::stealth(format!("{error:#}")).with_source(error))?;
         page.human(behavior).scroll_by(60.0).await?;
         match page.solve_captcha_with(&SolveOptions::default()).await {
             Ok(Some(solved)) => drop(format!("{solved}")),
@@ -737,9 +746,7 @@ mod calls {
 
             async fn on_page_created(&self, page: &dyn PageHandle) -> PluginResult<()> {
                 page.add_init_script("/* contract */").await?;
-                page.send("Network.enable", serde_json::json!({}))
-                    .await
-                    .map_err(|error| PluginError::other(error.to_string()))?;
+                page.send("Network.enable", serde_json::json!({})).await?;
                 Ok(())
             }
         }
@@ -753,7 +760,8 @@ mod calls {
                 existing.clone()
             } else {
                 existing.clone().with(HookContract).map_err(|error| {
-                    SeleniumBaseError::plugin("stealth-contract", error.to_string())
+                    SeleniumBaseError::plugin("stealth-contract", format!("{error:#}"))
+                        .with_source(error)
                 })?
             };
             let built = options.clone().into_builder().plugins(hooks).build()?;
@@ -764,7 +772,8 @@ mod calls {
                 .clone()
                 .with(HookContract)
                 .map_err(|error| {
-                    SeleniumBaseError::plugin("stealth-contract", error.to_string())
+                    SeleniumBaseError::plugin("stealth-contract", format!("{error:#}"))
+                        .with_source(error)
                 })?;
             config.plugins = cfg_hooks.into();
             Ok(built)
@@ -778,6 +787,7 @@ mod calls {
     fn the_mock_browser_the_stealth_tests_use() {
         let (browser, mock): (Browser, seleniumbase_rs::sb_cdp::MockCtrl) = Browser::new_mocked();
         let _attach: fn(Page) -> BrowserSession = BrowserSession::attach_page;
-        let _ = (browser, mock);
+        assert_eq!(browser.debugging_host(), "127.0.0.1");
+        let _ = mock;
     }
 }

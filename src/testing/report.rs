@@ -40,10 +40,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use super::finalizer::RunFinalizer;
 use super::lifecycle::Finalizer;
 use crate::config::settings::Settings;
 use crate::core::log_helper::TestId;
-use crate::core::test_run::{ReportSettings, RunFinalizer, TestRun};
+use crate::core::test_run::{ReportSettings, TestRun};
 
 /// Which run a test is recorded in.
 #[derive(Clone, Debug, Default)]
@@ -53,7 +54,7 @@ pub(crate) enum Reporting {
     Auto,
     /// No run, whatever the settings say.
     Off,
-    /// This run.
+    /// Record tests into an explicit run handle rather than the process-wide run.
     Run(TestRun),
 }
 
@@ -183,15 +184,57 @@ mod s3 {
 
     impl Upload {
         async fn upload(&self) {
-            // A test that passed leaves no folder.
-            let Ok(entries) = std::fs::read_dir(&self.folder) else {
-                return;
+            let mut entries = match tokio::fs::read_dir(&self.folder).await {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    // A test that passed leaves no folder.
+                    return;
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        %error,
+                        folder = %self.folder.display(),
+                        "could not read test log folder for S3 upload"
+                    );
+                    return;
+                }
             };
-            let mut names: Vec<String> = entries
-                .filter_map(Result::ok)
-                .filter(|entry| entry.path().is_file())
-                .filter_map(|entry| entry.file_name().into_string().ok())
-                .collect();
+            let mut names = Vec::new();
+            loop {
+                match entries.next_entry().await {
+                    Ok(Some(entry)) => {
+                        let path = entry.path();
+                        let is_file = match tokio::fs::metadata(&path).await {
+                            Ok(meta) => meta.is_file(),
+                            Err(error) => {
+                                tracing::warn!(
+                                    %error,
+                                    path = %path.display(),
+                                    "could not inspect log entry metadata"
+                                );
+                                false
+                            }
+                        };
+                        if is_file {
+                            match entry.file_name().into_string() {
+                                Ok(name) => names.push(name),
+                                Err(raw) => {
+                                    tracing::warn!(name = ?raw, "skipping non-UTF-8 log filename");
+                                }
+                            }
+                        }
+                    }
+                    Ok(None) => break,
+                    Err(error) => {
+                        tracing::warn!(
+                            %error,
+                            folder = %self.folder.display(),
+                            "error reading entry in test log folder"
+                        );
+                        break;
+                    }
+                }
+            }
             names.sort();
             for name in names {
                 let key = key(&self.prefix, &self.id, &name);

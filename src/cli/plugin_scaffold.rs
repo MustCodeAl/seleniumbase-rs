@@ -147,12 +147,12 @@ pub fn render_plugin_files(
 
     // 3. src/main.rs (if CLI focus)
     if opts.focus == "cli" || opts.template == "cli" {
-        let main_rs = generate_main_rs(&clean_name, opts);
+        let main_rs = generate_main_rs(&clean_name);
         files.push((root.join("src/main.rs"), main_rs));
     }
 
     // 4. tests/plugin_test.rs
-    let test_rs = generate_test_rs(&clean_name, opts);
+    let test_rs = generate_test_rs(&clean_name);
     files.push((root.join("tests/plugin_test.rs"), test_rs));
 
     // 5. README.md
@@ -166,7 +166,7 @@ pub fn render_plugin_files(
             files.push((root.join(".mise.toml"), mise_toml));
         }
         "docker" => {
-            let dockerfile = generate_dockerfile(opts);
+            let dockerfile = generate_dockerfile();
             files.push((root.join("Dockerfile"), dockerfile));
 
             let compose = generate_docker_compose(&clean_name);
@@ -194,11 +194,11 @@ pub fn render_plugin_files(
             files.push((root.join("CLAUDE.md"), claude_md));
         }
         "gemini" | "antigravity" => {
-            let agents_md = generate_agents_md(&clean_name, opts);
+            let agents_md = generate_agents_md(&clean_name);
             files.push((root.join("AGENTS.md"), agents_md));
         }
         "codex" => {
-            let copilot_md = generate_copilot_md(&clean_name, opts);
+            let copilot_md = generate_copilot_md(&clean_name);
             files.push((root.join("COPILOT.md"), copilot_md));
         }
         _ => {}
@@ -372,7 +372,7 @@ impl {struct_name} {{
     )
 }
 
-fn generate_main_rs(name: &str, _opts: &PluginScaffoldOptions) -> String {
+fn generate_main_rs(name: &str) -> String {
     let struct_name = to_pascal_case(name);
     format!(
         r#"//! CLI runner for {name}.
@@ -400,7 +400,7 @@ async fn main() -> Result<()> {{
     )
 }
 
-fn generate_test_rs(name: &str, _opts: &PluginScaffoldOptions) -> String {
+fn generate_test_rs(name: &str) -> String {
     let struct_name = to_pascal_case(name);
     format!(
         r#"use {name}::{struct_name};
@@ -507,7 +507,7 @@ depends = ["fmt", "lint", "test"]
     )
 }
 
-fn generate_dockerfile(_opts: &PluginScaffoldOptions) -> String {
+fn generate_dockerfile() -> String {
     r#"FROM rust:1.100-bookworm AS builder
 WORKDIR /app
 COPY . .
@@ -608,7 +608,7 @@ Architecture:
     )
 }
 
-fn generate_agents_md(name: &str, _opts: &PluginScaffoldOptions) -> String {
+fn generate_agents_md(name: &str) -> String {
     format!(
         r#"# AGENTS.md for {name}
 
@@ -624,7 +624,7 @@ Instructions for AI coding agents working on this plugin.
     )
 }
 
-fn generate_copilot_md(name: &str, _opts: &PluginScaffoldOptions) -> String {
+fn generate_copilot_md(name: &str) -> String {
     format!(
         r#"# COPILOT.md for {name}
 Guidelines for GitHub Copilot / Codex working on `{name}` plugin.

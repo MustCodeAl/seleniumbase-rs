@@ -23,10 +23,6 @@
 //! differ from the copies. The end-to-end crate pins this crate by tag; `mise run contracts` with
 //! `--check-build` compiles it against this checkout.
 
-#![allow(dead_code, unused_imports, clippy::unused_async)]
-
-use serde_json::{Value, json};
-
 // ---------------------------------------------------------------------------------------------
 // 1. The programs of the extension's parity test (tests/golden/), compiled as they are.
 //
@@ -37,10 +33,20 @@ use serde_json::{Value, json};
 // parity-cdp-test.rs.txt: its `#[tokio::test]` comes from `seleniumbase_rs::tokio`, which no
 // shadow can turn into a function nothing calls, so it would run a real Chrome; its body is the
 // one of parity-cdp-main.rs.txt, compiled below, and section 2 checks it as text.
+#[expect(
+    unused_imports,
+    reason = "compile-time API surface verification for companion crate"
+)]
 const _: () = {
     use seleniumbase_rs::tokio;
 };
 
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::unused_async,
+    reason = "compile-time API surface verification for companion crate"
+)]
 mod parity_cdp_main {
     include!("contract_companion/parity-cdp-main.rs.txt");
 }
@@ -48,6 +54,12 @@ mod parity_cdp_main {
 // parity-basecase-test.rs.txt: the same, for the BaseCase programs (body compiled as
 // parity-basecase-main.rs.txt, text checked in section 2).
 
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::unused_async,
+    reason = "compile-time API surface verification for companion crate"
+)]
 mod parity_basecase_main {
     include!("contract_companion/parity-basecase-main.rs.txt");
 }
@@ -55,6 +67,12 @@ mod parity_basecase_main {
 // ---------------------------------------------------------------------------------------------
 // 2. The goldens are what `ActionRecorder` writes.
 
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::unused_async,
+    reason = "compile-time API surface verification for companion crate"
+)]
 mod e2e_tests {
     // e2e/tests/e2e.rs, lines 22-24, plus `RecordedCommand`: `ActionRecorder::record` takes a
     // typed command, so the extension's parity test reads the name, target and value with
@@ -117,7 +135,7 @@ mod e2e_tests {
     /// The keys the generators write as `Key::Name`.
     #[test]
     fn the_keys_the_generators_write_exist() {
-        let _keys = [
+        let keys = [
             Key::Enter,
             Key::Tab,
             Key::Escape,
@@ -132,6 +150,9 @@ mod e2e_tests {
             Key::PageUp,
             Key::PageDown,
         ];
+        let unique: std::collections::HashSet<_> =
+            keys.iter().map(|key| format!("{key:?}")).collect();
+        assert_eq!(unique.len(), keys.len());
     }
 }
 
@@ -139,10 +160,20 @@ mod e2e_tests {
 // 3. The extension's end-to-end crate: e2e/src/lab.rs and e2e/tests/e2e.rs, as they call,
 //    plus diagnostics references (`src/shared/diagnostics.ts`).
 
+#[expect(
+    unused_imports,
+    reason = "compile-time API surface verification for companion crate"
+)]
 const _: () = {
     use seleniumbase_rs::sb_cdp::human::humanize;
 };
 
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::unused_async,
+    reason = "compile-time API surface verification for companion crate"
+)]
 mod e2e_lab {
     use std::path::Path;
     use std::time::Duration;
@@ -172,7 +203,7 @@ mod e2e_lab {
                 json!({ "path": dir.to_string_lossy() }),
             )
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| format!("{error:#}"))?;
         reply["id"]
             .as_str()
             .map(str::to_owned)
@@ -224,7 +255,8 @@ mod e2e_lab {
 
         pub async fn snapshot(&self, name: &str) {
             let png = self.page.screenshot().await.expect("takes the screenshot");
-            std::fs::write(std::env::temp_dir().join(format!("{name}.png")), png)
+            let dir = tempfile::tempdir().expect("creates a temporary folder");
+            std::fs::write(dir.path().join(format!("{name}.png")), png)
                 .expect("writes the screenshot");
         }
 
@@ -234,6 +266,12 @@ mod e2e_lab {
     }
 }
 
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::unused_async,
+    reason = "compile-time API surface verification for companion crate"
+)]
 mod e2e_scenario {
     use std::time::Duration;
 
@@ -279,6 +317,12 @@ mod e2e_scenario {
 // 1 again: every statement the generators can write (cdp.ts, basecase.ts), not only the ones the
 // goldens use. The first program of each is the exact output of the generator's own test.
 
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::unused_async,
+    reason = "compile-time API surface verification for companion crate"
+)]
 mod generator_cdp {
     // tests/codegen.test.ts, line 25, and line 306, verbatim.
     use seleniumbase_rs::sb_cdp::{Browser, Key, LaunchOptions, SelectBy};
@@ -344,6 +388,12 @@ mod generator_cdp {
     }
 }
 
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::unused_async,
+    reason = "compile-time API surface verification for companion crate"
+)]
 mod generator_basecase {
     // tests/codegen.test.ts, line 152, verbatim.
     use seleniumbase_rs::{BaseCase, BrowserConfig};

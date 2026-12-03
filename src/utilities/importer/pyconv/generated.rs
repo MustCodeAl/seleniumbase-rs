@@ -6,7 +6,7 @@
 
 use super::table::{call, n, omit, s, Call, Flow, Ret, BY, TIMEOUT, WAIT_TIMEOUT};
 
-/// The generated calls.
+/// Mechanical `BaseCase` mappings synced from `parity/api.toml`.
 pub(super) static GENERATED: &[Call] = &[
     call(&["activate_design_mode"], "activate_design_mode", &[], Flow::Await, Ret::Unit),
     call(&["activate_jquery"], "activate_jquery", &[], Flow::Await, Ret::Unit),

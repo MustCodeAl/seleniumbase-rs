@@ -14,9 +14,9 @@ pub(super) enum Expr {
     FStr(Vec<FPart>),
     /// A number, as written, and whether it is a float.
     Num { text: String, float: bool },
-    /// `True` or `False`.
+    /// `True` or `False` boolean literal.
     Bool(bool),
-    /// `None`.
+    /// Python `None` singleton literal.
     None,
     /// `[a, b]`.
     List(Vec<Expr>),
@@ -52,9 +52,9 @@ pub(super) enum FPart {
 /// An argument of a call.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Arg {
-    /// `value`.
+    /// Positional argument passed without a keyword name.
     Pos(Expr),
-    /// `name=value`.
+    /// Keyword argument (`name=value`).
     Kw(String, Expr),
     /// `*value` or `**value`, as source text.
     Spread(String),
@@ -63,11 +63,11 @@ pub(super) enum Arg {
 /// A unary operator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum UnOp {
-    /// `not`.
+    /// Logical negation (`not x`).
     Not,
-    /// `-`.
+    /// Arithmetic negation (`-`).
     Neg,
-    /// `+`.
+    /// Unary plus (`+`).
     Pos,
 }
 
@@ -86,9 +86,9 @@ pub(super) enum BinOp {
     FloorDiv,
     /// `%`.
     Mod,
-    /// `and`.
+    /// Short-circuit logical conjunction (`a and b`).
     And,
-    /// `or`.
+    /// Short-circuit logical disjunction (`a or b`).
     Or,
     /// `==`.
     Eq,
@@ -102,13 +102,13 @@ pub(super) enum BinOp {
     Gt,
     /// `>=`.
     Ge,
-    /// `in`.
+    /// Membership test (`a in b`).
     In,
-    /// `not in`.
+    /// Negated membership test (`a not in b`).
     NotIn,
-    /// `is`.
+    /// Object identity comparison (`a is b`).
     Is,
-    /// `is not`.
+    /// Negated object identity comparison (`a is not b`).
     IsNot,
     /// Any other operator (`**`, `|`, `&`, `<<`, `@`): kept as source.
     Other,
@@ -134,7 +134,7 @@ pub(super) enum StmtKind {
     Expr(Expr),
     /// `a = b = value`: the targets and the value.
     Assign { targets: Vec<Expr>, value: Expr },
-    /// `a += value`.
+    /// Compound in-place update (`a += value`).
     AugAssign {
         target: Expr,
         op: String,
@@ -142,17 +142,17 @@ pub(super) enum StmtKind {
     },
     /// `a: int = value` (the annotation is dropped).
     AnnAssign { target: Expr, value: Option<Expr> },
-    /// `pass`.
+    /// No-op placeholder statement (`pass`).
     Pass,
-    /// `break`.
+    /// Exits the innermost enclosing loop (`break`).
     Break,
-    /// `continue`.
+    /// Advances to the next iteration of the enclosing loop (`continue`).
     Continue,
-    /// `return value`.
+    /// Returns from the enclosing function with an optional value.
     Return(Option<Expr>),
-    /// `assert test, message`.
+    /// Runtime assertion (`assert test, message`).
     Assert { test: Expr, message: Option<Expr> },
-    /// `raise value`.
+    /// Raises an exception (`raise value`).
     Raise(Option<Expr>),
     /// `if` with its `elif` chain folded into `orelse`.
     If {
@@ -160,20 +160,20 @@ pub(super) enum StmtKind {
         body: Vec<Stmt>,
         orelse: Vec<Stmt>,
     },
-    /// `while`.
+    /// Conditional loop (`while test: ...`).
     While {
         test: Expr,
         body: Vec<Stmt>,
         orelse: Vec<Stmt>,
     },
-    /// `for`.
+    /// Iterator loop (`for target in iter: ...`).
     For {
         target: Expr,
         iter: Expr,
         body: Vec<Stmt>,
         orelse: Vec<Stmt>,
     },
-    /// `try` with its handlers.
+    /// Exception-handling block with optional `except`, `else`, and `finally` clauses.
     Try {
         body: Vec<Stmt>,
         handlers: Vec<Handler>,
@@ -185,9 +185,9 @@ pub(super) enum StmtKind {
         items: Vec<(Expr, Option<Expr>)>,
         body: Vec<Stmt>,
     },
-    /// `def`.
+    /// Function definition (`def name(...):`).
     FuncDef(FuncDef),
-    /// `class`.
+    /// Class definition (`class Name(...):`).
     ClassDef(ClassDef),
     /// `import x` or `from x import y`: the text after the keyword.
     Import(String),
@@ -224,16 +224,15 @@ pub(super) struct MatchCase {
 pub(super) struct Handler {
     /// The exception type, `None` for a bare `except:`.
     pub(super) ty: Option<Expr>,
-    /// The `as name`.
+    /// Variable bound via `as <name>`, if present.
     pub(super) name: Option<String>,
     /// The handler body.
     pub(super) body: Vec<Stmt>,
 }
 
-/// A parameter of a `def`.
+/// Parameter of a Python `def` signature.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Param {
-    /// Its name.
     pub(super) name: String,
     /// Its default, if it has one.
     pub(super) default: Option<Expr>,
@@ -241,27 +240,23 @@ pub(super) struct Param {
     pub(super) starred: bool,
 }
 
-/// A `def`.
+/// Parsed Python `def` function definition.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct FuncDef {
-    /// Its name.
     pub(super) name: String,
     /// Its parameters.
     pub(super) params: Vec<Param>,
     /// Its decorators, without the `@`.
     pub(super) decorators: Vec<Expr>,
-    /// Its body.
     pub(super) body: Vec<Stmt>,
 }
 
-/// A `class`.
+/// Parsed Python `class` definition.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ClassDef {
-    /// Its name.
     pub(super) name: String,
     /// Its base classes.
     pub(super) bases: Vec<Expr>,
-    /// Its body.
     pub(super) body: Vec<Stmt>,
 }
 

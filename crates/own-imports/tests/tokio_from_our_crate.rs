@@ -21,7 +21,12 @@ fn tokio_main_builds_a_runtime_from_the_import() {
 
 #[tokio::test]
 async fn a_test_on_the_runtime_of_the_library() {
+    let handle = tokio::runtime::Handle::try_current().expect("active tokio runtime");
     tokio::time::sleep(Duration::from_millis(5)).await;
+    assert_eq!(
+        handle.runtime_flavor(),
+        tokio::runtime::RuntimeFlavor::CurrentThread
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -16,7 +16,7 @@
 //!   corrected.
 //!
 //! Everything here is pure: it returns plans (positions and waits) and does no
-//! I/O. [`Page::human`](crate::sb_cdp::Page::human) plays a plan out on a real
+//! I/O. `Page::human` plays a plan out on a real
 //! page. With a seed the plans are reproducible, which keeps tests exact.
 //!
 //! # Examples
@@ -41,9 +41,9 @@
 use std::f64::consts::PI;
 use std::time::Duration;
 
+use super::super::types::{Point, Rect};
 use super::humanize::Rng;
 use crate::error::SeleniumBaseError;
-use crate::sb_cdp::{Point, Rect};
 
 /// Time between pointer samples, close to a display frame.
 const SAMPLE_MS: f64 = 12.0;
@@ -94,7 +94,7 @@ pub struct Behavior {
 
 impl Default for Behavior {
     fn default() -> Self {
-        Self::builder().build().unwrap_or(Self {
+        Self {
             typing: Typing {
                 mean_ms: 12_000.0 / 55.0,
                 sigma_ms: 12_000.0 / 55.0 * 0.35,
@@ -105,8 +105,14 @@ impl Default for Behavior {
                 overshoot: 0.2,
             },
             seed: None,
-        })
+        }
     }
+}
+
+#[derive(Clone, Copy)]
+enum StrokeShape {
+    Curved,
+    Straight,
 }
 
 impl Behavior {
@@ -325,13 +331,13 @@ impl Humanizer {
 
         let time_ms =
             movement_time_ms(distance, target_width, pointer.speed) * self.rng.range(0.9, 1.15);
-        let mut steps = self.stroke(from, aim, time_ms, true);
+        let mut steps = self.stroke(from, aim, time_ms, StrokeShape::Curved);
 
         if overshoots {
             // Notice the miss, then correct with a short, straight movement.
             let reaction = self.rng.range(40.0, 120.0);
             let correction_ms = self.rng.range(90.0, 220.0) / pointer.speed;
-            let mut fix = self.stroke(aim, to, correction_ms, false);
+            let mut fix = self.stroke(aim, to, correction_ms, StrokeShape::Straight);
             if let Some(first) = fix.first_mut() {
                 first.wait += millis(reaction);
             }
@@ -344,12 +350,12 @@ impl Humanizer {
     }
 
     /// One minimum-jerk stroke from `from` to `to` lasting `total_ms`.
-    fn stroke(&mut self, from: Point, to: Point, total_ms: f64, curved: bool) -> Vec<Step> {
+    fn stroke(&mut self, from: Point, to: Point, total_ms: f64, shape: StrokeShape) -> Vec<Step> {
         let length = distance(from, to);
         let direction = unit(from, to);
         let normal = normal(direction);
 
-        let (c1, c2) = if curved && length > 1.0 {
+        let (c1, c2) = if matches!(shape, StrokeShape::Curved) && length > 1.0 {
             let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
             let bulge = side * length * self.rng.range(0.04, 0.18);
             let first = self.rng.range(0.6, 1.4);
@@ -562,14 +568,14 @@ fn min_jerk(tau: f64) -> f64 {
 fn invert_min_jerk(progress: f64) -> f64 {
     let (mut low, mut high) = (0.0_f64, 1.0_f64);
     for _ in 0..40 {
-        let middle = (low + high) / 2.0;
+        let middle = f64::midpoint(low, high);
         if min_jerk(middle) < progress {
             low = middle;
         } else {
             high = middle;
         }
     }
-    (low + high) / 2.0
+    f64::midpoint(low, high)
 }
 
 fn cubic(p0: Point, p1: Point, p2: Point, p3: Point, param: f64) -> Point {
@@ -638,6 +644,7 @@ fn adjacent_key(ch: char, rng: &mut Rng) -> char {
         .collect();
     #[expect(
         clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
         clippy::cast_sign_loss,
         reason = "rng.next_f64() is in [0.0, 1.0) and neighbours.len() is small"
     )]
@@ -655,8 +662,8 @@ fn adjacent_key(ch: char, rng: &mut Rng) -> char {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::error::ErrorKind;
+    use crate::sb_cdp::human::behavior::*;
 
     fn person(seed: u64) -> Humanizer {
         Humanizer::new(Behavior::builder().seed(seed).build().unwrap())
@@ -746,7 +753,14 @@ mod tests {
                 .map(|pair| distance(pair[0].at, pair[1].at) / pair[1].wait.as_secs_f64().max(1e-6))
                 .collect();
             let n = speeds.len();
-            let mean = |slice: &[f64]| slice.iter().sum::<f64>() / slice.len() as f64;
+            let mean = |slice: &[f64]| {
+                #[expect(
+                    clippy::cast_precision_loss,
+                    reason = "sample slice fits cleanly in f64"
+                )]
+                let count = slice.len() as f64;
+                slice.iter().sum::<f64>() / count
+            };
             let start = mean(&speeds[..n / 10]);
             let middle = mean(&speeds[n * 2 / 5..n * 3 / 5]);
             let end = mean(&speeds[n - n / 10..]);
@@ -917,8 +931,13 @@ mod tests {
     // ------------------------------------------------------------------
 
     fn mean_and_deviation(values: &[f64]) -> (f64, f64) {
-        let mean = values.iter().sum::<f64>() / values.len() as f64;
-        let variance = values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / values.len() as f64;
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "sample count fits cleanly in f64"
+        )]
+        let count = values.len() as f64;
+        let mean = values.iter().sum::<f64>() / count;
+        let variance = values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / count;
         (mean, variance.sqrt())
     }
 
@@ -1115,7 +1134,7 @@ mod tests {
 
     #[test]
     fn empty_text_is_an_empty_plan() {
-        assert!(person(1).typing_plan("").is_empty());
+        assert_eq!(person(1).typing_plan(""), []);
     }
 
     // ------------------------------------------------------------------
@@ -1131,7 +1150,7 @@ mod tests {
             assert!(notches.iter().all(|n| n.dy.abs() <= 120.0 + 1e-9));
             assert!(notches.iter().all(|n| n.dy.signum() == total.signum()));
         }
-        assert!(person(2).scroll_plan(0.0).is_empty());
+        assert_eq!(person(2).scroll_plan(0.0), []);
     }
 
     #[test]
@@ -1139,8 +1158,13 @@ mod tests {
         let notches = person(3).scroll_plan(2000.0);
         let n = notches.len();
         let waits: Vec<f64> = notches.iter().map(|k| k.wait.as_secs_f64()).collect();
-        let first = waits[..n / 5].iter().sum::<f64>() / (n / 5) as f64;
-        let middle = waits[n * 2 / 5..n * 3 / 5].iter().sum::<f64>() / (n / 5) as f64;
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "notch window length fits cleanly in f64"
+        )]
+        let window_len = (n / 5) as f64;
+        let first = waits[..n / 5].iter().sum::<f64>() / window_len;
+        let middle = waits[n * 2 / 5..n * 3 / 5].iter().sum::<f64>() / window_len;
         assert!(middle < first, "{middle} vs {first}");
     }
 

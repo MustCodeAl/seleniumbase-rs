@@ -3,22 +3,34 @@
 
 mod assertions;
 mod challenges;
+#[path = "interaction/clicks.rs"]
 mod clicks;
+#[path = "interaction/elements.rs"]
 mod elements;
 mod files;
+#[path = "interaction/forms.rs"]
 mod forms;
+#[path = "browser/navigation.rs"]
 mod navigation;
+#[path = "browser/page.rs"]
 mod page;
+#[path = "interaction/pointer.rs"]
 mod pointer;
 mod presentation;
 mod script;
+#[path = "interaction/scrolling.rs"]
 mod scrolling;
+#[path = "browser/session.rs"]
 mod session;
+#[path = "browser/storage.rs"]
 mod storage;
 mod waits;
+#[path = "browser/windows.rs"]
 mod windows;
 
-use super::{Host, Settings, ToolDef, devtools, stealth};
+use super::ctx::{Settings, ToolDef};
+use super::host::Host;
+use super::{devtools, stealth};
 use crate::api::base_case::BaseCase;
 
 const SERVER_NAME: &str = "seleniumbase-sb";
@@ -35,7 +47,7 @@ stealth tools and diagnose_environment work without a browser.";
 /// Builds the `sb` server, with the stealth and developer tools.
 #[must_use]
 pub fn host(settings: Settings) -> Host<BaseCase> {
-    let mut tools = super::tool::mark_untrusted(
+    let mut tools = super::ctx::mark_untrusted(
         tools(),
         &[
             "get_text",

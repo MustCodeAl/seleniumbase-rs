@@ -33,10 +33,10 @@
 use std::fmt::{Display, Write as _};
 use std::str::FromStr;
 
+use crate::base::plugins::{PLUGINS_ENV, PluginSelection};
 use crate::config::browser_options::flag_cell;
-use crate::config::layers::{Layer, Refused, no_items, put};
-use crate::config::plugins::{PLUGINS_ENV, PluginSelection};
-use crate::config::settings::{Settings, SettingsProblem, named};
+use crate::config::layers::{Layer, Refused, SettingsProblem, no_items, put};
+use crate::config::settings::Settings;
 use crate::config::test_options::{OptionKind, OptionSpec, TEST_OPTIONS};
 use crate::config::test_options::{Variables, read_variables};
 use crate::error::SeleniumBaseError;
@@ -365,7 +365,7 @@ fn default_of(row: &OptionSpec, settings: &serde_json::Value) -> String {
         "SB_WEBDRIVER_URL" => return "http://localhost:4444".to_owned(),
         "SB_TIMEOUT" => return "10".to_owned(),
         "SB_CHROME_BIN" => return "the browser found on the machine".to_owned(),
-        "SB_BROWSER" => return crate::browser::config::Browser::default().to_string(),
+        "SB_BROWSER" => return "chrome".to_owned(),
         // The command decides when no mode is asked for (`sbrs devtools` uses the DevTools).
         "SB_MODE" => return "-".to_owned(),
         _ => {}
@@ -598,7 +598,7 @@ type Lookup<'a> = Box<dyn Fn(&str) -> Option<String> + 'a>;
 /// or blank is not set, and any other is trimmed (`SB_PLUGINS` keeps an empty value as an answer).
 ///
 /// The source is the process environment ([`process`](Self::process)), the variables a program
-/// hands to [`Settings::check_with`](crate::config::settings::Settings::check_with), or the
+/// hands to `Settings::check_with`, or the
 /// pairs a command line asked for ([`pairs`](Self::pairs)). `EnvVars` is a figment provider:
 /// laid over the settings file, each variable it gives wins over the file's value for the same
 /// setting, and the settings it does not give are the file's. Every variable of the option
@@ -661,7 +661,7 @@ impl<'a> EnvVars<'a> {
     pub(crate) fn switch(&self, name: &str) -> Result<Option<bool>, SeleniumBaseError> {
         self.text(name)
             .map(|value| {
-                crate::config::settings::parse_bool(&value).map_err(|_| {
+                crate::config::text::parse_bool(&value).map_err(|_| {
                     refusal(
                         name,
                         &value,
@@ -682,7 +682,7 @@ impl<'a> EnvVars<'a> {
             .map(|value| {
                 value
                     .parse()
-                    .map_err(|why: T::Err| refusal(name, &value, &why.to_string()))
+                    .map_err(|why: T::Err| refusal(name, &value, &format!("{why:#}")))
             })
             .transpose()
     }
@@ -727,6 +727,23 @@ impl<'a> EnvVars<'a> {
             settings_file,
         }
     }
+}
+
+/// The error of `problem`, saying which variable (and which flag) it came from when its text
+/// does not: `SB_HEADLESS (--headless): cannot parse bool: maybe`.
+pub(crate) fn named(problem: SettingsProblem) -> SeleniumBaseError {
+    let SettingsProblem { source, error } = problem;
+    let Some(text) = error.invalid_config_message() else {
+        return error;
+    };
+    if !source.starts_with("SB_") || text.contains(&source) {
+        return error;
+    }
+    let flag = crate::config::test_options::TEST_OPTIONS
+        .iter()
+        .find(|row| row.env == source && row.kind.is_flag() && row.kind.reads_env())
+        .map_or_else(String::new, |row| format!(" (--{})", row.long));
+    SeleniumBaseError::invalid_config(format!("{source}{flag}: {text}"))
 }
 
 impl Provider for EnvVars<'_> {

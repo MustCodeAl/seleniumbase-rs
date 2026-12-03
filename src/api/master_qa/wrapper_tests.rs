@@ -8,13 +8,18 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
-use super::*;
-use crate::api::base_case::webdriver_support::{MockWebDriver, Reply};
-use crate::api::jqc::{self, ANSWER_SCRIPT, OPEN_COUNT_SCRIPT};
+use super::report::*;
+use super::wrapper::*;
+use crate::api::base_case::BaseCase;
+use crate::api::jqc_model::{self, ANSWER_SCRIPT, OPEN_COUNT_SCRIPT};
 use crate::api::run_settings::RunSettings;
 use crate::artifacts::REPORT_ROOT_VARIABLE;
-use crate::browser::config::BrowserConfig;
+use crate::base::config::BrowserConfig;
 use crate::browser::session::BrowserSession;
+use crate::common::webdriver_mock::{MockWebDriver, Reply};
+use crate::error::SeleniumBaseError;
+use std::path::PathBuf;
+use std::time::Duration;
 
 /// The start of every PNG: enough for the driver to write a file.
 const PNG_BASE64: &str = "iVBORw0KGgo=";
@@ -32,7 +37,6 @@ impl Root {
     async fn new() -> Self {
         let lock = ROOT_LOCK.lock().await;
         let dir = tempfile::tempdir().expect("a temporary folder");
-        // FIXME: Audit that the environment access only happens in single-threaded code.
         // SAFETY: ROOT_LOCK is held, so no other test reads or writes the environment meanwhile.
         unsafe { std::env::set_var(REPORT_ROOT_VARIABLE, dir.path()) };
         Self { dir, _lock: lock }
@@ -45,7 +49,6 @@ impl Root {
 
 impl Drop for Root {
     fn drop(&mut self) {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
         // SAFETY: the ROOT_LOCK guard is a field dropped after this body, so the lock is still held.
         unsafe { std::env::remove_var(REPORT_ROOT_VARIABLE) };
     }
@@ -127,7 +130,7 @@ fn message_of(error: SeleniumBaseError) -> String {
 
 #[test]
 fn the_dialog_script_is_pythons_box() {
-    let script = jqc::masterqa_dialog_script(3, "Is <b>it</b> \"blue\"?");
+    let script = jqc_model::masterqa_dialog_script(3, "Is <b>it</b> \"blue\"?");
     assert!(script.contains("boxWidth: '32.5%'"), "{script}");
     assert!(script.contains("theme: 'bootstrap'"));
     assert!(script.contains("Manual Check #3:"));
@@ -314,7 +317,7 @@ async fn finish_writes_the_table_and_the_page_and_archives_the_run() {
     let table = std::fs::read_to_string(&report.results_table).unwrap();
     let lines: Vec<&str> = table.lines().collect();
     assert_eq!(lines.len(), 3, "{table}");
-    assert_eq!(lines[0], report::CSV_HEADER);
+    assert_eq!(lines[0], super::report::CSV_HEADER);
     assert!(
         lines[2].starts_with(r#""2","FAILED!","failed_check_2.png""#),
         "{table}"

@@ -1,39 +1,26 @@
 //! How a run is configured: the settings file, `SB_*` variables, the proxy
 //! list, the ad-block list, and the runtime log format.
 
-pub mod ad_block_list;
+pub use crate::base::ad_block_list;
 pub mod browser_options;
 pub mod env_vars;
 
 mod launch_map;
 pub(crate) mod layers;
 
-pub mod plugins;
+pub use crate::base::plugins;
 pub mod proxy_list;
 pub mod runtime;
 pub mod settings;
 pub(crate) mod settings_file;
 
 pub mod test_options;
-pub mod test_settings;
+pub use crate::base::test_settings;
 pub(crate) mod text;
 
 pub use runtime::{LogFormat, RuntimeConfig};
 
-/// The line without a trailing `# comment`.
-///
-/// A `#` starts a comment only at the start of the line or after whitespace;
-/// inside a word, as in the cosmetic rule `example.net##.advert`, it does not.
-pub(crate) fn strip_comment(line: &str) -> &str {
-    let mut after_space = true;
-    for (index, c) in line.char_indices() {
-        if c == '#' && after_space {
-            return &line[..index];
-        }
-        after_space = c.is_whitespace();
-    }
-    line
-}
+pub(crate) use crate::base::python_literals::strip_comment;
 
 #[cfg(test)]
 mod tests {
@@ -41,10 +28,13 @@ mod tests {
 
     #[test]
     fn the_settings_types_are_at_the_crate_root() {
-        let _ = crate::Settings::default();
-        let _ = crate::SettingsOverrides::default();
-        let _ = crate::RunSettings::default();
-        assert_eq!(crate::PauseKind::Full, crate::PauseKind::Full);
+        assert!(!crate::Settings::default().browser.headless);
+        assert!(crate::SettingsOverrides::default().options.is_empty());
+        assert_eq!(
+            crate::RunSettings::default(),
+            crate::RunSettings::builder().build()
+        );
+        assert_ne!(crate::PauseKind::Full, crate::PauseKind::Short);
     }
 
     #[test]

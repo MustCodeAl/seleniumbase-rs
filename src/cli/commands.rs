@@ -314,49 +314,7 @@ pub fn format_deferred_summary(results: &[DeferredResult]) -> String {
     out
 }
 
-/// Derives a download file name from a URL.
-///
-/// Falls back to `download.bin` when the URL has no usable final path segment,
-/// including a segment that is only dots (`.` and `..` name folders, not
-/// files). Characters that no common file system accepts in a name, and
-/// control characters, are dropped; the result never contains a path separator.
-///
-/// ```
-/// use seleniumbase_rs::cli::commands::download_file_name;
-///
-/// assert_eq!(download_file_name("https://x.io/a/report.pdf?v=2"), "report.pdf");
-/// assert_eq!(download_file_name("https://x.io/"), "download.bin");
-/// assert_eq!(download_file_name("https://x.io/a/.."), "download.bin");
-/// ```
-#[must_use]
-pub fn download_file_name(url: &str) -> String {
-    let without_fragment = url.split('#').next().unwrap_or(url);
-    let without_query = without_fragment
-        .split('?')
-        .next()
-        .unwrap_or(without_fragment);
-    let path = match without_query.split_once("://") {
-        // Skip the authority component so bare hosts do not become file names.
-        Some((_, rest)) => rest.split_once('/').map(|(_, tail)| tail).unwrap_or(""),
-        None if without_query.starts_with("data:") => "",
-        None => without_query,
-    };
-    // A Windows path (`C:\files\a.zip`) is a name too, split at its backslashes.
-    let candidate = path
-        .trim_end_matches(['/', '\\'])
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or("");
-    let sanitized: String = candidate
-        .chars()
-        .filter(|c| !c.is_control() && !matches!(c, ':' | '*' | '"' | '<' | '>' | '|'))
-        .collect();
-    if sanitized.chars().all(|c| c == '.') {
-        "download.bin".to_owned()
-    } else {
-        sanitized
-    }
-}
+pub use crate::artifacts::download_file_name;
 
 /// Returns `true` when a URL or path most likely points at a PDF document.
 #[must_use]

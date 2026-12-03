@@ -1,5 +1,5 @@
 // Tests of the clicks that depend on where or whether the element is (at an
-// offset, only if visible), and of `get_locale_code`, against the mock
+// offset, only if visible), and of `get_locale_code`, against the scripted test
 // WebDriver in `webdriver_support` (no browser needed). Included (for tests
 // only) at the end of `base_case.rs` like the files beside it.
 

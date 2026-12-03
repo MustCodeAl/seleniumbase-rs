@@ -1,13 +1,12 @@
 // Tests of the `BaseCase` clicks and text input that go through DevTools
 // (`cdp_click`, `cdp_insert_text`),
-// against a mock WebDriver whose DevTools channel is scripted (no browser).
+// against a scripted test WebDriver whose DevTools channel is scripted (no browser).
 // Included (for tests only) at the end of `base_case.rs` like the files beside
 // it.
 
 mod tests_cdp_input {
     use super::webdriver_support::{element, MockWebDriver, Reply};
     use super::*;
-    use crate::browser::config::DriverMode;
     use serde_json::json;
 
     /// A page scrolled down 600 px with one button, 100 x 50, at (10, 20) in
@@ -41,12 +40,6 @@ mod tests_cdp_input {
         })
     }
 
-    async fn case(driver: &MockWebDriver) -> BaseCase {
-        let mut config = BrowserConfig::builder().webdriver_url(driver.url().to_owned()).mode(DriverMode::Cdp).build().expect("a valid config");
-        config.session.auto_start_driver = false;
-        BaseCase::new(config).await.expect("the mock accepts a session")
-    }
-
     /// The parameters of each DevTools `command` that was sent.
     fn sent(driver: &MockWebDriver, command: &str) -> Vec<Value> {
         driver
@@ -70,7 +63,7 @@ mod tests_cdp_input {
         // `cdp_click` presses in the viewport. The rectangle that WebDriver
         // gives is in the document: 600 px below the button on a scrolled page.
         let driver = page();
-        let mut sb = case(&driver).await;
+        let mut sb = driver.cdp_base_case().await;
 
         sb.cdp_click("#go").await.unwrap();
 
@@ -84,7 +77,7 @@ mod tests_cdp_input {
     #[tokio::test]
     async fn a_click_is_recorded_as_cdp_click() {
         let driver = page();
-        let mut sb = case(&driver).await;
+        let mut sb = driver.cdp_base_case().await;
         sb.cdp_click("#go").await.unwrap();
         let recorded = sb.recorded_actions().unwrap();
         let names: Vec<_> = recorded
@@ -98,7 +91,7 @@ mod tests_cdp_input {
     #[tokio::test]
     async fn inserted_text_goes_in_with_one_command_and_no_key_events() {
         let driver = page();
-        let sb = case(&driver).await;
+        let sb = driver.cdp_base_case().await;
 
         sb.cdp_insert_text("hello").await.unwrap();
 
@@ -114,7 +107,6 @@ mod tests_cdp_input {
 mod tests_cdp_refusal {
     use super::webdriver_support::{MockWebDriver, Reply};
     use super::*;
-    use crate::browser::config::DriverMode;
     use serde_json::json;
 
     #[tokio::test]
@@ -129,9 +121,7 @@ mod tests_cdp_refusal {
                 _ => Reply::Value(Value::Null),
             }
         });
-        let mut config = BrowserConfig::builder().webdriver_url(driver.url().to_owned()).mode(DriverMode::Cdp).build().expect("a valid config");
-        config.session.auto_start_driver = false;
-        let sb = BaseCase::new(config).await.expect("the mock accepts a session");
+        let sb = driver.cdp_base_case().await;
 
         let error = sb
             .execute_cdp_cmd("Bogus.method", json!({}))

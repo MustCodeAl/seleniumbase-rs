@@ -6,8 +6,8 @@ use std::sync::Arc;
 use super::session::{Launch, Scenario};
 use super::{Finalizer, Plan, plan_for};
 use crate::api::runner::CdpCase;
+use crate::base::test_settings::TestData;
 use crate::config::settings::Settings;
-use crate::config::test_settings::TestData;
 use crate::error::Result;
 use crate::sb_cdp::{Browser, Page};
 
@@ -108,13 +108,13 @@ impl SbCdpCase {
     /// The browser the page belongs to.
     #[must_use]
     pub fn browser(&self) -> &Browser {
-        &self.scenario.case().browser
+        self.scenario.browser()
     }
 
     /// The CDP page the steps run on.
     #[must_use]
     pub fn page(&self) -> &Page {
-        &self.scenario.case().page
+        self.scenario.page()
     }
 }
 

@@ -99,12 +99,20 @@ fn major_from_bundle(binary: &Path) -> Option<u32> {
     {
         return None;
     }
+    let plist_path = contents.join("Info.plist");
+    let file = match std::fs::File::open(&plist_path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            tracing::debug!(%error, path = %plist_path.display(), "could not open Info.plist");
+            return None;
+        }
+    };
     let mut plist = String::new();
-    std::fs::File::open(contents.join("Info.plist"))
-        .ok()?
-        .take(MAX_PLIST_BYTES)
-        .read_to_string(&mut plist)
-        .ok()?;
+    if let Err(error) = file.take(MAX_PLIST_BYTES).read_to_string(&mut plist) {
+        tracing::debug!(%error, path = %plist_path.display(), "could not read Info.plist");
+        return None;
+    }
     major_version(plist_string(&plist, "CFBundleShortVersionString")?)
 }
 
@@ -153,13 +161,21 @@ pub async fn binary_major(binary: &Path) -> Option<u32> {
     {
         return Some(major);
     }
-    if let Some(major) = major_from_install_dir(binary) {
-        return Some(major);
+    let owned = binary.to_path_buf();
+    match tokio::task::spawn_blocking(move || major_from_install_dir(&owned)).await {
+        Ok(Some(major)) => return Some(major),
+        Ok(None) => {}
+        Err(error) => {
+            tracing::warn!(%error, path = %binary.display(), "major_from_install_dir task failed");
+        }
     }
-    version_flag_major(binary, VERSION_TIMEOUT)
-        .await
-        .ok()
-        .flatten()
+    match version_flag_major(binary, VERSION_TIMEOUT).await {
+        Ok(major) => major,
+        Err(error) => {
+            tracing::debug!(%error, path = %binary.display(), "could not query --version");
+            None
+        }
+    }
 }
 
 /// The product version Windows records in the program file itself: the browser
@@ -191,9 +207,23 @@ async fn windows_product_major(binary: &Path) -> Option<u32> {
 /// (`new_chrome.exe` beside `chrome.exe`), the newest folder is the update's,
 /// so the one before it counts.
 fn major_from_install_dir(binary: &Path) -> Option<u32> {
-    let mut versions: Vec<[u32; 4]> = std::fs::read_dir(binary.parent()?)
-        .ok()?
-        .filter_map(Result::ok)
+    let parent = binary.parent()?;
+    let entries = match std::fs::read_dir(parent) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            tracing::debug!(%error, dir = %parent.display(), "could not read install directory");
+            return None;
+        }
+    };
+    let mut versions: Vec<[u32; 4]> = entries
+        .filter_map(|entry| match entry {
+            Ok(entry) => Some(entry),
+            Err(error) => {
+                tracing::debug!(%error, dir = %parent.display(), "could not read install directory entry");
+                None
+            }
+        })
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .filter_map(|entry| entry.file_name().to_str().and_then(version_parts))
         .collect();

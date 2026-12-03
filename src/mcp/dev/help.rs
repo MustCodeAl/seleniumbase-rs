@@ -12,8 +12,10 @@ use std::sync::OnceLock;
 use super::NoBrowser;
 use super::spec::{Arg, Choice, Command, Flag, Spec, SpecError};
 use crate::error::{SeleniumBaseError, closest_match};
+use crate::mcp::ctx::ToolDef;
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::nonempty;
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 /// The usage spec of `sbrs`, written by the CLI crate's test `usage_spec`.
 const USAGE_SPEC: &str = include_str!("../../../completions/sbrs.usage.kdl");
@@ -37,7 +39,7 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
                  the flags that go before or after the command",
             ),
         ),
-        cli_help,
+        |_, args| std::future::ready(cli_help(&args)),
     )]
 }
 
@@ -47,10 +49,13 @@ fn spec() -> Result<&'static Spec, ToolError> {
     SPEC.get_or_init(|| Spec::parse(USAGE_SPEC))
         .as_ref()
         .map_err(|error| {
-            ToolError::Failed(SeleniumBaseError::mcp(
-                "cli_help",
-                format!("the usage spec of this build cannot be read: {error}"),
-            ))
+            ToolError::Failed(
+                SeleniumBaseError::mcp(
+                    "cli_help",
+                    format!("the usage spec of this build cannot be read: {error:#}"),
+                )
+                .with_source(error),
+            )
         })
 }
 
@@ -160,18 +165,24 @@ fn write_long_help(out: &mut String, help: &str, long_help: Option<&str>) {
     }
 }
 
-/// One line for a flag, and, with `detail`, its notes, choices and long help.
-fn write_flag(out: &mut String, flag: &Flag, detail: bool) {
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum FlagDetail {
+    Summary,
+    Full,
+}
+
+/// One line for a flag, and under `FlagDetail::Full`, its notes, choices and long help.
+fn write_flag(out: &mut String, flag: &Flag, detail: FlagDetail) {
     let _ = write!(out, "- {}", flag_label(flag));
     if !flag.help.is_empty() {
         let _ = write!(out, ": {}", flag.help);
     }
     let notes = flag_notes(flag);
-    if detail && !notes.is_empty() {
+    if detail == FlagDetail::Full && !notes.is_empty() {
         let _ = write!(out, " [{}]", notes.join("; "));
     }
     out.push('\n');
-    if detail {
+    if detail == FlagDetail::Full {
         write_choices(out, &flag.choices);
         write_long_help(out, &flag.help, flag.long_help.as_deref());
     }
@@ -238,7 +249,7 @@ fn overview(spec: &Spec) -> String {
          their choices, aliases and long help):\n",
     );
     for flag in &spec.root.flags {
-        write_flag(&mut out, flag, false);
+        write_flag(&mut out, flag, FlagDetail::Summary);
     }
     let commands = spec.commands();
     let _ = writeln!(
@@ -265,7 +276,7 @@ fn render_root(spec: &Spec) -> String {
     let mut out = program_header(spec);
     out.push_str("\nGlobal flags:\n");
     for flag in &spec.root.flags {
-        write_flag(&mut out, flag, true);
+        write_flag(&mut out, flag, FlagDetail::Full);
     }
     out
 }
@@ -298,7 +309,7 @@ fn render_command(spec: &Spec, command: &Command) -> String {
     if !command.flags.is_empty() {
         out.push_str("\nFlags:\n");
         for flag in &command.flags {
-            write_flag(&mut out, flag, true);
+            write_flag(&mut out, flag, FlagDetail::Full);
         }
     }
     out
@@ -344,9 +355,9 @@ fn find<'a>(spec: &'a Spec, wanted: &str) -> Vec<&'a Command> {
     exact.into_iter().chain(children).collect()
 }
 
-async fn cli_help(_ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, ToolError> {
+fn cli_help(args: &Args) -> Result<Output, ToolError> {
     let spec = spec()?;
-    let Some(command) = nonempty(&args, "command")? else {
+    let Some(command) = nonempty(args, "command")? else {
         return Ok(overview(spec).into());
     };
     let wanted = bare(command);
@@ -378,7 +389,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::mcp::Settings;
+    use crate::mcp::ctx::Settings;
 
     async fn call(arguments: Value) -> Result<Output, ToolError> {
         super::super::host(Settings::new("out"))

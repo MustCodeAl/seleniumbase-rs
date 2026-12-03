@@ -314,32 +314,19 @@ prompt that runs the checks, is in
 <LayoutFile name="rust-toolchain.toml" note="pins Rust 1.100 with clippy and rustfmt" />
 <LayoutDir name="src" open note="the library (no binary): both engines, the MCP tools, the library half of the command line">
 <LayoutFile name="lib.rs" highlight note="the crate root and its public re-exports" />
-<LayoutFile name="error.rs" highlight note="SeleniumBaseError: hints, exit codes, selector advice" />
-<LayoutDir name="api" note="BaseCase (base_case.rs, base_case_impls/), the capability traits, recorder, scenario, charts, tours" />
-<LayoutDir name="browser" note="BrowserConfig, the launcher, the WebDriver session, driver access and downloads" />
+<LayoutDir name="api" note="BaseCase (base_case.rs, base_case_impls/, base_case_parts/), builders, engines, recording, scenario" />
+<LayoutDir name="browser" note="the launcher, the WebDriver session, driver installers, and downloads" />
 <LayoutDir name="sb_cdp" note="the pure CDP engine: Browser, Page, Locator, human input, pool, mock" />
-<LayoutDir name="undetected" note="undetected-Chrome launch helpers, binary patching, detached processes and the CDP reactor" />
+<LayoutDir name="ext" note="extension layers: undetected Chrome patching, reporting plugins, and plugin host (feature plugins live in seleniumbase-rs-plugins)" />
+<LayoutDir name="foundation" note="shared base types, error handling, core reports, common helpers, storage, and JS assets" />
 <LayoutDir name="mcp" note="the MCP servers cdp, driver, sb and dev, and their tools" />
 <LayoutDir name="cli" note="the library half of sbrs, with no parser: commands.rs, scaffold.rs, scripts/" />
 <LayoutDir name="testing" note="the rstest sb fixtures; bdd/: Gherkin through rstest-bdd" />
-<LayoutDir name="plugins" note="reporting and logging plugins" />
-<LayoutDir name="plugin_host" note="resolves plugin names to a PluginSet (feature plugins); the plugins are in the seleniumbase-rs-plugins repository" />
-<LayoutDir name="config" note="settings, runtime config, proxy and ad-block lists" />
-<LayoutDir name="core" note="test result records and the Allure, JUnit and dashboard writers" />
-<LayoutDir name="common" note="graceful shutdown, encryption, obfuscation, test ids, the sbdb debug prompt, optional profiling" />
-<LayoutDir name="storage" note="ResultStore and ProfileVault (feature turso)" />
+<LayoutDir name="config" note="settings, runtime config, browser/test options, proxy and ad-block lists" />
 <LayoutDir name="utilities" note="RetryPolicy, the grid server, Selenium Grid and IDE, the Python importer" />
-<LayoutDir name="utils" note="selectors, shadow DOM, URLs, geometry, bundled extensions, translations" />
-<LayoutDir name="resources" note="files the crate manages on disk, such as downloaded browser drivers" />
-<LayoutDir name="js_code" note="building blocks for the JavaScript the crate sends to a page" />
-<LayoutFile name="artifacts.rs" note="where the files of a test run go (latest_logs) and how they are named" />
-<LayoutFile name="cookie.rs" note="Cookie and SameSite, the one cookie type of both engines" />
+<LayoutDir name="utils" note="color, select, and translation helpers" />
 <LayoutFile name="drivers.rs" note="the WebDriver types behind BaseCase, under this crate's name" />
-<LayoutFile name="json.rs" note="JSON values and json!, under this crate's name" />
-<LayoutFile name="macros.rs" note="convenience macros for tests, such as sb_test!" />
 <LayoutFile name="prelude.rs" note="curated prelude re-exporting core types, traits, and error helpers" />
-<LayoutFile name="tracing_util.rs" note="tracing initialization helpers" />
-<LayoutFile name="visual.rs" note="feature visual: VisualBaseline, screenshot baselines compared by SSIM" />
 </LayoutDir>
 <LayoutDir name="crates" open note="the workspace members besides the library">
 <LayoutDir name="cdp" open note="the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies">
@@ -354,11 +341,6 @@ prompt that runs the checks, is in
 <LayoutFile name="sbrs.rs" highlight note="the sbrs command line" />
 <LayoutFile name="mcp_server.rs" highlight note="the sbrs-mcp server" />
 <LayoutFile name="sbrs_dev.rs" highlight note="the sbrs-dev plugin development CLI (`sbrs-dev plugin new|preview|check`)" />
-<LayoutFile name="fig.rs" note="the Fig completion spec" />
-<LayoutFile name="report.rs" note="sbrs report" />
-<LayoutFile name="reference.rs" note="renders docs/ecosystem/cli/reference.md from the usage spec" />
-<LayoutFile name="strict.rs" note="refuses, with status 2, what the parser is too loose about" />
-<LayoutFile name="trace.rs" note="sbrs trace show: opens a trace folder's viewer" />
 <LayoutDir name="mcp_install" note="sbrs-mcp install, uninstall, clients, repair and upgrade" />
 </LayoutDir>
 <LayoutDir name="tests" note="every test that runs the real sbrs or sbrs-mcp binary" />

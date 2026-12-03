@@ -394,7 +394,8 @@ fn http_token(
     // `how` is what named the file: the flag or its variable.
     if let Some((file, how)) = file {
         let text = SecretString::from(std::fs::read_to_string(file).map_err(|error| {
-            SeleniumBaseError::invalid_config(format!("cannot read {how} {file}: {error}"))
+            SeleniumBaseError::invalid_config(format!("cannot read {how} {file}: {error:#}"))
+                .with_source(error)
         })?);
         warn_if_shared(file);
         let token = text.expose_secret().trim();

@@ -1,5 +1,5 @@
 // Tests of `generate_referral`, `generate_traffic` and their chains against the
-// mock WebDriver in `webdriver_support` (no browser needed): what the driver was
+// scripted test WebDriver in `webdriver_support` (no browser needed): what the driver was
 // asked, and in which order. The test that a real Chrome sends a `Referer`
 // header is `tests/generate_referral_chrome.rs`.
 // Included (for tests only) at the end of `base_case.rs` like the files beside it.

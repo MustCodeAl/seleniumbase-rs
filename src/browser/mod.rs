@@ -1,36 +1,34 @@
 //! Browser lifecycle: configuration, driver download/launch, session management,
 //! and connection handling for WebDriver and CDP/UC modes.
 
-pub mod binaries;
+pub use crate::base::binaries;
 #[cfg(feature = "webdriver")]
 pub mod chrome_for_testing;
 #[cfg(feature = "webdriver")]
 pub mod chromium_snapshots;
 
-pub mod config;
+pub use crate::base::config;
 #[cfg(feature = "webdriver")]
-pub mod devtools;
+pub use crate::base::devtools;
 #[cfg(feature = "webdriver")]
 pub(crate) mod dialogs;
 #[cfg(feature = "webdriver")]
 pub(crate) mod download_progress;
 #[cfg(feature = "webdriver")]
 pub mod downloader;
-pub mod downloads;
-pub mod driver_access;
+pub use crate::base::downloads;
+pub use crate::base::driver_access;
 #[cfg(feature = "webdriver")]
 pub mod driver_install;
 #[cfg(feature = "webdriver")]
 pub mod driver_version;
 #[cfg(feature = "webdriver")]
 pub mod element;
-pub(crate) mod kind;
 
 #[cfg(feature = "webdriver")]
 pub mod launcher;
 
-pub mod options;
-pub(crate) mod password_prompts;
+pub use crate::base::options;
 #[cfg(all(feature = "webdriver", feature = "plugins"))]
 mod plugin_hooks;
 #[cfg(feature = "webdriver")]
@@ -42,4 +40,4 @@ pub(crate) mod shadow_find;
 
 #[cfg(feature = "webdriver")]
 pub mod session;
-pub mod virtual_display;
+pub use crate::base::virtual_display;

@@ -146,14 +146,23 @@ impl PlaywrightSidecar {
             options = options.timeout(timeout);
         }
         let (browser, page) = blocking(move || {
-            let browser = chromium()
-                .connect_over_cdp(options)
-                .map_err(|e| SeleniumBaseError::playwright(format!("attach failed: {e}")))?;
+            let browser = chromium().connect_over_cdp(options).map_err(|e| {
+                SeleniumBaseError::new(ErrorKind::Playwright(format!("attach failed: {e:#}")), e)
+            })?;
             match page_for(&browser, &pick) {
                 Ok(page) => Ok((browser, page)),
                 Err(error) => {
                     // Detach the client that was just attached; the browser stays.
-                    let _ = browser.close();
+                    match browser.close() {
+                        Ok(())
+                        | Err(RwError::Closed | RwError::Disconnected | RwError::TargetClosed(_)) =>
+                            {}
+                        Err(close_err) => SeleniumBaseError::new(
+                            ErrorKind::Playwright(format!("detach cleanup failed: {close_err:#}")),
+                            close_err,
+                        )
+                        .log_in_context("detaching playwright sidecar after open failure"),
+                    }
                     Err(error)
                 }
             }
@@ -217,7 +226,10 @@ impl PlaywrightSidecar {
             match browser.close() {
                 Ok(())
                 | Err(RwError::Closed | RwError::Disconnected | RwError::TargetClosed(_)) => Ok(()),
-                Err(e) => Err(SeleniumBaseError::playwright(format!("close failed: {e}"))),
+                Err(e) => Err(SeleniumBaseError::new(
+                    ErrorKind::Playwright(format!("close failed: {e:#}")),
+                    e,
+                )),
             }
         })
         .await
@@ -226,15 +238,18 @@ impl PlaywrightSidecar {
 
 /// The page of `browser` that `pick` names.
 fn page_for(browser: &Browser, pick: &Pick) -> Result<Page, SeleniumBaseError> {
-    let pages = browser
-        .pages()
-        .map_err(|e| SeleniumBaseError::playwright(format!("listing pages failed: {e}")))?;
+    let pages = browser.pages().map_err(|e| {
+        SeleniumBaseError::new(
+            ErrorKind::Playwright(format!("listing pages failed: {e:#}")),
+            e,
+        )
+    })?;
     match pick {
         Pick::First => match pages.into_iter().next() {
             Some(page) => Ok(page),
-            None => browser
-                .new_page()
-                .map_err(|e| SeleniumBaseError::playwright(format!("new page failed: {e}"))),
+            None => browser.new_page().map_err(|e| {
+                SeleniumBaseError::new(ErrorKind::Playwright(format!("new page failed: {e:#}")), e)
+            }),
         },
         Pick::Tab(hints) => {
             let candidates: Vec<Candidate> = pages
@@ -299,9 +314,12 @@ where
     F: FnOnce() -> Result<T, SeleniumBaseError> + Send + 'static,
     T: Send + 'static,
 {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|e| SeleniumBaseError::playwright(format!("blocking task failed: {e}")))?
+    tokio::task::spawn_blocking(work).await.map_err(|e| {
+        SeleniumBaseError::new(
+            ErrorKind::Playwright(format!("blocking task failed: {e:#}")),
+            e,
+        )
+    })?
 }
 
 /// Maps a rustwright failure of a call made through [`PlaywrightSidecar::run`] to the errors
@@ -321,7 +339,7 @@ fn classify_run_error(error: &RwError) -> SeleniumBaseError {
         }
         RwError::ActionFailure(failure) => {
             let mapped = classify_run_error(failure.cause());
-            if matches!(mapped.kind(), ErrorKind::Playwright(_)) {
+            if mapped.is_playwright() {
                 // The failure's own text says which action it was; keep it.
                 SeleniumBaseError::playwright(format!("page call failed: {error}"))
             } else {

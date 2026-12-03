@@ -123,7 +123,8 @@ impl Connect {
 /// This program, started as the server `profile`.
 fn spawn_self(profile: Profile) -> Result<Target, SeleniumBaseError> {
     let program = std::env::current_exe().map_err(|error| {
-        SeleniumBaseError::invalid_config(format!("cannot find the running program: {error}"))
+        SeleniumBaseError::invalid_config(format!("cannot find the running program: {error:#}"))
+            .with_source(error)
     })?;
     Ok(Target::Spawn {
         program,
@@ -287,12 +288,12 @@ pub struct BatchArgs {
     pub connect: Connect,
 }
 
-/// One call of a `batch`.
+/// Single JSON-RPC tool invocation entry parsed for the `batch` subcommand.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BatchCall {
-    /// The tool.
+    /// Registered MCP tool name to invoke.
     pub tool: String,
-    /// Its arguments.
+    /// Key-value JSON payload forwarded as the tool parameter object.
     pub arguments: Map<String, Value>,
 }
 
@@ -307,7 +308,10 @@ pub fn batch_calls(text: &str) -> Result<Vec<BatchCall>, SeleniumBaseError> {
         let bad = |reason: &str| {
             SeleniumBaseError::invalid_config(format!("line {}: {reason}", index + 1))
         };
-        let value: Value = serde_json::from_str(line).map_err(|error| bad(&error.to_string()))?;
+        let value: Value = serde_json::from_str(line).map_err(|error| {
+            SeleniumBaseError::invalid_config(format!("line {}: {error:#}", index + 1))
+                .with_source(error)
+        })?;
         let Some(tool) = value.get("tool").and_then(Value::as_str) else {
             return Err(bad("expected a JSON object with a \"tool\" name"));
         };
@@ -333,7 +337,8 @@ fn text_or_stdin(text: &str, stdin: &mut dyn Read) -> Result<String, SeleniumBas
     }
     let mut input = String::new();
     stdin.read_to_string(&mut input).map_err(|error| {
-        SeleniumBaseError::invalid_config(format!("cannot read standard input: {error}"))
+        SeleniumBaseError::invalid_config(format!("cannot read standard input: {error:#}"))
+            .with_source(error)
     })?;
     Ok(input)
 }

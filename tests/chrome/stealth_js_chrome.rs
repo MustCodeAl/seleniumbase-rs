@@ -85,7 +85,9 @@ fn serve() -> u16 {
                  Connection: close\r\n\r\n{body}",
                 body.len()
             );
-            let _ = stream.write_all(response.as_bytes());
+            if let Err(err) = stream.write_all(response.as_bytes()) {
+                eprintln!("test server write failed: {err}");
+            }
         }
     });
     port
@@ -329,7 +331,9 @@ fn fake_proxy() -> FakeProxy {
                     }
                 }
             };
-            let _ = stream.write_all(response.as_bytes());
+            if let Err(err) = stream.write_all(response.as_bytes()) {
+                eprintln!("test server write failed: {err}");
+            }
         }
     });
     FakeProxy {

@@ -62,7 +62,7 @@ pub enum Preview {
     Snippet {
         /// The heading, such as `would write to /h/.cursor/mcp.json`.
         heading: String,
-        /// The text.
+        /// Formatted configuration content that would be written to disk.
         text: String,
     },
     /// A command that would be run.
@@ -72,7 +72,7 @@ pub enum Preview {
 /// The outcome for one client.
 #[derive(Clone, Debug)]
 pub struct ClientReport {
-    /// The client.
+    /// Target MCP application covered by this outcome.
     pub client: Client,
     /// The config it was done in, as text (empty when the client has none here).
     pub location: String,
@@ -219,4 +219,37 @@ pub fn exit_code(reports: &[ClientReport]) -> i32 {
         .map(ClientReport::exit_code)
         .max()
         .unwrap_or(0)
+}
+
+/// Whether `name` can name a server in every client: letters, digits, `-` and `_`.
+pub(super) fn check_name(name: &str, err: &mut dyn Write) -> Result<(), i32> {
+    let fits = !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    if fits {
+        return Ok(());
+    }
+    let _ = writeln!(
+        err,
+        "sbrs-mcp: --name `{name}` is not a name every client accepts; use letters, digits, \
+         `-` and `_`"
+    );
+    Err(2)
+}
+
+pub(super) fn print_reports(
+    reports: &[ClientReport],
+    dry_run: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) {
+    for report in reports {
+        // A closed pipe is the reader's choice; the status still says how the work went.
+        if let Err(error) = report.print(dry_run, out, err)
+            && error.kind() != std::io::ErrorKind::BrokenPipe
+        {
+            tracing::warn!(%error, "failed to print install report");
+        }
+    }
 }

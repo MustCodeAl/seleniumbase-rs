@@ -3,8 +3,10 @@
 use serde_json::{Value, json};
 
 use super::Cdp;
+use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::{json_output, nonempty};
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 use crate::sb_cdp::Scroll;
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
@@ -182,7 +184,7 @@ async fn manage_tabs(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         }
         "open_new_tab" => {
             let url = nonempty(&args, "url")?.unwrap_or("about:blank");
-            let switch_to = args.bool_or("switch_to", true)?;
+            let switch_to = args.bool_or("switch_to", /* default = */ true)?;
             let page = session.browser.new_page_at(url).await?;
             if switch_to {
                 page.bring_to_front().await?;

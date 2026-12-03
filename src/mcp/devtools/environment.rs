@@ -7,23 +7,35 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use super::SESSION_WAIT;
+use crate::mcp::ctx::{Ctx, OUTPUT_DIR_VAR};
 use crate::mcp::failure::shorten;
 use crate::mcp::support::json_output;
-use crate::mcp::{Args, Ctx, OUTPUT_DIR_VAR, Output, ToolError};
+use crate::mcp::tool::{Output, ToolError};
 
 /// Whether `path` is a folder that can be written to, by its permissions.
-fn is_writable_folder(path: &std::path::Path) -> bool {
-    std::fs::metadata(path).is_ok_and(|meta| meta.is_dir() && !meta.permissions().readonly())
+async fn is_writable_folder(path: &std::path::Path) -> bool {
+    match tokio::fs::metadata(path).await {
+        Ok(meta) => meta.is_dir() && !meta.permissions().readonly(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => {
+            tracing::debug!(path = %path.display(), %error, "cannot inspect output folder permissions");
+            false
+        }
+    }
 }
 
 /// The nearest folder at or above `path` that exists: where a folder that is
 /// not there yet would be made.
-fn nearest_existing_folder(path: &std::path::Path) -> Option<std::path::PathBuf> {
+async fn nearest_existing_folder(path: &std::path::Path) -> Option<std::path::PathBuf> {
     let absolute = std::path::absolute(path).ok()?;
-    absolute
-        .ancestors()
-        .find(|folder| folder.is_dir())
-        .map(std::path::Path::to_path_buf)
+    for folder in absolute.ancestors() {
+        if let Ok(meta) = tokio::fs::metadata(folder).await
+            && meta.is_dir()
+        {
+            return Some(folder.to_path_buf());
+        }
+    }
+    None
 }
 
 /// Whether the output directory exists, whether it is writable and how much
@@ -35,11 +47,21 @@ async fn check_output_dir(
     output_dir: &std::path::Path,
     problems: &mut Vec<String>,
 ) -> (bool, Option<bool>, Option<u64>) {
-    let metadata = std::fs::metadata(output_dir).ok();
+    let metadata = match tokio::fs::metadata(output_dir).await {
+        Ok(meta) => Some(meta),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => {
+            tracing::debug!(path = %output_dir.display(), %error, "cannot inspect output directory");
+            None
+        }
+    };
     let writable = if metadata.is_some() {
-        Some(is_writable_folder(output_dir))
+        Some(is_writable_folder(output_dir).await)
     } else {
-        nearest_existing_folder(output_dir).map(|folder| is_writable_folder(&folder))
+        match nearest_existing_folder(output_dir).await {
+            Some(folder) => Some(is_writable_folder(&folder).await),
+            None => None,
+        }
     };
     if writable == Some(false) {
         problems.push(if metadata.is_some() {
@@ -69,7 +91,6 @@ async fn check_output_dir(
 
 pub(super) async fn diagnose_environment<S: Send + 'static>(
     ctx: Ctx<S>,
-    _args: Args,
 ) -> Result<Output, ToolError> {
     use crate::browser::driver_version::binary_major;
     use crate::resources::assets::{DriverLookup, lookup_chromedriver};
@@ -114,8 +135,10 @@ pub(super) async fn diagnose_environment<S: Send + 'static>(
     let (versions, version_problem) = version_check(driver_major, chrome_major);
     problems.extend(version_problem);
 
-    let output_dir = ctx.settings().output_dir().to_path_buf();
-    let (exists, writable, free) = check_output_dir(&output_dir, &mut problems).await;
+    let probs = &mut problems;
+    let (output_dir, (exists, writable, free)) = ctx
+        .with_output_dir(|dir| async move { check_output_dir(&dir, probs).await })
+        .await;
     let variable =
         |name: &str| std::env::var_os(name).map(|value| value.to_string_lossy().into_owned());
     let settings = sb_settings(std::env::vars_os().map(|(name, value)| {
@@ -153,7 +176,7 @@ pub(super) async fn diagnose_environment<S: Send + 'static>(
             crate::browser::binaries::DOWNLOADS_DIR,
         )),
         "output_dir": {
-            "path": output_dir.display().to_string(),
+            "path": output_dir,
             "exists": exists,
             "writable": writable,
             "free_disk_bytes": free,
@@ -236,15 +259,27 @@ fn build_info() -> Value {
 /// it is there, and what is in it.
 fn driver_cache(dir: &std::path::Path) -> Value {
     let absolute = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
-    let entries = std::fs::read_dir(dir).ok().map(|entries| {
-        let mut names: Vec<String> = entries
-            .filter_map(Result::ok)
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        names.truncate(50);
-        names
-    });
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => {
+            let mut names: Vec<String> = entries
+                .filter_map(|entry| match entry {
+                    Ok(entry) => Some(entry.file_name().to_string_lossy().into_owned()),
+                    Err(error) => {
+                        tracing::debug!(%error, dir = %dir.display(), "skipping unreadable entry in driver cache");
+                        None
+                    }
+                })
+                .collect();
+            names.sort();
+            names.truncate(50);
+            Some(names)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => {
+            tracing::warn!(%error, dir = %dir.display(), "failed to read driver cache directory");
+            None
+        }
+    };
     json!({
         "path": absolute.display().to_string(),
         "exists": entries.is_some(),
@@ -324,7 +359,14 @@ pub(in crate::mcp) fn redact_setting(name: &str, value: &str) -> String {
 /// Free bytes on the file system that holds `dir` (or its nearest existing
 /// parent), from `df -P -k`; `None` where that cannot be asked.
 async fn free_disk_bytes(dir: &std::path::Path) -> Option<u64> {
-    let existing = dir.ancestors().find(|path| path.exists())?;
+    let mut existing = None;
+    for candidate in dir.ancestors() {
+        if matches!(tokio::fs::try_exists(candidate).await, Ok(true)) {
+            existing = Some(candidate);
+            break;
+        }
+    }
+    let existing = existing?;
     let output = tokio::time::timeout(
         Duration::from_secs(5),
         tokio::process::Command::new("df")

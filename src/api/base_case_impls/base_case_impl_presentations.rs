@@ -166,22 +166,35 @@ impl BaseCase {
     async fn wait_while_shown(&self, folder: &str, end_selector: Option<&str>) {
         let folder = format!("{folder}/");
         loop {
-            let Ok(handles) = self.all_window_handles().await else {
-                return;
+            let handles = match self.all_window_handles().await {
+                Ok(handles) => handles,
+                Err(error) => {
+                    tracing::debug!(%error, "presentation window handle poll ended wait_while_shown");
+                    return;
+                }
             };
             if handles.is_empty() {
                 return;
             }
-            let Ok(url) = self.current_url().await else {
-                return;
+            let url = match self.current_url().await {
+                Ok(url) => url,
+                Err(error) => {
+                    tracing::debug!(%error, "presentation current_url poll ended wait_while_shown");
+                    return;
+                }
             };
             if !url.contains(&folder) {
                 return;
             }
-            if let Some(selector) = end_selector
-                && self.is_element_visible(selector).await.unwrap_or(false) {
-                    return;
+            if let Some(selector) = end_selector {
+                match self.is_element_visible(selector).await {
+                    Ok(true) => return,
+                    Ok(false) => {}
+                    Err(error) => {
+                        tracing::debug!(%error, selector, "presentation end_selector probe failed");
+                    }
                 }
+            }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     }

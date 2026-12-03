@@ -2,7 +2,7 @@
 //!
 //! An `SB_*` variable, a flag of `sbrs` and a flat key of the settings file all give the
 //! value of an option as text. This module turns that text into the typed field of
-//! [`Settings`](crate::Settings) the option table names (`browser.window_size`,
+//! `Settings` the option table names (`browser.window_size`,
 //! `session.grid.port`, ...), so that a value is refused in one place, when it is read, and
 //! says which variable it came from.
 //!
@@ -13,23 +13,154 @@
 //! Each takes the text of one variable and writes the field; within one source the rows of
 //! the option table run in table order, and a higher source runs after a lower one, so the
 //! higher source wins. The variables of [`REPLAYED`], which write one setting together, are
-//! the exception: a source keeps their text and [`replay`] reads them once the sources are
+//! the exception: a source keeps their text and `replay` reads them once the sources are
 //! merged, the one nearest the top deciding each variable.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::browser::config::{Browser, DriverMode, split_extension_dirs};
-use crate::browser::options::{
+use serde::de::Deserializer;
+use serde::{Deserialize, Serialize};
+
+use crate::base::config::{Browser, DriverMode, split_extension_dirs};
+use crate::base::options::{
     BrowserSettings, CapabilityOverrides, CdpEventCapture, DeviceMetrics, DriverVersion,
     ExtensionArchive, FirefoxOptions, GridProtocol, LocaleCode, PageLoadStrategy, ProxyBypassList,
     ReuseClass, SessionSettings, VirtualDisplay, WindowPosition, WindowSize,
 };
-use crate::config::layers::{Given, Inputs};
-use crate::config::settings::{Settings, parse_bool};
 use crate::error::SeleniumBaseError;
 
-/// How an option's text is written into a [`Settings`](crate::Settings) field.
+/// A list of Chromium switches, written in a settings file either as a comma-separated
+/// string or as an array.
+///
+/// A string (and the variable `SB_CHROMIUM_ARG`, and the flag `--chromium-arg`) is split at
+/// the commas, as Python SeleniumBase splits it. The items of an array are kept as they are,
+/// so a switch whose value holds a comma needs the array form.
+///
+/// # Examples
+///
+/// ```
+/// use seleniumbase_rs::config::browser_options::ArgList;
+///
+/// let text = ArgList::from_text("--mute-audio, lang=fr");
+/// assert_eq!(text.items(), ["--mute-audio", "lang=fr"]);
+///
+/// let array: ArgList = serde_json::from_str(r#"["--host-resolver-rules=MAP a b,EXCLUDE c"]"#)?;
+/// assert_eq!(array.items(), ["--host-resolver-rules=MAP a b,EXCLUDE c"]);
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct ArgList(Vec<String>);
+
+impl ArgList {
+    /// The items of `text`, split at the commas, trimmed, without the empty ones.
+    #[must_use]
+    pub fn from_text(text: &str) -> Self {
+        Self(
+            text.split(',')
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        )
+    }
+
+    /// The items, in the order they were written.
+    #[must_use]
+    pub fn items(&self) -> &[String] {
+        &self.0
+    }
+
+    /// Whether the list has no item.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl From<&str> for ArgList {
+    fn from(text: &str) -> Self {
+        Self::from_text(text)
+    }
+}
+
+impl From<Vec<String>> for ArgList {
+    fn from(items: Vec<String>) -> Self {
+        Self(items)
+    }
+}
+
+impl<'de> Deserialize<'de> for ArgList {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Written {
+            Text(String),
+            Items(Vec<String>),
+        }
+        Ok(match Written::deserialize(deserializer)? {
+            Written::Text(text) => Self::from_text(&text),
+            Written::Items(items) => Self(
+                items
+                    .into_iter()
+                    .map(|item| item.trim().to_owned())
+                    .filter(|item| !item.is_empty())
+                    .collect(),
+            ),
+        })
+    }
+}
+
+pub(crate) use crate::base::env_read::parse_bool;
+
+/// What a source gave for a variable of [`Inputs`].
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Given {
+    /// The text of the variable, or of the flat key of a settings file.
+    Text(String),
+    /// The items of the array form of a flat key of a settings file
+    /// (`chromium_arg = ["--a", "--b"]`).
+    Items(Vec<String>),
+}
+
+/// The variables that no path of the settings holds by itself, as the layers gave them.
+///
+/// A setting that two variables write together (the virtual display and its size, the
+/// DevTools events of every session and of the undetected ones, the Chromium switches and
+/// the features they name) cannot be read one source at a time: half of it may come from the
+/// file and half from the environment, and what a source's half shows in the settings (a size
+/// with no display) may be nothing. So each source keeps the variables it gave, as it was
+/// given, the source nearest the top that gives a variable decides it, and the setting is
+/// worked out from the variables of all the sources once the layers are merged
+/// (`replay`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Inputs {
+    given: BTreeMap<&'static str, Given>,
+}
+
+impl Inputs {
+    /// Records what a source gave for `variable`; a later record replaces an earlier one.
+    pub(crate) fn give(&mut self, variable: &'static str, given: Given) {
+        self.given.insert(variable, given);
+    }
+
+    /// What the layers gave for `variable`, if anything.
+    pub(crate) fn get(&self, variable: &str) -> Option<&Given> {
+        self.given.get(variable)
+    }
+
+    /// The inputs `over` laid over these: for each variable `over` gives, its value replaces
+    /// ours.
+    pub(crate) fn lay(&mut self, over: &Self) {
+        for (variable, given) in &over.given {
+            self.given.insert(variable, given.clone());
+        }
+    }
+}
+
+/// How an option's text is written into a `Settings` field.
 pub(crate) trait OptionValue {
     /// Reads `text`, the value of the variable `name`.
     fn assign(&mut self, name: &str, text: &str) -> Result<(), SeleniumBaseError>;
@@ -82,10 +213,11 @@ impl OptionValue for Vec<ExtensionArchive> {
 fn parse_number<T>(name: &str, text: &str) -> Result<T, SeleniumBaseError>
 where
     T: std::str::FromStr,
-    T::Err: std::fmt::Display,
+    T::Err: std::error::Error + Send + Sync + 'static,
 {
-    text.parse()
-        .map_err(|error| SeleniumBaseError::invalid_config(format!("{name}: {error}")))
+    text.parse().map_err(|error| {
+        SeleniumBaseError::invalid_config(format!("{name}: {error:#}")).with_source(error)
+    })
 }
 
 fn parse_seconds(name: &str, text: &str) -> Result<f64, SeleniumBaseError> {
@@ -187,7 +319,6 @@ pub(crate) fn list(text: &str) -> impl Iterator<Item = &str> {
 /// (`ar-EG`). It is the browser's language, as `SB_LOCALE` is.
 pub(crate) fn locale_code(
     browser: &mut BrowserSettings,
-    _name: &str,
     text: &str,
 ) -> Result<(), SeleniumBaseError> {
     browser.lang = Some(text.parse::<LocaleCode>()?.as_str().to_owned());
@@ -196,12 +327,8 @@ pub(crate) fn locale_code(
 
 /// `SB_XVFB`: on opens a virtual display of the size already asked for, else of the default
 /// size; off closes it. The size comes from `SB_XVFB_METRICS` ([`xvfb_metrics`]), which
-/// [`replay`] reads after this variable, whichever source gave each.
-pub(crate) fn xvfb(
-    browser: &mut BrowserSettings,
-    _name: &str,
-    text: &str,
-) -> Result<(), SeleniumBaseError> {
+/// `replay` reads after this variable, whichever source gave each.
+pub(crate) fn xvfb(browser: &mut BrowserSettings, text: &str) -> Result<(), SeleniumBaseError> {
     if !parse_bool(text)? {
         browser.virtual_display = None;
     } else if browser.virtual_display.is_none() {
@@ -214,7 +341,6 @@ pub(crate) fn xvfb(
 /// display is on; a size with no display asked for opens none.
 pub(crate) fn xvfb_metrics(
     browser: &mut BrowserSettings,
-    _name: &str,
     text: &str,
 ) -> Result<(), SeleniumBaseError> {
     let display = text.parse::<VirtualDisplay>()?;
@@ -228,11 +354,10 @@ pub(crate) fn xvfb_metrics(
 /// one when that one is busy; off closes it.
 pub(crate) fn remote_debug(
     browser: &mut BrowserSettings,
-    _name: &str,
     text: &str,
 ) -> Result<(), SeleniumBaseError> {
     let on = parse_bool(text)?;
-    browser.debugging_port = on.then_some(crate::browser::options::DEFAULT_REMOTE_DEBUG_PORT);
+    browser.debugging_port = on.then_some(crate::base::options::DEFAULT_REMOTE_DEBUG_PORT);
     browser.debugging_any_port = on;
     Ok(())
 }
@@ -266,10 +391,9 @@ pub(crate) fn add_chromium_items(browser: &mut BrowserSettings, items: &[String]
 /// `SB_CHROMIUM_ARG`: extra Chromium switches, separated by commas.
 pub(crate) fn chromium_arg(
     browser: &mut BrowserSettings,
-    _name: &str,
     text: &str,
 ) -> Result<(), SeleniumBaseError> {
-    let items = crate::config::browser_options::ArgList::from_text(text);
+    let items = ArgList::from_text(text);
     add_chromium_items(browser, items.items());
     Ok(())
 }
@@ -284,11 +408,10 @@ fn add_disable_features(browser: &mut BrowserSettings, features: Vec<String>) {
 }
 
 /// `SB_DISABLE_FEATURES`: Chromium features to switch off, separated by commas. They are added
-/// to the earlier ones, those that the items of `SB_CHROMIUM_ARG` named; [`replay`] clears the
+/// to the earlier ones, those that the items of `SB_CHROMIUM_ARG` named; `replay` clears the
 /// features first when the variable is given, so that its list replaces a lower source's.
 pub(crate) fn disable_features(
     browser: &mut BrowserSettings,
-    _name: &str,
     text: &str,
 ) -> Result<(), SeleniumBaseError> {
     add_disable_features(browser, list(text).map(str::to_owned).collect());
@@ -298,7 +421,6 @@ pub(crate) fn disable_features(
 /// `SB_REUSE_CLASS_SESSION`: on shares a browser among the tests of one Rust module.
 pub(crate) fn reuse_class(
     session: &mut SessionSettings,
-    _name: &str,
     text: &str,
 ) -> Result<(), SeleniumBaseError> {
     session.reuse_class = parse_bool(text)?.then_some(ReuseClass::TestModule);
@@ -306,11 +428,7 @@ pub(crate) fn reuse_class(
 }
 
 /// `SB_CAP_FILE`: the capabilities in a JSON file, laid over the ones already asked for.
-pub(crate) fn cap_file(
-    session: &mut SessionSettings,
-    _name: &str,
-    text: &str,
-) -> Result<(), SeleniumBaseError> {
+pub(crate) fn cap_file(session: &mut SessionSettings, text: &str) -> Result<(), SeleniumBaseError> {
     let capabilities = CapabilityOverrides::from_file(Path::new(text))?;
     session.capabilities.merge(&capabilities);
     Ok(())
@@ -320,7 +438,6 @@ pub(crate) fn cap_file(
 /// (the table reads it after the file, so it wins over it within one source).
 pub(crate) fn cap_string(
     session: &mut SessionSettings,
-    _name: &str,
     text: &str,
 ) -> Result<(), SeleniumBaseError> {
     session
@@ -333,7 +450,6 @@ pub(crate) fn cap_string(
 /// arguments and keep the preferences.
 pub(crate) fn firefox_arg(
     session: &mut SessionSettings,
-    _name: &str,
     text: &str,
 ) -> Result<(), SeleniumBaseError> {
     let mut firefox = FirefoxOptions::default();
@@ -349,7 +465,6 @@ pub(crate) fn firefox_arg(
 /// the earlier preferences and keep the arguments.
 pub(crate) fn firefox_pref(
     session: &mut SessionSettings,
-    _name: &str,
     text: &str,
 ) -> Result<(), SeleniumBaseError> {
     let mut firefox = FirefoxOptions::default();
@@ -365,7 +480,6 @@ pub(crate) fn firefox_pref(
 /// that off and leaves the undetected-only capture as it was.
 pub(crate) fn log_cdp_events(
     session: &mut SessionSettings,
-    _name: &str,
     text: &str,
 ) -> Result<(), SeleniumBaseError> {
     if parse_bool(text)? {
@@ -380,7 +494,6 @@ pub(crate) fn log_cdp_events(
 /// lowers the capture of every session (`SB_LOG_CDP_EVENTS`).
 pub(crate) fn uc_cdp_events(
     session: &mut SessionSettings,
-    _name: &str,
     text: &str,
 ) -> Result<(), SeleniumBaseError> {
     let on = parse_bool(text)?;
@@ -393,7 +506,7 @@ pub(crate) fn uc_cdp_events(
     Ok(())
 }
 
-/// The variables that [`replay`] works out, because two of them write one setting (or one writes
+/// The variables that `replay` works out, because two of them write one setting (or one writes
 /// what the other also writes) and a source may give only one of the two. The option table
 /// does not read them into a path: each source keeps the text it gave
 /// ([`Inputs`]).
@@ -405,58 +518,6 @@ pub(crate) const REPLAYED: [&str; 6] = [
     "SB_LOG_CDP_EVENTS",
     "SB_UC_CDP_EVENTS",
 ];
-
-/// Works out the settings that several variables write together from the variables of all the
-/// sources, each as the source nearest the top gave it: the virtual display and its size, the
-/// Chromium switches and the features, and the DevTools events that are logged.
-///
-/// This is the reading of the variables as it was before the sources were layered, a variable
-/// being one input of its own: `settings` holds what the layers say of the other settings
-/// (and, for explicit code, of these), and each variable given is read over them, the way it is
-/// read within one source. So a display switched on by the file takes the size of the
-/// environment, `SB_UC_CDP_EVENTS=false` never lowers the capture of every session whoever
-/// asked for it, and a list of switches of a higher source takes with it the features its
-/// items named.
-///
-/// # Errors
-///
-/// The error of a variable whose text is refused. A source refuses it when it reads it, so the
-/// inputs of the layers do not hold one.
-pub(crate) fn replay(settings: &mut Settings, inputs: &Inputs) -> Result<(), SeleniumBaseError> {
-    let text = |variable: &str| match inputs.get(variable) {
-        Some(Given::Text(text)) => Some(text.as_str()),
-        _ => None,
-    };
-    let browser = &mut settings.browser;
-    // The list of `SB_DISABLE_FEATURES` replaces the features a lower layer named, and the
-    // features that the items of `SB_CHROMIUM_ARG` name come before it in the list.
-    let listed = text("SB_DISABLE_FEATURES");
-    if listed.is_some() {
-        browser.chromium.disable_features.clear();
-    }
-    match inputs.get("SB_CHROMIUM_ARG") {
-        Some(Given::Text(switches)) => chromium_arg(browser, "SB_CHROMIUM_ARG", switches)?,
-        Some(Given::Items(items)) => add_chromium_items(browser, items),
-        None => {}
-    }
-    if let Some(list) = listed {
-        disable_features(browser, "SB_DISABLE_FEATURES", list)?;
-    }
-    if let Some(on) = text("SB_XVFB") {
-        xvfb(browser, "SB_XVFB", on)?;
-    }
-    if let Some(size) = text("SB_XVFB_METRICS") {
-        xvfb_metrics(browser, "SB_XVFB_METRICS", size)?;
-    }
-    let session = &mut settings.session;
-    if let Some(on) = text("SB_LOG_CDP_EVENTS") {
-        log_cdp_events(session, "SB_LOG_CDP_EVENTS", on)?;
-    }
-    if let Some(on) = text("SB_UC_CDP_EVENTS") {
-        uc_cdp_events(session, "SB_UC_CDP_EVENTS", on)?;
-    }
-    Ok(())
-}
 
 /// The text of a value of the settings file, for an option the file writes as a flat key: a
 /// string as it is, a number or a boolean as it prints. `None` for any other value (a table,
@@ -470,96 +531,10 @@ pub(crate) fn text_of(value: &serde_json::Value) -> Option<String> {
     }
 }
 
-/// Python literal text as JSON text: single-quoted strings become double-quoted,
-/// `True`, `False` and `None` become `true`, `false` and `null`, and a comma
-/// before a closing bracket is dropped.
-pub(crate) fn python_literal_to_json(text: &str) -> String {
-    convert_python_literal(text, false)
-}
-
-/// The Python dictionary literal in `text` written as JSON, or `None` when the
-/// text holds no braces.
-///
-/// Takes everything from the first `{` to the last `}` and drops `#` comments.
-pub(crate) fn python_dict_to_json(text: &str) -> Option<String> {
-    let start = text.find('{')?;
-    let end = text.rfind('}')?;
-    (end >= start).then(|| convert_python_literal(&text[start..=end], true))
-}
-
-fn convert_python_literal(text: &str, strip_comments: bool) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\'' | '"' => push_python_string(&mut out, &mut chars, c),
-            '#' if strip_comments => {
-                for skipped in chars.by_ref() {
-                    if skipped == '\n' {
-                        out.push('\n');
-                        break;
-                    }
-                }
-            }
-            '}' | ']' => {
-                let kept = out.trim_end().len();
-                if out[..kept].ends_with(',') {
-                    out.truncate(kept - 1);
-                }
-                out.push(c);
-            }
-            c if c.is_ascii_alphabetic() || c == '_' => {
-                let mut word = String::from(c);
-                while let Some(next) = chars.peek().copied() {
-                    if next.is_ascii_alphanumeric() || next == '_' {
-                        word.push(next);
-                        chars.next();
-                    } else {
-                        break;
-                    }
-                }
-                out.push_str(match word.as_str() {
-                    "True" => "true",
-                    "False" => "false",
-                    "None" => "null",
-                    other => other,
-                });
-            }
-            other => out.push(other),
-        }
-    }
-    out
-}
-
-fn push_python_string(
-    out: &mut String,
-    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
-    quote: char,
-) {
-    out.push('"');
-    while let Some(inner) = chars.next() {
-        match inner {
-            '\\' => match chars.next() {
-                // `\'` is just an apostrophe in JSON.
-                Some('\'') => out.push('\''),
-                Some(escaped) => {
-                    out.push('\\');
-                    out.push(escaped);
-                }
-                None => out.push('\\'),
-            },
-            ch if ch == quote => break,
-            // A double quote inside a single-quoted string needs escaping in JSON.
-            '"' => out.push_str("\\\""),
-            other => out.push(other),
-        }
-    }
-    out.push('"');
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::base::python_literals::{python_dict_to_json, python_literal_to_json};
 
     #[test]
     fn a_name_or_a_notation_is_read_into_its_type() {
@@ -577,57 +552,52 @@ mod tests {
     #[test]
     fn a_display_needs_its_switch_and_takes_the_metrics_after_it() {
         let mut browser = BrowserSettings::default();
-        xvfb_metrics(&mut browser, "SB_XVFB_METRICS", "1920,1080").unwrap();
+        xvfb_metrics(&mut browser, "1920,1080").unwrap();
         assert_eq!(browser.virtual_display, None);
-        xvfb(&mut browser, "SB_XVFB", "true").unwrap();
+        xvfb(&mut browser, "true").unwrap();
         assert_eq!(browser.virtual_display, Some(VirtualDisplay::default()));
-        xvfb_metrics(&mut browser, "SB_XVFB_METRICS", "1920,1080").unwrap();
+        xvfb_metrics(&mut browser, "1920,1080").unwrap();
         assert_eq!(
             browser.virtual_display,
             Some(VirtualDisplay::new(1920, 1080))
         );
-        xvfb(&mut browser, "SB_XVFB", "false").unwrap();
+        xvfb(&mut browser, "false").unwrap();
         assert_eq!(browser.virtual_display, None);
-        assert!(xvfb_metrics(&mut browser, "SB_XVFB_METRICS", "wide").is_err());
+        assert!(xvfb_metrics(&mut browser, "wide").is_err());
     }
 
     #[test]
     fn the_chromium_items_keep_their_switches_and_send_the_features_apart() {
         let mut browser = BrowserSettings::default();
-        chromium_arg(
-            &mut browser,
-            "SB_CHROMIUM_ARG",
-            "--mute-audio,disable-features=Foo, lang=fr",
-        )
-        .unwrap();
+        chromium_arg(&mut browser, "--mute-audio,disable-features=Foo, lang=fr").unwrap();
         assert_eq!(browser.chromium.args, ["--mute-audio", "--lang=fr"]);
         assert_eq!(browser.chromium.disable_features, ["Foo"]);
-        disable_features(&mut browser, "SB_DISABLE_FEATURES", "Foo,Bar").unwrap();
+        disable_features(&mut browser, "Foo,Bar").unwrap();
         assert_eq!(browser.chromium.disable_features, ["Foo", "Bar"]);
         // A later list of switches replaces the earlier one.
-        chromium_arg(&mut browser, "SB_CHROMIUM_ARG", "--no-first-run").unwrap();
+        chromium_arg(&mut browser, "--no-first-run").unwrap();
         assert_eq!(browser.chromium.args, ["--no-first-run"]);
     }
 
     #[test]
     fn the_cdp_events_keep_the_wider_capture() {
         let mut session = SessionSettings::default();
-        uc_cdp_events(&mut session, "SB_UC_CDP_EVENTS", "true").unwrap();
+        uc_cdp_events(&mut session, "true").unwrap();
         assert_eq!(session.cdp_events, CdpEventCapture::UndetectedOnly);
-        log_cdp_events(&mut session, "SB_LOG_CDP_EVENTS", "true").unwrap();
+        log_cdp_events(&mut session, "true").unwrap();
         assert_eq!(session.cdp_events, CdpEventCapture::Always);
-        uc_cdp_events(&mut session, "SB_UC_CDP_EVENTS", "true").unwrap();
+        uc_cdp_events(&mut session, "true").unwrap();
         assert_eq!(session.cdp_events, CdpEventCapture::Always);
-        log_cdp_events(&mut session, "SB_LOG_CDP_EVENTS", "false").unwrap();
+        log_cdp_events(&mut session, "false").unwrap();
         assert_eq!(session.cdp_events, CdpEventCapture::Off);
     }
 
     #[test]
     fn the_firefox_arguments_and_preferences_replace_their_own_kind_only() {
         let mut session = SessionSettings::default();
-        firefox_arg(&mut session, "SB_FIREFOX_ARG", "-headless").unwrap();
-        firefox_pref(&mut session, "SB_FIREFOX_PREF", "a.b:1").unwrap();
-        firefox_arg(&mut session, "SB_FIREFOX_ARG", "width=800").unwrap();
+        firefox_arg(&mut session, "-headless").unwrap();
+        firefox_pref(&mut session, "a.b:1").unwrap();
+        firefox_arg(&mut session, "width=800").unwrap();
         assert_eq!(session.firefox.args(), ["--width=800"]);
         assert!(session.firefox.preferences().contains_key("a.b"));
     }

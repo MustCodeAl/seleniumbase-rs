@@ -20,10 +20,12 @@ use crate::config::RuntimeConfig;
 use crate::config::plugins::PluginSelection;
 use crate::config::settings::Settings;
 use crate::error::{DriverError, DriverErrorKind, ErrorKind, SeleniumBaseError};
+use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::devtools::redact_setting;
 use crate::mcp::failure::FailureReport;
+use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::{json_output, nonempty};
-use crate::mcp::{Args, Ctx, Effect, Output, Prop, Schema, ToolDef, ToolError};
+use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 /// The common-problems page.
 const COMMON_PROBLEMS: &str = include_str!("../../../docs/guides/help/common-problems.md");
@@ -62,7 +64,7 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
                          text; the advice is then the general one for the category",
                     ),
                 ),
-            explain_error,
+            |_, args| std::future::ready(explain_error(&args)),
         ),
         ToolDef::new(
             "check_config",
@@ -377,7 +379,10 @@ fn rebuild_structured(category: &str, rest: &str) -> Option<SeleniumBaseError> {
                 .trim_end_matches(" elements")
                 .trim()
                 .parse()
-                .unwrap_or(2);
+                .unwrap_or_else(|error| {
+                    tracing::debug!(%error, raw = %count, "failed to parse strict_mode_violation count");
+                    2
+                });
             E::strict_mode_violation(selector, count)
         }
         "browser_launch" | "patcher" | "download" => {
@@ -414,7 +419,11 @@ fn rebuild_network(rest: &str) -> SeleniumBaseError {
         .strip_prefix('(')
         .and_then(|inner| inner.split_once("):"))
         .map_or((0, after), |(status, reason)| {
-            (status.trim().parse().unwrap_or(0), reason.trim())
+            let code = status.trim().parse().unwrap_or_else(|error| {
+                tracing::debug!(%error, raw = %status, "failed to parse network status code");
+                0
+            });
+            (code, reason.trim())
         });
     SeleniumBaseError::network(url, status, reason)
 }
@@ -638,8 +647,8 @@ fn explain(message: Option<&str>, category: Option<&str>) -> Value {
     answer
 }
 
-async fn explain_error(_ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, ToolError> {
-    let message = nonempty(&args, "message")?;
+fn explain_error(args: &Args) -> Result<Output, ToolError> {
+    let message = nonempty(args, "message")?;
     let category = args.choice("category", &ALL_CATEGORIES, "")?;
     let category = Some(category).filter(|category| !category.is_empty());
     if message.is_none() && category.is_none() {
@@ -908,17 +917,22 @@ pub(super) fn config_report(
 
 async fn check_config(ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, ToolError> {
     let path = nonempty(&args, "path")?.map(confine).transpose()?;
-    json_output(config_report(
-        path.as_deref(),
-        &|name| std::env::var(name).ok(),
-        ctx.settings().plugin_selection(),
-    ))
+    let plugins = ctx.with_plugins(PluginSelection::clone);
+    let value = tokio::task::spawn_blocking(move || {
+        config_report(path.as_deref(), &|name| std::env::var(name).ok(), &plugins)
+    })
+    .await
+    .map_err(|error| {
+        SeleniumBaseError::mcp("check_config", format!("config check panicked: {error:#}"))
+            .with_source(error)
+    })?;
+    json_output(value)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mcp::Settings as ServerSettings;
+    use crate::mcp::ctx::Settings as ServerSettings;
 
     async fn call(tool: &str, arguments: Value) -> Result<Output, ToolError> {
         super::super::host(ServerSettings::new("out"))
@@ -1483,7 +1497,14 @@ mod tests {
     #[test]
     fn a_link_out_of_the_folder_is_refused() {
         let link = Path::new(env!("CARGO_MANIFEST_DIR")).join("target-test-settings-link.toml");
-        let _ = std::fs::remove_file(&link);
+        if let Err(error) = std::fs::remove_file(&link)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            panic!(
+                "failed to remove stale test symlink {}: {error}",
+                link.display()
+            );
+        }
         std::os::unix::fs::symlink("/etc/hosts", &link).unwrap();
         let name = link.file_name().unwrap().to_str().unwrap().to_owned();
         let previous = std::env::current_dir().unwrap();

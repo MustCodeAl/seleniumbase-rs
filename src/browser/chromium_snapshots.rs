@@ -30,18 +30,17 @@
 //! # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 //! ```
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use reqwest::Client;
 
-use crate::browser::binaries::{
-    CHROMIUM_DIR, DOWNLOADS_DIR, downloaded_executable, find_executable,
+use crate::base::binaries::{
+    CHROMIUM_DIR, DOWNLOADS_DIR, downloaded_executable_async, find_executable_async,
 };
+use crate::base::driver_access::{CodeSignature, make_runnable_async};
+use crate::base::kind::Browser;
 use crate::browser::chrome_for_testing::{fetch_bytes, http_client, install_archive};
-use crate::browser::driver_access::{CodeSignature, make_runnable};
 use crate::browser::driver_version::binary_major;
-use crate::browser::kind::Browser;
 use crate::error::SeleniumBaseError;
 
 /// Google's bucket of Chromium snapshots.
@@ -207,8 +206,32 @@ pub struct ChromiumInstall {
 /// downloaded.
 #[must_use]
 pub fn installed_revision(root: &Path) -> Option<u64> {
-    let text = fs::read_to_string(root.join(CHROMIUM_DIR).join(REVISION_FILE)).ok()?;
-    parse_revision(&text).ok()
+    let path = root.join(CHROMIUM_DIR).join(REVISION_FILE);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            tracing::warn!(%error, path = %path.display(), "could not read Chromium REVISION file");
+            return None;
+        }
+    };
+    match parse_revision(&text) {
+        Ok(revision) => Some(revision),
+        Err(error) => {
+            tracing::warn!(%error, path = %path.display(), "invalid Chromium REVISION file");
+            None
+        }
+    }
+}
+
+async fn installed_revision_async(root: PathBuf) -> Option<u64> {
+    match tokio::task::spawn_blocking(move || installed_revision(&root)).await {
+        Ok(revision) => revision,
+        Err(error) => {
+            tracing::warn!(%error, "installed_revision task failed");
+            None
+        }
+    }
 }
 
 /// Downloads a Chromium snapshot build into `downloaded_drivers/chromium/`,
@@ -265,18 +288,21 @@ pub(crate) async fn install_snapshot_in(
         None => latest_revision_at(client, host, platform).await?,
     };
     let dest = root.join(CHROMIUM_DIR);
-    let present = (installed_revision(root) == Some(revision))
-        .then(|| downloaded_executable(Browser::Chromium, &dest))
-        .flatten();
+    let present = if installed_revision_async(root.to_path_buf()).await == Some(revision) {
+        downloaded_executable_async(Browser::Chromium, dest.clone()).await
+    } else {
+        None
+    };
     let browser = match present {
         Some(browser) => browser,
         None => {
             let url = platform.browser_url(host, revision);
             install_archive(client, &url, &dest, Some(MAX_BROWSER_BYTES)).await?;
-            let browser = downloaded_executable(Browser::Chromium, &dest)
+            let browser = downloaded_executable_async(Browser::Chromium, dest.clone())
+                .await
                 .ok_or_else(|| SeleniumBaseError::download(&url, "the archive holds no browser"))?;
-            make_runnable(&browser, CodeSignature::Keep)?;
-            fs::write(dest.join(REVISION_FILE), revision.to_string())?;
+            make_runnable_async(browser.clone(), CodeSignature::Keep).await?;
+            tokio::fs::write(dest.join(REVISION_FILE), revision.to_string()).await?;
             tracing::info!(revision, path = %browser.display(), "downloaded Chromium");
             browser
         }
@@ -310,14 +336,15 @@ async fn install_snapshot_driver(
         return Ok(None);
     };
     let folder = root.join(format!("chromedriver-{major}.0.{revision}.0"));
-    if let Some(found) = find_executable(&folder, &CHROMEDRIVER_NAMES) {
+    if let Some(found) = find_executable_async(folder.clone(), &CHROMEDRIVER_NAMES).await {
         return Ok(Some(found));
     }
     let url = platform.driver_url(host, revision);
     install_archive(client, &url, &folder, Some(MAX_DRIVER_BYTES)).await?;
-    let driver = find_executable(&folder, &CHROMEDRIVER_NAMES)
+    let driver = find_executable_async(folder, &CHROMEDRIVER_NAMES)
+        .await
         .ok_or_else(|| SeleniumBaseError::download(&url, "the archive holds no chromedriver"))?;
-    make_runnable(&driver, CodeSignature::Keep)?;
+    make_runnable_async(driver.clone(), CodeSignature::Keep).await?;
     Ok(Some(driver))
 }
 
@@ -332,7 +359,7 @@ mod tests {
     use zip::write::SimpleFileOptions;
 
     use super::*;
-    use crate::browser::binaries::{Platform, locate_with};
+    use crate::base::binaries::{Platform, locate_with};
 
     fn linux() -> SnapshotPlatform {
         SnapshotPlatform::for_system("linux", "x86_64").unwrap()
@@ -474,9 +501,14 @@ mod tests {
                         "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         body.len()
                     );
-                    let _ = stream.write_all(head.as_bytes()).await;
-                    let _ = stream.write_all(&body).await;
-                    let _ = stream.shutdown().await;
+                    if let Err(error) = stream.write_all(head.as_bytes()).await {
+                        tracing::debug!(%error, "snapshot test server head write failed");
+                    } else if let Err(error) = stream.write_all(&body).await {
+                        tracing::debug!(%error, "snapshot test server body write failed");
+                    }
+                    if let Err(error) = stream.shutdown().await {
+                        tracing::debug!(%error, "snapshot test server shutdown failed");
+                    }
                 });
             }
         });
@@ -640,8 +672,8 @@ mod tests {
         assert_eq!(find(&|_| false), Some("/opt/chromium".into()));
         // A download comes first.
         let folder = root.path().join("chromium/chrome-linux");
-        fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("chrome"), b"x").unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("chrome"), b"x").unwrap();
         assert_eq!(
             find(&|path| path == Path::new("/usr/bin/chromium")),
             Some(folder.join("chrome"))
@@ -649,7 +681,7 @@ mod tests {
         // The names a Chromium goes by on each system.
         let none = |_: &str| None::<String>;
         let first = |platform| {
-            crate::browser::binaries::install_locations(Browser::Chromium, platform, &none)
+            crate::base::binaries::install_locations(Browser::Chromium, platform, &none)
                 .first()
                 .cloned()
         };
@@ -660,7 +692,7 @@ mod tests {
         assert_eq!(first(Platform::Linux), Some("/usr/bin/chromium".into()));
         assert_eq!(first(Platform::Windows), None);
         assert_eq!(
-            crate::browser::binaries::path_names(Browser::Chromium),
+            crate::base::binaries::path_names(Browser::Chromium),
             ["chromium", "chromium-browser"]
         );
     }

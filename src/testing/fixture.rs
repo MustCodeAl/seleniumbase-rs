@@ -20,7 +20,7 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 #[cfg(feature = "webdriver")]
-use super::deadline::Deadline;
+use super::Deadline;
 #[cfg(feature = "plugins")]
 use super::lifecycle::TestPlugins;
 use super::lifecycle::{Finalizer, Lifecycle, Plan, TerminalPrompter, TestCase, say_on_stderr};
@@ -30,20 +30,21 @@ use crate::BaseCase;
 #[cfg(feature = "webdriver")]
 use crate::api::recorder::RecordingTarget;
 use crate::api::runner::CdpCase;
+use crate::base::test_settings::TestData;
 #[cfg(feature = "webdriver")]
-use crate::api::runner::close_browser;
 use crate::common::debug_prompt::{PromptPage, SourceSpot};
 use crate::config::settings::Settings;
-use crate::config::test_settings::TestData;
 use crate::core::log_helper::TestId;
 use crate::core::test_run::TestRun;
-use crate::error::{ErrorKind, Result, SeleniumBaseError};
+#[cfg(doc)]
+use crate::error::ErrorKind;
+use crate::error::{Result, SeleniumBaseError};
 use crate::sb_cdp::{Browser, Page};
 
 /// What `Sb` and `SbCdp` share: the settings (or why they could not be read),
 /// the id of the test and what is registered to see it end.
 struct Config {
-    settings: std::result::Result<Settings, String>,
+    settings: std::result::Result<Settings, Arc<SeleniumBaseError>>,
     test: TestId,
     reporting: Reporting,
     logs_dir: Option<PathBuf>,
@@ -54,10 +55,7 @@ impl Config {
     fn from_env() -> Self {
         // The id is read here, on the thread the harness named after the test.
         let test = TestId::current();
-        let settings = Settings::load().map_err(|error| match error.kind() {
-            ErrorKind::InvalidConfig(message) => message.clone(),
-            _ => error.to_string(),
-        });
+        let settings = Settings::load().map_err(Arc::new);
         Self::with(settings, test)
     }
 
@@ -65,7 +63,7 @@ impl Config {
         Self::with(Ok(settings), TestId::current())
     }
 
-    fn with(settings: std::result::Result<Settings, String>, test: TestId) -> Self {
+    fn with(settings: std::result::Result<Settings, Arc<SeleniumBaseError>>, test: TestId) -> Self {
         Self {
             settings,
             test,
@@ -83,9 +81,12 @@ impl Config {
     }
 
     fn settings(&self) -> Result<&Settings> {
-        self.settings
-            .as_ref()
-            .map_err(|message| SeleniumBaseError::invalid_config(message.clone()))
+        self.settings.as_ref().map_err(|error| {
+            let message = error
+                .invalid_config_message()
+                .map_or_else(|| format!("{error:#}"), str::to_owned);
+            SeleniumBaseError::invalid_config(message).with_source(Arc::clone(error))
+        })
     }
 
     /// The plan of the test, after the settings are checked.
@@ -120,6 +121,7 @@ impl Config {
                 prompter: &TerminalPrompter,
                 finalizers: &finalizers,
                 say: &say_on_stderr,
+                panic_hook: crate::common::color::install_panic_hook,
             }
             .run(launch, body)
             .await
@@ -531,12 +533,12 @@ impl PromptPage for CdpCase {
 
 impl TestCase for CdpCase {
     async fn close(&mut self) -> Result<()> {
-        CdpCase::close(self).await
+        CdpCase::close_browser(self).await
     }
 
     #[cfg(feature = "plugins")]
     fn test_plugins(&self) -> Option<TestPlugins<'_>> {
-        let set = &self.browser.inner().options.plugins;
+        let set = self.browser.plugins();
         (!set.is_empty()).then_some(TestPlugins {
             set,
             page: &self.page,
@@ -547,7 +549,7 @@ impl TestCase for CdpCase {
 #[cfg(feature = "webdriver")]
 impl TestCase for BaseCase {
     async fn close(&mut self) -> Result<()> {
-        close_browser(self).await
+        self.quit().await
     }
 
     fn name_test(&mut self, test_id: &str) {
@@ -566,7 +568,7 @@ impl TestCase for BaseCase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::test_settings::TestSettings;
+    use crate::base::test_settings::TestSettings;
 
     #[test]
     fn the_handle_knows_its_test() {
@@ -602,7 +604,9 @@ mod tests {
     async fn settings_that_cannot_be_read_fail_the_run_not_the_fixture() {
         let sb = Sb {
             config: Config::with(
-                Err("SB_THREADS: not a number".to_owned()),
+                Err(Arc::new(SeleniumBaseError::invalid_config(
+                    "SB_THREADS: not a number",
+                ))),
                 TestId::named("t"),
             ),
         };
@@ -619,7 +623,7 @@ mod tests {
     async fn checked_settings_fail_the_run_before_a_browser_starts() {
         let mut settings = Settings::default();
         // A window with one side only is refused when the settings are checked.
-        settings.browser.window_size = Some(crate::browser::options::WindowSize::new(1280, 0));
+        settings.browser.window_size = Some(crate::base::options::WindowSize::new(1280, 0));
         let sb = Sb::new(settings);
         let error = sb.run(async |_: &mut BaseCase| Ok(())).await.unwrap_err();
         assert!(error.to_string().contains("window_width"), "{error}");
@@ -628,7 +632,10 @@ mod tests {
     #[test]
     fn a_handle_without_readable_settings_has_no_test_data() {
         let cdp = SbCdp {
-            config: Config::with(Err("bad".to_owned()), TestId::named("t")),
+            config: Config::with(
+                Err(Arc::new(SeleniumBaseError::invalid_config("bad"))),
+                TestId::named("t"),
+            ),
         };
         assert_eq!(cdp.data(), &TestData::default());
     }

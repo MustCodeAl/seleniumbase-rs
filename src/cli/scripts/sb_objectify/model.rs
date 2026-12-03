@@ -15,7 +15,7 @@
 //! Blank lines, `//` comments and inner attributes are read over; anything else is refused, so a
 //! hand-written file is never rewritten into something else.
 
-use super::lexer::{Kind, lex};
+use super::lexer::lex;
 use super::scan::literal_value;
 
 /// The module of the selectors found before any page was opened.
@@ -222,10 +222,7 @@ fn parse_constant(line: &str) -> Option<Constant> {
 
 /// Whether `text` is one string literal and nothing else.
 fn is_string_literal(text: &str) -> bool {
-    matches!(
-        lex(text).tokens.as_slice(),
-        [token] if token.kind == Kind::Str && token.start == 0 && token.end == text.len()
-    )
+    lex(text).is_single_str(text.len())
 }
 
 /// Whether `name` is a plain ASCII identifier.

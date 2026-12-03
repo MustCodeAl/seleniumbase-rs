@@ -7,17 +7,15 @@
 //! run goes through the [`Runner`](super::runner::Runner) of the [`Env`], so a test sees the
 //! command and never starts it.
 
-use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use super::apply::{Job, Scope, Task, perform, registered};
-use super::client::Client;
+use super::client::{Client, parse_clients};
 use super::entry::{Entry, LaunchSpec, Only, PlanInput, names, plan};
 use super::env::{Env, homebrew_prefix};
 use super::external::Cmd;
-use super::report::{ClientReport, Problem, exit_code};
-use super::{check_name, parse_clients, print_reports};
+use super::report::{ClientReport, Problem, check_name, exit_code, print_reports};
 
 /// What `upgrade` was asked for.
 #[derive(Clone, Debug)]
@@ -47,12 +45,11 @@ pub enum InstallMethod {
 
 /// How the program at `exe` was installed.
 pub fn detect_method(env: &Env, exe: &Path) -> InstallMethod {
-    let exe = fs::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf());
+    let exe = super::fsx::canonicalize_or_warn(exe);
     if homebrew_prefix(&exe).is_some() {
         return InstallMethod::Homebrew;
     }
-    let cargo_bin = env.cargo_home.join("bin");
-    let cargo_bin = fs::canonicalize(&cargo_bin).unwrap_or(cargo_bin);
+    let cargo_bin = super::fsx::canonicalize_or_warn(&env.cargo_home.join("bin"));
     if exe.starts_with(&cargo_bin) {
         return InstallMethod::Cargo;
     }

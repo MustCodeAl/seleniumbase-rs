@@ -1,6 +1,6 @@
 // Keyboard and mouse helpers.
 
-use crate::api::misc_calls::{Arrow, ClickNth, HoverAndClick, HoverClick, PressArrow};
+use crate::api::misc_types::{Arrow, HoverClick};
 
 /// The pointer events a CAPTCHA press is made of, sent over the DevTools
 /// Protocol, so this needs a Chromium browser.
@@ -55,59 +55,6 @@ impl BaseCase {
         Ok(())
     }
 
-    /// Clicks the `number`th visible element `selector` matches, counting from
-    /// 1, as Python's `click_nth_visible_element(selector, number, by,
-    /// timeout=None, scroll=True)` does. The keywords are
-    /// [`ClickNth::timeout`] and [`ClickNth::scroll`].
-    ///
-    /// # Examples
-    ///
-    /// ```no_run
-    /// # use seleniumbase_rs::api::base_case::BaseCase;
-    /// # async fn demo(sb: &mut BaseCase) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
-    /// sb.click_nth_visible_element("[type=checkbox]", 5).await?; // the fifth checkbox
-    /// # Ok(())
-    /// # }
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ErrorKind::InvalidConfig`] if `number` is 0, since the
-    /// count starts at 1, and [`ErrorKind::AssertionFailed`] if fewer
-    /// than `number` visible elements match.
-    pub fn click_nth_visible_element<'a>(
-        &'a mut self,
-        selector: &'a str,
-        number: usize,
-    ) -> ClickNth<'a> {
-        ClickNth::new(self, selector, number)
-    }
-
-    /// Presses the Up arrow key, as Python's
-    /// `press_up_arrow(selector="body", times=1)` does. The keywords are
-    /// [`PressArrow::selector`] and [`PressArrow::times`].
-    pub fn press_up_arrow(&self) -> PressArrow<'_> {
-        PressArrow::new(self, Arrow::Up)
-    }
-
-    /// Presses the Down arrow key; see
-    /// [`press_up_arrow`](Self::press_up_arrow).
-    pub fn press_down_arrow(&self) -> PressArrow<'_> {
-        PressArrow::new(self, Arrow::Down)
-    }
-
-    /// Presses the Left arrow key; see
-    /// [`press_up_arrow`](Self::press_up_arrow).
-    pub fn press_left_arrow(&self) -> PressArrow<'_> {
-        PressArrow::new(self, Arrow::Left)
-    }
-
-    /// Presses the Right arrow key; see
-    /// [`press_up_arrow`](Self::press_up_arrow).
-    pub fn press_right_arrow(&self) -> PressArrow<'_> {
-        PressArrow::new(self, Arrow::Right)
-    }
-
     /// Alias for `hover`.
     ///
     /// # Errors
@@ -138,30 +85,7 @@ impl BaseCase {
         self.hover(css).await
     }
 
-    /// Hovers over `hover_selector`, then double-clicks `click_selector`, which
-    /// usually appears on the hover. Python's `hover_and_double_click(
-    /// hover_selector, click_selector, hover_by, click_by, timeout=None)`; the
-    /// keyword is [`HoverAndClick::timeout`].
-    pub fn hover_and_double_click<'a>(
-        &'a mut self,
-        hover_selector: &'a str,
-        click_selector: &'a str,
-    ) -> HoverAndClick<'a> {
-        HoverAndClick::new(self, hover_selector, click_selector, HoverClick::Double)
-    }
-
-    /// Hovers over `hover_selector`, then JavaScript-clicks `click_selector`.
-    /// Python's `hover_and_js_click(hover_selector, click_selector, hover_by,
-    /// click_by, timeout=None)`; the keyword is [`HoverAndClick::timeout`].
-    pub fn hover_and_js_click<'a>(
-        &'a mut self,
-        hover_selector: &'a str,
-        click_selector: &'a str,
-    ) -> HoverAndClick<'a> {
-        HoverAndClick::new(self, hover_selector, click_selector, HoverClick::Js)
-    }
-
-    /// The work of [`click_nth_visible_element`](Self::click_nth_visible_element).
+    /// The work of `click_nth_visible_element`.
     pub(crate) async fn run_click_nth(&mut self, selector: &Selector, number: usize,
     timeout: Option<Duration>,
     scroll: bool,) -> Result<(), SeleniumBaseError> { if number == 0 {
@@ -258,7 +182,13 @@ impl BaseCase {
             return clicked;
         }
         let selector = shadow_find::checked(css)?;
-        let child = parent.find(selector).await.map_err(|error| match error.kind() { ErrorKind::InvalidSelector(_) => error, _ => SeleniumBaseError::element_not_found(format!("{parent_css} {css}")), })?;
+        let child = parent.find(selector).await.map_err(|error| {
+            if error.invalid_selector_reason().is_some() {
+                error
+            } else {
+                SeleniumBaseError::element_not_found(format!("{parent_css} {css}"))
+            }
+        })?;
         child.click().await?;
         Ok(()) }
 
