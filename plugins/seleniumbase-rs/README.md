@@ -40,13 +40,10 @@ claude plugin install seleniumbase-rs@seleniumbase-rs
 
 ### OpenAI Codex
 
-Import the repository marketplace (`.agents/plugins/marketplace.json`) or install from a local clone:
-
 ```bash
-git clone https://github.com/MustCodeAl/seleniumbase-rs.git
+codex plugin marketplace add https://github.com/MustCodeAl/seleniumbase-rs.git
+codex plugin add seleniumbase-rs@seleniumbase-rs
 ```
-
-Codex discovers `.agents/plugins/marketplace.json` and `plugins/seleniumbase-rs/.codex-plugin/plugin.json` automatically when added as a marketplace or workspace plugin.
 
 ### Skill only (all Agent Skills clients)
 

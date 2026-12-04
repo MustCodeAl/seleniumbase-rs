@@ -33,6 +33,12 @@
       "copy": "claude plugin marketplace add MustCodeAl/seleniumbase-rs && claude plugin install seleniumbase-rs@seleniumbase-rs"
     },
     {
+      "title": "OpenAI Codex Plugin",
+      "description": "Add the SeleniumBaseRust marketplace and install the plugin (skill + sbrs-mcp).",
+      "icon": "code",
+      "copy": "codex plugin marketplace add https://github.com/MustCodeAl/seleniumbase-rs.git && codex plugin add seleniumbase-rs@seleniumbase-rs"
+    },
+    {
       "title": "Register MCP (Antigravity, Claude, Codex, Gemini)",
       "description": "Register seleniumbase and seleniumbase-dev MCP servers across installed clients.",
       "icon": "plug",

@@ -175,11 +175,11 @@ claude plugin install seleniumbase-rs@seleniumbase-rs
 
 <Tab title="Codex" icon="code">
 
-The repository includes `.agents/plugins/marketplace.json` and `plugins/seleniumbase-rs/.codex-plugin/plugin.json` (wiring `skills/` and `.mcp.json`) for OpenAI Codex plugin marketplaces and workspace discovery:
+Add the repository marketplace (`.agents/plugins/marketplace.json`) and install the `seleniumbase-rs` plugin (`plugins/seleniumbase-rs/.codex-plugin/plugin.json`, bundling the skill and `.mcp.json` for `sbrs-mcp`):
 
 ```bash Terminal
-# Or install the skill directly into Codex
-npx skills add MustCodeAl/seleniumbase-rs
+codex plugin marketplace add https://github.com/MustCodeAl/seleniumbase-rs.git
+codex plugin add seleniumbase-rs@seleniumbase-rs
 ```
 
 </Tab>

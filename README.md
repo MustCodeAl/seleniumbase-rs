@@ -471,9 +471,11 @@ agy plugin install https://github.com/MustCodeAl/seleniumbase-rs/tree/main/plugi
 # Claude Code plugin (marketplace + install)
 claude plugin marketplace add MustCodeAl/seleniumbase-rs
 claude plugin install seleniumbase-rs@seleniumbase-rs
-```
 
-OpenAI Codex discovers the plugin automatically through `.agents/plugins/marketplace.json` and `plugins/seleniumbase-rs/.codex-plugin/plugin.json`.
+# OpenAI Codex plugin (marketplace + install)
+codex plugin marketplace add https://github.com/MustCodeAl/seleniumbase-rs.git
+codex plugin add seleniumbase-rs@seleniumbase-rs
+```
 
 `sbrs-mcp` serves a browser to any Model Context Protocol client over
 stdio. Pick a toolset with `--server`:
