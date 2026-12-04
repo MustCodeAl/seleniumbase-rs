@@ -1,0 +1,29 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "seleniumbase-rs",
+  "displayName": "SeleniumBaseRust",
+  "version": "0.16.0",
+  "description": "Rust browser automation, Pure CDP, sbrs CLI, stealth, plugins, and sbrs-mcp tools for SeleniumBaseRust.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Write a Pure CDP Rust test with seleniumbase-rs-cdp and retrying expect() assertions",
+    "Migrate this Python SeleniumBase or Playwright test to idiomatic seleniumbase-rs",
+    "Use sbrs-mcp to inspect my local app, check accessibility, and write a regression test"
+  ],
+  "author": {
+    "name": "MustCodeAl",
+    "url": "https://github.com/MustCodeAl"
+  },
+  "homepage": "https://mustcodeal-seleniumbase-rs.docs7.io",
+  "repository": "https://github.com/MustCodeAl/seleniumbase-rs",
+  "license": "MIT",
+  "keywords": [
+    "seleniumbase",
+    "rust",
+    "browser-automation",
+    "cdp",
+    "webdriver",
+    "e2e-testing",
+    "mcp"
+  ]
+}

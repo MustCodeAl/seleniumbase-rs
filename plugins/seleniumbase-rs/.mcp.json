@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "seleniumbase": {
+      "command": "sbrs-mcp",
+      "args": ["--server", "cdp"]
+    },
+    "seleniumbase-dev": {
+      "command": "sbrs-mcp",
+      "args": ["--server", "dev"]
+    }
+  }
+}
