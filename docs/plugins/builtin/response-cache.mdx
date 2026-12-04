@@ -26,7 +26,7 @@ seleniumbase-rs-plugin-response-cache = { git = "https://github.com/MustCodeAl/s
 use seleniumbase_rs::plugin_api::{Configurable, PluginSet};
 use seleniumbase_rs_plugin_response_cache::ResponseCache;
 
-let cache = ResponseCache::configure(&serde_json::json!({
+let cache = ResponseCache::configure(&seleniumbase_rs::json::json!({
     "cache_dir": "saved_cache",
     "ttl_secs": 300,
     "url_patterns": ["https://example.com/api/*"],

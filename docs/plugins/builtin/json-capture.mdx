@@ -28,7 +28,7 @@ seleniumbase-rs-plugin-json-capture = { git = "https://github.com/MustCodeAl/sel
 use seleniumbase_rs::plugin_api::PluginSet;
 use seleniumbase_rs_plugin_json_capture::{JsonCapture, JsonCaptureConfig};
 
-let capture = JsonCapture::configure(&serde_json::json!({
+let capture = JsonCapture::configure(&seleniumbase_rs::json::json!({
     "url_patterns": ["*/api/*"],
     "max_body_bytes": 1_048_576,
     "block_live_on_replay": false

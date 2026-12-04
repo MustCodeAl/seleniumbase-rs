@@ -252,16 +252,17 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "CONTRIBUTING.md",
         ],
     ),
-    ("serde_json::json!(", &["docs/stealth/session/"]),
+    (
+        "serde_json::json!(",
+        &["docs/stealth/session/", "docs/stealth/advanced/session/"],
+    ),
+    (
+        "canvas_seed(",
+        &["docs/stealth/api/identity/generator-bayesian.mdx"],
+    ),
     ("use async_trait", &["docs/plugins/"]),
     ("use tokio", &["docs/plugins/", "docs/ecosystem/"]),
-    (
-        "use rstest::",
-        &[
-            "docs/contributing/",
-            "CONTRIBUTING.md",
-        ],
-    ),
+    ("use rstest::", &["docs/contributing/", "CONTRIBUTING.md"]),
 ];
 
 /// Whether the page `rel` may keep the spelling `gone`.
@@ -514,7 +515,10 @@ fn a_name_is_not_found_inside_a_longer_identifier() {
 fn a_page_keeps_a_third_party_import_only_where_it_must() {
     // A plugin crate has no `seleniumbase_rs` to import from; a tutorial has.
     assert!(allowed("docs/plugins/api/handles.mdx", "use serde_json"));
-    assert!(!allowed("docs/guides/browser-engines/cdp-mode.mdx", "use serde_json"));
+    assert!(!allowed(
+        "docs/guides/browser-engines/cdp-mode.mdx",
+        "use serde_json"
+    ));
     // Nothing allows a `use thirtyfour` anywhere.
     assert!(!allowed("docs/plugins/overview.mdx", "use thirtyfour"));
     // The import is what is gone; the type's name in prose is not.
@@ -536,9 +540,11 @@ fn a_page_keeps_a_third_party_import_only_where_it_must() {
 fn the_list_covers_the_pages_people_read() {
     let pages = pages();
     assert!(pages.iter().any(|p| p.ends_with("README.md")));
-    assert!(pages
-        .iter()
-        .any(|p| p.to_string_lossy().contains("docs/guides")));
+    assert!(
+        pages
+            .iter()
+            .any(|p| p.to_string_lossy().contains("docs/guides"))
+    );
     assert!(pages.len() > 50, "only {} pages found", pages.len());
 }
 

@@ -26,7 +26,7 @@ seleniumbase-rs-plugin-proxy-health = { git = "https://github.com/MustCodeAl/sel
 use seleniumbase_rs::plugin_api::{Configurable, PluginSet};
 use seleniumbase_rs_plugin_proxy_health::ProxyHealth;
 
-let health = ProxyHealth::configure(&serde_json::json!({
+let health = ProxyHealth::configure(&seleniumbase_rs::json::json!({
     "proxies": [
         "http://user:pass@proxy1.example:8080",
         "http://user:pass@proxy2.example:8080"
