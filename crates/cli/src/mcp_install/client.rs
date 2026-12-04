@@ -20,7 +20,7 @@ use super::env::{Env, Os};
 /// A client `sbrs-mcp install` can register with.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Client {
-    /// Google Antigravity IDE configuration target.
+    /// Google Antigravity (App, IDE, CLI, and IDE extensions) configuration target.
     Antigravity,
     /// AugmentCode editor extension configuration target.
     AugmentCode,
@@ -282,6 +282,7 @@ impl Client {
     /// The program that can register a server (`claude`, `codex`) or help with it (`code`).
     pub const fn program(self) -> Option<&'static str> {
         match self {
+            Self::Antigravity => Some("agy"),
             Self::ClaudeCode => Some("claude"),
             Self::Codex => Some("codex"),
             Self::Grok => Some("grok"),
@@ -372,7 +373,7 @@ impl Client {
     /// Clients with a fixed relative path under `$HOME` that differs from their project path.
     const fn home_user_path(self) -> Option<&'static str> {
         match self {
-            Self::Antigravity => Some(".gemini/antigravity/settings.json"),
+            Self::Antigravity => Some(".gemini/config/mcp_config.json"),
             Self::ClaudeCode => Some(".claude.json"),
             Self::Copilot => Some(".config/github-copilot/mcp.json"),
             _ => None,
@@ -391,7 +392,7 @@ impl Client {
     /// Project paths (relative to `env.cwd`) that differ from dot-folder clients.
     const fn project_rel_path(self) -> Option<&'static str> {
         match self {
-            Self::Antigravity => Some(".antigravity/mcp.json"),
+            Self::Antigravity => Some(".agents/mcp_config.json"),
             Self::ClaudeCode => Some(".mcp.json"),
             Self::Copilot => Some(".github/copilot-mcp.json"),
             Self::Grok => Some(".grok/config.toml"),
@@ -842,8 +843,13 @@ mod tests {
         );
         assert_eq!(
             Client::Antigravity.user_path(&env),
-            Some(PathBuf::from("/r/home/.gemini/antigravity/settings.json"))
+            Some(PathBuf::from("/r/home/.gemini/config/mcp_config.json"))
         );
+        assert_eq!(
+            Client::Antigravity.project_path(&env),
+            Some(PathBuf::from("/r/project/.agents/mcp_config.json"))
+        );
+        assert_eq!(Client::Antigravity.program(), Some("agy"));
         assert_eq!(
             Client::AugmentCode.user_path(&env),
             Some(PathBuf::from("/r/home/.augment/config.json"))

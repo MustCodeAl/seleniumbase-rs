@@ -1,0 +1,37 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "seleniumbase-rs",
+  "owner": {
+    "name": "MustCodeAl",
+    "url": "https://github.com/MustCodeAl"
+  },
+  "metadata": {
+    "description": "Official SeleniumBaseRust plugin for browser automation, Pure CDP, sbrs CLI, stealth, and MCP tools.",
+    "version": "0.16.0"
+  },
+  "plugins": [
+    {
+      "name": "seleniumbase-rs",
+      "source": "./plugins/seleniumbase-rs",
+      "description": "Rust browser automation, Pure CDP, sbrs CLI, stealth, plugins, and sbrs-mcp tools for SeleniumBaseRust.",
+      "version": "0.16.0",
+      "author": {
+        "name": "MustCodeAl",
+        "url": "https://github.com/MustCodeAl"
+      },
+      "homepage": "https://mustcodeal-seleniumbase-rs.docs7.io",
+      "repository": "https://github.com/MustCodeAl/seleniumbase-rs",
+      "license": "MIT",
+      "keywords": [
+        "seleniumbase",
+        "rust",
+        "browser-automation",
+        "cdp",
+        "webdriver",
+        "e2e-testing",
+        "mcp"
+      ],
+      "category": "development"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "browser": {
+      "command": "sbrs-mcp",
+      "args": ["--server", "cdp"],
+      "env": {
+        "SB_MCP_OUTPUT_DIR": "${PLUGIN_DATA}/mcp_output"
+      }
+    },
+    "dev": {
+      "command": "sbrs-mcp",
+      "args": ["--server", "dev"],
+      "env": {
+        "SB_MCP_OUTPUT_DIR": "${PLUGIN_DATA}/mcp_output"
+      }
+    }
+  }
+}

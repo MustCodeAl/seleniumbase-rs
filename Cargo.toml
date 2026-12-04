@@ -378,7 +378,7 @@ image = { version = "0.25", optional = true, default-features = false, features 
 # specs as two sources, builds two `seleniumbase-rs-plugin` crates, and then the
 # `Plugin` a built-in implements is not the one this crate calls.
 # `tests/plugin_features.rs` fails when they differ. A plugin crate added with
-# `cargo add --git` needs the same `--rev` (see docs/tutorials/plugins.md).
+# `cargo add --git` needs the same `--rev` (see docs/plugins/selecting.mdx).
 seleniumbase-rs-plugin = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "674948e6d4936a63bc71196c3a7c13a493e8b95d", optional = true }
 seleniumbase-rs-plugins-builtin = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "674948e6d4936a63bc71196c3a7c13a493e8b95d", optional = true }
 seleniumbase-rs-plugin-block-resources = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "674948e6d4936a63bc71196c3a7c13a493e8b95d", optional = true }
@@ -470,7 +470,7 @@ visual = ["dep:image-compare", "dep:image"]
 pdf = ["dep:pdf-extract"]
 # Test fixtures for `cargo test`: `testing::{sb, sb_cdp}` (rstest), the per-test lifecycle
 # that reads the run configuration (reruns, time limit, evidence on failure, debug
-# prompts) and the test id. See `docs/tutorials/writing_tests.md`.
+# prompts) and the test id. See `docs/guides/write-tests/rust-test-tooling.mdx`.
 testing = ["dep:rstest"]
 # Gherkin features as cargo tests (rstest-bdd; replaces the removed `behave` module):
 # `testing::bdd::{sb, sb_cdp, SbCase, SbCdpCase}`. The crates are

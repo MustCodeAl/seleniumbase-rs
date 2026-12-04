@@ -18,6 +18,7 @@ __pycache__/
 # (MISE_DATA_DIR), cargo's registry/git cache under CARGO_HOME (.cargo/audit.toml stays tracked),
 # cargo-audit, release staging/dist archives, and chrome:undetected logs
 /.mise/
+/.mbx/
 /.cargo/*
 !/.cargo/audit.toml
 /.cargo-audit/

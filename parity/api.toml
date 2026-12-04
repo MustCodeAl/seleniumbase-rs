@@ -3126,7 +3126,7 @@ divergence = "`-p`/`--path` copies a driver (not a browser) into SB_DRIVER_PATH_
 status = "implemented"
 rust = "sbrs methods"
 note = "Prints the 43 common test methods in Rust spelling (`sb.open(url)`, `sb.type_text(selector, text)`, ...) with what each does; a test checks every one against the `basecase` rows of this file."
-divergence = "Python's list is of `self.` calls in a TestCase; this one is of the async `BaseCase` methods, so the Rust name of a renamed method is shown (`type` is `type_text`). The whole API is `cargo doc` and docs/parity.md."
+divergence = "Python's list is of `self.` calls in a TestCase; this one is of the async `BaseCase` methods, so the Rust name of a renamed method is shown (`type` is `type_text`). The whole API is `cargo doc` and docs/why-rust/parity.mdx."
 
 [cli."mkchart"]
 status = "implemented"

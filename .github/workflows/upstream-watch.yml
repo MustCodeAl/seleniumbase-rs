@@ -35,4 +35,4 @@ jobs:
             echo "Issue #$existing already open."
             exit 0
           fi
-          gh issue create --title "$title" --body "SeleniumBase v$latest is out; this crate is synced to v$pinned. Follow docs/UPSTREAM_SYNC.md."
+          gh issue create --title "$title" --body "SeleniumBase v$latest is out; this crate is synced to v$pinned. Follow docs/contributing/upstream-sync.mdx."

@@ -825,7 +825,7 @@ pub(crate) enum Commands {
     ///
     /// Python SeleniumBase's `sbase methods` in Rust spelling: the methods most tests use
     /// (`sb.open(url)`, `sb.click(selector)`, `sb.assert_text(text, selector)`, ...), each
-    /// with what it does. The whole API is in `cargo doc --open`, and docs/why-rust/parity.md maps
+    /// with what it does. The whole API is in `cargo doc --open`, and docs/why-rust/parity.mdx maps
     /// Python's names to it.
     #[usage(help_heading = "Info and setup", example = "sbrs methods")]
     Methods,

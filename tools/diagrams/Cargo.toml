@@ -5,7 +5,7 @@
 #   cargo run --manifest-path tools/diagrams/Cargo.toml -- --check README.md docs
 #
 # Render Mermaid blocks from a Markdown file to SVGs:
-#   cargo run --manifest-path tools/diagrams/Cargo.toml -- --render docs/concepts/architecture.md out/
+#   cargo run --manifest-path tools/diagrams/Cargo.toml -- --render docs/concepts/architecture.mdx out/
 #
 # It is its own workspace, so the library's workspace and Cargo.lock do not include it.
 [package]

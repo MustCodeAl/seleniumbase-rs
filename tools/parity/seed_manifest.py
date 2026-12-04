@@ -238,7 +238,7 @@ CLI_COMPOSED = {
     "unobfuscate": ("sbase decrypt", "Alias of decrypt upstream, as here."),
 }
 CLI_NOT_APPLICABLE = {
-    "methods": "Lists Python methods; use `cargo doc` or docs/parity.md for the Rust API.",
+    "methods": "Lists Python methods; use `cargo doc` or docs/why-rust/parity.mdx for the Rust API.",
     "options": "Lists pytest options; Rust settings are fields of BrowserConfig and RuntimeConfig.",
     "behave-options": "Lists behave (Python BDD) options; Gherkin runs through rstest-bdd.",
     "download": (

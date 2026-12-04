@@ -2,7 +2,7 @@
 
 > Start, stop, restart, or check a Selenium Grid hub.
 > Needs a Selenium Server jar that you supply, as nothing is downloaded. See also: `sbrs grid-node`.
-> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/tutorials/cli_usage>.
+> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/ecosystem/cli/usage>.
 
 - Start a hub with the jar named by the `$SB_SELENIUM_SERVER_JAR` environment variable:
 

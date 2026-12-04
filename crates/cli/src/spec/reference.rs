@@ -1,4 +1,4 @@
-//! `docs/ecosystem/cli/reference.md`, the usage spec rendered as a page of the Docs7 site.
+//! `docs/ecosystem/cli/reference.mdx`, the usage spec rendered as a page of the Docs7 site.
 //!
 //! The page lists every command in a table, then gives each one a section: its help,
 //! its usage in a titled `bash` block, and a `ParamField` for each argument and flag,

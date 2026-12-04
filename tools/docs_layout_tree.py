@@ -26,7 +26,7 @@ Usage, from the repository root (`mise run layout-tree` runs the first line):
 
     python3 -I tools/docs_layout_tree.py            write every page again
     python3 -I tools/docs_layout_tree.py --check    change nothing; list what differs
-    python3 -I tools/docs_layout_tree.py --adopt docs/page.md ...
+    python3 -I tools/docs_layout_tree.py --adopt docs/page.mdx ...
                                                     wrap a page's unmarked component copy
     python3 -I tools/docs_layout_tree.py --print mdx|md|component
 
@@ -639,7 +639,7 @@ def cli_package_detail():
         _file("completion.rs", "the patched PowerShell completion script"),
         _file("fig.rs", "the Fig completion spec"),
         _file("plugin_catalog.rs", "the plugins with a task as commands of sbrs plugin: a usage-dynamic catalog"),
-        _file("reference.rs", "renders docs/ecosystem/cli/reference.md from the usage spec"),
+        _file("reference.rs", "renders docs/ecosystem/cli/reference.mdx from the usage spec"),
         _file("runtime_values.rs", "the completion words only the running program knows: plugins, presets"),
         _file("strict.rs", "refuses, with status 2, what the parser is too loose about"),
     )
@@ -815,12 +815,12 @@ LAYOUT = D(
       D("deslopfy", "standalone deslopfy and zero-suppression invariant checker"),
       D("diagrams", "native Rust Mermaid diagram validator and SVG renderer built on sebastian"),
       D("mdx-check", "mise run mdx: builds every docs page as Docs7 does"),
-      D("parity", "extracts, seeds and renders the parity manifest (docs/why-rust/parity.md)"),
+      D("parity", "extracts, seeds and renders the parity manifest (docs/why-rust/parity.mdx)"),
       D("layout_tree", "the tree component that docs_layout_tree.py copies onto the pages"),
       D("linux-check", "mise run linux-check: the test suite and the Chrome tests in a Linux container"),
       D("release", "build-binaries.sh: the release archives for Linux and macOS Intel"),
       F("docs_layout_tree.py", "mise run layout-tree: writes the layout trees of the docs pages"),
-      F("docs7_changelog.py", "writes docs/changelog.md from CHANGELOG.md"),
+      F("docs7_changelog.py", "writes docs/changelog.mdx from CHANGELOG.md"),
       check="dirs"),
     D("docker", "the Linux verification image (Dockerfile.verify, verify-linux.sh) and firefox-check/"),
     D("fuzz", "cargo-fuzz targets for the importers, Selenium IDE files and selectors"),
@@ -828,7 +828,10 @@ LAYOUT = D(
       _file("audit.toml", "advisories ignored by cargo audit; rationales live in deny.toml")),
     D(".config", "configuration of tools",
       F("nextest.toml", "the nextest configuration and its chrome test group")),
-    D(".agents", "local assistant skills and automation definitions"),
+    D("plugins", "installable AI coding agent plugins and skill bundle (Antigravity, Claude Code, Codex, Agent Skills)",
+      D("seleniumbase-rs", "skill, rules, and sbrs-mcp configs for Antigravity, Claude Code, and Codex")),
+    D(".agents", "assistant rules and Codex plugin marketplace catalog"),
+    D(".claude-plugin", "Claude Code plugin marketplace catalog"),
     D(".githooks", "version-controlled git hooks (enable via mise run install-hooks)",
       F("pre-commit", "syncs and checks metadata and layout docs when code or manifests are staged")),
     D(".github", "GitHub Actions",
@@ -1109,7 +1112,7 @@ def self_test():
     overview = render_mdx(LAYOUT, overview=True)
     assert 'name="reuse.rs"' not in overview, "detail rows stay out of the repository tree"
     assert 'name="base_case.rs"' not in overview
-    fresh, notes = sync(ROOT / "docs" / "DEVELOPER_GUIDE.md", sample, {"component": ""}, adopt=False)
+    fresh, notes = sync(ROOT / "docs" / "contributing" / "developer-guide.mdx", sample, {"component": ""}, adopt=False)
     assert "src/browser" in fresh and 'name="launcher.rs"' in fresh, notes
     assert notes, "a stale scoped block must be reported"
 

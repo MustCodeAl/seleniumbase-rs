@@ -14,15 +14,15 @@ All pages are in `pages/common/`.
 | `sbrs-install.md` | `sbrs install` (alias `sbrs get`) |
 | `sbrs-mkdir.md`, `sbrs-mkfile.md` | scaffold a test suite or a test file |
 | `sbrs-grid-hub.md`, `sbrs-grid-node.md` | Selenium Grid hub and node |
-| `sbrs-record.md`, `sbrs-replay.md` | record and replay browser interactions |
+| `sbrs-mkrec.md`, `sbrs-record.md`, `sbrs-replay.md` | record and replay browser interactions |
 | `sbrs-devtools.md` | Chrome with an open DevTools endpoint |
 | `sbrs-prompt.md` | Chrome version and driver state for a shell prompt |
 | `sbrs-pdf-text.md` | text of a page or PDF |
 | `sbrs-plugin.md` | `sbrs plugin list`, `info` and `run`, and the global `--plugin` and `--plugin-opt` |
 | `sbrs-mcp.md` | the `sbrs-mcp` binary |
 
-The examples come from `sbrs --help` and `sbrs <command> --help` of version 0.7.0 and from
-`docs/tutorials/mcp_server.md`. When a command changes, regenerate the matching page from its
+The examples come from `sbrs --help` and `sbrs <command> --help` of version 0.16.0 and from
+`docs/ecosystem/mcp/server.mdx`. When a command changes, regenerate the matching page from its
 help rather than from memory.
 
 ## Check

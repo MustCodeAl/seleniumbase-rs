@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="SeleniumBaseRust">
+  <rect x="14" y="14" width="100" height="100" rx="22" fill="#CE422B" />
+  <rect x="24" y="26" width="80" height="76" rx="12" fill="#18181B" />
+  <circle cx="36" cy="37" r="3.5" fill="#F07B5F" />
+  <circle cx="47" cy="37" r="3.5" fill="#FBBF24" />
+  <circle cx="58" cy="37" r="3.5" fill="#34D399" />
+  <line x1="24" y1="47" x2="104" y2="47" stroke="#3F3F46" stroke-width="2" />
+  <path d="M40 64 L54 74 L40 84" fill="none" stroke="#F8FAFC" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+  <line x1="62" y1="84" x2="86" y2="84" stroke="#F07B5F" stroke-width="6" stroke-linecap="round" />
+</svg>

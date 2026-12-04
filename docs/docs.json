@@ -13,18 +13,70 @@
     "thumbsRating": true
   },
   "filterSidebar": true,
+  "agentSetup": [
+    {
+      "title": "Install Agent Skill",
+      "description": "Install the seleniumbase-rs skill into Antigravity, Claude Code, Codex, Cursor, and Gemini CLI.",
+      "icon": "book-open",
+      "copy": "npx skills add MustCodeAl/seleniumbase-rs"
+    },
+    {
+      "title": "Antigravity Plugin (App, IDE, CLI)",
+      "description": "Install the SeleniumBaseRust plugin with skill, guardrails, and sbrs-mcp servers.",
+      "icon": "wand-magic-sparkles",
+      "copy": "agy plugin install https://github.com/MustCodeAl/seleniumbase-rs/tree/main/plugins/seleniumbase-rs"
+    },
+    {
+      "title": "Claude Code Plugin",
+      "description": "Add the SeleniumBaseRust marketplace and install the plugin (skill + sbrs-mcp).",
+      "icon": "terminal",
+      "copy": "claude plugin marketplace add MustCodeAl/seleniumbase-rs && claude plugin install seleniumbase-rs@seleniumbase-rs"
+    },
+    {
+      "title": "OpenAI Codex Plugin",
+      "description": "Add the SeleniumBaseRust marketplace and install the plugin (skill + sbrs-mcp).",
+      "icon": "code",
+      "copy": "codex plugin marketplace add https://github.com/MustCodeAl/seleniumbase-rs.git && codex plugin add seleniumbase-rs@seleniumbase-rs"
+    },
+    {
+      "title": "Register MCP (Antigravity, Claude, Codex, Gemini)",
+      "description": "Register seleniumbase and seleniumbase-dev MCP servers across installed clients.",
+      "icon": "plug",
+      "copy": "sbrs-mcp install antigravity claude codex gemini"
+    },
+    {
+      "title": "Copy agent prompt",
+      "description": "Paste into Antigravity, Gemini CLI, Claude Code, or Codex.",
+      "icon": "sparkles",
+      "copy": "Set up SeleniumBaseRust (seleniumbase-rs v0.16.0) in this project. Read https://mustcodeal-seleniumbase-rs.docs7.io/llms.txt first. Use `use seleniumbase_rs::prelude::*;` (or `seleniumbase-rs-cdp` for driverless Pure CDP), never invent `get_*` getters (`text()`, `title()`, `current_url()`, `attribute()`, `html()`, `cookies()`), and avoid adding `tokio` or `thirtyfour` directly to Cargo.toml."
+    },
+    {
+      "title": "Open llms.txt",
+      "description": "Full machine-readable documentation index for AI coding agents.",
+      "icon": "file-lines",
+      "href": "/llms.txt"
+    },
+    {
+      "title": "MCP, skill & plugin setup guide",
+      "description": "Antigravity, Claude Code, Codex plugins, Agent Skill, and all 27 MCP clients.",
+      "icon": "robot",
+      "href": "/ecosystem/mcp/server"
+    }
+  ],
   "seo": {
     "indexing": "navigable",
+    "trailingSlash": false,
     "metatags": {
       "canonical": "https://mustcodeal-seleniumbase-rs.docs7.io",
       "robots": "index, follow",
       "og:site_name": "SeleniumBaseRust"
     },
     "organization": {
-      "name": "seleniumbase-rs",
+      "name": "SeleniumBaseRust",
       "url": "https://github.com/MustCodeAl/seleniumbase-rs",
       "sameAs": [
         "https://github.com/MustCodeAl/seleniumbase-rs",
+        "https://gitlab.com/seleniumbaserust/seleniumbase-rs",
         "https://github.com/MustCodeAl/seleniumbase-rs-plugins",
         "https://github.com/MustCodeAl/seleniumbase-rs-stealth",
         "https://github.com/MustCodeAl/seleniumbase-rs-browser-extension",

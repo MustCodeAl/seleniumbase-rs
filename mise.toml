@@ -21,7 +21,7 @@ config_roots = ["apps/sbrs-desktop"]
 rust = "1.100"
 # tools/parity scripts, run as `python3 -I`. The crate itself needs no Python.
 python = "3.14"
-# `npx`, for the Docs7 preview (docs/building.md).
+# `npx`, for the Docs7 preview (docs/guides/get-started/building.mdx).
 node = "lts"
 mdbook = "0.5"
 cargo-deny = "0.20"
@@ -244,7 +244,7 @@ python3 -I -B tools/docs_layout_tree.py --check
 tmp_parity=$(mktemp)
 trap 'rm -f "$tmp_parity"' EXIT
 python3 -I -B tools/parity/render_docs.py --out "$tmp_parity"
-diff -u docs/why-rust/parity.md "$tmp_parity"
+diff -u docs/why-rust/parity.mdx "$tmp_parity"
 if [ "$with_diagrams" -eq 1 ]; then
   cargo run --manifest-path tools/diagrams/Cargo.toml -- --check README.md docs
 fi
@@ -321,13 +321,13 @@ env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
 run = "cargo test -p seleniumbase-rs --features mcp-server --test offline parity::"
 
 [tasks.parity-docs]
-description = "Regenerate docs/parity.md and fail if it was out of date"
+description = "Regenerate docs/why-rust/parity.mdx and fail if it was out of date"
 run = [
   "python3 -I tools/parity/render_docs.py",
-  "git diff --exit-code docs/why-rust/parity.md",
+  "git diff --exit-code docs/why-rust/parity.mdx",
 ]
 
-# It reads the sibling checkouts (docs/contributing/consumers.md lists their folders). Arguments go to
+# It reads the sibling checkouts (docs/contributing/consumers.mdx lists their folders). Arguments go to
 # scripts/check-consumers.sh: consumer names to check only those, `--list NAME` to print what one
 # of them uses, and `--check-build`, which also runs `cargo check --tests` in each against this
 # checkout (heavy: for a release).

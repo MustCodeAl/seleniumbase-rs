@@ -2,7 +2,7 @@
 
 > Print one short line for a shell prompt: the installed Chrome's major version and whether a matching chromedriver is at hand.
 > It starts no browser and uses no network. Nothing is printed when no browser is found.
-> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/tutorials/cli_usage>.
+> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/ecosystem/cli/usage>.
 
 - Print the Chrome major version and the driver state, such as `chrome 155 ✓driver`:
 

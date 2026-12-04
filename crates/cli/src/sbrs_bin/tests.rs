@@ -99,7 +99,9 @@ mod devtools_cli_tests {
         for other in [BrowserArg::Firefox, BrowserArg::Safari, BrowserArg::Ie] {
             let error = devtools_browser(Some(other), None).expect_err("not Chromium");
             assert!(
-                error.to_string().contains("docs/ecosystem/mcp/devtools.md"),
+                error
+                    .to_string()
+                    .contains("docs/ecosystem/mcp/devtools.mdx"),
                 "{error}"
             );
         }
@@ -974,13 +976,16 @@ mod usage_spec_tests {
         assert_generated("docs/completions/fig-sbrs.ts", &fig::spec(Cli::spec()));
     }
 
-    /// `docs/ecosystem/cli/reference.md` is the usage spec rendered as a page of the Docs7
+    /// `docs/ecosystem/cli/reference.mdx` is the usage spec rendered as a page of the Docs7
     /// site (`reference.rs`), so the reference lists what the parser accepts.
     #[cfg(not(feature = "turso"))]
     #[test]
     fn the_committed_cli_reference_matches_the_cli() {
         let spec: usage_lib::Spec = Cli::to_kdl().parse().expect("the usage spec parses");
-        assert_generated("docs/ecosystem/cli/reference.md", &reference::render(&spec));
+        assert_generated(
+            "docs/ecosystem/cli/reference.mdx",
+            &reference::render(&spec),
+        );
     }
 
     /// `man/man1/sbrs.1` is the usage spec rendered as a man page (`man.rs`), the page that

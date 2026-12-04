@@ -2,7 +2,7 @@
 
 > Create a folder with a runnable browser-test suite.
 > Nothing is overwritten unless `--force` is given.
-> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/tutorials/cli_usage>.
+> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/ecosystem/cli/usage>.
 
 - Create a folder with a test suite and example tests:
 

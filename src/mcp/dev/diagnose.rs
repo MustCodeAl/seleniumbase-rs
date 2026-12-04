@@ -28,7 +28,7 @@ use crate::mcp::support::{json_output, nonempty};
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 /// The common-problems page.
-const COMMON_PROBLEMS: &str = include_str!("../../../docs/guides/help/common-problems.md");
+const COMMON_PROBLEMS: &str = include_str!("../../../docs/guides/help/common-problems.mdx");
 
 /// The most text of an error message one call reads.
 const MAX_TEXT_BYTES: usize = 256 * 1024;

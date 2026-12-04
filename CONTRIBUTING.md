@@ -185,7 +185,9 @@ seleniumbase-rs/               # the workspace root
 ├── docker/                    # the Linux verification image (Dockerfile.verify, verify-linux.sh) and firefox-check/
 ├── fuzz/                      # cargo-fuzz targets for the importers, Selenium IDE files and selectors
 ├── .config/                   # configuration of tools
-├── .agents/                   # local assistant skills and automation definitions
+├── plugins/                   # installable AI coding agent plugins and skill bundle (Antigravity, Claude Code, Codex, Agent Skills)
+├── .agents/                   # assistant rules and Codex plugin marketplace catalog
+├── .claude-plugin/            # Claude Code plugin marketplace catalog
 ├── .githooks/                 # version-controlled git hooks (enable via mise run install-hooks)
 ├── .github/                   # GitHub Actions
 ├── .gitlab-ci.yml             # GitLab CI: gate, test, supply-chain and docs jobs, the GitLab security scanners, and the manual msrv and chrome jobs

@@ -642,7 +642,7 @@ pub(crate) fn devtools_browser(
         Some(BrowserArg::Firefox | BrowserArg::Safari | BrowserArg::Ie) => Err(
             "sbrs devtools launches Chromium browsers (Chrome, Chromium, Edge, ...), which \
              speak the DevTools Protocol; for Firefox and Safari see \
-             docs/ecosystem/mcp/devtools.md"
+             docs/ecosystem/mcp/devtools.mdx"
                 .into(),
         ),
         Some(other) => {

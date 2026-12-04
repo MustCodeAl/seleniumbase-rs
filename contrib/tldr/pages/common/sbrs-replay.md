@@ -2,7 +2,7 @@
 
 > Replay a recorded action file against a fresh browser session.
 > Exits with status 1 if a step fails. See also: `sbrs mkrec`.
-> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/tutorials/recorder_mode>.
+> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/guides/record-and-replay/recorder-mode>.
 
 - Replay an action file made by `sbrs mkrec`:
 

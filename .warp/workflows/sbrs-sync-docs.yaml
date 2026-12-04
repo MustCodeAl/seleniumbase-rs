@@ -2,7 +2,7 @@
 name: Sync generated docs layout trees and parity table
 command: python3 -I tools/docs_layout_tree.py && mise run parity-docs
 tags: ["sbrs", "seleniumbase-rs", "docs"]
-description: Regenerates layout-tree blocks across docs and updates docs/why-rust/parity.md.
+description: Regenerates layout-tree blocks across docs and updates docs/why-rust/parity.mdx.
 arguments: []
 source_url: "https://github.com/MustCodeAl/seleniumbase-rs"
 author: seleniumbase-rs

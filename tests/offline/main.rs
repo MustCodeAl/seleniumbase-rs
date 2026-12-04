@@ -23,6 +23,7 @@ mod bdd_scenarios;
 mod confined_file_names;
 #[path = "config_policy/dockerfile_skeleton.rs"]
 mod dockerfile_skeleton;
+mod docs_current;
 #[path = "config_policy/driver_repair_macos.rs"]
 mod driver_repair_macos;
 #[path = "reporting_plugins/grid_server_ended.rs"]

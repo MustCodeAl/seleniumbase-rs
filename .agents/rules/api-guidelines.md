@@ -5,7 +5,7 @@ trigger: model_decision
 
 # Rust API Guidelines & Parity (R1–R50)
 
-Strictly enforce `docs/design/api_guidelines_audit.md` across all public Rust APIs:
+Strictly enforce `docs/design/api_guidelines_audit.mdx` across all public Rust APIs:
 
 - **Naming & Getters (R1–R3, C-GETTER / D2):** `verb_noun` names, no syllable deletions (`recording`, not `rec`). `as_` (cheap view), `to_` (costly conversion), `into_` (consuming). **Never add `get_` getters** on `BaseCase`, `Element`, `Page`, or any type (`text()`, `title()`, `current_url()`, `cookies()`, `attribute()`, `value()`; never `get_*` aliases).
 - **Constructors & Builders (R4–R5, R34):** `new()`, `new_with_*()`, fallible `try_new() -> Result`, `from_foo()`. Separate `FooBuilder` types with field-named setters (never `with_` on builders), validating `.build() -> Result`. Enforce lifecycles via consuming typestate transitions where appropriate.
@@ -16,6 +16,6 @@ Strictly enforce `docs/design/api_guidelines_audit.md` across all public Rust AP
 
 ## Python Parity & Index Sync
 
-- Check `parity/api.toml` and `docs/why-rust/parity.md` (or `dev` MCP `parity_lookup`/`find_api`) before adding or naming APIs.
+- Check `parity/api.toml` and `docs/why-rust/parity.mdx` (or `dev` MCP `parity_lookup`/`find_api`) before adding or naming APIs.
 - When changing public methods on `BaseCase` or `sb_cdp`, regenerate the index:
   `SB_UPDATE_API_INDEX=1 cargo test -p seleniumbase-rs --features mcp-server api_index`

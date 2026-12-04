@@ -1,0 +1,43 @@
+{
+  "name": "seleniumbase-rs",
+  "version": "0.16.0",
+  "description": "Rust browser automation, Pure CDP, sbrs CLI, stealth, plugins, and sbrs-mcp tools for SeleniumBaseRust.",
+  "author": {
+    "name": "MustCodeAl",
+    "url": "https://github.com/MustCodeAl"
+  },
+  "homepage": "https://mustcodeal-seleniumbase-rs.docs7.io",
+  "repository": "https://github.com/MustCodeAl/seleniumbase-rs",
+  "license": "MIT",
+  "keywords": [
+    "seleniumbase",
+    "rust",
+    "browser-automation",
+    "cdp",
+    "webdriver",
+    "e2e-testing",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "SeleniumBaseRust",
+    "shortDescription": "Rust browser automation, Pure CDP, sbrs CLI, stealth, and MCP tools.",
+    "longDescription": "Build and debug Rust browser tests, driverless Pure CDP workflows, sbrs CLI commands, stealth sessions, browser plugins, and live browser automation with SeleniumBaseRust and sbrs-mcp.",
+    "developerName": "MustCodeAl",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "websiteURL": "https://mustcodeal-seleniumbase-rs.docs7.io",
+    "defaultPrompt": [
+      "Write a Pure CDP Rust test with seleniumbase-rs-cdp and retrying expect() assertions",
+      "Migrate this Python SeleniumBase or Playwright test to idiomatic seleniumbase-rs",
+      "Use sbrs-mcp to inspect my local app and write a regression test"
+    ],
+    "brandColor": "#CE422B",
+    "composerIcon": "./assets/logo.svg",
+    "logo": "./assets/logo.svg"
+  }
+}
