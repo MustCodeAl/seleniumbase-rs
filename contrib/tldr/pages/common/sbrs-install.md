@@ -2,7 +2,7 @@
 
 > Download a browser driver or a browser into `./downloaded_drivers/`. The driver's name is required.
 > Also available as `sbrs get`.
-> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/tutorials/cli_usage>.
+> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/ecosystem/cli/usage>.
 
 - Download the chromedriver that matches the installed Chrome:
 

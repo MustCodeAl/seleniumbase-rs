@@ -2,7 +2,7 @@
 
 > Create a browser-test file.
 > Also available as `sbrs new`. The `.rs` extension is added when missing, and an existing file is never overwritten unless `--force` is given.
-> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/tutorials/cli_usage>.
+> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/ecosystem/cli/usage>.
 
 - Create a test file that opens `https://example.com`:
 

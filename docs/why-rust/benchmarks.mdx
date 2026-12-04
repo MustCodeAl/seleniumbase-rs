@@ -1,0 +1,270 @@
+---
+title: "Benchmarks"
+description: "Measured Pure CDP latency, concurrency, RSS memory, HDR client overhead, and heap allocations for seleniumbase-rs v0.16.0 from GitLab CI and local runs."
+---
+
+<Badge color="orange">v0.16.0</Badge> <Badge color="blue">Rust 1.100.1</Badge> <Badge color="green">GitLab CI job 18629283970</Badge> <Badge color="gray" stroke>Chromium 156</Badge>
+
+What `seleniumbase-rs` costs, measured, and what Chrome costs instead. For advice
+on making your own tests faster, see [Performance](/why-rust/performance). Every
+number on this page comes from the committed harnesses in `benches/` so you can
+repeat them on your own hardware.
+
+<Columns cols={2}>
+
+<Card color="#1a85d4" title="GitLab CI (v0.16.0, primary)" icon="server">
+
+**Runner:** GitLab SaaS Linux small (`x86_64`), Intel Xeon Platinum 8581C @ 2.10 GHz, 2 vCPUs, Debian 12 (bookworm).
+
+**Stack:** Rust `1.100.1`, Chromium `156.0.8078.114`, release bench profile, headless, local page.
+
+**Run:** 2026-12-04 at commit `e818685d` ([GitLab job 18629283970](https://gitlab.com/seleniumbaserust/seleniumbase-rs/-/jobs/18629283970)).
+
+</Card>
+
+<Card color="#199f43" title="Apple M1 (local reference)" icon="microchip">
+
+**Machine:** Apple M1, 8 cores, macOS 27, Chrome 155, release build, headless, local page, nothing else running.
+
+**Run:** 2026-10-11, single run of each harness (kept as a local desktop comparison against the 2-vCPU Linux CI container).
+
+</Card>
+
+</Columns>
+
+<Visibility for="agents">
+
+Summary for AI exports (v0.16.0): measured on GitLab CI (2026-12-04, commit `e818685d`, job `18629283970`, Intel Xeon Platinum 8581C 2 vCPUs, Debian 12, Rust 1.100.1, headless Chromium 156.0.8078.114, release profile): launching Chromium to a DevTools connection took 414.3 ms median (387.2 ms fastest), first page load 58.8 ms median, `evaluate("1 + 1")` 599 µs, locator count 424 µs, read text 675 µs, click 2,052 µs (2.05 ms), fill (11 chars) 2,039 µs, viewport PNG screenshot 33.5 ms, local `goto` 29.3 ms, wait extra delay 4.3 ms, 8 concurrent tabs 632 clicks/s, and driving-process RSS stayed between 7.6 MiB (0 browsers) and 9.9 MiB (8 browsers). On mocked CDP (`cdp_profile` HDR histograms), client-side median overhead is 0 to 9 µs (`evaluate` 1 µs, `locate` 1 µs, `action` 9 µs). Allocation benchmarks (`benches/alloc.rs`): `cdp::evaluate` 1.254 µs / 24 allocs / 2.132 KB; `cdp::locator_count` 2.996 µs / 28 allocs / 2.606 KB; `cdp::locator_click` 10.33 µs / 141 allocs / 10.92 KB; `mcp::cdp_tools_list` 2.269 µs / 41 allocs / 9.215 KB; `mcp::dev_find_api` 256.7 µs / 361 allocs / 28.53 KB. On a local 8-core Apple M1 (Chrome 155), click median was 458 µs, fill 469 µs, launch 570 ms, and 4-tab throughput reached 2,273 clicks/s. There is no comparison with Python SeleniumBase on this page.
+
+</Visibility>
+
+<Warning>
+
+**There is no comparison with Python SeleniumBase here.** These numbers measure
+`seleniumbase-rs` client and library overhead against a local page, not
+end-to-end wall-clock time on live remote sites (where network latency and
+browser rendering dominate). Structurally, Pure CDP (`sb_cdp`) talks to Chrome
+over one WebSocket with one message per command and keeps the driving process
+under 10 MiB RSS across 8 browsers; WebDriver sessions add a driver process and
+HTTP round trips that are not benchmarked here.
+
+</Warning>
+
+## Run the benchmarks yourself
+
+<CodeGroup>
+
+```bash Real Chromium (CDP latency, concurrency, RSS)
+cargo bench --bench cdp_latency
+```
+
+```bash Mocked HDR latency profile (no browser)
+cargo bench --bench cdp_profile --features "profiling test-util"
+```
+
+```bash Heap allocations (divan, no browser)
+cargo bench --bench alloc --features "mcp-server test-util"
+```
+
+```bash Full CI bench suite (profiling + mocked + real Chromium)
+cargo bench --features "test-util profiling"
+```
+
+</CodeGroup>
+
+## Pure CDP latency against real Chromium
+
+<Tabs>
+
+<Tab title="GitLab CI (v0.16.0, Linux x86_64)" icon="server">
+
+Measured in [GitLab job 18629283970](https://gitlab.com/seleniumbaserust/seleniumbase-rs/-/jobs/18629283970)
+on a 2-vCPU Intel Xeon Platinum 8581C runner with headless Chromium `156.0.8078.114`
+(`--no-sandbox --disable-dev-shm-usage`).
+
+### One tab, one command at a time
+
+| Operation | Runs | <Tooltip tip="The middle measurement: half the runs were faster and half slower.">Median</Tooltip> | <Tooltip tip="95 of every 100 measurements were at or below this time.">p95</Tooltip> | Fastest |
+| --- | ---: | ---: | ---: | ---: |
+| Evaluate `1 + 1` | 500 | 599 µs | 3,001 µs | 273 µs |
+| Locator count | 500 | 424 µs | 1,315 µs | 288 µs |
+| Read element text | 300 | 675 µs | 777 µs | 606 µs |
+| Click a button | 300 | 2,052 µs | 2,850 µs | 1,841 µs |
+| Fill a field (11 chars) | 300 | 2,039 µs | 2,774 µs | 1,815 µs |
+| Type key by key (11 chars) | 100 | 122.3 ms | 123.6 ms | 120.0 ms |
+| Viewport screenshot (PNG) | 30 | 33.5 ms | 50.3 ms | 32.8 ms |
+| `goto` a local page | 50 | 29.3 ms | 32.4 ms | 24.8 ms |
+| Wait notices newly visible element (extra delay) | 40 | 4.3 ms | 5.4 ms | 3.0 ms |
+
+### Start-up and driving-process memory
+
+| Step | Runs | Median | p95 | Fastest |
+| --- | ---: | ---: | ---: | ---: |
+| Launch Chromium to a DevTools connection | 5 | 414.3 ms | 1,973.4 ms | 387.2 ms |
+| First page attached and loaded | 5 | 58.8 ms | 84.8 ms | 47.7 ms |
+
+Resident memory (RSS) of the Rust driving process alone (excluding Chromium processes):
+
+| Chromium processes driven | Resident memory (RSS) |
+| ---: | ---: |
+| 0 | 7.6 MiB |
+| 1 | 7.8 MiB |
+| 4 | 8.7 MiB |
+| 8 | 9.9 MiB |
+
+### Concurrent tabs in one Chromium
+
+Each tab clicks a button 150 times concurrently inside one Chromium instance on
+2 vCPUs:
+
+| Tabs | Total clicks | Wall time | Clicks / second |
+| ---: | ---: | ---: | ---: |
+| 1 | 150 | 694.3 ms | 216 |
+| 2 | 300 | 578.5 ms | 519 |
+| 4 | 600 | 1,059.2 ms | 566 |
+| 8 | 1,200 | 1,898.2 ms | 632 |
+
+</Tab>
+
+<Tab title="Apple M1 (local reference)" icon="microchip">
+
+Measured locally on an 8-core Apple M1 (macOS 27, Chrome 155, headless, single
+run per harness). Kept alongside the 2-vCPU CI container numbers to show desktop
+multi-core headroom.
+
+### One tab, one command at a time
+
+| Operation | Median | p95 |
+| --- | ---: | ---: |
+| Evaluate `1 + 1` | 156 µs | 854 µs |
+| Locator count | 123 µs | 185 µs |
+| Read element text | 276 µs | 318 µs |
+| Click a button | 458 µs | 702 µs |
+| Fill a field (11 chars) | 469 µs | 821 µs |
+| Type key by key (11 chars) | 142 ms | 152 ms |
+| Viewport screenshot (PNG) | 35 ms | 52 ms |
+| `goto` a local page | 9.8 ms | 12.6 ms |
+| Wait notices newly visible element | 6.5 ms | 9.2 ms |
+
+### Start-up and concurrent tabs
+
+| Step | Median | Fastest |
+| --- | ---: | ---: |
+| Launch Chrome to a DevTools connection | 570 ms | 493 ms |
+| First page attached and loaded | 51 ms | 43 ms |
+
+| Tabs | Clicks / second |
+| ---: | ---: |
+| 1 | 1,133 |
+| 2 | 1,647 |
+| 4 | 2,273 |
+| 8 | 1,634 |
+
+The driving process stayed around 7 MiB RSS whether driving one Chrome or eight.
+
+</Tab>
+
+</Tabs>
+
+Typing is intentionally paced: each key waits `KEY_DELAY` (8 ms) so pages observe
+human-like cadence. Use `fill` to set an input value in one step when speed
+matters.
+
+## Client overhead and heap allocations (no browser)
+
+Running against the built-in mocked CDP server isolates the Rust library's own
+work from Chromium's rendering and IPC time.
+
+### HDR latency profile (`benches/cdp_profile.rs`)
+
+Measured on GitLab CI (`v0.16.0`, job `18629283970`, 100 iterations per operation
+with the `profiling` feature):
+
+| Operation | Count | p50 (µs) | p95 (µs) | p99 (µs) | p99.9 (µs) | Mean (µs) | Max (µs) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `navigate` | 100 | 0 | 2 | 7 | 17 | 0 | 17 |
+| `locate` | 100 | 1 | 5 | 15 | 18 | 2 | 18 |
+| `action` | 100 | 9 | 14 | 47 | 106 | 10 | 106 |
+| `evaluate` | 100 | 1 | 3 | 4 | 6 | 1 | 6 |
+| `screenshot` | 100 | 0 | 0 | 3 | 9 | 0 | 9 |
+
+Virtually all millisecond-level latency in the real-browser tables comes from
+Chromium itself: library-side protocol dispatch is single-digit microseconds.
+
+### Allocation profile (`benches/alloc.rs`)
+
+Measured on GitLab CI (`v0.16.0`, job `18629283970`, `divan` + `AllocProfiler`,
+100 samples × 100 iterations, 26 ns timer precision):
+
+| Benchmark | Fastest | Median | Mean | Allocs / iter | Bytes / iter |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `cdp::evaluate` | 1.068 µs | 1.254 µs | 1.927 µs | 24 | 2.132 KB |
+| `cdp::locator_count` | 1.729 µs | 2.996 µs | 3.19 µs | 28 | 2.606 KB |
+| `cdp::locator_click` | 7.159 µs | 10.33 µs | 11.97 µs | 141 | 10.92 KB |
+| `mcp::cdp_tools_list` | 2.073 µs | 2.269 µs | 2.401 µs | 41 | 9.215 KB |
+| `mcp::dev_find_api` | 242.6 µs | 256.7 µs | 273.6 µs | 361 | 28.53 KB |
+| `importer::all_golden_files` | 2.892 ms | 2.942 ms | 2.953 ms | 22,558 | 1.509 MB |
+
+## Opt-in HDR latency profiling (`profiling` feature)
+
+Enable the optional `profiling` Cargo feature (off by default: zero dependencies
+and zero runtime overhead when disabled) to collect `quantum-pulse` HDR
+histogram latency percentiles (`p50`, `p95`, `p99`, `p99.9`, mean, min, and max)
+across `BrowserOp` categories (`launch`, `navigate`, `locate`, `action`,
+`evaluate`, `screenshot`, `wait`, `captcha`) through
+`seleniumbase_rs::common::profiling`.
+
+- `common::profiling::scope(BrowserOp::...)` returns an RAII guard (zero-sized
+  no-op when `profiling` is off, safe across `.await` points) that records
+  elapsed microseconds on drop; `record(op, duration)` records pre-measured
+  durations.
+- `common::profiling::report()` returns a `ProfileReport` with per-operation
+  `OpStats` and a Markdown table via `to_markdown_table()` / `Display`;
+  `reset()` clears collected samples.
+
+## Running benchmarks in GitLab CI
+
+`.gitlab-ci.yml` defines a `bench` job so benchmarks run on GitLab's Linux
+runners instead of a constrained local laptop. The job runs automatically on
+scheduled pipelines (`$CI_PIPELINE_SOURCE == "schedule"`) and appears as a
+manual play button on merge-request and branch pipelines. It installs headless
+Chromium, runs `cargo bench --features "test-util profiling"` and
+`cargo bench --bench alloc --features "mcp-server test-util"`, and uploads the
+printed tables under the `bench_output/` job artifacts (retained for 4 weeks).
+
+## What changed because of these measurements
+
+Before optimizing Pure CDP input dispatch, a click took **33.4 ms** and eight
+tabs together managed **239 clicks a second**. Profiling exposed two bottlenecks:
+
+- **Background tabs blocked input until timeout.** Chrome only acknowledges
+  input for the tab it considers focused, so clicks on non-frontmost tabs waited
+  for the 30-second command timeout. Every tab now enables focus emulation on
+  attach (`Emulation.setFocusEmulationEnabled`), unlocking concurrent multi-tab
+  execution.
+- **Waiting for `mouseMoved` stalled every click by one or two frames.** Chrome
+  answers `mouseMoved` on the next frame (about 33 ms in headless mode), while
+  press and release take under a millisecond. Because Chrome delivers the
+  pending move ahead of the following press, sending move, press, and release
+  back to back and awaiting them together emits the exact same trusted event
+  sequence (`mouseover`, `mousemove`, `mousedown`, `mouseup`, `click`) while
+  cutting click latency to sub-millisecond on desktop hardware (and 2.05 ms on a
+  2-vCPU CI container).
+
+```mermaid
+flowchart TB
+  A["Before: pointer move"] --> B["wait for move ack (1 to 2 frames, ~33 ms)"] --> C["press"] --> D["release"]
+  E["After: pointer move, press, and release sent back to back"] --> F["awaited together (~0.46 ms M1 / 2.05 ms 2-vCPU CI)"]
+```
+
+*How a click was sent before and after batching pointer dispatch.*
+
+## What was measured and left alone
+
+- **Standalone hover still takes one to two frames.** Nothing follows a hover to
+  flush it, and returning early could let the next command observe stale state.
+- **Launching Chromium takes ~400 to 570 ms**, nearly all of it inside Chromium.
+- **Viewport PNG screenshots take ~33 to 35 ms**, dominated by Chromium image encoding.
+- **Frame-rate-uncapping flags (`--disable-frame-rate-limit`)** halve hover cost
+  but make `requestAnimationFrame` fire faster than a real display, creating an
+  anti-bot signal. They are intentionally omitted.

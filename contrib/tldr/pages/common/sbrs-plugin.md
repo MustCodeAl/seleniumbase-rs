@@ -1,42 +1,38 @@
 # sbrs plugin
 
-> List the built-in browser plugins, or show what one declares.
-> The built-ins are shield, block-resources, crx, fetcher, extractor, batcher, crawler, browser, imap and tor.
-> Turn a plugin on with the global `--plugin` option, the `SB_PLUGINS` variable, or the `[plugins]` table of `sbase_config.toml`.
+> List the built-in browser plugins, inspect declarations, or run a plugin task.
+> Built-ins include `shield`, `block-resources`, `crx`, `fetcher`, `extractor`, `batcher`, `crawler`, `browser`, `json-capture`, `proxy-health`, `response-cache`, `imap`, and `tor`.
+> Enable a plugin with `--plugin`, `SB_PLUGINS`, or `[plugins]` in `sbase_config.toml`.
 > More information: <https://mustcodeal-seleniumbase-rs.docs7.io/plugins/selecting>.
 
-- List the plugins of this build, and whether they are on:
+- List the plugins of this build and whether each is enabled:
 
 `sbrs plugin list`
 
-- Show what a plugin declares: its category, capabilities, requirements, and options:
+- Show what a plugin declares (category, capabilities, requirements, and options):
 
 `sbrs plugin info {{shield}}`
 
-- Run a command with a plugin (a global option goes before the command or after it):
-
-`sbrs --plugin {{shield}} open {{https://example.com}}`
-
-- Turn on several plugins:
+- Run a command with one or more plugins enabled:
 
 `sbrs --plugin {{shield}} --plugin {{block-resources}} open {{https://example.com}}`
 
-- Set an option of a plugin, with a TOML value (quote the whole option so the shell keeps the quotes):
+- Set a plugin option with a TOML value:
 
 `sbrs --plugin {{shield}} --plugin-opt '{{shield.level}}="{{strict}}"' open {{https://example.com}}`
 
-- Turn on plugins through the environment:
+- Enable plugins through the environment:
 
 `SB_PLUGINS={{shield,block-resources}} sbrs open {{https://example.com}}`
 
-- Start a browser for DevTools MCP clients with a plugin:
+- Start a browser for DevTools MCP clients with a plugin enabled:
 
 `sbrs --plugin {{shield}} devtools`
 
-- Run the task of a plugin (fetcher, extractor, batcher, crawler or imap) with its input from a JSON file, and write the results as JSON lines:
+- Run a plugin task (`browser`, `fetcher`, `extractor`, `batcher`, `crawler`, or `imap`) with JSON input and JSON lines output:
 
 `sbrs plugin run {{crawler}} --input {{crawl.json}} --out {{pages.jsonl}}`
 
-- Set an option of the plugin whose task runs, with a TOML value:
+- Set an option for the plugin task being run:
 
 `sbrs --plugin-opt '{{crawler.max_pages}}={{50}}' plugin run {{crawler}} --input {{crawl.json}}`

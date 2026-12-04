@@ -196,7 +196,7 @@ STALE
 """,
     )
     _write(
-        root / "docs" / "concepts" / "architecture.md",
+        root / "docs" / "concepts" / "architecture.mdx",
         """---
 title: "Architecture"
 ---
@@ -211,7 +211,7 @@ STALE
 """,
     )
     _write(
-        root / "docs" / "ecosystem" / "mcp" / "server.md",
+        root / "docs" / "ecosystem" / "mcp" / "server.mdx",
         """---
 title: "MCP servers"
 ---
@@ -222,7 +222,7 @@ STALE
 """,
     )
     _write(
-        root / "docs" / "guides" / "get-started" / "building.md",
+        root / "docs" / "guides" / "get-started" / "building.mdx",
         """---
 title: "Building"
 ---
@@ -237,7 +237,7 @@ STALE
 """,
     )
     _write(
-        root / "docs" / "ecosystem" / "cli" / "usage.md",
+        root / "docs" / "ecosystem" / "cli" / "usage.mdx",
         """---
 title: "CLI usage"
 ---
@@ -248,7 +248,7 @@ STALE
 """,
     )
     _write(
-        root / "docs" / "api" / "api_reference.md",
+        root / "docs" / "api" / "api_reference.mdx",
         """---
 title: "API reference"
 ---
@@ -400,7 +400,7 @@ class SyncDocsMetadataTests(unittest.TestCase):
             self.assertIn("`async-hooks`", updated_readme)
             self.assertIn("`check_config`", updated_readme)
             self.assertIn("| 2 | 1 | 0 | 0 | 3 |", updated_readme)
-            updated_cli_doc = (root / "docs" / "ecosystem" / "cli" / "usage.md").read_text(encoding="utf-8")
+            updated_cli_doc = (root / "docs" / "ecosystem" / "cli" / "usage.mdx").read_text(encoding="utf-8")
             self.assertIn("`new-cmd`", updated_cli_doc)
 
     def test_malformed_and_invalid_markers_exit_2(self) -> None:
@@ -422,14 +422,14 @@ class SyncDocsMetadataTests(unittest.TestCase):
                 "# seleniumbase-rs\n\n<!-- auto-sync:START llms-metadata -->\n<!-- auto-sync:END llms-metadata -->\n",
             )
             _write(
-                root / "docs" / "api" / "api_reference.md",
+                root / "docs" / "api" / "api_reference.mdx",
                 "<!-- auto-sync:START api-index-summary -->\n<!-- auto-sync:END api-index-summary -->\n",
             )
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(sdm.run_sync(root, write=False), 2)
 
             # 3. Missing required section marker.
-            _write(root / "docs" / "api" / "api_reference.md", "---\ntitle: \"API\"\n---\n")
+            _write(root / "docs" / "api" / "api_reference.mdx", "---\ntitle: \"API\"\n---\n")
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(sdm.run_sync(root, write=False), 2)
 

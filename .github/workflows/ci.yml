@@ -11,6 +11,9 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
@@ -42,8 +45,11 @@ jobs:
         with:
           version: "2026.12.0"
 
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+      - name: Set up mbx cache
+        uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: browser-smoke
+          save-on-pull-request: true
 
       # The default build has no `gui` feature, so GTK and X11 are not needed.
       - name: Install build dependencies
@@ -58,7 +64,7 @@ jobs:
           chromedriver --version
 
       - name: Run real-browser smoke tests
-        run: cargo test -p seleniumbase-rs --test browser_smoke -- --ignored
+        run: mbx test -p seleniumbase-rs --test browser_smoke -- --ignored
 
   check:
     name: Check (${{ matrix.os }}, features=${{ matrix.features || 'default' }})
@@ -69,30 +75,42 @@ jobs:
         include:
           - os: ubuntu-latest
             features: ""
+            cache_key: default
           - os: ubuntu-latest
             features: "s3"
+            cache_key: s3
           - os: ubuntu-latest
             features: "mcp-server,pdf"
+            cache_key: mcp-pdf
           # The `sb` fixtures and the Gherkin steps: the mock-driven tests of `testing` and `bdd`.
           - os: ubuntu-latest
             features: "mcp-server,test-util,testing,bdd"
+            cache_key: mcp-testing-bdd
           # `gui` and `tui` are off by default, so the default build skips them.
           - os: ubuntu-latest
             features: "gui,tui"
+            cache_key: gui-tui
           - os: macos-latest
             features: ""
+            cache_key: default
           - os: macos-latest
             features: "s3"
+            cache_key: s3
           - os: macos-latest
             features: "mcp-server,pdf"
+            cache_key: mcp-pdf
           - os: macos-latest
             features: "gui,tui"
+            cache_key: gui-tui
           - os: windows-latest
             features: ""
+            cache_key: default
           - os: windows-latest
             features: "s3"
+            cache_key: s3
           - os: windows-latest
             features: "mcp-server,pdf"
+            cache_key: mcp-pdf
 
     steps:
       - name: Checkout repository
@@ -106,8 +124,11 @@ jobs:
       - name: Install clippy and rustfmt
         run: mise exec -- rustup component add clippy rustfmt
 
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+      - name: Set up mbx cache
+        uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: check-${{ matrix.cache_key }}
+          save-on-pull-request: true
 
       - name: Install GUI build dependencies (Linux)
         if: runner.os == 'Linux'
@@ -146,27 +167,27 @@ jobs:
       - name: Build
         run: |
           if ("${{ matrix.features }}" -ne "") {
-            cargo build --features "${{ matrix.features }}"
+            mbx build --features "${{ matrix.features }}"
           } else {
-            cargo build
+            mbx build
           }
         shell: pwsh
 
       - name: Run tests
         run: |
           if ("${{ matrix.features }}" -ne "") {
-            cargo test --features "${{ matrix.features }}"
+            mbx test --features "${{ matrix.features }}"
           } else {
-            cargo test
+            mbx test
           }
         shell: pwsh
 
       - name: Run Clippy
         run: |
           if ("${{ matrix.features }}" -ne "") {
-            cargo clippy --all-targets --features "${{ matrix.features }}" -- -D warnings
+            mbx clippy --all-targets --features "${{ matrix.features }}" -- -D warnings
           } else {
-            cargo clippy --all-targets -- -D warnings
+            mbx clippy --all-targets -- -D warnings
           }
         shell: pwsh
 
@@ -192,8 +213,11 @@ jobs:
       - name: Install clippy
         run: mise exec -- rustup component add clippy
 
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+      - name: Set up mbx cache
+        uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: library
+          save-on-pull-request: true
 
       - name: Verify Pure CDP without WebDriver and standalone CDP crate
         run: |
@@ -204,14 +228,14 @@ jobs:
         run: mise run test-library
 
       - name: Run Clippy
-        run: cargo clippy -p seleniumbase-rs --all-targets -- -D warnings
+        run: mbx clippy -p seleniumbase-rs --all-targets -- -D warnings
 
       # `crates/own-imports` lists only seleniumbase-rs (and rstest-bdd). Its tests and the
       # doctest over the golden files of `sbrs mkfile`, `sbrs mkdir` and the recorder import
       # nothing else, so a re-export that stops working, or a generator that writes an
       # import of another crate, fails here. It is not a default member.
       - name: Imports resolve for a crate that lists only seleniumbase-rs
-        run: cargo test -p seleniumbase-rs-own-imports
+        run: mbx test -p seleniumbase-rs-own-imports
 
       # `crates/playwright` is Stealthy Playwright Mode: rustwright attached to a stealthy
       # sb_cdp browser. It is a workspace member and not a default member, so the matrix above
@@ -232,16 +256,16 @@ jobs:
         env:
           RUSTDOCFLAGS: "-D warnings"
         run: |
-          cargo doc --no-deps --features "mcp-server test-util testing bdd"
-          cargo doc --no-deps -p seleniumbase-rs
-          cargo doc --no-deps -p seleniumbase-rs-playwright
+          mbx doc --no-deps --features "mcp-server test-util testing bdd"
+          mbx doc --no-deps -p seleniumbase-rs
+          mbx doc --no-deps -p seleniumbase-rs-playwright
 
       # The command line turns `pdf` on by default, so the matrix above never runs
       # the tests that expect a build without it (the exit status 2 and the hint).
       - name: Command line without default features
         run: |
-          cargo test -p seleniumbase-rs-cli --no-default-features
-          cargo clippy -p seleniumbase-rs-cli --no-default-features --all-targets -- -D warnings
+          mbx test -p seleniumbase-rs-cli --no-default-features
+          mbx clippy -p seleniumbase-rs-cli --no-default-features --all-targets -- -D warnings
 
       # The library must stay free of the command-line crates (they belong to
       # crates/cli); tests/library_manifest.rs checks the manifest, this checks the
@@ -275,8 +299,11 @@ jobs:
         with:
           version: "2026.12.0"
 
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+      - name: Set up mbx cache
+        uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: msrv
+          save-on-pull-request: true
 
       - name: Install GUI build dependencies
         run: |
@@ -286,7 +313,7 @@ jobs:
             libssl-dev pkg-config
 
       - name: Check against the declared rust-version
-        run: cargo check --all-targets --features gui,tui
+        run: mbx check --all-targets --features gui,tui
 
   supply-chain:
     name: Supply chain (advisories, licenses, bans, sources)

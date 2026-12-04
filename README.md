@@ -7,13 +7,13 @@
 [![Release](https://img.shields.io/github/v/release/MustCodeAl/seleniumbase-rs?label=release)](https://github.com/MustCodeAl/seleniumbase-rs/releases)
 [![Rust 1.100](https://img.shields.io/badge/rust-1.100-orange?logo=rust)](./rust-toolchain.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](./docs/guides/get-started/building.md#operating-systems)
-[![Parity](https://img.shields.io/badge/SeleniumBase%204.59.2-parity%20tracked-brightgreen)](./docs/why-rust/parity.md)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](./docs/guides/get-started/building.mdx#operating-systems)
+[![Parity](https://img.shields.io/badge/SeleniumBase%204.59.2-parity%20tracked-brightgreen)](./docs/why-rust/parity.mdx)
 [![Built with AI](https://img.shields.io/badge/Built%20with-AI-1a85d4)](./AGENTS.md)
 [![Built with TokenSave](https://img.shields.io/badge/Built%20with-TokenSave-0d9488)](https://github.com/aovestdipaperino/tokensave)
 [![Slop free](https://img.shields.io/badge/cargo--deslopfy-Slop%20free-10b981)](https://github.com/Miki000000/deslopfy)
 
-[Quick start](#quick-start) · [Install](#installation) · [Docs](./docs/README.md) · [Examples](#examples) · [Status](#project-status)
+[Quick start](#quick-start) · [Install](#installation) · [Docs](./docs/README.mdx) · [Examples](#examples) · [Status](#project-status)
 
 **Documentation site: <https://mustcodeal-seleniumbase-rs.docs7.io>**
 
@@ -55,7 +55,7 @@ Chrome DevTools engine that needs no driver at all.
 | 🧪 **A familiar test API** | `open`, `click`, `type_text`, assertions, waits, frames, windows, cookies, storage, uploads, PDFs: more than 200 `BaseCase` methods. |
 | ⚡ **No driver needed** | The pure CDP engine (`sb_cdp`) drives Chrome directly, with waiting locators, request interception, per-context proxies, a browser pool and a mock browser for tests. |
 | 🌐 **Every major browser** | Chrome, Edge, Firefox, Safari, Brave and Opera on WebDriver; chromedriver, msedgedriver and geckodriver are downloaded to match your browser. |
-| 🤖 **Built for AI agents** | MCP servers (`cdp`, `driver`, `sb`) with page inspection, selector diagnosis, console and network views, a debug bundle and export to a Rust test, and a browserless `dev` server that finds API methods, converts Python tests, explains `sbrs` commands, errors and settings, runs `deslopfy_check`, and installs drivers. See [Vibe coding](./docs/ecosystem/mcp/vibe-coding.md). |
+| 🤖 **Built for AI agents** | MCP servers (`cdp`, `driver`, `sb`) with page inspection, selector diagnosis, console and network views, a debug bundle and export to a Rust test, and a browserless `dev` server that finds API methods, converts Python tests, explains `sbrs` commands, errors and settings, runs `deslopfy_check`, and installs drivers. See [Vibe coding](./docs/ecosystem/mcp/vibe-coding.mdx). |
 | 🔁 **Bring your old tests** | Importers for Python SeleniumBase and Selenium, Playwright (JS, TS, Python), Puppeteer and Chrome Recorder files, plus a recorder that writes Rust. |
 | 🕵️ **Stealth** | Undetected-Chrome mode, binary patching, and humanized input in core. Fingerprint spoofing, JS evasion providers, and browser-identical TLS and HTTP/2/3 live in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). |
 | 🛠️ **Batteries included** | The `sbrs` CLI, shell completions, a Docker image, `SB_*` configuration, tracing and cloud artifact uploads. |
@@ -65,7 +65,7 @@ Chrome DevTools engine that needs no driver at all.
 
 **1. Set up your machine.** One copy-paste box per system (macOS, Linux,
 Windows), or a prompt for your AI assistant, in
-[Building and installing](./docs/guides/get-started/building.md#what-you-need).
+[Building and installing](./docs/guides/get-started/building.mdx#what-you-need).
 
 **2. Try the CLI** from a checkout:
 
@@ -113,9 +113,9 @@ the workspace package `seleniumbase-rs-cli`:
 cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --locked
 ```
 
-See [Install without a checkout](./docs/guides/get-started/building.md#install-without-a-checkout)
+See [Install without a checkout](./docs/guides/get-started/building.mdx#install-without-a-checkout)
 (releases ship prebuilt archives for macOS arm64/x86_64, Linux x86_64/arm64, and Windows x86_64;
-[Install sbrs with mise](./docs/guides/get-started/building.md#install-sbrs-with-mise) covers mise).
+[Install sbrs with mise](./docs/guides/get-started/building.mdx#install-sbrs-with-mise) covers mise).
 
 **The library:** add the crate from GitHub (it is not on crates.io). It carries no
 command-line code; `sbrs` is the separate package above. `default = ["webdriver"]`
@@ -126,7 +126,7 @@ the Tokio runtime (`seleniumbase_rs::tokio`), the raw WebDriver types of the esc
 (`seleniumbase_rs::drivers`), JSON values (`seleniumbase_rs::json`) and the test
 attributes (`seleniumbase_rs::testing`) are re-exported, so a `use` line in this
 documentation names `seleniumbase_rs` and never another crate. The
-[imports section](./docs/guides/get-started/getting-started.md#imports-and-dependencies) of
+[imports section](./docs/guides/get-started/getting-started.mdx#imports-and-dependencies) of
 the getting-started guide lists the exceptions and why.
 
 ```toml
@@ -156,9 +156,9 @@ seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag =
 > [!IMPORTANT]
 > Building needs Rust 1.100 and a C compiler, and some features need system
 > packages (`gui` needs GTK and X11 on Linux, for example). Every command is in
-> [Building and installing](./docs/guides/get-started/building.md#what-you-need); the platform
-> notes are in [Operating systems](./docs/guides/get-started/building.md#operating-systems), and the Docker image in
-> [Deployment](./docs/guides/production/deployment.md).
+> [Building and installing](./docs/guides/get-started/building.mdx#what-you-need); the platform
+> notes are in [Operating systems](./docs/guides/get-started/building.mdx#operating-systems), and the Docker image in
+> [Deployment](./docs/guides/production/deployment.mdx).
 
 ## Architecture at a glance
 
@@ -186,8 +186,8 @@ The implementation of `BaseCase` is split across `src/api/base_case.rs` (the
 struct, constructors, and core helpers) and focused domain files under
 `src/api/base_case_impls/` (DOM, mouse, alerts, browser introspection,
 navigation, storage, PDF, tours, charts, and more). See the
-[Architecture map](./docs/concepts/architecture.md) and
-[Developer Guide](./docs/contributing/developer-guide.md) for how the crates fit together.
+[Architecture map](./docs/concepts/architecture.mdx) and
+[Developer Guide](./docs/contributing/developer-guide.mdx) for how the crates fit together.
 
 ## Feature overview
 
@@ -255,8 +255,8 @@ Core UC mode and the layered [seleniumbase-rs-stealth](https://github.com/MustCo
    `LaunchOptionsFingerprintExt` (`with_fingerprint` / `with_stealth`) and
    `BrowserConfigFingerprintExt`.
 
-See the [Fingerprint & Stealth Profiles](./docs/stealth/introduction.md)
-and [Binary Patching](./docs/stealth/advanced/core/binary-patching.md) tutorials for the full
+See the [Fingerprint & Stealth Profiles](./docs/stealth/introduction.mdx)
+and [Binary Patching](./docs/stealth/advanced/core/binary-patching.mdx) tutorials for the full
 recipe.
 
 ### Recorder and low-code scenarios
@@ -314,7 +314,7 @@ cargo run --bin sbrs -- completions zsh > _sbrs
 cargo run --features tui --bin sbrs -- commander
 ```
 
-See [CLI Usage](./docs/ecosystem/cli/usage.md) for every command and option.
+See [CLI Usage](./docs/ecosystem/cli/usage.mdx) for every command and option.
 
 ## Examples
 
@@ -455,9 +455,27 @@ cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniu
 cargo run -p seleniumbase-rs-playwright --example playwright_mode
 ```
 
-See [Playwright Mode](./docs/guides/browser-engines/playwright-mode.md).
+See [Playwright Mode](./docs/guides/browser-engines/playwright-mode.mdx).
 
-### MCP servers (optional feature)
+### AI agents: skill, plugins, and MCP servers
+
+Install the official `seleniumbase-rs` Agent Skill or full plugin bundle (skill + `sbrs-mcp` servers) for Google Antigravity, Claude Code, OpenAI Codex, or any Agent Skills client:
+
+```bash
+# Universal Agent Skill (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, ...)
+npx skills add MustCodeAl/seleniumbase-rs
+
+# Google Antigravity plugin (App, IDE, CLI)
+agy plugin install https://github.com/MustCodeAl/seleniumbase-rs/tree/main/plugins/seleniumbase-rs
+
+# Claude Code plugin (marketplace + install)
+claude plugin marketplace add MustCodeAl/seleniumbase-rs
+claude plugin install seleniumbase-rs@seleniumbase-rs
+
+# OpenAI Codex plugin (marketplace + install)
+codex plugin marketplace add https://github.com/MustCodeAl/seleniumbase-rs.git
+codex plugin add seleniumbase-rs@seleniumbase-rs
+```
 
 `sbrs-mcp` serves a browser to any Model Context Protocol client over
 stdio. Pick a toolset with `--server`:
@@ -479,12 +497,13 @@ cargo build --release --bin sbrs-mcp
 
 (The command-line package turns the `mcp-server` feature on by default.)
 
-Register it with your clients (Claude Code, Claude Desktop, Codex, Cursor, Gemini
-CLI, opencode, VS Code, Zed) in one command, which adds the browser server as
-`seleniumbase` and the development server as `seleniumbase-dev`:
+Register it with your clients (27 supported: Antigravity, Claude Code, Claude
+Desktop, Codex, Cursor, Gemini CLI, Grok, opencode, VS Code, Zed, and more) in
+one command, which adds the browser server as `seleniumbase` and the
+development server as `seleniumbase-dev`:
 
 ```bash
-sbrs-mcp install claude-code cursor
+sbrs-mcp install antigravity claude codex cursor
 sbrs-mcp clients    # where each client keeps its config, and what is registered
 ```
 
@@ -506,7 +525,7 @@ Call `start_browser` first, then use the other tools, then `close_browser`.
 Files the tools write (screenshots, PDFs, cookies, downloads) stay inside
 `SB_MCP_OUTPUT_DIR` (default `./mcp_output`). The tools are the same as the
 Python `seleniumbase-mcp` project's; see the
-[MCP guide](docs/ecosystem/mcp/server.md) for the tool groups, behaviour and
+[MCP guide](docs/ecosystem/mcp/server.mdx) for the tool groups, behaviour and
 security notes.
 
 Only connect trusted MCP clients. The server can control the browser, read its
@@ -537,7 +556,7 @@ dependencies.
 | `plugins`, `plugin-*`, `plugins-builtin` | `dep:seleniumbase-rs-plugin` | Browser plugins (ADR 004) for both engines: `LaunchOptionsBuilder::plugins` (pure CDP) and `BrowserConfigBuilder::plugins` (WebDriver), with hooks at launch, connect, every new tab or window and close. The API is re-exported as `seleniumbase_rs::plugin_api`. Individual built-ins: `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`, `plugin-tor`; `plugins-builtin` enables all of them. |
 | `visual` | `dep:image-compare`, `dep:image` | Visual regression testing (`visual::VisualBaseline`, `BaseCase::assert_visual_match`): screenshots compared with a saved baseline by structural similarity, with a diff image on a mismatch. Pure Rust. |
 | `pdf` | `dep:pdf-extract` | PDF text extraction: the module `api::pdf`, `BaseCase::get_pdf_text` and `assert_pdf_text`, and `sbrs pdf-text` / `assert-pdf-text`. It is optional because pdf-extract (lopdf, fonts, ciphers) is 34 of the crates of a default build. |
-| `testing` | `dep:rstest` | Test fixtures for `cargo test`: `testing::{sb, sb_cdp}` (rstest), the per-test lifecycle that reads the run configuration (reruns, time limit, evidence on failure, debug prompts) and the test id. See `docs/tutorials/writing_tests.md`. |
+| `testing` | `dep:rstest` | Test fixtures for `cargo test`: `testing::{sb, sb_cdp}` (rstest), the per-test lifecycle that reads the run configuration (reruns, time limit, evidence on failure, debug prompts) and the test id. See `docs/guides/write-tests/rust-test-tooling.mdx`. |
 | `bdd` | `testing`, `dep:rstest-bdd`, `dep:rstest-bdd-macros` | Gherkin features as cargo tests (rstest-bdd; replaces the removed `behave` module): `testing::bdd::{sb, sb_cdp, SbCase, SbCdpCase}`. The crates are optional and the macros' own dependency tree (i18n, rust-embed, gherkin) comes with them. The harness crates are not used: an async step cannot run on that path. |
 | `allure` | *(no extra dependencies)* | Allure results (`core::allure`, `SB_ALLURE_DIR`). The feature has no dependency on purpose: the results are written with serde, and allure-rust-commons would add a crate for a sink that is told the duration of each test afterwards (its facade stamps the time of its own calls). |
 | `profiling` | `dep:quantum-pulse` | Opt-in HDR latency-percentile profiling (`common::profiling`) backed by `quantum-pulse`. Off by default: zero dependencies and zero runtime cost when disabled. |
@@ -548,61 +567,61 @@ Stealth Layers 1-3 (fingerprint spoofing, JS evasion providers, TLS/HTTP2/HTTP3 
 
 ## Documentation
 
-- [Developer Guide](./docs/contributing/developer-guide.md) and [Contributing](./CONTRIBUTING.md)
+- [Developer Guide](./docs/contributing/developer-guide.mdx) and [Contributing](./CONTRIBUTING.md)
 - [Extended Documentation](./DOCS.md)
-- [Rust Book Source](./docs/README.md)
-- [Why Rust?](./docs/why-rust/overview.md) and [How it compares](./docs/why-rust/comparison.md)
-- [Building and installing](./docs/guides/get-started/building.md), [Deployment](./docs/guides/production/deployment.md)
-  and [Operating systems](./docs/guides/get-started/building.md#operating-systems)
-- [FAQ](./docs/guides/help/faq.md), [Reliability](./docs/why-rust/reliability.md) and
-  [Performance](./docs/why-rust/performance.md)
-- [Python Migration](./docs/guides/migrate/python.md)
-- [Rust Test Tooling](./docs/guides/write-tests/rust-test-tooling.md)
+- [Rust Book Source](./docs/README.mdx)
+- [Why Rust?](./docs/why-rust/overview.mdx) and [How it compares](./docs/why-rust/comparison.mdx)
+- [Building and installing](./docs/guides/get-started/building.mdx), [Deployment](./docs/guides/production/deployment.mdx)
+  and [Operating systems](./docs/guides/get-started/building.mdx#operating-systems)
+- [FAQ](./docs/guides/help/faq.mdx), [Reliability](./docs/why-rust/reliability.mdx) and
+  [Performance](./docs/why-rust/performance.mdx)
+- [Python Migration](./docs/guides/migrate/python.mdx)
+- [Rust Test Tooling](./docs/guides/write-tests/rust-test-tooling.mdx)
 
 ### Tutorials
 
-- [Getting Started](./docs/guides/get-started/getting-started.md)
-- [Selectors](./docs/guides/write-tests/selectors.md)
-- [Waits and Assertions](./docs/guides/write-tests/utilities.md#waits-and-assertions)
-- [Handling CAPTCHAs](./docs/guides/help/captcha-testing.md)
-- [Shadow DOM](./docs/guides/write-tests/selectors.md#shadow-dom)
-- [CDP Mode](./docs/guides/browser-engines/cdp-mode.md)
-- [Undetected (UC) Mode](./docs/stealth/core/uc-mode.md)
-- [Fingerprint & Stealth Profiles](./docs/stealth/introduction.md)
-- [Stealth Scraping](./docs/stealth/session/first-fetch.md)
-- [Browser Profiles](./docs/guides/configure-runs/browser-profiles.md)
-- [Recorder Mode](./docs/guides/record-and-replay/recorder-mode.md)
-- [GUI Automation](./docs/guides/browser-engines/gui-automation.md)
-- [MasterQA](./docs/guides/special-pages/masterqa.md)
-- [Tours](./docs/guides/results-and-reports/tours.md)
-- [Charts](./docs/guides/results-and-reports/charts.md)
-- [MFA / TOTP](./docs/guides/special-pages/mfa-totp.md)
-- [PDF Parsing](./docs/guides/special-pages/pdf-parsing.md)
-- [Test Translations](./docs/settings/translations.md)
-- [CLI Usage](./docs/ecosystem/cli/usage.md)
-- [API Reference](./docs/api/api_reference.md)
-- [Macros](./docs/guides/write-tests/utilities.md#macros)
-- [Cloud Integrations](./docs/guides/production/cloud-integrations.md)
-- [Settings and Configuration](./docs/settings/overview.md)
-- [Run Settings (demo and slow mode)](./docs/guides/configure-runs/run-settings.md)
-- [Behave / Gherkin Support](./docs/guides/write-tests/utilities.md#gherkin-scenarios-with-rstest-bdd)
-- [Selenium IDE Migration](./docs/guides/record-and-replay/selenium-ide.md)
-- [Remaining Helpers](./docs/api/remaining-helpers.md)
-- [Binary Patching](./docs/stealth/advanced/core/binary-patching.md)
+- [Getting Started](./docs/guides/get-started/getting-started.mdx)
+- [Selectors](./docs/guides/write-tests/selectors.mdx)
+- [Waits and Assertions](./docs/guides/write-tests/utilities.mdx#waits-and-assertions)
+- [Handling CAPTCHAs](./docs/guides/help/captcha-testing.mdx)
+- [Shadow DOM](./docs/guides/write-tests/selectors.mdx#shadow-dom)
+- [CDP Mode](./docs/guides/browser-engines/cdp-mode.mdx)
+- [Undetected (UC) Mode](./docs/stealth/core/uc-mode.mdx)
+- [Fingerprint & Stealth Profiles](./docs/stealth/introduction.mdx)
+- [Stealth Scraping](./docs/stealth/session/first-fetch.mdx)
+- [Browser Profiles](./docs/guides/configure-runs/browser-profiles.mdx)
+- [Recorder Mode](./docs/guides/record-and-replay/recorder-mode.mdx)
+- [GUI Automation](./docs/guides/browser-engines/gui-automation.mdx)
+- [MasterQA](./docs/guides/special-pages/masterqa.mdx)
+- [Tours](./docs/guides/results-and-reports/tours.mdx)
+- [Charts](./docs/guides/results-and-reports/charts.mdx)
+- [MFA / TOTP](./docs/guides/special-pages/mfa-totp.mdx)
+- [PDF Parsing](./docs/guides/special-pages/pdf-parsing.mdx)
+- [Test Translations](./docs/settings/translations.mdx)
+- [CLI Usage](./docs/ecosystem/cli/usage.mdx)
+- [API Reference](./docs/api/api_reference.mdx)
+- [Macros](./docs/guides/write-tests/utilities.mdx#macros)
+- [Cloud Integrations](./docs/guides/production/cloud-integrations.mdx)
+- [Settings and Configuration](./docs/settings/overview.mdx)
+- [Run Settings (demo and slow mode)](./docs/guides/configure-runs/run-settings.mdx)
+- [Behave / Gherkin Support](./docs/guides/write-tests/utilities.mdx#gherkin-scenarios-with-rstest-bdd)
+- [Selenium IDE Migration](./docs/guides/record-and-replay/selenium-ide.mdx)
+- [Remaining Helpers](./docs/api/remaining-helpers.mdx)
+- [Binary Patching](./docs/stealth/advanced/core/binary-patching.mdx)
 
 ### Help pages
 
-- [Customizing Test Runs](./docs/settings/customizing-test-runs.md)
-- [Syntax Formats](./docs/guides/write-tests/selectors.md#syntax-formats)
-- [Commander TUI](./docs/ecosystem/cli/commander.md)
-- [Case Plans Generator](./docs/ecosystem/cli/caseplans.md)
-- [BDD Commander](./docs/ecosystem/cli/behave-gui.md)
-- [Recorder CLI](./docs/guides/record-and-replay/recorder-cli.md)
-- [Playwright Mode](./docs/guides/browser-engines/playwright-mode.md)
-- [Docker Guide](./docs/guides/production/docker.md)
-- [HTML Inspector](./docs/guides/write-tests/utilities.md#html-inspector)
-- [Troubleshooting](./docs/guides/help/common-problems.md)
-- [ABI & API Stability](./docs/api/abi-api.md)
+- [Customizing Test Runs](./docs/settings/customizing-test-runs.mdx)
+- [Syntax Formats](./docs/guides/write-tests/selectors.mdx#syntax-formats)
+- [Commander TUI](./docs/ecosystem/cli/commander.mdx)
+- [Case Plans Generator](./docs/ecosystem/cli/caseplans.mdx)
+- [BDD Commander](./docs/ecosystem/cli/behave-gui.mdx)
+- [Recorder CLI](./docs/guides/record-and-replay/recorder-cli.mdx)
+- [Playwright Mode](./docs/guides/browser-engines/playwright-mode.mdx)
+- [Docker Guide](./docs/guides/production/docker.mdx)
+- [HTML Inspector](./docs/guides/write-tests/utilities.mdx#html-inspector)
+- [Troubleshooting](./docs/guides/help/common-problems.mdx)
+- [ABI & API Stability](./docs/api/abi-api.mdx)
 
 ### Build the documentation book
 
@@ -621,15 +640,15 @@ cargo run --bin sbrs -- import-python tests/login_test.py \
 The static importer handles common SeleniumBase and Selenium WebDriver calls.
 Unsupported or dynamic Python remains visible as diagnostics and `TODO`
 comments for manual review.
-`sbrs import-playwright` converts Playwright tests and scripts (JavaScript, TypeScript, Python) into pure CDP Rust tests the same way ([docs/guides/migrate/playwright.md](./docs/guides/migrate/playwright.md)).
-`sbrs import-puppeteer` does it for Puppeteer scripts, jest-puppeteer and Mocha tests, and Chrome Recorder JSON exports ([docs/guides/migrate/puppeteer.md](./docs/guides/migrate/puppeteer.md)).
+`sbrs import-playwright` converts Playwright tests and scripts (JavaScript, TypeScript, Python) into pure CDP Rust tests the same way ([docs/guides/migrate/playwright.mdx](./docs/guides/migrate/playwright.mdx)).
+`sbrs import-puppeteer` does it for Puppeteer scripts, jest-puppeteer and Mocha tests, and Chrome Recorder JSON exports ([docs/guides/migrate/puppeteer.mdx](./docs/guides/migrate/puppeteer.mdx)).
 
 ## Related repositories
 
 | Repository | What it is |
 |---|---|
 | [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) | Layered stealth companion crate (`identity`, `client`, `network`, `session`) plus standalone `h3d/` HTTP/3 helper: fingerprints, JS evasion providers, `StealthLayer`, `StealthPlan`, wire specs, `MitmProxy`, `CdpSession`, `HttpSession`, and `HybridSession` |
-| [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins) | The plugin API (`seleniumbase-rs-plugin`), test fakes, official plugins and a template for your own ([ADR 004](./docs/adr/004-plugin-framework.md)) |
+| [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins) | The plugin API (`seleniumbase-rs-plugin`), test fakes, official plugins and a template for your own ([ADR 004](./docs/adr/004-plugin-framework.mdx)) |
 | [tauri-plugin-sbrs-automation](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation) | Test a Tauri app's window with `BaseCase` on macOS, Windows and Linux (a WebDriver endpoint inside the app) |
 | [seleniumbase-rs-browser-extension](https://github.com/MustCodeAl/seleniumbase-rs-browser-extension) | Browser extension: recorder, inspector, export to Rust tests |
 | [homebrew-tap](https://github.com/MustCodeAl/homebrew-tap) | `brew install mustcodeal/tap/sbrs` |
@@ -637,7 +656,7 @@ comments for manual review.
 ## Project status
 
 **Parity.** Every API of Python SeleniumBase 4.59.2 and its MCP server has a
-recorded status in [docs/why-rust/parity.md](./docs/why-rust/parity.md):
+recorded status in [docs/why-rust/parity.mdx](./docs/why-rust/parity.mdx):
 
 <!-- auto-sync:START parity-summary -->
 Tracked upstream release: SeleniumBase **`4.59.2`** (synced `2026-12-03`, `1374` total upstream entries).
@@ -666,7 +685,7 @@ Rust gives you compile-time type checking, explicit error handling, safe
 concurrency and a single native binary for the CLI, which makes large test
 suites easier to refactor and run reliably. The browser and the network still
 take most of the time in an end-to-end test, so this project does not promise to
-be faster than Python or JavaScript. [Why Rust?](./docs/why-rust/overview.md) covers the
+be faster than Python or JavaScript. [Why Rust?](./docs/why-rust/overview.mdx) covers the
 trade-offs and how to measure them.
 
 ## Verified commands
@@ -694,7 +713,7 @@ that core run. With [mise](https://mise.jdx.dev), `mise run gate` runs the main 
 >   [Installation](#installation)).
 > - **Windows:** if the program that started a browser is killed, the browser
 >   can keep running; macOS and Linux end it. See
->   [Operating systems](./docs/guides/get-started/building.md#operating-systems).
+>   [Operating systems](./docs/guides/get-started/building.mdx#operating-systems).
 > - **Firefox** sessions do not get a proxy, extensions, mobile emulation or the
 >   CDP and UC modes yet.
 > - **Ad blocking** does not reach frames loaded from other sites.

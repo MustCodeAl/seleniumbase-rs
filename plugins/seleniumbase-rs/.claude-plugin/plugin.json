@@ -1,0 +1,21 @@
+{
+  "name": "seleniumbase-rs",
+  "version": "0.16.0",
+  "description": "Rust browser automation, Pure CDP, sbrs CLI, stealth, plugins, and sbrs-mcp tools for SeleniumBaseRust.",
+  "author": {
+    "name": "MustCodeAl",
+    "url": "https://github.com/MustCodeAl"
+  },
+  "homepage": "https://mustcodeal-seleniumbase-rs.docs7.io",
+  "repository": "https://github.com/MustCodeAl/seleniumbase-rs",
+  "license": "MIT",
+  "keywords": [
+    "seleniumbase",
+    "rust",
+    "browser-automation",
+    "cdp",
+    "webdriver",
+    "e2e-testing",
+    "mcp"
+  ]
+}

@@ -2,7 +2,7 @@
 
 > Automate browsers and run browser tests, a Rust port of SeleniumBase.
 > Some subcommands such as `install`, `mkdir`, `mkrec`, etc. have their own usage documentation.
-> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/tutorials/cli_usage>.
+> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/ecosystem/cli/usage>.
 
 - Open a URL in a browser:
 
@@ -12,9 +12,9 @@
 
 `sbrs smoke {{https://example.com}} --title-contains "{{Example}}"`
 
-- Run a smoke test in a headless browser of a given kind:
+- Run the project's test suite and re-run affected tests on file changes:
 
-`sbrs --headless --browser {{chrome|chromium|edge|firefox|...}} smoke {{https://example.com}}`
+`sbrs test --watch`
 
 - Download the chromedriver that matches the installed Chrome:
 

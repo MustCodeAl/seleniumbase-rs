@@ -710,7 +710,7 @@ TARGETS: list[TargetSpec] = [
         },
     ),
     (
-        "docs/concepts/architecture.md",
+        "docs/concepts/architecture.mdx",
         True,
         {
             "workspace-crates": render_workspace_crates_mdx,
@@ -718,14 +718,14 @@ TARGETS: list[TargetSpec] = [
         },
     ),
     (
-        "docs/ecosystem/mcp/server.md",
+        "docs/ecosystem/mcp/server.mdx",
         True,
         {
             "mcp-servers": lambda m: render_mcp_servers_table(m, mdx=True),
         },
     ),
     (
-        "docs/guides/get-started/building.md",
+        "docs/guides/get-started/building.mdx",
         True,
         {
             "build-metadata": render_build_metadata_mdx,
@@ -733,14 +733,14 @@ TARGETS: list[TargetSpec] = [
         },
     ),
     (
-        "docs/ecosystem/cli/usage.md",
+        "docs/ecosystem/cli/usage.mdx",
         True,
         {
             "cli-commands": render_cli_commands_mdx,
         },
     ),
     (
-        "docs/api/api_reference.md",
+        "docs/api/api_reference.mdx",
         True,
         {
             "api-index-summary": render_api_index_summary_mdx,

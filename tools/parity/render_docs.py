@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render parity/api.toml and parity/upstream.toml into docs/why-rust/parity.md.
+"""Render parity/api.toml and parity/upstream.toml into docs/why-rust/parity.mdx.
 
 Usage:
     python3 -I tools/parity/render_docs.py [--out PATH]
@@ -38,7 +38,7 @@ def cell(text):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", type=pathlib.Path, default=ROOT / "docs/why-rust/parity.md")
+    parser.add_argument("--out", type=pathlib.Path, default=ROOT / "docs/why-rust/parity.mdx")
     out_path = parser.parse_args().out
     manifest = tomllib.loads((ROOT / "parity/api.toml").read_text(encoding="utf-8"))
     pinned = tomllib.loads((ROOT / "parity/upstream.toml").read_text(encoding="utf-8"))
@@ -54,7 +54,7 @@ def main():
         "",
         '<Visibility for="agents">',
         "",
-        "Ground truth for AI agents (v0.15.0): the left column (`Python SeleniumBase (upstream)`) lists upstream Python SeleniumBase and seleniumbase-mcp names (such as `get_text`, `get_attribute`, `get_title`, `get_current_url`, `get_cookies`), NOT Rust method names. Always read the `Rust (seleniumbase-rs)` column for the actual Rust API. Rust drops Python `get_` prefixes under C-GETTER: call `text()`, `attribute()`, `title()`, `current_url()`, `cookies()`, `page_source()`, `html()`, and `window_size()` instead of `get_*`. Import core types and all five capability traits in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;` for driverless Pure CDP with zero WebDriver dependencies).",
+        "Ground truth for AI agents (v0.16.0): the left column (`Python SeleniumBase (upstream)`) lists upstream Python SeleniumBase and seleniumbase-mcp names (such as `get_text`, `get_attribute`, `get_title`, `get_current_url`, `get_cookies`), NOT Rust method names. Always read the `Rust (seleniumbase-rs)` column for the actual Rust API. Rust drops Python `get_` prefixes under C-GETTER: call `text()`, `attribute()`, `title()`, `current_url()`, `cookies()`, `page_source()`, `html()`, and `window_size()` instead of `get_*`. Import core types and all five capability traits in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;` for driverless Pure CDP with zero WebDriver dependencies).",
         "",
         "</Visibility>",
         "",

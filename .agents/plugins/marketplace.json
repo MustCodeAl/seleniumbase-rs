@@ -1,0 +1,20 @@
+{
+  "name": "seleniumbase-rs",
+  "interface": {
+    "displayName": "SeleniumBaseRust"
+  },
+  "plugins": [
+    {
+      "name": "seleniumbase-rs",
+      "source": {
+        "source": "local",
+        "path": "./plugins/seleniumbase-rs"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

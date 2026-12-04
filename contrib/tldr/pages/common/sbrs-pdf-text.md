@@ -2,7 +2,7 @@
 
 > Print the text extracted from a page or PDF URL.
 > Needs a build with the `pdf` Cargo feature. Without it, the command exits with status 2.
-> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/tutorials/pdf_parsing>.
+> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/guides/special-pages/pdf-parsing>.
 
 - Print the text of a PDF:
 
