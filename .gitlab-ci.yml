@@ -176,7 +176,7 @@ variables:
     fi
   - mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/mise"
   - mbx --version
-  - mbx setup --global --yes
+  - mbx setup --global
   - export PATH="$HOME/.local/share/mbx/bin:$PATH"
   - mise exec -- which cargo
 
