@@ -29,17 +29,17 @@ synced_targets=(
   "README.md"
   "llms.txt"
   "CONTRIBUTING.md"
-  "docs/concepts/architecture.md"
-  "docs/ecosystem/mcp/server.md"
-  "docs/guides/get-started/building.md"
-  "docs/ecosystem/cli/usage.md"
-  "docs/api/api_reference.md"
-  "docs/contributing/overview.md"
-  "docs/contributing/developer-guide.md"
-  "docs/contributing/from-source.md"
-  "docs/guides/production/docker.md"
-  "docs/guides/write-tests/rust-test-tooling.md"
-  "docs/why-rust/parity.md"
+  "docs/concepts/architecture.mdx"
+  "docs/ecosystem/mcp/server.mdx"
+  "docs/guides/get-started/building.mdx"
+  "docs/ecosystem/cli/usage.mdx"
+  "docs/api/api_reference.mdx"
+  "docs/contributing/overview.mdx"
+  "docs/contributing/developer-guide.mdx"
+  "docs/contributing/from-source.mdx"
+  "docs/guides/production/docker.mdx"
+  "docs/guides/write-tests/rust-test-tooling.mdx"
+  "docs/why-rust/parity.mdx"
 )
 
 if [ "${SBRS_HOOK_CHECK_ONLY:-0}" = "1" ]; then
@@ -49,7 +49,7 @@ if [ "${SBRS_HOOK_CHECK_ONLY:-0}" = "1" ]; then
     tmp_parity=$(mktemp)
     trap 'rm -f "$tmp_parity"' EXIT
     python3 -I -B tools/parity/render_docs.py --out "$tmp_parity"
-    diff -u docs/why-rust/parity.md "$tmp_parity"
+    diff -u docs/why-rust/parity.mdx "$tmp_parity"
   fi
   exit 0
 fi

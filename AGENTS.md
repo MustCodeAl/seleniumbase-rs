@@ -9,8 +9,8 @@ Rust port of Python SeleniumBase 4.59.2 and its MCP server. Engines: WebDriver (
 ## Read first
 
 1. `CLAUDE.md`, the target file, and its adjacent tests.
-2. `parity/api.toml` (`docs/why-rust/parity.md` / https://mustcodeal-seleniumbase-rs.docs7.io/why-rust/parity) before adding/changing public APIs (`get_*` Python methods map to idiomatic Rust methods without `get_`).
-3. `docs/design/api_guidelines_audit.md` and `.agents/rules/api-guidelines.md` (R1–R50).
+2. `parity/api.toml` (`docs/why-rust/parity.mdx` / https://mustcodeal-seleniumbase-rs.docs7.io/why-rust/parity) before adding/changing public APIs (`get_*` Python methods map to idiomatic Rust methods without `get_`).
+3. `docs/design/api_guidelines_audit.mdx` and `.agents/rules/api-guidelines.md` (R1–R50).
 
 ## Commands
 
@@ -37,7 +37,7 @@ Every gate command (or `mise run gate-release`) must exit `0` on the exact commi
 - **Structural tools first:** use `tokensave_*` MCP tools (passing explicit `graph_root`) when `.tokensave/` exists instead of `grep` or whole-file reads; prefix commands with `rtk`; check external APIs against docs/Context7.
 - **Rust conventions:** Follow `.agents/rules/api-guidelines.md` (R1–R50: no `get_` getters, typed `Result<T, SeleniumBaseError>` via `thiserror`, no `unwrap()`/`unsafe` in library code, `#[non_exhaustive]` where extensible, `tracing` over `println!`, `#[expect(lint, reason)]` over `#[allow]`; `src/mcp` & `src/sb_cdp` enable clippy pedantic, rejecting `>100`-line functions).
 - **Generated & structural checks:**
-  - Regenerate `docs/why-rust/parity.md` with `mise run parity-docs` (never hand-edit).
+  - Regenerate `docs/why-rust/parity.mdx` with `mise run parity-docs` (never hand-edit).
   - Register any new `[[bin]]`/`[[bench]]`/`[[example]]`/`[[test]]` in `Dockerfile` (`tests/dockerfile_skeleton.rs`); keep CLI dependencies in `crates/cli` (`tests/library_manifest.rs`).
   - After CLI changes (`crates/cli/src/sbrs.rs`): `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec` and `... --bin sbrs-mcp man_page`.
   - After `BaseCase`/CDP public API changes: `SB_UPDATE_API_INDEX=1 cargo test -p seleniumbase-rs --features mcp-server api_index`.
@@ -62,6 +62,6 @@ Work reaches `main` only via `feat/vX.Y.Z-release` branch + GitHub PR -> merge -
 ## Machine Limits & Using / Testing With This Crate
 
 - Keep `CARGO_BUILD_JOBS` low, use isolated worktrees, commit often; warm newly written fake-executable test scripts on macOS.
-- Driving a browser from an agent: use `sbrs-mcp --server cdp` + `dev` (`docs/tutorials/vibe_coding.md`, `llms.txt`).
-- Writing browser tests *with* this crate (not changing it): follow `docs/guides/write-tests/best-practices.md` and `docs/tutorials/getting_started.md` (`sb: Sb` / `sb_cdp: SbCdp` fixtures, `seleniumbase_rs::tokio` only, app-owned selectors, retrying assertions instead of sleeps, `test-util` mocks, `SB_*` env credentials).
+- Driving a browser from an agent: use `sbrs-mcp --server cdp` + `dev` (`docs/tutorials/vibe_coding.mdx`, `llms.txt`).
+- Writing browser tests *with* this crate (not changing it): follow `docs/guides/write-tests/best-practices.mdx` and `docs/tutorials/getting_started.mdx` (`sb: Sb` / `sb_cdp: SbCdp` fixtures, `seleniumbase_rs::tokio` only, app-owned selectors, retrying assertions instead of sleeps, `test-util` mocks, `SB_*` env credentials).
 - **Done means:** builds, tests, and full gate exit `0`; docs/`CHANGELOG.md` updated; report states exact checks run and anything unverified.

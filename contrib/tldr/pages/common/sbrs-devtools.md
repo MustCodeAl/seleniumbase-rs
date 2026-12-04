@@ -2,7 +2,7 @@
 
 > Launch Chrome with an open DevTools endpoint and print MCP client configs.
 > The browser keeps running until `<Ctrl c>` closes it. See also: `sbrs-mcp`.
-> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/tutorials/devtools_mcp>.
+> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/ecosystem/mcp/devtools>.
 
 - Launch Chrome with a throwaway profile on port 9222, and print the endpoint and the configs:
 

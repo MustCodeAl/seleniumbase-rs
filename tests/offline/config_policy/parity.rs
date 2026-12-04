@@ -435,9 +435,9 @@ fn the_rendered_parity_table_is_up_to_date() {
     assert!(status.success(), "tools/parity/render_docs.py failed");
     let expected = fs::read_to_string(&fresh).expect("rendered table");
     assert_eq!(
-        read("docs/why-rust/parity.md"),
+        read("docs/why-rust/parity.mdx"),
         expected,
-        "docs/why-rust/parity.md is out of date; run `mise run parity-docs`"
+        "docs/why-rust/parity.mdx is out of date; run `mise run parity-docs`"
     );
 }
 

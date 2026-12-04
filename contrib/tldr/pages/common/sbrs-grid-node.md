@@ -2,7 +2,7 @@
 
 > Start, stop, restart, or check a Selenium Grid node.
 > A node registers with the hub named by `--hub`, or with the hub of this machine. See also: `sbrs grid-hub`.
-> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/tutorials/cli_usage>.
+> More information: <https://mustcodeal-seleniumbase-rs.docs7.io/ecosystem/cli/usage>.
 
 - Start a node with the jar named by the `$SB_SELENIUM_SERVER_JAR` environment variable:
 

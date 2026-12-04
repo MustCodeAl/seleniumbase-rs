@@ -1,4 +1,4 @@
-"""Write docs/changelog.md, a Docs7 changelog page, from CHANGELOG.md.
+"""Write docs/changelog.mdx, a Docs7 changelog page, from CHANGELOG.md.
 
 Each release section of CHANGELOG.md becomes one <Update> block whose tags come
 from the headings inside it: Added and Changed give "New", Fixed gives "Fix",
@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "CHANGELOG.md"
-OUT = ROOT / "docs" / "changelog.md"
+OUT = ROOT / "docs" / "changelog.mdx"
 DOCS_JSON = ROOT / "docs" / "docs.json"
 REPO = "https://github.com/MustCodeAl/seleniumbase-rs"
 
