@@ -544,10 +544,6 @@ Feature: Log in
         split_feature("features/login.feature", LOGIN)
     }
 
-    // ------------------------------------------------------------------
-    // Splitting a file
-    // ------------------------------------------------------------------
-
     #[test]
     fn the_scenarios_are_found_with_their_names_lines_and_tags() {
         let feature = login();
@@ -604,10 +600,6 @@ Feature: Log in
         assert!(feature.scenarios.is_empty() && feature.tags.is_empty());
         assert_eq!(split_feature("g.feature", "").name, "");
     }
-
-    // ------------------------------------------------------------------
-    // Finding files
-    // ------------------------------------------------------------------
 
     fn touch(dir: &Path, name: &str) {
         let path = dir.join(name);
@@ -687,10 +679,6 @@ Feature: Log in
             io::ErrorKind::NotFound
         );
     }
-
-    // ------------------------------------------------------------------
-    // Running
-    // ------------------------------------------------------------------
 
     #[test]
     fn a_title_becomes_the_name_filter_of_its_test() {

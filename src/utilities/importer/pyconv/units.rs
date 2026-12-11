@@ -593,15 +593,15 @@ fn visit_expr(expr: &Expr, visit: &mut dyn FnMut(&Expr)) {
                 }
             }
         }
-        Expr::Index(a, b) | Expr::Binary(a, _, b) => {
-            visit_expr(a, visit);
-            visit_expr(b, visit);
+        Expr::Index(lhs, rhs) | Expr::Binary(lhs, _, rhs) => {
+            visit_expr(lhs, visit);
+            visit_expr(rhs, visit);
         }
         Expr::Unary(_, operand) => visit_expr(operand, visit),
-        Expr::IfExp(a, b, c) => {
-            visit_expr(a, visit);
-            visit_expr(b, visit);
-            visit_expr(c, visit);
+        Expr::IfExp(cond, then_expr, else_expr) => {
+            visit_expr(cond, visit);
+            visit_expr(then_expr, visit);
+            visit_expr(else_expr, visit);
         }
         Expr::List(items) | Expr::Tuple(items) => {
             for item in items {

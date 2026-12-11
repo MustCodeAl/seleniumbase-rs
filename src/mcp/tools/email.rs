@@ -267,8 +267,6 @@ mod tests {
             .options(PLUGIN, options())
     }
 
-    // ---- which servers get the tool ---------------------------------------------
-
     #[test]
     fn the_tool_needs_the_plugin_enabled_and_given_options() {
         assert!(offered(&selection()));
@@ -281,8 +279,6 @@ mod tests {
                 .options("shield", options())
         ));
     }
-
-    // ---- the arguments ----------------------------------------------------------
 
     #[test]
     fn a_call_with_no_filter_is_refused_and_names_both_filters() {
@@ -362,8 +358,6 @@ mod tests {
         assert_eq!(asked(1_000_000), Some(MAX_TIMEOUT_SECS));
     }
 
-    // ---- the plugin is built when the tool is called ----------------------------
-
     #[test]
     fn the_wait_is_the_options_timeout_unless_the_call_asks_for_another() {
         with_password_set(
@@ -425,8 +419,6 @@ mod tests {
         let text = message_of(&build(&no_host, None).expect_err("refused"));
         assert!(text.contains("imap: `host` is required"), "{text}");
     }
-
-    // ---- the answer -------------------------------------------------------------
 
     fn found() -> Found {
         Found {

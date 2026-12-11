@@ -5,19 +5,19 @@ title: "Changelog"
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
-## Latest release: v0.16.0
+## Latest release: v0.16.1
 
 <Columns cols={3}>
 
-<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.16.0">
-  v0.16.0 on GitHub.
+<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.16.1">
+  v0.16.1 on GitHub.
 </Card>
 
-<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.16.0.zip">
+<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.16.1.zip">
   The source of this release as a zip archive.
 </Card>
 
-<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.16.0.tar.gz">
+<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.16.1.tar.gz">
   The source of this release as a tarball.
 </Card>
 
@@ -26,13 +26,25 @@ Semantic Versioning.
 Install the prebuilt binaries (`mise`, `cargo binstall`, or the release archives) or build the command line from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.16.0 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.16.1 seleniumbase-rs-cli
 ```
 
 ## All releases
 
 <Update label="Unreleased" description="Next release" tags={[]}>
 
+
+</Update>
+
+<Update label="2026-12-10" description="v0.16.1" tags={["New"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.16.1) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.16.1.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.16.1.tar.gz)
+
+### Changed
+
+- **Enabled all 15 opt-in `deslopfy` rules and cleaned stylistic/comment debt (`deslopfy.toml`, `src/`, `crates/cli/`, `examples/`, `tests/`)**: Enabled all 15 opt-in lint rules with zero violations, zero baselines, and zero inline suppressions; reduced `short-ident` (`677` -> `397`), `magic-number` (`850` -> `581`), and `comment-without-why` (`2439` -> `2409`) findings alongside decorative banner and restating-comment cleanup.
+- **PEP 695 soft-keyword type alias parsing in Python importer (`src/utilities/importer/pyconv/parse.rs`)**: Implemented `type Name = Type` and generic `type Name[T] = Type` statement parsing while preserving `type(...)` and `type = ...` expression handling.
+- **Updated `seleniumbase-rs-plugins` pin and `Cargo.lock` (`Cargo.toml`, `Cargo.lock`)**: Updated optional `seleniumbase-rs-plugin*` dependencies to `0787189fe6fcc45c810f2e2cf41cf0058b653647` (`0.13.0`) and refreshed `Cargo.lock` dependencies (including `serde_json` `1.0.157` and `rmcp` `3.13.0`).
 
 </Update>
 

@@ -19,6 +19,7 @@ use super::support::{json_output, nonempty, write_file};
 use super::tool::{Args, Effect, Output, ToolError};
 use crate::api::base_case::BaseCase;
 use crate::browser::config::{Browser, BrowserConfig, DriverMode};
+use crate::common::{DOWNLOAD_CONNECT_TIMEOUT, DOWNLOAD_READ_TIMEOUT};
 use crate::error::SeleniumBaseError;
 
 /// The largest download the server will write to disk, in bytes.
@@ -26,6 +27,10 @@ const MAX_DOWNLOAD_BYTES: u64 = 256 * 1024 * 1024;
 
 /// The most loops one `highlight` call may play (each takes about 0.2 s).
 const MAX_HIGHLIGHT_LOOPS: usize = 100;
+const DEFAULT_ELEMENT_TIMEOUT_SECS: f64 = 5.0;
+const DEFAULT_SCROLL_PERCENT: i64 = 25;
+const PERCENT_DIVISOR: f64 = 100.0;
+const DEFAULT_HIGHLIGHT_LOOPS: usize = 4;
 
 impl Closeable for BaseCase {
     async fn close(mut self) {
@@ -97,7 +102,7 @@ where
     F: AsyncFnOnce(&mut BaseCase, &str, &Args) -> Result<String, SeleniumBaseError>,
 {
     let selector = args.selector_text("selector")?;
-    let timeout = args.seconds_or("timeout", 5.0)?;
+    let timeout = args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?;
     let mut case = ctx.session().await?;
     ready(case.inner(), selector, timeout).await?;
     Ok(act(case.inner_mut(), selector, &args).await?.into())
@@ -111,10 +116,6 @@ where
     let mut case = ctx.session().await?;
     Ok(act(case.inner_mut()).await?.into())
 }
-
-// ----------------------------------------------------------------------
-// Session
-// ----------------------------------------------------------------------
 
 pub(super) async fn start_browser(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let choice = args.choice(
@@ -220,10 +221,6 @@ async fn get_page_info(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolEr
         .into())
 }
 
-// ----------------------------------------------------------------------
-// Navigation and page information
-// ----------------------------------------------------------------------
-
 pub(super) async fn open_url(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let url = args.str("url")?;
     ctx.session().await?.inner_mut().open(url).await?;
@@ -273,10 +270,6 @@ pub(super) async fn get_user_agent(ctx: Ctx<BaseCase>) -> Result<Output, ToolErr
 pub(super) async fn get_page_source(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
     on_case(ctx, async |case| case.page_source().await).await
 }
-
-// ----------------------------------------------------------------------
-// Reading elements
-// ----------------------------------------------------------------------
 
 pub(super) async fn get_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text_or("selector", "body")?;
@@ -363,10 +356,6 @@ pub(super) async fn is_selected(ctx: Ctx<BaseCase>, args: Args) -> Result<Output
         case.inner().is_selected(selector).await?,
     )))
 }
-
-// ----------------------------------------------------------------------
-// Interacting
-// ----------------------------------------------------------------------
 
 pub(super) async fn click_element(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     on_element(ctx, args, async |case, selector, _| {
@@ -610,10 +599,6 @@ pub(super) async fn choose_file(ctx: Ctx<BaseCase>, args: Args) -> Result<Output
     .await
 }
 
-// ----------------------------------------------------------------------
-// Waiting and asserting
-// ----------------------------------------------------------------------
-
 /// `wait_for_element` waits for visibility; the two servers differ only in the
 /// default timeout.
 pub(super) async fn wait_for_element(
@@ -632,7 +617,7 @@ pub(super) async fn wait_for_element_present(
     args: Args,
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
+    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
     ctx.session()
         .await?
         .inner()
@@ -646,7 +631,7 @@ pub(super) async fn wait_for_element_not_visible(
     args: Args,
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
+    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
     ctx.session()
         .await?
         .inner_mut()
@@ -660,7 +645,7 @@ pub(super) async fn wait_for_element_absent(
     args: Args,
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
+    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
     ctx.session()
         .await?
         .inner()
@@ -672,7 +657,7 @@ pub(super) async fn wait_for_element_absent(
 pub(super) async fn wait_for_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let text = args.str("text")?;
     let selector = args.selector_text_or("selector", "html")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
+    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
     ctx.session()
         .await?
         .inner()
@@ -683,7 +668,7 @@ pub(super) async fn wait_for_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
 
 pub(super) async fn assert_element(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    let timeout = args.seconds_or("timeout", 5.0)?;
+    let timeout = args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?;
     let guard = ctx.session().await?;
     let case = guard.inner();
     ready(case, selector, timeout).await?;
@@ -696,7 +681,7 @@ pub(super) async fn assert_element_present(
     args: Args,
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
+    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
     let guard = ctx.session().await?;
     let case = guard.inner();
     case.wait_for_element_present(selector, timeout).await?;
@@ -709,7 +694,7 @@ pub(super) async fn assert_element_not_visible(
     args: Args,
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
+    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
     let mut guard = ctx.session().await?;
     let case = guard.inner_mut();
     case.wait_for_element_not_visible(selector, timeout).await?;
@@ -720,7 +705,7 @@ pub(super) async fn assert_element_not_visible(
 pub(super) async fn assert_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let text = args.str("text")?;
     let selector = nonempty(&args, "selector")?.unwrap_or("html");
-    let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
+    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
     let guard = ctx.session().await?;
     let case = guard.inner();
     case.wait_for_text(text, selector, timeout).await?;
@@ -731,7 +716,7 @@ pub(super) async fn assert_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output
 pub(super) async fn assert_exact_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let text = args.str("text")?;
     let selector = args.selector_text_or("selector", "html")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", 5.0)?);
+    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
     let guard = ctx.session().await?;
     let case = guard.inner();
     case.wait_for_exact_text_visible(text, selector, timeout)
@@ -784,10 +769,6 @@ pub(super) async fn assert_no_js_errors(
     ctx.session().await?.inner().assert_no_js_errors().await?;
     Ok("Confirmed no JS errors.".into())
 }
-
-// ----------------------------------------------------------------------
-// Cookies and storage
-// ----------------------------------------------------------------------
 
 pub(super) async fn get_cookies(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
     json_output(ctx.session().await?.inner().cookies().await?)
@@ -885,10 +866,6 @@ pub(super) async fn set_session_storage_item(
     Ok(format!("Set sessionStorage[{key:?}]").into())
 }
 
-// ----------------------------------------------------------------------
-// Scrolling, windows, tabs and frames
-// ----------------------------------------------------------------------
-
 pub(super) async fn scroll_into_view(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
     ctx.session()
@@ -921,7 +898,7 @@ async fn scroll_by_percent(
     args: Args,
     direction: ScrollDirection,
 ) -> Result<Output, ToolError> {
-    let amount = args.i64_or("amount", 25)?;
+    let amount = args.i64_or("amount", DEFAULT_SCROLL_PERCENT)?;
     if amount < 0 {
         return Err(ToolError::invalid("amount", "cannot be negative"));
     }
@@ -937,7 +914,7 @@ async fn scroll_by_percent(
         clippy::cast_precision_loss,
         reason = "a scroll distance in pixels is far inside both ranges"
     )]
-    let pixels = (height * amount as f64 / 100.0).round() as i64;
+    let pixels = (height * amount as f64 / PERCENT_DIVISOR).round() as i64;
     let delta = match direction {
         ScrollDirection::Up => -pixels,
         ScrollDirection::Down => pixels,
@@ -1030,10 +1007,6 @@ pub(super) async fn switch_to_default_content(
     Ok("Switched back to main page.".into())
 }
 
-// ----------------------------------------------------------------------
-// Stealth helpers
-// ----------------------------------------------------------------------
-
 pub(super) async fn activate_cdp_mode(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let url = nonempty(&args, "url")?;
     let mut guard = ctx.session().await?;
@@ -1073,10 +1046,6 @@ pub(super) async fn enter_mfa_code(ctx: Ctx<BaseCase>, args: Args) -> Result<Out
         .await?;
     Ok(format!("Entered MFA code into {selector}").into())
 }
-
-// ----------------------------------------------------------------------
-// Output and scripting
-// ----------------------------------------------------------------------
 
 /// Saves a screenshot as `name` in `folder` under the output directory.
 async fn save_screenshot_as(
@@ -1141,8 +1110,8 @@ pub(super) async fn download_file(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
 
     crate::install_tls_provider();
     let mut response = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(30))
-        .read_timeout(std::time::Duration::from_secs(60))
+        .connect_timeout(DOWNLOAD_CONNECT_TIMEOUT)
+        .read_timeout(DOWNLOAD_READ_TIMEOUT)
         .build()
         .map_err(|e| SeleniumBaseError::download(url, format!("{e:#}")).with_source(e))?
         .get(parsed.clone())
@@ -1196,10 +1165,10 @@ pub(super) async fn execute_script(ctx: Ctx<BaseCase>, args: Args) -> Result<Out
 }
 
 pub(super) async fn highlight(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
-    // More loops than this only keeps the browser busy.
+    // Cap loops so a high argument cannot stall the browser session.
     let loops = args
         .opt_usize("loops")?
-        .unwrap_or(4)
+        .unwrap_or(DEFAULT_HIGHLIGHT_LOOPS)
         .min(MAX_HIGHLIGHT_LOOPS);
     let loops = u32::try_from(loops).unwrap_or(1);
     on_element(ctx, args, async |case, selector, _| {
@@ -1230,10 +1199,6 @@ pub(super) async fn sleep(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, Tool
         .await;
     Ok(format!("Slept {}s", seconds.as_secs_f64()).into())
 }
-
-// ----------------------------------------------------------------------
-// Schema pieces the two tool tables share
-// ----------------------------------------------------------------------
 
 pub(super) fn selector_prop() -> super::schema::Prop {
     super::schema::Prop::string("CSS selector or XPath")

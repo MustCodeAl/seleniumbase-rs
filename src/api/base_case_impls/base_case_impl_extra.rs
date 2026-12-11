@@ -6,15 +6,14 @@
 use std::fs;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-
 use crate::api::misc_types::OffsetOptions;
 
 /// Escape a string for safe use inside a single-quoted JavaScript literal,
 /// without the quotes. Only [`BaseCase::jq_format`] needs this shape; a page
 /// script puts a caller's text in with [`crate::js_code::quote`], which
 /// builds the whole literal.
-fn js_escape(s: &str) -> String {
-    s.replace('\\', "\\\\")
+fn js_escape(text: &str) -> String {
+    text.replace('\\', "\\\\")
         .replace('\'', "\\'")
         .replace('\n', "\\n")
         .replace('\r', "\\r")
@@ -59,7 +58,7 @@ const FETCH_BYTES_TIMEOUT: Duration = Duration::from_secs(30);
 /// Returns [`ErrorKind::Network`] if the request fails or the answer
 /// is not a success status.
 async fn fetch_bytes(url: &str, agent: &str) -> Result<Vec<u8>, SeleniumBaseError> {
-    let failed = |e: reqwest::Error| SeleniumBaseError::network(url, 0, e.to_string());
+    let failed = |error: reqwest::Error| SeleniumBaseError::network(url, 0, error.to_string());
     crate::install_tls_provider();
     let client = reqwest::Client::builder()
         .timeout(FETCH_BYTES_TIMEOUT)
@@ -74,12 +73,19 @@ async fn fetch_bytes(url: &str, agent: &str) -> Result<Vec<u8>, SeleniumBaseErro
     Ok(response.bytes().await.map_err(failed)?.to_vec())
 }
 
+/// RFC 6238 / RFC 4226 TOTP parameters (30-second window, 6-digit code) and RFC 4648 base32 bit widths.
+const TOTP_PERIOD_SECS: u64 = 30;
+const TOTP_OFFSET_MASK: u8 = 0x0f;
+const TOTP_MSB_MASK: u32 = 0x7f;
+const TOTP_MODULUS: u32 = 1_000_000;
+const BASE32_BITS_PER_CHAR: u32 = 5;
+const BITS_PER_BYTE: u32 = 8;
 
 /// Generate a TOTP code for the given base32-encoded secret at `timestamp`.
 fn generate_totp(secret: &str, timestamp: u64) -> Result<String, SeleniumBaseError> {
     let secret = secret.replace([' ', '-'], "").to_uppercase();
     let key = base32_decode(&secret)?;
-    let interval = timestamp / 30;
+    let interval = timestamp / TOTP_PERIOD_SECS;
     let counter = interval.to_be_bytes();
 
     use ring::hmac;
@@ -87,12 +93,14 @@ fn generate_totp(secret: &str, timestamp: u64) -> Result<String, SeleniumBaseErr
     let tag = hmac::sign(&key, &counter);
     let digest = tag.as_ref();
 
-    let offset = (digest[digest.len() - 1] & 0x0f) as usize;
-    let code = ((u32::from(digest[offset]) & 0x7f) << 24
-        | (u32::from(digest[offset + 1]) & 0xff) << 16
-        | (u32::from(digest[offset + 2]) & 0xff) << 8
-        | (u32::from(digest[offset + 3]) & 0xff))
-        % 1_000_000;
+    let offset = (digest[digest.len() - 1] & TOTP_OFFSET_MASK) as usize;
+    let truncated = u32::from_be_bytes([
+        digest[offset],
+        digest[offset + 1],
+        digest[offset + 2],
+        digest[offset + 3],
+    ]) & ((TOTP_MSB_MASK << 24) | 0x00ff_ffff);
+    let code = truncated % TOTP_MODULUS;
     Ok(format!("{code:06}"))
 }
 
@@ -108,13 +116,13 @@ fn base32_decode(input: &str) -> Result<Vec<u8>, SeleniumBaseError> {
         }
         let val = ALPHABET
             .iter()
-            .position(|&c| c as char == ch)
+            .position(|&byte| byte as char == ch)
             .ok_or_else(|| SeleniumBaseError::assertion_failed("invalid base32 character".to_owned()))?
             as u32;
-        buffer = (buffer << 5) | val;
-        bits_left += 5;
-        if bits_left >= 8 {
-            bits_left -= 8;
+        buffer = (buffer << BASE32_BITS_PER_CHAR) | val;
+        bits_left += BASE32_BITS_PER_CHAR;
+        if bits_left >= BITS_PER_BYTE {
+            bits_left -= BITS_PER_BYTE;
             output.push((buffer >> bits_left) as u8);
         }
     }
@@ -167,9 +175,6 @@ fn split_trailing_enter(text: &str) -> (&str, bool) {
 }
 
 impl BaseCase {
-    // ========================================================================
-    // Pure assertion helpers (no browser required)
-    // ========================================================================
 
     /// Asserts that two values are equal.
     ///
@@ -583,10 +588,6 @@ impl BaseCase {
         Ok(())
     }
 
-    // ========================================================================
-    // Element query helpers
-    // ========================================================================
-
     /// Returns the first `<a>` element whose full visible text equals `text`, if any.
     ///
     /// # Errors
@@ -764,7 +765,6 @@ impl BaseCase {
         Ok(Some(element.named(name)))
     }
 
-
     /// Helper to convert a WebDriver element JSON response into an `Element` called `name`: the
     /// temporary marker it is looked up by is taken off again, so it cannot name the element.
     async fn element_from_script_result(
@@ -807,10 +807,6 @@ impl BaseCase {
             }
         }
     }
-
-    // ========================================================================
-    // Attribute helpers
-    // ========================================================================
 
     /// Returns true if the element at `selector` has the attribute `attribute`.
     ///
@@ -876,10 +872,6 @@ impl BaseCase {
         Value::Bool(v) => Ok(v),
         _ => Ok(false),
     } }
-
-    // ========================================================================
-    // Scroll helpers
-    // ========================================================================
 
     /// Scrolls the element at `selector` into view using `scrollIntoView()`.
     ///
@@ -989,10 +981,6 @@ impl BaseCase {
         Ok(())
     }
 
-    // ========================================================================
-    // Select helpers
-    // ========================================================================
-
     /// Selects the `<option>` at zero-based `index` of the `<select>` `css`,
     /// and fires `input` and `change` so the page reacts as it would to a
     /// user's choice. Corresponds to Python's `select_option_by_index`.
@@ -1097,10 +1085,6 @@ impl BaseCase {
         Ok(())
     }
 
-    // ========================================================================
-    // Window / tab helpers
-    // ========================================================================
-
     /// Switches focus to the tab/window with index `index` (0-based).
     ///
     /// # Errors
@@ -1164,9 +1148,6 @@ impl BaseCase {
             self.session.window_handle().await
         }
     
-
-    
-
     /// Raises the z-index of the element at `selector` to 999999 once it is visible.
     /// Use it when a click fails with "Other element would receive the
     /// click". Corresponds to Python's `bring_to_front(selector)`. To bring
@@ -1200,6 +1181,5 @@ impl BaseCase {
                 .await.map_err(SeleniumBaseError::from)?;
             Ok(())
         }
-
 
 }

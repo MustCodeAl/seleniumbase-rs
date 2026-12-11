@@ -32,6 +32,18 @@ const MAX_TEXT_CHARS: usize = 200_000;
 
 /// The fewest characters `read_page_text` may be asked for.
 const MIN_TEXT_CHARS: usize = 1_000;
+const MIN_TEXT_CHARS_SCHEMA: f64 = 1_000.0;
+const DEFAULT_TEXT_CHARS: usize = 20_000;
+const DEFAULT_SNAPSHOT_DEPTH: usize = 12;
+const MAX_SNAPSHOT_DEPTH: usize = 30;
+const DEFAULT_SNAPSHOT_NODES: usize = 400;
+const MAX_SNAPSHOT_NODES: usize = 2_000;
+const DEFAULT_LINKS_LIMIT: usize = 200;
+const MAX_LINKS_LIMIT: usize = 2_000;
+const DEFAULT_TABLES_LIMIT: usize = 20;
+const MAX_TABLES_LIMIT: usize = 100;
+const DEFAULT_TABLE_ROWS: usize = 200;
+const MAX_TABLE_ROWS: usize = 5_000;
 
 fn scope_prop() -> Prop {
     Prop::string("Only look inside the first element this selector (or ref=eN) matches")
@@ -68,13 +80,13 @@ pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
                     "depth",
                     Prop::integer("Deepest nesting to list, 1 to 30")
                         .min(1.0)
-                        .default(12),
+                        .default(DEFAULT_SNAPSHOT_DEPTH),
                 )
                 .optional(
                     "max_nodes",
                     Prop::integer("Most nodes to list, 1 to 2000")
                         .min(1.0)
-                        .default(400),
+                        .default(DEFAULT_SNAPSHOT_NODES),
                 )
                 .optional(
                     "include_hidden",
@@ -107,8 +119,8 @@ pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
                 .optional(
                     "max_chars",
                     Prop::integer("Most characters to return, 1000 to 200000")
-                        .min(1000.0)
-                        .default(20_000),
+                        .min(MIN_TEXT_CHARS_SCHEMA)
+                        .default(DEFAULT_TEXT_CHARS),
                 ),
             read_page_text::<S>,
         )
@@ -135,7 +147,7 @@ pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
                     "limit",
                     Prop::integer("Most links to return, 1 to 2000")
                         .min(1.0)
-                        .default(200),
+                        .default(DEFAULT_LINKS_LIMIT),
                 ),
             extract_links::<S>,
         )
@@ -154,13 +166,13 @@ pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
                     "limit",
                     Prop::integer("Most tables to return, 1 to 100")
                         .min(1.0)
-                        .default(20),
+                        .default(DEFAULT_TABLES_LIMIT),
                 )
                 .optional(
                     "max_rows",
                     Prop::integer("Most rows per table, 1 to 5000")
                         .min(1.0)
-                        .default(200),
+                        .default(DEFAULT_TABLE_ROWS),
                 ),
             extract_tables::<S>,
         )
@@ -222,10 +234,6 @@ pub(super) fn verify<S: DevSession>(ctx: Ctx<S>, entry: RefEntry) -> RefFuture {
     })
 }
 
-// ----------------------------------------------------------------------
-// Handlers
-// ----------------------------------------------------------------------
-
 /// Runs one page operation. A scope the page rejects is the caller's mistake.
 async fn run<S: DevSession>(ctx: &Ctx<S>, op: &str, args: &Value) -> Result<Value, ToolError> {
     let mut session = ctx.session().await?;
@@ -239,8 +247,13 @@ async fn run<S: DevSession>(ctx: &Ctx<S>, op: &str, args: &Value) -> Result<Valu
 
 async fn page_snapshot<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, ToolError> {
     let mode = args.choice("mode", &["accessibility", "outline"], "accessibility")?;
-    let depth = bounded(&args, "depth", 12, 30)?;
-    let max_nodes = bounded(&args, "max_nodes", 400, 2000)?;
+    let depth = bounded(&args, "depth", DEFAULT_SNAPSHOT_DEPTH, MAX_SNAPSHOT_DEPTH)?;
+    let max_nodes = bounded(
+        &args,
+        "max_nodes",
+        DEFAULT_SNAPSHOT_NODES,
+        MAX_SNAPSHOT_NODES,
+    )?;
     let include_hidden = args.bool_or("include_hidden", /* default = */ false)?;
     let scope = nonempty(&args, "scope")?.map(tagged);
     let outline = mode == "outline";
@@ -262,8 +275,8 @@ async fn read_page_text<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output
     let format = args.choice("format", &["markdown", "text"], "markdown")?;
     let main_only = args.bool_or("main_only", /* default = */ true)?;
     let max_chars = match args.opt_usize("max_chars")? {
-        None => 20_000,
-        Some(n) if (MIN_TEXT_CHARS..=MAX_TEXT_CHARS).contains(&n) => n,
+        None => DEFAULT_TEXT_CHARS,
+        Some(limit) if (MIN_TEXT_CHARS..=MAX_TEXT_CHARS).contains(&limit) => limit,
         Some(_) => {
             return Err(ToolError::invalid(
                 "max_chars",
@@ -288,7 +301,7 @@ async fn read_page_text<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output
 }
 
 async fn extract_links<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, ToolError> {
-    let limit = bounded(&args, "limit", 200, 2000)?;
+    let limit = bounded(&args, "limit", DEFAULT_LINKS_LIMIT, MAX_LINKS_LIMIT)?;
     let scope = nonempty(&args, "scope")?.map(tagged);
     let same_origin = args.bool_or("same_origin", /* default = */ false)?;
     let contains = nonempty(&args, "contains")?;
@@ -311,8 +324,8 @@ async fn extract_links<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output,
 }
 
 async fn extract_tables<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, ToolError> {
-    let limit = bounded(&args, "limit", 20, 100)?;
-    let max_rows = bounded(&args, "max_rows", 200, 5000)?;
+    let limit = bounded(&args, "limit", DEFAULT_TABLES_LIMIT, MAX_TABLES_LIMIT)?;
+    let max_rows = bounded(&args, "max_rows", DEFAULT_TABLE_ROWS, MAX_TABLE_ROWS)?;
     let scope = nonempty(&args, "scope")?.map(tagged);
     let mut page = run(
         &ctx,
@@ -391,10 +404,6 @@ fn assign_refs(table: &mut RefTable, url: &str, value: &mut Value, retention: Se
         _ => {}
     }
 }
-
-// ----------------------------------------------------------------------
-// The snapshot
-// ----------------------------------------------------------------------
 
 fn text_of(value: &Value, key: &str) -> String {
     value
@@ -604,10 +613,6 @@ fn snapshot_output<S: Send + 'static>(ctx: &Ctx<S>, page: &Value, outline: bool)
     Output::Structured { text, data }
 }
 
-// ----------------------------------------------------------------------
-// Text for the extract tools
-// ----------------------------------------------------------------------
-
 fn items<'a>(page: &'a Value, key: &str) -> &'a [Value] {
     page.get(key)
         .and_then(Value::as_array)
@@ -777,10 +782,6 @@ fn forms_text(page: &Value) -> String {
     }
     out.join("\n\n")
 }
-
-// ----------------------------------------------------------------------
-// Output schemas
-// ----------------------------------------------------------------------
 
 fn snapshot_schema() -> Value {
     json!({

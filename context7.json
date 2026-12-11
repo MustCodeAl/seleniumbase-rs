@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "SeleniumBaseRust",
-  "description": "SeleniumBaseRust (seleniumbase-rs v0.16.0): Rust port of Python SeleniumBase 4.59.2 for browser automation and testing. Includes BaseCase on WebDriver (Chrome, Edge, Firefox, Safari with auto-downloaded drivers), driverless Pure CDP (sb_cdp and seleniumbase-rs-cdp: Browser, Page, Locator, WCAG axe-core 4.14.1 audits, HarReplayer, VirtualClock, VideoRecorder, JsCoverageRecorder, VirtualAuthenticator, ApiClient, WebVitals, security header/cookie assertions), UC/stealth modes, Stealthy Playwright Mode (seleniumbase-rs-playwright), MCP servers (sbrs-mcp with deslopfy_check), the sbrs CLI (including sbrs test --watch and sbrs trace show), built-in and community plugins (seleniumbase-rs-plugins v0.13.0 including visual-cloud), and Playwright/Puppeteer/Python test importers.",
+  "description": "SeleniumBaseRust (seleniumbase-rs v0.16.1): Rust port of Python SeleniumBase 4.59.2 for browser automation and testing. Includes BaseCase on WebDriver (Chrome, Edge, Firefox, Safari with auto-downloaded drivers), driverless Pure CDP (sb_cdp and seleniumbase-rs-cdp: Browser, Page, Locator, WCAG axe-core 4.14.1 audits, HarReplayer, VirtualClock, VideoRecorder, JsCoverageRecorder, VirtualAuthenticator, ApiClient, WebVitals, security header/cookie assertions), UC/stealth modes, Stealthy Playwright Mode (seleniumbase-rs-playwright), MCP servers (sbrs-mcp with deslopfy_check), the sbrs CLI (including sbrs test --watch and sbrs trace show), built-in and community plugins (seleniumbase-rs-plugins v0.13.0 including visual-cloud), and Playwright/Puppeteer/Python test importers.",
   "branch": "main",
   "folders": ["docs", "examples", "crates/cdp", "crates/playwright"],
   "excludeFolders": [
@@ -30,12 +30,12 @@
     "LICENSE"
   ],
   "rules": [
-    "Crate is seleniumbase-rs (imported as seleniumbase_rs) v0.16.0 with default = [\"webdriver\"] so BaseCase and sb_cdp work out of the box. For Pure CDP with zero thirtyfour or driver downloaders, use default-features = false or seleniumbase-rs-cdp.",
+    "Crate is seleniumbase-rs (imported as seleniumbase_rs) v0.16.1 with default = [\"webdriver\"] so BaseCase and sb_cdp work out of the box. For Pure CDP with zero thirtyfour or driver downloaders, use default-features = false or seleniumbase-rs-cdp.",
     "Import core types, capability traits, and error helpers in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`); pure CDP Browser is re-exported as CdpBrowser so it does not collide with the Browser enum.",
     "Zero get_* getters exist in Rust: use text(), title(), url(), attribute(), html(), cookies(), window_size(), and never invent get_text, get_attribute, get_html, or get_window_size.",
     "Both BaseCase (WebDriver) and sb_cdp::Page (Pure CDP) implement five sealed capability traits: BrowserApi, ElementApi, AssertionApi, ScreenshotApi, and CaptchaApi.",
     "Fallible constructors use try_new (Gui::try_new, MasterQA::try_new, ProxyBypassList::try_new, IntroJsColors::try_new, BinaryPatchRule::try_new); BaseCase::new(config).await is the async WebDriver entrypoint.",
-    "Pure CDP v0.16.0 ships WCAG axe-core 4.14.1 audits, HarReplayer, VirtualClock, VideoRecorder, JsCoverageRecorder, VirtualAuthenticator, ApiClient, WebVitals, and security header/cookie assertions.",
+    "Pure CDP v0.16.1 ships WCAG axe-core 4.14.1 audits, HarReplayer, VirtualClock, VideoRecorder, JsCoverageRecorder, VirtualAuthenticator, ApiClient, WebVitals, and security header/cookie assertions.",
     "Layer 0 stealth (undetected::{patcher, dprocess, reactor, uc}, sb_cdp::human, WebRTC shield) lives in core; identity, client, network, and session (and *FingerprintExt traits) live in seleniumbase-rs-stealth v0.16.0.",
     "Built-in and community browser plugins live in seleniumbase-rs-plugins v0.13.0 (including json-capture, proxy-health, response-cache, and visual-cloud); hooks are engine-agnostic (on_browser, on_page_created, on_request, on_response, on_close).",
     "Use BaseCase with BrowserConfig::builder() for SeleniumBase-style tests on WebDriver, and sb_cdp::Browser, Page, and Locator to drive Chrome directly over CDP without a driver binary.",
@@ -47,11 +47,11 @@
     "Errors are SeleniumBaseError; match error.kind() on ErrorKind and error.remediation() on ErrorRemediation (Retry, RestartSession, SolveChallenge, FixInput, Terminal) instead of error strings.",
     "Call quit() on BaseCase and close() on sb_cdp::Browser when done; dropping the last Browser handle terminates the launched browser process.",
     "docs/why-rust/parity.mdx maps each Python SeleniumBase 4.59.2 method (left column) to its idiomatic Rust equivalent (right column) and status (implemented, composed, not-applicable).",
-    "Install from GitHub tag v0.16.0: seleniumbase-rs = { git = \"https://github.com/MustCodeAl/seleniumbase-rs\", tag = \"v0.16.0\" } (requires Rust 1.100 and a C compiler; see docs/guides/get-started/building.mdx).",
+    "Install from GitHub tag v0.16.1: seleniumbase-rs = { git = \"https://github.com/MustCodeAl/seleniumbase-rs\", tag = \"v0.16.1\" } (requires Rust 1.100 and a C compiler; see docs/guides/get-started/building.mdx).",
     "CLI binaries ship in seleniumbase-rs-cli (sbrs with test --watch and trace show, sbrs-mcp with 27 client installers and deslopfy_check, sbrs-dev). Drivers auto-download on demand or via sbrs install <driver>.",
     "Migrate existing suites with sbrs import-playwright, sbrs import-puppeteer, and sbrs import-python; unmapped statements stay as explicit TODO comments."
   ],
   "previousVersions": [
-    { "tag": "v0.16.0" }
+    { "tag": "v0.16.1" }
   ]
 }

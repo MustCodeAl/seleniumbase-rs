@@ -137,13 +137,7 @@ pub(crate) fn highlight_animation_script(loops: u32, step_ms: u32, scroll: bool)
 /// Whether [`success_flash_script`] scrolls the matched element into view first.
 #[derive(Clone, Copy)]
 pub(crate) enum FlashScroll {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "constructed in unit tests to verify scroll suppression"
-        )
-    )]
+    #[cfg(test)]
     KeepPosition,
     IntoView,
 }
@@ -155,6 +149,7 @@ pub(crate) enum FlashScroll {
 pub(crate) fn success_flash_script(step_ms: u32, scroll: FlashScroll) -> String {
     let scroll = match scroll {
         FlashScroll::IntoView => SLOW_SCROLL,
+        #[cfg(test)]
         FlashScroll::KeepPosition => "",
     };
     let colours = colour_list(&SUCCESS_COLOURS);

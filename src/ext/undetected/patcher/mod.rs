@@ -109,6 +109,16 @@ pub enum BinaryFormat {
     Unknown,
 }
 
+/// Leading 4-byte Mach-O and universal (fat) magic numbers in big- and little-endian order.
+const MACHO_MAGIC_HEADERS: [[u8; 4]; 6] = [
+    [0xfe, 0xed, 0xfa, 0xce], // MH_MAGIC (32-bit big-endian)
+    [0xce, 0xfa, 0xed, 0xfe], // MH_CIGAM (32-bit little-endian)
+    [0xfe, 0xed, 0xfa, 0xcf], // MH_MAGIC_64 (64-bit big-endian)
+    [0xcf, 0xfa, 0xed, 0xfe], // MH_CIGAM_64 (64-bit little-endian)
+    [0xca, 0xfe, 0xba, 0xbe], // FAT_MAGIC (universal big-endian)
+    [0xbe, 0xba, 0xfe, 0xca], // FAT_CIGAM (universal little-endian)
+];
+
 impl BinaryFormat {
     /// Identifies a binary format from its header magic bytes.
     #[must_use]
@@ -119,19 +129,10 @@ impl BinaryFormat {
         if bytes.starts_with(b"MZ") {
             return Self::Pe;
         }
-        if bytes.len() >= 4 {
-            let magic = [bytes[0], bytes[1], bytes[2], bytes[3]];
-            if matches!(
-                magic,
-                [0xfe, 0xed, 0xfa, 0xce]
-                    | [0xce, 0xfa, 0xed, 0xfe]
-                    | [0xfe, 0xed, 0xfa, 0xcf]
-                    | [0xcf, 0xfa, 0xed, 0xfe]
-                    | [0xca, 0xfe, 0xba, 0xbe]
-                    | [0xbe, 0xba, 0xfe, 0xca]
-            ) {
-                return Self::MachO;
-            }
+        if let Some(magic) = bytes.first_chunk::<4>()
+            && MACHO_MAGIC_HEADERS.contains(magic)
+        {
+            return Self::MachO;
         }
         Self::Unknown
     }

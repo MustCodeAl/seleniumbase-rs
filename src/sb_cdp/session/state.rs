@@ -15,10 +15,6 @@ use crate::cookie::Cookie;
 
 use crate::error::{ErrorKind, SeleniumBaseError};
 
-// ----------------------------------------------------------------------
-// Cookies
-// ----------------------------------------------------------------------
-
 /// The cookie jar of one tab's browser profile.
 #[derive(Debug, Clone)]
 pub struct Cookies {
@@ -137,10 +133,6 @@ fn filtered(cookies: Vec<Cookie>, filter: Option<&str>) -> Result<Vec<Cookie>, S
         .collect())
 }
 
-// ----------------------------------------------------------------------
-// Web storage
-// ----------------------------------------------------------------------
-
 /// Which web storage area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -241,10 +233,6 @@ impl Storage {
             .await
     }
 }
-
-// ----------------------------------------------------------------------
-// Window
-// ----------------------------------------------------------------------
 
 /// How a window is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -392,10 +380,6 @@ impl Window {
         self.apply(json!({ "windowState": "normal" })).await
     }
 }
-
-// ----------------------------------------------------------------------
-// Emulation
-// ----------------------------------------------------------------------
 
 /// Reads the user agent the page reports now, with its client hints in the
 /// shape `Emulation.setUserAgentOverride` takes them (`metadata` is `null`

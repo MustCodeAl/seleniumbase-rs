@@ -309,33 +309,47 @@ struct Reference<'a> {
 
 /// The reference that starts at the `page_objects` identifier at `index`, if there is one.
 fn reference<'a>(source: &'a str, lexed: &Lexed, index: usize) -> Option<Reference<'a>> {
+    // Token layout relative to `page_objects`: `::` (1, 2), `module` (3), `::` (4, 5), `NAME` (6).
+    const MODULE_SEP_START: usize = 1;
+    const MODULE_SEP_END: usize = 2;
+    const MODULE_IDENT_OFFSET: usize = 3;
+    const ITEM_SEP_START: usize = 4;
+    const ITEM_SEP_END: usize = 5;
+    const ITEM_IDENT_OFFSET: usize = 6;
+    const SUPER_SEGMENT_LEN: usize = 3;
+
     if !lexed.is_ident(source, index, "page_objects") {
         return None;
     }
-    let colons = [index + 1, index + 2, index + 4, index + 5];
-    let words = [index + 3, index + 6];
+    let colons = [
+        index + MODULE_SEP_START,
+        index + MODULE_SEP_END,
+        index + ITEM_SEP_START,
+        index + ITEM_SEP_END,
+    ];
+    let words = [index + MODULE_IDENT_OFFSET, index + ITEM_IDENT_OFFSET];
     if !colons.iter().all(|at| lexed.is_punct(*at, b':'))
         || !words.iter().all(|at| lexed.is_kind(*at, Kind::Ident))
     {
         return None;
     }
     let mut first = index;
-    while first >= 3
-        && lexed.is_ident(source, first - 3, "super")
+    while first >= SUPER_SEGMENT_LEN
+        && lexed.is_ident(source, first - SUPER_SEGMENT_LEN, "super")
         && lexed.is_punct(first - 2, b':')
         && lexed.is_punct(first - 1, b':')
     {
-        first -= 3;
+        first -= SUPER_SEGMENT_LEN;
     }
     if first > 0 && lexed.is_punct(first - 1, b':') {
-        // The tail of a longer path, such as `crate::page_objects::...`.
+        // Reject tails of longer paths like `crate::page_objects::...` to avoid partial rewrites.
         return None;
     }
     Some(Reference {
         first,
-        last: index + 6,
-        module: lexed.text(source, index + 3),
-        name: lexed.text(source, index + 6),
+        last: index + ITEM_IDENT_OFFSET,
+        module: lexed.text(source, index + MODULE_IDENT_OFFSET),
+        name: lexed.text(source, index + ITEM_IDENT_OFFSET),
     })
 }
 

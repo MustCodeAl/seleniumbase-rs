@@ -1083,14 +1083,19 @@ fn recording_report(dir: &Path, file: &str, stem: &str, behave: bool) -> Vec<Str
     }
     let mut lines = vec!["Files:".to_owned()];
     lines.extend(made.iter().map(|path| format!("  {path}")));
-    if let Ok(text) = std::fs::read_to_string(dir.join(file)) {
-        lines.push(String::new());
-        lines.push(format!("{file}:"));
-        lines.extend(
-            text.lines()
-                .enumerate()
-                .map(|(number, line)| format!("{:>4}  {line}", number + 1)),
-        );
+    match std::fs::read_to_string(dir.join(file)) {
+        Ok(text) => {
+            lines.push(String::new());
+            lines.push(format!("{file}:"));
+            lines.extend(
+                text.lines()
+                    .enumerate()
+                    .map(|(number, line)| format!("{:>4}  {line}", number + 1)),
+            );
+        }
+        Err(error) => {
+            tracing::debug!(%error, file, "recorded file preview unavailable");
+        }
     }
     lines.truncate(OUTPUT_LIMIT);
     lines

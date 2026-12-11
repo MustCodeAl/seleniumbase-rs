@@ -25,7 +25,7 @@ Chrome DevTools engine that needs no driver at all.
 
 <!-- auto-sync:START version-summary -->
 > [!NOTE]
-> Version **`0.16.0`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.59.2`** · **5** workspace crates (**3** binaries) · **872** indexed API methods · **109** CLI commands · **195** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
+> Version **`0.16.1`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.59.2`** · **5** workspace crates (**3** binaries) · **872** indexed API methods · **109** CLI commands · **195** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
 <!-- auto-sync:END version-summary -->
 
 ## Table of contents
@@ -131,7 +131,7 @@ the getting-started guide lists the exceptions and why.
 
 ```toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.0" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.1" }
 ```
 
 For driverless Pure CDP (`sb_cdp`) and Layer 0 stealth with zero `thirtyfour` or
@@ -141,16 +141,16 @@ on the lean `seleniumbase-rs-cdp` workspace crate (`crates/cdp`):
 ```toml
 [dependencies]
 # Option A: disable WebDriver on seleniumbase-rs
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.0", default-features = false }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.1", default-features = false }
 
 # Option B: lean Pure CDP facade crate (same zero-thirtyfour dependency graph)
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.0" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.1" }
 ```
 
 Turn on optional features as you need them (see [Feature flags](#feature-flags)):
 
 ```toml
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.0", features = ["mcp-server", "s3"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.1", features = ["mcp-server", "s3"] }
 ```
 
 > [!IMPORTANT]

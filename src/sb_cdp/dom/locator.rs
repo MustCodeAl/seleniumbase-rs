@@ -15,10 +15,6 @@ impl Locator {
         self.core().timeout()
     }
 
-    // ------------------------------------------------------------------
-    // Narrowing
-    // ------------------------------------------------------------------
-
     /// Returns a locator that waits `timeout` instead of the page default.
     #[must_use]
     pub fn with_timeout(&self, timeout: Duration) -> Self {
@@ -110,10 +106,6 @@ impl Locator {
         self.wrap(self.core().parent())
     }
 
-    // ------------------------------------------------------------------
-    // Resolution
-    // ------------------------------------------------------------------
-
     /// How many elements match right now. Does not wait.
     ///
     /// # Errors
@@ -167,10 +159,6 @@ impl Locator {
             .map(|core| self.wrap(core))
             .collect())
     }
-
-    // ------------------------------------------------------------------
-    // Reading
-    // ------------------------------------------------------------------
 
     /// Everything about the first match at this moment.
     ///
@@ -302,10 +290,6 @@ impl Locator {
         self.core().is_enabled().await
     }
 
-    // ------------------------------------------------------------------
-    // Pointer actions
-    // ------------------------------------------------------------------
-
     /// Clicks the centre of the first match.
     ///
     /// Waits for the element to be visible, scrolls it into view, and clicks
@@ -367,10 +351,6 @@ impl Locator {
     pub async fn drag_to(&self, target: &Locator) -> Result<(), SeleniumBaseError> {
         self.core().drag_to(target.core()).await
     }
-
-    // ------------------------------------------------------------------
-    // Keyboard and form actions
-    // ------------------------------------------------------------------
 
     /// Gives the first match keyboard focus.
     ///
@@ -503,10 +483,6 @@ impl Locator {
     pub async fn scroll_into_view(&self) -> Result<(), SeleniumBaseError> {
         self.core().scroll_into_view().await
     }
-
-    // ------------------------------------------------------------------
-    // Page changes and capture
-    // ------------------------------------------------------------------
 
     /// Sets an attribute on every current match.
     ///

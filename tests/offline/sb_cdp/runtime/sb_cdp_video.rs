@@ -63,7 +63,10 @@ async fn screencast_collects_frames_acks_each_and_writes_to_disk() {
         Some("S1"),
     );
 
-    tokio::time::sleep(Duration::from_millis(25)).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    while recorder.frame_count() < 2 && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
     assert_eq!(recorder.frame_count(), 2);
 
     let capture = recorder.stop().await.unwrap();

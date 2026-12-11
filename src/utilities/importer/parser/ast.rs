@@ -70,14 +70,6 @@ pub(in crate::utilities::importer) enum Pattern {
 pub(in crate::utilities::importer) struct Function {
     pub(in crate::utilities::importer) params: Vec<Param>,
     pub(in crate::utilities::importer) body: FnBody,
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "recorded by the parser and read by its tests; every emitted test is async"
-        )
-    )]
-    pub(in crate::utilities::importer) is_async: bool,
     /// Byte span of the whole function in the source.
     pub(in crate::utilities::importer) start: usize,
     pub(in crate::utilities::importer) end: usize,

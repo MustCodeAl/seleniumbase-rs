@@ -140,8 +140,8 @@ impl<'a> Reader<'a> {
 
     /// Moves one character on.
     fn next_char(&mut self) {
-        if let Some(c) = self.peek() {
-            self.skip_bytes(c.len_utf8());
+        if let Some(ch) = self.peek() {
+            self.skip_bytes(ch.len_utf8());
         }
     }
 
@@ -267,9 +267,9 @@ impl<'a> Reader<'a> {
                     self.skip_inline()?;
                     return Ok(node);
                 }
-                Some(c) if !separated => {
+                Some(ch) if !separated => {
                     return self.error(format!(
-                        "unexpected {c:?}: arguments and properties are separated by blanks"
+                        "unexpected {ch:?}: arguments and properties are separated by blanks"
                     ));
                 }
                 Some(_) => {}
@@ -327,16 +327,16 @@ impl<'a> Reader<'a> {
 
     fn bare(&mut self) -> Parsed<String> {
         let start = self.at;
-        while let Some(c) = self.peek() {
-            let comment = c == '/' && (self.starts_with("//") || self.starts_with("/*"));
-            if c.is_whitespace() || c == '\\' || BARE_END.contains(&c) || comment {
+        while let Some(ch) = self.peek() {
+            let comment = ch == '/' && (self.starts_with("//") || self.starts_with("/*"));
+            if ch.is_whitespace() || ch == '\\' || BARE_END.contains(&ch) || comment {
                 break;
             }
             self.next_char();
         }
         if self.at == start {
             return match self.peek() {
-                Some(c) => self.error(format!("unexpected {c:?}")),
+                Some(ch) => self.error(format!("unexpected {ch:?}")),
                 None => self.error("a value is missing"),
             };
         }
@@ -441,11 +441,12 @@ impl<'a> Reader<'a> {
 
     /// `content` of a string that is not raw, with its escapes resolved.
     fn unescape(&self, content: &str) -> Parsed<String> {
+        const RADIX_HEX: u32 = 16;
         let mut out = String::with_capacity(content.len());
         let mut chars = content.chars().peekable();
-        while let Some(c) = chars.next() {
-            if c != '\\' {
-                out.push(c);
+        while let Some(ch) = chars.next() {
+            if ch != '\\' {
+                out.push(ch);
                 continue;
             }
             match chars.next() {
@@ -461,22 +462,22 @@ impl<'a> Reader<'a> {
                     if chars.next() != Some('{') {
                         return self.error("`\\u` is followed by `{`");
                     }
-                    let digits: String = chars.by_ref().take_while(|c| *c != '}').collect();
-                    let Some(ch) = u32::from_str_radix(&digits, 16)
+                    let digits: String = chars.by_ref().take_while(|ch| *ch != '}').collect();
+                    let Some(decoded) = u32::from_str_radix(&digits, RADIX_HEX)
                         .ok()
                         .and_then(char::from_u32)
                     else {
                         return self.error(format!("`\\u{{{digits}}}` is not a character"));
                     };
-                    out.push(ch);
+                    out.push(decoded);
                 }
-                Some(c) if c.is_whitespace() => {
-                    // A `\` before blanks and line breaks joins the lines.
+                Some(ws) if ws.is_whitespace() => {
+                    // KDL line-continuation escapes fold trailing whitespace across line breaks.
                     while chars.peek().is_some_and(|next| next.is_whitespace()) {
                         chars.next();
                     }
                 }
-                Some(c) => return self.error(format!("`\\{c}` is not an escape")),
+                Some(bad) => return self.error(format!("`\\{bad}` is not an escape")),
                 None => return self.error("a string ends with a `\\`"),
             }
         }
@@ -505,10 +506,6 @@ impl Token {
 pub(super) fn parse_document(source: &str) -> Parsed<Vec<Node>> {
     Reader::new(source).nodes(BlockScope::TopLevel)
 }
-
-// ----------------------------------------------------------------------
-// The spec
-// ----------------------------------------------------------------------
 
 /// One value a flag or an argument may take.
 #[derive(Debug, Clone, PartialEq, Eq)]

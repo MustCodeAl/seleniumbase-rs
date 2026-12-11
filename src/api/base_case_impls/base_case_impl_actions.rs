@@ -3,6 +3,18 @@
 
 use crate::sb_cdp::human::humanize::{bezier_mouse_path, keystroke_delays, Point, Rng};
 
+const HUMAN_CLICK_JITTER_RATIO: f64 = 0.15;
+const HUMAN_CLICK_MAX_JITTER_PX: f64 = 5.0;
+const HUMAN_CLICK_START_OFFSET_PX: f64 = 150.0;
+const HUMAN_CLICK_PX_PER_STEP: f64 = 12.0;
+const HUMAN_CLICK_MIN_STEPS: u32 = 12;
+const HUMAN_CLICK_MAX_STEPS: u32 = 30;
+const HUMAN_CLICK_STEP_MS_RANGE: (f64, f64) = (8.0, 16.0);
+const HUMAN_CLICK_REST_MS_RANGE: (f64, f64) = (40.0, 90.0);
+const HUMAN_CLICK_DWELL_MS_RANGE: (f64, f64) = (50.0, 110.0);
+const HUMAN_TYPE_MIN_DELAY_MS: u64 = 50;
+const HUMAN_TYPE_MAX_DELAY_MS: u64 = 120;
+
 impl BaseCase {
     /// Clicks the element selected by `selector` using randomized curved
     /// Bézier pointer movement and human-like click timing.
@@ -69,37 +81,43 @@ impl BaseCase {
 
         let mut rng = Rng::from_entropy();
 
-        if let Some((x, y, w, h)) = rect {
-            // Target point near center with subtle human jitter within element bounds
-            let pad_x = (w * 0.15).min(5.0);
-            let pad_y = (h * 0.15).min(5.0);
-            let target_x = x + w / 2.0 + rng.range(-pad_x, pad_x);
-            let target_y = y + h / 2.0 + rng.range(-pad_y, pad_y);
+        if let Some((left, top, width, height)) = rect {
+            // Aim slightly off-center inside the element bounds to avoid robotic exact-center clicks.
+            let pad_x = (width * HUMAN_CLICK_JITTER_RATIO).min(HUMAN_CLICK_MAX_JITTER_PX);
+            let pad_y = (height * HUMAN_CLICK_JITTER_RATIO).min(HUMAN_CLICK_MAX_JITTER_PX);
+            let target_x = left + width / 2.0 + rng.range(-pad_x, pad_x);
+            let target_y = top + height / 2.0 + rng.range(-pad_y, pad_y);
             let target = Point::new(target_x, target_y);
 
-            // Starting point from natural offset or resting place
             let start = Point::new(
-                (target.x + rng.range(-150.0, 150.0)).max(0.0),
-                (target.y + rng.range(-150.0, 150.0)).max(0.0),
+                (target.x + rng.range(-HUMAN_CLICK_START_OFFSET_PX, HUMAN_CLICK_START_OFFSET_PX))
+                    .max(0.0),
+                (target.y + rng.range(-HUMAN_CLICK_START_OFFSET_PX, HUMAN_CLICK_START_OFFSET_PX))
+                    .max(0.0),
             );
 
             let dist = ((target.x - start.x).powi(2) + (target.y - start.y).powi(2)).sqrt();
             #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small positive number of milliseconds or steps, rounded")]
-            let steps = ((dist / 12.0).round() as u32).clamp(12, 30);
+            let steps = ((dist / HUMAN_CLICK_PX_PER_STEP).round() as u32)
+                .clamp(HUMAN_CLICK_MIN_STEPS, HUMAN_CLICK_MAX_STEPS);
             let seed = rng.next_u64();
             let path = bezier_mouse_path(start, target, steps, seed);
 
-            for pt in path {
-                if let Err(error) = self.dispatch_mouse("mouseMoved", pt.x, pt.y, 0).await {
+            for point in path {
+                if let Err(error) = self.dispatch_mouse("mouseMoved", point.x, point.y, 0).await {
                     tracing::debug!(%error, "human_click mouseMoved event failed");
                 }
                 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small positive number of milliseconds or steps, rounded")]
-                let step_ms = rng.range(8.0, 16.0).round() as u64;
+                let step_ms = rng
+                    .range(HUMAN_CLICK_STEP_MS_RANGE.0, HUMAN_CLICK_STEP_MS_RANGE.1)
+                    .round() as u64;
                 tokio::time::sleep(Duration::from_millis(step_ms)).await;
             }
 
             #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small positive number of milliseconds or steps, rounded")]
-            let rest_ms = rng.range(40.0, 90.0).round() as u64;
+            let rest_ms = rng
+                .range(HUMAN_CLICK_REST_MS_RANGE.0, HUMAN_CLICK_REST_MS_RANGE.1)
+                .round() as u64;
             tokio::time::sleep(Duration::from_millis(rest_ms)).await;
 
             if let Err(error) = self.dispatch_mouse("mousePressed", target.x, target.y, 1).await {
@@ -107,7 +125,9 @@ impl BaseCase {
             }
 
             #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small positive number of milliseconds or steps, rounded")]
-            let dwell_ms = rng.range(50.0, 110.0).round() as u64;
+            let dwell_ms = rng
+                .range(HUMAN_CLICK_DWELL_MS_RANGE.0, HUMAN_CLICK_DWELL_MS_RANGE.1)
+                .round() as u64;
             tokio::time::sleep(Duration::from_millis(dwell_ms)).await;
 
             if let Err(error) = self.dispatch_mouse("mouseReleased", target.x, target.y, 0).await {
@@ -156,11 +176,11 @@ impl BaseCase {
         let selector = shadow_find::checked(css)?;
         self.record_selector("human_type", css, Some(text));
         let elem = self.session.find(selector).await?;
-        elem.click().await?; // Focus the field
+        elem.click().await?;
 
         let mut rng = Rng::from_entropy();
         let seed = rng.next_u64();
-        let delays = keystroke_delays(text, 50, 120, seed);
+        let delays = keystroke_delays(text, HUMAN_TYPE_MIN_DELAY_MS, HUMAN_TYPE_MAX_DELAY_MS, seed);
 
         for (ch, delay_ms) in text.chars().zip(delays) {
             tokio::time::sleep(Duration::from_millis(delay_ms)).await;

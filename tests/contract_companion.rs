@@ -196,7 +196,7 @@ mod e2e_lab {
             .expect("the browser starts")
     }
 
-    pub async fn load_extension(browser: &Browser, dir: &Path) -> Result<String, String> {
+    async fn load_extension(browser: &Browser, dir: &Path) -> Result<String, String> {
         let reply = browser
             .execute(
                 "Extensions.loadUnpacked",
@@ -330,7 +330,7 @@ mod generator_cdp {
     // The generated tests take `#[tokio::test]` from the re-export.
     use seleniumbase_rs::tokio;
 
-    pub async fn recorded_test() -> Result<(), Box<dyn std::error::Error>> {
+    async fn recorded_test() -> Result<(), Box<dyn std::error::Error>> {
         let browser = Browser::launch(LaunchOptions::builder().build()?).await?;
         let page = browser.default_page().await?;
         page.goto("https://example.com/").await?;
@@ -348,7 +348,7 @@ mod generator_cdp {
     }
 
     /// The statements of `cdpStatements` that the goldens do not use.
-    pub async fn the_other_statements() -> Result<(), Box<dyn std::error::Error>> {
+    async fn the_other_statements() -> Result<(), Box<dyn std::error::Error>> {
         let browser = B::launch(L::builder().build()?).await?;
         let page = browser.default_page().await?;
         page.locator("#go").right_click().await?;
@@ -398,7 +398,7 @@ mod generator_basecase {
     // tests/codegen.test.ts, line 152, verbatim.
     use seleniumbase_rs::{BaseCase, BrowserConfig};
 
-    pub async fn recorded_test() -> Result<(), Box<dyn std::error::Error>> {
+    async fn recorded_test() -> Result<(), Box<dyn std::error::Error>> {
         let mut sb = BaseCase::new(BrowserConfig::default()).await?;
         sb.open("https://example.com/").await?;
         sb.click("#go").await?;
@@ -413,7 +413,7 @@ mod generator_basecase {
     }
 
     /// The statements of `basecaseStatements` that the goldens do not use.
-    pub async fn the_other_statements() -> Result<(), Box<dyn std::error::Error>> {
+    async fn the_other_statements() -> Result<(), Box<dyn std::error::Error>> {
         let mut sb = BaseCase::new(BrowserConfig::default()).await?;
         sb.context_click("#go").await?;
         sb.hover("#go").await?;

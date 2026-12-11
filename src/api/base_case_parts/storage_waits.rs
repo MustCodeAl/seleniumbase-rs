@@ -204,13 +204,14 @@ impl BaseCase {
     /// With [`RunSettingsBuilder::record_sleep`](crate::RunSettingsBuilder::record_sleep) on, the pause goes into the
     /// recording as a `sleep` action.
     pub async fn sleep(&self, seconds: f64) {
+        const MS_PER_SECOND: f64 = 1000.0;
         if self.run_settings.record_sleep() {
             self.record("sleep", None, Some(&seconds.to_string()));
         }
         let millis = if seconds <= 0.0 {
             0_u64
         } else {
-            (seconds * 1000.0) as u64
+            (seconds * MS_PER_SECOND) as u64
         };
         tokio::time::sleep(Duration::from_millis(millis)).await;
     }
@@ -599,11 +600,13 @@ impl BaseCase {
         if self.displayed_or_log(css, "click_if_visible").await {
             return self.click(css).await;
         }
+        const VISIBILITY_POLL_INTERVAL: Duration = Duration::from_millis(50);
+        const VISIBILITY_SETTLE_DELAY: Duration = Duration::from_millis(200);
         let deadline = std::time::Instant::now() + timeout;
         while std::time::Instant::now() < deadline {
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            tokio::time::sleep(VISIBILITY_POLL_INTERVAL).await;
             if self.displayed_or_log(css, "click_if_visible").await {
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                tokio::time::sleep(VISIBILITY_SETTLE_DELAY).await;
                 if self.displayed_or_log(css, "click_if_visible").await {
                     self.click(css).await?;
                 }
@@ -837,15 +840,19 @@ impl BaseCase {
         css: &Selector,
         path: &Path,
     ) -> Result<(), SeleniumBaseError> {
+        const FILE_INPUT_WAIT_SECS: u64 = 10;
         self.record_selector("choose_file", css, Some(&path.to_string_lossy()));
         let selector = shadow_find::checked(css)?;
-        let element = self.session.wait_for_element(selector, 10).await?;
+        let element = self
+            .session
+            .wait_for_element(selector, FILE_INPUT_WAIT_SECS)
+            .await?;
 
         let abs_path = tokio::fs::canonicalize(path).await.map_err(|e| {
             SeleniumBaseError::assertion_failed(format!("File not found: {e:#}")).with_source(e)
         })?;
 
-        // For choose_file, we use send_keys with the absolute file path on an <input type="file">
+        // WebDriver uploads files by sending the canonical absolute path to the `<input type="file">`.
         let before = self.demo_page_before().await;
         element
             .send_keys(abs_path.to_string_lossy().as_ref())
@@ -896,8 +903,11 @@ impl BaseCase {
     }
 
     async fn find_element_inner(&mut self, css: &Selector) -> Result<Element, SeleniumBaseError> {
+        const FIND_ELEMENT_WAIT_SECS: u64 = 10;
         self.record_selector("find_element", css, None);
-        self.session.wait_for_element(css, 10).await
+        self.session
+            .wait_for_element(css, FIND_ELEMENT_WAIT_SECS)
+            .await
     }
 
     /// Returns all elements matching `css`, as [`Element`]s, possibly none.
@@ -936,14 +946,16 @@ impl BaseCase {
     }
 
     async fn slow_click_inner(&mut self, css: &Selector) -> Result<(), SeleniumBaseError> {
+        const SLOW_CLICK_WAIT_SECS: u64 = 10;
+        const SLOW_CLICK_HOVER_PAUSE: Duration = Duration::from_millis(500);
         self.record_selector("slow_click", css, None);
         let selector = shadow_find::checked(css)?;
         let element = self
             .session
-            .wait_for_element_clickable(selector, 10)
+            .wait_for_element_clickable(selector, SLOW_CLICK_WAIT_SECS)
             .await?;
         self.hover(css).await?;
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        tokio::time::sleep(SLOW_CLICK_HOVER_PAUSE).await;
         element.click().await?;
         Ok(())
     }
@@ -1131,7 +1143,8 @@ impl BaseCase {
                 self.session.switch_to_alert_accept().await?;
                 return Ok(());
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            const ALERT_POLL_INTERVAL: Duration = Duration::from_millis(50);
+            tokio::time::sleep(ALERT_POLL_INTERVAL).await;
         }
     }
 
@@ -1142,6 +1155,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::WaitTimeout`] if no alert appears within `timeout`
     /// seconds, or the driver error when dismissing the alert.
     pub async fn wait_for_and_dismiss_alert(&self, timeout: u64) -> Result<(), SeleniumBaseError> {
+        const ALERT_POLL_INTERVAL: Duration = Duration::from_millis(50);
         let start = std::time::Instant::now();
         let timeout_dur = Duration::from_secs(timeout);
         loop {
@@ -1155,7 +1169,7 @@ impl BaseCase {
                 self.session.switch_to_alert_dismiss().await?;
                 return Ok(());
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            tokio::time::sleep(ALERT_POLL_INTERVAL).await;
         }
     }
 

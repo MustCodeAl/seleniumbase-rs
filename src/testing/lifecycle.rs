@@ -144,13 +144,7 @@ pub(crate) struct Plan {
     pub list_fail_page: bool,
     /// Record the browser actions (`--rec`); the recorder installs itself in
     /// [`TestCase::prepare`].
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "read by the recorder's `TestCase::prepare` once it installs itself there"
-        )
-    )]
+    #[cfg(test)]
     pub recorder: bool,
     /// Where the folders of evidence go.
     pub logs_dir: PathBuf,
@@ -203,6 +197,7 @@ impl Plan {
             save_screenshot: settings.report.save_screenshot,
             no_screenshot: settings.report.no_screenshot,
             list_fail_page: settings.report.list_fail_page,
+            #[cfg(test)]
             recorder: settings.browser.has(LaunchSwitch::RecorderMode),
             logs_dir: logs_root().join(LATEST_LOGS_DIR),
             browser: settings.browser.kind.to_string(),

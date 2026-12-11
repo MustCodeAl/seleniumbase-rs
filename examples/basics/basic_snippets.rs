@@ -26,9 +26,6 @@ use seleniumbase_rs::{BaseCase, BrowserConfig, Result, tokio};
 async fn main() -> Result<()> {
     let site = Site::serve_demo()?;
 
-    // ------------------------------------------------------------------
-    // 1. Launch a browser
-    // ------------------------------------------------------------------
     // `BrowserConfig::default()` is headless Chrome driven over WebDriver.
     // Switch to `DriverMode::Uc` for undetected-chromium style launch args.
     let mut sb = BaseCase::new(BrowserConfig::default()).await?;
@@ -40,21 +37,20 @@ async fn main() -> Result<()> {
 }
 
 async fn snippets(sb: &mut BaseCase, site: &Site) -> Result<()> {
-    // ------------------------------------------------------------------
-    // 2. Open a URL
-    // ------------------------------------------------------------------
-    sb.open(&site.url(DEMO_PATH)).await?;
+    open_and_assert(sb, site).await?;
+    interact_with_form_and_menus(sb).await?;
+    run_js_cookies_and_artifacts(sb).await?;
+    handle_alert(sb).await
+}
 
-    // ------------------------------------------------------------------
-    // 3. Assertions
-    // ------------------------------------------------------------------
+async fn open_and_assert(sb: &mut BaseCase, site: &Site) -> Result<()> {
+    sb.open(&site.url(DEMO_PATH)).await?;
     sb.assert_title("Web Testing Page").await?;
     sb.assert_text("Demo Page", "h1").await?;
-    sb.assert_url(&site.url(DEMO_PATH)).await?;
+    sb.assert_url(&site.url(DEMO_PATH)).await
+}
 
-    // ------------------------------------------------------------------
-    // 4. Type text into an input and click a button
-    // ------------------------------------------------------------------
+async fn interact_with_form_and_menus(sb: &mut BaseCase) -> Result<()> {
     // `click` and `type_text` wait for the element to be clickable or
     // visible first, so there is no need to sleep before them.
     sb.type_text("#username", "rustacean").await?;
@@ -62,30 +58,21 @@ async fn snippets(sb: &mut BaseCase, site: &Site) -> Result<()> {
     sb.click("#submit").await?;
     sb.assert_text("Signed in as rustacean", "#status").await?;
 
-    // ------------------------------------------------------------------
-    // 5. Hover and scroll
-    // ------------------------------------------------------------------
     sb.hover("nav .menu").await?;
     sb.assert_element_visible("#submenu").await?;
     sb.scroll_to("#footer").await?;
     sb.scroll_to_bottom().await?;
 
-    // ------------------------------------------------------------------
-    // 6. Select a dropdown option
-    // ------------------------------------------------------------------
     sb.select("#country", "Germany").await?;
     sb.select_option_by_value("#language", "de").await?;
     println!("country now: {}", sb.value("#country").await?);
+    Ok(())
+}
 
-    // ------------------------------------------------------------------
-    // 7. Run JavaScript
-    // ------------------------------------------------------------------
+async fn run_js_cookies_and_artifacts(sb: &mut BaseCase) -> Result<()> {
     let title = sb.execute_script("return document.title;").await?;
     println!("page title via JS: {}", title.as_str().unwrap_or_default());
 
-    // ------------------------------------------------------------------
-    // 8. Cookies
-    // ------------------------------------------------------------------
     // Cookies need a real origin, which is why the page is served over HTTP.
     sb.add_cookie(&seleniumbase_rs::Cookie::new("session", "abc123"))
         .await?;
@@ -93,19 +80,15 @@ async fn snippets(sb: &mut BaseCase, site: &Site) -> Result<()> {
         println!("session cookie: {}={}", session.name, session.value);
     }
 
-    // ------------------------------------------------------------------
-    // 9. Screenshot
-    // ------------------------------------------------------------------
     // The name must be a plain file name; the file lands in `latest_logs/`.
     let screenshot = sb.save_screenshot("basic_snippets.png").await?;
     println!("screenshot saved to {}", screenshot.display());
+    Ok(())
+}
 
-    // ------------------------------------------------------------------
-    // 10. Handle an alert
-    // ------------------------------------------------------------------
+async fn handle_alert(sb: &mut BaseCase) -> Result<()> {
     // The page raises the alert a moment after the click, so wait for it.
     sb.click("#alertButton").await?;
     sb.wait_for_and_accept_alert(5).await?;
-
     Ok(())
 }

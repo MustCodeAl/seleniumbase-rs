@@ -267,7 +267,18 @@ async fn a_website_that_asks_for_a_password_never_gets_the_proxy_account() {
 
     // The "website" answers `401` once the proxy has its password.
     let _loaded = sb.open(&format!("http://{SITE}/site-auth")).await;
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        let ready = {
+            let guard = seen.lock().expect("the test lock");
+            guard.proxy_logins >= 1 && guard.website_prompts >= 1
+        };
+        if ready {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let _ = sb.execute_script("return document.readyState;").await;
     sb.quit().await.expect("quit");
     proxy.abort();
 

@@ -408,7 +408,10 @@ mod tests {
 
         {
             let _guard = scope(BrowserOp::Navigate);
-            std::thread::sleep(Duration::from_millis(1));
+            let started = std::time::Instant::now();
+            while started.elapsed().is_zero() {
+                std::hint::spin_loop();
+            }
         }
 
         let snapshot = report();

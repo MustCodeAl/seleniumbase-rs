@@ -118,7 +118,18 @@ async fn a_website_that_asks_for_a_password_never_gets_the_proxy_account() {
 
     // The navigation is answered `401` by the "website" once the proxy has its password.
     let _loaded = page.goto(format!("http://{SITE}/")).await;
-    tokio::time::sleep(SETTLE).await;
+    let deadline = std::time::Instant::now() + SETTLE.max(Duration::from_secs(5));
+    while std::time::Instant::now() < deadline {
+        let ready = {
+            let guard = seen.lock().expect("the test lock");
+            guard.proxy_logins >= 1 && guard.website_prompts >= 1
+        };
+        if ready {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let _ = page.evaluate("document.readyState").await;
     browser.close().await.expect("Chrome closes");
     proxy.abort();
 

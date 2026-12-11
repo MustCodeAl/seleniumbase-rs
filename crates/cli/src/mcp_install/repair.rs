@@ -121,7 +121,9 @@ pub fn examine(
                 location,
                 issues: vec![Issue {
                     entry: None,
-                    finding: Finding::ConfigUnreadable { why },
+                    finding: Finding::ConfigUnreadable {
+                        why: why.to_string(),
+                    },
                 }],
                 write: Vec::new(),
                 remove: Vec::new(),

@@ -287,7 +287,7 @@ impl GridLaunch {
                         "the Grid {} exited at once ({status}). End of {}:\n{}",
                         self.role.as_str(),
                         log_path.display(),
-                        log_tail(log_path, 15)
+                        log_tail(log_path, LOG_TAIL_LINES)
                     ),
                 ));
             }
@@ -479,7 +479,7 @@ impl GridProcess {
                 record.role.as_str(),
                 record.pid,
                 record.log.display(),
-                log_tail(&record.log, 15)
+                log_tail(&record.log, LOG_TAIL_LINES)
             )),
             RunState::Running(_) | RunState::NotRunning => None,
         })
@@ -508,7 +508,7 @@ impl GridProcess {
         signal(record.pid, SignalKind::Graceful)?;
         if !wait_until_gone(&record, grace)? {
             signal(record.pid, SignalKind::Force)?;
-            if !wait_until_gone(&record, Duration::from_secs(5))? {
+            if !wait_until_gone(&record, FORCE_STOP_WAIT)? {
                 return Err(SeleniumBaseError::browser_launch(
                     format!("process {}", record.pid),
                     "the Grid did not stop even when forced",
@@ -558,7 +558,8 @@ fn spawn_patiently(command: &mut Command) -> std::io::Result<std::process::Child
     loop {
         match command.spawn() {
             Err(error)
-                if error.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 10 =>
+                if error.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && attempts < MAX_BUSY_SPAWN_ATTEMPTS =>
             {
                 attempts += 1;
                 std::thread::sleep(POLL);
@@ -567,6 +568,10 @@ fn spawn_patiently(command: &mut Command) -> std::io::Result<std::process::Child
         }
     }
 }
+
+const LOG_TAIL_LINES: usize = 15;
+const FORCE_STOP_WAIT: Duration = Duration::from_secs(5);
+const MAX_BUSY_SPAWN_ATTEMPTS: usize = 10;
 
 /// The last `lines` lines of a text file, or a note if it cannot be read.
 fn log_tail(path: &Path, lines: usize) -> String {
@@ -995,10 +1000,10 @@ mod tests {
 
         #[test]
         fn a_grid_can_be_started_found_and_stopped() {
-            let f = fixture(GridRole::Hub, WAITS);
-            let launch = GridLaunch::hub(&f.jar).java(&f.java).port(4999);
+            let fix = fixture(GridRole::Hub, WAITS);
+            let launch = GridLaunch::hub(&fix.jar).java(&fix.java).port(4999);
 
-            let record = f
+            let record = fix
                 .process
                 .start(&launch, Duration::from_millis(200))
                 .unwrap();
@@ -1006,48 +1011,48 @@ mod tests {
             assert_eq!(record.role, GridRole::Hub);
             assert_eq!(record.port, 4999);
             assert_eq!(
-                f.process.state().unwrap(),
+                fix.process.state().unwrap(),
                 RunState::Running(record.clone())
             );
-            let log = log_with(&f.process.log_path(), "hub --port 4999");
+            let log = log_with(&fix.process.log_path(), "hub --port 4999");
             assert!(log.contains("fake java: -jar"), "{log}");
             assert!(log.contains("hub --port 4999"), "{log}");
 
-            let outcome = f.process.stop(Duration::from_secs(10)).unwrap();
+            let outcome = fix.process.stop(Duration::from_secs(10)).unwrap();
 
             assert_eq!(outcome, StopOutcome::Stopped(record));
-            assert_eq!(f.process.state().unwrap(), RunState::NotRunning);
-            assert!(!f.process.record_path().exists());
+            assert_eq!(fix.process.state().unwrap(), RunState::NotRunning);
+            assert!(!fix.process.record_path().exists());
         }
 
         #[test]
         fn a_second_start_while_running_is_refused_and_leaves_the_first_alone() {
-            let f = fixture(GridRole::Hub, WAITS);
-            let launch = GridLaunch::hub(&f.jar).java(&f.java);
-            let first = f
+            let fix = fixture(GridRole::Hub, WAITS);
+            let launch = GridLaunch::hub(&fix.jar).java(&fix.java);
+            let first = fix
                 .process
                 .start(&launch, Duration::from_millis(200))
                 .unwrap();
 
-            let error = f
+            let error = fix
                 .process
                 .start(&launch, Duration::from_millis(200))
                 .unwrap_err();
 
             assert!(error.to_string().contains("already running"), "{error}");
-            assert_eq!(f.process.state().unwrap(), RunState::Running(first));
-            f.process.stop(Duration::from_secs(10)).unwrap();
+            assert_eq!(fix.process.state().unwrap(), RunState::Running(first));
+            fix.process.stop(Duration::from_secs(10)).unwrap();
         }
 
         #[test]
         fn a_grid_that_dies_at_once_reports_the_end_of_its_log() {
-            let f = fixture(
+            let fix = fixture(
                 GridRole::Hub,
                 "echo 'Exception: Address already in use' >&2\nexit 3",
             );
-            let launch = GridLaunch::hub(&f.jar).java(&f.java);
+            let launch = GridLaunch::hub(&fix.jar).java(&fix.java);
 
-            let error = f
+            let error = fix
                 .process
                 .start(&launch, Duration::from_secs(20))
                 .unwrap_err();
@@ -1055,61 +1060,58 @@ mod tests {
             let shown = error.to_string();
             assert!(shown.contains("exited at once"), "{shown}");
             assert!(shown.contains("Address already in use"), "{shown}");
-            assert_eq!(f.process.state().unwrap(), RunState::NotRunning);
+            assert_eq!(fix.process.state().unwrap(), RunState::NotRunning);
         }
 
         #[test]
         fn a_record_whose_process_id_belongs_to_someone_else_is_never_killed() {
-            let f = fixture(GridRole::Hub, WAITS);
-            fs::create_dir_all(f.process.record_path().parent().unwrap()).unwrap();
-            // The test process itself: alive, but not a Selenium Grid.
+            let fix = fixture(GridRole::Hub, WAITS);
+            fs::create_dir_all(fix.process.record_path().parent().unwrap()).unwrap();
             let impostor = GridRecord {
                 role: GridRole::Hub,
                 pid: std::process::id(),
-                jar: f.jar.clone(),
+                jar: fix.jar.clone(),
                 port: 4444,
                 started_at: 0,
-                log: f.process.log_path(),
+                log: fix.process.log_path(),
             };
             fs::write(
-                f.process.record_path(),
+                fix.process.record_path(),
                 serde_json::to_vec(&impostor).unwrap(),
             )
             .unwrap();
 
             assert_eq!(
-                f.process.state().unwrap(),
+                fix.process.state().unwrap(),
                 RunState::Stale(impostor.clone())
             );
-            let outcome = f.process.stop(Duration::from_millis(100)).unwrap();
+            let outcome = fix.process.stop(Duration::from_millis(100)).unwrap();
 
             assert_eq!(outcome, StopOutcome::StaleRemoved(impostor));
-            assert!(!f.process.record_path().exists());
-            // Still here to assert it.
+            assert!(!fix.process.record_path().exists());
         }
 
         #[test]
         fn a_record_of_a_dead_process_is_stale_and_a_new_start_replaces_it() {
-            let f = fixture(GridRole::Hub, WAITS);
-            fs::create_dir_all(f.process.record_path().parent().unwrap()).unwrap();
-            // Start and stop one to learn a pid that is certainly gone.
-            let launch = GridLaunch::hub(&f.jar).java(&f.java);
-            let old = f
+            let fix = fixture(GridRole::Hub, WAITS);
+            fs::create_dir_all(fix.process.record_path().parent().unwrap()).unwrap();
+            let launch = GridLaunch::hub(&fix.jar).java(&fix.java);
+            let old = fix
                 .process
                 .start(&launch, Duration::from_millis(200))
                 .unwrap();
-            f.process.stop(Duration::from_secs(10)).unwrap();
-            fs::write(f.process.record_path(), serde_json::to_vec(&old).unwrap()).unwrap();
-            assert_eq!(f.process.state().unwrap(), RunState::Stale(old.clone()));
+            fix.process.stop(Duration::from_secs(10)).unwrap();
+            fs::write(fix.process.record_path(), serde_json::to_vec(&old).unwrap()).unwrap();
+            assert_eq!(fix.process.state().unwrap(), RunState::Stale(old.clone()));
 
-            let fresh = f
+            let fresh = fix
                 .process
                 .start(&launch, Duration::from_millis(200))
                 .unwrap();
 
             assert_ne!(fresh.pid, old.pid);
-            assert_eq!(f.process.state().unwrap(), RunState::Running(fresh));
-            f.process.stop(Duration::from_secs(10)).unwrap();
+            assert_eq!(fix.process.state().unwrap(), RunState::Running(fresh));
+            fix.process.stop(Duration::from_secs(10)).unwrap();
         }
 
         #[test]
@@ -1140,16 +1142,16 @@ mod tests {
 
         #[test]
         fn a_grid_that_ignores_the_polite_request_is_forced() {
-            let f = fixture(GridRole::Hub, "trap '' TERM\nwhile true; do sleep 1; done");
-            let launch = GridLaunch::hub(&f.jar).java(&f.java);
-            f.process
+            let fix = fixture(GridRole::Hub, "trap '' TERM\nwhile true; do sleep 1; done");
+            let launch = GridLaunch::hub(&fix.jar).java(&fix.java);
+            fix.process
                 .start(&launch, Duration::from_millis(200))
                 .unwrap();
 
-            let outcome = f.process.stop(Duration::from_millis(300)).unwrap();
+            let outcome = fix.process.stop(Duration::from_millis(300)).unwrap();
 
             assert!(matches!(outcome, StopOutcome::Stopped(_)));
-            assert_eq!(f.process.state().unwrap(), RunState::NotRunning);
+            assert_eq!(fix.process.state().unwrap(), RunState::NotRunning);
         }
     }
 }

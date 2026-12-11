@@ -152,7 +152,7 @@ impl Parser<'_> {
                 }
                 "function" => {
                     self.bump();
-                    self.js_function_decl(AsyncMode::Sync, start)?
+                    self.js_function_decl(start)?
                 }
                 "async"
                     if self.is_ident_at(1, "function")
@@ -160,7 +160,7 @@ impl Parser<'_> {
                 {
                     self.bump();
                     self.bump();
-                    self.js_function_decl(AsyncMode::Async, start)?
+                    self.js_function_decl(start)?
                 }
                 "return" => {
                     self.bump();
@@ -213,7 +213,7 @@ impl Parser<'_> {
     fn js_at_statement_end(&self) -> bool {
         match self.peek() {
             None => true,
-            Some(t) => t.nl_before || matches!(t.tok, Tok::Punct(";" | "}")),
+            Some(token) => token.nl_before || matches!(token.tok, Tok::Punct(";" | "}")),
         }
     }
 
@@ -297,59 +297,59 @@ impl Parser<'_> {
     }
 
     fn collect_pattern_names(&mut self, names: &mut Vec<String>) -> PResult<()> {
-        self.guarded(|p| {
-            let object = p.is_punct("{");
+        self.guarded(|parser| {
+            let object = parser.is_punct("{");
             let close = if object { "}" } else { "]" };
-            p.bump();
+            parser.bump();
             loop {
-                if p.is_punct(close) {
-                    p.bump();
+                if parser.is_punct(close) {
+                    parser.bump();
                     return Ok(());
                 }
-                if p.is_punct(",") {
-                    p.bump();
+                if parser.is_punct(",") {
+                    parser.bump();
                     continue;
                 }
-                if p.is_punct("...") {
-                    p.bump();
+                if parser.is_punct("...") {
+                    parser.bump();
                 }
-                if p.is_punct("{") || p.is_punct("[") {
-                    p.collect_pattern_names(names)?;
+                if parser.is_punct("{") || parser.is_punct("[") {
+                    parser.collect_pattern_names(names)?;
                 } else {
-                    let key = match p.tok() {
+                    let key = match parser.tok() {
                         Some(Tok::Ident(name) | Tok::Str(name)) => name.clone(),
-                        _ => return Err(format!("unexpected {} in a pattern", p.describe())),
+                        _ => return Err(format!("unexpected {} in a pattern", parser.describe())),
                     };
-                    p.bump();
-                    if object && p.is_punct(":") {
-                        p.bump();
-                        if p.is_punct("{") || p.is_punct("[") {
-                            p.collect_pattern_names(names)?;
+                    parser.bump();
+                    if object && parser.is_punct(":") {
+                        parser.bump();
+                        if parser.is_punct("{") || parser.is_punct("[") {
+                            parser.collect_pattern_names(names)?;
                         } else {
-                            names.push(p.expect_ident()?);
+                            names.push(parser.expect_ident()?);
                         }
                     } else {
                         names.push(key);
                     }
                 }
-                if p.is_punct("=") {
-                    p.bump();
-                    p.expr()?;
+                if parser.is_punct("=") {
+                    parser.bump();
+                    parser.expr()?;
                 }
-                if !p.is_punct(",") && !p.is_punct(close) {
-                    return Err(format!("unexpected {} in a pattern", p.describe()));
+                if !parser.is_punct(",") && !parser.is_punct(close) {
+                    return Err(format!("unexpected {} in a pattern", parser.describe()));
                 }
             }
         })
     }
 
-    fn js_function_decl(&mut self, async_mode: AsyncMode, start: usize) -> PResult<StmtKind> {
+    fn js_function_decl(&mut self, start: usize) -> PResult<StmtKind> {
         let first = self.pos;
         if self.is_punct("*") {
             return Err("generator functions are not read".to_owned());
         }
         let name = self.expect_ident()?;
-        let func = self.js_function_rest(async_mode, start, first)?;
+        let func = self.js_function_rest(start, first)?;
         Ok(StmtKind::FuncDef {
             name,
             func,
@@ -358,12 +358,7 @@ impl Parser<'_> {
     }
 
     /// Parameters, an optional return type and a `{}` body.
-    fn js_function_rest(
-        &mut self,
-        async_mode: AsyncMode,
-        start: usize,
-        first: usize,
-    ) -> PResult<Function> {
+    fn js_function_rest(&mut self, start: usize, first: usize) -> PResult<Function> {
         if self.is_punct("<") {
             self.skip_angles();
         }
@@ -386,7 +381,6 @@ impl Parser<'_> {
         Ok(self.function(
             params,
             FnBody::Block(body),
-            async_mode,
             start,
             first,
             TypeSyntax::from_has_types(typescript),
@@ -397,7 +391,6 @@ impl Parser<'_> {
         &self,
         params: Vec<Param>,
         body: FnBody,
-        async_mode: AsyncMode,
         start: usize,
         first: usize,
         syntax: TypeSyntax,
@@ -420,7 +413,6 @@ impl Parser<'_> {
         Function {
             params,
             body,
-            is_async: async_mode == AsyncMode::Async,
             start,
             end: self.prev_end(),
             names,
@@ -562,10 +554,6 @@ impl Parser<'_> {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Python statements
-    // ------------------------------------------------------------------
-
     fn py_block(&mut self, out: &mut Vec<Stmt>, indent: usize) {
         while let Some(token) = self.peek() {
             if token.col < indent && token.line_start {
@@ -621,19 +609,19 @@ impl Parser<'_> {
                     }
                 }
                 if self.is_ident("def") {
-                    self.py_def(decorators, AsyncMode::Sync, indent, start)?
+                    self.py_def(decorators, indent, start)?
                 } else if self.is_ident("async") && self.is_ident_at(1, "def") {
                     self.bump();
-                    self.py_def(decorators, AsyncMode::Async, indent, start)?
+                    self.py_def(decorators, indent, start)?
                 } else {
                     self.skip_py_compound(indent);
                     StmtKind::Unsupported("a decorated class".to_owned())
                 }
             }
-            "def" => self.py_def(Vec::new(), AsyncMode::Sync, indent, start)?,
+            "def" => self.py_def(Vec::new(), indent, start)?,
             "async" if self.is_ident_at(1, "def") => {
                 self.bump();
-                self.py_def(Vec::new(), AsyncMode::Async, indent, start)?
+                self.py_def(Vec::new(), indent, start)?
             }
             "async" if self.is_ident_at(1, "with") => {
                 self.bump();
@@ -759,13 +747,7 @@ impl Parser<'_> {
         Ok(StmtKind::Expr(expr))
     }
 
-    fn py_def(
-        &mut self,
-        decorators: Vec<Expr>,
-        async_mode: AsyncMode,
-        indent: usize,
-        start: usize,
-    ) -> PResult<StmtKind> {
+    fn py_def(&mut self, decorators: Vec<Expr>, indent: usize, start: usize) -> PResult<StmtKind> {
         let first = self.pos;
         self.bump();
         let name = self.expect_ident()?;
@@ -782,14 +764,7 @@ impl Parser<'_> {
         }
         self.expect_punct(":")?;
         let body = self.py_suite(indent)?;
-        let func = self.function(
-            params,
-            FnBody::Block(body),
-            async_mode,
-            start,
-            first,
-            TypeSyntax::Plain,
-        );
+        let func = self.function(params, FnBody::Block(body), start, first, TypeSyntax::Plain);
         Ok(StmtKind::FuncDef {
             name,
             func,
@@ -911,10 +886,6 @@ impl Parser<'_> {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Expressions
-    // ------------------------------------------------------------------
-
     fn expr(&mut self) -> PResult<Expr> {
         self.guarded(Self::conditional)
     }
@@ -957,13 +928,13 @@ impl Parser<'_> {
         if self.python() && level == 2 {
             if self.is_ident("not") && !self.at_line_end() {
                 self.bump();
-                let operand = self.guarded(|p| p.binary(2))?;
+                let operand = self.guarded(|parser| parser.binary(level))?;
                 return Ok(Expr::Unary {
                     op: "not",
                     operand: Box::new(operand),
                 });
             }
-            return self.binary(3);
+            return self.binary(level + 1);
         }
         let mut left = self.binary(level + 1)?;
         loop {
@@ -986,7 +957,7 @@ impl Parser<'_> {
     /// Consumes a binary operator of this level, if one is next.
     fn binary_op(&mut self, ops: &[&'static str]) -> Option<&'static str> {
         let word = match self.tok()? {
-            Tok::Punct(p) => *p,
+            Tok::Punct(punct) => *punct,
             Tok::Ident(name) => match name.as_str() {
                 "in" => "in",
                 "instanceof" => "instanceof",
@@ -1012,12 +983,14 @@ impl Parser<'_> {
     }
 
     fn unary(&mut self) -> PResult<Expr> {
-        self.guarded(|p| {
-            let op = match p.tok() {
-                Some(Tok::Punct(op @ ("!" | "-" | "+" | "~"))) if !(p.python() && *op == "!") => {
+        self.guarded(|parser| {
+            let op = match parser.tok() {
+                Some(Tok::Punct(op @ ("!" | "-" | "+" | "~")))
+                    if !(parser.python() && *op == "!") =>
+                {
                     Some(*op)
                 }
-                Some(Tok::Ident(word)) if !p.python() => match word.as_str() {
+                Some(Tok::Ident(word)) if !parser.python() => match word.as_str() {
                     "typeof" => Some("typeof"),
                     "void" => Some("void"),
                     "delete" => Some("delete"),
@@ -1026,36 +999,36 @@ impl Parser<'_> {
                 _ => None,
             };
             if let Some(op) = op {
-                p.bump();
-                let operand = p.unary()?;
+                parser.bump();
+                let operand = parser.unary()?;
                 return Ok(Expr::Unary {
                     op,
                     operand: Box::new(operand),
                 });
             }
-            if p.is_ident("await") {
-                p.bump();
-                return Ok(Expr::Await(Box::new(p.unary()?)));
+            if parser.is_ident("await") {
+                parser.bump();
+                return Ok(Expr::Await(Box::new(parser.unary()?)));
             }
-            if !p.python() && (p.is_punct("++") || p.is_punct("--")) {
-                p.bump();
-                p.unary()?;
+            if !parser.python() && (parser.is_punct("++") || parser.is_punct("--")) {
+                parser.bump();
+                parser.unary()?;
                 return Ok(Expr::Opaque);
             }
-            if !p.python() && p.is_ident("new") {
-                p.bump();
-                let callee = p.primary()?;
+            if !parser.python() && parser.is_ident("new") {
+                parser.bump();
+                let callee = parser.primary()?;
                 let mut callee = callee;
-                while p.is_punct(".") {
-                    p.bump();
-                    let property = p.expect_ident()?;
+                while parser.is_punct(".") {
+                    parser.bump();
+                    let property = parser.expect_ident()?;
                     callee = Expr::Member {
                         object: Box::new(callee),
                         property,
                     };
                 }
-                let args = if p.is_punct("(") {
-                    p.call_args()?
+                let args = if parser.is_punct("(") {
+                    parser.call_args()?
                 } else {
                     Vec::new()
                 };
@@ -1063,10 +1036,10 @@ impl Parser<'_> {
                     callee: Box::new(callee),
                     args,
                 };
-                return p.postfix_from(made);
+                return parser.postfix_from(made);
             }
-            let primary = p.primary()?;
-            p.postfix_from(primary)
+            let primary = parser.primary()?;
+            parser.postfix_from(primary)
         })
     }
 
@@ -1277,7 +1250,7 @@ impl Parser<'_> {
                 if matches!(self.tok(), Some(Tok::Ident(_))) {
                     self.bump();
                 }
-                let func = self.js_function_rest(AsyncMode::Sync, start, first)?;
+                let func = self.js_function_rest(start, first)?;
                 return Ok(Expr::Function(Box::new(func)));
             }
             if name == "async" {
@@ -1289,7 +1262,7 @@ impl Parser<'_> {
                     if matches!(self.tok(), Some(Tok::Ident(_))) {
                         self.bump();
                     }
-                    let func = self.js_function_rest(AsyncMode::Async, start, first)?;
+                    let func = self.js_function_rest(start, first)?;
                     return Ok(Expr::Function(Box::new(func)));
                 }
                 if next_same_line
@@ -1322,14 +1295,20 @@ impl Parser<'_> {
         match self.toks.get(close + 1).map(|t| &t.tok) {
             Some(Tok::Punct("=>")) => true,
             Some(Tok::Punct(":")) => {
-                // A return type, then `=>`.
+                // Bound lookahead so malformed return-type annotations cannot scan the whole file.
+                const ARROW_RETURN_TYPE_LOOKAHEAD: usize = 64;
                 let mut depth = 0_usize;
-                for token in self.toks.iter().skip(close + 2).take(64) {
+                for token in self
+                    .toks
+                    .iter()
+                    .skip(close + 2)
+                    .take(ARROW_RETURN_TYPE_LOOKAHEAD)
+                {
                     match token.tok {
                         Tok::Punct("=>") if depth == 0 => return true,
                         Tok::Punct("(" | "[" | "{" | "<") => depth += 1,
                         Tok::Punct(")" | "]" | "}" | ">") => match depth.checked_sub(1) {
-                            Some(d) => depth = d,
+                            Some(next_depth) => depth = next_depth,
                             None => return false,
                         },
                         Tok::Punct(";" | ",") if depth == 0 => return false,
@@ -1377,7 +1356,6 @@ impl Parser<'_> {
         let func = self.function(
             params,
             body,
-            async_mode,
             start,
             first,
             TypeSyntax::from_has_types(typescript),
@@ -1444,8 +1422,8 @@ impl Parser<'_> {
                         self.bump();
                         key
                     }
-                    Some(Tok::Num(n)) => {
-                        let key = format_number(*n);
+                    Some(Tok::Num(num)) => {
+                        let key = format_number(*num);
                         self.bump();
                         key
                     }
@@ -1462,7 +1440,7 @@ impl Parser<'_> {
                 } else if self.is_punct("(") {
                     let start = self.peek().map_or(0, |t| t.start);
                     let first = self.pos;
-                    self.js_function_rest(AsyncMode::Sync, start, first)?;
+                    self.js_function_rest(start, first)?;
                     entries.push((key, Expr::Opaque));
                 } else if self.is_punct(",") || self.is_punct("}") {
                     entries.push((key.clone(), Expr::Ident(key)));

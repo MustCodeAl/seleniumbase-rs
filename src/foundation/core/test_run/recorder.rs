@@ -18,10 +18,6 @@ use crate::error::Result;
 use crate::error::ResultExt;
 use crate::error::SeleniumBaseError;
 
-// ---------------------------------------------------------------------------
-// The recorder
-// ---------------------------------------------------------------------------
-
 /// What one test writes to its [`TestRun`]: its evidence, and its result.
 ///
 /// Make one with [`TestRun::start`]. Call [`on_failure`](Self::on_failure) or

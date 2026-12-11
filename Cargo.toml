@@ -14,7 +14,7 @@ resolver = "2"
 
 # Shared by workspace packages, so the command line and CDP facade match the library's version.
 [workspace.package]
-version = "0.16.0"
+version = "0.16.1"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -23,7 +23,7 @@ repository = "https://github.com/MustCodeAl/seleniumbase-rs"
 # One version for each crate more than one package of the workspace uses (M-CARGO-WORKSPACE);
 # a package adds its own features with `{ workspace = true, features = [...] }`.
 [workspace.dependencies]
-seleniumbase-rs = { version = "0.16.0", path = "." }
+seleniumbase-rs = { version = "0.16.1", path = "." }
 dirs = "7.0"
 jiff = "0.2.38"
 regex = "1.13"
@@ -379,10 +379,10 @@ image = { version = "0.25", optional = true, default-features = false, features 
 # `Plugin` a built-in implements is not the one this crate calls.
 # `tests/plugin_features.rs` fails when they differ. A plugin crate added with
 # `cargo add --git` needs the same `--rev` (see docs/plugins/selecting.mdx).
-seleniumbase-rs-plugin = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "674948e6d4936a63bc71196c3a7c13a493e8b95d", optional = true }
-seleniumbase-rs-plugins-builtin = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "674948e6d4936a63bc71196c3a7c13a493e8b95d", optional = true }
-seleniumbase-rs-plugin-block-resources = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "674948e6d4936a63bc71196c3a7c13a493e8b95d", optional = true }
-seleniumbase-rs-plugin-imap = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "674948e6d4936a63bc71196c3a7c13a493e8b95d", optional = true }
+seleniumbase-rs-plugin = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0787189fe6fcc45c810f2e2cf41cf0058b653647", optional = true }
+seleniumbase-rs-plugins-builtin = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0787189fe6fcc45c810f2e2cf41cf0058b653647", optional = true }
+seleniumbase-rs-plugin-block-resources = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0787189fe6fcc45c810f2e2cf41cf0058b653647", optional = true }
+seleniumbase-rs-plugin-imap = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0787189fe6fcc45c810f2e2cf41cf0058b653647", optional = true }
 # `visual`: structural similarity (SSIM) between a screenshot and its baseline.
 # MIT; no default features; brings rayon and itertools, and `image` without
 # defaults (the PNG codec comes from the `image` line above).

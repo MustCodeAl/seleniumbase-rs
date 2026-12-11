@@ -160,7 +160,7 @@ impl Translator<'_> {
                     self.needs.selector_buf = true;
                     out.push_str(&format!(".locator(Selector::has_text({}))", rust_str(text)));
                 }
-                Step::Nth(n) => out.push_str(&format!(".nth({n})")),
+                Step::Nth(pos) => out.push_str(&format!(".nth({pos})")),
                 Step::Last => out.push_str(".last()"),
                 Step::Visible => out.push_str(".visible()"),
             }
@@ -221,15 +221,15 @@ impl Translator<'_> {
             "first" => Ok(Ev::Locator(format!("{locator}.first()"))),
             "last" => Ok(Ev::Locator(format!("{locator}.last()"))),
             "nth" => {
-                let n = self.number(args.need(0, "the index")?)?;
-                match whole(n) {
-                    Some(n) => Ok(Ev::Locator(format!("{locator}.nth({n})"))),
-                    None if n == -1.0 => Ok(Ev::Locator(format!("{locator}.last()"))),
-                    None if n < 0.0 => {
-                        let offset = ((-n) as usize).saturating_sub(1);
+                let idx = self.number(args.need(0, "the index")?)?;
+                match whole(idx) {
+                    Some(pos) => Ok(Ev::Locator(format!("{locator}.nth({pos})"))),
+                    None if idx == -1.0 => Ok(Ev::Locator(format!("{locator}.last()"))),
+                    None if idx < 0.0 => {
+                        let offset = ((-idx) as usize).saturating_sub(1);
                         Ok(Ev::Locator(format!("{locator}.iter().rev().nth({offset})")))
                     }
-                    None => Err(format!("`nth({n})` is not converted")),
+                    None => Err(format!("`nth({idx})` is not converted")),
                 }
             }
             "filter" => {
@@ -617,10 +617,6 @@ impl Translator<'_> {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Keyboard and mouse
-    // ------------------------------------------------------------------
-
     pub(super) fn keyboard_method(&mut self, name: &str, args: &[Arg]) -> TResult<Ev> {
         let args = Args::new(args)?;
         match name {
@@ -694,10 +690,6 @@ impl Translator<'_> {
         Ok(code(format!("page.mouse().{method}({point}).await?;")))
     }
 
-    // ------------------------------------------------------------------
-    // Assertions
-    // ------------------------------------------------------------------
-
     pub(super) fn subject(&mut self, expr: &Expr) -> TResult<Subject> {
         match self.eval(expr)? {
             Ev::Page => Ok(Subject::Page),
@@ -734,10 +726,10 @@ impl Translator<'_> {
             Subject::Locator(code) => self.locator_matcher(&code, expectation.negate, &name, &args),
             Subject::List(code) => match name.as_str() {
                 "toHaveLength" | "lengthOf" | "length" | "toHaveCount" => {
-                    let n = self.whole_number(args.need(0, "the count")?, "the count")?;
+                    let count = self.whole_number(args.need(0, "the count")?, "the count")?;
                     Ok(Ev::Lines(vec![Line::Code(eq_line(
                         &format!("{code}.count().await?"),
-                        &n.to_string(),
+                        &count.to_string(),
                         expectation.negate,
                     ))]))
                 }
@@ -908,7 +900,7 @@ impl Translator<'_> {
         negate: bool,
     ) -> TResult<String> {
         match (ty, self.eval_expected(expected)?) {
-            (Ty::Bool, Ev::Lit(Lit::Bool(b))) => Ok(assert_line(subject, b == negate)),
+            (Ty::Bool, Ev::Lit(Lit::Bool(flag))) => Ok(assert_line(subject, flag == negate)),
             (Ty::Str | Ty::Json, Ev::Lit(Lit::Str(text))) => {
                 Ok(eq_line(subject, &rust_str(&text), negate))
             }
@@ -921,20 +913,20 @@ impl Translator<'_> {
             (Ty::OptStr, Ev::Lit(Lit::Null)) => {
                 Ok(assert_line(&format!("{subject}.is_none()"), negate))
             }
-            (Ty::Count, Ev::Lit(Lit::Num(n))) => Ok(eq_line(
+            (Ty::Count, Ev::Lit(Lit::Num(num))) => Ok(eq_line(
                 subject,
-                &whole(n).ok_or_else(not_converted)?.to_string(),
+                &whole(num).ok_or_else(not_converted)?.to_string(),
                 negate,
             )),
             (Ty::Count, Ev::Value(other, Ty::Count)) => Ok(eq_line(subject, &other, negate)),
-            (Ty::Json, Ev::Lit(Lit::Num(n))) => {
-                let number = whole(n)
-                    .map(|n| n.to_string())
-                    .or_else(|| float(n))
+            (Ty::Json, Ev::Lit(Lit::Num(num))) => {
+                let number = whole(num)
+                    .map(|val| val.to_string())
+                    .or_else(|| float(num))
                     .ok_or_else(not_converted)?;
                 Ok(eq_line(subject, &number, negate))
             }
-            (Ty::Json, Ev::Lit(Lit::Bool(b))) => Ok(eq_line(subject, &b.to_string(), negate)),
+            (Ty::Json, Ev::Lit(Lit::Bool(flag))) => Ok(eq_line(subject, &flag.to_string(), negate)),
             (Ty::Json, Ev::Lit(Lit::Null)) => {
                 Ok(assert_line(&format!("{subject}.is_null()"), negate))
             }
@@ -980,18 +972,18 @@ impl Translator<'_> {
         expected: Option<&Expr>,
         negate: bool,
     ) -> TResult<String> {
-        let Ev::Lit(Lit::Num(n)) = self.eval_expected(expected)? else {
+        let Ev::Lit(Lit::Num(num)) = self.eval_expected(expected)? else {
             return Err(not_converted());
         };
         if ty != Ty::Count {
             return Err(not_converted());
         }
-        let n = whole(n).ok_or_else(not_converted)?;
+        let count = whole(num).ok_or_else(not_converted)?;
         let op = ORDER_OPS
             .iter()
             .find_map(|&(kind, symbol)| (kind == matcher).then_some(symbol))
             .ok_or_else(not_converted)?;
-        Ok(assert_line(&format!("{subject} {op} {n}"), negate))
+        Ok(assert_line(&format!("{subject} {op} {count}"), negate))
     }
 
     fn assert_len_line(
@@ -1001,14 +993,14 @@ impl Translator<'_> {
         expected: Option<&Expr>,
         negate: bool,
     ) -> TResult<String> {
-        let Ev::Lit(Lit::Num(n)) = self.eval_expected(expected)? else {
+        let Ev::Lit(Lit::Num(num)) = self.eval_expected(expected)? else {
             return Err(not_converted());
         };
-        let n = whole(n).ok_or_else(not_converted)?;
+        let expected_len = whole(num).ok_or_else(not_converted)?;
         match ty {
             Ty::Str => Ok(eq_line(
                 &format!("{subject}.chars().count()"),
-                &n.to_string(),
+                &expected_len.to_string(),
                 negate,
             )),
             _ => Err(not_converted()),
@@ -1219,13 +1211,13 @@ impl Translator<'_> {
                 )))
             }
             "toHaveCount" => {
-                let n = self.whole_number(args.need(0, "the count")?, "the count")?;
+                let count = self.whole_number(args.need(0, "the count")?, "the count")?;
                 let options = args.options(1)?;
                 check_options(name, &options, &["timeout"])?;
                 let timeout = self.expect_timeout(&options)?;
                 let not = not_modifier(negate);
                 Ok(code(format!(
-                    "{locator}.expect(){timeout}{not}.to_have_count({n}).await?;"
+                    "{locator}.expect(){timeout}{not}.to_have_count({count}).await?;"
                 )))
             }
             _ => Err(format!("`expect(locator).{name}()` is not converted")),

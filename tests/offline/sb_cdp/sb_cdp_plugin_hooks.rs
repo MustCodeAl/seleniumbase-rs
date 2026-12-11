@@ -1170,11 +1170,19 @@ async fn the_protocol_events_a_plugin_named_reach_it_and_no_others() {
     );
     until(&log, 1).await;
     mock.emit("Page.frameNavigated", json!({}), Some("S1"));
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    mock.emit(
+        "Log.entryAdded",
+        json!({ "entry": { "text": "after" } }),
+        Some("S1"),
+    );
+    until(&log, 2).await;
 
     assert_eq!(
         entries(&log),
-        ["Log.entryAdded \"hello\" on cdp:127.0.0.1:0"]
+        [
+            "Log.entryAdded \"hello\" on cdp:127.0.0.1:0",
+            "Log.entryAdded \"after\" on cdp:127.0.0.1:0",
+        ]
     );
     browser.close().await.unwrap();
 }

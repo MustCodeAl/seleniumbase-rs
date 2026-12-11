@@ -33,6 +33,16 @@ const SCRIPT_CLICKS: [&str; 4] = ["js_cl", "js_ca", "jq_cl", "jq_ca"];
 /// The kinds that switch or set the frame.
 const FRAMES: [&str; 5] = ["sw_fr", "sw_dc", "sw_pf", "s_c_d", "s_c_f"];
 
+/// Python SeleniumBase rewrite-pass timing thresholds, in milliseconds.
+const CHECKBOX_CLICK_GAP_MS: i64 = 16;
+const CHECKBOX_JS_CLICK_GAP_MS: i64 = 42;
+const JS_ACTION_GAP_MS: i64 = 440;
+const JQUERY_ACTION_GAP_MS: i64 = 900;
+const FRAME_OPEN_GAP_MS: i64 = 4200;
+const REPEATED_OPEN_GAP_MS: i64 = 4800;
+const CLICK_OPEN_GAP_MS: i64 = 5200;
+const NAV_AFTER_ACTION_GAP_MS: i64 = 6500;
+
 fn is_open(kind: &str) -> bool {
     kind == "begin" || kind == "_url_"
 }
@@ -45,16 +55,19 @@ fn is_frame(kind: &str) -> bool {
     FRAMES.contains(&kind)
 }
 
-/// Python's `s[:-n]`.
-fn without_last(text: &str, n: usize) -> String {
-    let count = text.chars().count();
-    text.chars().take(count.saturating_sub(n)).collect()
+/// Python's `s[:-count]`.
+fn without_last(text: &str, count: usize) -> String {
+    let total = text.chars().count();
+    text.chars().take(total.saturating_sub(count)).collect()
 }
+
+const HASH_ROUTE_SUFFIX: &str = "/#/";
+const LOOKBACK_WINDOW: usize = 3;
 
 /// Python's `url[:-3] if url.endswith("/#/") else url[:-1] if url.endswith("/")`.
 fn trimmed(url: &str) -> String {
-    if url.ends_with("/#/") {
-        without_last(url, 3)
+    if url.ends_with(HASH_ROUTE_SUFFIX) {
+        without_last(url, HASH_ROUTE_SUFFIX.len())
     } else if url.ends_with('/') {
         without_last(url, 1)
     } else {
@@ -65,8 +78,8 @@ fn trimmed(url: &str) -> String {
 /// The same trim for the second URL, where Python writes `url1[:-3]` for the
 /// `/#/` case (a slip, kept: the heuristics were tuned around it).
 fn trimmed_second(first: &str, url: &str) -> String {
-    if url.ends_with("/#/") {
-        without_last(first, 3)
+    if url.ends_with(HASH_ROUTE_SUFFIX) {
+        without_last(first, HASH_ROUTE_SUFFIX.len())
     } else if url.ends_with('/') {
         without_last(url, 1)
     } else {
@@ -176,14 +189,14 @@ pub fn process(raw: Vec<RawAction>, start_ms: i64, origins_to_save: &[String]) -
 /// The harvest and `save_recorded_actions` call it on each tab.
 pub fn add_parent_frame_switches(tab: &mut Vec<RawAction>) {
     let len = tab.len();
-    for n in 0..len {
-        if n > 2
-            && tab[n - 2].kind == "sw_fr"
-            && tab[n - 1].kind == "sk_fo"
-            && tab[n].kind != "_url_"
+    for idx in 0..len {
+        if idx > 2
+            && tab[idx - 2].kind == "sw_fr"
+            && tab[idx - 1].kind == "sk_fo"
+            && tab[idx].kind != "_url_"
         {
-            let origin = tab[n - 2].detail.clone();
-            let time = tab[n].time_ms - 1;
+            let origin = tab[idx - 2].detail.clone();
+            let time = tab[idx].time_ms - 1;
             tab.push(RawAction::new(
                 "sw_pf",
                 Value::String(String::new()),
@@ -232,9 +245,9 @@ fn rename_skipped_opens(rows: &mut [RawAction]) {
 
 /// An open right after `sk_op` (a page opened in a new tab already) is skipped.
 fn skip_opens_after_a_skipped_open(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        if is_open(&rows[n].kind) && rows[n - 1].kind == "sk_op" {
-            "_skip".clone_into(&mut rows[n].kind);
+    for idx in 1..rows.len() {
+        if is_open(&rows[idx].kind) && rows[idx - 1].kind == "sk_op" {
+            "_skip".clone_into(&mut rows[idx].kind);
         }
     }
 }
@@ -244,17 +257,17 @@ fn skip_opens_after_a_skipped_open(rows: &mut [RawAction]) {
 /// The window is 16 ms after a click, 42 after a JavaScript click and 440
 /// after a jQuery click.
 fn fold_checkbox_clicks(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        let before = rows[n - 1].kind.as_str();
-        let elapsed = gap(rows, n, n - 1);
-        if rows[n].kind == "c_box"
-            && ((before == "click" && elapsed < 16)
-                || (before == "js_cl" && elapsed < 42)
-                || (before == "jq_cl" && elapsed < 440))
+    for idx in 1..rows.len() {
+        let before = rows[idx - 1].kind.as_str();
+        let elapsed = gap(rows, idx, idx - 1);
+        if rows[idx].kind == "c_box"
+            && ((before == "click" && elapsed < CHECKBOX_CLICK_GAP_MS)
+                || (before == "js_cl" && elapsed < CHECKBOX_JS_CLICK_GAP_MS)
+                || (before == "jq_cl" && elapsed < JS_ACTION_GAP_MS))
         {
-            "_skip".clone_into(&mut rows[n].kind);
-            if rows[n - 1].kind == "click" {
-                "ch_cl".clone_into(&mut rows[n - 1].kind);
+            "_skip".clone_into(&mut rows[idx].kind);
+            if rows[idx - 1].kind == "click" {
+                "ch_cl".clone_into(&mut rows[idx - 1].kind);
             }
         }
     }
@@ -262,25 +275,25 @@ fn fold_checkbox_clicks(rows: &mut [RawAction]) {
 
 /// A click right after a checkbox change (within 16 ms) replaces the change.
 fn skip_checkbox_before_click(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        if rows[n - 1].kind == "c_box"
-            && matches!(rows[n].kind.as_str(), "click" | "js_cl" | "jq_cl")
-            && gap(rows, n, n - 1) < 16
+    for idx in 1..rows.len() {
+        if rows[idx - 1].kind == "c_box"
+            && matches!(rows[idx].kind.as_str(), "click" | "js_cl" | "jq_cl")
+            && gap(rows, idx, idx - 1) < CHECKBOX_CLICK_GAP_MS
         {
-            "_skip".clone_into(&mut rows[n - 1].kind);
+            "_skip".clone_into(&mut rows[idx - 1].kind);
         }
     }
 }
 
 /// An open of the page that was just skipped after `sk_op` is skipped too.
 fn skip_repeated_open_after_skip(rows: &mut [RawAction]) {
-    for n in 2..rows.len() {
-        if is_open(&rows[n].kind)
-            && rows[n - 1].kind == "_skip"
-            && rows[n - 2].kind == "sk_op"
-            && rows[n].detail == rows[n - 1].detail
+    for idx in 2..rows.len() {
+        if is_open(&rows[idx].kind)
+            && rows[idx - 1].kind == "_skip"
+            && rows[idx - 2].kind == "sk_op"
+            && rows[idx].detail == rows[idx - 1].detail
         {
-            "_skip".clone_into(&mut rows[n].kind);
+            "_skip".clone_into(&mut rows[idx].kind);
         }
     }
 }
@@ -289,11 +302,11 @@ fn skip_repeated_open_after_skip(rows: &mut [RawAction]) {
 /// same address (modulo `www.`, `https` and a trailing slash), a link
 /// selector, or an address that extends the click's within 6.5 s.
 fn open_after_click(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        if !(is_open(&rows[n].kind) && is_click(&rows[n - 1].kind)) {
+    for idx in 1..rows.len() {
+        if !(is_open(&rows[idx].kind) && is_click(&rows[idx - 1].kind)) {
             continue;
         }
-        let before = &rows[n - 1];
+        let before = &rows[idx - 1];
         let selector = text(&before.arg);
         let first = if SCRIPT_CLICKS.contains(&before.kind.as_str()) {
             text(nth(&before.detail, 0))
@@ -301,7 +314,7 @@ fn open_after_click(rows: &mut [RawAction]) {
             text(&before.detail)
         };
         let url1 = trimmed(first);
-        let url2 = trimmed_second(&url1, text(&rows[n].detail));
+        let url2 = trimmed_second(&url1, text(&rows[idx].detail));
         let last_part = selector.rsplit(' ').next().unwrap_or("");
         if url1 == url2
             || url1 == url2.replace("www.", "")
@@ -309,9 +322,9 @@ fn open_after_click(rows: &mut [RawAction]) {
             || last_part.starts_with("a[href=")
             || (!url1.is_empty()
                 && (url2.starts_with(&url1) || url1.contains("?search"))
-                && gap(rows, n, n - 1) < 6500)
+                && gap(rows, idx, idx - 1) < NAV_AFTER_ACTION_GAP_MS)
         {
-            "f_url".clone_into(&mut rows[n].kind);
+            "f_url".clone_into(&mut rows[idx].kind);
         }
     }
 }
@@ -319,18 +332,18 @@ fn open_after_click(rows: &mut [RawAction]) {
 /// Two opens in a row: the first is skipped when both are the same page, and
 /// the second becomes `f_url` when it extends the first.
 fn merge_adjacent_opens(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        if !(is_open(&rows[n].kind) && is_open(&rows[n - 1].kind)) {
+    for idx in 1..rows.len() {
+        if !(is_open(&rows[idx].kind) && is_open(&rows[idx - 1].kind)) {
             continue;
         }
-        let url1 = trimmed(text(&rows[n - 1].detail));
-        let url2 = trimmed_second(&url1, text(&rows[n].detail));
+        let url1 = trimmed(text(&rows[idx - 1].detail));
+        let url2 = trimmed_second(&url1, text(&rows[idx].detail));
         if url1.replace("www.", "") == url2.replace("www.", "")
             || url1.replace("http://", "https://") == url2
         {
-            "_skip".clone_into(&mut rows[n - 1].kind);
+            "_skip".clone_into(&mut rows[idx - 1].kind);
         } else if url2.starts_with(&url1) {
-            "f_url".clone_into(&mut rows[n].kind);
+            "f_url".clone_into(&mut rows[idx].kind);
         }
     }
 }
@@ -338,21 +351,21 @@ fn merge_adjacent_opens(rows: &mut [RawAction]) {
 /// An input that is typed over by the next one, or one before a submit in a
 /// textarea that is typed again, is skipped.
 fn drop_superseded_inputs(rows: &mut [RawAction]) {
-    for n in 0..rows.len() {
-        if rows[n].kind == "input"
-            && n > 0
-            && rows[n - 1].kind == "input"
-            && text(&rows[n - 1].detail).is_empty()
+    for idx in 0..rows.len() {
+        if rows[idx].kind == "input"
+            && idx > 0
+            && rows[idx - 1].kind == "input"
+            && text(&rows[idx - 1].detail).is_empty()
         {
-            "_skip".clone_into(&mut rows[n - 1].kind);
-        } else if rows[n].kind == "input"
-            && n > 1
-            && rows[n - 2].kind == "input"
-            && rows[n - 1].kind == "submi"
-            && text(&rows[n - 2].arg).starts_with("textarea")
-            && rows[n - 2].arg == rows[n].arg
+            "_skip".clone_into(&mut rows[idx - 1].kind);
+        } else if rows[idx].kind == "input"
+            && idx > 1
+            && rows[idx - 2].kind == "input"
+            && rows[idx - 1].kind == "submi"
+            && text(&rows[idx - 2].arg).starts_with("textarea")
+            && rows[idx - 2].arg == rows[idx].arg
         {
-            "_skip".clone_into(&mut rows[n - 2].kind);
+            "_skip".clone_into(&mut rows[idx - 2].kind);
         }
     }
 }
@@ -360,20 +373,20 @@ fn drop_superseded_inputs(rows: &mut [RawAction]) {
 /// A page opened within 6.5 s of a click on an `input` or `button`, or of a
 /// typed text that ends with Enter, is `f_url`.
 fn open_after_button_or_input(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        let before = rows[n - 1].kind.as_str();
-        if is_open(&rows[n].kind)
+    for idx in 1..rows.len() {
+        let before = rows[idx - 1].kind.as_str();
+        if is_open(&rows[idx].kind)
             && (is_click(before) || before == "input")
-            && gap(rows, n, n - 1) < 6500
+            && gap(rows, idx, idx - 1) < NAV_AFTER_ACTION_GAP_MS
         {
             let led_there = if is_click(before) {
-                text(&rows[n - 1].arg).starts_with("input")
-                    || text(&rows[n - 1].arg).starts_with("button")
+                text(&rows[idx - 1].arg).starts_with("input")
+                    || text(&rows[idx - 1].arg).starts_with("button")
             } else {
-                text(&rows[n - 1].detail).ends_with('\n')
+                text(&rows[idx - 1].detail).ends_with('\n')
             };
             if led_there {
-                "f_url".clone_into(&mut rows[n].kind);
+                "f_url".clone_into(&mut rows[idx].kind);
             }
         }
     }
@@ -381,15 +394,15 @@ fn open_after_button_or_input(rows: &mut [RawAction]) {
 
 /// `click`, `click`, `dbclk` on one element is a double click.
 fn fold_double_clicks(rows: &mut [RawAction]) {
-    for n in 2..rows.len() {
-        if rows[n].kind == "dbclk"
-            && rows[n - 2].kind == "click"
-            && rows[n - 1].kind == "click"
-            && rows[n - 2].arg == rows[n - 1].arg
+    for idx in 2..rows.len() {
+        if rows[idx].kind == "dbclk"
+            && rows[idx - 2].kind == "click"
+            && rows[idx - 1].kind == "click"
+            && rows[idx - 2].arg == rows[idx - 1].arg
         {
-            "_skip".clone_into(&mut rows[n - 2].kind);
-            "_skip".clone_into(&mut rows[n - 1].kind);
-            rows[n].arg = rows[n - 1].arg.clone();
+            "_skip".clone_into(&mut rows[idx - 2].kind);
+            "_skip".clone_into(&mut rows[idx - 1].kind);
+            rows[idx].arg = rows[idx - 1].arg.clone();
         }
     }
 }
@@ -406,50 +419,53 @@ fn drop_empty_double_clicks(rows: &mut [RawAction]) {
 /// `chfil` followed by `cho_f`: the chooser is skipped and `cho_f` takes the
 /// file path that `chfil` held.
 fn fold_file_choosers(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        if rows[n].kind == "cho_f" && rows[n - 1].kind == "chfil" {
-            "_skip".clone_into(&mut rows[n - 1].kind);
-            rows[n].detail = nth(&rows[n - 1].arg, 1).clone();
+    for idx in 1..rows.len() {
+        if rows[idx].kind == "cho_f" && rows[idx - 1].kind == "chfil" {
+            "_skip".clone_into(&mut rows[idx - 1].kind);
+            rows[idx].detail = nth(&rows[idx - 1].arg, 1).clone();
         }
     }
 }
 
 /// An input right after `e_mfa` is the code `e_mfa` typed.
 fn skip_input_after_mfa(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        if rows[n].kind == "input" && rows[n - 1].kind == "e_mfa" {
-            "_skip".clone_into(&mut rows[n].kind);
+    for idx in 1..rows.len() {
+        if rows[idx].kind == "input" && rows[idx - 1].kind == "e_mfa" {
+            "_skip".clone_into(&mut rows[idx].kind);
         }
     }
 }
 
 /// A page opened right after a submit or an MFA code is `f_url`.
 fn open_after_submit(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        if is_open(&rows[n].kind) && matches!(rows[n - 1].kind.as_str(), "submi" | "e_mfa") {
-            "f_url".clone_into(&mut rows[n].kind);
+    for idx in 1..rows.len() {
+        if is_open(&rows[idx].kind) && matches!(rows[idx - 1].kind.as_str(), "submi" | "e_mfa") {
+            "f_url".clone_into(&mut rows[idx].kind);
         }
     }
 }
 
 /// `o_url`, `_url_`, then an open within 4.8 s: the last is `f_url`.
 fn open_after_open_action(rows: &mut [RawAction]) {
-    for n in 2..rows.len() {
-        if is_open(&rows[n].kind)
-            && rows[n - 1].kind == "_url_"
-            && rows[n - 2].kind == "o_url"
-            && gap(rows, n, n - 1) < 4800
+    for idx in 2..rows.len() {
+        if is_open(&rows[idx].kind)
+            && rows[idx - 1].kind == "_url_"
+            && rows[idx - 2].kind == "o_url"
+            && gap(rows, idx, idx - 1) < REPEATED_OPEN_GAP_MS
         {
-            "f_url".clone_into(&mut rows[n].kind);
+            "f_url".clone_into(&mut rows[idx].kind);
         }
     }
 }
 
 /// A page opened within 5.2 s of a click is `f_url`.
 fn open_soon_after_click(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        if is_open(&rows[n].kind) && is_click(&rows[n - 1].kind) && gap(rows, n, n - 1) < 5200 {
-            "f_url".clone_into(&mut rows[n].kind);
+    for idx in 1..rows.len() {
+        if is_open(&rows[idx].kind)
+            && is_click(&rows[idx - 1].kind)
+            && gap(rows, idx, idx - 1) < CLICK_OPEN_GAP_MS
+        {
+            "f_url".clone_into(&mut rows[idx].kind);
         }
     }
 }
@@ -463,13 +479,13 @@ fn fold_same_page_opens(rows: &mut [RawAction]) {
             .replace("http://", "https://")
             .replace("://www.", "://")
     };
-    for n in 2..rows.len() {
-        if rows[n].kind == "f_url"
-            && rows[n - 1].kind == "_url_"
-            && normal(text(&rows[n].detail)) == normal(text(&rows[n - 1].detail))
+    for idx in 2..rows.len() {
+        if rows[idx].kind == "f_url"
+            && rows[idx - 1].kind == "_url_"
+            && normal(text(&rows[idx].detail)) == normal(text(&rows[idx - 1].detail))
         {
-            "_url_".clone_into(&mut rows[n].kind);
-            "_skip".clone_into(&mut rows[n - 1].kind);
+            "_url_".clone_into(&mut rows[idx].kind);
+            "_skip".clone_into(&mut rows[idx - 1].kind);
         }
     }
 }
@@ -490,23 +506,26 @@ fn trim_search_queries(rows: &mut [RawAction]) {
 /// A skipped open after `o_url`, which follows a frame action within 4.2 s of
 /// it, is skipped.
 fn skip_open_after_frame_and_open_action(rows: &mut [RawAction]) {
-    for n in 3..rows.len() {
-        if is_open(&rows[n].kind)
-            && rows[n - 1].kind == "_skip"
-            && rows[n - 2].kind == "o_url"
-            && is_frame(&rows[n - 3].kind)
-            && gap(rows, n, n - 3) < 4200
+    for idx in LOOKBACK_WINDOW..rows.len() {
+        if is_open(&rows[idx].kind)
+            && rows[idx - 1].kind == "_skip"
+            && rows[idx - 2].kind == "o_url"
+            && is_frame(&rows[idx - LOOKBACK_WINDOW].kind)
+            && gap(rows, idx, idx - LOOKBACK_WINDOW) < FRAME_OPEN_GAP_MS
         {
-            "_skip".clone_into(&mut rows[n].kind);
+            "_skip".clone_into(&mut rows[idx].kind);
         }
     }
 }
 
 /// A page opened within 4.2 s of a frame action is skipped.
 fn skip_open_after_frame_action(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        if is_open(&rows[n].kind) && is_frame(&rows[n - 1].kind) && gap(rows, n, n - 1) < 4200 {
-            "_skip".clone_into(&mut rows[n].kind);
+    for idx in 1..rows.len() {
+        if is_open(&rows[idx].kind)
+            && is_frame(&rows[idx - 1].kind)
+            && gap(rows, idx, idx - 1) < FRAME_OPEN_GAP_MS
+        {
+            "_skip".clone_into(&mut rows[idx].kind);
         }
     }
 }
@@ -514,13 +533,13 @@ fn skip_open_after_frame_action(rows: &mut [RawAction]) {
 /// An open of the page that `f_url` or `_url_` just opened (within 4.8 s) is
 /// skipped.
 fn skip_repeated_open(rows: &mut [RawAction]) {
-    for n in 2..rows.len() {
-        if is_open(&rows[n].kind)
-            && matches!(rows[n - 1].kind.as_str(), "f_url" | "_url_")
-            && rows[n].detail == rows[n - 1].detail
-            && gap(rows, n, n - 1) < 4800
+    for idx in 2..rows.len() {
+        if is_open(&rows[idx].kind)
+            && matches!(rows[idx - 1].kind.as_str(), "f_url" | "_url_")
+            && rows[idx].detail == rows[idx - 1].detail
+            && gap(rows, idx, idx - 1) < REPEATED_OPEN_GAP_MS
         {
-            "_skip".clone_into(&mut rows[n].kind);
+            "_skip".clone_into(&mut rows[idx].kind);
         }
     }
 }
@@ -528,18 +547,18 @@ fn skip_repeated_open(rows: &mut [RawAction]) {
 /// `input`, `js_cl`, `input` (the second typed text is the first plus Enter,
 /// within 440 ms of the click): the first two are skipped.
 fn fold_js_typed_then_input(rows: &mut [RawAction]) {
-    for n in 3..rows.len() {
-        let typed = text(&rows[n].detail);
-        if rows[n].kind == "input"
-            && rows[n - 1].kind == "js_cl"
-            && rows[n - 2].kind == "input"
+    for idx in LOOKBACK_WINDOW..rows.len() {
+        let typed = text(&rows[idx].detail);
+        if rows[idx].kind == "input"
+            && rows[idx - 1].kind == "js_cl"
+            && rows[idx - 2].kind == "input"
             && typed.ends_with('\n')
-            && rows[n].arg == rows[n - 2].arg
-            && without_last(typed, 1) == text(&rows[n - 2].detail)
-            && gap(rows, n, n - 1) < 440
+            && rows[idx].arg == rows[idx - 2].arg
+            && without_last(typed, 1) == text(&rows[idx - 2].detail)
+            && gap(rows, idx, idx - 1) < JS_ACTION_GAP_MS
         {
-            "_skip".clone_into(&mut rows[n - 1].kind);
-            "_skip".clone_into(&mut rows[n - 2].kind);
+            "_skip".clone_into(&mut rows[idx - 1].kind);
+            "_skip".clone_into(&mut rows[idx - 2].kind);
         }
     }
 }
@@ -547,13 +566,13 @@ fn fold_js_typed_then_input(rows: &mut [RawAction]) {
 /// A typed text ending with Enter within 900 ms of a jQuery click skips the
 /// click.
 fn fold_jquery_click_then_input(rows: &mut [RawAction]) {
-    for n in 2..rows.len() {
-        if rows[n].kind == "input"
-            && rows[n - 1].kind == "jq_cl"
-            && text(&rows[n].detail).ends_with('\n')
-            && gap(rows, n, n - 1) < 900
+    for idx in 2..rows.len() {
+        if rows[idx].kind == "input"
+            && rows[idx - 1].kind == "jq_cl"
+            && text(&rows[idx].detail).ends_with('\n')
+            && gap(rows, idx, idx - 1) < JQUERY_ACTION_GAP_MS
         {
-            "_skip".clone_into(&mut rows[n - 1].kind);
+            "_skip".clone_into(&mut rows[idx - 1].kind);
         }
     }
 }
@@ -561,17 +580,17 @@ fn fold_jquery_click_then_input(rows: &mut [RawAction]) {
 /// `js_ty`, two skipped actions, then the same text plus Enter within 440 ms:
 /// the `js_ty` is skipped.
 fn fold_js_type_then_input(rows: &mut [RawAction]) {
-    for n in 3..rows.len() {
-        let typed = text(&rows[n].detail);
-        if rows[n].kind == "input"
-            && rows[n - 3].kind == "js_ty"
-            && rows[n - 1].kind == "_skip"
-            && rows[n - 2].kind == "_skip"
+    for idx in LOOKBACK_WINDOW..rows.len() {
+        let typed = text(&rows[idx].detail);
+        if rows[idx].kind == "input"
+            && rows[idx - LOOKBACK_WINDOW].kind == "js_ty"
+            && rows[idx - 1].kind == "_skip"
+            && rows[idx - 2].kind == "_skip"
             && typed.ends_with('\n')
-            && without_last(typed, 1) == text(nth(&rows[n - 3].arg, 1))
-            && gap(rows, n, n - 3) < 440
+            && without_last(typed, 1) == text(nth(&rows[idx - LOOKBACK_WINDOW].arg, 1))
+            && gap(rows, idx, idx - LOOKBACK_WINDOW) < JS_ACTION_GAP_MS
         {
-            "_skip".clone_into(&mut rows[n - 3].kind);
+            "_skip".clone_into(&mut rows[idx - LOOKBACK_WINDOW].kind);
         }
     }
 }
@@ -579,16 +598,16 @@ fn fold_js_type_then_input(rows: &mut [RawAction]) {
 /// `jq_ty`, one skipped action, then the same text plus Enter within 900 ms:
 /// the `jq_ty` is skipped.
 fn fold_jquery_type_then_input(rows: &mut [RawAction]) {
-    for n in 2..rows.len() {
-        let typed = text(&rows[n].detail);
-        if rows[n].kind == "input"
-            && rows[n - 2].kind == "jq_ty"
-            && rows[n - 1].kind == "_skip"
+    for idx in 2..rows.len() {
+        let typed = text(&rows[idx].detail);
+        if rows[idx].kind == "input"
+            && rows[idx - 2].kind == "jq_ty"
+            && rows[idx - 1].kind == "_skip"
             && typed.ends_with('\n')
-            && without_last(typed, 1) == text(nth(&rows[n - 2].arg, 1))
-            && gap(rows, n, n - 2) < 900
+            && without_last(typed, 1) == text(nth(&rows[idx - 2].arg, 1))
+            && gap(rows, idx, idx - 2) < JQUERY_ACTION_GAP_MS
         {
-            "_skip".clone_into(&mut rows[n - 2].kind);
+            "_skip".clone_into(&mut rows[idx - 2].kind);
         }
     }
 }
@@ -611,17 +630,17 @@ fn known_origins(rows: &[RawAction]) -> Vec<String> {
 /// A hover (`ho_cl`) before a click on a known origin, with the click: one
 /// `h_clk` (hover this, click that).
 fn fold_hover_and_click(rows: &mut [RawAction], origins: &[String]) {
-    for n in 1..rows.len() {
-        if rows[n].kind == "click"
-            && rows[n - 1].kind == "ho_cl"
+    for idx in 1..rows.len() {
+        if rows[idx].kind == "click"
+            && rows[idx - 1].kind == "ho_cl"
             && origins
                 .iter()
-                .any(|origin| origin == text(&rows[n - 1].detail))
+                .any(|origin| origin == text(&rows[idx - 1].detail))
         {
-            "_skip".clone_into(&mut rows[n - 1].kind);
-            "h_clk".clone_into(&mut rows[n].kind);
-            rows[n].arg = nth(&rows[n - 1].arg, 0).clone();
-            rows[n].detail = nth(&rows[n - 1].arg, 1).clone();
+            "_skip".clone_into(&mut rows[idx - 1].kind);
+            "h_clk".clone_into(&mut rows[idx].kind);
+            rows[idx].arg = nth(&rows[idx - 1].arg, 0).clone();
+            rows[idx].detail = nth(&rows[idx - 1].arg, 1).clone();
         }
     }
 }
@@ -638,9 +657,9 @@ fn fold_file_choosers_with_origin(rows: &mut [RawAction], origins: &[String]) {
 
 /// Two `sh_fc` in a row are one.
 fn drop_repeated_file_choosers(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        if rows[n].kind == "sh_fc" && rows[n - 1].kind == "sh_fc" {
-            "_skip".clone_into(&mut rows[n - 1].kind);
+    for idx in 1..rows.len() {
+        if rows[idx].kind == "sh_fc" && rows[idx - 1].kind == "sh_fc" {
+            "_skip".clone_into(&mut rows[idx - 1].kind);
         }
     }
 }
@@ -718,12 +737,12 @@ fn keep_actions_of_known_origins(rows: &mut [RawAction], origins: &mut Vec<Strin
 
 /// An input that repeats the text of the typing action before it is skipped.
 fn skip_input_after_typing_action(rows: &mut [RawAction]) {
-    for n in 1..rows.len() {
-        if rows[n].kind == "input"
-            && matches!(rows[n - 1].kind.as_str(), "js_ty" | "jq_ty" | "pkeys")
-            && rows[n].detail == rows[n - 1].detail
+    for idx in 1..rows.len() {
+        if rows[idx].kind == "input"
+            && matches!(rows[idx - 1].kind.as_str(), "js_ty" | "jq_ty" | "pkeys")
+            && rows[idx].detail == rows[idx - 1].detail
         {
-            "_skip".clone_into(&mut rows[n].kind);
+            "_skip".clone_into(&mut rows[idx].kind);
         }
     }
 }
@@ -764,8 +783,8 @@ mod tests {
             "data:text/html,x",
             "javascript:void(0)",
         ];
-        for (n, url) in internal.iter().enumerate() {
-            let time = i64::try_from(n).unwrap() + 2;
+        for (idx, url) in internal.iter().enumerate() {
+            let time = i64::try_from(idx).unwrap() + 2;
             let raw = vec![
                 open("begin", "https://a.test/", 1),
                 row("click", json!("#go"), json!(""), 1000),

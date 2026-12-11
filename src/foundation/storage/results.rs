@@ -315,16 +315,22 @@ impl ResultStore {
                 (only.map_or(0, RunId::get), saturating_i64(limit)),
             )
             .await?;
+        const COL_STARTED_AT: usize = 3;
+        const COL_LAST_RESULT_AT: usize = 4;
+        const COL_PASSED: usize = 5;
+        const COL_FAILED: usize = 6;
         let mut runs = Vec::new();
         while let Some(row) = rows.next().await? {
             runs.push(RunSummary {
                 id: RunId::from_raw(db::integer(&row, 0)?),
                 label: db::text(&row, 1)?,
                 environment: db::text(&row, 2)?,
-                started_at: from_ms(db::integer(&row, 3)?)?,
-                last_result_at: db::optional_integer(&row, 4)?.map(from_ms).transpose()?,
-                passed: count(&row, 5)?,
-                failed: count(&row, 6)?,
+                started_at: from_ms(db::integer(&row, COL_STARTED_AT)?)?,
+                last_result_at: db::optional_integer(&row, COL_LAST_RESULT_AT)?
+                    .map(from_ms)
+                    .transpose()?,
+                passed: count(&row, COL_PASSED)?,
+                failed: count(&row, COL_FAILED)?,
             });
         }
         Ok(runs)
@@ -336,6 +342,7 @@ impl ResultStore {
     ///
     /// Returns [`ErrorKind::Database`](crate::ErrorKind::Database) if the query fails.
     pub async fn results(&self, run: RunId) -> Result<Vec<TestResult>> {
+        const COL_MESSAGE: usize = 3;
         let mut rows = self
             .conn
             .query(
@@ -346,12 +353,13 @@ impl ResultStore {
             .await?;
         let mut results = Vec::new();
         while let Some(row) = rows.next().await? {
+            let message = db::text(&row, COL_MESSAGE)?;
             results.push(TestResult {
                 name: db::text(&row, 0)?,
-                status: stored_status(db::integer(&row, 1)? != 0, &db::text(&row, 3)?),
+                status: stored_status(db::integer(&row, 1)? != 0, &message),
                 duration_secs: db::real(&row, 2)?,
-                message: db::text(&row, 3)?,
-                // The database keeps the message, not the failure details.
+                message,
+                // Stored rows omit structured failure diagnostics and keep only the message.
                 failure: None,
                 log_dir: None,
             });
@@ -436,8 +444,8 @@ fn from_ms(ms: i64) -> Result<Timestamp> {
         .map_err(|_| SeleniumBaseError::database(format!("{ms} is not a valid time")))
 }
 
-fn saturating_i64(n: usize) -> i64 {
-    i64::try_from(n).unwrap_or(i64::MAX)
+fn saturating_i64(value: usize) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
 }
 
 fn count(row: &turso::Row, idx: usize) -> Result<u32> {
@@ -643,15 +651,21 @@ mod tests {
     #[tokio::test]
     async fn results_stay_with_their_own_run() {
         let store = ResultStore::in_memory().await.unwrap();
-        let a = store.start_run(&RunInfo::new("a")).await.unwrap();
-        let b = store.start_run(&RunInfo::new("b")).await.unwrap();
-        store.record(a, &result("only_in_a", true)).await.unwrap();
-        store.record(b, &result("only_in_b", false)).await.unwrap();
+        let run_a = store.start_run(&RunInfo::new("a")).await.unwrap();
+        let run_b = store.start_run(&RunInfo::new("b")).await.unwrap();
+        store
+            .record(run_a, &result("only_in_a", true))
+            .await
+            .unwrap();
+        store
+            .record(run_b, &result("only_in_b", false))
+            .await
+            .unwrap();
 
-        assert_eq!(store.results(a).await.unwrap()[0].name, "only_in_a");
-        assert_eq!(store.results(b).await.unwrap()[0].name, "only_in_b");
-        assert_eq!(store.run(a).await.unwrap().unwrap().failed, 0);
-        assert_eq!(store.run(b).await.unwrap().unwrap().passed, 0);
+        assert_eq!(store.results(run_a).await.unwrap()[0].name, "only_in_a");
+        assert_eq!(store.results(run_b).await.unwrap()[0].name, "only_in_b");
+        assert_eq!(store.run(run_a).await.unwrap().unwrap().failed, 0);
+        assert_eq!(store.run(run_b).await.unwrap().unwrap().passed, 0);
     }
 
     #[tokio::test]

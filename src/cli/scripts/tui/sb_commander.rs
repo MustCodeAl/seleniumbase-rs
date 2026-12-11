@@ -163,8 +163,8 @@ impl App {
                     self.filter.clear();
                     self.apply_filter();
                 }
-                KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                    self.filter.push(c);
+                KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.filter.push(ch);
                     self.apply_filter();
                 }
                 KeyCode::Backspace => {
@@ -204,15 +204,17 @@ impl App {
     }
 
     fn draw(&self, frame: &mut ratatui::Frame) {
-        let chunks = Layout::default()
+        const POPUP_WIDTH_PCT: u16 = 80;
+        const POPUP_HEIGHT_PCT: u16 = 70;
+        let [header_area, list_area, filter_area, footer_area] = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
-                Constraint::Length(3),
+                Constraint::Length(crate::common::tui_kit::HEADER_HEIGHT),
                 Constraint::Min(1),
                 Constraint::Length(1),
                 Constraint::Length(1),
             ])
-            .split(frame.area());
+            .areas(frame.area());
 
         let header = Paragraph::new(Text::styled(
             "SeleniumBase Commander",
@@ -222,7 +224,7 @@ impl App {
         ))
         .alignment(Alignment::Center)
         .block(Block::default().borders(Borders::ALL).title("Test Runner"));
-        frame.render_widget(header, chunks[0]);
+        frame.render_widget(header, header_area);
 
         let filter_text = if self.filter_mode {
             format!("/{}", self.filter)
@@ -232,7 +234,7 @@ impl App {
             format!("filter: {}", self.filter)
         };
         let filter_para = Paragraph::new(filter_text).style(Style::default().fg(Color::Yellow));
-        frame.render_widget(filter_para, chunks[2]);
+        frame.render_widget(filter_para, filter_area);
 
         let hints = if self.filter_mode {
             "Enter=apply  Esc=clear  Backspace=delete"
@@ -244,9 +246,8 @@ impl App {
             "q=quit  ↑↓/jk=navigate  Enter=run  r=refresh  /=filter"
         };
         let footer = Paragraph::new(hints).style(Style::default().fg(Color::Gray));
-        frame.render_widget(footer, chunks[3]);
+        frame.render_widget(footer, footer_area);
 
-        let list_area = chunks[1];
         if self.is_empty() {
             let empty = Paragraph::new(
                 "No tests found.\n\nCreate a tests/ directory with *.rs files, \
@@ -291,7 +292,7 @@ impl App {
         }
 
         if let Some(popup) = &self.popup {
-            let area = centered_rect(80, 70, frame.area());
+            let area = centered_rect(POPUP_WIDTH_PCT, POPUP_HEIGHT_PCT, frame.area());
             let popup_block = Block::default()
                 .title(popup.title.as_str())
                 .borders(Borders::ALL)
@@ -480,24 +481,28 @@ pub fn run_commander(path: Option<&Path>, filter: Option<&str>) -> io::Result<()
     result
 }
 
-fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
-    let popup_layout = Layout::default()
+fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect {
+    const FULL_PERCENT: u16 = 100;
+    let margin_y = FULL_PERCENT.saturating_sub(percent_y) / 2;
+    let margin_x = FULL_PERCENT.saturating_sub(percent_x) / 2;
+    let [_, vertical_center, _] = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Percentage((100 - percent_y) / 2),
+            Constraint::Percentage(margin_y),
             Constraint::Percentage(percent_y),
-            Constraint::Percentage((100 - percent_y) / 2),
+            Constraint::Percentage(margin_y),
         ])
-        .split(r);
+        .areas(area);
 
-    Layout::default()
+    let [_, horizontal_center, _] = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
-            Constraint::Percentage((100 - percent_x) / 2),
+            Constraint::Percentage(margin_x),
             Constraint::Percentage(percent_x),
-            Constraint::Percentage((100 - percent_x) / 2),
+            Constraint::Percentage(margin_x),
         ])
-        .split(popup_layout[1])[1]
+        .areas(vertical_center);
+    horizontal_center
 }
 
 #[cfg(test)]

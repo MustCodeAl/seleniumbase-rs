@@ -44,10 +44,6 @@ pub(super) fn stderr_console() -> Console {
     })
 }
 
-// ---------------------------------------------------------------------------
-// Settings
-// ---------------------------------------------------------------------------
-
 /// What a run writes and keeps: the `[report]` table of the settings file, the one table of the
 /// reports, evidence and results database (``Settings::report``). The `SB_*` variables of its
 /// fields are read once, by `Settings::load`; [`from_settings`](Self::from_settings) only
@@ -133,10 +129,6 @@ impl ReportSettings {
     }
 }
 
-// ---------------------------------------------------------------------------
-// The run key
-// ---------------------------------------------------------------------------
-
 /// Which processes belong to one run.
 ///
 /// A process whose key equals the key of the run on disk joins it. A key made
@@ -211,10 +203,6 @@ fn parent_process() -> Option<u32> {
 fn parent_process() -> Option<u32> {
     None
 }
-
-// ---------------------------------------------------------------------------
-// What is on disk
-// ---------------------------------------------------------------------------
 
 /// `run.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -460,10 +448,6 @@ pub(super) fn fold(run: &RunFile, events: &[Line], root: &Path) -> RunSnapshot {
         root: root.to_path_buf(),
     }
 }
-
-// ---------------------------------------------------------------------------
-// The run
-// ---------------------------------------------------------------------------
 
 /// What [`TestRun::finalize`](super::TestRun::finalize) did.
 #[derive(Debug, Clone)]

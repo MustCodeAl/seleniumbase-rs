@@ -16,10 +16,6 @@ use crate::core::test_run::{TestRecorder, TestRun};
 #[cfg(test)]
 use crate::error::{Result, SeleniumBaseError};
 
-// ---------------------------------------------------------------------------
-// The `sb` fixture
-// ---------------------------------------------------------------------------
-
 /// Records every test of the `sb` fixture in a run. The fixture registers it
 /// with `Sb::finalizer` when reports are on.
 ///

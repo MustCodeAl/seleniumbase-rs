@@ -19,6 +19,14 @@ pub(crate) mod tui_kit;
 #[cfg(test)]
 pub(crate) mod webdriver_mock;
 
+#[cfg(any(feature = "pdf", feature = "cli", feature = "mcp-server"))]
+/// Connect timeout shared by HTTP file downloaders (PDF, Selenium Server jar, MCP download).
+pub(crate) const DOWNLOAD_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+#[cfg(any(feature = "pdf", feature = "cli", feature = "mcp-server"))]
+/// Read timeout shared by HTTP file downloaders (PDF, Selenium Server jar, MCP download).
+pub(crate) const DOWNLOAD_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// The message of a panic payload, when it is text.
 pub(crate) fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
     payload
