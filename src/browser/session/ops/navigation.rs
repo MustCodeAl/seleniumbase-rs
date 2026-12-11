@@ -7,9 +7,17 @@ use crate::error::SeleniumBaseError;
 use super::browser_session::BrowserSession;
 
 impl BrowserSession {
+    async fn run_after_navigation_hooks(&self) -> Result<(), SeleniumBaseError> {
+        #[cfg(feature = "plugins")]
+        if let Some(plugins) = &self.plugins {
+            plugins.after_navigation(self.webdriver()?).await?;
+        }
+        Ok(())
+    }
+
     /// Navigates to `url`.
     ///
-    /// On Firefox and Safari, the scripts browser plugins added for every
+    /// On non-BiDi Firefox and Safari, the scripts browser plugins added for every
     /// document run again in the new one (feature `plugins`).
     ///
     /// # Errors
@@ -26,59 +34,67 @@ impl BrowserSession {
             return page.goto(url).await;
         }
         self.webdriver()?.goto(url).await?;
-        #[cfg(feature = "plugins")]
-        if let Some(plugins) = &self.plugins {
-            plugins.after_navigation(self.webdriver()?).await?;
-        }
-        Ok(())
+        self.run_after_navigation_hooks().await
     }
 
     /// Navigates back in browser history.
     ///
+    /// On non-BiDi Firefox and Safari, the scripts browser plugins added for every
+    /// document run again in the new one (feature `plugins`).
+    ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the navigation fails.
+    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the navigation fails, and
+    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) if a plugin hook (feature `plugins`) fails.
     pub async fn back(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             self.leave_frames();
             return page.back().await;
         }
         self.webdriver()?.back().await?;
-        Ok(())
+        self.run_after_navigation_hooks().await
     }
 
     /// Navigates forward in browser history.
     ///
+    /// On non-BiDi Firefox and Safari, the scripts browser plugins added for every
+    /// document run again in the new one (feature `plugins`).
+    ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the navigation fails.
+    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the navigation fails, and
+    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) if a plugin hook (feature `plugins`) fails.
     pub async fn forward(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             self.leave_frames();
             return page.forward().await;
         }
         self.webdriver()?.forward().await?;
-        Ok(())
+        self.run_after_navigation_hooks().await
     }
 
     /// Reloads the current page.
     ///
+    /// On non-BiDi Firefox and Safari, the scripts browser plugins added for every
+    /// document run again in the new one (feature `plugins`).
+    ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
-    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
-    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reloading fails.
+    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reloading fails, and
+    /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) if a plugin hook (feature `plugins`) fails.
     pub async fn refresh(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             self.leave_frames();
             return page.reload().await;
         }
         self.webdriver()?.refresh().await?;
-        Ok(())
+        self.run_after_navigation_hooks().await
     }
 
     /// Returns the current page title.

@@ -262,6 +262,26 @@ async fn firefox_runs_page_scripts_now_and_again_after_each_navigation() {
 }
 
 #[tokio::test]
+async fn firefox_replays_page_scripts_after_back_forward_and_refresh() {
+    let driver = driver();
+    let (plugins, _log) = probe(None);
+    let mut session = BrowserSession::connect(config_for(&driver, Browser::Firefox, plugins))
+        .await
+        .unwrap();
+
+    session.goto("https://example.com/").await.unwrap();
+    session.back().await.unwrap();
+    session.forward().await.unwrap();
+    session.refresh().await.unwrap();
+
+    let ran = scripts(&driver);
+    // Initial on_page_created + goto + back + forward + refresh = 5.
+    assert_eq!(mentioning(&ran, "window.packaged"), 5, "{ran:?}");
+    assert_eq!(mentioning(&ran, "window.planet"), 5, "{ran:?}");
+    session.quit().await.unwrap();
+}
+
+#[tokio::test]
 async fn firefox_with_bidi_uses_preload_script_and_skips_post_load_replay() {
     use crate::common::webdriver_mock::MockBidiServer;
 
