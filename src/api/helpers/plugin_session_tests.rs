@@ -262,6 +262,73 @@ async fn firefox_runs_page_scripts_now_and_again_after_each_navigation() {
 }
 
 #[tokio::test]
+async fn firefox_with_bidi_uses_preload_script_and_skips_post_load_replay() {
+    use crate::common::webdriver_mock::MockBidiServer;
+
+    let bidi_server = MockBidiServer::start(|command| match command.method.as_str() {
+        "script.addPreloadScript" => Ok(json!({ "script": "preload-ff" })),
+        _ => Ok(json!({})),
+    })
+    .await;
+    let driver = MockWebDriver::start(
+        json!({ "browserName": "firefox", "webSocketUrl": bidi_server.url() }),
+        |request| match (request.method.as_str(), request.path.as_str()) {
+            ("POST", "/execute/sync") => Reply::Value(json!(42)),
+            ("POST", "/window/new") => Reply::Value(json!({ "handle": "w2", "type": "tab" })),
+            _ => Reply::Value(Value::Null),
+        },
+    );
+    let (plugins, log) = probe(None);
+    let mut config = config_for(&driver, Browser::Firefox, plugins);
+    config.session.bidi = true;
+
+    let mut session = BrowserSession::connect(config).await.unwrap();
+    let preloads = bidi_server.commands();
+    assert_eq!(preloads.len(), 2, "packaged + planet: {preloads:?}");
+    assert!(
+        preloads
+            .iter()
+            .all(|command| command.method == "script.addPreloadScript"),
+        "{preloads:?}"
+    );
+    let packaged_decl = preloads[0].params["functionDeclaration"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        packaged_decl.starts_with("function() {") && packaged_decl.contains("window.packaged"),
+        "{packaged_decl}"
+    );
+    let planet_decl = preloads[1].params["functionDeclaration"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        planet_decl.starts_with("function() {") && planet_decl.contains("window.planet"),
+        "{planet_decl}"
+    );
+
+    let initial_scripts = scripts(&driver);
+    assert_eq!(mentioning(&initial_scripts, "window.packaged"), 1);
+    assert_eq!(mentioning(&initial_scripts, "window.planet"), 1);
+
+    // Navigating with BiDi preload active must not re-run scripts post-load.
+    session.goto("https://example.com/").await.unwrap();
+    session.back().await.unwrap();
+    session.forward().await.unwrap();
+    session.refresh().await.unwrap();
+
+    let after_nav_scripts = scripts(&driver);
+    assert_eq!(mentioning(&after_nav_scripts, "window.packaged"), 1);
+    assert_eq!(mentioning(&after_nav_scripts, "window.planet"), 1);
+
+    // Opening another window does not duplicate global preload registrations.
+    session.switch_to_new_window().await.unwrap();
+    assert_eq!(bidi_server.commands().len(), 2);
+
+    session.quit().await.unwrap();
+    assert_eq!(count(&log, "on_close"), 1);
+}
+
+#[tokio::test]
 async fn base_case_runs_the_hooks_and_its_open_runs_the_scripts_again() {
     let driver = driver();
     let (plugins, log) = probe(None);

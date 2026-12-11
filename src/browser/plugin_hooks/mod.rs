@@ -11,8 +11,10 @@
 //! [`DriverPage`]. On a Chromium browser they send protocol commands through
 //! chromedriver's DevTools channel (`goog/cdp/execute`), which reaches the
 //! window the session is on. Firefox and Safari have no such channel: `send`
-//! is refused, and a script for every document runs now and again after each
-//! navigation of the session, after the page's own scripts.
+//! is refused; when WebDriver BiDi is active on Firefox, `add_init_script`
+//! installs a `script.addPreloadScript` preload function for all subsequent
+//! navigations, while Safari and non-BiDi Firefox fall back to re-running the
+//! script after each navigation of the session.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -246,6 +248,12 @@ pub(crate) fn settings_of(config: &BrowserConfig, family: BrowserFamily) -> Laun
         BrowserFamily::Firefox => {
             settings.args = config.session.firefox.args().to_vec();
             settings.prefs = config.session.firefox.preferences_over(Map::new());
+            settings.proxy = config
+                .browser
+                .proxy
+                .server
+                .as_deref()
+                .map(without_credentials);
         }
         _ => {}
     }
@@ -331,7 +339,16 @@ pub(crate) fn apply_settings(
                 ));
             }
             if proxy != before.proxy {
-                return Err(cannot("Firefox", "take a proxy from this engine"));
+                if let Some(ref server) = proxy {
+                    let parsed: crate::base::options::ProxyAddress = server.parse()?;
+                    if parsed.credentials().is_some() {
+                        return Err(cannot(
+                            "Firefox",
+                            "take a proxy login at launch; Firefox preferences take no credentials",
+                        ));
+                    }
+                }
+                config.browser.proxy.server = proxy;
             }
             if args != before.args || prefs != before.prefs {
                 config.session.firefox = firefox_options(&args, prefs)?;
@@ -574,12 +591,14 @@ pub(crate) async fn close(set: &PluginSet) {
 }
 
 /// The plugins of a running session, and the scripts they added for every
-/// document, which Firefox and Safari run again after each navigation.
+/// document, which non-BiDi Firefox and Safari run again after each navigation.
 #[derive(Debug)]
 pub(crate) struct SessionPlugins {
     set: PluginSet,
     family: BrowserFamily,
+    bidi: bool,
     scripts: Mutex<Vec<String>>,
+    preload_scripts: Mutex<Vec<String>>,
     /// The URL patterns the library blocks in every window itself (its ad-block
     /// list, and the trackers of a fingerprint). A plugin's raw
     /// `Network.setBlockedURLs` adds to them.
@@ -595,10 +614,19 @@ impl SessionPlugins {
         Self {
             set,
             family,
+            bidi: false,
             scripts: Mutex::new(Vec::new()),
+            preload_scripts: Mutex::new(Vec::new()),
             blocked: Vec::new(),
             windows: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Records whether WebDriver BiDi is enabled for this session.
+    #[must_use]
+    pub(crate) fn with_bidi(mut self, bidi: bool) -> Self {
+        self.bidi = bidi;
+        self
     }
 
     /// Tells the plugins' blocklists to add to `urls`, the patterns the
@@ -630,10 +658,13 @@ impl SessionPlugins {
     ///
     /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) for the first package or hook that fails.
     pub(crate) async fn prepare_window(&self, driver: &WebDriver) -> Result<(), SeleniumBaseError> {
+        let already_preloaded = locked(&self.preload_scripts).clone();
         let page = DriverPage {
             driver,
             family: self.family,
+            bidi: self.bidi,
             scripts: Mutex::new(Vec::new()),
+            preloaded: Mutex::new(already_preloaded),
             blocked: Mutex::new(self.blocked.clone()),
         };
         let prepared = self.set.on_page_created(&page).await;
@@ -649,6 +680,13 @@ impl SessionPlugins {
             // Another window gets the same scripts; each runs once per document.
             if !scripts.contains(&script) {
                 scripts.push(script);
+            }
+        }
+        let added_preloads = std::mem::take(&mut *locked(&page.preloaded));
+        let mut preload_scripts = locked(&self.preload_scripts);
+        for script in added_preloads {
+            if !preload_scripts.contains(&script) {
+                preload_scripts.push(script);
             }
         }
         Ok(prepared?)
@@ -726,17 +764,32 @@ impl BrowserHandle for DriverBrowser<'_> {
     }
 }
 
-/// The window a WebDriver session is on, as plugins see it. On Firefox and
-/// Safari it keeps the scripts added for every document, for the session to
-/// run again after each navigation.
+/// The window a WebDriver session is on, as plugins see it. On BiDi Firefox it
+/// installs `script.addPreloadScript`; on Safari and non-BiDi Firefox it keeps
+/// the scripts added for every document to run again after each navigation.
 #[derive(Debug)]
 struct DriverPage<'a> {
     driver: &'a WebDriver,
     family: BrowserFamily,
+    bidi: bool,
     scripts: Mutex<Vec<String>>,
+    preloaded: Mutex<Vec<String>>,
     /// The window's blocklist: the library's own patterns and every one a
     /// plugin sent, since `Network.setBlockedURLs` replaces the list.
     blocked: Mutex<Vec<String>>,
+}
+
+impl DriverPage<'_> {
+    fn is_bidi_active(&self) -> bool {
+        self.bidi
+            || self
+                .driver
+                .handle()
+                .capabilities()
+                .get("webSocketUrl")
+                .and_then(Value::as_str)
+                .is_some()
+    }
 }
 
 #[async_trait]
@@ -760,10 +813,12 @@ impl PageHandle for DriverPage<'_> {
     }
 
     /// On Chromium, `Page.addScriptToEvaluateOnNewDocument` and
-    /// `Runtime.evaluate` now, as on the pure CDP engine. On Firefox and
-    /// Safari, a WebDriver script now, and again after each navigation of the
-    /// session; it runs as a function body, so its top-level declarations stay
-    /// local (assign to `window` to share a value).
+    /// `Runtime.evaluate` now, as on the pure CDP engine. On BiDi-enabled
+    /// Firefox, `script.addPreloadScript` plus immediate evaluation on the
+    /// active document. On non-BiDi Firefox and Safari, a WebDriver script now
+    /// and again after each navigation of the session; it runs as a function
+    /// body, so its top-level declarations stay local (assign to `window` to
+    /// share a value).
     async fn add_init_script(&self, source: &str) -> PluginResult<()> {
         if self.family == BrowserFamily::Chromium {
             let cdp = devtools(self.driver, self.family)?;
@@ -782,6 +837,32 @@ impl PageHandle for DriverPage<'_> {
                 Some(details) => Err(thrown(details)),
                 None => Ok(()),
             };
+        }
+        if self.family == BrowserFamily::Firefox && self.is_bidi_active() {
+            let already_registered = locked(&self.preloaded)
+                .iter()
+                .any(|existing| existing == source);
+            if !already_registered {
+                let bidi = self.driver.bidi().await.map_err(|error| {
+                    PluginError::other(format!(
+                        "Firefox BiDi connection failed while adding init script: {error:#}"
+                    ))
+                })?;
+                bidi.script()
+                    .add_preload_script(preload_function_declaration(source))
+                    .await
+                    .map_err(|error| {
+                        PluginError::other(format!(
+                            "Firefox BiDi script.addPreloadScript failed: {error:#}"
+                        ))
+                    })?;
+                locked(&self.preloaded).push(source.to_owned());
+            }
+            // Apply to the already-loaded document in this window too, matching Chromium.
+            run_script(self.driver, source)
+                .await
+                .map_err(|error| script_threw(&error))?;
+            return Ok(());
         }
         run_script(self.driver, source)
             .await
@@ -818,6 +899,11 @@ fn devtools(driver: &WebDriver, family: BrowserFamily) -> PluginResult<CdpClient
         "{name} has no Chrome DevTools Protocol channel through WebDriver, so a plugin cannot \
          send it protocol commands"
     )))
+}
+
+/// Wraps an init script body as a JavaScript function expression for BiDi `script.addPreloadScript`.
+fn preload_function_declaration(source: &str) -> String {
+    format!("function() {{\n{source}\n}}")
 }
 
 /// Evaluates `script` in the active window and extracts the raw JSON payload from the WebDriver result.
