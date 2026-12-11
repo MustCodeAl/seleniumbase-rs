@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::report::InstallError;
+use super::error::InstallError;
 #[cfg(test)]
 use super::runner::NoRunner;
 use super::runner::{Runner, SystemRunner};

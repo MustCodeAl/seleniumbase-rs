@@ -29,7 +29,8 @@ use serde::Deserialize;
 
 use super::captcha::Captcha;
 use super::page::Page;
-use super::types::{DEFAULT_TIMEOUT, Point, Rect, WindowBounds, WindowState};
+use super::state::{WindowBounds, WindowState};
+use super::types::{Point, Rect};
 use crate::common::gui::Gui;
 use crate::error::{ErrorKind, SeleniumBaseError};
 use crate::sb_cdp::human::behavior::{Behavior, Humanizer};
@@ -447,6 +448,7 @@ mod tests {
     use crate::sb_cdp::browser::Browser;
     use crate::sb_cdp::gui_captcha::*;
     use crate::sb_cdp::mock::MockCtrl;
+    use crate::sb_cdp::types::DEFAULT_TIMEOUT;
 
     fn bounds(x: i64, y: i64, width: i64, height: i64) -> WindowBounds {
         WindowBounds {
@@ -933,7 +935,7 @@ mod tests {
         json!({ "innerWidth": 1184.0, "innerHeight": 800.0, "headless": false })
     }
 
-    async fn page(mock_setup: impl FnOnce(&MockCtrl)) -> (Page, MockCtrl) {
+    fn page(mock_setup: impl FnOnce(&MockCtrl)) -> (Page, MockCtrl) {
         let (browser, mock) = Browser::new_mocked();
         mock_setup(&mock);
         let page = Page::new(browser, Arc::from("T1"), Arc::from("S1"), DEFAULT_TIMEOUT);
@@ -945,8 +947,7 @@ mod tests {
         let (page, mock) = page(|mock| {
             script_page(mock, &turnstile_widget(), &headed_view());
             script_window(mock, "normal");
-        })
-        .await;
+        });
 
         let plan = page.gui_captcha_plan().await.unwrap().unwrap();
 
@@ -972,8 +973,7 @@ mod tests {
         let (page, mock) = page(|mock| {
             script_page(mock, &Value::Null, &headed_view());
             script_window(mock, "normal");
-        })
-        .await;
+        });
 
         assert_eq!(page.gui_captcha_plan().await.unwrap(), None);
         assert_eq!(mock.calls_to("Browser.getWindowForTarget"), []);
@@ -988,8 +988,7 @@ mod tests {
                 &json!({ "innerWidth": 1184.0, "innerHeight": 800.0, "headless": true }),
             );
             script_window(mock, "normal");
-        })
-        .await;
+        });
 
         let error = page.gui_captcha_plan().await.unwrap_err();
 
@@ -1002,8 +1001,7 @@ mod tests {
         let (page, _mock) = page(|mock| {
             script_page(mock, &turnstile_widget(), &headed_view());
             script_window(mock, "minimized");
-        })
-        .await;
+        });
 
         let error = page.gui_captcha_plan().await.unwrap_err();
 
@@ -1020,8 +1018,7 @@ mod tests {
                 &json!({ "innerWidth": 1280.0, "innerHeight": 720.0, "headless": false }),
             );
             script_window(mock, "normal");
-        })
-        .await;
+        });
 
         assert_eq!(page.gui_captcha_plan().await.unwrap(), None);
     }
@@ -1031,8 +1028,7 @@ mod tests {
         let (page, _mock) = page(|mock| {
             script_page(mock, &turnstile_widget(), &headed_view());
             mock.fail("Browser.getWindowForTarget", "no such window");
-        })
-        .await;
+        });
 
         let error = page.gui_captcha_plan().await.unwrap_err();
 
@@ -1044,8 +1040,7 @@ mod tests {
         let (page, mock) = page(|mock| {
             script_page(mock, &turnstile_widget(), &headed_view());
             script_window(mock, "normal");
-        })
-        .await;
+        });
         let fake = Fake::new();
         let for_thread = fake.clone();
 
@@ -1077,8 +1072,7 @@ mod tests {
         let (page, _mock) = page(|mock| {
             script_page(mock, &Value::Null, &headed_view());
             script_window(mock, "normal");
-        })
-        .await;
+        });
         let fake = Fake::new();
         let for_thread = fake.clone();
 
@@ -1096,8 +1090,7 @@ mod tests {
         let (page, _mock) = page(|mock| {
             script_page(mock, &turnstile_widget(), &headed_view());
             script_window(mock, "normal");
-        })
-        .await;
+        });
 
         let error = page
             .click_captcha_with(|| -> Result<Fake, _> { Err(SeleniumBaseError::gui("no display")) })

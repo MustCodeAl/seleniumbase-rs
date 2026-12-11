@@ -242,8 +242,8 @@ pub(super) async fn connect_driver(
 ///
 /// # Errors
 ///
-/// Returns an error that says where it looked when Brave, Comet or Opera cannot
-/// be found, or the download error when Chrome for Testing or
+/// Returns an error that says where it looked when Brave, Comet, Opera, or
+/// Vivaldi cannot be found, or the download error when Chrome for Testing or
 /// `chrome-headless-shell`, which are fetched when missing, cannot be.
 async fn resolve_browser_binary(config: &mut BrowserConfig) -> Result<(), SeleniumBaseError> {
     let needs_program = matches!(
@@ -251,6 +251,7 @@ async fn resolve_browser_binary(config: &mut BrowserConfig) -> Result<(), Seleni
         Browser::Brave
             | Browser::Comet
             | Browser::Opera
+            | Browser::Vivaldi
             | Browser::Chromium
             | Browser::ChromeForTesting
             | Browser::ChromeHeadlessShell

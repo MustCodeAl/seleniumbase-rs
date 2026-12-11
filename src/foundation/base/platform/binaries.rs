@@ -1,10 +1,10 @@
 //! Finding the program of a browser that is not Google Chrome.
 //!
-//! Brave, Comet, Opera, Chromium, Chrome for Testing and `chrome-headless-shell` are run
-//! through a driver like Chrome is, but the driver has to be told where the
-//! browser lives. [`locate`] looks in the places each is installed, then on the
-//! `PATH`, and for the three downloadable builds in the `downloaded_drivers` folder
-//! that `sbrs get chromium`, `sbrs get cft` and `sbrs get chs` fill.
+//! Brave, Comet, Opera, Vivaldi, Edge, Firefox, Chromium, Chrome for Testing and
+//! `chrome-headless-shell` have known install locations and `PATH` names; [`locate`]
+//! looks in the places each is installed, then on the `PATH`, and for the three
+//! downloadable builds in the `downloaded_drivers` folder that `sbrs get chromium`,
+//! `sbrs get cft` and `sbrs get chs` fill.
 
 use std::ffi::OsStr;
 use std::fs;
@@ -99,6 +99,28 @@ pub fn install_locations(
             "/snap/bin/opera",
             "/usr/lib/x86_64-linux-gnu/opera/opera",
         ]),
+        (Browser::Vivaldi, Platform::MacOs) => {
+            paths(&["/Applications/Vivaldi.app/Contents/MacOS/Vivaldi"])
+        }
+        (Browser::Vivaldi, Platform::Windows) => windows(r"Vivaldi\Application\vivaldi.exe"),
+        (Browser::Vivaldi, Platform::Linux) => paths(&[
+            "/usr/bin/vivaldi",
+            "/usr/bin/vivaldi-stable",
+            "/opt/vivaldi/vivaldi",
+            "/snap/bin/vivaldi",
+        ]),
+        (Browser::Firefox, Platform::MacOs) => paths(&[
+            "/Applications/Firefox.app/Contents/MacOS/firefox",
+            "/Applications/Firefox Developer Edition.app/Contents/MacOS/firefox",
+            "/Applications/Firefox Nightly.app/Contents/MacOS/firefox",
+        ]),
+        (Browser::Firefox, Platform::Windows) => windows(r"Mozilla Firefox\firefox.exe"),
+        (Browser::Firefox, Platform::Linux) => paths(&[
+            "/usr/bin/firefox",
+            "/usr/bin/firefox-esr",
+            "/opt/firefox/firefox",
+            "/snap/bin/firefox",
+        ]),
         (Browser::Comet, Platform::MacOs) => {
             paths(&["/Applications/Comet.app/Contents/MacOS/Comet"])
         }
@@ -133,6 +155,8 @@ pub fn path_names(browser: Browser) -> &'static [&'static str] {
     match browser {
         Browser::Brave => &["brave-browser", "brave"],
         Browser::Opera => &["opera"],
+        Browser::Vivaldi => &["vivaldi", "vivaldi-stable"],
+        Browser::Firefox => &["firefox", "firefox-esr"],
         Browser::Comet => &["comet"],
         Browser::Edge => &["microsoft-edge", "microsoft-edge-stable", "msedge"],
         Browser::Chromium => &["chromium", "chromium-browser"],
@@ -441,6 +465,32 @@ mod tests {
             PathBuf::from(r"C:\Users\me\AppData\Local")
                 .join(r"Microsoft\Edge\Application\msedge.exe")
         );
+        assert_eq!(
+            first(Browser::Vivaldi, Platform::MacOs),
+            Some("/Applications/Vivaldi.app/Contents/MacOS/Vivaldi".into())
+        );
+        assert_eq!(
+            first(Browser::Vivaldi, Platform::Linux),
+            Some("/usr/bin/vivaldi".into())
+        );
+        assert_eq!(
+            install_locations(Browser::Vivaldi, Platform::Windows, &windows_env)[0],
+            PathBuf::from(r"C:\Users\me\AppData\Local").join(r"Vivaldi\Application\vivaldi.exe")
+        );
+        assert_eq!(
+            first(Browser::Firefox, Platform::MacOs),
+            Some("/Applications/Firefox.app/Contents/MacOS/firefox".into())
+        );
+        assert_eq!(
+            first(Browser::Firefox, Platform::Linux),
+            Some("/usr/bin/firefox".into())
+        );
+        assert_eq!(
+            install_locations(Browser::Firefox, Platform::Windows, &windows_env)[0],
+            PathBuf::from(r"C:\Users\me\AppData\Local").join(r"Mozilla Firefox\firefox.exe")
+        );
+        assert_eq!(path_names(Browser::Vivaldi), ["vivaldi", "vivaldi-stable"]);
+        assert_eq!(path_names(Browser::Firefox), ["firefox", "firefox-esr"]);
     }
 
     #[test]

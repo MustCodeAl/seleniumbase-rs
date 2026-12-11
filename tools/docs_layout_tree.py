@@ -664,6 +664,7 @@ def cli_install_files():
         _file("client.rs", "the clients and where each keeps its config"),
         _file("entry.rs", "the two server entries"),
         _file("env.rs", "the machine and the Homebrew path to register, faked by tests"),
+        _file("error.rs", "install, environment, and external command errors"),
         _file("external.rs", "the claude and codex programs"),
         _folder("files", "file-format editors for client configs",
                 _file("fsx.rs", "atomic writes and the backup"),

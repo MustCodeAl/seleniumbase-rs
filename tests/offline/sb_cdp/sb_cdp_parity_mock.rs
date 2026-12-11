@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use seleniumbase_rs::sb_cdp::{Browser, MockCtrl, Page, Permission};
+use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, MockCtrl, Page, Permission};
 use seleniumbase_rs::utils::selectors::{Selector, TextMatching};
 use serde_json::{Value, json};
 
@@ -27,12 +27,14 @@ async fn quick_page() -> (Page, MockCtrl) {
 }
 
 /// The expressions sent to `Runtime.evaluate`, oldest first, without the
-/// helper script that opening a page installs.
+/// helper script or headless UA probe that opening a page installs.
 fn evaluated(mock: &MockCtrl) -> Vec<String> {
     mock.calls_to("Runtime.evaluate")
         .into_iter()
         .filter_map(|call| call.params["expression"].as_str().map(str::to_owned))
-        .filter(|expression| !expression.contains("window.__sbcdp = {"))
+        .filter(|expression| {
+            !expression.contains("window.__sbcdp = {") && expression != "navigator.userAgent"
+        })
         .collect()
 }
 
@@ -703,4 +705,22 @@ async fn highlight_if_visible_flashes_only_when_visible() {
         Ok(value(Value::Null))
     });
     assert!(page.locator("#shown").highlight_if_visible().await.unwrap());
+}
+
+#[test_log::test(tokio::test)]
+async fn headless_default_page_does_not_shift_evaluated_expressions() {
+    let mock = MockCtrl::new();
+    let options = LaunchOptions::builder().headless(true).build().unwrap();
+    let browser = Browser::launch_mocked(options, &mock).await.unwrap();
+    let page = browser.default_page().await.unwrap();
+    answer_every_script_with(&mock, json!("Ready"));
+
+    let title = page.evaluate("document.title").await.unwrap();
+    assert_eq!(title, json!("Ready"));
+    assert!(
+        mock.calls_to("Runtime.evaluate")
+            .iter()
+            .any(|call| call.params["expression"] == "navigator.userAgent")
+    );
+    assert_eq!(evaluated(&mock), ["document.title"]);
 }

@@ -10,7 +10,7 @@ Generated from the usage spec of `sbrs` (`completions/sbrs.usage.kdl`) by `SB_UP
 
 </Info>
 
-<Badge>sbrs 0.16.1 (seleniumbase-rs)</Badge>
+<Badge>sbrs 0.16.5 (seleniumbase-rs)</Badge>
 
 A Rust port of the Python SeleniumBase testing framework. Provides browser automation, stealth/undetected modes, and a command-line helper.
 
@@ -159,7 +159,7 @@ WebDriver server URL (default: SB_WEBDRIVER_URL, else http://localhost:4444)
 
 Browser engine to launch (SB_BROWSER; default: chrome, or the config file's)
 
-One of: `chrome`, `chromium`, `edge`, `firefox`, `brave`, `comet`, `opera`, `safari`, `ie`, `cft`, `chs`
+One of: `chrome`, `chromium`, `edge`, `firefox`, `brave`, `comet`, `opera`, `vivaldi`, `safari`, `ie`, `cft`, `chs`
 
 </ParamField>
 
@@ -327,7 +327,7 @@ Also: `--settings-file`, `--settings`, `-c`
 
 Make every browser the command starts present the fingerprint in FILE (SB_FINGERPRINT)
 
-The file is a fingerprint JSON file (for example, exported by seleniumbase-rs-stealth). A Chromium browser then runs in the CDP mode unless --uc or another mode is given. The command line wins over SB_FINGERPRINT, which wins over the `[fingerprint]` table of the settings file. The user agent, language and proxy named by their own options win over the fingerprint's.
+The file is a fingerprint JSON file (for example, exported by seleniumbase-rs-stealth). Chromium browsers (including Edge, Brave, Opera, and Vivaldi) auto-select CDP mode unless --uc or another mode is given, while Firefox automatically enables WebDriver BiDi. The command line wins over SB_FINGERPRINT, which wins over the `[fingerprint]` table of the settings file. The user agent, language and proxy named by their own options win over the fingerprint's.
 
 </ParamField>
 

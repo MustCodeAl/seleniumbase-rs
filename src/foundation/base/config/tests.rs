@@ -281,7 +281,7 @@ mod base_tests {
         assert!(text.contains(r#""reuse_class":"test_module""#), "{text}");
     }
 
-    const ALL: [Browser; 12] = [
+    const ALL: [Browser; 13] = [
         Browser::Remote,
         Browser::Chrome,
         Browser::Chromium,
@@ -290,6 +290,7 @@ mod base_tests {
         Browser::Brave,
         Browser::Comet,
         Browser::Opera,
+        Browser::Vivaldi,
         Browser::Safari,
         Browser::InternetExplorer,
         Browser::ChromeForTesting,
@@ -311,6 +312,7 @@ mod base_tests {
             ("brave", Browser::Brave),
             ("comet", Browser::Comet),
             ("opera", Browser::Opera),
+            ("vivaldi", Browser::Vivaldi),
             ("safari", Browser::Safari),
             ("ie", Browser::InternetExplorer),
             ("cft", Browser::ChromeForTesting),

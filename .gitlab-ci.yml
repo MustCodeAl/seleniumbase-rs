@@ -121,7 +121,7 @@ variables:
   MISE_VERSION: "v2026.12.0"
   MISE_INSTALL_PATH: /usr/local/bin/mise
   # The mr-boxington (mbx) release fetched for non-release Rust jobs.
-  MBX_VERSION: "v1.32.0"
+  MBX_VERSION: "v2.0.1"
 
 # When a job is added to a pipeline. Merge requests and the default branch run it by itself; a
 # pipeline made by hand holds it as a manual job that does not block the pipeline.
@@ -536,7 +536,7 @@ bench:
   timeout: 2h
   before_script:
     - apt-get update -qq
-    - apt-get install -y -qq --no-install-recommends chromium ca-certificates
+    - apt-get install -y -qq --no-install-recommends chromium chromium-driver ca-certificates python3-venv
     - !reference [.mbx_cache, before_script]
     - mkdir -p /etc/chromium.d
     - echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage"' > /etc/chromium.d/zz-no-sandbox
@@ -547,6 +547,12 @@ bench:
       mkdir -p bench_output
       mise exec -- cargo bench --features "test-util profiling" 2>&1 | tee bench_output/bench-profiling.txt
       mise exec -- cargo bench --bench alloc --features "mcp-server test-util" 2>&1 | tee bench_output/alloc.txt
+      (
+        python3 -m venv /tmp/sb-py-bench
+        /tmp/sb-py-bench/bin/pip install --quiet seleniumbase
+        /tmp/sb-py-bench/bin/python scripts/bench_python_seleniumbase.py 2>&1 | tee bench_output/python-seleniumbase.txt
+        rm -rf /tmp/sb-py-bench
+      ) || true
       pkill -f chromium || true
   artifacts:
     name: "seleniumbase-rs-bench-${CI_COMMIT_SHORT_SHA}"

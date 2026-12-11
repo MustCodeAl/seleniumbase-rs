@@ -20,6 +20,8 @@ pub(crate) enum BrowserArg {
     Comet,
     /// Opera, run with operadriver.
     Opera,
+    /// Vivaldi, run with chromedriver.
+    Vivaldi,
     /// Safari, run with safaridriver (macOS).
     Safari,
     /// Internet Explorer, run with IEDriverServer (Windows).
@@ -504,6 +506,7 @@ impl BrowserArg {
             Self::Brave => "brave",
             Self::Comet => "comet",
             Self::Opera => "opera",
+            Self::Vivaldi => "vivaldi",
             Self::Safari => "safari",
             Self::Ie => "ie",
             Self::Cft => "cft",
@@ -522,6 +525,7 @@ impl From<BrowserArg> for Browser {
             BrowserArg::Brave => Browser::Brave,
             BrowserArg::Comet => Browser::Comet,
             BrowserArg::Opera => Browser::Opera,
+            BrowserArg::Vivaldi => Browser::Vivaldi,
             BrowserArg::Safari => Browser::Safari,
             BrowserArg::Ie => Browser::InternetExplorer,
             BrowserArg::Cft => Browser::ChromeForTesting,

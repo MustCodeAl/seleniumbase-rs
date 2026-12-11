@@ -20,6 +20,7 @@ fn every_browser_has_a_family_but_internet_explorer() {
         Browser::Brave,
         Browser::Comet,
         Browser::Opera,
+        Browser::Vivaldi,
         Browser::ChromeForTesting,
         Browser::ChromeHeadlessShell,
     ] {
@@ -283,6 +284,29 @@ fn a_firefox_preference_that_is_not_a_flag_number_or_text_is_refused() {
 }
 
 #[test]
+fn firefox_takes_unauthenticated_proxy_and_clears_it() {
+    let mut config = BrowserConfig::builder()
+        .browser(Browser::Firefox)
+        .proxy("http://initial.proxy:3128")
+        .build()
+        .expect("a valid config");
+    let mut settings = settings_of(&config, BrowserFamily::Firefox);
+    assert_eq!(settings.proxy.as_deref(), Some("http://initial.proxy:3128"));
+
+    settings.proxy = Some("socks5://127.0.0.1:1080".to_owned());
+    apply_settings(&mut config, BrowserFamily::Firefox, settings).unwrap();
+    assert_eq!(
+        config.browser.proxy.server.as_deref(),
+        Some("socks5://127.0.0.1:1080")
+    );
+
+    let mut clear = settings_of(&config, BrowserFamily::Firefox);
+    clear.proxy = None;
+    apply_settings(&mut config, BrowserFamily::Firefox, clear).unwrap();
+    assert_eq!(config.browser.proxy.server, None);
+}
+
+#[test]
 fn what_firefox_and_safari_cannot_take_at_launch_is_refused() {
     let refused = |browser: Browser, family: BrowserFamily, change: fn(&mut LaunchSettings)| {
         let mut config = BrowserConfig::builder()
@@ -301,7 +325,7 @@ fn what_firefox_and_safari_cannot_take_at_launch_is_refused() {
 
     let firefox = |change| refused(Browser::Firefox, BrowserFamily::Firefox, change);
     assert!(firefox(|s| s.extensions.push(PathBuf::from("/x"))).contains("install_addon"));
-    assert!(firefox(|s| s.proxy = Some("proxy:8080".to_owned())).contains("proxy"));
+    assert!(firefox(|s| s.proxy = Some("user:cred@proxy:8080".to_owned())).contains("proxy"));
 
     let safari = |change| refused(Browser::Safari, BrowserFamily::Safari, change);
     assert!(safari(|s| s.args.push("--x".to_owned())).contains("Safari"));

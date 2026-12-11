@@ -30,7 +30,7 @@ impl BrowserSession {
         };
         session.check_server_for(&plugins, family).await?;
         session
-            .start_plugins(SessionPlugins::new(plugins, family))
+            .start_plugins(SessionPlugins::new(plugins, family).with_bidi(config.session.bidi))
             .await?;
         Ok(session)
     }
@@ -108,7 +108,10 @@ impl BrowserSession {
         }
         let family = plugin_hooks::family_of(prepared.browser.kind)?;
         self.check_server_for(prepared.plugins(), family).await?;
-        self.start_plugins(SessionPlugins::new(prepared.plugins().clone(), family))
-            .await
+        self.start_plugins(
+            SessionPlugins::new(prepared.plugins().clone(), family)
+                .with_bidi(prepared.session.bidi),
+        )
+        .await
     }
 }
