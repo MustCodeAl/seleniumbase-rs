@@ -282,15 +282,21 @@ async fn a_waiting_worker_is_served_when_a_lease_ends() {
     let pool = pool(&fleet, options(1, 1));
     let holder = pool.acquire().await.unwrap();
 
+    let started = Arc::new(tokio::sync::Notify::new());
     let waiter = {
         let pool = pool.clone();
+        let started = Arc::clone(&started);
         tokio::spawn(async move {
+            started.notify_one();
             pool.acquire()
                 .await
                 .map(|lease| lease.context().id().to_owned())
         })
     };
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    started.notified().await;
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
     assert!(
         !waiter.is_finished(),
         "the pool is full, so the worker waits"
@@ -359,11 +365,19 @@ async fn closing_wakes_workers_that_were_waiting() {
     let fleet = Fleet::default();
     let pool = pool(&fleet, options(1, 1));
     let _holder = pool.acquire().await.unwrap();
+    let started = Arc::new(tokio::sync::Notify::new());
     let waiter = {
         let pool = pool.clone();
-        tokio::spawn(async move { pool.acquire().await })
+        let started = Arc::clone(&started);
+        tokio::spawn(async move {
+            started.notify_one();
+            pool.acquire().await
+        })
     };
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    started.notified().await;
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
 
     pool.close().await;
 

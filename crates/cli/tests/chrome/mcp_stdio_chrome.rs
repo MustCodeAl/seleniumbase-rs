@@ -880,8 +880,16 @@ async fn console_and_network(mcp: &mut Client, engine: Engine) {
         );
         mcp.text("manage_history", json!({ "action": "reload" }))
             .await;
-        tokio::time::sleep(Duration::from_millis(700)).await;
-        let recorded = mcp.json("get_failed_requests", json!({})).await;
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut recorded = mcp.json("get_failed_requests", json!({})).await;
+        while std::time::Instant::now() < deadline {
+            let failures = recorded["recorded"]["failures"].to_string();
+            if failures.contains("/missing.js") && failures.contains("404") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            recorded = mcp.json("get_failed_requests", json!({})).await;
+        }
         let failures = recorded["recorded"]["failures"].to_string();
         assert!(
             failures.contains("/missing.js") && failures.contains("404"),

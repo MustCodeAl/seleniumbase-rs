@@ -3,8 +3,6 @@
 
 #![cfg(feature = "test-util")]
 
-use std::time::Duration;
-
 use seleniumbase_rs::sb_cdp::{Browser, MockCtrl, Outcome, Page, ResourceType, Response, Rule};
 use serde_json::{Value, json};
 
@@ -28,7 +26,9 @@ fn pause(mock: &MockCtrl, id: &str, url: &str, method: &str, kind: &str) {
 
 /// Lets the interception task answer what it was sent.
 async fn settle() {
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
 }
 
 fn only(mock: &MockCtrl, method: &str) -> Value {

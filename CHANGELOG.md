@@ -8,6 +8,10 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+### Changed
+
+- **Enabled all 15 opt-in `deslopfy` rules and cleaned stylistic/comment debt (`deslopfy.toml`, `src/`, `crates/cli/`, `examples/`, `tests/`)**: Enabled all 15 opt-in lint rules with zero violations, zero baselines, and zero inline suppressions; reduced `short-ident` (`677` -> `397`), `magic-number` (`850` -> `581`), and `comment-without-why` (`2439` -> `2409`) findings alongside decorative banner and restating-comment cleanup; implemented PEP 695 soft-keyword `type Name = Type` and `type Name[T] = Type` parsing in the Python test importer (`src/utilities/importer/pyconv/parse.rs`); and refreshed `Cargo.lock` dependencies (including `serde_json` `1.0.157`).
+
 ## [0.16.0] - 2026-12-03
 
 ### Added

@@ -25,12 +25,11 @@
 //! browser and no network. It changes the working directory to the scratch
 //! folder for layer 3, which is harmless in this single-threaded program.
 
-use std::error::Error;
 use std::fs;
 
 use seleniumbase_rs::browser::config::Browser;
-
 use seleniumbase_rs::config::settings::{Settings, SettingsOverrides};
+use seleniumbase_rs::{Result, SeleniumBaseError};
 
 const CONFIG_FILE: &str = r#"
 browser = "chromium"
@@ -40,8 +39,7 @@ locale = "de-DE"
 mode = "cdp"
 "#;
 
-fn main() -> Result<(), Box<dyn Error>> {
-    // 1. Built-in defaults.
+fn main() -> Result<()> {
     let defaults = Settings::default();
     show("defaults", &defaults);
 
@@ -49,47 +47,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let path = dir.path().join("sbase_config.toml");
     fs::write(&path, CONFIG_FILE)?;
 
-    // 2. A specific file. Keys the file leaves out keep their defaults.
-    let from_file = Settings::from_file(&path)?;
-    show("from_file", &from_file);
-    if from_file.browser.kind != Browser::Chromium
-        || from_file.browser.window_size != defaults.browser.window_size
-    {
-        return Err("the file should override browser and leave window_width alone".into());
-    }
-
-    // 3. The global file, found by name in the working directory.
-    std::env::set_current_dir(dir.path())?;
-    let global = Settings::load_global()?;
-    if global != from_file {
-        return Err("load_global should find sbase_config.toml".into());
-    }
-
-    // 4. The file, then the environment. Run with SB_HEADLESS or SB_TIMEOUT
-    //    set to see them win.
-    let overridden: Vec<String> = std::env::vars()
-        .map(|(name, _)| name)
-        .filter(|name| name.starts_with("SB_"))
-        .collect();
-    println!("SB_* variables in this environment: {overridden:?}");
-    let mut settings = Settings::load_from(&path)?;
-    show("load (file + environment)", &settings);
-
-    // 5. Explicit overrides win over the file and the environment.
-    let overrides = SettingsOverrides {
-        options: vec![
-            ("SB_HEADLESS", "false".to_owned()),
-            ("SB_THREADS", "4".to_owned()),
-        ],
-    };
-    overrides.try_apply(&mut settings)?;
-    show("after explicit overrides", &settings);
-    if settings.browser.headless || settings.test.threads != Some(4) {
-        return Err("explicit overrides should win".into());
-    }
-
-    // The same overrides can be handed to a child process as variables.
-    println!("as environment variables: {:?}", overrides.env());
+    let from_file = load_and_check_file_layer(&path, &defaults)?;
+    verify_global_discovery(dir.path(), &from_file)?;
+    let mut settings = load_file_and_env_layer(&path)?;
+    apply_explicit_overrides(&mut settings)?;
 
     // Finally, the BrowserConfig that BaseCase::new takes.
     let config = settings.to_browser_config();
@@ -99,6 +60,62 @@ fn main() -> Result<(), Box<dyn Error>> {
         config.session.driver_mode(),
         config.browser.headless
     );
+    Ok(())
+}
+
+fn load_and_check_file_layer(path: &std::path::Path, defaults: &Settings) -> Result<Settings> {
+    let from_file = Settings::from_file(path)?;
+    show("from_file", &from_file);
+    if from_file.browser.kind != Browser::Chromium
+        || from_file.browser.window_size != defaults.browser.window_size
+    {
+        return Err(SeleniumBaseError::invalid_config(
+            "the file should override browser and leave window_width alone",
+        ));
+    }
+    Ok(from_file)
+}
+
+fn verify_global_discovery(dir: &std::path::Path, expected: &Settings) -> Result<()> {
+    std::env::set_current_dir(dir)?;
+    let global = Settings::load_global()?;
+    if global != *expected {
+        return Err(SeleniumBaseError::invalid_config(
+            "load_global should find sbase_config.toml",
+        ));
+    }
+    Ok(())
+}
+
+fn load_file_and_env_layer(path: &std::path::Path) -> Result<Settings> {
+    // Run with SB_HEADLESS or SB_TIMEOUT set to see environment variables win over the file.
+    let overridden: Vec<String> = std::env::vars()
+        .map(|(name, _)| name)
+        .filter(|name| name.starts_with("SB_"))
+        .collect();
+    println!("SB_* variables in this environment: {overridden:?}");
+    let settings = Settings::load_from(path)?;
+    show("load (file + environment)", &settings);
+    Ok(settings)
+}
+
+fn apply_explicit_overrides(settings: &mut Settings) -> Result<()> {
+    let overrides = SettingsOverrides {
+        options: vec![
+            ("SB_HEADLESS", "false".to_owned()),
+            ("SB_THREADS", "4".to_owned()),
+        ],
+    };
+    overrides.try_apply(settings)?;
+    show("after explicit overrides", settings);
+    if settings.browser.headless || settings.test.threads != Some(4) {
+        return Err(SeleniumBaseError::invalid_config(
+            "explicit overrides should win",
+        ));
+    }
+
+    // The same overrides can be handed to a child process as variables.
+    println!("as environment variables: {:?}", overrides.env());
     Ok(())
 }
 

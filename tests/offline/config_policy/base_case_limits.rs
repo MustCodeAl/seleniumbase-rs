@@ -15,11 +15,11 @@ fn is_time_limit_error(error: &SeleniumBaseError, seconds: &str) -> bool {
         if message.contains(&format!("exceeded the time limit of {seconds} second")))
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_test_that_has_run_past_its_time_limit_fails_when_it_opens_a_page() {
     let mut sb = case();
     sb.set_time_limit(1).unwrap();
-    tokio::time::sleep(Duration::from_millis(1200)).await;
+    tokio::time::advance(Duration::from_millis(1200)).await;
 
     let error = sb.open("example.com").await.unwrap_err();
 
@@ -29,11 +29,11 @@ async fn a_test_that_has_run_past_its_time_limit_fails_when_it_opens_a_page() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_test_that_has_run_past_its_time_limit_fails_when_it_acts_on_an_element() {
     let mut sb = case();
     sb.set_time_limit(1).unwrap();
-    tokio::time::sleep(Duration::from_millis(1200)).await;
+    tokio::time::advance(Duration::from_millis(1200)).await;
 
     // Both go through the readiness wait that every element action starts with.
     let click = sb.click("#go").await.unwrap_err();
@@ -49,11 +49,11 @@ async fn a_test_that_has_run_past_its_time_limit_fails_when_it_acts_on_an_elemen
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_test_that_has_run_past_its_time_limit_fails_the_page_ready_wait() {
     let mut sb = case();
     sb.set_time_limit(1).unwrap();
-    tokio::time::sleep(Duration::from_millis(1200)).await;
+    tokio::time::advance(Duration::from_millis(1200)).await;
 
     let error = sb.wait_for_ready_state_complete().await.unwrap_err();
 
@@ -77,12 +77,12 @@ async fn a_test_inside_its_time_limit_is_left_alone() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_limit_of_zero_removes_the_limit() {
     let mut sb = case();
     sb.set_time_limit(1).unwrap();
     sb.set_time_limit(0).unwrap();
-    tokio::time::sleep(Duration::from_millis(1200)).await;
+    tokio::time::advance(Duration::from_millis(1200)).await;
 
     let error = sb.open("").await.unwrap_err();
 

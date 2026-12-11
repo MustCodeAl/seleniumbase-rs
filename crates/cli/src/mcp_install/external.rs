@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use super::report::InstallError;
+
 /// A command to run, or to show.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Cmd {
@@ -36,7 +38,7 @@ impl Cmd {
     ///
     /// A message when the program cannot be started or exits with a failure status; it holds
     /// what the program wrote to standard error.
-    pub fn run(&self) -> Result<(), String> {
+    pub fn run(&self) -> Result<(), InstallError> {
         let mut command = Command::new(&self.program);
         command
             .args(&self.args)
@@ -48,7 +50,10 @@ impl Cmd {
         }
         let output = command
             .output()
-            .map_err(|e| format!("cannot run `{}`: {e:#}", self.display()))?;
+            .map_err(|source| InstallError::CommandSpawn {
+                command: self.display(),
+                source,
+            })?;
         if output.status.success() {
             return Ok(());
         }
@@ -57,12 +62,13 @@ impl Cmd {
         let detail = [stderr.trim(), stdout.trim()]
             .into_iter()
             .find(|text| !text.is_empty())
-            .unwrap_or("it printed nothing");
-        Err(format!(
-            "`{}` exited with {}: {detail}",
-            self.display(),
-            output.status
-        ))
+            .unwrap_or("it printed nothing")
+            .to_owned();
+        Err(InstallError::CommandFailed {
+            command: self.display(),
+            status: output.status,
+            detail,
+        })
     }
 }
 

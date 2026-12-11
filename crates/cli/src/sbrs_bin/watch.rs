@@ -116,7 +116,6 @@ pub(crate) fn select_affected_test(changed: &[PathBuf]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::thread;
 
     use super::*;
 
@@ -136,13 +135,22 @@ mod tests {
         assert_eq!(first.len(), 1);
         assert!(first.contains_key(&lib_rs));
 
-        thread::sleep(Duration::from_millis(25));
         let added_rs = src.join("extra.rs");
         fs::write(&added_rs, "pub fn two() {}\n").expect("write extra.rs");
 
         let second = snapshot_tree(&[tmp.path().to_path_buf()]);
         let changed = diff_snapshots(&first, &second);
         assert_eq!(changed, vec![added_rs]);
+
+        let updated_mtime = first[&lib_rs] + Duration::from_secs(2);
+        fs::File::options()
+            .write(true)
+            .open(&lib_rs)
+            .expect("open lib.rs")
+            .set_modified(updated_mtime)
+            .expect("set mtime");
+        let third = snapshot_tree(&[tmp.path().to_path_buf()]);
+        assert_eq!(diff_snapshots(&second, &third), vec![lib_rs]);
     }
 
     #[test]

@@ -296,8 +296,16 @@ async fn console_messages_and_failed_requests_are_collected() {
     call(&host, "manage_history", json!({ "action": "reload" }))
         .await
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let recorded = json_of(&host, "get_failed_requests", json!({})).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut recorded = json_of(&host, "get_failed_requests", json!({})).await;
+    while std::time::Instant::now() < deadline {
+        let failures = recorded["recorded"]["failures"].to_string();
+        if failures.contains("/missing.js") && failures.contains("404") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        recorded = json_of(&host, "get_failed_requests", json!({})).await;
+    }
     let failures = recorded["recorded"]["failures"].to_string();
     assert!(
         failures.contains("/missing.js") && failures.contains("404"),

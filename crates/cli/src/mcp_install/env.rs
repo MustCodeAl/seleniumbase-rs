@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::report::InstallError;
 #[cfg(test)]
 use super::runner::NoRunner;
 use super::runner::{Runner, SystemRunner};
@@ -69,8 +70,8 @@ impl Env {
     /// # Errors
     ///
     /// A message when the home folder or the working folder cannot be found.
-    pub fn detect() -> Result<Self, String> {
-        let home = dirs::home_dir().ok_or("cannot find the home folder")?;
+    pub fn detect() -> Result<Self, InstallError> {
+        let home = dirs::home_dir().ok_or(InstallError::MissingHomeDir)?;
         let config_dir = dirs::config_dir().unwrap_or_else(|| home.join(".config"));
         let data_dir = dirs::data_dir().unwrap_or_else(|| home.join(".local").join("share"));
         let xdg_config_home = std::env::var_os("XDG_CONFIG_HOME")
@@ -82,8 +83,7 @@ impl Env {
         let grok_home = std::env::var_os("GROK_HOME")
             .filter(|value| !value.is_empty())
             .map_or_else(|| home.join(".grok"), PathBuf::from);
-        let cwd = std::env::current_dir()
-            .map_err(|e| format!("cannot read the current folder: {e:#}"))?;
+        let cwd = std::env::current_dir().map_err(InstallError::CurrentDir)?;
         let cargo_home = std::env::var_os("CARGO_HOME")
             .filter(|value| !value.is_empty())
             .map_or_else(
@@ -158,11 +158,12 @@ pub fn absolute(path: &Path, base: &Path) -> PathBuf {
 /// # Errors
 ///
 /// A message when the path cannot be found or resolved.
-pub fn running_binary() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe()
-        .map_err(|e| format!("cannot find the path of this program: {e:#}"))?;
-    let resolved = std::fs::canonicalize(&exe)
-        .map_err(|e| format!("cannot resolve {}: {e:#}", exe.display()))?;
+pub fn running_binary() -> Result<PathBuf, InstallError> {
+    let exe = std::env::current_exe().map_err(InstallError::CurrentExe)?;
+    let resolved = std::fs::canonicalize(&exe).map_err(|source| InstallError::CanonicalizeExe {
+        path: exe.clone(),
+        source,
+    })?;
     Ok(strip_verbatim(resolved))
 }
 
@@ -206,7 +207,7 @@ pub fn stable_path(exe: PathBuf) -> PathBuf {
 /// # Errors
 ///
 /// A message when the path cannot be found or resolved.
-pub fn registration_binary() -> Result<PathBuf, String> {
+pub fn registration_binary() -> Result<PathBuf, InstallError> {
     running_binary().map(stable_path)
 }
 

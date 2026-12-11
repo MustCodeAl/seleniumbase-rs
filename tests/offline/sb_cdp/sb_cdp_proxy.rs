@@ -3,8 +3,6 @@
 
 #![cfg(feature = "test-util")]
 
-use std::time::Duration;
-
 use seleniumbase_rs::sb_cdp::{Browser, ContextOptions, MockCtrl, Proxy, Rule};
 use serde_json::json;
 
@@ -18,7 +16,9 @@ fn browser() -> (Browser, MockCtrl) {
 }
 
 async fn settle() {
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
 }
 
 /// The proxy asks for a password (`401`/`407` from the proxy itself).

@@ -10,7 +10,7 @@ use super::entry::{Decision, Entry, Existing, decide};
 use super::env::Env;
 use super::external::{Cmd, codex_has_mcp_commands};
 use super::jsonfile::{self, Op};
-use super::report::{ClientReport, EntryReport, Preview, Problem, Status};
+use super::report::{ClientReport, EntryReport, InstallError, Preview, Problem, Status};
 use super::tomlfile;
 
 /// Where a registration lives.
@@ -121,7 +121,7 @@ pub fn perform(job: &Job<'_>, client: Client, task: &Task<'_>) -> ClientReport {
 /// # Errors
 ///
 /// A message when the config exists but cannot be read.
-pub fn registered(env: &Env, client: Client, scope: Scope) -> Result<Existing, String> {
+pub fn registered(env: &Env, client: Client, scope: Scope) -> Result<Existing, InstallError> {
     let path = match scope {
         Scope::User => client.user_path(env),
         Scope::Project => client.project_path(env),
@@ -314,8 +314,8 @@ fn drive(
     }
     for step in steps {
         for cmd in &step.cmds {
-            if let Err(message) = cmd.run() {
-                report.problem = Some(Problem::Failed(message));
+            if let Err(err) = cmd.run() {
+                report.problem = Some(Problem::Failed(err.to_string()));
                 return;
             }
         }
@@ -335,8 +335,8 @@ fn claude_code(job: &Job<'_>, path: &Path, task: &Task<'_>, report: &mut ClientR
     };
     let existing = match jsonfile::read_existing(path, &layout) {
         Ok(existing) => existing,
-        Err(message) => {
-            report.problem = Some(Problem::Failed(message));
+        Err(err) => {
+            report.problem = Some(Problem::Failed(err.to_string()));
             return;
         }
     };
@@ -422,8 +422,8 @@ fn codex(job: &Job<'_>, path: &Path, task: &Task<'_>, report: &mut ClientReport)
     };
     let existing = match tomlfile::read_existing(path) {
         Ok(existing) => existing,
-        Err(message) => {
-            report.problem = Some(Problem::Failed(message));
+        Err(err) => {
+            report.problem = Some(Problem::Failed(err.to_string()));
             return;
         }
     };

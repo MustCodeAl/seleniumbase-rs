@@ -77,10 +77,15 @@ pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// Flushes the folder entry of a renamed file, where the system lets a folder be flushed.
 #[cfg(unix)]
 fn sync_dir(dir: &Path) {
-    if let Ok(handle) = fs::File::open(dir) {
-        // A folder that cannot be flushed leaves the rename as durable as the system makes it.
-        if let Err(error) = handle.sync_all() {
-            tracing::debug!(%error, "directory sync_all after rename skipped");
+    match fs::File::open(dir) {
+        Ok(handle) => {
+            // A folder that cannot be flushed leaves the rename as durable as the system makes it.
+            if let Err(error) = handle.sync_all() {
+                tracing::debug!(%error, "directory sync_all after rename skipped");
+            }
+        }
+        Err(error) => {
+            tracing::debug!(%error, path = %dir.display(), "directory open for sync_all skipped");
         }
     }
 }
