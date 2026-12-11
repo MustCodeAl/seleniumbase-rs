@@ -86,30 +86,30 @@ fn split_chain(selector: &str) -> Result<Vec<String>, String> {
     let mut quote: Option<char> = None;
     let mut depth = 0_usize;
     let mut chars = selector.chars().peekable();
-    while let Some(c) = chars.next() {
-        if let Some(q) = quote {
-            current.push(c);
-            if c == '\\' {
+    while let Some(ch) = chars.next() {
+        if let Some(open_quote) = quote {
+            current.push(ch);
+            if ch == '\\' {
                 if let Some(next) = chars.next() {
                     current.push(next);
                 }
-            } else if c == q {
+            } else if ch == open_quote {
                 quote = None;
             }
             continue;
         }
-        match c {
+        match ch {
             '"' | '\'' => {
-                quote = Some(c);
-                current.push(c);
+                quote = Some(ch);
+                current.push(ch);
             }
             '(' | '[' => {
                 depth += 1;
-                current.push(c);
+                current.push(ch);
             }
             ')' | ']' => {
                 depth = depth.saturating_sub(1);
-                current.push(c);
+                current.push(ch);
             }
             '>' if depth == 0 && chars.peek() == Some(&'>') => {
                 chars.next();
@@ -118,7 +118,7 @@ fn split_chain(selector: &str) -> Result<Vec<String>, String> {
                 }
                 parts.push(std::mem::take(&mut current));
             }
-            _ => current.push(c),
+            _ => current.push(ch),
         }
     }
     if quote.is_some() {
@@ -162,7 +162,9 @@ fn playwright_part(part: &str) -> Result<Vec<Step>, String> {
             ))]),
             "nth" => match body.parse::<i64>() {
                 Ok(-1) => Ok(vec![Step::Last]),
-                Ok(n) if n >= 0 => Ok(vec![Step::Nth(usize::try_from(n).unwrap_or(usize::MAX))]),
+                Ok(index) if index >= 0 => Ok(vec![Step::Nth(
+                    usize::try_from(index).unwrap_or(usize::MAX),
+                )]),
                 _ => Err(format!("the selector part `nth={body}`")),
             },
             "visible" if body == "true" => Ok(vec![Step::Visible]),
@@ -305,16 +307,16 @@ fn role_selector(body: &str) -> Result<Step, String> {
 fn attribute_end(text: &str) -> Option<usize> {
     let mut quote = None;
     let mut escaped = false;
-    for (at, c) in text.char_indices() {
+    for (at, ch) in text.char_indices() {
         if escaped {
             escaped = false;
             continue;
         }
-        match (quote, c) {
+        match (quote, ch) {
             (_, '\\') => escaped = true,
-            (Some(q), c) if c == q => quote = None,
+            (Some(open_quote), cur) if cur == open_quote => quote = None,
             (Some(_), _) => {}
-            (None, '"' | '\'') => quote = Some(c),
+            (None, '"' | '\'') => quote = Some(ch),
             (None, ']') => return Some(at),
             (None, _) => {}
         }
@@ -459,15 +461,19 @@ fn unquote_raw(text: &str) -> String {
 
 /// Reads CSS backslash escapes: `\"` is `"`, `\(` is `(`, and `\41 ` is `A`.
 fn unescape_css(text: &str) -> String {
+    const MAX_CSS_HEX_ESCAPE_DIGITS: usize = 6;
+    const RADIX_HEX: u32 = 16;
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
             continue;
         }
         let mut hex = String::new();
-        while hex.len() < 6 && chars.peek().is_some_and(char::is_ascii_hexdigit) {
+        while hex.len() < MAX_CSS_HEX_ESCAPE_DIGITS
+            && chars.peek().is_some_and(char::is_ascii_hexdigit)
+        {
             hex.extend(chars.next());
         }
         if hex.is_empty() {
@@ -476,24 +482,25 @@ fn unescape_css(text: &str) -> String {
             if chars.peek() == Some(&' ') {
                 chars.next();
             }
-            let ch = match u32::from_str_radix(&hex, 16) {
+            let decoded = match u32::from_str_radix(&hex, RADIX_HEX) {
                 Ok(code) => char::from_u32(code)
-                    .filter(|c| *c != '\0')
+                    .filter(|ch| *ch != '\0')
                     .unwrap_or('\u{fffd}'),
                 Err(error) => {
                     tracing::debug!(%error, digits = %hex, "invalid CSS hex escape");
                     '\u{fffd}'
                 }
             };
-            out.push(ch);
+            out.push(decoded);
         }
     }
     out
 }
 
 fn short(text: &str) -> String {
-    let mut out: String = text.chars().take(60).collect();
-    if text.chars().count() > 60 {
+    const SELECTOR_PREVIEW_LIMIT: usize = 60;
+    let mut out: String = text.chars().take(SELECTOR_PREVIEW_LIMIT).collect();
+    if text.chars().count() > SELECTOR_PREVIEW_LIMIT {
         out.push_str("...");
     }
     out

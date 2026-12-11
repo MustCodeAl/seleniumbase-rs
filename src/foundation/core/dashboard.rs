@@ -145,10 +145,6 @@ tr.unreported td.status{border-left:4px solid #c9c9c9}\
 .status-line.pass{color:var(--pass)}.status-line.fail{color:var(--fail)}\
 @media(max-width:40rem){body{padding:.5rem}th,td{padding:.25rem .4rem}}";
 
-// ---------------------------------------------------------------------------
-// The pages
-// ---------------------------------------------------------------------------
-
 /// An HTML page listing the results of `run`, with a summary line on top.
 ///
 /// The page is self-contained: its stylesheet is inline and it needs no
@@ -240,9 +236,11 @@ fn settled(run: &RunSnapshot) -> Cow<'_, RunSnapshot> {
     Cow::Owned(settled)
 }
 
+const HTML_INITIAL_CAPACITY: usize = 8192;
+
 /// The start of a page up to the opening `<body>`.
 fn start_page(title: &str, refresh: bool) -> String {
-    let mut html = String::with_capacity(8192);
+    let mut html = String::with_capacity(HTML_INITIAL_CAPACITY);
     html.push_str(
         "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n",
@@ -357,10 +355,6 @@ fn dashboard_order(results: &[TestResult]) -> Vec<&TestResult> {
     rows.sort_by_key(|result| rank(result));
     rows
 }
-
-// ---------------------------------------------------------------------------
-// The table
-// ---------------------------------------------------------------------------
 
 fn results_table(
     html: &mut String,
@@ -524,10 +518,6 @@ pub(crate) fn is_plain_relative(path: &str) -> bool {
             .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
 }
 
-// ---------------------------------------------------------------------------
-// The pie chart
-// ---------------------------------------------------------------------------
-
 /// One kind of result in the pie.
 struct Part {
     status: &'static str,
@@ -590,11 +580,18 @@ fn parts(summary: &ReportSummary) -> Vec<Part> {
 /// The drawing needs no script and takes its text colour from the page.
 #[must_use]
 pub fn pie_chart_svg(summary: &ReportSummary, title: &str) -> String {
+    const SVG_INITIAL_CAPACITY: usize = 2048;
+    const EMPTY_LABEL_Y_OFFSET: f64 = 5.0;
+    const PERCENT_SCALE: f64 = 100.0;
+    const LEGEND_LABEL_X_OFFSET: u32 = 24;
+    const LEGEND_LABEL_Y_OFFSET: u32 = 13;
+    const MAX_LEGEND_INDEX_FALLBACK: u32 = u32::MAX / 64;
+
     let parts = parts(summary);
     let total: usize = parts.iter().map(|part| part.count).sum();
     let (cx, cy) = PIE_CENTER;
     let title = html_escape(title);
-    let mut svg = String::with_capacity(2048);
+    let mut svg = String::with_capacity(SVG_INITIAL_CAPACITY);
     let _ = write!(
         svg,
         "<svg class=\"pie-chart\" xmlns=\"http://www.w3.org/2000/svg\" \
@@ -610,7 +607,7 @@ pub fn pie_chart_svg(summary: &ReportSummary, title: &str) -> String {
             svg,
             "<circle class=\"empty\" cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{PIE_RADIUS:.2}\"/>\
              <text x=\"{cx:.2}\" y=\"{:.2}\" text-anchor=\"middle\">No tests</text>",
-            cy + 5.0
+            cy + EMPTY_LABEL_Y_OFFSET
         );
     } else {
         let mut start = -FRAC_PI_2;
@@ -641,19 +638,20 @@ pub fn pie_chart_svg(summary: &ReportSummary, title: &str) -> String {
         }
     }
     for (index, part) in parts.iter().enumerate() {
-        let top = LEGEND_TOP + LEGEND_STEP * u32::try_from(index).unwrap_or(u32::MAX / 64);
+        let top =
+            LEGEND_TOP + LEGEND_STEP * u32::try_from(index).unwrap_or(MAX_LEGEND_INDEX_FALLBACK);
         let percent = if total == 0 {
             0.0
         } else {
-            part.count as f64 * 100.0 / total as f64
+            part.count as f64 * PERCENT_SCALE / total as f64
         };
         let _ = write!(
             svg,
             "<rect x=\"{LEGEND_X}\" y=\"{top}\" width=\"16\" height=\"16\" rx=\"3\" \
              fill=\"{}\"/><text x=\"{}\" y=\"{}\">{}: {} ({percent:.0}%)</text>",
             part.color,
-            LEGEND_X + 24,
-            top + 13,
+            LEGEND_X + LEGEND_LABEL_X_OFFSET,
+            top + LEGEND_LABEL_Y_OFFSET,
             part.label,
             part.count
         );
@@ -661,10 +659,6 @@ pub fn pie_chart_svg(summary: &ReportSummary, title: &str) -> String {
     svg.push_str("</svg>");
     svg
 }
-
-// ---------------------------------------------------------------------------
-// Writing
-// ---------------------------------------------------------------------------
 
 /// Writes the HTML report of `run` to `path`, replacing any file there. The
 /// parent directory must exist, and `options.page_dir` should be it.
@@ -704,13 +698,13 @@ pub fn write_html_report<P: AsRef<Path>>(
     Ok(())
 }
 
-/// Whether `a` and `b` name the same file, going by their path or, when both
+/// Whether `left` and `right` name the same file, going by their path or, when both
 /// exist, by where they lead.
-fn same_file(a: &Path, b: &Path) -> bool {
-    a == b
+fn same_file(left: &Path, right: &Path) -> bool {
+    left == right
         || matches!(
-            (std::fs::canonicalize(a), std::fs::canonicalize(b)),
-            (Ok(a), Ok(b)) if a == b
+            (std::fs::canonicalize(left), std::fs::canonicalize(right)),
+            (Ok(left_canon), Ok(right_canon)) if left_canon == right_canon
         )
 }
 
@@ -798,8 +792,6 @@ mod tests {
     fn summary_of(results: &[TestResult]) -> ReportSummary {
         ReportSummary::from_results(results)
     }
-
-    // -- the report ---------------------------------------------------------
 
     #[test]
     fn a_failure_shows_the_error_the_fix_the_page_and_the_evidence() {
@@ -1032,8 +1024,6 @@ mod tests {
         );
         assert!(!html.contains("<script"));
     }
-
-    // -- the dashboard ------------------------------------------------------
 
     #[test]
     fn a_live_dashboard_refreshes_and_awaits_results_and_a_final_one_does_neither() {
@@ -1298,8 +1288,6 @@ mod tests {
         }
     }
 
-    // -- the pie ------------------------------------------------------------
-
     #[test]
     fn a_pie_of_no_tests_is_an_empty_circle_with_a_full_legend() {
         let svg = pie_chart_svg(&summary_of(&[]), "Nothing");
@@ -1385,8 +1373,6 @@ mod tests {
         assert!(!svg.contains("<b>"));
         assert!(!svg.contains("<script"));
     }
-
-    // -- writing ------------------------------------------------------------
 
     #[test]
     fn written_pages_replace_the_old_file_and_leave_nothing_behind() {

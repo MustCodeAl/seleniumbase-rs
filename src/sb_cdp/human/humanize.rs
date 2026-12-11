@@ -17,6 +17,20 @@
 
 pub use super::super::types::Point;
 
+/// `SplitMix64` Weyl sequence increment and avalanche multipliers/shifts.
+const SPLITMIX64_INCREMENT: u64 = 0x9E37_79B9_7F4A_7C15;
+const SPLITMIX64_MIX1: u64 = 0xBF58_476D_1CE4_E5B9;
+const SPLITMIX64_MIX2: u64 = 0x94D0_49BB_1331_11EB;
+const SPLITMIX64_SHIFT1: u32 = 30;
+const SPLITMIX64_SHIFT2: u32 = 27;
+const SPLITMIX64_SHIFT3: u32 = 31;
+/// Upper 53 bits of a `u64` map uniformly onto IEEE-754 `f64` in `[0.0, 1.0)`.
+const F64_SIGNIFICAND_SHIFT: u32 = 11;
+const F64_SIGNIFICAND_SCALE: f64 = 9_007_199_254_740_992.0_f64;
+const BEZIER_JITTER_LIMIT: f64 = 0.25;
+const BEZIER_FIRST_CONTROL: f64 = 0.3;
+const BEZIER_SECOND_CONTROL: f64 = 0.7;
+
 /// A small deterministic PRNG (`SplitMix64`) used for jitter.
 #[derive(Clone, Debug)]
 pub struct Rng {
@@ -28,17 +42,17 @@ impl Rng {
     #[must_use]
     pub fn new(seed: u64) -> Self {
         Self {
-            state: seed ^ 0x9E37_79B9_7F4A_7C15,
+            state: seed ^ SPLITMIX64_INCREMENT,
         }
     }
 
     /// Returns the next 64 random bits.
     pub fn next_u64(&mut self) -> u64 {
-        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
+        self.state = self.state.wrapping_add(SPLITMIX64_INCREMENT);
+        let mut mixed = self.state;
+        mixed = (mixed ^ (mixed >> SPLITMIX64_SHIFT1)).wrapping_mul(SPLITMIX64_MIX1);
+        mixed = (mixed ^ (mixed >> SPLITMIX64_SHIFT2)).wrapping_mul(SPLITMIX64_MIX2);
+        mixed ^ (mixed >> SPLITMIX64_SHIFT3)
     }
 
     /// Returns an index in `0..len`, or `0` when `len` is `0`.
@@ -76,7 +90,7 @@ impl Rng {
         reason = "upper 53 bits fit exactly in an IEEE-754 f64 significand"
     )]
     pub fn next_f64(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 / 9_007_199_254_740_992.0_f64
+        (self.next_u64() >> F64_SIGNIFICAND_SHIFT) as f64 / F64_SIGNIFICAND_SCALE
     }
 
     /// Returns a float in `[min, max)`.
@@ -84,9 +98,9 @@ impl Rng {
         min + (max - min) * self.next_f64()
     }
 
-    /// Returns `true` with probability `p` (clamped to `0.0..=1.0`).
-    pub fn chance(&mut self, p: f64) -> bool {
-        self.next_f64() < p.clamp(0.0, 1.0)
+    /// Returns `true` with probability `probability` (clamped to `0.0..=1.0`).
+    pub fn chance(&mut self, probability: f64) -> bool {
+        self.next_f64() < probability.clamp(0.0, 1.0)
     }
 
     /// Returns a normally distributed float with mean `mean` and standard
@@ -127,9 +141,8 @@ impl rand::TryRng for Rng {
     type Error = std::convert::Infallible;
 
     fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
-        // The upper half: SplitMix64's high bits are as good as its low ones,
-        // and this keeps `next_u32` a pure function of `next_u64`.
-        Ok((self.next_u64() >> 32) as u32)
+        // Use the upper half because SplitMix64 high bits avoid low-bit linear artifacts.
+        Ok((self.next_u64() >> u32::BITS) as u32)
     }
 
     fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
@@ -137,7 +150,7 @@ impl rand::TryRng for Rng {
     }
 
     fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
-        for chunk in dst.chunks_mut(8) {
+        for chunk in dst.chunks_mut(size_of::<u64>()) {
             let bytes = self.next_u64().to_le_bytes();
             chunk.copy_from_slice(&bytes[..chunk.len()]);
         }
@@ -158,35 +171,35 @@ pub fn bezier_mouse_path(start: Point, end: Point, steps: u32, seed: u64) -> Vec
     let dx = end.x - start.x;
     let dy = end.y - start.y;
     // Offset control points perpendicular-ish to the travel direction.
-    let jitter = |rng: &mut Rng| rng.range(-0.25, 0.25);
-    let c1 = Point::new(
-        start.x + dx * 0.3 + dy * jitter(&mut rng),
-        start.y + dy * 0.3 - dx * jitter(&mut rng),
+    let jitter = |rng: &mut Rng| rng.range(-BEZIER_JITTER_LIMIT, BEZIER_JITTER_LIMIT);
+    let control1 = Point::new(
+        start.x + dx * BEZIER_FIRST_CONTROL + dy * jitter(&mut rng),
+        start.y + dy * BEZIER_FIRST_CONTROL - dx * jitter(&mut rng),
     );
-    let c2 = Point::new(
-        start.x + dx * 0.7 + dy * jitter(&mut rng),
-        start.y + dy * 0.7 - dx * jitter(&mut rng),
+    let control2 = Point::new(
+        start.x + dx * BEZIER_SECOND_CONTROL + dy * jitter(&mut rng),
+        start.y + dy * BEZIER_SECOND_CONTROL - dx * jitter(&mut rng),
     );
 
     let mut path = Vec::with_capacity(usize::try_from(steps).unwrap_or(2));
-    for i in 0..steps {
-        let t = f64::from(i) / f64::from(steps - 1);
-        let mt = 1.0 - t;
+    for step in 0..steps {
+        let param = f64::from(step) / f64::from(steps - 1);
+        let inv = 1.0 - param;
         // Cubic Bézier.
-        let x = mt * mt * mt * start.x
-            + 3.0 * mt * mt * t * c1.x
-            + 3.0 * mt * t * t * c2.x
-            + t * t * t * end.x;
-        let y = mt * mt * mt * start.y
-            + 3.0 * mt * mt * t * c1.y
-            + 3.0 * mt * t * t * c2.y
-            + t * t * t * end.y;
-        if i == 0 {
+        let px = inv * inv * inv * start.x
+            + 3.0 * inv * inv * param * control1.x
+            + 3.0 * inv * param * param * control2.x
+            + param * param * param * end.x;
+        let py = inv * inv * inv * start.y
+            + 3.0 * inv * inv * param * control1.y
+            + 3.0 * inv * param * param * control2.y
+            + param * param * param * end.y;
+        if step == 0 {
             path.push(start);
-        } else if i == steps - 1 {
+        } else if step == steps - 1 {
             path.push(end);
         } else {
-            path.push(Point::new(x, y));
+            path.push(Point::new(px, py));
         }
     }
     path
@@ -257,33 +270,32 @@ mod tests {
 
     #[test]
     fn path_is_deterministic_for_seed() {
-        let a = bezier_mouse_path(Point::new(0.0, 0.0), Point::new(50.0, 50.0), 10, 7);
-        let b = bezier_mouse_path(Point::new(0.0, 0.0), Point::new(50.0, 50.0), 10, 7);
-        assert_eq!(a, b);
+        let first = bezier_mouse_path(Point::new(0.0, 0.0), Point::new(50.0, 50.0), 10, 7);
+        let second = bezier_mouse_path(Point::new(0.0, 0.0), Point::new(50.0, 50.0), 10, 7);
+        assert_eq!(first, second);
     }
 
     #[test]
     fn keystroke_delays_within_bounds() {
         let delays = keystroke_delays("hello world", 40, 180, 99);
         assert_eq!(delays.len(), "hello world".chars().count());
-        for d in &delays {
-            // Whitespace can add up to (max-min) extra.
-            assert!(*d >= 40 && *d <= 180 + (180 - 40));
+        for delay in &delays {
+            assert!(*delay >= 40 && *delay <= 180 + (180 - 40));
         }
     }
 
     #[test]
     fn keystroke_delay_handles_swapped_bounds() {
-        let d = keystroke_delay(180, 40, 1);
-        assert!((40..=180).contains(&d));
+        let delay = keystroke_delay(180, 40, 1);
+        assert!((40..=180).contains(&delay));
     }
 
     #[test]
     fn next_u64_is_deterministic_for_seed() {
-        let mut a = Rng::new(5);
-        let mut b = Rng::new(5);
-        let first: Vec<u64> = (0..8).map(|_| a.next_u64()).collect();
-        let second: Vec<u64> = (0..8).map(|_| b.next_u64()).collect();
+        let mut rng_a = Rng::new(5);
+        let mut rng_b = Rng::new(5);
+        let first: Vec<u64> = (0..8).map(|_| rng_a.next_u64()).collect();
+        let second: Vec<u64> = (0..8).map(|_| rng_b.next_u64()).collect();
         assert_eq!(first, second);
         assert_ne!(first[0], first[1], "the stream must advance");
     }

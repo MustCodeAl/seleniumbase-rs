@@ -233,7 +233,9 @@ async fn plugin_task(ctx: &Ctx<Cdp>, args: &Args) -> Result<Output, ToolError> {
     .await;
     let (kept, total) = records.finish();
     // The channel closed with the sink; the forwarder ends once it has said what is left.
-    let _ = forwarder.await;
+    if let Err(err) = forwarder.await {
+        tracing::warn!(%err, plugin = name, "progress forwarder task failed");
+    }
 
     match ran? {
         Outcome::Completed(summary) => Ok(json!({

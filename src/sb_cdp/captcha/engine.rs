@@ -212,26 +212,31 @@ fn poll_interval(options: &SolveOptions) -> Duration {
 
 /// The wait between two readings of a widget that is settling.
 fn sample_interval(options: &SolveOptions) -> Duration {
-    (options.settle_duration() / 3).clamp(Duration::from_millis(5), SAMPLE)
+    const SETTLE_SAMPLE_DIVISOR: u32 = 3;
+    const MIN_SETTLE_SAMPLE: Duration = Duration::from_millis(5);
+    (options.settle_duration() / SETTLE_SAMPLE_DIVISOR).clamp(MIN_SETTLE_SAMPLE, SAMPLE)
 }
 
 /// Whether two readings of a widget are the same place and size, to within
 /// half a pixel.
-fn same_place(a: Rect, b: Rect) -> bool {
+fn same_place(first: Rect, second: Rect) -> bool {
     const EPSILON: f64 = 0.5;
-    (a.x - b.x).abs() < EPSILON
-        && (a.y - b.y).abs() < EPSILON
-        && (a.width - b.width).abs() < EPSILON
-        && (a.height - b.height).abs() < EPSILON
+    (first.x - second.x).abs() < EPSILON
+        && (first.y - second.y).abs() < EPSILON
+        && (first.width - second.width).abs() < EPSILON
+        && (first.height - second.height).abs() < EPSILON
 }
 
 /// The wait before press number `attempt + 1`: `base` doubled for each press
 /// so far, capped, and spread by a quarter either way. A base below a second
 /// stays below a second; nothing rounds it to zero.
 fn backoff(base: Duration, attempt: u32, rng: &mut Rng) -> Duration {
-    let doublings = attempt.saturating_sub(1).min(8);
+    const MAX_BACKOFF_DOUBLINGS: u32 = 8;
+    const BACKOFF_JITTER_MIN: f64 = 0.75;
+    const BACKOFF_JITTER_MAX: f64 = 1.25;
+    let doublings = attempt.saturating_sub(1).min(MAX_BACKOFF_DOUBLINGS);
     let grown = base.saturating_mul(1_u32 << doublings).min(BACKOFF_CAP);
-    grown.mul_f64(rng.range(0.75, 1.25))
+    grown.mul_f64(rng.range(BACKOFF_JITTER_MIN, BACKOFF_JITTER_MAX))
 }
 
 /// The wait before press number `attempt + 1`: the options' retry policy when
@@ -393,11 +398,16 @@ async fn press<S: Surface>(
     } else {
         // The first move of a tab: the pointer is somewhere in the middle of
         // the viewport, not in a corner and not on the widget.
+        const FALLBACK_VIEWPORT_WIDTH: f64 = 1024.0;
+        const FALLBACK_VIEWPORT_HEIGHT: f64 = 768.0;
         let size = surface.eval(script::VIEWPORT).await?;
         let axis = |index: usize, fallback: f64| {
             size.get(index).and_then(Value::as_f64).unwrap_or(fallback)
         };
-        let start = person.resting_point(axis(0, 1024.0), axis(1, 768.0));
+        let start = person.resting_point(
+            axis(0, FALLBACK_VIEWPORT_WIDTH),
+            axis(1, FALLBACK_VIEWPORT_HEIGHT),
+        );
         surface.pointer_move(start, /* held = */ false).await?;
         start
     };
@@ -452,17 +462,23 @@ async fn verify<S: Surface>(
     let mut last: Option<Check> = None;
     loop {
         // A page that is navigating answers with an error: read it again.
-        if let Ok(Some(now)) = check(surface, kind).await {
-            fields = fields.max(now.fields);
-            gone = if now.widget || now.pending {
-                0
-            } else {
-                gone + 1
-            };
-            if let Some(evidence) = evidence_of(&now, baseline.epoch.as_deref(), gone) {
-                return Ok(Verdict::Cleared(evidence));
+        match check(surface, kind).await {
+            Ok(Some(now)) => {
+                fields = fields.max(now.fields);
+                gone = if now.widget || now.pending {
+                    0
+                } else {
+                    gone + 1
+                };
+                if let Some(evidence) = evidence_of(&now, baseline.epoch.as_deref(), gone) {
+                    return Ok(Verdict::Cleared(evidence));
+                }
+                last = Some(now);
             }
-            last = Some(now);
+            Ok(None) => {}
+            Err(error) => {
+                tracing::debug!(%error, "retrying captcha verification probe during navigation");
+            }
         }
         if let Some(probe) = options.marker_probe() {
             let marker = surface.eval(&probe).await;
@@ -1624,15 +1640,21 @@ mod tests {
 
     #[test]
     fn readings_are_the_same_place_to_half_a_pixel() {
-        let a = Rect {
+        let base = Rect {
             x: 10.0,
             y: 10.0,
             width: 300.0,
             height: 65.0,
         };
-        assert!(same_place(a, Rect { x: 10.3, ..a }));
-        assert!(!same_place(a, Rect { x: 11.0, ..a }));
-        assert!(!same_place(a, Rect { height: 66.0, ..a }));
+        assert!(same_place(base, Rect { x: 10.3, ..base }));
+        assert!(!same_place(base, Rect { x: 11.0, ..base }));
+        assert!(!same_place(
+            base,
+            Rect {
+                height: 66.0,
+                ..base
+            }
+        ));
     }
 
     #[test]

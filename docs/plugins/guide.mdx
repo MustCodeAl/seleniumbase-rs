@@ -41,7 +41,7 @@ drives the browser.
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.16.0): a browser plugin is a Rust crate that implements `Plugin` and runs hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`) around a browser launch. Turn plugins on with the `plugins` feature, build a `PluginSet`, and give it to `LaunchOptionsBuilder::plugins` (pure CDP engine) or `BrowserConfigBuilder::plugins` (`BaseCase`). Plugins fail closed: a refusal or a hook error stops the launch or the tab with `ErrorKind::Plugin`. A plugin is Rust code that runs with your program's rights. A plugin can also steer navigation (`before_navigate`, `after_navigate`), block or watch requests (`network`, `on_request`, `on_response`), change browser contexts (`before_context`), hear tests start and end (`on_test_start`, `on_test_end`) and offer a task run by name (`task`, `sbrs plugin run NAME`, the MCP tool `run_plugin_task`); those hooks need a capability declared in `metadata()`. A panic in a hook becomes `PluginError::Panicked`, and a set with a timer cuts a hook off at its time limit with `PluginError::Timeout`.
+Summary for AI exports (v0.16.1): a browser plugin is a Rust crate that implements `Plugin` and runs hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`) around a browser launch. Turn plugins on with the `plugins` feature, build a `PluginSet`, and give it to `LaunchOptionsBuilder::plugins` (pure CDP engine) or `BrowserConfigBuilder::plugins` (`BaseCase`). Plugins fail closed: a refusal or a hook error stops the launch or the tab with `ErrorKind::Plugin`. A plugin is Rust code that runs with your program's rights. A plugin can also steer navigation (`before_navigate`, `after_navigate`), block or watch requests (`network`, `on_request`, `on_response`), change browser contexts (`before_context`), hear tests start and end (`on_test_start`, `on_test_end`) and offer a task run by name (`task`, `sbrs plugin run NAME`, the MCP tool `run_plugin_task`); those hooks need a capability declared in `metadata()`. A panic in a hook becomes `PluginError::Panicked`, and a set with a timer cuts a hook off at its time limit with `PluginError::Timeout`.
 
 </Visibility>
 
@@ -52,7 +52,7 @@ Pure CDP and WebDriver engines:
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.0", features = ["plugins"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.1", features = ["plugins"] }
 ```
 
 The official plugins are features of their own (`plugin-shield`,

@@ -98,16 +98,12 @@ struct Parser<'a> {
 }
 
 impl Parser<'_> {
-    // ------------------------------------------------------------------
-    // Tokens
-    // ------------------------------------------------------------------
-
     fn peek(&self) -> Option<&Token> {
         self.toks.get(self.pos)
     }
 
-    fn peek_at(&self, n: usize) -> Option<&Token> {
-        self.toks.get(self.pos + n)
+    fn peek_at(&self, offset: usize) -> Option<&Token> {
+        self.toks.get(self.pos + offset)
     }
 
     fn tok(&self) -> Option<&Tok> {
@@ -122,19 +118,15 @@ impl Parser<'_> {
     }
 
     fn is_punct(&self, punct: &str) -> bool {
-        matches!(self.tok(), Some(Tok::Punct(p)) if *p == punct)
-    }
-
-    fn is_punct_at(&self, n: usize, punct: &str) -> bool {
-        matches!(self.peek_at(n).map(|t| &t.tok), Some(Tok::Punct(p)) if *p == punct)
+        self.peek().is_some_and(|token| token.is_punct(punct))
     }
 
     fn is_kw(&self, word: &str) -> bool {
-        matches!(self.tok(), Some(Tok::Ident(w)) if w == word)
+        matches!(self.tok(), Some(Tok::Ident(ident)) if ident == word)
     }
 
-    fn is_kw_at(&self, n: usize, word: &str) -> bool {
-        matches!(self.peek_at(n).map(|t| &t.tok), Some(Tok::Ident(w)) if w == word)
+    fn is_kw_at(&self, offset: usize, word: &str) -> bool {
+        matches!(self.peek_at(offset).map(|token| &token.tok), Some(Tok::Ident(ident)) if ident == word)
     }
 
     /// The next token starts a new logical line (or there is none).
@@ -223,10 +215,6 @@ impl Parser<'_> {
             token.line_start && token.col == col && matches!(&token.tok, Tok::Ident(w) if w == word)
         })
     }
-
-    // ------------------------------------------------------------------
-    // Statements
-    // ------------------------------------------------------------------
 
     /// The statements of a block whose lines are indented `col`.
     fn block(&mut self, col: usize) -> Vec<Stmt> {
@@ -427,6 +415,9 @@ impl Parser<'_> {
                 self.skip_line();
                 Ok(StmtKind::Import(self.source_since(from)))
             }
+            // PEP 695 (Python 3.12+): `type Name = Value` or `type Name[T] = Value`.
+            // `type` is a soft keyword, so `type(x)` and `type = 1` stay expressions.
+            "type" if self.is_type_alias() => self.type_alias(),
             "global" | "nonlocal" | "del" => {
                 let from = self.pos;
                 self.skip_line();
@@ -434,6 +425,54 @@ impl Parser<'_> {
             }
             _ => self.expression_statement(),
         }
+    }
+
+    fn type_params_end_offset(&self, start_offset: usize) -> usize {
+        if !self
+            .peek_at(start_offset)
+            .is_some_and(|token| token.is_punct("["))
+        {
+            return start_offset;
+        }
+        let mut offset = start_offset;
+        let mut depth = 0usize;
+        while let Some(token) = self.peek_at(offset) {
+            if token.is_punct("[") {
+                depth += 1;
+            } else if token.is_punct("]") {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return offset + 1;
+                }
+            }
+            offset += 1;
+        }
+        offset
+    }
+
+    fn is_type_alias(&self) -> bool {
+        let Some(Tok::Ident(name)) = self.peek_at(1).map(|token| &token.tok) else {
+            return false;
+        };
+        if RESERVED.contains(&name.as_str()) {
+            return false;
+        }
+        let eq_offset = self.type_params_end_offset(2);
+        self.peek_at(eq_offset)
+            .is_some_and(|token| token.is_punct("="))
+    }
+
+    fn type_alias(&mut self) -> PResult<StmtKind> {
+        self.pos += 1;
+        let name = self.expect_name()?;
+        self.pos += self.type_params_end_offset(0);
+        self.expect_punct("=")?;
+        let value_start = self.pos;
+        while !self.at_line_end() && !self.is_punct(";") {
+            self.pos += 1;
+        }
+        let value = self.source_since(value_start).trim().to_owned();
+        Ok(StmtKind::TypeAlias { name, value })
     }
 
     /// Skips the rest of the logical line.
@@ -789,10 +828,6 @@ impl Parser<'_> {
         Ok(StmtKind::ClassDef(ClassDef { name, bases, body }))
     }
 
-    // ------------------------------------------------------------------
-    // Expressions
-    // ------------------------------------------------------------------
-
     /// `a, b` without brackets (a tuple) or a single expression.
     fn testlist(&mut self) -> PResult<Expr> {
         let first = self.expr()?;
@@ -811,16 +846,16 @@ impl Parser<'_> {
     }
 
     fn expr(&mut self) -> PResult<Expr> {
-        self.guarded(|p| {
-            if p.is_kw("lambda") {
-                return p.lambda();
+        self.guarded(|parser| {
+            if parser.is_kw("lambda") {
+                return parser.lambda();
             }
-            let body = p.or_test()?;
-            if p.is_kw("if") && !p.at_line_end() {
-                p.pos += 1;
-                let test = p.or_test()?;
-                p.expect_kw("else")?;
-                let orelse = p.expr()?;
+            let body = parser.or_test()?;
+            if parser.is_kw("if") && !parser.at_line_end() {
+                parser.pos += 1;
+                let test = parser.or_test()?;
+                parser.expect_kw("else")?;
+                let orelse = parser.expr()?;
                 return Ok(Expr::IfExp(
                     Box::new(test),
                     Box::new(body),
@@ -891,10 +926,14 @@ impl Parser<'_> {
                 Some(Tok::Punct("<=")) => (BinOp::Le, 1),
                 Some(Tok::Punct(">")) => (BinOp::Gt, 1),
                 Some(Tok::Punct(">=")) => (BinOp::Ge, 1),
-                Some(Tok::Ident(w)) if w == "in" => (BinOp::In, 1),
-                Some(Tok::Ident(w)) if w == "not" && self.is_kw_at(1, "in") => (BinOp::NotIn, 2),
-                Some(Tok::Ident(w)) if w == "is" && self.is_kw_at(1, "not") => (BinOp::IsNot, 2),
-                Some(Tok::Ident(w)) if w == "is" => (BinOp::Is, 1),
+                Some(Tok::Ident(word)) if word == "in" => (BinOp::In, 1),
+                Some(Tok::Ident(word)) if word == "not" && self.is_kw_at(1, "in") => {
+                    (BinOp::NotIn, 2)
+                }
+                Some(Tok::Ident(word)) if word == "is" && self.is_kw_at(1, "not") => {
+                    (BinOp::IsNot, 2)
+                }
+                Some(Tok::Ident(word)) if word == "is" => (BinOp::Is, 1),
                 _ => break,
             };
             self.pos += width;
@@ -1081,7 +1120,9 @@ impl Parser<'_> {
                 self.pos += 1;
                 self.expr()?;
                 args.push(Arg::Spread(self.source_since(from)));
-            } else if matches!(self.tok(), Some(Tok::Ident(_))) && self.is_punct_at(1, "=") {
+            } else if matches!(self.tok(), Some(Tok::Ident(_)))
+                && self.peek_at(1).is_some_and(|token| token.is_punct("="))
+            {
                 let name = self.expect_name()?;
                 self.pos += 1;
                 let value = self.expr()?;
@@ -1305,15 +1346,17 @@ fn first_line(source: &str) -> String {
 /// Splits the source text of an f-string (prefix and quotes included) into
 /// literal text and expressions.
 fn parse_fstring(raw: &str, depth: usize) -> PResult<Vec<FPart>> {
+    const MULTILINE_QUOTE_COUNT: usize = 3;
+    const MULTILINE_DELIMITERS_MIN_LEN: usize = MULTILINE_QUOTE_COUNT * 2;
     let quote_at = raw
         .find(['\'', '"'])
         .ok_or_else(|| "an f-string without a quote".to_owned())?;
     let is_raw = raw[..quote_at].to_ascii_lowercase().contains('r');
     let rest = &raw[quote_at..];
     let quote = rest.chars().next().unwrap_or('"');
-    let triple: String = std::iter::repeat_n(quote, 3).collect();
-    let width = if rest.starts_with(&triple) && rest.len() >= 6 {
-        3
+    let triple: String = std::iter::repeat_n(quote, MULTILINE_QUOTE_COUNT).collect();
+    let width = if rest.starts_with(&triple) && rest.len() >= MULTILINE_DELIMITERS_MIN_LEN {
+        MULTILINE_QUOTE_COUNT
     } else {
         1
     };
@@ -1325,8 +1368,8 @@ fn parse_fstring(raw: &str, depth: usize) -> PResult<Vec<FPart>> {
     let mut literal = String::new();
     let mut index = 0;
     while index < chars.len() {
-        let c = chars[index];
-        match c {
+        let ch = chars[index];
+        match ch {
             '{' if chars.get(index + 1) == Some(&'{') => {
                 literal.push('{');
                 index += 2;
@@ -1345,14 +1388,14 @@ fn parse_fstring(raw: &str, depth: usize) -> PResult<Vec<FPart>> {
                 index = end;
             }
             '\\' if !is_raw => {
-                literal.push(c);
+                literal.push(ch);
                 if let Some(next) = chars.get(index + 1) {
                     literal.push(*next);
                 }
                 index += 2;
             }
             _ => {
-                literal.push(c);
+                literal.push(ch);
                 index += 1;
             }
         }
@@ -1371,16 +1414,16 @@ fn brace_expression(chars: &[char], start: usize) -> PResult<(usize, String)> {
     let mut expr_end: Option<usize> = None;
     let mut quote: Option<char> = None;
     while index < chars.len() {
-        let c = chars[index];
+        let ch = chars[index];
         if let Some(open) = quote {
-            if c == open {
+            if ch == open {
                 quote = None;
             }
             index += 1;
             continue;
         }
-        match c {
-            '\'' | '"' => quote = Some(c),
+        match ch {
+            '\'' | '"' => quote = Some(ch),
             '(' | '[' | '{' => depth += 1,
             ')' | ']' => depth = depth.saturating_sub(1),
             '}' if depth > 0 => depth -= 1,
@@ -1406,9 +1449,9 @@ fn decode_literal(text: &str, is_raw: bool) -> String {
     }
     let mut out = String::new();
     let mut chars = text.chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
             continue;
         }
         match chars.next() {

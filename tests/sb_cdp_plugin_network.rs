@@ -170,7 +170,7 @@ fn pause_response(mock: &MockCtrl, id: &str, url: &str, status: u16, content_typ
 }
 
 async fn settle() {
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    tokio::time::advance(Duration::from_millis(20)).await;
 }
 
 fn only(mock: &MockCtrl, method: &str) -> Value {

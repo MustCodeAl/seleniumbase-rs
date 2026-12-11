@@ -121,10 +121,10 @@ pub(crate) fn format_plugin_upgrade(
         return Ok("No user-installed plugins to upgrade.\n".to_owned());
     }
     let mut buf = String::new();
-    for o in outcomes {
+    for outcome in outcomes {
         buf.push_str(&format!(
             "{:<20}  v{:<10}  {}\n",
-            o.name, o.version, o.detail
+            outcome.name, outcome.version, outcome.detail
         ));
     }
     Ok(buf)
@@ -140,11 +140,11 @@ pub(crate) fn format_plugin_search(
     }
     let mut buf =
         String::from("NAME                  SOURCE                  INSTALLED  SUMMARY\n");
-    for h in hits {
-        let inst = if h.installed { "yes" } else { "no" };
+    for hit in hits {
+        let inst = if hit.installed { "yes" } else { "no" };
         buf.push_str(&format!(
             "{:<20}  {:<22}  {:<9}  {}\n",
-            h.name, h.source_label, inst, h.summary
+            hit.name, hit.source_label, inst, hit.summary
         ));
     }
     Ok(buf)
@@ -1052,12 +1052,12 @@ pub(crate) async fn try_run_page_element_action(
             println!("Hovered '{hover_css}' and clicked '{click_css}'");
         }
         Commands::SelectOption { css, text, value } => {
-            if let Some(t) = text.as_deref() {
-                sb.select_option_by_text(css, t).await?;
-                println!("Selected option by text '{t}' on '{css}'");
-            } else if let Some(v) = value.as_deref() {
-                sb.select_option_by_value(css, v).await?;
-                println!("Selected option by value '{v}' on '{css}'");
+            if let Some(option_text) = text.as_deref() {
+                sb.select_option_by_text(css, option_text).await?;
+                println!("Selected option by text '{option_text}' on '{css}'");
+            } else if let Some(option_value) = value.as_deref() {
+                sb.select_option_by_value(css, option_value).await?;
+                println!("Selected option by value '{option_value}' on '{css}'");
             } else {
                 println!("Must provide either --text or --value for SelectOption");
             }
@@ -1209,11 +1209,11 @@ pub(crate) async fn try_run_page_query_or_assert(
         }
         Commands::Text { css } => println!("Text for '{css}': {}", sb.text(css).await?),
         Commands::Attribute { css, attribute } => match sb.attribute(css, attribute).await? {
-            Some(v) => println!("Attribute '{attribute}' for '{css}': {v}"),
+            Some(attr_val) => println!("Attribute '{attribute}' for '{css}': {attr_val}"),
             None => println!("Attribute '{attribute}' not found for '{css}'"),
         },
         Commands::Property { css, property } => match sb.property(css, property).await? {
-            Some(v) => println!("Property '{property}' for '{css}': {v}"),
+            Some(prop_val) => println!("Property '{property}' for '{css}': {prop_val}"),
             None => println!("Property '{property}' not found for '{css}'"),
         },
         Commands::Title => println!("Title: {}", sb.title().await?),
@@ -1303,8 +1303,8 @@ pub(crate) fn run_tui_or_exit(
     label: &str,
     outcome: impl FnOnce() -> Result<(), Box<dyn std::error::Error>>,
 ) {
-    if let Err(e) = outcome() {
-        eprintln!("Failed to run {label}: {e}");
+    if let Err(err) = outcome() {
+        eprintln!("Failed to run {label}: {err}");
         std::process::exit(1);
     }
 }
@@ -1371,10 +1371,11 @@ async fn run_watch_test_cmd(
             continue;
         }
         snapshot = next;
+        const CHANGED_FILES_PREVIEW_LIMIT: usize = 3;
         let names: Vec<String> = changed
             .iter()
-            .take(3)
-            .map(|p| p.display().to_string())
+            .take(CHANGED_FILES_PREVIEW_LIMIT)
+            .map(|path| path.display().to_string())
             .collect();
         eprintln!("Change detected ({}); re-running...", names.join(", "));
         if let Some(affected) = crate::watch::select_affected_test(&changed) {

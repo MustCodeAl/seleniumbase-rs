@@ -14,7 +14,7 @@ use super::client::Layout;
 use super::entry::{Decision, Entry, Existing, decide};
 use super::fsx;
 use super::jsonedit;
-use super::report::{EntryReport, Preview, Problem, Status};
+use super::report::{EntryReport, InstallError, Preview, Problem, Status};
 
 /// Why a file could not be loaded.
 #[derive(Debug)]
@@ -189,10 +189,13 @@ impl Doc {
 /// # Errors
 ///
 /// A message saying why the file could not be read.
-pub fn read_existing(path: &Path, layout: &Layout) -> Result<Existing, String> {
-    let describe = |error: LoadError| match error {
-        LoadError::Io(message) => message,
-        LoadError::Unreadable(why) => format!("{} {why}", path.display()),
+pub fn read_existing(path: &Path, layout: &Layout) -> Result<Existing, InstallError> {
+    let describe = |error: LoadError| {
+        let message = match error {
+            LoadError::Io(message) => message,
+            LoadError::Unreadable(why) => format!("{} {why}", path.display()),
+        };
+        InstallError::ConfigRead(message)
     };
     Doc::load(path)
         .and_then(|doc| doc.existing(layout))

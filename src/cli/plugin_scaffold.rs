@@ -135,77 +135,85 @@ pub fn render_plugin_files(
         None => PathBuf::from(&clean_name),
     };
 
-    let mut files = Vec::new();
+    let mut files = vec![
+        (
+            root.join("Cargo.toml"),
+            generate_cargo_toml(&clean_name, opts),
+        ),
+        (root.join("src/lib.rs"), generate_lib_rs(&clean_name, opts)),
+    ];
 
-    // 1. Cargo.toml
-    let cargo_toml = generate_cargo_toml(&clean_name, opts);
-    files.push((root.join("Cargo.toml"), cargo_toml));
-
-    // 2. src/lib.rs
-    let lib_rs = generate_lib_rs(&clean_name, opts);
-    files.push((root.join("src/lib.rs"), lib_rs));
-
-    // 3. src/main.rs (if CLI focus)
     if opts.focus == "cli" || opts.template == "cli" {
-        let main_rs = generate_main_rs(&clean_name);
-        files.push((root.join("src/main.rs"), main_rs));
+        files.push((root.join("src/main.rs"), generate_main_rs(&clean_name)));
     }
 
-    // 4. tests/plugin_test.rs
-    let test_rs = generate_test_rs(&clean_name);
-    files.push((root.join("tests/plugin_test.rs"), test_rs));
+    files.push((
+        root.join("tests/plugin_test.rs"),
+        generate_test_rs(&clean_name),
+    ));
+    files.push((root.join("README.md"), generate_readme(&clean_name, opts)));
 
-    // 5. README.md
-    let readme = generate_readme(&clean_name, opts);
-    files.push((root.join("README.md"), readme));
-
-    // 6. Dev Environment files
-    match opts.dev_env.as_str() {
-        "mise" => {
-            let mise_toml = generate_mise_toml(opts);
-            files.push((root.join(".mise.toml"), mise_toml));
-        }
-        "docker" => {
-            let dockerfile = generate_dockerfile();
-            files.push((root.join("Dockerfile"), dockerfile));
-
-            let compose = generate_docker_compose(&clean_name);
-            files.push((root.join("docker-compose.yml"), compose));
-        }
-        "gitlab-ci" => {
-            let gitlab = generate_gitlab_ci();
-            files.push((root.join(".gitlab-ci.yml"), gitlab));
-        }
-        "github-actions" => {
-            let gha = generate_github_actions();
-            files.push((root.join(".github/workflows/ci.yml"), gha));
-        }
-        _ => {}
-    }
-
-    // 7. AI Agent Rule Files
-    match opts.ai_agent.as_str() {
-        "cursor" => {
-            let cursorrules = generate_cursorrules(&clean_name, opts);
-            files.push((root.join(".cursorrules"), cursorrules));
-        }
-        "claude-code" => {
-            let claude_md = generate_claude_md(&clean_name, opts);
-            files.push((root.join("CLAUDE.md"), claude_md));
-        }
-        "gemini" | "antigravity" => {
-            let agents_md = generate_agents_md(&clean_name);
-            files.push((root.join("AGENTS.md"), agents_md));
-        }
-        "codex" => {
-            let copilot_md = generate_copilot_md(&clean_name);
-            files.push((root.join("COPILOT.md"), copilot_md));
-        }
-        _ => {}
-    }
+    append_dev_env_files(&mut files, &root, &clean_name, opts);
+    append_ai_agent_files(&mut files, &root, &clean_name, opts);
 
     let instructions = generate_instructions(&clean_name, &root, opts);
     Ok((files, instructions))
+}
+
+fn append_dev_env_files(
+    files: &mut Vec<(PathBuf, String)>,
+    root: &Path,
+    clean_name: &str,
+    opts: &PluginScaffoldOptions,
+) {
+    match opts.dev_env.as_str() {
+        "mise" => {
+            files.push((root.join(".mise.toml"), generate_mise_toml(opts)));
+        }
+        "docker" => {
+            files.push((root.join("Dockerfile"), generate_dockerfile()));
+            files.push((
+                root.join("docker-compose.yml"),
+                generate_docker_compose(clean_name),
+            ));
+        }
+        "gitlab-ci" => {
+            files.push((root.join(".gitlab-ci.yml"), generate_gitlab_ci()));
+        }
+        "github-actions" => {
+            files.push((
+                root.join(".github/workflows/ci.yml"),
+                generate_github_actions(),
+            ));
+        }
+        _ => {}
+    }
+}
+
+fn append_ai_agent_files(
+    files: &mut Vec<(PathBuf, String)>,
+    root: &Path,
+    clean_name: &str,
+    opts: &PluginScaffoldOptions,
+) {
+    match opts.ai_agent.as_str() {
+        "cursor" => {
+            files.push((
+                root.join(".cursorrules"),
+                generate_cursorrules(clean_name, opts),
+            ));
+        }
+        "claude-code" => {
+            files.push((root.join("CLAUDE.md"), generate_claude_md(clean_name, opts)));
+        }
+        "gemini" | "antigravity" => {
+            files.push((root.join("AGENTS.md"), generate_agents_md(clean_name)));
+        }
+        "codex" => {
+            files.push((root.join("COPILOT.md"), generate_copilot_md(clean_name)));
+        }
+        _ => {}
+    }
 }
 
 /// Scaffolds a new plugin project by writing all generated files to disk.

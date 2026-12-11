@@ -194,8 +194,11 @@ impl BrowserSession {
         if let Some(page) = self.external_page.get() {
             return page.cookies().clear().await;
         }
-        if let Ok(cdp) = self.cdp_client() {
-            return cdp.clear_cookies().await;
+        match self.cdp_client() {
+            Ok(cdp) => return cdp.clear_cookies().await,
+            Err(error) => {
+                tracing::debug!(%error, "CDP client unavailable for clear_browser_cookies; using WebDriver");
+            }
         }
         self.webdriver()?
             .delete_all_cookies()
@@ -229,15 +232,20 @@ impl BrowserSession {
             })?;
             return Ok(cookies.iter().map(Cookie::from_protocol).collect());
         }
-        if let Ok(cdp) = self.cdp_client() {
-            let url = self.webdriver()?.current_url().await?;
-            let response = cdp.cookies(url.as_str()).await?;
-            let cookies = response["cookies"].as_array().ok_or_else(|| {
-                SeleniumBaseError::cdp_driver(
-                    "Network.getCookies answered no list of cookies".to_owned(),
-                )
-            })?;
-            return Ok(cookies.iter().map(Cookie::from_protocol).collect());
+        match self.cdp_client() {
+            Ok(cdp) => {
+                let url = self.webdriver()?.current_url().await?;
+                let response = cdp.cookies(url.as_str()).await?;
+                let cookies = response["cookies"].as_array().ok_or_else(|| {
+                    SeleniumBaseError::cdp_driver(
+                        "Network.getCookies answered no list of cookies".to_owned(),
+                    )
+                })?;
+                return Ok(cookies.iter().map(Cookie::from_protocol).collect());
+            }
+            Err(error) => {
+                tracing::debug!(%error, "CDP client unavailable for cookies; using WebDriver");
+            }
         }
         let cookies = self.webdriver()?.get_all_cookies().await?;
         Ok(cookies.iter().map(Cookie::from_webdriver).collect())
@@ -418,21 +426,26 @@ impl BrowserSession {
             }
         }
         // Also scrub any WebDriver markers from the current document for pages already loaded.
-        if let Ok(driver) = self.webdriver() {
-            if let Err(error) = driver
-                .execute(
-                    "try { delete navigator.webdriver; } catch(e) {}",
-                    Vec::new(),
-                )
-                .await
-            {
-                tracing::debug!(%error, "failed to scrub navigator.webdriver from page");
+        match self.webdriver() {
+            Ok(driver) => {
+                if let Err(error) = driver
+                    .execute(
+                        "try { delete navigator.webdriver; } catch(e) {}",
+                        Vec::new(),
+                    )
+                    .await
+                {
+                    tracing::debug!(%error, "failed to scrub navigator.webdriver from page");
+                }
+                if let Err(error) = driver
+                    .execute(crate::undetected::uc::CLEAR_CDC_SCRIPT, Vec::new())
+                    .await
+                {
+                    tracing::debug!(%error, "failed to clear cdc markers from page");
+                }
             }
-            if let Err(error) = driver
-                .execute(crate::undetected::uc::CLEAR_CDC_SCRIPT, Vec::new())
-                .await
-            {
-                tracing::debug!(%error, "failed to clear cdc markers from page");
+            Err(error) => {
+                tracing::debug!(%error, "WebDriver client unavailable for document scrub");
             }
         }
         Ok(())

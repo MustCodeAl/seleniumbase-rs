@@ -756,10 +756,6 @@ fn row(text: &mut String, label: &str, lines: impl IntoIterator<Item = String>) 
     }
 }
 
-// ----------------------------------------------------------------------
-// `sbrs plugin run NAME`
-// ----------------------------------------------------------------------
-
 /// The names of the plugins of `registry` that offer a task, in registry order.
 ///
 /// A plugin that refuses its default options is not listed, because its task cannot be seen

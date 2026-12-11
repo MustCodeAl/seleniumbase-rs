@@ -164,16 +164,26 @@ mod tests {
         false
     }
 
+    fn wait_ready(child: &mut std::process::Child) {
+        use std::io::{BufRead, BufReader};
+        let mut reader = BufReader::new(child.stdout.take().expect("piped stdout"));
+        let mut line = String::new();
+        reader.read_line(&mut line).expect("read readiness line");
+        assert_eq!(line.trim(), "ready");
+    }
+
     #[test]
     fn a_guarded_process_runs_until_the_guard_is_dropped() {
         let guard = OrphanGuard::start();
-        let mut command = Command::new("sleep");
-        command.arg("30").stdout(Stdio::null());
+        let mut command = Command::new("/bin/sh");
+        command
+            .args(["-c", "echo ready; exec sleep 30"])
+            .stdout(Stdio::piped());
         guard.enroll(&mut command);
         let mut child = command.spawn().unwrap();
         let pid = child.id();
 
-        std::thread::sleep(Duration::from_millis(300));
+        wait_ready(&mut child);
         assert!(running(pid), "the guarded process started and runs");
 
         drop(guard);
@@ -185,11 +195,13 @@ mod tests {
     fn a_process_that_ignores_the_polite_signal_is_killed() {
         let guard = OrphanGuard::start();
         let mut command = Command::new("/bin/sh");
-        command.args(["-c", "trap '' TERM; sleep 30"]);
+        command
+            .args(["-c", "trap '' TERM; echo ready; exec sleep 30"])
+            .stdout(Stdio::piped());
         guard.enroll(&mut command);
         let mut child = command.spawn().unwrap();
         let pid = child.id();
-        std::thread::sleep(Duration::from_millis(300));
+        wait_ready(&mut child);
 
         drop(guard);
         let started = Instant::now();
@@ -290,8 +302,7 @@ mod tests {
         guard.enroll(&mut command);
         let mut child = command.spawn().unwrap();
         println!("guarded={}", child.id());
-        std::thread::sleep(Duration::from_secs(60));
-        drop(guard);
         let _ = child.wait();
+        drop(guard);
     }
 }

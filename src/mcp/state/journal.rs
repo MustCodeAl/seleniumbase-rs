@@ -42,12 +42,17 @@ const SENSITIVE_ARGUMENTS: [&str; 9] = [
 /// `time` as RFC 3339 with its numeric offset and as many fractional digits as it needs, in
 /// groups of three: `2026-10-22T15:24:01+02:00`, `2026-10-22T15:24:01.123456+02:00`.
 pub(super) fn rfc3339_auto(time: &Zoned) -> String {
+    const NANOS_PER_MS: i32 = 1_000_000;
+    const NANOS_PER_US: i32 = 1_000;
+    const MS_DIGITS: usize = 3;
+    const US_DIGITS: usize = 6;
+    const NS_DIGITS: usize = 9;
     let nanos = time.subsec_nanosecond();
     let (digits, divisor) = match nanos {
         0 => (0, 1),
-        n if n % 1_000_000 == 0 => (3, 1_000_000),
-        n if n % 1_000 == 0 => (6, 1_000),
-        _ => (9, 1),
+        subsec if subsec % NANOS_PER_MS == 0 => (MS_DIGITS, NANOS_PER_MS),
+        subsec if subsec % NANOS_PER_US == 0 => (US_DIGITS, NANOS_PER_US),
+        _ => (NS_DIGITS, 1),
     };
     let fraction = if digits == 0 {
         String::new()
@@ -239,10 +244,10 @@ mod tests {
     #[test]
     fn the_log_keeps_the_newest_calls_and_counts_what_it_dropped() {
         let mut journal = Journal::default();
-        for n in 0..CAPACITY + 5 {
+        for idx in 0..CAPACITY + 5 {
             journal.push(record(
                 "open_url",
-                json!({ "url": format!("https://a.test/{n}") }),
+                json!({ "url": format!("https://a.test/{idx}") }),
             ));
         }
 

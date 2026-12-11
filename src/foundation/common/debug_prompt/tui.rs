@@ -39,6 +39,12 @@ const MAX_LOG_LINES: usize = 300;
 /// Default page-scroll step before the terminal reports its viewport height.
 const DEFAULT_PAGE_STEP: usize = 8;
 
+const DEFAULT_VIEWPORT: (u16, u16) = (100, 30);
+const PAGE_STEP_DIVISOR: u16 = 3;
+const HEADER_HEIGHT: u16 = 4;
+const BODY_MIN_HEIGHT: u16 = 8;
+const PROMPT_HEIGHT: u16 = 3;
+
 /// Which scrollable pane currently receives keyboard scroll navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FocusPane {
@@ -137,7 +143,7 @@ impl DebugTui {
             focus: FocusPane::Console,
             console_scroll_back: 0,
             inspector_scroll: 0,
-            viewport: (100, 30),
+            viewport: DEFAULT_VIEWPORT,
             outcome: None,
         }
     }
@@ -156,7 +162,7 @@ impl DebugTui {
     }
 
     fn page_step(&self) -> usize {
-        usize::from(self.viewport.1 / 3).max(DEFAULT_PAGE_STEP)
+        usize::from(self.viewport.1 / PAGE_STEP_DIVISOR).max(DEFAULT_PAGE_STEP)
     }
 
     fn max_inspector_scroll(&self) -> u16 {
@@ -552,7 +558,7 @@ impl DebugTui {
 
         if area.width > 2 && area.height > 2 {
             let input_chars = u16::try_from(self.input.chars().count()).unwrap_or(u16::MAX);
-            let prefix_chars = u16::try_from(PREFIX.len()).unwrap_or(7);
+            let prefix_chars = u16::try_from(PREFIX.len()).unwrap_or(u16::MAX);
             let cursor_x = area
                 .x
                 .saturating_add(1)
@@ -723,8 +729,8 @@ impl Machine for DebugTui {
                         }
                     }
                 }
-                Input::Char(c) if !c.is_control() => {
-                    self.input.push(c);
+                Input::Char(ch) if !ch.is_control() => {
+                    self.input.push(ch);
                     Vec::new()
                 }
                 _ => Vec::new(),
@@ -739,9 +745,9 @@ impl Machine for DebugTui {
     fn view(&self, frame: &mut Frame) {
         let area = frame.area();
         let outer = Layout::vertical([
-            Constraint::Length(4),
-            Constraint::Min(8),
-            Constraint::Length(3),
+            Constraint::Length(HEADER_HEIGHT),
+            Constraint::Min(BODY_MIN_HEIGHT),
+            Constraint::Length(PROMPT_HEIGHT),
         ])
         .split(area);
 

@@ -1,9 +1,6 @@
 // Included at the end of `base_case.rs` (second half of `base_case_impl_extra.rs`).
 
 impl BaseCase {
-    // ========================================================================
-    // Frame helpers
-    // ========================================================================
 
     /// The attribute `name` of `element`: the markup's, as a
     /// WebDriver session reads it, and the page's `getAttribute` on a CDP one.
@@ -16,7 +13,6 @@ impl BaseCase {
                 None => element.attribute(name).await,
             }
         }
-
 
     /// Switches into the `<iframe>` or `<frame>` that holds the element at `selector`
     /// and returns the frame's `name` (or its `id`, or an empty string if it
@@ -61,10 +57,6 @@ impl BaseCase {
             "Could not switch to an iframe containing element '{css}'"
         )))
     }
-
-    // ========================================================================
-    // Console log capture (JS-based, no CDP required)
-    // ========================================================================
 
     /// Starts capturing browser console logs in a global JS array.
     ///
@@ -132,10 +124,6 @@ impl BaseCase {
         }
     }
 
-    // ========================================================================
-    // MFA / TOTP helpers
-    // ========================================================================
-
     /// Generates the current TOTP code for `secret`.
     ///
     /// # Errors
@@ -178,7 +166,6 @@ impl BaseCase {
         self.mfa_code(totp_key)
     }
 
-
     /// Generates a TOTP code for `secret`, types it into `css` and presses
     /// Enter, as Python's `enter_mfa_code(selector, totp_key)` does (it types
     /// the code followed by a newline).
@@ -203,10 +190,6 @@ impl BaseCase {
         self.enter_totp_code(css, secret).await
     }
 
-    // ========================================================================
-    // Cookie / saved session helpers
-    // ========================================================================
-
     /// Adds multiple cookies from a map of name/value pairs.
     ///
     /// # Errors
@@ -223,10 +206,6 @@ impl BaseCase {
         }
         Ok(())
     }
-
-    // ========================================================================
-    // Download helpers
-    // ========================================================================
 
     /// Returns the list of files in the browser's default download folder.
     ///
@@ -330,10 +309,6 @@ impl BaseCase {
         tokio::fs::write(&path, body).await?;
         Ok(path)
     }
-
-    // ========================================================================
-    // jQuery-style and JS helpers
-    // ========================================================================
 
     /// Clicks every element matching `css` via JavaScript.
     ///
@@ -459,10 +434,6 @@ impl BaseCase {
         Ok(())
     }
 
-    // ========================================================================
-    // Interaction with offsets
-    // ========================================================================
-
     /// The work of `click_with_offset` and `double_click_with_offset`.
     pub(crate) async fn run_click_with_offset(&mut self, css: &Selector, offset: (f64, f64),
     double: bool,
@@ -536,7 +507,6 @@ impl BaseCase {
             y: rect.y + rect.height / 2.0 + y as f64,
         })
     }
-
 
     /// The click behind [`click_with_offset`](Self::click_with_offset) and
     /// [`double_click_with_offset`](Self::double_click_with_offset). It records
@@ -667,10 +637,6 @@ impl BaseCase {
             chain.perform().await.map_err(SeleniumBaseError::from)
         }
 
-    // ========================================================================
-    // Wait helpers (additional variants)
-    // ========================================================================
-
     /// Waits up to `timeout_secs` for any element from `css_list` to be present,
     /// and returns the first one found (in the order of `css_list`).
     ///
@@ -793,10 +759,6 @@ impl BaseCase {
         .await
     }
 
-    // ========================================================================
-    // Demo / design mode
-    // ========================================================================
-
     /// Activates design mode, making the page content editable.
     ///
     /// # Errors
@@ -822,10 +784,6 @@ impl BaseCase {
             .await?;
         Ok(())
     }
-
-    // ========================================================================
-    // Data / logging helpers
-    // ========================================================================
 
     /// Appends `data` to `filename` in the logs directory.
     ///
@@ -926,10 +884,6 @@ impl BaseCase {
     pub fn browser_config(&self) -> &BrowserConfig {
             &self.config
         }
-
-    // ========================================================================
-    // More aliases
-    // ========================================================================
 
     /// Alias for `context_click`.
     ///

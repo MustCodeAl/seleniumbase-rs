@@ -42,7 +42,6 @@ fn a_playwright_test_file_reads_as_calls_with_arrow_bodies() {
     let Arg::Pos(Expr::Function(func)) = &args[1] else {
         panic!("{args:?}")
     };
-    assert!(func.is_async);
     assert_eq!(func.params[0].fields, ["page"]);
     let FnBody::Block(body) = &func.body else {
         panic!()
@@ -190,10 +189,10 @@ fn python_async_functions_and_with_blocks() {
          \x20       await run(playwright)\n\
          asyncio.run(main())\n");
     assert_eq!(kinds(&stmts), ["def main", "expr"]);
-    let StmtKind::FuncDef { func, .. } = &stmts[0].kind else {
+    let StmtKind::FuncDef { name, func, .. } = &stmts[0].kind else {
         panic!()
     };
-    assert!(func.is_async);
+    assert_eq!(name, "main");
     let FnBody::Block(body) = &func.body else {
         panic!()
     };

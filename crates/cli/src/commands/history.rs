@@ -10,6 +10,14 @@ use serde_json::{Value, json};
 /// Where results are read from when neither `--db` nor `SB_REPORT_DB` is set.
 const DEFAULT_DB: &str = "reports/results.db";
 
+const NANOS_PER_MILLI: i32 = 1_000_000;
+const NANOS_PER_MICRO: i32 = 1_000;
+const MILLI_DIGITS: usize = 3;
+const MICRO_DIGITS: usize = 6;
+const NANO_DIGITS: usize = 9;
+const MIN_LABEL_WIDTH: usize = 5;
+const MIN_ENV_WIDTH: usize = 3;
+
 pub(crate) async fn run(
     db: Option<PathBuf>,
     run: Option<RunId>,
@@ -51,7 +59,7 @@ pub(crate) async fn run(
             .ok_or_else(|| format!("there is no run {id} in {}", path.display()))?;
         let mut results = store.results(id).await?;
         if failed {
-            results.retain(|r| !r.passed());
+            results.retain(|result| !result.passed());
         }
         if json {
             pretty(&json!({ "run": run_json(&summary), "results": results_json(&results) }))
@@ -80,9 +88,9 @@ fn rfc3339_utc(time: Timestamp) -> String {
     let nanos = time.subsec_nanosecond();
     let (digits, divisor) = match nanos {
         0 => (0, 1),
-        n if n % 1_000_000 == 0 => (3, 1_000_000),
-        n if n % 1_000 == 0 => (6, 1_000),
-        _ => (9, 1),
+        val if val % NANOS_PER_MILLI == 0 => (MILLI_DIGITS, NANOS_PER_MILLI),
+        val if val % NANOS_PER_MICRO == 0 => (MICRO_DIGITS, NANOS_PER_MICRO),
+        _ => (NANO_DIGITS, 1),
     };
     let fraction = if digits == 0 {
         String::new()
@@ -108,12 +116,12 @@ fn results_json(results: &[TestResult]) -> Value {
     Value::Array(
         results
             .iter()
-            .map(|r| {
+            .map(|result| {
                 json!({
-                    "name": r.name,
-                    "passed": r.passed(),
-                    "duration_secs": r.duration_secs,
-                    "message": r.message,
+                    "name": result.name,
+                    "passed": result.passed(),
+                    "duration_secs": result.duration_secs,
+                    "message": result.message,
                 })
             })
             .collect(),
@@ -124,7 +132,13 @@ fn flaky_json(tests: &[FlakyTest]) -> Value {
     Value::Array(
         tests
             .iter()
-            .map(|t| json!({ "name": t.name, "attempts": t.attempts, "failures": t.failures }))
+            .map(|test| {
+                json!({
+                    "name": test.name,
+                    "attempts": test.attempts,
+                    "failures": test.failures,
+                })
+            })
             .collect(),
     )
 }
@@ -135,16 +149,16 @@ fn render_runs(runs: &[RunSummary]) -> String {
     }
     let label_width = runs
         .iter()
-        .map(|r| r.label.chars().count())
+        .map(|run| run.label.chars().count())
         .max()
         .unwrap_or(0)
-        .max(5);
+        .max(MIN_LABEL_WIDTH);
     let env_width = runs
         .iter()
-        .map(|r| r.environment.chars().count())
+        .map(|run| run.environment.chars().count())
         .max()
         .unwrap_or(0)
-        .max(3);
+        .max(MIN_ENV_WIDTH);
     let mut out = format!(
         "{:>5}  {:<label_width$}  {:<env_width$}  {:<19}  {:>6}  {:>6}",
         "RUN", "LABEL", "ENV", "STARTED (UTC)", "PASSED", "FAILED"

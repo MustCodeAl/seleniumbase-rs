@@ -89,10 +89,6 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
     ]
 }
 
-// ----------------------------------------------------------------------
-// explain_error
-// ----------------------------------------------------------------------
-
 /// Every category of [`SeleniumBaseError`] and the start of the message its
 /// `Display` writes, so a message can be told from its text. A test builds each
 /// category and checks that its message starts as written here.
@@ -666,10 +662,6 @@ fn explain_error(args: &Args) -> Result<Output, ToolError> {
     json_output(explain(message, category))
 }
 
-// ----------------------------------------------------------------------
-// check_config
-// ----------------------------------------------------------------------
-
 /// `path` if it is a file name inside the folder the server runs in.
 fn confine(path: &str) -> Result<PathBuf, ToolError> {
     let candidate = Path::new(path);
@@ -939,10 +931,6 @@ mod tests {
             .call(tool, arguments.as_object().cloned().unwrap())
             .await
     }
-
-    // ------------------------------------------------------------------
-    // explain_error
-    // ------------------------------------------------------------------
 
     #[test]
     fn every_category_of_the_library_is_in_both_tables_and_writes_the_prefix_listed() {
@@ -1259,10 +1247,6 @@ mod tests {
             "strict_mode_violation"
         );
     }
-
-    // ------------------------------------------------------------------
-    // check_config
-    // ------------------------------------------------------------------
 
     /// `check_config` names each setting by its path in `Settings`, with the variables that
     /// write it (open question 13 of `docs/design/settings_v2.md`).

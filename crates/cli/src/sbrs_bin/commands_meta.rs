@@ -81,6 +81,7 @@ pub(crate) async fn solve_captcha_and_expect(
         let script = format!(
             "return !!document.body && document.body.innerText.toLowerCase().includes({needle});"
         );
+        const TEXT_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(250);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(wait);
         while sb.execute_script(&script).await? != Value::Bool(true) {
             if std::time::Instant::now() >= deadline {
@@ -90,7 +91,7 @@ pub(crate) async fn solve_captcha_and_expect(
                     ),
                 ));
             }
-            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            tokio::time::sleep(TEXT_POLL_INTERVAL).await;
         }
         println!("The page shows '{text}'.");
     }
@@ -322,7 +323,8 @@ pub(crate) fn command_name(command: &Commands) -> String {
         .chars()
         .take_while(char::is_ascii_alphanumeric)
         .collect();
-    let mut name = String::with_capacity(variant.len() + 4);
+    const KEBAB_HYPHEN_HEADROOM: usize = 4;
+    let mut name = String::with_capacity(variant.len() + KEBAB_HYPHEN_HEADROOM);
     for (at, letter) in variant.chars().enumerate() {
         if letter.is_ascii_uppercase() {
             if at > 0 {
@@ -430,13 +432,24 @@ impl Commands {
     }
 }
 
+const HTTP_DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// Download `url` to `dest` over plain HTTP. Returns the number of bytes written.
 pub(crate) async fn http_download(
     url: &str,
     dest: &Path,
 ) -> Result<u64, Box<dyn std::error::Error>> {
     seleniumbase_rs::install_tls_provider();
-    let bytes = reqwest::get(url).await?.error_for_status()?.bytes().await?;
+    let client = reqwest::Client::builder()
+        .timeout(HTTP_DOWNLOAD_TIMEOUT)
+        .build()?;
+    let bytes = client
+        .get(url)
+        .send()
+        .await?
+        .error_for_status()?
+        .bytes()
+        .await?;
     write_creating_parent(dest, &bytes).await?;
     Ok(bytes.len() as u64)
 }
@@ -563,8 +576,8 @@ pub(crate) fn run_recorder_app(args: &Cli) -> Result<(), Box<dyn std::error::Err
         sb_mgr: args.recorder.rec_script,
         sb_cdp: args.rec_sb_cdp,
     };
-    if let Err(e) = recorder_tui::run(&start) {
-        eprintln!("Failed to run the recorder: {e}");
+    if let Err(err) = recorder_tui::run(&start) {
+        eprintln!("Failed to run the recorder: {err}");
         std::process::exit(1);
     }
     Ok(())
@@ -735,13 +748,13 @@ pub(crate) fn inspect_doctor_patch_cache(chrome_bin: Option<&Path>, cache_dir: &
     };
     let patcher = ChromeBinaryPatcher::new(path).cache_dir(cache_dir);
     match patcher.patched_path() {
-        Ok(p) if p.exists() => println!("  Cached patched binary: {}", p.display()),
-        Ok(p) => {
-            println!("  Cache path: {}", p.display());
+        Ok(cached) if cached.exists() => println!("  Cached patched binary: {}", cached.display()),
+        Ok(cached) => {
+            println!("  Cache path: {}", cached.display());
             println!("  Hint: run `sbrs patch-chrome --path <chrome>` to populate the cache");
         }
-        Err(e) => {
-            println!("  Unable to compute cache path: {e}");
+        Err(err) => {
+            println!("  Unable to compute cache path: {err}");
             println!("  Hint: verify the Chrome path and cache directory are writable");
         }
     }
@@ -791,7 +804,7 @@ pub(crate) async fn inspect_doctor_chromedriver(
                     );
                 }
                 Ok(false) => println!("  Status: no obvious automation markers"),
-                Err(e) => println!("  Status: unable to inspect binary ({e})"),
+                Err(err) => println!("  Status: unable to inspect binary ({err})"),
             }
             (
                 args_doctor::ChromedriverFinding::Found {

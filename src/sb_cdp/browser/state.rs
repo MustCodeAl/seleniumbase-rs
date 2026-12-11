@@ -93,10 +93,6 @@ impl Browser {
         self.core().execute(method, params).await
     }
 
-    // ------------------------------------------------------------------
-    // Pages
-    // ------------------------------------------------------------------
-
     /// Lists the open tabs without attaching to them.
     ///
     /// # Errors
@@ -105,10 +101,6 @@ impl Browser {
     pub async fn list_pages(&self) -> Result<Vec<PageInfo>, SeleniumBaseError> {
         self.core().list_pages().await
     }
-
-    // ------------------------------------------------------------------
-    // Browser-wide settings
-    // ------------------------------------------------------------------
 
     /// Grants permissions without a prompt.
     ///

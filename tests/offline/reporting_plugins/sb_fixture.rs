@@ -276,7 +276,7 @@ async fn a_test_that_runs_past_the_time_limit_is_stopped_and_its_browser_closed(
         .run_with_browser(
             async || browsers.launch().await,
             async |_page| {
-                tokio::time::sleep(Duration::from_secs(3)).await;
+                std::future::pending::<()>().await;
                 Ok(())
             },
         )

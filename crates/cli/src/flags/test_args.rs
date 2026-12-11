@@ -1273,15 +1273,15 @@ mod tests {
 
     #[test]
     fn k_and_m_become_filters_and_skips() {
-        let p = plan(&["-k", "login or signup"]).unwrap();
-        assert_eq!(args_of(&p), ["test", "login", "signup"]);
-        let p = plan(&["-k", "not admin"]).unwrap();
-        assert_eq!(args_of(&p), ["test", "--", "--skip", "admin"]);
-        let p = plan(&["-m", "smoke"]).unwrap();
-        assert_eq!(args_of(&p), ["test", "smoke::"]);
-        let p = plan(&["-k", "a and b", "--runner", "nextest"]).unwrap();
+        let built = plan(&["-k", "login or signup"]).unwrap();
+        assert_eq!(args_of(&built), ["test", "login", "signup"]);
+        let built = plan(&["-k", "not admin"]).unwrap();
+        assert_eq!(args_of(&built), ["test", "--", "--skip", "admin"]);
+        let built = plan(&["-m", "smoke"]).unwrap();
+        assert_eq!(args_of(&built), ["test", "smoke::"]);
+        let built = plan(&["-k", "a and b", "--runner", "nextest"]).unwrap();
         assert_eq!(
-            args_of(&p),
+            args_of(&built),
             ["nextest", "run", "-E", "test(~a) and test(~b)"]
         );
         let error = plan(&["-k", "a and b"]).unwrap_err();
@@ -1295,9 +1295,9 @@ mod tests {
 
     #[test]
     fn collecting_lists_the_tests() {
-        let p = plan(&["--list"]).unwrap();
-        assert!(p.list);
-        assert_eq!(args_of(&p), ["test", "--", "--list"]);
+        let built = plan(&["--list"]).unwrap();
+        assert!(built.list);
+        assert_eq!(args_of(&built), ["test", "--", "--list"]);
         let error = plan(&["--list", "--example", "x"]).unwrap_err();
         assert!(error.to_string().contains("an example has none"), "{error}");
     }
@@ -1311,9 +1311,9 @@ mod tests {
             "--debug-on-start",
             "--debug-on-exit",
         ] {
-            let p = plan(&[flag, "-n", "4"]).unwrap();
+            let built = plan(&[flag, "-n", "4"]).unwrap();
             assert_eq!(
-                args_of(&p),
+                args_of(&built),
                 ["test", "--", "--test-threads", "1", "--nocapture"],
                 "{flag}"
             );
@@ -1332,14 +1332,11 @@ mod tests {
         for flag in ["--rec", "--rec-print", "--rec-gherkin", "--rec-script"] {
             assert_eq!(args_of(&plan(&[flag]).unwrap()), one, "{flag}");
         }
-        // A thread count does not change that.
         assert_eq!(args_of(&plan(&["--rec", "-n", "4"]).unwrap()), one);
-        // Nor does the recorder of the settings.
         let mut settings = Settings::default();
         settings.browser.set(LaunchSwitch::RecorderMode, true);
-        let p = parse(&[]).plan(&settings, Vec::new(), None).unwrap();
-        assert_eq!(args_of(&p), one);
-        // Without the recorder the count is used.
+        let built = parse(&[]).plan(&settings, Vec::new(), None).unwrap();
+        assert_eq!(args_of(&built), one);
         assert_eq!(
             args_of(&plan(&["-n", "4"]).unwrap()),
             ["test", "--", "--test-threads", "4"]
@@ -1350,15 +1347,15 @@ mod tests {
     fn a_debug_mode_of_the_settings_counts_too() {
         let mut settings = Settings::default();
         settings.test.debug_on_exit = true;
-        let p = parse(&[]).plan(&settings, Vec::new(), None).unwrap();
+        let built = parse(&[]).plan(&settings, Vec::new(), None).unwrap();
         assert_eq!(
-            args_of(&p),
+            args_of(&built),
             ["test", "--", "--test-threads", "1", "--nocapture"]
         );
-        let p = parse(&["--debug-on-exit=false"])
+        let built = parse(&["--debug-on-exit=false"])
             .plan(&settings, Vec::new(), None)
             .unwrap();
-        assert_eq!(args_of(&p), ["test"]);
+        assert_eq!(args_of(&built), ["test"]);
         settings.test.runner = Some("nextest".into());
         assert!(parse(&[]).plan(&settings, Vec::new(), None).is_err());
     }
@@ -1384,14 +1381,14 @@ mod tests {
 
     #[test]
     fn the_environment_has_the_forwarded_options_first_and_the_flags_after() {
-        let p = parse(&["--env=QA", "-n", "2", "--variables={'k': 1}"])
+        let built = parse(&["--env=QA", "-n", "2", "--variables={'k': 1}"])
             .plan(
                 &Settings::default(),
                 vec![("SB_HEADLESS".to_owned(), "true".to_owned())],
                 Some("conf.toml"),
             )
             .unwrap();
-        let envs: Vec<(String, String)> = p
+        let envs: Vec<(String, String)> = built
             .run
             .command()
             .get_envs()
@@ -1429,15 +1426,15 @@ mod tests {
 
     #[test]
     fn archiving_comes_from_the_flags_or_the_settings() {
-        let p = plan(&["--archive-logs"]).unwrap();
-        assert!(p.archive_logs && !p.archive_downloads);
-        let p = plan(&["--archive-downloads"]).unwrap_or_else(|_| unreachable!());
-        assert!(p.archive_downloads);
+        let built = plan(&["--archive-logs"]).unwrap();
+        assert!(built.archive_logs && !built.archive_downloads);
+        let built = plan(&["--archive-downloads"]).unwrap_or_else(|_| unreachable!());
+        assert!(built.archive_downloads);
         let mut settings = Settings::default();
         settings.report.archive_logs = true;
-        let p = parse(&["--archive-logs=false"])
+        let built = parse(&["--archive-logs=false"])
             .plan(&settings, Vec::new(), None)
             .unwrap();
-        assert!(!p.archive_logs);
+        assert!(!built.archive_logs);
     }
 }

@@ -33,7 +33,6 @@ pub(crate) fn browser_binary_from_env() -> Option<PathBuf> {
 }
 
 const DEFAULT_OUTPUT_DIR: &str = "mcp_output";
-const COOKIE_DIR: &str = "saved_cookies";
 
 /// Which server to run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,7 +197,7 @@ impl Settings {
         } else {
             format!("{name}.txt")
         };
-        let path = self.output_path(Some(COOKIE_DIR), &name)?;
+        let path = self.output_path(Some(crate::artifacts::SAVED_COOKIES_FOLDER), &name)?;
         Ok((path, name))
     }
 }

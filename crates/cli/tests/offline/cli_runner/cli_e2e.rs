@@ -581,17 +581,24 @@ fn a_grid_command_without_java_or_a_jar_fails_with_a_clear_message() {
 #[cfg(unix)]
 #[test]
 fn sbase_starts_with_the_stack_a_windows_main_thread_gets() {
-    for args in ["--version", "--help", "doctor --help"] {
+    for args in [
+        &["--version"][..],
+        &["--help"][..],
+        &["doctor", "--help"][..],
+    ] {
         let output = Command::new("/bin/sh")
             .arg("-c")
-            .arg(format!("ulimit -s 1024 && exec \"$0\" {args}"))
+            .arg("ulimit -s 1024 && exec \"$@\"")
+            .arg("sh")
             .arg(SBASE)
+            .args(args)
             .stdin(Stdio::null())
             .output()
             .expect("run sbrs under a 1 MB stack");
         assert!(
             output.status.success(),
-            "sbrs {args} with a 1 MB stack: {:?}\n{}",
+            "sbrs {} with a 1 MB stack: {:?}\n{}",
+            args.join(" "),
             output.status,
             String::from_utf8_lossy(&output.stderr)
         );

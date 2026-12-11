@@ -66,6 +66,46 @@ const TREMOR_MEMORY: f64 = 0.8;
 /// How long a wheel notch scrolls, in pixels.
 const WHEEL_NOTCH_PX: (f64, f64) = (80.0, 120.0);
 
+/// Milliseconds per character at 1 WPM (`60_000` ms/min divided by 5 chars/word).
+const MS_PER_WPM_UNIT: f64 = 12_000.0;
+const DEFAULT_TYPING_WPM: f64 = 55.0;
+const DEFAULT_TYPING_VARIABILITY: f64 = 0.35;
+const DEFAULT_POINTER_SPEED: f64 = 1.0;
+const DEFAULT_OVERSHOOT_CHANCE: f64 = 0.2;
+
+const TYPING_WPM_BOUNDS: (f64, f64) = (5.0, 400.0);
+const TYPING_VARIABILITY_BOUNDS: (f64, f64) = (0.0, 1.5);
+const TYPO_RATE_BOUNDS: (f64, f64) = (0.0, 0.2);
+const POINTER_SPEED_BOUNDS: (f64, f64) = (0.1, 5.0);
+const OVERSHOOT_BOUNDS: (f64, f64) = (0.0, 1.0);
+
+const TARGET_EDGE_PAD_RATIO: f64 = 0.15;
+const TARGET_EDGE_PAD_MAX_PX: f64 = 4.0;
+const RESTING_VIEWPORT_BOUNDS: (f64, f64) = (0.3, 0.7);
+
+const CLICK_DWELL_MEAN_MS: f64 = 75.0;
+const CLICK_DWELL_SIGMA_MS: f64 = 20.0;
+const CLICK_DWELL_CLAMP_MS: (f64, f64) = (30.0, 160.0);
+
+const REACTION_MEAN_MS: f64 = 180.0;
+const REACTION_SIGMA_MS: f64 = 50.0;
+const REACTION_CLAMP_MS: (f64, f64) = (80.0, 450.0);
+
+const TYPING_PAUSE_BASE_MS: f64 = 200.0;
+const TYPING_MIN_INTERVAL_MS: f64 = 25.0;
+const TYPING_MIN_INTERVAL_RATIO: f64 = 0.25;
+const TYPING_MAX_INTERVAL_RATIO: f64 = 6.0;
+const TYPING_RHYTHM_MEMORY: f64 = 0.9;
+const TYPING_RHYTHM_SIGMA: f64 = 0.08;
+const TYPING_HESITATION_CHANCE: f64 = 0.015;
+const TYPING_HESITATION_MS: (f64, f64) = (450.0, 140.0);
+const TYPO_NOTICE_MS: (f64, f64) = (260.0, 80.0);
+const TYPO_NOTICE_CLAMP_MS: (f64, f64) = (120.0, 600.0);
+const PAUSE_AFTER_SPACE_MS: (f64, f64) = (90.0, 35.0);
+const PAUSE_AFTER_CLAUSE_MS: (f64, f64) = (160.0, 50.0);
+const PAUSE_AFTER_SENTENCE_MS: (f64, f64) = (320.0, 90.0);
+const PAUSE_AFTER_NEWLINE_MS: (f64, f64) = (280.0, 80.0);
+
 /// Typing speed and rhythm.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Typing {
@@ -94,15 +134,16 @@ pub struct Behavior {
 
 impl Default for Behavior {
     fn default() -> Self {
+        let mean_ms = MS_PER_WPM_UNIT / DEFAULT_TYPING_WPM;
         Self {
             typing: Typing {
-                mean_ms: 12_000.0 / 55.0,
-                sigma_ms: 12_000.0 / 55.0 * 0.35,
+                mean_ms,
+                sigma_ms: mean_ms * DEFAULT_TYPING_VARIABILITY,
                 typo_rate: 0.0,
             },
             pointer: Pointer {
-                speed: 1.0,
-                overshoot: 0.2,
+                speed: DEFAULT_POINTER_SPEED,
+                overshoot: DEFAULT_OVERSHOOT_CHANCE,
             },
             seed: None,
         }
@@ -143,11 +184,11 @@ pub struct BehaviorBuilder {
 impl Default for BehaviorBuilder {
     fn default() -> Self {
         Self {
-            wpm: 55.0,
-            variability: 0.35,
+            wpm: DEFAULT_TYPING_WPM,
+            variability: DEFAULT_TYPING_VARIABILITY,
             typo_rate: 0.0,
-            pointer_speed: 1.0,
-            overshoot: 0.2,
+            pointer_speed: DEFAULT_POINTER_SPEED,
+            overshoot: DEFAULT_OVERSHOOT_CHANCE,
             seed: None,
         }
     }
@@ -216,13 +257,38 @@ impl BehaviorBuilder {
                 )))
             }
         };
-        check("typing_wpm", self.wpm, 5.0, 400.0)?;
-        check("typing_variability", self.variability, 0.0, 1.5)?;
-        check("typo_rate", self.typo_rate, 0.0, 0.2)?;
-        check("pointer_speed", self.pointer_speed, 0.1, 5.0)?;
-        check("overshoot", self.overshoot, 0.0, 1.0)?;
+        check(
+            "typing_wpm",
+            self.wpm,
+            TYPING_WPM_BOUNDS.0,
+            TYPING_WPM_BOUNDS.1,
+        )?;
+        check(
+            "typing_variability",
+            self.variability,
+            TYPING_VARIABILITY_BOUNDS.0,
+            TYPING_VARIABILITY_BOUNDS.1,
+        )?;
+        check(
+            "typo_rate",
+            self.typo_rate,
+            TYPO_RATE_BOUNDS.0,
+            TYPO_RATE_BOUNDS.1,
+        )?;
+        check(
+            "pointer_speed",
+            self.pointer_speed,
+            POINTER_SPEED_BOUNDS.0,
+            POINTER_SPEED_BOUNDS.1,
+        )?;
+        check(
+            "overshoot",
+            self.overshoot,
+            OVERSHOOT_BOUNDS.0,
+            OVERSHOOT_BOUNDS.1,
+        )?;
 
-        let mean_ms = 12_000.0 / self.wpm;
+        let mean_ms = MS_PER_WPM_UNIT / self.wpm;
         Ok(Behavior {
             typing: Typing {
                 mean_ms,
@@ -415,8 +481,8 @@ impl Humanizer {
     /// People do not hit the exact centre: this is normally distributed around
     /// it and kept inside the rectangle's edges.
     pub fn target_point(&mut self, rect: Rect) -> Point {
-        let pad_x = (rect.width * 0.15).min(4.0);
-        let pad_y = (rect.height * 0.15).min(4.0);
+        let pad_x = (rect.width * TARGET_EDGE_PAD_RATIO).min(TARGET_EDGE_PAD_MAX_PX);
+        let pad_y = (rect.height * TARGET_EDGE_PAD_RATIO).min(TARGET_EDGE_PAD_MAX_PX);
         let x = self
             .rng
             .gaussian(rect.x + rect.width / 2.0, rect.width / 6.0)
@@ -438,19 +504,33 @@ impl Humanizer {
     /// the middle, not in a corner.
     pub fn resting_point(&mut self, width: f64, height: f64) -> Point {
         Point::new(
-            width * self.rng.range(0.3, 0.7),
-            height * self.rng.range(0.3, 0.7),
+            width
+                * self
+                    .rng
+                    .range(RESTING_VIEWPORT_BOUNDS.0, RESTING_VIEWPORT_BOUNDS.1),
+            height
+                * self
+                    .rng
+                    .range(RESTING_VIEWPORT_BOUNDS.0, RESTING_VIEWPORT_BOUNDS.1),
         )
     }
 
     /// How long a button stays pressed during a click.
     pub fn click_dwell(&mut self) -> Duration {
-        millis(self.rng.gaussian(75.0, 20.0).clamp(30.0, 160.0))
+        millis(
+            self.rng
+                .gaussian(CLICK_DWELL_MEAN_MS, CLICK_DWELL_SIGMA_MS)
+                .clamp(CLICK_DWELL_CLAMP_MS.0, CLICK_DWELL_CLAMP_MS.1),
+        )
     }
 
     /// A reaction delay before starting to act, such as before typing.
     pub fn reaction(&mut self) -> Duration {
-        millis(self.rng.gaussian(180.0, 50.0).clamp(80.0, 450.0))
+        millis(
+            self.rng
+                .gaussian(REACTION_MEAN_MS, REACTION_SIGMA_MS)
+                .clamp(REACTION_CLAMP_MS.0, REACTION_CLAMP_MS.1),
+        )
     }
 
     /// The keystrokes, with their waits, that type `text`.
@@ -462,16 +542,16 @@ impl Humanizer {
     /// result of applying the plan is always exactly `text`.
     pub fn typing_plan(&mut self, text: &str) -> Vec<Keystroke> {
         let typing = self.behavior.typing;
-        let floor = (typing.mean_ms * 0.25).max(25.0);
-        let ceiling = typing.mean_ms * 6.0;
-        let pause_scale = typing.mean_ms / 200.0;
+        let floor = (typing.mean_ms * TYPING_MIN_INTERVAL_RATIO).max(TYPING_MIN_INTERVAL_MS);
+        let ceiling = typing.mean_ms * TYPING_MAX_INTERVAL_RATIO;
+        let pause_scale = typing.mean_ms / TYPING_PAUSE_BASE_MS;
 
         let mut plan = Vec::with_capacity(text.chars().count());
         let mut rhythm = 0.0_f64;
         let mut previous: Option<char> = None;
 
         for ch in text.chars() {
-            rhythm = 0.9 * rhythm + self.rng.gaussian(0.0, 0.08);
+            rhythm = TYPING_RHYTHM_MEMORY * rhythm + self.rng.gaussian(0.0, TYPING_RHYTHM_SIGMA);
             let interval = |rng: &mut Rng| {
                 (rng.gaussian(typing.mean_ms, typing.sigma_ms) * rhythm.exp()).clamp(floor, ceiling)
             };
@@ -479,17 +559,28 @@ impl Humanizer {
             let mut wait_ms = interval(&mut self.rng);
             if let Some(before) = previous {
                 wait_ms += match before {
-                    ' ' => self.rng.gaussian(90.0, 35.0),
-                    ',' | ';' | ':' => self.rng.gaussian(160.0, 50.0),
-                    '.' | '!' | '?' => self.rng.gaussian(320.0, 90.0),
-                    '\n' => self.rng.gaussian(280.0, 80.0),
+                    ' ' => self
+                        .rng
+                        .gaussian(PAUSE_AFTER_SPACE_MS.0, PAUSE_AFTER_SPACE_MS.1),
+                    ',' | ';' | ':' => self
+                        .rng
+                        .gaussian(PAUSE_AFTER_CLAUSE_MS.0, PAUSE_AFTER_CLAUSE_MS.1),
+                    '.' | '!' | '?' => self
+                        .rng
+                        .gaussian(PAUSE_AFTER_SENTENCE_MS.0, PAUSE_AFTER_SENTENCE_MS.1),
+                    '\n' => self
+                        .rng
+                        .gaussian(PAUSE_AFTER_NEWLINE_MS.0, PAUSE_AFTER_NEWLINE_MS.1),
                     _ => 0.0,
                 }
                 .max(0.0)
                     * pause_scale;
             }
-            if self.rng.chance(0.015) {
-                wait_ms += self.rng.gaussian(450.0, 140.0).max(0.0);
+            if self.rng.chance(TYPING_HESITATION_CHANCE) {
+                wait_ms += self
+                    .rng
+                    .gaussian(TYPING_HESITATION_MS.0, TYPING_HESITATION_MS.1)
+                    .max(0.0);
             }
 
             if typing.typo_rate > 0.0
@@ -501,7 +592,10 @@ impl Humanizer {
                     action: KeyAction::Type(wrong),
                     wait: millis(wait_ms),
                 });
-                let noticed = self.rng.gaussian(260.0, 80.0).clamp(120.0, 600.0);
+                let noticed = self
+                    .rng
+                    .gaussian(TYPO_NOTICE_MS.0, TYPO_NOTICE_MS.1)
+                    .clamp(TYPO_NOTICE_CLAMP_MS.0, TYPO_NOTICE_CLAMP_MS.1);
                 plan.push(Keystroke {
                     action: KeyAction::Backspace,
                     wait: millis(noticed),
@@ -672,10 +766,6 @@ mod tests {
     fn total(steps: &[Step]) -> Duration {
         steps.iter().map(|step| step.wait).sum()
     }
-
-    // ------------------------------------------------------------------
-    // Pointer
-    // ------------------------------------------------------------------
 
     #[test]
     fn a_path_ends_exactly_on_its_target() {
@@ -926,10 +1016,6 @@ mod tests {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Typing
-    // ------------------------------------------------------------------
-
     fn mean_and_deviation(values: &[f64]) -> (f64, f64) {
         #[expect(
             clippy::cast_precision_loss,
@@ -1137,10 +1223,6 @@ mod tests {
         assert_eq!(person(1).typing_plan(""), []);
     }
 
-    // ------------------------------------------------------------------
-    // Scrolling
-    // ------------------------------------------------------------------
-
     #[test]
     fn a_scroll_adds_up_to_the_requested_distance_in_wheel_sized_notches() {
         for total in [250.0, -640.0, 1000.0] {
@@ -1167,10 +1249,6 @@ mod tests {
         let middle = waits[n * 2 / 5..n * 3 / 5].iter().sum::<f64>() / window_len;
         assert!(middle < first, "{middle} vs {first}");
     }
-
-    // ------------------------------------------------------------------
-    // Configuration
-    // ------------------------------------------------------------------
 
     #[test]
     fn the_builder_rejects_values_outside_their_range() {

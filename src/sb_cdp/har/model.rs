@@ -639,9 +639,7 @@ pub(super) fn timings(entry: &EntryState) -> HarTimings {
     }
 }
 
-// ----------------------------------------------------------------------
 // HAR 1.2 (http://www.softwareishard.com/blog/har-12-spec/)
-// ----------------------------------------------------------------------
 
 /// An HTTP Archive: the root of a HAR file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

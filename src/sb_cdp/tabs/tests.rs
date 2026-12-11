@@ -66,7 +66,7 @@ mod proxy_login_tests {
     }
 
     async fn settle() {
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tokio::time::advance(Duration::from_millis(20)).await;
     }
 
     fn reported(mock: &MockCtrl, target: &str, kind: &str, session: &str, waiting: bool) {

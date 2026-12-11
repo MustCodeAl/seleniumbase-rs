@@ -15,7 +15,7 @@ use toml_edit::{Array, DocumentMut, Item, Table, value};
 use super::entry::{Decision, Entry, Existing, LaunchSpec, decide};
 use super::fsx;
 use super::jsonfile::Applied;
-use super::report::{EntryReport, Preview, Problem, Status};
+use super::report::{EntryReport, InstallError, Preview, Problem, Status};
 
 const KEY: &str = "mcp_servers";
 
@@ -84,12 +84,15 @@ fn existing_of(doc: &DocumentMut) -> Result<Existing, String> {
 /// # Errors
 ///
 /// A message saying why the file could not be read.
-pub fn read_existing(path: &Path) -> Result<Existing, String> {
-    let doc = load(path).map_err(|problem| match problem {
-        Problem::Failed(message) => message,
-        Problem::Refused { reason, .. } => reason,
+pub fn read_existing(path: &Path) -> Result<Existing, InstallError> {
+    let doc = load(path).map_err(|problem| {
+        InstallError::ConfigRead(match problem {
+            Problem::Failed(message) => message,
+            Problem::Refused { reason, .. } => reason,
+        })
     })?;
-    existing_of(&doc).map_err(|why| format!("{}: {why:#}", path.display()))
+    existing_of(&doc)
+        .map_err(|why| InstallError::ConfigRead(format!("{}: {why:#}", path.display())))
 }
 
 fn item_of(spec: &LaunchSpec) -> Item {

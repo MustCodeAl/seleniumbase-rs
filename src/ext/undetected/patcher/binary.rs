@@ -299,12 +299,22 @@ pub(super) fn find_companion_binary_for(source: &Path) -> Option<PathBuf> {
             if current.exists() {
                 return Some(current);
             }
-            if let Ok(entries) = fs::read_dir(bundle.join("Versions")) {
-                for entry in entries.flatten() {
-                    let candidate = entry.path().join(framework_name);
-                    if candidate.is_file() {
-                        return Some(candidate);
+            let versions_dir = bundle.join("Versions");
+            match fs::read_dir(&versions_dir) {
+                Ok(entries) => {
+                    for entry in entries.flatten() {
+                        let candidate = entry.path().join(framework_name);
+                        if candidate.is_file() {
+                            return Some(candidate);
+                        }
                     }
+                }
+                Err(error) => {
+                    tracing::debug!(
+                        %error,
+                        path = %versions_dir.display(),
+                        "skipping unreadable browser framework Versions directory"
+                    );
                 }
             }
             let direct = bundle.join(framework_name);
@@ -321,17 +331,26 @@ pub(super) fn find_companion_binary_for(source: &Path) -> Option<PathBuf> {
             return Some(sibling);
         }
     }
-    if let Ok(entries) = fs::read_dir(parent) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                for name in lib_names {
-                    let nested = path.join(name);
-                    if nested.is_file() {
-                        return Some(nested);
+    match fs::read_dir(parent) {
+        Ok(entries) => {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    for name in lib_names {
+                        let nested = path.join(name);
+                        if nested.is_file() {
+                            return Some(nested);
+                        }
                     }
                 }
             }
+        }
+        Err(error) => {
+            tracing::debug!(
+                %error,
+                path = %parent.display(),
+                "skipping unreadable browser executable directory"
+            );
         }
     }
     None

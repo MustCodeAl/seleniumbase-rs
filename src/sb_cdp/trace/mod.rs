@@ -105,13 +105,21 @@ pub struct TraceOptions {
     max_viewer_bytes: usize,
 }
 
+const DEFAULT_MAX_ACTIONS: usize = 1000;
+const DEFAULT_MAX_BYTES: usize = 64 * 1024 * 1024;
+const DEFAULT_MAX_CONSOLE_MESSAGES: usize = 2000;
+const DEFAULT_MAX_REQUESTS: usize = 2000;
+const MAX_SCREENSHOT_BASE64_LEN: usize = MAX_SCREENSHOT_BYTES / 3 * 4 + 4;
+const MAX_METHOD_CHARS: usize = 16;
+const MAX_RESOURCE_KIND_CHARS: usize = 32;
+
 impl Default for TraceOptions {
     fn default() -> Self {
         Self {
-            max_actions: 1000,
-            max_bytes: 64 << 20,
-            max_console_messages: 2000,
-            max_requests: 2000,
+            max_actions: DEFAULT_MAX_ACTIONS,
+            max_bytes: DEFAULT_MAX_BYTES,
+            max_console_messages: DEFAULT_MAX_CONSOLE_MESSAGES,
+            max_requests: DEFAULT_MAX_REQUESTS,
             max_viewer_bytes: MAX_VIEWER_BYTES,
         }
     }
@@ -401,7 +409,7 @@ async fn take_screenshot(tab: &TabCore) -> Option<Vec<u8>> {
         }
     };
     let data = reply.get("data")?.as_str()?;
-    if data.len() > MAX_SCREENSHOT_BYTES / 3 * 4 + 4 {
+    if data.len() > MAX_SCREENSHOT_BASE64_LEN {
         return None;
     }
     let bytes = match base64::engine::general_purpose::STANDARD.decode(data) {
@@ -698,11 +706,14 @@ impl TraceState {
                     } else {
                         started.unsigned_abs()
                     },
-                    method: cut(&entry.request.method, 16),
+                    method: cut(&entry.request.method, MAX_METHOD_CHARS),
                     status: entry.response.status,
                     url: cut(&entry.request.url, MAX_URL_CHARS),
                     time_ms: entry.time,
-                    kind: cut(entry.resource_type.as_deref().unwrap_or_default(), 32),
+                    kind: cut(
+                        entry.resource_type.as_deref().unwrap_or_default(),
+                        MAX_RESOURCE_KIND_CHARS,
+                    ),
                 }
             })
             .collect()
@@ -1028,10 +1039,10 @@ mod tests {
         link
     }
 
-    /// A `Runtime.evaluate` answer holding `v`.
-    fn value(v: Value) -> Value {
+    /// A `Runtime.evaluate` answer holding `val`.
+    fn value(val: Value) -> Value {
         let mut answer = json!({ "result": {} });
-        answer["result"]["value"] = v;
+        answer["result"]["value"] = val;
         answer
     }
 

@@ -22,6 +22,10 @@ pub fn install_tls_provider() {
     ONCE.call_once(|| {
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             // Losing a race with another installer leaves that provider in place.
+            #[expect(
+                deprecated,
+                reason = "ring keeps TLS pure-Rust without requiring aws-lc-sys C toolchains"
+            )]
             let _ = rustls::crypto::ring::default_provider().install_default();
         }
     });

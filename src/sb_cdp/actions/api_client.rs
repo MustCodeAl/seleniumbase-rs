@@ -82,11 +82,23 @@ impl ApiClient {
 
     fn with_source(cookies: CookieSource) -> Self {
         crate::common::tls::install_tls_provider();
-        let client = match reqwest::Client::builder().no_proxy().build() {
+        let client = match reqwest::Client::builder()
+            .no_proxy()
+            .timeout(DEFAULT_API_TIMEOUT)
+            .build()
+        {
             Ok(client) => client,
             Err(err) => {
                 tracing::warn!(%err, "reqwest no_proxy client build failed; falling back to default client");
-                reqwest::Client::new()
+                #[expect(
+                    clippy::expect_used,
+                    reason = "TLS provider is installed above; reqwest builder with only a timeout is infallible"
+                )]
+                let fallback = reqwest::Client::builder()
+                    .timeout(DEFAULT_API_TIMEOUT)
+                    .build()
+                    .expect("default reqwest client with timeout must build");
+                fallback
             }
         };
         Self {

@@ -59,10 +59,6 @@ fn spec() -> Result<&'static Spec, ToolError> {
         })
 }
 
-// ----------------------------------------------------------------------
-// Rendering
-// ----------------------------------------------------------------------
-
 /// `text` with every line indented by `spaces`; blank lines stay empty.
 fn indent(text: &str, spaces: usize) -> String {
     let pad = " ".repeat(spaces);
@@ -314,10 +310,6 @@ fn render_command(spec: &Spec, command: &Command) -> String {
     }
     out
 }
-
-// ----------------------------------------------------------------------
-// Finding a command
-// ----------------------------------------------------------------------
 
 /// `command` as the spec names a command: lowercase, with `-` for `_`, and without a
 /// leading `sbrs`. The program itself (`sbrs`, `global`) is the empty name.

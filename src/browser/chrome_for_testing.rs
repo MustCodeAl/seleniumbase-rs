@@ -800,7 +800,6 @@ mod tests {
         silent.abort();
     }
 
-    // ---- the downloads, against a mock of Google's listings and storage ----------------------------
     // (the real network is never reached; the archives are named for this machine's platform)
 
     use httpmock::prelude::*;

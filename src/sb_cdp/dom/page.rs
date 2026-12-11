@@ -55,10 +55,6 @@ impl Page {
         self.core().timeout()
     }
 
-    // ------------------------------------------------------------------
-    // Protocol access
-    // ------------------------------------------------------------------
-
     /// Sends a raw protocol command to this tab.
     ///
     /// An escape hatch for commands this API does not wrap.
@@ -75,10 +71,6 @@ impl Page {
     pub fn events(&self) -> Events {
         self.core().events()
     }
-
-    // ------------------------------------------------------------------
-    // Scripting
-    // ------------------------------------------------------------------
 
     /// Evaluates a JavaScript expression and returns its value.
     ///
@@ -109,10 +101,6 @@ impl Page {
     ) -> Result<T, SeleniumBaseError> {
         self.core().evaluate_as(expression.as_ref()).await
     }
-
-    // ------------------------------------------------------------------
-    // Navigation
-    // ------------------------------------------------------------------
 
     /// Reloads the page and waits for it to load.
     ///
@@ -170,10 +158,6 @@ impl Page {
     ) -> Result<(), SeleniumBaseError> {
         self.core().wait_for_function(expression.as_ref()).await
     }
-
-    // ------------------------------------------------------------------
-    // Page facts
-    // ------------------------------------------------------------------
 
     /// The tab's current URL.
     ///
@@ -318,10 +302,6 @@ impl Page {
         self.core().info().await
     }
 
-    // ------------------------------------------------------------------
-    // Tab control
-    // ------------------------------------------------------------------
-
     /// Brings the tab to the foreground.
     ///
     /// # Errors
@@ -342,10 +322,6 @@ impl Page {
     pub async fn close(&self) -> Result<(), SeleniumBaseError> {
         self.core().close().await
     }
-
-    // ------------------------------------------------------------------
-    // Scrolling and capture
-    // ------------------------------------------------------------------
 
     /// Scrolls the page.
     ///

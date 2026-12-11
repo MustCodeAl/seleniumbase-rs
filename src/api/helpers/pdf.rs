@@ -28,18 +28,12 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
-use std::time::Duration;
 
+use crate::common::{DOWNLOAD_CONNECT_TIMEOUT, DOWNLOAD_READ_TIMEOUT};
 use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// The most bytes [`extract_text_from_url`] will download.
 pub const MAX_DOWNLOAD_BYTES: usize = 100 * 1024 * 1024;
-
-/// How long [`extract_text_from_url`] waits to connect to the server.
-const DOWNLOAD_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// How long [`extract_text_from_url`] waits for the next bytes before timing out.
-const DOWNLOAD_READ_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// A PDF opened for reading its text.
 ///

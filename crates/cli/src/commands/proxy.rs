@@ -27,6 +27,21 @@ use tokio::time::timeout;
 
 use crate::args::tools::ProxyArgs;
 
+const DEFAULT_MAX_HEAD_BYTES: usize = 64 * 1024;
+const DEFAULT_MAX_CONNECTIONS: usize = 256;
+const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+const ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
+const INITIAL_HEAD_CAPACITY: usize = 1024;
+const HEAD_READ_CHUNK_SIZE: usize = 4096;
+const HEADER_TERMINATOR: &[u8] = b"\r\n\r\n";
+
+const HTTP_BAD_REQUEST: u16 = 400;
+const HTTP_REQUEST_TIMEOUT: u16 = 408;
+const HTTP_HEADER_FIELDS_TOO_LARGE: u16 = 431;
+const HTTP_BAD_GATEWAY: u16 = 502;
+const HTTP_GATEWAY_TIMEOUT: u16 = 504;
+const HTTP_LOOP_DETECTED: u16 = 508;
+
 /// What the proxy puts up with.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Limits {
@@ -42,9 +57,9 @@ pub(crate) struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            head: 64 * 1024,
-            connections: 256,
-            idle: Duration::from_secs(30),
+            head: DEFAULT_MAX_HEAD_BYTES,
+            connections: DEFAULT_MAX_CONNECTIONS,
+            idle: DEFAULT_IDLE_TIMEOUT,
         }
     }
 }
@@ -121,7 +136,7 @@ impl Proxy {
                 }
                 Err(error) => {
                     tracing::warn!(%error, "the proxy could not accept a connection");
-                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    tokio::time::sleep(ACCEPT_RETRY_DELAY).await;
                 }
             }
         }
@@ -177,11 +192,11 @@ async fn handle(
     limits: Limits,
 ) -> io::Result<()> {
     let (buffer, end) = match timeout(limits.idle, read_head(client, limits.head)).await {
-        Err(_) => {
-            tracing::info!(%peer, "rejected: no complete request head in time");
+        Err(elapsed) => {
+            tracing::info!(%peer, %elapsed, "rejected: no complete request head in time");
             return reply(
                 client,
-                408,
+                HTTP_REQUEST_TIMEOUT,
                 "Request Timeout",
                 "no complete request head arrived",
             )
@@ -193,7 +208,7 @@ async fn handle(
             tracing::info!(%peer, "rejected: request head too large");
             return reply(
                 client,
-                431,
+                HTTP_HEADER_FIELDS_TOO_LARGE,
                 "Request Header Fields Too Large",
                 "the request head is larger than the proxy accepts",
             )
@@ -208,7 +223,7 @@ async fn handle(
         Ok(found) => found,
         Err(why) => {
             tracing::info!(%peer, "rejected: {why}");
-            return reply(client, 400, "Bad Request", why).await;
+            return reply(client, HTTP_BAD_REQUEST, "Bad Request", why).await;
         }
     };
     tracing::info!(%peer, "{method} {target}");
@@ -220,7 +235,7 @@ async fn handle(
         Err(_) => {
             return reply(
                 client,
-                504,
+                HTTP_GATEWAY_TIMEOUT,
                 "Gateway Timeout",
                 "the host did not answer in time",
             )
@@ -230,7 +245,7 @@ async fn handle(
             tracing::info!(%peer, "{address}: {error}");
             return reply(
                 client,
-                502,
+                HTTP_BAD_GATEWAY,
                 "Bad Gateway",
                 &format!("cannot reach {address}"),
             )
@@ -244,7 +259,7 @@ async fn handle(
     {
         return reply(
             client,
-            508,
+            HTTP_LOOP_DETECTED,
             "Loop Detected",
             "the proxy was asked to reach itself",
         )
@@ -290,8 +305,8 @@ enum HeadError {
 /// Reads up to the empty line that ends a request head. Returns what was read, which may
 /// hold more than the head, and where the head ends.
 async fn read_head(stream: &mut TcpStream, max: usize) -> Result<(Vec<u8>, usize), HeadError> {
-    let mut buffer = Vec::with_capacity(1024);
-    let mut chunk = [0_u8; 4096];
+    let mut buffer = Vec::with_capacity(INITIAL_HEAD_CAPACITY);
+    let mut chunk = [0_u8; HEAD_READ_CHUNK_SIZE];
     let mut scanned = 0;
     loop {
         if let Some(end) = find_head_end(&buffer, scanned) {
@@ -304,7 +319,9 @@ async fn read_head(stream: &mut TcpStream, max: usize) -> Result<(Vec<u8>, usize
         if buffer.len() >= max {
             return Err(HeadError::TooLarge);
         }
-        scanned = buffer.len().saturating_sub(3);
+        scanned = buffer
+            .len()
+            .saturating_sub(HEADER_TERMINATOR.len().saturating_sub(1));
         let count = stream.read(&mut chunk).await.map_err(HeadError::Io)?;
         if count == 0 {
             return Err(HeadError::Closed);
@@ -317,9 +334,9 @@ async fn read_head(stream: &mut TcpStream, max: usize) -> Result<(Vec<u8>, usize
 fn find_head_end(buffer: &[u8], from: usize) -> Option<usize> {
     buffer
         .get(from..)?
-        .windows(4)
-        .position(|window| window == b"\r\n\r\n")
-        .map(|at| from + at + 4)
+        .windows(HEADER_TERMINATOR.len())
+        .position(|window| window == HEADER_TERMINATOR)
+        .map(|at| from + at + HEADER_TERMINATOR.len())
 }
 
 /// A parsed request head.

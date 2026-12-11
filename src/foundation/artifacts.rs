@@ -395,9 +395,11 @@ pub fn confined_path(dir: &Path, name: impl AsRef<Path>) -> Result<PathBuf, Sele
     Ok(dir.join(bare_file_name(&name)?))
 }
 
+const DEFAULT_SAVED_STORAGE_DIR: &str = "saved_cookies";
+
 /// The folder, in the working directory, where the cookie helpers keep their
 /// files: Python's `SavedCookies.STORAGE_FOLDER`.
-pub const SAVED_COOKIES_FOLDER: &str = "saved_cookies";
+pub const SAVED_COOKIES_FOLDER: &str = DEFAULT_SAVED_STORAGE_DIR;
 
 /// The file name the cookie helpers store the cookies called `requested`
 /// under, as Python's `save_cookies(name)` works it out: only the last path

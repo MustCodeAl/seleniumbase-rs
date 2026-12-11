@@ -1,6 +1,6 @@
 {
   "name": "seleniumbase-rs",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "description": "Rust browser automation, Pure CDP, sbrs CLI, stealth, plugins, and sbrs-mcp tools for SeleniumBaseRust.",
   "author": {
     "name": "MustCodeAl",

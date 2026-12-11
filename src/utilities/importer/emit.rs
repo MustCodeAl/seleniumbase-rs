@@ -93,22 +93,22 @@ impl Tool {
 /// Maximum source text length quoted in an unconverted statement comment.
 const PLACEHOLDER_TEXT_LIMIT: usize = 240;
 
-/// Whether `c` must be written as a `\u{...}` escape: control characters,
+/// Whether `ch` must be written as a `\u{...}` escape: control characters,
 /// the invisible and bidirectional formatting characters (the "Trojan Source"
 /// characters, which rustc also rejects), line and paragraph separators, and
 /// anything Rust's own debug escaping would escape (unassigned and combining
 /// characters).
-fn needs_unicode_escape(c: char) -> bool {
-    c.is_control()
+fn needs_unicode_escape(ch: char) -> bool {
+    ch.is_control()
         || matches!(
-            c,
+            ch,
             '\u{061c}'
                 | '\u{200b}'..='\u{200f}'
                 | '\u{2028}'..='\u{202e}'
                 | '\u{2060}'..='\u{2069}'
                 | '\u{feff}'
         )
-        || (c != '\'' && c != '"' && c != '\\' && c.escape_debug().nth(1).is_some())
+        || (ch != '\'' && ch != '"' && ch != '\\' && ch.escape_debug().nth(1).is_some())
 }
 
 /// `text` as a Rust string literal.
@@ -119,18 +119,18 @@ fn needs_unicode_escape(c: char) -> bool {
 pub(super) fn rust_str(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
-    for c in text.chars() {
-        match c {
+    for ch in text.chars() {
+        match ch {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
             '\0' => out.push_str("\\0"),
-            c if needs_unicode_escape(c) => {
-                let _ = write!(out, "\\u{{{:x}}}", u32::from(c));
+            ch if needs_unicode_escape(ch) => {
+                let _ = write!(out, "\\u{{{:x}}}", u32::from(ch));
             }
-            c => out.push(c),
+            ch => out.push(ch),
         }
     }
     out.push('"');
@@ -143,13 +143,13 @@ pub(super) fn rust_str(text: &str) -> String {
 /// end the comment.
 pub(super) fn comment_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
+    for ch in text.chars() {
+        match ch {
             '\n' | '\r' | '\t' => out.push(' '),
-            c if needs_unicode_escape(c) => {
-                let _ = write!(out, "\\u{{{:x}}}", u32::from(c));
+            ch if needs_unicode_escape(ch) => {
+                let _ = write!(out, "\\u{{{:x}}}", u32::from(ch));
             }
-            c => out.push(c),
+            ch => out.push(ch),
         }
     }
     out.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -198,13 +198,13 @@ const RESERVED_LOCALS: &[&str] = &[
 fn snake_words(text: &str) -> String {
     let mut out = String::new();
     let mut previous_lower = false;
-    for c in text.chars() {
-        if c.is_ascii_alphanumeric() {
-            if c.is_ascii_uppercase() && previous_lower {
+    for ch in text.chars() {
+        if ch.is_ascii_alphanumeric() {
+            if ch.is_ascii_uppercase() && previous_lower {
                 out.push('_');
             }
-            out.push(c.to_ascii_lowercase());
-            previous_lower = c.is_ascii_lowercase() || c.is_ascii_digit();
+            out.push(ch.to_ascii_lowercase());
+            previous_lower = ch.is_ascii_lowercase() || ch.is_ascii_digit();
         } else {
             if !out.ends_with('_') && !out.is_empty() {
                 out.push('_');
@@ -215,20 +215,24 @@ fn snake_words(text: &str) -> String {
     out.trim_matches('_').to_owned()
 }
 
+const MAX_TEST_IDENT_LEN: usize = 80;
+/// Largest whole `f64` safely representable as an exact integer before precision loss.
+const MAX_EXACT_WHOLE_F64: f64 = 9.0e15;
+
 /// A test name as a Rust function name: `Sign in works` is `sign_in_works`.
 /// A name that would start with a digit gets `test_` in front, a keyword gets
 /// `_test` after it, and an empty one is `fallback`.
 pub(super) fn test_ident(title: &str, fallback: &str) -> String {
     let mut name = snake_words(title);
-    // Very long titles make unreadable names; keep the first words.
-    if name.len() > 80 {
-        name.truncate(80);
+    // Cap length so verbose titles still yield readable Rust test identifiers.
+    if name.len() > MAX_TEST_IDENT_LEN {
+        name.truncate(MAX_TEST_IDENT_LEN);
         name = name.trim_end_matches('_').to_owned();
     }
     if name.is_empty() {
         return fallback.to_owned();
     }
-    if name.starts_with(|c: char| c.is_ascii_digit()) {
+    if name.starts_with(|ch: char| ch.is_ascii_digit()) {
         name.insert_str(0, "test_");
     }
     if KEYWORDS.contains(&name.as_str()) {
@@ -241,7 +245,7 @@ pub(super) fn test_ident(title: &str, fallback: &str) -> String {
 /// `_var` after a keyword or a name the generated code uses.
 pub(super) fn var_ident(name: &str) -> String {
     let mut ident = snake_words(name);
-    if ident.is_empty() || ident.starts_with(|c: char| c.is_ascii_digit()) {
+    if ident.is_empty() || ident.starts_with(|ch: char| ch.is_ascii_digit()) {
         ident.insert_str(0, "v_");
     }
     if KEYWORDS.contains(&ident.as_str()) || RESERVED_LOCALS.contains(&ident.as_str()) {
@@ -251,13 +255,14 @@ pub(super) fn var_ident(name: &str) -> String {
 }
 
 /// A finite number as a Rust float literal (`120.0`), or `None`.
-pub(super) fn float(n: f64) -> Option<String> {
-    n.is_finite().then(|| format!("{n:?}"))
+pub(super) fn float(value: f64) -> Option<String> {
+    value.is_finite().then(|| format!("{value:?}"))
 }
 
 /// A whole number that fits, or `None`.
-pub(super) fn whole(n: f64) -> Option<u64> {
-    (n.is_finite() && n >= 0.0 && n.fract() == 0.0 && n <= 9.0e15).then_some(n as u64)
+pub(super) fn whole(value: f64) -> Option<u64> {
+    (value.is_finite() && value >= 0.0 && value.fract() == 0.0 && value <= MAX_EXACT_WHOLE_F64)
+        .then_some(value as u64)
 }
 
 /// Renders the file: the header, the imports, file-level unconverted comments, one

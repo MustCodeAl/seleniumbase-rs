@@ -18,9 +18,6 @@ use super::SeleniumBaseError;
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum ErrorKind {
-    // ------------------------------------------------------------------
-    // Element interactions (structured)
-    // ------------------------------------------------------------------
     /// The requested element could not be located.
     #[error("element not found: {selector} (strategy: {strategy})")]
     ElementNotFound { selector: String, strategy: String },
@@ -42,16 +39,10 @@ pub enum ErrorKind {
     #[error("invalid selector: {0}")]
     InvalidSelector(String),
 
-    // ------------------------------------------------------------------
-    // Waits and timeouts
-    // ------------------------------------------------------------------
     /// A wait condition timed out.
     #[error("wait timeout: {0}")]
     WaitTimeout(String),
 
-    // ------------------------------------------------------------------
-    // Browser lifecycle (structured)
-    // ------------------------------------------------------------------
     /// The browser process could not be started.
     #[error("failed to launch browser binary '{binary}': {reason}")]
     BrowserLaunch { binary: String, reason: String },
@@ -68,9 +59,6 @@ pub enum ErrorKind {
     #[error("navigation to '{url}' failed: {reason}")]
     Navigation { url: String, reason: String },
 
-    // ------------------------------------------------------------------
-    // WebDriver / CDP / Playwright backends
-    // ------------------------------------------------------------------
     /// The WebDriver engine's driver failed a command, or could not be reached.
     ///
     /// [`DriverError::kind`] says what kind of failure the driver reported, and the
@@ -89,9 +77,6 @@ pub enum ErrorKind {
     #[error("playwright error: {0}")]
     Playwright(String),
 
-    // ------------------------------------------------------------------
-    // Stealth and patching (structured)
-    // ------------------------------------------------------------------
     /// A binary patch operation failed.
     #[error("binary patch failed for '{path}': {reason}")]
     Patcher { path: String, reason: String },
@@ -100,9 +85,6 @@ pub enum ErrorKind {
     #[error("stealth error: {reason}")]
     Stealth { reason: String },
 
-    // ------------------------------------------------------------------
-    // Network and I/O
-    // ------------------------------------------------------------------
     /// A network request failed.
     #[error("network request to '{url}' failed ({status}): {reason}")]
     Network {
@@ -120,9 +102,6 @@ pub enum ErrorKind {
     #[error("I/O error: {0}")]
     Io(#[source] std::io::Error),
 
-    // ------------------------------------------------------------------
-    // Data parsing and serialization
-    // ------------------------------------------------------------------
     /// JSON could not be read or written; `?` on a [`serde_json::Error`] gives this kind,
     /// and the error is the [`source`](std::error::Error::source).
     #[error("JSON error: {0}")]
@@ -132,9 +111,6 @@ pub enum ErrorKind {
     #[error("parse error: expected {expected}, got '{input}'")]
     Parse { input: String, expected: String },
 
-    // ------------------------------------------------------------------
-    // Configuration and assertions
-    // ------------------------------------------------------------------
     /// The supplied configuration is invalid.
     #[error("invalid configuration: {0}")]
     InvalidConfig(String),
@@ -147,9 +123,6 @@ pub enum ErrorKind {
     #[error("unsupported operation: {0}")]
     Unsupported(String),
 
-    // ------------------------------------------------------------------
-    // Specialized subsystems
-    // ------------------------------------------------------------------
     /// GUI input simulation failed.
     #[error("GUI input error: {0}")]
     Gui(String),

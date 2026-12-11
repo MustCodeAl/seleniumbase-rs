@@ -445,10 +445,6 @@ mod tests {
         std::fs::write(path, text).unwrap();
     }
 
-    // ------------------------------------------------------------------
-    // Finding tests
-    // ------------------------------------------------------------------
-
     #[test]
     fn a_test_attribute_names_the_function_below_it() {
         let source = "\
@@ -571,10 +567,6 @@ mod tests {
         );
     }
 
-    // ------------------------------------------------------------------
-    // Where plans live and what is in them
-    // ------------------------------------------------------------------
-
     #[test]
     fn a_plan_lives_in_case_plans_next_to_its_test_file() {
         let base = Path::new("/work");
@@ -619,10 +611,6 @@ mod tests {
              | 2 | Perform Action 2 | Verify Action 2 |\n"
         );
     }
-
-    // ------------------------------------------------------------------
-    // Reading, writing and creating
-    // ------------------------------------------------------------------
 
     #[test]
     fn a_plan_is_written_read_back_and_replaced_on_save() {
@@ -671,10 +659,6 @@ mod tests {
             boilerplate("tests/a.rs::two")
         );
     }
-
-    // ------------------------------------------------------------------
-    // Classifying and summarising
-    // ------------------------------------------------------------------
 
     #[test]
     fn a_plan_is_customized_boilerplate_or_unfinished() {

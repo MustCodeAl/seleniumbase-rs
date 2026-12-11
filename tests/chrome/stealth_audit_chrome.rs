@@ -814,7 +814,17 @@ async fn browserscan_bot_detection_live_page() {
         .await
         .expect("navigates to BrowserScan bot detection");
 
-    tokio::time::sleep(Duration::from_secs(5)).await;
+    let ready_deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while std::time::Instant::now() < ready_deadline {
+        let ready = page
+            .evaluate("document.readyState === 'complete' && document.body && document.body.innerText.length > 0")
+            .await
+            .ok();
+        if ready == Some(serde_json::Value::Bool(true)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
 
     let eval_res = page
         .evaluate(

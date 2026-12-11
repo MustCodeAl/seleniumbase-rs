@@ -3,8 +3,6 @@
 
 #![cfg(feature = "test-util")]
 
-use std::time::Duration;
-
 use base64::Engine as _;
 use seleniumbase_rs::ErrorKind;
 use seleniumbase_rs::sb_cdp::{
@@ -30,7 +28,9 @@ fn pause(mock: &MockCtrl, id: &str, url: &str, method: &str, kind: &str) {
 }
 
 async fn settle() {
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
 }
 
 fn only(mock: &MockCtrl, method: &str) -> Value {

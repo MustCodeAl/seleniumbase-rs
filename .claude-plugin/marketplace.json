@@ -7,14 +7,14 @@
   },
   "metadata": {
     "description": "Official SeleniumBaseRust plugin for browser automation, Pure CDP, sbrs CLI, stealth, and MCP tools.",
-    "version": "0.16.0"
+    "version": "0.16.1"
   },
   "plugins": [
     {
       "name": "seleniumbase-rs",
       "source": "./plugins/seleniumbase-rs",
       "description": "Rust browser automation, Pure CDP, sbrs CLI, stealth, plugins, and sbrs-mcp tools for SeleniumBaseRust.",
-      "version": "0.16.0",
+      "version": "0.16.1",
       "author": {
         "name": "MustCodeAl",
         "url": "https://github.com/MustCodeAl"

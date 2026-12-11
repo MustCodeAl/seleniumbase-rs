@@ -13,10 +13,6 @@ pub(super) struct Parser<'a> {
 }
 
 impl Parser<'_> {
-    // ------------------------------------------------------------------
-    // Tokens
-    // ------------------------------------------------------------------
-
     pub(super) fn peek(&self) -> Option<&Token> {
         self.toks.get(self.pos)
     }
@@ -26,23 +22,23 @@ impl Parser<'_> {
     }
 
     pub(super) fn tok(&self) -> Option<&Tok> {
-        self.peek().map(|t| &t.tok)
+        self.peek().map(|token| &token.tok)
     }
 
-    pub(super) fn is_punct(&self, p: &str) -> bool {
-        matches!(self.tok(), Some(Tok::Punct(q)) if *q == p)
+    pub(super) fn is_punct(&self, punct: &str) -> bool {
+        matches!(self.tok(), Some(Tok::Punct(found)) if *found == punct)
     }
 
-    pub(super) fn is_punct_at(&self, offset: usize, p: &str) -> bool {
-        matches!(self.peek_at(offset).map(|t| &t.tok), Some(Tok::Punct(q)) if *q == p)
+    pub(super) fn is_punct_at(&self, offset: usize, punct: &str) -> bool {
+        matches!(self.peek_at(offset).map(|token| &token.tok), Some(Tok::Punct(found)) if *found == punct)
     }
 
     pub(super) fn is_ident(&self, name: &str) -> bool {
-        matches!(self.tok(), Some(Tok::Ident(n)) if n == name)
+        matches!(self.tok(), Some(Tok::Ident(ident)) if ident == name)
     }
 
     pub(super) fn is_ident_at(&self, offset: usize, name: &str) -> bool {
-        matches!(self.peek_at(offset).map(|t| &t.tok), Some(Tok::Ident(n)) if n == name)
+        matches!(self.peek_at(offset).map(|token| &token.tok), Some(Tok::Ident(ident)) if ident == name)
     }
 
     pub(super) fn bump(&mut self) {
@@ -57,7 +53,7 @@ impl Parser<'_> {
 
     /// Python: the logical line ends here.
     pub(super) fn at_line_end(&self) -> bool {
-        self.peek().is_none_or(|t| t.line_start)
+        self.peek().is_none_or(|token| token.line_start)
     }
 
     pub(super) fn python(&self) -> bool {
@@ -67,16 +63,16 @@ impl Parser<'_> {
     pub(super) fn prev_end(&self) -> usize {
         self.pos
             .checked_sub(1)
-            .and_then(|i| self.toks.get(i))
-            .map_or(0, |t| t.end)
+            .and_then(|idx| self.toks.get(idx))
+            .map_or(0, |token| token.end)
     }
 
-    pub(super) fn expect_punct(&mut self, p: &str) -> PResult<()> {
-        if self.is_punct(p) {
+    pub(super) fn expect_punct(&mut self, punct: &str) -> PResult<()> {
+        if self.is_punct(punct) {
             self.bump();
             Ok(())
         } else {
-            Err(format!("expected `{p}` but found {}", self.describe()))
+            Err(format!("expected `{punct}` but found {}", self.describe()))
         }
     }
 
@@ -96,7 +92,7 @@ impl Parser<'_> {
         match self.tok() {
             None => "the end of the file".to_owned(),
             Some(Tok::Ident(name)) => format!("`{}`", short(name)),
-            Some(Tok::Punct(p)) => format!("`{p}`"),
+            Some(Tok::Punct(punct)) => format!("`{punct}`"),
             Some(Tok::Str(_) | Tok::Interpolated(_)) => "a string".to_owned(),
             Some(Tok::Num(_)) => "a number".to_owned(),
             Some(Tok::Regex { .. }) => "a regular expression".to_owned(),
@@ -141,10 +137,6 @@ impl Parser<'_> {
         None
     }
 
-    // ------------------------------------------------------------------
-    // Comments
-    // ------------------------------------------------------------------
-
     /// Turns the comments before byte `before` into statements.
     pub(super) fn drain_comments(&mut self, before: usize, out: &mut Vec<Stmt>) {
         while let Some(comment) = self.comments.get(self.cpos) {
@@ -172,10 +164,6 @@ impl Parser<'_> {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Depth
-    // ------------------------------------------------------------------
-
     pub(super) fn guarded<T>(&mut self, parse: impl FnOnce(&mut Self) -> PResult<T>) -> PResult<T> {
         self.depth += 1;
         let result = if self.depth > MAX_DEPTH {
@@ -186,10 +174,6 @@ impl Parser<'_> {
         self.depth -= 1;
         result
     }
-
-    // ------------------------------------------------------------------
-    // JavaScript statements
-    // ------------------------------------------------------------------
 
     /// Skips a TypeScript type. With [`ArrowBoundary::StopAtArrow`], a `=>` ends it (the
     /// return type of an arrow function).

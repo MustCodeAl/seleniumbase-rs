@@ -165,8 +165,10 @@ impl Tr<'_> {
             Expr::Attr(base, _) => self.may_await(base),
             Expr::Unary(_, operand) => self.may_await(operand),
             Expr::Binary(left, _, right) => self.may_await(left) || self.may_await(right),
-            Expr::IfExp(a, b, c) => self.may_await(a) || self.may_await(b) || self.may_await(c),
-            Expr::Index(a, b) => self.may_await(a) || self.may_await(b),
+            Expr::IfExp(cond, then_expr, else_expr) => {
+                self.may_await(cond) || self.may_await(then_expr) || self.may_await(else_expr)
+            }
+            Expr::Index(target, index) => self.may_await(target) || self.may_await(index),
             Expr::List(items) | Expr::Tuple(items) => items.iter().any(|item| self.may_await(item)),
             Expr::FStr(parts) => parts.iter().any(|part| match part {
                 FPart::Expr(value) => self.may_await(value),
@@ -317,8 +319,8 @@ impl Tr<'_> {
         let code = if position.code == "-1" {
             format!("{}.last().cloned().unwrap_or_default()", list.operand())
         } else if position.code.starts_with('-') {
-            if let Ok(n) = position.code.parse::<i64>() {
-                let nth = (-n).saturating_sub(1);
+            if let Ok(neg_idx) = position.code.parse::<i64>() {
+                let nth = (-neg_idx).saturating_sub(1);
                 format!(
                     "{}.iter().rev().nth({nth}).cloned().unwrap_or_default()",
                     list.operand()
@@ -372,31 +374,34 @@ impl Tr<'_> {
 
     fn if_exp(&mut self, test: &Expr, then: &Expr, orelse: &Expr) -> TResult<Val> {
         let condition = self.condition(test)?;
-        let a = self.expr(then)?;
-        let b = self.expr(orelse)?;
-        if a.ty.is_text() && b.ty.is_text() {
+        let then_val = self.expr(then)?;
+        let else_val = self.expr(orelse)?;
+        if then_val.ty.is_text() && else_val.ty.is_text() {
             let owned = |value: &Val| match value.ty {
                 Ty::String => value.code.clone(),
                 _ => format!("{}.to_owned()", value.operand()),
             };
-            let both_str = a.ty == Ty::Str && b.ty == Ty::Str;
-            let (x, y) = if both_str {
-                (a.code.clone(), b.code.clone())
+            let both_str = then_val.ty == Ty::Str && else_val.ty == Ty::Str;
+            let (then_code, else_code) = if both_str {
+                (then_val.code.clone(), else_val.code.clone())
             } else {
-                (owned(&a), owned(&b))
+                (owned(&then_val), owned(&else_val))
             };
             let ty = if both_str { Ty::Str } else { Ty::String };
             return Ok(Val::compound(
-                format!("if {} {{ {x} }} else {{ {y} }}", condition.code),
+                format!(
+                    "if {} {{ {then_code} }} else {{ {else_code} }}",
+                    condition.code
+                ),
                 ty,
             ));
         }
-        if a.ty == b.ty && a.ty != Ty::Unknown {
-            let ty = a.ty.clone();
+        if then_val.ty == else_val.ty && then_val.ty != Ty::Unknown {
+            let ty = then_val.ty.clone();
             return Ok(Val::compound(
                 format!(
                     "if {} {{ {} }} else {{ {} }}",
-                    condition.code, a.code, b.code
+                    condition.code, then_val.code, else_val.code
                 ),
                 ty,
             ));
@@ -414,35 +419,35 @@ impl Tr<'_> {
             BinOp::Add => self.add(expr),
             BinOp::Mod => self.modulo(left, right),
             BinOp::And | BinOp::Or => {
-                let a = self.condition(left)?;
-                let b = self.condition(right)?;
+                let lhs = self.condition(left)?;
+                let rhs = self.condition(right)?;
                 let symbol = if *op == BinOp::And { "&&" } else { "||" };
                 Ok(Val::compound(
-                    format!("{} {symbol} {}", a.operand(), b.operand()),
+                    format!("{} {symbol} {}", lhs.operand(), rhs.operand()),
                     Ty::Bool,
                 ))
             }
             BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::FloorDiv => {
-                let a = self.expr(left)?;
-                let b = self.expr(right)?;
-                if !(a.ty.is_number() && b.ty.is_number()) {
+                let lhs = self.expr(left)?;
+                let rhs = self.expr(right)?;
+                if !(lhs.ty.is_number() && rhs.ty.is_number()) {
                     return Err(Skip::warn("arithmetic on values that are not numbers"));
                 }
-                let ty = if a.ty == Ty::Float || b.ty == Ty::Float {
+                let ty = if lhs.ty == Ty::Float || rhs.ty == Ty::Float {
                     Ty::Float
                 } else {
                     Ty::Int
                 };
                 let code = match op {
-                    BinOp::Sub => format!("{} - {}", a.operand(), b.operand()),
-                    BinOp::Mul => format!("{} * {}", a.operand(), b.operand()),
+                    BinOp::Sub => format!("{} - {}", lhs.operand(), rhs.operand()),
+                    BinOp::Mul => format!("{} * {}", lhs.operand(), rhs.operand()),
                     BinOp::Div => {
                         return Ok(Val::compound(
-                            format!("{} as f64 / {} as f64", a.operand(), b.operand()),
+                            format!("{} as f64 / {} as f64", lhs.operand(), rhs.operand()),
                             Ty::Float,
                         ));
                     }
-                    _ => format!("{} / {}", a.operand(), b.operand()),
+                    _ => format!("{} / {}", lhs.operand(), rhs.operand()),
                 };
                 Ok(Val::compound(code, ty))
             }
@@ -499,12 +504,12 @@ impl Tr<'_> {
             };
             return self.percent_format(format, &args);
         }
-        let a = self.expr(left)?;
-        let b = self.expr(right)?;
-        if a.ty.is_number() && b.ty.is_number() {
+        let lhs = self.expr(left)?;
+        let rhs = self.expr(right)?;
+        if lhs.ty.is_number() && rhs.ty.is_number() {
             return Ok(Val::compound(
-                format!("{} % {}", a.operand(), b.operand()),
-                a.ty.clone(),
+                format!("{} % {}", lhs.operand(), rhs.operand()),
+                lhs.ty.clone(),
             ));
         }
         Err(Skip::warn(
@@ -517,9 +522,9 @@ impl Tr<'_> {
         let mut literal = String::new();
         let mut used = 0;
         let mut chars = format.chars();
-        while let Some(c) = chars.next() {
-            if c != '%' {
-                literal.push(c);
+        while let Some(ch) = chars.next() {
+            if ch != '%' {
+                literal.push(ch);
                 continue;
             }
             match chars.next() {
@@ -571,13 +576,13 @@ impl Tr<'_> {
     }
 
     fn comparison(&mut self, left: &Expr, op: BinOp, right: &Expr) -> TResult<Val> {
-        let a = self.expr(left)?;
-        let b = self.expr(right)?;
-        let comparable = (a.ty.is_text() && b.ty.is_text())
-            || (a.ty.is_number() && b.ty.is_number())
-            || (a.ty == Ty::Bool && b.ty == Ty::Bool);
+        let lhs = self.expr(left)?;
+        let rhs = self.expr(right)?;
+        let comparable = (lhs.ty.is_text() && rhs.ty.is_text())
+            || (lhs.ty.is_number() && rhs.ty.is_number())
+            || (lhs.ty == Ty::Bool && rhs.ty == Ty::Bool);
         let ordered = op != BinOp::Eq && op != BinOp::Ne;
-        if !comparable || (ordered && !a.ty.is_number() && !a.ty.is_text()) {
+        if !comparable || (ordered && !lhs.ty.is_number() && !lhs.ty.is_text()) {
             return Err(Skip::warn("these values are not compared"));
         }
         let symbol = match op {
@@ -589,7 +594,7 @@ impl Tr<'_> {
             _ => ">=",
         };
         Ok(Val::compound(
-            format!("{} {symbol} {}", a.operand(), b.operand()),
+            format!("{} {symbol} {}", lhs.operand(), rhs.operand()),
             Ty::Bool,
         ))
     }
@@ -855,7 +860,7 @@ impl Tr<'_> {
         }
         if UC_OPEN_METHODS.contains(&method) {
             let url = match args.first() {
-                Some(Arg::Pos(u)) => self.str_arg(u)?,
+                Some(Arg::Pos(url_expr)) => self.str_arg(url_expr)?,
                 _ => return Err(Skip::error("the URL argument is missing")),
             };
             return Ok(Some(Rendered::awaiting(
@@ -961,22 +966,22 @@ impl Tr<'_> {
 
     fn assert_equal(&mut self, method: &str, args: &[Arg]) -> TResult<Rendered> {
         let (first, second) = Self::two_values(args, method)?;
-        let a = self.expr(first)?;
-        let b = self.expr(second)?;
-        if a.ty.is_text() != b.ty.is_text() {
+        let lhs = self.expr(first)?;
+        let rhs = self.expr(second)?;
+        if lhs.ty.is_text() != rhs.ty.is_text() {
             return Err(Skip::error(format!(
                 "{method} compares a string with a value that is not one"
             )));
         }
-        let (a, b) = (compare_operand(&a)?, compare_operand(&b)?);
+        let (lhs_code, rhs_code) = (compare_operand(&lhs)?, compare_operand(&rhs)?);
         if method == "assert_not_equal" {
             return Ok(Rendered::plain(
-                format!("sb.assert_true({a} != {b})?"),
+                format!("sb.assert_true({lhs_code} != {rhs_code})?"),
                 Ty::Unit,
             ));
         }
         Ok(Rendered::plain(
-            format!("sb.assert_equal({a}, {b})?"),
+            format!("sb.assert_equal({lhs_code}, {rhs_code})?"),
             Ty::Unit,
         ))
     }

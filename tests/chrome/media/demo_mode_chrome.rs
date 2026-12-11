@@ -119,7 +119,10 @@ async fn a_flash_adds_its_dot_and_takes_it_away() {
         .expect("flash");
     let dots = "return document.querySelectorAll('[id^=flash-]').length;";
     assert_eq!(run_script(&sb, dots).await, 1, "the dot is there");
-    tokio::time::sleep(Duration::from_millis(1000)).await;
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && run_script(&sb, dots).await != 0 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     assert_eq!(run_script(&sb, dots).await, 0, "and gone");
     sb.quit().await.expect("quit");
 }

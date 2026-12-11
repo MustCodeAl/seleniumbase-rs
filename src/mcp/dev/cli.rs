@@ -90,10 +90,6 @@ pub(super) fn tools(installer: Installer) -> Vec<ToolDef<NoBrowser>> {
     ]
 }
 
-// ----------------------------------------------------------------------
-// plugins
-// ----------------------------------------------------------------------
-
 fn list_plugins(ctx: &Ctx<NoBrowser>) -> Output {
     ctx.list_plugins().into()
 }
@@ -101,10 +97,6 @@ fn list_plugins(ctx: &Ctx<NoBrowser>) -> Output {
 async fn plugin_info(ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, ToolError> {
     ctx.plugin_info(args.str("name")?).map(Output::from)
 }
-
-// ----------------------------------------------------------------------
-// install_driver
-// ----------------------------------------------------------------------
 
 /// The installs one process runs at a time: two would write the same file.
 static INSTALLING: Mutex<()> = Mutex::const_new(());
@@ -180,7 +172,6 @@ async fn install_driver(
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::Duration;
 
     use serde_json::Value;
 
@@ -193,10 +184,6 @@ mod tests {
             .call(tool, arguments.as_object().cloned().unwrap())
             .await
     }
-
-    // ------------------------------------------------------------------
-    // plugins
-    // ------------------------------------------------------------------
 
     #[tokio::test]
     async fn the_plugin_list_is_the_one_sbrs_prints() {
@@ -239,10 +226,6 @@ mod tests {
         assert!(text.starts_with("shield"), "{text}");
         assert!(text.contains("capabilities"), "{text}");
     }
-
-    // ------------------------------------------------------------------
-    // install_driver
-    // ------------------------------------------------------------------
 
     /// What an installer was asked for: the driver and the version.
     type Asked = Arc<std::sync::Mutex<Vec<(DriverName, Option<String>)>>>;
@@ -387,17 +370,24 @@ mod tests {
     async fn two_installs_never_run_at_once() {
         let running = Arc::new(AtomicUsize::new(0));
         let overlapped = Arc::new(AtomicUsize::new(0));
+        let entered = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
         let installer: Installer = {
             let running = Arc::clone(&running);
             let overlapped = Arc::clone(&overlapped);
+            let entered = Arc::clone(&entered);
+            let release = Arc::clone(&release);
             Arc::new(move |_, _| {
                 let running = Arc::clone(&running);
                 let overlapped = Arc::clone(&overlapped);
+                let entered = Arc::clone(&entered);
+                let release = Arc::clone(&release);
                 Box::pin(async move {
                     if running.fetch_add(1, Ordering::SeqCst) > 0 {
                         overlapped.fetch_add(1, Ordering::SeqCst);
                     }
-                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    entered.notify_one();
+                    release.notified().await;
                     running.fetch_sub(1, Ordering::SeqCst);
                     Ok(PathBuf::from("/no/such/chromedriver"))
                 })
@@ -405,9 +395,19 @@ mod tests {
         };
         let host = fake_host(installer);
 
-        let (a, b) = tokio::join!(
+        let driver = async {
+            for _ in 0..2 {
+                entered.notified().await;
+                for _ in 0..8 {
+                    tokio::task::yield_now().await;
+                }
+                release.notify_one();
+            }
+        };
+        let (a, b, ()) = tokio::join!(
             host.call("install_driver", serde_json::Map::new()),
             host.call("install_driver", serde_json::Map::new()),
+            driver,
         );
 
         a.unwrap();

@@ -121,10 +121,6 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
     ]
 }
 
-// ----------------------------------------------------------------------
-// find_api
-// ----------------------------------------------------------------------
-
 /// The lowercase words of `text`, split at anything that is not a letter or
 /// a digit.
 fn words(text: &str) -> Vec<String> {
@@ -278,10 +274,6 @@ fn find_api(args: &Args) -> Result<Output, ToolError> {
     }
     json_output(result)
 }
-
-// ----------------------------------------------------------------------
-// parity_lookup
-// ----------------------------------------------------------------------
 
 /// The parsed manifest, in file order of its sections.
 fn parity() -> &'static toml::Table {

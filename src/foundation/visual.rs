@@ -110,6 +110,16 @@ pub const DEFAULT_DIR: &str = "visual_baseline";
 /// image paints it, so rounding in the similarity map does not show.
 const DIFF_NOISE: u8 = 3;
 
+const CHANNEL_MAX_U32: u32 = 255;
+const CHANNEL_HALF_U32: u32 = 127;
+const CHANNEL_MAX_F32: f32 = 255.0;
+const LUMA_RED_WEIGHT: f32 = 0.299;
+const LUMA_GREEN_WEIGHT: f32 = 0.587;
+const LUMA_BLUE_WEIGHT: f32 = 0.114;
+const DIFF_BG_FLOOR: f32 = 40.0;
+const DIFF_BG_SCALE: f32 = 0.3;
+const DIFF_MIN_STRENGTH: f32 = 0.5;
+
 /// A folder of baseline screenshots and the rules for comparing with them.
 ///
 /// See [the module docs](self) for how images are compared.
@@ -441,31 +451,35 @@ fn compare(baseline: &RgbaImage, actual: &RgbaImage) -> Result<Comparison, Selen
 fn over_white(image: &RgbaImage) -> RgbImage {
     let blend = |channel: u8, alpha: u8| {
         let (channel, alpha) = (u32::from(channel), u32::from(alpha));
-        let mixed = (channel * alpha + 255 * (255 - alpha) + 127) / 255;
+        let mixed =
+            (channel * alpha + CHANNEL_MAX_U32 * (CHANNEL_MAX_U32 - alpha) + CHANNEL_HALF_U32)
+                / CHANNEL_MAX_U32;
         u8::try_from(mixed).unwrap_or(u8::MAX)
     };
-    RgbImage::from_fn(image.width(), image.height(), |x, y| {
-        let [r, g, b, a] = image.get_pixel(x, y).0;
-        Rgb([blend(r, a), blend(g, a), blend(b, a)])
+    RgbImage::from_fn(image.width(), image.height(), |col, row| {
+        let [red, green, blue, alpha] = image.get_pixel(col, row).0;
+        Rgb([blend(red, alpha), blend(green, alpha), blend(blue, alpha)])
     })
 }
 
 /// `actual` dimmed to grey, with red painted where `map` shows a difference.
 fn diff_image(actual: &RgbImage, map: &RgbImage) -> RgbImage {
-    RgbImage::from_fn(actual.width(), actual.height(), |x, y| {
-        let [r, g, b] = actual.get_pixel(x, y).0;
-        let luma = 0.299 * f32::from(r) + 0.587 * f32::from(g) + 0.114 * f32::from(b);
-        let grey = 40.0 + luma * 0.3;
-        let [mr, mg, mb] = map.get_pixel(x, y).0;
-        let change = u8::MAX - mr.min(mg).min(mb);
+    RgbImage::from_fn(actual.width(), actual.height(), |col, row| {
+        let [red, green, blue] = actual.get_pixel(col, row).0;
+        let luma = LUMA_RED_WEIGHT * f32::from(red)
+            + LUMA_GREEN_WEIGHT * f32::from(green)
+            + LUMA_BLUE_WEIGHT * f32::from(blue);
+        let grey = DIFF_BG_FLOOR + luma * DIFF_BG_SCALE;
+        let [map_r, map_g, map_b] = map.get_pixel(col, row).0;
+        let change = u8::MAX - map_r.min(map_g).min(map_b);
         if change < DIFF_NOISE {
             let grey = to_channel(grey);
             return Rgb([grey, grey, grey]);
         }
         // Any real difference is clearly visible; a bigger one is brighter.
-        let strength = (f32::from(change) / 255.0).max(0.5);
+        let strength = (f32::from(change) / CHANNEL_MAX_F32).max(DIFF_MIN_STRENGTH);
         Rgb([
-            to_channel(grey + (255.0 - grey) * strength),
+            to_channel(grey + (CHANNEL_MAX_F32 - grey) * strength),
             to_channel(grey * (1.0 - strength)),
             to_channel(grey * (1.0 - strength)),
         ])
@@ -478,7 +492,7 @@ fn diff_image(actual: &RgbImage, map: &RgbImage) -> RgbImage {
     reason = "the value is clamped to 0..=255 first"
 )]
 fn to_channel(value: f32) -> u8 {
-    value.round().clamp(0.0, 255.0) as u8
+    value.round().clamp(0.0, CHANNEL_MAX_F32) as u8
 }
 
 /// `png` decoded, or a [`ErrorKind::Screenshot`](crate::ErrorKind::Screenshot) naming `what`.

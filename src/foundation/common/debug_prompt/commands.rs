@@ -871,13 +871,13 @@ fn bool_cell(value: Option<bool>) -> String {
 }
 
 fn format_coord(value: &Value) -> String {
-    if let Some(n) = value.as_i64() {
-        return n.to_string();
+    if let Some(int_val) = value.as_i64() {
+        return int_val.to_string();
     }
-    if let Some(f) = value.as_f64()
-        && f.is_finite()
+    if let Some(float_val) = value.as_f64()
+        && float_val.is_finite()
     {
-        let rounded = f.round();
+        let rounded = float_val.round();
         let normalized = if rounded == 0.0 { 0.0 } else { rounded };
         return format!("{normalized:.0}");
     }
@@ -927,21 +927,23 @@ fn format_find_result(selector: &str, value: &Value, color: bool) -> String {
         "find {} ({showing})",
         palette::STEP.paint(sanitize(selector), color)
     );
-    if let Some([x, y, w, h]) = value
+    if let Some([x, y, width, height]) = value
         .get("firstBox")
         .and_then(Value::as_array)
         .map(Vec::as_slice)
     {
         let x = format_coord(x);
         let y = format_coord(y);
-        let w = format_coord(w);
-        let h = format_coord(h);
+        let width_str = format_coord(width);
+        let height_str = format_coord(height);
         let vp = match value.get("inViewport").and_then(Value::as_bool) {
             Some(true) => "in viewport",
             Some(false) => "off-screen",
             None => "viewport unknown",
         };
-        header.push_str(&format!("  first box: ({x}, {y}) {w}x{h} [{vp}]"));
+        header.push_str(&format!(
+            "  first box: ({x}, {y}) {width_str}x{height_str} [{vp}]"
+        ));
     }
 
     let rows: Vec<Vec<String>> = items
@@ -1014,7 +1016,8 @@ fn format_cookies_result(value: &Value, color: bool) -> String {
             .collect(),
         _ => Vec::new(),
     };
-    let table = render_table(&["Name", "Value"], &rows, &[28, 56], EMPTY, color);
+    const COOKIE_COL_WIDTHS: [usize; 2] = [28, 56];
+    let table = render_table(&["Name", "Value"], &rows, &COOKIE_COL_WIDTHS, EMPTY, color);
     if rows.is_empty() {
         table
     } else {
@@ -1046,10 +1049,11 @@ fn format_storage_result(value: &Value, color: bool) -> String {
                 .collect()
         })
         .unwrap_or_default();
+    const STORAGE_COL_WIDTHS: [usize; 3] = [10, 28, 48];
     let table = render_table(
         &["Area", "Key", "Value"],
         &rows,
-        &[10, 28, 48],
+        &STORAGE_COL_WIDTHS,
         EMPTY,
         color,
     );

@@ -86,10 +86,6 @@ pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 /// Where a sink gets the uuid of each result. A boxed closure, because the sink stores it.
 pub type IdSource = Arc<dyn Fn() -> String + Send + Sync>;
 
-// ---------------------------------------------------------------------------
-// Status
-// ---------------------------------------------------------------------------
-
 /// The status of an Allure result.
 ///
 /// Allure tells a test that failed a check (`failed`) from one that could not
@@ -146,10 +142,6 @@ impl AllureStatus {
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// The result file
-// ---------------------------------------------------------------------------
 
 /// A `name`/`value` pair: a label or a parameter.
 #[derive(Debug, Serialize)]
@@ -239,11 +231,25 @@ const EVIDENCE: [Evidence; 3] = [
     },
 ];
 
+const HISTORY_ID_BYTES: usize = 16;
+const UUID_BYTE_LEN: usize = 16;
+const UUID_VERSION_BYTE: usize = 6;
+const UUID_VERSION_MASK: u8 = 0x0f;
+const UUID_VERSION_V4: u8 = 0x40;
+const UUID_VARIANT_BYTE: usize = 8;
+const UUID_VARIANT_MASK: u8 = 0x3f;
+const UUID_VARIANT_RFC4122: u8 = 0x80;
+const UUID_TIME_LOW_END: usize = 8;
+const UUID_TIME_MID_END: usize = 12;
+const UUID_TIME_HI_END: usize = 16;
+const UUID_CLOCK_SEQ_END: usize = 20;
+const UUID_HEX_LEN: usize = 32;
+
 /// The first 32 hex digits of the SHA-256 of `text`: stable across runs, so
 /// Allure can follow a test's history.
 fn history_id(text: &str) -> String {
     let sum = digest::digest(&digest::SHA256, text.as_bytes());
-    hex(&sum.as_ref()[..16])
+    hex(&sum.as_ref()[..HISTORY_ID_BYTES])
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -256,9 +262,9 @@ fn hex(bytes: &[u8]) -> String {
 /// A random version 4 uuid.
 fn random_uuid() -> String {
     static FALLBACK: AtomicU64 = AtomicU64::new(0);
-    let mut bytes = [0_u8; 16];
+    let mut bytes = [0_u8; UUID_BYTE_LEN];
     if SystemRandom::new().fill(&mut bytes).is_err() {
-        // The system has no randomness: the time, the process and a counter are unique enough.
+        // Fall back to timestamp + pid + atomic counter when OS randomness is unavailable.
         let seed = format!(
             "{}-{}-{}",
             jiff::Timestamp::now().as_nanosecond(),
@@ -266,18 +272,19 @@ fn random_uuid() -> String {
             FALLBACK.fetch_add(1, Ordering::Relaxed)
         );
         let sum = digest::digest(&digest::SHA256, seed.as_bytes());
-        bytes.copy_from_slice(&sum.as_ref()[..16]);
+        bytes.copy_from_slice(&sum.as_ref()[..UUID_BYTE_LEN]);
     }
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    bytes[UUID_VERSION_BYTE] = (bytes[UUID_VERSION_BYTE] & UUID_VERSION_MASK) | UUID_VERSION_V4;
+    bytes[UUID_VARIANT_BYTE] =
+        (bytes[UUID_VARIANT_BYTE] & UUID_VARIANT_MASK) | UUID_VARIANT_RFC4122;
     let digits = hex(&bytes);
     format!(
         "{}-{}-{}-{}-{}",
-        &digits[0..8],
-        &digits[8..12],
-        &digits[12..16],
-        &digits[16..20],
-        &digits[20..32]
+        &digits[0..UUID_TIME_LOW_END],
+        &digits[UUID_TIME_LOW_END..UUID_TIME_MID_END],
+        &digits[UUID_TIME_MID_END..UUID_TIME_HI_END],
+        &digits[UUID_TIME_HI_END..UUID_CLOCK_SEQ_END],
+        &digits[UUID_CLOCK_SEQ_END..UUID_HEX_LEN]
     )
 }
 
@@ -378,10 +385,6 @@ fn description(finished: &FinishedTest<'_>) -> Option<String> {
     }
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
-
-// ---------------------------------------------------------------------------
-// The sink
-// ---------------------------------------------------------------------------
 
 /// One try of one test in one results folder.
 struct Attempt {

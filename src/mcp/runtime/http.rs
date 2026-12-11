@@ -1278,10 +1278,6 @@ mod tests {
         error.to_string()
     }
 
-    // ------------------------------------------------------------------
-    // HttpOptions
-    // ------------------------------------------------------------------
-
     #[test]
     fn the_defaults_are_servable_and_loopback() {
         let defaults = built(options());
@@ -1432,10 +1428,6 @@ mod tests {
         assert!(!shown.contains("hunter2"), "{shown}");
         assert!(shown.contains("redacted"), "{shown}");
     }
-
-    // ------------------------------------------------------------------
-    // The gate
-    // ------------------------------------------------------------------
 
     #[test]
     fn loopback_hosts_are_accepted_on_any_port() {
@@ -1655,10 +1647,6 @@ mod tests {
         assert!(!starts_session(&Method::GET, &without));
         assert!(!starts_session(&Method::DELETE, &without));
     }
-
-    // ------------------------------------------------------------------
-    // The registry
-    // ------------------------------------------------------------------
 
     #[derive(Debug)]
     struct Nothing;

@@ -11,7 +11,6 @@ use usage_lib::Spec;
 use usage_lib::docs::manpage::ManpageRenderer;
 
 /// The manual section of both pages: user commands.
-#[allow(dead_code, reason = "used by binary tests and specs")]
 const SECTION: u8 = 1;
 
 #[allow(dead_code, reason = "used by binary tests and specs")]

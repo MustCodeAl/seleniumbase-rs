@@ -202,10 +202,10 @@ impl Words {
             Self::Marker => {
                 let escaped: String = word
                     .chars()
-                    .flat_map(|c| {
-                        let plain = c.is_alphanumeric() || c == '_';
+                    .flat_map(|ch| {
+                        let plain = ch.is_alphanumeric() || ch == '_';
                         let escape = (!plain).then_some('\\');
-                        escape.into_iter().chain(std::iter::once(c))
+                        escape.into_iter().chain(std::iter::once(ch))
                     })
                     .collect();
                 format!("test(/(^|::){escaped}(::|$)/)")
@@ -217,26 +217,26 @@ impl Words {
 /// The characters a word may not have: parentheses and spaces end a word, and
 /// these are special in a filterset.
 fn carriable(word: &str) -> bool {
-    !word.chars().any(|c| matches!(c, '\\' | ',' | '"' | '\''))
+    !word.chars().any(|ch| matches!(ch, '\\' | ',' | '"' | '\''))
 }
 
 fn tokenize(text: &str) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut word = String::new();
-    for c in text.chars() {
-        match c {
+    for ch in text.chars() {
+        match ch {
             '(' | ')' => {
                 if !word.is_empty() {
                     tokens.push(std::mem::take(&mut word));
                 }
-                tokens.push(c.to_string());
+                tokens.push(ch.to_string());
             }
-            c if c.is_whitespace() => {
+            ch if ch.is_whitespace() => {
                 if !word.is_empty() {
                     tokens.push(std::mem::take(&mut word));
                 }
             }
-            c => word.push(c),
+            ch => word.push(ch),
         }
     }
     if !word.is_empty() {
@@ -446,12 +446,12 @@ fn check_words(expr: &Expr, option: &'static str) -> Result<(), FilterError> {
 /// two names, `-k` and `-m` that both name tests to run, a negated `and`), and
 /// [`FilterError::BadWord`] for a word with a quote, a comma or a backslash.
 pub fn translate(
-    k: Option<&str>,
-    m: Option<&str>,
+    keyword_expr: Option<&str>,
+    marker_expr: Option<&str>,
     runner: Runner,
 ) -> Result<NameFilter, FilterError> {
     let mut exprs = Vec::new();
-    for (text, words) in [(k, Words::Name), (m, Words::Marker)] {
+    for (text, words) in [(keyword_expr, Words::Name), (marker_expr, Words::Marker)] {
         if let Some(text) = text {
             let expr = parse(text, words.option())?;
             check_words(&expr, words.option())?;
@@ -511,15 +511,17 @@ pub fn translate(
 mod tests {
     use super::*;
 
-    fn libtest(k: &str) -> (Vec<String>, Vec<String>) {
-        match translate(Some(k), None, Runner::Cargo).unwrap_or_else(|e| panic!("{k}: {e}")) {
+    fn libtest(keyword: &str) -> (Vec<String>, Vec<String>) {
+        match translate(Some(keyword), None, Runner::Cargo)
+            .unwrap_or_else(|err| panic!("{keyword}: {err}"))
+        {
             NameFilter::Libtest { filters, skips } => (filters, skips),
-            other => panic!("{k}: {other:?}"),
+            other => panic!("{keyword}: {other:?}"),
         }
     }
 
-    fn nextest(k: Option<&str>, m: Option<&str>) -> String {
-        match translate(k, m, Runner::Nextest).expect("translates") {
+    fn nextest(keyword: Option<&str>, marker: Option<&str>) -> String {
+        match translate(keyword, marker, Runner::Nextest).expect("translates") {
             NameFilter::Nextest { filterset } => filterset,
             other => panic!("{other:?}"),
         }

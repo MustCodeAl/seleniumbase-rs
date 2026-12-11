@@ -41,7 +41,7 @@ pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
                     "limit",
                     Prop::integer("Most messages to return, 1 to 500")
                         .min(1.0)
-                        .default(100),
+                        .default(DEFAULT_CONSOLE_LIMIT),
                 ),
             get_console_messages::<S>,
         )
@@ -67,7 +67,7 @@ pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
                     "limit",
                     Prop::integer("Most requests to return, 1 to 500")
                         .min(1.0)
-                        .default(100),
+                        .default(DEFAULT_FAILED_REQUESTS_LIMIT),
                 ),
             get_failed_requests::<S>,
         ),
@@ -89,18 +89,24 @@ pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
                     "limit",
                     Prop::integer("Most findings to return, 1 to 500")
                         .min(1.0)
-                        .default(50),
+                        .default(DEFAULT_AUDIT_LIMIT),
                 ),
             audit_page::<S>,
         ),
     ]
 }
 
+const DEFAULT_CONSOLE_LIMIT: usize = 100;
+const DEFAULT_FAILED_REQUESTS_LIMIT: usize = 100;
+const DEFAULT_AUDIT_LIMIT: usize = 50;
+const MAX_DIAGNOSTIC_LIMIT: usize = 500;
+const MAX_ERROR_PREVIEW_CHARS: usize = 500;
+
 async fn audit_page<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, ToolError> {
     use crate::api::html_inspector::{HtmlInspector, InspectionSeverity};
 
     let errors_only = args.choice("severity", &["all", "error"], "all")? == "error";
-    let limit = bounded(&args, "limit", 50, 500)?;
+    let limit = bounded(&args, "limit", DEFAULT_AUDIT_LIMIT, MAX_DIAGNOSTIC_LIMIT)?;
     let mut session = ctx.session().await?;
     let page = session
         .inner_mut()
@@ -168,7 +174,7 @@ async fn get_console_messages<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
     };
     let start = args.bool_or("start", /* default = */ false)?;
     let clear = args.bool_or("clear", /* default = */ false)?;
-    let limit = bounded(&args, "limit", 100, 500)?;
+    let limit = bounded(&args, "limit", DEFAULT_CONSOLE_LIMIT, MAX_DIAGNOSTIC_LIMIT)?;
     let mut session = ctx.session().await?;
     let mut messages = page_op(
         session.inner_mut(),
@@ -185,7 +191,7 @@ async fn get_console_messages<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
         .rev()
         .take(limit)
         .rev()
-        .map(|error| shorten(&Value::from(error.as_str()), 500))
+        .map(|error| shorten(&Value::from(error.as_str()), MAX_ERROR_PREVIEW_CHARS))
         .collect();
     messages["page_errors"] = Value::from(errors);
     if messages["recording"] == false {
@@ -203,7 +209,12 @@ async fn get_console_messages<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
 async fn get_failed_requests<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, ToolError> {
     let watch = args.bool_or("watch", /* default = */ false)?;
     let clear = args.bool_or("clear", /* default = */ false)?;
-    let limit = bounded(&args, "limit", 100, 500)?;
+    let limit = bounded(
+        &args,
+        "limit",
+        DEFAULT_FAILED_REQUESTS_LIMIT,
+        MAX_DIAGNOSTIC_LIMIT,
+    )?;
     let mut session = ctx.session().await?;
     let timeline = page_op(session.inner_mut(), "resources", &json!({ "limit": limit })).await?;
     let watching = if watch {

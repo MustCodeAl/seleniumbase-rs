@@ -383,7 +383,9 @@ async fn a_failed_launch_tells_the_plugins_once_that_it_ended() {
         1,
         "on_close has run by the time the launch returns"
     );
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
     assert_eq!(closes.load(Ordering::SeqCst), 1, "and only once");
 }
 

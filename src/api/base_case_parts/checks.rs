@@ -616,14 +616,19 @@ impl BaseCase {
         let started = std::time::Instant::now();
         let mut last_url = String::new();
         loop {
-            if let Ok(url) = self.current_url().await {
-                if crate::base::urls::is_same_page_url(&url, expected) {
-                    let message = demo::braced_message("ASSERT URL", expected);
-                    self.demo_assert_success(&message, Some(&Selector::css("html")))
-                        .await;
-                    return Ok(());
+            match self.current_url().await {
+                Ok(url) => {
+                    if crate::base::urls::is_same_page_url(&url, expected) {
+                        let message = demo::braced_message("ASSERT URL", expected);
+                        self.demo_assert_success(&message, Some(&Selector::css("html")))
+                            .await;
+                        return Ok(());
+                    }
+                    last_url = url;
                 }
-                last_url = url;
+                Err(error) => {
+                    tracing::debug!(%error, "retrying assert_url after current_url error");
+                }
             }
             if started.elapsed() >= timeout {
                 break;

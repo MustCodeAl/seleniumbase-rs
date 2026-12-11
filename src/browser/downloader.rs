@@ -280,7 +280,6 @@ fn map_network_error(url: impl Into<String>, response: reqwest::Response) -> Sel
 mod tests {
     use super::*;
 
-    // ---- the download itself, against a mock of Google's listings and storage -------------------
     // (the real network is never reached; the platform is named, so the machine does not matter)
 
     use std::io::Write as _;

@@ -58,18 +58,7 @@ const BUILTIN_FEATURES: &str = "plugin-shield, plugin-block-resources, plugin-cr
 /// none is.
 #[must_use]
 pub fn builtin_registry() -> Registry {
-    #[cfg_attr(
-        not(any(
-            feature = "plugin-shield",
-            feature = "plugin-block-resources",
-            feature = "plugin-imap"
-        )),
-        expect(
-            unused_mut,
-            reason = "mutated when shield, block-resources, or imap is enabled"
-        )
-    )]
-    let mut registry = {
+    let registry = {
         #[cfg(any(
             feature = "plugin-shield",
             feature = "plugin-fetcher",
@@ -102,23 +91,17 @@ pub fn builtin_registry() -> Registry {
         }
     };
     #[cfg(feature = "plugin-shield")]
-    {
-        registry = registry.with(seleniumbase_rs_plugin::Descriptor::of::<
-            seleniumbase_rs_plugins_builtin::shield::Tor,
-        >());
-    }
+    let registry = registry.with(seleniumbase_rs_plugin::Descriptor::of::<
+        seleniumbase_rs_plugins_builtin::shield::Tor,
+    >());
     #[cfg(feature = "plugin-block-resources")]
-    {
-        registry = registry.with(seleniumbase_rs_plugin::Descriptor::of::<
-            seleniumbase_rs_plugin_block_resources::BlockResources,
-        >());
-    }
+    let registry = registry.with(seleniumbase_rs_plugin::Descriptor::of::<
+        seleniumbase_rs_plugin_block_resources::BlockResources,
+    >());
     #[cfg(feature = "plugin-imap")]
-    {
-        registry = registry.with(seleniumbase_rs_plugin::Descriptor::of::<
-            seleniumbase_rs_plugin_imap::Imap,
-        >());
-    }
+    let registry = registry.with(seleniumbase_rs_plugin::Descriptor::of::<
+        seleniumbase_rs_plugin_imap::Imap,
+    >());
     registry
 }
 

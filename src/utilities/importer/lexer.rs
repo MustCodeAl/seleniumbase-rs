@@ -60,6 +60,12 @@ pub(super) struct Token {
     pub(super) line_start: bool,
 }
 
+impl Token {
+    pub(super) fn is_punct(&self, punct: &str) -> bool {
+        matches!(self.tok, Tok::Punct(found) if found == punct)
+    }
+}
+
 /// A comment and where it starts.
 #[derive(Clone, Debug)]
 pub(super) struct Comment {
@@ -82,6 +88,22 @@ pub(super) struct Lexed {
 /// reading. Most of the golden Python files take 6 or more (the other five grow the list once),
 /// where a list that starts empty grows five or six times for a file of that size.
 const BYTES_PER_TOKEN: usize = 6;
+const TAB_STOP_WIDTH: usize = 8;
+const RADIX_OCTAL: u32 = 8;
+const RADIX_DECIMAL: u32 = 10;
+const RADIX_HEX: u32 = 16;
+const UNICODE_SHORT_ESCAPE_DIGITS: usize = 4;
+const UNICODE_LONG_ESCAPE_DIGITS: usize = 8;
+const UNICODE_BRACED_MAX_DIGITS: usize = 8;
+const UTF16_SURROGATE_ESCAPE_LEN: usize = 6;
+const UTF16_SURROGATE_HEX_OFFSET: usize = 2;
+const UTF16_HIGH_SURROGATE_START: u32 = 0xD800;
+const UTF16_HIGH_SURROGATE_END: u32 = 0xDBFF;
+const UTF16_LOW_SURROGATE_START: u32 = 0xDC00;
+const UTF16_LOW_SURROGATE_END: u32 = 0xDFFF;
+const UNICODE_SUPPLEMENTARY_BASE: u32 = 0x10000;
+const UTF16_SURROGATE_SHIFT_BITS: u32 = 10;
+const MULTILINE_QUOTE_COUNT: usize = 3;
 
 impl Lexed {
     /// An empty result whose token list has room for the tokens `source` is expected to hold, so
@@ -191,8 +213,8 @@ impl<'a> Lexer<'a> {
         self.src[self.pos..].chars().next()
     }
 
-    fn peek_at(&self, n: usize) -> Option<char> {
-        self.src[self.pos..].chars().nth(n)
+    fn peek_at(&self, offset: usize) -> Option<char> {
+        self.src[self.pos..].chars().nth(offset)
     }
 
     fn rest(&self) -> &'a str {
@@ -201,21 +223,21 @@ impl<'a> Lexer<'a> {
 
     /// Consumes one character, keeping the line count.
     fn bump(&mut self) -> Option<char> {
-        let c = self.peek()?;
-        self.pos += c.len_utf8();
-        if c == '\n' {
+        let ch = self.peek()?;
+        self.pos += ch.len_utf8();
+        if ch == '\n' {
             self.line += 1;
             self.line_offset = self.pos;
         }
-        Some(c)
+        Some(ch)
     }
 
     /// The column of byte offset `at` on the current line.
     fn column(&self, at: usize) -> usize {
         let mut col = 0;
-        for c in self.src[self.line_offset..at].chars() {
-            col = if c == '\t' {
-                (col / 8 + 1) * 8
+        for ch in self.src[self.line_offset..at].chars() {
+            col = if ch == '\t' {
+                (col / TAB_STOP_WIDTH + 1) * TAB_STOP_WIDTH
             } else {
                 col + 1
             };
@@ -224,32 +246,31 @@ impl<'a> Lexer<'a> {
     }
 
     fn run(mut self) -> Result<Lexed, LexError> {
-        // A byte-order mark and, in JavaScript, a `#!` line are not code.
+        // Strip leading BOM and JS shebang because neither produces tokens.
         if self.rest().starts_with('\u{feff}') {
             self.pos += '\u{feff}'.len_utf8();
             self.line_offset = self.pos;
         }
         if self.dialect == Dialect::Js && self.rest().starts_with("#!") {
-            while let Some(c) = self.peek() {
-                if c == '\n' {
+            while let Some(ch) = self.peek() {
+                if ch == '\n' {
                     break;
                 }
                 self.bump();
             }
         }
-        while let Some(c) = self.peek() {
-            match c {
+        while let Some(ch) = self.peek() {
+            match ch {
                 '\n' => {
                     self.bump();
                     self.newline();
                 }
-                c if c.is_whitespace() => {
+                ch if ch.is_whitespace() => {
                     self.bump();
                 }
                 '\\' if self.dialect == Dialect::Python
                     && matches!(self.peek_at(1), Some('\n' | '\r')) =>
                 {
-                    // An explicit line join.
                     self.bump();
                     if self.peek() == Some('\r') {
                         self.bump();
@@ -286,8 +307,8 @@ impl<'a> Lexer<'a> {
             self.bump();
         }
         let text_start = self.pos;
-        while let Some(c) = self.peek() {
-            if c == '\n' {
+        while let Some(ch) = self.peek() {
+            if ch == '\n' {
                 break;
             }
             self.bump();
@@ -334,10 +355,10 @@ impl<'a> Lexer<'a> {
         self.regex_allowed = match &tok {
             Tok::Ident(name) => REGEX_KEYWORDS.contains(&name.as_str()),
             Tok::Str(_) | Tok::Interpolated(_) | Tok::Num(_) | Tok::Regex { .. } => false,
-            Tok::Punct(p) => !matches!(*p, ")" | "]" | "}"),
+            Tok::Punct(punct) => !matches!(*punct, ")" | "]" | "}"),
         };
-        if let Tok::Punct(p) = &tok {
-            match *p {
+        if let Tok::Punct(punct) = &tok {
+            match *punct {
                 "(" | "[" | "{" => self.depth += 1,
                 ")" | "]" | "}" => self.depth = self.depth.saturating_sub(1),
                 _ => {}
@@ -361,7 +382,7 @@ impl<'a> Lexer<'a> {
         let start = self.pos;
         let line = self.line;
         let col = self.column(start);
-        let c = self.peek().unwrap_or_default();
+        let ch = self.peek().unwrap_or_default();
 
         if self.dialect == Dialect::Python
             && let Some((prefix_len, quote)) = self.python_string_start()
@@ -370,9 +391,9 @@ impl<'a> Lexer<'a> {
             self.push(tok, start, line, col);
             return Ok(());
         }
-        if is_ident_start(c, self.dialect) {
-            while let Some(c) = self.peek() {
-                if is_ident_continue(c, self.dialect) {
+        if is_ident_start(ch, self.dialect) {
+            while let Some(next_ch) = self.peek() {
+                if is_ident_continue(next_ch, self.dialect) {
                     self.bump();
                 } else {
                     break;
@@ -382,14 +403,16 @@ impl<'a> Lexer<'a> {
             self.push(Tok::Ident(name), start, line, col);
             return Ok(());
         }
-        if c.is_ascii_digit() || (c == '.' && self.peek_at(1).is_some_and(|d| d.is_ascii_digit())) {
+        if ch.is_ascii_digit()
+            || (ch == '.' && self.peek_at(1).is_some_and(|digit| digit.is_ascii_digit()))
+        {
             let value = self.number(line)?;
             self.push(Tok::Num(value), start, line, col);
             return Ok(());
         }
-        match c {
+        match ch {
             '\'' | '"' if self.dialect == Dialect::Js => {
-                let value = self.js_string(c)?;
+                let value = self.js_string(ch)?;
                 self.push(Tok::Str(value), start, line, col);
                 return Ok(());
             }
@@ -410,28 +433,28 @@ impl<'a> Lexer<'a> {
             Dialect::Js => JS_PUNCT,
             Dialect::Python => PY_PUNCT,
         };
-        if let Some(punct) = table.iter().find(|p| self.rest().starts_with(**p)) {
+        if let Some(punct) = table.iter().find(|punct| self.rest().starts_with(**punct)) {
             self.pos += punct.len();
             self.push(Tok::Punct(punct), start, line, col);
             return Ok(());
         }
-        Err(self.error(line, format!("unexpected character {c:?}")))
+        Err(self.error(line, format!("unexpected character {ch:?}")))
     }
 
     fn number(&mut self, line: usize) -> Result<f64, LexError> {
         let start = self.pos;
         let radix = match (self.peek(), self.peek_at(1)) {
-            (Some('0'), Some('x' | 'X')) => 16,
-            (Some('0'), Some('o' | 'O')) => 8,
+            (Some('0'), Some('x' | 'X')) => RADIX_HEX,
+            (Some('0'), Some('o' | 'O')) => RADIX_OCTAL,
             (Some('0'), Some('b' | 'B')) => 2,
-            _ => 10,
+            _ => RADIX_DECIMAL,
         };
-        if radix != 10 {
+        if radix != RADIX_DECIMAL {
             self.bump();
             self.bump();
             let digits_start = self.pos;
-            while let Some(c) = self.peek() {
-                if c.is_ascii_hexdigit() || c == '_' {
+            while let Some(ch) = self.peek() {
+                if ch.is_ascii_hexdigit() || ch == '_' {
                     self.bump();
                 } else {
                     break;
@@ -439,29 +462,29 @@ impl<'a> Lexer<'a> {
             }
             let digits: String = self.src[digits_start..self.pos]
                 .chars()
-                .filter(|c| *c != '_')
+                .filter(|ch| *ch != '_')
                 .collect();
             if self.peek() == Some('n') {
                 self.bump();
             }
             return u64::from_str_radix(&digits, radix)
-                .map(|n| n as f64)
+                .map(|val| val as f64)
                 .map_err(|_| self.error(line, "a number literal is malformed"));
         }
         let mut seen_dot = false;
         let mut seen_exp = false;
-        while let Some(c) = self.peek() {
-            if c.is_ascii_digit() || c == '_' {
+        while let Some(ch) = self.peek() {
+            if ch.is_ascii_digit() || ch == '_' {
                 self.bump();
-            } else if c == '.' && !seen_dot && !seen_exp {
-                // `1..toString()` and `x.5` are not ours to read; one dot only.
+            } else if ch == '.' && !seen_dot && !seen_exp {
+                // Stop after one dot so `1..toString()` and `x.5` are not misread as floats.
                 seen_dot = true;
                 self.bump();
-            } else if matches!(c, 'e' | 'E')
+            } else if matches!(ch, 'e' | 'E')
                 && !seen_exp
                 && self
                     .peek_at(1)
-                    .is_some_and(|d| d.is_ascii_digit() || d == '+' || d == '-')
+                    .is_some_and(|digit| digit.is_ascii_digit() || digit == '+' || digit == '-')
             {
                 seen_exp = true;
                 self.bump();
@@ -474,9 +497,9 @@ impl<'a> Lexer<'a> {
         }
         let text: String = self.src[start..self.pos]
             .chars()
-            .filter(|c| *c != '_')
+            .filter(|ch| *ch != '_')
             .collect();
-        // A BigInt suffix, or a Python imaginary one, is read past.
+        // Skip JS BigInt (`n`) or Python imaginary (`j`/`J`) suffix so parsing stays numeric.
         if matches!(self.peek(), Some('n' | 'j' | 'J')) {
             self.bump();
         }
@@ -493,26 +516,26 @@ impl<'a> Lexer<'a> {
                 None | Some('\n') => {
                     return Err(self.error(line, "a string literal is never closed"));
                 }
-                Some(c) if c == quote => return Ok(out),
+                Some(ch) if ch == quote => return Ok(out),
                 Some('\\') => self.js_escape(&mut out, line)?,
-                Some(c) => out.push(c),
+                Some(ch) => out.push(ch),
             }
         }
     }
 
     /// Decodes one JavaScript escape (the backslash is already read).
     fn js_escape(&mut self, out: &mut String, line: usize) -> Result<(), LexError> {
-        let Some(c) = self.bump() else {
+        let Some(ch) = self.bump() else {
             return Err(self.error(line, "a string literal is never closed"));
         };
-        match c {
+        match ch {
             'n' => out.push('\n'),
             'r' => out.push('\r'),
             't' => out.push('\t'),
             'b' => out.push('\u{8}'),
             'f' => out.push('\u{c}'),
             'v' => out.push('\u{b}'),
-            '0' if !self.peek().is_some_and(|d| d.is_ascii_digit()) => out.push('\0'),
+            '0' if !self.peek().is_some_and(|digit| digit.is_ascii_digit()) => out.push('\0'),
             'x' => {
                 let code = self.hex_digits(2);
                 out.push(code.and_then(char::from_u32).unwrap_or('\u{fffd}'));
@@ -521,37 +544,49 @@ impl<'a> Lexer<'a> {
                 let code = if self.peek() == Some('{') {
                     self.bump();
                     let digits_start = self.pos;
-                    while self.peek().is_some_and(|d| d.is_ascii_hexdigit()) {
+                    while self.peek().is_some_and(|digit| digit.is_ascii_hexdigit()) {
                         self.bump();
                     }
                     let digits = &self.src[digits_start..self.pos];
-                    let code =
-                        if self.peek() == Some('}') && !digits.is_empty() && digits.len() <= 8 {
-                            u32::from_str_radix(digits, 16).ok()
-                        } else {
-                            None
-                        };
+                    let code = if self.peek() == Some('}')
+                        && !digits.is_empty()
+                        && digits.len() <= UNICODE_BRACED_MAX_DIGITS
+                    {
+                        u32::from_str_radix(digits, RADIX_HEX).ok()
+                    } else {
+                        None
+                    };
                     if self.peek() == Some('}') {
                         self.bump();
                     }
                     code
                 } else {
-                    self.hex_digits(4)
+                    self.hex_digits(UNICODE_SHORT_ESCAPE_DIGITS)
                 };
                 match code {
-                    // A surrogate pair written as two escapes is one character.
-                    Some(high @ 0xD800..=0xDBFF)
+                    // Combine UTF-16 surrogate escapes so supplementary-plane code points stay intact.
+                    Some(high @ UTF16_HIGH_SURROGATE_START..=UTF16_HIGH_SURROGATE_END)
                         if self.rest().starts_with("\\u")
-                            && self.rest().len() >= 6
-                            && self.rest()[2..6].chars().all(|d| d.is_ascii_hexdigit()) =>
+                            && self.rest().len() >= UTF16_SURROGATE_ESCAPE_LEN
+                            && self.rest()
+                                [UTF16_SURROGATE_HEX_OFFSET..UTF16_SURROGATE_ESCAPE_LEN]
+                                .chars()
+                                .all(|digit| digit.is_ascii_hexdigit()) =>
                     {
-                        let digits = &self.rest()[2..6];
-                        match u32::from_str_radix(digits, 16) {
-                            Ok(low) if (0xDC00..=0xDFFF).contains(&low) => {
-                                for _ in 0..6 {
+                        let digits =
+                            &self.rest()[UTF16_SURROGATE_HEX_OFFSET..UTF16_SURROGATE_ESCAPE_LEN];
+                        match u32::from_str_radix(digits, RADIX_HEX) {
+                            Ok(low)
+                                if (UTF16_LOW_SURROGATE_START..=UTF16_LOW_SURROGATE_END)
+                                    .contains(&low) =>
+                            {
+                                for _ in 0..UTF16_SURROGATE_ESCAPE_LEN {
                                     self.bump();
                                 }
-                                let combined = 0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00);
+                                let combined = UNICODE_SUPPLEMENTARY_BASE
+                                    + ((high - UTF16_HIGH_SURROGATE_START)
+                                        << UTF16_SURROGATE_SHIFT_BITS)
+                                    + (low - UTF16_LOW_SURROGATE_START);
                                 out.push(char::from_u32(combined).unwrap_or('\u{fffd}'));
                             }
                             Ok(_) => out.push('\u{fffd}'),
@@ -579,11 +614,12 @@ impl<'a> Lexer<'a> {
     /// Reads exactly `count` hex digits, or none if they are not there.
     fn hex_digits(&mut self, count: usize) -> Option<u32> {
         let digits: String = self.rest().chars().take(count).collect();
-        if digits.chars().count() == count && digits.chars().all(|d| d.is_ascii_hexdigit()) {
+        if digits.chars().count() == count && digits.chars().all(|digit| digit.is_ascii_hexdigit())
+        {
             for _ in 0..count {
                 self.bump();
             }
-            u32::from_str_radix(&digits, 16).ok()
+            u32::from_str_radix(&digits, RADIX_HEX).ok()
         } else {
             None
         }
@@ -605,7 +641,7 @@ impl<'a> Lexer<'a> {
                     self.bump();
                     self.skip_substitution(line)?;
                 }
-                Some(c) => out.push(c),
+                Some(ch) => out.push(ch),
             }
         }
         Ok(if interpolated {
@@ -631,7 +667,7 @@ impl<'a> Lexer<'a> {
                         Some('\\') => {
                             self.bump();
                         }
-                        Some(c) if c == quote => break,
+                        Some(ch) if ch == quote => break,
                         Some(_) => {}
                     }
                 },
@@ -648,8 +684,8 @@ impl<'a> Lexer<'a> {
         let mut chars = rest.char_indices().skip(1);
         let mut in_class = false;
         let mut end = None;
-        while let Some((at, c)) = chars.next() {
-            match c {
+        while let Some((at, ch)) = chars.next() {
+            match ch {
                 '\n' | '\r' => return None,
                 '\\' => {
                     if matches!(chars.next(), None | Some((_, '\n'))) {
@@ -667,7 +703,7 @@ impl<'a> Lexer<'a> {
         }
         let end = end?;
         if end == 1 {
-            // `//` is a comment, handled before this.
+            // Reject empty `//` because line comments are lexed before regexes.
             return None;
         }
         let pattern = rest[1..end].to_owned();
@@ -687,7 +723,7 @@ impl<'a> Lexer<'a> {
         let rest = self.rest();
         let prefix_len = rest
             .chars()
-            .take_while(|c| matches!(c.to_ascii_lowercase(), 'r' | 'b' | 'u' | 'f' | 't'))
+            .take_while(|ch| matches!(ch.to_ascii_lowercase(), 'r' | 'b' | 'u' | 'f' | 't'))
             .take(2)
             .count();
         let quote = rest[prefix_len..].chars().next()?;
@@ -707,36 +743,35 @@ impl<'a> Lexer<'a> {
         let start = self.pos;
         let prefix = self.rest()[..prefix_len].to_ascii_lowercase();
         let raw = prefix.contains('r');
-        // A template string (`t"..."`, PEP 750, Python 3.14) has the placeholders of an f-string.
+        // Include `t` because PEP 750 template strings share f-string placeholder syntax.
         let formatted = prefix.contains('f') || prefix.contains('t');
         for _ in 0..prefix_len {
             self.bump();
         }
-        let triple: String = std::iter::repeat_n(quote, 3).collect();
+        let triple: String = std::iter::repeat_n(quote, MULTILINE_QUOTE_COUNT).collect();
         let is_triple = self.rest().starts_with(&triple);
-        for _ in 0..(if is_triple { 3 } else { 1 }) {
+        for _ in 0..(if is_triple { MULTILINE_QUOTE_COUNT } else { 1 }) {
             self.bump();
         }
         let mut out = String::new();
         let mut placeholder = false;
         loop {
             if is_triple && self.rest().starts_with(&triple) {
-                for _ in 0..3 {
+                for _ in 0..MULTILINE_QUOTE_COUNT {
                     self.bump();
                 }
                 break;
             }
-            let Some(c) = self.bump() else {
+            let Some(ch) = self.bump() else {
                 return Err(self.error(line, "a string literal is never closed"));
             };
-            match c {
-                c if c == quote && !is_triple => break,
+            match ch {
+                ch if ch == quote && !is_triple => break,
                 '\n' if !is_triple => {
                     return Err(self.error(line, "a string literal is never closed"));
                 }
                 '\\' if raw => {
-                    // A raw string keeps the backslash; it only stops the
-                    // next quote from closing the string.
+                    // Keep the backslash because Python raw strings only use it to escape the delimiter.
                     out.push('\\');
                     if let Some(next) = self.bump() {
                         out.push(next);
@@ -756,7 +791,7 @@ impl<'a> Lexer<'a> {
                     self.bump();
                     out.push('}');
                 }
-                c => out.push(c),
+                ch => out.push(ch),
             }
         }
         Ok(if placeholder {
@@ -768,10 +803,10 @@ impl<'a> Lexer<'a> {
 
     /// Decodes one Python escape (the backslash is already read).
     fn python_escape(&mut self, out: &mut String, line: usize) -> Result<(), LexError> {
-        let Some(c) = self.bump() else {
+        let Some(ch) = self.bump() else {
             return Err(self.error(line, "a string literal is never closed"));
         };
-        match c {
+        match ch {
             'n' => out.push('\n'),
             'r' => out.push('\r'),
             't' => out.push('\t'),
@@ -779,7 +814,7 @@ impl<'a> Lexer<'a> {
             'b' => out.push('\u{8}'),
             'f' => out.push('\u{c}'),
             'v' => out.push('\u{b}'),
-            '\\' | '\'' | '"' => out.push(c),
+            '\\' | '\'' | '"' => out.push(ch),
             '\n' => {}
             '\r' => {
                 if self.peek() == Some('\n') {
@@ -791,20 +826,20 @@ impl<'a> Lexer<'a> {
                 out.push(code.and_then(char::from_u32).unwrap_or('\u{fffd}'));
             }
             'u' => {
-                let code = self.hex_digits(4);
+                let code = self.hex_digits(UNICODE_SHORT_ESCAPE_DIGITS);
                 out.push(code.and_then(char::from_u32).unwrap_or('\u{fffd}'));
             }
             'U' => {
-                let code = self.hex_digits(8);
+                let code = self.hex_digits(UNICODE_LONG_ESCAPE_DIGITS);
                 out.push(code.and_then(char::from_u32).unwrap_or('\u{fffd}'));
             }
             '0'..='7' => {
-                let mut code = c.to_digit(8).unwrap_or(0);
+                let mut code = ch.to_digit(RADIX_OCTAL).unwrap_or(0);
                 for _ in 0..2 {
-                    match self.peek().and_then(|d| d.to_digit(8)) {
-                        Some(d) => {
+                    match self.peek().and_then(|digit| digit.to_digit(RADIX_OCTAL)) {
+                        Some(digit) => {
                             self.bump();
-                            code = code * 8 + d;
+                            code = code * RADIX_OCTAL + digit;
                         }
                         None => break,
                     }
@@ -812,7 +847,7 @@ impl<'a> Lexer<'a> {
                 out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
             }
             other => {
-                // Python keeps an unknown escape as written.
+                // Preserve unrecognized escapes because Python retains the literal backslash.
                 out.push('\\');
                 out.push(other);
             }
@@ -821,12 +856,12 @@ impl<'a> Lexer<'a> {
     }
 }
 
-fn is_ident_start(c: char, dialect: Dialect) -> bool {
-    c == '_' || (c == '$' && dialect == Dialect::Js) || c.is_alphabetic()
+fn is_ident_start(ch: char, dialect: Dialect) -> bool {
+    ch == '_' || (ch == '$' && dialect == Dialect::Js) || ch.is_alphabetic()
 }
 
-fn is_ident_continue(c: char, dialect: Dialect) -> bool {
-    is_ident_start(c, dialect) || c.is_alphanumeric()
+fn is_ident_continue(ch: char, dialect: Dialect) -> bool {
+    is_ident_start(ch, dialect) || ch.is_alphanumeric()
 }
 
 #[cfg(test)]

@@ -197,10 +197,6 @@ pub(super) enum StmtKind {
         cases: Vec<MatchCase>,
     },
     /// `type Name = Type` (PEP 695).
-    #[expect(
-        dead_code,
-        reason = "PEP 695 aliases are matched, but the parser does not build them yet"
-    )]
     TypeAlias { name: String, value: String },
     /// `global`, `nonlocal`, `del`: kept as source.
     Other(String),

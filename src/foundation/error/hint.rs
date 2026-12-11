@@ -283,12 +283,12 @@ fn structure_advice(trimmed: &str) -> Option<String> {
 fn balanced(text: &str) -> bool {
     let mut open = Vec::new();
     let mut quote = None;
-    for c in text.chars() {
-        match (quote, c) {
-            (Some(q), c) if c == q => quote = None,
+    for ch in text.chars() {
+        match (quote, ch) {
+            (Some(open_quote), cur) if cur == open_quote => quote = None,
             (Some(_), _) => {}
-            (None, '"' | '\'') => quote = Some(c),
-            (None, '[' | '(') => open.push(c),
+            (None, '"' | '\'') => quote = Some(ch),
+            (None, '[' | '(') => open.push(ch),
             (None, ']') if open.pop() != Some('[') => return false,
             (None, ')') if open.pop() != Some('(') => return false,
             _ => {}
@@ -306,8 +306,9 @@ pub(crate) fn closest_match<'a>(
     input: &str,
     candidates: impl IntoIterator<Item = &'a str>,
 ) -> Option<&'a str> {
+    const CHARS_PER_ALLOWED_EDIT: usize = 3;
     let wanted = input.to_lowercase();
-    let limit = (wanted.chars().count().div_ceil(3)).max(1);
+    let limit = (wanted.chars().count().div_ceil(CHARS_PER_ALLOWED_EDIT)).max(1);
     candidates
         .into_iter()
         .filter(|candidate| *candidate != input)
@@ -317,20 +318,20 @@ pub(crate) fn closest_match<'a>(
         .map(|(_, candidate)| candidate)
 }
 
-/// The Levenshtein distance between `a` and `b`, in characters.
-fn edit_distance(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut previous: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.chars().enumerate() {
-        let mut current = Vec::with_capacity(b.len() + 1);
+/// The Levenshtein distance between `left` and `right`, in characters.
+fn edit_distance(left: &str, right: &str) -> usize {
+    let right_chars: Vec<char> = right.chars().collect();
+    let mut previous: Vec<usize> = (0..=right_chars.len()).collect();
+    for (i, left_ch) in left.chars().enumerate() {
+        let mut current = Vec::with_capacity(right_chars.len() + 1);
         current.push(i + 1);
-        for (j, cb) in b.iter().enumerate() {
-            let substitute = previous[j] + usize::from(ca != *cb);
+        for (j, right_ch) in right_chars.iter().enumerate() {
+            let substitute = previous[j] + usize::from(left_ch != *right_ch);
             current.push(substitute.min(previous[j + 1] + 1).min(current[j] + 1));
         }
         previous = current;
     }
-    previous[b.len()]
+    previous[right_chars.len()]
 }
 
 /// Advice for an [`ErrorKind::Plugin`], naming the plugin when known.
@@ -437,16 +438,25 @@ fn cdp_hint(message: &str) -> &'static str {
 
 /// Advice for an HTTP failure, by status.
 fn network_hint(status: u16, url: &str) -> String {
+    const HTTP_UNAUTHORIZED: u16 = 401;
+    const HTTP_FORBIDDEN: u16 = 403;
+    const HTTP_NOT_FOUND: u16 = 404;
+    const HTTP_GONE: u16 = 410;
+    const HTTP_TOO_MANY_REQUESTS: u16 = 429;
+    const HTTP_SERVER_ERROR_START: u16 = 500;
+
     match status {
-        500.. => format!(
+        HTTP_SERVER_ERROR_START.. => format!(
             "Server error at {url}. Retry after a short delay or inspect the service status."
         ),
-        401 | 403 => format!(
+        HTTP_UNAUTHORIZED | HTTP_FORBIDDEN => format!(
             "{url} refused the request ({status}): it needs credentials or a permission the \
              request did not carry. Log in first, or check the headers, cookies and API key."
         ),
-        404 | 410 => format!("{url} does not exist ({status}). Check the address for a typo."),
-        429 => format!(
+        HTTP_NOT_FOUND | HTTP_GONE => {
+            format!("{url} does not exist ({status}). Check the address for a typo.")
+        }
+        HTTP_TOO_MANY_REQUESTS => format!(
             "{url} is rate limiting the requests (429). Slow down, and retry after the delay the \
              server asks for."
         ),

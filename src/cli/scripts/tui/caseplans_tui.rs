@@ -20,7 +20,8 @@ use ratatui::widgets::{
 
 use super::case_plans;
 use crate::common::tui_kit::{
-    DEFAULT_SIZE, Input, LIST_CHROME, Machine, TextBuffer, centered_size, clip, draw_hints, follow,
+    DEFAULT_SIZE, HEADER_HEIGHT, Input, LIST_CHROME, Machine, TextBuffer, centered_size, clip,
+    draw_hints, follow,
 };
 
 /// Rows of the screen that are not the editor's text: the header (3), the
@@ -145,7 +146,7 @@ impl Editor {
             Input::Ctrl('c') => return self.leave(AfterSave::Quit),
             Input::Esc => return self.leave(AfterSave::Close),
             Input::Ctrl('s') => return self.save(AfterSave::Nothing),
-            Input::Char(c) => self.dirty |= self.text.insert(c),
+            Input::Char(ch) => self.dirty |= self.text.insert(ch),
             Input::Enter => {
                 self.text.newline();
                 self.dirty = true;
@@ -444,7 +445,7 @@ impl CasePlans {
             Input::Backspace => {
                 self.filter.pop();
             }
-            Input::Char(c) => self.filter.push(c),
+            Input::Char(ch) => self.filter.push(ch),
             _ => {}
         }
         self.settle_cursor();
@@ -590,17 +591,20 @@ impl Machine for CasePlans {
     }
 }
 
+const CONFIRM_POPUP_WIDTH: u16 = 64;
+const CONFIRM_POPUP_HEIGHT: u16 = 5;
+
 impl CasePlans {
     fn view_list(&self, frame: &mut Frame) {
-        let chunks = Layout::vertical([
-            Constraint::Length(3),
+        let [header_area, list_area, filter_area, status_area, hints_area] = Layout::vertical([
+            Constraint::Length(HEADER_HEIGHT),
             Constraint::Min(1),
             Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Length(1),
         ])
-        .split(frame.area());
-        draw_header(frame, chunks[0]);
+        .areas(frame.area());
+        draw_header(frame, header_area);
 
         let marked = self.entries.iter().filter(|entry| entry.marked).count();
         let visible = self.visible();
@@ -626,12 +630,12 @@ impl CasePlans {
             let empty = Paragraph::new(text)
                 .alignment(Alignment::Center)
                 .block(block);
-            frame.render_widget(empty, chunks[1]);
+            frame.render_widget(empty, list_area);
         } else if visible.is_empty() {
             let none = Paragraph::new("No tests match the filter.")
                 .alignment(Alignment::Center)
                 .block(block);
-            frame.render_widget(none, chunks[1]);
+            frame.render_widget(none, list_area);
         } else {
             let items: Vec<ListItem> = visible
                 .iter()
@@ -651,10 +655,10 @@ impl CasePlans {
                 );
             let mut state =
                 ListState::default().with_selected(Some(self.cursor.saturating_sub(self.top)));
-            frame.render_stateful_widget(list, chunks[1], &mut state);
+            frame.render_stateful_widget(list, list_area, &mut state);
         }
 
-        let width = usize::from(chunks[2].width);
+        let width = usize::from(filter_area.width);
         let filter_text = if self.filtering {
             format!("/{}", self.filter)
         } else if self.filter.is_empty() {
@@ -664,14 +668,14 @@ impl CasePlans {
         };
         frame.render_widget(
             Paragraph::new(clip(&filter_text, width)).style(Style::default().fg(Color::Yellow)),
-            chunks[2],
+            filter_area,
         );
         if self.filtering {
             let typed = u16::try_from(filter_text.chars().count()).unwrap_or(u16::MAX);
-            let x = (chunks[2].x + typed).min(chunks[2].right().saturating_sub(1));
-            frame.set_cursor_position(Position::new(x, chunks[2].y));
+            let x = (filter_area.x + typed).min(filter_area.right().saturating_sub(1));
+            frame.set_cursor_position(Position::new(x, filter_area.y));
         }
-        self.draw_status(frame, chunks[3]);
+        self.draw_status(frame, status_area);
         let hints = if self.filtering {
             "Enter keep  Esc clear  Backspace delete"
         } else if self.entries.is_empty() {
@@ -679,18 +683,18 @@ impl CasePlans {
         } else {
             "q quit  \u{2191}\u{2193} move  Space mark  c create  Enter open  s summary  / filter  r rescan"
         };
-        draw_hints(frame, chunks[4], hints);
+        draw_hints(frame, hints_area, hints);
     }
 
     fn view_editor(&self, frame: &mut Frame, editor: &Editor) {
-        let chunks = Layout::vertical([
-            Constraint::Length(3),
+        let [header_area, editor_area, status_area, hints_area] = Layout::vertical([
+            Constraint::Length(HEADER_HEIGHT),
             Constraint::Min(1),
             Constraint::Length(1),
             Constraint::Length(1),
         ])
-        .split(frame.area());
-        draw_header(frame, chunks[0]);
+        .areas(frame.area());
+        draw_header(frame, header_area);
 
         let title = if editor.dirty {
             format!("{} *", editor.id)
@@ -698,12 +702,11 @@ impl CasePlans {
             editor.id.clone()
         };
         let block = Block::default().borders(Borders::ALL).title(title);
-        let inner = block.inner(chunks[1]);
-        frame.render_widget(block, chunks[1]);
+        let inner = block.inner(editor_area);
+        frame.render_widget(block, editor_area);
         let width = usize::from(inner.width);
         let rows = usize::from(inner.height);
-        // A line longer than the screen scrolls sideways, keeping the cursor
-        // at the right edge.
+        // Pan horizontally so long lines keep the cursor visible at the right edge.
         let left = editor.text.col().saturating_sub(width.saturating_sub(1));
         let lines: Vec<Line> = editor
             .text
@@ -714,16 +717,16 @@ impl CasePlans {
             .map(|line| Line::raw(line.chars().skip(left).take(width).collect::<String>()))
             .collect();
         frame.render_widget(Paragraph::new(lines), inner);
-        self.draw_status(frame, chunks[2]);
+        self.draw_status(frame, status_area);
 
         if let Some(after) = editor.asking {
-            draw_hints(frame, chunks[3], "s save  d discard  Esc keep editing");
+            draw_hints(frame, hints_area, "s save  d discard  Esc keep editing");
             let verb = if after == AfterSave::Quit {
                 "quit"
             } else {
                 "close"
             };
-            let area = centered_size(64, 5, frame.area());
+            let area = centered_size(CONFIRM_POPUP_WIDTH, CONFIRM_POPUP_HEIGHT, frame.area());
             let text = format!(
                 "Save the changes to {}?\n\ns save and {verb}   d discard   Esc keep editing",
                 editor.id
@@ -741,7 +744,7 @@ impl CasePlans {
         } else {
             draw_hints(
                 frame,
-                chunks[3],
+                hints_area,
                 "Ctrl-S save  Esc back  Ctrl-C quit  \u{2191}\u{2193}\u{2190}\u{2192} Home End move",
             );
             let column = u16::try_from(editor.text.col() - left).unwrap_or(u16::MAX);
@@ -926,8 +929,8 @@ mod tests {
     }
 
     fn type_text(app: &mut CasePlans, text: &str) {
-        for c in text.chars() {
-            press(app, Input::Char(c));
+        for ch in text.chars() {
+            press(app, Input::Char(ch));
         }
     }
 
@@ -957,10 +960,6 @@ mod tests {
             Screen::List => panic!("the list is showing, not the editor"),
         }
     }
-
-    // ------------------------------------------------------------------
-    // The list
-    // ------------------------------------------------------------------
 
     #[test]
     fn the_cursor_wraps_round_the_list_in_both_directions() {
@@ -1076,10 +1075,6 @@ mod tests {
         assert!(app.filter.is_empty(), "no c typed into the filter");
     }
 
-    // ------------------------------------------------------------------
-    // Creating plans
-    // ------------------------------------------------------------------
-
     #[test]
     fn c_creates_plans_for_the_marked_tests_that_have_none() {
         let mut app = sample();
@@ -1151,10 +1146,6 @@ mod tests {
             (Level::Info, "2 new boilerplate Case Plans were generated")
         );
     }
-
-    // ------------------------------------------------------------------
-    // Opening, editing and saving
-    // ------------------------------------------------------------------
 
     #[test]
     fn enter_opens_the_plan_of_the_row_and_a_missing_plan_says_how_to_make_one() {
@@ -1395,10 +1386,6 @@ mod tests {
         assert_eq!(editor(&app).saving, None);
     }
 
-    // ------------------------------------------------------------------
-    // The summary and rescanning
-    // ------------------------------------------------------------------
-
     #[test]
     fn s_asks_for_the_summary_when_some_test_has_a_plan() {
         let mut app = sample();
@@ -1468,10 +1455,6 @@ mod tests {
 
         assert_eq!(status(&app), (Level::Error, "cannot read tests"));
     }
-
-    // ------------------------------------------------------------------
-    // The effects, against a folder on disk
-    // ------------------------------------------------------------------
 
     fn project() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
@@ -1619,10 +1602,6 @@ mod tests {
             [Effect::Open("tests/about.rs::page".to_owned())]
         );
     }
-
-    // ------------------------------------------------------------------
-    // Drawing
-    // ------------------------------------------------------------------
 
     const W: usize = 80;
 

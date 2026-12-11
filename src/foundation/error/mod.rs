@@ -185,10 +185,6 @@ impl From<turso::Error> for SeleniumBaseError {
     }
 }
 impl SeleniumBaseError {
-    // ------------------------------------------------------------------
-    // Constructors
-    // ------------------------------------------------------------------
-
     /// An error of `kind` caused by `source`, which
     /// [`Error::source`](std::error::Error::source) then returns.
     ///
@@ -286,10 +282,6 @@ impl SeleniumBaseError {
         }
         error
     }
-
-    // ------------------------------------------------------------------
-    // Constructors of one kind each
-    // ------------------------------------------------------------------
 
     /// Construct an invalid-selector error: the selector string is malformed.
     pub fn invalid_selector(reason: impl Into<String>) -> Self {
@@ -511,10 +503,6 @@ impl SeleniumBaseError {
         }
         .into()
     }
-
-    // ------------------------------------------------------------------
-    // Inspection helpers
-    // ------------------------------------------------------------------
 
     /// Returns true if this error represents a recoverable transient condition.
     #[must_use]

@@ -955,3 +955,30 @@ fn decorators_defs_and_classes_are_read() {
     assert_eq!(def.decorators.len(), 1);
     assert_eq!(def.params.len(), 2);
 }
+
+#[test]
+fn pep_695_type_aliases_are_read_and_soft_keyword_stays_valid() {
+    let stmts =
+        parse("type Point = tuple[int, int]\ntype Pair[T] = tuple[T, T]\ntype(x)\ntype = 1\n");
+    assert_eq!(stmts.len(), 4);
+    assert!(
+        matches!(&stmts[0].kind, StmtKind::TypeAlias { name, value } if name == "Point" && value.contains("tuple")),
+        "{:?}",
+        stmts[0]
+    );
+    assert!(
+        matches!(&stmts[1].kind, StmtKind::TypeAlias { name, value } if name == "Pair" && value.contains("tuple")),
+        "{:?}",
+        stmts[1]
+    );
+    assert!(
+        matches!(&stmts[2].kind, StmtKind::Expr(_)),
+        "{:?}",
+        stmts[2]
+    );
+    assert!(
+        matches!(&stmts[3].kind, StmtKind::Assign { .. }),
+        "{:?}",
+        stmts[3]
+    );
+}

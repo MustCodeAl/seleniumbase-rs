@@ -447,16 +447,16 @@ static CDP_TABLE: &[CdpCall] = &[
 fn fill_template(template: &str, args: &[String]) -> String {
     let mut out = String::new();
     let mut chars = template.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '{' {
+    while let Some(ch) = chars.next() {
+        if ch == '{' {
             let mut digits = String::new();
-            while let Some(d) = chars.peek().filter(|d| d.is_ascii_digit()) {
-                digits.push(*d);
+            while let Some(digit) = chars.peek().filter(|digit| digit.is_ascii_digit()) {
+                digits.push(*digit);
                 chars.next();
             }
             if !digits.is_empty() && chars.peek() == Some(&'}') {
                 chars.next();
-                if let Some(arg) = digits.parse::<usize>().ok().and_then(|i| args.get(i)) {
+                if let Some(arg) = digits.parse::<usize>().ok().and_then(|idx| args.get(idx)) {
                     out.push_str(arg);
                     continue;
                 }
@@ -465,7 +465,7 @@ fn fill_template(template: &str, args: &[String]) -> String {
             out.push_str(&digits);
             continue;
         }
-        out.push(c);
+        out.push(ch);
     }
     out
 }
@@ -573,7 +573,7 @@ impl Tr<'_> {
     fn first_expr_or(&mut self, args: &[Arg], default: &str) -> String {
         match args.first() {
             Some(Arg::Pos(val)) => match self.expr(val) {
-                Ok(v) => v.code,
+                Ok(rendered) => rendered.code,
                 Err(_) => default.to_owned(),
             },
             _ => default.to_owned(),
@@ -588,9 +588,13 @@ impl Tr<'_> {
         };
         let amount = match args.first() {
             Some(Arg::Pos(val)) => match self.expr(val) {
-                Ok(v) if method == "scroll_down" => format!("({} as f64) * 40.0", v.operand()),
-                Ok(v) if method == "scroll_up" => format!("-(({} as f64) * 40.0)", v.operand()),
-                Ok(v) => format!("{} as f64", v.operand()),
+                Ok(rendered) if method == "scroll_down" => {
+                    format!("({} as f64) * 40.0", rendered.operand())
+                }
+                Ok(rendered) if method == "scroll_up" => {
+                    format!("-(({} as f64) * 40.0)", rendered.operand())
+                }
+                Ok(rendered) => format!("{} as f64", rendered.operand()),
                 Err(_) => fallback.to_owned(),
             },
             _ => fallback.to_owned(),
@@ -690,14 +694,14 @@ impl Tr<'_> {
             }
             "assert_equal" | "assert_not_equal" => {
                 let (first, second) = Self::two_values(args, method)?;
-                let a = compare_operand(&self.expr(first)?)?;
-                let b = compare_operand(&self.expr(second)?)?;
+                let lhs = compare_operand(&self.expr(first)?)?;
+                let rhs = compare_operand(&self.expr(second)?)?;
                 let name = if method == "assert_equal" {
                     "assert_eq"
                 } else {
                     "assert_ne"
                 };
-                format!("{name}!({a}, {b})")
+                format!("{name}!({lhs}, {rhs})")
             }
             "assert_in" | "assert_not_in" => {
                 let (first, second) = Self::two_values(args, method)?;

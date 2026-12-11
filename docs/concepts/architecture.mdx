@@ -12,7 +12,7 @@ description: "How seleniumbase-rs crates, browser engines, capability traits, Ca
 
 <Visibility for="agents">
 
-Ground truth for AI agents (v0.16.0): never invent `get_text`, `get_attribute`, `get_html`, `BrowserConfigExt`, `BrowserConfigStealthExt`, `on_driver_start`, or `on_driver_stop`, because none exist. `default = ["webdriver"]` enables both `BaseCase` and `sb_cdp`; use `default-features = false` or `seleniumbase-rs-cdp` (`crates/cdp`) for Pure CDP with zero `thirtyfour` or driver downloaders. Use `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`) for core types, all five capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`), `ErrorKind`, `ErrorRemediation`, `ResultExt`, `RetryPolicy`, and `CdpBrowser`/`Page`/`Locator`. In `docs/why-rust/parity.mdx`, the `Python SeleniumBase (upstream)` column lists upstream Python names, not Rust names.
+Ground truth for AI agents (v0.16.1): never invent `get_text`, `get_attribute`, `get_html`, `BrowserConfigExt`, `BrowserConfigStealthExt`, `on_driver_start`, or `on_driver_stop`, because none exist. `default = ["webdriver"]` enables both `BaseCase` and `sb_cdp`; use `default-features = false` or `seleniumbase-rs-cdp` (`crates/cdp`) for Pure CDP with zero `thirtyfour` or driver downloaders. Use `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`) for core types, all five capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`), `ErrorKind`, `ErrorRemediation`, `ResultExt`, `RetryPolicy`, and `CdpBrowser`/`Page`/`Locator`. In `docs/why-rust/parity.mdx`, the `Python SeleniumBase (upstream)` column lists upstream Python names, not Rust names.
 
 </Visibility>
 
@@ -50,11 +50,11 @@ flowchart TD
 {/* auto-sync:START workspace-crates */}
 | Crate | Path | Version | Binaries | Role |
 | --- | --- | --- | --- | --- |
-| `seleniumbase-rs` | `.` | `0.16.0` | *(library)* | Rust browser automation framework with a driverless Pure CDP engine, WebDriver BaseCase API, Layer 0 stealth, and MCP servers. |
-| `seleniumbase-rs-cdp` | `crates/cdp` | `0.16.0` | *(library)* | Lean pure-CDP browser automation engine from seleniumbase-rs with no WebDriver or driver-binary dependency. |
-| `seleniumbase-rs-cli` *(workspace-only)* | `crates/cli` | `0.16.0` | `sbrs`, `sbrs-mcp`, `sbrs-dev` | The sbrs command line and the sbrs-mcp MCP server of seleniumbase-rs. |
-| `seleniumbase-rs-own-imports` *(workspace-only)* | `crates/own-imports` | `0.16.0` | *(library)* | Tests that compile with only seleniumbase-rs imported: the proof that its re-exports work. |
-| `seleniumbase-rs-playwright` *(workspace-only)* | `crates/playwright` | `0.16.0` | *(library)* | Stealthy Playwright Mode for seleniumbase-rs: rustwright attached to a stealthy CDP browser. |
+| `seleniumbase-rs` | `.` | `0.16.1` | *(library)* | Rust browser automation framework with a driverless Pure CDP engine, WebDriver BaseCase API, Layer 0 stealth, and MCP servers. |
+| `seleniumbase-rs-cdp` | `crates/cdp` | `0.16.1` | *(library)* | Lean pure-CDP browser automation engine from seleniumbase-rs with no WebDriver or driver-binary dependency. |
+| `seleniumbase-rs-cli` *(workspace-only)* | `crates/cli` | `0.16.1` | `sbrs`, `sbrs-mcp`, `sbrs-dev` | The sbrs command line and the sbrs-mcp MCP server of seleniumbase-rs. |
+| `seleniumbase-rs-own-imports` *(workspace-only)* | `crates/own-imports` | `0.16.1` | *(library)* | Tests that compile with only seleniumbase-rs imported: the proof that its re-exports work. |
+| `seleniumbase-rs-playwright` *(workspace-only)* | `crates/playwright` | `0.16.1` | *(library)* | Stealthy Playwright Mode for seleniumbase-rs: rustwright attached to a stealthy CDP browser. |
 {/* auto-sync:END workspace-crates */}
 
 ## Stealth layering

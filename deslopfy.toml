@@ -1,0 +1,21 @@
+[rules]
+const-named-after-value = "on"
+partial-cmp-unwrap = "on"
+generic-error-message = "on"
+hedge-comment = "on"
+debug-print-leftover = "on"
+log-without-cause = "on"
+ignored-task-result = "on"
+shell-format = "on"
+hardcoded-secret = "on"
+http-no-timeout = "on"
+step-comment = "on"
+silenced-dead-code = "on"
+opaque-error-type = "on"
+if-let-ok-without-else = "on"
+sleep-in-test = "on"
+
+[paths]
+# Shared loopback harness pulled via `#[path]` into independent example binaries,
+# each using a different subset of helpers.
+exclude = ["examples/local_site/mod.rs"]

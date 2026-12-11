@@ -453,17 +453,19 @@ fn string_end(bytes: &[u8], from: usize) -> usize {
 /// The index after a character literal that starts at `at` (`'x'`, `'\n'`),
 /// or `None` for a lifetime.
 fn char_literal_end(bytes: &[u8], at: usize) -> Option<usize> {
+    const ESCAPE_BODY_OFFSET: usize = 3;
+    const SIMPLE_CHAR_LIT_LEN: usize = 3;
     match bytes.get(at + 1)? {
         b'\\' => {
             let close = bytes
-                .get(at + 3..)?
+                .get(at + ESCAPE_BODY_OFFSET..)?
                 .iter()
                 .take_while(|&&byte| byte != b'\n')
                 .position(|&byte| byte == b'\'')?;
-            Some(at + 3 + close + 1)
+            Some(at + ESCAPE_BODY_OFFSET + close + 1)
         }
         b'\'' => None,
-        _ => (bytes.get(at + 2) == Some(&b'\'')).then_some(at + 3),
+        _ => (bytes.get(at + 2) == Some(&b'\'')).then_some(at + SIMPLE_CHAR_LIT_LEN),
     }
 }
 
@@ -765,15 +767,16 @@ fn clean_cell(raw: &str) -> String {
 
 /// Clamps `text` to at most `max_width` characters, appending `...` when truncated.
 fn truncate_cell(text: &str, max_width: usize) -> String {
+    const ELLIPSIS: &str = "...";
     let count = text.chars().count();
     if count <= max_width {
         return text.to_owned();
     }
-    if max_width <= 3 {
+    if max_width <= ELLIPSIS.len() {
         return text.chars().take(max_width).collect();
     }
-    let mut out: String = text.chars().take(max_width - 3).collect();
-    out.push_str("...");
+    let mut out: String = text.chars().take(max_width - ELLIPSIS.len()).collect();
+    out.push_str(ELLIPSIS);
     out
 }
 
@@ -835,9 +838,14 @@ pub(super) fn render_table(
         })
         .collect();
 
+    const DEFAULT_COL_MAX_WIDTH: usize = 40;
     let widths: Vec<usize> = (0..headers.len())
         .map(|col| {
-            let cap = max_col_widths.get(col).copied().unwrap_or(40).max(1);
+            let cap = max_col_widths
+                .get(col)
+                .copied()
+                .unwrap_or(DEFAULT_COL_MAX_WIDTH)
+                .max(1);
             let mut width = clean_headers[col].chars().count().min(cap);
             for row in &clean_rows {
                 width = width.max(row[col].chars().count().min(cap));
@@ -1149,11 +1157,15 @@ pub(super) fn highlight_html(text: &str, color: bool) -> String {
     while let Some(&byte) = bytes.get(at) {
         if byte == b'<' {
             let rest = clean.get(at..).unwrap_or("");
-            if rest.starts_with("<!--") {
+            const HTML_COMMENT_OPEN: &str = "<!--";
+            const HTML_COMMENT_CLOSE: &str = "-->";
+            if rest.starts_with(HTML_COMMENT_OPEN) {
                 let end = rest
-                    .get(4..)
-                    .and_then(|body| body.find("-->"))
-                    .map_or(clean.len(), |offset| at + 4 + offset + 3);
+                    .get(HTML_COMMENT_OPEN.len()..)
+                    .and_then(|body| body.find(HTML_COMMENT_CLOSE))
+                    .map_or(clean.len(), |offset| {
+                        at + HTML_COMMENT_OPEN.len() + offset + HTML_COMMENT_CLOSE.len()
+                    });
                 if let Some(comment) = clean.get(at..end) {
                     push_styled(HTML_COMMENT, &mut out, comment);
                 }
@@ -1286,10 +1298,11 @@ pub(super) fn view_for(
     } else {
         MAX_BODY_LINES
     };
+    const FOCUS_CONTEXT_DIVISOR: usize = 3;
     let (mut first, mut last) = (spot, end);
     if last - first + 1 > most {
         let focus = marks.first().map_or(spot, |mark| mark.line);
-        first = focus.saturating_sub(most / 3).max(spot);
+        first = focus.saturating_sub(most / FOCUS_CONTEXT_DIVISOR).max(spot);
         last = first + most - 1;
         if last > end {
             last = end;

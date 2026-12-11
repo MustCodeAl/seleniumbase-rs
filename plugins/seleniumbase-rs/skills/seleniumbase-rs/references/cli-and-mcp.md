@@ -1,4 +1,4 @@
-# `sbrs` CLI and `sbrs-mcp` Reference (`v0.16.0`)
+# `sbrs` CLI and `sbrs-mcp` Reference (`v0.16.1`)
 
 ## Installing the Binaries
 
@@ -7,10 +7,10 @@
 brew install MustCodeAl/tap/sbrs
 
 # mise
-mise use -g sbrs@0.16.0
+mise use -g sbrs@0.16.1
 
 # Cargo (Rust 1.100+)
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.16.0 seleniumbase-rs-cli --locked
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.16.1 seleniumbase-rs-cli --locked
 ```
 
 Binaries installed: `sbrs`, `sbrs-mcp`, and `sbrs-dev`.
