@@ -78,7 +78,7 @@ pub struct BaseCase {
     #[cfg(feature = "testing")]
     deadline: Option<Arc<crate::core::deadline::Deadline>>,
     /// When this test case was created, which is where the time limit counts from.
-    started: std::time::Instant,
+    started: tokio::time::Instant,
     /// Default implicit wait timeout used by [`wait_for_element_visible_default`].
     timeout_secs: u64,
     /// The default timeout that [`BaseCase::set_default_timeout`] replaced, so
@@ -193,7 +193,7 @@ impl BaseCase {
             time_limit: None,
             #[cfg(feature = "testing")]
             deadline: None,
-            started: std::time::Instant::now(),
+            started: tokio::time::Instant::now(),
             timeout_secs,
             default_timeout_before: None,
             #[cfg(feature = "gui")]
@@ -484,16 +484,21 @@ impl BaseCase {
         let started = std::time::Instant::now();
         let mut last_title = String::new();
         loop {
-            if let Ok(title) = self.session.current_title().await {
-                if title == expected {
-                    self.demo_assert_success(
-                        &demo::braced_message("ASSERT TITLE", expected),
-                        Some(&Selector::css("html")),
-                    )
-                    .await;
-                    return Ok(());
+            match self.session.current_title().await {
+                Ok(title) => {
+                    if title == expected {
+                        self.demo_assert_success(
+                            &demo::braced_message("ASSERT TITLE", expected),
+                            Some(&Selector::css("html")),
+                        )
+                        .await;
+                        return Ok(());
+                    }
+                    last_title = title;
                 }
-                last_title = title;
+                Err(error) => {
+                    tracing::debug!(%error, "retrying assert_title after current_title error");
+                }
             }
             if started.elapsed() >= timeout {
                 break;

@@ -120,13 +120,15 @@ pub fn geckodriver_asset(os: &str, arch: &str) -> Result<&'static str, SeleniumB
 /// Returns a parse error for anything but two or three dot-separated numbers,
 /// with or without a leading `v`.
 pub fn geckodriver_tag(version: &str) -> Result<String, SeleniumBaseError> {
+    const MIN_VERSION_PARTS: usize = 2;
+    const MAX_VERSION_PARTS: usize = 3;
     let trimmed = version.trim();
     let bare = trimmed.strip_prefix(['v', 'V']).unwrap_or(trimmed);
     let parts: Vec<&str> = bare.split('.').collect();
-    let numeric = (2..=3).contains(&parts.len())
+    let numeric = (MIN_VERSION_PARTS..=MAX_VERSION_PARTS).contains(&parts.len())
         && parts
             .iter()
-            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()));
     if numeric {
         Ok(format!("v{bare}"))
     } else {
@@ -253,21 +255,29 @@ fn is_build(text: &str) -> bool {
 ///
 /// Returns a download error when the first line is not a full build number.
 pub fn read_release_text(bytes: &[u8]) -> Result<String, SeleniumBaseError> {
+    const UTF16_LE_BOM: [u8; 2] = [0xFF, 0xFE];
+    const UTF16_BE_BOM: [u8; 2] = [0xFE, 0xFF];
+    const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
+    const ERROR_SNIPPET_LIMIT: usize = 40;
+
     fn utf16(bytes: &[u8], word: fn([u8; 2]) -> u16) -> String {
         let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().copied().map(word).collect();
         String::from_utf16_lossy(&units)
     }
-    let text = match bytes {
-        [0xFF, 0xFE, rest @ ..] => utf16(rest, u16::from_le_bytes),
-        [0xFE, 0xFF, rest @ ..] => utf16(rest, u16::from_be_bytes),
-        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8_lossy(rest).into_owned(),
-        _ => String::from_utf8_lossy(bytes).into_owned(),
+    let text = if let Some(rest) = bytes.strip_prefix(&UTF16_LE_BOM) {
+        utf16(rest, u16::from_le_bytes)
+    } else if let Some(rest) = bytes.strip_prefix(&UTF16_BE_BOM) {
+        utf16(rest, u16::from_be_bytes)
+    } else if let Some(rest) = bytes.strip_prefix(&UTF8_BOM) {
+        String::from_utf8_lossy(rest).into_owned()
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
     };
     let first = text.lines().next().unwrap_or_default().trim();
     if is_build(first) {
         Ok(first.to_owned())
     } else {
-        let shown: String = first.chars().take(40).collect();
+        let shown: String = first.chars().take(ERROR_SNIPPET_LIMIT).collect();
         Err(SeleniumBaseError::download(
             EDGEDRIVER_HOST,
             format!("the msedgedriver listing names no build: {shown:?}"),
@@ -668,7 +678,6 @@ mod tests {
         }
     }
 
-    // ---- the downloads, against a mock of GitHub's releases and Microsoft's host ---------------
     // (the real network is never reached; the archives are named for this machine's platform)
 
     use httpmock::prelude::*;

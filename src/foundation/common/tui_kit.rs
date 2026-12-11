@@ -30,6 +30,9 @@ pub(crate) const DEFAULT_SIZE: (u16, u16) = (80, 24);
 /// Rows of a standard list screen taken by chrome (header, borders, filter/status/hint rows).
 pub(crate) const LIST_CHROME: u16 = 8;
 
+/// Row height of the bordered title bar shared by terminal apps.
+pub(crate) const HEADER_HEIGHT: u16 = 3;
+
 /// A key press, reduced to what the apps react to.
 ///
 /// In raw mode Ctrl-C is a key, not a signal, so it is an [`Input`] like the

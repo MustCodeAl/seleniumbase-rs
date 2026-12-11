@@ -16,7 +16,9 @@ use ratatui::text::Text;
 use ratatui::widgets::{Block, Borders, HighlightSpacing, List, ListItem, ListState, Paragraph};
 
 use super::feature_files::{self, FeatureFile, ScenarioRun, Verdict};
-use crate::common::tui_kit::{DEFAULT_SIZE, Input, LIST_CHROME, Machine, clip, draw_hints, follow};
+use crate::common::tui_kit::{
+    DEFAULT_SIZE, HEADER_HEIGHT, Input, LIST_CHROME, Machine, clip, draw_hints, follow,
+};
 
 /// Rows of the results screen that are not the list: the header (3), the
 /// borders of the list (2), the details block (4) and the hint row (1).
@@ -186,18 +188,22 @@ impl BehaveGui {
         let query = self.filter.to_lowercase();
         let hit = |text: &str| query.is_empty() || text.to_lowercase().contains(&query);
         let mut rows = Vec::new();
-        for (f, feature) in self.features.iter().enumerate() {
+        for (feature_idx, feature) in self.features.iter().enumerate() {
             let whole = hit(&feature.path) || hit(&feature.name);
             let scenarios: Vec<usize> = feature
                 .scenarios
                 .iter()
                 .enumerate()
                 .filter(|(_, scenario)| whole || hit(&scenario.name))
-                .map(|(s, _)| s)
+                .map(|(scenario_idx, _)| scenario_idx)
                 .collect();
             if whole || !scenarios.is_empty() {
-                rows.push(Row::Feature(f));
-                rows.extend(scenarios.into_iter().map(|s| Row::Scenario(f, s)));
+                rows.push(Row::Feature(feature_idx));
+                rows.extend(
+                    scenarios
+                        .into_iter()
+                        .map(|scenario_idx| Row::Scenario(feature_idx, scenario_idx)),
+                );
             }
         }
         rows
@@ -280,13 +286,17 @@ impl BehaveGui {
             Input::Char(' ') => self.toggle(),
             Input::Char('a') => {
                 for row in self.rows() {
-                    if let Row::Scenario(f, s) = row {
-                        self.features[f].scenarios[s].marked = true;
+                    if let Row::Scenario(feature_idx, scenario_idx) = row {
+                        self.features[feature_idx].scenarios[scenario_idx].marked = true;
                     }
                 }
             }
             Input::Char('n') => {
-                for scenario in self.features.iter_mut().flat_map(|f| &mut f.scenarios) {
+                for scenario in self
+                    .features
+                    .iter_mut()
+                    .flat_map(|feature| &mut feature.scenarios)
+                {
                     scenario.marked = false;
                 }
             }
@@ -307,9 +317,11 @@ impl BehaveGui {
     /// feature as all of its scenarios.
     fn toggle(&mut self) {
         match self.rows().get(self.cursor).copied() {
-            Some(Row::Scenario(f, s)) => self.features[f].scenarios[s].marked ^= true,
-            Some(Row::Feature(f)) => {
-                let scenarios = &mut self.features[f].scenarios;
+            Some(Row::Scenario(feature_idx, scenario_idx)) => {
+                self.features[feature_idx].scenarios[scenario_idx].marked ^= true;
+            }
+            Some(Row::Feature(feature_idx)) => {
+                let scenarios = &mut self.features[feature_idx].scenarios;
                 let all = scenarios.iter().all(|scenario| scenario.marked);
                 for scenario in scenarios {
                     scenario.marked = !all;
@@ -322,7 +334,11 @@ impl BehaveGui {
     /// Asks for the marked scenarios to be run, or all of them when none is
     /// marked, as the Python app does.
     fn run_selected(&mut self) -> Vec<Effect> {
-        let total: usize = self.features.iter().map(|f| f.scenarios.len()).sum();
+        let total: usize = self
+            .features
+            .iter()
+            .map(|feature| feature.scenarios.len())
+            .sum();
         if total == 0 {
             self.say(Level::Warning, "There are no scenarios to run.");
             return Vec::new();
@@ -330,20 +346,20 @@ impl BehaveGui {
         let any_marked = self
             .features
             .iter()
-            .any(|f| f.scenarios.iter().any(|s| s.marked));
+            .any(|feature| feature.scenarios.iter().any(|scenario| scenario.marked));
         let chosen: Vec<(usize, Vec<usize>)> = self
             .features
             .iter()
             .enumerate()
-            .filter_map(|(f, feature)| {
+            .filter_map(|(feature_idx, feature)| {
                 let picked: Vec<usize> = feature
                     .scenarios
                     .iter()
                     .enumerate()
                     .filter(|(_, scenario)| !any_marked || scenario.marked)
-                    .map(|(s, _)| s)
+                    .map(|(scenario_idx, _)| scenario_idx)
                     .collect();
-                (!picked.is_empty()).then_some((f, picked))
+                (!picked.is_empty()).then_some((feature_idx, picked))
             })
             .collect();
         let count: usize = chosen.iter().map(|(_, picked)| picked.len()).sum();
@@ -365,7 +381,7 @@ impl BehaveGui {
             Input::Backspace => {
                 self.filter.pop();
             }
-            Input::Char(c) => self.filter.push(c),
+            Input::Char(ch) => self.filter.push(ch),
             _ => {}
         }
         self.settle_cursor();
@@ -382,7 +398,7 @@ impl BehaveGui {
             Input::Backspace => {
                 self.tags.pop();
             }
-            Input::Char(c) => self.tags.push(c),
+            Input::Char(ch) => self.tags.push(ch),
             _ => {}
         }
     }
@@ -512,13 +528,19 @@ impl Machine for BehaveGui {
     }
 }
 
+const DETAILS_HEIGHT: u16 = 4;
+
 impl BehaveGui {
     /// The text of a row of the list, without its gutter.
     fn row_text(&self, row: Row) -> String {
         match row {
-            Row::Feature(f) => {
-                let feature = &self.features[f];
-                let marked = feature.scenarios.iter().filter(|s| s.marked).count();
+            Row::Feature(feature_idx) => {
+                let feature = &self.features[feature_idx];
+                let marked = feature
+                    .scenarios
+                    .iter()
+                    .filter(|scenario| scenario.marked)
+                    .count();
                 let count = feature.scenarios.len();
                 let mark = if marked == 0 {
                     "[ ]"
@@ -533,8 +555,8 @@ impl BehaveGui {
                     feature.path, feature.name
                 )
             }
-            Row::Scenario(f, s) => {
-                let scenario = &self.features[f].scenarios[s];
+            Row::Scenario(feature_idx, scenario_idx) => {
+                let scenario = &self.features[feature_idx].scenarios[scenario_idx];
                 format!(
                     "    {} line {}: {}",
                     if scenario.marked { "[x]" } else { "[ ]" },
@@ -546,22 +568,32 @@ impl BehaveGui {
     }
 
     fn view_list(&self, frame: &mut Frame) {
-        let chunks = Layout::vertical([
-            Constraint::Length(3),
+        let [header_area, list_area, input_area, status_area, hints_area] = Layout::vertical([
+            Constraint::Length(HEADER_HEIGHT),
             Constraint::Min(1),
             Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Length(1),
         ])
-        .split(frame.area());
-        draw_header(frame, chunks[0]);
+        .areas(frame.area());
+        draw_header(frame, header_area);
 
         let files = self.features.len();
-        let scenarios: usize = self.features.iter().map(|f| f.scenarios.len()).sum();
+        let scenarios: usize = self
+            .features
+            .iter()
+            .map(|feature| feature.scenarios.len())
+            .sum();
         let marked: usize = self
             .features
             .iter()
-            .map(|f| f.scenarios.iter().filter(|s| s.marked).count())
+            .map(|feature| {
+                feature
+                    .scenarios
+                    .iter()
+                    .filter(|scenario| scenario.marked)
+                    .count()
+            })
             .sum();
         let title = format!(
             "Features: {files} {}, {scenarios} {}, {marked} marked",
@@ -587,14 +619,14 @@ impl BehaveGui {
                 Paragraph::new(text)
                     .alignment(Alignment::Center)
                     .block(block),
-                chunks[1],
+                list_area,
             );
         } else if rows.is_empty() {
             frame.render_widget(
                 Paragraph::new("Nothing matches the filter.")
                     .alignment(Alignment::Center)
                     .block(block),
-                chunks[1],
+                list_area,
             );
         } else {
             let items: Vec<ListItem> = rows
@@ -615,7 +647,7 @@ impl BehaveGui {
                 );
             let mut state =
                 ListState::default().with_selected(Some(self.cursor.saturating_sub(self.top)));
-            frame.render_stateful_widget(list, chunks[1], &mut state);
+            frame.render_stateful_widget(list, list_area, &mut state);
         }
 
         let input = match &self.mode {
@@ -633,17 +665,17 @@ impl BehaveGui {
             }
         };
         frame.render_widget(
-            Paragraph::new(clip(&input, usize::from(chunks[2].width)))
+            Paragraph::new(clip(&input, usize::from(input_area.width)))
                 .style(Style::default().fg(Color::Yellow)),
-            chunks[2],
+            input_area,
         );
         if self.mode != Mode::Browse {
             let typed = u16::try_from(input.chars().count()).unwrap_or(u16::MAX);
-            let x = (chunks[2].x + typed).min(chunks[2].right().saturating_sub(1));
-            frame.set_cursor_position(Position::new(x, chunks[2].y));
+            let x = (input_area.x + typed).min(input_area.right().saturating_sub(1));
+            frame.set_cursor_position(Position::new(x, input_area.y));
         }
         if let Some(status) = &self.status {
-            draw_status(frame, chunks[3], status);
+            draw_status(frame, status_area, status);
         }
         let hints = match self.mode {
             Mode::Filter => "Enter keep  Esc clear  Backspace delete",
@@ -653,18 +685,18 @@ impl BehaveGui {
                 "q quit  \u{2191}\u{2193} move  Space mark  a/n all/none  Enter run  t tags  / filter  l reload"
             }
         };
-        draw_hints(frame, chunks[4], hints);
+        draw_hints(frame, hints_area, hints);
     }
 
     fn view_results(&self, frame: &mut Frame, results: &Results) {
-        let chunks = Layout::vertical([
-            Constraint::Length(3),
+        let [header_area, list_area, details_area, hints_area] = Layout::vertical([
+            Constraint::Length(HEADER_HEIGHT),
             Constraint::Min(1),
-            Constraint::Length(4),
+            Constraint::Length(DETAILS_HEIGHT),
             Constraint::Length(1),
         ])
-        .split(frame.area());
-        draw_header(frame, chunks[0]);
+        .areas(frame.area());
+        draw_header(frame, header_area);
 
         let totals = feature_files::totals(&results.runs);
         let title = format!(
@@ -677,7 +709,7 @@ impl BehaveGui {
                 Paragraph::new("Nothing ran.")
                     .alignment(Alignment::Center)
                     .block(block),
-                chunks[1],
+                list_area,
             );
         } else {
             let items: Vec<ListItem> = results
@@ -705,12 +737,12 @@ impl BehaveGui {
                 );
             let mut state = ListState::default()
                 .with_selected(Some(results.cursor.saturating_sub(results.top)));
-            frame.render_stateful_widget(list, chunks[1], &mut state);
+            frame.render_stateful_widget(list, list_area, &mut state);
         }
 
         let details = Block::default().borders(Borders::ALL).title("Details");
-        let inner = details.inner(chunks[2]);
-        frame.render_widget(details, chunks[2]);
+        let inner = details.inner(details_area);
+        frame.render_widget(details, details_area);
         if let Some(run) = results.runs.get(results.cursor) {
             let width = usize::from(inner.width);
             let text = format!(
@@ -722,7 +754,7 @@ impl BehaveGui {
         }
         draw_hints(
             frame,
-            chunks[3],
+            hints_area,
             "Esc back  \u{2191}\u{2193} move  PgUp PgDn  Home End",
         );
     }
@@ -860,8 +892,8 @@ mod tests {
     }
 
     fn type_text(app: &mut BehaveGui, text: &str) {
-        for c in text.chars() {
-            press(app, Input::Char(c));
+        for ch in text.chars() {
+            press(app, Input::Char(ch));
         }
     }
 
@@ -873,10 +905,10 @@ mod tests {
     /// The marked scenarios as `(feature index, scenario index)`.
     fn marked(app: &BehaveGui) -> Vec<(usize, usize)> {
         let mut found = Vec::new();
-        for (f, feature) in app.features.iter().enumerate() {
-            for (s, scenario) in feature.scenarios.iter().enumerate() {
+        for (feature_idx, feature) in app.features.iter().enumerate() {
+            for (scenario_idx, scenario) in feature.scenarios.iter().enumerate() {
                 if scenario.marked {
-                    found.push((f, s));
+                    found.push((feature_idx, scenario_idx));
                 }
             }
         }
@@ -892,10 +924,6 @@ mod tests {
             messages: messages.iter().map(|m| (*m).to_owned()).collect(),
         }
     }
-
-    // ------------------------------------------------------------------
-    // The list
-    // ------------------------------------------------------------------
 
     #[test]
     fn features_are_listed_with_their_scenarios_below_them() {
@@ -1039,10 +1067,6 @@ mod tests {
         press(&mut app, Input::Char('q'));
         assert!(app.finished());
     }
-
-    // ------------------------------------------------------------------
-    // Running
-    // ------------------------------------------------------------------
 
     #[test]
     fn with_nothing_marked_enter_runs_every_scenario() {
@@ -1203,10 +1227,6 @@ mod tests {
         assert!(!app.finished());
     }
 
-    // ------------------------------------------------------------------
-    // Reloading and failures
-    // ------------------------------------------------------------------
-
     #[test]
     fn l_reads_the_files_again_and_keeps_the_marks_of_scenarios_still_there() {
         let mut app = sample();
@@ -1237,10 +1257,6 @@ mod tests {
 
         assert_eq!(status(&app), (Level::Error, "cannot read features"));
     }
-
-    // ------------------------------------------------------------------
-    // The effects, against a folder on disk
-    // ------------------------------------------------------------------
 
     const CART: &str = "@shop\nFeature: Cart\n\
                         @smoke\nScenario: add item\nGiven I do nothing\nThen the value should be \"\"\n\
@@ -1387,10 +1403,6 @@ mod tests {
         );
         assert_eq!(shown(Path::new("features/a.feature")), "features/a.feature");
     }
-
-    // ------------------------------------------------------------------
-    // Drawing
-    // ------------------------------------------------------------------
 
     const W: usize = 80;
 

@@ -461,14 +461,19 @@ impl BaseCase {
         let started = std::time::Instant::now();
         let mut last_url = String::new();
         loop {
-            if let Ok(url) = self.current_url().await {
-                if url.contains(expected) {
-                    let message = demo::braced_message("ASSERT URL CONTAINS", expected);
-                    self.demo_assert_success(&message, Some(&Selector::css("html")))
-                        .await;
-                    return Ok(());
+            match self.current_url().await {
+                Ok(url) => {
+                    if url.contains(expected) {
+                        let message = demo::braced_message("ASSERT URL CONTAINS", expected);
+                        self.demo_assert_success(&message, Some(&Selector::css("html")))
+                            .await;
+                        return Ok(());
+                    }
+                    last_url = url;
                 }
-                last_url = url;
+                Err(error) => {
+                    tracing::debug!(%error, "retrying assert_url_contains after current_url error");
+                }
             }
             if started.elapsed() >= timeout {
                 break;
@@ -894,14 +899,19 @@ impl BaseCase {
         let started = std::time::Instant::now();
         let mut last_title = String::new();
         loop {
-            if let Ok(title) = self.title().await {
-                if title.contains(expected) {
-                    let message = demo::braced_message("ASSERT TITLE CONTAINS", expected);
-                    self.demo_assert_success(&message, Some(&Selector::css("html")))
-                        .await;
-                    return Ok(());
+            match self.title().await {
+                Ok(title) => {
+                    if title.contains(expected) {
+                        let message = demo::braced_message("ASSERT TITLE CONTAINS", expected);
+                        self.demo_assert_success(&message, Some(&Selector::css("html")))
+                            .await;
+                        return Ok(());
+                    }
+                    last_title = title;
                 }
-                last_title = title;
+                Err(error) => {
+                    tracing::debug!(%error, "retrying assert_title_contains after title error");
+                }
             }
             if started.elapsed() >= timeout {
                 break;

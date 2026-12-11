@@ -949,12 +949,12 @@ mod tests {
     #[test]
     fn least_failures_keeps_away_from_a_proxy_that_failed() {
         let list = list(&["a.test:1", "b.test:2"]).rotation(RotationStrategy::LeastFailures);
-        let a = list.iter().next().unwrap().clone();
-        list.report(&a, ProxyOutcome::ConnectFailed);
+        let first = list.iter().next().unwrap().clone();
+        list.report(&first, ProxyOutcome::ConnectFailed);
         for _ in 0..4 {
             assert_eq!(list.pick(None).unwrap().server(), "b.test:2");
         }
-        list.report(&a, ProxyOutcome::Success);
+        list.report(&first, ProxyOutcome::Success);
         let both: std::collections::HashSet<_> =
             (0..4).map(|_| list.pick(None).unwrap().server()).collect();
         assert_eq!(both.len(), 2, "a success puts it back in turn");
@@ -984,17 +984,17 @@ mod tests {
     #[test]
     fn a_proxy_rests_after_its_failures_and_a_short_rest_ends() {
         let list = list(&["a.test:1", "b.test:2"]).quarantine(2, Duration::from_secs(600));
-        let a = list.iter().next().unwrap().clone();
-        list.report(&a, ProxyOutcome::Blocked);
+        let first = list.iter().next().unwrap().clone();
+        list.report(&first, ProxyOutcome::Blocked);
         assert!(
-            (0..4).any(|_| list.pick(None).unwrap().server() == a.server()),
+            (0..4).any(|_| list.pick(None).unwrap().server() == first.server()),
             "one failure is not enough"
         );
-        list.report(&a, ProxyOutcome::Challenged);
+        list.report(&first, ProxyOutcome::Challenged);
         assert!((0..6).all(|_| list.pick(None).unwrap().server() == "b.test:2"));
-        let b = list.iter().nth(1).unwrap().clone();
-        list.report(&b, ProxyOutcome::ConnectFailed);
-        list.report(&b, ProxyOutcome::ConnectFailed);
+        let second = list.iter().nth(1).unwrap().clone();
+        list.report(&second, ProxyOutcome::ConnectFailed);
+        list.report(&second, ProxyOutcome::ConnectFailed);
         assert!(list.pick(None).is_none(), "every proxy is resting");
 
         let quick = self::list(&["a.test:1"]).quarantine(1, Duration::ZERO);
@@ -1010,8 +1010,8 @@ mod tests {
     #[test]
     fn pick_other_never_returns_the_current_proxy() {
         let list = list(&["a.test:1", "b.test:2"]);
-        let a = list.iter().next().unwrap().clone();
-        assert!((0..5).all(|_| list.pick_other(&a, None).unwrap().server() == "b.test:2"));
+        let first = list.iter().next().unwrap().clone();
+        assert!((0..5).all(|_| list.pick_other(&first, None).unwrap().server() == "b.test:2"));
         let alone = self::list(&["a.test:1"]);
         let only = alone.iter().next().unwrap().clone();
         assert!(alone.pick_other(&only, None).is_none());
@@ -1034,10 +1034,10 @@ mod tests {
     fn round_robin_holds_its_order_around_a_proxy_that_starts_to_rest_mid_cycle() {
         let list =
             list(&["a.test:1", "b.test:2", "c.test:3"]).quarantine(1, Duration::from_secs(600));
-        let a = list.iter().next().unwrap().clone();
+        let first = list.iter().next().unwrap().clone();
         assert_eq!(list.pick(None).unwrap().server(), "a.test:1");
         assert_eq!(list.pick(None).unwrap().server(), "b.test:2");
-        list.report(&a, ProxyOutcome::Blocked);
+        list.report(&first, ProxyOutcome::Blocked);
         let order: Vec<_> = (0..4).map(|_| list.pick(None).unwrap().server()).collect();
         assert_eq!(
             order,
@@ -1225,10 +1225,13 @@ mod tests {
                 .map(|entry| entry.server().to_owned())
                 .unwrap_or_default()
         };
-        let (a, b, c) = (pick("a.test"), pick("b.test"), pick("c.test"));
-        assert_eq!([a.as_str(), b.as_str(), c.as_str()], [P1, P2, P3]);
-        assert_eq!(pick("a.test"), a);
-        assert_eq!(pick("b.test"), b);
+        let (first, second, third) = (pick("a.test"), pick("b.test"), pick("c.test"));
+        assert_eq!(
+            [first.as_str(), second.as_str(), third.as_str()],
+            [P1, P2, P3]
+        );
+        assert_eq!(pick("a.test"), first);
+        assert_eq!(pick("b.test"), second);
     }
 
     #[test]

@@ -7,10 +7,6 @@
 
 use regex::Regex;
 
-// -------------------------------------------------------------------------
-// Internal helpers
-// -------------------------------------------------------------------------
-
 /// How often the `wait_for_*` helpers re-check their condition.
 ///
 /// Short enough that a condition that becomes true is noticed promptly, long
@@ -189,9 +185,6 @@ fn regex_or_err(pattern: &str) -> Result<Regex, SeleniumBaseError> {
 }
 
 impl BaseCase {
-    // =====================================================================
-    // Generic / assertion helpers
-    // =====================================================================
 
     /// Fails the test immediately with `message`.
     ///
@@ -374,14 +367,12 @@ impl BaseCase {
         Ok(())
     }
 
-    // =====================================================================
     // Wait helpers
     //
     // Each helper polls through `poll_until_true`: a check that fails with an
     // error is retried until the timeout (permanent errors such as an invalid
     // selector are returned at once), and the timeout error names the last
     // failure.
-    // =====================================================================
 
     /// Waits up to `timeout_secs` for `css` to leave the DOM.
     ///

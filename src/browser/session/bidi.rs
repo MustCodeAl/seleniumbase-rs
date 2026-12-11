@@ -40,11 +40,11 @@ impl BidiNetworkEvent {
     #[must_use]
     pub fn url(&self) -> &str {
         match self {
-            Self::BeforeRequestSent(e) => &e.request.url,
-            Self::ResponseStarted(e) => &e.response.url,
-            Self::ResponseCompleted(e) => &e.response.url,
-            Self::FetchError(e) => &e.request.url,
-            Self::AuthRequired(e) => &e.request.url,
+            Self::BeforeRequestSent(event) => &event.request.url,
+            Self::ResponseStarted(event) => &event.response.url,
+            Self::ResponseCompleted(event) => &event.response.url,
+            Self::FetchError(event) => &event.request.url,
+            Self::AuthRequired(event) => &event.request.url,
         }
     }
 
@@ -52,11 +52,11 @@ impl BidiNetworkEvent {
     #[must_use]
     pub fn method(&self) -> Option<&str> {
         match self {
-            Self::BeforeRequestSent(e) => Some(&e.request.method),
-            Self::ResponseStarted(e) => Some(&e.request.method),
-            Self::ResponseCompleted(e) => Some(&e.request.method),
-            Self::FetchError(e) => Some(&e.request.method),
-            Self::AuthRequired(e) => Some(&e.request.method),
+            Self::BeforeRequestSent(event) => Some(&event.request.method),
+            Self::ResponseStarted(event) => Some(&event.request.method),
+            Self::ResponseCompleted(event) => Some(&event.request.method),
+            Self::FetchError(event) => Some(&event.request.method),
+            Self::AuthRequired(event) => Some(&event.request.method),
         }
     }
 
@@ -64,8 +64,8 @@ impl BidiNetworkEvent {
     #[must_use]
     pub fn is_blocked(&self) -> bool {
         match self {
-            Self::BeforeRequestSent(e) => e.is_blocked,
-            Self::ResponseStarted(e) => e.is_blocked,
+            Self::BeforeRequestSent(event) => event.is_blocked,
+            Self::ResponseStarted(event) => event.is_blocked,
             Self::AuthRequired(_) => true,
             Self::ResponseCompleted(_) | Self::FetchError(_) => false,
         }
@@ -75,8 +75,8 @@ impl BidiNetworkEvent {
     #[must_use]
     pub fn status(&self) -> Option<u16> {
         match self {
-            Self::ResponseStarted(e) => Some(e.response.status),
-            Self::ResponseCompleted(e) => Some(e.response.status),
+            Self::ResponseStarted(event) => Some(event.response.status),
+            Self::ResponseCompleted(event) => Some(event.response.status),
             Self::BeforeRequestSent(_) | Self::FetchError(_) | Self::AuthRequired(_) => None,
         }
     }
@@ -85,11 +85,11 @@ impl BidiNetworkEvent {
     #[must_use]
     pub fn request_id(&self) -> &RequestId {
         match self {
-            Self::BeforeRequestSent(e) => &e.request.id,
-            Self::ResponseStarted(e) => &e.request.id,
-            Self::ResponseCompleted(e) => &e.request.id,
-            Self::FetchError(e) => &e.request.id,
-            Self::AuthRequired(e) => &e.request.id,
+            Self::BeforeRequestSent(event) => &event.request.id,
+            Self::ResponseStarted(event) => &event.request.id,
+            Self::ResponseCompleted(event) => &event.request.id,
+            Self::FetchError(event) => &event.request.id,
+            Self::AuthRequired(event) => &event.request.id,
         }
     }
 
@@ -97,11 +97,11 @@ impl BidiNetworkEvent {
     #[must_use]
     pub fn timestamp(&self) -> u64 {
         match self {
-            Self::BeforeRequestSent(e) => e.timestamp,
-            Self::ResponseStarted(e) => e.timestamp,
-            Self::ResponseCompleted(e) => e.timestamp,
-            Self::FetchError(e) => e.timestamp,
-            Self::AuthRequired(e) => e.timestamp,
+            Self::BeforeRequestSent(event) => event.timestamp,
+            Self::ResponseStarted(event) => event.timestamp,
+            Self::ResponseCompleted(event) => event.timestamp,
+            Self::FetchError(event) => event.timestamp,
+            Self::AuthRequired(event) => event.timestamp,
         }
     }
 }

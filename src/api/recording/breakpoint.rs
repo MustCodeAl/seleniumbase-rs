@@ -115,11 +115,13 @@ mod tests {
     use crate::api::recording::breakpoint::*;
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
+    use tokio::sync::Notify;
 
-    /// A reader that answers with `lines`, each after `wait`, then ends.
+    /// A reader that answers with `lines`, each after `ticks_per_line` timer ticks, then ends.
     fn lines(
         lines: &[&str],
-        wait: Duration,
+        tick_gate: Arc<Notify>,
+        ticks_per_line: usize,
     ) -> impl FnMut() -> std::pin::Pin<Box<dyn Future<Output = io::Result<Option<String>>> + Send>> + use<>
     {
         let queue = Arc::new(Mutex::new(
@@ -130,8 +132,11 @@ mod tests {
         ));
         move || {
             let next = queue.lock().unwrap().pop_front();
+            let tick_gate = Arc::clone(&tick_gate);
             Box::pin(async move {
-                tokio::time::sleep(wait).await;
+                for _ in 0..ticks_per_line {
+                    tick_gate.notified().await;
+                }
                 Ok(next)
             })
         }
@@ -143,13 +148,18 @@ mod tests {
     ) -> (BreakpointExit, String, usize) {
         let mut out = Vec::new();
         let mut ticks = 0;
+        let tick_gate = Arc::new(Notify::new());
         let exit = run_prompt(
             "look here",
             &mut out,
-            lines(input, Duration::from_millis(35)),
+            lines(input, Arc::clone(&tick_gate), 3),
             async || {
                 ticks += 1;
-                ticks_until_over.is_some_and(|limit| ticks >= limit)
+                if ticks_until_over.is_some_and(|limit| ticks >= limit) {
+                    return true;
+                }
+                tick_gate.notify_one();
+                false
             },
             Duration::from_millis(10),
             false,
@@ -176,8 +186,7 @@ mod tests {
         assert!(coloured.ends_with("continue execution: "), "{coloured:?}");
     }
 
-    #[tokio::test]
-
+    #[tokio::test(start_paused = true)]
     async fn c_continues_and_the_prompt_names_the_message() {
         let (exit, said, ticks) = run(&["c"], None).await;
         assert_eq!(exit, BreakpointExit::Continue);
@@ -192,27 +201,27 @@ mod tests {
         );
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn other_text_asks_again_and_then_c_continues() {
         let (exit, said, _) = run(&["x", "what", "C"], None).await;
         assert_eq!(exit, BreakpointExit::Continue);
         assert_eq!(said.matches("[RECORDER BREAKPOINT]").count(), 3, "{said}");
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn q_quits() {
         assert_eq!(run(&["quit"], None).await.0, BreakpointExit::Quit);
         assert_eq!(run(&["Q"], None).await.0, BreakpointExit::Quit);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn the_end_of_the_input_continues_and_says_so() {
         let (exit, said, _) = run(&[], None).await;
         assert_eq!(exit, BreakpointExit::InputClosed);
         assert!(said.ends_with("input closed: continuing\n"), "{said}");
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn no_window_left_ends_the_wait() {
         let (exit, _, ticks) = run(&["c"], Some(2)).await;
         assert_eq!(exit, BreakpointExit::WindowsGone);

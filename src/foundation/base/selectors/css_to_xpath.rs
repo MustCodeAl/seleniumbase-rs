@@ -3,10 +3,6 @@ use super::xpath_string_literal as xpath_literal;
 use crate::error::ErrorKind;
 use crate::error::SeleniumBaseError;
 
-// -------------------------------------------------------------------------
-// CSS selector -> XPath
-// -------------------------------------------------------------------------
-
 /// How a CSS combinator relates a compound selector to the one before it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum CssCombinator {
@@ -70,14 +66,14 @@ impl<'a> CssParser<'a> {
 
     fn skip_whitespace(&mut self) -> bool {
         let mut skipped = false;
-        while self.chars.next_if(|c| c.is_whitespace()).is_some() {
+        while self.chars.next_if(|ch| ch.is_whitespace()).is_some() {
             skipped = true;
         }
         skipped
     }
 
-    fn is_ident_char(c: char) -> bool {
-        c.is_alphanumeric() || c == '-' || c == '_' || !c.is_ascii()
+    fn is_ident_char(ch: char) -> bool {
+        ch.is_alphanumeric() || ch == '-' || ch == '_' || !ch.is_ascii()
     }
 
     /// An identifier; a backslash makes the next character literal.
@@ -87,12 +83,12 @@ impl<'a> CssParser<'a> {
             match self.chars.peek() {
                 Some('\\') => {
                     self.chars.next();
-                    if let Some(c) = self.chars.next() {
-                        ident.push(c);
+                    if let Some(ch) = self.chars.next() {
+                        ident.push(ch);
                     }
                 }
-                Some(&c) if Self::is_ident_char(c) => {
-                    ident.push(c);
+                Some(&ch) if Self::is_ident_char(ch) => {
+                    ident.push(ch);
                     self.chars.next();
                 }
                 _ => return ident,
@@ -108,9 +104,9 @@ impl<'a> CssParser<'a> {
                 let mut value = String::new();
                 loop {
                     match self.chars.next() {
-                        Some(c) if c == quote => return Ok(value),
+                        Some(ch) if ch == quote => return Ok(value),
                         Some('\\') => value.extend(self.chars.next()),
-                        Some(c) => value.push(c),
+                        Some(ch) => value.push(ch),
                         None => return Err(self.error("unterminated string")),
                     }
                 }
@@ -129,7 +125,7 @@ impl<'a> CssParser<'a> {
     fn expect(&mut self, expected: char) -> Result<(), SeleniumBaseError> {
         self.skip_whitespace();
         match self.chars.next() {
-            Some(c) if c == expected => Ok(()),
+            Some(ch) if ch == expected => Ok(()),
             _ => Err(self.error(&format!("expected '{expected}'"))),
         }
     }
@@ -145,11 +141,11 @@ impl<'a> CssParser<'a> {
         let operator = match self.chars.next() {
             Some(']') => return Ok(format!("@{name}")),
             Some('=') => "=".to_owned(),
-            Some(c @ ('~' | '|' | '^' | '$' | '*')) => {
+            Some(op @ ('~' | '|' | '^' | '$' | '*')) => {
                 if self.chars.next() != Some('=') {
                     return Err(self.error("expected '=' in an attribute selector"));
                 }
-                format!("{c}=")
+                format!("{op}=")
             }
             _ => return Err(self.error("malformed attribute selector")),
         };

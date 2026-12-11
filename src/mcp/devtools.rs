@@ -172,10 +172,6 @@ pub(super) fn environment_tools<S: Send + 'static>() -> Vec<ToolDef<S>> {
     )]
 }
 
-// ----------------------------------------------------------------------
-// Failure reports
-// ----------------------------------------------------------------------
-
 /// Reads the page after a failed call: URL, title, ready state, recent script
 /// errors, and how many elements `selector` matches. `None` when no browser
 /// is running.
@@ -191,18 +187,23 @@ pub(super) fn probe<S: DevSession>(ctx: Ctx<S>, selector: Option<String>) -> Pro
                 );
             }
         };
-        if let Ok(errors) = session.inner_mut().page_errors().await {
-            let mut recent: Vec<Value> = state["javascript_errors"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default();
-            recent.extend(
-                errors
-                    .into_iter()
-                    .map(|error| shorten(&Value::from(error), 300)),
-            );
-            let skip = recent.len().saturating_sub(5);
-            state["javascript_errors"] = Value::from(recent.split_off(skip));
+        match session.inner_mut().page_errors().await {
+            Ok(errors) => {
+                let mut recent: Vec<Value> = state["javascript_errors"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                recent.extend(
+                    errors
+                        .into_iter()
+                        .map(|error| shorten(&Value::from(error), 300)),
+                );
+                let skip = recent.len().saturating_sub(5);
+                state["javascript_errors"] = Value::from(recent.split_off(skip));
+            }
+            Err(error) => {
+                tracing::debug!(%error, "devtools probe could not collect page errors");
+            }
         }
         Some(state)
     })

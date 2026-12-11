@@ -59,13 +59,30 @@ pub struct RetryPolicy {
     pub max_delay: Duration,
 }
 
+const DEFAULT_MAX_ATTEMPTS: usize = 3;
+const DEFAULT_BASE_DELAY: Duration = Duration::from_millis(200);
+const DEFAULT_BACKOFF_FACTOR: f64 = 2.0;
+const DEFAULT_MAX_DELAY: Duration = Duration::from_secs(5);
+
+const WEBDRIVER_MAX_ATTEMPTS: usize = 3;
+const WEBDRIVER_BASE_DELAY: Duration = Duration::from_millis(250);
+const WEBDRIVER_MAX_DELAY: Duration = Duration::from_secs(3);
+
+const NETWORK_MAX_ATTEMPTS: usize = 5;
+const NETWORK_BASE_DELAY: Duration = Duration::from_millis(500);
+const NETWORK_MAX_DELAY: Duration = Duration::from_secs(10);
+
+const SELENIUMBASE_MAX_ATTEMPTS: usize = 6;
+const SELENIUMBASE_BASE_DELAY: Duration = Duration::from_secs(1);
+const SELENIUMBASE_MAX_DELAY: Duration = Duration::from_secs(32);
+
 impl Default for RetryPolicy {
     fn default() -> Self {
         Self {
-            max_attempts: 3,
-            base_delay: Duration::from_millis(200),
-            backoff_factor: 2.0,
-            max_delay: Duration::from_secs(5),
+            max_attempts: DEFAULT_MAX_ATTEMPTS,
+            base_delay: DEFAULT_BASE_DELAY,
+            backoff_factor: DEFAULT_BACKOFF_FACTOR,
+            max_delay: DEFAULT_MAX_DELAY,
         }
     }
 }
@@ -75,10 +92,10 @@ impl RetryPolicy {
     #[must_use]
     pub fn webdriver() -> Self {
         Self {
-            max_attempts: 3,
-            base_delay: Duration::from_millis(250),
-            backoff_factor: 2.0,
-            max_delay: Duration::from_secs(3),
+            max_attempts: WEBDRIVER_MAX_ATTEMPTS,
+            base_delay: WEBDRIVER_BASE_DELAY,
+            backoff_factor: DEFAULT_BACKOFF_FACTOR,
+            max_delay: WEBDRIVER_MAX_DELAY,
         }
     }
 
@@ -86,10 +103,10 @@ impl RetryPolicy {
     #[must_use]
     pub fn network() -> Self {
         Self {
-            max_attempts: 5,
-            base_delay: Duration::from_millis(500),
-            backoff_factor: 2.0,
-            max_delay: Duration::from_secs(10),
+            max_attempts: NETWORK_MAX_ATTEMPTS,
+            base_delay: NETWORK_BASE_DELAY,
+            backoff_factor: DEFAULT_BACKOFF_FACTOR,
+            max_delay: NETWORK_MAX_DELAY,
         }
     }
 
@@ -98,10 +115,10 @@ impl RetryPolicy {
     #[must_use]
     pub fn seleniumbase() -> Self {
         Self {
-            max_attempts: 6,
-            base_delay: Duration::from_secs(1),
-            backoff_factor: 2.0,
-            max_delay: Duration::from_secs(32),
+            max_attempts: SELENIUMBASE_MAX_ATTEMPTS,
+            base_delay: SELENIUMBASE_BASE_DELAY,
+            backoff_factor: DEFAULT_BACKOFF_FACTOR,
+            max_delay: SELENIUMBASE_MAX_DELAY,
         }
     }
 

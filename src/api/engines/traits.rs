@@ -304,10 +304,6 @@ impl ScreenshotApi for BaseCase {
     }
 }
 
-// ----------------------------------------------------------------------
-// Pure CDP
-// ----------------------------------------------------------------------
-
 impl BrowserApi for Page {
     async fn open(&mut self, url: &str) -> crate::Result<()> {
         self.goto(url).await

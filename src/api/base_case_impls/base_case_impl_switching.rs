@@ -83,9 +83,14 @@ impl BaseCase {
                 let mut found = None;
                 for attribute in ["id", "name"] {
                     let lookup = Selector::css(frame_with_attribute(attribute, locator));
-                    if let Ok(element) = self.session.find(lookup).await {
-                        found = Some(element);
-                        break;
+                    match self.session.find(lookup).await {
+                        Ok(element) => {
+                            found = Some(element);
+                            break;
+                        }
+                        Err(error) => {
+                            tracing::debug!(%error, attribute, locator, "frame attribute lookup missed");
+                        }
                     }
                 }
                 if found.is_none()

@@ -203,10 +203,10 @@ impl<'e> Args<'e> {
             .ok_or_else(|| format!("{what} is missing, which is not converted"))
     }
 
-    /// The arguments after the first `n` positional ones.
-    pub(super) fn skip(&self, n: usize) -> Self {
+    /// The arguments after the first `count` positional ones.
+    pub(super) fn skip(&self, count: usize) -> Self {
         Self {
-            pos: self.pos.iter().skip(n).copied().collect(),
+            pos: self.pos.iter().skip(count).copied().collect(),
             kw: self.kw.clone(),
         }
     }
@@ -268,14 +268,14 @@ pub(super) fn camel(name: &str) -> String {
     }
     let mut out = String::with_capacity(name.len());
     let mut upper = false;
-    for c in name.chars() {
-        if c == '_' {
+    for ch in name.chars() {
+        if ch == '_' {
             upper = true;
         } else if upper {
-            out.extend(c.to_uppercase());
+            out.extend(ch.to_uppercase());
             upper = false;
         } else {
-            out.push(c);
+            out.push(ch);
         }
     }
     out
@@ -313,7 +313,7 @@ pub(super) fn module_object(module: &str) -> Obj {
         | "playwright-chromium"
         | "@playwright/test" => Obj::Launcher,
         "assert" | "node:assert" | "assert/strict" | "node:assert/strict" => Obj::Assert,
-        m if m.starts_with("puppeteer-extra-plugin") => Obj::Plugin,
+        pkg if pkg.starts_with("puppeteer-extra-plugin") => Obj::Plugin,
         _ => Obj::Module,
     }
 }
@@ -351,9 +351,11 @@ pub(super) fn key_press(key: &str) -> TResult<KeyPress> {
         "PageUp" => "PageUp",
         "PageDown" => "PageDown",
         "Space" => return Ok(KeyPress::Text(" ".to_owned())),
-        k if k.chars().count() == 1 => return Ok(KeyPress::Text(k.to_owned())),
-        k if k.contains('+') => return Err(format!("the key combination {k:?} is not converted")),
-        k => return Err(format!("the key {k:?} is not converted")),
+        single if single.chars().count() == 1 => return Ok(KeyPress::Text(single.to_owned())),
+        combo if combo.contains('+') => {
+            return Err(format!("the key combination {combo:?} is not converted"));
+        }
+        other => return Err(format!("the key {other:?} is not converted")),
     };
     Ok(KeyPress::Named(named))
 }
@@ -387,8 +389,8 @@ pub(super) fn regex_text(pattern: &str, flags: &str) -> TResult<(String, bool)> 
     }
     let mut text = String::new();
     let mut chars = body.chars();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(ch) = chars.next() {
+        match ch {
             '\\' => match chars.next() {
                 Some(next) if !next.is_ascii_alphanumeric() => text.push(next),
                 _ => {
@@ -402,7 +404,7 @@ pub(super) fn regex_text(pattern: &str, flags: &str) -> TResult<(String, bool)> 
                     "the regular expression /{pattern}/ is not plain text"
                 ));
             }
-            c => text.push(c),
+            literal => text.push(literal),
         }
     }
     if text.is_empty() {

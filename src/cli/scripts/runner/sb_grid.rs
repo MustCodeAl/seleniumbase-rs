@@ -73,6 +73,20 @@ pub struct GridCommand {
     pub skip_port_check: bool,
 }
 
+use crate::common::{DOWNLOAD_CONNECT_TIMEOUT, DOWNLOAD_READ_TIMEOUT};
+
+const DEFAULT_WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+const VERSION_PART_COUNT: usize = 3;
+const VERSION_PART_MAX_DIGITS: usize = 4;
+const PROCESS_START_WATCH: Duration = Duration::from_millis(500);
+const READINESS_POLL_INTERVAL: Duration = Duration::from_millis(500);
+const FAILED_START_STOP_TIMEOUT: Duration = Duration::from_secs(5);
+const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(100);
+const PORT_PROBE_TIMEOUT: Duration = Duration::from_millis(500);
+const PROCESS_STOP_TIMEOUT: Duration = Duration::from_secs(10);
+const SECS_PER_MINUTE: u64 = 60;
+const SECS_PER_HOUR: u64 = 3600;
+
 impl GridCommand {
     /// A command for `role` that does `action`, with every option at its
     /// default and records kept in `state_dir`.
@@ -87,7 +101,7 @@ impl GridCommand {
             port: None,
             hub: None,
             session_timeout: None,
-            wait: Duration::from_secs(60),
+            wait: DEFAULT_WAIT_TIMEOUT,
             verbose: false,
             extra_args: Vec::new(),
             state_dir: state_dir.into(),
@@ -222,10 +236,11 @@ async fn download_server_from(
 /// `text` if it names a Selenium 4 release: three numbers separated by dots, the first 4.
 fn server_version(text: &str) -> Result<&str, SeleniumBaseError> {
     let parts: Vec<&str> = text.split('.').collect();
-    let numbers = parts.len() == 3
-        && parts
-            .iter()
-            .all(|part| (1..=4).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit()));
+    let numbers = parts.len() == VERSION_PART_COUNT
+        && parts.iter().all(|part| {
+            (1..=VERSION_PART_MAX_DIGITS).contains(&part.len())
+                && part.bytes().all(|byte| byte.is_ascii_digit())
+        });
     if !numbers {
         return Err(SeleniumBaseError::parse(
             text,
@@ -247,22 +262,28 @@ async fn fetch_jar(
     expected: Option<&str>,
     max_bytes: usize,
 ) -> Result<ServerJar, SeleniumBaseError> {
-    if let Ok(existing) = tokio::fs::read(dest).await {
-        let sha256 = sha256_hex(&existing);
-        // A pinned jar that does not match its hash is damaged or replaced: fetch it again.
-        if expected.is_none_or(|hash| hash == sha256) {
-            return Ok(ServerJar {
-                path: dest.to_path_buf(),
-                sha256,
-                verified: expected.is_some(),
-                reused: true,
-            });
+    match tokio::fs::read(dest).await {
+        Ok(existing) => {
+            let sha256 = sha256_hex(&existing);
+            // Re-download when a pinned jar mismatches its hash because it may be corrupt.
+            if expected.is_none_or(|hash| hash == sha256) {
+                return Ok(ServerJar {
+                    path: dest.to_path_buf(),
+                    sha256,
+                    verified: expected.is_some(),
+                    reused: true,
+                });
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            tracing::debug!(%error, path = %dest.display(), "existing grid jar unreadable; re-downloading");
         }
     }
     crate::install_tls_provider();
     let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(30))
-        .read_timeout(Duration::from_secs(60))
+        .connect_timeout(DOWNLOAD_CONNECT_TIMEOUT)
+        .read_timeout(DOWNLOAD_READ_TIMEOUT)
         .build()
         .map_err(|error| {
             SeleniumBaseError::download(url, format!("{error:#}")).with_source(error)
@@ -442,7 +463,7 @@ async fn start(
     let process_start = process.clone();
     let launch_start = launch.clone();
     let record = tokio::task::spawn_blocking(move || {
-        process_start.start(&launch_start, Duration::from_millis(500))
+        process_start.start(&launch_start, PROCESS_START_WATCH)
     })
     .await
     .map_err(|error| {
@@ -456,7 +477,7 @@ async fn start(
     // Wait for the Grid to answer, but stop at once if its process ends: a Java
     // that dies after the first moments would otherwise be waited on for the
     // whole timeout and then reported as slow, without its log.
-    let ready = wait_until_ready(&address, command.wait, Duration::from_millis(500));
+    let ready = wait_until_ready(&address, command.wait, READINESS_POLL_INTERVAL);
     let failure = tokio::select! {
         ready = ready => ready.err().map(|error| {
             format!(
@@ -467,9 +488,11 @@ async fn start(
         note = ended(process) => Some(format!("the Grid {role} exited while starting. {note}")),
     };
     if let Some(reason) = failure {
-        // Do not leave a Grid that never came up running in the background.
+        // Stop the Grid so a failed startup never leaks a background process.
         let process_stop = process.clone();
-        match tokio::task::spawn_blocking(move || process_stop.stop(Duration::from_secs(5))).await {
+        match tokio::task::spawn_blocking(move || process_stop.stop(FAILED_START_STOP_TIMEOUT))
+            .await
+        {
             Ok(Err(stop_error)) => {
                 tracing::warn!(error = %stop_error, "failed to stop grid process after start failure");
             }
@@ -508,13 +531,12 @@ async fn start(
 /// ended. Pending while it runs.
 async fn ended(process: &GridProcess) -> String {
     loop {
-        // A record that cannot be read is left to the readiness wait's own
-        // timeout; it is not a reason to claim the process ended.
-        let p = process.clone();
-        if let Ok(Ok(Some(note))) = tokio::task::spawn_blocking(move || p.ended()).await {
+        // Ignore unreadable records because readiness timeout handles startup failure.
+        let proc_handle = process.clone();
+        if let Ok(Ok(Some(note))) = tokio::task::spawn_blocking(move || proc_handle.ended()).await {
             return note;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(EXIT_POLL_INTERVAL).await;
     }
 }
 
@@ -522,14 +544,14 @@ async fn ended(process: &GridProcess) -> String {
 async fn port_in_use(address: &GridUrl) -> bool {
     let connect = tokio::net::TcpStream::connect((address.host(), address.port()));
     matches!(
-        tokio::time::timeout(Duration::from_millis(500), connect).await,
+        tokio::time::timeout(PORT_PROBE_TIMEOUT, connect).await,
         Ok(Ok(_))
     )
 }
 
 async fn stop(process: &GridProcess, role: &str) -> Result<Vec<String>, SeleniumBaseError> {
-    let p = process.clone();
-    let outcome = tokio::task::spawn_blocking(move || p.stop(Duration::from_secs(10)))
+    let proc_handle = process.clone();
+    let outcome = tokio::task::spawn_blocking(move || proc_handle.stop(PROCESS_STOP_TIMEOUT))
         .await
         .map_err(|error| {
             SeleniumBaseError::invalid_config(format!("grid stop task panicked: {error:#}"))
@@ -552,8 +574,8 @@ async fn status(
     process: &GridProcess,
 ) -> Result<Vec<String>, SeleniumBaseError> {
     let role = command.role.as_str();
-    let p = process.clone();
-    let state = tokio::task::spawn_blocking(move || p.state())
+    let proc_handle = process.clone();
+    let state = tokio::task::spawn_blocking(move || proc_handle.state())
         .await
         .map_err(|error| {
             SeleniumBaseError::invalid_config(format!("grid status task panicked: {error:#}"))
@@ -596,18 +618,18 @@ fn describe_age(started_at: u64) -> String {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs());
     let secs = now.saturating_sub(started_at);
-    match secs {
-        0..=59 => format!("{secs} s"),
-        60..=3599 => format!("{} min", secs / 60),
-        _ => format!("{} h", secs / 3600),
+    if secs < SECS_PER_MINUTE {
+        format!("{secs} s")
+    } else if secs < SECS_PER_HOUR {
+        format!("{} min", secs / SECS_PER_MINUTE)
+    } else {
+        format!("{} h", secs / SECS_PER_HOUR)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // ---- `download_server` against a mock of GitHub's releases (the network is never reached) ----
 
     #[test_log::test(tokio::test)]
     async fn a_release_is_fetched_from_the_folder_of_its_own_tag() {
@@ -1055,21 +1077,21 @@ mod tests {
                              child=$!\n\
                              wait $child";
 
-        fn with_action(f: &Fixture, action: GridAction) -> GridCommand {
+        fn with_action(fix: &Fixture, action: GridAction) -> GridCommand {
             GridCommand {
                 action,
-                ..f.command.clone()
+                ..fix.command.clone()
             }
         }
 
         #[tokio::test]
         async fn start_waits_for_ready_then_status_and_stop_work() {
             let port = serve_ready().await;
-            let mut f = fixture(GridRole::Hub, GridAction::Start, WAITS);
-            f.command.port = Some(port);
-            f.command.session_timeout = Some(Duration::from_secs(230));
+            let mut fix = fixture(GridRole::Hub, GridAction::Start, WAITS);
+            fix.command.port = Some(port);
+            fix.command.session_timeout = Some(Duration::from_secs(230));
 
-            let started = run(&f.command).await.unwrap();
+            let started = run(&fix.command).await.unwrap();
 
             assert!(started[0].contains("started (process"), "{started:?}");
             assert!(
@@ -1083,7 +1105,7 @@ mod tests {
             // The stand-in `java` writes its arguments to the log after the
             // ready stub has already answered, so under load (a freshly written
             // script is slow to start on macOS) the log can still be empty here.
-            let log_path = GridProcess::new(&f.command.state_dir, GridRole::Hub).log_path();
+            let log_path = GridProcess::new(&fix.command.state_dir, GridRole::Hub).log_path();
             let wanted = format!("hub --port {port} --session-timeout 230");
             let mut log = String::new();
             for _ in 0..100 {
@@ -1095,27 +1117,27 @@ mod tests {
             }
             assert!(log.contains(&wanted), "{log}");
 
-            let status = run(&with_action(&f, GridAction::Status)).await.unwrap();
+            let status = run(&with_action(&fix, GridAction::Status)).await.unwrap();
             assert!(status[0].contains("is running (process"), "{status:?}");
             assert_eq!(status[1], "Ready: 1 node(s), 2 slot(s), 1 in use.");
 
-            let stopped = run(&with_action(&f, GridAction::Stop)).await.unwrap();
+            let stopped = run(&with_action(&fix, GridAction::Stop)).await.unwrap();
             assert!(
                 stopped[0].starts_with("Stopped the Grid hub"),
                 "{stopped:?}"
             );
-            let after = run(&with_action(&f, GridAction::Status)).await.unwrap();
+            let after = run(&with_action(&fix, GridAction::Status)).await.unwrap();
             assert_eq!(after, ["The Grid hub is not running."]);
         }
 
         #[tokio::test]
         async fn restart_replaces_the_process() {
             let port = serve_ready().await;
-            let mut f = fixture(GridRole::Hub, GridAction::Start, WAITS);
-            f.command.port = Some(port);
-            let first = run(&f.command).await.unwrap();
+            let mut fix = fixture(GridRole::Hub, GridAction::Start, WAITS);
+            fix.command.port = Some(port);
+            let first = run(&fix.command).await.unwrap();
 
-            let restarted = run(&with_action(&f, GridAction::Restart)).await.unwrap();
+            let restarted = run(&with_action(&fix, GridAction::Restart)).await.unwrap();
 
             assert!(
                 restarted[0].starts_with("Stopped the Grid hub"),
@@ -1123,59 +1145,58 @@ mod tests {
             );
             assert!(restarted[1].contains("started (process"), "{restarted:?}");
             assert_ne!(first[0], restarted[1], "a different process");
-            run(&with_action(&f, GridAction::Stop)).await.unwrap();
+            run(&with_action(&fix, GridAction::Stop)).await.unwrap();
         }
 
         #[tokio::test]
         async fn restart_of_a_grid_that_was_not_running_just_starts_it() {
             let port = serve_ready().await;
-            let mut f = fixture(GridRole::Hub, GridAction::Restart, WAITS);
-            f.command.port = Some(port);
+            let mut fix = fixture(GridRole::Hub, GridAction::Restart, WAITS);
+            fix.command.port = Some(port);
 
-            let lines = run(&f.command).await.unwrap();
+            let lines = run(&fix.command).await.unwrap();
 
             assert_eq!(lines[0], "The Grid hub is not running.");
             assert!(lines[1].contains("started (process"), "{lines:?}");
-            run(&with_action(&f, GridAction::Stop)).await.unwrap();
+            run(&with_action(&fix, GridAction::Stop)).await.unwrap();
         }
 
         #[tokio::test]
         async fn a_node_registers_with_the_hub_it_was_told() {
             let port = serve_ready().await;
-            let mut f = fixture(GridRole::Node, GridAction::Start, WAITS);
-            f.command.port = Some(port);
-            f.command.hub = Some("hub.example.com".to_owned());
+            let mut fix = fixture(GridRole::Node, GridAction::Start, WAITS);
+            fix.command.port = Some(port);
+            fix.command.hub = Some("hub.example.com".to_owned());
 
-            let lines = run(&f.command).await.unwrap();
+            let lines = run(&fix.command).await.unwrap();
 
             assert!(
                 lines[1].contains("Registered with the hub at hub.example.com"),
                 "{lines:?}"
             );
             let log = std::fs::read_to_string(
-                GridProcess::new(&f.command.state_dir, GridRole::Node).log_path(),
+                GridProcess::new(&fix.command.state_dir, GridRole::Node).log_path(),
             )
             .unwrap();
             assert!(log.contains("--hub http://hub.example.com:4444"), "{log}");
-            run(&with_action(&f, GridAction::Stop)).await.unwrap();
+            run(&with_action(&fix, GridAction::Stop)).await.unwrap();
         }
 
         #[tokio::test]
         async fn a_grid_that_never_becomes_ready_is_stopped_and_reported() {
-            // Nothing answers on this port.
             let port = {
                 let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
                 listener.local_addr().unwrap().port()
             };
-            let mut f = fixture(GridRole::Hub, GridAction::Start, WAITS);
-            f.command.port = Some(port);
-            f.command.wait = Duration::from_millis(600);
+            let mut fix = fixture(GridRole::Hub, GridAction::Start, WAITS);
+            fix.command.port = Some(port);
+            fix.command.wait = Duration::from_millis(600);
 
-            let error = run(&f.command).await.unwrap_err().to_string();
+            let error = run(&fix.command).await.unwrap_err().to_string();
 
             assert!(error.contains("did not come up"), "{error}");
             assert!(error.contains("grid-hub.log"), "{error}");
-            let after = run(&with_action(&f, GridAction::Status)).await.unwrap();
+            let after = run(&with_action(&fix, GridAction::Status)).await.unwrap();
             assert_eq!(
                 after,
                 ["The Grid hub is not running."],
@@ -1185,18 +1206,16 @@ mod tests {
 
         #[tokio::test]
         async fn a_busy_port_is_refused_before_anything_is_started() {
-            // Something else already answers on the port; it would pass the
-            // readiness check for a Grid that then fails to start.
             let port = serve_ready().await;
-            let mut f = fixture(GridRole::Hub, GridAction::Start, WAITS);
-            f.command.port = Some(port);
-            f.command.skip_port_check = false;
+            let mut fix = fixture(GridRole::Hub, GridAction::Start, WAITS);
+            fix.command.port = Some(port);
+            fix.command.skip_port_check = false;
 
-            let error = run(&f.command).await.unwrap_err().to_string();
+            let error = run(&fix.command).await.unwrap_err().to_string();
 
             assert!(error.contains(&format!("port {port}")), "{error}");
             assert!(error.contains("already in use"), "{error}");
-            let process = GridProcess::new(&f.command.state_dir, GridRole::Hub);
+            let process = GridProcess::new(&fix.command.state_dir, GridRole::Hub);
             assert_eq!(process.state().unwrap(), RunState::NotRunning);
             assert!(!process.log_path().exists(), "nothing was started");
         }
@@ -1205,29 +1224,27 @@ mod tests {
         async fn a_free_port_passes_the_check() {
             let port = free_port().await;
             serve_ready_on_later(port);
-            let mut f = fixture(GridRole::Hub, GridAction::Start, WAITS);
-            f.command.port = Some(port);
-            f.command.skip_port_check = false;
+            let mut fix = fixture(GridRole::Hub, GridAction::Start, WAITS);
+            fix.command.port = Some(port);
+            fix.command.skip_port_check = false;
 
-            let lines = run(&f.command).await.unwrap();
+            let lines = run(&fix.command).await.unwrap();
 
             assert!(lines[0].contains("started (process"), "{lines:?}");
-            run(&with_action(&f, GridAction::Stop)).await.unwrap();
+            run(&with_action(&fix, GridAction::Stop)).await.unwrap();
         }
 
         #[tokio::test]
         async fn a_java_that_dies_at_once_is_reported_with_its_log() {
-            let mut f = fixture(
+            let mut fix = fixture(
                 GridRole::Hub,
                 GridAction::Start,
                 "echo 'Error: bad jar' >&2\nexit 2",
             );
-            f.command.port = Some(free_port().await);
+            fix.command.port = Some(free_port().await);
 
-            let error = run(&f.command).await.unwrap_err().to_string();
+            let error = run(&fix.command).await.unwrap_err().to_string();
 
-            // Caught by the first watch ("exited at once") or, on a busy machine
-            // where the script has not run yet, by the readiness wait.
             assert!(error.contains("exited"), "{error}");
             assert!(error.contains("bad jar"), "{error}");
         }
@@ -1236,16 +1253,16 @@ mod tests {
         async fn a_java_that_dies_later_is_reported_without_waiting_out_the_timeout() {
             // Alive for longer than the first watch (500 ms), so only the
             // readiness wait can notice that it ended.
-            let mut f = fixture(
+            let mut fix = fixture(
                 GridRole::Hub,
                 GridAction::Start,
                 "sleep 2\necho 'Error: late failure' >&2\nexit 2",
             );
-            f.command.port = Some(free_port().await);
-            f.command.wait = Duration::from_secs(60);
+            fix.command.port = Some(free_port().await);
+            fix.command.wait = Duration::from_secs(60);
             let began = std::time::Instant::now();
 
-            let error = run(&f.command).await.unwrap_err().to_string();
+            let error = run(&fix.command).await.unwrap_err().to_string();
 
             assert!(
                 began.elapsed() < Duration::from_secs(30),
@@ -1258,20 +1275,20 @@ mod tests {
 
         #[tokio::test]
         async fn stop_with_nothing_running_says_so() {
-            let f = fixture(GridRole::Hub, GridAction::Stop, WAITS);
-            let lines = run(&f.command).await.unwrap();
+            let fix = fixture(GridRole::Hub, GridAction::Stop, WAITS);
+            let lines = run(&fix.command).await.unwrap();
             assert_eq!(lines, ["The Grid hub is not running."]);
         }
 
         #[tokio::test]
         async fn a_node_with_a_bad_hub_address_is_refused_before_anything_starts() {
-            let mut f = fixture(GridRole::Node, GridAction::Start, WAITS);
-            f.command.hub = Some("ftp://nope".to_owned());
+            let mut fix = fixture(GridRole::Node, GridAction::Start, WAITS);
+            fix.command.hub = Some("ftp://nope".to_owned());
 
-            let error = run(&f.command).await.unwrap_err().to_string();
+            let error = run(&fix.command).await.unwrap_err().to_string();
 
             assert!(error.contains("not a Selenium Grid address"), "{error}");
-            let process = GridProcess::new(&f.command.state_dir, GridRole::Node);
+            let process = GridProcess::new(&fix.command.state_dir, GridRole::Node);
             assert_eq!(process.state().unwrap(), RunState::NotRunning);
         }
     }

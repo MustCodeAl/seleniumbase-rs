@@ -129,6 +129,19 @@ impl Geometry {
     }
 }
 
+/// Vendor checkbox center offsets `(dx, dy)` in CSS pixels relative to the widget top-left.
+const TURNSTILE_WIN_OFFSET: (f64, f64) = (27.0, 29.0);
+const TURNSTILE_OFFSET: (f64, f64) = (25.0, 32.0);
+const RECAPTCHA_WIN_OFFSET: (f64, f64) = (29.0, 35.0);
+const RECAPTCHA_OFFSET: (f64, f64) = (26.0, 35.0);
+const HCAPTCHA_OFFSET: (f64, f64) = (30.0, 36.0);
+const FRIENDLY_CAPTCHA_OFFSET: (f64, f64) = (27.0, 34.0);
+
+/// Bottom-right viewport heuristics matching the floating invisible reCAPTCHA badge.
+const INVISIBLE_RECAPTCHA_MIN_X: f64 = 1040.0;
+const INVISIBLE_RECAPTCHA_MIN_Y: f64 = 640.0;
+const INVISIBLE_RECAPTCHA_EDGE_MARGIN: f64 = 110.0;
+
 /// How far right of and below a widget's top-left corner its checkbox is
 /// centred, in CSS pixels, or `None` for the slider, which has no checkbox.
 ///
@@ -137,12 +150,12 @@ impl Geometry {
 /// for Turnstile and reCAPTCHA.
 fn checkbox_offset(captcha: Captcha, windows: bool) -> Option<(f64, f64)> {
     match captcha {
-        Captcha::Turnstile if windows => Some((27.0, 29.0)),
-        Captcha::Turnstile => Some((25.0, 32.0)),
-        Captcha::Recaptcha if windows => Some((29.0, 35.0)),
-        Captcha::Recaptcha => Some((26.0, 35.0)),
-        Captcha::Hcaptcha => Some((30.0, 36.0)),
-        Captcha::FriendlyCaptcha => Some((27.0, 34.0)),
+        Captcha::Turnstile if windows => Some(TURNSTILE_WIN_OFFSET),
+        Captcha::Turnstile => Some(TURNSTILE_OFFSET),
+        Captcha::Recaptcha if windows => Some(RECAPTCHA_WIN_OFFSET),
+        Captcha::Recaptcha => Some(RECAPTCHA_OFFSET),
+        Captcha::Hcaptcha => Some(HCAPTCHA_OFFSET),
+        Captcha::FriendlyCaptcha => Some(FRIENDLY_CAPTCHA_OFFSET),
         Captcha::DataDome => None,
     }
 }
@@ -150,10 +163,10 @@ fn checkbox_offset(captcha: Captcha, windows: bool) -> Option<(f64, f64)> {
 /// Whether a reCAPTCHA frame at `area` is the invisible badge, which floats
 /// in the bottom-right corner of the viewport and has no checkbox to click.
 fn looks_like_invisible_recaptcha(area: Rect, inner_width: f64, inner_height: f64) -> bool {
-    area.x > 1040.0
-        && area.y > 640.0
-        && (inner_width - area.x).abs() < 110.0
-        && (inner_height - area.y).abs() < 110.0
+    area.x > INVISIBLE_RECAPTCHA_MIN_X
+        && area.y > INVISIBLE_RECAPTCHA_MIN_Y
+        && (inner_width - area.x).abs() < INVISIBLE_RECAPTCHA_EDGE_MARGIN
+        && (inner_height - area.y).abs() < INVISIBLE_RECAPTCHA_EDGE_MARGIN
 }
 
 /// Where the pointer goes for a `captcha` widget occupying `area` (in
@@ -460,10 +473,6 @@ mod tests {
         height: 65.0,
     };
 
-    // ------------------------------------------------------------------
-    // The arithmetic
-    // ------------------------------------------------------------------
-
     #[test]
     fn a_framed_window_has_its_page_inside_the_side_frames_and_below_the_toolbar() {
         // 8px frames on both sides and at the bottom, a 92px toolbar.
@@ -670,10 +679,6 @@ mod tests {
         assert_eq!(pixels(Point { x: -0.4, y: -1.5 }), (0, -2));
         assert_eq!(pixels(Point { x: 1e12, y: -1e12 }), (i32::MAX, i32::MIN));
     }
-
-    // ------------------------------------------------------------------
-    // The pointer, against a recording fake
-    // ------------------------------------------------------------------
 
     #[derive(Debug, Clone, PartialEq)]
     enum Event {
@@ -888,10 +893,6 @@ mod tests {
         assert!(error.to_string().contains("the pointer is gone"), "{error}");
         assert!(!fake.events().contains(&Event::Press));
     }
-
-    // ------------------------------------------------------------------
-    // The DevTools side, against a mocked browser
-    // ------------------------------------------------------------------
 
     /// What the page answers: the widget script gets `widget`, the viewport
     /// script gets `view`.

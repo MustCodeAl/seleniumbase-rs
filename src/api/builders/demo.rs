@@ -108,9 +108,6 @@ pub(crate) trait DemoHost: Send + Sync + std::fmt::Debug {
         pause: Duration,
     ) -> CallFuture<'a, ()>;
 }
-// ---------------------------------------------------------------------------
-// The call builders.
-// ---------------------------------------------------------------------------
 
 /// Python's `highlight(selector, loops=None, scroll=True, timeout=None)`: wait
 /// for the element to be visible, scroll to it slowly, outline it and put it

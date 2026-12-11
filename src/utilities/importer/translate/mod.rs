@@ -24,6 +24,11 @@ mod tests;
 
 use tables::*;
 pub(in crate::utilities::importer) use tables::{Flavor, Lit, Obj, Translator, Ty, Var};
+
+const TODO_SNIPPET_MAX_LEN: usize = 120;
+const MAX_SLEEP_MS: f64 = 1.0e9;
+const MS_PER_SECOND: f64 = 1000.0;
+
 impl<'s> Translator<'s> {
     pub(super) fn new(flavor: Flavor, python: bool, source: &'s str) -> Self {
         Self {
@@ -126,7 +131,7 @@ impl<'s> Translator<'s> {
         } else {
             ImportSeverity::Warning
         };
-        let message = format!("{reason}: {}", one_line(text, 120));
+        let message = format!("{reason}: {}", one_line(text, TODO_SNIPPET_MAX_LEN));
         let diagnostic = ImportDiagnostic {
             line,
             severity,
@@ -172,10 +177,6 @@ impl<'s> Translator<'s> {
             )),
         }
     }
-
-    // ------------------------------------------------------------------
-    // Statements
-    // ------------------------------------------------------------------
 
     fn statement(&mut self, stmt: &Stmt) {
         self.current = (stmt.line, stmt.start, stmt.end);
@@ -349,17 +350,13 @@ impl<'s> Translator<'s> {
         Ok(())
     }
 
-    // ------------------------------------------------------------------
-    // Expressions
-    // ------------------------------------------------------------------
-
     fn eval(&mut self, expr: &Expr) -> TResult<Ev> {
         match expr {
             Expr::Await(inner) => self.eval(inner),
             Expr::Ident(name) => self.ident(name),
             Expr::Str(text) => Ok(Ev::Lit(Lit::Str(text.clone()))),
-            Expr::Num(n) => Ok(Ev::Lit(Lit::Num(*n))),
-            Expr::Bool(b) => Ok(Ev::Lit(Lit::Bool(*b))),
+            Expr::Num(value) => Ok(Ev::Lit(Lit::Num(*value))),
+            Expr::Bool(value) => Ok(Ev::Lit(Lit::Bool(*value))),
             Expr::Null | Expr::Undefined => Ok(Ev::Lit(Lit::Null)),
             Expr::Regex { pattern, flags } => Ok(Ev::Lit(Lit::Regex {
                 pattern: pattern.clone(),
@@ -386,24 +383,24 @@ impl<'s> Translator<'s> {
                 operand,
             } => match self.eval(operand)? {
                 Ev::Value(code, Ty::Bool) => Ok(Ev::Value(format!("!({code})"), Ty::Bool)),
-                Ev::Lit(Lit::Bool(b)) => Ok(Ev::Lit(Lit::Bool(!b))),
+                Ev::Lit(Lit::Bool(flag)) => Ok(Ev::Lit(Lit::Bool(!flag))),
                 _ => Err("negating this value is not converted".to_owned()),
             },
             Expr::Unary { op: "-", operand } => match operand.as_ref() {
-                Expr::Num(n) => Ok(Ev::Lit(Lit::Num(-n))),
+                Expr::Num(value) => Ok(Ev::Lit(Lit::Num(-value))),
                 _ => Err("this expression is not converted".to_owned()),
             },
             Expr::Binary { op: "+", .. } => self.concat(expr),
             Expr::Index { object, index } => {
                 let base = self.eval(object)?;
-                let n = self.number(index)?;
-                match (base, whole(n)) {
-                    (Ev::List(code), Some(n)) => Ok(Ev::Locator(format!("{code}.nth({n})"))),
-                    (Ev::List(code), None) if n == -1.0 => {
+                let idx = self.number(index)?;
+                match (base, whole(idx)) {
+                    (Ev::List(code), Some(pos)) => Ok(Ev::Locator(format!("{code}.nth({pos})"))),
+                    (Ev::List(code), None) if idx == -1.0 => {
                         Ok(Ev::Locator(format!("{code}.last()")))
                     }
-                    (Ev::List(code), None) if n < 0.0 => {
-                        let offset = ((-n) as usize).saturating_sub(1);
+                    (Ev::List(code), None) if idx < 0.0 => {
+                        let offset = ((-idx) as usize).saturating_sub(1);
                         Ok(Ev::Locator(format!("{code}.iter().rev().nth({offset})")))
                     }
                     _ => Err("indexing this value is not converted".to_owned()),
@@ -460,10 +457,10 @@ impl<'s> Translator<'s> {
     fn concat(&mut self, expr: &Expr) -> TResult<Ev> {
         let mut parts = Vec::new();
         let mut stack = vec![expr];
-        // Flatten left to right without recursion.
+        // Use an explicit stack to avoid stack overflow on long `+` chains.
         let mut flat = Vec::new();
-        while let Some(e) = stack.pop() {
-            match e {
+        while let Some(node) = stack.pop() {
+            match node {
                 Expr::Binary {
                     op: "+",
                     left,
@@ -479,14 +476,14 @@ impl<'s> Translator<'s> {
         let mut text = String::new();
         for part in flat {
             match self.eval(part)? {
-                Ev::Lit(Lit::Str(s)) => {
-                    text.push_str(&s);
-                    parts.push(rust_str(&s));
+                Ev::Lit(Lit::Str(literal)) => {
+                    text.push_str(&literal);
+                    parts.push(rust_str(&literal));
                 }
-                Ev::Lit(Lit::Num(n)) => {
-                    let s = super::parser::format_number(n);
-                    text.push_str(&s);
-                    parts.push(rust_str(&s));
+                Ev::Lit(Lit::Num(num)) => {
+                    let formatted = super::parser::format_number(num);
+                    text.push_str(&formatted);
+                    parts.push(rust_str(&formatted));
                 }
                 Ev::Value(code, Ty::Str | Ty::Count | Ty::Bool | Ty::Json) => {
                     all_literal = false;
@@ -508,8 +505,8 @@ impl<'s> Translator<'s> {
     /// Text where a `&str` is expected, as Rust.
     pub(super) fn text(&mut self, expr: &Expr) -> TResult<String> {
         match self.eval(expr)? {
-            Ev::Lit(Lit::Str(s)) => Ok(rust_str(&s)),
-            Ev::Lit(Lit::Num(n)) => Ok(rust_str(&super::parser::format_number(n))),
+            Ev::Lit(Lit::Str(literal)) => Ok(rust_str(&literal)),
+            Ev::Lit(Lit::Num(num)) => Ok(rust_str(&super::parser::format_number(num))),
             Ev::Value(code, Ty::Str) => Ok(format!("&{code}")),
             _ => {
                 Err("a value that is not text, where text is expected, is not converted".to_owned())
@@ -520,7 +517,7 @@ impl<'s> Translator<'s> {
     /// Text that must be known now (a selector, a role, a key).
     pub(super) fn literal_text(&mut self, expr: &Expr, what: &str) -> TResult<String> {
         match self.eval(expr)? {
-            Ev::Lit(Lit::Str(s)) => Ok(s),
+            Ev::Lit(Lit::Str(literal)) => Ok(literal),
             Ev::Lit(Lit::Regex { .. }) => Err(format!(
                 "a regular expression as the {what} is not converted"
             )),
@@ -532,19 +529,20 @@ impl<'s> Translator<'s> {
 
     pub(super) fn number(&mut self, expr: &Expr) -> TResult<f64> {
         match self.eval(expr)? {
-            Ev::Lit(Lit::Num(n)) if n.is_finite() => Ok(n),
+            Ev::Lit(Lit::Num(num)) if num.is_finite() => Ok(num),
             _ => Err("a value that is not a literal number is not converted".to_owned()),
         }
     }
 
     pub(super) fn whole_number(&mut self, expr: &Expr, what: &str) -> TResult<u64> {
-        let n = self.number(expr)?;
-        whole(n).ok_or_else(|| format!("{what} {n} is not a whole number the importer converts"))
+        let num = self.number(expr)?;
+        whole(num)
+            .ok_or_else(|| format!("{what} {num} is not a whole number the importer converts"))
     }
 
     pub(super) fn boolean(&mut self, expr: &Expr) -> TResult<bool> {
         match self.eval(expr)? {
-            Ev::Lit(Lit::Bool(b)) => Ok(b),
+            Ev::Lit(Lit::Bool(flag)) => Ok(flag),
             _ => Err("a value that is not a literal true or false is not converted".to_owned()),
         }
     }
@@ -640,11 +638,11 @@ impl<'s> Translator<'s> {
     }
 
     fn new_object(&mut self, callee: &Expr, args: &[Arg]) -> TResult<Ev> {
-        // `new Promise(r => setTimeout(r, 500))`: a sleep.
+        // Recognize the idiomatic JS sleep pattern `new Promise(r => setTimeout(r, ms))`.
         if matches!(callee, Expr::Ident(name) if name == "Promise")
             && let [Arg::Pos(Expr::Function(func))] = args
         {
-            let resolve = func.params.first().and_then(|p| p.name.as_deref());
+            let resolve = func.params.first().and_then(|param| param.name.as_deref());
             let body = match &func.body {
                 FnBody::Expr(expr) => Some(expr.as_ref()),
                 FnBody::Block(stmts) => match stmts.as_slice() {
@@ -658,10 +656,10 @@ impl<'s> Translator<'s> {
                 },
             };
             if let (Some(resolve), Some(Expr::Call { callee, args })) = (resolve, body)
-                && let (Expr::Ident(timer), [Arg::Pos(Expr::Ident(r)), Arg::Pos(delay)]) =
+                && let (Expr::Ident(timer), [Arg::Pos(Expr::Ident(callback)), Arg::Pos(delay)]) =
                     (callee.as_ref(), args.as_slice())
                 && timer == "setTimeout"
-                && r == resolve
+                && callback == resolve
             {
                 let ms = self.number(delay)?;
                 return self.sleep_ms(ms);
@@ -671,16 +669,16 @@ impl<'s> Translator<'s> {
     }
 
     fn sleep_ms(&mut self, ms: f64) -> TResult<Ev> {
-        if !(0.0..=1.0e9).contains(&ms) {
+        if !(0.0..=MAX_SLEEP_MS).contains(&ms) {
             return Err(format!("a wait of {ms} ms is not converted"));
         }
         let line = match whole(ms) {
-            Some(n) => {
-                format!("tokio::time::sleep(std::time::Duration::from_millis({n})).await;")
+            Some(millis) => {
+                format!("tokio::time::sleep(std::time::Duration::from_millis({millis})).await;")
             }
             None => format!(
                 "tokio::time::sleep(std::time::Duration::from_secs_f64({})).await;",
-                float(ms / 1000.0).unwrap_or_else(|| "0.0".to_owned())
+                float(ms / MS_PER_SECOND).unwrap_or_else(|| "0.0".to_owned())
             ),
         };
         Ok(code(line))
@@ -710,10 +708,6 @@ impl<'s> Translator<'s> {
             _ => Err(format!("`.{name}()` on a value is not converted")),
         }
     }
-
-    // ------------------------------------------------------------------
-    // Objects other than the page
-    // ------------------------------------------------------------------
 
     fn object_method(&mut self, obj: Obj, name: &str, args: &[Arg]) -> TResult<Ev> {
         match (obj, name) {
@@ -783,7 +777,7 @@ impl<'s> Translator<'s> {
             (Obj::Time | Obj::Asyncio, "sleep") => {
                 let args = Args::new(args)?;
                 let seconds = self.number(args.need(0, "the seconds")?)?;
-                self.sleep_ms(seconds * 1000.0)
+                self.sleep_ms(seconds * MS_PER_SECOND)
             }
             (Obj::Plugin | Obj::Module, _) => {
                 Err(format!("calling `{name}()` on a module is not converted"))
@@ -886,17 +880,17 @@ impl<'s> Translator<'s> {
         let mut values = Vec::new();
         for expr in &args.pos {
             match self.eval(expr)? {
-                Ev::Lit(Lit::Str(s)) => {
+                Ev::Lit(Lit::Str(literal)) => {
                     format.push("{}");
-                    values.push(rust_str(&s));
+                    values.push(rust_str(&literal));
                 }
-                Ev::Lit(Lit::Num(n)) => {
+                Ev::Lit(Lit::Num(num)) => {
                     format.push("{}");
-                    values.push(float(n).ok_or("a number that is not finite")?);
+                    values.push(float(num).ok_or("a number that is not finite")?);
                 }
-                Ev::Lit(Lit::Bool(b)) => {
+                Ev::Lit(Lit::Bool(flag)) => {
                     format.push("{}");
-                    values.push(b.to_string());
+                    values.push(flag.to_string());
                 }
                 Ev::Value(code, Ty::OptStr) => {
                     format.push("{:?}");
@@ -979,10 +973,6 @@ impl<'s> Translator<'s> {
         lines.extend(inner);
         Ok(Ev::Lines(lines))
     }
-
-    // ------------------------------------------------------------------
-    // The page
-    // ------------------------------------------------------------------
 
     fn page_method(&mut self, name: &str, raw: &[Arg]) -> TResult<Ev> {
         let args = Args::new(raw)?;

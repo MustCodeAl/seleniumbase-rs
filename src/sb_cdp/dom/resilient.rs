@@ -122,7 +122,7 @@ impl ResilientLocator {
 
         let cached_idx = self.cached_index.load(Ordering::Relaxed);
 
-        // 1. Try cached index first
+        // Prefer the last working selector to avoid re-scanning broken primaries.
         if let Some(sel) = self.candidates.get(cached_idx) {
             let loc = LocatorCore::new(self.tab.clone(), sel.clone());
             match action(loc).await {
@@ -138,7 +138,7 @@ impl ResilientLocator {
             }
         }
 
-        // 2. Iterate remaining candidates in order
+        // Fall back through the remaining candidates in declaration order.
         let mut first_error = None;
         for (idx, sel) in self.candidates.iter().enumerate() {
             if idx == cached_idx {
