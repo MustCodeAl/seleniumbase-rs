@@ -32,6 +32,7 @@ mod args;
 mod client;
 mod entry;
 mod env;
+mod error;
 mod external;
 #[path = "files/fsx.rs"]
 mod fsx;
