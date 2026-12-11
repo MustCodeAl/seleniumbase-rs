@@ -843,6 +843,7 @@ mod tests {
             .expect("continue with auth cancel");
 
         let commands = bidi_server.commands();
+        assert!(commands[0].id >= 1 && commands[1].id > commands[0].id);
         let methods: Vec<&str> = commands.iter().map(|cmd| cmd.method.as_str()).collect();
         assert_eq!(
             methods,

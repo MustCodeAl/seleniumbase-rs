@@ -214,8 +214,6 @@ fn apply_chromium_capabilities<C: ChromiumLikeCapabilities>(
     caps: &mut C,
     config: &BrowserConfig,
 ) -> Result<(), SeleniumBaseError> {
-    use thirtyfour::CapabilitiesHelper;
-
     crate::base::options::chromium::StealthOptions::from(config).apply_to(caps)?;
     if config.session.bidi {
         caps.enable_bidi()?;

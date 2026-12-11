@@ -172,6 +172,10 @@ fn read_request(stream: &mut TcpStream) -> Option<(String, String, Value)> {
     Some((method, target, body))
 }
 
+#[cfg(feature = "webdriver")]
+type BidiResponder =
+    Arc<dyn Fn(&SeenBidiCommand) -> Result<Value, (&'static str, &'static str)> + Send + Sync>;
+
 /// Recorded WebDriver BiDi JSON-RPC command frame received by [`MockBidiServer`].
 #[cfg(feature = "webdriver")]
 #[derive(Clone, Debug)]
@@ -211,9 +215,7 @@ impl MockBidiServer {
         let seen_clone = Arc::clone(&seen);
         let connections = Arc::new(Mutex::new(Vec::new()));
         let connections_clone = Arc::clone(&connections);
-        let respond: Arc<
-            dyn Fn(&SeenBidiCommand) -> Result<Value, (&'static str, &'static str)> + Send + Sync,
-        > = Arc::new(respond);
+        let respond: BidiResponder = Arc::new(respond);
 
         let task = tokio::spawn(async move {
             while let Ok((stream, _peer)) = listener.accept().await {
@@ -263,16 +265,17 @@ impl MockBidiServer {
                             params,
                         };
                         let reply = respond(&command);
+                        let reply_id = command.id;
                         seen.lock().expect("BiDi command log").push(command);
                         let payload = match reply {
                             Ok(result) => json!({
                                 "type": "success",
-                                "id": command_id,
+                                "id": reply_id,
                                 "result": result,
                             }),
                             Err((error_code, error_message)) => json!({
                                 "type": "error",
-                                "id": command_id,
+                                "id": reply_id,
                                 "error": error_code,
                                 "message": error_message,
                             }),
