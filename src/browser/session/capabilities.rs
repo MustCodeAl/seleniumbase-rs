@@ -89,7 +89,7 @@ fn keep_recorder_dialogs_open(caps: &mut thirtyfour::Capabilities, config: &Brow
 }
 
 /// What every browser's capabilities take from the settings: the page load
-/// strategy. Safari and Internet Explorer have nothing else to set.
+/// strategy and WebDriver BiDi (`webSocketUrl`).
 fn apply_generic_capabilities(
     caps: &mut impl thirtyfour::CapabilitiesHelper,
     config: &BrowserConfig,
@@ -111,14 +111,11 @@ fn apply_firefox_capabilities(
     caps: &mut thirtyfour::FirefoxCapabilities,
     config: &BrowserConfig,
 ) -> Result<(), SeleniumBaseError> {
-    use thirtyfour::CapabilitiesHelper;
     add_firefox_arguments(caps, config)?;
     if let Some(binary) = &config.browser.executable_path {
         caps.set_firefox_binary(&binary.to_string_lossy())?;
     }
-    if let Some(strategy) = config.session.page_load_strategy {
-        caps.set_page_load_strategy(strategy.into())?;
-    }
+    apply_generic_capabilities(caps, config)?;
     let preferences = firefox_preferences_for(config)?;
     if !preferences.is_empty() {
         let preferences: thirtyfour::common::capabilities::firefox::FirefoxPreferences =
@@ -216,7 +213,13 @@ fn apply_chromium_capabilities<C: ChromiumLikeCapabilities>(
     caps: &mut C,
     config: &BrowserConfig,
 ) -> Result<(), SeleniumBaseError> {
-    crate::base::options::chromium::StealthOptions::from(config).apply_to(caps)
+    use thirtyfour::CapabilitiesHelper;
+
+    crate::base::options::chromium::StealthOptions::from(config).apply_to(caps)?;
+    if config.session.bidi {
+        caps.enable_bidi()?;
+    }
+    Ok(())
 }
 
 /// Capabilities that attach a new WebDriver session to an already-running
@@ -575,5 +578,40 @@ mod capability_tests {
             caps["moz:firefoxOptions"]["args"],
             json!(["-headless", "-private"])
         );
+    }
+
+    #[test]
+    fn bidi_enables_websocket_url_for_firefox_chrome_and_edge() {
+        for browser in [
+            Browser::Firefox,
+            Browser::Chrome,
+            Browser::Chromium,
+            Browser::Edge,
+            Browser::Brave,
+            Browser::Safari,
+        ] {
+            let enabled = BrowserConfig::builder()
+                .browser(browser)
+                .bidi(true)
+                .build()
+                .expect("a valid config");
+            let caps = caps_json(&enabled);
+            assert_eq!(
+                caps.get("webSocketUrl"),
+                Some(&json!(true)),
+                "{browser:?} with bidi=true must ask for webSocketUrl: {caps}"
+            );
+
+            let disabled = BrowserConfig::builder()
+                .browser(browser)
+                .bidi(false)
+                .build()
+                .expect("a valid config");
+            let caps_off = caps_json(&disabled);
+            assert!(
+                caps_off.get("webSocketUrl").is_none(),
+                "{browser:?} with bidi=false must not ask for webSocketUrl: {caps_off}"
+            );
+        }
     }
 }
