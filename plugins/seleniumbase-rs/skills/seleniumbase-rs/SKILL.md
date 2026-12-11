@@ -1,7 +1,7 @@
 ---
 name: seleniumbase-rs
 description: >-
-  Use SeleniumBaseRust (seleniumbase-rs v0.16.0) to write, run, migrate, and
+  Use SeleniumBaseRust (seleniumbase-rs v0.16.1) to write, run, migrate, and
   debug Rust browser automation and end-to-end tests (Pure CDP via
   seleniumbase-rs-cdp and WebDriver via BaseCase), run the sbrs CLI and
   sbrs-mcp servers, or integrate seleniumbase-rs-stealth,
@@ -13,13 +13,13 @@ license: MIT
 compatibility: Rust 1.100+ for library use; sbrs and sbrs-mcp binaries on PATH for CLI and MCP workflows.
 ---
 
-# SeleniumBaseRust (`v0.16.0`)
+# SeleniumBaseRust (`v0.16.1`)
 
 Rust browser automation and testing toolkit with two engines: **Pure CDP** (driverless Chrome/Chromium/Edge/Brave/Opera/Comet over Chrome DevTools Protocol) and **WebDriver** (`BaseCase` over `thirtyfour` with UC Mode).
 
 ## Non-Negotiable Rules
 
-1. **Never install from crates.io:** `seleniumbase-rs` is published on GitHub (not crates.io). Pin a release tag such as `tag = "v0.16.0"` in `Cargo.toml` (requires **Rust 1.100+**).
+1. **Never install from crates.io:** `seleniumbase-rs` is published on GitHub (not crates.io). Pin a release tag such as `tag = "v0.16.1"` in `Cargo.toml` (requires **Rust 1.100+**).
 2. **Never add `tokio`, `thirtyfour`, `serde_json`, or `rstest` directly** just to use `seleniumbase-rs`. Use the crate's re-exports: `seleniumbase_rs::tokio`, `seleniumbase_rs::json`, `seleniumbase_rs::testing::rstest`, and `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`).
 3. **Zero `get_*` getters:** Rust drops Python SeleniumBase's `get_` prefix (C-GETTER). Always call `text()`, `title()`, `current_url()`, `attribute()`, `html()`, `page_source()`, `cookies()`, and `window_size()`. Never write `get_text()`, `get_title()`, or `get_current_url()`.
 4. **No blind `sleep` calls for UI readiness:** Use auto-retrying assertions (`assert_text`, `assert_element`, `page.locator(...).expect().to_be_visible()`, `page.expect().to_have_title(...)`, `wait_for_*`) instead of fixed sleeps.
@@ -44,14 +44,14 @@ Pure CDP only (fastest compile, no WebDriver binary required):
 
 ```toml
 [dependencies]
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.0" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.1" }
 ```
 
 Full `seleniumbase-rs` with `testing` fixtures:
 
 ```toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.0", features = ["testing"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.1", features = ["testing"] }
 ```
 
 ## Step 2: Core Code Patterns

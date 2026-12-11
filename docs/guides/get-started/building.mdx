@@ -120,14 +120,14 @@ workspace layout, the checks, the real-Chrome tests and build problems), see
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.16.0): install Rust 1.100 (rustup), a C compiler and Google Chrome, then clone the repository and run `cargo build --bin sbrs` and `sbrs doctor`. Without a checkout, use `brew install mustcodeal/tap/sbrs` or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --locked`. Release archives ship for five platforms (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), which `cargo binstall` and mise's `github:` backend install directly (see [Install sbrs with mise](#install-sbrs-with-mise)). The library defaults to `default = ["webdriver"]` so both `BaseCase` and `sb_cdp` work out of the box; set `default-features = false` or depend on `seleniumbase-rs-cdp` (`crates/cdp`) for Pure CDP with zero `thirtyfour` or driver downloaders. The command-line package `seleniumbase-rs-cli` turns on `pdf`, `mcp-server`, `mcp-client`, and `plugins-builtin` by default. With `[tool_alias] sbrs = "github:MustCodeAl/seleniumbase-rs"` in `mise.toml`, `mise ls-remote sbrs` lists the release versions and `mise use -g sbrs@0.16.0` installs `sbrs` and `sbrs-mcp` onto `PATH`; or build from source with `cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.16.0`. mise installs no completions; the archive holds them in `completions/` under `mise where sbrs`, and `sbrs completions <shell>` writes them for any install.
+Summary for AI exports (v0.16.1): install Rust 1.100 (rustup), a C compiler and Google Chrome, then clone the repository and run `cargo build --bin sbrs` and `sbrs doctor`. Without a checkout, use `brew install mustcodeal/tap/sbrs` or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --locked`. Release archives ship for five platforms (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), which `cargo binstall` and mise's `github:` backend install directly (see [Install sbrs with mise](#install-sbrs-with-mise)). The library defaults to `default = ["webdriver"]` so both `BaseCase` and `sb_cdp` work out of the box; set `default-features = false` or depend on `seleniumbase-rs-cdp` (`crates/cdp`) for Pure CDP with zero `thirtyfour` or driver downloaders. The command-line package `seleniumbase-rs-cli` turns on `pdf`, `mcp-server`, `mcp-client`, and `plugins-builtin` by default. With `[tool_alias] sbrs = "github:MustCodeAl/seleniumbase-rs"` in `mise.toml`, `mise ls-remote sbrs` lists the release versions and `mise use -g sbrs@0.16.1` installs `sbrs` and `sbrs-mcp` onto `PATH`; or build from source with `cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.16.1`. mise installs no completions; the archive holds them in `completions/` under `mise where sbrs`, and `sbrs completions <shell>` writes them for any install.
 
 </Visibility>
 
 {/* auto-sync:START build-metadata */}
 | Property | Current value |
 | --- | --- |
-| Workspace version | `0.16.0` |
+| Workspace version | `0.16.1` |
 | Rust edition / MSRV | Edition `2024`, Rust `1.100` |
 | Library default features | `webdriver` |
 | CLI default features (`seleniumbase-rs-cli`) | `pdf`, `mcp-server`, `mcp-client`, `plugins-builtin` |
@@ -459,7 +459,7 @@ Then run:
 
 ```bash Terminal
 mise ls-remote sbrs
-mise use -g sbrs@0.16.0
+mise use -g sbrs@0.16.1
 ```
 
 [Install sbrs with mise](#install-sbrs-with-mise) below covers upgrades, completions, and building from a git tag with `cargo:`.
@@ -505,7 +505,7 @@ Then list and install versions with `sbrs`:
 
 ```bash Terminal
 mise ls-remote sbrs
-mise use -g sbrs@0.16.0
+mise use -g sbrs@0.16.1
 sbrs --version
 sbrs-mcp --version
 ```
@@ -521,7 +521,7 @@ ARM64) or you want custom Cargo features, mise's `cargo:` backend builds
 
 ```bash Terminal
 mise use -g rust@1.100
-mise use -g 'cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.16.0'
+mise use -g 'cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.16.1'
 ```
 
 Add `features = ["tui"]` to the tool's options for the terminal UI. A git source

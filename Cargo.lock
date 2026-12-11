@@ -1835,7 +1835,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2743,7 +2743,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.62.2",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -3879,7 +3879,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4878,7 +4878,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5661,7 +5661,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5730,7 +5730,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5909,7 +5909,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "anstream",
  "argon2",
@@ -5985,14 +5985,14 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-cdp"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "seleniumbase-rs",
 ]
 
 [[package]]
 name = "seleniumbase-rs-cli"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "anstream",
  "anstyle",
@@ -6021,7 +6021,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-own-imports"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "rstest-bdd",
  "seleniumbase-rs",
@@ -6029,7 +6029,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-playwright"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "rustwright",
  "seleniumbase-rs",
@@ -6039,7 +6039,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "async-trait",
  "serde",
@@ -6050,7 +6050,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin-batcher"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "futures-util",
  "seleniumbase-rs-plugin",
@@ -6061,7 +6061,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin-block-resources"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde_json",
@@ -6070,7 +6070,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin-browser"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "ring",
  "seleniumbase-rs-plugin",
@@ -6082,7 +6082,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin-crawler"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde",
@@ -6094,7 +6094,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin-crx"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde",
@@ -6108,7 +6108,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin-extractor"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "scraper",
  "seleniumbase-rs-plugin",
@@ -6120,7 +6120,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin-fetcher"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde",
@@ -6130,7 +6130,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin-imap"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "async-imap",
  "futures-util",
@@ -6147,7 +6147,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin-json-capture"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde",
@@ -6158,7 +6158,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin-proxy-health"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde",
@@ -6169,7 +6169,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin-response-cache"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde",
@@ -6182,7 +6182,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugin-shield"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "ring",
  "seleniumbase-rs-plugin",
@@ -6195,7 +6195,7 @@ dependencies = [
 [[package]]
 name = "seleniumbase-rs-plugins-builtin"
 version = "0.13.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=674948e6d4936a63bc71196c3a7c13a493e8b95d#674948e6d4936a63bc71196c3a7c13a493e8b95d"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=0787189fe6fcc45c810f2e2cf41cf0058b653647#0787189fe6fcc45c810f2e2cf41cf0058b653647"
 dependencies = [
  "seleniumbase-rs-plugin",
  "seleniumbase-rs-plugin-batcher",
@@ -6866,10 +6866,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6910,7 +6910,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
 dependencies = [
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -8466,7 +8466,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -9204,7 +9204,7 @@ dependencies = [
  "indexmap",
  "libc",
  "memchr",
- "nix 0.32.0",
+ "nix 0.31.4",
  "typed-path",
  "windows-sys 0.61.2",
  "zeroize",

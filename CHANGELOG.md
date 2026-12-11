@@ -8,9 +8,13 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-10
+
 ### Changed
 
-- **Enabled all 15 opt-in `deslopfy` rules and cleaned stylistic/comment debt (`deslopfy.toml`, `src/`, `crates/cli/`, `examples/`, `tests/`)**: Enabled all 15 opt-in lint rules with zero violations, zero baselines, and zero inline suppressions; reduced `short-ident` (`677` -> `397`), `magic-number` (`850` -> `581`), and `comment-without-why` (`2439` -> `2409`) findings alongside decorative banner and restating-comment cleanup; implemented PEP 695 soft-keyword `type Name = Type` and `type Name[T] = Type` parsing in the Python test importer (`src/utilities/importer/pyconv/parse.rs`); and refreshed `Cargo.lock` dependencies (including `serde_json` `1.0.157`).
+- **Enabled all 15 opt-in `deslopfy` rules and cleaned stylistic/comment debt (`deslopfy.toml`, `src/`, `crates/cli/`, `examples/`, `tests/`)**: Enabled all 15 opt-in lint rules with zero violations, zero baselines, and zero inline suppressions; reduced `short-ident` (`677` -> `397`), `magic-number` (`850` -> `581`), and `comment-without-why` (`2439` -> `2409`) findings alongside decorative banner and restating-comment cleanup.
+- **PEP 695 soft-keyword type alias parsing in Python importer (`src/utilities/importer/pyconv/parse.rs`)**: Implemented `type Name = Type` and generic `type Name[T] = Type` statement parsing while preserving `type(...)` and `type = ...` expression handling.
+- **Updated `seleniumbase-rs-plugins` pin and `Cargo.lock` (`Cargo.toml`, `Cargo.lock`)**: Updated optional `seleniumbase-rs-plugin*` dependencies to `0787189fe6fcc45c810f2e2cf41cf0058b653647` (`0.13.0`) and refreshed `Cargo.lock` dependencies (including `serde_json` `1.0.157` and `rmcp` `3.13.0`).
 
 ## [0.16.0] - 2026-12-03
 
