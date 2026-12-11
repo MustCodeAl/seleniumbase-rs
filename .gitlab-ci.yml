@@ -121,7 +121,7 @@ variables:
   MISE_VERSION: "v2026.12.0"
   MISE_INSTALL_PATH: /usr/local/bin/mise
   # The mr-boxington (mbx) release fetched for non-release Rust jobs.
-  MBX_VERSION: "v1.32.0"
+  MBX_VERSION: "v2.0.1"
 
 # When a job is added to a pipeline. Merge requests and the default branch run it by itself; a
 # pipeline made by hand holds it as a manual job that does not block the pipeline.
