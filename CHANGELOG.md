@@ -8,6 +8,25 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+### Added
+
+- **WebDriver BiDi preload scripts, emulation overrides, and proxy auth (`src/browser/session/bidi.rs`, `src/api/base_case_impls/base_case_impl_bidi.rs`, `src/lib.rs`)**: Added `bidi_add_preload_script`, `bidi_remove_preload_script`, `bidi_set_geolocation_override`, `bidi_set_locale_override`, `bidi_set_forced_colors_mode_theme_override`, and `bidi_continue_with_auth` on `BrowserSession` and `BaseCase`, wrapping `thirtyfour` `0.38.3` `script.addPreloadScript` / `script.removePreloadScript`, `emulation.*`, and `network.continueWithAuth`. Re-exported `AuthAction`, `AuthCredentials`, `ForcedColorsModeTheme`, `GeolocationCoordinates`, `InterceptGuard`, `InterceptPhase`, `PreloadScriptId`, and `RequestId`. Added a loopback `MockBidiServer` for offline BiDi wire tests.
+- **`Browser::Vivaldi` and Firefox / Vivaldi binary discovery (`src/foundation/base/types/kind.rs`, `src/foundation/base/platform/binaries.rs`, `crates/cli/src/sbrs_bin/args_types.rs`)**: Added a Chromium-based `Vivaldi` browser (`--browser vivaldi`, driven by chromedriver) and macOS / Linux / Windows install locations for Firefox and Vivaldi.
+
+### Changed
+
+- **Firefox plugin hooks use BiDi preload scripts (`src/browser/plugin_hooks/mod.rs`, `src/browser/session/plugins.rs`)**: With BiDi on, Firefox `DriverPage::add_init_script` registers a `script.addPreloadScript` that runs before page scripts instead of replaying after load (the post-load fallback stays for `bidi = false`). Firefox hooks may now set or clear an unauthenticated proxy; a proxy with a login is still refused.
+- **`sbrs --fingerprint <FILE>` on Firefox turns on BiDi (`crates/cli/src/sbrs_bin/handlers.rs`, `crates/cli/src/sbrs.rs`)** so the stealth plugin can install its persona as a preload script; help text, completions, and man page updated.
+- **`MOBILE_USER_AGENT` now claims Chrome 159 (`src/foundation/base/options/core/device.rs`)**, the current Chrome Stable (`159.0.8154.59`).
+- **GitLab CI fetches `mbx` `v2.0.1` (`.gitlab-ci.yml`)**; `Cargo.lock` refreshed to the latest compatible versions.
+
+### Fixed
+
+- **BiDi `webSocketUrl` capability on Firefox and Chromium (`src/browser/session/capabilities.rs`)**: `bidi = true` asked for BiDi only on the generic path; Firefox, Chrome, Edge, and the other Chromium browsers now send `webSocketUrl: true` too.
+- **`after_navigation` hooks on `back`, `forward`, and `refresh` (`src/browser/session/ops/navigation.rs`)**: they ran only after `goto`, so page scripts were not replayed after history navigation or a reload.
+- **`mise.toml` no longer asks for `mise trust` when the crate is built as a git dependency**: removed `monorepo_root`, `[monorepo]`, and `[tool_alias]`, each of which made mise shims refuse to run `rustc` inside Cargo's untrusted git checkout.
+- **GitLab CI failures**: `--features gui` failed to compile (`WindowBounds` / `WindowState` imported from the wrong module in `src/sb_cdp/captcha/gui.rs`); `sb_cdp_parity_mock` tests broke on headless Linux (`DISPLAY=`) because the headless user-agent probe shifted the recorded `Runtime.evaluate` calls; the `#good` button in `accessibility_chrome` missed WCAG 2.2 `target-size` with Linux fonts.
+
 ## [0.16.1] - 2026-12-10
 
 ### Changed
