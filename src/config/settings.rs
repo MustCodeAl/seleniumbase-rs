@@ -233,7 +233,7 @@ impl Settings {
     /// file; `None` when the settings name none.
     /// Checks that the fingerprint file the settings name, if any, exists and is a JSON object.
     ///
-    /// Full fingerprint schema validation lives in `seleniumbase-rs-evasion`.
+    /// Full fingerprint schema validation lives in `seleniumbase-rs-stealth`.
     ///
     /// # Errors
     ///

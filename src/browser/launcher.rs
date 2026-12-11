@@ -642,7 +642,7 @@ impl std::fmt::Debug for ChromedriverPlan {
 ///
 /// A driver version named with
 /// [`driver_version`](crate::BrowserConfigBuilder::driver_version) is pinned. Brave,
-/// Comet, Chrome for Testing and `chrome-headless-shell` follow the version of
+/// Comet, Vivaldi, Chrome for Testing and `chrome-headless-shell` follow the version of
 /// their own program, since the Chrome that is installed is not the browser they
 /// run. A proxy for downloads
 /// ([`proxy_for_driver_download`](crate::BrowserConfigBuilder::proxy_for_driver_download))
@@ -651,7 +651,11 @@ pub(crate) fn chromedriver_plan(config: &BrowserConfig) -> ChromedriverPlan {
     let proxy = download_proxy(config);
     let runs_its_own_browser = matches!(
         config.browser.kind,
-        Browser::Brave | Browser::Comet | Browser::ChromeForTesting | Browser::ChromeHeadlessShell
+        Browser::Brave
+            | Browser::Comet
+            | Browser::Vivaldi
+            | Browser::ChromeForTesting
+            | Browser::ChromeHeadlessShell
     );
     let version = config.session.driver_version.clone().or_else(|| {
         (runs_its_own_browser || proxy.is_some()).then_some(DriverVersion::MatchBrowser)
@@ -882,6 +886,7 @@ mod driver_program_tests {
             (Browser::Edge, DriverProgram::Msedgedriver),
             (Browser::Brave, DriverProgram::Chromedriver),
             (Browser::Comet, DriverProgram::Chromedriver),
+            (Browser::Vivaldi, DriverProgram::Chromedriver),
             (Browser::ChromeForTesting, DriverProgram::Chromedriver),
             (Browser::ChromeHeadlessShell, DriverProgram::Chromedriver),
             (Browser::Opera, DriverProgram::Operadriver),
@@ -936,6 +941,7 @@ mod driver_program_tests {
         for browser in [
             Browser::Brave,
             Browser::Comet,
+            Browser::Vivaldi,
             Browser::ChromeForTesting,
             Browser::ChromeHeadlessShell,
         ] {

@@ -354,13 +354,14 @@ mod ad_block_tests {
     use crate::base::config::Browser;
     use crate::common::webdriver_mock::{MockWebDriver, Reply};
 
-    const CHROMIUM: [Browser; 8] = [
+    const CHROMIUM: [Browser; 9] = [
         Browser::Chrome,
         Browser::Chromium,
         Browser::Edge,
         Browser::Brave,
         Browser::Comet,
         Browser::Opera,
+        Browser::Vivaldi,
         Browser::ChromeForTesting,
         Browser::ChromeHeadlessShell,
     ];

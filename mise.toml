@@ -9,11 +9,6 @@
 # This file is the repository's one task runner (the justfile it replaced is gone). A task that
 # takes arguments says how in the comment above it.
 
-monorepo_root = true
-
-[monorepo]
-config_roots = ["apps/sbrs-desktop"]
-
 [tools]
 # The crate's rust-version; the msrv CI job and the Dockerfile move with it.
 # clippy and rustfmt come from rust-toolchain.toml: a tool option such as
@@ -26,13 +21,11 @@ node = "lts"
 mdbook = "0.5"
 cargo-deny = "0.20"
 
-[tool_alias]
-sbrs = "github:MustCodeAl/seleniumbase-rs"
-
-# No [env] section: mise asks people to trust a config file that sets
-# environment variables, and that would also stop builds of this crate as a git
-# dependency (Cargo builds it inside its checkout, where this file is). The
-# build settings are set per task instead, which needs no trust.
+# No [env], [monorepo]/monorepo_root, or [tool_alias] sections: mise asks people
+# to trust a config file that sets any of them, and that stops builds of this
+# crate as a git dependency when `rustc` / `cargo` run via mise shims inside
+# Cargo's git checkout (where this file lives). Task env settings live on
+# individual tasks instead, which needs no trust.
 
 [tasks.fmt]
 description = "Check formatting"

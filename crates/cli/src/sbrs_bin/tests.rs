@@ -935,7 +935,7 @@ mod usage_spec_tests {
             let browser = BrowserArg::from_choice(word).expect("a listed word names a browser");
             assert_eq!(browser.name(), *word);
         }
-        assert_eq!(BrowserArg::CHOICES.len(), 11);
+        assert_eq!(BrowserArg::CHOICES.len(), 12);
     }
 
     /// The repository file `relative` against what the declarations generate. With
@@ -1313,5 +1313,48 @@ mod page_cli_tests {
         let here = std::env::current_dir().unwrap();
         let local = start_page_url(&here.display().to_string()).unwrap();
         assert!(local.starts_with("file://"), "{local}");
+    }
+
+    #[test]
+    fn firefox_with_fingerprint_enables_bidi_and_vivaldi_uses_cdp() {
+        let dir = tempfile::tempdir().unwrap();
+        let config_path = dir.path().join("settings.toml");
+        std::fs::write(&config_path, "").unwrap();
+        let fingerprint_path = dir.path().join("fingerprint.json");
+        std::fs::write(&fingerprint_path, "{}").unwrap();
+
+        let firefox_args = parse(&[
+            "sbrs",
+            "--config",
+            config_path.to_str().unwrap(),
+            "--browser",
+            "firefox",
+            "--fingerprint",
+            fingerprint_path.to_str().unwrap(),
+            "open",
+            "https://example.test/",
+        ]);
+        let firefox = prepare_browser_run(&firefox_args).expect("prepares Firefox fingerprint run");
+        assert_eq!(firefox.config.browser.kind, Browser::Firefox);
+        assert_eq!(firefox.config.session.mode, Some(DriverMode::WebDriver));
+        assert!(
+            firefox.config.session.bidi,
+            "Firefox --fingerprint must automatically enable WebDriver BiDi"
+        );
+
+        let vivaldi_args = parse(&[
+            "sbrs",
+            "--config",
+            config_path.to_str().unwrap(),
+            "--browser",
+            "vivaldi",
+            "--fingerprint",
+            fingerprint_path.to_str().unwrap(),
+            "open",
+            "https://example.test/",
+        ]);
+        let vivaldi = prepare_browser_run(&vivaldi_args).expect("prepares Vivaldi fingerprint run");
+        assert_eq!(vivaldi.config.browser.kind, Browser::Vivaldi);
+        assert_eq!(vivaldi.config.session.mode, Some(DriverMode::Cdp));
     }
 }

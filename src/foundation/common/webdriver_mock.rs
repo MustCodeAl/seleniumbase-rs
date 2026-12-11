@@ -171,3 +171,161 @@ fn read_request(stream: &mut TcpStream) -> Option<(String, String, Value)> {
         serde_json::from_slice(&buffer[header_end..header_end + length]).unwrap_or(Value::Null);
     Some((method, target, body))
 }
+
+#[cfg(feature = "webdriver")]
+type BidiResponder =
+    Arc<dyn Fn(&SeenBidiCommand) -> Result<Value, (&'static str, &'static str)> + Send + Sync>;
+
+/// Recorded WebDriver BiDi JSON-RPC command frame received by [`MockBidiServer`].
+#[cfg(feature = "webdriver")]
+#[derive(Clone, Debug)]
+pub struct SeenBidiCommand {
+    pub id: u64,
+    pub method: String,
+    pub params: Value,
+}
+
+/// Minimal loopback WebDriver BiDi WebSocket server for offline tests.
+#[cfg(feature = "webdriver")]
+pub struct MockBidiServer {
+    url: String,
+    seen: Arc<Mutex<Vec<SeenBidiCommand>>>,
+    task: tokio::task::JoinHandle<()>,
+    connections: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>>,
+}
+
+#[cfg(feature = "webdriver")]
+impl MockBidiServer {
+    /// Starts a loopback WebSocket server accepting BiDi commands and passing each
+    /// [`SeenBidiCommand`] to `respond`, which returns `Ok(result)` or `Err((error_code, message))`.
+    pub async fn start(
+        respond: impl Fn(&SeenBidiCommand) -> Result<Value, (&'static str, &'static str)>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::Message;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback BiDi port");
+        let address = listener.local_addr().expect("bound BiDi address");
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let seen_clone = Arc::clone(&seen);
+        let connections = Arc::new(Mutex::new(Vec::new()));
+        let connections_clone = Arc::clone(&connections);
+        let respond: BidiResponder = Arc::new(respond);
+
+        let task = tokio::spawn(async move {
+            while let Ok((stream, _peer)) = listener.accept().await {
+                let seen = Arc::clone(&seen_clone);
+                let respond = Arc::clone(&respond);
+                let conn_task = tokio::spawn(async move {
+                    let ws_stream = match tokio_tungstenite::accept_async(stream).await {
+                        Ok(ws_stream) => ws_stream,
+                        Err(error) => {
+                            tracing::debug!(%error, "mock BiDi WebSocket handshake failed");
+                            return;
+                        }
+                    };
+                    let (mut sink, mut stream) = ws_stream.split();
+                    while let Some(next_message) = stream.next().await {
+                        let message = match next_message {
+                            Ok(message) => message,
+                            Err(error) => {
+                                tracing::debug!(%error, "mock BiDi WebSocket read failed");
+                                break;
+                            }
+                        };
+                        let text = match message {
+                            Message::Text(text) => text.to_string(),
+                            Message::Close(_) => break,
+                            _ => continue,
+                        };
+                        let frame = match serde_json::from_str::<Value>(&text) {
+                            Ok(frame) => frame,
+                            Err(error) => {
+                                tracing::debug!(%error, "mock BiDi received invalid JSON");
+                                continue;
+                            }
+                        };
+                        let Some(command_id) = frame.get("id").and_then(Value::as_u64) else {
+                            continue;
+                        };
+                        let method = frame
+                            .get("method")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_owned();
+                        let params = frame.get("params").cloned().unwrap_or(Value::Null);
+                        let command = SeenBidiCommand {
+                            id: command_id,
+                            method,
+                            params,
+                        };
+                        let reply = respond(&command);
+                        let reply_id = command.id;
+                        seen.lock().expect("BiDi command log").push(command);
+                        let payload = match reply {
+                            Ok(result) => json!({
+                                "type": "success",
+                                "id": reply_id,
+                                "result": result,
+                            }),
+                            Err((error_code, error_message)) => json!({
+                                "type": "error",
+                                "id": reply_id,
+                                "error": error_code,
+                                "message": error_message,
+                            }),
+                        };
+                        if sink
+                            .send(Message::Text(payload.to_string().into()))
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                });
+                connections_clone
+                    .lock()
+                    .expect("BiDi connection list")
+                    .push(conn_task);
+            }
+        });
+
+        Self {
+            url: format!("ws://{address}"),
+            seen,
+            task,
+            connections,
+        }
+    }
+
+    /// WebSocket URL (`ws://127.0.0.1:<port>`) suitable for `webSocketUrl` capabilities.
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    /// All BiDi commands received so far, oldest first.
+    pub fn commands(&self) -> Vec<SeenBidiCommand> {
+        self.seen.lock().expect("BiDi command log").clone()
+    }
+}
+
+#[cfg(feature = "webdriver")]
+impl Drop for MockBidiServer {
+    fn drop(&mut self) {
+        self.task.abort();
+        for handle in self
+            .connections
+            .lock()
+            .expect("BiDi connection list")
+            .drain(..)
+        {
+            handle.abort();
+        }
+    }
+}

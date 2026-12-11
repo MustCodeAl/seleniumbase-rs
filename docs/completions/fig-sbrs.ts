@@ -3998,7 +3998,7 @@ const completionSpec: Fig.Spec = {
       isPersistent: true,
       args: {
         name: "browser",
-        suggestions: ["chrome", "chromium", "edge", "firefox", "brave", "comet", "opera", "safari", "ie", "cft", "chs"],
+        suggestions: ["chrome", "chromium", "edge", "firefox", "brave", "comet", "opera", "vivaldi", "safari", "ie", "cft", "chs"],
       },
     },
     {

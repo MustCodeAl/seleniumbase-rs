@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::report::InstallError;
+use super::error::InstallError;
 
 /// A command to run, or to show.
 #[derive(Clone, Debug, Eq, PartialEq)]

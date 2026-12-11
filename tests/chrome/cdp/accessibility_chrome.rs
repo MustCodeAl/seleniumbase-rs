@@ -36,7 +36,7 @@ const VIOLATIONS_HTML: &str = r#"<!doctype html>
   <main>
     <div id="good">
       <h1>Good Section</h1>
-      <button type="button">Close</button>
+      <button type="button" style="min-width: 28px; min-height: 28px;">Close</button>
     </div>
     <div id="bad">
       <img id="missing-alt" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==">

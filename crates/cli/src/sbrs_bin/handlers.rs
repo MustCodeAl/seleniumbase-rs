@@ -657,6 +657,9 @@ pub(crate) fn prepare_browser_run(args: &Cli) -> Result<PreparedRun, Box<dyn std
         DriverMode::WebDriver
     };
     let mode = settings.session.mode.unwrap_or(default_mode);
+    if settings.fingerprint.file.is_some() && config.browser.kind == Browser::Firefox {
+        config.session.bidi = true;
+    }
     if let Some(url) = args.webdriver.as_deref() {
         config.session.webdriver_url = Some(url.to_owned());
     }
