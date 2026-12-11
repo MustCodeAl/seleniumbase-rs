@@ -20,6 +20,7 @@ fn every_browser_has_a_family_but_internet_explorer() {
         Browser::Brave,
         Browser::Comet,
         Browser::Opera,
+        Browser::Vivaldi,
         Browser::ChromeForTesting,
         Browser::ChromeHeadlessShell,
     ] {

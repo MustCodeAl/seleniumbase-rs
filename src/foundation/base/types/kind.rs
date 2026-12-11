@@ -26,6 +26,8 @@ pub enum Browser {
     Comet,
     /// Opera, a Chromium browser run with operadriver.
     Opera,
+    /// Vivaldi, a Chromium browser run with chromedriver.
+    Vivaldi,
     /// Safari, run with `safaridriver` (macOS only).
     Safari,
     /// Internet Explorer, run with `IEDriverServer` (Windows only).
@@ -69,6 +71,7 @@ impl Browser {
             Self::Brave => "brave",
             Self::Comet => "comet",
             Self::Opera => "opera",
+            Self::Vivaldi => "vivaldi",
             Self::Safari => "safari",
             Self::InternetExplorer => "ie",
             Self::ChromeForTesting => "cft",
@@ -99,6 +102,7 @@ impl std::str::FromStr for Browser {
             "brave" => Self::Brave,
             "comet" => Self::Comet,
             "opera" => Self::Opera,
+            "vivaldi" => Self::Vivaldi,
             "safari" => Self::Safari,
             "ie" | "internet explorer" | "internet-explorer" => Self::InternetExplorer,
             "cft" | "chrome-for-testing" => Self::ChromeForTesting,
@@ -107,8 +111,8 @@ impl std::str::FromStr for Browser {
             _ => {
                 return Err(SeleniumBaseError::parse(
                     text,
-                    "a browser: chrome, chromium, edge, firefox, brave, comet, opera, safari, ie, \
-                     cft, chs or remote",
+                    "a browser: chrome, chromium, edge, firefox, brave, comet, opera, vivaldi, \
+                     safari, ie, cft, chs or remote",
                 ));
             }
         })

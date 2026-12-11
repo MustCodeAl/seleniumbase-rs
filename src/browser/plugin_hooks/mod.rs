@@ -50,6 +50,7 @@ pub(crate) fn family_of(browser: Browser) -> Result<BrowserFamily, SeleniumBaseE
         | Browser::Brave
         | Browser::Comet
         | Browser::Opera
+        | Browser::Vivaldi
         | Browser::ChromeForTesting
         | Browser::ChromeHeadlessShell => Ok(BrowserFamily::Chromium),
         Browser::Firefox => Ok(BrowserFamily::Firefox),

@@ -36,13 +36,14 @@ fn browser_capabilities(
     config: &BrowserConfig,
 ) -> Result<thirtyfour::Capabilities, SeleniumBaseError> {
     let caps: thirtyfour::Capabilities = match config.browser.kind {
-        // Brave, Comet, Opera and the two Chrome builds are driven as Chrome is,
-        // with their own program set as the binary.
+        // Brave, Comet, Opera, Vivaldi and the two Chrome builds are driven as
+        // Chrome is, with their own program set as the binary.
         Browser::Chrome
         | Browser::Chromium
         | Browser::Brave
         | Browser::Comet
         | Browser::Opera
+        | Browser::Vivaldi
         | Browser::ChromeForTesting
         | Browser::ChromeHeadlessShell => {
             let mut caps = DesiredCapabilities::chrome();
@@ -588,6 +589,7 @@ mod capability_tests {
             Browser::Chromium,
             Browser::Edge,
             Browser::Brave,
+            Browser::Vivaldi,
             Browser::Safari,
         ] {
             let enabled = BrowserConfig::builder()
