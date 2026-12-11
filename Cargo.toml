@@ -14,7 +14,7 @@ resolver = "2"
 
 # Shared by workspace packages, so the command line and CDP facade match the library's version.
 [workspace.package]
-version = "0.16.1"
+version = "0.16.5"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -23,7 +23,7 @@ repository = "https://github.com/MustCodeAl/seleniumbase-rs"
 # One version for each crate more than one package of the workspace uses (M-CARGO-WORKSPACE);
 # a package adds its own features with `{ workspace = true, features = [...] }`.
 [workspace.dependencies]
-seleniumbase-rs = { version = "0.16.1", path = "." }
+seleniumbase-rs = { version = "0.16.5", path = "." }
 dirs = "7.0"
 jiff = "0.2.38"
 regex = "1.13"

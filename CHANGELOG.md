@@ -6,7 +6,7 @@ All notable changes to `seleniumbase-rs`. The format follows
 Python SeleniumBase 4.59.2 and `seleniumbase-mcp` (`ROADMAP.md` has the open
 work, `docs/why-rust/parity.md` the per-API status).
 
-## [Unreleased]
+## [0.16.5] - 2026-12-11
 
 ### Added
 
@@ -19,6 +19,7 @@ work, `docs/why-rust/parity.md` the per-API status).
 - **`sbrs --fingerprint <FILE>` on Firefox turns on BiDi (`crates/cli/src/sbrs_bin/handlers.rs`, `crates/cli/src/sbrs.rs`)** so the stealth plugin can install its persona as a preload script; help text, completions, and man page updated.
 - **`MOBILE_USER_AGENT` now claims Chrome 159 (`src/foundation/base/options/core/device.rs`)**, the current Chrome Stable (`159.0.8154.59`).
 - **GitLab CI fetches `mbx` `v2.0.1` (`.gitlab-ci.yml`)**; `Cargo.lock` refreshed to the latest compatible versions.
+- **Benchmarks presentation and Python comparison harness (`docs/why-rust/benchmarks.mdx`, `scripts/bench_python_seleniumbase.py`, `.gitlab-ci.yml`)**: Presented real-browser benchmarks in milliseconds with the 8-core desktop table first and wired an apples-to-apples Python `seleniumbase` benchmark script into the GitLab CI `bench` job.
 
 ### Fixed
 

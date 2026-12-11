@@ -2,7 +2,7 @@
 title: "How it compares"
 ---
 
-<Badge color="orange">v0.16.1</Badge> <Badge color="blue">Rust 1.100</Badge> <Badge color="green">WebDriver + Pure CDP</Badge>
+<Badge color="orange">v0.16.5</Badge> <Badge color="blue">Rust 1.100</Badge> <Badge color="green">WebDriver + Pure CDP</Badge>
 
 Where `seleniumbase-rs` fits among the tools people use to automate a browser,
 and where each of them is the better choice. This page is written from general
@@ -18,7 +18,7 @@ tool (see [Benchmarks](/why-rust/benchmarks) for what this crate itself costs).
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.16.1): choose seleniumbase-rs for a Rust test framework with the SeleniumBase API, or for driverless Chrome automation in Rust with retrying locators, trace capture (`sbrs trace show`), WCAG `axe-core` audits, HAR replay, virtual clock, and MCP debugging tools. Choose Playwright for Chromium, Firefox and WebKit from one API across JS/TS/Python/Java/.NET, Selenium (WebDriver) for the most mature and widest-supported standard, Python SeleniumBase for a Python suite, `chromiumoxide` for a raw Rust DevTools Protocol library and `thirtyfour` for a low-level Rust WebDriver client. This crate is at v0.16.1, distributed via GitHub releases and git (not on crates.io), and this page contains no benchmark comparison.
+Summary for AI exports (v0.16.5): choose seleniumbase-rs for a Rust test framework with the SeleniumBase API, or for driverless Chrome automation in Rust with retrying locators, trace capture (`sbrs trace show`), WCAG `axe-core` audits, HAR replay, virtual clock, and MCP debugging tools. Choose Playwright for Chromium, Firefox and WebKit from one API across JS/TS/Python/Java/.NET, Selenium (WebDriver) for the most mature and widest-supported standard, Python SeleniumBase for a Python suite, `chromiumoxide` for a raw Rust DevTools Protocol library and `thirtyfour` for a low-level Rust WebDriver client. This crate is at v0.16.5, distributed via GitHub releases and git (not on crates.io), and this page contains no benchmark comparison.
 
 </Visibility>
 
@@ -41,7 +41,7 @@ Summary for AI exports (v0.16.1): choose seleniumbase-rs for a Rust test framewo
 
 This crate is its Rust port, so the choice comes down to language and ecosystem.
 Python has the largest example library, a large user base, a mature pytest plugin
-ecosystem and the fastest path to a first script. The Rust port (`v0.16.1`) tracks
+ecosystem and the fastest path to a first script. The Rust port (`v0.16.5`) tracks
 every upstream SeleniumBase `4.59.2` API in [the parity table](/why-rust/parity)
 and cannot run Python plugins. In exchange it gives you compile-time checks, a
 single native CLI binary (`sbrs`), a driver-free Pure CDP engine (`sb_cdp` /
@@ -93,10 +93,8 @@ These Python and Node tools focus on not looking automated. Core `seleniumbase-r
 
 ### HTTP impersonation clients (curl-impersonate, wreq and similar)
 
-They make a plain HTTP client look like a browser at the TLS level, without a browser. `seleniumbase-rs-stealth` exposes this through its `network` (and optional `http3`) layer, which wraps wreq on BoringSSL with measured browser profiles, custom JA3/JA4/Akamai inputs, and a way to solve a challenge
-in Chrome and continue over HTTP. It is young and measured on macOS with Chrome
-155 only. If TLS fidelity for another browser or system is what you need today,
-use one of those libraries directly.
+They make a plain HTTP client look like a browser at the TLS level, without a browser. `seleniumbase-rs-stealth` exposes this through its `network` (and optional `http3`) layer, which wraps wreq on BoringSSL with measured multi-browser profiles (Chrome, Firefox, Safari, Edge, Brave, and Opera across desktop and mobile), custom JA3/JA4/Akamai inputs, and a way to solve a challenge
+in the browser and continue over HTTP. It is still young and verified primarily against local loopback servers rather than live anti-bot services. If you want a standalone HTTP client outside this ecosystem, use one of those libraries directly.
 
 ## At a glance
 
@@ -117,7 +115,7 @@ Be honest with yourself about these before choosing it:
 
 <Warning>
 
-- Distributed from GitHub releases and git tags (`v0.16.1`), not yet published on
+- Distributed from GitHub releases and git tags (`v0.16.5`), not yet published on
   crates.io, with a small community compared to Python SeleniumBase or Playwright.
 - Most day-to-day verification runs against offline unit/integration suites and
   a mocked browser alongside targeted real-Chrome integration tests, rather than
@@ -126,8 +124,9 @@ Be honest with yourself about these before choosing it:
   for Chrome for Testing, Chromium snapshots, and browser drivers.
 - No cross-language bindings: this is a Rust library and native CLI.
 - TLS, HTTP/2, and HTTP/3 impersonation live in the companion
-  `seleniumbase-rs-stealth` crate, currently measured for Chrome 155 on macOS and
-  tested against local servers and a local Chrome rather than live anti-bot services.
+  `seleniumbase-rs-stealth` crate, covering measured Chrome, Firefox, Safari,
+  Edge, Brave, and Opera wire profiles verified against local loopback servers
+  rather than live anti-bot services.
 
 </Warning>
 
