@@ -35,5 +35,8 @@ mod pure_cdp;
 #[path = "ops/waits.rs"]
 mod waits;
 
-pub use bidi::{BidiNetworkEvent, DEFAULT_BIDI_BUFFER_SIZE};
+pub use bidi::{
+    AuthAction, AuthCredentials, BidiNetworkEvent, DEFAULT_BIDI_BUFFER_SIZE, ForcedColorsModeTheme,
+    GeolocationCoordinates, InterceptGuard, InterceptPhase, PreloadScriptId, RequestId,
+};
 pub use browser_session::BrowserSession;

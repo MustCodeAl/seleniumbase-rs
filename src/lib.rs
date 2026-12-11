@@ -260,6 +260,11 @@ pub use browser::reuse::shutdown_reused_sessions;
 #[doc(inline)]
 pub use browser::session::BrowserSession;
 #[cfg(feature = "webdriver")]
+pub use browser::session::{
+    AuthAction, AuthCredentials, ForcedColorsModeTheme, GeolocationCoordinates, InterceptGuard,
+    InterceptPhase, PreloadScriptId, RequestId,
+};
+#[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use browser::session::{BidiNetworkEvent, DEFAULT_BIDI_BUFFER_SIZE};
 #[doc(inline)]
