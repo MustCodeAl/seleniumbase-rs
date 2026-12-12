@@ -167,8 +167,11 @@ async fn cdp_page_checks_clean_violations_scoping_shadow_and_csp() {
         btn_violation.nodes[0]
             .target
             .iter()
-            .any(|t| t.contains("#widget-host >>> button.icon-only"))
+            .any(|t| t == "#widget-host >>> button" || t == "#widget-host >>> button.icon-only"),
+        "unexpected shadow target: {:?}",
+        btn_violation.nodes[0].target
     );
+    assert!(btn_violation.nodes[0].html.contains("icon-only"));
     assert!(shadow_report.has_violations_at_least(AccessibilityImpact::Critical));
 
     browser.close().await.unwrap();
