@@ -183,12 +183,15 @@ variables:
 # The cargo registry and mbx content-addressed action store inside `$CI_PROJECT_DIR` (GitLab
 # caches only paths under the project folder). `MBX_TARGET_VIEWS=0` keeps Cargo's local `target/`
 # out of the cache so the archive stays small and shares crate artifacts across jobs, feature
-# combinations, and Cargo.lock updates. `MBX_GC_AUTO=0` keeps restored entries available during
+# combinations, and Cargo.lock updates. `MBX_SHARED_INCREMENTAL=false` turns off mbx v2's CI
+# incremental-state packing (~9.6 GiB across multi-command `test` and `chrome` jobs, which fills
+# GitLab's 30 GiB Linux runner disk). `MBX_GC_AUTO=0` keeps restored entries available during
 # the job; `after_script` caps `.mbx/` to 3 GiB before upload.
 .mbx_cache:
   variables:
     MBX_CACHE_DIR: $CI_PROJECT_DIR/.mbx
     MBX_TARGET_VIEWS: "0"
+    MBX_SHARED_INCREMENTAL: "false"
     MBX_GC_AUTO: "0"
     MBX_SUMMARY: "ci"
   before_script:
