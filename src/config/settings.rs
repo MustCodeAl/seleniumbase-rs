@@ -29,6 +29,13 @@ pub const START_PAGE_ENV: &str = "SB_START_PAGE";
 /// the program runs in; `Settings::load` reads it.
 pub const SETTINGS_FILE_ENV: &str = "SB_SETTINGS_FILE";
 
+/// Directory name under the user configuration folder (`~/.config/seleniumbase-rs` or the
+/// platform configuration directory) where user-level `sbase_config.toml` lives.
+pub const USER_CONFIG_DIR_NAME: &str = "seleniumbase-rs";
+
+/// Settings file names searched in a project or user configuration directory, in priority order.
+const SETTINGS_FILE_NAMES: [&str; 3] = ["sbase_config.toml", ".sbase_config.toml", ".sbase_config"];
+
 /// The `[fingerprint]` table of the settings file: which fingerprint file every browser
 /// of the run presents (`SB_FINGERPRINT`, and `--fingerprint` on `sbrs`).
 ///
@@ -480,6 +487,71 @@ fn parse_settings_table<T: serde::de::DeserializeOwned>(
     }
 }
 
+fn first_settings_file_in(dir: &Path) -> Option<PathBuf> {
+    SETTINGS_FILE_NAMES
+        .into_iter()
+        .map(|name| {
+            if dir.as_os_str().is_empty() {
+                PathBuf::from(name)
+            } else {
+                dir.join(name)
+            }
+        })
+        .find(|candidate| candidate.is_file())
+}
+
+fn nonempty_env(var: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+    var(name)
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+}
+
+/// Candidate user-level configuration directories in priority order, resolved purely
+/// through `var` (never inspecting the process environment directly).
+fn user_config_dirs_with(var: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+    if let Some(xdg) = nonempty_env(var, "XDG_CONFIG_HOME") {
+        return vec![PathBuf::from(xdg).join(USER_CONFIG_DIR_NAME)];
+    }
+    let mut dirs = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(appdata) = nonempty_env(var, "APPDATA") {
+            dirs.push(PathBuf::from(appdata).join(USER_CONFIG_DIR_NAME));
+        }
+        if let Some(profile) = nonempty_env(var, "USERPROFILE") {
+            dirs.push(
+                PathBuf::from(profile)
+                    .join(".config")
+                    .join(USER_CONFIG_DIR_NAME),
+            );
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(home) = nonempty_env(var, "HOME") {
+            let home_path = PathBuf::from(home);
+            dirs.push(home_path.join(".config").join(USER_CONFIG_DIR_NAME));
+            dirs.push(
+                home_path
+                    .join("Library")
+                    .join("Application Support")
+                    .join(USER_CONFIG_DIR_NAME),
+            );
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        if let Some(home) = nonempty_env(var, "HOME") {
+            dirs.push(
+                PathBuf::from(home)
+                    .join(".config")
+                    .join(USER_CONFIG_DIR_NAME),
+            );
+        }
+    }
+    dirs
+}
+
 /// The `[fingerprint]` table of the settings file `path` (TOML for a `.toml` name, JSON
 /// otherwise), without checking the rest of the file.
 fn parse_fingerprint_table(path: &Path) -> Result<FingerprintSettings, SeleniumBaseError> {
@@ -555,14 +627,14 @@ impl Settings {
         if let Some(file) = EnvVars::new("environment variable", &var).text(FINGERPRINT_ENV) {
             return Ok(Some(PathBuf::from(file)));
         }
-        let table = match config {
-            Some(path) => Some(path.as_ref().to_owned()),
-            None => Self::global_file(),
-        };
-        match table {
-            Some(path) => Ok(parse_fingerprint_table(&path)?.file),
-            None => Ok(None),
+        let ordered = Self::ordered_config_files(config.as_ref().map(AsRef::as_ref), &var);
+        let mut resolved = None;
+        for path in ordered {
+            if let Some(file) = parse_fingerprint_table(&path)?.file {
+                resolved = Some(file);
+            }
         }
+        Ok(resolved)
     }
 
     /// Builds settings from defaults with `SB_*` environment variables applied on
@@ -601,6 +673,45 @@ impl Settings {
         }
     }
 
+    /// Primary directory for user-level configuration (`~/.config/seleniumbase-rs` on Unix,
+    /// `$XDG_CONFIG_HOME/seleniumbase-rs` when set, or `%APPDATA%\seleniumbase-rs` on Windows).
+    #[must_use]
+    pub fn user_config_dir() -> Option<PathBuf> {
+        Self::user_config_dir_with(|name| std::env::var(name).ok())
+    }
+
+    /// Injectable version of [`user_config_dir`](Self::user_config_dir) that reads environment
+    /// variables only from `var` instead of the process environment.
+    #[must_use]
+    pub fn user_config_dir_with(var: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+        user_config_dirs_with(&var).into_iter().next()
+    }
+
+    /// Existing user-level settings file (`sbase_config.toml`, `.sbase_config.toml`, or
+    /// `.sbase_config`) under the user configuration directory, if one exists.
+    #[must_use]
+    pub fn user_config_file() -> Option<PathBuf> {
+        Self::user_config_file_with(|name| std::env::var(name).ok())
+    }
+
+    /// Injectable version of [`user_config_file`](Self::user_config_file) that reads
+    /// environment variables only from `var` instead of the process environment.
+    #[must_use]
+    pub fn user_config_file_with(var: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+        for dir in user_config_dirs_with(&var) {
+            if let Some(found) = first_settings_file_in(&dir) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    /// Project-level settings file in the current working directory, if one exists.
+    #[must_use]
+    pub fn project_file() -> Option<PathBuf> {
+        first_settings_file_in(Path::new(""))
+    }
+
     /// The global settings file of the current folder, if there is one.
     fn global_file() -> Option<PathBuf> {
         Self::global_file_with(&|name| std::env::var(name).ok())
@@ -612,26 +723,85 @@ impl Settings {
         if let Some(path) = EnvVars::new("environment variable", var).text(SETTINGS_FILE_ENV) {
             return Some(PathBuf::from(path));
         }
-        ["sbase_config.toml", ".sbase_config.toml", ".sbase_config"]
-            .into_iter()
-            .find(|candidate| Path::new(candidate).is_file())
-            .map(PathBuf::from)
+        Self::project_file()
     }
 
-    /// Loads the global config file if one exists ([`load_global`](Self::load_global)),
+    /// Resolves config files in precedence order (lowest first, highest last):
+    /// - Auto-discovery: `[project_file, user_config_file]` (user overrides project)
+    /// - Explicit `--config` / `SB_SETTINGS_FILE`: `[user_config_file, explicit_file]`
+    fn ordered_config_files(
+        explicit_path: Option<&Path>,
+        var: &dyn Fn(&str) -> Option<String>,
+    ) -> Vec<PathBuf> {
+        let user_file = Self::user_config_file_with(var);
+        let (explicit, primary) = match explicit_path {
+            Some(path) => (true, Some(path.to_path_buf())),
+            None => match EnvVars::new("environment variable", var).text(SETTINGS_FILE_ENV) {
+                Some(path) => (true, Some(PathBuf::from(path))),
+                None => (false, Self::project_file()),
+            },
+        };
+        let mut files = Vec::new();
+        if explicit {
+            if let Some(user) = user_file
+                && primary.as_ref() != Some(&user)
+            {
+                files.push(user);
+            }
+            if let Some(primary) = primary {
+                files.push(primary);
+            }
+        } else {
+            if let Some(project) = primary {
+                files.push(project);
+            }
+            if let Some(user) = user_file
+                && files.last() != Some(&user)
+            {
+                files.push(user);
+            }
+        }
+        files
+    }
+
+    /// Loads the project and user-level config files if present (user overriding project),
     /// then applies the `SB_*` environment variables on top.
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidConfig`] if the file cannot be read
+    /// Returns [`ErrorKind::InvalidConfig`] if a file cannot be read
     /// or parsed, or a variable or the result is not valid.
     pub fn load() -> Result<Self, SeleniumBaseError> {
         Self::load_with(None::<&Path>, |name| std::env::var(name).ok())
     }
 
+    /// Loads settings from explicit `project` and `user` file paths (lowest to highest:
+    /// defaults, `project`, `user`, `var`) without inspecting the process environment or `$HOME`.
+    ///
+    /// # Errors
+    ///
+    /// As [`load`](Self::load).
+    pub fn load_with_layers<P: AsRef<Path>, U: AsRef<Path>>(
+        project: Option<P>,
+        user: Option<U>,
+        var: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, SeleniumBaseError> {
+        let mut files = Vec::new();
+        if let Some(project) = project {
+            files.push(project.as_ref().to_path_buf());
+        }
+        if let Some(user) = user {
+            let user_path = user.as_ref().to_path_buf();
+            if files.last() != Some(&user_path) {
+                files.push(user_path);
+            }
+        }
+        Self::load_from_file_layers(&files, var)
+    }
+
     /// Loads the settings file `path` (TOML for a `.toml` name, JSON
-    /// otherwise), then applies the `SB_*` environment variables on top.
-    /// [`from_file`](Self::from_file) alone does not read the environment.
+    /// otherwise), layered over any user-level config file, then applies the `SB_*`
+    /// environment variables on top. [`from_file`](Self::from_file) alone reads only `path`.
     ///
     /// # Errors
     ///
@@ -640,9 +810,9 @@ impl Settings {
         Self::load_with(Some(path), |name| std::env::var(name).ok())
     }
 
-    /// Loads only the plugin selection: the `[plugins]` table of the settings
-    /// file `path` (the global file when `None`, as [`load`](Self::load)
-    /// finds it) with `SB_PLUGINS` on top, which is [`load`](Self::load)'s
+    /// Loads only the plugin selection: the `[plugins]` tables of the settings
+    /// file `path` (or project + user files when `None`, with user overriding project)
+    /// and `SB_PLUGINS` on top, which is [`load`](Self::load)'s
     /// `plugins` without the rest of the settings.
     ///
     /// A command that starts a browser without needing the other settings
@@ -655,7 +825,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// [`ErrorKind::InvalidConfig`] if the file cannot be read or is
+    /// [`ErrorKind::InvalidConfig`] if a file cannot be read or is
     /// not valid TOML (JSON for a name that does not end in `.toml`), or its
     /// `[plugins]` table is not a plugin selection.
     pub fn load_plugin_selection<P: AsRef<Path>>(
@@ -670,7 +840,11 @@ impl Settings {
         path: Option<P>,
         var: impl Fn(&str) -> Option<String>,
     ) -> Result<PluginSelection, SeleniumBaseError> {
-        let mut selection = Self::load_plugin_table(path)?;
+        let files = Self::ordered_config_files(path.as_ref().map(AsRef::as_ref), &var);
+        let mut selection = PluginSelection::new();
+        for file in files {
+            selection.merge_over(&parse_plugins_table(&file)?);
+        }
         // As in `apply_overrides`: the variable names the plugins, and an
         // empty one is an answer, not an unset variable.
         if let Some(list) = var(PLUGINS_ENV) {
@@ -702,31 +876,62 @@ impl Settings {
         }
     }
 
+    /// Reads only the `[plugins]` table of the explicit settings file at `path`.
+    ///
+    /// # Errors
+    ///
+    /// As [`load_plugin_selection`](Self::load_plugin_selection).
+    pub fn load_plugin_table_from_path(path: &Path) -> Result<PluginSelection, SeleniumBaseError> {
+        parse_plugins_table(path)
+    }
+
+    /// Reads the `[plugins]` table of the user-level config file if one exists, using `var`
+    /// to resolve the user configuration directory.
+    ///
+    /// # Errors
+    ///
+    /// As [`load_plugin_selection`](Self::load_plugin_selection).
+    pub fn load_user_plugin_table_with(
+        var: impl Fn(&str) -> Option<String>,
+    ) -> Result<Option<(PathBuf, PluginSelection)>, SeleniumBaseError> {
+        let Some(path) = Self::user_config_file_with(var) else {
+            return Ok(None);
+        };
+        let table = parse_plugins_table(&path)?;
+        Ok(Some((path, table)))
+    }
+
     /// [`load`](Self::load) and [`load_from`](Self::load_from) with the
     /// overrides taken from `var`.
     pub(super) fn load_with<P: AsRef<Path>>(
         path: Option<P>,
         var: impl Fn(&str) -> Option<String>,
     ) -> Result<Self, SeleniumBaseError> {
+        let files = Self::ordered_config_files(path.as_ref().map(AsRef::as_ref), &var);
+        Self::load_from_file_layers(&files, var)
+    }
+
+    /// Loads `files` in order (lowest precedence first) with `var` applied on top.
+    fn load_from_file_layers(
+        files: &[PathBuf],
+        var: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, SeleniumBaseError> {
         // The plugin support check waits for the variables, which may replace the file's
         // plugins (`SB_PLUGINS=` turns them off) before it runs.
-        let file = match path {
-            Some(path) => Some(path.as_ref().to_path_buf()),
-            None => Self::global_file_with(&var),
-        };
-        let file = file.map(|file| SettingsFile::read(&file)).transpose()?;
-        // What the file refuses is met with what the variables refuse, in the order of the
-        // option table, whichever source gave each, as `check` lists them. The file alone is
-        // not checked for a window with one side: a variable may give the other side.
         let mut refused = Vec::new();
-        let below = match file {
-            Some(mut file) => {
-                refused.extend(file.check_with(|layer| Settings::extract(&[layer]).map(|_| ())));
-                file.into_layer()
-            }
-            None => Layer::defaults(),
+        let mut file_layers = Vec::with_capacity(files.len());
+        for path in files {
+            let mut read = SettingsFile::read(path)?;
+            refused.extend(read.check_with(|layer| Settings::extract(&[layer]).map(|_| ())));
+            file_layers.push(read.into_layer());
+        }
+        let defaults = Layer::defaults();
+        let below: Vec<&Layer> = if file_layers.is_empty() {
+            vec![&defaults]
+        } else {
+            file_layers.iter().collect()
         };
-        let (settings, from_variables) = Self::over(
+        let (settings, from_variables) = Self::over_layers(
             &below,
             None,
             EnvVars::new("environment variable", var).read(),
@@ -736,8 +941,8 @@ impl Settings {
     }
 
     /// Reads the settings as [`load_from`](Self::load_from) does (the file `path`, or the
-    /// global file when `None`, then the `SB_*` variables), and reports everything it
-    /// would refuse, not only the first thing: the file that cannot be read, each variable
+    /// global and user files when `None`, then the `SB_*` variables), and reports everything it
+    /// would refuse, not only the first thing: a file that cannot be read, each variable
     /// that does not parse, then the browser, the mode and the window size, and the plugins.
     ///
     /// A part that cannot be read is left at its default, so the rest is still checked and
@@ -756,44 +961,51 @@ impl Settings {
             Some(path) => Some(path.as_ref().to_path_buf()),
             None => Self::global_file_with(&var),
         };
+        let ordered = Self::ordered_config_files(path.as_ref().map(AsRef::as_ref), &var);
         // Each source is read on its own, and what a source refuses is left out of it, so that
         // the rest of it is still read and checked.
         let mut refused: Vec<Refused> = Vec::new();
-        let below = match &file {
-            Some(file) => match SettingsFile::read(file) {
+        let mut file_layers = Vec::with_capacity(ordered.len());
+        for candidate in &ordered {
+            match SettingsFile::read(candidate) {
                 Ok(mut read) => {
                     refused
                         .extend(read.check_with(|layer| Settings::extract(&[layer]).map(|_| ())));
-                    read.into_layer()
+                    file_layers.push(read.into_layer());
                 }
                 // A file that cannot be read at all is left out whole.
                 Err(error) => {
                     refused.push(Refused {
                         row: 0,
                         problem: SettingsProblem {
-                            source: file.display().to_string(),
+                            source: candidate.display().to_string(),
                             error,
                         },
                     });
-                    Layer::defaults()
                 }
-            },
-            None => Layer::defaults(),
+            }
+        }
+        let defaults = Layer::defaults();
+        let below: Vec<&Layer> = if file_layers.is_empty() {
+            vec![&defaults]
+        } else {
+            file_layers.iter().collect()
         };
         let env = EnvVars::new("environment variable", var).read();
-        let (settings, from_variables) = Self::over(&below, None, env).unwrap_or_else(|error| {
-            let problem = SettingsProblem {
-                source: "settings".to_owned(),
-                error,
-            };
-            (
-                Self::default(),
-                vec![Refused {
-                    row: usize::MAX,
-                    problem,
-                }],
-            )
-        });
+        let (settings, from_variables) =
+            Self::over_layers(&below, None, env).unwrap_or_else(|error| {
+                let problem = SettingsProblem {
+                    source: "settings".to_owned(),
+                    error,
+                };
+                (
+                    Self::default(),
+                    vec![Refused {
+                        row: usize::MAX,
+                        problem,
+                    }],
+                )
+            });
         refused.extend(from_variables);
         // The problems of the file and of the variables run in the order of the option table,
         // whichever source gave each.
@@ -833,6 +1045,15 @@ impl Settings {
         file: Option<PathBuf>,
         env: Read,
     ) -> Result<(Self, Vec<Refused>), SeleniumBaseError> {
+        Self::over_layers(&[below], file, env)
+    }
+
+    /// Like [`over`](Self::over), merging multiple file layers in order before `env`.
+    fn over_layers(
+        below: &[&Layer],
+        file: Option<PathBuf>,
+        env: Read,
+    ) -> Result<(Self, Vec<Refused>), SeleniumBaseError> {
         let Read {
             layer,
             refused,
@@ -840,9 +1061,25 @@ impl Settings {
             settings_file,
         } = env;
 
-        let mut settings = Self::extract(&[below, &layer])
+        let mut layers = Vec::with_capacity(below.len() + 1);
+        layers.extend_from_slice(below);
+        layers.push(&layer);
+
+        let mut settings = Self::extract(&layers)
             .map_err(|error| SeleniumBaseError::invalid_config(layers::describe(&error)))?;
-        if plugins_named {
+        if below.len() > 1 {
+            let mut merged_plugins = PluginSelection::new();
+            for file_layer in below {
+                if let Ok(single) = Self::extract(&[*file_layer]) {
+                    merged_plugins.merge_over(&single.plugins);
+                }
+            }
+            if plugins_named {
+                // `SB_PLUGINS` replaces enabled names while retaining merged options for those kept.
+                merged_plugins.set_enabled_from_list(&settings.plugins.to_list());
+            }
+            settings.plugins = merged_plugins;
+        } else if plugins_named {
             // The variable names the plugins, so the options of the others go with them.
             settings.plugins.prune_unused();
         }
@@ -1146,6 +1383,196 @@ mod file_tests {
         assert_eq!(
             array.browser.chromium.args,
             ["--host-resolver-rules=MAP a b,EXCLUDE c", "--mute-audio"]
+        );
+    }
+}
+
+#[cfg(test)]
+mod user_config_tests {
+    use std::fs;
+    use std::path::PathBuf;
+
+    use super::*;
+
+    #[test]
+    fn user_config_dir_and_file_respect_xdg_config_home_exclusively() {
+        let dir = tempfile::tempdir().unwrap();
+        let xdg = dir.path().join("xdg");
+        let home = dir.path().join("home");
+        let xdg_cfg = xdg.join(USER_CONFIG_DIR_NAME).join("sbase_config.toml");
+        let home_cfg = home
+            .join(".config")
+            .join(USER_CONFIG_DIR_NAME)
+            .join("sbase_config.toml");
+        fs::create_dir_all(home_cfg.parent().unwrap()).unwrap();
+        fs::write(&home_cfg, "headless = false\n").unwrap();
+
+        let xdg_str = xdg.display().to_string();
+        let home_str = home.display().to_string();
+        let var = |name: &str| match name {
+            "XDG_CONFIG_HOME" => Some(xdg_str.clone()),
+            "HOME" => Some(home_str.clone()),
+            _ => None,
+        };
+
+        assert_eq!(
+            Settings::user_config_dir_with(var),
+            Some(xdg.join(USER_CONFIG_DIR_NAME))
+        );
+        // When XDG_CONFIG_HOME is set, lookup stays inside XDG and does not fall back to HOME.
+        assert_eq!(Settings::user_config_file_with(var), None);
+
+        fs::create_dir_all(xdg_cfg.parent().unwrap()).unwrap();
+        fs::write(&xdg_cfg, "headless = true\n").unwrap();
+        assert_eq!(Settings::user_config_file_with(var), Some(xdg_cfg));
+    }
+
+    #[test]
+    fn user_config_file_finds_dot_config_under_injected_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("fake-home");
+        let cfg = home
+            .join(".config")
+            .join(USER_CONFIG_DIR_NAME)
+            .join("sbase_config.toml");
+        fs::create_dir_all(cfg.parent().unwrap()).unwrap();
+        fs::write(&cfg, "headless = true\n").unwrap();
+
+        let home_str = home.display().to_string();
+        let var = |name: &str| match name {
+            "HOME" | "USERPROFILE" => Some(home_str.clone()),
+            _ => None,
+        };
+        assert_eq!(Settings::user_config_file_with(var), Some(cfg));
+        assert_eq!(Settings::user_config_file_with(|_| None), None);
+    }
+
+    #[test]
+    fn user_config_overrides_project_config_and_env_overrides_user() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("project.toml");
+        let user = dir.path().join("user.toml");
+        fs::write(
+            &project,
+            "headless = false\nlocale = \"fr-FR\"\nproxy = \"proj.proxy:8080\"\n",
+        )
+        .unwrap();
+        fs::write(&user, "headless = true\nproxy = \"user.proxy:9090\"\n").unwrap();
+
+        let merged = Settings::load_with_layers(Some(&project), Some(&user), |_| None).unwrap();
+        assert!(merged.browser.headless, "user wins over project");
+        assert_eq!(
+            merged.browser.proxy.server.as_deref(),
+            Some("user.proxy:9090"),
+            "user wins over project"
+        );
+        assert_eq!(
+            merged.browser.lang.as_deref(),
+            Some("fr-FR"),
+            "project setting untouched by user is preserved"
+        );
+
+        let with_env = Settings::load_with_layers(Some(&project), Some(&user), |name| match name {
+            "SB_HEADLESS" => Some("false".to_owned()),
+            "SB_PROXY" => Some("env.proxy:7070".to_owned()),
+            _ => None,
+        })
+        .unwrap();
+        assert!(!with_env.browser.headless, "env wins over user");
+        assert_eq!(
+            with_env.browser.proxy.server.as_deref(),
+            Some("env.proxy:7070"),
+            "env wins over user"
+        );
+        assert_eq!(with_env.browser.lang.as_deref(), Some("fr-FR"));
+
+        let mut with_cli = with_env;
+        SettingsOverrides {
+            options: vec![("SB_HEADLESS", "true".to_owned())],
+        }
+        .try_apply(&mut with_cli)
+        .unwrap();
+        assert!(with_cli.browser.headless, "CLI wins over env");
+    }
+
+    #[cfg(feature = "plugins")]
+    #[test]
+    fn user_and_project_plugins_merge_and_sb_plugins_replaces_both() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("project.toml");
+        let user = dir.path().join("user.toml");
+        fs::write(
+            &project,
+            "[plugins]\nenable = [\"shield\", \"block-resources\"]\n\
+             [plugins.shield]\nlevel = \"basic\"\nextra_block_hosts = [\"a.example\"]\n",
+        )
+        .unwrap();
+        fs::write(
+            &user,
+            "[plugins]\nenable = [\"shield\", \"crx\"]\n\
+             [plugins.shield]\nlevel = \"strict\"\n",
+        )
+        .unwrap();
+
+        let merged = Settings::load_with_layers(Some(&project), Some(&user), |_| None).unwrap();
+        assert_eq!(
+            merged.plugins.enabled(),
+            ["shield", "block-resources", "crx"]
+        );
+        assert_eq!(
+            merged.plugins.options_of("shield"),
+            Some(&serde_json::json!({
+                "level": "strict",
+                "extra_block_hosts": ["a.example"],
+            }))
+        );
+
+        let env_replaced = Settings::load_with_layers(Some(&project), Some(&user), |name| {
+            (name == PLUGINS_ENV).then(|| "shield".to_owned())
+        })
+        .unwrap();
+        assert_eq!(env_replaced.plugins.enabled(), ["shield"]);
+        assert_eq!(
+            env_replaced.plugins.options_of("shield").unwrap()["level"],
+            "strict"
+        );
+
+        let env_off = Settings::load_with_layers(Some(&project), Some(&user), |name| {
+            (name == PLUGINS_ENV).then(String::new)
+        })
+        .unwrap();
+        assert!(env_off.plugins.is_empty());
+    }
+
+    #[test]
+    fn explicit_config_overrides_user_config_discovered_via_xdg() {
+        let dir = tempfile::tempdir().unwrap();
+        let xdg = dir.path().join("xdg");
+        let user_cfg = xdg.join(USER_CONFIG_DIR_NAME).join("sbase_config.toml");
+        fs::create_dir_all(user_cfg.parent().unwrap()).unwrap();
+        fs::write(&user_cfg, "headless = true\nlocale = \"de-DE\"\n").unwrap();
+
+        let explicit = dir.path().join("explicit.toml");
+        fs::write(&explicit, "headless = false\n").unwrap();
+
+        let xdg_str = xdg.display().to_string();
+        let loaded = Settings::load_with(Some(&explicit), |name| {
+            (name == "XDG_CONFIG_HOME").then(|| xdg_str.clone())
+        })
+        .unwrap();
+        assert!(!loaded.browser.headless, "explicit --config wins over user");
+        assert_eq!(
+            loaded.browser.lang.as_deref(),
+            Some("de-DE"),
+            "user setting not overridden by --config stays"
+        );
+        assert_eq!(
+            Settings::load_user_plugin_table_with(|name| {
+                (name == "XDG_CONFIG_HOME").then(|| xdg_str.clone())
+            })
+            .unwrap()
+            .map(|(path, _)| path),
+            Some(PathBuf::from(user_cfg))
         );
     }
 }
