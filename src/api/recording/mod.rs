@@ -2,7 +2,7 @@
 
 mod breakpoint;
 mod cdp;
-pub mod command;
+pub(crate) mod command;
 mod extras;
 mod generate;
 mod model;
@@ -29,8 +29,5 @@ pub use process::{add_parent_frame_switches, process};
 pub use raw::RawAction;
 pub use state::RecorderEnd;
 pub(crate) use state::RecorderState;
-pub(crate) use types::revealed;
-pub use types::{
-    RSTEST_PRELUDE, RecordedAction, ReplayReport, ReplayStep, SECRET_PLACEHOLDER, SECRET_VARIABLE,
-    UnsupportedAction, recorded_secret,
-};
+pub(crate) use types::{RSTEST_PRELUDE, SECRET_PLACEHOLDER, SECRET_VARIABLE, revealed};
+pub use types::{RecordedAction, ReplayReport, ReplayStep, UnsupportedAction, recorded_secret};

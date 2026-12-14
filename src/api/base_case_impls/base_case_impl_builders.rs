@@ -1,3 +1,5 @@
+impl crate::api::deferred::sealed::Sealed for BaseCase {}
+
 impl crate::api::deferred::AssertTarget for BaseCase {
     fn assert_element<'a>(
         &'a mut self,

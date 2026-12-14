@@ -35,7 +35,7 @@ pub(crate) const SLOW_BEFORE: Duration = Duration::from_millis(80);
 pub(crate) const SLOW_AFTER: Duration = Duration::from_millis(120);
 
 /// The colour of the dot `flash` paints unless the call names one.
-pub const DEFAULT_FLASH_COLOR: &str = "44CC88";
+pub(crate) const DEFAULT_FLASH_COLOR: &str = "44CC88";
 
 /// How many loops `highlight_click`, `highlight_type` and `highlight_update_text`
 /// play unless the call or `--highlights` says otherwise.

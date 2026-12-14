@@ -4,7 +4,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use jiff::{Timestamp, Zoned, tz::TimeZone};
+use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "turso")]
@@ -120,12 +120,85 @@ impl ReportSettings {
             .map_or_else(|| DEFAULT_TITLE.to_owned(), |title| title.replace('_', " "))
     }
 
-    /// The results database: `db`, or `reports/results.db`.
+    /// The results database: `db`, then the entry for `database_env` in
+    /// `databases`, or `reports/results.db`.
     #[must_use]
     pub fn db_path(&self) -> PathBuf {
         self.db
             .clone()
+            .or_else(|| {
+                self.database_env
+                    .as_deref()
+                    .and_then(|name| self.databases.get(name).cloned())
+            })
             .unwrap_or_else(|| PathBuf::from("reports/results.db"))
+    }
+
+    /// Opens a [`ResultStorePlugin`](crate::plugins::reports::ResultStorePlugin)
+    /// under `root` when `with_db_reporting` is enabled, starting a run with
+    /// [`title`](Self::title) and `database_env`.
+    ///
+    /// Returns `Ok(None)` when `with_db_reporting` is `false`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if the database parent
+    /// directory cannot be created, or
+    /// [`ErrorKind::Database`](crate::ErrorKind::Database) if the database
+    /// cannot be opened or the run row cannot be inserted.
+    #[cfg(feature = "turso")]
+    pub async fn result_store_plugin_in(
+        &self,
+        root: impl AsRef<Path>,
+    ) -> Result<Option<crate::plugins::reports::ResultStorePlugin>> {
+        self.result_store_plugin_in_inner(root.as_ref()).await
+    }
+
+    #[cfg(feature = "turso")]
+    async fn result_store_plugin_in_inner(
+        &self,
+        root: &Path,
+    ) -> Result<Option<crate::plugins::reports::ResultStorePlugin>> {
+        if !self.with_db_reporting {
+            return Ok(None);
+        }
+        let path = root.join(self.db_path());
+        if let Some(parent) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+        let store = crate::storage::ResultStore::open(&path).await?;
+        let mut info = crate::storage::RunInfo::new(self.title());
+        if let Some(environment) = self
+            .database_env
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            info = info.environment(environment);
+        }
+        let run = store.start_run(&info).await?;
+        Ok(Some(crate::plugins::reports::ResultStorePlugin::new(
+            store, run,
+        )))
+    }
+
+    /// Attaches a [`ResultStorePlugin`](crate::plugins::reports::ResultStorePlugin)
+    /// to `plugins` when `with_db_reporting` is enabled, returning `plugins`
+    /// unchanged when disabled.
+    ///
+    /// # Errors
+    ///
+    /// As [`result_store_plugin_in`](Self::result_store_plugin_in).
+    #[cfg(feature = "turso")]
+    pub async fn attach_result_store(
+        &self,
+        root: impl AsRef<Path>,
+        plugins: crate::plugins::observer::Plugins,
+    ) -> Result<crate::plugins::observer::Plugins> {
+        match self.result_store_plugin_in(root).await? {
+            Some(plugin) => Ok(plugins.with(plugin)),
+            None => Ok(plugins),
+        }
     }
 }
 
@@ -257,12 +330,12 @@ struct Version {
 }
 
 pub(super) fn now_string() -> String {
-    Zoned::now()
+    ZonedDateTime::now()
         .strftime("%Y-%m-%dT%H:%M:%S%.3f%:z")
         .to_string()
 }
 
-pub(super) fn parse_time(text: &str) -> Zoned {
+pub(super) fn parse_time(text: &str) -> ZonedDateTime {
     match text.parse::<Timestamp>() {
         Ok(ts) => ts,
         Err(error) => {
@@ -270,7 +343,7 @@ pub(super) fn parse_time(text: &str) -> Zoned {
             Timestamp::now()
         }
     }
-    .to_zoned(TimeZone::system())
+    .to_zoned_datetime(TimeZone::system())
 }
 
 /// The whole seconds since `text`, a time [`now_string`] wrote; a text that cannot be read counts

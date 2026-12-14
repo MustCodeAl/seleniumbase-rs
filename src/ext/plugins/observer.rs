@@ -368,7 +368,7 @@ pub(crate) async fn write_evidence(
     let stem = format!(
         "{}_{}",
         file_stem(test),
-        jiff::Zoned::now().strftime("%Y%m%d_%H%M%S")
+        jiff::ZonedDateTime::now().strftime("%Y%m%d_%H%M%S")
     );
     crate::artifacts::write_new_file(dir, &stem, extension, bytes).await
 }

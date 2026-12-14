@@ -10,6 +10,6 @@ pub(crate) mod deadline;
 pub mod junit;
 pub mod log_helper;
 
-pub mod evidence;
+pub(crate) mod evidence;
 pub mod report_helper;
 pub mod test_run;

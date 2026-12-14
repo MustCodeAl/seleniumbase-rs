@@ -51,12 +51,12 @@ seleniumbase-rs = { workspace = true, features = ["cli"] }
 # Under its own name, because since 7.0 the derives write their code against `::usage_rs`
 # and no longer look for a renamed dependency in this manifest. The binaries' roots bring
 # it in as `usage` (`extern crate usage_rs as usage;`), the name the sources use.
-usage-rs = { version = "7.4", features = ["completions", "response-files"] }
+usage-rs = { version = "7.6.0", features = ["completions", "response-files"] }
 # The commands that exist only at run time (the task of each built-in plugin that offers one,
 # `sbrs plugin NAME`): a catalog added to the parser's tables for the help, the completion and
 # the parse of a word the declarations do not know. The same release train as `usage-rs`
 # (usage-dynamic 6 builds on usage-rs 6 and would not accept the types of 7).
-usage-dynamic = "7.4"
+usage-dynamic = "7.6.0"
 
 # `preserve_order`: `sbrs-mcp install` rewrites a client's JSON config and must keep the order
 # of its keys.
@@ -81,7 +81,7 @@ which.workspace = true
 # `sbrs encrypt` and `sbrs decrypt` with no argument on a terminal: reads the text and the
 # passphrase without echo.
 rpassword = "7.5"
-secrecy = "0.10.3"
+secrecy.workspace = true
 anstream.workspace = true
 anstyle = "1.0.14"
 owo-colors.workspace = true
@@ -135,7 +135,7 @@ tokio-console = ["seleniumbase-rs/tokio-console"]
 # test, and the man pages (man/man1/*.1) from the same spec; usage-lib is the renderer of the
 # usage tool (`usage generate markdown`, `usage generate manpage`), and the binary does not
 # link it. The same release train as `usage-rs` above.
-usage_lib = { package = "usage-lib", version = "7.4", default-features = false, features = ["markdown", "manpage"] }
+usage_lib = { package = "usage-lib", version = "7.6.0", default-features = false, features = ["markdown", "manpage"] }
 # The `report` module's test (feature `turso`) matches a timestamp.
 regex.workspace = true
 # `cli_scaffold` parses what `sbrs mkfile` and `sbrs mkdir` write.

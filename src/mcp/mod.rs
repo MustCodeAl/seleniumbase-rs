@@ -40,7 +40,7 @@ mod failure;
 
 #[path = "runtime/host.rs"]
 mod host;
-#[path = "runtime/http.rs"]
+#[path = "runtime/http/mod.rs"]
 mod http;
 #[path = "state/journal.rs"]
 mod journal;

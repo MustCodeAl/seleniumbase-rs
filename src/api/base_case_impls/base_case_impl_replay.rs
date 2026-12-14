@@ -17,6 +17,8 @@ impl BaseCase {
 }
 
 
+impl crate::api::recorder::replay_sealed::Sealed for BaseCase {}
+
 impl crate::api::recorder::ReplayHost for BaseCase {
     fn replay_command<'a>(
         &'a mut self,

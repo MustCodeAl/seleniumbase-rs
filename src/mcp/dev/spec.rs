@@ -127,7 +127,7 @@ impl<'a> Reader<'a> {
         self.rest().chars().next()
     }
 
-    fn starts_with(&self, prefix: &str) -> bool {
+    fn has_prefix(&self, prefix: &str) -> bool {
         self.rest().starts_with(prefix)
     }
 
@@ -162,18 +162,18 @@ impl<'a> Reader<'a> {
                     while matches!(self.peek(), Some(' ' | '\t')) {
                         self.next_char();
                     }
-                    if self.starts_with("//") {
+                    if self.has_prefix("//") {
                         self.skip_line_comment();
                     }
-                    if self.starts_with("\r\n") {
+                    if self.has_prefix("\r\n") {
                         self.skip_bytes(2);
-                    } else if self.starts_with("\n") {
+                    } else if self.has_prefix("\n") {
                         self.skip_bytes(1);
                     } else if self.peek().is_some() {
                         return self.error("a `\\` must end its line");
                     }
                 }
-                Some('/') if self.starts_with("/*") => self.skip_block_comment()?,
+                Some('/') if self.has_prefix("/*") => self.skip_block_comment()?,
                 _ => return Ok(()),
             }
         }
@@ -189,10 +189,10 @@ impl<'a> Reader<'a> {
     fn skip_block_comment(&mut self) -> Parsed<()> {
         let mut depth = 0_usize;
         loop {
-            if self.starts_with("/*") {
+            if self.has_prefix("/*") {
                 depth += 1;
                 self.skip_bytes(2);
-            } else if self.starts_with("*/") {
+            } else if self.has_prefix("*/") {
                 depth -= 1;
                 self.skip_bytes(2);
                 if depth == 0 {
@@ -212,7 +212,7 @@ impl<'a> Reader<'a> {
             self.skip_inline()?;
             match self.peek() {
                 Some('\n' | '\r' | ';') => self.next_char(),
-                Some('/') if self.starts_with("//") => self.skip_line_comment(),
+                Some('/') if self.has_prefix("//") => self.skip_line_comment(),
                 _ => return Ok(()),
             }
         }
@@ -234,7 +234,7 @@ impl<'a> Reader<'a> {
                 Some('}') => return self.error("a `}` closes nothing"),
                 Some(_) => {}
             }
-            if self.starts_with("/-") {
+            if self.has_prefix("/-") {
                 // A node commented out with `/-`: read it, keep nothing.
                 self.skip_bytes(2);
                 self.skip_inline()?;
@@ -260,7 +260,7 @@ impl<'a> Reader<'a> {
             let separated = self.at > before;
             match self.peek() {
                 None | Some('\n' | '\r' | ';' | '}') => return Ok(node),
-                Some('/') if self.starts_with("//") => return Ok(node),
+                Some('/') if self.has_prefix("//") => return Ok(node),
                 Some('{') => {
                     self.next_char();
                     node.children = self.nodes(BlockScope::Braced)?;
@@ -274,7 +274,7 @@ impl<'a> Reader<'a> {
                 }
                 Some(_) => {}
             }
-            if self.starts_with("/-") {
+            if self.has_prefix("/-") {
                 // An argument, property or block commented out with `/-`.
                 self.skip_bytes(2);
                 self.skip_inline()?;
@@ -328,7 +328,7 @@ impl<'a> Reader<'a> {
     fn bare(&mut self) -> Parsed<String> {
         let start = self.at;
         while let Some(ch) = self.peek() {
-            let comment = ch == '/' && (self.starts_with("//") || self.starts_with("/*"));
+            let comment = ch == '/' && (self.has_prefix("//") || self.has_prefix("/*"));
             if ch.is_whitespace() || ch == '\\' || BARE_END.contains(&ch) || comment {
                 break;
             }
@@ -367,13 +367,13 @@ impl<'a> Reader<'a> {
     /// opening one) when it is raw. The reader is at the opening quote.
     fn quoted(&mut self, hashes: usize) -> Parsed<String> {
         self.skip_bytes(1);
-        if self.starts_with("\"\"") {
+        if self.has_prefix("\"\"") {
             self.skip_bytes(2);
             return self.multiline(hashes);
         }
         let closing = format!("\"{}", "#".repeat(hashes));
         let start = self.at;
-        while !self.starts_with(&closing) {
+        while !self.has_prefix(&closing) {
             match self.peek() {
                 None => return self.error("a string is never closed"),
                 Some('\n') => return self.error("a string runs past the end of its line"),

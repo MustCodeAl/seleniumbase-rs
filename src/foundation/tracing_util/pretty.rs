@@ -51,7 +51,7 @@ pub(super) struct Clock {
 
 impl FormatTime for Clock {
     fn format_time(&self, w: &mut Writer<'_>) -> fmt::Result {
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         if self.millis {
             write!(w, "{}", now.strftime("%H:%M:%S%.3f"))
         } else {

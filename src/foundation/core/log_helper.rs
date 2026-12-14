@@ -32,7 +32,7 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 
 use crate::artifacts::LATEST_LOGS_DIR;
 use crate::common::test_id;
@@ -282,13 +282,13 @@ pub struct MasterTime {
 /// use jiff::{civil::date, tz::TimeZone};
 /// use seleniumbase_rs::core::log_helper::master_time;
 ///
-/// let now = date(2026, 10, 22).at(15, 24, 1, 0).to_zoned(TimeZone::UTC).unwrap();
+/// let now = date(2026, 10, 22).at(15, 24, 1, 0).to_zoned_datetime(TimeZone::UTC).unwrap();
 /// let time = master_time(&now);
 /// assert_eq!(time.date, "Thursday, 22 October 2026");
 /// assert_eq!(time.time, "3:24:01 PM  (UTC+00:00)");
 /// ```
 #[must_use]
-pub fn master_time(now: &Zoned) -> MasterTime {
+pub fn master_time(now: &ZonedDateTime) -> MasterTime {
     MasterTime {
         timestamp: now.timestamp().as_second().to_string(),
         date: now.strftime("%A, %d %B %Y").to_string(),
@@ -366,7 +366,7 @@ pub fn render_failure_info(info: &FailureInfo, time: &MasterTime) -> String {
 ///
 /// Returns the I/O error if the folder or the file cannot be written.
 pub fn log_test_failure_data(dir: &Path, info: &FailureInfo) -> io::Result<PathBuf> {
-    let text = render_failure_info(info, &master_time(&Zoned::now()));
+    let text = render_failure_info(info, &master_time(&ZonedDateTime::now()));
     write_file(dir, BASIC_INFO_FILE, text.as_bytes())
 }
 
@@ -377,7 +377,7 @@ pub fn log_test_failure_data(dir: &Path, info: &FailureInfo) -> io::Result<PathB
 ///
 /// Returns the I/O error if the folder or the file cannot be written.
 pub fn log_skipped_test_data(dir: &Path, info: &FailureInfo, reason: &str) -> io::Result<PathBuf> {
-    let mut lines = header(info, &master_time(&Zoned::now()));
+    let mut lines = header(info, &master_time(&ZonedDateTime::now()));
     lines.push(format!("Skip Reason: {reason}"));
     let mut text = lines.join("\r\n");
     text.push_str("\r\n");
@@ -636,10 +636,10 @@ mod tests {
     }
 
     /// 2026-10-22 15:24:01 on the wall clock of `zone`.
-    fn at(zone: TimeZone) -> Zoned {
+    fn at(zone: TimeZone) -> ZonedDateTime {
         date(2026, 10, 22)
             .at(15, 24, 1, 0)
-            .to_zoned(zone)
+            .to_zoned_datetime(zone)
             .expect("a valid time in a fixed zone")
     }
 
@@ -656,7 +656,7 @@ mod tests {
 
         let morning = date(2026, 1, 5)
             .at(9, 5, 7, 0)
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .expect("a valid time in UTC");
         let morning = master_time(&morning);
         assert_eq!(morning.date, "Monday, 05 January 2026");
