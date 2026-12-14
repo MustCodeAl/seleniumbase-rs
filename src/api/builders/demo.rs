@@ -51,7 +51,8 @@
 
 use std::time::Duration;
 
-pub use crate::api::demo_helpers::{DEFAULT_FLASH_COLOR, DEFAULT_TIMEOUT};
+use crate::api::demo_helpers::DEFAULT_FLASH_COLOR;
+pub use crate::api::demo_helpers::DEFAULT_TIMEOUT;
 
 #[cfg(doc)]
 use crate::api::base_case::BaseCase;

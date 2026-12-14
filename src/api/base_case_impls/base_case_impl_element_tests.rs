@@ -331,4 +331,108 @@ mod tests_element_semantics {
         sb.update_text("#a", "y").await.unwrap();
         assert_eq!(driver.requests("/element/a/clear").len(), 1);
     }
+
+    #[tokio::test]
+    async fn per_call_timeout_variants_override_default_without_mutating_case_timeout() {
+        // Default timeout is 0s, but a 5s per-call timeout succeeds for a late element.
+        let driver = page(LATE, LATE);
+        let mut sb = driver.base_case().await;
+        sb.set_timeout(0).await.unwrap();
+
+        sb.click_with_timeout("#a", Duration::from_secs(5))
+            .await
+            .unwrap();
+        sb.type_text_with_timeout("#a", "hi", Duration::from_secs(5))
+            .await
+            .unwrap();
+        sb.update_text_with_timeout("#a", "there", Duration::from_secs(5))
+            .await
+            .unwrap();
+        sb.clear_with_timeout("#a", Duration::from_secs(5))
+            .await
+            .unwrap();
+        sb.add_text_with_timeout("#a", "!", Duration::from_secs(5))
+            .await
+            .unwrap();
+        sb.send_keys_with_timeout("#a", "?", Duration::from_secs(5))
+            .await
+            .unwrap();
+        let _elem = sb
+            .find_element_with_timeout("#a", Duration::from_secs(5))
+            .await
+            .unwrap();
+        assert_eq!(sb.timeout_secs(), 0, "default timeout stays unchanged");
+
+        // Default timeout is 10s, but a 0s per-call timeout fails immediately on a missing element.
+        let missing = page(NEVER, NEVER);
+        let mut sb = missing.base_case().await;
+        sb.set_timeout(10).await.unwrap();
+
+        let err = sb
+            .click_with_timeout("#a", Duration::ZERO)
+            .await
+            .unwrap_err();
+        assert!(matches!(err.kind(), ErrorKind::WaitTimeout { .. }), "{err:?}");
+        let err = sb
+            .type_text_with_timeout("#a", "hi", Duration::ZERO)
+            .await
+            .unwrap_err();
+        assert!(matches!(err.kind(), ErrorKind::WaitTimeout { .. }), "{err:?}");
+        let err = sb
+            .text_with_timeout("#a", Duration::ZERO)
+            .await
+            .unwrap_err();
+        assert!(matches!(err.kind(), ErrorKind::WaitTimeout { .. }), "{err:?}");
+        let err = sb
+            .attribute_with_timeout("#a", "href", Duration::ZERO)
+            .await
+            .unwrap_err();
+        assert!(matches!(err.kind(), ErrorKind::WaitTimeout { .. }), "{err:?}");
+        assert_eq!(sb.timeout_secs(), 10, "default timeout stays unchanged");
+    }
+
+    #[tokio::test]
+    async fn with_timeout_scopes_default_timeout_and_restores_on_ok_and_err() {
+        let driver = page(LATE, LATE);
+        let mut sb = driver.base_case().await;
+        sb.set_timeout(0).await.unwrap();
+
+        let inside = sb
+            .with_timeout(Duration::from_secs(5), async |sb| {
+                assert_eq!(sb.timeout_secs(), 5);
+                sb.click("#a").await?;
+                Ok(42_u32)
+            })
+            .await
+            .unwrap();
+        assert_eq!(inside, 42);
+        assert_eq!(sb.timeout_secs(), 0, "restored after Ok");
+
+        let missing = page(NEVER, NEVER);
+        let mut sb = missing.base_case().await;
+        sb.set_timeout(7).await.unwrap();
+
+        let err = sb
+            .with_timeout(Duration::ZERO, async |sb| {
+                assert_eq!(sb.timeout_secs(), 0);
+                sb.click("#a").await
+            })
+            .await
+            .unwrap_err();
+        assert!(matches!(err.kind(), ErrorKind::WaitTimeout { .. }), "{err:?}");
+        assert_eq!(sb.timeout_secs(), 7, "restored after Err");
+
+        // Dropping the future mid-await also restores the previous timeout.
+        {
+            let fut = sb.with_timeout(Duration::from_secs(99), async |sb| {
+                assert_eq!(sb.timeout_secs(), 99);
+                std::future::pending::<Result<(), SeleniumBaseError>>().await
+            });
+            let mut fut = std::pin::pin!(fut);
+            let waker = std::task::Waker::noop();
+            let mut cx = std::task::Context::from_waker(waker);
+            assert!(fut.as_mut().poll(&mut cx).is_pending());
+        }
+        assert_eq!(sb.timeout_secs(), 7, "restored after future drop/cancel");
+    }
 }

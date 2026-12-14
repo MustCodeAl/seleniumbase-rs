@@ -10,7 +10,7 @@ use crate::sb_cdp::{Browser, LaunchOptions, Page};
 
 /// Serves `(path, status, extra headers, body)` routes on a loopback port and
 /// returns its `http://host:port` base. An unknown path answers 404.
-pub fn serve(routes: Vec<(&'static str, u16, String, String)>) -> String {
+pub(crate) fn serve(routes: Vec<(&'static str, u16, String, String)>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
     let address = listener.local_addr().expect("bound address");
     std::thread::spawn(move || {
@@ -49,7 +49,7 @@ pub fn serve(routes: Vec<(&'static str, u16, String, String)>) -> String {
 }
 
 /// Launches a headless Chrome and opens `url` in its first tab.
-pub async fn open(url: &str) -> (Browser, Page) {
+pub(crate) async fn open(url: &str) -> (Browser, Page) {
     let options = LaunchOptions::builder()
         .headless(true)
         .no_sandbox(std::env::var_os("CI").is_some())
@@ -63,7 +63,7 @@ pub async fn open(url: &str) -> (Browser, Page) {
 }
 
 /// Serves `html` at `/` and opens it.
-pub async fn open_html(html: &str) -> (Browser, Page) {
+pub(crate) async fn open_html(html: &str) -> (Browser, Page) {
     let base = serve(vec![("/", 200, String::new(), html.to_owned())]);
     open(&format!("{base}/")).await
 }

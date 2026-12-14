@@ -364,7 +364,7 @@ mod tests {
         let mut run = RunSnapshot::from_results("T", results);
         run.started_at = date(2026, 10, 22)
             .at(15, 24, 1, 0)
-            .to_zoned(TimeZone::system())
+            .to_zoned_datetime(TimeZone::system())
             .unwrap();
         run.root = PathBuf::from("/run");
         run

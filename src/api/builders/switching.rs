@@ -61,14 +61,22 @@ pub(crate) trait SwitchHost: Send + Sync + std::fmt::Debug {
     fn run_switch_to_alert(&self, timeout: Option<Duration>) -> CallFuture<'_, Alert>;
 }
 
-/// Host case for [`FrameSwitch::run`]. Implemented by [`BaseCase`].
-pub trait FrameSwitchHost: Send + std::fmt::Debug {
+pub(crate) mod sealed {
+    pub trait Sealed {}
+}
+
+/// Sealed host trait for [`FrameSwitch::run`]. Implemented only by [`BaseCase`].
+pub trait FrameSwitchHost: sealed::Sealed + Send + std::fmt::Debug {
+    /// Enters the target visible frame before running the scoped closure.
+    #[doc(hidden)]
     fn run_enter_visible_frame<'a>(
         &'a mut self,
         frame: &'a FrameRef,
         timeout: Option<Duration>,
     ) -> CallFuture<'a, ()>;
 
+    /// Leaves the frame once the scoped closure completes.
+    #[doc(hidden)]
     fn run_exit_frame_after<'a>(&'a mut self, frame: &'a FrameRef) -> CallFuture<'a, ()>;
 }
 

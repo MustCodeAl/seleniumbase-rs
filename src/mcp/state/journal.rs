@@ -8,7 +8,7 @@
 
 use std::collections::VecDeque;
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 
 use serde_json::{Map, Value};
 
@@ -41,7 +41,7 @@ const SENSITIVE_ARGUMENTS: [&str; 9] = [
 
 /// `time` as RFC 3339 with its numeric offset and as many fractional digits as it needs, in
 /// groups of three: `2026-10-22T15:24:01+02:00`, `2026-10-22T15:24:01.123456+02:00`.
-pub(super) fn rfc3339_auto(time: &Zoned) -> String {
+pub(super) fn rfc3339_auto(time: &ZonedDateTime) -> String {
     const NANOS_PER_MS: i32 = 1_000_000;
     const NANOS_PER_US: i32 = 1_000;
     const MS_DIGITS: usize = 3;
@@ -111,7 +111,7 @@ impl CallRecord {
             ok,
             outcome: kept,
             outcome_chars: outcome.chars().count(),
-            at: rfc3339_auto(&Zoned::now()),
+            at: rfc3339_auto(&ZonedDateTime::now()),
             ms: 0,
         }
     }
@@ -191,10 +191,10 @@ mod tests {
     use super::*;
 
     /// 2026-10-22 15:24:01 and `nanos` nanoseconds at +02:00.
-    fn at_plus_two(nanos: i32) -> Zoned {
+    fn at_plus_two(nanos: i32) -> ZonedDateTime {
         jiff::civil::date(2026, 10, 22)
             .at(15, 24, 1, nanos)
-            .to_zoned(jiff::tz::TimeZone::fixed(jiff::tz::offset(2)))
+            .to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(2)))
             .expect("a valid time in a fixed zone")
     }
 
@@ -215,7 +215,7 @@ mod tests {
         );
         let utc = jiff::civil::date(2026, 10, 22)
             .at(15, 24, 1, 5_000_000)
-            .to_zoned(jiff::tz::TimeZone::UTC)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .expect("a valid time in UTC");
         assert_eq!(rfc3339_auto(&utc), "2026-10-22T15:24:01.005+00:00");
     }

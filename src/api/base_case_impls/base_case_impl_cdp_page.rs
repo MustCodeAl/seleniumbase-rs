@@ -2,7 +2,7 @@
 // Included at the end of `base_case.rs` so the code lives in the same module
 // and can access the private `session` field directly.
 
-use crate::api::cdp_page::{CdpNode, CdpPage};
+use crate::api::cdp_page::CdpPage;
 
 impl BaseCase {
     /// Navigates to `url` using CDP `Page.navigate`.

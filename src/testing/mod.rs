@@ -60,6 +60,8 @@ mod fixture;
 mod lifecycle;
 mod report;
 
+#[cfg(feature = "turso")]
+pub use finalizer::ResultStoreFinalizer;
 pub use finalizer::RunFinalizer;
 
 /// The `rstest` crate under its own name. What `#[rstest]` and `#[fixture]` expand to

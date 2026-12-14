@@ -295,8 +295,82 @@ mod tests_cookie_calls {
         assert_eq!(asked, [json!({ "urls": ["https://www.example.test/home"] })]);
     }
 
+    #[tokio::test]
+    async fn directory_scoped_cookie_helpers_round_trip_without_reading_cwd() {
+        let driver = page_with_cookies();
+        let sb = driver.base_case().await;
+        let dir = tempfile::tempdir().unwrap();
 
+        let saved_path = sb.save_cookies_in(dir.path(), "session").await.unwrap();
+        assert_eq!(
+            saved_path,
+            dir.path().join("saved_cookies").join("session.txt")
+        );
+        assert!(saved_path.is_file());
 
+        let parsed = sb.saved_cookies_in(dir.path(), "session.txt").unwrap();
+        assert_eq!(parsed, webdriver_cookies());
 
-    
+        sb.load_cookies_in(dir.path(), "session", CookieExpiry::Saved)
+            .await
+            .unwrap();
+        let sent = added(&driver);
+        assert_eq!(sent.len(), 2, "{sent:?}");
+        assert_eq!(sent[0]["name"], "sid");
+        assert_eq!(sent[1]["name"], "theme");
+
+        sb.delete_saved_cookies_in(dir.path(), "session")
+            .await
+            .unwrap();
+        assert!(!saved_path.exists());
+        // Deleting a missing file is a no-op.
+        sb.delete_saved_cookies_in(dir.path(), "session")
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn directory_scoped_cookie_helpers_reject_invalid_names() {
+        let driver = page_with_cookies();
+        let sb = driver.base_case().await;
+        let dir = tempfile::tempdir().unwrap();
+
+        for bad in ["", ".", "..", "dir/"] {
+            assert!(
+                matches!(
+                    sb.save_cookies_in(dir.path(), bad)
+                        .await
+                        .map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidConfig(_))
+                ),
+                "save_cookies_in({bad:?})"
+            );
+            assert!(
+                matches!(
+                    sb.saved_cookies_in(dir.path(), bad)
+                        .map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidConfig(_))
+                ),
+                "saved_cookies_in({bad:?})"
+            );
+            assert!(
+                matches!(
+                    sb.load_cookies_in(dir.path(), bad, CookieExpiry::Session)
+                        .await
+                        .map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidConfig(_))
+                ),
+                "load_cookies_in({bad:?})"
+            );
+            assert!(
+                matches!(
+                    sb.delete_saved_cookies_in(dir.path(), bad)
+                        .await
+                        .map_err(SeleniumBaseError::into_kind),
+                    Err(ErrorKind::InvalidConfig(_))
+                ),
+                "delete_saved_cookies_in({bad:?})"
+            );
+        }
+    }
 }

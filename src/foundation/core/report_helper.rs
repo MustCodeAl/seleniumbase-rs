@@ -35,7 +35,7 @@ use std::fmt::{self, Write as _};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use serde::{Deserialize, Serialize};
 
 use crate::core::log_helper::TestId;
@@ -296,9 +296,9 @@ pub struct RunSnapshot {
     /// The title of the report or dashboard.
     pub title: String,
     /// When the run started.
-    pub started_at: Zoned,
+    pub started_at: ZonedDateTime,
     /// When the run last changed.
-    pub updated_at: Zoned,
+    pub updated_at: ZonedDateTime,
     /// Whether the run is over: no result is going to be added.
     pub finished: bool,
     /// One result per test.
@@ -311,7 +311,7 @@ impl RunSnapshot {
     /// A finished run of `results`, taken now, whose folder is the current one.
     #[must_use]
     pub fn from_results(title: impl Into<String>, results: Vec<TestResult>) -> Self {
-        let now = Zoned::now();
+        let now = ZonedDateTime::now();
         Self {
             title: title.into(),
             started_at: now.clone(),

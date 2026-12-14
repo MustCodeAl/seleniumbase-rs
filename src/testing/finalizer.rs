@@ -146,6 +146,80 @@ impl Finalizer for RunFinalizer {
     }
 }
 
+/// Streams a test's final outcome directly to a [`ResultStorePlugin`](crate::plugins::reports::ResultStorePlugin)
+/// for `Sb` / `SbCdp` fixtures (`with_db_reporting` / `database_env`).
+///
+/// Intermediate failed attempts that will be rerun are ignored so each test
+/// writes one final verdict via `ResultStore::record_outcome`.
+#[cfg(feature = "turso")]
+#[derive(Debug)]
+pub struct ResultStoreFinalizer {
+    plugin: tokio::sync::Mutex<crate::plugins::reports::ResultStorePlugin>,
+    test: TestId,
+}
+
+#[cfg(feature = "turso")]
+impl ResultStoreFinalizer {
+    /// Creates a finalizer backed by an already-opened [`ResultStorePlugin`](crate::plugins::reports::ResultStorePlugin).
+    #[must_use]
+    pub fn new(plugin: crate::plugins::reports::ResultStorePlugin, test: TestId) -> Self {
+        Self {
+            plugin: tokio::sync::Mutex::new(plugin),
+            test,
+        }
+    }
+
+    /// Opens a [`ResultStoreFinalizer`] from `report` under `root` when
+    /// `report.with_db_reporting` is enabled, returning `Ok(None)` when disabled.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`ReportSettings::result_store_plugin_in`](crate::core::test_run::ReportSettings::result_store_plugin_in).
+    pub async fn open(
+        report: &crate::core::test_run::ReportSettings,
+        root: impl AsRef<std::path::Path>,
+        test: TestId,
+    ) -> crate::error::Result<Option<Self>> {
+        let Some(plugin) = report.result_store_plugin_in(root).await? else {
+            return Ok(None);
+        };
+        Ok(Some(Self::new(plugin, test)))
+    }
+
+    async fn record_final(&self, end: &AttemptEnd<'_>) {
+        use crate::plugins::observer::TestPlugin as _;
+
+        if matches!(end.outcome, Outcome::Failed(_)) && end.attempt < end.attempts {
+            return;
+        }
+        let outcome: crate::error::Result<()> = match &end.outcome {
+            Outcome::Failed(error) => Err(crate::error::SeleniumBaseError::assertion_failed(
+                error.to_string(),
+            )),
+            Outcome::Passed | Outcome::Skipped(_) => Ok(()),
+        };
+        let mut plugin = self.plugin.lock().await;
+        if let Err(error) = plugin
+            .test_finished(&self.test.display, end.duration, &outcome)
+            .await
+        {
+            tracing::warn!(%error, test = %self.test.display, "result store finalizer failed to record outcome");
+        }
+    }
+}
+
+#[cfg(feature = "turso")]
+#[async_trait::async_trait]
+impl Finalizer for ResultStoreFinalizer {
+    async fn finish(&self, end: &AttemptEnd<'_>, _page: &dyn PromptPage) {
+        self.record_final(end).await;
+    }
+
+    async fn launch_failed(&self, end: &AttemptEnd<'_>) {
+        self.record_final(end).await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -314,5 +388,53 @@ mod tests {
             fs::read(folder.join("screenshot.png")).unwrap(),
             b"taken by the lifecycle"
         );
+    }
+
+    #[cfg(feature = "turso")]
+    #[tokio::test]
+    async fn result_store_finalizer_records_only_final_attempt() {
+        use std::collections::BTreeMap;
+        use std::path::PathBuf;
+
+        use crate::storage::ResultStore;
+
+        let root = tempfile::tempdir().unwrap();
+        let report = ReportSettings {
+            with_db_reporting: true,
+            dash_title: Some("Fixture_DB".to_owned()),
+            database_env: Some("staging".to_owned()),
+            databases: BTreeMap::from([("staging".to_owned(), PathBuf::from("db/fixture.db"))]),
+            ..ReportSettings::default()
+        };
+        let finalizer = ResultStoreFinalizer::open(&report, root.path(), TestId::named("f::flaky"))
+            .await
+            .unwrap()
+            .expect("with_db_reporting is on");
+
+        let error = SeleniumBaseError::assertion_failed("transient".to_owned());
+        let retry_attempt = AttemptEnd {
+            attempt: 1,
+            attempts: 2,
+            ..end(Outcome::Failed(&error))
+        };
+        finalizer.finish(&retry_attempt, &Fake).await;
+        let passing_attempt = AttemptEnd {
+            attempt: 2,
+            attempts: 2,
+            ..end(Outcome::Passed)
+        };
+        finalizer.finish(&passing_attempt, &Fake).await;
+
+        let store = ResultStore::open(root.path().join("db/fixture.db"))
+            .await
+            .unwrap();
+        let runs = store.runs(5).await.unwrap();
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].label, "Fixture DB");
+        assert_eq!(runs[0].environment, "staging");
+        assert_eq!((runs[0].passed, runs[0].failed), (1, 0));
+        let results = store.results(runs[0].id).await.unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].name, "f::flaky");
     }
 }

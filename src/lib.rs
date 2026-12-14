@@ -23,7 +23,7 @@
 //!
 //! ## Helpers
 //!
-//! The two macros, [`selector!`] and `sb_test!` (feature `webdriver`), live in the [`macros`] module.
+//! The two macros, [`selector!`] and `sb_test!` (feature `webdriver`), are exported at the crate root.
 //!
 //! ## Stealth and wire impersonation
 //!
@@ -50,6 +50,7 @@
 #![cfg_attr(
     not(test),
     warn(
+        missing_docs,
         unreachable_pub,
         clippy::unwrap_used,
         clippy::expect_used,
@@ -91,6 +92,21 @@ mod base;
 )]
 #[path = "foundation/cookie.rs"]
 mod cookie;
+// The Microsoft Pragmatic Rust Guidelines lint set, held to for this module.
+#[warn(
+    clippy::pedantic,
+    clippy::allow_attributes_without_reason,
+    clippy::clone_on_ref_ptr,
+    clippy::map_err_ignore,
+    clippy::semicolon_outside_block,
+    clippy::unused_result_ok,
+    clippy::too_long_first_doc_paragraph,
+    missing_debug_implementations,
+    redundant_imports,
+    redundant_lifetimes,
+    trivial_numeric_casts,
+    unused_lifetimes
+)]
 #[path = "foundation/core/mod.rs"]
 pub mod core;
 #[cfg(feature = "webdriver")]
@@ -102,7 +118,7 @@ pub mod js_code;
 #[path = "foundation/json.rs"]
 pub mod json;
 #[path = "foundation/macros.rs"]
-pub mod macros;
+mod macros;
 // The Microsoft Pragmatic Rust Guidelines lint set, held to for this module.
 #[cfg(feature = "mcp-server")]
 #[warn(
@@ -183,10 +199,25 @@ pub mod undetected;
     unused_lifetimes
 )]
 pub mod sb_cdp;
+// The Microsoft Pragmatic Rust Guidelines lint set, held to for this module.
 /// The `sb` and `sb_cdp` fixtures for `cargo test` with the per-test lifecycle:
 /// the run configuration, reruns, a time limit, evidence of a failure and the debug
 /// prompts (feature `testing`).
 #[cfg(feature = "testing")]
+#[warn(
+    clippy::pedantic,
+    clippy::allow_attributes_without_reason,
+    clippy::clone_on_ref_ptr,
+    clippy::map_err_ignore,
+    clippy::semicolon_outside_block,
+    clippy::unused_result_ok,
+    clippy::too_long_first_doc_paragraph,
+    missing_debug_implementations,
+    redundant_imports,
+    redundant_lifetimes,
+    trivial_numeric_casts,
+    unused_lifetimes
+)]
 pub mod testing;
 
 #[path = "foundation/tracing_util/mod.rs"]
@@ -222,7 +253,7 @@ pub use tokio;
 
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
-pub use api::base_case::{BaseCase, CookieExpiry, DriverId};
+pub use api::base_case::{BaseCase, CdpNode, CookieExpiry, DriverId};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use api::chart::{Chart, ChartType};
@@ -245,7 +276,9 @@ pub use api::tour::TourTheme;
 #[doc(inline)]
 pub use api::traits::{AssertionApi, BrowserApi, CaptchaApi, ElementApi, ScreenshotApi};
 #[doc(inline)]
-pub use browser::config::{Browser, BrowserConfig, BrowserConfigBuilder, DriverMode};
+pub use browser::config::{
+    Browser, Browser as BrowserKind, BrowserConfig, BrowserConfigBuilder, DriverMode,
+};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use browser::element::Element;
@@ -284,7 +317,7 @@ pub use error::{
 #[doc(inline)]
 pub use sb_cdp::ResilientLocator;
 #[doc(inline)]
-pub use sb_cdp::{Key, SelectBy};
+pub use sb_cdp::{Key, Proxy, SelectBy};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use thirtyfour::bidi::BiDi;
