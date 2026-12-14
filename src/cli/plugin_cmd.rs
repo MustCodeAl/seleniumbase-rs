@@ -74,15 +74,20 @@ pub fn check_selection(selection: &PluginSelection) -> Result<(), SeleniumBaseEr
 
 /// Where the name of a plugin was given.
 ///
-/// The precedence is the command line over `SB_PLUGINS` over the settings file; the file is
-/// told apart by how it was found, because a file the operator names with `--config` is
-/// theirs, and the `sbase_config.toml` of the current folder may be a cloned project's.
+/// The precedence is the command line over `SB_PLUGINS` over `--config` over the
+/// user settings file over the project settings file. Files are distinguished by how
+/// they were found, because the user's own config (`~/.config/seleniumbase-rs/sbase_config.toml`)
+/// and a file named with `--config` are trusted operator choices, whereas the
+/// `sbase_config.toml` of the current folder may come from a cloned project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PluginSource {
     /// The `[plugins]` table of the settings file found in the current folder.
     ProjectFile,
-    /// The `[plugins]` table of the file that `--config` names.
+    /// The `[plugins]` table of the user-level settings file (`~/.config/seleniumbase-rs/sbase_config.toml`
+    /// or platform config directory).
+    UserFile,
+    /// The `[plugins]` table of the file that `--config` or `SB_SETTINGS_FILE` names.
     ConfigFile,
     /// The `SB_PLUGINS` variable.
     Environment,
@@ -96,11 +101,37 @@ impl PluginSource {
     pub fn describe(self) -> &'static str {
         match self {
             Self::ProjectFile => "the settings file in the current folder",
+            Self::UserFile => "the user settings file",
             Self::ConfigFile => "the settings file named by --config",
             Self::Environment => "SB_PLUGINS",
             Self::CommandLine => "--plugin",
         }
     }
+
+    /// Whether this source is trusted by the operator to grant privileged plugin
+    /// capabilities (`launch.proxy`, `artifacts.write`, `host.*`).
+    ///
+    /// Only [`PluginSource::ProjectFile`] is untrusted.
+    #[must_use]
+    pub const fn is_trusted(self) -> bool {
+        !matches!(self, Self::ProjectFile)
+    }
+}
+
+/// Plugin tables and environment variable fed into [`PluginChoice::from_layers`].
+///
+/// Separating the inputs lets callers and tests resolve precedence and trust provenance
+/// deterministically without reading the process environment or `$HOME`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PluginLayers {
+    /// `[plugins]` table from the project-level `sbase_config.toml` (untrusted).
+    pub project: Option<PluginSelection>,
+    /// `[plugins]` table from the user-level `sbase_config.toml` (trusted).
+    pub user: Option<PluginSelection>,
+    /// `[plugins]` table from an explicit `--config` / `SB_SETTINGS_FILE` file (trusted).
+    pub config_file: Option<PluginSelection>,
+    /// Raw value of `SB_PLUGINS`, if set (trusted; an empty string clears file plugins).
+    pub env_list: Option<String>,
 }
 
 /// An enabled plugin and where its name was given.
@@ -145,12 +176,21 @@ pub struct PluginChoice {
 }
 
 impl PluginChoice {
-    /// Reads the `[plugins]` table of the settings file `config` (the settings file of the
-    /// current folder when `None`), replaces the names with `SB_PLUGINS` when it is set, and
-    /// applies `--plugin` (`plugins`) and `--plugin-opt` (`options`) on top.
+    /// An empty choice with all plugins disabled (used when `--no-plugins` is passed).
+    #[must_use]
+    pub fn disabled() -> Self {
+        Self {
+            selection: PluginSelection::new(),
+            origins: Vec::new(),
+        }
+    }
+
+    /// Reads the `[plugins]` tables of the project and user settings files (or `--config`
+    /// over user config when `config` is `Some`), replaces the names with `SB_PLUGINS` when
+    /// it is set, and applies `--plugin` (`plugins`) and `--plugin-opt` (`options`) on top.
     ///
-    /// Only the plugin part of the file is read, so a value that is wrong for a browser does
-    /// not stop a program that starts none. The options of the file stay for a plugin the
+    /// Only the plugin part of each file is read, so a value that is wrong for a browser does
+    /// not stop a program that starts none. The options of the files stay for a plugin the
     /// flags turn on again, even when `SB_PLUGINS` does not name it; those of plugins
     /// nothing turns on are dropped after the flags, as `SB_PLUGINS` has always dropped them.
     ///
@@ -169,38 +209,157 @@ impl PluginChoice {
         N: AsRef<str>,
         O: AsRef<str>,
     {
-        let file_source = if config.is_some() {
-            PluginSource::ConfigFile
+        Self::load_with_flags(config, plugins, options, false)
+    }
+
+    /// Like [`load`](Self::load), with `--no-plugins` support.
+    ///
+    /// When `no_plugins` is `true`, every plugin from config files and `SB_PLUGINS` is
+    /// disabled; combining `no_plugins` with `--plugin` or `--plugin-opt` is refused.
+    ///
+    /// # Errors
+    ///
+    /// As [`load`](Self::load), and [`ErrorKind::InvalidConfig`] when `no_plugins` is
+    /// combined with `--plugin` or `--plugin-opt`.
+    pub fn load_with_flags<P, N, O>(
+        config: Option<P>,
+        plugins: &[N],
+        options: &[O],
+        no_plugins: bool,
+    ) -> Result<Self, SeleniumBaseError>
+    where
+        P: AsRef<Path>,
+        N: AsRef<str>,
+        O: AsRef<str>,
+    {
+        if no_plugins {
+            return Self::from_layers(PluginLayers::default(), plugins, options, true);
+        }
+        let user_path = Settings::user_config_file();
+        let env_config = crate::config::env_vars::text(crate::config::settings::SETTINGS_FILE_ENV)
+            .map(std::path::PathBuf::from);
+        let explicit = config
+            .as_ref()
+            .map(|path| path.as_ref().to_path_buf())
+            .or(env_config);
+        let project_path = if explicit.is_none() {
+            Settings::project_file()
         } else {
-            PluginSource::ProjectFile
+            None
         };
-        let table = Settings::load_plugin_table(config)?;
-        Self::from_parts(
-            table,
-            file_source,
+        Self::load_from_paths(
+            explicit.as_deref(),
+            user_path.as_deref(),
+            project_path.as_deref(),
+            std::env::var(PLUGINS_ENV).ok(),
             plugins,
             options,
-            std::env::var(PLUGINS_ENV).ok(),
+            false,
         )
     }
 
-    /// [`load`](Self::load) from the `[plugins]` table that was read (`table`, found as
-    /// `file_source` says) and the value of `SB_PLUGINS`, when it is set.
-    fn from_parts<N, O>(
-        table: PluginSelection,
-        file_source: PluginSource,
+    /// Injectable path-based loader for deterministic tests without reading `$HOME` or cwd.
+    ///
+    /// # Errors
+    ///
+    /// As [`load_with_flags`](Self::load_with_flags).
+    pub fn load_from_paths<N, O>(
+        config_file: Option<&Path>,
+        user_file: Option<&Path>,
+        project_file: Option<&Path>,
+        env_list: Option<String>,
         plugins: &[N],
         options: &[O],
-        list: Option<String>,
+        no_plugins: bool,
     ) -> Result<Self, SeleniumBaseError>
     where
         N: AsRef<str>,
         O: AsRef<str>,
     {
-        let mut selection = table;
-        // An empty variable is an answer, not an unset one: it turns the file's plugins off.
-        let variable = list.as_deref().map(PluginSelection::from_list);
-        if let Some(list) = &list {
+        if no_plugins {
+            return Self::from_layers(PluginLayers::default(), plugins, options, true);
+        }
+        let user = match user_file {
+            Some(path) if config_file != Some(path) && project_file != Some(path) => {
+                Some(Settings::load_plugin_table_from_path(path)?)
+            }
+            Some(path) if config_file.is_none() && project_file == Some(path) => {
+                // If the user config path coincides with cwd, treat it as trusted UserFile.
+                Some(Settings::load_plugin_table_from_path(path)?)
+            }
+            _ => None,
+        };
+        let config_table = config_file
+            .map(Settings::load_plugin_table_from_path)
+            .transpose()?;
+        let project = match project_file {
+            Some(path) if config_file.is_none() && user_file != Some(path) => {
+                Some(Settings::load_plugin_table_from_path(path)?)
+            }
+            _ => None,
+        };
+        Self::from_layers(
+            PluginLayers {
+                project,
+                user,
+                config_file: config_table,
+                env_list,
+            },
+            plugins,
+            options,
+            false,
+        )
+    }
+
+    /// Resolves a [`PluginChoice`] from already-parsed [`PluginLayers`] and CLI flags.
+    ///
+    /// Precedence (lowest to highest):
+    /// - Auto-discovered files: `project` < `user` < `SB_PLUGINS` < `--plugin` / `--plugin-opt`
+    /// - Explicit `--config`: `user` < `config_file` < `SB_PLUGINS` < `--plugin` / `--plugin-opt`
+    ///
+    /// Each enabled plugin records the highest-precedence source that named it.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::InvalidConfig`] when `no_plugins` is combined with `--plugin` or
+    /// `--plugin-opt`, or when a flag is malformed.
+    pub fn from_layers<N, O>(
+        layers: PluginLayers,
+        plugins: &[N],
+        options: &[O],
+        no_plugins: bool,
+    ) -> Result<Self, SeleniumBaseError>
+    where
+        N: AsRef<str>,
+        O: AsRef<str>,
+    {
+        if no_plugins {
+            if !plugins.is_empty() || !options.is_empty() {
+                return Err(SeleniumBaseError::invalid_config(
+                    "cannot combine --no-plugins with --plugin or --plugin-opt",
+                ));
+            }
+            return Ok(Self::disabled());
+        }
+
+        let mut selection = PluginSelection::new();
+        if let Some(config_table) = &layers.config_file {
+            if let Some(user) = &layers.user {
+                selection.merge_over(user);
+            }
+            selection.merge_over(config_table);
+        } else {
+            if let Some(project) = &layers.project {
+                selection.merge_over(project);
+            }
+            if let Some(user) = &layers.user {
+                selection.merge_over(user);
+            }
+        }
+
+        // An empty variable is an answer, not an unset one: it turns the files' plugins off.
+        let variable = layers.env_list.as_deref().map(PluginSelection::from_list);
+        if let Some(list) = &layers.env_list {
             selection.set_enabled_keeping_options(list);
         }
         selection.apply_flags(plugins, options)?;
@@ -219,8 +378,20 @@ impl PluginChoice {
                     .is_some_and(|named| named.enabled().contains(name))
                 {
                     PluginSource::Environment
+                } else if layers
+                    .config_file
+                    .as_ref()
+                    .is_some_and(|named| named.enabled().contains(name))
+                {
+                    PluginSource::ConfigFile
+                } else if layers
+                    .user
+                    .as_ref()
+                    .is_some_and(|named| named.enabled().contains(name))
+                {
+                    PluginSource::UserFile
                 } else {
-                    file_source
+                    PluginSource::ProjectFile
                 };
                 PluginOrigin {
                     name: name.clone(),
@@ -229,6 +400,32 @@ impl PluginChoice {
             })
             .collect();
         Ok(Self { selection, origins })
+    }
+
+    /// [`load`](Self::load) from one `[plugins]` table (`table`, found as
+    /// `file_source` says) and the value of `SB_PLUGINS`, when it is set.
+    #[cfg(test)]
+    fn from_parts<N, O>(
+        table: PluginSelection,
+        file_source: PluginSource,
+        plugins: &[N],
+        options: &[O],
+        list: Option<String>,
+    ) -> Result<Self, SeleniumBaseError>
+    where
+        N: AsRef<str>,
+        O: AsRef<str>,
+    {
+        let mut layers = PluginLayers {
+            env_list: list,
+            ..PluginLayers::default()
+        };
+        match file_source {
+            PluginSource::ConfigFile => layers.config_file = Some(table),
+            PluginSource::UserFile => layers.user = Some(table),
+            _ => layers.project = Some(table),
+        }
+        Self::from_layers(layers, plugins, options, false)
     }
 
     /// The plugins to turn on and their options.
@@ -450,10 +647,7 @@ pub fn check_origins_with(
     selection: &PluginSelection,
     origins: &[PluginOrigin],
 ) -> Result<(), SeleniumBaseError> {
-    for origin in origins
-        .iter()
-        .filter(|origin| origin.source == PluginSource::ProjectFile)
-    {
+    for origin in origins.iter().filter(|origin| !origin.source.is_trusted()) {
         let Some(descriptor) = registry.get(&origin.name) else {
             continue;
         };
@@ -462,8 +656,8 @@ pub fn check_origins_with(
             let name = &origin.name;
             return Err(SeleniumBaseError::invalid_config(format!(
                 "plugin `{name}` asks for {}, which {} cannot grant by itself: a project you \
-                 clone would decide. Name the plugin yourself, with `--plugin {name}` or \
-                 `SB_PLUGINS={name}`",
+                 clone would decide. Name the plugin yourself, with `--plugin {name}`, \
+                 `SB_PLUGINS={name}`, or in your user settings file",
                 powers.join(", "),
                 origin.source.describe(),
             )));
@@ -1645,7 +1839,9 @@ mod tests {
             PluginSource::CommandLine,
             PluginSource::Environment,
             PluginSource::ConfigFile,
+            PluginSource::UserFile,
         ] {
+            assert!(source.is_trusted(), "{source:?} should be trusted");
             check_origins_with(
                 &registry(),
                 &PluginSelection::new(),
@@ -1653,6 +1849,7 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("{source:?}: {error}"));
         }
+        assert!(!PluginSource::ProjectFile.is_trusted());
     }
 
     #[test]
@@ -1758,6 +1955,44 @@ mod tests {
             &[origin("keeper", PluginSource::CommandLine)],
         )
         .expect("the operator named it");
+    }
+
+    #[test]
+    fn user_config_trusts_privileged_plugins_while_project_only_still_refuses() {
+        let project: PluginSelection = toml::from_str("enable = [\"plain\", \"probe\"]").unwrap();
+        let user_without_probe: PluginSelection = toml::from_str("enable = [\"plain\"]").unwrap();
+        let untrusted = PluginChoice::from_layers(
+            PluginLayers {
+                project: Some(project.clone()),
+                user: Some(user_without_probe),
+                config_file: None,
+                env_list: None,
+            },
+            &[] as &[&str],
+            &[] as &[&str],
+            false,
+        )
+        .unwrap();
+        let error = check_origins_with(&registry(), untrusted.selection(), untrusted.origins())
+            .unwrap_err();
+        assert_eq!(error.exit_code(), 2, "{error:?}");
+        assert!(error.to_string().contains("`probe`"), "{error}");
+
+        let user_with_probe: PluginSelection = toml::from_str("enable = [\"probe\"]").unwrap();
+        let trusted = PluginChoice::from_layers(
+            PluginLayers {
+                project: Some(project),
+                user: Some(user_with_probe),
+                config_file: None,
+                env_list: None,
+            },
+            &[] as &[&str],
+            &[] as &[&str],
+            false,
+        )
+        .unwrap();
+        check_origins_with(&registry(), trusted.selection(), trusted.origins())
+            .expect("user settings file trusts privileged capabilities");
     }
 }
 
@@ -1911,7 +2146,105 @@ mod choice_tests {
                 .describe()
                 .contains("current folder")
         );
+        assert!(PluginSource::UserFile.describe().contains("user settings"));
         assert!(PluginSource::ConfigFile.describe().contains("--config"));
+    }
+
+    #[test]
+    fn user_layer_wins_over_project_layer_and_grants_user_provenance() {
+        let project = table(
+            "enable = [\"shield\", \"probe\"]\n\
+             [shield]\nlevel = \"basic\"\nextra = [\"a.example\"]\n",
+        );
+        let user = table(
+            "enable = [\"probe\", \"plain\"]\n\
+             [shield]\nlevel = \"strict\"\n",
+        );
+        let resolved = PluginChoice::from_layers(
+            PluginLayers {
+                project: Some(project),
+                user: Some(user),
+                config_file: None,
+                env_list: None,
+            },
+            &[] as &[&str],
+            &[] as &[&str],
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(resolved.selection().enabled(), ["shield", "probe", "plain"]);
+        assert_eq!(
+            sources(&resolved),
+            [
+                ("shield", PluginSource::ProjectFile),
+                ("probe", PluginSource::UserFile),
+                ("plain", PluginSource::UserFile),
+            ]
+        );
+        assert_eq!(
+            resolved.selection().options_of("shield"),
+            Some(&json!({ "level": "strict", "extra": ["a.example"] })),
+            "user option key overrides project key while keeping project's other keys"
+        );
+    }
+
+    #[test]
+    fn load_from_paths_merges_project_and_user_files_without_reading_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let project_path = dir.path().join("project_sbase_config.toml");
+        let user_path = dir.path().join("user_sbase_config.toml");
+        std::fs::write(
+            &project_path,
+            "[plugins]\nenable = [\"plain\", \"probe\"]\n[plugins.plain]\na = 1\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &user_path,
+            "[plugins]\nenable = [\"probe\"]\n[plugins.plain]\nb = 2\n",
+        )
+        .unwrap();
+
+        let resolved = PluginChoice::load_from_paths(
+            None,
+            Some(&user_path),
+            Some(&project_path),
+            None,
+            &[] as &[&str],
+            &[] as &[&str],
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            sources(&resolved),
+            [
+                ("plain", PluginSource::ProjectFile),
+                ("probe", PluginSource::UserFile),
+            ]
+        );
+        assert_eq!(
+            resolved.selection().options_of("plain"),
+            Some(&json!({ "a": 1, "b": 2 }))
+        );
+    }
+
+    #[test]
+    fn no_plugins_disables_all_layers_and_refuses_conflicting_flags() {
+        let layers = PluginLayers {
+            project: Some(table("enable = [\"plain\"]")),
+            user: Some(table("enable = [\"probe\"]")),
+            config_file: None,
+            env_list: Some("shield".to_owned()),
+        };
+        let off =
+            PluginChoice::from_layers(layers.clone(), &[] as &[&str], &[] as &[&str], true).unwrap();
+        assert!(off.selection().is_empty());
+        assert!(off.origins().is_empty());
+
+        let conflict = PluginChoice::from_layers(layers, &["shield"], &[] as &[&str], true)
+            .unwrap_err();
+        assert_eq!(conflict.exit_code(), 2);
+        assert!(conflict.to_string().contains("--no-plugins"), "{conflict}");
     }
 
     #[cfg(not(feature = "plugins"))]
