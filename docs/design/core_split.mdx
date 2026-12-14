@@ -3,7 +3,51 @@ title: "Design: a lean core, closer to Python SeleniumBase"
 sidebarTitle: "Core split"
 ---
 
-Status: decided (2026-11-06). The owner left the decision to the lead ("dont need my approval for the split do whats best"), who took every recommendation below, open questions 1 to 15 included, in the lane order of the note: the split lands in 0.9.0, and Mimic's first (Chromium) lane is built in core's `src/evasion` under the note's two rules and moves to stealth with the rest of the layer. Written as a proposal, no code. It answers the owner's question of 2026-11-06: "wouldnt
+Status: **implemented and evolved through v0.16.5** (originally decided
+2026-11-06; initial split shipped in v0.9.0 and unified in v0.10.0). The
+original proposal and inventory from `lane/design-split` (`4c81bf21`) remain
+below as design history.
+
+## Outcome in v0.16.5
+
+The core split landed and matured into the current multi-repository layout:
+
+- **5-crate core workspace (`Cargo.toml`)**: `seleniumbase-rs` (root library),
+  `crates/cdp` (`seleniumbase-rs-cdp`, lean Pure CDP facade with zero
+  `thirtyfour` or driver downloaders), `crates/cli` (`seleniumbase-rs-cli`:
+  `sbrs`, `sbrs-mcp`, `sbrs-dev`), `crates/own-imports` (re-export proof
+  tests), and `crates/playwright` (`seleniumbase-rs-playwright`, `rustwright`
+  CDP bridge).
+- **Default feature boundary (`default = ["webdriver"]`)**: default builds ship
+  both `BaseCase` (WebDriver) and `sb_cdp` (Pure CDP) alongside Layer 0
+  stealth (`undetected`, `sb_cdp::{human, webrtc}`, `browser::devtools`).
+  Disabling defaults (`default-features = false`) or depending on
+  `seleniumbase-rs-cdp` strips `thirtyfour`, `http`, `bytes`, `flate2`, `tar`,
+  and `indicatif` completely.
+- **Unified 4-layer `seleniumbase-rs-stealth`**: instead of keeping separate
+  fingerprint, codec, scrape, and wire crates, `seleniumbase-rs-stealth`
+  consolidated into a single 4-layer library crate (`identity`, `client`,
+  `network`, `session`) with feature-gated layers (`default = ["session",
+  "webdriver"]`, zero BoringSSL by default; opt-in `network` and `http3`),
+  paired with the standalone `h3d/` (`sbrs-h3d`) HTTP/3 sidecar binary on
+  `phantom-http = "=0.7.1"`.
+- **Plugins repository (`seleniumbase-rs-plugins` v0.13.0)**: absorbed GCP and
+  Azure uploaders (`cloud-logging`), OCR (`ocr`), structured extraction
+  (`extractor`), crawling (`crawler`), persistent sessions (`browser`), privacy
+  hardening and Tor (`shield`), extension loading (`crx`), request/response
+  tools (`fetcher`, `batcher`, `block-resources`, `imap`), security/AI helpers
+  (`owasp`, `langchain`, `behavior-dataset`), and a `wasmi` WebAssembly host.
+- **Multi-browser and WebDriver BiDi in core**: `Browser::Vivaldi` joined
+  Chrome, Chromium, Edge, Firefox, Safari, Brave, Comet, Opera, Chrome for
+  Testing, and `chrome-headless-shell`. Core gained W3C WebDriver BiDi support
+  (`src/browser/session/bidi.rs`: `script.addPreloadScript`, `emulation.*`,
+  `network.continueWithAuth`, and Firefox BiDi preload/proxy hooks in
+  `src/browser/plugin_hooks/mod.rs`), unlocking native Firefox stealth preloads
+  and MITM proxy auth without Chromium-only flags.
+
+## Historical proposal (2026-11-06)
+
+The owner left the decision to the lead ("dont need my approval for the split do whats best"), who took every recommendation below, open questions 1 to 15 included, in the lane order of the note: the split lands in 0.9.0, and Mimic's first (Chromium) lane is built in core's `src/evasion` under the note's two rules and moves to stealth with the rest of the layer. Written as a proposal, no code. It answers the owner's question of 2026-11-06: "wouldnt
 it make sense to move evasion to stealth repo and other stuff to plugins repos to keep the base
 repo more lean and closer in parity with python?" The lead answered with a rule, and the owner
 accepted that answer as the brief for this note:

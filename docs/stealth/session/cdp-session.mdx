@@ -71,7 +71,7 @@ flowchart TD
     D -->|load again with the clearance| A
     B -->|repeated challenges| E["rotate_proxy, then rotate_fingerprint"]
     E --> A
-    B -->|a rate limit, or a block with no egress to change to| F["cooldown for the site"]
+    B -->|"a rate limit, or a block with no egress to change to"| F["cooldown for the site"]
     B -->|the attempts run out| G["SessionError::Unsolved or SessionError::GaveUp"]
 ```
 
