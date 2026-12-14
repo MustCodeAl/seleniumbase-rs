@@ -878,6 +878,7 @@ impl SeleniumBaseError {
         format::format_pretty(
             self.category(),
             self.remediation(),
+            self.kind(),
             &self.to_string(),
             self.source(),
             self.hint().as_deref(),
