@@ -89,8 +89,11 @@ pub use chromium_args::parse_chromium_args;
 pub(crate) use chromium_args::switch_args;
 pub use chromium_settings::ChromiumSettings;
 
-pub(crate) use device::emulated_phone;
-pub use device::{DeviceMetrics, MOBILE_USER_AGENT};
+pub use device::{
+    DeviceMetrics, MOBILE_USER_AGENT, default_mobile_user_agent, mobile_user_agent_for_binary,
+    mobile_user_agent_for_major,
+};
+pub(crate) use device::{emulated_phone_for, mobile_user_agent_for_browser};
 pub use driver::{DriverVersion, ReleaseChannel};
 #[cfg(feature = "webdriver")]
 pub(crate) use extensions::Bundled;

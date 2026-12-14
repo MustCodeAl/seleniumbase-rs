@@ -401,34 +401,44 @@ pub(crate) enum Commands {
     Report(args::report::ReportArgs),
     /// Run a diagnostic check on the environment and configuration.
     ///
-    /// Prints the settings in effect, the browser found, the patch cache and the chromedriver
-    /// found, with a hint for anything that needs a fix. Exits with status 1 when no browser
-    /// is found (or the one SB_CHROME_BIN names does not exist) or when the chromedriver does
-    /// not match the installed Chrome, and with 0 otherwise. A chromedriver that is not found
-    /// is only a hint, since the pure CDP engine needs none. --warn-only prints the same and
-    /// always exits with 0.
-    /// `--fix` installs a missing or mismatched chromedriver (what `sbrs install chromedriver`
-    /// downloads) and creates a missing patch-cache directory. It does not install a browser
-    /// and does not patch Chrome. A problem it repairs is not a failure; one it cannot repair
-    /// still is.
+    /// Prints the settings in effect, the selected browser (`--browser` or `SB_BROWSER`,
+    /// defaulting to Chrome), the patch cache (for Chromium browsers) and the matching
+    /// WebDriver binary (`chromedriver`, `geckodriver`, `msedgedriver`, or `safaridriver`),
+    /// with a hint for anything that needs a fix. Exits with status 1 when the browser is
+    /// missing or when a version-locked driver (`chromedriver` or `msedgedriver`) does not
+    /// match the installed browser, and with 0 otherwise. A missing driver is only a hint,
+    /// since the pure CDP engine needs none. `--warn-only` prints the same and always exits
+    /// with 0.
+    /// `--fix` installs a missing or mismatched driver for the selected browser and creates
+    /// a missing patch-cache directory for Chromium browsers. It does not install a browser
+    /// and does not patch binaries. A problem it repairs is not a failure; one it cannot
+    /// repair still is.
     #[usage(
         help_heading = "Info and setup",
         example = "sbrs doctor",
+        example = "sbrs --browser firefox doctor",
         example = "sbrs doctor --fix"
     )]
     Doctor(DoctorArgs),
-    /// Print one short line for a shell prompt: the installed Chrome's major
-    /// version and whether a matching chromedriver is at hand.
+    /// Print one short line for a shell prompt: the selected browser's major
+    /// version and whether a matching WebDriver is at hand.
     ///
-    /// Prints `chrome 155 ✓driver`, with `✗driver` when the chromedriver is
-    /// missing or of another version and `?driver` when its version cannot be
-    /// read. It starts no browser and uses no network: versions come from
-    /// files (a macOS app's Info.plist, the version folder beside chrome.exe),
-    /// and one that only `--version` tells is cached for ten minutes in the
-    /// user cache folder. Prints nothing and exits with 0 when no browser is
-    /// found; --verbose says why, on standard error. The chromedriver is looked
-    /// for as `sbrs doctor` does: CHROMEDRIVER_PATH, downloaded_drivers/, PATH.
-    #[usage(help_heading = "Info and setup", example = "sbrs prompt")]
+    /// Prints `chrome 155 ✓driver` (or `firefox 148 ✓driver`, `edge 159 ✓driver`,
+    /// `brave 159 ✓driver`, `safari 26 ✓driver`, etc., selected by `--browser` or
+    /// `SB_BROWSER`), with `✗driver` when the driver is missing or of another
+    /// version and `?driver` when its version cannot be read. It starts no
+    /// browser and uses no network: versions come from files (a macOS app's
+    /// Info.plist, the version folder beside the executable), and one that only
+    /// `--version` tells is cached for ten minutes in the user cache folder.
+    /// Prints nothing and exits with 0 when no browser is found; `--verbose`
+    /// says why on standard error. Drivers are looked up in their env var
+    /// (`CHROMEDRIVER_PATH`, `GECKODRIVER_PATH`, `MSEDGEDRIVER_PATH`,
+    /// `SAFARIDRIVER_PATH`), `downloaded_drivers/`, and `PATH`.
+    #[usage(
+        help_heading = "Info and setup",
+        example = "sbrs prompt",
+        example = "sbrs --browser firefox prompt --verbose"
+    )]
     Prompt(PromptArgs),
     /// Assert that an element contains the expected text.
     #[usage(
@@ -747,14 +757,18 @@ pub(crate) enum Commands {
 
     /// Download a driver or a browser into ./downloaded_drivers/ (Python's `sbrs get`).
     ///
-    /// Without a version, chromedriver and edgedriver are the drivers for the
-    /// installed Chrome and Edge, and geckodriver is the newest release. uc_driver is the
-    /// chromedriver patched for the UC mode; cft, chs and chromium are browsers, and chromium
-    /// takes a snapshot --revision instead of a version.
+    /// Without a version, chromedriver and edgedriver match the installed browser's
+    /// major version (honoring `--browser` / `SB_BROWSER`, so `--browser brave`,
+    /// `--browser opera`, `--browser vivaldi`, and `--browser chromium` match that
+    /// browser's major version, `--browser edge` downloads msedgedriver, and
+    /// `--browser firefox` downloads geckodriver), and geckodriver fetches the newest
+    /// release. uc_driver is chromedriver patched for UC mode; cft, chs and chromium
+    /// are browsers, and chromium takes a snapshot --revision instead of a version.
     #[usage(alias = "get")]
     #[usage(
         help_heading = "Drivers, grid and servers",
-        example = "sbrs install chromedriver latest"
+        example = "sbrs install chromedriver latest",
+        example = "sbrs --browser brave install chromedriver"
     )]
     Install {
         /// The program: chromedriver, uc_driver, geckodriver (or firefoxdriver), edgedriver
@@ -774,6 +788,18 @@ pub(crate) enum Commands {
         #[usage(complete = install_version_candidates)]
         version: Option<String>,
     },
+    /// Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads.
+    ///
+    /// Covers Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi,
+    /// Chrome for Testing (cft), and chrome-headless-shell (chs). Use `--browser`
+    /// or `SB_BROWSER` to scope `list` or `sync` to a single browser.
+    #[usage(
+        help_heading = "Drivers, grid and servers",
+        example = "sbrs drivers list",
+        example = "sbrs drivers sync --dry-run",
+        example = "sbrs drivers clean"
+    )]
+    Drivers(DriversArgs),
     /// Run the project's tests, or one example, through Cargo or cargo-nextest.
     ///
     /// Every option of Python SeleniumBase's pytest plugin is a flag of `test`, in each of

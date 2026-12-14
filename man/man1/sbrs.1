@@ -460,7 +460,7 @@ Finish the test run of the current folder and write its reports.
 Run a diagnostic check on the environment and configuration.
 .TP
 \fBprompt\fR
-Print one short line for a shell prompt: the installed Chrome's major version and whether a matching chromedriver is at hand.
+Print one short line for a shell prompt: the selected browser's major version and whether a matching WebDriver is at hand.
 .TP
 \fBassert\-text\-visible\fR
 Assert that an element contains the expected text.
@@ -563,6 +563,21 @@ Download a driver or a browser into ./downloaded_drivers/ (Python's `sbrs get`).
 .RS
 \fIAliases: \fRget
 .RE
+.TP
+\fBdrivers\fR
+Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads.
+.TP
+\fBdrivers list\fR
+List installed browsers, their major versions, active driver status, and downloaded drivers.
+.RS
+\fIAliases: \fRls
+.RE
+.TP
+\fBdrivers sync\fR
+Download matching WebDriver binaries for detected browsers (or \-\-browser).
+.TP
+\fBdrivers clean\fR
+Remove stale downloaded driver versions from ./downloaded_drivers/.
 .TP
 \fBtest\fR
 Run the project's tests, or one example, through Cargo or cargo\-nextest.
@@ -1571,7 +1586,7 @@ sbrs report finish \-\-html report.html \-\-junit\-xml report.xml
 .SH "SBRS DOCTOR"
 Run a diagnostic check on the environment and configuration.
 
-Prints the settings in effect, the browser found, the patch cache and the chromedriver found, with a hint for anything that needs a fix. Exits with status 1 when no browser is found (or the one SB_CHROME_BIN names does not exist) or when the chromedriver does not match the installed Chrome, and with 0 otherwise. A chromedriver that is not found is only a hint, since the pure CDP engine needs none. \-\-warn\-only prints the same and always exits with 0. `\-\-fix` installs a missing or mismatched chromedriver (what `sbrs install chromedriver` downloads) and creates a missing patch\-cache directory. It does not install a browser and does not patch Chrome. A problem it repairs is not a failure; one it cannot repair still is.
+Prints the settings in effect, the selected browser (`\-\-browser` or `SB_BROWSER`, defaulting to Chrome), the patch cache (for Chromium browsers) and the matching WebDriver binary (`chromedriver`, `geckodriver`, `msedgedriver`, or `safaridriver`), with a hint for anything that needs a fix. Exits with status 1 when the browser is missing or when a version\-locked driver (`chromedriver` or `msedgedriver`) does not match the installed browser, and with 0 otherwise. A missing driver is only a hint, since the pure CDP engine needs none. `\-\-warn\-only` prints the same and always exits with 0. `\-\-fix` installs a missing or mismatched driver for the selected browser and creates a missing patch\-cache directory for Chromium browsers. It does not install a browser and does not patch binaries. A problem it repairs is not a failure; one it cannot repair still is.
 .PP
 \fBUsage:\fR sbrs doctor [OPTIONS]
 .PP
@@ -1579,10 +1594,10 @@ Prints the settings in effect, the browser found, the patch cache and the chrome
 .PP
 .TP
 \fB\-\-warn\-only\fR
-Print the problems found but exit with 0 (the default exits with 1 when the browser is missing or the chromedriver does not match it)
+Print the problems found but exit with 0 (the default exits with 1 when the browser is missing or its driver does not match it)
 .TP
 \fB\-\-fix\fR
-Apply the fixes doctor already knows how to do: install a missing or mismatched chromedriver, and create a missing patch\-cache directory. Does not install a browser or patch Chrome
+Apply the fixes doctor already knows how to do: install a missing or mismatched driver for the selected browser, and create a missing patch\-cache directory for Chromium browsers. Does not install a browser or patch binaries
 .TP
 \fB\-h, \-\-help\fR
 Print help
@@ -1595,12 +1610,17 @@ sbrs doctor
 .PP
 .PP
 .RS 4
+sbrs \-\-browser firefox doctor
+.RE
+.PP
+.PP
+.RS 4
 sbrs doctor \-\-fix
 .RE
 .SH "SBRS PROMPT"
-Print one short line for a shell prompt: the installed Chrome's major version and whether a matching chromedriver is at hand.
+Print one short line for a shell prompt: the selected browser's major version and whether a matching WebDriver is at hand.
 
-Prints `chrome 155 ✓driver`, with `✗driver` when the chromedriver is missing or of another version and `?driver` when its version cannot be read. It starts no browser and uses no network: versions come from files (a macOS app's Info.plist, the version folder beside chrome.exe), and one that only `\-\-version` tells is cached for ten minutes in the user cache folder. Prints nothing and exits with 0 when no browser is found; \-\-verbose says why, on standard error. The chromedriver is looked for as `sbrs doctor` does: CHROMEDRIVER_PATH, downloaded_drivers/, PATH.
+Prints `chrome 155 ✓driver` (or `firefox 148 ✓driver`, `edge 159 ✓driver`, `brave 159 ✓driver`, `safari 26 ✓driver`, etc., selected by `\-\-browser` or `SB_BROWSER`), with `✗driver` when the driver is missing or of another version and `?driver` when its version cannot be read. It starts no browser and uses no network: versions come from files (a macOS app's Info.plist, the version folder beside the executable), and one that only `\-\-version` tells is cached for ten minutes in the user cache folder. Prints nothing and exits with 0 when no browser is found; `\-\-verbose` says why on standard error. Drivers are looked up in their env var (`CHROMEDRIVER_PATH`, `GECKODRIVER_PATH`, `MSEDGEDRIVER_PATH`, `SAFARIDRIVER_PATH`), `downloaded_drivers/`, and `PATH`.
 .PP
 \fBUsage:\fR sbrs prompt [OPTIONS]
 .PP
@@ -1617,7 +1637,7 @@ The line to print; placeholders {browser} {major} {driver} {mark} {driver_major}
 Mark the driver with + \- ? instead of ✓ ✗ ?
 .TP
 \fB\-\-browser\-path\fR \fI<PATH>\fR
-Browser to report on (default: SB_CHROME_BIN, else the installed Chrome or Chromium)
+Browser executable to report on (default: browser selected by \-\-browser / SB_BROWSER, or SB_CHROME_BIN / Chrome)
 .TP
 \fB\-\-no\-cache\fR
 Run \-\-version again instead of using the versions cached in the user cache folder
@@ -1632,6 +1652,11 @@ Print help
 .PP
 .RS 4
 sbrs prompt
+.RE
+.PP
+.PP
+.RS 4
+sbrs \-\-browser firefox prompt \-\-verbose
 .RE
 .SH "SBRS ASSERT-TEXT-VISIBLE"
 Assert that an element contains the expected text.
@@ -2294,7 +2319,7 @@ sbrs \-\-uc \-\-url https://nowsecure.nl solve\-captcha \-\-expect\-text nowsecu
 .SH "SBRS INSTALL"
 Download a driver or a browser into ./downloaded_drivers/ (Python's `sbrs get`).
 
-Without a version, chromedriver and edgedriver are the drivers for the installed Chrome and Edge, and geckodriver is the newest release. uc_driver is the chromedriver patched for the UC mode; cft, chs and chromium are browsers, and chromium takes a snapshot \-\-revision instead of a version.
+Without a version, chromedriver and edgedriver match the installed browser's major version (honoring `\-\-browser` / `SB_BROWSER`, so `\-\-browser brave`, `\-\-browser opera`, `\-\-browser vivaldi`, and `\-\-browser chromium` match that browser's major version, `\-\-browser edge` downloads msedgedriver, and `\-\-browser firefox` downloads geckodriver), and geckodriver fetches the newest release. uc_driver is chromedriver patched for UC mode; cft, chs and chromium are browsers, and chromium takes a snapshot \-\-revision instead of a version.
 .PP
 \fBUsage:\fR sbrs install [OPTIONS] <DRIVER> [<VERSION>]
 .PP
@@ -2322,6 +2347,147 @@ A version word (stable, beta, dev, canary, latest, previous, mlatest, browser, k
 .PP
 .RS 4
 sbrs install chromedriver latest
+.RE
+.PP
+.PP
+.RS 4
+sbrs \-\-browser brave install chromedriver
+.RE
+.SH "SBRS DRIVERS"
+Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads.
+
+Covers Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chrome for Testing (cft), and chrome\-headless\-shell (chs). Use `\-\-browser` or `SB_BROWSER` to scope `list` or `sync` to a single browser.
+.PP
+\fBUsage:\fR sbrs drivers [OPTIONS] <COMMAND>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers list
+.RE
+.PP
+.PP
+.RS 4
+sbrs drivers sync \-\-dry\-run
+.RE
+.PP
+.PP
+.RS 4
+sbrs drivers clean
+.RE
+.SH "SBRS DRIVERS LIST"
+List installed browsers, their major versions, active driver status, and downloaded drivers.
+
+Inspects Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chrome for Testing (cft), and chrome\-headless\-shell (chs), or only the browser named by the global \-\-browser option or SB_BROWSER.
+.PP
+\fBUsage:\fR sbrs drivers list [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON instead of a table.
+.TP
+\fB\-\-installed\-only\fR
+Show only browsers detected on this machine.
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers list
+.RE
+.PP
+.PP
+.RS 4
+sbrs drivers list \-\-installed\-only
+.RE
+.PP
+.PP
+.RS 4
+sbrs drivers list \-\-json
+.RE
+.SH "SBRS DRIVERS SYNC"
+Download matching WebDriver binaries for detected browsers (or \-\-browser).
+
+Skips browsers whose active driver already matches, and skips Safari (which uses macOS's built\-in /usr/bin/safaridriver). Pass \-\-dry\-run to preview what would be downloaded without touching the network.
+.PP
+\fBUsage:\fR sbrs drivers sync [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-dry\-run\fR
+Preview which drivers would be installed without downloading anything.
+.TP
+\fB\-p, \-\-path\fR
+Also copy each synced driver into SB_DRIVER_PATH_DIR (else /usr/local/bin).
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers sync
+.RE
+.PP
+.PP
+.RS 4
+sbrs \-\-browser brave drivers sync
+.RE
+.PP
+.PP
+.RS 4
+sbrs drivers sync \-\-dry\-run
+.RE
+.SH "SBRS DRIVERS CLEAN"
+Remove stale downloaded driver versions from ./downloaded_drivers/.
+
+Keeps the newest versioned directory per driver family by default (\-\-keep 1). Downloaded browsers (cft, chs, chromium) and Selenium Server jars are never removed.
+.PP
+\fBUsage:\fR sbrs drivers clean [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-keep\fR \fI<COUNT>\fR
+Number of newest versioned folders to keep per driver family (default: 1).
+.RS
+\fIDefault: \fR1
+.RE
+.TP
+\fB\-\-all\fR
+Remove all downloaded driver versions and flat driver binaries (browsers and jars are kept).
+.TP
+\fB\-\-dry\-run\fR
+Show what would be removed without deleting anything.
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers clean
+.RE
+.PP
+.PP
+.RS 4
+sbrs drivers clean \-\-keep 2 \-\-dry\-run
+.RE
+.PP
+.PP
+.RS 4
+sbrs drivers clean \-\-all
 .RE
 .SH "SBRS TEST"
 Run the project's tests, or one example, through Cargo or cargo\-nextest.

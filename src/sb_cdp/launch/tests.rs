@@ -2,7 +2,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::base::config::{Browser as BrowserKind, BrowserConfig};
-use crate::base::options::{DeviceMetrics, LaunchSwitch, MOBILE_USER_AGENT, VirtualDisplay};
+use crate::base::options::{
+    DeviceMetrics, LaunchSwitch, VirtualDisplay, default_mobile_user_agent,
+    mobile_user_agent_for_major,
+};
 use crate::sb_cdp::launch::options::LaunchOptions;
 use crate::sb_cdp::launch::options::LaunchOptionsBuilder;
 use crate::sb_cdp::launch::types::{BrowserSource, DEFAULT_STARTUP_TIMEOUT, ProfileMode, Proxy};
@@ -163,9 +166,35 @@ fn the_phone_is_on_for_a_screen_or_mobile_and_off_for_mobile_false() {
         .expect("a valid config");
 
     // A screen of the builder turns the phone on, with the phone's agent.
+    let expected_default_ua = default_mobile_user_agent();
     let phone = built(LaunchOptions::builder().device_metrics(screen));
-    assert_eq!(phone.device, Some((screen, Some(MOBILE_USER_AGENT.into()))));
-    assert_eq!(phone.user_agent.as_deref(), Some(MOBILE_USER_AGENT));
+    assert_eq!(
+        phone.device,
+        Some((screen, Some(expected_default_ua.clone())))
+    );
+    assert_eq!(
+        phone.user_agent.as_deref(),
+        Some(expected_default_ua.as_str())
+    );
+
+    // An explicit executable path adapts the default mobile UA to that browser's major.
+    let dir = tempfile::tempdir().unwrap();
+    let contents = dir.path().join("Google Chrome.app/Contents");
+    std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+    std::fs::write(
+        contents.join("Info.plist"),
+        "<dict><key>CFBundleShortVersionString</key><string>165.0.9100.8</string></dict>",
+    )
+    .unwrap();
+    let bin = contents.join("MacOS/Google Chrome");
+    std::fs::write(&bin, b"").unwrap();
+    let dynamic = built(LaunchOptions::builder().mobile(true).executable_path(&bin));
+    let expected_165 = mobile_user_agent_for_major(165);
+    assert_eq!(dynamic.user_agent.as_deref(), Some(expected_165.as_str()));
+    assert_eq!(
+        dynamic.device,
+        Some((DeviceMetrics::default(), Some(expected_165)))
+    );
 
     // A config's `mobile` makes the default phone, with the screen of the builder if any.
     let default_phone = built(LaunchOptions::builder().browser_config(&config));

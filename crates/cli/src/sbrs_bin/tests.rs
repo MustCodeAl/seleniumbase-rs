@@ -1357,4 +1357,33 @@ mod page_cli_tests {
         assert_eq!(vivaldi.config.browser.kind, Browser::Vivaldi);
         assert_eq!(vivaldi.config.session.mode, Some(DriverMode::Cdp));
     }
+
+    #[test]
+    fn drivers_subcommands_parse_and_do_not_launch_browsers() {
+        for argv in [
+            &["sbrs", "drivers", "list"][..],
+            &["sbrs", "drivers", "ls", "--json", "--installed-only"],
+            &[
+                "sbrs",
+                "--browser",
+                "firefox",
+                "drivers",
+                "sync",
+                "--dry-run",
+            ],
+            &["sbrs", "drivers", "clean", "--keep", "2", "--dry-run"],
+            &["sbrs", "drivers", "clean", "--all"],
+        ] {
+            let cli = parse(argv);
+            assert!(
+                !cli.command.launches_browser(),
+                "{argv:?} must not launch a browser"
+            );
+            assert!(
+                !cli.command.needs_page(),
+                "{argv:?} must not require a start page"
+            );
+        }
+        assert!(try_parse_checked(&["sbrs", "drivers"]).is_err());
+    }
 }

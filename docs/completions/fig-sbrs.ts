@@ -771,11 +771,11 @@ const completionSpec: Fig.Spec = {
       options: [
         {
           name: "--warn-only",
-          description: "Print the problems found but exit with 0 (the default exits with 1 when the browser is missing or the chromedriver does not match it)",
+          description: "Print the problems found but exit with 0 (the default exits with 1 when the browser is missing or its driver does not match it)",
         },
         {
           name: "--fix",
-          description: "Apply the fixes doctor already knows how to do: install a missing or mismatched chromedriver, and create a missing patch-cache directory. Does not install a browser or patch Chrome",
+          description: "Apply the fixes doctor already knows how to do: install a missing or mismatched driver for the selected browser, and create a missing patch-cache directory for Chromium browsers. Does not install a browser or patch binaries",
         },
         {
           name: ["-h", "--help"],
@@ -785,7 +785,7 @@ const completionSpec: Fig.Spec = {
     },
     {
       name: "prompt",
-      description: "Print one short line for a shell prompt: the installed Chrome's major version and whether a matching chromedriver is at hand.",
+      description: "Print one short line for a shell prompt: the selected browser's major version and whether a matching WebDriver is at hand.",
       options: [
         {
           name: "--format",
@@ -800,7 +800,7 @@ const completionSpec: Fig.Spec = {
         },
         {
           name: "--browser-path",
-          description: "Browser to report on (default: SB_CHROME_BIN, else the installed Chrome or Chromium)",
+          description: "Browser executable to report on (default: browser selected by --browser / SB_BROWSER, or SB_CHROME_BIN / Chrome)",
           args: {
             name: "path",
             template: "filepaths",
@@ -1509,6 +1509,79 @@ const completionSpec: Fig.Spec = {
           name: "version",
           description: "A version word (stable, beta, dev, canary, latest, previous, mlatest, browser, keep), a major version, a full build, or for geckodriver a version such as 0.36.0.",
           isOptional: true,
+        },
+      ],
+    },
+    {
+      name: "drivers",
+      description: "Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads.",
+      subcommands: [
+        {
+          name: ["list", "ls"],
+          description: "List installed browsers, their major versions, active driver status, and downloaded drivers.",
+          options: [
+            {
+              name: "--json",
+              description: "Emit machine-readable JSON instead of a table.",
+            },
+            {
+              name: "--installed-only",
+              description: "Show only browsers detected on this machine.",
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+        },
+        {
+          name: "sync",
+          description: "Download matching WebDriver binaries for detected browsers (or --browser).",
+          options: [
+            {
+              name: "--dry-run",
+              description: "Preview which drivers would be installed without downloading anything.",
+            },
+            {
+              name: ["-p", "--path"],
+              description: "Also copy each synced driver into SB_DRIVER_PATH_DIR (else /usr/local/bin).",
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+        },
+        {
+          name: "clean",
+          description: "Remove stale downloaded driver versions from ./downloaded_drivers/.",
+          options: [
+            {
+              name: "--keep",
+              description: "Number of newest versioned folders to keep per driver family (default: 1).",
+              args: {
+                name: "count",
+              },
+            },
+            {
+              name: "--all",
+              description: "Remove all downloaded driver versions and flat driver binaries (browsers and jars are kept).",
+            },
+            {
+              name: "--dry-run",
+              description: "Show what would be removed without deleting anything.",
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+        },
+      ],
+      options: [
+        {
+          name: ["-h", "--help"],
+          description: "Print help",
         },
       ],
     },
