@@ -21,6 +21,7 @@ use std::io::Read as _;
 use std::path::Path;
 use std::time::Duration;
 
+use crate::base::kind::Browser;
 use tokio::process::Command;
 
 /// How long a `--version` query may take.
@@ -113,7 +114,26 @@ fn major_from_bundle(binary: &Path) -> Option<u32> {
         tracing::debug!(%error, path = %plist_path.display(), "could not read Info.plist");
         return None;
     }
-    major_version(plist_string(&plist, "CFBundleShortVersionString")?)
+    bundle_major_version(plist_string(&plist, "CFBundleShortVersionString")?)
+}
+
+/// Parses a bare version string from an app bundle's `Info.plist` (such as
+/// `159.0.8154.59`, `148.0`, or `26.2`), where two or more numeric parts are valid.
+fn bundle_major_version(value: &str) -> Option<u32> {
+    major_version(value).or_else(|| two_part_major(value))
+}
+
+/// Parses a two-part numeric version token (`148.0`, `26.2`) for browsers whose
+/// `--version` or bundle metadata omits a patch number (Firefox, Safari).
+pub(crate) fn two_part_major(output: &str) -> Option<u32> {
+    output.split_whitespace().find_map(|word| {
+        let mut parts = word.split('.');
+        let major = parts.next()?.parse::<u32>().ok()?;
+        let minor = parts.next()?;
+        let numeric =
+            |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+        (parts.next().is_none() && numeric(minor)).then_some(major)
+    })
 }
 
 /// The `<string>` that follows `<key>key</key>` in an XML property list.
@@ -131,6 +151,24 @@ fn plist_string<'a>(plist: &'a str, key: &str) -> Option<&'a str> {
 /// When the program cannot be started, or has not ended within `timeout`
 /// ([`std::io::ErrorKind::TimedOut`]; the program is then killed).
 pub async fn version_flag_major(binary: &Path, timeout: Duration) -> std::io::Result<Option<u32>> {
+    version_flag_major_inner(binary, timeout, false).await
+}
+
+/// Like [`version_flag_major`], optionally accepting two-part `M.N` version strings
+/// for browsers such as Firefox (`Mozilla Firefox 148.0`) and Safari.
+pub(crate) async fn version_flag_major_for(
+    binary: &Path,
+    timeout: Duration,
+    allow_two_part: bool,
+) -> std::io::Result<Option<u32>> {
+    version_flag_major_inner(binary, timeout, allow_two_part).await
+}
+
+async fn version_flag_major_inner(
+    binary: &Path,
+    timeout: Duration,
+    allow_two_part: bool,
+) -> std::io::Result<Option<u32>> {
     let run = Command::new(binary)
         .arg("--version")
         .kill_on_drop(true)
@@ -143,7 +181,8 @@ pub async fn version_flag_major(binary: &Path, timeout: Duration) -> std::io::Re
                 format!("no answer within {timeout:?}"),
             )
         })??;
-    Ok(major_version(&String::from_utf8_lossy(&output.stdout)))
+    let text = String::from_utf8_lossy(&output.stdout);
+    Ok(major_version(&text).or_else(|| allow_two_part.then(|| two_part_major(&text)).flatten()))
 }
 
 /// The major version of the program at `binary`, or `None` when it cannot be
@@ -173,6 +212,40 @@ pub async fn binary_major(binary: &Path) -> Option<u32> {
         Ok(major) => major,
         Err(error) => {
             tracing::debug!(%error, path = %binary.display(), "could not query --version");
+            None
+        }
+    }
+}
+
+/// The major version of `binary` for `browser`, or `None` when it cannot be
+/// determined.
+///
+/// Reads static metadata first (Windows product version, macOS `Info.plist`, or
+/// Windows version folders) before falling back to `binary --version`. Accepts
+/// two-part versions (`148.0`, `26.2`) for Firefox and Safari, and never
+/// invokes `Safari --version` (which launches the app on macOS).
+pub async fn binary_major_for(binary: &Path, browser: Browser) -> Option<u32> {
+    if cfg!(windows)
+        && let Some(major) = windows_product_major(binary).await
+    {
+        return Some(major);
+    }
+    let owned = binary.to_path_buf();
+    match tokio::task::spawn_blocking(move || major_without_running(&owned)).await {
+        Ok(Some(major)) => return Some(major),
+        Ok(None) => {}
+        Err(error) => {
+            tracing::warn!(%error, path = %binary.display(), "major_without_running task failed");
+        }
+    }
+    if browser == Browser::Safari {
+        return None;
+    }
+    let allow_two_part = matches!(browser, Browser::Firefox);
+    match version_flag_major_for(binary, VERSION_TIMEOUT, allow_two_part).await {
+        Ok(major) => major,
+        Err(error) => {
+            tracing::debug!(%error, path = %binary.display(), %browser, "could not query --version");
             None
         }
     }
@@ -485,5 +558,24 @@ mod tests {
         assert_eq!(binary_major(&silent).await, None);
         assert_eq!(binary_major(&noisy).await, None);
         assert_eq!(binary_major(&dir.path().join("missing")).await, None);
+    }
+
+    #[test]
+    fn bundle_and_two_part_versions_support_firefox_and_safari() {
+        let dir = tempfile::tempdir().unwrap();
+        let firefox_bin = dir.path().join("Firefox.app/Contents/MacOS/firefox");
+        std::fs::create_dir_all(firefox_bin.parent().unwrap()).unwrap();
+        std::fs::write(&firefox_bin, b"").unwrap();
+        std::fs::write(
+            dir.path().join("Firefox.app/Contents/Info.plist"),
+            "<dict><key>CFBundleShortVersionString</key><string>148.0</string></dict>",
+        )
+        .unwrap();
+        assert_eq!(major_without_running(&firefox_bin), Some(148));
+        assert_eq!(two_part_major("Mozilla Firefox 148.0\n"), Some(148));
+        assert_eq!(
+            two_part_major("Included with Safari 26.2 (21620.1.16.11.6)"),
+            Some(26)
+        );
     }
 }

@@ -22,9 +22,10 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 
 use super::types::{BrowserSource, DEFAULT_STARTUP_TIMEOUT, ProfileMode, Proxy, Redacted};
+use crate::base::kind::Browser;
 use crate::base::options::{
-    DeviceMetrics, LaunchSwitch, MOBILE_USER_AGENT, PacUrl, ProxyAddress, ProxyBypassList,
-    VirtualDisplay, WebRtcPolicy, chrome_preferences, emulated_phone,
+    DeviceMetrics, LaunchSwitch, PacUrl, ProxyAddress, ProxyBypassList, VirtualDisplay,
+    WebRtcPolicy, chrome_preferences, emulated_phone_for, mobile_user_agent_for_browser,
 };
 use crate::error::SeleniumBaseError;
 
@@ -522,10 +523,30 @@ impl Layers {
             ..
         } = merged;
 
-        // The phone, when one is asked for, and the agent the browser starts with.
-        let device = emulated_phone(mobile, metrics, user_agent.as_deref())
-            .map(|(metrics, agent)| (metrics, agent.map(str::to_owned)));
-        let user_agent = user_agent.or_else(|| mobile.then(|| MOBILE_USER_AGENT.to_owned()));
+        // The phone, when one is asked for, and the agent the browser starts with,
+        // dynamically tracking the selected/installed Chromium major version.
+        let (target_browser, explicit_binary) = match &source {
+            BrowserSource::Path(path) => (Browser::Chrome, Some(path.as_path())),
+            BrowserSource::Chromium => (Browser::Chromium, None),
+            BrowserSource::Chrome => (Browser::Chrome, None),
+        };
+        let device = emulated_phone_for(
+            mobile,
+            metrics,
+            user_agent.as_deref(),
+            target_browser,
+            explicit_binary,
+        );
+        let user_agent = user_agent.or_else(|| {
+            mobile.then(|| {
+                device
+                    .as_ref()
+                    .and_then(|(_, agent)| agent.clone())
+                    .unwrap_or_else(|| {
+                        mobile_user_agent_for_browser(target_browser, explicit_binary)
+                    })
+            })
+        });
 
         // The three that have fields of their own are not in the set.
         let (mode, no_sandbox, switches) = profile_of(switches, parsed.sandbox_off_by_variable);

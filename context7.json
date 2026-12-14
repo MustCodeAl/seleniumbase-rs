@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "SeleniumBaseRust",
-  "description": "SeleniumBaseRust (seleniumbase-rs v0.16.5): Rust port of Python SeleniumBase 4.59.2 for browser automation and testing. Includes BaseCase on WebDriver (Chrome, Edge, Firefox, Safari with auto-downloaded drivers), driverless Pure CDP (sb_cdp and seleniumbase-rs-cdp: Browser, Page, Locator, WCAG axe-core 4.14.1 audits, HarReplayer, VirtualClock, VideoRecorder, JsCoverageRecorder, VirtualAuthenticator, ApiClient, WebVitals, security header/cookie assertions), UC/stealth modes, Stealthy Playwright Mode (seleniumbase-rs-playwright), MCP servers (sbrs-mcp with deslopfy_check), the sbrs CLI (including sbrs test --watch and sbrs trace show), built-in and community plugins (seleniumbase-rs-plugins v0.13.0 including visual-cloud), and Playwright/Puppeteer/Python test importers.",
+  "description": "SeleniumBaseRust (seleniumbase-rs v0.16.5): Rust port of Python SeleniumBase 4.60.2 for browser automation and testing. Includes BaseCase on WebDriver (Chrome, Edge, Firefox, Safari with auto-downloaded drivers), driverless Pure CDP (sb_cdp and seleniumbase-rs-cdp: Browser, Page, Locator, WCAG axe-core 4.14.1 audits, HarReplayer, VirtualClock, VideoRecorder, JsCoverageRecorder, VirtualAuthenticator, ApiClient, WebVitals, security header/cookie assertions), UC/stealth modes, Stealthy Playwright Mode (seleniumbase-rs-playwright), MCP servers (sbrs-mcp with deslopfy_check), the sbrs CLI (including sbrs test --watch, sbrs trace show, and multi-browser sbrs drivers/prompt/doctor/install), built-in and community plugins (seleniumbase-rs-plugins v0.13.0 including visual-cloud), and Playwright/Puppeteer/Python test importers.",
   "branch": "main",
   "folders": ["docs", "examples", "crates/cdp", "crates/playwright"],
   "excludeFolders": [
@@ -46,7 +46,7 @@
     "Selectors are strings: CSS by default, XPath when starting with / or (, and :contains(text) works inside any selector.",
     "Errors are SeleniumBaseError; match error.kind() on ErrorKind and error.remediation() on ErrorRemediation (Retry, RestartSession, SolveChallenge, FixInput, Terminal) instead of error strings.",
     "Call quit() on BaseCase and close() on sb_cdp::Browser when done; dropping the last Browser handle terminates the launched browser process.",
-    "docs/why-rust/parity.mdx maps each Python SeleniumBase 4.59.2 method (left column) to its idiomatic Rust equivalent (right column) and status (implemented, composed, not-applicable).",
+    "docs/why-rust/parity.mdx maps each Python SeleniumBase 4.60.2 method (left column) to its idiomatic Rust equivalent (right column) and status (implemented, composed, not-applicable).",
     "Install from GitHub tag v0.16.5: seleniumbase-rs = { git = \"https://github.com/MustCodeAl/seleniumbase-rs\", tag = \"v0.16.5\" } (requires Rust 1.100 and a C compiler; see docs/guides/get-started/building.mdx).",
     "CLI binaries ship in seleniumbase-rs-cli (sbrs with test --watch and trace show, sbrs-mcp with 27 client installers and deslopfy_check, sbrs-dev). Drivers auto-download on demand or via sbrs install <driver>.",
     "Migrate existing suites with sbrs import-playwright, sbrs import-puppeteer, and sbrs import-python; unmapped statements stay as explicit TODO comments."

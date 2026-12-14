@@ -8,7 +8,7 @@
 [![Rust 1.100](https://img.shields.io/badge/rust-1.100-orange?logo=rust)](./rust-toolchain.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](./docs/guides/get-started/building.mdx#operating-systems)
-[![Parity](https://img.shields.io/badge/SeleniumBase%204.59.2-parity%20tracked-brightgreen)](./docs/why-rust/parity.mdx)
+[![Parity](https://img.shields.io/badge/SeleniumBase%204.60.2-parity%20tracked-brightgreen)](./docs/why-rust/parity.mdx)
 [![Built with AI](https://img.shields.io/badge/Built%20with-AI-1a85d4)](./AGENTS.md)
 [![Built with TokenSave](https://img.shields.io/badge/Built%20with-TokenSave-0d9488)](https://github.com/aovestdipaperino/tokensave)
 [![Slop free](https://img.shields.io/badge/cargo--deslopfy-Slop%20free-10b981)](https://github.com/Miki000000/deslopfy)
@@ -655,7 +655,7 @@ comments for manual review.
 
 ## Project status
 
-**Parity.** Every API of Python SeleniumBase 4.59.2 and its MCP server has a
+**Parity.** Every API of Python SeleniumBase 4.60.2 and its MCP server has a
 recorded status in [docs/why-rust/parity.mdx](./docs/why-rust/parity.mdx):
 
 <!-- auto-sync:START parity-summary -->

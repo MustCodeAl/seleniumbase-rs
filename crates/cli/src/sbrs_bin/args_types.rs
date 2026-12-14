@@ -194,7 +194,7 @@ pub(crate) struct PromptArgs {
         long,
         value_name = "PATH",
         value_hint = usage::ValueHint::AnyPath,
-        help = "Browser to report on (default: SB_CHROME_BIN, else the installed Chrome or Chromium)"
+        help = "Browser executable to report on (default: browser selected by --browser / SB_BROWSER, or SB_CHROME_BIN / Chrome)"
     )]
     pub(crate) browser_path: Option<PathBuf>,
     #[usage(
@@ -219,13 +219,13 @@ pub(crate) struct DoctorArgs {
     #[usage(
         long,
         bool_value,
-        help = "Print the problems found but exit with 0 (the default exits with 1 when the browser is missing or the chromedriver does not match it)"
+        help = "Print the problems found but exit with 0 (the default exits with 1 when the browser is missing or its driver does not match it)"
     )]
     pub(crate) warn_only: bool,
     #[usage(
         long,
         bool_value,
-        help = "Apply the fixes doctor already knows how to do: install a missing or mismatched chromedriver, and create a missing patch-cache directory. Does not install a browser or patch Chrome"
+        help = "Apply the fixes doctor already knows how to do: install a missing or mismatched driver for the selected browser, and create a missing patch-cache directory for Chromium browsers. Does not install a browser or patch binaries"
     )]
     pub(crate) fix: bool,
 }
@@ -556,4 +556,83 @@ impl std::str::FromStr for Secret {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Ok(Self(secrecy::SecretString::from(s.to_owned())))
     }
+}
+
+// The `drivers` command: inspect installed browsers and drivers, sync matching
+// drivers, or clean stale downloads. (Plain comments, not docs.)
+#[derive(Debug, usage::Args)]
+pub(crate) struct DriversArgs {
+    #[usage(subcommand)]
+    pub(crate) command: DriversCommand,
+}
+
+#[derive(Debug, usage::Subcommands)]
+pub(crate) enum DriversCommand {
+    /// List installed browsers, their major versions, active driver status, and downloaded drivers.
+    ///
+    /// Inspects Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi,
+    /// Chrome for Testing (cft), and chrome-headless-shell (chs), or only the
+    /// browser named by the global --browser option or SB_BROWSER.
+    #[usage(alias = "ls")]
+    #[usage(example = "sbrs drivers list")]
+    #[usage(example = "sbrs drivers list --installed-only")]
+    #[usage(example = "sbrs drivers list --json")]
+    List(DriversListArgs),
+    /// Download matching WebDriver binaries for detected browsers (or --browser).
+    ///
+    /// Skips browsers whose active driver already matches, and skips Safari
+    /// (which uses macOS's built-in /usr/bin/safaridriver). Pass --dry-run to
+    /// preview what would be downloaded without touching the network.
+    #[usage(example = "sbrs drivers sync")]
+    #[usage(example = "sbrs --browser brave drivers sync")]
+    #[usage(example = "sbrs drivers sync --dry-run")]
+    Sync(DriversSyncArgs),
+    /// Remove stale downloaded driver versions from ./downloaded_drivers/.
+    ///
+    /// Keeps the newest versioned directory per driver family by default
+    /// (--keep 1). Downloaded browsers (cft, chs, chromium) and Selenium Server
+    /// jars are never removed.
+    #[usage(example = "sbrs drivers clean")]
+    #[usage(example = "sbrs drivers clean --keep 2 --dry-run")]
+    #[usage(example = "sbrs drivers clean --all")]
+    Clean(DriversCleanArgs),
+}
+
+// Arguments for `sbrs drivers list`. (Plain comments, not docs.)
+#[derive(Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversListArgs {
+    /// Emit machine-readable JSON instead of a table.
+    #[usage(long, bool_value)]
+    pub(crate) json: bool,
+    /// Show only browsers detected on this machine.
+    #[usage(long, bool_value)]
+    pub(crate) installed_only: bool,
+}
+
+// Arguments for `sbrs drivers sync`. (Plain comments, not docs.)
+#[derive(Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversSyncArgs {
+    /// Preview which drivers would be installed without downloading anything.
+    #[usage(long, bool_value)]
+    pub(crate) dry_run: bool,
+    /// Also copy each synced driver into SB_DRIVER_PATH_DIR (else /usr/local/bin).
+    #[usage(short = 'p', long, bool_value)]
+    pub(crate) path: bool,
+}
+
+// Arguments for `sbrs drivers clean`. (Plain comments, not docs.)
+#[derive(Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversCleanArgs {
+    /// Number of newest versioned folders to keep per driver family (default: 1).
+    #[usage(long, value_name = "COUNT", default = "1", value_hint = usage::ValueHint::Other)]
+    pub(crate) keep: usize,
+    /// Remove all downloaded driver versions and flat driver binaries (browsers and jars are kept).
+    #[usage(long, bool_value)]
+    pub(crate) all: bool,
+    /// Show what would be removed without deleting anything.
+    #[usage(long, bool_value)]
+    pub(crate) dry_run: bool,
 }

@@ -3,6 +3,7 @@
 //! Python SeleniumBase's `sbrs get` and `sbrs install` take a driver name and
 //! a version; so does this one, for chromedriver, geckodriver and msedgedriver.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::io;
@@ -10,10 +11,12 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use crate::browser::binaries::{
-    CHROMIUM_DIR, DOWNLOADS_DIR, Platform, downloaded_driver, downloaded_executable, locate,
+    CHROMIUM_DIR, DOWNLOADS_DIR, Platform, downloaded_driver, downloaded_executable,
+    find_executable, locate,
 };
 use crate::browser::chrome_for_testing::{
-    install_chrome_for_testing, install_chrome_headless_shell, install_chromedriver,
+    CHROMEDRIVER_NAMES, install_chrome_for_testing, install_chrome_headless_shell,
+    install_chromedriver,
 };
 use crate::browser::chromium_snapshots::{
     check_revision, install_chromium_with_driver, installed_revision,
@@ -22,9 +25,9 @@ use crate::browser::config::Browser;
 use crate::browser::downloader::download_chrome_driver_for;
 use crate::browser::driver_access::{CodeSignature, make_runnable};
 use crate::browser::driver_install::{
-    GECKODRIVER_NAMES, install_geckodriver, install_msedgedriver,
+    GECKODRIVER_NAMES, MSEDGEDRIVER_NAMES, install_geckodriver, install_msedgedriver,
 };
-use crate::browser::driver_version::binary_major;
+use crate::browser::driver_version::binary_major_for;
 use crate::browser::options::{DriverVersion, ReleaseChannel};
 use crate::error::SeleniumBaseError;
 use crate::undetected::patcher::{find_system_chrome, patch_chromedriver};
@@ -89,12 +92,33 @@ impl FromStr for DriverName {
     }
 }
 
-/// The major version of the browser at `program`, if it can be read.
-async fn major_of(program: Option<PathBuf>) -> Option<u32> {
+/// The major version of `browser` at `program`, if it can be read.
+async fn major_of_browser_binary(program: Option<PathBuf>, browser: Browser) -> Option<u32> {
     match program {
-        Some(program) => binary_major(&program).await,
+        Some(program) => binary_major_for(&program, browser).await,
         None => None,
     }
+}
+
+/// Locates the installed executable for `browser` on a blocking thread.
+async fn locate_browser_binary(browser: Browser) -> Result<Option<PathBuf>, SeleniumBaseError> {
+    tokio::task::spawn_blocking(move || match browser {
+        Browser::Chrome => find_system_chrome(),
+        other => locate(other),
+    })
+    .await
+    .map_err(|error| {
+        SeleniumBaseError::invalid_config(format!(
+            "browser lookup panicked for {browser}: {error:#}"
+        ))
+        .with_source(error)
+    })
+}
+
+/// The installed major version of `browser`, if found on this machine.
+async fn installed_browser_major(browser: Browser) -> Result<Option<u32>, SeleniumBaseError> {
+    let binary = locate_browser_binary(browser).await?;
+    Ok(major_of_browser_binary(binary, browser).await)
 }
 
 /// Downloads driver `name` into `./downloaded_drivers/` and returns the path of
@@ -216,6 +240,58 @@ impl DriverName {
     pub const fn is_browser(self) -> bool {
         matches!(self, Self::Cft | Self::Chs | Self::Chromium)
     }
+
+    /// The default downloadable WebDriver binary for `browser`, or `None` when
+    /// the browser uses an OS-bundled driver or remote server (Safari, IE,
+    /// Remote).
+    #[must_use]
+    pub const fn for_browser(browser: Browser) -> Option<Self> {
+        match browser {
+            Browser::Firefox => Some(Self::Geckodriver),
+            Browser::Edge => Some(Self::Msedgedriver),
+            Browser::Safari | Browser::InternetExplorer | Browser::Remote => None,
+            _ => Some(Self::Chromedriver),
+        }
+    }
+}
+
+/// Resolves the effective [`DriverName`] to download for `name` when a target
+/// `browser` is selected (for example `--browser edge` maps `chromedriver` to
+/// `msedgedriver` and `--browser firefox` maps `chromedriver` to `geckodriver`).
+///
+/// # Errors
+///
+/// Fails when `browser` has no downloadable driver (Safari, Internet Explorer,
+/// Remote) or when `uc_driver` is requested for a non-Chromium browser.
+pub fn resolve_driver_for_browser(
+    name: DriverName,
+    browser: Option<Browser>,
+) -> Result<DriverName, SeleniumBaseError> {
+    let Some(target) = browser else {
+        return Ok(name);
+    };
+    match (name, target) {
+        (DriverName::Chromedriver, Browser::Edge) => Ok(DriverName::Msedgedriver),
+        (DriverName::Chromedriver, Browser::Firefox) => Ok(DriverName::Geckodriver),
+        (DriverName::Chromedriver, Browser::Safari) => Err(SeleniumBaseError::unsupported(
+            "Safari uses macOS's built-in /usr/bin/safaridriver; run `safaridriver --enable` \
+             instead of downloading a driver",
+        )),
+        (DriverName::Chromedriver, Browser::InternetExplorer) => {
+            Err(SeleniumBaseError::unsupported(
+                "IEDriverServer is not downloaded automatically by `sbrs install`",
+            ))
+        }
+        (DriverName::Chromedriver, Browser::Remote) => Err(SeleniumBaseError::unsupported(
+            "remote WebDriver sessions do not need a local driver download",
+        )),
+        (DriverName::UcDriver, other) if !other.is_chromium_based() => {
+            Err(SeleniumBaseError::unsupported(format!(
+                "uc_driver is for Chromium browsers only, not {other}"
+            )))
+        }
+        (other, _) => Ok(other),
+    }
 }
 
 /// Downloads what `request` asks for into `./downloaded_drivers/`, and copies the driver where
@@ -233,9 +309,35 @@ impl DriverName {
 /// a `--path` folder that cannot be written (a symbolic link or a file that is not a regular
 /// one is never replaced).
 pub async fn install(request: &InstallRequest) -> Result<Installed, SeleniumBaseError> {
-    check_request(request)?;
+    install_for_browser(request, None).await
+}
+
+/// Downloads what `request` asks for into `./downloaded_drivers/`, adapting to
+/// `browser` when one is selected.
+///
+/// - Chromium-family browsers (`brave`, `opera`, `vivaldi`, `chromium`, `comet`,
+///   `cft`, `chs`, `chrome`) match `chromedriver` and `uc_driver` against that
+///   browser's installed major version instead of always probing Google Chrome.
+/// - `edge` redirects `chromedriver` requests to `msedgedriver` matched to
+///   installed Microsoft Edge.
+/// - `firefox` redirects `chromedriver` requests to `geckodriver`.
+/// - `safari`, `ie`, and `remote` refuse `chromedriver` downloads with a clear
+///   explanation.
+///
+/// # Errors
+///
+/// Fails on the same conditions as [`install`], or when `browser` has no
+/// downloadable driver for the requested artifact.
+pub async fn install_for_browser(
+    request: &InstallRequest,
+    browser: Option<Browser>,
+) -> Result<Installed, SeleniumBaseError> {
+    let effective_name = resolve_driver_for_browser(request.name, browser)?;
+    let mut effective_request = request.clone();
+    effective_request.name = effective_name;
+    check_request(&effective_request)?;
     // The folder is settled before anything is downloaded, so a wrong setting costs no download.
-    let target = if request.copy_to_path {
+    let target = if effective_request.copy_to_path {
         {
             let dir = path_target_dir(&|name| std::env::var(name).ok(), Platform::current())?;
             let dir_check = dir.clone();
@@ -250,7 +352,7 @@ pub async fn install(request: &InstallRequest) -> Result<Installed, SeleniumBase
     } else {
         None
     };
-    let mut installed = fetch(request).await?;
+    let mut installed = fetch_for(&effective_request, browser).await?;
     if let Some(dir) = target {
         let src = installed.path.clone();
         installed.copied_to = Some(
@@ -306,16 +408,30 @@ fn version_of(path: &Path, stem: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// What a chromedriver `text` asks for, downloaded: the driver for the installed Chrome when no
-/// version is given.
-async fn chromedriver(text: Option<&str>) -> Result<PathBuf, SeleniumBaseError> {
+/// What a chromedriver `text` asks for, downloaded: the driver for `browser`
+/// (defaulting to Chrome) when no version is given.
+async fn chromedriver_for(
+    text: Option<&str>,
+    browser: Browser,
+) -> Result<PathBuf, SeleniumBaseError> {
     let Some(text) = text else {
-        return install_drivers().await;
+        let major = installed_browser_major(browser).await?;
+        return match download_chrome_driver_for(major).await {
+            Err(error) if major.is_some() => {
+                tracing::warn!(
+                    %error,
+                    %browser,
+                    "no chromedriver for the installed browser; using the stable one"
+                );
+                download_chrome_driver_for(None).await
+            }
+            other => other,
+        };
     };
     let version: DriverVersion = text.parse()?;
-    let chrome = major_of(find_system_chrome()).await;
-    needs_browser(Some(text), chrome)?;
-    install_chromedriver(&version, chrome, None).await
+    let major = installed_browser_major(browser).await?;
+    needs_browser(Some(text), major)?;
+    install_chromedriver(&version, major, None).await
 }
 
 /// geckodriver: the newest release for `latest` and the words that mean it, the one already
@@ -369,10 +485,17 @@ fn chromium_keeps(text: Option<&str>) -> Result<bool, SeleniumBaseError> {
     }
 }
 
-/// Downloads what `request` names, without the checks of [`install`] and without `--path`.
-async fn fetch(request: &InstallRequest) -> Result<Installed, SeleniumBaseError> {
+/// Downloads what `request` names for `target_browser`, without the checks of
+/// [`install_for_browser`] and without `--path`.
+async fn fetch_for(
+    request: &InstallRequest,
+    target_browser: Option<Browser>,
+) -> Result<Installed, SeleniumBaseError> {
     let text = request.version.as_deref();
     let root = Path::new(DOWNLOADS_DIR);
+    let chromium_target = target_browser
+        .filter(|browser| browser.is_chromium_based() && *browser != Browser::Edge)
+        .unwrap_or(Browser::Chrome);
     let plain = |path: PathBuf, stem: &str| Installed {
         version: version_of(&path, stem),
         path,
@@ -380,9 +503,12 @@ async fn fetch(request: &InstallRequest) -> Result<Installed, SeleniumBaseError>
         copied_to: None,
     };
     match request.name {
-        DriverName::Chromedriver => Ok(plain(chromedriver(text).await?, "chromedriver")),
+        DriverName::Chromedriver => Ok(plain(
+            chromedriver_for(text, chromium_target).await?,
+            "chromedriver",
+        )),
         DriverName::UcDriver => {
-            let chromedriver = chromedriver(text).await?;
+            let chromedriver = chromedriver_for(text, chromium_target).await?;
             let version = version_of(&chromedriver, "chromedriver");
             let root_owned = root.to_path_buf();
             let version_owned = version.clone();
@@ -418,13 +544,7 @@ async fn fetch(request: &InstallRequest) -> Result<Installed, SeleniumBaseError>
                 None => DriverVersion::MatchBrowser,
                 Some(text) => text.parse()?,
             };
-            let found_edge = tokio::task::spawn_blocking(|| locate(Browser::Edge))
-                .await
-                .map_err(|error| {
-                    SeleniumBaseError::invalid_config(format!("edge locate panicked: {error:#}"))
-                        .with_source(error)
-                })?;
-            let edge = major_of(found_edge).await;
+            let edge = installed_browser_major(Browser::Edge).await?;
             needs_browser(text, edge)?;
             let path = install_msedgedriver(&version, edge, None).await?;
             Ok(plain(path, "msedgedriver"))
@@ -440,19 +560,12 @@ async fn fetch(request: &InstallRequest) -> Result<Installed, SeleniumBaseError>
                 Browser::ChromeHeadlessShell
             };
             if version == DriverVersion::Keep {
-                let kept = tokio::task::spawn_blocking(move || locate(browser))
-                    .await
-                    .map_err(|error| {
-                        SeleniumBaseError::invalid_config(format!(
-                            "browser locate panicked: {error:#}"
-                        ))
-                        .with_source(error)
-                    })?;
+                let kept = locate_browser_binary(browser).await?;
                 if let Some(path) = kept {
                     return Ok(plain(path, "cft"));
                 }
             }
-            let chrome = major_of(find_system_chrome()).await;
+            let chrome = installed_browser_major(chromium_target).await?;
             needs_browser(text, chrome)?;
             let version = browser_build(version, chrome);
             let path = if browser == Browser::ChromeForTesting {
@@ -678,17 +791,229 @@ fn patched_copy(
 /// # }
 /// ```
 pub async fn install_drivers() -> Result<PathBuf, SeleniumBaseError> {
-    let browser = match find_system_chrome() {
-        Some(chrome) => binary_major(&chrome).await,
-        None => None,
-    };
-    match download_chrome_driver_for(browser).await {
-        Err(error) if browser.is_some() => {
-            tracing::warn!(%error, "no chromedriver for the installed Chrome; using the stable one");
-            download_chrome_driver_for(None).await
-        }
-        other => other,
+    chromedriver_for(None, Browser::Chrome).await
+}
+
+/// One downloaded WebDriver artifact discovered inside a drivers directory
+/// (such as `./downloaded_drivers/`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct DownloadedDriver {
+    /// Driver family (`chromedriver`, `uc_driver`, `geckodriver`, or `msedgedriver`).
+    pub name: DriverName,
+    /// Version label from a versioned directory (`"159.0.8154.59"`, `"v0.37.1"`),
+    /// or `None` for a flat executable directly under the drivers directory.
+    pub version: Option<String>,
+    /// Path to the executable inside the drivers directory.
+    pub executable: PathBuf,
+    /// Directory or file that owns this downloaded driver entry (removed by
+    /// [`clean_downloaded_drivers`] when pruned).
+    pub entry_path: PathBuf,
+}
+
+/// Summary of what [`clean_downloaded_drivers`] kept and removed.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct CleanReport {
+    /// Entries removed from disk (or scheduled for removal when `dry_run` is `true`).
+    pub removed: Vec<DownloadedDriver>,
+    /// Entries left intact on disk.
+    pub kept: Vec<DownloadedDriver>,
+}
+
+const UC_DRIVER_NAMES: [&str; 2] = ["uc_driver", "uc_driver.exe"];
+
+/// Sort order for driver families in listings and clean reports.
+const fn driver_sort_rank(name: DriverName) -> u8 {
+    match name {
+        DriverName::Chromedriver => 0,
+        DriverName::UcDriver => 1,
+        DriverName::Msedgedriver => 2,
+        DriverName::Geckodriver => 3,
+        DriverName::Cft => 4,
+        DriverName::Chs => 5,
+        DriverName::Chromium => 6,
     }
+}
+
+/// Sort key for a version label so newer numeric versions sort higher than older ones.
+fn version_sort_key(version: Option<&str>) -> (u8, Vec<u32>, String) {
+    let Some(text) = version else {
+        return (0, Vec::new(), String::new());
+    };
+    let trimmed = text.strip_prefix('v').unwrap_or(text);
+    let parsed: Option<Vec<u32>> = trimmed
+        .split('.')
+        .map(|part| part.parse::<u32>().ok())
+        .collect();
+    match parsed {
+        Some(numbers) if !numbers.is_empty() => (2, numbers, text.to_owned()),
+        _ => (1, Vec::new(), text.to_owned()),
+    }
+}
+
+/// Matches a versioned driver directory name (for example `chromedriver-159.0.8154.59`)
+/// to its driver family, candidate executable names, and version suffix.
+fn parse_versioned_driver_dir(
+    folder_name: &str,
+) -> Option<(DriverName, &'static [&'static str], &str)> {
+    const PREFIXES: [(&str, DriverName, &[&str]); 4] = [
+        (
+            "chromedriver-",
+            DriverName::Chromedriver,
+            &CHROMEDRIVER_NAMES,
+        ),
+        ("uc_driver-", DriverName::UcDriver, &UC_DRIVER_NAMES),
+        ("geckodriver-", DriverName::Geckodriver, &GECKODRIVER_NAMES),
+        (
+            "msedgedriver-",
+            DriverName::Msedgedriver,
+            &MSEDGEDRIVER_NAMES,
+        ),
+    ];
+    PREFIXES.iter().find_map(|&(prefix, name, executables)| {
+        let version = folder_name.strip_prefix(prefix)?;
+        (!version.is_empty()).then_some((name, executables, version))
+    })
+}
+
+/// Matches a flat driver binary directly inside `downloaded_drivers/`.
+fn parse_flat_driver_file(file_name: &str) -> Option<DriverName> {
+    match file_name {
+        "chromedriver" | "chromedriver.exe" => Some(DriverName::Chromedriver),
+        "uc_driver" | "uc_driver.exe" => Some(DriverName::UcDriver),
+        "geckodriver" | "geckodriver.exe" => Some(DriverName::Geckodriver),
+        "msedgedriver" | "msedgedriver.exe" => Some(DriverName::Msedgedriver),
+        _ => None,
+    }
+}
+
+/// Lists downloaded WebDriver binaries under `root` (typically `./downloaded_drivers/`),
+/// sorted by driver family and newest version first.
+///
+/// Browser downloads (`cft/`, `chs/`, `chromium/`) and Selenium Server jars are
+/// excluded so driver listings and cleanups never touch them. Returns an empty
+/// vector when `root` does not exist.
+///
+/// # Errors
+///
+/// Returns an I/O error if `root` exists but cannot be read.
+pub fn list_downloaded_drivers(root: &Path) -> Result<Vec<DownloadedDriver>, SeleniumBaseError> {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        let path = entry.path();
+        let name_os = entry.file_name();
+        let Some(name_str) = name_os.to_str() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            if let Some((driver_name, candidates, version)) = parse_versioned_driver_dir(name_str)
+                && let Some(executable) = find_executable(&path, candidates)
+            {
+                found.push(DownloadedDriver {
+                    name: driver_name,
+                    version: Some(version.to_owned()),
+                    executable,
+                    entry_path: path,
+                });
+            }
+        } else if file_type.is_file()
+            && let Some(driver_name) = parse_flat_driver_file(name_str)
+        {
+            found.push(DownloadedDriver {
+                name: driver_name,
+                version: None,
+                executable: path.clone(),
+                entry_path: path,
+            });
+        }
+    }
+    found.sort_by(|left, right| {
+        driver_sort_rank(left.name)
+            .cmp(&driver_sort_rank(right.name))
+            .then_with(|| {
+                version_sort_key(right.version.as_deref())
+                    .cmp(&version_sort_key(left.version.as_deref()))
+            })
+            .then_with(|| left.entry_path.cmp(&right.entry_path))
+    });
+    Ok(found)
+}
+
+/// Removes stale downloaded driver versions from `root`, keeping at most
+/// `keep_per_driver` newest versioned directories for each driver family.
+///
+/// - When `keep_per_driver == 0`, every downloaded driver entry (both versioned
+///   directories and flat driver binaries) is removed.
+/// - When `keep_per_driver >= 1`, the newest `keep_per_driver` versioned
+///   directories per driver family and any flat driver executable are kept, and
+///   older versioned directories are removed.
+/// - When `dry_run` is `true`, nothing is deleted and the returned
+///   [`CleanReport`] shows what would be removed and kept.
+/// - Downloaded browsers (`cft/`, `chs/`, `chromium/`) and Selenium Server jars
+///   are never deleted. Symbolic links are refused rather than followed.
+///
+/// # Errors
+///
+/// Fails if `root` cannot be read, if a target entry is a symbolic link, or if
+/// deleting an entry fails.
+pub fn clean_downloaded_drivers(
+    root: &Path,
+    keep_per_driver: usize,
+    dry_run: bool,
+) -> Result<CleanReport, SeleniumBaseError> {
+    let listed = list_downloaded_drivers(root)?;
+    let mut by_family: BTreeMap<u8, Vec<DownloadedDriver>> = BTreeMap::new();
+    for item in listed {
+        by_family
+            .entry(driver_sort_rank(item.name))
+            .or_default()
+            .push(item);
+    }
+
+    let mut report = CleanReport::default();
+    for entries in by_family.into_values() {
+        if keep_per_driver == 0 {
+            report.removed.extend(entries);
+            continue;
+        }
+        let mut versioned_kept = 0_usize;
+        for entry in entries {
+            if entry.version.is_none() {
+                report.kept.push(entry);
+            } else if versioned_kept < keep_per_driver {
+                versioned_kept += 1;
+                report.kept.push(entry);
+            } else {
+                report.removed.push(entry);
+            }
+        }
+    }
+
+    if !dry_run {
+        for entry in &report.removed {
+            let meta = fs::symlink_metadata(&entry.entry_path)?;
+            if meta.file_type().is_symlink() {
+                return Err(SeleniumBaseError::invalid_config(format!(
+                    "{} is a symbolic link; refusing to remove it",
+                    entry.entry_path.display()
+                )));
+            }
+            if meta.is_dir() {
+                fs::remove_dir_all(&entry.entry_path)?;
+            } else {
+                fs::remove_file(&entry.entry_path)?;
+            }
+        }
+    }
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -1099,5 +1424,163 @@ mod tests {
             let error = install_driver(name, Some(version)).await.unwrap_err();
             assert!(error.to_string().contains(version), "{name}: {error}");
         }
+    }
+
+    #[test]
+    fn driver_resolution_adapts_to_selected_browser() {
+        assert_eq!(
+            DriverName::for_browser(Browser::Chrome),
+            Some(DriverName::Chromedriver)
+        );
+        assert_eq!(
+            DriverName::for_browser(Browser::Brave),
+            Some(DriverName::Chromedriver)
+        );
+        assert_eq!(
+            DriverName::for_browser(Browser::Opera),
+            Some(DriverName::Chromedriver)
+        );
+        assert_eq!(
+            DriverName::for_browser(Browser::Vivaldi),
+            Some(DriverName::Chromedriver)
+        );
+        assert_eq!(
+            DriverName::for_browser(Browser::Edge),
+            Some(DriverName::Msedgedriver)
+        );
+        assert_eq!(
+            DriverName::for_browser(Browser::Firefox),
+            Some(DriverName::Geckodriver)
+        );
+        assert_eq!(DriverName::for_browser(Browser::Safari), None);
+        assert_eq!(DriverName::for_browser(Browser::InternetExplorer), None);
+        assert_eq!(DriverName::for_browser(Browser::Remote), None);
+
+        assert_eq!(
+            resolve_driver_for_browser(DriverName::Chromedriver, Some(Browser::Edge)).unwrap(),
+            DriverName::Msedgedriver
+        );
+        assert_eq!(
+            resolve_driver_for_browser(DriverName::Chromedriver, Some(Browser::Firefox)).unwrap(),
+            DriverName::Geckodriver
+        );
+        for chromium in [
+            Browser::Chrome,
+            Browser::Chromium,
+            Browser::Brave,
+            Browser::Opera,
+            Browser::Vivaldi,
+        ] {
+            assert_eq!(
+                resolve_driver_for_browser(DriverName::Chromedriver, Some(chromium)).unwrap(),
+                DriverName::Chromedriver
+            );
+            assert_eq!(
+                resolve_driver_for_browser(DriverName::UcDriver, Some(chromium)).unwrap(),
+                DriverName::UcDriver
+            );
+        }
+        assert!(
+            resolve_driver_for_browser(DriverName::Chromedriver, Some(Browser::Safari)).is_err()
+        );
+        assert!(resolve_driver_for_browser(DriverName::UcDriver, Some(Browser::Firefox)).is_err());
+    }
+
+    #[tokio::test]
+    async fn install_for_browser_refuses_unsupported_browser_before_network() {
+        let safari = install_for_browser(
+            &InstallRequest::new(DriverName::Chromedriver),
+            Some(Browser::Safari),
+        )
+        .await
+        .unwrap_err();
+        assert!(safari.to_string().contains("safaridriver"), "{safari}");
+
+        let ff_uc = install_for_browser(
+            &InstallRequest::new(DriverName::UcDriver),
+            Some(Browser::Firefox),
+        )
+        .await
+        .unwrap_err();
+        assert!(ff_uc.to_string().contains("Chromium"), "{ff_uc}");
+    }
+
+    #[test]
+    fn list_and_clean_downloaded_drivers_keep_newest_and_preserve_browsers() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(
+            list_downloaded_drivers(&root.path().join("missing"))
+                .unwrap()
+                .is_empty()
+        );
+
+        let touch_in = |rel: &str| {
+            let path = root.path().join(rel);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, b"bin").unwrap();
+            path
+        };
+
+        touch_in("chromedriver-157.0.7000.1/chromedriver");
+        touch_in("chromedriver-159.0.8154.59/chromedriver-mac-arm64/chromedriver");
+        touch_in("chromedriver-158.0.8000.10/chromedriver");
+        touch_in("uc_driver-158.0.8000.10/uc_driver");
+        touch_in("uc_driver-159.0.8154.59/uc_driver");
+        touch_in("geckodriver-v0.35.0/geckodriver");
+        touch_in("geckodriver-v0.37.1/geckodriver");
+        touch_in("msedgedriver-158.0.3400.10/msedgedriver");
+        touch_in("msedgedriver-159.0.3500.12/msedgedriver");
+        touch_in("chromedriver");
+        // Browsers and jars must never appear in driver listing or be removed.
+        let cft = touch_in("cft/chrome");
+        let jar = touch_in("selenium-server-4.51.0.jar");
+
+        let listed = list_downloaded_drivers(root.path()).unwrap();
+        let summary: Vec<(DriverName, Option<&str>)> = listed
+            .iter()
+            .map(|entry| (entry.name, entry.version.as_deref()))
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                (DriverName::Chromedriver, Some("159.0.8154.59")),
+                (DriverName::Chromedriver, Some("158.0.8000.10")),
+                (DriverName::Chromedriver, Some("157.0.7000.1")),
+                (DriverName::Chromedriver, None),
+                (DriverName::UcDriver, Some("159.0.8154.59")),
+                (DriverName::UcDriver, Some("158.0.8000.10")),
+                (DriverName::Msedgedriver, Some("159.0.3500.12")),
+                (DriverName::Msedgedriver, Some("158.0.3400.10")),
+                (DriverName::Geckodriver, Some("v0.37.1")),
+                (DriverName::Geckodriver, Some("v0.35.0")),
+            ]
+        );
+
+        // Dry run predicts pruning without deleting anything.
+        let dry = clean_downloaded_drivers(root.path(), 1, true).unwrap();
+        assert_eq!(dry.removed.len(), 5);
+        assert_eq!(dry.kept.len(), 5);
+        assert!(root.path().join("chromedriver-157.0.7000.1").is_dir());
+
+        // Real clean keeps newest 1 version per family plus flat chromedriver.
+        let cleaned = clean_downloaded_drivers(root.path(), 1, false).unwrap();
+        assert_eq!(cleaned.removed.len(), 5);
+        assert!(!root.path().join("chromedriver-157.0.7000.1").exists());
+        assert!(!root.path().join("chromedriver-158.0.8000.10").exists());
+        assert!(root.path().join("chromedriver-159.0.8154.59").is_dir());
+        assert!(root.path().join("chromedriver").is_file());
+        assert!(!root.path().join("geckodriver-v0.35.0").exists());
+        assert!(root.path().join("geckodriver-v0.37.1").is_dir());
+        assert!(cft.is_file(), "cft browser must stay untouched");
+        assert!(jar.is_file(), "selenium-server jar must stay untouched");
+
+        // keep_per_driver = 0 removes all remaining drivers (including flat binary),
+        // still leaving browsers and jars intact.
+        let wiped = clean_downloaded_drivers(root.path(), 0, false).unwrap();
+        assert_eq!(wiped.removed.len(), 5);
+        assert!(wiped.kept.is_empty());
+        assert!(list_downloaded_drivers(root.path()).unwrap().is_empty());
+        assert!(cft.is_file());
+        assert!(jar.is_file());
     }
 }

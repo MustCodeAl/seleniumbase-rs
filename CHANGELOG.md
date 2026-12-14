@@ -3,8 +3,25 @@
 All notable changes to `seleniumbase-rs`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). The target is feature parity with
-Python SeleniumBase 4.59.2 and `seleniumbase-mcp` (`ROADMAP.md` has the open
+Python SeleniumBase 4.60.2 and `seleniumbase-mcp` (`ROADMAP.md` has the open
 work, `docs/why-rust/parity.md` the per-API status).
+
+## [Unreleased]
+
+### Added
+
+- **Multi-browser `sbrs drivers {list, sync, clean}` and browser-aware `prompt`, `doctor`, and `install` (`src/browser/driver_version.rs`, `src/foundation/resources/assets.rs`, `src/cli/prompt.rs`, `src/cli/scripts/runner/sb_install.rs`, `crates/cli/`)**:
+  - Added `sbrs drivers list` (`--json`, `--installed-only`), `sbrs drivers sync` (`--dry-run`, `--path`), and `sbrs drivers clean` (`--keep`, `--all`, `--dry-run`) covering Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chrome for Testing (`cft`), and `chrome-headless-shell` (`chs`).
+  - Added `install_for_browser`, `resolve_driver_for_browser`, `DriverName::for_browser`, `list_downloaded_drivers`, and `clean_downloaded_drivers` in `sb_install`, plus `binary_major_for`, `lookup_driver_for`, and `probe_browser` / `locate_browser_for`.
+  - Wired global `--browser` / `SB_BROWSER` (and shorthand browser flags such as `--firefox`, `--edge`, `--brave`) into `sbrs prompt`, `sbrs doctor` (including `--fix`), and `sbrs install`.
+- **Dynamic latest-browser mobile emulation user agent (`src/foundation/base/options/core/device.rs`, `src/foundation/base/options/engines/chromium.rs`, `src/sb_cdp/launch/layers.rs`, `src/browser/session/emulation.rs`)**:
+  - Added `mobile_user_agent_for_major(major: u32) -> String`, `mobile_user_agent_for_binary(binary: Option<&Path>) -> String`, and `default_mobile_user_agent() -> String` so mobile emulation dynamically adopts the detected installed Chromium browser major version when no explicit `--user-agent` is configured, keeping `MOBILE_USER_AGENT` for API compatibility and as the offline fallback.
+
+### Changed
+
+- **Upstream SeleniumBase `4.60.2` parity sync and Client Hints grease (`parity/`, `src/lib.rs`, `src/sb_cdp/proto/types.rs`)**:
+  - Synced `UPSTREAM_SELENIUMBASE_VERSION` and `parity/` to SeleniumBase `4.60.2` (`509d57017865059130ea221f9c27f4a438118afc`) and `seleniumbase-mcp` (`2fd98a8d072edc23125c513d05ea1ee83f15e4e4`) (`1107` implemented, `208` composed, `55` not-applicable, `0` planned; `1370` total).
+  - Updated `build_user_agent_metadata` grease brand to `Not.A/Brand` version `24` and included `fullVersion`.
 
 ## [0.16.5] - 2026-12-11
 

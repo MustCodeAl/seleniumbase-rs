@@ -7,7 +7,7 @@ use std::time::Duration;
 use seleniumbase_rs::api::recorder::{RecordedAction, RecorderSession};
 use seleniumbase_rs::api::scenario::{Scenario, run_scenario, write_dashboard};
 use seleniumbase_rs::artifacts::{artifact_path, ensure_latest_logs_dir};
-use seleniumbase_rs::browser::driver_version::binary_major;
+use seleniumbase_rs::browser::driver_version::binary_major_for;
 #[cfg(feature = "pdf")]
 use seleniumbase_rs::cli::commands::looks_like_pdf;
 use seleniumbase_rs::cli::commands::{
@@ -751,6 +751,7 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
     if try_run_offline_command(&args).await? {
         return Ok(());
     }
+    let selected = selected_browser(&args)?;
     let prepared = prepare_browser_run(&args)?;
     if let Commands::Test(test) = args.command {
         return run_test_cmd(args.config.as_deref(), test, &prepared).await;
@@ -797,7 +798,9 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 .map_err(wrong_passphrase)?;
             println!("{plain}");
         }
-        Commands::Doctor(options) => run_doctor(&options).await?,
+        Commands::Doctor(options) => {
+            run_doctor(&options, selected.unwrap_or(Browser::Chrome)).await?
+        }
         Commands::SolveCaptcha {
             expect_text,
             expect_cookie,
@@ -821,8 +824,9 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
             revision,
         } => {
             let request = args_install::request(driver, version, path, revision)?;
-            let installed = sb_install::install(&request).await?;
-            println!("{}", args_install::report(request.name, &installed));
+            let effective_name = sb_install::resolve_driver_for_browser(request.name, selected)?;
+            let installed = sb_install::install_for_browser(&request, selected).await?;
+            println!("{}", args_install::report(effective_name, &installed));
         }
         #[cfg(feature = "tui")]
         Commands::Commander { path, filter } => run_tui_or_exit("commander", || {

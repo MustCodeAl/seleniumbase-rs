@@ -515,7 +515,8 @@ pub(crate) async fn try_run_offline_command(
         Commands::Options(options) => print!("{}", browser_flags::options_listing(options)),
         Commands::BddOptions => print!("{}", behave_options::render()),
         Commands::Methods => print!("{}", info::methods_listing()),
-        Commands::Prompt(options) => run_prompt(options).await?,
+        Commands::Prompt(options) => run_prompt(options, args).await?,
+        Commands::Drivers(drivers) => run_drivers(drivers, args).await?,
         Commands::Plugin(plugin) => run_plugin(&plugin.command, args).await?,
         Commands::Trace(TraceArgs {
             command: TraceCommand::Show(show),

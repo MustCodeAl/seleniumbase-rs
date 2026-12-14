@@ -24,12 +24,23 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use crate::base::kind::Browser;
+
 /// The folder, relative to the working directory, that holds downloaded
 /// drivers.
 pub const DRIVERS_DIR: &str = "downloaded_drivers";
 
 /// The environment variable that names a chromedriver binary explicitly.
 pub const CHROMEDRIVER_PATH_VAR: &str = "CHROMEDRIVER_PATH";
+
+/// The environment variable that names a geckodriver binary explicitly.
+pub const GECKODRIVER_PATH_VAR: &str = "GECKODRIVER_PATH";
+
+/// The environment variable that names an msedgedriver binary explicitly.
+pub const MSEDGEDRIVER_PATH_VAR: &str = "MSEDGEDRIVER_PATH";
+
+/// The environment variable that names a safaridriver binary explicitly.
+pub const SAFARIDRIVER_PATH_VAR: &str = "SAFARIDRIVER_PATH";
 
 /// The folder downloaded drivers are kept in.
 #[must_use]
@@ -114,9 +125,164 @@ pub fn lookup_chromedriver_in(
     if downloaded.is_file() {
         return DriverLookup::Found(downloaded);
     }
+    if let Some(versioned) = newest_versioned_driver(
+        drivers_dir,
+        "chromedriver",
+        &["chromedriver", "chromedriver.exe"],
+    ) {
+        return DriverLookup::Found(versioned);
+    }
     path_var
         .and_then(|paths| which::which_in("chromedriver", Some(paths), cwd).ok())
         .map_or(DriverLookup::NotFound, DriverLookup::Found)
+}
+
+/// The environment variable that overrides the WebDriver executable for `browser`.
+#[must_use]
+pub const fn driver_path_var_for(browser: Browser) -> &'static str {
+    match browser {
+        Browser::Firefox => GECKODRIVER_PATH_VAR,
+        Browser::Edge => MSEDGEDRIVER_PATH_VAR,
+        Browser::Safari => SAFARIDRIVER_PATH_VAR,
+        Browser::InternetExplorer => "IEDRIVER_PATH",
+        _ => CHROMEDRIVER_PATH_VAR,
+    }
+}
+
+/// The base executable stem for `browser`'s WebDriver binary (`chromedriver`,
+/// `geckodriver`, `msedgedriver`, `safaridriver`, or `IEDriverServer`).
+#[must_use]
+pub const fn driver_stem_for(browser: Browser) -> &'static str {
+    match browser {
+        Browser::Firefox => "geckodriver",
+        Browser::Edge => "msedgedriver",
+        Browser::Safari => "safaridriver",
+        Browser::InternetExplorer => "IEDriverServer",
+        _ => "chromedriver",
+    }
+}
+
+/// Candidate executable file names for `browser`'s WebDriver binary.
+const fn driver_file_names_for(browser: Browser) -> &'static [&'static str] {
+    match browser {
+        Browser::Firefox => &["geckodriver", "geckodriver.exe"],
+        Browser::Edge => &["msedgedriver", "msedgedriver.exe"],
+        Browser::Safari => &["safaridriver"],
+        Browser::InternetExplorer => &["IEDriverServer.exe", "IEDriverServer"],
+        _ => &["chromedriver", "chromedriver.exe"],
+    }
+}
+
+/// Looks for the WebDriver binary matching `browser` using the process
+/// environment, `./downloaded_drivers/`, and `PATH`.
+#[must_use]
+pub fn lookup_driver_for(browser: Browser) -> DriverLookup {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let var = driver_path_var_for(browser);
+    lookup_driver_for_in(
+        browser,
+        std::env::var_os(var).as_deref(),
+        &cwd.join(drivers_dir()),
+        std::env::var_os("PATH").as_deref(),
+        &cwd,
+    )
+}
+
+/// Looks for the WebDriver binary matching `browser` in the given places,
+/// without reading the process environment.
+#[must_use]
+pub fn lookup_driver_for_in(
+    browser: Browser,
+    configured: Option<&OsStr>,
+    drivers_dir: &Path,
+    path_var: Option<&OsStr>,
+    cwd: &Path,
+) -> DriverLookup {
+    if let Some(configured) = configured.filter(|value| !value.is_empty()) {
+        let path = PathBuf::from(configured);
+        return if path.is_file() {
+            DriverLookup::Found(path)
+        } else {
+            DriverLookup::MissingConfigured(path)
+        };
+    }
+    let stem = driver_stem_for(browser);
+    let names = driver_file_names_for(browser);
+    if let Some(flat) = names
+        .iter()
+        .map(|name| drivers_dir.join(name))
+        .find(|path| path.is_file())
+    {
+        return DriverLookup::Found(flat);
+    }
+    if let Some(versioned) = newest_versioned_driver(drivers_dir, stem, names) {
+        return DriverLookup::Found(versioned);
+    }
+    if let Some(on_path) = path_var.and_then(|paths| which::which_in(stem, Some(paths), cwd).ok()) {
+        return DriverLookup::Found(on_path);
+    }
+    if browser == Browser::Safari {
+        let system_safari = Path::new("/usr/bin/safaridriver");
+        if system_safari.is_file() {
+            return DriverLookup::Found(system_safari.to_path_buf());
+        }
+    }
+    DriverLookup::NotFound
+}
+
+/// Finds the newest `<stem>-<version>/` driver binary inside `root`.
+fn newest_versioned_driver(root: &Path, stem: &str, names: &[&str]) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(root).ok()?;
+    let mut folders: Vec<(Vec<u32>, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| {
+            let folder_name = entry.file_name();
+            let text = folder_name.to_str()?;
+            let rest = text.strip_prefix(stem)?.strip_prefix('-')?;
+            let rest = rest.strip_prefix('v').unwrap_or(rest);
+            let parsed: Vec<u32> = rest
+                .split('.')
+                .map(|part| part.parse::<u32>().ok())
+                .collect::<Option<Vec<_>>>()?;
+            Some((parsed, entry.path()))
+        })
+        .collect();
+    folders.sort();
+    folders.iter().rev().find_map(|(_, folder)| {
+        names
+            .iter()
+            .map(|name| folder.join(name))
+            .find(|path| path.is_file())
+            .or_else(|| find_nested_driver(folder, names, 3))
+    })
+}
+
+/// Walks at most `depth` directory levels below `dir` looking for a regular file in `names`.
+fn find_nested_driver(dir: &Path, names: &[&str], depth: usize) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut children: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .collect();
+    children.sort();
+    for path in &children {
+        if path.is_file()
+            && path
+                .file_name()
+                .and_then(OsStr::to_str)
+                .is_some_and(|name| names.contains(&name))
+        {
+            return Some(path.clone());
+        }
+    }
+    if depth == 0 {
+        return None;
+    }
+    children
+        .into_iter()
+        .filter(|path| path.is_dir())
+        .find_map(|folder| find_nested_driver(&folder, names, depth - 1))
 }
 
 #[cfg(test)]
@@ -253,5 +419,34 @@ mod tests {
             lookup_chromedriver_in(Some(OsStr::new("")), drivers.path(), None, drivers.path());
 
         assert_eq!(found, DriverLookup::Found(driver));
+    }
+
+    #[test]
+    fn lookup_driver_for_finds_versioned_geckodriver_and_msedgedriver() {
+        let drivers = tempfile::tempdir().unwrap();
+        let old_gecko = drivers.path().join("geckodriver-v0.35.0");
+        let new_gecko = drivers.path().join("geckodriver-v0.37.1");
+        std::fs::create_dir_all(&old_gecko).unwrap();
+        std::fs::create_dir_all(&new_gecko).unwrap();
+        touch(&old_gecko, "geckodriver");
+        let newest_gecko = touch(&new_gecko, "geckodriver");
+
+        let found_firefox =
+            lookup_driver_for_in(Browser::Firefox, None, drivers.path(), None, drivers.path());
+        assert_eq!(found_firefox, DriverLookup::Found(newest_gecko));
+
+        let edge_dir = drivers.path().join("msedgedriver-159.0.3500.12");
+        std::fs::create_dir_all(&edge_dir).unwrap();
+        let edge_driver = touch(&edge_dir, "msedgedriver");
+        let found_edge =
+            lookup_driver_for_in(Browser::Edge, None, drivers.path(), None, drivers.path());
+        assert_eq!(found_edge, DriverLookup::Found(edge_driver));
+
+        let chrome_dir = drivers.path().join("chromedriver-159.0.8154.59");
+        std::fs::create_dir_all(&chrome_dir).unwrap();
+        let chrome_driver = touch(&chrome_dir, "chromedriver");
+        let found_vivaldi =
+            lookup_driver_for_in(Browser::Vivaldi, None, drivers.path(), None, drivers.path());
+        assert_eq!(found_vivaldi, DriverLookup::Found(chrome_driver));
     }
 }
