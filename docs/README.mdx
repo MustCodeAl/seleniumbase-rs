@@ -14,6 +14,20 @@ parts that make SeleniumBase productive (the `BaseCase` API, anti-detection
 features, recorder, and CLI) while replacing the Python runtime with Rust's type
 system, async runtime, and native distribution model.
 
+<Tip>
+
+**Why switch from Python SeleniumBase?** Pure CDP (`sb_cdp`) talks to Chromium
+over one WebSocket with sub-millisecond reads and clicks on desktop (**0.12 ms**
+locator count, **0.46 ms** click). Measured side by side against Python
+`seleniumbase 4.60.2` (`SB` WebDriver) on the same 2-vCPU Linux container, Rust
+`sb_cdp` is **167x faster** on locator counts (`0.42 ms` vs `70.2 ms`), **65x
+faster** on text reads (`0.66 ms` vs `42.8 ms`), **52x faster** on form fills
+(`2.22 ms` vs `116.3 ms`), **28.7x faster** on clicks (`2.30 ms` vs `65.9 ms`),
+and uses **7.9x less driving-process RAM** (`7.9 MiB` vs `62.5 MiB`). See
+[Benchmarks](/why-rust/benchmarks) for full tables and methodology.
+
+</Tip>
+
 <Columns cols={2}>
 
 <Card title="Walkthrough" icon="rocket" color="#d47628" href="/guides/get-started/getting-started">
