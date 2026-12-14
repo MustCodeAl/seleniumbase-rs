@@ -37,7 +37,7 @@ pub(crate) const fn anstyle_for(role: SemanticRole) -> AnstyleStyle {
             .bold(),
         SemanticRole::GlobalVar => AnstyleStyle::new()
             .fg_color(Some(AnstyleColor::Ansi(AnsiColor::Magenta)))
-            .effects(Effects::BOLD.union(Effects::ITALIC)),
+            .effects(Effects::BOLD | Effects::ITALIC),
         SemanticRole::Inferred => AnstyleStyle::new()
             .fg_color(Some(AnstyleColor::Ansi(AnsiColor::BrightWhite)))
             .bg_color(Some(AnstyleColor::Ansi(AnsiColor::BrightBlack))),

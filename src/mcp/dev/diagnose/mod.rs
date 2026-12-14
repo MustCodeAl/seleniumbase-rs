@@ -20,8 +20,6 @@ use crate::mcp::ctx::ToolDef;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::tool::Effect;
 
-pub(super) use config_check::config_report;
-
 /// The longest a quoted piece of an error message is repeated, in characters.
 pub(super) const MAX_ECHO: usize = 300;
 

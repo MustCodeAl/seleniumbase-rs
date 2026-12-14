@@ -396,7 +396,7 @@ impl BaseCase {
             }
         }
 
-        let mut guard = TimeoutGuard {
+        let guard = TimeoutGuard {
             previous: self.timeout_secs,
             case: self,
         };

@@ -29,7 +29,7 @@ use tokio::time::Instant;
 use crate::base::selectors::{is_xpath_selector, xpath_to_css};
 use crate::error::SeleniumBaseError;
 
-pub(crate) use assets::{Library, Resource};
+pub(crate) use assets::Library;
 pub use render::Tour;
 pub(crate) use render::TourPlan;
 pub use types::{IntroJsColors, ShepherdTheme, TourAlignment, TourStep, TourTheme};
