@@ -230,8 +230,8 @@ a notification. They are carried by a **transport**.
 
 ```mermaid
 sequenceDiagram
-    participant H as Host (client)
-    participant S as sbrs-mcp (server)
+    participant H as Host client
+    participant S as sbrs-mcp server
     H->>S: initialize (version, what the client supports)
     S-->>H: result (version, what the server offers)
     H->>S: notification initialized

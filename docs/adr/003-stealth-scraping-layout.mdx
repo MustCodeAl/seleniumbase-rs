@@ -6,8 +6,7 @@ sidebarTitle: "003: Stealth scraping layout"
 > **Moved:** on 2026-10-15 (version 0.3.0) this code moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). In v0.10.0 those crates unified into the single 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`, plus standalone `h3d/`). The paths below are kept as design history from this repository. The current guide is [Stealth scraping](/stealth/session/overview).
 
 ## Status
-Accepted (2026-10-11). `HttpSession`, `MitmProxy` and `StealthSession` have since been merged into the
-layout below; their public API is in the plan, not in this ADR.
+Accepted (2026-10-11), moved to `seleniumbase-rs-stealth` in v0.3.0, unified into the 4-layer crate (`identity`, `client`, `network`, `session`, plus `h3d/`) in v0.10.0, and extended to multi-browser wire/BiDi/HTTP3 parity in v0.16.5.
 
 ## Context
 ADR 001 covers what a page can read inside the browser. Stealth scraping adds the
@@ -110,9 +109,29 @@ The public API of `HttpSession`, `MitmProxy` and `StealthSession` is not recorde
 in this ADR; see sections 3.11 to 3.13 of the plan and the tutorial. Measuring
 more browsers and systems is open.
 
+## v0.16.5 outcome
+
+The single-browser limitation noted in the original consequences is resolved in
+`seleniumbase-rs-stealth` v0.16.5:
+
+- **Unified 4-layer crate**: `identity` (Layer 1, `--no-default-features`),
+  `client` (Layer 2), `network` (`network-spec` pure Rust + opt-in `network` /
+  `http3` BoringSSL), and `session` (`CdpSession` zero-BoringSSL default;
+  `HttpSession` and `HybridSession` with `network`). Domain purity remains
+  enforced by `tests/session_domain_purity.rs`.
+- **14 measured multi-browser wire profiles**: Chrome (macOS, Windows, Linux,
+  Android), Edge (Windows, Android), Brave (Windows, Android with `Sec-GPC: 1`),
+  Opera (Windows, Android), Firefox (157 Windows and 156 Android with RFC 8879
+  ZSTD cert compression and HTTP/2 `initial_stream_id = 3`), and Safari (26
+  macOS and iOS). Unmeasured `(Browser, OsType)` pairs still fail closed with
+  `NotMeasured`.
+- **HTTP/3, Firefox MITM, and cross-engine handoff**: `h3d/` (`sbrs-h3d`) pins
+  `phantom-http = "=0.7.1"` as a separate process to avoid BoringSSL symbol
+  collisions; `MitmProxy` supports Firefox `policies.json` CA installation and
+  BiDi `network.continueWithAuth`; `HttpSession::from_browser_session` bridges
+  Firefox, Safari, Edge, and Chrome WebDriver sessions alongside Pure CDP
+  `HttpSession::from_page`.
+
 ---
 
-Verified against commit 4184e74 and the re-exports added after it (layout: `src/lib.rs`, `src/wire/mod.rs`,
-`src/scrape/mod.rs`, `src/impersonate/mod.rs`; purity rules:
-`tests/scrape_domain_purity.rs`; features and pins: `Cargo.toml`; measured data:
-`src/wire/emulation.rs`, `src/wire/measured/chrome-155-macos.json`).
+Originally verified against commit 4184e74; v0.16.5 outcome verified against `seleniumbase-rs-stealth` `Cargo.toml`, `h3d/Cargo.toml`, `src/network/spec/measured/`, and `tests/session_domain_purity.rs`.

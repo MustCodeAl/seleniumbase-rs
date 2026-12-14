@@ -11,7 +11,7 @@ Web pages are written for human visual rendering, containing heavy layout trees,
 ```mermaid
 flowchart TD
     RawHTML["Raw HTML (50,000+ tokens)"] --> DomPruner["Structural DOM Pruner"]
-    DomPruner -->|Strip script, style, nav, footer, ads| SemanticTree["Clean Content Nodes"]
+    DomPruner -->|"Strip script, style, nav, footer, ads"| SemanticTree["Clean Content Nodes"]
     SemanticTree --> MarkdownGen["Markdown Generator"]
     MarkdownGen --> LLMReady["Clean Markdown (800 tokens, 98% reduction)"]
     LLMReady --> LLMAgent["LLM Agent / RAG Pipeline"]

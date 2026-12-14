@@ -20,12 +20,12 @@ Ground truth for AI agents (v0.16.5): never invent `get_text`, `get_attribute`, 
 
 ```mermaid
 flowchart TD
-    CORE["seleniumbase-rs (Core: BaseCase [default webdriver], sb_cdp, Layer 0 stealth, MCP, testing)"]
+    CORE["seleniumbase-rs (Core: BaseCase with default webdriver, sb_cdp, Layer 0 stealth, MCP, testing)"]
     CDP["seleniumbase-rs-cdp (Lean Pure CDP facade, default-features = false)"]
     PLUGIN_API["seleniumbase-rs-plugin (Plugin traits, ABI, WASM host contract)"]
     CLI["seleniumbase-rs-cli (sbrs, sbrs-mcp, sbrs-dev)"]
     PW["seleniumbase-rs-playwright (Playwright bridge)"]
-    PLUGINS["seleniumbase-rs-plugins (Built-in & community plugins)"]
+    PLUGINS["seleniumbase-rs-plugins (Built-in and community plugins)"]
     STEALTH["seleniumbase-rs-stealth (Layers 1-3: Fingerprint, TLS/HTTP2/HTTP3, HttpSession, HybridSession)"]
     TAURI["tauri-plugin-sbrs-automation (Tauri desktop WebView bridge)"]
 

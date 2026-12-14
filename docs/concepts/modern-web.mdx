@@ -494,7 +494,7 @@ simply connect, so they go through three steps:
 flowchart LR
     A["Browser A"] -- "offer, answer, candidates" --> S["Signaling server"]
     B["Browser B"] -- "offer, answer, candidates" --> S
-    A <-- "data channel, direct or via TURN" --> B
+    A <-->|"data channel, direct or via TURN"| B
 ```
 
 *The server only introduces the two browsers. The data does not pass through it.*

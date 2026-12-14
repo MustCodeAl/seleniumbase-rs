@@ -3,20 +3,44 @@ title: "Ecosystem"
 sidebarTitle: "Overview"
 ---
 
-seleniumbase-rs has companion projects in their own repositories. Their
-documentation is part of this site.
+`seleniumbase-rs` ships with official desktop apps, AI agent plugins, and
+companion projects in their own repositories. Their documentation is part of
+this site.
 
 <Visibility for="agents">
 
-Summary for AI exports: the companion projects are seleniumbase-rs-plugins (browser plugins as Rust crates), seleniumbase-rs-stealth (experimental stealth scraping), tauri-plugin-sbrs-automation (Tauri automation), seleniumbase-rs-browser-extension (recorder, inspector and DevTools Recorder export) and homebrew-tap (`brew install mustcodeal/tap/sbrs` for `sbrs` and `sbrs-mcp`).
+Summary for AI exports: the ecosystem spans built-in apps and plugins inside `seleniumbase-rs` (`apps/sbrs-desktop` Tauri 3 Commander Desktop GUI and `plugins/seleniumbase-rs/` official agent plugins and skill for Antigravity, Claude Code, and Codex) plus companion repositories: `seleniumbase-rs-plugins` (browser plugins as Rust crates), `seleniumbase-rs-stealth` (unified 4-layer stealth crate: `identity`, `client`, `network`, `session`, plus `sbrs-h3d`), `tauri-plugin-sbrs-automation` (Tauri automation plugin and `examples/tauri-profile-manager` Tauri 3/CEF multi-profile browser manager with encrypted `ProfileVault`), `seleniumbase-rs-web` (Actix-web + TypeScript Web Studio), `undetected-seleniumbase-rs-testing` (stealth and challenge integration test suite), `seleniumbase-rs-browser-extension` (recorder, inspector, and DevTools Recorder export), and `homebrew-tap` (`brew install MustCodeAl/tap/sbrs` for `sbrs` and `sbrs-mcp`).
 
 </Visibility>
+
+## Desktop GUIs
+
+Two Tauri 3 desktop apps cover test-suite operations and multi-profile browser
+management:
+
+- **SeleniumBase Commander Desktop ([`apps/sbrs-desktop`](https://github.com/MustCodeAl/seleniumbase-rs/tree/main/apps/sbrs-desktop))**: Lives inside `seleniumbase-rs` as its own Cargo workspace on Tauri 3 (`tauri-runtime-wry`). Combines Commander (Rust test, example, and function discovery, multi-select queued runs, `-k` filters, `--features`, `--ignored`, `SB_*` toggles, and live streamed logs), the Behave runner (`.feature` discovery, tag filtering, scenario scaffolding), the Case Plans markdown editor (`case_plans/<name>.md`), and the Recorder and `latest_logs/` failure-artifact viewer in one native window.
+- **Tauri Profile Manager ([`examples/tauri-profile-manager`](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation/tree/main/examples/tauri-profile-manager))**: Lives inside `tauri-plugin-sbrs-automation` on Tauri 3 with CEF (`tauri-runtime-cef`). Stores isolated browser profiles in an AES-256-GCM encrypted `ProfileVault` (`profiles.vault`) keyed from the OS keychain or `SB_PROFILE_PASSPHRASE`, launches profiles over Pure CDP, Docker WebDriver, or in-app CEF stealth windows with per-profile fingerprint init scripts and CDP overrides, randomizes coherent identities (`Fingerprint::randomized`), and serves a bearer-token-authenticated loopback REST API (`http://127.0.0.1:45001/api/v1`).
+
+## AI agent plugins and skill
+
+The official agent bundle lives inside `seleniumbase-rs` at
+[`plugins/seleniumbase-rs/`](https://github.com/MustCodeAl/seleniumbase-rs/tree/main/plugins/seleniumbase-rs)
+and packages the `seleniumbase-rs` skill, guardrail rules, and `sbrs-mcp`
+(`--server cdp` and `--server dev`) for **Google Antigravity**
+(`.antigravity-plugin`), **Claude Code** (`.claude-plugin`), and **OpenAI Codex**
+(`.codex-plugin`), alongside `npx skills add MustCodeAl/seleniumbase-rs` and
+`sbrs-mcp install` for 27 MCP clients. See
+[MCP Server, Skill, and Plugins](/ecosystem/mcp/server).
 
 ## Plugins
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-plugins" />
 
-Browser plugins as Rust crates: block resources, load `.crx` extensions, run WebAssembly plugins, and a template for your own. See [Plugins](/plugins/overview).
+Browser plugins as Rust crates: built-in plugins (`shield`, `crx`, `browser`,
+`fetcher`, `extractor`, `batcher`, `crawler`), community plugins
+(`block-resources`, `imap`, `behavior-dataset`, `cloud-logging`, `langchain`,
+`ocr`, `owasp`), a sandboxed WebAssembly host (`wasmi`), and a starter template.
+See [Plugins](/plugins/overview).
 
 ## Stealth scraping
 
@@ -24,42 +48,78 @@ Browser plugins as Rust crates: block resources, load `.crx` extensions, run Web
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-stealth" />
 
-Wire fingerprints, identities, the browser scraper, `HttpSession`, `MitmProxy` and `HybridSession`. Depend on the `seleniumbase-rs-stealth` facade, not on the three implementation crates. See [Stealth scraping](/stealth/session/overview) and the [tutorial](/stealth/session/first-fetch).
+A unified 4-layer stealth library crate (`identity`, `client`, `network`,
+`session`) plus the standalone `sbrs-h3d` HTTP/3 helper (`h3d/`). Depend on
+`seleniumbase-rs-stealth` and enable only the layer features you need
+(`default-features = false` for Layer 1 `identity`, `client`, `session`,
+`network`, or `http3`). Covers coherent multi-browser fingerprints, 42-surface
+JS and CDP masking, TLS/HTTP2/HTTP3 wire impersonation, `MitmProxy`,
+`CdpSession`, `HttpSession`, and `HybridSession`. See
+[Stealth scraping](/stealth/session/overview) and the
+[tutorial](/stealth/session/first-fetch).
 
 ## Tauri automation
 
 <GitHub.Repo repo="MustCodeAl/tauri-plugin-sbrs-automation" />
 
-Three guides, one per job: [test your app's real window](/ecosystem/integrations/tauri/driver) with `BaseCase` and `sbrs`, [automate a browser from your app](/ecosystem/integrations/tauri/client), and [drive the app's own Chromium webview](/ecosystem/integrations/tauri/browser) over CDP or give it a fingerprint. See [Tauri plugin](/ecosystem/integrations/tauri/overview).
+Three guides, one per job: [test your app's real window](/ecosystem/integrations/tauri/driver)
+with `BaseCase` and `sbrs`, [automate a browser from your app](/ecosystem/integrations/tauri/client),
+and [drive the app's own Chromium webview](/ecosystem/integrations/tauri/browser)
+over CDP or apply a fingerprint. Also hosts the `tauri-profile-manager` desktop
+app. See [Tauri plugin](/ecosystem/integrations/tauri/overview).
+
+## Web Studio
+
+<GitHub.Repo repo="MustCodeAl/seleniumbase-rs-web" />
+
+An Actix-web API server and TypeScript UI built on `seleniumbase-rs` and
+`seleniumbase-rs-plugin-extractor` for managing browser sessions
+(`/api/sessions`), inspecting state, and streaming live CDP events over
+WebSocket (`/api/sessions/:id/cdp`).
+
+## Stealth test suite
+
+<GitHub.Repo repo="MustCodeAl/undetected-seleniumbase-rs-testing" />
+
+Rust port of `mdmintz/undetected-testing` built on `seleniumbase-rs` UC Mode,
+Pure CDP, WebDriver BiDi, and the Playwright bridge. Exercises Cloudflare
+Turnstile, reCAPTCHA, bot detection scorecards, MFA login, streaming HAR
+capture, and real-site flows locally or under GitLab CI with `Xvfb`.
 
 ## Browser extension
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-browser-extension" />
 
-A recorder, an element inspector and a DevTools Recorder export for Chrome, Edge and Firefox. See [Browser extension](/ecosystem/integrations/browser-extension).
+A recorder, an element inspector, and a DevTools Recorder export for Chrome,
+Edge, and Firefox. See [Browser extension](/ecosystem/integrations/browser-extension).
 
 ## Homebrew tap
 
 <GitHub.Repo repo="MustCodeAl/homebrew-tap" />
 
-`brew install mustcodeal/tap/sbrs` for the `sbrs` CLI and the `sbrs-mcp` MCP server. See [Homebrew tap](/ecosystem/integrations/homebrew).
+`brew install MustCodeAl/tap/sbrs` for the `sbrs` CLI and the `sbrs-mcp` MCP
+server. See [Homebrew tap](/ecosystem/integrations/homebrew).
 
 <Columns cols={3}>
 
+<Card title="MCP, skill, and plugins" icon="robot" color="#d32a61" href="/ecosystem/mcp/server">
+  Antigravity, Claude Code, and Codex plugins, Agent Skill, and sbrs-mcp.
+</Card>
+
 <Card title="Plugins" icon="plug" color="#d47628" href="/plugins/overview">
-  Overview, the plugin list, writing your own, wasm, crx and block-resources.
+  Overview, built-in and community plugins, wasm, crx, and writing your own.
 </Card>
 
 <Card title="Stealth scraping" icon="user-secret" color="#199f43" href="/stealth/session/overview">
-  The tutorial, split into pages by topic.
+  Unified 4-layer stealth crate, wire formats, MitmProxy, and sessions.
 </Card>
 
 <Card title="Tauri plugin" icon="window-maximize" color="#1a85d4" href="/ecosystem/integrations/tauri/overview">
-  Test your app, automate a browser from it, or drive its own webview.
+  Test your app, automate a browser, drive a CEF webview, or run Profile Manager.
 </Card>
 
 <Card title="Browser extension" icon="puzzle-piece" color="#a631be" href="/ecosystem/integrations/browser-extension">
-  Recorder, inspector and DevTools Recorder export.
+  Recorder, inspector, and DevTools Recorder export.
 </Card>
 
 <Card title="Homebrew tap" icon="beer-mug-empty" color="#1ca1c7" href="/ecosystem/integrations/homebrew">

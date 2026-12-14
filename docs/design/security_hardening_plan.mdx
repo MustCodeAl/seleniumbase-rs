@@ -3,23 +3,30 @@ title: "Design: security hardening plan"
 sidebarTitle: "Security hardening plan"
 ---
 
-Status: implementation plan, written before any code, on branch `lane/sec-2` (from `2327ffb8`, the
-merge of `batch/friend-2026-11-07`, 2026-11-07). Nothing was compiled or run while it was written:
-the facts come from reading the worktree with TokenSave, from the GitLab Advanced SAST report of
-pipeline 3039131874 (commit `266bd5f5`, an ancestor of this branch), and from the docs of
-`subtle` 2.6, `secrecy` 0.10.3 and `argon2` 0.6.0 (Context7, docs.rs and the crates.io API). What
-could not be checked says "verify". The plan has eight steps; each is one commit, in this order,
-and every step leaves the tree building and its tests green.
+Status: **completed (shipped by v0.16.5)**. Originally written as an eight-step
+implementation plan on branch `lane/sec-2` (from `2327ffb8`, 2026-11-07) based
+on the GitLab Advanced SAST report of pipeline 3039131874 (commit `266bd5f5`).
+The historical plan and baseline table are preserved below for reference.
 
-**Progress (2026-11-30, branch `lane/sec-2b`).** Step 5 (SEC-2, argon2id tokens in format 2) is
-done, with one change from the plan, made by the owner's brief: **a token of the first format
-(`sbenc1:`, PBKDF2) is still read**, not refused (decision 5 below says why the plan refused it).
-Everything else in step 5 is as written, plus `Zeroizing` for the derived keys and for the
-profile vault's key (`src/storage/vault.rs`). The other steps are not done on this branch.
+## Outcome in v0.16.5 (all 8 steps complete)
 
-## What the worktree already has
+Every item from the eight-step plan is implemented and verified in the v0.16.5
+tree:
 
-The goal's six items, measured against the code as it stands:
+| Step | Scope | v0.16.5 implementation in code |
+|---|---|---|
+| 1 | GitLab Advanced SAST triage | Recorded in [SAST triage](/design/security_triage) (`docs/design/security_triage.mdx`), with all 81 findings classified by source and sink and untrusted path confinements documented. |
+| 2 | XPath recursion and branch limits | `src/foundation/base/selectors/xpath.rs` bounds group nesting at `MAX_GROUP_DEPTH = 64` (returning root-anchored past the limit so hostile inputs run in linear time and bounded stack) and caps alternatives at `MAX_XPATH_ALTERNATIVES = 16`, covered by `src/foundation/base/selectors/tests.rs`. |
+| 3 | Constant-time MCP bearer check | `src/mcp/runtime/http.rs` compares SHA-256 token digests with `subtle::ConstantTimeEq` (`subtle` `2.6.1`). |
+| 4 | `SecretString` for MCP and CLI secrets | `secrecy::SecretString` (`0.10.3`, re-exported from `seleniumbase_rs::mcp`) wraps `HttpOptions::token`, `generate_token()`, `mcp::client::Target::Http { bearer }`, `crates/cli/src/mcp_server.rs` token loading, and CLI hidden secrets/passphrases in `crates/cli/src/sbrs_bin/`. |
+| 5 | Argon2id `sbenc2:` tokens and `Zeroizing` | `src/foundation/common/encryption.rs` writes Argon2id (`argon2` `0.6.0`) `sbenc2:` tokens with authenticated bounded cost parameters while continuing to decrypt legacy `sbenc1:` PBKDF2 tokens (bounded to 10,000,000 iterations). Derived keys and plaintext/sealed buffers use `zeroize::Zeroizing` (`1.9.2`), alongside `VaultKey(Zeroizing<[u8; 32]>)` and `Zeroizing` buffers in `src/foundation/storage/vault.rs`. |
+| 6 | CLI passphrase and hidden-input wiping | `crates/cli/src/sbrs_bin/args_types.rs` (`Secret(secrecy::SecretString)`) and `crates/cli/src/sbrs_bin/commands_meta.rs` (`encryption_passphrase() -> Result<SecretString, ...>`) keep passphrases out of plain `String`s and `Debug` output. |
+| 7 | `cargo deny` and `cargo audit` gate | `deny.toml` enforces `advisories`, `bans`, `licenses`, and `sources` across `--workspace` (`cargo deny --workspace check` passes with 0 vulnerabilities; only documented unmaintained transitive advisories are ignored). |
+| 8 | Documentation and release hygiene | Triage note, dependency records, and changelog updated; `tools/deslopfy` (`hardcoded-secret` rule enabled in `deslopfy.toml`) guards against secret leaks in source. |
+
+## Historical baseline (2026-11-07, pre-implementation)
+
+The original six-item assessment captured before implementation on `2327ffb8`:
 
 | Item | What is there | What is left |
 |---|---|---|

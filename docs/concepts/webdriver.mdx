@@ -37,7 +37,7 @@ SeleniumBase, was built around.
 
 | Program | Role |
 |---|---|
-| Your test | Calls `BaseCase` methods such as `sb.click("#go")`. It is the **client**. |
+| Your test | Calls `BaseCase` methods such as `sb.click("button.go")`. It is the **client**. |
 | The driver | An HTTP server on your own machine (chromedriver listens on port 9515 unless told otherwise). It turns each request into browser actions. |
 | The browser | Chrome, Edge, Firefox or Safari, started and controlled by the driver. |
 
@@ -136,10 +136,10 @@ fn no_alert_was_open(error: &SeleniumBaseError) -> bool {
 
 ```mermaid
 sequenceDiagram
-    participant T as Test (BaseCase)
+    participant T as BaseCase Test
     participant D as chromedriver
     participant B as Chrome
-    T->>D: POST /session/{id}/element  {"using": "css selector", "value": "#go"}
+    T->>D: POST /session/{id}/element  {"using": "css selector", "value": "button.go"}
     D->>B: find the element
     B-->>D: element
     D-->>T: {"value": {"element-6066-...": "ref"}}
@@ -148,7 +148,7 @@ sequenceDiagram
     D-->>T: {"value": null}
 ```
 
-*sb.click(&quot;#go&quot;) in a WebDriver session*
+*sb.click(&quot;button.go&quot;) in a WebDriver session*
 
 Because each step is a round trip over HTTP, with the driver relaying the
 command to the browser and back, WebDriver is slower per command than the pure
@@ -245,7 +245,7 @@ asking for the next element:
 ```mermaid
 sequenceDiagram
     participant T as Test
-    participant P as Page (JavaScript)
+    participant P as Page JavaScript
     T->>P: click "Search"
     Note over P: starts a request to the server
     T->>P: find the first result

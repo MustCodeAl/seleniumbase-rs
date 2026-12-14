@@ -18,9 +18,9 @@ flowchart LR
 
     subgraph BiDi["WebDriver BiDi (WebSocket)"]
         ClientB["Client"] <-->|"ws://localhost:9222/session"| DriverB["Browser Engine"]
-        DriverB --"push: log.entryAdded"--> ClientB
-        DriverB --"push: network.responseCompleted"--> ClientB
-        ClientB --"command: session.subscribe"--> DriverB
+        DriverB -->|"push: log.entryAdded"| ClientB
+        DriverB -->|"push: network.responseCompleted"| ClientB
+        ClientB -->|"command: session.subscribe"| DriverB
     end
 ```
 

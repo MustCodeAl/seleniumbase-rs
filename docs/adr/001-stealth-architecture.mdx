@@ -4,7 +4,7 @@ sidebarTitle: "001: Stealth architecture"
 ---
 
 ## Status
-Accepted
+Accepted (layout superseded by the v0.9.0 core split and unified 4-layer `seleniumbase-rs-stealth` crate in v0.10.0 to v0.16.5; core retains Layer 0).
 
 ## Context
 Python SeleniumBase provides multiple undetected/stealth modes. The Rust port must support a similar capability without relying on Python-specific patches.
@@ -28,3 +28,15 @@ This stack works on what a page can read inside the browser. The TLS handshake, 
 - Positive: Modular providers are easy to extend and test independently.
 - Positive: Native spoofing reduces the amount of injected JavaScript and improves performance.
 - Negative: Maintaining parity with evolving anti-bot systems requires ongoing provider updates.
+
+## v0.16.5 outcome
+
+Following the [core split](/design/core_split), `seleniumbase-rs` retains Layer 0
+stealth (`undetected` binary/driver patchers, detached launch, minimal UC script,
+`sb_cdp::{human, webrtc}`, `browser::devtools`, `CdpReactor`). Layers 1 to 4
+(`identity`, `client`, `network`, `session`) live in the unified
+[seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
+crate (v0.16.5), with 42-surface `StealthScriptBundle`, 32 modular JS
+`EvasionProvider` passes, Chrome 159 Client Hints catalog, Chromium-fork
+support (Edge, Brave, Opera, Vivaldi), Firefox BiDi preload hooks, and Safari
+Tier B post-navigation fallback.

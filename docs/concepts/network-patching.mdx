@@ -16,8 +16,8 @@ Every HTTPS request leaks client identity in layers well below `window.navigator
 
 ```mermaid
 flowchart TB
-    L1["1. Transport (TCP SYN TTL / window size, or UDP/QUIC transport parameters)"] --> L2["2. TLS Handshake (ClientHello: cipher suites, extensions, GREASE, curves, ALPN -> JA3 / JA4 / peetprint)"]
-    L2 --> L3["3. HTTP Framing (HTTP/2 SETTINGS order, WINDOW_UPDATE, PRIORITY, pseudo-headers -> Akamai; or HTTP/3 QPACK & SETTINGS)"]
+    L1["1. Transport (TCP SYN TTL / window size, or UDP/QUIC transport parameters)"] --> L2["2. TLS Handshake (ClientHello: cipher suites, extensions, GREASE, curves, ALPN to JA3 / JA4 / peetprint)"]
+    L2 --> L3["3. HTTP Framing (HTTP/2 SETTINGS order, WINDOW_UPDATE, PRIORITY, pseudo-headers to Akamai, or HTTP/3 QPACK and SETTINGS)"]
     L3 --> L4["4. HTTP Headers (name casing, header order, Sec-CH-UA / Sec-Fetch-* coherence)"]
     L4 --> L5["5. Browser Runtime (DOM, JS prototypes, WebGL, Canvas, Audio, DOMRect)"]
 ```
@@ -68,17 +68,17 @@ When driving a real Chromium instance whose system TLS or proxy headers need rew
 
 ```mermaid
 sequenceDiagram
-    participant Chrome as Chromium (browser process)
-    participant MitM as Loopback MitM Proxy (127.0.0.1:PORT)
-    participant Upstream as Upstream Proxy / Target Origin
+    participant Chrome as Chromium Browser
+    participant MitM as Loopback MitM Proxy
+    participant Upstream as Upstream Proxy or Target Origin
     Chrome->>MitM: HTTP CONNECT example.com:443
     MitM-->>Chrome: 200 Connection Established
     Note over Chrome,MitM: Local EphemeralCa mints short-lived leaf cert for example.com
     Chrome->>MitM: TLS + HTTP request inside tunnel
-    Note over MitM: Re-frames headers & TLS ClientHello per WireFormat + Egress route
+    Note over MitM: Re-frames headers and TLS ClientHello per WireFormat + Egress route
     MitM->>Upstream: Shaped TLS ClientHello + HTTP/2 or HTTP/3 request
     Upstream-->>MitM: HTTP Response + Set-Cookie
-    MitM-->>Chrome: Response forwarded; Set-Cookie synced to CookieJar
+    MitM-->>Chrome: Response forwarded, Set-Cookie synced to CookieJar
 ```
 
 - **Zero persistent trust store mutation**: `EphemeralCa::generate()` holds the signing key strictly in memory for the run, and `MitmProxy::configure_launch(LaunchOptions)` attaches `--proxy-server` plus `--ignore-certificate-errors-spki-list` hashed strictly for the ephemeral root SPKI (never blanket certificate disabling).

@@ -4,7 +4,54 @@ title: "Design: fingerprint consistency"
 
 # Fingerprint consistency
 
-Status: implemented (`CHANGELOG.md`); the remaining open items are the ranked list at the end, building on the [identity API](/stealth/api/identity/overview) and [capture diagnostics](/stealth/api/identity/profile-payloads-capture).
+Status: **implemented and extended for multi-browser spoofing in v0.16.5**
+(`CHANGELOG.md`, `seleniumbase-rs-stealth`). The fingerprint, capture, and
+evasion modules cited as `src/evasion/*` in the historical inventory below moved
+into the unified 4-layer [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
+crate (`identity` and `client` layers, plus `network` and `session`), building
+on the [identity API](/stealth/api/identity/overview) and
+[capture diagnostics](/stealth/api/identity/profile-payloads-capture).
+
+## v0.16.5 multi-browser and Client Hints update
+
+- **Chrome 159 catalog and GREASE Client Hints**: `identity::fingerprint::catalog`
+  sets `CURRENT_STABLE_MAJOR` and `PRESET_CHROMIUM_MAJOR` to `159`
+  (`CHROMIUM_MAJORS = [156..=159]`, with verified builds `158.0.8127.110` using
+  `Not.A/Brand` `24` and `159.0.8154.59` following Chromium's per-major GREASE
+  rotation). Core `MOBILE_USER_AGENT` tracks `Chrome/159.0.0.0`, and Pure CDP
+  Client Hints defaults align with Chromium's `Not.A/Brand` `24` GREASE pair.
+- **Multi-browser persona taxonomy and presets**: `BrowserBrand` covers Chrome,
+  Edge (`Edg/`), Brave (`navigator.brave.isBrave()`, `Sec-GPC: 1`), Opera
+  (`OPR/`), Vivaldi (`Browser::Vivaldi` in core), Firefox (Gecko
+  `navigator.oscpu`, `navigator.buildID`, empty `vendor`, `"20100101"`
+  `productSub`), and Safari (desktop `BrowserType::Safari` and `MobileSafari`,
+  `window.safari`, `"Apple Computer, Inc."` `vendor`, `"20030107"`
+  `productSub`).
+- **Cross-engine leak closure**: `ChromeRuntimeProvider`, `BatteryProvider`,
+  and `BluetoothProvider` run only on Chromium personas and delete
+  `window.chrome`, `navigator.deviceMemory`, and `navigator.userAgentData` on
+  Firefox and Safari personas. `WebglProvider` and `ScriptParams` parameterize
+  `VENDOR`, `RENDERER`, and `SHADING_LANGUAGE_VERSION` by engine (dropping
+  `Chromium)` suffixes on Gecko and WebKit). `MediaCodecsProvider` rejects
+  Ogg/Vorbis/Theora (`audio/ogg`, `video/ogg`, `vorbis`, `theora`) and MP4 VP9
+  leaks on WebKit/Safari personas across `canPlayType`,
+  `MediaSource`/`ManagedMediaSource.isTypeSupported`, and
+  `MediaCapabilities.decodingInfo`.
+- **Engine-aware live delivery (Firefox BiDi and Safari Tier B)**:
+  `StealthLaunchHook` and `BrowserConfigFingerprintExt` automatically enable
+  WebDriver BiDi (`config.session.bidi = true`) for Firefox, write
+  `FirefoxOptions` preferences (`dom.webdriver.enabled`,
+  `general.useragent.override`, `intl.accept_languages`, WebRTC ICE prefs)
+  without Chromium switches, and install the Gecko bootstrap through BiDi
+  preload (`script.addPreloadScript`). For live Safari on macOS (Tier B),
+  `safaridriver` exposes neither BiDi preload nor CDP overrides, so the hook
+  declares post-navigation script injection only with explicit tracing warnings
+  and no launch mutations.
+- **Wire and session bridge**: 14 measured multi-browser TLS/HTTP2 wire
+  profiles (Chrome, Edge, Brave, Opera, Firefox 157/156, Safari 26 macOS/iOS),
+  `phantom-http 0.7.1` in `h3d/`, Firefox MITM `policies.json` + BiDi
+  `network.continueWithAuth`, and `HttpSession::from_browser_session` keep
+  browser personas consistent with wire requests across engines.
 
 ## Principle
 

@@ -4,7 +4,7 @@ sidebarTitle: "002: Multi-driver and Playwright"
 ---
 
 ## Status
-Accepted
+Accepted (evolved through v0.16.5: `default = ["webdriver"]`, standalone `seleniumbase-rs-cdp` facade, externalized `crates/playwright` bridge, and W3C WebDriver BiDi).
 
 ## Context
 The port needs to support both WebDriver (thirtyfour) and a Playwright-compatible backend (the `rustwright` crate), plus multiple simultaneous browser sessions.
@@ -31,6 +31,23 @@ The port needs to support both WebDriver (thirtyfour) and a Playwright-compatibl
 ## Later change: Playwright moved out of the library
 The `playwright` feature, `rustwright`, `PlaywrightSession`'s own Chromium launch, `BaseCase::activate_playwright_mode` and `BaseCase::playwright_session` are gone from the library. Python SeleniumBase's *Stealthy Playwright Mode* never lets Playwright launch the browser: Playwright attaches with `connect_over_cdp` to the stealthy CDP browser, so the bridge is the workspace crate `crates/playwright` (`seleniumbase-rs-playwright`), which attaches `rustwright` to an `sb_cdp::Browser` through its DevTools endpoint. It is a bridge and not a `Plugin`: a plugin hooks into an engine's browser and cannot start a second client on it. The library's dependency graph no longer contains `rustwright` (`tests/library_manifest.rs`). See [Playwright mode](/guides/browser-engines/playwright-mode). The bridge's types are since `PlaywrightSidecar` and `PlaywrightTarget`: the stealthy browser is driven with the BaseCase API and Playwright joins beside it.
 
+## v0.16.5 outcome
+
+- **Feature boundary (`Cargo.toml`)**: `default = ["webdriver"]` compiles both
+  `BaseCase` (WebDriver) and `sb_cdp` (Pure CDP) out of the box; disabling
+  defaults (`default-features = false`) or depending on workspace crate
+  `crates/cdp` (`seleniumbase-rs-cdp`) compiles Pure CDP with zero `thirtyfour`
+  or driver-downloader dependencies.
+- **Playwright bridge**: `crates/playwright` (`seleniumbase-rs-playwright`)
+  attaches `rustwright` (`0.3.1`) to a stealthy CDP browser via
+  `PlaywrightSidecar` and `PlaywrightTarget`, keeping `rustwright` out of the
+  core library manifest.
+- **Multi-browser and BiDi**: `Browser::Vivaldi` joined the supported Chromium
+  forks, and W3C WebDriver BiDi (`src/browser/session/bidi.rs`:
+  `bidi_add_preload_script`, `bidi_continue_with_auth`, emulation overrides, and
+  Firefox BiDi preload/proxy hooks) now runs alongside classic WebDriver
+  sessions.
+
 ---
 
-Verified against commit 8e9180f (multi-driver behaviour: `src/api/base_case_impls/base_case_impl_drivers.rs`; Playwright gating: `Cargo.toml`, `src/api/base_case.rs`).
+Originally verified against commit 8e9180f; v0.16.5 outcome verified against `Cargo.toml`, `crates/cdp/Cargo.toml`, `crates/playwright/Cargo.toml`, `src/browser/session/bidi.rs`, and `src/foundation/base/types/kind.rs`.

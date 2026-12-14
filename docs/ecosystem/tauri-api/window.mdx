@@ -224,13 +224,13 @@ was lost, and giving up after two seconds.
 
 ```mermaid
 flowchart LR
-    A[Asked] --> B{"Full screen,<br/>maximized or<br/>minimized?"}
+    A["Asked"] --> B{"Full screen,<br/>maximized or<br/>minimized?"}
     B -- yes --> C["Leave the state<br/>(wait up to 3 s,<br/>then for the frame)"]
     C -- left --> B
     C -- "still in it after 3 s" --> D
-    B -- no --> D[Move, then resize]
+    B -- no --> D["Move, then resize"]
     D --> E{"Size and place<br/>reached and kept?"}
-    E -- yes --> F[Answer the rectangle]
+    E -- yes --> F["Answer the rectangle"]
     E -- "no, 250 ms" --> D
     E -- "no, 2 s" --> F
 ```
