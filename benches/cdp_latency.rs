@@ -11,12 +11,15 @@
 //! itself adds to a browser that is already running. Timings from a loaded
 //! machine mean little: close other work first.
 
+use std::fs;
 use std::future::Future;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use seleniumbase_rs::json::{Value, json, to_string_pretty};
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, Page, State};
 use seleniumbase_rs::tokio;
 use tokio::process::Command;
@@ -99,6 +102,50 @@ fn micros(d: Duration) -> String {
     }
 }
 
+/// Parses an optional JSON output path from `--json <path>`, `--json=<path>`, or `SB_BENCH_JSON`.
+fn parse_json_output_path() -> Option<PathBuf> {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if let Some(value) = arg.strip_prefix("--json=") {
+            if !value.is_empty() {
+                return Some(PathBuf::from(value));
+            }
+        } else if arg == "--json" {
+            if let Some(value) = args.next()
+                && !value.is_empty()
+            {
+                return Some(PathBuf::from(value));
+            }
+        }
+    }
+    std::env::var_os("SB_BENCH_JSON")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+fn duration_ms(d: Duration) -> f64 {
+    (d.as_secs_f64() * 1_000.0 * 1_000.0).round() / 1_000.0
+}
+
+fn spread_json(runs: usize, s: &Spread) -> Value {
+    json!({
+        "runs": runs,
+        "median_ms": duration_ms(s.median),
+        "p95_ms": duration_ms(s.p95),
+        "min_ms": duration_ms(s.min),
+    })
+}
+
+fn write_json_report(path: &Path, report: &Value) {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent).expect("create benchmark JSON parent directory");
+    }
+    let body = to_string_pretty(report).expect("serialize benchmark JSON");
+    fs::write(path, format!("{body}\n")).expect("write benchmark JSON report");
+}
+
 fn row(label: &str, n: usize, s: &Spread) {
     println!(
         "| {label} | {n} | {} | {} | {} |",
@@ -109,7 +156,7 @@ fn row(label: &str, n: usize, s: &Spread) {
 }
 
 /// Times `op` `n` times, after a short warm-up.
-async fn bench<F, Fut>(label: &str, n: usize, mut op: F)
+async fn bench<F, Fut>(label: &str, n: usize, mut op: F) -> Spread
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = ()>,
@@ -123,7 +170,9 @@ where
         op().await;
         samples.push(started.elapsed());
     }
-    row(label, n, &spread(samples));
+    let stats = spread(samples);
+    row(label, n, &stats);
+    stats
 }
 
 /// How long after an element appears does a wait notice it?
@@ -160,6 +209,16 @@ async fn wait_delay(page: &Page, n: usize) -> Spread {
 
 /// Resident memory of this process, in KiB.
 async fn rss_kib() -> u64 {
+    if let Ok(status) = fs::read_to_string("/proc/self/status") {
+        for line in status.lines() {
+            if let Some(rest) = line.strip_prefix("VmRSS:")
+                && let Some(kib) = rest.split_whitespace().next()
+                && let Ok(value) = kib.parse::<u64>()
+            {
+                return value;
+            }
+        }
+    }
     let pid = std::process::id().to_string();
     let out = match Command::new("ps")
         .args(["-o", "rss=", "-p", &pid])
@@ -178,22 +237,28 @@ async fn rss_kib() -> u64 {
         .unwrap_or(0)
 }
 
+fn round_tenth(value: f64) -> f64 {
+    (value * 10.0).round() / 10.0
+}
+
 #[tokio::main]
 async fn main() {
+    let json_path = parse_json_output_path();
     let url = serve();
+    let cores = thread::available_parallelism().map_or(0, usize::from);
+    let rustc_version = option_env!("RUSTC_VERSION").unwrap_or("stable");
+
     println!("# Pure CDP benchmark\n");
-    println!(
-        "Rust {}, {} cores, release build.\n",
-        option_env!("RUSTC_VERSION").unwrap_or("stable"),
-        thread::available_parallelism().map_or(0, usize::from)
-    );
+    println!("Rust {rustc_version}, {cores} cores, release build.\n");
 
     println!("## Start-up\n");
     println!("| step | runs | median | p95 | fastest |");
     println!("|---|---|---|---|---|");
     let mut launches = Vec::new();
     let mut first_pages = Vec::new();
+    let mut launch_first_pages = Vec::new();
     for _ in 0..5 {
+        let total_started = Instant::now();
         let started = Instant::now();
         let browser = Browser::launch(options()).await.expect("Chrome starts");
         launches.push(started.elapsed());
@@ -201,72 +266,72 @@ async fn main() {
         let page = browser.default_page().await.unwrap();
         page.goto(format!("{url}/")).await.unwrap();
         first_pages.push(started.elapsed());
+        launch_first_pages.push(total_started.elapsed());
         browser.close().await.unwrap();
     }
-    row(
-        "launch Chrome to a DevTools connection",
-        5,
-        &spread(launches),
-    );
-    row("first page attached and loaded", 5, &spread(first_pages));
+    let launch_spread = spread(launches);
+    let first_page_spread = spread(first_pages);
+    let launch_first_page_spread = spread(launch_first_pages);
+    row("launch Chrome to a DevTools connection", 5, &launch_spread);
+    row("first page attached and loaded", 5, &first_page_spread);
     println!();
 
     // ----- single-command latency --------------------------------------
+    let rss_before_ops = rss_kib().await as f64 / 1024.0;
     let browser = Browser::launch(options()).await.expect("Chrome starts");
     let page = browser.default_page().await.unwrap();
     page.goto(format!("{url}/")).await.unwrap();
+    let rss_one_session = rss_kib().await as f64 / 1024.0;
     let p = &page;
 
     println!("## One tab, one command at a time\n");
     println!("| operation | runs | median | p95 | fastest |");
     println!("|---|---|---|---|---|");
-    bench("evaluate `1 + 1`", 500, || async move {
+    let eval_spread = bench("evaluate `1 + 1`", 500, || async move {
         p.evaluate("1 + 1").await.unwrap();
     })
     .await;
-    bench("locator count", 500, || async move {
+    let count_spread = bench("locator count", 500, || async move {
         p.locator("#btn").count().await.unwrap();
     })
     .await;
-    bench("read text", 300, || async move {
+    let text_spread = bench("read text", 300, || async move {
         p.locator("#para").text().await.unwrap();
     })
     .await;
-    bench("click a button", 300, || async move {
+    let click_spread = bench("click a button", 300, || async move {
         p.locator("#btn").click().await.unwrap();
     })
     .await;
-    bench("fill a field (11 chars)", 300, || async move {
+    let fill_spread = bench("fill a field (11 chars)", 300, || async move {
         p.locator("#field").fill("hello world").await.unwrap();
     })
     .await;
-    bench("type a field key by key (11 chars)", 100, || async move {
+    let type_spread = bench("type a field key by key (11 chars)", 100, || async move {
         let field = p.locator("#field");
         field.clear().await.unwrap();
         field.type_text("hello world").await.unwrap();
     })
     .await;
-    bench("screenshot (viewport PNG)", 30, || async move {
+    let shot_spread = bench("screenshot (viewport PNG)", 30, || async move {
         p.screenshot().await.unwrap();
     })
     .await;
     let navigate = format!("{url}/");
     let nav = &navigate;
-    bench("goto a local page", 50, || async move {
+    let goto_spread = bench("goto a local page", 50, || async move {
         p.goto(nav).await.unwrap();
     })
     .await;
+    let rss_after_ops = rss_kib().await as f64 / 1024.0;
     println!();
 
     println!("## How long a wait takes to notice an element\n");
     println!("The element appears 100 ms after the script runs; this is the extra delay.\n");
     println!("| operation | runs | median | p95 | fastest |");
     println!("|---|---|---|---|---|");
-    row(
-        "wait for an element to become visible",
-        40,
-        &wait_delay(&page, 40).await,
-    );
+    let wait_spread = wait_delay(&page, 40).await;
+    row("wait for an element to become visible", 40, &wait_spread);
     println!();
     browser.close().await.unwrap();
 
@@ -276,6 +341,7 @@ async fn main() {
     println!("| tabs | clicks | wall time | clicks / second |");
     println!("|---|---|---|---|");
     let browser = Browser::launch(options()).await.expect("Chrome starts");
+    let mut concurrent_rows = Vec::new();
     for tabs in [1_usize, 2, 4, 8] {
         let mut pages = Vec::new();
         for _ in 0..tabs {
@@ -295,11 +361,14 @@ async fn main() {
         }
         let wall = started.elapsed();
         let clicks = tabs * 150;
-        println!(
-            "| {tabs} | {clicks} | {} | {:.0} |",
-            micros(wall),
-            clicks as f64 / wall.as_secs_f64()
-        );
+        let cps = clicks as f64 / wall.as_secs_f64();
+        println!("| {tabs} | {clicks} | {} | {:.0} |", micros(wall), cps);
+        concurrent_rows.push(json!({
+            "tabs": tabs,
+            "clicks": clicks,
+            "wall_ms": duration_ms(wall),
+            "clicks_per_sec": round_tenth(cps),
+        }));
         for page in pages {
             page.close().await.unwrap();
         }
@@ -312,7 +381,11 @@ async fn main() {
     println!("| Chrome processes driven | resident memory |");
     println!("|---|---|");
     let baseline = rss_kib().await;
-    println!("| 0 | {:.1} MiB |", baseline as f64 / 1024.0);
+    let baseline_mib = baseline as f64 / 1024.0;
+    println!("| 0 | {:.1} MiB |", baseline_mib);
+    let mut rss_by_browsers = seleniumbase_rs::json::Map::new();
+    rss_by_browsers.insert("0".to_owned(), json!(round_tenth(baseline_mib)));
+    let mut rss_one_mib = rss_one_session;
     let mut browsers = Vec::new();
     for count in 1..=8_usize {
         let browser = Browser::launch(options()).await.expect("Chrome starts");
@@ -321,10 +394,63 @@ async fn main() {
         page.locator("#btn").click().await.unwrap();
         browsers.push(browser);
         if count == 1 || count == 4 || count == 8 {
-            println!("| {count} | {:.1} MiB |", rss_kib().await as f64 / 1024.0);
+            let mib = rss_kib().await as f64 / 1024.0;
+            println!("| {count} | {:.1} MiB |", mib);
+            rss_by_browsers.insert(count.to_string(), json!(round_tenth(mib)));
+            if count == 1 {
+                rss_one_mib = mib;
+            }
         }
     }
     for browser in browsers {
         browser.close().await.unwrap();
+    }
+
+    if let Some(path) = json_path {
+        let report = json!({
+            "schema_version": 1,
+            "environment": {
+                "os": std::env::consts::OS,
+                "arch": std::env::consts::ARCH,
+                "cpu_cores": cores,
+                "rust_version": rustc_version,
+                "version": env!("CARGO_PKG_VERSION"),
+            },
+            "engines": [
+                {
+                    "id": "rust_sb_cdp",
+                    "label": "Rust `sb_cdp`",
+                    "language": "rust",
+                    "framework": "seleniumbase-rs",
+                    "framework_version": env!("CARGO_PKG_VERSION"),
+                    "runtime_version": rustc_version,
+                    "protocol": "cdp",
+                    "status": "ok",
+                    "notes": [],
+                    "operations": {
+                        "launch_first_page": spread_json(5, &launch_first_page_spread),
+                        "launch_browser": spread_json(5, &launch_spread),
+                        "first_page": spread_json(5, &first_page_spread),
+                        "evaluate": spread_json(500, &eval_spread),
+                        "locator_count": spread_json(500, &count_spread),
+                        "read_text": spread_json(300, &text_spread),
+                        "click": spread_json(300, &click_spread),
+                        "fill": spread_json(300, &fill_spread),
+                        "type_keys": spread_json(100, &type_spread),
+                        "screenshot": spread_json(30, &shot_spread),
+                        "goto": spread_json(50, &goto_spread),
+                        "wait_visible_delay": spread_json(40, &wait_spread),
+                    },
+                    "rss_mib": {
+                        "before": round_tenth(rss_before_ops),
+                        "one_browser": round_tenth(rss_one_mib),
+                        "after_ops": round_tenth(rss_after_ops),
+                        "by_browsers": Value::Object(rss_by_browsers),
+                    },
+                    "concurrent_tabs": concurrent_rows,
+                }
+            ],
+        });
+        write_json_report(&path, &report);
     }
 }

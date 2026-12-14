@@ -22,6 +22,7 @@ driver binary, reaching **0.12 ms** locator counts and **0.46 ms** clicks on an
 `seleniumbase 4.60.2` (`SB` WebDriver) on the same 2-vCPU Linux container and
 local loopback page:
 
+{/* bench:START:readme-summary */}
 | Operation | Rust `sb_cdp` | Python `SB` (4.60.2) | Comparison |
 | --- | ---: | ---: | ---: |
 | Locator count | **0.42 ms** | 70.2 ms | **167x faster** |
@@ -29,6 +30,7 @@ local loopback page:
 | Fill a field (11 chars) | **2.22 ms** | 116.3 ms | **52x faster** |
 | Click a button | **2.30 ms** | 65.9 ms | **28.7x faster** |
 | Driving-process RAM (1 browser) | **7.9 MiB** | 62.5 MiB | **7.9x less RAM** |
+{/* bench:END:readme-summary */}
 
 See [Benchmarks](/why-rust/benchmarks) for the full desktop and container
 tables, Python `sb_cdp` measurements, and the reproducible benchmark harnesses.

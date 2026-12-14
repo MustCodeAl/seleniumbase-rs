@@ -279,6 +279,11 @@ name = "cdp_latency"
 harness = false
 
 [[bench]]
+name = "webdriver_latency"
+harness = false
+required-features = ["webdriver"]
+
+[[bench]]
 name = "cpu"
 harness = false
 
