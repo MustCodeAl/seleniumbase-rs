@@ -1,4 +1,4 @@
-use super::xpath_string_literal as xpath_literal;
+use super::escape::xpath_string_literal as xpath_literal;
 #[cfg(doc)]
 use crate::error::ErrorKind;
 use crate::error::SeleniumBaseError;
@@ -57,7 +57,7 @@ impl<'a> CssParser<'a> {
         }
     }
 
-    fn error(&self, reason: &str) -> SeleniumBaseError {
+    fn conversion_error(&self, reason: &str) -> SeleniumBaseError {
         SeleniumBaseError::invalid_selector(format!(
             "cannot convert CSS selector '{}' to XPath: {reason}",
             self.source
@@ -107,14 +107,14 @@ impl<'a> CssParser<'a> {
                         Some(ch) if ch == quote => return Ok(value),
                         Some('\\') => value.extend(self.chars.next()),
                         Some(ch) => value.push(ch),
-                        None => return Err(self.error("unterminated string")),
+                        None => return Err(self.conversion_error("unterminated string")),
                     }
                 }
             }
             _ => {
                 let value = self.ident();
                 if value.is_empty() {
-                    Err(self.error("expected a value"))
+                    Err(self.conversion_error("expected a value"))
                 } else {
                     Ok(value)
                 }
@@ -126,7 +126,7 @@ impl<'a> CssParser<'a> {
         self.skip_whitespace();
         match self.chars.next() {
             Some(ch) if ch == expected => Ok(()),
-            _ => Err(self.error(&format!("expected '{expected}'"))),
+            _ => Err(self.conversion_error(&format!("expected '{expected}'"))),
         }
     }
 
@@ -135,7 +135,7 @@ impl<'a> CssParser<'a> {
         self.skip_whitespace();
         let name = self.ident();
         if name.is_empty() {
-            return Err(self.error("expected an attribute name"));
+            return Err(self.conversion_error("expected an attribute name"));
         }
         self.skip_whitespace();
         let operator = match self.chars.next() {
@@ -143,11 +143,11 @@ impl<'a> CssParser<'a> {
             Some('=') => "=".to_owned(),
             Some(op @ ('~' | '|' | '^' | '$' | '*')) => {
                 if self.chars.next() != Some('=') {
-                    return Err(self.error("expected '=' in an attribute selector"));
+                    return Err(self.conversion_error("expected '=' in an attribute selector"));
                 }
                 format!("{op}=")
             }
-            _ => return Err(self.error("malformed attribute selector")),
+            _ => return Err(self.conversion_error("malformed attribute selector")),
         };
         self.skip_whitespace();
         let value = self.value()?;
@@ -199,7 +199,7 @@ impl<'a> CssParser<'a> {
         };
         let same_name = |preceding: bool| -> Result<String, SeleniumBaseError> {
             if name == "*" {
-                return Err(self.error(&format!(":{pseudo} needs an element name")));
+                return Err(self.conversion_error(&format!(":{pseudo} needs an element name")));
             }
             let axis = if preceding { "preceding" } else { "following" };
             Ok(format!("not({axis}-sibling::{name})"))
@@ -211,7 +211,7 @@ impl<'a> CssParser<'a> {
                 "even" => Ok(format!("{before} mod 2 = 1")),
                 number => match number.parse::<u32>() {
                     Ok(n) if n >= 1 => Ok(format!("{before} = {}", n - 1)),
-                    _ => Err(self.error(&format!("unsupported position '{argument}'"))),
+                    _ => Err(self.conversion_error(&format!("unsupported position '{argument}'"))),
                 },
             }
         };
@@ -227,7 +227,7 @@ impl<'a> CssParser<'a> {
             ("nth-child", Some(n)) => position(n, "*")?,
             ("nth-of-type", Some(n)) if name != "*" => position(n, name)?,
             ("contains", Some(text)) => format!("contains(., {})", xpath_literal(text)),
-            _ => return Err(self.error(&format!("unsupported pseudo-class ':{pseudo}'"))),
+            _ => return Err(self.conversion_error(&format!("unsupported pseudo-class ':{pseudo}'"))),
         };
         Ok(vec![predicate])
     }
@@ -251,7 +251,7 @@ impl<'a> CssParser<'a> {
                     self.chars.next();
                     let id = self.ident();
                     if id.is_empty() {
-                        return Err(self.error("expected an id after '#'"));
+                        return Err(self.conversion_error("expected an id after '#'"));
                     }
                     predicates.push(format!("@id={}", xpath_literal(&id)));
                 }
@@ -259,7 +259,7 @@ impl<'a> CssParser<'a> {
                     self.chars.next();
                     let class = self.ident();
                     if class.is_empty() {
-                        return Err(self.error("expected a class after '.'"));
+                        return Err(self.conversion_error("expected a class after '.'"));
                     }
                     predicates.push(format!(
                         "contains(concat(' ', normalize-space(@class), ' '), {})",
@@ -278,7 +278,7 @@ impl<'a> CssParser<'a> {
             }
         }
         if !named && predicates.is_empty() {
-            return Err(self.error("expected a selector"));
+            return Err(self.conversion_error("expected a selector"));
         }
         Ok(CssStep { name, predicates })
     }
@@ -317,7 +317,7 @@ impl<'a> CssParser<'a> {
                 Some('+') => CssCombinator::NextSibling,
                 Some('~') => CssCombinator::LaterSibling,
                 Some(_) if spaced => CssCombinator::Descendant,
-                Some(c) => return Err(self.error(&format!("unexpected '{c}'"))),
+                Some(c) => return Err(self.conversion_error(&format!("unexpected '{c}'"))),
             };
             if combinator != CssCombinator::Descendant {
                 self.chars.next();

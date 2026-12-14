@@ -1,9 +1,8 @@
-#[cfg(doc)]
-use super::SeleniumBaseError;
+use super::driver::DriverErrorKind;
+use super::kind::ErrorKind;
 use super::selector::{AutoKind, classify_auto, is_xpath_selector};
-use super::{DriverErrorKind, ErrorKind};
 
-/// The advice of [`SeleniumBaseError::hint`].
+/// The advice of [`SeleniumBaseError::hint`](crate::error::SeleniumBaseError::hint).
 pub(super) fn hint_for(kind: &ErrorKind) -> String {
     if let Some(text) = element_hint(kind) {
         return text;

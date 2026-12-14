@@ -1,19 +1,17 @@
 use thiserror::Error;
 
-use super::DriverError;
-#[cfg(doc)]
-use super::SeleniumBaseError;
+use super::driver::DriverError;
 
-/// What went wrong: the [`kind`](SeleniumBaseError::kind) of a [`SeleniumBaseError`].
+/// What went wrong: the [`kind`](crate::error::SeleniumBaseError::kind) of a [`SeleniumBaseError`](crate::error::SeleniumBaseError).
 ///
-/// Match on it through [`SeleniumBaseError::kind`]; the enum is `#[non_exhaustive]`, so a
+/// Match on it through [`SeleniumBaseError::kind`](crate::error::SeleniumBaseError::kind); the enum is `#[non_exhaustive]`, so a
 /// kind added later is not a breaking change and a `match` needs a `_` arm. The structured
 /// kinds carry what the failure was about (selectors, URLs, binary
 /// paths, durations, HTTP status codes) so errors are actionable for both
 /// humans and retry logic.
 ///
 /// `{}` prints the kind's message, the text the error prints too.
-/// The advice for each kind is [`SeleniumBaseError::hint`].
+/// The advice for each kind is [`SeleniumBaseError::hint`](crate::error::SeleniumBaseError::hint).
 /// A kind becomes an error with `SeleniumBaseError::from(kind)` or one of its constructors.
 #[derive(Debug, Error)]
 #[non_exhaustive]
@@ -180,11 +178,11 @@ pub enum ErrorKind {
     },
 
     /// An operation failed. `context` names the step, and the cause is the
-    /// [`source`](std::error::Error::source) of the [`SeleniumBaseError`], whose `{}`
+    /// [`source`](std::error::Error::source) of the [`SeleniumBaseError`](crate::error::SeleniumBaseError), whose `{}`
     /// prints `context: cause`.
     ///
-    /// [`ResultExt::sb_context`](super::ResultExt::sb_context) makes it. The category, exit status, hint and predicates of
-    /// the error are those of the cause when the cause is a [`SeleniumBaseError`].
+    /// [`ResultExt::sb_context`](crate::error::ResultExt::sb_context) makes it. The category, exit status, hint and predicates of
+    /// the error are those of the cause when the cause is a [`SeleniumBaseError`](crate::error::SeleniumBaseError).
     #[error("{context}")]
     Context {
         /// What the caller was doing.
@@ -193,7 +191,7 @@ pub enum ErrorKind {
 }
 
 impl ErrorKind {
-    /// Whether a retry may succeed: [`SeleniumBaseError::is_transient`].
+    /// Whether a retry may succeed: [`SeleniumBaseError::is_transient`](crate::error::SeleniumBaseError::is_transient).
     pub(super) fn is_transient(&self) -> bool {
         matches!(
             self,
@@ -204,7 +202,7 @@ impl ErrorKind {
         )
     }
 
-    /// Whether an element could not be found or used: [`SeleniumBaseError::is_element_error`].
+    /// Whether an element could not be found or used: [`SeleniumBaseError::is_element_error`](crate::error::SeleniumBaseError::is_element_error).
     pub(super) fn is_element_error(&self) -> bool {
         matches!(
             self,
@@ -216,7 +214,7 @@ impl ErrorKind {
         )
     }
 
-    /// The stable tag of [`SeleniumBaseError::category`].
+    /// The stable tag of [`SeleniumBaseError::category`](crate::error::SeleniumBaseError::category).
     pub(super) fn category(&self) -> &'static str {
         match self {
             Self::ElementNotFound { .. } => "element_not_found",
@@ -256,7 +254,7 @@ impl ErrorKind {
         }
     }
 
-    /// The process exit status of [`SeleniumBaseError::exit_code`].
+    /// The process exit status of [`SeleniumBaseError::exit_code`](crate::error::SeleniumBaseError::exit_code).
     pub(super) fn exit_code(&self) -> u8 {
         match self {
             Self::AssertionFailed(_) | Self::TestLifecycle(_) => 1,
