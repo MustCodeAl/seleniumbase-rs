@@ -5,13 +5,11 @@ sidebarTitle: "004: Plugin framework"
 
 ## Status
 
-Accepted, in progress. Proposed (2026-10-12), revised the same day: the
-framework lives in its own repository, `seleniumbase-rs-plugins`, and this crate
-keeps only the hook points that call it. Phase 1 (the plugins repository),
-phase 2 (the hook points of the pure CDP engine) and phase 3 (the hook points
-of the WebDriver engine), behind the `plugins` feature, are done, except the
-`test_plugin` hook; phases 4 and 5 remain. The phases at the end give the
-order, what each one holds and where the result differs from the plan.
+Accepted; **Phases 1 to 4 shipped through v0.16.5** (`seleniumbase-rs-plugins`
+v0.13.0 and core `plugins` / `plugin-*` / `plugins-builtin` features), with
+Phase 5 and CLI/MCP trust extensions open for v0.17.0. Originally proposed and
+revised on 2026-10-12: the framework lives in its own repository,
+`seleniumbase-rs-plugins`, and core holds the hook points that call it.
 
 ## Context
 
@@ -277,10 +275,18 @@ reaching every site the browser visits.
    macOS (`tests/webdriver_plugins_chrome.rs`,
    `tests/sb_cdp_page_inject_chrome.rs`); Firefox and Safari only against the
    mock server.
-4. **Built-ins and community.** `ad_block` and `shield_webrtc` as plugins, a
-   `StealthPlugin`, the real Bootstrap Tour and Hopscotch libraries for the two
-   tour themes that fall back to the built-in tour today, the template
-   and a "Writing a plugin" tutorial.
+4. **Built-ins and community.** *Shipped (`seleniumbase-rs-plugins` v0.13.0 and
+   core `plugins-builtin`).* `seleniumbase-rs-plugin` added an optional
+   sandboxed WebAssembly host (`wasm` feature on `wasmi` `2.0.6`). Seven
+   built-in plugins ship in `seleniumbase-rs-plugins-builtin` (`shield` with
+   opt-in `tor`, `crx`, `browser`, `fetcher`, `extractor`, `batcher`, `crawler`)
+   alongside seven community plugins (`block-resources`, `imap`,
+   `behavior-dataset`, `cloud-logging`, `langchain`, `ocr`, `owasp`),
+   `seleniumbase-rs-plugin-testing`, `template/`, and the
+   [Writing a plugin](/plugins/writing-your-own) guide. Core `src/browser/plugin_hooks/mod.rs`
+   also gained Firefox BiDi preload script support (`script.addPreloadScript`)
+   and `Browser::Vivaldi` routing.
 5. **Later, if asked for.** Plugins that add MCP tools (feature `mcp-server`),
-   and a `data()` hook that lets plugins share values, as puppeteer-extra's
-   `getDataFromPlugins` does.
+   user-level trusted plugin config and CLI audit/verify commands, `reuse_session`
+   compatibility, and a `data()` hook that lets plugins share values, as
+   puppeteer-extra's `getDataFromPlugins` does.

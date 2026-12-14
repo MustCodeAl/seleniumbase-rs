@@ -3,9 +3,49 @@ title: "Design: API rules audit (Rust API Guidelines, Pragmatic Rust, Google, Id
 sidebarTitle: "API guidelines audit"
 ---
 
-Status: audit note, written before any fix, on branch `lane/api-audit` (from `404208aa`, 2026-11-06),
-and extended on 2026-11-07 on `lane/api-audit-google` (from `2327ffb8`). The five sources the crate
-follows, the Rust API Guidelines, Microsoft's Pragmatic Rust Guidelines, Google's Rust style
+Status: **active living audit, updated for v0.16.5** (originally drafted on
+`lane/api-audit` from `404208aa` on 2026-11-06, extended 2026-11-07 to
+2026-11-10, and re-tallied on `lane/code-health` on 2026-11-30). The detailed
+historical passes and baseline findings remain below; the v0.16.5 snapshot
+summarizes current compliance.
+
+## v0.16.5 compliance snapshot
+
+- **Public API conventions**: zero `pub fn get_*` or `pub async fn get_*`
+  getters in `src/`; fallible constructors use `try_new`; curated
+  `seleniumbase_rs::prelude` and `seleniumbase_rs_cdp::prelude` expose core
+  types and all five sealed cross-engine capability traits (`BrowserApi`,
+  `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`) implemented by
+  both `BaseCase` and `sb_cdp::Page`; errors are opaque `SeleniumBaseError`
+  values exposing `kind()` (`ErrorKind`) and `remediation()`
+  (`ErrorRemediation`); zero `unsafe` blocks in library or workspace crate
+  production code.
+- **Compiler and Clippy lints (`src/lib.rs`, `Cargo.toml`)**: workspace-level
+  `[workspace.lints]` plus crate-root `#![warn(missing_debug_implementations)]`
+  and non-test `unreachable_pub`, `clippy::unwrap_used`, `clippy::expect_used`,
+  `clippy::missing_errors_doc`, `clippy::must_use_candidate`, and
+  `clippy::allow_attributes_without_reason`, with module-level
+  `clippy::pedantic` enabled on `cookie`, `mcp`, `sb_cdp`, and `visual`.
+  `RUSTDOCFLAGS="-D warnings" cargo doc` passes across all feature matrices.
+- **Automated slop and hygiene gates (`tools/deslopfy`, `deslopfy.toml`)**:
+  all 15 opt-in `cargo-deslopfy` rules (`const-named-after-value`,
+  `partial-cmp-unwrap`, `generic-error-message`, `hedge-comment`,
+  `debug-print-leftover`, `log-without-cause`, `ignored-task-result`,
+  `shell-format`, `hardcoded-secret`, `http-no-timeout`, `step-comment`,
+  `silenced-dead-code`, `opaque-error-type`, `if-let-ok-without-else`,
+  `sleep-in-test`) are enabled in `deslopfy.toml`. On v0.16.5,
+  `tools/deslopfy --check --with-deslop-please` passes with **0 findings,
+  0 disabled core rules, 0 invariant violations**, and `deslop-please` clean
+  (`count=0`, `fixed_allowed=0`).
+- **Remaining work queued for v0.17.0**: Audit Lane 17 public module-tree
+  visibility narrowing, expanding `#![warn(clippy::pedantic)]` and
+  `#![warn(missing_docs)]` to additional modules, adding a directory-taking
+  helper for `BaseCase` cookie files to remove `std::env::current_dir()`
+  coupling, and consolidating split `Proxy` representations.
+
+## Historical audit scope (2026-11-06 to 2026-11-30)
+
+The five sources the crate follows, the Rust API Guidelines, Microsoft's Pragmatic Rust Guidelines, Google's Rust style
 guide, Idiomatic Rust Snippets (`IRS:`, added 2026-11-08) and ANSSI's Secure Rust Guidelines
 (`ANSSI:`, added 2026-11-09), are one set of rules here, [The rules we follow](#the-rules-we-follow); every finding and
 every fix lane names the guides it comes from. The note is read-only on code: no cargo command was

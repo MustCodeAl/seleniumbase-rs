@@ -3,15 +3,57 @@ title: "Stealth parity plan: stealthscraper-rs features, JA3/JA4 and Akamai impe
 sidebarTitle: "Stealth parity plan"
 ---
 
-> **Moved:** on 2026-10-15 (version 0.3.0) this code moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). In v0.10.0 those crates unified into the single 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`, plus standalone `h3d/`). This plan is kept as design history from this repository. The current guide is [Stealth scraping](/stealth/session/overview).
+> **Moved and unified:** on 2026-10-15 (version 0.3.0) this code moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). In v0.10.0 those crates unified into the single 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`, plus standalone `h3d/`). This plan is kept as design history from this repository. The current guide is [Stealth scraping](/stealth/session/overview).
 
-Status (2026-10-11, branch `feat/pure-cdp-and-mcp-parity` at `4184e74`): **WP0 to WP17 are merged,
-including WP14 (`HttpSession`), WP15 (`MitmProxy`) and WP16 (`StealthSession`). The WP18 reviews (two
-passes) are done and their fixes are in progress. WP19 (re-exports and documentation) is in progress.**
-The plan was written on 2026-10-10 as design only, at `8c1394d`. Where the code differs from what is
-written below, [the next section](#status-and-what-the-code-changed) says how, and the code wins. Sections
-3.11 to 3.13 describe what was built. The user-facing description of what exists is [Stealth Scraping](/stealth/session/first-fetch);
-the layout rules are recorded in [ADR 003](/adr/003-stealth-scraping-layout).
+Status: **completed and extended to multi-browser wire, HTTP/3, BiDi, and session
+handoff in v0.16.5**. All original work packages (WP0 to WP19) shipped and were
+later unified into the 4-layer `seleniumbase-rs-stealth` crate (`v0.16.5`).
+
+## Outcome in v0.16.5
+
+- **14 measured multi-browser wire profiles (`src/network/spec/measured/`)**:
+  expanded beyond the initial Chrome 155 macOS capture to cover Chrome (macOS,
+  Windows, Linux, Android), Edge (Windows, Android), Brave (Windows, Android
+  with `Sec-GPC: 1`), Opera (Windows, Android), Firefox (157 Windows and 156
+  Android with RFC 8879 `CERT_COMPRESSION_ZSTD`, `record_size_limit`, HTTP/2
+  `initial_stream_id = 3`, and zero `Sec-CH-UA*`), and Safari (26 macOS and iOS
+  with WebKit TLS/HTTP2 and zero `Sec-CH-UA*`). `WireFormat::for_brand` and
+  `WireFormat::from_fingerprint` serve all Chromium forks (including Vivaldi),
+  Firefox, and Safari while keeping strict `NotMeasured` and `VersionMismatch`
+  checks, verified in loopback tests (`tests/impersonate_wire/multi_browser.rs`).
+- **Chrome 159 catalog and Client Hints**: `CURRENT_STABLE_MAJOR` and
+  `PRESET_CHROMIUM_MAJOR` are `159` (`CHROMIUM_MAJORS = [156..=159]`), with
+  verified full versions `158.0.8127.110` (`Not.A/Brand` `24`) and
+  `159.0.8154.59`.
+- **HTTP/3 sidecar (`h3d/` / `sbrs-h3d`)**: upgraded to `phantom-http = "=0.7.1"`
+  (default `chrome-158-macos`, adding verified Chrome 157/158, Edge 157, Brave
+  157/158, and Opera 139 entries) with typed `H3WireError` and
+  `InitialPacketError` capture diagnostics.
+- **Firefox MITM and BiDi auth (`network::mitm`, `network::tls_server`)**:
+  `EphemeralCa::{certificate_der, certificate_pem}` and `FirefoxMitmPolicy` /
+  `FirefoxMitmFiles` generate Mozilla Enterprise `policies.json`
+  (`Certificates.Install`) without `certutil`. `MitmProxy::configure_firefox_browser_config`
+  pairs with WebDriver BiDi `network.continueWithAuth` helpers
+  (`bidi_auth_action`, `answer_bidi_auth`,
+  `register_firefox_bidi_auth_intercept`, `handle_bidi_auth_event`).
+- **Cross-engine `HttpSession` and `HybridSession` bridge (`session::http`)**:
+  alongside Pure CDP `HttpSession::from_page`, `HttpSession::from_browser_session`
+  and `HttpSession::sync_cookies_back_to_session` (feature `webdriver`) hand off
+  cookies, user agent, and state between Firefox, Safari, Edge, or Chrome
+  `BrowserSession`s and `HttpSession` / `HybridSession`.
+- **Safari support tiers**: Tier A delivers full measured Safari 26 macOS and
+  iOS wire impersonation plus WebKit personas; Tier B provides live macOS
+  `safaridriver` classic WebDriver driving with post-load JS best-effort and
+  explicit tracing warnings where `safaridriver` lacks BiDi preload or CDP
+  overrides.
+
+## Historical WP0 to WP19 status (2026-10-11, `4184e74`)
+
+The plan was written on 2026-10-10 as design only, at `8c1394d`, and updated on
+2026-10-11 as WP0 to WP19 landed. Where the code differed from the original
+sketch, the notes below recorded the changes; for the current 4-layer crate,
+read [Stealth scraping](/stealth/session/overview) and
+[ADR 003](/adr/003-stealth-scraping-layout).
 Sources: the project memory (`stealthscraper-feature-parity`, `project-priorities-2026-10-10`),
 three Context7 reads of `/ypno/stealthscraper-rs`, the wreq 6.0.0-rc.31, wreq-proto 0.2.6,
 http2 0.5.20 and btls 0.5.6 sources in `~/.cargo/registry`, and our code read through TokenSave.
