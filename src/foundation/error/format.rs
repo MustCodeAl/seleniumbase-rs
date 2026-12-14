@@ -1,90 +1,52 @@
 use std::fmt::Write as _;
 
-use super::color::{self, Color, Style, palette, sanitize};
-use super::{ErrorRemediation, SeleniumBaseError};
+#[cfg(feature = "error-backtrace")]
+use super::color;
+use super::color::{Color, Style, palette, sanitize};
+use super::remediation::ErrorRemediation;
 
-impl SeleniumBaseError {
-    /// The `{:?}` form: the message, then the hint on its own line. With `on`
-    /// set the message, the `hint:` label and the hint text each get a style;
-    /// without it the text carries no escape sequence.
-    pub(super) fn write_plain_or_styled(
-        &self,
-        out: &mut impl std::fmt::Write,
-        on: bool,
-    ) -> std::fmt::Result {
-        palette::ERROR.write(out, self, on)?;
-        if let Some(hint) = self.hint() {
-            out.write_char('\n')?;
-            palette::WARNING.write(out, "hint:", on)?;
-            out.write_char(' ')?;
-            palette::DIM.write(out, hint, on)?;
-        }
-        #[cfg(feature = "error-backtrace")]
-        append_debug_backtrace(out, self.backtrace(), on)?;
-        Ok(())
+/// The `{:?}` form: the message, then the hint on its own line. With `on`
+/// set the message, the `hint:` label and the hint text each get a style;
+/// without it the text carries no escape sequence.
+pub(super) fn write_plain_or_styled(
+    display: &dyn std::fmt::Display,
+    hint: Option<&str>,
+    #[cfg(feature = "error-backtrace")] backtrace: Option<&std::backtrace::Backtrace>,
+    out: &mut impl std::fmt::Write,
+    on: bool,
+) -> std::fmt::Result {
+    palette::ERROR.write(out, display, on)?;
+    if let Some(hint) = hint {
+        out.write_char('\n')?;
+        palette::WARNING.write(out, "hint:", on)?;
+        out.write_char(' ')?;
+        palette::DIM.write(out, hint, on)?;
     }
+    #[cfg(feature = "error-backtrace")]
+    append_debug_backtrace(out, backtrace, on)?;
+    Ok(())
+}
 
-    /// The `{:?}` text with colour forced on or off, for tests.
-    #[cfg(test)]
-    pub(super) fn debug_with_color(&self, on: bool) -> String {
-        let mut text = String::new();
-        if let Err(err) = self.write_plain_or_styled(&mut text, on) {
-            panic!("formatting SeleniumBaseError into String failed: {err}");
-        }
-        text
-    }
-
-    /// Formats this error as a multi-line console diagnostic with a status
-    /// header, sanitized message, distinct source chain links, and recovery
-    /// hint.
-    ///
-    /// Pass `color = true` for ANSI styling or `color = false` for plain text
-    /// without escape sequences. All dynamic text passes through
-    /// [`color::sanitize`] first so untrusted page or driver
-    /// data cannot inject terminal control sequences.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use seleniumbase_rs::SeleniumBaseError;
-    ///
-    /// let err = SeleniumBaseError::wait_timeout("visible #save", None);
-    /// let plain = err.format_pretty(false);
-    /// assert!(plain.starts_with("[FAIL] sbrs::wait_timeout [RETRY]\n"));
-    /// assert!(plain.contains("  x wait timeout: visible #save\n"));
-    /// assert!(plain.contains("  hint: "));
-    /// ```
-    #[must_use]
-    pub fn format_pretty(&self, on: bool) -> String {
-        use std::error::Error as _;
-
-        let message = sanitize(&self.to_string());
-        let mut out = String::with_capacity(message.len() + 160);
-        append_pretty_header(&mut out, self.category(), self.remediation(), &message, on);
-        append_pretty_causes(&mut out, message, self.source(), on);
-        append_pretty_hint(&mut out, self.hint().as_deref(), on);
-        #[cfg(feature = "error-backtrace")]
-        append_pretty_backtrace(&mut out, self.backtrace(), on);
-        out
-    }
-
-    /// Formats this error with [`Self::format_pretty`], enabling ANSI color
-    /// only when standard error allows color (`stderr_color()`).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use seleniumbase_rs::SeleniumBaseError;
-    ///
-    /// let err = SeleniumBaseError::session_not_started();
-    /// let rendered = err.pretty();
-    /// assert!(rendered.contains("sbrs::session_not_started"));
-    /// assert!(rendered.contains("[RESTART SESSION]"));
-    /// ```
-    #[must_use]
-    pub fn pretty(&self) -> String {
-        self.format_pretty(color::stderr_color())
-    }
+/// Formats an error as a multi-line console diagnostic with a status
+/// header, sanitized message, distinct source chain links, and recovery
+/// hint.
+pub(super) fn format_pretty(
+    category: &str,
+    remediation: ErrorRemediation,
+    display: &str,
+    source: Option<&(dyn std::error::Error + 'static)>,
+    hint: Option<&str>,
+    #[cfg(feature = "error-backtrace")] backtrace: Option<&std::backtrace::Backtrace>,
+    on: bool,
+) -> String {
+    let message = sanitize(display);
+    let mut out = String::with_capacity(message.len() + 160);
+    append_pretty_header(&mut out, category, remediation, &message, on);
+    append_pretty_causes(&mut out, message, source, on);
+    append_pretty_hint(&mut out, hint, on);
+    #[cfg(feature = "error-backtrace")]
+    append_pretty_backtrace(&mut out, backtrace, on);
+    out
 }
 
 /// Semantic badge label and terminal style for an [`ErrorRemediation`].

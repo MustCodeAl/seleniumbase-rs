@@ -1,4 +1,4 @@
-use super::css_quoted;
+use super::escape::css_quoted;
 #[cfg(doc)]
 use crate::error::ErrorKind;
 use crate::error::SeleniumBaseError;
@@ -55,7 +55,7 @@ impl<'a> XPathReader<'a> {
     }
 
     /// A quoted string, without its quotes.
-    fn literal(&mut self) -> Option<&'a str> {
+    fn read_quoted_literal(&mut self) -> Option<&'a str> {
         let quote = self
             .rest
             .chars()
@@ -90,7 +90,10 @@ impl<'a> XPathReader<'a> {
                 return Some(format!("[{name}]"));
             }
             self.skip_space();
-            return Some(format!("[{name}={}]", css_quoted(self.literal()?, '\'')));
+            return Some(format!(
+                "[{name}={}]",
+                css_quoted(self.read_quoted_literal()?, '\'')
+            ));
         }
         let operator = if self.eat("contains(") {
             "*="
@@ -111,7 +114,7 @@ impl<'a> XPathReader<'a> {
         self.skip_space();
         // XPath finds the empty string in every string; `[a*='']` matches
         // nothing.
-        let value = self.literal().filter(|value| !value.is_empty())?;
+        let value = self.read_quoted_literal().filter(|value| !value.is_empty())?;
         self.skip_space();
         if !self.eat(")") {
             return None;
@@ -206,7 +209,7 @@ impl<'a> XPathReader<'a> {
         if self.eat("id(") {
             self.skip_space();
             let id = self
-                .literal()
+                .read_quoted_literal()
                 .filter(|id| !id.contains(char::is_whitespace))?;
             self.skip_space();
             if !self.eat(")") {
