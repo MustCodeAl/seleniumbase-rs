@@ -757,19 +757,25 @@ mod tests {
 
     #[test]
     fn build_user_agent_metadata_extracts_chrome_client_hints() {
-        let ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.7444.0 Safari/537.36";
+        let ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.59 Safari/537.36";
         let meta = build_user_agent_metadata(ua, None).expect("chrome metadata");
         assert_eq!(meta["platform"], "macOS");
         assert_eq!(meta["platformVersion"], "10.15.7");
         assert_eq!(meta["architecture"], "arm");
         assert_eq!(meta["bitness"], "64");
         assert_eq!(meta["mobile"], false);
+        assert_eq!(meta["fullVersion"], "159.0.8154.59");
         assert_eq!(meta["formFactors"], json!(["Desktop"]));
         let brands = meta["brands"].as_array().unwrap();
         assert!(
             brands
                 .iter()
-                .any(|b| b["brand"] == "Google Chrome" && b["version"] == "142")
+                .any(|b| b["brand"] == "Not.A/Brand" && b["version"] == "24")
+        );
+        assert!(
+            brands
+                .iter()
+                .any(|b| b["brand"] == "Google Chrome" && b["version"] == "159")
         );
         assert!(build_user_agent_metadata("CustomAgent/1.0", None).is_none());
     }

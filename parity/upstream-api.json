@@ -4689,14 +4689,10 @@
     "caseplans",
     "codegen",
     "commander",
-    "convert",
     "decrypt",
-    "download",
     "encrypt",
     "extract-objects",
     "get",
-    "grid-hub",
-    "grid-node",
     "gui",
     "gui-behave",
     "help",
@@ -6592,10 +6588,10 @@
     ]
   },
   "seleniumbase": {
-    "commit": "98a165fc63707e92ea16aed724c3b3c8c4f3aedc",
-    "version": "4.59.2"
+    "commit": "509d57017865059130ea221f9c27f4a438118afc",
+    "version": "4.60.2"
   },
   "seleniumbase_mcp": {
-    "commit": "ffd6f660b28658c5fc9e5526941c1f918023adfb"
+    "commit": "2fd98a8d072edc23125c513d05ea1ee83f15e4e4"
   }
 }
