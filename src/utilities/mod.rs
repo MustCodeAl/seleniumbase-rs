@@ -8,5 +8,6 @@ pub mod importer;
 pub mod python_importer;
 pub mod retry;
 pub mod selenium_grid;
+/// Selenium IDE `.side` project parser and Rust test code generator.
 #[cfg(feature = "cli")]
 pub mod selenium_ide;

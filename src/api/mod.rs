@@ -35,6 +35,7 @@ mod plugin_session_tests;
 #[path = "helpers/reuse_session_tests.rs"]
 mod reuse_session_tests;
 
+/// High-level WebDriver test driver ([`BaseCase`](base_case::BaseCase)) and session helpers.
 #[cfg(feature = "webdriver")]
 pub mod base_case;
 #[cfg(feature = "webdriver")]
