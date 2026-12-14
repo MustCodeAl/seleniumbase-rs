@@ -36,8 +36,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::browser::driver_version::{major_without_running, version_flag_major};
-use crate::resources::assets::{CHROMEDRIVER_PATH_VAR, DRIVERS_DIR, DriverLookup};
+use crate::base::binaries;
+use crate::base::kind::Browser;
+use crate::browser::driver_version::{major_without_running, version_flag_major_for};
+use crate::resources::assets::{DRIVERS_DIR, DriverLookup, driver_path_var_for, driver_stem_for};
+use crate::undetected::patcher::find_system_chrome;
 
 /// The line `sbrs prompt` prints when no `--format` is given.
 pub const DEFAULT_FORMAT: &str = "{browser} {major} {driver}";
@@ -459,16 +462,100 @@ pub fn locate_browser(
     search().map_or(BrowserLocation::NotFound, BrowserLocation::Found)
 }
 
-/// `chromium` for a Chromium build, else `chrome`.
-fn browser_label(binary: &Path) -> &'static str {
+/// Locates the executable for `target` browser on this machine: `flag`
+/// (`--browser-path`) first, then `configured` (`SB_CHROME_BIN`, for Chromium
+/// browsers when set), then the vendor install paths and `PATH`.
+#[must_use]
+pub fn locate_browser_for(
+    target: Browser,
+    flag: Option<&Path>,
+    configured: Option<&OsStr>,
+) -> BrowserLocation {
+    if let Some(path) = flag {
+        return BrowserLocation::Given {
+            path: path.to_path_buf(),
+            source: "--browser-path",
+        };
+    }
+    if target == Browser::Chrome
+        && let Some(path) = configured.filter(|value| !value.is_empty())
+    {
+        return BrowserLocation::Given {
+            path: PathBuf::from(path),
+            source: "SB_CHROME_BIN",
+        };
+    }
+    let found = match target {
+        Browser::Chrome => find_system_chrome(),
+        Browser::Safari => safari_app_binary(),
+        other => binaries::locate(other),
+    };
+    found.map_or(BrowserLocation::NotFound, BrowserLocation::Found)
+}
+
+/// The Safari app binary on macOS, when installed (used to read its `Info.plist`
+/// version without launching Safari).
+#[must_use]
+pub fn safari_app_binary() -> Option<PathBuf> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    [
+        "/System/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari",
+        "/Applications/Safari.app/Contents/MacOS/Safari",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .find(|path| path.is_file())
+}
+
+/// A short display name for the browser binary (e.g. `chrome`, `chromium`,
+/// `firefox`, `edge`, `safari`, `brave`, `opera`, `vivaldi`, `comet`).
+fn browser_label(target: Browser, binary: &Path) -> &'static str {
     let name = binary
         .file_name()
-        .map(|name| name.to_string_lossy().to_lowercase())
+        .map(|entry| entry.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    if name.contains("chromium") {
+    if name.contains("firefox") {
+        "firefox"
+    } else if name.contains("edge") {
+        "edge"
+    } else if name.contains("safari") {
+        "safari"
+    } else if name.contains("brave") {
+        "brave"
+    } else if name.contains("opera") {
+        "opera"
+    } else if name.contains("vivaldi") {
+        "vivaldi"
+    } else if name.contains("comet") {
+        "comet"
+    } else if name.contains("chromium") {
         "chromium"
-    } else {
+    } else if name.contains("chrome") {
         "chrome"
+    } else {
+        target.as_str()
+    }
+}
+
+/// Whether `target`'s WebDriver binary must match the browser's exact major
+/// version (`chromedriver` and `msedgedriver` do; `geckodriver` and
+/// `safaridriver` cover ranges of browser releases).
+const fn requires_matching_major(target: Browser) -> bool {
+    !matches!(
+        target,
+        Browser::Firefox | Browser::Safari | Browser::InternetExplorer
+    )
+}
+
+/// The `sbrs install` target name for `target`, when downloadable.
+const fn install_hint_for(target: Browser) -> Option<&'static str> {
+    match target {
+        Browser::Firefox => Some("sbrs install geckodriver"),
+        Browser::Edge => Some("sbrs install edgedriver"),
+        Browser::Safari | Browser::InternetExplorer => None,
+        _ => Some("sbrs install chromedriver"),
     }
 }
 
@@ -484,6 +571,7 @@ fn shown(major: Option<u32>) -> String {
 async fn program_major(
     program: &Path,
     what: &str,
+    allow_two_part: bool,
     cache: &mut VersionCache,
     now: SystemTime,
     notes: &mut Vec<String>,
@@ -508,7 +596,7 @@ async fn program_major(
         notes.push(format!("{what} version {}: from the cache", shown(major)));
         return major;
     }
-    match version_flag_major(program, PROBE_TIMEOUT).await {
+    match version_flag_major_for(program, PROBE_TIMEOUT, allow_two_part).await {
         Ok(major) => {
             if let Some(stamp) = stamp {
                 cache.put(program, stamp, major, now);
@@ -541,10 +629,23 @@ pub struct Probe {
     pub notes: Vec<String>,
 }
 
-/// Reads the versions of the browser at `browser` and the chromedriver
-/// `driver` names, from files, from `cache`, or by running `--version` (which
-/// `cache` then remembers), and compares them.
+/// Reads the versions of Chrome at `browser` and the chromedriver `driver`
+/// names, from files, from `cache`, or by running `--version` (which `cache`
+/// then remembers), and compares them.
 pub async fn probe(
+    browser: &BrowserLocation,
+    driver: &DriverLookup,
+    cache: &mut VersionCache,
+    now: SystemTime,
+) -> Probe {
+    probe_browser(Browser::Chrome, browser, driver, cache, now).await
+}
+
+/// Reads the versions of `target` browser at `browser` and its matching driver
+/// (`chromedriver`, `msedgedriver`, `geckodriver`, or `safaridriver`) and
+/// checks whether the driver is ready for that browser.
+pub async fn probe_browser(
+    target: Browser,
     browser: &BrowserLocation,
     driver: &DriverLookup,
     cache: &mut VersionCache,
@@ -572,54 +673,80 @@ pub async fn probe(
             path
         }
         BrowserLocation::NotFound => {
-            notes.push(
+            let missing_note = if target == Browser::Chrome {
                 "browser: no Chrome or Chromium found (SB_CHROME_BIN, CHROME_BIN, \
                  CHROMIUM_BIN, the usual install folders, PATH); printing nothing"
-                    .to_owned(),
-            );
+                    .to_owned()
+            } else {
+                format!(
+                    "browser: no {} found (usual install folders, PATH); printing nothing",
+                    target.as_str()
+                )
+            };
+            notes.push(missing_note);
             return Probe {
                 segment: None,
                 notes,
             };
         }
     };
-    let Some(major) = program_major(binary, "browser", cache, now, &mut notes).await else {
+    let allow_two_part = matches!(target, Browser::Firefox | Browser::Safari);
+    let Some(major) =
+        program_major(binary, "browser", allow_two_part, cache, now, &mut notes).await
+    else {
         notes.push("browser: its version could not be read; printing nothing".to_owned());
         return Probe {
             segment: None,
             notes,
         };
     };
+    let driver_var = driver_path_var_for(target);
+    let driver_stem = driver_stem_for(target);
+    let install_hint = install_hint_for(target);
     let driver = match driver {
         DriverLookup::Found(path) => {
             notes.push(format!("driver: {}", path.display()));
-            match program_major(path, "driver", cache, now, &mut notes).await {
-                Some(driver) if driver == major => DriverStatus::Ready,
-                Some(driver) => {
-                    notes.push(format!(
-                        "driver: {driver} cannot drive browser {major}; `sbrs install` fetches the matching one"
-                    ));
-                    DriverStatus::Mismatch { driver }
+            let detected =
+                program_major(path, "driver", allow_two_part, cache, now, &mut notes).await;
+            if requires_matching_major(target) {
+                match detected {
+                    Some(driver_major) if driver_major == major => DriverStatus::Ready,
+                    Some(driver_major) => {
+                        let hint = install_hint.unwrap_or("sbrs install");
+                        notes.push(format!(
+                            "driver: {driver_major} cannot drive browser {major}; `{hint}` fetches the matching one"
+                        ));
+                        DriverStatus::Mismatch {
+                            driver: driver_major,
+                        }
+                    }
+                    None => DriverStatus::Unknown,
                 }
-                None => DriverStatus::Unknown,
+            } else if detected.is_some() || target == Browser::Safari {
+                DriverStatus::Ready
+            } else {
+                DriverStatus::Unknown
             }
         }
         DriverLookup::MissingConfigured(path) => {
             notes.push(format!(
-                "driver: {CHROMEDRIVER_PATH_VAR} names {}, which is not a file",
+                "driver: {driver_var} names {}, which is not a file",
                 path.display()
             ));
             DriverStatus::Missing
         }
         DriverLookup::NotFound => {
+            let suffix = install_hint
+                .map(|hint| format!("; run `{hint}`"))
+                .unwrap_or_default();
             notes.push(format!(
-                "driver: no chromedriver in {CHROMEDRIVER_PATH_VAR}, {DRIVERS_DIR}/ or on PATH"
+                "driver: no {driver_stem} in {driver_var}, {DRIVERS_DIR}/ or on PATH{suffix}"
             ));
             DriverStatus::Missing
         }
     };
     let segment = Segment {
-        browser: browser_label(binary).to_owned(),
+        browser: browser_label(target, binary).to_owned(),
         major,
         driver,
     };
@@ -1047,6 +1174,90 @@ mod tests {
             found.notes.join("\n").contains("cache"),
             "{:?}",
             found.notes
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn probe_browser_supports_firefox_edge_and_brave() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = SystemTime::now();
+        let mut cache = VersionCache::disabled();
+
+        let firefox = bundled_browser(dir.path(), "Firefox.app", "firefox", "148.0");
+        let geckodriver = driver_script(dir.path(), "geckodriver", "geckodriver 0.37.1 (abc)");
+        let ff_probe = probe_browser(
+            Browser::Firefox,
+            &BrowserLocation::Found(firefox),
+            &DriverLookup::Found(geckodriver),
+            &mut cache,
+            now,
+        )
+        .await;
+        assert_eq!(
+            ff_probe.segment,
+            Some(Segment {
+                browser: "firefox".to_owned(),
+                major: 148,
+                driver: DriverStatus::Ready,
+            })
+        );
+
+        let edge = bundled_browser(
+            dir.path(),
+            "Microsoft Edge.app",
+            "Microsoft Edge",
+            "159.0.3500.12",
+        );
+        let old_edgedriver =
+            driver_script(dir.path(), "msedgedriver", "MSEdgeDriver 158.0.3400.10");
+        let edge_probe = probe_browser(
+            Browser::Edge,
+            &BrowserLocation::Found(edge),
+            &DriverLookup::Found(old_edgedriver),
+            &mut cache,
+            now,
+        )
+        .await;
+        assert_eq!(
+            edge_probe.segment,
+            Some(Segment {
+                browser: "edge".to_owned(),
+                major: 159,
+                driver: DriverStatus::Mismatch { driver: 158 },
+            })
+        );
+        assert!(
+            edge_probe
+                .notes
+                .join("\n")
+                .contains("sbrs install edgedriver"),
+            "{:?}",
+            edge_probe.notes
+        );
+
+        let brave = bundled_browser(
+            dir.path(),
+            "Brave Browser.app",
+            "Brave Browser",
+            "159.1.78.10",
+        );
+        let chromedriver = driver_script(dir.path(), "chromedriver", "ChromeDriver 159.0.8154.59");
+        let brave_probe = probe_browser(
+            Browser::Brave,
+            &BrowserLocation::Found(brave),
+            &DriverLookup::Found(chromedriver),
+            &mut cache,
+            now,
+        )
+        .await;
+        assert_eq!(
+            brave_probe.segment,
+            Some(Segment {
+                browser: "brave".to_owned(),
+                major: 159,
+                driver: DriverStatus::Ready,
+            })
         );
     }
 }
