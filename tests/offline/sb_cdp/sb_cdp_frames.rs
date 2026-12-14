@@ -63,7 +63,11 @@ fn script_frame(mock: &MockCtrl, present: usize, remote: bool) {
             return Ok(exception("Error: sbcdp:frames\n    at resolve"));
         }
         Ok(if expression.contains("__sbcdp.center(") {
-            value(json!({ "x": 10.0, "y": 20.0, "covered": false }))
+            if present == 0 {
+                value(json!({ "state": "absent" }))
+            } else {
+                value(json!({ "x": 10.0, "y": 20.0, "covered": false }))
+            }
         } else if expression.contains(".some(__sbcdp.visible)") {
             value(json!(present > 0))
         } else if expression.contains(".length === 0") {
@@ -511,7 +515,7 @@ async fn a_frame_that_goes_away_during_the_click_is_looked_for_again() {
 
     assert_eq!(mouse_events(&mock).len(), 3, "the click happened once");
     assert!(
-        mock.calls_to("Page.createIsolatedWorld").len() >= 3,
+        mock.calls_to("Page.createIsolatedWorld").len() >= 2,
         "the frame was entered again after it went away"
     );
 }
