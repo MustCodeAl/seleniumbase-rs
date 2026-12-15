@@ -13,6 +13,47 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
+      name: ["upgrade", "update"],
+      description: "Upgrade sbrs (and sibling sbrs-mcp / sbrs-dev binaries) to a newer release.",
+      options: [
+        {
+          name: "--check",
+          description: "Check whether a newer release is available without installing",
+        },
+        {
+          name: "--dry-run",
+          description: "Show what would be run or replaced without changing anything",
+        },
+        {
+          name: "--version",
+          description: "Target release tag or version (e.g. v0.9.0)",
+          args: {
+            name: "version",
+          },
+        },
+        {
+          name: "--method",
+          description: "Override auto-detected install method",
+          args: {
+            name: "method",
+            suggestions: ["auto", "homebrew", "mise", "binstall", "cargo", "archive"],
+          },
+        },
+        {
+          name: "--force",
+          description: "Upgrade even if the current version matches the target",
+        },
+        {
+          name: "--json",
+          description: "Emit machine-readable JSON output",
+        },
+        {
+          name: ["-h", "--help"],
+          description: "Print help",
+        },
+      ],
+    },
+    {
       name: "open",
       description: "Open a URL in the browser.",
       options: [
@@ -1495,6 +1536,22 @@ const completionSpec: Fig.Spec = {
           },
         },
         {
+          name: ["--download-dir", "--dir"],
+          description: "Override driver download directory.",
+          args: {
+            name: "download_dir",
+            template: "folders",
+          },
+        },
+        {
+          name: "--install-dir",
+          description: "Override driver PATH install directory (SB_DRIVER_PATH_DIR).",
+          args: {
+            name: "install_dir",
+            template: "folders",
+          },
+        },
+        {
           name: ["-h", "--help"],
           description: "Print help",
         },
@@ -1513,7 +1570,7 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
-      name: "drivers",
+      name: ["drivers", "driver"],
       description: "Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads.",
       subcommands: [
         {
@@ -1522,11 +1579,25 @@ const completionSpec: Fig.Spec = {
           options: [
             {
               name: "--json",
-              description: "Emit machine-readable JSON instead of a table.",
             },
             {
               name: "--installed-only",
-              description: "Show only browsers detected on this machine.",
+            },
+            {
+              name: ["--download-dir", "--dir"],
+              description: "Override driver download directory",
+              args: {
+                name: "download_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: "--install-dir",
+              description: "Override driver PATH install directory (SB_DRIVER_PATH_DIR)",
+              args: {
+                name: "install_dir",
+                template: "folders",
+              },
             },
             {
               name: ["-h", "--help"],
@@ -1540,15 +1611,139 @@ const completionSpec: Fig.Spec = {
           options: [
             {
               name: "--dry-run",
-              description: "Preview which drivers would be installed without downloading anything.",
             },
             {
               name: ["-p", "--path"],
-              description: "Also copy each synced driver into SB_DRIVER_PATH_DIR (else /usr/local/bin).",
+            },
+            {
+              name: ["--download-dir", "--dir"],
+              description: "Override driver download directory",
+              args: {
+                name: "download_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: "--install-dir",
+              description: "Override driver PATH install directory (SB_DRIVER_PATH_DIR)",
+              args: {
+                name: "install_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: "--channel",
+              description: "Release channel (stable, beta, dev, canary)",
+              args: {
+                name: "channel",
+              },
             },
             {
               name: ["-h", "--help"],
               description: "Print help",
+            },
+          ],
+        },
+        {
+          name: "update",
+          description: "Update one or all WebDriver binaries to a specific version or release channel.",
+          options: [
+            {
+              name: "--force",
+              description: "Force re-download even if already present",
+            },
+            {
+              name: "--version",
+              description: "Target driver version",
+              args: {
+                name: "version",
+              },
+            },
+            {
+              name: "--channel",
+              description: "Release channel (stable, beta, dev, canary)",
+              args: {
+                name: "channel",
+              },
+            },
+            {
+              name: "--dry-run",
+            },
+            {
+              name: ["-p", "--path"],
+            },
+            {
+              name: ["--download-dir", "--dir"],
+              args: {
+                name: "download_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: "--install-dir",
+              args: {
+                name: "install_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+          args: [
+            {
+              name: "name",
+              description: "Driver name (chromedriver, msedgedriver, geckodriver, uc_driver)",
+              isOptional: true,
+            },
+          ],
+        },
+        {
+          name: ["uninstall", "remove", "rm"],
+          description: "Uninstall a downloaded or installed WebDriver binary by version, channel, or --all.",
+          options: [
+            {
+              name: "--version",
+              description: "Uninstall only this version",
+              args: {
+                name: "version",
+              },
+            },
+            {
+              name: "--channel",
+              description: "Uninstall only this channel (stable, beta, dev, canary)",
+              args: {
+                name: "channel",
+              },
+            },
+            {
+              name: "--all",
+              description: "Remove all versions and PATH-installed binary",
+            },
+            {
+              name: ["--download-dir", "--dir"],
+              args: {
+                name: "download_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: "--install-dir",
+              args: {
+                name: "install_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+          args: [
+            {
+              name: "name",
+              description: "Driver name to uninstall",
             },
           ],
         },
@@ -1558,18 +1753,627 @@ const completionSpec: Fig.Spec = {
           options: [
             {
               name: "--keep",
-              description: "Number of newest versioned folders to keep per driver family (default: 1).",
               args: {
                 name: "count",
               },
             },
             {
+              name: "--channel",
+              description: "Clean only drivers tagged with this channel",
+              args: {
+                name: "channel",
+              },
+            },
+            {
               name: "--all",
-              description: "Remove all downloaded driver versions and flat driver binaries (browsers and jars are kept).",
             },
             {
               name: "--dry-run",
-              description: "Show what would be removed without deleting anything.",
+            },
+            {
+              name: ["--download-dir", "--dir"],
+              args: {
+                name: "download_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: "--install-dir",
+              args: {
+                name: "install_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+        },
+        {
+          name: "path",
+          description: "Print the active installed or downloaded binary path for a driver.",
+          options: [
+            {
+              name: ["--download-dir", "--dir"],
+              args: {
+                name: "download_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: "--install-dir",
+              args: {
+                name: "install_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+          args: [
+            {
+              name: "name",
+              description: "Driver name (defaults to --browser's driver)",
+              isOptional: true,
+            },
+          ],
+        },
+        {
+          name: "doctor",
+          description: "Check browser/driver version alignment, permissions, broken symlinks, and directories.",
+          options: [
+            {
+              name: "--fix",
+              description: "Repair missing directories, permissions, and broken symlinks",
+            },
+            {
+              name: ["--download-dir", "--dir"],
+              args: {
+                name: "download_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: "--install-dir",
+              args: {
+                name: "install_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+        },
+        {
+          name: "patch",
+          description: "Patch a chromedriver or Chrome binary to reduce detection surface.",
+          options: [
+            {
+              name: "--preset",
+              description: "Named patch preset",
+              args: {
+                name: "preset",
+                suggestions: ["balanced", "all", "aggressive", "chrome-binary"],
+              },
+            },
+            {
+              name: "--out",
+              description: "Output path for patched binary",
+              args: {
+                name: "out",
+                template: "filepaths",
+              },
+            },
+            {
+              name: "--in-place",
+              description: "Patch target binary in place",
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+          args: [
+            {
+              name: "target",
+              description: "Path to chromedriver or chrome binary",
+              template: "filepaths",
+            },
+          ],
+        },
+        {
+          name: "launch",
+          description: "Launch a driver binary or saved alias with merged flags and log capture.",
+          options: [
+            {
+              name: "--port",
+              description: "Port to pass as --port=<PORT>",
+              args: {
+                name: "port",
+              },
+            },
+            {
+              name: "--log-dir",
+              description: "Override driver log directory",
+              args: {
+                name: "log_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: ["--download-dir", "--dir"],
+              args: {
+                name: "download_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: "--install-dir",
+              args: {
+                name: "install_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+          args: [
+            {
+              name: "target",
+              description: "Driver name, binary path, or saved alias",
+            },
+            {
+              name: "flags",
+              description: "Extra flags passed to the driver",
+              isOptional: true,
+              isVariadic: true,
+            },
+          ],
+        },
+        {
+          name: "alias",
+          description: "Manage saved driver launch aliases in driver_aliases.toml.",
+          subcommands: [
+            {
+              name: "set",
+              description: "Save or update a driver launch alias.",
+              options: [
+                {
+                  name: "--driver",
+                  isRequired: true,
+                  args: {
+                    name: "driver",
+                  },
+                },
+                {
+                  name: "--port",
+                  args: {
+                    name: "port",
+                  },
+                },
+                {
+                  name: "--env",
+                  isRepeatable: true,
+                  args: {
+                    name: "k=v",
+                  },
+                },
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+              args: [
+                {
+                  name: "name",
+                },
+                {
+                  name: "flags",
+                  isOptional: true,
+                  isVariadic: true,
+                },
+              ],
+            },
+            {
+              name: "list",
+              description: "List saved driver aliases.",
+              options: [
+                {
+                  name: "--json",
+                },
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+            },
+            {
+              name: "show",
+              description: "Show a saved driver alias as JSON.",
+              options: [
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+              args: [
+                {
+                  name: "name",
+                },
+              ],
+            },
+            {
+              name: "remove",
+              description: "Remove a saved driver alias.",
+              options: [
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+              args: [
+                {
+                  name: "name",
+                },
+              ],
+            },
+            {
+              name: "env",
+              description: "Print shell export statements for a saved alias's env vars.",
+              options: [
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+              args: [
+                {
+                  name: "name",
+                },
+              ],
+            },
+          ],
+          options: [
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+        },
+        {
+          name: "backup",
+          description: "Create a portable .tar.gz or .zip backup of downloaded drivers and optional config/aliases.",
+          options: [
+            {
+              name: "--include-aliases",
+            },
+            {
+              name: "--include-config",
+            },
+            {
+              name: ["--download-dir", "--dir"],
+              args: {
+                name: "download_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+          args: [
+            {
+              name: "out",
+              description: "Output .tar.gz or .zip archive path",
+              template: "filepaths",
+            },
+          ],
+        },
+        {
+          name: ["import", "restore"],
+          description: "Restore drivers (and optional config/aliases) from a verified backup archive.",
+          options: [
+            {
+              name: "--restore-aliases",
+            },
+            {
+              name: "--restore-config",
+            },
+            {
+              name: ["--download-dir", "--dir"],
+              args: {
+                name: "download_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+          args: [
+            {
+              name: "source",
+              description: "Source .tar.gz or .zip backup archive",
+              template: "filepaths",
+            },
+          ],
+        },
+        {
+          name: "clone",
+          description: "Clone a driver binary, versioned folder, or saved alias preset.",
+          options: [
+            {
+              name: "--patch",
+              description: "Patch the cloned binary with ChromedriverPatcher",
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+          args: [
+            {
+              name: "source",
+            },
+            {
+              name: "dest",
+            },
+          ],
+        },
+        {
+          name: "config",
+          description: "Inspect or modify persistent driver settings in drivers.toml.",
+          subcommands: [
+            {
+              name: "dir",
+              options: [
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+            },
+            {
+              name: "path",
+              options: [
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+            },
+            {
+              name: "show",
+              options: [
+                {
+                  name: "--json",
+                },
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+            },
+            {
+              name: "set",
+              options: [
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+              args: [
+                {
+                  name: "key",
+                },
+                {
+                  name: "value",
+                },
+              ],
+            },
+            {
+              name: "unset",
+              options: [
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+              args: [
+                {
+                  name: "key",
+                },
+              ],
+            },
+          ],
+          options: [
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+        },
+        {
+          name: "env",
+          description: "Print effective driver environment variables (SB_DRIVERS_DIR, SB_DRIVER_PATH_DIR, etc.).",
+          options: [
+            {
+              name: "--shell",
+              description: "Shell syntax (sh, fish, powershell)",
+              args: {
+                name: "shell",
+              },
+            },
+            {
+              name: "--json",
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+        },
+        {
+          name: "logs",
+          description: "Inspect, tail, or clean driver launch logs.",
+          subcommands: [
+            {
+              name: "dir",
+              options: [
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+            },
+            {
+              name: "path",
+              options: [
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+              args: [
+                {
+                  name: "driver",
+                  isOptional: true,
+                },
+              ],
+            },
+            {
+              name: "list",
+              options: [
+                {
+                  name: "--json",
+                },
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+            },
+            {
+              name: "clean",
+              options: [
+                {
+                  name: "--keep",
+                  args: {
+                    name: "keep",
+                  },
+                },
+                {
+                  name: "--all",
+                },
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+            },
+            {
+              name: "tail",
+              options: [
+                {
+                  name: "--lines",
+                  args: {
+                    name: "lines",
+                  },
+                },
+                {
+                  name: ["-h", "--help"],
+                  description: "Print help",
+                },
+              ],
+              args: [
+                {
+                  name: "driver",
+                  isOptional: true,
+                },
+              ],
+            },
+          ],
+          options: [
+            {
+              name: "--log-dir",
+              description: "Override driver log directory",
+              isPersistent: true,
+              args: {
+                name: "log_dir",
+                template: "folders",
+              },
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+        },
+        {
+          name: "container",
+          description: "Generate a reproducible Dockerfile and/or compose.yaml for multi-browser containers.",
+          options: [
+            {
+              name: "--browsers",
+              description: "Comma-separated browsers (chrome,firefox,edge,...)",
+              args: {
+                name: "browsers",
+              },
+            },
+            {
+              name: "--mode",
+              description: "Container display mode (headless or xvfb)",
+              args: {
+                name: "mode",
+              },
+            },
+            {
+              name: "--format",
+              description: "Output format (dockerfile, compose, or both)",
+              args: {
+                name: "format",
+              },
+            },
+            {
+              name: "--out",
+              description: "Output directory",
+              args: {
+                name: "out",
+                template: "folders",
+              },
+            },
+            {
+              name: "--base-image",
+              args: {
+                name: "base_image",
+              },
+            },
+            {
+              name: "--shm-size",
+              args: {
+                name: "shm_size",
+              },
+            },
+            {
+              name: "--include-aliases",
+            },
+            {
+              name: "--driver-version",
+              args: {
+                name: "driver_version",
+              },
+            },
+            {
+              name: "--dry-run",
             },
             {
               name: ["-h", "--help"],
@@ -4148,6 +4952,11 @@ const completionSpec: Fig.Spec = {
         name: "browser",
         suggestions: ["chrome", "chromium", "edge", "firefox", "brave", "comet", "opera", "vivaldi", "safari", "ie", "cft", "chs"],
       },
+    },
+    {
+      name: "--vivaldi",
+      description: "Use Vivaldi (SB_BROWSER=vivaldi)",
+      isPersistent: true,
     },
     {
       name: ["--headed", "--gui"],

@@ -650,6 +650,7 @@ flag --browser help="Browser engine to launch (SB_BROWSER; default: chrome, or t
         }
     }
 }
+flag --vivaldi help="Use Vivaldi (SB_BROWSER=vivaldi)" global=#true bool_value=#true
 flag --headed help="Run the browser in headed mode (SB_HEADLESS=false)" global=#true bool_value=#true {
     alias --gui hide=#true
 }
@@ -1088,6 +1089,31 @@ complete name run="sbrs __complete_word__ --candidates name --line={{ words | sh
 cmd version help_heading="Info and setup" help="Print the sbrs version, as `sbrs --version` does." {
     flag "-h --help" help="Print help" action=help builtin=#true
     example "sbrs version"
+}
+cmd upgrade help_heading="Info and setup" help="Upgrade sbrs (and sibling sbrs-mcp / sbrs-dev binaries) to a newer release." args_override_self=#false {
+    alias update
+    flag --check help="Check whether a newer release is available without installing" bool_value=#true
+    flag --dry-run help="Show what would be run or replaced without changing anything" bool_value=#true
+    flag --version help="Target release tag or version (e.g. v0.9.0)" {
+        arg <VERSION>
+    }
+    flag --method help="Override auto-detected install method" default=auto {
+        arg <METHOD> {
+            choices {
+                choice auto
+                choice homebrew
+                choice mise
+                choice binstall
+                choice cargo
+                choice archive
+            }
+        }
+    }
+    flag --force help="Upgrade even if the current version matches the target" bool_value=#true
+    flag --json help="Emit machine-readable JSON output" bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete version type=none
+    example "sbrs upgrade --check"
 }
 cmd open help_heading="Page commands" help="Open a URL in the browser." {
     flag "-h --help" help="Print help" action=help builtin=#true
@@ -1817,6 +1843,12 @@ Without a version, chromedriver and edgedriver match the installed browser's maj
     flag --revision help="The Chromium snapshot to take (chromium only); the newest when left out." {
         arg <REVISION>
     }
+    flag "--download-dir --dir" help="Override driver download directory." {
+        arg <DOWNLOAD_DIR>
+    }
+    flag --install-dir help="Override driver PATH install directory (SB_DRIVER_PATH_DIR)." {
+        arg <INSTALL_DIR>
+    }
     flag "-h --help" help="Print help" action=help builtin=#true
     arg <DRIVER> help="The program: chromedriver, uc_driver, geckodriver (or firefoxdriver), edgedriver (or msedgedriver), or the browsers cft, chs and chromium." {
         choices {
@@ -1838,60 +1870,399 @@ Without a version, chromedriver and edgedriver match the installed browser's maj
     }
     arg "[VERSION]" help="A version word (stable, beta, dev, canary, latest, previous, mlatest, browser, keep), a major version, a full build, or for geckodriver a version such as 0.36.0."
     complete revision type=none
+    complete download_dir type=dir
+    complete install_dir type=dir
     complete version run="sbrs __complete_word__ --candidates version --line={{ words | shell_join | shell_quote }}"
     example "sbrs install chromedriver latest"
     example "sbrs --browser brave install chromedriver"
 }
 cmd drivers help_heading="Drivers, grid and servers" help="Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads." subcommand_required=#true {
+    alias driver
     long_help #"""
 Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads.
 
-Covers Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chrome for Testing (cft), and chrome-headless-shell (chs). Use `--browser` or `SB_BROWSER` to scope `list` or `sync` to a single browser.
+Covers Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Comet, Chrome for Testing (cft), and chrome-headless-shell (chs). Use `--browser` or `SB_BROWSER` to scope `list` or `sync` to a single browser.
 """#
     flag "-h --help" help="Print help" action=help builtin=#true
     cmd list help="List installed browsers, their major versions, active driver status, and downloaded drivers." args_override_self=#false {
         alias ls
-        long_help #"""
-List installed browsers, their major versions, active driver status, and downloaded drivers.
-
-Inspects Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chrome for Testing (cft), and chrome-headless-shell (chs), or only the browser named by the global --browser option or SB_BROWSER.
-"""#
-        flag --json help="Emit machine-readable JSON instead of a table." bool_value=#true
-        flag --installed-only help="Show only browsers detected on this machine." bool_value=#true
+        flag --json bool_value=#true
+        flag --installed-only bool_value=#true
+        flag "--download-dir --dir" help="Override driver download directory" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir help="Override driver PATH install directory (SB_DRIVER_PATH_DIR)" {
+            arg <INSTALL_DIR>
+        }
         flag "-h --help" help="Print help" action=help builtin=#true
+        complete download_dir type=dir
+        complete install_dir type=dir
         example "sbrs drivers list"
         example "sbrs drivers list --installed-only"
         example "sbrs drivers list --json"
     }
     cmd sync help="Download matching WebDriver binaries for detected browsers (or --browser)." args_override_self=#false {
-        long_help #"""
-Download matching WebDriver binaries for detected browsers (or --browser).
-
-Skips browsers whose active driver already matches, and skips Safari (which uses macOS's built-in /usr/bin/safaridriver). Pass --dry-run to preview what would be downloaded without touching the network.
-"""#
-        flag --dry-run help="Preview which drivers would be installed without downloading anything." bool_value=#true
-        flag "-p --path" help="Also copy each synced driver into SB_DRIVER_PATH_DIR (else /usr/local/bin)." bool_value=#true
+        flag --dry-run bool_value=#true
+        flag "-p --path" bool_value=#true
+        flag "--download-dir --dir" help="Override driver download directory" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir help="Override driver PATH install directory (SB_DRIVER_PATH_DIR)" {
+            arg <INSTALL_DIR>
+        }
+        flag --channel help="Release channel (stable, beta, dev, canary)" {
+            arg <CHANNEL>
+        }
         flag "-h --help" help="Print help" action=help builtin=#true
+        complete download_dir type=dir
+        complete install_dir type=dir
+        complete channel type=none
         example "sbrs drivers sync"
         example "sbrs --browser brave drivers sync"
         example "sbrs drivers sync --dry-run"
     }
+    cmd update help="Update one or all WebDriver binaries to a specific version or release channel." args_override_self=#false {
+        flag --force help="Force re-download even if already present" bool_value=#true
+        flag --version help="Target driver version" {
+            arg <VERSION>
+        }
+        flag --channel help="Release channel (stable, beta, dev, canary)" {
+            arg <CHANNEL>
+        }
+        flag --dry-run bool_value=#true
+        flag "-p --path" bool_value=#true
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir {
+            arg <INSTALL_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg "[NAME]" help="Driver name (chromedriver, msedgedriver, geckodriver, uc_driver)"
+        complete name type=none
+        complete version type=none
+        complete channel type=none
+        complete download_dir type=dir
+        complete install_dir type=dir
+        example "sbrs drivers update chromedriver --channel beta"
+    }
+    cmd uninstall help="Uninstall a downloaded or installed WebDriver binary by version, channel, or --all." args_override_self=#false {
+        alias remove
+        alias rm
+        flag --version help="Uninstall only this version" {
+            arg <VERSION>
+        }
+        flag --channel help="Uninstall only this channel (stable, beta, dev, canary)" {
+            arg <CHANNEL>
+        }
+        flag --all help="Remove all versions and PATH-installed binary" bool_value=#true
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir {
+            arg <INSTALL_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <NAME> help="Driver name to uninstall"
+        complete name type=none
+        complete version type=none
+        complete channel type=none
+        complete download_dir type=dir
+        complete install_dir type=dir
+        example "sbrs drivers uninstall chromedriver --all"
+    }
     cmd clean help="Remove stale downloaded driver versions from ./downloaded_drivers/." args_override_self=#false {
-        long_help #"""
-Remove stale downloaded driver versions from ./downloaded_drivers/.
-
-Keeps the newest versioned directory per driver family by default (--keep 1). Downloaded browsers (cft, chs, chromium) and Selenium Server jars are never removed.
-"""#
-        flag --keep help="Number of newest versioned folders to keep per driver family (default: 1)." default="1" {
+        flag --keep default="1" {
             arg <COUNT>
         }
-        flag --all help="Remove all downloaded driver versions and flat driver binaries (browsers and jars are kept)." bool_value=#true
-        flag --dry-run help="Show what would be removed without deleting anything." bool_value=#true
+        flag --channel help="Clean only drivers tagged with this channel" {
+            arg <CHANNEL>
+        }
+        flag --all bool_value=#true
+        flag --dry-run bool_value=#true
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir {
+            arg <INSTALL_DIR>
+        }
         flag "-h --help" help="Print help" action=help builtin=#true
         complete count type=none
+        complete channel type=none
+        complete download_dir type=dir
+        complete install_dir type=dir
         example "sbrs drivers clean"
         example "sbrs drivers clean --keep 2 --dry-run"
         example "sbrs drivers clean --all"
+    }
+    cmd path help="Print the active installed or downloaded binary path for a driver." args_override_self=#false {
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir {
+            arg <INSTALL_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg "[NAME]" help="Driver name (defaults to --browser's driver)"
+        complete name type=none
+        complete download_dir type=dir
+        complete install_dir type=dir
+        example "sbrs drivers path chromedriver"
+    }
+    cmd doctor help="Check browser/driver version alignment, permissions, broken symlinks, and directories." args_override_self=#false {
+        flag --fix help="Repair missing directories, permissions, and broken symlinks" bool_value=#true
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir {
+            arg <INSTALL_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete download_dir type=dir
+        complete install_dir type=dir
+        example "sbrs drivers doctor --fix"
+    }
+    cmd patch help="Patch a chromedriver or Chrome binary to reduce detection surface." args_override_self=#false {
+        flag --preset help="Named patch preset" {
+            arg <PRESET> {
+                choices {
+                    choice balanced help="Conservative patches (`cdc_` properties, prefixes, core `__webdriver` globals) with `.orig` backup."
+                    choice all help="Full standard set of driver and browser markers with `.orig` backup."
+                    choice aggressive help="Maximum scrubbing including embedded `sourceURL` comments and DOM automation flags."
+                    choice chrome-binary help="Preset tuned for cloning and patching Chrome/Chromium binaries in cache."
+                }
+            }
+        }
+        flag --out help="Output path for patched binary" {
+            arg <OUT>
+        }
+        flag --in-place help="Patch target binary in place" bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <TARGET> help="Path to chromedriver or chrome binary"
+        complete target type=path
+        complete out type=path
+        example "sbrs drivers patch ./chromedriver --in-place"
+    }
+    cmd launch help="Launch a driver binary or saved alias with merged flags and log capture." args_override_self=#false {
+        flag --port help="Port to pass as --port=<PORT>" {
+            arg <PORT>
+        }
+        flag --log-dir help="Override driver log directory" {
+            arg <LOG_DIR>
+        }
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir {
+            arg <INSTALL_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <TARGET> help="Driver name, binary path, or saved alias"
+        arg "[FLAGS]..." help="Extra flags passed to the driver" double_dash=required
+        complete target type=none
+        complete flags type=none
+        complete port type=none
+        complete log_dir type=dir
+        complete download_dir type=dir
+        complete install_dir type=dir
+        example "sbrs drivers launch chromedriver --port 4444"
+    }
+    cmd alias help="Manage saved driver launch aliases in driver_aliases.toml." subcommand_required=#true {
+        flag "-h --help" help="Print help" action=help builtin=#true
+        cmd set help="Save or update a driver launch alias." {
+            flag --driver required=#true {
+                arg <DRIVER>
+            }
+            flag --port {
+                arg <PORT>
+            }
+            flag --env var=#true {
+                arg "<K=V>"
+            }
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg <NAME>
+            arg "[FLAGS]..." double_dash=required
+            complete name type=none
+            complete flags type=none
+            complete driver type=none
+            complete port type=none
+            complete "k=v" type=none
+            example "sbrs drivers alias set fast --driver chromedriver --port 4444"
+        }
+        cmd list help="List saved driver aliases." {
+            flag --json bool_value=#true
+            flag "-h --help" help="Print help" action=help builtin=#true
+            example "sbrs drivers alias list"
+        }
+        cmd show help="Show a saved driver alias as JSON." {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg <NAME>
+            complete name type=none
+            example "sbrs drivers alias show fast"
+        }
+        cmd remove help="Remove a saved driver alias." {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg <NAME>
+            complete name type=none
+            example "sbrs drivers alias remove fast"
+        }
+        cmd env help="Print shell export statements for a saved alias's env vars." {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg <NAME>
+            complete name type=none
+            example "sbrs drivers alias env fast"
+        }
+        example "sbrs drivers alias list"
+    }
+    cmd backup help="Create a portable .tar.gz or .zip backup of downloaded drivers and optional config/aliases." args_override_self=#false {
+        flag --include-aliases bool_value=#true
+        flag --include-config bool_value=#true
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <OUT> help="Output .tar.gz or .zip archive path"
+        complete out type=path
+        complete download_dir type=dir
+        example "sbrs drivers backup drivers-backup.tar.gz --include-aliases"
+    }
+    cmd import help="Restore drivers (and optional config/aliases) from a verified backup archive." args_override_self=#false {
+        alias restore
+        flag --restore-aliases bool_value=#true
+        flag --restore-config bool_value=#true
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <SOURCE> help="Source .tar.gz or .zip backup archive"
+        complete source type=path
+        complete download_dir type=dir
+        example "sbrs drivers import drivers-backup.tar.gz"
+    }
+    cmd clone help="Clone a driver binary, versioned folder, or saved alias preset." args_override_self=#false {
+        flag --patch help="Patch the cloned binary with ChromedriverPatcher" bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <SOURCE>
+        arg <DEST>
+        complete source type=none
+        complete dest type=none
+        example "sbrs drivers clone ./chromedriver ./chromedriver-patched --patch"
+    }
+    cmd config help="Inspect or modify persistent driver settings in drivers.toml." subcommand_required=#true {
+        flag "-h --help" help="Print help" action=help builtin=#true
+        cmd dir {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            example "sbrs drivers config dir"
+        }
+        cmd path {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            example "sbrs drivers config path"
+        }
+        cmd show {
+            flag --json bool_value=#true
+            flag "-h --help" help="Print help" action=help builtin=#true
+            example "sbrs drivers config show"
+        }
+        cmd set {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg <KEY>
+            arg <VALUE>
+            complete key type=none
+            complete value type=none
+            example "sbrs drivers config set default_channel beta"
+        }
+        cmd unset {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg <KEY>
+            complete key type=none
+            example "sbrs drivers config unset default_channel"
+        }
+        example "sbrs drivers config show"
+    }
+    cmd env help="Print effective driver environment variables (SB_DRIVERS_DIR, SB_DRIVER_PATH_DIR, etc.)." args_override_self=#false {
+        flag --shell help="Shell syntax (sh, fish, powershell)" default=sh {
+            arg <SHELL>
+        }
+        flag --json bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete shell type=none
+        example "sbrs drivers env --shell sh"
+    }
+    cmd logs help="Inspect, tail, or clean driver launch logs." subcommand_required=#true {
+        flag --log-dir help="Override driver log directory" global=#true {
+            arg <LOG_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete log_dir type=dir
+        cmd dir {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            example "sbrs drivers logs dir"
+        }
+        cmd path {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg "[DRIVER]"
+            complete driver type=none
+            example "sbrs drivers logs path chromedriver"
+        }
+        cmd list {
+            flag --json bool_value=#true
+            flag "-h --help" help="Print help" action=help builtin=#true
+            example "sbrs drivers logs list"
+        }
+        cmd clean {
+            flag --keep default="5" {
+                arg <KEEP>
+            }
+            flag --all bool_value=#true
+            flag "-h --help" help="Print help" action=help builtin=#true
+            complete keep type=none
+            example "sbrs drivers logs clean --keep 5"
+        }
+        cmd tail {
+            flag --lines default="50" {
+                arg <LINES>
+            }
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg "[DRIVER]"
+            complete driver type=none
+            complete lines type=none
+            example "sbrs drivers logs tail chromedriver --lines 50"
+        }
+        example "sbrs drivers logs list"
+    }
+    cmd container help="Generate a reproducible Dockerfile and/or compose.yaml for multi-browser containers." args_override_self=#false {
+        flag --browsers help="Comma-separated browsers (chrome,firefox,edge,...)" default=chrome {
+            arg <BROWSERS>
+        }
+        flag --mode help="Container display mode (headless or xvfb)" default=headless {
+            arg <MODE>
+        }
+        flag --format help="Output format (dockerfile, compose, or both)" default=both {
+            arg <FORMAT>
+        }
+        flag --out help="Output directory" default=. {
+            arg <OUT>
+        }
+        flag --base-image {
+            arg <BASE_IMAGE>
+        }
+        flag --shm-size {
+            arg <SHM_SIZE>
+        }
+        flag --include-aliases bool_value=#true
+        flag --driver-version {
+            arg <DRIVER_VERSION>
+        }
+        flag --dry-run bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete browsers type=none
+        complete mode type=none
+        complete format type=none
+        complete out type=dir
+        complete base_image type=none
+        complete shm_size type=none
+        complete driver_version type=none
+        example "sbrs drivers container --browsers chrome,firefox --format both"
     }
     example "sbrs drivers list"
     example "sbrs drivers sync --dry-run"

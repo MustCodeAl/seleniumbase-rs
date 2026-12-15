@@ -6,7 +6,7 @@ description: "Every sbrs command with its arguments and flags, generated from th
 
 <Info>
 
-Generated from the usage spec of `sbrs` (`completions/sbrs.usage.kdl`) by `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec`. Do not edit it by hand. For the common commands by task, see the [CLI TL;DR](/ecosystem/cli/tldr); for the underlying Rust library modules (`seleniumbase_rs::cli`), see the [CLI Rust API reference](/api/cli).
+Generated from the usage spec of `sbrs` (`completions/sbrs.usage.kdl`) by `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec`. Do not edit it by hand. For the common commands by task, see the [CLI TL;DR](/ecosystem/cli/tldr).
 
 </Info>
 
@@ -60,9 +60,38 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs download-file`](#sbrs-download-file) | Download a file from a URL (browser download with an HTTP fallback). |
 | [`sbrs drag-and-drop`](#sbrs-drag-and-drop) | Drag one element onto another. |
 | [`sbrs drivers`](#sbrs-drivers) | Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads. |
+| [`sbrs drivers alias`](#sbrs-drivers-alias) | Manage saved driver launch aliases in driver_aliases.toml. |
+| [`sbrs drivers alias env`](#sbrs-drivers-alias-env) | Print shell export statements for a saved alias's env vars. |
+| [`sbrs drivers alias list`](#sbrs-drivers-alias-list) | List saved driver aliases. |
+| [`sbrs drivers alias remove`](#sbrs-drivers-alias-remove) | Remove a saved driver alias. |
+| [`sbrs drivers alias set`](#sbrs-drivers-alias-set) | Save or update a driver launch alias. |
+| [`sbrs drivers alias show`](#sbrs-drivers-alias-show) | Show a saved driver alias as JSON. |
+| [`sbrs drivers backup`](#sbrs-drivers-backup) | Create a portable .tar.gz or .zip backup of downloaded drivers and optional config/aliases. |
 | [`sbrs drivers clean`](#sbrs-drivers-clean) | Remove stale downloaded driver versions from ./downloaded_drivers/. |
+| [`sbrs drivers clone`](#sbrs-drivers-clone) | Clone a driver binary, versioned folder, or saved alias preset. |
+| [`sbrs drivers config`](#sbrs-drivers-config) | Inspect or modify persistent driver settings in drivers.toml. |
+| [`sbrs drivers config dir`](#sbrs-drivers-config-dir) |  |
+| [`sbrs drivers config path`](#sbrs-drivers-config-path) |  |
+| [`sbrs drivers config set`](#sbrs-drivers-config-set) |  |
+| [`sbrs drivers config show`](#sbrs-drivers-config-show) |  |
+| [`sbrs drivers config unset`](#sbrs-drivers-config-unset) |  |
+| [`sbrs drivers container`](#sbrs-drivers-container) | Generate a reproducible Dockerfile and/or compose.yaml for multi-browser containers. |
+| [`sbrs drivers doctor`](#sbrs-drivers-doctor) | Check browser/driver version alignment, permissions, broken symlinks, and directories. |
+| [`sbrs drivers env`](#sbrs-drivers-env) | Print effective driver environment variables (SB_DRIVERS_DIR, SB_DRIVER_PATH_DIR, etc.). |
+| [`sbrs drivers import`](#sbrs-drivers-import) | Restore drivers (and optional config/aliases) from a verified backup archive. |
+| [`sbrs drivers launch`](#sbrs-drivers-launch) | Launch a driver binary or saved alias with merged flags and log capture. |
 | [`sbrs drivers list`](#sbrs-drivers-list) | List installed browsers, their major versions, active driver status, and downloaded drivers. |
+| [`sbrs drivers logs`](#sbrs-drivers-logs) | Inspect, tail, or clean driver launch logs. |
+| [`sbrs drivers logs clean`](#sbrs-drivers-logs-clean) |  |
+| [`sbrs drivers logs dir`](#sbrs-drivers-logs-dir) |  |
+| [`sbrs drivers logs list`](#sbrs-drivers-logs-list) |  |
+| [`sbrs drivers logs path`](#sbrs-drivers-logs-path) |  |
+| [`sbrs drivers logs tail`](#sbrs-drivers-logs-tail) |  |
+| [`sbrs drivers patch`](#sbrs-drivers-patch) | Patch a chromedriver or Chrome binary to reduce detection surface. |
+| [`sbrs drivers path`](#sbrs-drivers-path) | Print the active installed or downloaded binary path for a driver. |
 | [`sbrs drivers sync`](#sbrs-drivers-sync) | Download matching WebDriver binaries for detected browsers (or --browser). |
+| [`sbrs drivers uninstall`](#sbrs-drivers-uninstall) | Uninstall a downloaded or installed WebDriver binary by version, channel, or --all. |
+| [`sbrs drivers update`](#sbrs-drivers-update) | Update one or all WebDriver binaries to a specific version or release channel. |
 | [`sbrs encrypt`](#sbrs-encrypt) | Encrypt text with a passphrase (AES-256-GCM); read from stdin if TEXT is omitted. |
 | [`sbrs extract-objects`](#sbrs-extract-objects) | Move the selectors of a Rust test into page objects in `page_objects.rs`. |
 | [`sbrs grid-hub`](#sbrs-grid-hub) | Start, stop, restart or check a Selenium Grid hub. |
@@ -141,6 +170,7 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs uc-click`](#sbrs-uc-click) | Perform a UC-mode click on an element. |
 | [`sbrs uc-type`](#sbrs-uc-type) | Perform UC-mode typing into an element. |
 | [`sbrs uncheck-if-checked`](#sbrs-uncheck-if-checked) | Uncheck a checkbox only if it is checked. |
+| [`sbrs upgrade`](#sbrs-upgrade) | Upgrade sbrs (and sibling sbrs-mcp / sbrs-dev binaries) to a newer release. |
 | [`sbrs url`](#sbrs-url) | Print the current URL. |
 | [`sbrs value`](#sbrs-value) | Print the value of a form element. |
 | [`sbrs version`](#sbrs-version) | Print the sbrs version, as `sbrs --version` does. |
@@ -167,6 +197,12 @@ WebDriver server URL (default: SB_WEBDRIVER_URL, else http://localhost:4444)
 Browser engine to launch (SB_BROWSER; default: chrome, or the config file's)
 
 One of: `chrome`, `chromium`, `edge`, `firefox`, `brave`, `comet`, `opera`, `vivaldi`, `safari`, `ie`, `cft`, `chs`
+
+</ParamField>
+
+<ParamField query="--vivaldi" type="boolean">
+
+Use Vivaldi (SB_BROWSER=vivaldi)
 
 </ParamField>
 
@@ -1846,9 +1882,11 @@ sbrs --url https://example.com drag-and-drop --source-css '#a' --target-css '#b'
 
 ## sbrs drivers
 
+Also: `driver`
+
 Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads.
 
-Covers Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chrome for Testing (cft), and chrome-headless-shell (chs). Use `--browser` or `SB_BROWSER` to scope `list` or `sync` to a single browser.
+Covers Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Comet, Chrome for Testing (cft), and chrome-headless-shell (chs). Use `--browser` or `SB_BROWSER` to scope `list` or `sync` to a single browser.
 
 ```bash Usage
 sbrs drivers <SUBCOMMAND>
@@ -1860,11 +1898,165 @@ sbrs drivers sync --dry-run
 sbrs drivers clean
 ```
 
+### sbrs drivers alias
+
+Manage saved driver launch aliases in driver_aliases.toml.
+
+```bash Usage
+sbrs drivers alias <SUBCOMMAND>
+```
+
+```bash Examples
+sbrs drivers alias list
+```
+
+#### sbrs drivers alias env
+
+Print shell export statements for a saved alias's env vars.
+
+```bash Usage
+sbrs drivers alias env <NAME>
+```
+
+**Arguments**
+
+<ParamField path="NAME" type="string" required>
+
+</ParamField>
+
+```bash Examples
+sbrs drivers alias env fast
+```
+
+#### sbrs drivers alias list
+
+List saved driver aliases.
+
+```bash Usage
+sbrs drivers alias list [--json]
+```
+
+**Flags**
+
+<ParamField query="--json" type="boolean">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers alias list
+```
+
+#### sbrs drivers alias remove
+
+Remove a saved driver alias.
+
+```bash Usage
+sbrs drivers alias remove <NAME>
+```
+
+**Arguments**
+
+<ParamField path="NAME" type="string" required>
+
+</ParamField>
+
+```bash Examples
+sbrs drivers alias remove fast
+```
+
+#### sbrs drivers alias set
+
+Save or update a driver launch alias.
+
+```bash Usage
+sbrs drivers alias set <FLAGS> <NAME> [-- FLAGS]…
+```
+
+**Arguments**
+
+<ParamField path="NAME" type="string" required>
+
+</ParamField>
+
+<ParamField path="FLAGS" type="string[]">
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--driver <DRIVER>" type="string" required>
+
+</ParamField>
+
+<ParamField query="--port <PORT>" type="string">
+
+</ParamField>
+
+<ParamField query="--env <K=V>" type="string[]">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers alias set fast --driver chromedriver --port 4444
+```
+
+#### sbrs drivers alias show
+
+Show a saved driver alias as JSON.
+
+```bash Usage
+sbrs drivers alias show <NAME>
+```
+
+**Arguments**
+
+<ParamField path="NAME" type="string" required>
+
+</ParamField>
+
+```bash Examples
+sbrs drivers alias show fast
+```
+
+### sbrs drivers backup
+
+Create a portable .tar.gz or .zip backup of downloaded drivers and optional config/aliases.
+
+```bash Usage
+sbrs drivers backup [FLAGS] <OUT>
+```
+
+**Arguments**
+
+<ParamField path="OUT" type="string" required>
+
+Output .tar.gz or .zip archive path
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--include-aliases" type="boolean">
+
+</ParamField>
+
+<ParamField query="--include-config" type="boolean">
+
+</ParamField>
+
+<ParamField query="--download-dir <DOWNLOAD_DIR>" type="string">
+
+Also: `--dir`
+
+</ParamField>
+
+```bash Examples
+sbrs drivers backup drivers-backup.tar.gz --include-aliases
+```
+
 ### sbrs drivers clean
 
 Remove stale downloaded driver versions from ./downloaded_drivers/.
-
-Keeps the newest versioned directory per driver family by default (--keep 1). Downloaded browsers (cft, chs, chromium) and Selenium Server jars are never removed.
 
 ```bash Usage
 sbrs drivers clean [FLAGS]
@@ -1874,19 +2066,29 @@ sbrs drivers clean [FLAGS]
 
 <ParamField query="--keep <COUNT>" type="string" default="1">
 
-Number of newest versioned folders to keep per driver family (default: 1).
+</ParamField>
+
+<ParamField query="--channel <CHANNEL>" type="string">
+
+Clean only drivers tagged with this channel
 
 </ParamField>
 
 <ParamField query="--all" type="boolean">
 
-Remove all downloaded driver versions and flat driver binaries (browsers and jars are kept).
-
 </ParamField>
 
 <ParamField query="--dry-run" type="boolean">
 
-Show what would be removed without deleting anything.
+</ParamField>
+
+<ParamField query="--download-dir <DOWNLOAD_DIR>" type="string">
+
+Also: `--dir`
+
+</ParamField>
+
+<ParamField query="--install-dir <INSTALL_DIR>" type="string">
 
 </ParamField>
 
@@ -1896,29 +2098,351 @@ sbrs drivers clean --keep 2 --dry-run
 sbrs drivers clean --all
 ```
 
-### sbrs drivers list
+### sbrs drivers clone
 
-Also: `ls`
-
-List installed browsers, their major versions, active driver status, and downloaded drivers.
-
-Inspects Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chrome for Testing (cft), and chrome-headless-shell (chs), or only the browser named by the global --browser option or SB_BROWSER.
+Clone a driver binary, versioned folder, or saved alias preset.
 
 ```bash Usage
-sbrs drivers list [--json] [--installed-only]
+sbrs drivers clone [--patch] <SOURCE> <DEST>
+```
+
+**Arguments**
+
+<ParamField path="SOURCE" type="string" required>
+
+</ParamField>
+
+<ParamField path="DEST" type="string" required>
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--patch" type="boolean">
+
+Patch the cloned binary with ChromedriverPatcher
+
+</ParamField>
+
+```bash Examples
+sbrs drivers clone ./chromedriver ./chromedriver-patched --patch
+```
+
+### sbrs drivers config
+
+Inspect or modify persistent driver settings in drivers.toml.
+
+```bash Usage
+sbrs drivers config <SUBCOMMAND>
+```
+
+```bash Examples
+sbrs drivers config show
+```
+
+#### sbrs drivers config dir
+
+```bash Usage
+sbrs drivers config dir
+```
+
+```bash Examples
+sbrs drivers config dir
+```
+
+#### sbrs drivers config path
+
+```bash Usage
+sbrs drivers config path
+```
+
+```bash Examples
+sbrs drivers config path
+```
+
+#### sbrs drivers config set
+
+```bash Usage
+sbrs drivers config set <KEY> <VALUE>
+```
+
+**Arguments**
+
+<ParamField path="KEY" type="string" required>
+
+</ParamField>
+
+<ParamField path="VALUE" type="string" required>
+
+</ParamField>
+
+```bash Examples
+sbrs drivers config set default_channel beta
+```
+
+#### sbrs drivers config show
+
+```bash Usage
+sbrs drivers config show [--json]
 ```
 
 **Flags**
 
 <ParamField query="--json" type="boolean">
 
-Emit machine-readable JSON instead of a table.
+</ParamField>
+
+```bash Examples
+sbrs drivers config show
+```
+
+#### sbrs drivers config unset
+
+```bash Usage
+sbrs drivers config unset <KEY>
+```
+
+**Arguments**
+
+<ParamField path="KEY" type="string" required>
+
+</ParamField>
+
+```bash Examples
+sbrs drivers config unset default_channel
+```
+
+### sbrs drivers container
+
+Generate a reproducible Dockerfile and/or compose.yaml for multi-browser containers.
+
+```bash Usage
+sbrs drivers container [FLAGS]
+```
+
+**Flags**
+
+<ParamField query="--browsers <BROWSERS>" type="string" default="chrome">
+
+Comma-separated browsers (chrome,firefox,edge,...)
+
+</ParamField>
+
+<ParamField query="--mode <MODE>" type="string" default="headless">
+
+Container display mode (headless or xvfb)
+
+</ParamField>
+
+<ParamField query="--format <FORMAT>" type="string" default="both">
+
+Output format (dockerfile, compose, or both)
+
+</ParamField>
+
+<ParamField query="--out <OUT>" type="string" default=".">
+
+Output directory
+
+</ParamField>
+
+<ParamField query="--base-image <BASE_IMAGE>" type="string">
+
+</ParamField>
+
+<ParamField query="--shm-size <SHM_SIZE>" type="string">
+
+</ParamField>
+
+<ParamField query="--include-aliases" type="boolean">
+
+</ParamField>
+
+<ParamField query="--driver-version <DRIVER_VERSION>" type="string">
+
+</ParamField>
+
+<ParamField query="--dry-run" type="boolean">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers container --browsers chrome,firefox --format both
+```
+
+### sbrs drivers doctor
+
+Check browser/driver version alignment, permissions, broken symlinks, and directories.
+
+```bash Usage
+sbrs drivers doctor [FLAGS]
+```
+
+**Flags**
+
+<ParamField query="--fix" type="boolean">
+
+Repair missing directories, permissions, and broken symlinks
+
+</ParamField>
+
+<ParamField query="--download-dir <DOWNLOAD_DIR>" type="string">
+
+Also: `--dir`
+
+</ParamField>
+
+<ParamField query="--install-dir <INSTALL_DIR>" type="string">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers doctor --fix
+```
+
+### sbrs drivers env
+
+Print effective driver environment variables (SB_DRIVERS_DIR, SB_DRIVER_PATH_DIR, etc.).
+
+```bash Usage
+sbrs drivers env [--shell <SHELL>] [--json]
+```
+
+**Flags**
+
+<ParamField query="--shell <SHELL>" type="string" default="sh">
+
+Shell syntax (sh, fish, powershell)
+
+</ParamField>
+
+<ParamField query="--json" type="boolean">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers env --shell sh
+```
+
+### sbrs drivers import
+
+Also: `restore`
+
+Restore drivers (and optional config/aliases) from a verified backup archive.
+
+```bash Usage
+sbrs drivers import [FLAGS] <SOURCE>
+```
+
+**Arguments**
+
+<ParamField path="SOURCE" type="string" required>
+
+Source .tar.gz or .zip backup archive
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--restore-aliases" type="boolean">
+
+</ParamField>
+
+<ParamField query="--restore-config" type="boolean">
+
+</ParamField>
+
+<ParamField query="--download-dir <DOWNLOAD_DIR>" type="string">
+
+Also: `--dir`
+
+</ParamField>
+
+```bash Examples
+sbrs drivers import drivers-backup.tar.gz
+```
+
+### sbrs drivers launch
+
+Launch a driver binary or saved alias with merged flags and log capture.
+
+```bash Usage
+sbrs drivers launch [FLAGS] <TARGET> [-- FLAGS]…
+```
+
+**Arguments**
+
+<ParamField path="TARGET" type="string" required>
+
+Driver name, binary path, or saved alias
+
+</ParamField>
+
+<ParamField path="FLAGS" type="string[]">
+
+Extra flags passed to the driver
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--port <PORT>" type="string">
+
+Port to pass as --port=&lt;PORT>
+
+</ParamField>
+
+<ParamField query="--log-dir <LOG_DIR>" type="string">
+
+Override driver log directory
+
+</ParamField>
+
+<ParamField query="--download-dir <DOWNLOAD_DIR>" type="string">
+
+Also: `--dir`
+
+</ParamField>
+
+<ParamField query="--install-dir <INSTALL_DIR>" type="string">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers launch chromedriver --port 4444
+```
+
+### sbrs drivers list
+
+Also: `ls`
+
+List installed browsers, their major versions, active driver status, and downloaded drivers.
+
+```bash Usage
+sbrs drivers list [FLAGS]
+```
+
+**Flags**
+
+<ParamField query="--json" type="boolean">
 
 </ParamField>
 
 <ParamField query="--installed-only" type="boolean">
 
-Show only browsers detected on this machine.
+</ParamField>
+
+<ParamField query="--download-dir <DOWNLOAD_DIR>" type="string">
+
+Override driver download directory
+
+Also: `--dir`
+
+</ParamField>
+
+<ParamField query="--install-dir <INSTALL_DIR>" type="string">
+
+Override driver PATH install directory (SB_DRIVER_PATH_DIR)
 
 </ParamField>
 
@@ -1928,29 +2452,213 @@ sbrs drivers list --installed-only
 sbrs drivers list --json
 ```
 
+### sbrs drivers logs
+
+Inspect, tail, or clean driver launch logs.
+
+```bash Usage
+sbrs drivers logs [--log-dir <LOG_DIR>] <SUBCOMMAND>
+```
+
+```bash Examples
+sbrs drivers logs list
+```
+
+#### sbrs drivers logs clean
+
+```bash Usage
+sbrs drivers logs clean [--keep <KEEP>] [--all]
+```
+
+**Flags**
+
+<ParamField query="--keep <KEEP>" type="string" default="5">
+
+</ParamField>
+
+<ParamField query="--all" type="boolean">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers logs clean --keep 5
+```
+
+#### sbrs drivers logs dir
+
+```bash Usage
+sbrs drivers logs dir
+```
+
+```bash Examples
+sbrs drivers logs dir
+```
+
+#### sbrs drivers logs list
+
+```bash Usage
+sbrs drivers logs list [--json]
+```
+
+**Flags**
+
+<ParamField query="--json" type="boolean">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers logs list
+```
+
+#### sbrs drivers logs path
+
+```bash Usage
+sbrs drivers logs path [DRIVER]
+```
+
+**Arguments**
+
+<ParamField path="DRIVER" type="string">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers logs path chromedriver
+```
+
+#### sbrs drivers logs tail
+
+```bash Usage
+sbrs drivers logs tail [--lines <LINES>] [DRIVER]
+```
+
+**Arguments**
+
+<ParamField path="DRIVER" type="string">
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--lines <LINES>" type="string" default="50">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers logs tail chromedriver --lines 50
+```
+
+### sbrs drivers patch
+
+Patch a chromedriver or Chrome binary to reduce detection surface.
+
+```bash Usage
+sbrs drivers patch [FLAGS] <TARGET>
+```
+
+**Arguments**
+
+<ParamField path="TARGET" type="string" required>
+
+Path to chromedriver or chrome binary
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--preset <PRESET>" type="string">
+
+Named patch preset
+
+One of: `balanced`, `all`, `aggressive`, `chrome-binary`
+
+</ParamField>
+
+<ParamField query="--out <OUT>" type="string">
+
+Output path for patched binary
+
+</ParamField>
+
+<ParamField query="--in-place" type="boolean">
+
+Patch target binary in place
+
+</ParamField>
+
+```bash Examples
+sbrs drivers patch ./chromedriver --in-place
+```
+
+### sbrs drivers path
+
+Print the active installed or downloaded binary path for a driver.
+
+```bash Usage
+sbrs drivers path [--download-dir <DOWNLOAD_DIR>] [--install-dir <INSTALL_DIR>] [NAME]
+```
+
+**Arguments**
+
+<ParamField path="NAME" type="string">
+
+Driver name (defaults to --browser's driver)
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--download-dir <DOWNLOAD_DIR>" type="string">
+
+Also: `--dir`
+
+</ParamField>
+
+<ParamField query="--install-dir <INSTALL_DIR>" type="string">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers path chromedriver
+```
+
 ### sbrs drivers sync
 
 Download matching WebDriver binaries for detected browsers (or --browser).
 
-Skips browsers whose active driver already matches, and skips Safari (which uses macOS's built-in /usr/bin/safaridriver). Pass --dry-run to preview what would be downloaded without touching the network.
-
 ```bash Usage
-sbrs drivers sync [--dry-run] [-p --path]
+sbrs drivers sync [FLAGS]
 ```
 
 **Flags**
 
 <ParamField query="--dry-run" type="boolean">
 
-Preview which drivers would be installed without downloading anything.
-
 </ParamField>
 
 <ParamField query="--path" type="boolean">
 
-Also copy each synced driver into SB_DRIVER_PATH_DIR (else /usr/local/bin).
-
 Also: `-p`
+
+</ParamField>
+
+<ParamField query="--download-dir <DOWNLOAD_DIR>" type="string">
+
+Override driver download directory
+
+Also: `--dir`
+
+</ParamField>
+
+<ParamField query="--install-dir <INSTALL_DIR>" type="string">
+
+Override driver PATH install directory (SB_DRIVER_PATH_DIR)
+
+</ParamField>
+
+<ParamField query="--channel <CHANNEL>" type="string">
+
+Release channel (stable, beta, dev, canary)
 
 </ParamField>
 
@@ -1958,6 +2666,118 @@ Also: `-p`
 sbrs drivers sync
 sbrs --browser brave drivers sync
 sbrs drivers sync --dry-run
+```
+
+### sbrs drivers uninstall
+
+Also: `remove`, `rm`
+
+Uninstall a downloaded or installed WebDriver binary by version, channel, or --all.
+
+```bash Usage
+sbrs drivers uninstall [FLAGS] <NAME>
+```
+
+**Arguments**
+
+<ParamField path="NAME" type="string" required>
+
+Driver name to uninstall
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--version <VERSION>" type="string">
+
+Uninstall only this version
+
+</ParamField>
+
+<ParamField query="--channel <CHANNEL>" type="string">
+
+Uninstall only this channel (stable, beta, dev, canary)
+
+</ParamField>
+
+<ParamField query="--all" type="boolean">
+
+Remove all versions and PATH-installed binary
+
+</ParamField>
+
+<ParamField query="--download-dir <DOWNLOAD_DIR>" type="string">
+
+Also: `--dir`
+
+</ParamField>
+
+<ParamField query="--install-dir <INSTALL_DIR>" type="string">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers uninstall chromedriver --all
+```
+
+### sbrs drivers update
+
+Update one or all WebDriver binaries to a specific version or release channel.
+
+```bash Usage
+sbrs drivers update [FLAGS] [NAME]
+```
+
+**Arguments**
+
+<ParamField path="NAME" type="string">
+
+Driver name (chromedriver, msedgedriver, geckodriver, uc_driver)
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--force" type="boolean">
+
+Force re-download even if already present
+
+</ParamField>
+
+<ParamField query="--version <VERSION>" type="string">
+
+Target driver version
+
+</ParamField>
+
+<ParamField query="--channel <CHANNEL>" type="string">
+
+Release channel (stable, beta, dev, canary)
+
+</ParamField>
+
+<ParamField query="--dry-run" type="boolean">
+
+</ParamField>
+
+<ParamField query="--path" type="boolean">
+
+Also: `-p`
+
+</ParamField>
+
+<ParamField query="--download-dir <DOWNLOAD_DIR>" type="string">
+
+Also: `--dir`
+
+</ParamField>
+
+<ParamField query="--install-dir <INSTALL_DIR>" type="string">
+
+</ParamField>
+
+```bash Examples
+sbrs drivers update chromedriver --channel beta
 ```
 
 ## sbrs encrypt
@@ -2483,7 +3303,7 @@ Download a driver or a browser into ./downloaded_drivers/ (Python's `sbrs get`).
 Without a version, chromedriver and edgedriver match the installed browser's major version (honoring `--browser` / `SB_BROWSER`, so `--browser brave`, `--browser opera`, `--browser vivaldi`, and `--browser chromium` match that browser's major version, `--browser edge` downloads msedgedriver, and `--browser firefox` downloads geckodriver), and geckodriver fetches the newest release. uc_driver is chromedriver patched for UC mode; cft, chs and chromium are browsers, and chromium takes a snapshot --revision instead of a version.
 
 ```bash Usage
-sbrs install [-p --path] [--revision <REVISION>] <DRIVER> [VERSION]
+sbrs install [FLAGS] <DRIVER> [VERSION]
 ```
 
 **Arguments**
@@ -2515,6 +3335,20 @@ Also: `-p`
 <ParamField query="--revision <REVISION>" type="string">
 
 The Chromium snapshot to take (chromium only); the newest when left out.
+
+</ParamField>
+
+<ParamField query="--download-dir <DOWNLOAD_DIR>" type="string">
+
+Override driver download directory.
+
+Also: `--dir`
+
+</ParamField>
+
+<ParamField query="--install-dir <INSTALL_DIR>" type="string">
+
+Override driver PATH install directory (SB_DRIVER_PATH_DIR).
 
 </ParamField>
 
@@ -5609,6 +6443,60 @@ CSS selector for the target element
 
 ```bash Examples
 sbrs --url https://example.com uncheck-if-checked --css '#agree'
+```
+
+## sbrs upgrade
+
+Also: `update`
+
+Upgrade sbrs (and sibling sbrs-mcp / sbrs-dev binaries) to a newer release.
+
+```bash Usage
+sbrs upgrade [FLAGS]
+```
+
+**Flags**
+
+<ParamField query="--check" type="boolean">
+
+Check whether a newer release is available without installing
+
+</ParamField>
+
+<ParamField query="--dry-run" type="boolean">
+
+Show what would be run or replaced without changing anything
+
+</ParamField>
+
+<ParamField query="--version <VERSION>" type="string">
+
+Target release tag or version (e.g. v0.9.0)
+
+</ParamField>
+
+<ParamField query="--method <METHOD>" type="string" default="auto">
+
+Override auto-detected install method
+
+One of: `auto`, `homebrew`, `mise`, `binstall`, `cargo`, `archive`
+
+</ParamField>
+
+<ParamField query="--force" type="boolean">
+
+Upgrade even if the current version matches the target
+
+</ParamField>
+
+<ParamField query="--json" type="boolean">
+
+Emit machine-readable JSON output
+
+</ParamField>
+
+```bash Examples
+sbrs upgrade --check
 ```
 
 ## sbrs url

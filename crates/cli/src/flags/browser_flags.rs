@@ -371,7 +371,10 @@ mod tests {
             .iter()
             .filter(|flag| flag.path == "sbrs" && !is_builtin(flag))
         {
-            if flag.longs == ["plugin-opt"] || flag.longs == ["no-plugins"] {
+            if flag.longs == ["plugin-opt"]
+                || flag.longs == ["no-plugins"]
+                || flag.longs == ["vivaldi"]
+            {
                 continue;
             }
             assert!(

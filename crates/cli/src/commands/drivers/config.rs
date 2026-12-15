@@ -1,0 +1,337 @@
+//! Persistent driver configuration (`<config_dir>/drivers.toml`) and `sbrs drivers config|env`.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde_json::json;
+
+use super::DriverPaths;
+
+/// Persistent settings stored in `drivers.toml`.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct DriversConfig {
+    pub(crate) download_dir: Option<String>,
+    pub(crate) install_dir: Option<String>,
+    pub(crate) log_dir: Option<String>,
+    pub(crate) default_channel: Option<String>,
+    pub(crate) default_browser: Option<String>,
+    pub(crate) env: BTreeMap<String, String>,
+}
+
+impl DriversConfig {
+    /// Loads `drivers.toml` from `path`, returning defaults when absent.
+    pub(crate) fn load(path: &Path) -> Result<Self, String> {
+        let text = match fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+        };
+        Self::parse(&text).map_err(|e| format!("invalid {}: {e}", path.display()))
+    }
+
+    /// Saves `drivers.toml` to `path`, creating parent directories as needed.
+    pub(crate) fn save(&self, path: &Path) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+        }
+        fs::write(path, self.render()).map_err(|e| format!("cannot write {}: {e}", path.display()))
+    }
+
+    pub(crate) fn parse(text: &str) -> Result<Self, String> {
+        let mut cfg = Self::default();
+        let mut in_env = false;
+        for (idx, raw) in text.lines().enumerate() {
+            let line = strip_toml_comment(raw).trim();
+            if line.is_empty() {
+                continue;
+            }
+            if line.starts_with('[') && line.ends_with(']') {
+                let section = line[1..line.len() - 1].trim();
+                in_env = section == "env";
+                continue;
+            }
+            let Some((key, val)) = line.split_once('=') else {
+                return Err(format!("line {}: expected `key = \"value\"`", idx + 1));
+            };
+            let key = key.trim();
+            let parsed = unquote_toml(val.trim())
+                .ok_or_else(|| format!("line {}: invalid string value", idx + 1))?;
+            if in_env {
+                cfg.env.insert(key.to_owned(), parsed);
+            } else {
+                cfg.set_key(key, &parsed)?;
+            }
+        }
+        Ok(cfg)
+    }
+
+    pub(crate) fn render(&self) -> String {
+        let mut lines = Vec::new();
+        if let Some(v) = &self.download_dir {
+            lines.push(format!("download_dir = {}", quote_toml(v)));
+        }
+        if let Some(v) = &self.install_dir {
+            lines.push(format!("install_dir = {}", quote_toml(v)));
+        }
+        if let Some(v) = &self.log_dir {
+            lines.push(format!("log_dir = {}", quote_toml(v)));
+        }
+        if let Some(v) = &self.default_channel {
+            lines.push(format!("default_channel = {}", quote_toml(v)));
+        }
+        if let Some(v) = &self.default_browser {
+            lines.push(format!("default_browser = {}", quote_toml(v)));
+        }
+        if !self.env.is_empty() {
+            if !lines.is_empty() {
+                lines.push(String::new());
+            }
+            lines.push("[env]".to_owned());
+            for (k, v) in &self.env {
+                lines.push(format!("{k} = {}", quote_toml(v)));
+            }
+        }
+        if lines.is_empty() {
+            String::new()
+        } else {
+            let mut out = lines.join("\n");
+            out.push('\n');
+            out
+        }
+    }
+
+    pub(crate) fn set_key(&mut self, key: &str, value: &str) -> Result<(), String> {
+        if let Some(env_key) = key.strip_prefix("env.") {
+            if env_key.is_empty() {
+                return Err("env key cannot be empty".to_owned());
+            }
+            self.env.insert(env_key.to_owned(), value.to_owned());
+            return Ok(());
+        }
+        match key {
+            "download_dir" => self.download_dir = Some(value.to_owned()),
+            "install_dir" => self.install_dir = Some(value.to_owned()),
+            "log_dir" => self.log_dir = Some(value.to_owned()),
+            "default_channel" => self.default_channel = Some(value.to_owned()),
+            "default_browser" => self.default_browser = Some(value.to_owned()),
+            other => {
+                return Err(format!(
+                    "unknown config key `{other}`; valid keys: download_dir, install_dir, log_dir, default_channel, default_browser, env.<KEY>"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn unset_key(&mut self, key: &str) -> Result<bool, String> {
+        if let Some(env_key) = key.strip_prefix("env.") {
+            return Ok(self.env.remove(env_key).is_some());
+        }
+        let had = match key {
+            "download_dir" => self.download_dir.take().is_some(),
+            "install_dir" => self.install_dir.take().is_some(),
+            "log_dir" => self.log_dir.take().is_some(),
+            "default_channel" => self.default_channel.take().is_some(),
+            "default_browser" => self.default_browser.take().is_some(),
+            other => return Err(format!("unknown config key `{other}`")),
+        };
+        Ok(had)
+    }
+}
+
+pub(crate) fn strip_toml_comment(line: &str) -> &str {
+    let mut in_quote = false;
+    let mut escaped = false;
+    for (i, b) in line.bytes().enumerate() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if in_quote && b == b'\\' {
+            escaped = true;
+            continue;
+        }
+        if b == b'"' {
+            in_quote = !in_quote;
+            continue;
+        }
+        if b == b'#' && !in_quote {
+            return &line[..i];
+        }
+    }
+    line
+}
+
+pub(crate) fn quote_toml(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
+}
+
+pub(crate) fn unquote_toml(raw: &str) -> Option<String> {
+    let s = raw.trim();
+    if let Some(inner) = s.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
+        return Some(inner.to_owned());
+    }
+    let inner = s.strip_prefix('"')?.strip_suffix('"')?;
+    let mut out = String::with_capacity(inner.len());
+    let mut chars = inner.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        match chars.next()? {
+            '\\' => out.push('\\'),
+            '"' => out.push('"'),
+            'n' => out.push('\n'),
+            'r' => out.push('\r'),
+            't' => out.push('\t'),
+            other => out.push(other),
+        }
+    }
+    Some(out)
+}
+
+pub(crate) fn default_config_dir() -> PathBuf {
+    if let Some(explicit) = std::env::var_os("SB_DRIVER_CONFIG_DIR").filter(|v| !v.is_empty()) {
+        return PathBuf::from(explicit);
+    }
+    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+        return PathBuf::from(xdg).join("seleniumbase-rs");
+    }
+    dirs::config_dir()
+        .unwrap_or_else(|| {
+            dirs::home_dir()
+                .unwrap_or_else(|| PathBuf::from("."))
+                .join(".config")
+        })
+        .join("seleniumbase-rs")
+}
+
+/// Runs `sbrs drivers config {dir, path, show, set, unset}`.
+pub(crate) fn run_config(
+    sub: &crate::DriversConfigCommand,
+    paths: &DriverPaths,
+    out: &mut dyn Write,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let config_path = paths.config_dir.join("drivers.toml");
+    match sub {
+        crate::DriversConfigCommand::Dir => {
+            writeln!(out, "{}", paths.config_dir.display())?;
+        }
+        crate::DriversConfigCommand::Path => {
+            writeln!(out, "{}", config_path.display())?;
+        }
+        crate::DriversConfigCommand::Show { json } => {
+            let cfg = DriversConfig::load(&config_path)?;
+            if *json {
+                let val = json!({
+                    "download_dir": cfg.download_dir,
+                    "install_dir": cfg.install_dir,
+                    "log_dir": cfg.log_dir,
+                    "default_channel": cfg.default_channel,
+                    "default_browser": cfg.default_browser,
+                    "env": cfg.env,
+                });
+                writeln!(out, "{}", serde_json::to_string_pretty(&val)?)?;
+            } else {
+                let rendered = cfg.render();
+                if rendered.is_empty() {
+                    writeln!(
+                        out,
+                        "(no driver config overrides in {})",
+                        config_path.display()
+                    )?;
+                } else {
+                    write!(out, "{rendered}")?;
+                }
+            }
+        }
+        crate::DriversConfigCommand::Set { key, value } => {
+            let mut cfg = DriversConfig::load(&config_path)?;
+            cfg.set_key(key, value)?;
+            cfg.save(&config_path)?;
+            writeln!(out, "Set {key} = {value} in {}", config_path.display())?;
+        }
+        crate::DriversConfigCommand::Unset { key } => {
+            let mut cfg = DriversConfig::load(&config_path)?;
+            let removed = cfg.unset_key(key)?;
+            if removed {
+                cfg.save(&config_path)?;
+                writeln!(out, "Unset {key} in {}", config_path.display())?;
+            } else {
+                writeln!(out, "{key} was not set in {}", config_path.display())?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Runs `sbrs drivers env [--shell ...] [--json]`.
+pub(crate) fn run_env(
+    shell: &str,
+    json: bool,
+    paths: &DriverPaths,
+    cfg: &DriversConfig,
+    out: &mut dyn Write,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut vars: BTreeMap<String, String> = BTreeMap::new();
+    vars.insert(
+        "SB_DRIVERS_DIR".to_owned(),
+        paths.download_dir.display().to_string(),
+    );
+    vars.insert(
+        "SB_DRIVER_PATH_DIR".to_owned(),
+        paths.install_dir.display().to_string(),
+    );
+    vars.insert(
+        "SB_DRIVER_LOG_DIR".to_owned(),
+        paths.log_dir.display().to_string(),
+    );
+    vars.insert(
+        "SB_DRIVER_CONFIG_DIR".to_owned(),
+        paths.config_dir.display().to_string(),
+    );
+    if let Some(browser) = std::env::var("SB_BROWSER")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| cfg.default_browser.clone())
+    {
+        vars.insert("SB_BROWSER".to_owned(), browser);
+    }
+    for (k, v) in &cfg.env {
+        vars.insert(k.clone(), v.clone());
+    }
+
+    if json {
+        writeln!(out, "{}", serde_json::to_string_pretty(&vars)?)?;
+        return Ok(());
+    }
+
+    let shell_norm = shell.trim().to_ascii_lowercase();
+    for (k, v) in &vars {
+        match shell_norm.as_str() {
+            "fish" => writeln!(out, "set -gx {k} {};", quote_toml(v))?,
+            "powershell" | "pwsh" => {
+                writeln!(out, "$env:{k} = '{}'", v.replace('\'', "''"))?;
+            }
+            _ => writeln!(out, "export {k}={}", quote_toml(v))?,
+        }
+    }
+    Ok(())
+}

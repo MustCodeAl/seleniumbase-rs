@@ -46,6 +46,8 @@ mod runner;
 #[path = "files/tomlfile.rs"]
 mod tomlfile;
 mod upgrade;
+#[path = "files/yamlfile.rs"]
+mod yamlfile;
 
 #[cfg(test)]
 mod tests;
