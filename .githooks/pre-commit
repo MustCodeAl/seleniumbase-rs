@@ -34,6 +34,10 @@ synced_targets=(
   "docs/guides/get-started/building.mdx"
   "docs/ecosystem/cli/usage.mdx"
   "docs/api/api_reference.mdx"
+  "docs/api/cli.mdx"
+  "docs/plugins/overview.mdx"
+  "docs/docs.json"
+  "plugins/seleniumbase-rs/skills/seleniumbase-rs/SKILL.md"
   "docs/contributing/overview.mdx"
   "docs/contributing/developer-guide.mdx"
   "docs/contributing/from-source.mdx"
@@ -44,6 +48,7 @@ synced_targets=(
 
 if [ "${SBRS_HOOK_CHECK_ONLY:-0}" = "1" ]; then
   python3 -I -B scripts/sync_docs_metadata.py --check
+  python3 -m json.tool docs/docs.json > /dev/null
   python3 -I -B tools/docs_layout_tree.py --check
   if [ "$parity_staged" -eq 1 ]; then
     tmp_parity=$(mktemp)

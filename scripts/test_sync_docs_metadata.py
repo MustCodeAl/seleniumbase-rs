@@ -308,7 +308,7 @@ class SyncDocsMetadataTests(unittest.TestCase):
         self.assertIn("commands", meta.cli_modules)
         self.assertIn("scripts", meta.cli_modules)
         drifted: list[str] = []
-        sdm.sync_plugin_rev_refs(REPO_ROOT, meta.plugins_rev, write=False, drifted=drifted)
+        sdm.sync_plugin_rev_refs(REPO_ROOT, meta.plugins_rev, meta.plugins_version, write=False, drifted=drifted)
         self.assertEqual(drifted, [], msg=f"Stale plugin rev in docs/plugins: {drifted}")
 
     def test_live_repo_check_is_clean(self) -> None:
@@ -467,6 +467,78 @@ class SyncDocsMetadataTests(unittest.TestCase):
 
             # 3. Missing required section marker.
             _write(root / "docs" / "api" / "api_reference.mdx", "---\ntitle: \"API\"\n---\n")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=False), 2)
+
+    def test_release_tag_and_plugin_rev_sync(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _build_fixture_repo(root)
+            _write(
+                root / "docs" / "guides" / "intro.mdx",
+                'seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.14.0" }\n',
+            )
+            _write(
+                root / "docs" / "changelog.mdx",
+                'seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.10.0" }\n',
+            )
+            _write(
+                root / "docs" / "docs.json",
+                json.dumps({"agentSetup": [{"copy": "Set up seleniumbase-rs v0.14.0 here."}]}) + "\n",
+            )
+            _write(
+                root / "plugins" / "seleniumbase-rs" / "skills" / "seleniumbase-rs" / "SKILL.md",
+                'Use seleniumbase-rs v0.14.0:\nseleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.14.0" }\n',
+            )
+            old_sha = "a" * 40
+            new_sha = "b" * 40
+            _write(
+                root / "docs" / "plugins" / "api" / "host.mdx",
+                f'rev = "{old_sha}" (version `0.1`).\n',
+            )
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=True), 0)
+
+            self.assertIn('tag = "v0.15.0"', (root / "docs" / "guides" / "intro.mdx").read_text())
+            self.assertIn('tag = "v0.10.0"', (root / "docs" / "changelog.mdx").read_text())
+            self.assertIn("seleniumbase-rs v0.15.0", (root / "docs" / "docs.json").read_text())
+            skill = (root / "plugins" / "seleniumbase-rs" / "skills" / "seleniumbase-rs" / "SKILL.md").read_text()
+            self.assertIn("seleniumbase-rs v0.15.0", skill)
+            self.assertIn('tag = "v0.15.0"', skill)
+
+            drifted: list[str] = []
+            sdm.sync_plugin_rev_refs(root, new_sha, "0.13", write=True, drifted=drifted)
+            host_txt = (root / "docs" / "plugins" / "api" / "host.mdx").read_text()
+            self.assertIn(new_sha, host_txt)
+            self.assertIn("(version `0.13`).", host_txt)
+
+    def test_stale_docs_lint_and_upstream_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _build_fixture_repo(root)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=True), 0)
+
+            # Historical docs are excluded from stale-docs lint.
+            _write(root / "docs" / "design" / "old.mdx", "seleniumbase-rs-plugin-tor 06669044\n")
+            _write(root / "docs" / "changelog.mdx", "seleniumbase_rs::evasion SB_PDB\n")
+            self.assertEqual(sdm.check_stale_docs(root), [])
+
+            # Active docs fail loudly with file:line.
+            _write(
+                root / "docs" / "guides" / "bad.mdx",
+                "LaunchOptions::builder().fingerprint(&fp)\nhttps://kiro.ai/docs/mcp\n",
+            )
+            hits = sdm.check_stale_docs(root)
+            self.assertEqual(len(hits), 2)
+            self.assertIn("docs/guides/bad.mdx:1:", hits[0])
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=False), 1)
+
+            # UPSTREAM_SELENIUMBASE_VERSION mismatch exits 2.
+            (root / "docs" / "guides" / "bad.mdx").unlink()
+            _write(root / "src" / "lib.rs", 'pub const UPSTREAM_SELENIUMBASE_VERSION: &str = "4.0.0";\n')
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(sdm.run_sync(root, write=False), 2)
 
