@@ -351,6 +351,13 @@ tabs together managed **239 clicks a second**. Profiling exposed two bottlenecks
 flowchart TB
   A["Before: pointer move"] --> B["wait for move ack (1 to 2 frames, ~33 ms)"] --> C["press"] --> D["release"]
   E["After: pointer move, press, and release sent back to back"] --> F["awaited together (0.46 ms M1 / 2.30 ms 2-vCPU Linux)"]
+
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+  classDef ok fill:#052E16,stroke:#22C55E,color:#DCFCE7,stroke-width:1.5px
+  class A,C,D base
+  class B caution
+  class E,F ok
 ```
 
 *How a click was sent before and after batching pointer dispatch.*

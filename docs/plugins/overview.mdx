@@ -309,6 +309,11 @@ flowchart LR
     B --> C["on_browser<br/>(browser-level commands)"]
     C --> D["for every tab:<br/>packages, then on_page_created"]
     D --> E["on_close<br/>(once per launch)"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class A,D,E base
+    class B,C remote
 ```
 
 *The hooks, in the order they run*

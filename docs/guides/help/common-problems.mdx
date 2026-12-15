@@ -127,6 +127,13 @@ flowchart TD
   M -- yes --> D["Download the driver of Chrome's milestone into downloaded_drivers/"]
   M -- no --> L["Launch downloaded_drivers/chromedriver on a free port"]
   D --> L
+
+  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+  class A accent
+  class N,U,V,D,L base
+  class B,C,M caution
 ```
 
 *How BaseCase::new finds or starts a chromedriver*

@@ -136,9 +136,13 @@ fn no_alert_was_open(error: &SeleniumBaseError) -> bool {
 
 ```mermaid
 sequenceDiagram
-    participant T as BaseCase Test
-    participant D as chromedriver
-    participant B as Chrome
+    box rgba(206, 66, 43, 0.08)
+        participant T as BaseCase Test
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant D as chromedriver
+        participant B as Chrome
+    end
     T->>D: POST /session/{id}/element  {"using": "css selector", "value": "button.go"}
     D->>B: find the element
     B-->>D: element
@@ -244,8 +248,12 @@ asking for the next element:
 
 ```mermaid
 sequenceDiagram
-    participant T as Test
-    participant P as Page JavaScript
+    box rgba(206, 66, 43, 0.08)
+        participant T as Test
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant P as Page JavaScript
+    end
     T->>P: click "Search"
     Note over P: starts a request to the server
     T->>P: find the first result

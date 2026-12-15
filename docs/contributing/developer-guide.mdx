@@ -1086,6 +1086,11 @@ flowchart TD
     BS --> SES
     PB --> SES
     SES --> SR
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class SO,FP,LA,BS,PB,SR base
+    class BC,CP,SES remote
 ```
 
 Use these through `BaseCase::activate_cdp_mode(url)` or by setting
@@ -1399,6 +1404,11 @@ flowchart LR
     J["JSON file"] --> P["ProfileParams"]
     P -->|"to_fingerprint()"| F["Fingerprint"]
     P -->|"to_browser_config()"| B["BrowserConfig (holds that Fingerprint)"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class J,P,F base
+    class B remote
 ```
 
 When adding a new JSON field:

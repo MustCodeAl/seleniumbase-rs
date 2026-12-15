@@ -22,9 +22,13 @@ a fake and record it as a HAR file.
 
 ```mermaid
 sequenceDiagram
-    participant B as Browser
-    participant R as DNS resolver
-    participant S as Server
+    box rgba(206, 66, 43, 0.08)
+        participant B as Browser
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant R as DNS resolver
+        participant S as Server
+    end
     B->>R: what is the address of shop.example.com?
     R-->>B: 203.0.113.7
     B->>S: TCP connect to 203.0.113.7 port 443
@@ -62,6 +66,11 @@ flowchart TB
     B --> C["Transport: TCP or UDP"]
     C --> D["Network: IP, addresses and routing"]
     D --> E["Link: Wi-Fi, Ethernet, cable"]
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    class A accent
+    class B,C,D,E base
 ```
 
 *The layers a request passes through. Each layer only talks to its neighbours.*
@@ -76,8 +85,12 @@ again and slows down when the network is crowded.
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
-    participant S as Server
+    box rgba(206, 66, 43, 0.08)
+        participant C as Client
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant S as Server
+    end
     C->>S: SYN, I want to connect
     S-->>C: SYN and ACK, agreed
     C->>S: ACK, connected
@@ -310,6 +323,13 @@ flowchart LR
     Q -- "chunks" --> K["Consumer<br/>your code"]
     K -. "slow: queue fills" .-> Q
     Q -. "pause" .-> P
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class K accent
+    class Q base
+    class P remote
 ```
 
 *Backpressure: a full queue tells the producer to wait.*

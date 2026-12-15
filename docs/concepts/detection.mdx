@@ -366,6 +366,11 @@ flowchart BT
     L --> C["DevTools overrides<br/>user agent, Client Hints, time zone, locale, geolocation"]
     C --> J["Page script<br/>evasion providers run before the page's own scripts"]
     J --> B["Behaviour<br/>humanized mouse and keyboard"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+    class N,L,C,B base
+    class J caution
 ```
 
 *Each layer has its own way to change what the site sees*

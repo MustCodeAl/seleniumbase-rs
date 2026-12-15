@@ -97,9 +97,13 @@ to a site where you are logged in.
 
 ```mermaid
 sequenceDiagram
-    participant U as You, logged in to bank.example
-    participant E as Page on evil.example
-    participant K as bank.example
+    box rgba(206, 66, 43, 0.08)
+        participant U as You, logged in to bank.example
+        participant E as Page on evil.example
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant K as bank.example
+    end
     U->>E: Open a harmless-looking page
     E-->>U: Page with a hidden form that posts to the bank
     U->>K: Browser sends the POST with the bank cookie attached
@@ -245,9 +249,13 @@ safe question, an `OPTIONS` request, to ask permission.
 
 ```mermaid
 sequenceDiagram
-    participant P as Page on app.example.com
-    participant B as Browser
-    participant S as API on api.example.com
+    box rgba(206, 66, 43, 0.08)
+        participant P as Page on app.example.com
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant B as Browser
+        participant S as API on api.example.com
+    end
     P->>B: fetch with PUT and a JSON body
     B->>S: OPTIONS preflight with Origin and Access-Control-Request-Method
     S-->>B: 204 with Allow-Origin, Allow-Methods, Allow-Headers and Max-Age

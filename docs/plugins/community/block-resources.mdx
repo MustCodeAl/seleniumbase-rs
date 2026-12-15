@@ -99,9 +99,13 @@ and the hook.
 
 ```mermaid
 sequenceDiagram
-    participant S as PluginSet
-    participant P as block-resources
-    participant T as Tab
+    box rgba(206, 66, 43, 0.08)
+        participant S as PluginSet
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant P as block-resources
+        participant T as Tab
+    end
     S->>P: on_page_created
     P->>T: Network.enable
     P->>T: Network.setBlockedURLs { urls: patterns }

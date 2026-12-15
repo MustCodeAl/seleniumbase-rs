@@ -46,6 +46,11 @@ flowchart TB
     X --> N["Normalize and filter<br/>(scope, depth, visited?)"]
     N --> F
     G --> O["Store or check the page"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef ok fill:#052E16,stroke:#22C55E,color:#DCFCE7,stroke-width:1.5px
+    class S,F,G,X,N,O base
+    class P ok
 ```
 
 *The crawl loop. It stops when the frontier is empty or a limit is reached.*
@@ -226,6 +231,11 @@ flowchart LR
     B --> C["Render<br/>run the JavaScript"]
     C --> D["Index<br/>store and understand"]
     D --> E["Rank<br/>order the results for a query"]
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    class A accent
+    class B,C,D,E base
 ```
 
 *The path of a page into search results.*

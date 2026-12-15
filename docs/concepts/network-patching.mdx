@@ -20,6 +20,11 @@ flowchart TB
     L2 --> L3["3. HTTP Framing (HTTP/2 SETTINGS order, WINDOW_UPDATE, PRIORITY, pseudo-headers to Akamai, or HTTP/3 QPACK and SETTINGS)"]
     L3 --> L4["4. HTTP Headers (name casing, header order, Sec-CH-UA / Sec-Fetch-* coherence)"]
     L4 --> L5["5. Browser Runtime (DOM, JS prototypes, WebGL, Canvas, Audio, DOMRect)"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class L1,L2,L3,L4 base
+    class L5 remote
 ```
 
 If an automated request claims to be **Chrome 159 on Windows** in its `User-Agent` header and JavaScript getters, while the socket sends a standard Rust `rustls` or OpenSSL `ClientHello` and generic `h2` settings, edge WAFs classify the mismatch immediately.
@@ -68,9 +73,13 @@ When driving a real Chromium instance whose system TLS or proxy headers need rew
 
 ```mermaid
 sequenceDiagram
-    participant Chrome as Chromium Browser
-    participant MitM as Loopback MitM Proxy
-    participant Upstream as Upstream Proxy or Target Origin
+    box rgba(206, 66, 43, 0.08)
+        participant Chrome as Chromium Browser
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant MitM as Loopback MitM Proxy
+        participant Upstream as Upstream Proxy or Target Origin
+    end
     Chrome->>MitM: HTTP CONNECT example.com:443
     MitM-->>Chrome: 200 Connection Established
     Note over Chrome,MitM: Local EphemeralCa mints short-lived leaf cert for example.com

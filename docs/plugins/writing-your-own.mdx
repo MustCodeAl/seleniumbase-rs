@@ -202,10 +202,14 @@ hooks in order, and each hook gets a handle to what exists at that point:
 
 ```mermaid
 sequenceDiagram
-    participant App as Your program
-    participant Set as PluginSet
-    participant Plugin as Your plugin
-    participant Browser as Browser
+    box rgba(206, 66, 43, 0.08)
+        participant App as Your program
+        participant Set as PluginSet
+        participant Plugin as Your plugin
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant Browser as Browser
+    end
     App->>Set: launch, or attach, with the set
     Set->>Plugin: requirements, metadata, packages (the check)
     alt the program starts the browser

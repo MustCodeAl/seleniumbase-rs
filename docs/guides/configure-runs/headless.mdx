@@ -125,6 +125,11 @@ graph LR
   B --> C["SB_HEADLESS"]
   C --> D["sbrs --headless or --headed"]
   D --> E["to_browser_config()"]
+
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+  class A,B,C,D base
+  class E remote
 ```
 
 ## Switch between headless and headed

@@ -44,6 +44,11 @@ flowchart LR
     M --> T["tag v1.0"]
     classDef note fill:none,stroke:none
     class T note
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    class A accent
+    class B,C,M,F1,F2 base
 ```
 
 *Two lines of work, `main` along the top and a feature branch below, joined by a
@@ -88,6 +93,13 @@ flowchart LR
     E --> S["Deploy to staging"]
     S --> K["Smoke test"]
     K --> R["Release to production"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    classDef ok fill:#052E16,stroke:#22C55E,color:#DCFCE7,stroke-width:1.5px
+    class P,L,U,B,S base
+    class E remote
+    class K,R ok
 ```
 
 *A typical pipeline. Each stage must pass before the next starts.*
@@ -154,6 +166,13 @@ flowchart TB
         b2["App B and its libraries"] --> k
         k --> os["Host kernel"]
     end
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    class a1 accent
+    class g1,a2,g2,h,b1,k,b2,os base
+    style VM fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
+    style CT fill:none,stroke:#CE422B,stroke-width:1.5px,stroke-dasharray:4 4
 ```
 
 *Virtual machines carry a kernel each. Containers share the host's kernel.*
@@ -338,6 +357,11 @@ flowchart LR
     H --> N1["Node: Chrome"]
     H --> N2["Node: Chrome"]
     H --> N3["Node: Firefox"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class T,H base
+    class N1,N2,N3 remote
 ```
 
 *A test asks the hub for a browser and gets one from a free node.*

@@ -57,6 +57,11 @@ flowchart LR
   B -- "yes" --> C["Act"]
   B -- "not yet" --> D["Poll again"] --> B
   B -- "timeout passed (10 s by default)" --> E["ErrorKind::WaitTimeout"]
+
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+  class A,C,D base
+  class B,E caution
 ```
 
 *What an action does while it waits.*

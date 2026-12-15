@@ -14,6 +14,11 @@ flowchart LR
   T -- "error" --> F["failed: the browser is still open"]
   F --> E["finished"]
   T -- "no error" --> E
+
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+  class S,T,E base
+  class F caution
 ```
 
 *The hooks of a test plugin*

@@ -429,6 +429,13 @@ flowchart TD
     network --> http
     http --> hybrid
     network --> hybrid
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class hybrid accent
+    class identity,client,network base
+    class cdp,http remote
 ```
 
 The CDP client, the in-page overrides, the locale move, the state store and

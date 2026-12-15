@@ -15,6 +15,11 @@ flowchart TD
     SemanticTree --> MarkdownGen["Markdown Generator"]
     MarkdownGen --> LLMReady["Clean Markdown (800 tokens, 98% reduction)"]
     LLMReady --> LLMAgent["LLM Agent / RAG Pipeline"]
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    class RawHTML accent
+    class DomPruner,SemanticTree,MarkdownGen,LLMReady,LLMAgent base
 ```
 
 ---

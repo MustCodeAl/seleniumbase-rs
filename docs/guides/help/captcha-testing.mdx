@@ -49,10 +49,18 @@ Summary for AI exports: test a CAPTCHA widget against your own application with 
 
 ```mermaid
 sequenceDiagram
-  participant P as Your page
-  participant W as Vendor widget
-  participant S as Your server
-  participant V as Vendor siteverify
+  box rgba(206, 66, 43, 0.08)
+      participant P as Your page
+  end
+  box rgba(100, 116, 139, 0.09)
+      participant W as Vendor widget
+  end
+  box rgba(206, 66, 43, 0.08)
+      participant S as Your server
+  end
+  box rgba(100, 116, 139, 0.09)
+      participant V as Vendor siteverify
+  end
   P->>W: embeds the widget with the site key
   W->>P: writes a token into a hidden form field
   P->>S: the form is submitted with the token

@@ -15,6 +15,13 @@ flowchart LR
   E["sbrs-mcp, Pure CDP server"] -- "drives it and hands out its endpoint" --> B
   C["chrome-devtools-mcp (--browserUrl)"] -- "attaches" --> B
   D["Playwright MCP (--cdp-endpoint)"] -- "attaches" --> B
+
+  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+  class E accent
+  class A,D base
+  class B,C remote
 ```
 
 *Several servers, one browser.*

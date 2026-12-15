@@ -58,10 +58,14 @@ new URL. The `#results` fragment is never sent: it is for the browser only.
 
 ```mermaid
 sequenceDiagram
-    participant S as Server
-    participant P as Browser parser
-    participant N as Network
-    participant R as Rendering
+    box rgba(206, 66, 43, 0.08)
+        participant S as Server
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant P as Browser parser
+        participant N as Network
+        participant R as Rendering
+    end
     S-->>P: HTML bytes start to arrive
     P->>P: build the DOM, element by element
     P->>N: found a stylesheet, a script, images: fetch them
@@ -111,6 +115,11 @@ flowchart LR
     B --> C["3. Layout<br/>size and position of every box"]
     C --> D["4. Paint<br/>draw text, colours, borders into layers"]
     D --> E["5. Composite<br/>the GPU stacks the layers on screen"]
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    class A accent
+    class B,C,D,E base
 ```
 
 *The rendering pipeline. Later steps depend on earlier ones.*

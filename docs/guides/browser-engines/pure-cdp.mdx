@@ -379,6 +379,11 @@ graph LR
   M -->|fulfill| F["A made-up response"]
   M -->|modify| S["Sent on with changes"]
   M -->|no rule matches| U["Untouched"]
+
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+  class R,F,S,U base
+  class M,B caution
 ```
 
 ```rust,no_run

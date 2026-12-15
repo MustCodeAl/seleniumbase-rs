@@ -472,6 +472,11 @@ graph LR
   A["Settings::default()"] -->|later wins| B["Config file"]
   B -->|later wins| C["SB_* variables"]
   C -->|later wins| D["Programmatic changes"]
+
+  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  class A accent
+  class B,C,D base
 ```
 
 `sbrs test` adds the command-line flags as step 3 for its tests. The `sbrs`

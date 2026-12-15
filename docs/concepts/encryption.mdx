@@ -95,6 +95,11 @@ a small document that says "this public key belongs to this name", signed by a
 flowchart LR
     R["Root CA<br/>in your device's trust store<br/>signs itself"] -->|signs| I["Intermediate CA"]
     I -->|signs| L["Certificate for example.com<br/>name, public key, dates"]
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    class R accent
+    class I,L base
 ```
 
 *The chain of trust. The browser follows the signatures from the site's
@@ -113,8 +118,12 @@ to agree on a secret key, checks who the server is and then encrypts everything.
 
 ```mermaid
 sequenceDiagram
-    participant C as Browser
-    participant S as Server
+    box rgba(206, 66, 43, 0.08)
+        participant C as Browser
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant S as Server
+    end
     C->>S: ClientHello with versions, ciphers, server name and a key share
     S-->>C: ServerHello with its key share
     S-->>C: Certificate chain and a signature

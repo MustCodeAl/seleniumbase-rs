@@ -70,9 +70,13 @@ The engine surfaces that text.
 
 ```mermaid
 sequenceDiagram
-    participant Code as Page / Browser
-    participant Client as sb_cdp client
-    participant Chrome as Chrome
+    box rgba(206, 66, 43, 0.08)
+        participant Code as Page / Browser
+        participant Client as sb_cdp client
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant Chrome as Chrome
+    end
     Code->>Client: Page.navigate
     Client->>Chrome: JSON with id and sessionId
     Chrome-->>Client: event Page.frameStartedLoading
