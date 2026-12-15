@@ -5,9 +5,9 @@ sidebarTitle: "004: Plugin framework"
 
 ## Status
 
-Accepted; **Phases 1 to 4 shipped through v0.16.5** (`seleniumbase-rs-plugins`
-v0.13.0 and core `plugins` / `plugin-*` / `plugins-builtin` features), with
-Phase 5 and CLI/MCP trust extensions open for v0.17.0. Originally proposed and
+Accepted; **Phases 1 to 4 shipped through v0.17.0** (`seleniumbase-rs-plugins`
+v0.14.0 and core `plugins` / `plugin-*` / `plugins-builtin` features), with
+Phase 5 and CLI/MCP trust extensions tracked for v0.18.0. Originally proposed and
 revised on 2026-10-12: the framework lives in its own repository,
 `seleniumbase-rs-plugins`, and core holds the hook points that call it.
 
@@ -275,7 +275,7 @@ reaching every site the browser visits.
    macOS (`tests/webdriver_plugins_chrome.rs`,
    `tests/sb_cdp_page_inject_chrome.rs`); Firefox and Safari only against the
    mock server.
-4. **Built-ins and community.** *Shipped (`seleniumbase-rs-plugins` v0.13.0 and
+4. **Built-ins and community.** *Shipped (`seleniumbase-rs-plugins` v0.14.0 and
    core `plugins-builtin`).* `seleniumbase-rs-plugin` added an optional
    sandboxed WebAssembly host (`wasm` feature on `wasmi` `2.0.6`). Seven
    built-in plugins ship in `seleniumbase-rs-plugins-builtin` (`shield` with

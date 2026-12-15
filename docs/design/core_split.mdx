@@ -3,12 +3,12 @@ title: "Design: a lean core, closer to Python SeleniumBase"
 sidebarTitle: "Core split"
 ---
 
-Status: **implemented and evolved through v0.16.5** (originally decided
+Status: **implemented and evolved through v0.17.0** (originally decided
 2026-11-06; initial split shipped in v0.9.0 and unified in v0.10.0). The
 original proposal and inventory from `lane/design-split` (`4c81bf21`) remain
 below as design history.
 
-## Outcome in v0.16.5
+## Outcome in v0.17.0
 
 The core split landed and matured into the current multi-repository layout:
 
@@ -31,7 +31,7 @@ The core split landed and matured into the current multi-repository layout:
   "webdriver"]`, zero BoringSSL by default; opt-in `network` and `http3`),
   paired with the standalone `h3d/` (`sbrs-h3d`) HTTP/3 sidecar binary on
   `phantom-http = "=0.7.1"`.
-- **Plugins repository (`seleniumbase-rs-plugins` v0.13.0)**: absorbed GCP and
+- **Plugins repository (`seleniumbase-rs-plugins` v0.14.0)**: absorbed GCP and
   Azure uploaders (`cloud-logging`), OCR (`ocr`), structured extraction
   (`extractor`), crawling (`crawler`), persistent sessions (`browser`), privacy
   hardening and Tor (`shield`), extension loading (`crx`), request/response

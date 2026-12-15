@@ -6,7 +6,7 @@ sidebarTitle: "003: Stealth scraping layout"
 > **Moved:** on 2026-10-15 (version 0.3.0) this code moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). In v0.10.0 those crates unified into the single 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`, plus standalone `h3d/`). The paths below are kept as design history from this repository. The current guide is [Stealth scraping](/stealth/session/overview).
 
 ## Status
-Accepted (2026-10-11), moved to `seleniumbase-rs-stealth` in v0.3.0, unified into the 4-layer crate (`identity`, `client`, `network`, `session`, plus `h3d/`) in v0.10.0, and extended to multi-browser wire/BiDi/HTTP3 parity in v0.16.5.
+Accepted (2026-10-11), moved to `seleniumbase-rs-stealth` in v0.3.0, unified into the 4-layer crate (`identity`, `client`, `network`, `session`, plus `h3d/`) in v0.10.0, and extended to multi-browser wire/BiDi/HTTP3 parity and live-version alignment through v0.17.0.
 
 ## Context
 ADR 001 covers what a page can read inside the browser. Stealth scraping adds the
@@ -109,10 +109,10 @@ The public API of `HttpSession`, `MitmProxy` and `StealthSession` is not recorde
 in this ADR; see sections 3.11 to 3.13 of the plan and the tutorial. Measuring
 more browsers and systems is open.
 
-## v0.16.5 outcome
+## v0.17.0 outcome
 
 The single-browser limitation noted in the original consequences is resolved in
-`seleniumbase-rs-stealth` v0.16.5:
+`seleniumbase-rs-stealth` v0.17.0:
 
 - **Unified 4-layer crate**: `identity` (Layer 1, `--no-default-features`),
   `client` (Layer 2), `network` (`network-spec` pure Rust + opt-in `network` /
@@ -134,4 +134,4 @@ The single-browser limitation noted in the original consequences is resolved in
 
 ---
 
-Originally verified against commit 4184e74; v0.16.5 outcome verified against `seleniumbase-rs-stealth` `Cargo.toml`, `h3d/Cargo.toml`, `src/network/spec/measured/`, and `tests/session_domain_purity.rs`.
+Originally verified against commit 4184e74; v0.17.0 outcome verified against `seleniumbase-rs-stealth` `Cargo.toml`, `h3d/Cargo.toml`, `src/network/spec/measured/`, and `tests/session_domain_purity.rs`.

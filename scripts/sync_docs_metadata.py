@@ -1072,6 +1072,19 @@ def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted
             updated = json.dumps(data, indent=2) + "\n"
             _record_file_update(root, docs_json, original, updated, write, drifted)
 
+    json_ver_re = re.compile(r'("version"\s*:\s*")[0-9]+\.[0-9]+\.[0-9]+(")')
+    for rel_manifest in (
+        ".claude-plugin/marketplace.json",
+        "plugins/seleniumbase-rs/.antigravity-plugin/plugin.json",
+        "plugins/seleniumbase-rs/.claude-plugin/plugin.json",
+        "plugins/seleniumbase-rs/.codex-plugin/plugin.json",
+    ):
+        manifest_path = root / rel_manifest
+        if manifest_path.exists():
+            original = manifest_path.read_text(encoding="utf-8")
+            updated = json_ver_re.sub(rf"\g<1>{version}\g<2>", original)
+            _record_file_update(root, manifest_path, original, updated, write, drifted)
+
 
 def sync_plugin_rev_refs(
     root: pathlib.Path, rev: str, plugin_version: str, write: bool, drifted: list[str]
