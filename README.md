@@ -654,10 +654,14 @@ comments for manual review.
 
 | Repository | What it is |
 |---|---|
-| [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) | Layered stealth companion crate (`identity`, `client`, `network`, `session`) plus standalone `h3d/` HTTP/3 helper: fingerprints, JS evasion providers, `StealthLayer`, `StealthPlan`, wire specs, `MitmProxy`, `CdpSession`, `HttpSession`, and `HybridSession` |
-| [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins) | The plugin API (`seleniumbase-rs-plugin`), test fakes, official plugins and a template for your own ([ADR 004](./docs/adr/004-plugin-framework.mdx)) |
-| [tauri-plugin-sbrs-automation](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation) | Test a Tauri app's window with `BaseCase` on macOS, Windows and Linux (a WebDriver endpoint inside the app) |
+| [seleniumbase-rs](https://github.com/MustCodeAl/seleniumbase-rs) ([GitLab](https://gitlab.com/seleniumbaserust/seleniumbase-rs), [GitLab group](https://gitlab.com/seleniumbaserust)) | Core `seleniumbase-rs`, `seleniumbase-rs-cdp`, `seleniumbase-rs-cli`, and `seleniumbase-rs-playwright` workspace |
+| [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) ([GitLab](https://gitlab.com/seleniumbaserust/seleniumbase-rs-stealth)) | Layered stealth companion crate (`identity`, `client`, `network`, `session`) plus standalone `h3d/` HTTP/3 helper: fingerprints, 32 JS evasion providers, `StealthLayer`, `StealthPlan`, wire specs, `MitmProxy`, `CdpSession`, `HttpSession`, and `HybridSession` |
+| [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins) ([GitLab](https://gitlab.com/seleniumbaserust/seleniumbase-rs-plugins)) | The plugin API (`seleniumbase-rs-plugin`), test fakes, official plugins and a template for your own ([ADR 004](./docs/adr/004-plugin-framework.mdx)) |
+| [tauri-plugin-sbrs-automation](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation) ([GitLab](https://gitlab.com/seleniumbaserust/tauri-plugin-sbrs-automation)) | Test a Tauri app's window with `BaseCase` on macOS, Windows and Linux (a WebDriver endpoint inside the app) |
 | [seleniumbase-rs-browser-extension](https://github.com/MustCodeAl/seleniumbase-rs-browser-extension) | Browser extension: recorder, inspector, export to Rust tests |
+| [seleniumbase-rs-companion](https://gitlab.com/seleniumbaserust/seleniumbase-rs-companion) | Companion tooling and desktop integration for `seleniumbase-rs` (GitLab) |
+| [seleniumbase-rs-web](https://github.com/MustCodeAl/seleniumbase-rs-web) ([GitLab](https://gitlab.com/seleniumbaserust/seleniumbase-rs-web)) | Web portal and documentation site resources for `seleniumbase-rs` |
+| [undetected-seleniumbase-rs-testing](https://github.com/MustCodeAl/undetected-seleniumbase-rs-testing) ([GitLab](https://gitlab.com/seleniumbaserust/undetected-seleniumbase-rs-testing)) | Dedicated stealth and undetected-browser integration testing repository |
 | [homebrew-tap](https://github.com/MustCodeAl/homebrew-tap) | `brew install mustcodeal/tap/sbrs` |
 
 ## Project status

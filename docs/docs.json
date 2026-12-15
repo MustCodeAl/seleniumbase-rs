@@ -76,11 +76,21 @@
       "url": "https://github.com/MustCodeAl/seleniumbase-rs",
       "sameAs": [
         "https://github.com/MustCodeAl/seleniumbase-rs",
-        "https://gitlab.com/seleniumbaserust/seleniumbase-rs",
-        "https://github.com/MustCodeAl/seleniumbase-rs-plugins",
         "https://github.com/MustCodeAl/seleniumbase-rs-stealth",
+        "https://github.com/MustCodeAl/seleniumbase-rs-plugins",
+        "https://github.com/MustCodeAl/tauri-plugin-sbrs-automation",
         "https://github.com/MustCodeAl/seleniumbase-rs-browser-extension",
-        "https://github.com/MustCodeAl/tauri-plugin-sbrs-automation"
+        "https://github.com/MustCodeAl/seleniumbase-rs-web",
+        "https://github.com/MustCodeAl/undetected-seleniumbase-rs-testing",
+        "https://github.com/MustCodeAl/homebrew-tap",
+        "https://gitlab.com/seleniumbaserust",
+        "https://gitlab.com/seleniumbaserust/seleniumbase-rs",
+        "https://gitlab.com/seleniumbaserust/seleniumbase-rs-stealth",
+        "https://gitlab.com/seleniumbaserust/seleniumbase-rs-plugins",
+        "https://gitlab.com/seleniumbaserust/tauri-plugin-sbrs-automation",
+        "https://gitlab.com/seleniumbaserust/seleniumbase-rs-companion",
+        "https://gitlab.com/seleniumbaserust/seleniumbase-rs-web",
+        "https://gitlab.com/seleniumbaserust/undetected-seleniumbase-rs-testing"
       ]
     }
   },
