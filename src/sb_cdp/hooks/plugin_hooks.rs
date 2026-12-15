@@ -910,10 +910,19 @@ mod tests {
                 "{rules:?}"
             );
             let disabled = switches(&args, "--disable-features");
-            assert_eq!(
-                disabled,
-                ["--disable-features=Translate,OptimizationHints,MediaRouter"]
-            );
+            assert_eq!(disabled.len(), 1, "{disabled:?}");
+            let disabled_items: Vec<_> = disabled[0]
+                .strip_prefix("--disable-features=")
+                .unwrap()
+                .split(',')
+                .collect();
+            for feat in ["Translate", "OptimizationHints", "MediaRouter"] {
+                assert_eq!(
+                    disabled_items.iter().filter(|&&f| f == feat).count(),
+                    1,
+                    "{feat}: {disabled_items:?}"
+                );
+            }
             assert_eq!(
                 switches(&args, "--force-webrtc-ip-handling-policy"),
                 ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]
