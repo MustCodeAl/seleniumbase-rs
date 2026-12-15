@@ -7,7 +7,7 @@ sidebarTitle: "Limits"
 
 <Card color="#1a85d4" title="What is measured" icon="ruler">
 
-Chrome 155.0.8059.40 on macOS, and nothing else. Every other browser and system pair is refused with `NotMeasured`.
+14 measured profiles across Chrome (155 macOS/Windows/Linux, 154 Android), Edge (157 Windows, 153 Android), Brave (158 Windows, 153 Android), Opera (139 Windows, 102 Android), Firefox (157 Windows, 156 Android), and Safari (26 macOS/iOS). Every unmeasured browser and system pair is refused with `NotMeasured`.
 
 Tested against local captures and servers, not against live services. No guarantee against any detection service.
 
@@ -15,7 +15,7 @@ Tested against local captures and servers, not against live services. No guarant
 
 <Visibility for="agents">
 
-Summary for AI exports: only Chrome 155.0.8059.40 on macOS is measured and every other pair is refused with `NotMeasured`. The handshake has known gaps against Chrome (`trust_anchors`, the ML-DSA signature algorithms and a GREASE signature algorithm), HTTP/3 exists only through an experimental helper program, and nothing was checked against a live bot-protection service. Follow each site's terms and the law where you are.
+Summary for AI exports: 14 browser/OS pairs are measured in `src/network/spec/measured/` (Chrome macOS/Windows/Linux/Android, Edge Windows/Android, Brave Windows/Android, Opera Windows/Android, Firefox 157 Windows / 156 Android, Safari 26 macOS/iOS) and every other pair is refused with `NotMeasured`. The handshake has known gaps against Chrome (`trust_anchors`, the ML-DSA signature algorithms and a GREASE signature algorithm), HTTP/3 exists only through an experimental helper program, and nothing was checked against a live bot-protection service. Follow each site's terms and the law where you are.
 
 </Visibility>
 
@@ -27,10 +27,12 @@ State these plainly to yourself before you build on any of this.
 
 </Warning>
 
-- **macOS and Chrome 155 only.** Exactly one browser and system pair is measured:
-  Chrome 155.0.8059.40 on macOS. Every other pair is refused with
-  `NotMeasured`. When Chrome updates, the profile does not follow until you
-  re-measure.
+- **Measured pairs only.** 14 browser and OS pairs are measured in
+  `src/network/spec/measured/` (Chrome macOS/Windows/Linux/Android, Edge
+  Windows/Android, Brave Windows/Android, Opera Windows/Android, Firefox 157
+  Windows / 156 Android, Safari 26 macOS/iOS). Every unmeasured pair is
+  refused with `NotMeasured`. When a browser updates, the profile does not
+  follow until you re-measure.
 - **Known gaps between Chrome's handshake and ours.** The pinned BoringSSL and
   wreq cannot send three things Chrome 155 sends:
   - `TrustAnchorsExtension`: the `trust_anchors` extension (`0xCA34`). It needs a

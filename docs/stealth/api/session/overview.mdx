@@ -54,12 +54,12 @@ async fn main() -> Result<(), SessionError> {
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth" }
 ```
 
-The default feature is `session`, which turns on `client` and `network-spec` with zero BoringSSL.
+The default feature set is `default = ["session", "webdriver"]` (`session` turns on `client` and `network-spec` with zero BoringSSL; `webdriver` adds `BaseCaseFingerprintExt` and `HttpSession::from_browser_session`). For Pure CDP `CdpSession` with zero `thirtyfour` and zero BoringSSL, use `default-features = false, features = ["session"]`.
 `sb_cdp` and core types are re-exported from `seleniumbase-rs`.
 
 ## Features
 
-`default = ["session"]` in `Cargo.toml`. `session` turns on `client` and `network-spec`.
+`default = ["session", "webdriver"]` in `Cargo.toml`. `session` turns on `client` and `network-spec`.
 `network` and `http3` stay off unless enabled.
 
 ## Module map

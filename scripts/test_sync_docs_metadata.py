@@ -307,6 +307,9 @@ class SyncDocsMetadataTests(unittest.TestCase):
         self.assertGreater(len(meta.plugin_features), 5)
         self.assertIn("commands", meta.cli_modules)
         self.assertIn("scripts", meta.cli_modules)
+        drifted: list[str] = []
+        sdm.sync_plugin_rev_refs(REPO_ROOT, meta.plugins_rev, write=False, drifted=drifted)
+        self.assertEqual(drifted, [], msg=f"Stale plugin rev in docs/plugins: {drifted}")
 
     def test_live_repo_check_is_clean(self) -> None:
         out = io.StringIO()

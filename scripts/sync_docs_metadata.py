@@ -882,6 +882,42 @@ def sync_text(
     return updated
 
 
+def sync_plugin_rev_refs(root: pathlib.Path, rev: str, write: bool, drifted: list[str]) -> None:
+    """Keep all 40-char seleniumbase-rs-plugins git rev references in docs/plugins/ synced to Cargo.toml."""
+    if not rev:
+        return
+    plugins_dir = root / "docs" / "plugins"
+    if not plugins_dir.exists():
+        return
+    rev_line_re = re.compile(r"([0-9a-f]{40})")
+    for path in sorted(plugins_dir.rglob("*.mdx")):
+        original = path.read_text(encoding="utf-8")
+        new_lines: list[str] = []
+        changed = False
+        for line in original.splitlines(keepends=True):
+            if ("rev" in line or "seleniumbase-rs-plugins" in line) and rev not in line:
+                updated_line = rev_line_re.sub(rev, line)
+                if updated_line != line:
+                    changed = True
+                    line = updated_line
+            new_lines.append(line)
+        if changed:
+            rel = path.relative_to(root).as_posix()
+            drifted.append(rel)
+            updated = "".join(new_lines)
+            if write:
+                path.write_text(updated, encoding="utf-8", newline="\n")
+                print(f"updated {rel}")
+            else:
+                diff = difflib.unified_diff(
+                    original.splitlines(keepends=True),
+                    updated.splitlines(keepends=True),
+                    fromfile=f"a/{rel}",
+                    tofile=f"b/{rel}",
+                )
+                sys.stdout.writelines(diff)
+
+
 def run_sync(root: pathlib.Path, write: bool) -> int:
     meta = extract_metadata(root)
     drifted: list[str] = []
@@ -911,6 +947,8 @@ def run_sync(root: pathlib.Path, write: bool) -> int:
                     tofile=f"b/{rel_path}",
                 )
                 sys.stdout.writelines(diff)
+
+    sync_plugin_rev_refs(root, meta.plugins_rev, write, drifted)
 
     if not drifted:
         print("docs metadata is up to date")
