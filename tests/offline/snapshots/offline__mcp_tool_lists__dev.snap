@@ -55,7 +55,7 @@ expression: text
         "readOnlyHint": true,
         "title": "Parity Lookup"
       },
-      "description": "Look up a Python SeleniumBase 4.58.3 name (a BaseCase or sb.cdp method, a Driver() method, a command, an option or an upstream MCP tool) and say what this library has for it: its status (implemented, composed, not-applicable, planned), the Rust path, and notes on any difference in behavior. With no exact match, lists close names.",
+      "description": "Look up a Python SeleniumBase 4.60.2 name (a BaseCase or sb.cdp method, a Driver() method, a command, an option or an upstream MCP tool) and say what this library has for it: its status (implemented, composed, not-applicable, planned), the Rust path, and notes on any difference in behavior. With no exact match, lists close names.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
