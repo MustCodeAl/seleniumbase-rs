@@ -611,21 +611,34 @@ impl TabCore {
 
     /// Captures the viewport as PNG bytes.
     pub(crate) async fn screenshot(&self) -> Result<Vec<u8>, SeleniumBaseError> {
-        let response = self
-            .execute(
+        let payload = self
+            .data
+            .browser
+            .inner()
+            .client
+            .send_base64_data(
                 "Page.captureScreenshot",
-                json!({ "format": "png", "optimizeForSpeed": true }),
+                r#"{"format":"png","optimizeForSpeed":true}"#,
+                Some(&self.data.session),
             )
             .await?;
-        decode_payload(&response, CaptureKind::Screenshot)
+        finish_capture_payload(payload, CaptureKind::Screenshot)
     }
 
     /// Renders the page to PDF bytes.
     pub(crate) async fn pdf(&self) -> Result<Vec<u8>, SeleniumBaseError> {
-        let response = self
-            .execute("Page.printToPDF", json!({ "printBackground": true }))
+        let payload = self
+            .data
+            .browser
+            .inner()
+            .client
+            .send_base64_data(
+                "Page.printToPDF",
+                r#"{"printBackground":true}"#,
+                Some(&self.data.session),
+            )
             .await?;
-        decode_payload(&response, CaptureKind::Pdf)
+        finish_capture_payload(payload, CaptureKind::Pdf)
     }
 
     /// DevTools endpoint of the owning browser.
@@ -763,19 +776,26 @@ impl CaptureKind {
     }
 }
 
-fn decode_payload(response: &Value, kind: CaptureKind) -> Result<Vec<u8>, SeleniumBaseError> {
+fn finish_capture_payload(
+    payload: Base64Payload,
+    kind: CaptureKind,
+) -> Result<Vec<u8>, SeleniumBaseError> {
     let what = kind.label();
-    let data = response["data"].as_str().ok_or_else(|| {
-        SeleniumBaseError::from(kind.error_kind(format!("the browser returned no {what} data")))
-    })?;
-    base64::engine::general_purpose::STANDARD
-        .decode(data)
-        .map_err(|e| {
-            SeleniumBaseError::new(
-                kind.error_kind(format!("the {what} data was not valid base64: {e:#}")),
-                e,
-            )
-        })
+    match payload {
+        Base64Payload::Bytes(bytes) => Ok(bytes),
+        Base64Payload::MissingData => Err(SeleniumBaseError::from(
+            kind.error_kind(format!("the browser returned no {what} data")),
+        )),
+        Base64Payload::InvalidBase64(e) => Err(SeleniumBaseError::new(
+            kind.error_kind(format!("the {what} data was not valid base64: {e:#}")),
+            e,
+        )),
+    }
+}
+
+#[cfg(test)]
+fn decode_payload(response: &Value, kind: CaptureKind) -> Result<Vec<u8>, SeleniumBaseError> {
+    finish_capture_payload(decode_base64_value(response), kind)
 }
 
 fn map_script_error(label: &str, description: &str) -> SeleniumBaseError {

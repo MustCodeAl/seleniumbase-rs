@@ -14,7 +14,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
-use base64::Engine as _;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
@@ -30,7 +29,9 @@ use super::endpoint::DevToolsEndpoint;
 use super::intercept_types::FetchRouter;
 use super::launch::{LaunchOptions, WorkerOverrides};
 use super::proxy_auth::{Credentials, ProxyAuth};
-use super::sync::locked;
+#[cfg(test)]
+use super::sync::decode_base64_value;
+use super::sync::{Base64Payload, locked};
 use super::types::{
     HELPER_JS, MAX_TEXT_CHARS, PageInfo, PendingDialog, Permission, RELAY_ONLY_SHIM, ScreenRect,
     Scroll, cut, is_navigation_race, plain_path, redact_credentials,
