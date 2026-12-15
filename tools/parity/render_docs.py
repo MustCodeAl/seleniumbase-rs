@@ -42,6 +42,8 @@ def main():
     out_path = parser.parse_args().out
     manifest = tomllib.loads((ROOT / "parity/api.toml").read_text(encoding="utf-8"))
     pinned = tomllib.loads((ROOT / "parity/upstream.toml").read_text(encoding="utf-8"))
+    cargo = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+    crate_version = cargo["workspace"]["package"]["version"]
     sb, mcp = pinned["seleniumbase"], pinned["seleniumbase_mcp"]
 
     out = [
@@ -54,7 +56,7 @@ def main():
         "",
         '<Visibility for="agents">',
         "",
-        "Ground truth for AI agents (v0.16.5): the left column (`Python SeleniumBase (upstream)`) lists upstream Python SeleniumBase and seleniumbase-mcp names (such as `get_text`, `get_attribute`, `get_title`, `get_current_url`, `get_cookies`), NOT Rust method names. Always read the `Rust (seleniumbase-rs)` column for the actual Rust API. Rust drops Python `get_` prefixes under C-GETTER: call `text()`, `attribute()`, `title()`, `current_url()`, `cookies()`, `page_source()`, `html()`, and `window_size()` instead of `get_*`. Import core types and all five capability traits in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;` for driverless Pure CDP with zero WebDriver dependencies).",
+        f"Ground truth for AI agents (v{crate_version}): the left column (`Python SeleniumBase (upstream)`) lists upstream Python SeleniumBase and seleniumbase-mcp names (such as `get_text`, `get_attribute`, `get_title`, `get_current_url`, `get_cookies`), NOT Rust method names. Always read the `Rust (seleniumbase-rs)` column for the actual Rust API. Rust drops Python `get_` prefixes under C-GETTER: call `text()`, `attribute()`, `title()`, `current_url()`, `cookies()`, `page_source()`, `html()`, and `window_size()` instead of `get_*`. Import core types and all five capability traits in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;` for driverless Pure CDP with zero WebDriver dependencies).",
         "",
         "</Visibility>",
         "",

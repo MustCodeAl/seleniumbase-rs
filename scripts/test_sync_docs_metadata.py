@@ -34,7 +34,7 @@ members = ["crates/cdp", "crates/cli"]
 default-members = [".", "crates/cli"]
 
 [workspace.package]
-version = "0.16.5"
+version = "0.17.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -355,7 +355,7 @@ class SyncDocsMetadataTests(unittest.TestCase):
             readme = (root / "README.md").read_text(encoding="utf-8")
             self.assertIn("Human intro stays untouched.", readme)
             self.assertIn("Human footer stays untouched.", readme)
-            self.assertIn("0.16.5", readme)
+            self.assertIn("0.17.0", readme)
             self.assertIn("4.60.2", readme)
             self.assertIn("1.100", readme)
 
@@ -389,7 +389,7 @@ class SyncDocsMetadataTests(unittest.TestCase):
             # Mutate Cargo.toml version/MSRV/features, KDL commands, MCP snapshot, and parity.
             cargo_path = root / "Cargo.toml"
             cargo_text = cargo_path.read_text(encoding="utf-8")
-            cargo_text = cargo_text.replace('version = "0.16.5"', 'version = "0.17.0"')
+            cargo_text = cargo_text.replace('version = "0.17.0"', 'version = "0.18.0"')
             cargo_text = cargo_text.replace('rust-version = "1.100"', 'rust-version = "1.101"')
             cargo_text += '# Experimental async hooks.\nasync-hooks = []\n'
             _write(cargo_path, cargo_text)
@@ -427,8 +427,8 @@ class SyncDocsMetadataTests(unittest.TestCase):
             with contextlib.redirect_stdout(diff_out), contextlib.redirect_stderr(err_out):
                 rc = sdm.run_sync(root, write=False)
             self.assertEqual(rc, 1)
-            self.assertIn("0.16.5", diff_out.getvalue())
-            self.assertIn("+> Version **`0.17.0`**", diff_out.getvalue())
+            self.assertIn("0.17.0", diff_out.getvalue())
+            self.assertIn("+> Version **`0.18.0`**", diff_out.getvalue())
             self.assertIn("out of sync", err_out.getvalue())
             # --check must never mutate files on disk.
             self.assertEqual((root / "README.md").read_text(encoding="utf-8"), before_readme)
@@ -437,7 +437,7 @@ class SyncDocsMetadataTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(sdm.run_sync(root, write=True), 0)
             updated_readme = (root / "README.md").read_text(encoding="utf-8")
-            self.assertIn("0.17.0", updated_readme)
+            self.assertIn("0.18.0", updated_readme)
             self.assertIn("1.101", updated_readme)
             self.assertIn("`async-hooks`", updated_readme)
             self.assertIn("`check_config`", updated_readme)
@@ -481,6 +481,9 @@ class SyncDocsMetadataTests(unittest.TestCase):
             _build_fixture_repo(root)
             _write(
                 root / "docs" / "guides" / "intro.mdx",
+                '<Badge color="orange">v0.14.0</Badge>\n'
+                'Summary for AI exports (v0.14.0): intro.\n'
+                'mise use -g sbrs@0.14.0\n'
                 'seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.14.0" }\n',
             )
             _write(
@@ -493,6 +496,7 @@ class SyncDocsMetadataTests(unittest.TestCase):
             )
             _write(
                 root / "plugins" / "seleniumbase-rs" / "skills" / "seleniumbase-rs" / "SKILL.md",
+                '# SeleniumBaseRust (`v0.14.0`)\n'
                 'Use seleniumbase-rs v0.14.0:\nseleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.14.0" }\n',
             )
             old_sha = "a" * 40
@@ -501,22 +505,32 @@ class SyncDocsMetadataTests(unittest.TestCase):
                 root / "docs" / "plugins" / "api" / "host.mdx",
                 f'rev = "{old_sha}" (version `0.1`).\n',
             )
+            _write(
+                root / "docs" / "plugins" / "community" / "ocr.mdx",
+                'cargo add seleniumbase-rs-plugin-ocr --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --tag v0.13.0\n',
+            )
 
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(sdm.run_sync(root, write=True), 0)
 
-            self.assertIn('tag = "v0.16.5"', (root / "docs" / "guides" / "intro.mdx").read_text())
+            intro = (root / "docs" / "guides" / "intro.mdx").read_text()
+            self.assertIn('<Badge color="orange">v0.17.0</Badge>', intro)
+            self.assertIn("Summary for AI exports (v0.17.0):", intro)
+            self.assertIn("mise use -g sbrs@0.17.0", intro)
+            self.assertIn('tag = "v0.17.0"', intro)
             self.assertIn('tag = "v0.10.0"', (root / "docs" / "changelog.mdx").read_text())
-            self.assertIn("seleniumbase-rs v0.16.5", (root / "docs" / "docs.json").read_text())
+            self.assertIn("seleniumbase-rs v0.17.0", (root / "docs" / "docs.json").read_text())
             skill = (root / "plugins" / "seleniumbase-rs" / "skills" / "seleniumbase-rs" / "SKILL.md").read_text()
-            self.assertIn("seleniumbase-rs v0.16.5", skill)
-            self.assertIn('tag = "v0.16.5"', skill)
+            self.assertIn("(`v0.17.0`)", skill)
+            self.assertIn("seleniumbase-rs v0.17.0", skill)
+            self.assertIn('tag = "v0.17.0"', skill)
 
             drifted: list[str] = []
-            sdm.sync_plugin_rev_refs(root, new_sha, "0.13", write=True, drifted=drifted)
+            sdm.sync_plugin_rev_refs(root, new_sha, "0.14", write=True, drifted=drifted)
             host_txt = (root / "docs" / "plugins" / "api" / "host.mdx").read_text()
             self.assertIn(new_sha, host_txt)
-            self.assertIn("(version `0.13`).", host_txt)
+            self.assertIn("(version `0.14`).", host_txt)
+            self.assertIn("--tag v0.14.0", (root / "docs" / "plugins" / "community" / "ocr.mdx").read_text())
 
     def test_stale_docs_lint_and_upstream_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
