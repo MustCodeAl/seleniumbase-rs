@@ -403,6 +403,8 @@ anstream.workspace = true
 owo-colors.workspace = true
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 zeroize = { version = "1", default-features = false, features = ["alloc"] }
+# Stable Rust 1.100 `std::alloc::Allocator` scratch arenas (MIT, zero transitive deps).
+stack-allocator = { version = "0.3", default-features = false, features = ["alloc"] }
 subtle = { version = "2.6", optional = true }
 secrecy = { workspace = true, optional = true }
 quantum-pulse = { version = "0.1", features = ["full"], optional = true }

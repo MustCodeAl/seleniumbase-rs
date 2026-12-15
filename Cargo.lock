@@ -3800,6 +3800,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "no-panic"
+version = "0.1.37"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc80370b4544f28ffa317e3c3474ee3ecbfe269196c01ae657d9f837a7d944a1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "nom"
 version = "7.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5969,6 +5980,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serial_test",
+ "stack-allocator",
  "subtle",
  "syn 3.0.10",
  "sysinfo",
@@ -6616,6 +6628,15 @@ name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+
+[[package]]
+name = "stack-allocator"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ab773d7af9c564d271ff362dec7d949f3f21a07de1bbadfd4198bb7ba45bf81"
+dependencies = [
+ "no-panic",
+]
 
 [[package]]
 name = "stacker"
