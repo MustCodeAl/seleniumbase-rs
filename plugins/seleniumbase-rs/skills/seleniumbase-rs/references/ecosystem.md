@@ -15,7 +15,7 @@ Single layered crate for authorized testing, QA against bot defenses, and finger
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth" }
 ```
 
-## 2. `seleniumbase-rs-plugins` (`v0.14.0`)
+## 2. `seleniumbase-rs-plugins` (`v0.14.1`)
 
 Repository: `https://github.com/MustCodeAl/seleniumbase-rs-plugins`
 
