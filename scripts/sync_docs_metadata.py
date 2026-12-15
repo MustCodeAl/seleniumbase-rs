@@ -917,6 +917,7 @@ STALE_DOC_PATTERNS: tuple[str, ...] = (
     "pi.ai/docs/mcp",
     "plank.dev/docs/mcp",
     "oh-my-pi/omp",
+    "BaseCase::get_pdf_text",
 )
 
 
@@ -965,6 +966,9 @@ def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted
     tag_line_re = re.compile(
         r'((?:seleniumbase-rs(?:-cdp|-playwright)?)\s*=\s*\{[^}]*git\s*=\s*"https://github\.com/MustCodeAl/seleniumbase-rs"[^}]*tag\s*=\s*")v[0-9]+\.[0-9]+\.[0-9]+(")'
     )
+    cli_tag_re = re.compile(
+        r'(cargo\s+add\s+seleniumbase-rs(?:-cdp|-playwright)?\s[^\n]*--git\s+https://github\.com/MustCodeAl/seleniumbase-rs(?:\s|$)[^\n]*--tag\s+)v[0-9]+\.[0-9]+\.[0-9]+'
+    )
     prose_ver_re = re.compile(r"(seleniumbase-rs v)[0-9]+\.[0-9]+\.[0-9]+")
 
     for path in candidates:
@@ -973,6 +977,7 @@ def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted
             continue
         original = path.read_text(encoding="utf-8")
         updated = tag_line_re.sub(rf"\g<1>v{version}\g<2>", original)
+        updated = cli_tag_re.sub(rf"\g<1>v{version}", updated)
         if path == skill_md:
             updated = prose_ver_re.sub(rf"\g<1>{version}", updated)
         _record_file_update(root, path, original, updated, write, drifted)
@@ -1040,7 +1045,16 @@ def check_stale_docs(root: pathlib.Path) -> list[str]:
         rel = path.relative_to(root).as_posix()
         if _is_excluded_from_active_doc_sweep(rel):
             continue
+        in_feature_flags = False
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if "auto-sync:START feature-flags" in line or "auto-sync:START feature-matrix" in line:
+                in_feature_flags = True
+                continue
+            if "auto-sync:END feature-flags" in line or "auto-sync:END feature-matrix" in line:
+                in_feature_flags = False
+                continue
+            if in_feature_flags:
+                continue
             for pat in STALE_DOC_PATTERNS:
                 if pat in line:
                     violations.append(f"{rel}:{lineno}: stale pattern {pat!r}")

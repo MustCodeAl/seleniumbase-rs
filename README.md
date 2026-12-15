@@ -10,7 +10,7 @@
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](./docs/guides/get-started/building.mdx#operating-systems)
 [![Parity](https://img.shields.io/badge/SeleniumBase%204.60.2-parity%20tracked-brightgreen)](./docs/why-rust/parity.mdx)
 [![Built with AI](https://img.shields.io/badge/Built%20with-AI-1a85d4)](./AGENTS.md)
-[![Built with TokenSave](https://img.shields.io/badge/Built%20with-TokenSave-0d9488)](https://github.com/aovestdipaperino/tokensave)
+[![Built with TokenSave](https://img.shields.io/badge/Built%20with-TokenSave-0d9488)](https://github.com/tokensave-dev/tokensave-cli)
 [![Slop free](https://img.shields.io/badge/cargo--deslopfy-Slop%20free-10b981)](https://github.com/Miki000000/deslopfy)
 
 [Quick start](#quick-start) · [Install](#installation) · [Docs](./docs/README.mdx) · [Examples](#examples) · [Status](#project-status)
@@ -52,9 +52,9 @@ Chrome DevTools engine that needs no driver at all.
 
 | | |
 |---|---|
-| 🧪 **A familiar test API** | `open`, `click`, `type_text`, assertions, waits, frames, windows, cookies, storage, uploads, PDFs: more than 200 `BaseCase` methods. |
+| 🧪 **A familiar test API** | `open`, `click`, `type_text`, assertions, waits, frames, windows, cookies, storage, uploads, PDFs: **680+** `BaseCase` methods (and **900+** indexed methods across WebDriver and Pure CDP). |
 | ⚡ **No driver needed** | The pure CDP engine (`sb_cdp`) drives Chrome directly, with waiting locators, request interception, per-context proxies, a browser pool and a mock browser for tests. |
-| 🌐 **Every major browser** | Chrome, Edge, Firefox, Safari, Brave and Opera on WebDriver; chromedriver, msedgedriver and geckodriver are downloaded to match your browser. |
+| 🌐 **Every major browser** | Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Comet, Chrome for Testing (`cft`), and `chrome-headless-shell` (`chs`), plus W3C WebDriver BiDi; chromedriver, msedgedriver and geckodriver are downloaded to match your browser. |
 | 🤖 **Built for AI agents** | MCP servers (`cdp`, `driver`, `sb`) with page inspection, selector diagnosis, console and network views, a debug bundle and export to a Rust test, and a browserless `dev` server that finds API methods, converts Python tests, explains `sbrs` commands, errors and settings, runs `deslopfy_check`, and installs drivers. See [Vibe coding](./docs/ecosystem/mcp/vibe-coding.mdx). |
 | 🔁 **Bring your old tests** | Importers for Python SeleniumBase and Selenium, Playwright (JS, TS, Python), Puppeteer and Chrome Recorder files, plus a recorder that writes Rust. |
 | 🕵️ **Stealth** | Undetected-Chrome mode, binary patching, and humanized input in core. Fingerprint spoofing, JS evasion providers, and browser-identical TLS and HTTP/2/3 live in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). |
@@ -75,21 +75,20 @@ cd seleniumbase-rs
 cargo run --bin sbrs -- --headless smoke https://seleniumbase.io --title-contains SeleniumBase
 ```
 
-**3. Write your first script** with the pure CDP engine:
+**3. Write your first script** with `use seleniumbase_rs::prelude::*;` (or depend on `seleniumbase-rs-cdp` for Pure CDP with zero `thirtyfour`):
 
 ```rust
-use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
-use seleniumbase_rs::tokio;
+use seleniumbase_rs::prelude::*;
 
 #[tokio::main]
-async fn main() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
-    let browser = Browser::launch(LaunchOptions::builder().headless(true).build()?).await?;
-    let page = browser.default_page().await?;
-    page.goto("https://seleniumbase.io/simple/login").await?;
-    page.locator("#username").fill("demo_user").await?;
-    page.locator("#log-in").click().await?;
-    browser.close().await?;
-    Ok(())
+async fn main() -> Result<()> {
+    run_cdp_test(LaunchOptions::default(), async |page| {
+        page.goto("https://seleniumbase.io/simple/login").await?;
+        page.locator("#username").fill("demo_user").await?;
+        page.locator("#log-in").click().await?;
+        Ok(())
+    })
+    .await
 }
 ```
 
@@ -99,7 +98,7 @@ async fn main() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 
 ## Installation
 
-**The CLI** (`sbrs` and `sbrs-mcp`) on macOS or Linux, with completions for
+**The CLI** (`sbrs`, `sbrs-mcp`, and `sbrs-dev`) on macOS or Linux, with completions for
 bash, zsh, fish and PowerShell that Warp uses too, plus Warp Workflows:
 
 ```bash
@@ -250,7 +249,7 @@ Core UC mode and the layered [seleniumbase-rs-stealth](https://github.com/MustCo
    Gaussian keystroke pacing.
 4. `seleniumbase_rs_stealth::identity` (`Fingerprint`, `ProfileFingerprint`,
    `FingerprintGenerator`, `BayesianSampler`) and `seleniumbase_rs_stealth::client`
-   (`StealthLayer`, `StealthScriptBundle`, 34 `EvasionProvider`s, `StealthPlan`)
+   (`StealthLayer`, `StealthScriptBundle`, 32 `EvasionProvider`s, `StealthPlan`)
    supply coherent identities, JS masking, and CDP overrides via
    `LaunchOptionsFingerprintExt` (`with_fingerprint` / `with_stealth`) and
    `BrowserConfigFingerprintExt`.
@@ -301,6 +300,13 @@ cargo run --bin sbrs -- --url https://seleniumbase.io wait-for-text --css "body"
 
 # Pass a fingerprint JSON file to any command
 cargo run --bin sbrs -- --fingerprint fp.json --url https://seleniumbase.io title
+
+# Driver management, plugins, watch mode, traces, and plugin scaffolding
+cargo run --bin sbrs -- drivers
+cargo run --bin sbrs -- plugin list
+cargo run --bin sbrs -- test --watch
+cargo run --bin sbrs -- trace show
+cargo run --bin sbrs-dev -- plugin new my-plugin
 
 # Admin / binary patching
 cargo run --bin sbrs -- patch-chromedriver --path /path/to/chromedriver
@@ -451,7 +457,7 @@ Playwright engine and no `playwright` feature). It uses the
 Chrome that `sb_cdp` launches.
 
 ```bash
-cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.15.0
+cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.16.5
 cargo run -p seleniumbase-rs-playwright --example playwright_mode
 ```
 
@@ -563,10 +569,11 @@ dependencies.
 | `mcp-tokensave` | `mcp-server` | Optional TokenSave CLI bridge (`tokensave_query` on `seleniumbase-dev`) when `tokensave` is on PATH. |
 <!-- auto-sync:END feature-flags -->
 
-Stealth Layers 1-3 (fingerprint spoofing, JS evasion providers, TLS/HTTP2/HTTP3 wire impersonation, and `HttpSession`/`HybridSession`) live in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth), and optional crawler, extractor, OCR, and GCS/Azure cloud-logging crates live in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins).
+Stealth Layers 1-4 (`identity`, `client`, `network`, `session`: fingerprint spoofing, JS evasion providers, TLS/HTTP2/HTTP3 wire impersonation, `CdpSession`, `HttpSession`, and `HybridSession`) live in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth), and optional crawler, extractor, OCR, and GCS/Azure cloud-logging crates live in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins).
 
 ## Documentation
 
+- [Documentation site (Docs7)](https://mustcodeal-seleniumbase-rs.docs7.io) (`docs/docs.json`)
 - [Developer Guide](./docs/contributing/developer-guide.mdx) and [Contributing](./CONTRIBUTING.md)
 - [Extended Documentation](./DOCS.md)
 - [Rust Book Source](./docs/README.mdx)
@@ -671,9 +678,9 @@ than the Python method, the other 34 that promised more than the Rust did.
 
 **Testing.** Over 5,400 automated tests run on every change, most of them
 against a mock browser or as unit tests. On top of that, 22 test files drive a
-real Chrome 155, and two more drive real Edge and Firefox; they are `#[ignore]`d
-and run on request. The real-browser suite has passed on macOS and Windows 11,
-and the main suite on Linux (arm64, in Docker).
+real Chrome (159 / Chromium), and additional suites drive real Edge, Firefox,
+and Safari; they are `#[ignore]`d and run on request. The real-browser suite
+has passed on macOS and Windows 11, and the main suite on Linux (arm64, in Docker).
 
 **What's next** is in [ROADMAP.md](./ROADMAP.md), and what changed in
 [CHANGELOG.md](./CHANGELOG.md). Releases are tagged on
@@ -682,11 +689,12 @@ and the main suite on Linux (arm64, in Docker).
 ### Why use the Rust crate?
 
 Rust gives you compile-time type checking, explicit error handling, safe
-concurrency and a single native binary for the CLI, which makes large test
-suites easier to refactor and run reliably. The browser and the network still
-take most of the time in an end-to-end test, so this project does not promise to
-be faster than Python or JavaScript. [Why Rust?](./docs/why-rust/overview.mdx) covers the
-trade-offs and how to measure them.
+concurrency, and a single native binary for the CLI, while `sb_cdp` drives
+Chromium directly over a single WebSocket with no driver binary (reaching
+sub-millisecond locator/read operations and ~8 MiB driving-process RAM vs
+Python `SB` WebDriver). See [Benchmarks](./docs/why-rust/benchmarks.mdx) and
+[Why Rust?](./docs/why-rust/overview.mdx) for measured desktop and container
+tables and reproducible harnesses.
 
 ## Verified commands
 
@@ -714,6 +722,7 @@ that core run. With [mise](https://mise.jdx.dev), `mise run gate` runs the main 
 > - **Windows:** if the program that started a browser is killed, the browser
 >   can keep running; macOS and Linux end it. See
 >   [Operating systems](./docs/guides/get-started/building.mdx#operating-systems).
-> - **Firefox** sessions do not get a proxy, extensions, mobile emulation or the
->   CDP and UC modes yet.
+> - **Firefox** supports W3C WebDriver BiDi (`bidi_add_preload_script`,
+>   `bidi_continue_with_auth`, geolocation/locale/forced-colors overrides,
+>   `install_addon`), while Pure CDP (`sb_cdp`) and UC mode target Chromium.
 > - **Ad blocking** does not reach frames loaded from other sites.
