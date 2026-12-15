@@ -14,9 +14,15 @@ use crate::api::recording::{
     recorded_secret,
 };
 
-/// Target capable of running individual [`RecordedCommand`]s during replay.
-/// [`BaseCase`] implements this trait.
-pub trait ReplayHost: Send {
+pub(crate) mod sealed {
+    pub trait Sealed {}
+}
+
+/// Sealed host trait capable of running individual [`RecordedCommand`]s during
+/// replay. Implemented only by [`BaseCase`].
+pub trait ReplayHost: sealed::Sealed + Send {
+    /// Executes one recorded command against the host session.
+    #[doc(hidden)]
     fn replay_command<'a>(
         &'a mut self,
         command: &'a RecordedCommand,

@@ -83,6 +83,11 @@ flowchart LR
     R --> Q
     L --> M["Microtasks<br/>promise callbacks,<br/>run right after the task"]
     M --> L
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    class Q accent
+    class L,R,M base
 ```
 
 *One turn of the loop: run a task, run its microtasks, maybe repaint, repeat.*

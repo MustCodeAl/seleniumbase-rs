@@ -4,7 +4,7 @@ Instructions for AI coding agents working in `seleniumbase-rs` (Rust `1.100`, MI
 
 ## What this is
 
-Rust port of Python SeleniumBase 4.59.2 and its MCP server. Engines: WebDriver (`src/browser`, `src/api`, `thirtyfour`, default feature `webdriver`) and Pure CDP (`src/sb_cdp`, standalone `crates/cdp`). MCP servers live in `src/mcp`; Playwright bridge in `crates/playwright`; CLI (`sbrs`, `sbrs-mcp`) in workspace crate `seleniumbase-rs-cli` (`crates/cli`, helpers `src/cli`). Optional features are off by default. Stealth lives in sibling `seleniumbase-rs-stealth`.
+Rust port of Python SeleniumBase 4.60.2 and its MCP server. Engines: WebDriver (`src/browser`, `src/api`, `thirtyfour`, default feature `webdriver`) and Pure CDP (`src/sb_cdp`, standalone `crates/cdp`). MCP servers live in `src/mcp`; Playwright bridge in `crates/playwright`; CLI (`sbrs`, `sbrs-mcp`) in workspace crate `seleniumbase-rs-cli` (`crates/cli`, helpers `src/cli`). Optional features are off by default. Stealth lives in sibling `seleniumbase-rs-stealth`.
 
 ## Read first
 
@@ -18,7 +18,8 @@ Rust port of Python SeleniumBase 4.59.2 and its MCP server. Engines: WebDriver (
 export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 cargo fmt --all -- --check
 cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings
-cargo test --features "mcp-server test-util testing bdd"
+cargo nextest run --features "mcp-server test-util testing bdd"
+cargo test --doc --features "mcp-server test-util testing bdd"
 cargo clippy -p seleniumbase-rs --all-targets --features "mcp-server test-util testing bdd allure tui plugins turso" -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"
 cargo deny check

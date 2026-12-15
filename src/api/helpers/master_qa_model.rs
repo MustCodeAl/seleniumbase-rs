@@ -1,5 +1,6 @@
-//! Terminal-only MasterQA session model and shared verification constants.
+//! Terminal-only `MasterQA` session model and shared verification constants.
 
+use std::fmt::Write as _;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::time::Duration;
@@ -98,19 +99,21 @@ impl MasterQaSession {
         for step in &self.steps {
             let result = if step.passed { "PASS" } else { "FAIL" };
             let notes = step.notes.as_deref().unwrap_or("-");
-            md.push_str(&format!(
-                "| {} | {} | {} | {} |\n",
+            let _ = writeln!(
+                md,
+                "| {} | {} | {} | {} |",
                 step.id,
                 table_cell(&step.question),
                 result,
                 table_cell(notes)
-            ));
+            );
         }
-        md.push_str(&format!(
+        let _ = write!(
+            md,
             "\n**Summary:** {} / {} steps passed.\n",
             self.passed_count(),
             self.steps.len()
-        ));
+        );
         md
     }
 
@@ -129,7 +132,7 @@ impl MasterQaSession {
     }
 
     fn prompt(question: &str) -> bool {
-        print!("Manual QA verification required: {} [Y/n] ", question);
+        print!("Manual QA verification required: {question} [Y/n] ");
         if let Err(error) = io::stdout().flush() {
             tracing::debug!(%error, "failed to flush stdout after MasterQA prompt");
         }

@@ -49,7 +49,7 @@ fn assert_golden(actual: &str, name: &str) {
 fn three_tests(finished: bool) -> RunSnapshot {
     let at = date(2026, 10, 22)
         .at(15, 24, 1, 0)
-        .to_zoned(TimeZone::system())
+        .to_zoned_datetime(TimeZone::system())
         .unwrap();
     let folder = "latest_logs/login_chrome.tests.test_bad_password";
     let mut failed = TestResult::new(

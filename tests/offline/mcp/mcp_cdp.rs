@@ -59,7 +59,13 @@ fn script_locator(mock: &MockCtrl, present: usize, visible: bool) {
     mock.on("Runtime.evaluate", move |params| {
         let expression = params["expression"].as_str().unwrap_or_default();
         Ok(if expression.contains("__sbcdp.center(") {
-            value(json!({ "x": 120.0, "y": 80.0, "covered": false }))
+            if present == 0 {
+                value(json!({ "state": "absent" }))
+            } else if !visible {
+                value(json!({ "state": "hidden" }))
+            } else {
+                value(json!({ "x": 120.0, "y": 80.0, "covered": false }))
+            }
         } else if expression.contains(".some(__sbcdp.visible)") {
             value(json!(visible && present > 0))
         } else if expression.contains("resolve(") && expression.contains(".length === 0") {

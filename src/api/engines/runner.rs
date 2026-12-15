@@ -8,9 +8,14 @@
 
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, resume_unwind};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use futures_util::FutureExt;
 
+use crate::config::settings::Settings;
+use crate::core::log_helper::TestId;
+use crate::core::test_run::ReportSettings;
 use crate::sb_cdp::{Browser, LaunchOptions, Page};
 #[cfg(feature = "webdriver")]
 use crate::{BaseCase, BrowserConfig};
@@ -21,6 +26,126 @@ pub(crate) enum PanicHook {
     Install,
     #[cfg(test)]
     KeepExisting,
+}
+
+/// Loads active database reporting settings from the process configuration
+/// on the blocking pool when `with_db_reporting` is turned on.
+async fn active_db_report_async() -> Option<(ReportSettings, PathBuf)> {
+    match tokio::task::spawn_blocking(active_db_report).await {
+        Ok(found) => found,
+        Err(error) => {
+            tracing::warn!(%error, "skipping automatic DB reporting: settings task failed");
+            None
+        }
+    }
+}
+
+/// Loads active database reporting settings from the process configuration
+/// when `with_db_reporting` is turned on.
+fn active_db_report() -> Option<(ReportSettings, PathBuf)> {
+    let settings = match Settings::load() {
+        Ok(settings) => settings,
+        Err(error) => {
+            tracing::debug!(%error, "skipping automatic DB reporting: settings could not be loaded");
+            return None;
+        }
+    };
+    let report = ReportSettings::from_settings(&settings);
+    report
+        .with_db_reporting
+        .then(|| (report, crate::artifacts::logs_root()))
+}
+
+#[cfg(feature = "turso")]
+struct DbRecorder {
+    store: crate::storage::ResultStore,
+    run: crate::storage::RunId,
+}
+
+#[cfg(feature = "turso")]
+impl DbRecorder {
+    async fn open(report: &ReportSettings, root: &Path) -> Option<Self> {
+        if !report.with_db_reporting {
+            return None;
+        }
+        match report.open_result_store_in(root).await {
+            Ok(Some((store, run))) => Some(Self { store, run }),
+            Ok(None) => None,
+            Err(error) => {
+                tracing::warn!(
+                    %error,
+                    root = %root.display(),
+                    "with_db_reporting is on, but the results database could not be opened; running test without DB recording"
+                );
+                None
+            }
+        }
+    }
+
+    async fn record_finished(
+        &self,
+        name: &str,
+        elapsed: std::time::Duration,
+        outcome: &Result<()>,
+    ) {
+        if let Err(error) = self
+            .store
+            .record_outcome(self.run, name, elapsed, outcome)
+            .await
+        {
+            tracing::warn!(
+                %error,
+                test = name,
+                "failed to record test outcome in results database"
+            );
+        }
+    }
+}
+
+#[cfg(not(feature = "turso"))]
+struct DbRecorder;
+
+#[cfg(not(feature = "turso"))]
+impl DbRecorder {
+    fn open(report: &ReportSettings, _root: &Path) -> std::future::Ready<Option<Self>> {
+        if report.with_db_reporting {
+            static WARNED: std::sync::Once = std::sync::Once::new();
+            WARNED.call_once(|| {
+                tracing::warn!(
+                    "with_db_reporting is on, but seleniumbase-rs was built without the \"turso\" \
+                     feature; add features = [\"turso\"] to its dependency"
+                );
+            });
+        }
+        std::future::ready(None)
+    }
+
+    #[expect(
+        clippy::unused_self,
+        reason = "matches async DbRecorder::record_finished method signature when turso is enabled"
+    )]
+    fn record_finished(
+        &self,
+        _name: &str,
+        _elapsed: std::time::Duration,
+        _outcome: &Result<()>,
+    ) -> std::future::Ready<()> {
+        std::future::ready(())
+    }
+}
+
+async fn finish_with_db_recorder(
+    recorder: Option<DbRecorder>,
+    name: &str,
+    started: Instant,
+    ended: Ended,
+) -> Result<()> {
+    if let Some(recorder) = recorder.as_ref() {
+        recorder
+            .record_finished(name, started.elapsed(), ended.outcome())
+            .await;
+    }
+    ended.finish()
 }
 
 /// Runs a browser test and always attempts to close its browser session.
@@ -50,6 +175,11 @@ pub(crate) enum PanicHook {
 /// The run settings of the configuration ([`run_settings`](crate::BrowserConfigBuilder::run_settings))
 /// are the case's from the start, as they are for [`BaseCase::new`].
 ///
+/// When `with_db_reporting` is enabled in the loaded settings or environment
+/// (`SB_WITH_DB_REPORTING`, `SB_DATABASE_ENV`, `SB_REPORT_DB`) and the `turso`
+/// feature is active, a `ResultStorePlugin`
+/// is attached automatically to record the outcome.
+///
 /// # Errors
 ///
 /// Returns the test's error, the browser's launch or cleanup error, or both
@@ -59,11 +189,67 @@ pub async fn run_browser_test<F>(config: BrowserConfig, test: F) -> Result<()>
 where
     F: AsyncFnOnce(&mut BaseCase) -> Result<()>,
 {
+    if let Some((report, root)) = active_db_report_async().await {
+        let name = TestId::current().display;
+        return run_browser_test_with_report(&name, config, &report, root, test).await;
+    }
     crate::common::color::install_panic_hook();
-    let mut sb = BaseCase::new(config).await?;
+    let mut sb = Box::pin(BaseCase::new(config)).await?;
     drive(&mut sb, test, no_evidence, close_browser)
         .await
         .finish()
+}
+
+/// Like [`run_browser_test`], attaching a `ResultStorePlugin`
+/// from explicit `report` settings under `root` when `report.with_db_reporting`
+/// is enabled (without reading the process environment).
+///
+/// # Errors
+///
+/// As [`run_browser_test`].
+#[cfg(feature = "webdriver")]
+pub async fn run_browser_test_with_report<F>(
+    name: &str,
+    config: BrowserConfig,
+    report: &ReportSettings,
+    root: impl AsRef<Path>,
+    test: F,
+) -> Result<()>
+where
+    F: AsyncFnOnce(&mut BaseCase) -> Result<()>,
+{
+    run_browser_test_with_report_inner(name, config, report, root.as_ref(), test).await
+}
+
+#[cfg(feature = "webdriver")]
+async fn run_browser_test_with_report_inner<F>(
+    name: &str,
+    config: BrowserConfig,
+    report: &ReportSettings,
+    root: &Path,
+    test: F,
+) -> Result<()>
+where
+    F: AsyncFnOnce(&mut BaseCase) -> Result<()>,
+{
+    crate::common::color::install_panic_hook();
+    let recorder = DbRecorder::open(report, root).await;
+    let started = Instant::now();
+    let mut sb = match Box::pin(BaseCase::new(config)).await {
+        Ok(sb) => sb,
+        Err(error) => {
+            if let Some(recorder) = recorder.as_ref() {
+                let outcome = Err(error);
+                recorder
+                    .record_finished(name, started.elapsed(), &outcome)
+                    .await;
+                return outcome;
+            }
+            return Err(error);
+        }
+    };
+    let ended = drive(&mut sb, test, no_evidence, close_browser).await;
+    finish_with_db_recorder(recorder, name, started, ended).await
 }
 
 /// Launches a Pure CDP browser, runs `test` on its first tab and always closes
@@ -83,6 +269,11 @@ where
 /// # }
 /// ```
 ///
+/// When `with_db_reporting` is enabled in the loaded settings or environment
+/// (`SB_WITH_DB_REPORTING`, `SB_DATABASE_ENV`, `SB_REPORT_DB`) and the `turso`
+/// feature is active, a `ResultStorePlugin`
+/// is attached automatically to record the outcome.
+///
 /// # Errors
 ///
 /// Returns the test's error, the browser's launch or close error, or both
@@ -91,8 +282,115 @@ pub async fn run_cdp_test<F>(options: LaunchOptions, test: F) -> Result<()>
 where
     F: AsyncFnOnce(&Page) -> Result<()>,
 {
+    if let Some((report, root)) = active_db_report_async().await {
+        let name = TestId::current().display;
+        return run_cdp_test_with_report(&name, options, &report, root, test).await;
+    }
     let browser = Browser::launch(options).await?;
     run_cdp_test_on(browser, PanicHook::Install, test).await
+}
+
+/// Like [`run_cdp_test`], attaching a `ResultStorePlugin`
+/// from explicit `report` settings under `root` when `report.with_db_reporting`
+/// is enabled (without reading the process environment).
+///
+/// # Errors
+///
+/// As [`run_cdp_test`].
+pub async fn run_cdp_test_with_report<F>(
+    name: &str,
+    options: LaunchOptions,
+    report: &ReportSettings,
+    root: impl AsRef<Path>,
+    test: F,
+) -> Result<()>
+where
+    F: AsyncFnOnce(&Page) -> Result<()>,
+{
+    run_cdp_test_with_report_inner(name, options, report, root.as_ref(), test).await
+}
+
+async fn run_cdp_test_with_report_inner<F>(
+    name: &str,
+    options: LaunchOptions,
+    report: &ReportSettings,
+    root: &Path,
+    test: F,
+) -> Result<()>
+where
+    F: AsyncFnOnce(&Page) -> Result<()>,
+{
+    let recorder = DbRecorder::open(report, root).await;
+    let started = Instant::now();
+    let browser = match Browser::launch(options).await {
+        Ok(browser) => browser,
+        Err(error) => {
+            if let Some(recorder) = recorder.as_ref() {
+                let outcome = Err(error);
+                recorder
+                    .record_finished(name, started.elapsed(), &outcome)
+                    .await;
+                return outcome;
+            }
+            return Err(error);
+        }
+    };
+    run_cdp_test_on_with_recorder(name, browser, recorder, started, PanicHook::Install, test).await
+}
+
+/// [`run_cdp_test_with_report`] on a browser that is already running (or mocked).
+#[cfg(all(test, feature = "turso"))]
+pub(crate) async fn run_cdp_test_on_with_report<F>(
+    name: &str,
+    browser: Browser,
+    report: &ReportSettings,
+    root: &Path,
+    panic_hook: PanicHook,
+    test: F,
+) -> Result<()>
+where
+    F: AsyncFnOnce(&Page) -> Result<()>,
+{
+    let recorder = DbRecorder::open(report, root).await;
+    let started = Instant::now();
+    run_cdp_test_on_with_recorder(name, browser, recorder, started, panic_hook, test).await
+}
+
+async fn run_cdp_test_on_with_recorder<F>(
+    name: &str,
+    browser: Browser,
+    recorder: Option<DbRecorder>,
+    started: Instant,
+    panic_hook: PanicHook,
+    test: F,
+) -> Result<()>
+where
+    F: AsyncFnOnce(&Page) -> Result<()>,
+{
+    if matches!(panic_hook, PanicHook::Install) {
+        crate::common::color::install_panic_hook();
+    }
+    let mut case = match CdpCase::open(browser).await {
+        Ok(case) => case,
+        Err(error) => {
+            if let Some(recorder) = recorder.as_ref() {
+                let outcome = Err(error);
+                recorder
+                    .record_finished(name, started.elapsed(), &outcome)
+                    .await;
+                return outcome;
+            }
+            return Err(error);
+        }
+    };
+    let ended = drive(
+        &mut case,
+        async |case: &mut CdpCase| test(&case.page).await,
+        no_evidence,
+        CdpCase::close_browser,
+    )
+    .await;
+    finish_with_db_recorder(recorder, name, started, ended).await
 }
 
 /// [`run_cdp_test`] on a browser that is already running (or mocked).
@@ -490,5 +788,81 @@ mod tests {
             "{shown}"
         );
         assert!(shown.contains("boom") && shown.contains("stuck"), "{shown}");
+    }
+
+    #[cfg(feature = "turso")]
+    #[tokio::test]
+    async fn cdp_runner_with_report_attaches_result_store_plugin_and_records_outcomes() {
+        use std::collections::BTreeMap;
+
+        use crate::storage::ResultStore;
+
+        let dir = tempfile::tempdir().unwrap();
+        let report = ReportSettings {
+            with_db_reporting: true,
+            dash_title: Some("Runner_DB".to_owned()),
+            database_env: Some("qa".to_owned()),
+            databases: BTreeMap::from([("qa".to_owned(), PathBuf::from("reports/qa.db"))]),
+            ..ReportSettings::default()
+        };
+
+        let (browser, _mock) = Browser::new_mocked();
+        run_cdp_test_on_with_report(
+            "runner::passes",
+            browser,
+            &report,
+            dir.path(),
+            PanicHook::KeepExisting,
+            async |_: &Page| Ok(()),
+        )
+        .await
+        .unwrap();
+
+        let (browser, _mock) = Browser::new_mocked();
+        let err = run_cdp_test_on_with_report(
+            "runner::fails",
+            browser,
+            &report,
+            dir.path(),
+            PanicHook::KeepExisting,
+            async |_: &Page| failure("expected title"),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err.kind(), ErrorKind::AssertionFailed(_)));
+
+        let db_file = dir.path().join("reports/qa.db");
+        assert!(db_file.is_file());
+        let store = ResultStore::open(&db_file).await.unwrap();
+        let runs = store.runs(10).await.unwrap();
+        assert_eq!(runs.len(), 2);
+        assert!(runs.iter().all(|run| run.environment == "qa"));
+        assert!(runs.iter().all(|run| run.label == "Runner DB"));
+        let total_passed: u32 = runs.iter().map(|run| run.passed).sum();
+        let total_failed: u32 = runs.iter().map(|run| run.failed).sum();
+        assert_eq!((total_passed, total_failed), (1, 1));
+    }
+
+    #[cfg(feature = "turso")]
+    #[tokio::test]
+    async fn cdp_runner_with_report_off_creates_no_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let report = ReportSettings {
+            with_db_reporting: false,
+            db: Some(PathBuf::from("reports/unused.db")),
+            ..ReportSettings::default()
+        };
+        let (browser, _mock) = Browser::new_mocked();
+        run_cdp_test_on_with_report(
+            "runner::disabled",
+            browser,
+            &report,
+            dir.path(),
+            PanicHook::KeepExisting,
+            async |_: &Page| Ok(()),
+        )
+        .await
+        .unwrap();
+        assert!(!dir.path().join("reports/unused.db").exists());
     }
 }

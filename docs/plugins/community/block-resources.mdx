@@ -73,6 +73,21 @@ Configure through `[plugins.block-resources]` in `sbase_config.toml` or `--plugi
 - **`strip`** (alias **`kinds`**): Array of resource kinds (`"image"`, `"font"`, `"media"`, `"stylesheet"`, `"script"`, `"xhr"`, `"fetch"`, `"websocket"`, `"other"`).
 - **`patterns`**: Array of URL wildcard patterns.
 
+```toml sbase_config.toml
+[plugins]
+enable = ["block-resources"]
+
+[plugins.block-resources]
+preset = "images-and-fonts"
+patterns = ["*://ads.example.com/*"]
+```
+
+```sh Terminal
+sbrs --headless --plugin block-resources \
+  --plugin-opt 'block-resources.preset="images-and-fonts"' \
+  open https://example.com
+```
+
 ## How it works
 
 The plugin is named `block-resources` and requires a Chromium browser
@@ -84,9 +99,13 @@ and the hook.
 
 ```mermaid
 sequenceDiagram
-    participant S as PluginSet
-    participant P as block-resources
-    participant T as Tab
+    box rgba(206, 66, 43, 0.08)
+        participant S as PluginSet
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant P as block-resources
+        participant T as Tab
+    end
     S->>P: on_page_created
     P->>T: Network.enable
     P->>T: Network.setBlockedURLs { urls: patterns }

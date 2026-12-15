@@ -35,6 +35,12 @@ impl Os {
     }
 }
 
+fn env_home_dir(var: &str, home: &Path, default_dir: &str) -> PathBuf {
+    std::env::var_os(var)
+        .filter(|value| !value.is_empty())
+        .map_or_else(|| home.join(default_dir), PathBuf::from)
+}
+
 /// Where things are on this machine.
 #[derive(Clone, Debug)]
 pub struct Env {
@@ -53,6 +59,12 @@ pub struct Env {
     pub codex_home: PathBuf,
     /// The folder of Grok Build's `config.toml`: `$GROK_HOME`, else `~/.grok`.
     pub grok_home: PathBuf,
+    /// The folder of Kimi Code's `mcp.json`: `$KIMI_CODE_HOME`, else `~/.kimi-code`.
+    pub kimi_code_home: PathBuf,
+    /// The folder of Mistral Vibe's `config.toml`: `$VIBE_HOME`, else `~/.vibe`.
+    pub vibe_home: PathBuf,
+    /// The folder of Copilot CLI's `mcp-config.json`: `$COPILOT_HOME`, else `~/.copilot`.
+    pub copilot_home: PathBuf,
     /// The folder `--scope project` writes into.
     pub cwd: PathBuf,
     /// `PATH`, where `claude`, `codex` and `code` are looked for. `None` finds nothing.
@@ -77,12 +89,11 @@ impl Env {
         let xdg_config_home = std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .filter(|path| path.is_absolute());
-        let codex_home = std::env::var_os("CODEX_HOME")
-            .filter(|value| !value.is_empty())
-            .map_or_else(|| home.join(".codex"), PathBuf::from);
-        let grok_home = std::env::var_os("GROK_HOME")
-            .filter(|value| !value.is_empty())
-            .map_or_else(|| home.join(".grok"), PathBuf::from);
+        let codex_home = env_home_dir("CODEX_HOME", &home, ".codex");
+        let grok_home = env_home_dir("GROK_HOME", &home, ".grok");
+        let kimi_code_home = env_home_dir("KIMI_CODE_HOME", &home, ".kimi-code");
+        let vibe_home = env_home_dir("VIBE_HOME", &home, ".vibe");
+        let copilot_home = env_home_dir("COPILOT_HOME", &home, ".copilot");
         let cwd = std::env::current_dir().map_err(InstallError::CurrentDir)?;
         let cargo_home = std::env::var_os("CARGO_HOME")
             .filter(|value| !value.is_empty())
@@ -98,6 +109,9 @@ impl Env {
             xdg_config_home,
             codex_home,
             grok_home,
+            kimi_code_home,
+            vibe_home,
+            copilot_home,
             cwd,
             path: std::env::var_os("PATH"),
             cargo_home,
@@ -130,6 +144,9 @@ impl Env {
             os,
             codex_home: home.join(".codex"),
             grok_home: home.join(".grok"),
+            kimi_code_home: home.join(".kimi-code"),
+            vibe_home: home.join(".vibe"),
+            copilot_home: home.join(".copilot"),
             cargo_home: home.join(".cargo"),
             home,
             config_dir,

@@ -25,14 +25,14 @@ files, and more. This page covers the most common workflows.
 
 <Visibility for="agents">
 
-Summary for AI exports: `sbrs` is the command line of the `seleniumbase-rs-cli` package (`cargo install --path crates/cli`). The options of `sbrs` itself (`--uc`, `--cdp`, `--headless`, `--browser`, `--proxy`, `--proxy-list`, `--url`, ...) are global: write them before or after the subcommand, but each one once. A command that acts on a page takes it from `--url URL` (`SB_START_PAGE` or the `start_page` key of the settings file also work) and stops with status 2, before a browser starts, when it has none; `open`, `smoke`, `download-file`, `print-pdf`, `pdf-text` and `assert-pdf-text` take a URL of their own and refuse `--url`. The generators take the file as an argument: `mkfile FILE`, `mkpres FILE --es`, `mkchart FILE`, `mkrec FILE --url URL`, `print FILE -n`, `translate FILE --es` (the language is a flag), `convert FILE.py`. The page-object commands are `extract-objects`, `inject-objects`, `revert-objects` and `objectify`. `install DRIVER [VERSION]` (alias `get`) needs the driver name, and `-p` copies the driver to `SB_DRIVER_PATH_DIR`, else `/usr/local/bin`. `proxy` runs a local forward proxy and `download server` fetches the Selenium Server jar. A wrong command line prints the page of the command it reached and then `error: ...`, with status 2. Also on this page: `cdp`, `devtools`, `plugin`, `screenshot`, `save-source`, `assert-element`, `wait-for-text`, `patch-chromedriver`, `patch-chrome`, `doctor`, `prompt`, `test`, `encrypt`, `decrypt`, `report`, `run-scenario`, `mkdir`, `methods`, `options`, `bdd`, `bdd-options`, `import-python`, `import-playwright`, `import-puppeteer` and `completions`. Every command and flag is in the [CLI reference](/ecosystem/cli/reference).
+Summary for AI exports: `sbrs` is the command line of the `seleniumbase-rs-cli` package (`cargo install --path crates/cli`). The options of `sbrs` itself (`--uc`, `--cdp`, `--headless`, `--browser`, `--proxy`, `--proxy-list`, `--url`, ...) are global: write them before or after the subcommand, but each one once. A command that acts on a page takes it from `--url URL` (`SB_START_PAGE` or the `start_page` key of the settings file also work) and stops with status 2, before a browser starts, when it has none; `open`, `smoke`, `download-file`, `print-pdf`, `pdf-text` and `assert-pdf-text` take a URL of their own and refuse `--url`. The generators take the file as an argument: `mkfile FILE`, `mkpres FILE --es`, `mkchart FILE`, `mkrec FILE --url URL`, `print FILE -n`, `translate FILE --es` (the language is a flag), `convert FILE.py`. The page-object commands are `extract-objects`, `inject-objects`, `revert-objects` and `objectify`. `install DRIVER [VERSION]` (alias `get`) needs the driver name, honors `--browser` / `SB_BROWSER`, and `-p` copies the driver to `SB_DRIVER_PATH_DIR`, else `/usr/local/bin`. `drivers list|sync|clean` inspects all installed browsers and drivers, downloads matching drivers, and prunes stale downloads. `proxy` runs a local forward proxy and `download server` fetches the Selenium Server jar. A wrong command line prints the page of the command it reached and then `error: ...`, with status 2. Also on this page: `cdp`, `devtools`, `plugin`, `screenshot`, `save-source`, `assert-element`, `wait-for-text`, `patch-chromedriver`, `patch-chrome`, `doctor`, `prompt`, `drivers`, `test`, `encrypt`, `decrypt`, `report`, `run-scenario`, `mkdir`, `methods`, `options`, `bdd`, `bdd-options`, `import-python`, `import-playwright`, `import-puppeteer` and `completions`. Every command and flag is in the [CLI reference](/ecosystem/cli/reference).
 
 </Visibility>
 
 ## Command inventory
 
 {/* auto-sync:START cli-commands */}
-`completions/sbrs.usage.kdl` currently declares **109** top-level `sbrs` commands across **7** groups (see the [CLI reference](/ecosystem/cli/reference) for every flag and argument).
+`completions/sbrs.usage.kdl` currently declares **111** top-level `sbrs` commands across **7** groups (see the [CLI reference](/ecosystem/cli/reference) for every flag and argument).
 
 | Group | Count | Commands |
 | --- | ---: | --- |
@@ -40,9 +40,9 @@ Summary for AI exports: `sbrs` is the command line of the `seleniumbase-rs-cli` 
 | Files and generators | 14 | `convert`, `extract-objects`, `import-playwright`, `import-puppeteer`, `import-python`, `inject-objects`, `mkchart`, `mkdir`, `mkfile`, `mkpres`, `objectify`, `print`, `revert-objects`, `translate` |
 | Record and replay | 4 | `mkrec`, `recorder`, `replay`, `trace` (show) |
 | Tests | 6 | `bdd`, `bdd-options`, `caseplans`, `commander`, `run-scenario`, `test` |
-| Drivers, grid and servers | 8 | `devtools`, `download` (server), `grid-hub`, `grid-node`, `install`, `patch-chrome`, `patch-chromedriver`, `proxy` |
+| Drivers, grid and servers | 9 | `devtools`, `download` (server), `drivers` (list, sync, update, uninstall, clean, path, doctor, patch, launch, alias, backup, import, clone, config, env, logs, container), `grid-hub`, `grid-node`, `install`, `patch-chrome`, `patch-chromedriver`, `proxy` |
 | Security | 3 | `decrypt`, `encrypt`, `solve-captcha` |
-| Info and setup | 8 | `completions`, `doctor`, `methods`, `options`, `plugin` (list, info, run, install, uninstall, upgrade, search, enable, disable, directory), `prompt`, `report` (finish), `version` |
+| Info and setup | 9 | `completions`, `doctor`, `methods`, `options`, `plugin` (list, info, run, install, uninstall, upgrade, search, enable, disable, directory, verify, sync, audit), `prompt`, `report` (finish), `upgrade`, `version` |
 {/* auto-sync:END cli-commands */}
 
 ## Build the CLI
@@ -335,31 +335,37 @@ changes the state of a browser that is thrown away has no effect you could see.
 
 ```bash
 ./target/debug/sbrs doctor
+./target/debug/sbrs --browser firefox doctor
+./target/debug/sbrs --browser edge doctor --fix
 ```
 
-`doctor` prints the active `SB_*` environment variables, the detected Chrome
-binary, and the patched-binary cache path. For chromedriver it looks, in order,
-at the file named by `CHROMEDRIVER_PATH`, at `downloaded_drivers/` (where
-`sbrs install` puts it), and on `PATH`; a `CHROMEDRIVER_PATH` that names no
-file is reported rather than skipped. It also prints the driver's major version
-next to Chrome's, because a chromedriver only drives the Chrome of its own major
-version:
+`doctor` prints the active `SB_*` environment variables, the detected browser
+binary (selected by `--browser` or `SB_BROWSER`, defaulting to Chrome), the
+patched-binary cache path (for Chromium browsers), and the matching WebDriver
+binary (`chromedriver`, `geckodriver`, `msedgedriver`, or `safaridriver`). For
+each driver it looks, in order, at the environment override
+(`CHROMEDRIVER_PATH`, `GECKODRIVER_PATH`, `MSEDGEDRIVER_PATH`, or
+`SAFARIDRIVER_PATH`), at `downloaded_drivers/` (where `sbrs install` puts it),
+and on `PATH`; an override that names no file is reported rather than skipped.
+For Chromium browsers and Edge it prints the driver's major version next to the
+browser's, because `chromedriver` and `msedgedriver` only drive their own major
+version (`--fix` fetches the matching driver for the selected browser):
 
 ```text doctor output
 Chromedriver
   Found: downloaded_drivers/chromedriver
   Version: 151, but Chrome is 155
-  Hint: a chromedriver only drives its own Chrome version; run `sbrs install` to fetch the matching one
+  Hint: a chromedriver only drives its own Chrome version; run `sbrs install chromedriver` to fetch the matching one
 ```
-
-The hint is shortened: `sbrs install` needs the driver's name, so type
-`sbrs install chromedriver` (see [Install a driver](#install-a-driver)).
 
 ## Install a driver
 
 ```bash
 ./target/debug/sbrs install chromedriver            # for the installed Chrome
-./target/debug/sbrs install chromedriver 155        # the newest chromedriver of Chrome 155
+./target/debug/sbrs --browser brave install chromedriver   # matched to installed Brave
+./target/debug/sbrs --browser edge install chromedriver    # downloads msedgedriver for Edge
+./target/debug/sbrs --browser firefox install chromedriver # downloads geckodriver for Firefox
+./target/debug/sbrs install chromedriver 159        # the newest chromedriver of Chrome 159
 ./target/debug/sbrs get chromedriver previous       # `get` is another name for `install`
 ./target/debug/sbrs get uc_driver                   # chromedriver patched for UC Mode
 ./target/debug/sbrs get geckodriver 0.36.0          # one geckodriver release
@@ -370,11 +376,16 @@ The hint is shortened: `sbrs install` needs the driver's name, so type
 
 `sbrs get` is another name for `sbrs install`, as in Python SeleniumBase, and
 the driver is not optional: `sbrs install` alone prints the page of the command
-and exits with status 2. Each download goes to a folder of `./downloaded_drivers/`
-named after the program (and its version, such as `chromedriver-141.0.7390.76/`),
-and `sbrs` prints one line, `NAME VERSION installed at PATH`. For chromium a
-second line names the chromedriver of the same revision, and with `-p` a last
-line says where the driver was copied.
+and exits with status 2. Passing `--browser` (or `SB_BROWSER`) adapts the
+download automatically: `--browser brave`, `--browser opera`, `--browser vivaldi`,
+and `--browser chromium` match `chromedriver` and `uc_driver` against that
+browser's installed major version, `--browser edge` downloads `msedgedriver`,
+and `--browser firefox` downloads `geckodriver`. Each download goes to a folder
+of `./downloaded_drivers/` named after the program (and its version, such as
+`chromedriver-141.0.7390.76/`), and `sbrs` prints one line,
+`NAME VERSION installed at PATH`. For chromium a second line names the
+chromedriver of the same revision, and with `-p` a last line says where the
+driver was copied.
 
 The first argument is one of these words:
 
@@ -428,6 +439,26 @@ fetches only the driver or browser you name: the
 [Pure CDP engine](/guides/browser-engines/pure-cdp) needs none. Starting a WebDriver session finds or
 fetches the driver by itself, so run `install` ahead of time only to prepare an
 offline machine or a container.
+
+## Inspect, sync, and clean drivers
+
+```bash
+sbrs drivers list                          # table of all 10 browsers + downloaded_drivers/
+sbrs drivers list --installed-only --json  # machine-readable inventory of detected browsers
+sbrs drivers sync                          # download matching drivers for all detected browsers
+sbrs --browser brave drivers sync --dry-run
+sbrs drivers clean                         # keep newest 1 version per driver family
+sbrs drivers clean --keep 2 --dry-run      # preview pruning older versions
+sbrs drivers clean --all                   # remove all downloaded drivers (keeps browsers and jars)
+```
+
+`sbrs drivers` inspects Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera,
+Vivaldi, Chrome for Testing (`cft`), and `chrome-headless-shell` (`chs`). Pass
+`--browser` (or `SB_BROWSER`) to scope `list` or `sync` to one browser. `sync`
+skips browsers whose active driver already matches (and skips Safari, which uses
+macOS's built-in `/usr/bin/safaridriver`). `clean` prunes stale versioned
+folders under `./downloaded_drivers/` without touching downloaded browsers
+(`cft/`, `chs/`, `chromium/`) or Selenium Server jars.
 
 ## Run a local proxy
 
@@ -511,7 +542,7 @@ warning: 0.0.0.0:18899 accepts connections from other machines; this is an open 
 
 ```bash
 sbrs download server                      # the version this build pins
-sbrs download server --version 4.51.0     # another release
+sbrs download server --version 4.60.2     # another release
 sbrs grid-hub start                       # uses the newest jar in downloaded_drivers/
 sbrs grid-node start --hub 127.0.0.1      # registers with that hub
 sbrs grid-node status
@@ -545,27 +576,32 @@ More arguments for the Selenium Server go after `--`. `sbrs grid_hub` and
 ## Show the browser in your shell prompt
 
 ```bash
-sbrs prompt                                   # chrome 155 ✓driver
-sbrs prompt --ascii                           # chrome 155 +driver
-sbrs prompt --format '{browser}{major} {mark}'  # chrome155 ✓
+sbrs prompt                                   # chrome 159 ✓driver
+sbrs --browser firefox prompt --verbose       # firefox 148 ✓driver (notes on stderr)
+sbrs --browser brave prompt                   # brave 159 ✓driver
+sbrs prompt --ascii                           # chrome 159 +driver
+sbrs prompt --format '{browser}{major} {mark}'  # chrome159 ✓
 sbrs prompt --verbose                         # and, on standard error, how each part was found
 ```
 
 `sbrs prompt` prints one short line for a shell prompt: the major version of
-the installed Chrome (or Chromium) and whether a chromedriver of that version
-is already at hand. The chromedriver is looked for as `doctor` does: the file
-`CHROMEDRIVER_PATH` names, `downloaded_drivers/` in the current folder, then the
-`PATH`. `✓driver` means it matches, `✗driver` that it is missing or of another
-major version (`sbrs install` fetches the right one), and `?driver` that its
-version could not be read. `--ascii` writes `+`, `-` and `?` instead, for
-terminals and fonts without check marks.
+the selected browser (`--browser` or `SB_BROWSER`, defaulting to Chrome) and
+whether its matching WebDriver (`chromedriver`, `geckodriver`, `msedgedriver`,
+or `safaridriver`) is already at hand. The driver is looked for as `doctor`
+does: the browser's path override variable (`CHROMEDRIVER_PATH`,
+`GECKODRIVER_PATH`, `MSEDGEDRIVER_PATH`, `SAFARIDRIVER_PATH`),
+`downloaded_drivers/` in the current folder, then `PATH`. `✓driver` means it is
+ready, `✗driver` that it is missing or of another major version (`sbrs install`
+or `sbrs drivers sync` fetches the right one), and `?driver` that its version
+could not be read. `--ascii` writes `+`, `-` and `?` instead, for terminals and
+fonts without check marks.
 
 When no browser is found it prints nothing and exits with 0, so the prompt
 simply leaves the segment out; `--verbose` says on standard error what it
-looked at. The browser is the one `--browser-path` names, else `SB_CHROME_BIN`,
-else the installed Chrome or Chromium (`CHROME_BIN`, `CHROMIUM_BIN`, the usual
-install folders, the `PATH`). A path that is given but holds no file counts as
-no browser; it is never replaced by another one.
+looked at. The browser is the one `--browser-path` names, else (for Chrome)
+`SB_CHROME_BIN`, else the selected browser's standard install folders and
+`PATH`. A path that is given but holds no file counts as no browser; it is
+never replaced by another one.
 
 A prompt runs it before every command line, so it starts no browser and uses
 no network:
@@ -589,11 +625,11 @@ which runs `chromedriver --version`, about 23 ms. Asking Chrome itself with
 
 | Placeholder | Becomes |
 |---|---|
-| `{browser}` | `chrome` or `chromium` |
-| `{major}` | The browser's major version, such as `155` |
+| `{browser}` | The detected browser name (`chrome`, `chromium`, `firefox`, `edge`, `safari`, `brave`, `opera`, `vivaldi`, `comet`, `cft`, `chs`) |
+| `{major}` | The browser's major version, such as `159` |
 | `{driver}` | The mark and the word `driver`: `✓driver`, `✗driver` or `?driver` |
 | `{mark}` | The mark alone |
-| `{driver_major}` | The chromedriver's major version; empty when it is missing or unknown |
+| `{driver_major}` | The driver's major version; empty when it is missing or unknown |
 
 The default is `--format '{browser} {major} {driver}'`. `{{` and `}}` print a
 brace. An unknown placeholder is refused with exit status 2, so a typo shows
@@ -1241,7 +1277,7 @@ and Amazon Q read Fig completion specs
 
 The spec is not in withfig/autocomplete yet, so these tools do not know `sbrs`
 until it is. How the repository's copy is made and how to submit it is in
-[Submit the Fig spec](/contributing/completions).
+[Fig completion spec](/contributing/releasing-and-ci#fig-completion-spec).
 
 **Warp Workflows:** the repository has ready-made `sbrs` commands in
 `.warp/workflows/` (smoke test, install a driver, doctor, explain the prompt

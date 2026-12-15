@@ -22,6 +22,13 @@ flowchart LR
         DriverB -->|"push: network.responseCompleted"| ClientB
         ClientB -->|"command: session.subscribe"| DriverB
     end
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class ClientA,DriverA,ClientB base
+    class DriverB remote
+    style Classic fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
+    style BiDi fill:none,stroke:#CE422B,stroke-width:1.5px,stroke-dasharray:4 4
 ```
 
 ---

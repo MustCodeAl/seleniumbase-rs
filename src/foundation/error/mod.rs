@@ -142,7 +142,34 @@ impl std::fmt::Debug for SeleniumBaseError {
                 .finish();
         }
 
-        self.write_plain_or_styled(f, color::stderr_color())
+        format::write_plain_or_styled(
+            self,
+            hint.as_deref(),
+            #[cfg(feature = "error-backtrace")]
+            self.backtrace(),
+            f,
+            color::stderr_color(),
+        )
+    }
+}
+
+/// A WebDriver library error is what the escape hatches (`Element::as_webdriver_element`,
+/// `BrowserSession::webdriver`) return, so `?` on their results gives this crate's error.
+///
+/// The driver's `invalid session id` is [`BrowserDisconnected`](ErrorKind::BrowserDisconnected)
+/// and its `invalid selector` is [`InvalidSelector`](ErrorKind::InvalidSelector); every
+/// other answer is [`WebDriver`](ErrorKind::WebDriver) with its [`DriverErrorKind`].
+#[cfg(feature = "webdriver")]
+impl From<thirtyfour::error::WebDriverError> for SeleniumBaseError {
+    fn from(error: thirtyfour::error::WebDriverError) -> Self {
+        webdriver::error_kind_from_webdriver(error).into()
+    }
+}
+
+#[cfg(feature = "webdriver")]
+impl From<thirtyfour::bidi::BidiError> for SeleniumBaseError {
+    fn from(error: thirtyfour::bidi::BidiError) -> Self {
+        Self::from(thirtyfour::error::WebDriverError::from(error))
     }
 }
 
@@ -804,6 +831,92 @@ impl SeleniumBaseError {
             }
             _ => self,
         }
+    }
+
+    /// The `{:?}` text with colour forced on or off, for tests.
+    #[cfg(test)]
+    pub(super) fn debug_with_color(&self, on: bool) -> String {
+        let mut text = String::new();
+        let hint = self.hint();
+        if let Err(err) = format::write_plain_or_styled(
+            self,
+            hint.as_deref(),
+            #[cfg(feature = "error-backtrace")]
+            self.backtrace(),
+            &mut text,
+            on,
+        ) {
+            panic!("formatting SeleniumBaseError into String failed: {err}");
+        }
+        text
+    }
+
+    /// Formats this error as a multi-line console diagnostic with a status
+    /// header, sanitized message, distinct source chain links, and recovery
+    /// hint, adapting styling to [`color::TerminalCaps`].
+    #[must_use]
+    pub fn format_pretty_for(&self, caps: color::TerminalCaps) -> String {
+        use std::error::Error as _;
+
+        format::format_pretty(
+            self.category(),
+            self.remediation(),
+            self.kind(),
+            &self.to_string(),
+            self.source(),
+            self.hint().as_deref(),
+            #[cfg(feature = "error-backtrace")]
+            self.backtrace(),
+            caps,
+        )
+    }
+
+    /// Formats this error as a multi-line console diagnostic with a status
+    /// header, sanitized message, distinct source chain links, and recovery
+    /// hint.
+    ///
+    /// Pass `color = true` for ANSI styling or `color = false` for plain text
+    /// without escape sequences. All dynamic text passes through
+    /// [`color::sanitize`] first so untrusted page or driver
+    /// data cannot inject terminal control sequences.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use seleniumbase_rs::SeleniumBaseError;
+    ///
+    /// let err = SeleniumBaseError::wait_timeout("visible #save", None);
+    /// let plain = err.format_pretty(false);
+    /// assert!(plain.starts_with("[FAIL] sbrs::wait_timeout [RETRY]\n"));
+    /// assert!(plain.contains("  x wait timeout: visible #save\n"));
+    /// assert!(plain.contains("  hint: "));
+    /// ```
+    #[must_use]
+    pub fn format_pretty(&self, on: bool) -> String {
+        self.format_pretty_for(if on {
+            color::TerminalCaps::TRUECOLOR
+        } else {
+            color::TerminalCaps::PLAIN
+        })
+    }
+
+    /// Formats this error with [`Self::format_pretty_for`], adapting ANSI styling
+    /// and undercurl fallback to standard error capabilities
+    /// (`TerminalCaps::detect_stderr()`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use seleniumbase_rs::SeleniumBaseError;
+    ///
+    /// let err = SeleniumBaseError::session_not_started();
+    /// let rendered = err.pretty();
+    /// assert!(rendered.contains("sbrs::session_not_started"));
+    /// assert!(rendered.contains("[RESTART SESSION]"));
+    /// ```
+    #[must_use]
+    pub fn pretty(&self) -> String {
+        self.format_pretty_for(color::TerminalCaps::detect_stderr())
     }
 
     /// Returns the failure reason if this error is [`ErrorKind::Navigation`].

@@ -2,16 +2,19 @@
 //!
 //! It reads the tokens of the importers' shared lexer (`Dialect::Python`),
 //! follows the indentation of the logical lines and builds the small tree of
-//! [`super::ast`]. A statement it cannot read becomes
+//! [`super::ast`] inside an arena allocator. A statement it cannot read becomes
 //! [`StmtKind::Unsupported`] with its source, so one odd line never stops the
 //! file. The input is untrusted: nesting is bounded.
 
-use std::collections::HashSet;
+use std::alloc::Allocator;
+#[cfg(test)]
+use std::alloc::Global;
+use std::borrow::Cow;
 
 use super::ast::{
     Arg, BinOp, ClassDef, Expr, FPart, FuncDef, Handler, MatchCase, Param, Stmt, StmtKind, UnOp,
 };
-use crate::utilities::importer::lexer::{Comment, Dialect, LexError, Tok, Token, tokenize};
+use crate::utilities::importer::lexer::{Comment, Dialect, LexError, Tok, Token, tokenize_in};
 
 /// The deepest nesting of brackets and blocks the parser follows.
 const MAX_DEPTH: usize = 60;
@@ -30,32 +33,47 @@ const AUG_ASSIGN: &[&str] = &[
 
 type PResult<T> = Result<T, String>;
 
-/// A parsed file.
-pub(super) struct Module {
+/// A parsed file whose AST nodes, comments, and line index live in `A`.
+pub(super) struct Module<'src, A: Allocator> {
     /// Its statements.
-    pub(super) stmts: Vec<Stmt>,
+    pub(super) stmts: Vec<Stmt<'src, A>, A>,
     /// Comments extracted alongside statements, in source order.
-    pub(super) comments: Vec<Comment>,
-    /// The lines that hold a token (a comment on one of them is a trailing
-    /// comment).
-    pub(super) code_lines: HashSet<usize>,
+    pub(super) comments: Vec<Comment<'src>, A>,
+    /// Sorted, deduplicated line numbers that hold at least one token (a comment
+    /// on one of them is a trailing comment).
+    pub(super) code_lines: Vec<usize, A>,
 }
 
-/// Reads `source` as a Python module.
+/// Reads `source` as a Python module using the global allocator (used by tests).
+#[cfg(test)]
+pub(super) fn parse_module(source: &str) -> Result<Module<'_, Global>, LexError> {
+    parse_module_in(source, Global)
+}
+
+/// Reads `source` as a Python module, placing tokens, comments, and AST nodes in `alloc`.
 ///
 /// # Errors
 ///
 /// The lexer's error when a string or bracket is never closed.
-pub(super) fn parse_module(source: &str) -> Result<Module, LexError> {
-    let lexed = tokenize(source, Dialect::Python)?;
-    let code_lines = lexed.tokens.iter().map(|token| token.line).collect();
+pub(super) fn parse_module_in<'src, A: Allocator + Copy>(
+    source: &'src str,
+    alloc: A,
+) -> Result<Module<'src, A>, LexError> {
+    let lexed = tokenize_in(source, Dialect::Python, alloc)?;
+    let mut code_lines = Vec::with_capacity_in(lexed.tokens.len() / 4 + 1, alloc);
+    for token in &lexed.tokens {
+        if code_lines.last().copied() != Some(token.line) {
+            code_lines.push(token.line);
+        }
+    }
     let mut parser = Parser {
         src: source,
         toks: lexed.tokens,
         pos: 0,
         depth: 0,
+        alloc,
     };
-    let mut stmts = Vec::new();
+    let mut stmts = Vec::new_in(alloc);
     while let Some(first) = parser.peek() {
         let col = first.col;
         let before = parser.pos;
@@ -72,13 +90,18 @@ pub(super) fn parse_module(source: &str) -> Result<Module, LexError> {
 }
 
 /// Reads `text` as one expression (the inside of an f-string brace).
-fn parse_expression(text: &str, depth: usize) -> PResult<Expr> {
-    let lexed = tokenize(text, Dialect::Python).map_err(|error| error.message)?;
+fn parse_expression<'src, A: Allocator + Copy>(
+    text: &'src str,
+    depth: usize,
+    alloc: A,
+) -> PResult<Expr<'src, A>> {
+    let lexed = tokenize_in(text, Dialect::Python, alloc).map_err(|error| error.message)?;
     let mut parser = Parser {
         src: text,
         toks: lexed.tokens,
         pos: 0,
         depth: depth + 1,
+        alloc,
     };
     if parser.depth > MAX_DEPTH {
         return Err("nested too deeply".to_owned());
@@ -90,30 +113,35 @@ fn parse_expression(text: &str, depth: usize) -> PResult<Expr> {
     Ok(value)
 }
 
-struct Parser<'a> {
-    src: &'a str,
-    toks: Vec<Token>,
+struct Parser<'src, A: Allocator + Copy> {
+    src: &'src str,
+    toks: Vec<Token<'src>, A>,
     pos: usize,
     depth: usize,
+    alloc: A,
 }
 
-impl Parser<'_> {
-    fn peek(&self) -> Option<&Token> {
+impl<'src, A: Allocator + Copy> Parser<'src, A> {
+    fn boxed(&self, expr: Expr<'src, A>) -> Box<Expr<'src, A>, A> {
+        Box::new_in(expr, self.alloc)
+    }
+
+    fn peek(&self) -> Option<&Token<'src>> {
         self.toks.get(self.pos)
     }
 
-    fn peek_at(&self, offset: usize) -> Option<&Token> {
+    fn peek_at(&self, offset: usize) -> Option<&Token<'src>> {
         self.toks.get(self.pos + offset)
     }
 
-    fn tok(&self) -> Option<&Tok> {
+    fn tok(&self) -> Option<&Tok<'src>> {
         self.peek().map(|token| &token.tok)
     }
 
     /// The token at the cursor, unless it starts a new logical line: an
     /// operator there begins the next statement and cannot continue the
     /// expression before it.
-    fn op_tok(&self) -> Option<&Tok> {
+    fn op_tok(&self) -> Option<&Tok<'src>> {
         if self.at_line_end() { None } else { self.tok() }
     }
 
@@ -122,11 +150,11 @@ impl Parser<'_> {
     }
 
     fn is_kw(&self, word: &str) -> bool {
-        matches!(self.tok(), Some(Tok::Ident(ident)) if ident == word)
+        matches!(self.tok(), Some(Tok::Ident(ident)) if *ident == word)
     }
 
-    fn is_kw_at(&self, offset: usize, word: &str) -> bool {
-        matches!(self.peek_at(offset).map(|token| &token.tok), Some(Tok::Ident(ident)) if ident == word)
+    fn next_is_kw(&self, word: &str) -> bool {
+        self.peek_at(1).is_some_and(|token| token.is_ident(word))
     }
 
     /// The next token starts a new logical line (or there is none).
@@ -163,10 +191,10 @@ impl Parser<'_> {
         }
     }
 
-    fn expect_name(&mut self) -> PResult<String> {
+    fn expect_name(&mut self) -> PResult<&'src str> {
         match self.tok() {
-            Some(Tok::Ident(word)) if !RESERVED.contains(&word.as_str()) => {
-                let word = word.clone();
+            Some(Tok::Ident(word)) if !RESERVED.contains(word) => {
+                let word = *word;
                 self.pos += 1;
                 Ok(word)
             }
@@ -191,12 +219,11 @@ impl Parser<'_> {
     }
 
     /// The source from token `from` to the token before the cursor.
-    fn source_since(&self, from: usize) -> String {
+    fn source_since(&self, from: usize) -> &'src str {
         let start = self.toks.get(from).map_or(0, |token| token.start);
         self.src
             .get(start..self.prev_end().max(start))
             .unwrap_or_default()
-            .to_owned()
     }
 
     fn guarded<T>(&mut self, read: impl FnOnce(&mut Self) -> PResult<T>) -> PResult<T> {
@@ -212,13 +239,13 @@ impl Parser<'_> {
     /// The next token is `word` at the start of a line indented `col`.
     fn at_clause(&self, col: usize, word: &str) -> bool {
         self.peek().is_some_and(|token| {
-            token.line_start && token.col == col && matches!(&token.tok, Tok::Ident(w) if w == word)
+            token.line_start && token.col == col && matches!(token.tok, Tok::Ident(w) if w == word)
         })
     }
 
     /// The statements of a block whose lines are indented `col`.
-    fn block(&mut self, col: usize) -> Vec<Stmt> {
-        let mut out = Vec::new();
+    fn block(&mut self, col: usize) -> Vec<Stmt<'src, A>, A> {
+        let mut out = Vec::new_in(self.alloc);
         while let Some(token) = self.peek() {
             if token.line_start && token.col < col {
                 break;
@@ -233,7 +260,7 @@ impl Parser<'_> {
     }
 
     /// One statement (or several joined by `;`), or an `Unsupported` stand-in.
-    fn statement(&mut self, col: usize, out: &mut Vec<Stmt>) {
+    fn statement(&mut self, col: usize, out: &mut Vec<Stmt<'src, A>, A>) {
         let kept = out.len();
         let first = self.pos;
         let Some(token) = self.peek() else {
@@ -244,12 +271,12 @@ impl Parser<'_> {
             out.truncate(kept);
             self.pos = first;
             let end = self.skip_statement(col);
-            let source = self.src.get(start..end).unwrap_or_default().to_owned();
+            let source = self.src.get(start..end).unwrap_or_default();
             out.push(Stmt {
                 line,
                 end_line: self.prev_line(),
                 span: (start, end),
-                kind: StmtKind::Unsupported(format!("{message}: {}", first_line(&source))),
+                kind: StmtKind::Unsupported(format!("{message}: {}", first_line(source))),
             });
         }
     }
@@ -276,23 +303,25 @@ impl Parser<'_> {
         self.prev_end()
     }
 
-    fn statement_inner(&mut self, col: usize, out: &mut Vec<Stmt>) -> PResult<()> {
+    fn statement_inner(&mut self, col: usize, out: &mut Vec<Stmt<'src, A>, A>) -> PResult<()> {
         let Some(token) = self.peek() else {
             return Ok(());
         };
         let (line, start) = (token.line, token.start);
-        let word = match &token.tok {
-            Tok::Ident(word) => word.clone(),
-            Tok::Punct("@") => "@".to_owned(),
-            _ => String::new(),
+        let word = match token.tok {
+            Tok::Ident(word) => word,
+            Tok::Punct("@") => "@",
+            _ => "",
         };
-        let compound = match word.as_str() {
+        let compound = match word {
             "if" => Some(self.if_stmt(col)?),
             "while" => Some(self.while_stmt(col)?),
             "for" => Some(self.for_stmt(col)?),
             "try" => Some(self.try_stmt(col)?),
             "with" => Some(self.with_stmt(col)?),
-            "def" => Some(StmtKind::FuncDef(self.func_def(col, Vec::new())?)),
+            "def" => Some(StmtKind::FuncDef(
+                self.func_def(col, Vec::new_in(self.alloc))?,
+            )),
             "class" => Some(self.class_def(col)?),
             "match"
                 if self
@@ -302,7 +331,7 @@ impl Parser<'_> {
                 Some(self.match_stmt(col)?)
             }
             "@" => Some(self.decorated(col)?),
-            "async" if ["def", "with", "for"].iter().any(|w| self.is_kw_at(1, w)) => {
+            "async" if ["def", "with", "for"].iter().any(|w| self.next_is_kw(w)) => {
                 self.pos += 1;
                 return self.statement_inner(col, out);
             }
@@ -321,7 +350,7 @@ impl Parser<'_> {
     }
 
     /// `a; b; c` on one logical line.
-    fn simple_line(&mut self, out: &mut Vec<Stmt>) -> PResult<()> {
+    fn simple_line(&mut self, out: &mut Vec<Stmt<'src, A>, A>) -> PResult<()> {
         loop {
             let Some(token) = self.peek() else {
                 return Ok(());
@@ -353,12 +382,12 @@ impl Parser<'_> {
         }
     }
 
-    fn simple_statement(&mut self) -> PResult<StmtKind> {
+    fn simple_statement(&mut self) -> PResult<StmtKind<'src, A>> {
         let word = match self.tok() {
-            Some(Tok::Ident(word)) => word.clone(),
-            _ => String::new(),
+            Some(Tok::Ident(word)) => *word,
+            _ => "",
         };
-        match word.as_str() {
+        match word {
             "pass" => {
                 self.pos += 1;
                 Ok(StmtKind::Pass)
@@ -404,7 +433,7 @@ impl Parser<'_> {
             }
             // PEP 810 (Python 3.15): `lazy import` and `lazy from ... import`. `lazy` is a soft
             // keyword, so it stays a name everywhere else.
-            "lazy" if self.is_kw_at(1, "import") || self.is_kw_at(1, "from") => {
+            "lazy" if self.next_is_kw("import") || self.next_is_kw("from") => {
                 self.pos += 1;
                 let from = self.pos;
                 self.skip_line();
@@ -454,7 +483,7 @@ impl Parser<'_> {
         let Some(Tok::Ident(name)) = self.peek_at(1).map(|token| &token.tok) else {
             return false;
         };
-        if RESERVED.contains(&name.as_str()) {
+        if RESERVED.contains(name) {
             return false;
         }
         let eq_offset = self.type_params_end_offset(2);
@@ -462,7 +491,7 @@ impl Parser<'_> {
             .is_some_and(|token| token.is_punct("="))
     }
 
-    fn type_alias(&mut self) -> PResult<StmtKind> {
+    fn type_alias(&mut self) -> PResult<StmtKind<'src, A>> {
         self.pos += 1;
         let name = self.expect_name()?;
         self.pos += self.type_params_end_offset(0);
@@ -471,7 +500,7 @@ impl Parser<'_> {
         while !self.at_line_end() && !self.is_punct(";") {
             self.pos += 1;
         }
-        let value = self.source_since(value_start).trim().to_owned();
+        let value = self.source_since(value_start).trim();
         Ok(StmtKind::TypeAlias { name, value })
     }
 
@@ -483,10 +512,11 @@ impl Parser<'_> {
         }
     }
 
-    fn expression_statement(&mut self) -> PResult<StmtKind> {
+    fn expression_statement(&mut self) -> PResult<StmtKind<'src, A>> {
         let first = self.testlist()?;
         if self.is_punct("=") {
-            let mut targets = vec![first];
+            let mut targets = Vec::with_capacity_in(1, self.alloc);
+            targets.push(first);
             let mut value;
             loop {
                 self.pos += 1;
@@ -502,7 +532,7 @@ impl Parser<'_> {
         if let Some(Tok::Punct(op)) = self.tok()
             && AUG_ASSIGN.contains(op)
         {
-            let op = (*op).to_owned();
+            let op = *op;
             self.pos += 1;
             let value = self.testlist()?;
             return Ok(StmtKind::AugAssign {
@@ -529,15 +559,15 @@ impl Parser<'_> {
     }
 
     /// The indented block (or the rest of the line) after a `:`.
-    fn suite(&mut self, header_col: usize) -> PResult<Vec<Stmt>> {
+    fn suite(&mut self, header_col: usize) -> PResult<Vec<Stmt<'src, A>, A>> {
         self.expect_punct(":")?;
         if !self.at_line_end() {
-            let mut body = Vec::new();
+            let mut body = Vec::new_in(self.alloc);
             self.simple_line(&mut body)?;
             return Ok(body);
         }
         let Some(token) = self.peek() else {
-            return Ok(Vec::new());
+            return Ok(Vec::new_in(self.alloc));
         };
         if token.col <= header_col {
             return Err("expected an indented block".to_owned());
@@ -546,7 +576,7 @@ impl Parser<'_> {
         Ok(self.block(col))
     }
 
-    fn if_stmt(&mut self, col: usize) -> PResult<StmtKind> {
+    fn if_stmt(&mut self, col: usize) -> PResult<StmtKind<'src, A>> {
         self.pos += 1;
         let test = self.expr()?;
         let body = self.suite(col)?;
@@ -554,12 +584,14 @@ impl Parser<'_> {
             let token = self.peek().map(|t| (t.line, t.start));
             let (line, start) = token.unwrap_or((1, 0));
             let nested = self.if_stmt(col)?;
-            vec![Stmt {
+            let mut branch = Vec::with_capacity_in(1, self.alloc);
+            branch.push(Stmt {
                 line,
                 end_line: self.prev_line(),
                 span: (start, self.prev_end()),
                 kind: nested,
-            }]
+            });
+            branch
         } else {
             self.else_clause(col)?
         };
@@ -567,16 +599,16 @@ impl Parser<'_> {
     }
 
     /// An `else:` part, if there is one.
-    fn else_clause(&mut self, col: usize) -> PResult<Vec<Stmt>> {
+    fn else_clause(&mut self, col: usize) -> PResult<Vec<Stmt<'src, A>, A>> {
         if self.at_clause(col, "else") {
             self.pos += 1;
             self.suite(col)
         } else {
-            Ok(Vec::new())
+            Ok(Vec::new_in(self.alloc))
         }
     }
 
-    fn while_stmt(&mut self, col: usize) -> PResult<StmtKind> {
+    fn while_stmt(&mut self, col: usize) -> PResult<StmtKind<'src, A>> {
         self.pos += 1;
         let test = self.expr()?;
         let body = self.suite(col)?;
@@ -584,21 +616,21 @@ impl Parser<'_> {
         Ok(StmtKind::While { test, body, orelse })
     }
 
-    fn match_stmt(&mut self, col: usize) -> PResult<StmtKind> {
+    fn match_stmt(&mut self, col: usize) -> PResult<StmtKind<'src, A>> {
         self.pos += 1;
         let subject = self.expr()?;
         self.expect_punct(":")?;
         let Some(token) = self.peek() else {
             return Ok(StmtKind::Match {
                 subject,
-                cases: Vec::new(),
+                cases: Vec::new_in(self.alloc),
             });
         };
         if token.col <= col {
             return Err("expected an indented block for match".to_owned());
         }
         let block_col = token.col;
-        let mut cases = Vec::new();
+        let mut cases = Vec::new_in(self.alloc);
         while self.at_clause(block_col, "case") {
             self.pos += 1;
             let from = self.pos;
@@ -607,7 +639,7 @@ impl Parser<'_> {
                 self.pos += 1;
                 let name = self.expect_name()?;
                 let pat_source = self.source_since(from);
-                pattern = Expr::Other(format!("{name} @ {pat_source}"));
+                pattern = Expr::Other(Cow::Owned(format!("{name} @ {pat_source}")));
             }
             let guard = if self.is_kw("if") && !self.at_line_end() {
                 self.pos += 1;
@@ -625,7 +657,7 @@ impl Parser<'_> {
         Ok(StmtKind::Match { subject, cases })
     }
 
-    fn for_stmt(&mut self, col: usize) -> PResult<StmtKind> {
+    fn for_stmt(&mut self, col: usize) -> PResult<StmtKind<'src, A>> {
         self.pos += 1;
         let target = self.target_list()?;
         self.expect_kw("in")?;
@@ -641,12 +673,13 @@ impl Parser<'_> {
     }
 
     /// The names a `for` or `with` binds: postfix expressions joined by commas.
-    fn target_list(&mut self) -> PResult<Expr> {
+    fn target_list(&mut self) -> PResult<Expr<'src, A>> {
         let first = self.postfix()?;
         if !self.is_punct(",") {
             return Ok(first);
         }
-        let mut items = vec![first];
+        let mut items = Vec::with_capacity_in(2, self.alloc);
+        items.push(first);
         while self.is_punct(",") {
             self.pos += 1;
             if self.is_kw("in") || self.is_punct(":") {
@@ -659,12 +692,13 @@ impl Parser<'_> {
 
     /// The types an `except` clause names: one expression, or several separated by commas
     /// without parentheses (PEP 758, Python 3.14), read as a tuple.
-    fn except_types(&mut self) -> PResult<Expr> {
+    fn except_types(&mut self) -> PResult<Expr<'src, A>> {
         let first = self.expr()?;
         if !self.is_punct(",") {
             return Ok(first);
         }
-        let mut types = vec![first];
+        let mut types = Vec::with_capacity_in(2, self.alloc);
+        types.push(first);
         while self.is_punct(",") {
             self.pos += 1;
             types.push(self.expr()?);
@@ -672,10 +706,10 @@ impl Parser<'_> {
         Ok(Expr::Tuple(types))
     }
 
-    fn try_stmt(&mut self, col: usize) -> PResult<StmtKind> {
+    fn try_stmt(&mut self, col: usize) -> PResult<StmtKind<'src, A>> {
         self.pos += 1;
         let body = self.suite(col)?;
-        let mut handlers = Vec::new();
+        let mut handlers = Vec::new_in(self.alloc);
         while self.at_clause(col, "except") {
             self.pos += 1;
             if self.is_punct("*") {
@@ -704,7 +738,7 @@ impl Parser<'_> {
             self.pos += 1;
             self.suite(col)?
         } else {
-            Vec::new()
+            Vec::new_in(self.alloc)
         };
         Ok(StmtKind::Try {
             body,
@@ -714,9 +748,9 @@ impl Parser<'_> {
         })
     }
 
-    fn with_stmt(&mut self, col: usize) -> PResult<StmtKind> {
+    fn with_stmt(&mut self, col: usize) -> PResult<StmtKind<'src, A>> {
         self.pos += 1;
-        let mut items = Vec::new();
+        let mut items = Vec::with_capacity_in(1, self.alloc);
         loop {
             let context = self.expr()?;
             let target = if self.is_kw("as") {
@@ -736,8 +770,8 @@ impl Parser<'_> {
         Ok(StmtKind::With { items, body })
     }
 
-    fn decorated(&mut self, col: usize) -> PResult<StmtKind> {
-        let mut decorators = Vec::new();
+    fn decorated(&mut self, col: usize) -> PResult<StmtKind<'src, A>> {
+        let mut decorators = Vec::with_capacity_in(1, self.alloc);
         while self.is_punct("@") {
             self.pos += 1;
             decorators.push(self.expr()?);
@@ -745,7 +779,7 @@ impl Parser<'_> {
                 return Err("expected the end of a decorator line".to_owned());
             }
         }
-        if self.is_kw("async") && self.is_kw_at(1, "def") {
+        if self.is_kw("async") && self.next_is_kw("def") {
             self.pos += 1;
         }
         if self.is_kw("def") {
@@ -757,11 +791,15 @@ impl Parser<'_> {
         }
     }
 
-    fn func_def(&mut self, col: usize, decorators: Vec<Expr>) -> PResult<FuncDef> {
+    fn func_def(
+        &mut self,
+        col: usize,
+        decorators: Vec<Expr<'src, A>, A>,
+    ) -> PResult<FuncDef<'src, A>> {
         self.pos += 1;
         let name = self.expect_name()?;
         self.expect_punct("(")?;
-        let mut params = Vec::new();
+        let mut params = Vec::new_in(self.alloc);
         loop {
             if self.is_punct(")") {
                 self.pos += 1;
@@ -812,10 +850,10 @@ impl Parser<'_> {
         })
     }
 
-    fn class_def(&mut self, col: usize) -> PResult<StmtKind> {
+    fn class_def(&mut self, col: usize) -> PResult<StmtKind<'src, A>> {
         self.pos += 1;
         let name = self.expect_name()?;
-        let mut bases = Vec::new();
+        let mut bases = Vec::new_in(self.alloc);
         if self.is_punct("(") {
             self.pos += 1;
             for arg in self.arguments()? {
@@ -829,12 +867,13 @@ impl Parser<'_> {
     }
 
     /// `a, b` without brackets (a tuple) or a single expression.
-    fn testlist(&mut self) -> PResult<Expr> {
+    fn testlist(&mut self) -> PResult<Expr<'src, A>> {
         let first = self.expr()?;
         if !self.is_punct(",") {
             return Ok(first);
         }
-        let mut items = vec![first];
+        let mut items = Vec::with_capacity_in(2, self.alloc);
+        items.push(first);
         while self.is_punct(",") {
             self.pos += 1;
             if self.at_line_end() || self.is_punct("=") || self.is_punct(")") {
@@ -845,7 +884,7 @@ impl Parser<'_> {
         Ok(Expr::Tuple(items))
     }
 
-    fn expr(&mut self) -> PResult<Expr> {
+    fn expr(&mut self) -> PResult<Expr<'src, A>> {
         self.guarded(|parser| {
             if parser.is_kw("lambda") {
                 return parser.lambda();
@@ -857,16 +896,16 @@ impl Parser<'_> {
                 parser.expect_kw("else")?;
                 let orelse = parser.expr()?;
                 return Ok(Expr::IfExp(
-                    Box::new(test),
-                    Box::new(body),
-                    Box::new(orelse),
+                    parser.boxed(test),
+                    parser.boxed(body),
+                    parser.boxed(orelse),
                 ));
             }
             Ok(body)
         })
     }
 
-    fn lambda(&mut self) -> PResult<Expr> {
+    fn lambda(&mut self) -> PResult<Expr<'src, A>> {
         let from = self.pos;
         self.pos += 1;
         let mut depth = 0_usize;
@@ -884,39 +923,39 @@ impl Parser<'_> {
         }
         self.expect_punct(":")?;
         self.expr()?;
-        Ok(Expr::Other(self.source_since(from)))
+        Ok(Expr::Other(Cow::Borrowed(self.source_since(from))))
     }
 
-    fn or_test(&mut self) -> PResult<Expr> {
+    fn or_test(&mut self) -> PResult<Expr<'src, A>> {
         let mut left = self.and_test()?;
         while self.is_kw("or") && !self.at_line_end() {
             self.pos += 1;
             let right = self.and_test()?;
-            left = Expr::Binary(Box::new(left), BinOp::Or, Box::new(right));
+            left = Expr::Binary(self.boxed(left), BinOp::Or, self.boxed(right));
         }
         Ok(left)
     }
 
-    fn and_test(&mut self) -> PResult<Expr> {
+    fn and_test(&mut self) -> PResult<Expr<'src, A>> {
         let mut left = self.not_test()?;
         while self.is_kw("and") && !self.at_line_end() {
             self.pos += 1;
             let right = self.not_test()?;
-            left = Expr::Binary(Box::new(left), BinOp::And, Box::new(right));
+            left = Expr::Binary(self.boxed(left), BinOp::And, self.boxed(right));
         }
         Ok(left)
     }
 
-    fn not_test(&mut self) -> PResult<Expr> {
+    fn not_test(&mut self) -> PResult<Expr<'src, A>> {
         if self.is_kw("not") {
             self.pos += 1;
             let operand = self.guarded(Self::not_test)?;
-            return Ok(Expr::Unary(UnOp::Not, Box::new(operand)));
+            return Ok(Expr::Unary(UnOp::Not, self.boxed(operand)));
         }
         self.comparison()
     }
 
-    fn comparison(&mut self) -> PResult<Expr> {
+    fn comparison(&mut self) -> PResult<Expr<'src, A>> {
         let mut left = self.bitwise()?;
         loop {
             let (op, width) = match self.op_tok() {
@@ -926,25 +965,21 @@ impl Parser<'_> {
                 Some(Tok::Punct("<=")) => (BinOp::Le, 1),
                 Some(Tok::Punct(">")) => (BinOp::Gt, 1),
                 Some(Tok::Punct(">=")) => (BinOp::Ge, 1),
-                Some(Tok::Ident(word)) if word == "in" => (BinOp::In, 1),
-                Some(Tok::Ident(word)) if word == "not" && self.is_kw_at(1, "in") => {
-                    (BinOp::NotIn, 2)
-                }
-                Some(Tok::Ident(word)) if word == "is" && self.is_kw_at(1, "not") => {
-                    (BinOp::IsNot, 2)
-                }
-                Some(Tok::Ident(word)) if word == "is" => (BinOp::Is, 1),
+                Some(Tok::Ident("in")) => (BinOp::In, 1),
+                Some(Tok::Ident("not")) if self.next_is_kw("in") => (BinOp::NotIn, 2),
+                Some(Tok::Ident("is")) if self.next_is_kw("not") => (BinOp::IsNot, 2),
+                Some(Tok::Ident("is")) => (BinOp::Is, 1),
                 _ => break,
             };
             self.pos += width;
             let right = self.bitwise()?;
-            left = Expr::Binary(Box::new(left), op, Box::new(right));
+            left = Expr::Binary(self.boxed(left), op, self.boxed(right));
         }
         Ok(left)
     }
 
     /// `| ^ & << >>`: read, but kept as source.
-    fn bitwise(&mut self) -> PResult<Expr> {
+    fn bitwise(&mut self) -> PResult<Expr<'src, A>> {
         let from = self.pos;
         let mut left = self.arith()?;
         while matches!(
@@ -953,12 +988,12 @@ impl Parser<'_> {
         ) {
             self.pos += 1;
             self.arith()?;
-            left = Expr::Other(self.source_since(from));
+            left = Expr::Other(Cow::Borrowed(self.source_since(from)));
         }
         Ok(left)
     }
 
-    fn arith(&mut self) -> PResult<Expr> {
+    fn arith(&mut self) -> PResult<Expr<'src, A>> {
         let mut left = self.term()?;
         loop {
             let op = match self.op_tok() {
@@ -968,12 +1003,12 @@ impl Parser<'_> {
             };
             self.pos += 1;
             let right = self.term()?;
-            left = Expr::Binary(Box::new(left), op, Box::new(right));
+            left = Expr::Binary(self.boxed(left), op, self.boxed(right));
         }
         Ok(left)
     }
 
-    fn term(&mut self) -> PResult<Expr> {
+    fn term(&mut self) -> PResult<Expr<'src, A>> {
         let from = self.pos;
         let mut left = self.factor()?;
         loop {
@@ -988,15 +1023,15 @@ impl Parser<'_> {
             self.pos += 1;
             let right = self.factor()?;
             left = if op == BinOp::Other {
-                Expr::Other(self.source_since(from))
+                Expr::Other(Cow::Borrowed(self.source_since(from)))
             } else {
-                Expr::Binary(Box::new(left), op, Box::new(right))
+                Expr::Binary(self.boxed(left), op, self.boxed(right))
             };
         }
         Ok(left)
     }
 
-    fn factor(&mut self) -> PResult<Expr> {
+    fn factor(&mut self) -> PResult<Expr<'src, A>> {
         let op = match self.tok() {
             Some(Tok::Punct("-")) => Some(UnOp::Neg),
             Some(Tok::Punct("+")) => Some(UnOp::Pos),
@@ -1007,12 +1042,12 @@ impl Parser<'_> {
         self.pos += 1;
         let operand = self.guarded(Self::factor)?;
         Ok(match op {
-            Some(op) => Expr::Unary(op, Box::new(operand)),
-            None => Expr::Other(self.source_since(from)),
+            Some(op) => Expr::Unary(op, self.boxed(operand)),
+            None => Expr::Other(Cow::Borrowed(self.source_since(from))),
         })
     }
 
-    fn power(&mut self) -> PResult<Expr> {
+    fn power(&mut self) -> PResult<Expr<'src, A>> {
         let from = self.pos;
         if self.is_kw("await") {
             self.pos += 1;
@@ -1021,28 +1056,28 @@ impl Parser<'_> {
         if matches!(self.op_tok(), Some(Tok::Punct("**"))) {
             self.pos += 1;
             self.guarded(Self::factor)?;
-            return Ok(Expr::Other(self.source_since(from)));
+            return Ok(Expr::Other(Cow::Borrowed(self.source_since(from))));
         }
         Ok(base)
     }
 
     /// An atom with its attribute, call and subscript trailers.
-    fn postfix(&mut self) -> PResult<Expr> {
+    fn postfix(&mut self) -> PResult<Expr<'src, A>> {
         let from = self.pos;
         let mut value = self.atom()?;
         loop {
             if self.is_punct(".") {
                 self.pos += 1;
                 let name = match self.tok() {
-                    Some(Tok::Ident(word)) => word.clone(),
+                    Some(Tok::Ident(word)) => *word,
                     _ => return Err(format!("expected a name but found {}", self.describe())),
                 };
                 self.pos += 1;
-                value = Expr::Attr(Box::new(value), name);
+                value = Expr::Attr(self.boxed(value), name);
             } else if self.is_punct("(") && !self.at_line_end() {
                 self.pos += 1;
                 let args = self.guarded(Self::arguments)?;
-                value = Expr::Call(Box::new(value), args);
+                value = Expr::Call(self.boxed(value), args);
             } else if self.is_punct("[") && !self.at_line_end() {
                 self.pos += 1;
                 value = self.guarded(|p| p.subscript(value, from))?;
@@ -1054,15 +1089,16 @@ impl Parser<'_> {
     }
 
     /// The inside of `value[...]`; the `[` is read.
-    fn subscript(&mut self, value: Expr, from: usize) -> PResult<Expr> {
+    fn subscript(&mut self, value: Expr<'src, A>, from: usize) -> PResult<Expr<'src, A>> {
         let index = self.slice_or_expr()?;
         if self.is_punct(":") {
             self.skip_to_close();
             self.expect_punct("]")?;
-            return Ok(Expr::Other(self.source_since(from)));
+            return Ok(Expr::Other(Cow::Borrowed(self.source_since(from))));
         }
         let index = if self.is_punct(",") {
-            let mut items = vec![index];
+            let mut items = Vec::with_capacity_in(2, self.alloc);
+            items.push(index);
             while self.is_punct(",") {
                 self.pos += 1;
                 if self.is_punct("]") {
@@ -1078,13 +1114,13 @@ impl Parser<'_> {
             self.skip_to_close();
         }
         self.expect_punct("]")?;
-        Ok(Expr::Index(Box::new(value), Box::new(index)))
+        Ok(Expr::Index(self.boxed(value), self.boxed(index)))
     }
 
     /// An index, or nothing before a `:` of a slice.
-    fn slice_or_expr(&mut self) -> PResult<Expr> {
+    fn slice_or_expr(&mut self) -> PResult<Expr<'src, A>> {
         if self.is_punct(":") {
-            return Ok(Expr::Other(String::new()));
+            return Ok(Expr::Other(Cow::Borrowed("")));
         }
         self.expr()
     }
@@ -1108,8 +1144,8 @@ impl Parser<'_> {
     }
 
     /// The arguments of a call; the `(` is read, the `)` is read here.
-    fn arguments(&mut self) -> PResult<Vec<Arg>> {
-        let mut args = Vec::new();
+    fn arguments(&mut self) -> PResult<Vec<Arg<'src, A>, A>> {
+        let mut args = Vec::new_in(self.alloc);
         loop {
             if self.is_punct(")") {
                 self.pos += 1;
@@ -1131,7 +1167,9 @@ impl Parser<'_> {
                 let value = self.expr()?;
                 if self.is_kw("for") || self.is_kw("async") {
                     self.skip_to_close();
-                    args.push(Arg::Pos(Expr::Other(self.source_since(from))));
+                    args.push(Arg::Pos(Expr::Other(Cow::Borrowed(
+                        self.source_since(from),
+                    ))));
                 } else {
                     args.push(Arg::Pos(value));
                 }
@@ -1147,14 +1185,14 @@ impl Parser<'_> {
         }
     }
 
-    fn atom(&mut self) -> PResult<Expr> {
+    fn atom(&mut self) -> PResult<Expr<'src, A>> {
         let Some(token) = self.peek() else {
             return Err("expected an expression but found the end of the file".to_owned());
         };
-        let (tok, start, end) = (token.tok.clone(), token.start, token.end);
+        let (start, end) = (token.start, token.end);
         let from = self.pos;
-        match tok {
-            Tok::Ident(word) => match word.as_str() {
+        match &token.tok {
+            Tok::Ident(word) => match *word {
                 "True" => {
                     self.pos += 1;
                     Ok(Expr::Bool(true))
@@ -1167,24 +1205,26 @@ impl Parser<'_> {
                     self.pos += 1;
                     Ok(Expr::None)
                 }
-                _ if RESERVED.contains(&word.as_str()) => {
+                word if RESERVED.contains(&word) => {
                     Err(format!("expected an expression but found `{word}`"))
                 }
-                _ => {
+                word => {
                     self.pos += 1;
                     Ok(Expr::Name(word))
                 }
             },
             Tok::Num(_) => {
-                let text = self
-                    .src
-                    .get(start..end)
-                    .unwrap_or_default()
-                    .replace('_', "");
+                let raw = self.src.get(start..end).unwrap_or_default();
+                let text = if raw.contains('_') {
+                    Cow::Owned(raw.replace('_', ""))
+                } else {
+                    Cow::Borrowed(raw)
+                };
                 self.pos += 1;
-                let lower = text.to_ascii_lowercase();
-                let float =
-                    !lower.starts_with("0x") && (lower.contains('.') || lower.contains('e'));
+                let bytes = text.as_bytes();
+                let is_hex =
+                    bytes.len() >= 2 && bytes[0] == b'0' && matches!(bytes[1], b'x' | b'X');
+                let float = !is_hex && bytes.iter().any(|b| matches!(b, b'.' | b'e' | b'E'));
                 Ok(Expr::Num { text, float })
             }
             Tok::Str(_) | Tok::Interpolated(_) => self.string(),
@@ -1202,25 +1242,26 @@ impl Parser<'_> {
             }
             Tok::Punct("...") => {
                 self.pos += 1;
-                Ok(Expr::Other("...".to_owned()))
+                Ok(Expr::Other(Cow::Borrowed("...")))
             }
             _ => Err(format!("unexpected {}", self.describe())),
         }
     }
 
-    fn parenthesized(&mut self, from: usize) -> PResult<Expr> {
+    fn parenthesized(&mut self, from: usize) -> PResult<Expr<'src, A>> {
         if self.is_punct(")") {
             self.pos += 1;
-            return Ok(Expr::Tuple(Vec::new()));
+            return Ok(Expr::Tuple(Vec::new_in(self.alloc)));
         }
         let first = self.expr()?;
         if self.is_kw("for") || self.is_kw("async") {
             self.skip_to_close();
             self.expect_punct(")")?;
-            return Ok(Expr::Other(self.source_since(from)));
+            return Ok(Expr::Other(Cow::Borrowed(self.source_since(from))));
         }
         if self.is_punct(",") {
-            let mut items = vec![first];
+            let mut items = Vec::with_capacity_in(2, self.alloc);
+            items.push(first);
             while self.is_punct(",") {
                 self.pos += 1;
                 if self.is_punct(")") {
@@ -1235,8 +1276,8 @@ impl Parser<'_> {
         Ok(first)
     }
 
-    fn list(&mut self, from: usize) -> PResult<Expr> {
-        let mut items = Vec::new();
+    fn list(&mut self, from: usize) -> PResult<Expr<'src, A>> {
+        let mut items = Vec::new_in(self.alloc);
         loop {
             if self.is_punct("]") {
                 self.pos += 1;
@@ -1246,7 +1287,7 @@ impl Parser<'_> {
             if self.is_kw("for") || self.is_kw("async") {
                 self.skip_to_close();
                 self.expect_punct("]")?;
-                return Ok(Expr::Other(self.source_since(from)));
+                return Ok(Expr::Other(Cow::Borrowed(self.source_since(from))));
             }
             if self.is_punct(",") {
                 self.pos += 1;
@@ -1256,8 +1297,8 @@ impl Parser<'_> {
         }
     }
 
-    fn dict(&mut self, from: usize) -> PResult<Expr> {
-        let mut pairs = Vec::new();
+    fn dict(&mut self, from: usize) -> PResult<Expr<'src, A>> {
+        let mut pairs = Vec::new_in(self.alloc);
         loop {
             if self.is_punct("}") {
                 self.pos += 1;
@@ -1266,21 +1307,21 @@ impl Parser<'_> {
             if self.is_punct("**") {
                 self.skip_to_close();
                 self.expect_punct("}")?;
-                return Ok(Expr::Other(self.source_since(from)));
+                return Ok(Expr::Other(Cow::Borrowed(self.source_since(from))));
             }
             let key = self.expr()?;
             if !self.is_punct(":") {
                 // A set display: kept as source.
                 self.skip_to_close();
                 self.expect_punct("}")?;
-                return Ok(Expr::Other(self.source_since(from)));
+                return Ok(Expr::Other(Cow::Borrowed(self.source_since(from))));
             }
             self.pos += 1;
             let value = self.expr()?;
             if self.is_kw("for") || self.is_kw("async") {
                 self.skip_to_close();
                 self.expect_punct("}")?;
-                return Ok(Expr::Other(self.source_since(from)));
+                return Ok(Expr::Other(Cow::Borrowed(self.source_since(from))));
             }
             pairs.push((key, value));
             if self.is_punct(",") {
@@ -1292,8 +1333,19 @@ impl Parser<'_> {
     }
 
     /// One or more adjacent string literals, plain or f-strings.
-    fn string(&mut self) -> PResult<Expr> {
-        let mut parts: Vec<FPart> = Vec::new();
+    fn string(&mut self) -> PResult<Expr<'src, A>> {
+        // Fast path: a single plain string literal without adjacent literals needs zero allocations.
+        if let Some(Tok::Str(text)) = self.tok() {
+            let next_adjacent = self.peek_at(1).is_some_and(|next| {
+                !next.line_start && matches!(next.tok, Tok::Str(_) | Tok::Interpolated(_))
+            });
+            if !next_adjacent {
+                let text = text.clone();
+                self.pos += 1;
+                return Ok(Expr::Str(text));
+            }
+        }
+        let mut parts: Vec<FPart<'src, A>, A> = Vec::new_in(self.alloc);
         let mut formatted = false;
         let mut first = true;
         while let Some(token) = self.peek() {
@@ -1301,12 +1353,13 @@ impl Parser<'_> {
                 break;
             }
             match &token.tok {
-                Tok::Str(text) => push_lit(&mut parts, text),
+                Tok::Str(text) => push_lit(&mut parts, text.clone()),
                 Tok::Interpolated(raw) => {
+                    let raw = *raw;
                     formatted = true;
-                    for part in parse_fstring(raw, self.depth)? {
+                    for part in parse_fstring(raw, self.depth, self.alloc)? {
                         match part {
-                            FPart::Lit(text) => push_lit(&mut parts, &text),
+                            FPart::Lit(text) => push_lit(&mut parts, text),
                             expr @ FPart::Expr(_) => parts.push(expr),
                         }
                     }
@@ -1319,43 +1372,61 @@ impl Parser<'_> {
         if formatted {
             return Ok(Expr::FStr(parts));
         }
-        let mut text = String::new();
+        if parts.len() == 1
+            && let Some(FPart::Lit(only)) = parts.pop()
+        {
+            return Ok(Expr::Str(only));
+        }
+        let total_len: usize = parts
+            .iter()
+            .map(|part| match part {
+                FPart::Lit(piece) => piece.len(),
+                FPart::Expr(_) => 0,
+            })
+            .sum();
+        let mut text = String::with_capacity(total_len);
         for part in parts {
             if let FPart::Lit(piece) = part {
                 text.push_str(&piece);
             }
         }
-        Ok(Expr::Str(text))
+        Ok(Expr::Str(Cow::Owned(text)))
     }
 }
 
 /// Appends literal text, joining it to a literal before it.
-fn push_lit(parts: &mut Vec<FPart>, text: &str) {
+fn push_lit<'src, A: Allocator>(parts: &mut Vec<FPart<'src, A>, A>, text: Cow<'src, str>) {
     if let Some(FPart::Lit(last)) = parts.last_mut() {
-        last.push_str(text);
+        last.to_mut().push_str(&text);
     } else {
-        parts.push(FPart::Lit(text.to_owned()));
+        parts.push(FPart::Lit(text));
     }
 }
 
 /// The first line of `source`, for a message.
-fn first_line(source: &str) -> String {
-    source.lines().next().unwrap_or_default().trim().to_owned()
+fn first_line(source: &str) -> &str {
+    source.lines().next().unwrap_or_default().trim()
 }
 
 /// Splits the source text of an f-string (prefix and quotes included) into
 /// literal text and expressions.
-fn parse_fstring(raw: &str, depth: usize) -> PResult<Vec<FPart>> {
+fn parse_fstring<'src, A: Allocator + Copy>(
+    raw: &'src str,
+    depth: usize,
+    alloc: A,
+) -> PResult<Vec<FPart<'src, A>, A>> {
     const MULTILINE_QUOTE_COUNT: usize = 3;
     const MULTILINE_DELIMITERS_MIN_LEN: usize = MULTILINE_QUOTE_COUNT * 2;
     let quote_at = raw
         .find(['\'', '"'])
         .ok_or_else(|| "an f-string without a quote".to_owned())?;
-    let is_raw = raw[..quote_at].to_ascii_lowercase().contains('r');
+    let is_raw = raw[..quote_at]
+        .bytes()
+        .any(|b| b.eq_ignore_ascii_case(&b'r'));
     let rest = &raw[quote_at..];
-    let quote = rest.chars().next().unwrap_or('"');
-    let triple: String = std::iter::repeat_n(quote, MULTILINE_QUOTE_COUNT).collect();
-    let width = if rest.starts_with(&triple) && rest.len() >= MULTILINE_DELIMITERS_MIN_LEN {
+    let quote = rest.as_bytes().first().copied().unwrap_or(b'"');
+    let triple = if quote == b'"' { "\"\"\"" } else { "'''" };
+    let width = if rest.starts_with(triple) && rest.len() >= MULTILINE_DELIMITERS_MIN_LEN {
         MULTILINE_QUOTE_COUNT
     } else {
         1
@@ -1363,78 +1434,81 @@ fn parse_fstring(raw: &str, depth: usize) -> PResult<Vec<FPart>> {
     let body = rest
         .get(width..rest.len().saturating_sub(width))
         .ok_or_else(|| "an f-string that is not closed".to_owned())?;
-    let chars: Vec<char> = body.chars().collect();
-    let mut parts = Vec::new();
+    let mut parts = Vec::new_in(alloc);
     let mut literal = String::new();
+    let bytes = body.as_bytes();
     let mut index = 0;
-    while index < chars.len() {
-        let ch = chars[index];
+    while index < body.len() {
+        let ch = body[index..].chars().next().unwrap_or_default();
+        let ch_len = ch.len_utf8();
         match ch {
-            '{' if chars.get(index + 1) == Some(&'{') => {
+            '{' if bytes.get(index + 1) == Some(&b'{') => {
                 literal.push('{');
                 index += 2;
             }
-            '}' if chars.get(index + 1) == Some(&'}') => {
+            '}' if bytes.get(index + 1) == Some(&b'}') => {
                 literal.push('}');
                 index += 2;
             }
             '{' => {
                 if !literal.is_empty() {
-                    parts.push(FPart::Lit(decode_literal(&literal, is_raw)));
+                    parts.push(FPart::Lit(Cow::Owned(decode_literal(&literal, is_raw))));
                     literal.clear();
                 }
-                let (end, text) = brace_expression(&chars, index + 1)?;
-                parts.push(FPart::Expr(parse_expression(text.trim(), depth)?));
+                let (end, text) = brace_expression(body, index + 1)?;
+                parts.push(FPart::Expr(parse_expression(text.trim(), depth, alloc)?));
                 index = end;
             }
             '\\' if !is_raw => {
                 literal.push(ch);
-                if let Some(next) = chars.get(index + 1) {
-                    literal.push(*next);
+                index += 1;
+                if let Some(next) = body[index..].chars().next() {
+                    literal.push(next);
+                    index += next.len_utf8();
                 }
-                index += 2;
             }
             _ => {
                 literal.push(ch);
-                index += 1;
+                index += ch_len;
             }
         }
     }
     if !literal.is_empty() {
-        parts.push(FPart::Lit(decode_literal(&literal, is_raw)));
+        parts.push(FPart::Lit(Cow::Owned(decode_literal(&literal, is_raw))));
     }
     Ok(parts)
 }
 
-/// The expression text of a brace that starts at `start` (after the `{`) and
-/// the index after the closing `}`. A `!conversion` or `:spec` is skipped.
-fn brace_expression(chars: &[char], start: usize) -> PResult<(usize, String)> {
+/// The expression slice of a brace that starts at byte offset `start` (after `{`)
+/// and the byte index after the closing `}`. A `!conversion` or `:spec` is skipped.
+fn brace_expression(body: &str, start: usize) -> PResult<(usize, &str)> {
+    let bytes = body.as_bytes();
     let mut depth = 0_usize;
     let mut index = start;
     let mut expr_end: Option<usize> = None;
-    let mut quote: Option<char> = None;
-    while index < chars.len() {
-        let ch = chars[index];
+    let mut quote: Option<u8> = None;
+    while index < bytes.len() {
+        let byte = bytes[index];
         if let Some(open) = quote {
-            if ch == open {
+            if byte == open {
                 quote = None;
             }
             index += 1;
             continue;
         }
-        match ch {
-            '\'' | '"' => quote = Some(ch),
-            '(' | '[' | '{' => depth += 1,
-            ')' | ']' => depth = depth.saturating_sub(1),
-            '}' if depth > 0 => depth -= 1,
-            '}' => {
+        match byte {
+            b'\'' | b'"' => quote = Some(byte),
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' => depth = depth.saturating_sub(1),
+            b'}' if depth > 0 => depth -= 1,
+            b'}' => {
                 let end = expr_end.unwrap_or(index);
-                return Ok((index + 1, chars[start..end].iter().collect()));
+                return Ok((index + 1, &body[start..end]));
             }
-            '!' if depth == 0 && chars.get(index + 1) != Some(&'=') && expr_end.is_none() => {
+            b'!' if depth == 0 && bytes.get(index + 1) != Some(&b'=') && expr_end.is_none() => {
                 expr_end = Some(index);
             }
-            ':' if depth == 0 && expr_end.is_none() => expr_end = Some(index),
+            b':' if depth == 0 && expr_end.is_none() => expr_end = Some(index),
             _ => {}
         }
         index += 1;
@@ -1444,10 +1518,10 @@ fn brace_expression(chars: &[char], start: usize) -> PResult<(usize, String)> {
 
 /// The text of a literal piece of an f-string with its escapes decoded.
 fn decode_literal(text: &str, is_raw: bool) -> String {
-    if is_raw {
+    if is_raw || !text.contains('\\') {
         return text.to_owned();
     }
-    let mut out = String::new();
+    let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();
     while let Some(ch) = chars.next() {
         if ch != '\\' {

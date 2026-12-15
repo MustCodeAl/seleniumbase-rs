@@ -364,24 +364,71 @@ impl BaseCase {
     /// [`save_cookies`](Self::save_cookies) wrote) without adding them to the
     /// browser. Corresponds to Python's `get_saved_cookies(name)`.
     ///
+    /// Use [`saved_cookies_in`](Self::saved_cookies_in) to pass the base
+    /// directory explicitly instead of reading the process working directory.
+    ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::InvalidConfig`] if `name` is not a usable
     /// file name or the file is missing or is not JSON.
     pub fn saved_cookies(&self, name: &str) -> Result<serde_json::Value, SeleniumBaseError> {
-        read_saved_cookies(&saved_cookies_path(&std::env::current_dir()?, name)?)
+        self.saved_cookies_in(std::env::current_dir()?, name)
+    }
+
+    /// Reads the cookies saved in `<base_dir>/saved_cookies/<name>.txt` without
+    /// adding them to the browser or reading the process working directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if `name` is not a usable
+    /// file name or the file is missing or is not JSON.
+    pub fn saved_cookies_in(
+        &self,
+        base_dir: impl AsRef<Path>,
+        name: &str,
+    ) -> Result<serde_json::Value, SeleniumBaseError> {
+        read_saved_cookies(&saved_cookies_path(base_dir.as_ref(), name)?)
     }
 
     /// Deletes `saved_cookies/<name>.txt`, if it is there. Corresponds to
     /// Python's `delete_saved_cookies(name)`; it does not delete the cookies
     /// from the browser.
     ///
+    /// Use [`delete_saved_cookies_in`](Self::delete_saved_cookies_in) to pass
+    /// the base directory explicitly instead of reading the process working
+    /// directory.
+    ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::InvalidConfig`] if `name` is not a usable
     /// file name, and the I/O error if the file exists but cannot be removed.
     pub async fn delete_saved_cookies(&self, name: &str) -> Result<(), SeleniumBaseError> {
-        let path = saved_cookies_path(&std::env::current_dir()?, name)?;
+        self.delete_saved_cookies_in(std::env::current_dir()?, name)
+            .await
+    }
+
+    /// Deletes `<base_dir>/saved_cookies/<name>.txt`, if it is there, without
+    /// reading the process working directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if `name` is not a usable
+    /// file name, and the I/O error if the file exists but cannot be removed.
+    pub async fn delete_saved_cookies_in(
+        &self,
+        base_dir: impl AsRef<Path>,
+        name: &str,
+    ) -> Result<(), SeleniumBaseError> {
+        self.delete_saved_cookies_in_inner(base_dir.as_ref(), name)
+            .await
+    }
+
+    async fn delete_saved_cookies_in_inner(
+        &self,
+        base_dir: &Path,
+        name: &str,
+    ) -> Result<(), SeleniumBaseError> {
+        let path = saved_cookies_path(base_dir, name)?;
         match tokio::fs::remove_file(&path).await {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),

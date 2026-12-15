@@ -147,6 +147,11 @@ them for you.
 flowchart LR
   H["HTTP"] -- "Escalate" --> B["Browser"]
   B -- "Demote after a solve, once the identity holds a clearance" --> H
+
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+  class H base
+  class B remote
 ```
 
 *How EscalationPolicy moves a session*

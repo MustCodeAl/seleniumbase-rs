@@ -289,6 +289,82 @@ fn keep_uses_the_geckodriver_already_downloaded() {
     );
 }
 
+#[test]
+fn browser_flag_routes_install_and_drivers_clean_manages_downloads() {
+    let dir = tempfile::tempdir().unwrap();
+    // --browser firefox install chromedriver routes to geckodriver (reusing kept download).
+    place(
+        &dir.path()
+            .join("downloaded_drivers/geckodriver-v0.37.1/geckodriver"),
+        b"gecko",
+    );
+    let routed = sbrs_in(
+        dir.path(),
+        &[],
+        &["--browser", "firefox", "install", "chromedriver", "keep"],
+    );
+    assert!(routed.status.success(), "{}", stderr(&routed));
+    assert!(
+        stdout(&routed).starts_with("geckodriver v0.37.1 installed at "),
+        "{}",
+        stdout(&routed)
+    );
+
+    // --browser safari install chromedriver refuses cleanly before touching the network.
+    let safari = sbrs_in(
+        dir.path(),
+        &[],
+        &["--browser", "safari", "install", "chromedriver"],
+    );
+    assert!(!safari.status.success());
+    assert!(
+        stderr(&safari).contains("safaridriver"),
+        "{}",
+        stderr(&safari)
+    );
+
+    // `sbrs drivers list --json` and `sbrs drivers clean` inspect and prune downloaded_drivers/.
+    place(
+        &dir.path()
+            .join("downloaded_drivers/chromedriver-158.0.8000.10/chromedriver"),
+        b"old",
+    );
+    place(
+        &dir.path()
+            .join("downloaded_drivers/chromedriver-159.0.8154.59/chromedriver"),
+        b"new",
+    );
+    let listed = sbrs_in(dir.path(), &[], &["drivers", "list", "--json"]);
+    assert!(listed.status.success(), "{}", stderr(&listed));
+    let parsed: serde_json::Value =
+        serde_json::from_str(&stdout(&listed)).expect("valid JSON output from sbrs drivers list");
+    assert_eq!(parsed["browsers"].as_array().unwrap().len(), 11);
+    assert_eq!(parsed["downloaded_drivers"].as_array().unwrap().len(), 3);
+
+    let dry = sbrs_in(dir.path(), &[], &["drivers", "clean", "--dry-run"]);
+    assert!(dry.status.success(), "{}", stderr(&dry));
+    assert!(stdout(&dry).contains("Would remove chromedriver (158.0.8000.10)"));
+    assert!(
+        dir.path()
+            .join("downloaded_drivers/chromedriver-158.0.8000.10")
+            .is_dir()
+    );
+
+    let cleaned = sbrs_in(dir.path(), &[], &["drivers", "clean"]);
+    assert!(cleaned.status.success(), "{}", stderr(&cleaned));
+    assert!(stdout(&cleaned).contains("Removed chromedriver (158.0.8000.10)"));
+    assert!(
+        !dir.path()
+            .join("downloaded_drivers/chromedriver-158.0.8000.10")
+            .exists()
+    );
+    assert!(
+        dir.path()
+            .join("downloaded_drivers/chromedriver-159.0.8154.59")
+            .is_dir()
+    );
+}
+
 /// Downloads of what `sbrs install` fetches, which need a network and a good deal of disk.
 mod network {
     use super::*;

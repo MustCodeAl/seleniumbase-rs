@@ -15,6 +15,13 @@ flowchart LR
   E["sbrs-mcp, Pure CDP server"] -- "drives it and hands out its endpoint" --> B
   C["chrome-devtools-mcp (--browserUrl)"] -- "attaches" --> B
   D["Playwright MCP (--cdp-endpoint)"] -- "attaches" --> B
+
+  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+  class E accent
+  class A,D base
+  class B,C remote
 ```
 
 *Several servers, one browser.*
@@ -28,11 +35,7 @@ flowchart LR
 
 <Info>
 
-The versions below are the ones that were current on 2026-10-15
-(`chrome-devtools-mcp` 1.11.0, `@playwright/mcp` 0.0.83,
-`@mozilla/firefox-devtools-mcp` 0.10.5). The generated configs pin the first two,
-so a config keeps running the code it was written for; raise the version when
-you want a newer one.
+`sbrs devtools` works with any Chromium-based browser (`--browser chrome|chromium|edge|brave|vivaldi|opera`). The generated configs pin `chrome-devtools-mcp` and `@playwright/mcp` versions so a config keeps running the code it was written for; raise the version when you want a newer one (Firefox uses `@mozilla/firefox-devtools-mcp`, Safari uses `safaridriver --mcp`).
 
 </Info>
 

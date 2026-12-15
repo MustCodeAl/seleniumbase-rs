@@ -34,7 +34,7 @@
 //! ```
 //!
 //! Every [`finish`](TestRecorder::finish) rewrites the outputs that are turned on
-//! (the dashboard, the HTML report, the JUnit XML), so they are complete after
+//! (the dashboard, the HTML report, the `JUnit` XML), so they are complete after
 //! each test. [`TestRun::finalize`] ends the run: tests that started and never
 //! finished become unreported, the logs are archived when asked, and the
 //! outputs are written a last time. It can be called again.

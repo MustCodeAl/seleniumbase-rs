@@ -25,16 +25,48 @@ seleniumbase-rs-plugin-json-capture = { git = "https://github.com/MustCodeAl/sel
 ## Quick start
 
 ```rust,no_run
-use seleniumbase_rs::plugin_api::PluginSet;
-use seleniumbase_rs_plugin_json_capture::{JsonCapture, JsonCaptureConfig};
+use seleniumbase_rs::plugin_api::{Configurable, PluginSet};
+use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
+use seleniumbase_rs_plugin_json_capture::JsonCapture;
 
+# async fn run() -> Result<(), Box<dyn std::error::Error>> {
 let capture = JsonCapture::configure(&seleniumbase_rs::json::json!({
     "url_patterns": ["*/api/*"],
     "max_body_bytes": 1_048_576,
     "block_live_on_replay": false
 }))?;
+
+// Register an offline replay stub before launching:
+capture.register_stub(
+    "https://api.example.com/v1/profile",
+    200,
+    seleniumbase_rs::json::json!({ "id": 1, "role": "tester" }),
+);
+
 let plugins = PluginSet::strict().with(capture)?;
-Ok::<(), seleniumbase_rs::plugin_api::PluginError>(())
+let options = LaunchOptions::builder().plugins(plugins).build();
+let browser = Browser::launch(options).await?;
+browser.close().await?;
+# Ok(())
+# }
+```
+
+## Configuration (`sbase_config.toml` & CLI)
+
+```toml sbase_config.toml
+[plugins]
+enable = ["json-capture"]
+
+[plugins.json-capture]
+url_patterns = ["*/api/*"]
+max_body_bytes = 1048576
+block_live_on_replay = false
+```
+
+```sh Terminal
+sbrs --headless --plugin json-capture \
+  --plugin-opt 'json-capture.url_patterns=["*/api/*"]' \
+  open https://example.com
 ```
 
 ## Configuration & methods
@@ -47,6 +79,6 @@ Ok::<(), seleniumbase_rs::plugin_api::PluginError>(())
 | `headers` | `{}` | Optional request headers added to matching requests |
 | `with_sink(sink)` | `Arc<dyn Sink>` | Streams each captured JSON record as a JSON line |
 | `captured()` / `drain_captured()` | `Vec<CapturedJson>` | Read or drain captured payloads |
-| `register_stub(pattern, status, body)` | — | Register a mocked JSON response for `pattern` |
+| `register_stub(pattern, status, body)` | `()` | Register a mocked JSON response for `pattern` |
 | `stub_for(url)` | `Option<CapturedJson>` | Look up a matching registered stub for `url` |
 | `load_captured_into_replay()` | `usize` | Populate replay stubs from currently captured records |

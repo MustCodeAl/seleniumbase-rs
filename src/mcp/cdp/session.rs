@@ -45,6 +45,13 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
                 .optional(
                     "proxy",
                     Prop::string("SERVER:PORT or USER:PASS@SERVER:PORT"),
+                )
+                .optional(
+                    "plugins",
+                    Prop::string_array(
+                        "Subset of operator-enabled plugins to activate for this session; omit \
+                         for all enabled plugins, pass [] for none",
+                    ),
                 ),
             start_browser,
         ),
@@ -111,8 +118,20 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     if let Some(proxy) = nonempty(&args, "proxy")? {
         options = options.proxy(proxy);
     }
-    // The operator's plugins (`sbrs-mcp --plugin`), never a tool argument.
-    let options = ctx.configure_cdp_launch(options, use_chromium)?;
+    let requested_plugins =
+        ctx.with_plugins(|operator| crate::mcp::webdriver::parse_plugins_subset(&args, operator))?;
+    #[cfg_attr(
+        not(feature = "plugins"),
+        expect(unused_mut, reason = "mutated only when plugins feature is enabled")
+    )]
+    let mut options = ctx.configure_cdp_launch(options, use_chromium)?;
+    if let Some(subset) = requested_plugins {
+        subset.ensure_supported()?;
+        #[cfg(feature = "plugins")]
+        {
+            options.plugins = crate::plugin_host::build(&subset)?;
+        }
+    }
 
     let started = ctx
         .start(async move {
@@ -169,4 +188,60 @@ async fn get_page_info(ctx: Ctx<Cdp>, _args: Args) -> Result<Output, ToolError> 
     Ok(info
         .unwrap_or_else(|error| json!({ "running": false, "error": error.to_string() }))
         .into())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::config::plugins::PluginSelection;
+    use crate::mcp::Settings;
+
+    #[test]
+    fn start_browser_schema_declares_optional_plugins_string_array() {
+        let start = tools()
+            .into_iter()
+            .find(|tool| tool.name() == "start_browser")
+            .expect("start_browser tool");
+        let schema = serde_json::Value::Object(start.describe().input_schema.as_ref().clone());
+        assert_eq!(schema["properties"]["plugins"]["type"], "array");
+        assert_eq!(schema["properties"]["plugins"]["items"]["type"], "string");
+    }
+
+    #[tokio::test]
+    async fn start_browser_refuses_unenabled_and_malformed_plugins_before_launch() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let settings = Settings::builder()
+            .output_dir(dir.path())
+            .plugin_selection(PluginSelection::new().enable("shield"))
+            .build();
+        let host = super::super::host(settings);
+
+        let unenabled = host
+            .call(
+                "start_browser",
+                serde_json::from_value(json!({ "plugins": ["tor"] })).expect("object args"),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&unenabled, ToolError::InvalidArgument { name, .. } if name == "plugins"),
+            "{unenabled:?}"
+        );
+        assert!(unenabled.to_string().contains("`tor` is not enabled"));
+
+        let wrong_type = host
+            .call(
+                "start_browser",
+                serde_json::from_value(json!({ "plugins": "shield" })).expect("object args"),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&wrong_type, ToolError::InvalidArgument { name, .. } if name == "plugins"),
+            "{wrong_type:?}"
+        );
+        assert!(host.ctx().try_session().await.is_none());
+    }
 }

@@ -22,10 +22,14 @@ fn prompt(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Output {
         .arg("prompt")
         .args(args)
         .current_dir(dir)
+        .env_remove("SB_BROWSER")
         .env_remove("SB_CHROME_BIN")
         .env_remove("CHROME_BIN")
         .env_remove("CHROMIUM_BIN")
         .env_remove("CHROMEDRIVER_PATH")
+        .env_remove("GECKODRIVER_PATH")
+        .env_remove("MSEDGEDRIVER_PATH")
+        .env_remove("SAFARIDRIVER_PATH")
         .env_remove("RUST_LOG")
         .env("SB_LOG_LEVEL", "error")
         .env("PATH", &empty)
@@ -295,4 +299,87 @@ fn the_driver_runs_once_and_its_version_is_cached_for_the_next_prompt() {
         stderr(&output)
     );
     assert!(stderr(&output).contains("cache"), "{}", stderr(&output));
+}
+
+#[cfg(unix)]
+#[test]
+fn browser_flag_and_sb_browser_select_firefox_and_edge_drivers() {
+    let dir = tempfile::tempdir().unwrap();
+    let ff_contents = dir.path().join("Firefox.app").join("Contents");
+    std::fs::create_dir_all(ff_contents.join("MacOS")).unwrap();
+    std::fs::write(
+        ff_contents.join("Info.plist"),
+        "<dict><key>CFBundleShortVersionString</key><string>148.0</string></dict>",
+    )
+    .unwrap();
+    let firefox = ff_contents.join("MacOS").join("firefox");
+    std::fs::write(&firefox, "#!/bin/sh\n").unwrap();
+    let gecko = stand_in(
+        &dir.path().join("drivers/geckodriver"),
+        "geckodriver 0.37.1 (abc)",
+    );
+
+    let output = prompt(
+        dir.path(),
+        &[("GECKODRIVER_PATH", &gecko)],
+        &[
+            "--browser",
+            "firefox",
+            "--browser-path",
+            firefox.to_str().unwrap(),
+            "--no-cache",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        "firefox 148 ✓driver\n",
+        "{}",
+        stderr(&output)
+    );
+
+    // SB_BROWSER works the same as --browser.
+    let via_env = prompt(
+        dir.path(),
+        &[
+            ("SB_BROWSER", Path::new("firefox")),
+            ("GECKODRIVER_PATH", &gecko),
+        ],
+        &["--browser-path", firefox.to_str().unwrap(), "--no-cache"],
+    );
+    assert_eq!(via_env.status.code(), Some(0), "{}", stderr(&via_env));
+    assert_eq!(stdout(&via_env), "firefox 148 ✓driver\n");
+
+    let edge_contents = dir.path().join("Microsoft Edge.app").join("Contents");
+    std::fs::create_dir_all(edge_contents.join("MacOS")).unwrap();
+    std::fs::write(
+        edge_contents.join("Info.plist"),
+        "<dict><key>CFBundleShortVersionString</key><string>159.0.3500.12</string></dict>",
+    )
+    .unwrap();
+    let edge = edge_contents.join("MacOS").join("Microsoft Edge");
+    std::fs::write(&edge, "#!/bin/sh\n").unwrap();
+    let old_edge_driver = stand_in(
+        &dir.path().join("drivers/msedgedriver"),
+        "MSEdgeDriver 158.0.3400.10",
+    );
+    let mismatch = prompt(
+        dir.path(),
+        &[("MSEDGEDRIVER_PATH", &old_edge_driver)],
+        &[
+            "--browser",
+            "edge",
+            "--browser-path",
+            edge.to_str().unwrap(),
+            "--no-cache",
+            "--verbose",
+        ],
+    );
+    assert_eq!(mismatch.status.code(), Some(0), "{}", stderr(&mismatch));
+    assert_eq!(stdout(&mismatch), "edge 159 ✗driver\n");
+    assert!(
+        stderr(&mismatch).contains("sbrs install edgedriver"),
+        "{}",
+        stderr(&mismatch)
+    );
 }

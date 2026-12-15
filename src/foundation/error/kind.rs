@@ -1,39 +1,55 @@
 use thiserror::Error;
 
-use super::DriverError;
-#[cfg(doc)]
-use super::SeleniumBaseError;
+use super::driver::DriverError;
 
-/// What went wrong: the [`kind`](SeleniumBaseError::kind) of a [`SeleniumBaseError`].
+/// What went wrong: the [`kind`](crate::error::SeleniumBaseError::kind) of a [`SeleniumBaseError`](crate::error::SeleniumBaseError).
 ///
-/// Match on it through [`SeleniumBaseError::kind`]; the enum is `#[non_exhaustive]`, so a
+/// Match on it through [`SeleniumBaseError::kind`](crate::error::SeleniumBaseError::kind); the enum is `#[non_exhaustive]`, so a
 /// kind added later is not a breaking change and a `match` needs a `_` arm. The structured
 /// kinds carry what the failure was about (selectors, URLs, binary
 /// paths, durations, HTTP status codes) so errors are actionable for both
 /// humans and retry logic.
 ///
 /// `{}` prints the kind's message, the text the error prints too.
-/// The advice for each kind is [`SeleniumBaseError::hint`].
+/// The advice for each kind is [`SeleniumBaseError::hint`](crate::error::SeleniumBaseError::hint).
 /// A kind becomes an error with `SeleniumBaseError::from(kind)` or one of its constructors.
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum ErrorKind {
     /// The requested element could not be located.
     #[error("element not found: {selector} (strategy: {strategy})")]
-    ElementNotFound { selector: String, strategy: String },
+    ElementNotFound {
+        /// Locator expression passed to the lookup call.
+        selector: String,
+        /// Locator strategy used to interpret `selector` (for example `css` or `xpath`).
+        strategy: String,
+    },
 
     /// The element was located but is not currently interactable.
     #[error("element not interactable: {selector} ({reason})")]
-    ElementNotInteractable { selector: String, reason: String },
+    ElementNotInteractable {
+        /// Locator expression for the target element.
+        selector: String,
+        /// Cause reported by the browser (such as obscured, disabled, or zero-sized).
+        reason: String,
+    },
 
     /// A previously located element became stale before it could be used.
     #[error("stale element reference: {selector}")]
-    StaleElement { selector: String },
+    StaleElement {
+        /// Locator expression that originally resolved the detached DOM node.
+        selector: String,
+    },
 
     /// A strict locator matched more than one element, so it did not guess
     /// which one was meant.
     #[error("strict mode violation: {selector} matched {count} elements")]
-    StrictModeViolation { selector: String, count: usize },
+    StrictModeViolation {
+        /// Locator expression that resolved ambiguously.
+        selector: String,
+        /// Total number of DOM elements matched in the active document or frame.
+        count: usize,
+    },
 
     /// The selector string itself is malformed or unsupported.
     #[error("invalid selector: {0}")]
@@ -45,11 +61,19 @@ pub enum ErrorKind {
 
     /// The browser process could not be started.
     #[error("failed to launch browser binary '{binary}': {reason}")]
-    BrowserLaunch { binary: String, reason: String },
+    BrowserLaunch {
+        /// Executable path or command name that failed to start.
+        binary: String,
+        /// Diagnostic detail from spawning or probing the browser process.
+        reason: String,
+    },
 
     /// The browser session disconnected unexpectedly.
     #[error("browser disconnected: {reason}")]
-    BrowserDisconnected { reason: String },
+    BrowserDisconnected {
+        /// Diagnostic detail explaining how or why the session closed.
+        reason: String,
+    },
 
     /// An operation was attempted before a session was started.
     #[error("no active browser session")]
@@ -57,7 +81,12 @@ pub enum ErrorKind {
 
     /// Navigation to a URL failed.
     #[error("navigation to '{url}' failed: {reason}")]
-    Navigation { url: String, reason: String },
+    Navigation {
+        /// Target page address passed to the navigation call.
+        url: String,
+        /// Failure detail returned by the browser or transport layer.
+        reason: String,
+    },
 
     /// The WebDriver engine's driver failed a command, or could not be reached.
     ///
@@ -79,23 +108,39 @@ pub enum ErrorKind {
 
     /// A binary patch operation failed.
     #[error("binary patch failed for '{path}': {reason}")]
-    Patcher { path: String, reason: String },
+    Patcher {
+        /// Filesystem path of the driver or browser binary being patched.
+        path: String,
+        /// Failure detail explaining why reading, matching, or writing failed.
+        reason: String,
+    },
 
     /// A stealth / anti-detection operation failed.
     #[error("stealth error: {reason}")]
-    Stealth { reason: String },
+    Stealth {
+        /// Diagnostic detail from the stealth script or CDP override.
+        reason: String,
+    },
 
     /// A network request failed.
     #[error("network request to '{url}' failed ({status}): {reason}")]
     Network {
+        /// Request URL that failed or returned an error status.
         url: String,
+        /// HTTP status code received, or `0` when no HTTP response arrived.
         status: u16,
+        /// Transport or protocol failure detail.
         reason: String,
     },
 
     /// A file download failed.
     #[error("download failed for '{url}': {reason}")]
-    Download { url: String, reason: String },
+    Download {
+        /// Remote URL of the file that could not be fetched.
+        url: String,
+        /// Transport, HTTP, or filesystem failure detail.
+        reason: String,
+    },
 
     /// An operating-system I/O call failed; `?` on a [`std::io::Error`] gives this kind,
     /// and the error is the [`source`](std::error::Error::source).
@@ -109,7 +154,12 @@ pub enum ErrorKind {
 
     /// Parsing an unstructured value failed.
     #[error("parse error: expected {expected}, got '{input}'")]
-    Parse { input: String, expected: String },
+    Parse {
+        /// Raw text that could not be parsed.
+        input: String,
+        /// Description of the accepted syntax or value range.
+        expected: String,
+    },
 
     /// The supplied configuration is invalid.
     #[error("invalid configuration: {0}")]
@@ -153,7 +203,12 @@ pub enum ErrorKind {
 
     /// MCP server tool execution failed.
     #[error("MCP tool '{tool}' failed: {reason}")]
-    Mcp { tool: String, reason: String },
+    Mcp {
+        /// Registered MCP tool name that returned an error.
+        tool: String,
+        /// Failure detail returned by the tool handler or server transport.
+        reason: String,
+    },
 
     /// Python-to-Rust migration/import error.
     #[error("Python migration error: {0}")]
@@ -180,11 +235,11 @@ pub enum ErrorKind {
     },
 
     /// An operation failed. `context` names the step, and the cause is the
-    /// [`source`](std::error::Error::source) of the [`SeleniumBaseError`], whose `{}`
+    /// [`source`](std::error::Error::source) of the [`SeleniumBaseError`](crate::error::SeleniumBaseError), whose `{}`
     /// prints `context: cause`.
     ///
-    /// [`ResultExt::sb_context`](super::ResultExt::sb_context) makes it. The category, exit status, hint and predicates of
-    /// the error are those of the cause when the cause is a [`SeleniumBaseError`].
+    /// [`ResultExt::sb_context`](crate::error::ResultExt::sb_context) makes it. The category, exit status, hint and predicates of
+    /// the error are those of the cause when the cause is a [`SeleniumBaseError`](crate::error::SeleniumBaseError).
     #[error("{context}")]
     Context {
         /// What the caller was doing.
@@ -193,7 +248,7 @@ pub enum ErrorKind {
 }
 
 impl ErrorKind {
-    /// Whether a retry may succeed: [`SeleniumBaseError::is_transient`].
+    /// Whether a retry may succeed: [`SeleniumBaseError::is_transient`](crate::error::SeleniumBaseError::is_transient).
     pub(super) fn is_transient(&self) -> bool {
         matches!(
             self,
@@ -204,7 +259,7 @@ impl ErrorKind {
         )
     }
 
-    /// Whether an element could not be found or used: [`SeleniumBaseError::is_element_error`].
+    /// Whether an element could not be found or used: [`SeleniumBaseError::is_element_error`](crate::error::SeleniumBaseError::is_element_error).
     pub(super) fn is_element_error(&self) -> bool {
         matches!(
             self,
@@ -216,7 +271,7 @@ impl ErrorKind {
         )
     }
 
-    /// The stable tag of [`SeleniumBaseError::category`].
+    /// The stable tag of [`SeleniumBaseError::category`](crate::error::SeleniumBaseError::category).
     pub(super) fn category(&self) -> &'static str {
         match self {
             Self::ElementNotFound { .. } => "element_not_found",
@@ -256,7 +311,7 @@ impl ErrorKind {
         }
     }
 
-    /// The process exit status of [`SeleniumBaseError::exit_code`].
+    /// The process exit status of [`SeleniumBaseError::exit_code`](crate::error::SeleniumBaseError::exit_code).
     pub(super) fn exit_code(&self) -> u8 {
         match self {
             Self::AssertionFailed(_) | Self::TestLifecycle(_) => 1,

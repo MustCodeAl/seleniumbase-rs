@@ -13,7 +13,7 @@
 //!   left. An attempt that failed and will be run again records nothing, and a
 //!   browser that did not start is a failure;
 //! - every end rewrites the outputs that are on (the dashboard, the HTML
-//!   report, the JUnit XML), so they are complete after each test.
+//!   report, the `JUnit` XML), so they are complete after each test.
 //!
 //! The evidence of a failure (`latest_logs/<test id>/basic_test_info.txt`,
 //! `screenshot.png`, `page_source.html`) is the lifecycle's; the run only links
@@ -105,7 +105,26 @@ pub(crate) fn finalizers(
     if settings.report.with_s3_logging {
         finalizers.extend(s3::finalizer(&logs_dir.join(&test.id), &test.id));
     }
+    #[cfg(not(feature = "turso"))]
+    if settings.report.with_db_reporting {
+        db::warn_missing_feature();
+    }
     finalizers
+}
+
+#[cfg(not(feature = "turso"))]
+mod db {
+    use std::sync::Once;
+
+    pub(super) fn warn_missing_feature() {
+        static WARNED: Once = Once::new();
+        WARNED.call_once(|| {
+            tracing::warn!(
+                "SB_WITH_DB_REPORTING is on, but seleniumbase-rs was built without the \"turso\" \
+                 feature; add features = [\"turso\"] to its dependency"
+            );
+        });
+    }
 }
 
 #[cfg(not(feature = "s3"))]

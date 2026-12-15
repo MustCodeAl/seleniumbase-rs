@@ -1,0 +1,267 @@
+---
+title: "Testing and verification"
+sidebarTitle: "Testing & verification"
+description: "Code coverage with llvm-cov and tarpaulin, manual checks for IMAP, Tor, Windows, and Docker, and consumer contract tests for downstream repositories."
+keywords: ["coverage", "llvm-cov", "tarpaulin", "manual-checks", "contracts", "consumers", "imap", "tor"]
+---
+
+This page covers three verification workflows beyond the standard `cargo nextest` gate:
+code coverage (mocked and real-Chrome), manual end-to-end checks (IMAP, Tor, Windows,
+and Docker), and consumer contract tests that keep sibling repositories in step.
+
+## Code coverage
+
+Part of the suite needs no browser, because it drives the pure CDP engine through a
+mock; the rest starts a real Chrome.
+
+<Warning>
+
+A coverage run builds the tests again with instrumentation, so treat it like a
+cold build: run it alone, with the settings from
+[Keep builds small](/contributing/from-source#keep-builds-small). Read the
+tool's own help before you rely on a flag.
+
+</Warning>
+
+### What needs a browser
+
+| Tests | Where | Needs Chrome | How to run them |
+|---|---|---|---|
+| Library unit tests | `src/` | <Badge color="green">no</Badge> | `cargo test --lib` |
+| Integration tests with a mocked browser | `tests/offline/sb_cdp_*.rs` without `_chrome`, such as `sb_cdp_mock.rs` | <Badge color="green">no</Badge> | `cargo test --features "mcp-server test-util" --test offline sb_cdp_mock` |
+| Real-Chrome tests of the library | `tests/chrome/`, `tests/browser_smoke.rs` | <Badge color="orange">yes</Badge> | `-- --ignored`, one binary at a time |
+| Tests of the `sbrs` binaries | `crates/cli/tests/` | only `crates/cli/tests/chrome.rs` | `cargo test -p seleniumbase-rs-cli` |
+
+The mocked browser is `Browser::new_mocked()` with a `MockCtrl` that answers
+CDP commands, behind the `test-util` feature; see
+[Reproduce without Chrome](/contributing/debugging#reproduce-without-chrome).
+
+### Measure the tests that need no browser
+
+<Tabs>
+
+<Tab title="cargo llvm-cov" icon="chart-pie">
+
+```bash Terminal
+cargo +stable install cargo-llvm-cov --locked
+cargo llvm-cov --features "mcp-server test-util testing bdd" --html
+```
+
+`--html` writes the report to `target/llvm-cov/html`; add `--open` to open it in
+a browser. With `cargo-nextest` installed:
+
+```bash Terminal
+cargo llvm-cov nextest --features "mcp-server test-util testing bdd"
+```
+
+nextest does not run doctests. `--ignore-filename-regex` leaves files out of the
+report, and `--fail-under-lines 80` exits with status 1 below 80 per cent of lines.
+
+</Tab>
+
+<Tab title="cargo tarpaulin" icon="chart-line">
+
+```bash Terminal
+cargo install cargo-tarpaulin --locked
+cargo tarpaulin --features "mcp-server test-util testing bdd" --out Html --output-dir target/coverage
+```
+
+The library's own unit tests alone:
+
+```bash Terminal
+cargo tarpaulin --features "mcp-server test-util" --lib
+```
+
+`--engine llvm` picks LLVM instrumentation instead of ptrace, `--timeout` sets
+the test timeout, and `--skip-clean` skips the clean step to speed up later runs.
+
+</Tab>
+
+</Tabs>
+
+<Note>
+
+`cargo llvm-cov` sets `RUSTC_WRAPPER` itself unless you pass `--no-rustc-wrapper`.
+`mr-boxington` (`mbx`) caches nothing while `RUSTC_WRAPPER` is set, so expect a
+coverage build to compile in full.
+
+</Note>
+
+### Add the tests that start Chrome
+
+The real-Chrome tests are `#[ignore]`d, so the default run skips them. Run them
+one test binary at a time: a Chrome that is starved of CPU and memory misses its
+20-second DevTools deadline (see
+[Tests that need a real Chrome](/contributing/from-source#tests-that-need-a-real-chrome)).
+With `cargo llvm-cov`, collect each run without a report and write one report at
+the end:
+
+```bash Terminal
+cargo llvm-cov clean --workspace
+cargo llvm-cov --no-report --features "mcp-server test-util testing bdd"
+cargo llvm-cov --no-report --features "mcp-server test-util testing bdd" \
+    -p seleniumbase-rs --test chrome -- --ignored --test-threads=1
+cargo llvm-cov report --html
+```
+
+Add one `--no-report` line for each real-Chrome binary you want in the report
+(`chrome`, `browser_smoke`, and `crates/cli/tests/chrome`). To include doctests
+in the report, pass `--doctests` to `cargo llvm-cov report`.
+
+A real-Chrome test needs no screen:
+
+- `BrowserConfig` is headless by default, and `SB_HEADLESS=true` enforces it.
+- As root or in a container, Chrome needs `--no-sandbox` (passed automatically when `CI` is set).
+- A test that needs a headed Chrome gets a virtual display on Linux via `SBRS_XVFB=1`, `--xvfb`, or `BrowserConfigBuilder::virtual_display`. See [Headless mode](/guides/configure-runs/headless).
+
+## Manual checks
+
+Checks that the automated suite does not run: a real mailbox, a local Tor
+daemon, and a smoke of `sbrs` and `sbrs-mcp` on Windows and in a Linux
+container. Headless only. Do not point any of them at a captcha or a
+bot-protection site.
+
+### IMAP, on a real mailbox
+
+From [the imap plugin](/plugins/community/imap) and [Verify by email](/guides/special-pages/verify-by-email).
+The password must live in an environment variable starting with `IMAP_`, `MAIL_`,
+or `SB_`. Never put the password in a file, a flag, or the command line.
+
+Send yourself one unread message whose subject contains `Confirm your email`
+and whose body has a code, then run:
+
+```sh
+export MAIL_APP_PASSWORD='the app password'
+printf '%s\n' '{"from":"you@example.com","subject_contains":"Confirm your email","extract":"code","since_secs":120}' > wait.json
+sbrs \
+  --plugin-opt 'imap.host="imap.example.com"' \
+  --plugin-opt 'imap.user="tests@example.com"' \
+  --plugin-opt 'imap.password_env="MAIL_APP_PASSWORD"' \
+  plugin run imap --input wait.json
+```
+
+Worked when the process exits 0, stdout is one JSON object with `from`,
+`subject`, `date`, `code` and `text`, and stderr contains `{"matched": true, "code": true`.
+
+### Tor, with a local daemon
+
+From [the tor plugin](/plugins/builtin/tor). Start Tor yourself first (`127.0.0.1:9050`
+by default, or `9150` for Tor Browser):
+
+```sh
+sbrs --headless --plugin tor smoke https://example.com --title-contains Example
+```
+
+Worked when the process exits 0. `sbrs-mcp --server cdp --plugin tor` loads the
+same plugin; Tor is dialed when a browser starts, not when the server starts.
+
+### Windows smoke of `sbrs` and `sbrs-mcp`
+
+On a Windows machine with Chrome or Chromium installed:
+
+```powershell
+cargo install --path crates/cli --locked
+sbrs --version
+sbrs --help
+sbrs doctor
+sbrs-mcp --version
+sbrs-mcp --help
+sbrs-mcp clients
+```
+
+Every command should exit 0, with `sbrs doctor` finding both the browser binary
+and a matching `chromedriver`.
+
+### Linux smoke in a Docker container
+
+```sh
+docker build --build-arg CARGO_BUILD_JOBS=2 -t seleniumbase-rs .
+docker run --rm seleniumbase-rs --version
+docker run --rm seleniumbase-rs --help
+docker run --rm seleniumbase-rs doctor
+docker run --rm --network none --shm-size=1g seleniumbase-rs --headless smoke \
+  'data:text/html,<title>Smoke</title><h1>hi</h1>' --title-contains Smoke
+```
+
+`sbrs-mcp` is not in that image; smoke it in a second container:
+
+```sh
+docker run --rm -e CARGO_BUILD_JOBS=2 -v "$PWD":/src -w /src rust:1.100-bookworm \
+  bash -c 'cargo build --locked -p seleniumbase-rs-cli --bin sbrs-mcp && ./target/debug/sbrs-mcp --version && ./target/debug/sbrs-mcp --help && ./target/debug/sbrs-mcp clients'
+```
+
+## Consumer contracts
+
+Five sibling repositories build on `seleniumbase-rs` or run `sbrs`. A contract
+test in this repository names each consumer and fails first if a public item or
+signature changes incompatibly.
+
+| Consumer | Repository | Contract file | What it holds |
+|---|---|---|---|
+| Stealth layer | `seleniumbase-rs-stealth` | `tests/contract_stealth.rs` | `seleniumbase_rs::` imports and signatures its crates call |
+| Companion extension | `seleniumbase-rs-companion` | `tests/contract_companion.rs` | Rust its generators write, golden programs, end-to-end crate |
+| Plugins | `seleniumbase-rs-plugins` | `tests/contract_plugins.rs` | What this crate uses of the plugin API, and the pin in `Cargo.toml` |
+| Tauri plugin | `tauri-plugin-sbrs-automation` | `tests/contract_tauri.rs` | Its `stealth` feature: the in-process DevTools channel |
+| Homebrew tap | `homebrew-tap` | `crates/cli/tests/contract_homebrew.rs` | What the formula's `install` and `test do` rely on |
+
+### Run the contract checks
+
+```bash Terminal
+cargo nextest run --features "mcp-server test-util testing" \
+  --test contract_stealth --test contract_companion --test contract_plugins \
+  --test contract_tauri --test contract_script
+cargo nextest run -p seleniumbase-rs-cli --test contract_homebrew
+```
+
+`mise run contracts` reads sibling checkouts (`../seleniumbase-rs-stealth`, etc.,
+or `SBRS_STEALTH_DIR`, `SBRS_COMPANION_DIR`, `SBRS_PLUGINS_DIR`, `SBRS_TAURI_DIR`,
+`SBRS_TAP_DIR`) and fails if a consumer uses a `seleniumbase_rs::` path that its
+contract file omits, if companion goldens differ, or if plugin `rev` pins diverge.
+
+```bash Terminal
+mise run contracts                  # every consumer
+mise run contracts stealth tauri    # selected consumers
+mise run contracts --list stealth   # paths a consumer uses
+mise run contracts --check-build    # compile-check consumers against this checkout
+```
+
+### When a contract fails
+
+- **Contract file does not compile**: update the contract file in the same commit
+  so it pins the new shape, and note what the consumer must update.
+- **Script names a missing path**: add the import or mirrored call to the
+  contract file and re-run `mise run contracts`.
+- **Goldens differ**: run `mise run contracts-sync` only when the companion
+  updated its golden programs intentionally.
+- **Plugin pin mismatch**: push the plugins commit first, then set `rev` on both
+  plugin dependency lines in `Cargo.toml` to the same commit.
+
+## Next steps
+
+<Columns cols={2}>
+
+<Card color="#d47628" title="Build from source" icon="hammer" href="/contributing/from-source">
+
+The toolchain, the checks and the real-Chrome tests.
+
+</Card>
+
+<Card color="#1a85d4" title="Debugging" icon="bug" href="/contributing/debugging">
+
+Logs, a mocked browser and stepping through a test with lldb.
+
+</Card>
+
+<Card color="#199f43" title="Releasing and CI" icon="rocket" href="/contributing/releasing-and-ci">
+
+The release PR flow, GitLab CI, upstream sync and Fig completions.
+
+</Card>
+
+<Card color="#a631be" title="Benchmarking" icon="gauge-high" href="/contributing/benchmarking">
+
+Measure what a change costs.
+
+</Card>
+
+</Columns>

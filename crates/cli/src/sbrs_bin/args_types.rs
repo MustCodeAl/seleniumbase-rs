@@ -33,6 +33,64 @@ pub(crate) enum BrowserArg {
 }
 
 #[derive(Clone, Copy, Debug, usage::ValueEnum)]
+pub(crate) enum UpgradeMethodArg {
+    Auto,
+    Homebrew,
+    Mise,
+    Binstall,
+    Cargo,
+    Archive,
+}
+
+impl UpgradeMethodArg {
+    pub(crate) fn into_method(self) -> Option<crate::self_upgrade::InstallMethod> {
+        use crate::self_upgrade::InstallMethod;
+        match self {
+            Self::Auto => None,
+            Self::Homebrew => Some(InstallMethod::Homebrew),
+            Self::Mise => Some(InstallMethod::Mise),
+            Self::Binstall => Some(InstallMethod::Binstall),
+            Self::Cargo => Some(InstallMethod::Cargo),
+            Self::Archive => Some(InstallMethod::Archive),
+        }
+    }
+}
+
+#[derive(Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct UpgradeArgs {
+    #[usage(
+        long,
+        bool_value,
+        help = "Check whether a newer release is available without installing"
+    )]
+    pub(crate) check: bool,
+    #[usage(
+        long,
+        bool_value,
+        help = "Show what would be run or replaced without changing anything"
+    )]
+    pub(crate) dry_run: bool,
+    #[usage(long, value_hint = usage::ValueHint::Other, help = "Target release tag or version (e.g. v0.9.0)")]
+    pub(crate) version: Option<String>,
+    #[usage(
+        long,
+        value_enum,
+        default = "auto",
+        help = "Override auto-detected install method"
+    )]
+    pub(crate) method: UpgradeMethodArg,
+    #[usage(
+        long,
+        bool_value,
+        help = "Upgrade even if the current version matches the target"
+    )]
+    pub(crate) force: bool,
+    #[usage(long, bool_value, help = "Emit machine-readable JSON output")]
+    pub(crate) json: bool,
+}
+
+#[derive(Clone, Copy, Debug, usage::ValueEnum)]
 pub(crate) enum GridActionArg {
     /// Start it and wait until it is ready.
     Start,
@@ -194,7 +252,7 @@ pub(crate) struct PromptArgs {
         long,
         value_name = "PATH",
         value_hint = usage::ValueHint::AnyPath,
-        help = "Browser to report on (default: SB_CHROME_BIN, else the installed Chrome or Chromium)"
+        help = "Browser executable to report on (default: browser selected by --browser / SB_BROWSER, or SB_CHROME_BIN / Chrome)"
     )]
     pub(crate) browser_path: Option<PathBuf>,
     #[usage(
@@ -219,13 +277,13 @@ pub(crate) struct DoctorArgs {
     #[usage(
         long,
         bool_value,
-        help = "Print the problems found but exit with 0 (the default exits with 1 when the browser is missing or the chromedriver does not match it)"
+        help = "Print the problems found but exit with 0 (the default exits with 1 when the browser is missing or its driver does not match it)"
     )]
     pub(crate) warn_only: bool,
     #[usage(
         long,
         bool_value,
-        help = "Apply the fixes doctor already knows how to do: install a missing or mismatched chromedriver, and create a missing patch-cache directory. Does not install a browser or patch Chrome"
+        help = "Apply the fixes doctor already knows how to do: install a missing or mismatched driver for the selected browser, and create a missing patch-cache directory for Chromium browsers. Does not install a browser or patch binaries"
     )]
     pub(crate) fix: bool,
 }
@@ -295,6 +353,29 @@ pub(crate) enum PluginCommand {
     #[usage(alias = "dir")]
     #[usage(example = "sbrs plugin directory")]
     Directory(PluginDirectoryArgs),
+    /// Verify installed plugins and active plugin configuration integrity.
+    ///
+    /// Checks the active built-in plugin selection and verifies that installed user plugins
+    /// have intact manifests and source trees with no untracked directories. Exits with
+    /// status 1 when any integrity check fails.
+    #[usage(example = "sbrs plugin verify")]
+    #[usage(example = "sbrs plugin verify --json")]
+    Verify(PluginVerifyArgs),
+    /// Synchronize the user plugin registry with installed directories and origins.
+    ///
+    /// Refreshes local or remote installed plugins, restores missing copies when their
+    /// origin is still available, and registers untracked plugin folders (or removes them
+    /// with --prune).
+    #[usage(example = "sbrs plugin sync")]
+    #[usage(example = "sbrs plugin sync --prune")]
+    Sync(PluginSyncArgs),
+    /// Audit capabilities, risk tiers, seals, and trust origins of plugins.
+    ///
+    /// Shows each plugin's declared capabilities, risk level, enforcement status, and whether
+    /// any untrusted project file requests operator-only capabilities.
+    #[usage(example = "sbrs plugin audit")]
+    #[usage(example = "sbrs plugin audit --all --json")]
+    Audit(PluginAuditArgs),
     // The task of a plugin as a command of its own (`sbrs plugin crawler --input crawl.json`):
     // the plugins that have a task depend on the build, so the words are met by the catalog of
     // `plugin_catalog.rs`, which makes them `plugin run`. (Plain comments, not docs.)
@@ -370,6 +451,48 @@ pub(crate) struct PluginDirectoryArgs {
     /// Create the plugins directory and registry file if they do not exist.
     #[usage(long, bool_value)]
     pub(crate) ensure: bool,
+}
+
+// The arguments of `plugin verify`. (Plain comments, not docs.)
+#[derive(Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct PluginVerifyArgs {
+    /// Specific plugin name to verify (verifies all when omitted).
+    #[usage(value_hint = usage::ValueHint::Other)]
+    pub(crate) name: Option<String>,
+    /// Emit machine-readable JSON instead of text.
+    #[usage(long, bool_value)]
+    pub(crate) json: bool,
+}
+
+// The arguments of `plugin sync`. (Plain comments, not docs.)
+#[derive(Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct PluginSyncArgs {
+    /// Specific installed plugin to synchronize (synchronizes all when omitted).
+    #[usage(value_hint = usage::ValueHint::Other)]
+    pub(crate) name: Option<String>,
+    /// Remove broken registry entries and untracked folders in the store.
+    #[usage(long, bool_value)]
+    pub(crate) prune: bool,
+    /// Emit machine-readable JSON instead of text.
+    #[usage(long, bool_value)]
+    pub(crate) json: bool,
+}
+
+// The arguments of `plugin audit`. (Plain comments, not docs.)
+#[derive(Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct PluginAuditArgs {
+    /// Specific built-in plugin to audit.
+    #[usage(complete = crate::runtime_values::plugin_candidates)]
+    pub(crate) name: Option<String>,
+    /// Audit every built-in plugin even when specific plugins are enabled.
+    #[usage(long, bool_value)]
+    pub(crate) all: bool,
+    /// Emit machine-readable JSON instead of text.
+    #[usage(long, bool_value)]
+    pub(crate) json: bool,
 }
 
 // The `trace` command: it holds only its own subcommands. (Plain comments, not docs: a doc
@@ -556,4 +679,409 @@ impl std::str::FromStr for Secret {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Ok(Self(secrecy::SecretString::from(s.to_owned())))
     }
+}
+
+// The `drivers` command: inspect installed browsers and drivers, sync matching
+// drivers, or clean stale downloads. (Plain comments, not docs.)
+#[derive(Clone, Debug, usage::Args)]
+pub(crate) struct DriversArgs {
+    #[usage(subcommand)]
+    pub(crate) command: DriversCommand,
+}
+
+#[derive(Clone, Debug, usage::Subcommands)]
+pub(crate) enum DriversCommand {
+    /// List installed browsers, their major versions, active driver status, and downloaded drivers.
+    #[usage(alias = "ls")]
+    #[usage(example = "sbrs drivers list")]
+    #[usage(example = "sbrs drivers list --installed-only")]
+    #[usage(example = "sbrs drivers list --json")]
+    List(DriversListArgs),
+    /// Download matching WebDriver binaries for detected browsers (or --browser).
+    #[usage(example = "sbrs drivers sync")]
+    #[usage(example = "sbrs --browser brave drivers sync")]
+    #[usage(example = "sbrs drivers sync --dry-run")]
+    Sync(DriversSyncArgs),
+    /// Update one or all WebDriver binaries to a specific version or release channel.
+    #[usage(example = "sbrs drivers update chromedriver --channel beta")]
+    Update(DriversUpdateArgs),
+    /// Uninstall a downloaded or installed WebDriver binary by version, channel, or --all.
+    #[usage(aliases = ["remove", "rm"])]
+    #[usage(example = "sbrs drivers uninstall chromedriver --all")]
+    Uninstall(DriversUninstallArgs),
+    /// Remove stale downloaded driver versions from ./downloaded_drivers/.
+    #[usage(example = "sbrs drivers clean")]
+    #[usage(example = "sbrs drivers clean --keep 2 --dry-run")]
+    #[usage(example = "sbrs drivers clean --all")]
+    Clean(DriversCleanArgs),
+    /// Print the active installed or downloaded binary path for a driver.
+    #[usage(example = "sbrs drivers path chromedriver")]
+    Path(DriversPathArgs),
+    /// Check browser/driver version alignment, permissions, broken symlinks, and directories.
+    #[usage(example = "sbrs drivers doctor --fix")]
+    Doctor(DriversDoctorArgs),
+    /// Patch a chromedriver or Chrome binary to reduce detection surface.
+    #[usage(example = "sbrs drivers patch ./chromedriver --in-place")]
+    Patch(DriversPatchArgs),
+    /// Launch a driver binary or saved alias with merged flags and log capture.
+    #[usage(example = "sbrs drivers launch chromedriver --port 4444")]
+    Launch(DriversLaunchArgs),
+    /// Manage saved driver launch aliases in driver_aliases.toml.
+    #[usage(example = "sbrs drivers alias list")]
+    Alias(DriversAliasArgs),
+    /// Create a portable .tar.gz or .zip backup of downloaded drivers and optional config/aliases.
+    #[usage(example = "sbrs drivers backup drivers-backup.tar.gz --include-aliases")]
+    Backup(DriversBackupArgs),
+    /// Restore drivers (and optional config/aliases) from a verified backup archive.
+    #[usage(alias = "restore")]
+    #[usage(example = "sbrs drivers import drivers-backup.tar.gz")]
+    Import(DriversImportArgs),
+    /// Clone a driver binary, versioned folder, or saved alias preset.
+    #[usage(example = "sbrs drivers clone ./chromedriver ./chromedriver-patched --patch")]
+    Clone(DriversCloneArgs),
+    /// Inspect or modify persistent driver settings in drivers.toml.
+    #[usage(example = "sbrs drivers config show")]
+    Config(DriversConfigArgs),
+    /// Print effective driver environment variables (SB_DRIVERS_DIR, SB_DRIVER_PATH_DIR, etc.).
+    #[usage(example = "sbrs drivers env --shell sh")]
+    Env(DriversEnvArgs),
+    /// Inspect, tail, or clean driver launch logs.
+    #[usage(example = "sbrs drivers logs list")]
+    Logs(DriversLogsArgs),
+    /// Generate a reproducible Dockerfile and/or compose.yaml for multi-browser containers.
+    #[usage(example = "sbrs drivers container --browsers chrome,firefox --format both")]
+    Container(DriversContainerArgs),
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversListArgs {
+    #[usage(long, bool_value)]
+    pub(crate) json: bool,
+    #[usage(long, bool_value)]
+    pub(crate) installed_only: bool,
+    #[usage(long, visible_alias = "dir", value_hint = usage::ValueHint::DirPath, help = "Override driver download directory")]
+    pub(crate) download_dir: Option<String>,
+    #[usage(long, value_hint = usage::ValueHint::DirPath, help = "Override driver PATH install directory (SB_DRIVER_PATH_DIR)")]
+    pub(crate) install_dir: Option<String>,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversSyncArgs {
+    #[usage(long, bool_value)]
+    pub(crate) dry_run: bool,
+    #[usage(short = 'p', long, bool_value)]
+    pub(crate) path: bool,
+    #[usage(long, visible_alias = "dir", value_hint = usage::ValueHint::DirPath, help = "Override driver download directory")]
+    pub(crate) download_dir: Option<String>,
+    #[usage(long, value_hint = usage::ValueHint::DirPath, help = "Override driver PATH install directory (SB_DRIVER_PATH_DIR)")]
+    pub(crate) install_dir: Option<String>,
+    #[usage(long, value_hint = usage::ValueHint::Other, help = "Release channel (stable, beta, dev, canary)")]
+    pub(crate) channel: Option<String>,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversUpdateArgs {
+    #[usage(value_hint = usage::ValueHint::Other, help = "Driver name (chromedriver, msedgedriver, geckodriver, uc_driver)")]
+    pub(crate) name: Option<String>,
+    #[usage(long, bool_value, help = "Force re-download even if already present")]
+    pub(crate) force: bool,
+    #[usage(long, value_hint = usage::ValueHint::Other, help = "Target driver version")]
+    pub(crate) version: Option<String>,
+    #[usage(long, value_hint = usage::ValueHint::Other, help = "Release channel (stable, beta, dev, canary)")]
+    pub(crate) channel: Option<String>,
+    #[usage(long, bool_value)]
+    pub(crate) dry_run: bool,
+    #[usage(short = 'p', long, bool_value)]
+    pub(crate) path: bool,
+    #[usage(long, visible_alias = "dir", value_hint = usage::ValueHint::DirPath)]
+    pub(crate) download_dir: Option<String>,
+    #[usage(long, value_hint = usage::ValueHint::DirPath)]
+    pub(crate) install_dir: Option<String>,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversUninstallArgs {
+    #[usage(value_hint = usage::ValueHint::Other, help = "Driver name to uninstall")]
+    pub(crate) name: String,
+    #[usage(long, value_hint = usage::ValueHint::Other, help = "Uninstall only this version")]
+    pub(crate) version: Option<String>,
+    #[usage(long, value_hint = usage::ValueHint::Other, help = "Uninstall only this channel (stable, beta, dev, canary)")]
+    pub(crate) channel: Option<String>,
+    #[usage(
+        long,
+        bool_value,
+        help = "Remove all versions and PATH-installed binary"
+    )]
+    pub(crate) all: bool,
+    #[usage(long, visible_alias = "dir", value_hint = usage::ValueHint::DirPath)]
+    pub(crate) download_dir: Option<String>,
+    #[usage(long, value_hint = usage::ValueHint::DirPath)]
+    pub(crate) install_dir: Option<String>,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversCleanArgs {
+    #[usage(long, value_name = "COUNT", default = "1", value_hint = usage::ValueHint::Other)]
+    pub(crate) keep: usize,
+    #[usage(long, value_hint = usage::ValueHint::Other, help = "Clean only drivers tagged with this channel")]
+    pub(crate) channel: Option<String>,
+    #[usage(long, bool_value)]
+    pub(crate) all: bool,
+    #[usage(long, bool_value)]
+    pub(crate) dry_run: bool,
+    #[usage(long, visible_alias = "dir", value_hint = usage::ValueHint::DirPath)]
+    pub(crate) download_dir: Option<String>,
+    #[usage(long, value_hint = usage::ValueHint::DirPath)]
+    pub(crate) install_dir: Option<String>,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversPathArgs {
+    #[usage(value_hint = usage::ValueHint::Other, help = "Driver name (defaults to --browser's driver)")]
+    pub(crate) name: Option<String>,
+    #[usage(long, visible_alias = "dir", value_hint = usage::ValueHint::DirPath)]
+    pub(crate) download_dir: Option<String>,
+    #[usage(long, value_hint = usage::ValueHint::DirPath)]
+    pub(crate) install_dir: Option<String>,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversDoctorArgs {
+    #[usage(
+        long,
+        bool_value,
+        help = "Repair missing directories, permissions, and broken symlinks"
+    )]
+    pub(crate) fix: bool,
+    #[usage(long, visible_alias = "dir", value_hint = usage::ValueHint::DirPath)]
+    pub(crate) download_dir: Option<String>,
+    #[usage(long, value_hint = usage::ValueHint::DirPath)]
+    pub(crate) install_dir: Option<String>,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversPatchArgs {
+    #[usage(value_hint = usage::ValueHint::FilePath, help = "Path to chromedriver or chrome binary")]
+    pub(crate) target: String,
+    #[usage(long, value_enum, help = "Named patch preset")]
+    pub(crate) preset: Option<crate::PatchPresetArg>,
+    #[usage(long, value_hint = usage::ValueHint::FilePath, help = "Output path for patched binary")]
+    pub(crate) out: Option<String>,
+    #[usage(long, bool_value, help = "Patch target binary in place")]
+    pub(crate) in_place: bool,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversLaunchArgs {
+    #[usage(value_hint = usage::ValueHint::Other, help = "Driver name, binary path, or saved alias")]
+    pub(crate) target: String,
+    #[usage(long, value_hint = usage::ValueHint::Other, help = "Port to pass as --port=<PORT>")]
+    pub(crate) port: Option<u16>,
+    #[usage(long, value_hint = usage::ValueHint::DirPath, help = "Override driver log directory")]
+    pub(crate) log_dir: Option<String>,
+    #[usage(long, visible_alias = "dir", value_hint = usage::ValueHint::DirPath)]
+    pub(crate) download_dir: Option<String>,
+    #[usage(long, value_hint = usage::ValueHint::DirPath)]
+    pub(crate) install_dir: Option<String>,
+    #[usage(double_dash = "required", value_hint = usage::ValueHint::Other, help = "Extra flags passed to the driver")]
+    pub(crate) flags: Vec<String>,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+pub(crate) struct DriversAliasArgs {
+    #[usage(subcommand)]
+    pub(crate) command: DriversAliasCommand,
+}
+
+#[derive(Clone, Debug, usage::Subcommands)]
+pub(crate) enum DriversAliasCommand {
+    /// Save or update a driver launch alias.
+    #[usage(example = "sbrs drivers alias set fast --driver chromedriver --port 4444")]
+    Set {
+        #[usage(value_hint = usage::ValueHint::Other)]
+        name: String,
+        #[usage(long, value_hint = usage::ValueHint::Other)]
+        driver: String,
+        #[usage(long, value_hint = usage::ValueHint::Other)]
+        port: Option<u16>,
+        #[usage(long, value_name = "K=V", value_hint = usage::ValueHint::Other)]
+        env: Vec<String>,
+        #[usage(double_dash = "required", value_hint = usage::ValueHint::Other)]
+        flags: Vec<String>,
+    },
+    /// List saved driver aliases.
+    #[usage(example = "sbrs drivers alias list")]
+    List {
+        #[usage(long, bool_value)]
+        json: bool,
+    },
+    /// Show a saved driver alias as JSON.
+    #[usage(example = "sbrs drivers alias show fast")]
+    Show {
+        #[usage(value_hint = usage::ValueHint::Other)]
+        name: String,
+    },
+    /// Remove a saved driver alias.
+    #[usage(example = "sbrs drivers alias remove fast")]
+    Remove {
+        #[usage(value_hint = usage::ValueHint::Other)]
+        name: String,
+    },
+    /// Print shell export statements for a saved alias's env vars.
+    #[usage(example = "sbrs drivers alias env fast")]
+    Env {
+        #[usage(value_hint = usage::ValueHint::Other)]
+        name: String,
+    },
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversBackupArgs {
+    #[usage(value_hint = usage::ValueHint::FilePath, help = "Output .tar.gz or .zip archive path")]
+    pub(crate) out: String,
+    #[usage(long, bool_value)]
+    pub(crate) include_aliases: bool,
+    #[usage(long, bool_value)]
+    pub(crate) include_config: bool,
+    #[usage(long, visible_alias = "dir", value_hint = usage::ValueHint::DirPath)]
+    pub(crate) download_dir: Option<String>,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversImportArgs {
+    #[usage(value_hint = usage::ValueHint::FilePath, help = "Source .tar.gz or .zip backup archive")]
+    pub(crate) source: String,
+    #[usage(long, bool_value)]
+    pub(crate) restore_aliases: bool,
+    #[usage(long, bool_value)]
+    pub(crate) restore_config: bool,
+    #[usage(long, visible_alias = "dir", value_hint = usage::ValueHint::DirPath)]
+    pub(crate) download_dir: Option<String>,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversCloneArgs {
+    #[usage(value_hint = usage::ValueHint::Other)]
+    pub(crate) source: String,
+    #[usage(value_hint = usage::ValueHint::Other)]
+    pub(crate) dest: String,
+    #[usage(
+        long,
+        bool_value,
+        help = "Patch the cloned binary with ChromedriverPatcher"
+    )]
+    pub(crate) patch: bool,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+pub(crate) struct DriversConfigArgs {
+    #[usage(subcommand)]
+    pub(crate) command: DriversConfigCommand,
+}
+
+#[derive(Clone, Debug, usage::Subcommands)]
+pub(crate) enum DriversConfigCommand {
+    #[usage(example = "sbrs drivers config dir")]
+    Dir,
+    #[usage(example = "sbrs drivers config path")]
+    Path,
+    #[usage(example = "sbrs drivers config show")]
+    Show {
+        #[usage(long, bool_value)]
+        json: bool,
+    },
+    #[usage(example = "sbrs drivers config set default_channel beta")]
+    Set {
+        #[usage(value_hint = usage::ValueHint::Other)]
+        key: String,
+        #[usage(value_hint = usage::ValueHint::Other)]
+        value: String,
+    },
+    #[usage(example = "sbrs drivers config unset default_channel")]
+    Unset {
+        #[usage(value_hint = usage::ValueHint::Other)]
+        key: String,
+    },
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversEnvArgs {
+    #[usage(long, default = "sh", value_hint = usage::ValueHint::Other, help = "Shell syntax (sh, fish, powershell)")]
+    pub(crate) shell: String,
+    #[usage(long, bool_value)]
+    pub(crate) json: bool,
+}
+
+#[derive(Clone, Debug, usage::Args)]
+pub(crate) struct DriversLogsArgs {
+    #[usage(long, global, value_hint = usage::ValueHint::DirPath, help = "Override driver log directory")]
+    pub(crate) log_dir: Option<String>,
+    #[usage(subcommand)]
+    pub(crate) command: DriversLogsCommand,
+}
+
+#[derive(Clone, Debug, usage::Subcommands)]
+pub(crate) enum DriversLogsCommand {
+    #[usage(example = "sbrs drivers logs dir")]
+    Dir,
+    #[usage(example = "sbrs drivers logs path chromedriver")]
+    Path {
+        #[usage(value_hint = usage::ValueHint::Other)]
+        driver: Option<String>,
+    },
+    #[usage(example = "sbrs drivers logs list")]
+    List {
+        #[usage(long, bool_value)]
+        json: bool,
+    },
+    #[usage(example = "sbrs drivers logs clean --keep 5")]
+    Clean {
+        #[usage(long, default = "5", value_hint = usage::ValueHint::Other)]
+        keep: usize,
+        #[usage(long, bool_value)]
+        all: bool,
+    },
+    #[usage(example = "sbrs drivers logs tail chromedriver --lines 50")]
+    Tail {
+        #[usage(value_hint = usage::ValueHint::Other)]
+        driver: Option<String>,
+        #[usage(long, default = "50", value_hint = usage::ValueHint::Other)]
+        lines: usize,
+    },
+}
+
+#[derive(Clone, Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct DriversContainerArgs {
+    #[usage(long, default = "chrome", value_hint = usage::ValueHint::Other, help = "Comma-separated browsers (chrome,firefox,edge,...)")]
+    pub(crate) browsers: String,
+    #[usage(long, default = "headless", value_hint = usage::ValueHint::Other, help = "Container display mode (headless or xvfb)")]
+    pub(crate) mode: String,
+    #[usage(long, default = "both", value_hint = usage::ValueHint::Other, help = "Output format (dockerfile, compose, or both)")]
+    pub(crate) format: String,
+    #[usage(long, default = ".", value_hint = usage::ValueHint::DirPath, help = "Output directory")]
+    pub(crate) out: String,
+    #[usage(long, value_hint = usage::ValueHint::Other)]
+    pub(crate) base_image: Option<String>,
+    #[usage(long, value_hint = usage::ValueHint::Other)]
+    pub(crate) shm_size: Option<String>,
+    #[usage(long, bool_value)]
+    pub(crate) include_aliases: bool,
+    #[usage(long, value_hint = usage::ValueHint::Other)]
+    pub(crate) driver_version: Option<String>,
+    #[usage(long, bool_value)]
+    pub(crate) dry_run: bool,
 }

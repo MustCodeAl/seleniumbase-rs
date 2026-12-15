@@ -51,7 +51,7 @@ impl SbCase {
         let launch: Launch<BaseCase> = Box::new(move |_attempt| {
             let browser = browser.clone();
             Box::pin(async move {
-                let mut case = BaseCase::new(browser).await?;
+                let mut case = Box::pin(BaseCase::new(browser)).await?;
                 if let Some(seconds) = soft {
                     case.set_time_limit(seconds)?;
                 }

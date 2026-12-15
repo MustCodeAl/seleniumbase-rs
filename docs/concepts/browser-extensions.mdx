@@ -123,6 +123,11 @@ flowchart LR
     C["Content script<br/>in the page"] -- "chrome.runtime.sendMessage" --> S
     S -- "chrome.tabs.sendMessage" --> C
     C --- D["The page's DOM"]
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    class P accent
+    class S,C,D base
 ```
 
 *Messages between the parts of an extension. The content script shares the page's

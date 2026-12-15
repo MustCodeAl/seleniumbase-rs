@@ -148,11 +148,13 @@ What to know:
 
 ## What matches Chrome, and what does not
 
-These are the results of the HTTP/3 spike, recorded in the stealth repository's
-[design note](https://github.com/MustCodeAl/seleniumbase-rs-stealth/blob/main/docs/design/http3.md).
-It compared phantom's `chrome-156-macos` profile with headless Chrome
-156.0.8078.76 on macOS, both against a local server that logged what it
-received. Nothing else was compared.
+`h3d/` pins `phantom-http = "=0.7.1"`, defaulting to `chrome-158-macos` (with
+verified Chrome 157/158, Edge 157, Brave 157/158, and Opera 139 catalog entries;
+Chrome 159 maps to `chrome-158-macos` until a 159 capture ships). The original
+HTTP/3 spike in the stealth repository's
+[design note](https://github.com/MustCodeAl/seleniumbase-rs-stealth/blob/main/docs/design/http3.md)
+compared `chrome-156-macos` against headless Chrome 156.0.8078.76 on macOS
+against a local server that logged what it received.
 
 <Tabs>
 

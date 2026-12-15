@@ -550,7 +550,7 @@ fn render_table_draws_aligned_unicode_box_borders() {
     assert_eq!(table, expected);
 
     let colored = render_table(&["Name", "Value"], &rows, &[20, 20], "none", true);
-    assert!(colored.contains("\x1b[36;1mName \x1b[0m"), "{colored:?}");
+    assert!(colored.contains("\x1b[33;1mName \x1b[0m"), "{colored:?}");
     assert!(
         colored.contains("\x1b[2m┌───────┬────────┐\x1b[0m"),
         "{colored:?}"
@@ -614,28 +614,28 @@ fn highlight_json_paints_tokens_and_preserves_plain_text() {
 
     let painted = highlight_json(raw, true);
     assert!(
-        painted.contains("\x1b[36m\"ok\"\x1b[0m"),
-        "key cyan: {painted:?}"
+        painted.contains("\x1b[35m\"ok\"\x1b[0m"),
+        "key magenta (JS-object-derived): {painted:?}"
     );
     assert!(
         painted.contains("\x1b[32m\"hi\"\x1b[0m"),
         "string green: {painted:?}"
     );
     assert!(
-        painted.contains("\x1b[35m-3.5e2\x1b[0m"),
-        "number magenta: {painted:?}"
+        painted.contains("\x1b[36m-3.5e2\x1b[0m"),
+        "number cyan: {painted:?}"
     );
     assert!(
-        painted.contains("\x1b[33mtrue\x1b[0m"),
-        "bool yellow: {painted:?}"
+        painted.contains("\x1b[33;1mtrue\x1b[0m"),
+        "bool bold yellow: {painted:?}"
     );
     assert!(
-        painted.contains("\x1b[33mfalse\x1b[0m"),
-        "bool yellow: {painted:?}"
+        painted.contains("\x1b[33;1mfalse\x1b[0m"),
+        "bool bold yellow: {painted:?}"
     );
     assert!(
-        painted.contains("\x1b[33mnull\x1b[0m"),
-        "null yellow: {painted:?}"
+        painted.contains("\x1b[33;3mnull\x1b[0m"),
+        "null italic yellow: {painted:?}"
     );
     assert!(
         painted.contains("\x1b[2m{\x1b[0m"),
@@ -667,16 +667,16 @@ fn highlight_html_paints_tags_attributes_and_comments() {
 
     let painted = highlight_html(raw, true);
     assert!(
-        painted.contains("\x1b[2m<!-- note -->\x1b[0m"),
-        "comment dim: {painted:?}"
+        painted.contains("\x1b[2;3m<!-- note -->\x1b[0m"),
+        "comment dim italic: {painted:?}"
     );
     assert!(
-        painted.contains("\x1b[94m<div\x1b[0m"),
-        "opening tag light-blue: {painted:?}"
+        painted.contains("\x1b[33mdiv\x1b[0m"),
+        "un-bolded yellow tag name: {painted:?}"
     );
     assert!(
-        painted.contains("\x1b[33mid\x1b[0m"),
-        "attr name yellow: {painted:?}"
+        painted.contains("\x1b[36mid\x1b[0m"),
+        "attr name cyan: {painted:?}"
     );
     assert!(
         painted.contains("\x1b[32m\"app\"\x1b[0m"),
@@ -687,11 +687,11 @@ fn highlight_html_paints_tags_attributes_and_comments() {
         "single-quoted value green: {painted:?}"
     );
     assert!(
-        painted.contains("\x1b[33mdisabled\x1b[0m"),
-        "boolean attr yellow: {painted:?}"
+        painted.contains("\x1b[36mdisabled\x1b[0m"),
+        "boolean attr cyan: {painted:?}"
     );
     assert!(
-        painted.contains("\x1b[94m>\x1b[0ma < 2\x1b[94m</div\x1b[0m"),
+        painted.contains("a < 2\x1b[2m</\x1b[0m\x1b[33mdiv\x1b[0m\x1b[2m>\x1b[0m"),
         "plain comparison untouched and closing tag colored: {painted:?}"
     );
 }
@@ -710,7 +710,12 @@ fn highlight_html_sanitizes_hostile_escapes_and_handles_truncation() {
     let truncated = "<!-- unclosed";
     assert!(highlight_html(truncated, true).contains("<!-- unclosed"));
     let unclosed_tag = "<div id=\"cut";
-    assert!(highlight_html(unclosed_tag, true).contains("<div"));
+    let unclosed_painted = highlight_html(unclosed_tag, true);
+    assert!(
+        unclosed_painted.contains("\x1b[2m<\x1b[0m\x1b[33mdiv\x1b[0m"),
+        "{unclosed_painted:?}"
+    );
+    assert_eq!(highlight_html(unclosed_tag, false), unclosed_tag);
 }
 
 #[cfg(feature = "tui")]

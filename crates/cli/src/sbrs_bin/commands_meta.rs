@@ -157,6 +157,7 @@ impl Commands {
     pub(crate) fn launches_browser(&self) -> bool {
         match self {
             Self::Version
+            | Self::Upgrade(_)
             | Self::PatchChromedriver { .. }
             | Self::PatchChrome { .. }
             | Self::Encrypt { .. }
@@ -165,6 +166,7 @@ impl Commands {
             | Self::Methods
             | Self::Prompt(_)
             | Self::Install { .. }
+            | Self::Drivers(_)
             | Self::Test(_)
             | Self::GridHub(_)
             | Self::GridNode(_)
@@ -657,17 +659,113 @@ impl std::fmt::Display for DoctorFailed {
 
 impl std::error::Error for DoctorFailed {}
 
-/// The download `sbrs install chromedriver` runs, with no version: the driver for the
-/// installed Chrome. It does not download a browser.
-pub(crate) async fn install_doctor_chromedriver()
--> Result<PathBuf, Box<dyn std::error::Error + Send + Sync>> {
-    let request =
-        args_install::request(DriverArg::Chromedriver, None, /* path = */ false, None)?;
-    let installed = sb_install::install(&request).await?;
+/// Resolves the browser selected by `--browser`, a browser shorthand flag such
+/// as `--firefox`, or `SB_BROWSER`. Returns `Ok(None)` when none of them is set.
+pub(crate) fn selected_browser(args: &Cli) -> Result<Option<Browser>, Box<dyn std::error::Error>> {
+    let flag_browser = args.browser.map(Browser::from);
+    let browser_options = args
+        .browser_flags
+        .options()
+        .map_err(|message| ArgumentError::new(&command_name(&args.command), message))?;
+    let shorthand_value = browser_options
+        .iter()
+        .find(|(name, _)| *name == "SB_BROWSER")
+        .map(|(_, value)| value.as_str());
+    let has_vivaldi = args.vivaldi;
+    let count = usize::from(flag_browser.is_some())
+        + usize::from(shorthand_value.is_some())
+        + usize::from(has_vivaldi);
+    if count > 1 {
+        return Err(ArgumentError::new(
+            &command_name(&args.command),
+            "choose --browser or a browser flag such as --firefox, not both",
+        )
+        .into());
+    }
+    if let Some(browser) = flag_browser {
+        return Ok(Some(browser));
+    }
+    if has_vivaldi {
+        return Ok(Some(Browser::Vivaldi));
+    }
+    if let Some(text) = shorthand_value {
+        return Ok(Some(text.parse::<Browser>()?));
+    }
+    Ok(seleniumbase_rs::config::env_vars::parse::<Browser>(
+        "SB_BROWSER",
+    )?)
+}
+
+/// Human-readable browser label used in `sbrs doctor` diagnostics.
+pub(crate) const fn doctor_browser_label(browser: Browser) -> &'static str {
+    match browser {
+        Browser::Chrome => "Chrome",
+        Browser::Chromium => "Chromium",
+        Browser::Edge => "Edge",
+        Browser::Firefox => "Firefox",
+        Browser::Brave => "Brave",
+        Browser::Comet => "Comet",
+        Browser::Opera => "Opera",
+        Browser::Vivaldi => "Vivaldi",
+        Browser::Safari => "Safari",
+        Browser::InternetExplorer => "Internet Explorer",
+        Browser::ChromeForTesting => "Chrome for Testing",
+        Browser::ChromeHeadlessShell => "chrome-headless-shell",
+        Browser::Remote => "Remote",
+        _ => "Browser",
+    }
+}
+
+/// Section heading for the driver block of `sbrs doctor`.
+const fn doctor_driver_heading(browser: Browser) -> &'static str {
+    match browser {
+        Browser::Firefox => "Geckodriver",
+        Browser::Edge => "MSEdgeDriver",
+        Browser::Safari => "Safaridriver",
+        Browser::InternetExplorer => "IEDriverServer",
+        _ => "Chromedriver",
+    }
+}
+
+/// Whether `browser`'s driver must match the exact major version of the browser.
+const fn driver_requires_matching_major(browser: Browser) -> bool {
+    !matches!(
+        browser,
+        Browser::Firefox | Browser::Safari | Browser::InternetExplorer | Browser::Remote
+    )
+}
+
+/// Suggested `sbrs install ...` command for `browser`, when its driver is downloadable.
+fn doctor_install_hint(browser: Browser) -> Option<String> {
+    match browser {
+        Browser::Chrome => Some("sbrs install chromedriver".to_owned()),
+        Browser::Firefox => Some("sbrs install geckodriver".to_owned()),
+        Browser::Edge => Some("sbrs install edgedriver".to_owned()),
+        Browser::Safari | Browser::InternetExplorer | Browser::Remote => None,
+        other => Some(format!(
+            "sbrs --browser {} install chromedriver",
+            other.as_str()
+        )),
+    }
+}
+
+/// Downloads the matching WebDriver for `target`, used by `sbrs doctor --fix`.
+pub(crate) async fn install_doctor_driver_for(
+    target: Browser,
+) -> Result<PathBuf, Box<dyn std::error::Error + Send + Sync>> {
+    let driver = sb_install::DriverName::for_browser(target).ok_or_else(|| {
+        format!(
+            "{} does not have a downloadable WebDriver binary",
+            doctor_browser_label(target)
+        )
+    })?;
+    let request = sb_install::InstallRequest::new(driver);
+    let installed = sb_install::install_for_browser(&request, Some(target)).await?;
     Ok(installed.path)
 }
 
 pub(crate) fn print_doctor_config(
+    target: Browser,
     runtime: &RuntimeConfig,
     problems: &[seleniumbase_rs::SeleniumBaseError],
     webdriver_url: &str,
@@ -676,6 +774,7 @@ pub(crate) fn print_doctor_config(
     for problem in problems {
         println!("Invalid variable, default used: {problem}");
     }
+    println!("SB_BROWSER: {}", target.as_str());
     println!("SB_WEBDRIVER_URL: {webdriver_url}");
     println!(
         "SB_CHROME_BIN: {}",
@@ -706,12 +805,13 @@ pub(crate) fn print_doctor_config(
 }
 
 pub(crate) fn inspect_doctor_browser(
-    chrome_bin: Option<&Path>,
+    target: Browser,
+    browser_bin: Option<&Path>,
     failures: &mut Vec<String>,
 ) -> bool {
     println!();
     println!("Browser binary");
-    match chrome_bin {
+    match browser_bin {
         Some(path) if path.exists() => {
             println!("  Found: {}", path.display());
             true
@@ -726,7 +826,7 @@ pub(crate) fn inspect_doctor_browser(
             ));
             false
         }
-        None => {
+        None if target == Browser::Chrome => {
             println!("  Not found");
             println!("  Hint: install Google Chrome/Chromium or set SB_CHROME_BIN");
             failures.push(
@@ -736,14 +836,37 @@ pub(crate) fn inspect_doctor_browser(
             );
             false
         }
+        None => {
+            let label = doctor_browser_label(target);
+            println!("  Not found ({label})");
+            println!("  Hint: install {label} or put it on PATH");
+            failures.push(format!(
+                "no {label} installation was found: install {label} or make sure it is on PATH"
+            ));
+            false
+        }
     }
 }
 
-pub(crate) fn inspect_doctor_patch_cache(chrome_bin: Option<&Path>, cache_dir: &Path) {
+pub(crate) fn inspect_doctor_patch_cache(
+    target: Browser,
+    browser_bin: Option<&Path>,
+    cache_dir: &Path,
+) {
     println!();
     println!("Patch cache");
-    let Some(path) = chrome_bin else {
-        println!("  Skipped (no Chrome binary found)");
+    if !target.is_chromium_based() {
+        println!(
+            "  Skipped (not applicable to {})",
+            doctor_browser_label(target)
+        );
+        return;
+    }
+    let Some(path) = browser_bin else {
+        println!(
+            "  Skipped (no {} binary found)",
+            doctor_browser_label(target)
+        );
         return;
     };
     let patcher = ChromeBinaryPatcher::new(path).cache_dir(cache_dir);
@@ -760,51 +883,81 @@ pub(crate) fn inspect_doctor_patch_cache(chrome_bin: Option<&Path>, cache_dir: &
     }
 }
 
-pub(crate) async fn inspect_doctor_chromedriver(
-    chrome_bin: Option<&Path>,
+pub(crate) async fn inspect_doctor_driver(
+    target: Browser,
+    browser_bin: Option<&Path>,
     failures: &mut Vec<String>,
 ) -> (args_doctor::ChromedriverFinding, Option<u32>) {
+    let heading = doctor_driver_heading(target);
+    let stem = assets::driver_stem_for(target);
+    let path_var = assets::driver_path_var_for(target);
+    let browser_label = doctor_browser_label(target);
+    let install_hint = doctor_install_hint(target);
+
     println!();
-    println!("Chromedriver");
-    match assets::lookup_chromedriver() {
+    println!("{heading}");
+    match assets::lookup_driver_for(target) {
         assets::DriverLookup::Found(path) => {
             println!("  Found: {}", path.display());
-            let pinned = std::env::var_os(assets::CHROMEDRIVER_PATH_VAR)
-                .is_some_and(|value| !value.is_empty());
-            let driver = binary_major(&path).await;
-            let browser = match chrome_bin {
-                Some(chrome) => binary_major(chrome).await,
+            let pinned = std::env::var_os(path_var).is_some_and(|value| !value.is_empty());
+            let driver = binary_major_for(&path, target).await;
+            let browser = match browser_bin {
+                Some(bin) => binary_major_for(bin, target).await,
                 None => None,
             };
-            match (driver, browser) {
-                (Some(driver), Some(browser)) if driver == browser => {
-                    println!("  Version: {driver} (matches Chrome {browser})");
+            if driver_requires_matching_major(target) {
+                match (driver, browser) {
+                    (Some(driver_major), Some(browser_major)) if driver_major == browser_major => {
+                        println!(
+                            "  Version: {driver_major} (matches {browser_label} {browser_major})"
+                        );
+                    }
+                    (Some(driver_major), Some(browser_major)) => {
+                        println!(
+                            "  Version: {driver_major}, but {browser_label} is {browser_major}"
+                        );
+                        let hint_cmd = install_hint
+                            .as_deref()
+                            .unwrap_or("sbrs install chromedriver");
+                        failures.push(format!(
+                            "{stem} {driver_major} cannot drive {browser_label} {browser_major}: \
+                             a {stem} only drives its own {browser_label} version, so run \
+                             `{hint_cmd}` to fetch the matching one"
+                        ));
+                        println!(
+                            "  Hint: a {stem} only drives its own {browser_label} version; \
+                             run `{hint_cmd}` to fetch the matching one"
+                        );
+                    }
+                    (Some(driver_major), None) => println!("  Version: {driver_major}"),
+                    (None, _) => {}
                 }
-                (Some(driver), Some(browser)) => {
-                    println!("  Version: {driver}, but Chrome is {browser}");
-                    failures.push(format!(
-                        "chromedriver {driver} cannot drive Chrome {browser}: a chromedriver only \
-                         drives its own Chrome version, so run `sbrs install chromedriver` to fetch the \
-                         matching one"
-                    ));
-                    println!(
-                        "  Hint: a chromedriver only drives its own Chrome version; \
-                         run `sbrs install chromedriver` to fetch the matching one"
-                    );
+            } else {
+                match (driver, browser) {
+                    (Some(driver_major), Some(browser_major)) => {
+                        println!(
+                            "  Version: {driver_major} (compatible with {browser_label} {browser_major})"
+                        );
+                    }
+                    (Some(driver_major), None) => println!("  Version: {driver_major}"),
+                    (None, Some(browser_major)) => {
+                        println!("  Browser version: {browser_label} {browser_major}");
+                    }
+                    (None, None) => {}
                 }
-                (Some(driver), None) => println!("  Version: {driver}"),
-                (None, _) => {}
             }
-            match ChromedriverPatcher::new(&path).needs_patch() {
-                Ok(true) => {
-                    println!("  Status: contains automation markers");
-                    println!(
-                        "  Hint: run `sbrs patch-chromedriver --path {}`",
-                        path.display()
-                    );
+            if stem == "chromedriver" {
+                match ChromedriverPatcher::new(&path).needs_patch() {
+                    Ok(true) => {
+                        println!("  Status: contains automation markers");
+                        println!(
+                            "  Hint: run `sbrs patch-chromedriver --path {}`",
+                            path.display()
+                        );
+                    }
+                    Ok(false) => println!("  Status: no obvious automation markers"),
+                    Err(err) => println!("  Status: unable to inspect binary ({err})"),
                 }
-                Ok(false) => println!("  Status: no obvious automation markers"),
-                Err(err) => println!("  Status: unable to inspect binary ({err})"),
             }
             (
                 args_doctor::ChromedriverFinding::Found {
@@ -816,11 +969,14 @@ pub(crate) async fn inspect_doctor_chromedriver(
         }
         assets::DriverLookup::MissingConfigured(path) => {
             println!(
-                "  {} is set to {}, which is not a file",
-                assets::CHROMEDRIVER_PATH_VAR,
+                "  {path_var} is set to {}, which is not a file",
                 path.display()
             );
-            println!("  Hint: fix or unset CHROMEDRIVER_PATH, or run `sbrs install chromedriver`");
+            if let Some(hint_cmd) = install_hint {
+                println!("  Hint: fix or unset {path_var}, or run `{hint_cmd}`");
+            } else {
+                println!("  Hint: fix or unset {path_var}");
+            }
             (
                 args_doctor::ChromedriverFinding::Missing { configured: true },
                 None,
@@ -828,7 +984,13 @@ pub(crate) async fn inspect_doctor_chromedriver(
         }
         assets::DriverLookup::NotFound => {
             println!("  Not found in {}/ or on PATH", assets::DRIVERS_DIR);
-            println!("  Hint: run `sbrs install chromedriver` or set CHROMEDRIVER_PATH");
+            if let Some(hint_cmd) = install_hint {
+                println!("  Hint: run `{hint_cmd}` or set {path_var}");
+            } else if target == Browser::Safari {
+                println!("  Hint: run `safaridriver --enable` on macOS or set {path_var}");
+            } else {
+                println!("  Hint: install {stem} or set {path_var}");
+            }
             (
                 args_doctor::ChromedriverFinding::Missing { configured: false },
                 None,
@@ -837,7 +999,10 @@ pub(crate) async fn inspect_doctor_chromedriver(
     }
 }
 
-pub(crate) async fn run_doctor(options: &DoctorArgs) -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) async fn run_doctor(
+    options: &DoctorArgs,
+    target: Browser,
+) -> Result<(), Box<dyn std::error::Error>> {
     println!("seleniumbase-rs environment diagnostics");
     println!("========================================");
     // What is wrong, one sentence each with its fix: they decide the exit status.
@@ -851,30 +1016,46 @@ pub(crate) async fn run_doctor(options: &DoctorArgs) -> Result<(), Box<dyn std::
     let chrome_bin_variable =
         seleniumbase_rs::config::env_vars::text("SB_CHROME_BIN").map(std::path::PathBuf::from);
     print_doctor_config(
+        target,
         &runtime,
         &problems,
         &webdriver_url,
         chrome_bin_variable.as_deref(),
     );
 
-    let chrome_bin = chrome_bin_variable.or_else(find_system_chrome);
-    let chrome_present = inspect_doctor_browser(chrome_bin.as_deref(), &mut failures);
+    let browser_bin = match target {
+        Browser::Chrome => chrome_bin_variable.or_else(find_system_chrome),
+        Browser::Safari => prompt::safari_app_binary(),
+        other => seleniumbase_rs::browser::binaries::locate(other),
+    };
+    let browser_present = inspect_doctor_browser(target, browser_bin.as_deref(), &mut failures);
     let cache_dir = args_doctor::patch_cache_directory(runtime.patch_cache_dir.clone());
-    inspect_doctor_patch_cache(chrome_bin.as_deref(), &cache_dir);
-    let (chromedriver, chrome_major) =
-        inspect_doctor_chromedriver(chrome_bin.as_deref(), &mut failures).await;
+    inspect_doctor_patch_cache(target, browser_bin.as_deref(), &cache_dir);
+    let (driver_finding, browser_major) =
+        inspect_doctor_driver(target, browser_bin.as_deref(), &mut failures).await;
 
     if options.fix {
         let findings = args_doctor::DoctorFindings {
-            chrome_present,
-            chromedriver,
-            chrome_major,
+            chrome_present: browser_present,
+            chromedriver: driver_finding,
+            chrome_major: browser_major,
             patch_cache_exists: path_is_dir(&cache_dir).await,
         };
-        let plan = args_doctor::plan_fixes(&findings);
-        let report =
-            args_doctor::apply_fixes(&plan, &cache_dir, failures, install_doctor_chromedriver)
-                .await;
+        let plan = args_doctor::plan_fixes_for(
+            &findings,
+            sb_install::DriverName::for_browser(target).is_some(),
+            driver_requires_matching_major(target),
+            target.is_chromium_based(),
+        );
+        let report = args_doctor::apply_fixes_for(
+            &plan,
+            &cache_dir,
+            assets::driver_stem_for(target),
+            assets::driver_path_var_for(target),
+            failures,
+            || install_doctor_driver_for(target),
+        )
+        .await;
         for line in &report.lines {
             println!("{line}");
         }
@@ -898,21 +1079,25 @@ pub(crate) async fn run_doctor(options: &DoctorArgs) -> Result<(), Box<dyn std::
 /// `sbrs prompt`: the line for a shell prompt, or nothing when no browser is
 /// found. Nothing it finds is an error; `--verbose` notes go to standard error
 /// so that `$(sbrs prompt --verbose)` still holds only the line.
-pub(crate) async fn run_prompt(options: &PromptArgs) -> Result<(), Box<dyn std::error::Error>> {
-    let browser = prompt::locate_browser(
+pub(crate) async fn run_prompt(
+    options: &PromptArgs,
+    args: &Cli,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let target = selected_browser(args)?.unwrap_or(Browser::Chrome);
+    let browser = prompt::locate_browser_for(
+        target,
         options.browser_path.as_deref(),
         seleniumbase_rs::config::env_vars::text("SB_CHROME_BIN")
             .map(std::ffi::OsString::from)
             .as_deref(),
-        find_system_chrome,
     );
-    let driver = assets::lookup_chromedriver();
+    let driver = assets::lookup_driver_for(target);
     let cache_path = prompt::VersionCache::default_path().filter(|_| !options.no_cache);
     let mut cache = cache_path
         .clone()
         .map_or_else(prompt::VersionCache::disabled, prompt::VersionCache::open);
     let now = std::time::SystemTime::now();
-    let found = prompt::probe(&browser, &driver, &mut cache, now).await;
+    let found = prompt::probe_browser(target, &browser, &driver, &mut cache, now).await;
     // A cache that cannot be written only makes the next prompt slower.
     let saved = cache.save(now);
     if options.verbose {

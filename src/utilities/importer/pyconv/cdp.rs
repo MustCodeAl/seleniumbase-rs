@@ -5,9 +5,12 @@
 //! programs (`src/api/recorder/cdp.rs`) and the ones the examples port
 //! (`tests/examples_parity/cdp.rs`) uses, so they are known to compile.
 
+use std::alloc::Allocator;
+
 use super::ast::{Arg, Expr};
 use super::table::{ASSERT_TIMEOUT, BY, Fill, HTML, K, P, TIMEOUT, by_named, n, omit, s, sd};
-use super::tr::{Rendered, Skip, TResult, Tr, Ty, bind, compare_operand, quote};
+use super::tr::{Rendered, Skip, TResult, Tr, Ty, bind_in, compare_operand, quote};
+use crate::common::arena::ScratchArena;
 
 /// A Python method and the pure CDP statement that does the same.
 struct CdpCall {
@@ -445,35 +448,42 @@ static CDP_TABLE: &[CdpCall] = &[
 
 /// `template` with each `{N}` replaced by the Nth argument.
 fn fill_template(template: &str, args: &[String]) -> String {
-    let mut out = String::new();
-    let mut chars = template.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '{' {
-            let mut digits = String::new();
-            while let Some(digit) = chars.peek().filter(|digit| digit.is_ascii_digit()) {
-                digits.push(*digit);
-                chars.next();
+    let bytes = template.as_bytes();
+    let extra: usize = args.iter().map(String::len).sum();
+    let mut out = String::with_capacity(template.len() + extra);
+    let mut idx = 0;
+    let mut copy_from = 0;
+    while idx < bytes.len() {
+        if bytes[idx] == b'{' {
+            let mut end = idx + 1;
+            while end < bytes.len() && bytes[end].is_ascii_digit() {
+                end += 1;
             }
-            if !digits.is_empty() && chars.peek() == Some(&'}') {
-                chars.next();
-                if let Some(arg) = digits.parse::<usize>().ok().and_then(|idx| args.get(idx)) {
-                    out.push_str(arg);
-                    continue;
-                }
+            if end > idx + 1
+                && end < bytes.len()
+                && bytes[end] == b'}'
+                && let Some(arg) = template[idx + 1..end]
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|n| args.get(n))
+            {
+                out.push_str(&template[copy_from..idx]);
+                out.push_str(arg);
+                idx = end + 1;
+                copy_from = idx;
+                continue;
             }
-            out.push('{');
-            out.push_str(&digits);
-            continue;
         }
-        out.push(ch);
+        idx += 1;
     }
+    out.push_str(&template[copy_from..]);
     out
 }
 
-impl Tr<'_> {
+impl<'src, A: Allocator> Tr<'_, 'src, A> {
     /// A call of a CDP Mode method (`sb.cdp.click(..)` or a method of
     /// `sb_cdp.Chrome()`).
-    pub(super) fn cdp_call(&mut self, method: &str, args: &[Arg]) -> TResult<Rendered> {
+    pub(super) fn cdp_call(&mut self, method: &str, args: &[Arg<'src, A>]) -> TResult<Rendered> {
         if let Some(rendered) = self.cdp_special_call(method, args)? {
             return Ok(rendered);
         }
@@ -482,8 +492,9 @@ impl Tr<'_> {
                 "SeleniumBase CDP method '{method}' needs manual migration"
             )));
         };
-        let bound = bind(entry.params, args)?;
-        let rust_args = self.rust_arguments(entry.params, &bound)?;
+        let scratch = ScratchArena::<512>::new();
+        let bound = bind_in(entry.params, args, scratch.allocator())?;
+        let rust_args = self.rust_arguments_in(entry.params, &bound, scratch.allocator())?;
         self.imports.extend(entry.imports.iter().copied());
         let code = fill_template(entry.code, &rust_args);
         let awaits = code.contains(".await");
@@ -495,7 +506,11 @@ impl Tr<'_> {
     }
 
     /// Handles CDP Mode calls with custom argument defaults, shapes, or imports.
-    fn cdp_special_call(&mut self, method: &str, args: &[Arg]) -> TResult<Option<Rendered>> {
+    fn cdp_special_call(
+        &mut self,
+        method: &str,
+        args: &[Arg<'src, A>],
+    ) -> TResult<Option<Rendered>> {
         let rendered = match method {
             "quit"
             | "disconnect"
@@ -570,7 +585,7 @@ impl Tr<'_> {
         Ok(Some(rendered))
     }
 
-    fn first_expr_or(&mut self, args: &[Arg], default: &str) -> String {
+    fn first_expr_or(&mut self, args: &[Arg<'src, A>], default: &str) -> String {
         match args.first() {
             Some(Arg::Pos(val)) => match self.expr(val) {
                 Ok(rendered) => rendered.code,
@@ -580,7 +595,7 @@ impl Tr<'_> {
         }
     }
 
-    fn cdp_scroll(&mut self, method: &str, args: &[Arg]) -> Rendered {
+    fn cdp_scroll(&mut self, method: &str, args: &[Arg<'src, A>]) -> Rendered {
         let fallback = if method == "scroll_up" {
             "-300.0"
         } else {
@@ -606,7 +621,11 @@ impl Tr<'_> {
         )
     }
 
-    fn cdp_selector_call(&mut self, method: &str, args: &[Arg]) -> TResult<Option<Rendered>> {
+    fn cdp_selector_call(
+        &mut self,
+        method: &str,
+        args: &[Arg<'src, A>],
+    ) -> TResult<Option<Rendered>> {
         let rendered = match method {
             "find_element" | "select" | "query_selector" => {
                 let selector = self.one_selector(method, args)?;
@@ -679,7 +698,7 @@ impl Tr<'_> {
 
     /// `assert_true`, `assert_equal` and `assert_in` as Rust assertions: the
     /// pure CDP engine has no `sb` to call them on.
-    fn cdp_assert(&mut self, method: &str, args: &[Arg]) -> TResult<Rendered> {
+    fn cdp_assert(&mut self, method: &str, args: &[Arg<'src, A>]) -> TResult<Rendered> {
         let code = match method {
             "assert_true" | "assert_false" => {
                 let [Arg::Pos(test)] = args else {
@@ -715,7 +734,7 @@ impl Tr<'_> {
 
     /// A click on the link whose text is the argument; `prefix` is `link=` or
     /// `p_link=`.
-    fn cdp_link(&mut self, prefix: &str, args: &[Arg]) -> TResult<Rendered> {
+    fn cdp_link(&mut self, prefix: &str, args: &[Arg<'src, A>]) -> TResult<Rendered> {
         let Some(Arg::Pos(text)) = args.first() else {
             return Err(Skip::error("the 'link_text' argument is missing"));
         };

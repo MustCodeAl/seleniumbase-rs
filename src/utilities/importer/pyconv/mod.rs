@@ -33,13 +33,18 @@ mod table;
 #[cfg(test)]
 mod tests;
 mod tr;
+
+pub(crate) use tr::one_line;
 mod units;
 
+use std::alloc::Allocator;
 use std::collections::{BTreeSet, HashSet};
+use std::fmt::Write as _;
 
 use tr::{Tr, rust_ident};
 use units::{Cases, Unit};
 
+use crate::common::arena::BumpArena;
 use crate::utilities::importer::script_import_options::{ImportDiagnostic, ImportSeverity};
 
 /// A converted file.
@@ -51,7 +56,7 @@ pub(crate) struct Converted {
 }
 
 /// One test, written.
-struct Written {
+struct Written<'src> {
     /// The Rust function name.
     name: String,
     /// The body lines: indentation level and text.
@@ -61,14 +66,15 @@ struct Written {
     /// The `sb_cdp` names its lines use.
     imports: BTreeSet<&'static str>,
     /// The cases of a parameterized test.
-    cases: Option<Cases>,
+    cases: Option<Cases<'src>>,
 }
 
 /// Converts a Python SeleniumBase file; `test_name` names the test when the
 /// file holds one.
 pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
     let mut diagnostics = Vec::new();
-    let module = match parse::parse_module(source) {
+    let arena = BumpArena::<65536>::new();
+    let module = match parse::parse_module_in(source, arena.allocator()) {
         Ok(module) => module,
         Err(error) => {
             let message = format!("could not read the file: {}", error.message);
@@ -91,7 +97,7 @@ pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
         }
     };
     let found = units::discover(&module.stmts);
-    let mut todos = Vec::new();
+    let mut todos = Vec::with_capacity(found.todos.len());
     for (line, message) in &found.todos {
         diagnostics.push(ImportDiagnostic {
             line: *line,
@@ -101,15 +107,15 @@ pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
         todos.push(format!("// TODO(source line {line}): {message}"));
     }
     let single = found.units.len() == 1;
-    let mut taken = HashSet::new();
-    let mut written = Vec::new();
+    let mut taken = HashSet::with_capacity(found.units.len());
+    let mut written = Vec::with_capacity(found.units.len().max(1));
     for (index, unit) in found.units.iter().enumerate() {
         let base = if single {
             test_name.to_owned()
         } else if unit.name.is_empty() {
             format!("{test_name}_{}", index + 1)
         } else {
-            unit.name.clone()
+            unit.name.to_owned()
         };
         let name = unique(fn_ident(&base), &mut taken);
         let mut tr = Tr::new(
@@ -148,13 +154,13 @@ pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
     }
     diagnostics.sort_by_key(|diagnostic| diagnostic.line);
     Converted {
-        rust: render(found.doc.as_deref(), test_name, &todos, &written),
+        rust: render(found.doc, test_name, &todos, &written),
         diagnostics,
     }
 }
 
 /// Translates the statements of one test into `tr`.
-fn translate_unit(tr: &mut Tr<'_>, unit: &Unit) {
+fn translate_unit<'ast, 'src, A: Allocator>(tr: &mut Tr<'_, 'src, A>, unit: &Unit<'ast, 'src, A>) {
     tr.configure_unit(unit.cdp, &unit.receivers);
     if let Some(cases) = &unit.cases {
         for (name, ty) in cases.names.iter().zip(&cases.types) {
@@ -167,12 +173,16 @@ fn translate_unit(tr: &mut Tr<'_>, unit: &Unit) {
         ));
     }
     tr.disable_comments();
-    tr.stmts(&unit.prologue);
+    for block in &unit.prologue {
+        tr.stmts(block);
+    }
     let floor = if unit.name.is_empty() { 0 } else { unit.line };
     tr.enable_comments(floor);
-    tr.stmts(&unit.body);
+    tr.stmts(unit.body);
     tr.disable_comments();
-    tr.stmts(&unit.epilogue);
+    for block in &unit.epilogue {
+        tr.stmts(block);
+    }
 }
 
 /// A file of one fixture test whose body is `lines` (a statement or comment
@@ -204,14 +214,32 @@ fn unique(name: String, taken: &mut HashSet<String>) -> String {
     candidate
 }
 
-/// Four spaces per level.
-fn indent(level: usize) -> String {
-    "    ".repeat(level)
+/// Writes four spaces per indentation level into `out`.
+fn write_indent(out: &mut String, level: usize) {
+    const SPACES: &str = "                                                                ";
+    let mut remaining = level * 4;
+    while remaining > 0 {
+        let chunk = remaining.min(SPACES.len());
+        out.push_str(&SPACES[..chunk]);
+        remaining -= chunk;
+    }
 }
 
 /// The whole Rust file.
-fn render(doc: Option<&str>, test_name: &str, todos: &[String], tests: &[Written]) -> String {
-    let mut out = String::new();
+fn render(doc: Option<&str>, test_name: &str, todos: &[String], tests: &[Written<'_>]) -> String {
+    let estimated: usize = 512
+        + todos.iter().map(|t| t.len() + 1).sum::<usize>()
+        + tests
+            .iter()
+            .map(|t| {
+                t.lines
+                    .iter()
+                    .map(|(l, s)| l * 4 + s.len() + 16)
+                    .sum::<usize>()
+                    + 128
+            })
+            .sum::<usize>();
+    let mut out = String::with_capacity(estimated);
     match doc {
         Some(doc) if !doc.trim().is_empty() => {
             for line in doc.trim_matches('\n').lines() {
@@ -219,15 +247,20 @@ fn render(doc: Option<&str>, test_name: &str, todos: &[String], tests: &[Written
                 if line.is_empty() {
                     out.push_str("//!\n");
                 } else {
-                    out.push_str(&format!("//! {line}\n"));
+                    out.push_str("//! ");
+                    out.push_str(line);
+                    out.push('\n');
                 }
             }
         }
-        _ => out.push_str(&format!(
-            "//! Converted from Python by `sbrs import-python`. Run it with `cargo test --test {test_name}`\n\
-             //! when this file is in your crate's `tests/` folder; `SB_HEADLESS=true` runs it\n\
-             //! without a window. A comment marks each statement it could not convert.\n"
-        )),
+        _ => {
+            let _ = write!(
+                out,
+                "//! Converted from Python by `sbrs import-python`. Run it with `cargo test --test {test_name}`\n\
+                 //! when this file is in your crate's `tests/` folder; `SB_HEADLESS=true` runs it\n\
+                 //! without a window. A comment marks each statement it could not convert.\n"
+            );
+        }
     }
     out.push('\n');
 
@@ -238,29 +271,29 @@ fn render(doc: Option<&str>, test_name: &str, todos: &[String], tests: &[Written
         .flat_map(|test| test.imports.iter().copied())
         .collect();
     if !cdp_imports.is_empty() {
-        let names: Vec<&str> = cdp_imports.into_iter().collect();
-        out.push_str(&format!(
-            "use seleniumbase_rs::sb_cdp::{{{}}};\n",
-            names.join(", ")
-        ));
+        out.push_str("use seleniumbase_rs::sb_cdp::{");
+        for (idx, name) in cdp_imports.iter().enumerate() {
+            if idx > 0 {
+                out.push_str(", ");
+            }
+            out.push_str(name);
+        }
+        out.push_str("};\n");
     }
-    let mut testing = vec!["rstest"];
+    out.push_str("use seleniumbase_rs::testing::{rstest");
     if base {
-        testing.push("sb");
+        out.push_str(", sb");
     }
     if cdp {
-        testing.push("sb_cdp");
+        out.push_str(", sb_cdp");
     }
     if base {
-        testing.push("Sb");
+        out.push_str(", Sb");
     }
     if cdp {
-        testing.push("SbCdp");
+        out.push_str(", SbCdp");
     }
-    out.push_str(&format!(
-        "use seleniumbase_rs::testing::{{{}}};\n",
-        testing.join(", ")
-    ));
+    out.push_str("};\n");
     out.push_str("use seleniumbase_rs::{tokio, Result};\n");
     if !todos.is_empty() {
         out.push('\n');
@@ -272,21 +305,24 @@ fn render(doc: Option<&str>, test_name: &str, todos: &[String], tests: &[Written
     }
     for test in tests {
         out.push('\n');
-        out.push_str(&render_test(test));
+        write_test(&mut out, test);
     }
     out
 }
 
-/// Renders one converted `#[rstest]` / `#[tokio::test]` function.
-fn render_test(test: &Written) -> String {
-    let mut out = String::from("#[rstest]\n");
-    let mut params = String::new();
+/// Renders one converted `#[rstest]` / `#[tokio::test]` function directly into `out`.
+fn write_test(out: &mut String, test: &Written<'_>) {
+    out.push_str("#[rstest]\n");
     if let Some(cases) = &test.cases {
         for row in &cases.rows {
-            out.push_str(&format!("#[case({})]\n", row.join(", ")));
-        }
-        for (name, rust_type) in cases.names.iter().zip(&cases.rust_types) {
-            params.push_str(&format!(", #[case] {}: {rust_type}", rust_ident(name)));
+            out.push_str("#[case(");
+            for (idx, cell) in row.iter().enumerate() {
+                if idx > 0 {
+                    out.push_str(", ");
+                }
+                out.push_str(cell);
+            }
+            out.push_str(")]\n");
         }
     }
     out.push_str("#[tokio::test]\n");
@@ -295,10 +331,19 @@ fn render_test(test: &Written) -> String {
     } else {
         ("sb: Sb", 2)
     };
-    out.push_str(&format!(
-        "async fn {}({fixture}{params}) -> Result<()> {{\n",
-        test.name
-    ));
+    out.push_str("async fn ");
+    out.push_str(&test.name);
+    out.push('(');
+    out.push_str(fixture);
+    if let Some(cases) = &test.cases {
+        for (name, rust_type) in cases.names.iter().zip(&cases.rust_types) {
+            out.push_str(", #[case] ");
+            out.push_str(&rust_ident(name));
+            out.push_str(": ");
+            out.push_str(rust_type);
+        }
+    }
+    out.push_str(") -> Result<()> {\n");
     if test.cdp {
         out.push_str("    sb_cdp\n        .run(async |page| {\n");
     } else {
@@ -308,17 +353,16 @@ fn render_test(test: &Written) -> String {
         if text.is_empty() {
             out.push('\n');
         } else {
-            out.push_str(&indent(base_level + level));
+            write_indent(out, base_level + level);
             out.push_str(text);
             out.push('\n');
         }
     }
-    out.push_str(&indent(base_level));
+    write_indent(out, base_level);
     out.push_str("Ok(())\n");
     if test.cdp {
         out.push_str("        })\n        .await\n}\n");
     } else {
         out.push_str("    })\n    .await\n}\n");
     }
-    out
 }

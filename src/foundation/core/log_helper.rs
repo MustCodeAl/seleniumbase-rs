@@ -32,7 +32,7 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 
 use crate::artifacts::LATEST_LOGS_DIR;
 use crate::common::test_id;
@@ -117,7 +117,7 @@ impl TestId {
     /// file name without the extension).
     #[must_use]
     pub fn from_thread(thread: &str, binary: Option<&str>) -> Self {
-        let suite = binary.map(binary_suite_name).unwrap_or_default();
+        let suite = binary.map_or_else(String::new, binary_suite_name);
         let names_a_test =
             !thread.is_empty() && thread != "main" && !thread.starts_with("tokio-runtime-worker");
         if !names_a_test {
@@ -150,8 +150,7 @@ impl TestId {
             display: name.to_owned(),
             suite: name
                 .split_once("::")
-                .map(|(suite, _)| suite.to_owned())
-                .unwrap_or_default(),
+                .map_or_else(String::new, |(suite, _)| suite.to_owned()),
             scenario: None,
         }
     }
@@ -183,8 +182,9 @@ impl TestId {
     }
 }
 
-/// The folder id of the test called `display`, by Python's rules: `.py::`,
-/// `::`, `/` and `\` become `.`, a space becomes `_`, and anything but
+/// The folder id of the test called `display`, formatted by Python's naming rules.
+///
+/// `.py::`, `::`, `/` and `\` become `.`, a space becomes `_`, and anything but
 /// letters, digits, `.`, `-` and `_` becomes `_`. Leading dots are dropped, so
 /// the id cannot be `..`. An id longer than 223 characters becomes its first
 /// 105, `__TRUNCATED__` and its last 105. `test` is what is left of nothing.
@@ -282,13 +282,13 @@ pub struct MasterTime {
 /// use jiff::{civil::date, tz::TimeZone};
 /// use seleniumbase_rs::core::log_helper::master_time;
 ///
-/// let now = date(2026, 10, 22).at(15, 24, 1, 0).to_zoned(TimeZone::UTC).unwrap();
+/// let now = date(2026, 10, 22).at(15, 24, 1, 0).to_zoned_datetime(TimeZone::UTC).unwrap();
 /// let time = master_time(&now);
 /// assert_eq!(time.date, "Thursday, 22 October 2026");
 /// assert_eq!(time.time, "3:24:01 PM  (UTC+00:00)");
 /// ```
 #[must_use]
-pub fn master_time(now: &Zoned) -> MasterTime {
+pub fn master_time(now: &ZonedDateTime) -> MasterTime {
     MasterTime {
         timestamp: now.timestamp().as_second().to_string(),
         date: now.strftime("%A, %d %B %Y").to_string(),
@@ -366,7 +366,7 @@ pub fn render_failure_info(info: &FailureInfo, time: &MasterTime) -> String {
 ///
 /// Returns the I/O error if the folder or the file cannot be written.
 pub fn log_test_failure_data(dir: &Path, info: &FailureInfo) -> io::Result<PathBuf> {
-    let text = render_failure_info(info, &master_time(&Zoned::now()));
+    let text = render_failure_info(info, &master_time(&ZonedDateTime::now()));
     write_file(dir, BASIC_INFO_FILE, text.as_bytes())
 }
 
@@ -377,7 +377,7 @@ pub fn log_test_failure_data(dir: &Path, info: &FailureInfo) -> io::Result<PathB
 ///
 /// Returns the I/O error if the folder or the file cannot be written.
 pub fn log_skipped_test_data(dir: &Path, info: &FailureInfo, reason: &str) -> io::Result<PathBuf> {
-    let mut lines = header(info, &master_time(&Zoned::now()));
+    let mut lines = header(info, &master_time(&ZonedDateTime::now()));
     lines.push(format!("Skip Reason: {reason}"));
     let mut text = lines.join("\r\n");
     text.push_str("\r\n");
@@ -568,9 +568,11 @@ pub(crate) fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// The link from a page in `from_dir` to `to`, such as
-/// `../latest_logs/x/screenshot.png`: `/` separated, and percent-encoded where
-/// a URL needs it. Both paths are read as they are, without asking the file
-/// system, so give both relative to the same root or both absolute.
+/// `../latest_logs/x/screenshot.png`.
+///
+/// The result is `/` separated and percent-encoded where a URL needs it. Both
+/// paths are read as they are, without asking the file system, so give both
+/// relative to the same root or both absolute.
 ///
 /// # Examples
 ///
@@ -636,10 +638,10 @@ mod tests {
     }
 
     /// 2026-10-22 15:24:01 on the wall clock of `zone`.
-    fn at(zone: TimeZone) -> Zoned {
+    fn at(zone: TimeZone) -> ZonedDateTime {
         date(2026, 10, 22)
             .at(15, 24, 1, 0)
-            .to_zoned(zone)
+            .to_zoned_datetime(zone)
             .expect("a valid time in a fixed zone")
     }
 
@@ -656,7 +658,7 @@ mod tests {
 
         let morning = date(2026, 1, 5)
             .at(9, 5, 7, 0)
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .expect("a valid time in UTC");
         let morning = master_time(&morning);
         assert_eq!(morning.date, "Monday, 05 January 2026");

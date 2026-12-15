@@ -13,8 +13,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Spellings that mark an item deprecated.
-const MARKERS: &[&str] = &["deprecated(", "#[deprecated", "#![deprecated"];
+/// Spellings that mark an item deprecated (attributes, not helper functions whose
+/// name contains `deprecated(...)`).
+const MARKERS: &[&str] = &[
+    "#[deprecated",
+    "#![deprecated",
+    "deprecated(since",
+    "deprecated(note",
+    "deprecated = \"",
+];
 
 /// The attribute that silences the lint, whatever its reason and layout.
 const SILENCER: &str = "allow(deprecated";
@@ -125,6 +132,11 @@ fn the_scan_catches_each_spelling() {
     );
     assert_eq!(
         hits("#[allow(dead_code)]\nfn deprecated_name() {}").len(),
+        0
+    );
+    assert_eq!(
+        hits("pub const fn deprecated() -> Self { Self }\nformat_deprecated(\"x\", None, false);")
+            .len(),
         0
     );
     assert_eq!(hits("fn fine() {}\n// no marker here").len(), 0);

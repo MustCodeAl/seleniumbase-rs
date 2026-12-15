@@ -36,14 +36,15 @@ const CLICK_TIMEOUT: Duration = Duration::from_secs(7);
 pub struct CdpNode {
     /// CDP `nodeId` used by DOM-domain commands such as `DOM.getBoxModel`.
     ///
-    /// It is 0 for a node that [`CdpPage`] found: the page is read without the
-    /// DOM domain, which hands out node ids. Use [`object_id`](Self::object_id)
-    /// to refer to such a node.
+    /// It is 0 for a node found via `BaseCase::cdp_*` helpers: the page is read
+    /// without the DOM domain, which hands out node ids. Use
+    /// [`object_id`](Self::object_id) to refer to such a node.
     pub node_id: i64,
     /// Optional CDP `backendNodeId`.
     pub backend_node_id: Option<i64>,
-    /// Optional CDP `objectId` from `Runtime` or `DOM` queries. A node that
-    /// [`CdpPage`] found has one, for use with `Runtime.callFunctionOn`.
+    /// Optional CDP `objectId` from `Runtime` or `DOM` queries. Nodes returned
+    /// by `BaseCase::cdp_*` helpers carry one, for use with
+    /// `Runtime.callFunctionOn`.
     pub object_id: Option<String>,
     /// Selector that produced this node, when available.
     pub selector: Option<String>,
@@ -76,8 +77,9 @@ impl CdpNode {
         }
     }
 
-    /// A node known by its `Runtime` `objectId`, which is how [`CdpPage`] finds
-    /// elements. Its [`node_id`](Self::node_id) is 0.
+    /// A node known by its `Runtime` `objectId`, which is how `BaseCase::cdp_*`
+    /// finds elements. Its [`node_id`](Self::node_id) is 0.
+    #[must_use]
     pub fn from_object_id(object_id: &str, selector: impl Into<Selector>) -> Self {
         Self {
             node_id: 0,
@@ -102,13 +104,13 @@ impl CdpNode {
 /// a CSS selector finds anything; an XPath expression is handed to the
 /// browser as it is and refused as [`ErrorKind::InvalidSelector`].
 #[derive(Debug)]
-pub struct CdpPage<'a> {
+pub(crate) struct CdpPage<'a> {
     session: &'a BrowserSession,
 }
 
 impl<'a> CdpPage<'a> {
     /// Creates a [`CdpPage`] backed by `session`.
-    pub fn new(session: &'a BrowserSession) -> Self {
+    pub(crate) fn new(session: &'a BrowserSession) -> Self {
         Self { session }
     }
 
@@ -124,7 +126,7 @@ impl<'a> CdpPage<'a> {
     /// Returns an error if the session is not started, navigation fails
     /// ([`ErrorKind::Navigation`]), or the underlying CDP command fails
     /// ([`ErrorKind::CdpDriver`]).
-    pub async fn open(&self, url: &str) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn open(&self, url: &str) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.session.pure_cdp_page() {
             return page.goto(url).await;
         }
@@ -140,7 +142,7 @@ impl<'a> CdpPage<'a> {
     /// Returns [`ErrorKind::ElementNotFound`] if nothing matches and
     /// [`ErrorKind::InvalidSelector`] if the browser rejects the
     /// selector.
-    pub async fn find_element(
+    pub(crate) async fn find_element(
         &self,
         selector: impl Into<Selector>,
     ) -> Result<CdpNode, SeleniumBaseError> {
@@ -165,7 +167,7 @@ impl<'a> CdpPage<'a> {
     ///
     /// Returns [`ErrorKind::InvalidSelector`] if the browser rejects
     /// the selector.
-    pub async fn find_all(
+    pub(crate) async fn find_all(
         &self,
         selector: impl Into<Selector>,
     ) -> Result<Vec<CdpNode>, SeleniumBaseError> {
@@ -203,7 +205,7 @@ impl<'a> CdpPage<'a> {
     /// absent when `timeout` expires, [`ErrorKind::InvalidSelector`]
     /// at once for a selector the browser rejects, and any other error (a lost
     /// connection, say) at once too: waiting longer would not change it.
-    pub async fn wait_for_element_present(
+    pub(crate) async fn wait_for_element_present(
         &self,
         selector: impl Into<Selector>,
         timeout: Duration,
@@ -249,7 +251,10 @@ impl<'a> CdpPage<'a> {
     /// [`ErrorKind::ElementNotInteractable`] if the element has no
     /// size, as with `display: none`, and the browser's error if it refuses
     /// an input event.
-    pub async fn click(&self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn click(
+        &self,
+        selector: impl Into<Selector>,
+    ) -> Result<(), SeleniumBaseError> {
         self.click_with_timeout(selector, CLICK_TIMEOUT).await
     }
 
@@ -258,7 +263,7 @@ impl<'a> CdpPage<'a> {
     /// # Errors
     ///
     /// As [`click`](Self::click).
-    pub async fn click_with_timeout(
+    pub(crate) async fn click_with_timeout(
         &self,
         selector: impl Into<Selector>,
         timeout: Duration,
@@ -299,7 +304,7 @@ impl<'a> CdpPage<'a> {
     /// Returns [`ErrorKind::ElementNotFound`] if nothing matches `selector`,
     /// [`ErrorKind::InvalidSelector`] if the browser rejects `selector`, or
     /// [`ErrorKind::CdpDriver`] if focusing or dispatching key events fails.
-    pub async fn type_text(
+    pub(crate) async fn type_text(
         &self,
         selector: impl Into<Selector>,
         text: &str,
@@ -337,7 +342,7 @@ impl<'a> CdpPage<'a> {
     /// Returns [`ErrorKind::ElementNotFound`] if nothing matches `selector`,
     /// [`ErrorKind::InvalidSelector`] if the browser rejects `selector`, or
     /// [`ErrorKind::CdpDriver`] if focusing or inserting text fails.
-    pub async fn fast_type(
+    pub(crate) async fn fast_type(
         &self,
         selector: impl Into<Selector>,
         text: &str,
@@ -404,7 +409,10 @@ impl<'a> CdpPage<'a> {
     /// Returns [`ErrorKind::ElementNotFound`] if nothing matches and
     /// [`ErrorKind::InvalidSelector`] for a selector the browser
     /// rejects.
-    pub async fn text(&self, selector: impl Into<Selector>) -> Result<String, SeleniumBaseError> {
+    pub(crate) async fn text(
+        &self,
+        selector: impl Into<Selector>,
+    ) -> Result<String, SeleniumBaseError> {
         let selector = selector.into();
         let selector = selector.as_str();
         let script = single_element_script(selector, TEXT_OF_ELEMENT);
@@ -418,7 +426,7 @@ impl<'a> CdpPage<'a> {
     /// # Errors
     ///
     /// Returns [`ErrorKind::ElementNotFound`] if nothing matches.
-    pub async fn attribute(
+    pub(crate) async fn attribute(
         &self,
         selector: impl Into<Selector>,
         attribute: &str,
@@ -437,7 +445,7 @@ impl<'a> CdpPage<'a> {
     /// # Errors
     ///
     /// Returns [`ErrorKind::ElementNotFound`] if nothing matches.
-    pub async fn property(
+    pub(crate) async fn property(
         &self,
         selector: impl Into<Selector>,
         property: &str,
@@ -456,7 +464,7 @@ impl<'a> CdpPage<'a> {
     ///
     /// Returns [`ErrorKind::CdpDriver`] (or [`ErrorKind::SessionNotStarted`])
     /// if evaluating `document.title` via CDP fails.
-    pub async fn title(&self) -> Result<String, SeleniumBaseError> {
+    pub(crate) async fn title(&self) -> Result<String, SeleniumBaseError> {
         let result = self.evaluate_raw("document.title").await?;
         Ok(extract_string_value(&result).unwrap_or_default())
     }
@@ -467,7 +475,7 @@ impl<'a> CdpPage<'a> {
     ///
     /// Returns [`ErrorKind::CdpDriver`] (or [`ErrorKind::SessionNotStarted`])
     /// if evaluating `window.location.href` via CDP fails.
-    pub async fn url(&self) -> Result<String, SeleniumBaseError> {
+    pub(crate) async fn url(&self) -> Result<String, SeleniumBaseError> {
         let result = self.evaluate_raw("window.location.href").await?;
         Ok(extract_string_value(&result).unwrap_or_default())
     }
@@ -481,7 +489,7 @@ impl<'a> CdpPage<'a> {
     /// # Errors
     ///
     /// Returns [`ErrorKind::CdpDriver`] if the script throws.
-    pub async fn evaluate(&self, expression: &str) -> Result<Value, SeleniumBaseError> {
+    pub(crate) async fn evaluate(&self, expression: &str) -> Result<Value, SeleniumBaseError> {
         let result = self.evaluate_raw(&without_final_return(expression)).await?;
         Ok(result.get("value").cloned().unwrap_or(Value::Null))
     }
@@ -519,7 +527,7 @@ impl<'a> CdpPage<'a> {
     ///
     /// Returns [`ErrorKind::CdpDriver`] (or [`ErrorKind::SessionNotStarted`])
     /// if evaluating `history.back()` via CDP fails.
-    pub async fn go_back(&self) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn go_back(&self) -> Result<(), SeleniumBaseError> {
         self.evaluate_raw("history.back()").await?;
         Ok(())
     }
@@ -530,7 +538,7 @@ impl<'a> CdpPage<'a> {
     ///
     /// Returns [`ErrorKind::CdpDriver`] (or [`ErrorKind::SessionNotStarted`])
     /// if evaluating `history.forward()` via CDP fails.
-    pub async fn go_forward(&self) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn go_forward(&self) -> Result<(), SeleniumBaseError> {
         self.evaluate_raw("history.forward()").await?;
         Ok(())
     }
@@ -541,7 +549,7 @@ impl<'a> CdpPage<'a> {
     ///
     /// Returns [`ErrorKind::CdpDriver`] (or [`ErrorKind::SessionNotStarted`])
     /// if evaluating `location.reload()` via CDP fails.
-    pub async fn refresh(&self) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn refresh(&self) -> Result<(), SeleniumBaseError> {
         self.evaluate_raw("location.reload()").await?;
         Ok(())
     }
@@ -553,7 +561,7 @@ impl<'a> CdpPage<'a> {
     /// Returns [`ErrorKind::ElementNotFound`] when the dropdown is
     /// missing and [`ErrorKind::InvalidSelector`] when it has no such
     /// option.
-    pub async fn select_option_by_text(
+    pub(crate) async fn select_option_by_text(
         &self,
         selector: impl Into<Selector>,
         text: &str,
@@ -575,7 +583,7 @@ impl<'a> CdpPage<'a> {
     /// Returns [`ErrorKind::ElementNotFound`] when the dropdown is
     /// missing and [`ErrorKind::InvalidSelector`] when it has no
     /// option with that value.
-    pub async fn select_option_by_value(
+    pub(crate) async fn select_option_by_value(
         &self,
         selector: impl Into<Selector>,
         value: &str,
@@ -597,7 +605,7 @@ impl<'a> CdpPage<'a> {
     /// Returns [`ErrorKind::ElementNotFound`] when the dropdown is
     /// missing and [`ErrorKind::InvalidSelector`] when it has no
     /// option at `index`.
-    pub async fn select_option_by_index(
+    pub(crate) async fn select_option_by_index(
         &self,
         selector: impl Into<Selector>,
         index: usize,
@@ -620,7 +628,7 @@ impl<'a> CdpPage<'a> {
     /// Returns [`ErrorKind::CdpDriver`] if the CDP screenshot command fails,
     /// [`ErrorKind::Unsupported`] if the response has no valid base64 PNG data,
     /// or [`ErrorKind::Io`] if writing `path` fails.
-    pub async fn screenshot(&self, path: &Path) -> Result<(), SeleniumBaseError> {
+    pub(crate) async fn screenshot(&self, path: &Path) -> Result<(), SeleniumBaseError> {
         let response = self
             .execute("Page.captureScreenshot", json!({"format": "png"}))
             .await?;

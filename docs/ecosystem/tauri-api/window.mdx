@@ -233,6 +233,11 @@ flowchart LR
     E -- yes --> F["Answer the rectangle"]
     E -- "no, 250 ms" --> D
     E -- "no, 2 s" --> F
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+    class A,C,D,F base
+    class B,E caution
 ```
 
 Normally this takes well under a second. The waits are bounded, not short: a

@@ -745,4 +745,113 @@ mod on_a_temporary_home {
             "{config}"
         );
     }
+
+    #[test]
+    fn subprocess_cli_verifies_all_27_clients_including_yaml_nested_json_and_toml_array() {
+        let machine = Machine::new();
+        let _claude = fake(&machine, "claude", "");
+        let out = machine.output_dir();
+        let out_str = out.to_str().unwrap();
+
+        let all_clients = [
+            "antigravity",
+            "auggie",
+            "claude",
+            "claude-desktop",
+            "cline",
+            "codex",
+            "copilot",
+            "cursor",
+            "droid",
+            "gemini",
+            "grok",
+            "hermes",
+            "kilo",
+            "kimi",
+            "kiro",
+            "omp",
+            "opencode",
+            "openclaw",
+            "pi",
+            "plank",
+            "qwen",
+            "roo-code",
+            "trae",
+            "vibe",
+            "vscode",
+            "warp",
+            "zed",
+        ];
+        assert_eq!(all_clients.len(), 27);
+
+        let clients_out = machine.run(&["clients"]);
+        assert_eq!(
+            clients_out.status.code(),
+            Some(0),
+            "{}",
+            text(&clients_out.stderr)
+        );
+        let clients_stdout = text(&clients_out.stdout);
+        for id in all_clients {
+            assert!(
+                clients_stdout.contains(id),
+                "missing {id} in clients output"
+            );
+        }
+
+        for id in all_clients {
+            let install = machine.run(&["install", "--output-dir", out_str, id]);
+            assert_eq!(
+                install.status.code(),
+                Some(0),
+                "{id} install failed: {}",
+                text(&install.stderr)
+            );
+            let uninstall = machine.run(&["uninstall", id]);
+            assert_eq!(
+                uninstall.status.code(),
+                Some(0),
+                "{id} uninstall failed: {}",
+                text(&uninstall.stderr)
+            );
+        }
+
+        // Verify specific audited file formats on disk after re-installing them
+        assert_eq!(
+            machine
+                .run(&[
+                    "install",
+                    "--output-dir",
+                    out_str,
+                    "hermes",
+                    "openclaw",
+                    "vibe",
+                    "copilot",
+                    "kilo",
+                    "kiro",
+                    "omp",
+                    "warp",
+                ])
+                .status
+                .code(),
+            Some(0)
+        );
+        let hermes = fs::read_to_string(machine.home().join(".hermes/config.yaml")).unwrap();
+        assert!(
+            hermes.contains("mcp_servers:\n  seleniumbase:\n"),
+            "{hermes}"
+        );
+        let openclaw = read_json(&machine.home().join(".openclaw/openclaw.json"));
+        assert!(openclaw["mcp"]["servers"]["seleniumbase"].is_object());
+        let vibe = fs::read_to_string(machine.home().join(".vibe/config.toml")).unwrap();
+        assert!(vibe.contains("[[mcp_servers]]"), "{vibe}");
+        let copilot = read_json(&machine.home().join(".copilot/mcp-config.json"));
+        assert_eq!(copilot["mcpServers"]["seleniumbase"]["type"], "local");
+        let kilo = read_json(&machine.home().join(".config/kilo/kilo.json"));
+        assert_eq!(kilo["mcp"]["seleniumbase"]["type"], "local");
+        assert!(machine.home().join(".kiro/settings/mcp.json").is_file());
+        let omp = read_json(&machine.home().join(".omp/agent/mcp.json"));
+        assert_eq!(omp["mcpServers"]["seleniumbase"]["type"], "stdio");
+        assert!(machine.home().join(".warp/.mcp.json").is_file());
+    }
 }

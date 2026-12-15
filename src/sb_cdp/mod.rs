@@ -86,7 +86,7 @@ mod clock;
 mod context;
 #[path = "session/context_options.rs"]
 mod context_options;
-#[path = "proto/core.rs"]
+#[path = "proto/core/mod.rs"]
 pub(crate) mod core;
 #[path = "session/coverage.rs"]
 mod coverage;
@@ -113,6 +113,7 @@ mod intercept;
 #[path = "actions/intercept_types.rs"]
 mod intercept_types;
 mod launch;
+pub(crate) use launch::DEFAULT_STARTUP_TIMEOUT;
 #[path = "dom/locator.rs"]
 mod locator;
 #[path = "dom/locator_core.rs"]
@@ -218,7 +219,7 @@ pub use input::{Button, Key, Keyboard, Mouse};
 #[doc(inline)]
 pub use intercept::{Interception, Outcome, Request, ResourceType, Response, Rule, Seen};
 #[doc(inline)]
-pub use launch::{LaunchOptions, LaunchOptionsBuilder, Proxy};
+pub use launch::{LaunchOptions, LaunchOptionsBuilder, Proxy, WorkerOverrides};
 #[doc(inline)]
 pub use locator::Locator;
 #[doc(inline)]

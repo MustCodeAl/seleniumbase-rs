@@ -1,14 +1,16 @@
 //! Finding the tests in a Python file: classes with test methods, test
-//! functions, `with SB(...)` blocks and scripts.
+//! functions, `with SB(...)` blocks and scripts without deep-cloning the AST.
+
+use std::alloc::Allocator;
 
 use super::ast::{BinOp, ClassDef, Expr, FuncDef, Stmt, StmtKind};
 use super::stmt::{is_chrome_constructor, is_playwright_launch, is_playwright_new_page};
 use super::tr::{Ty, py_repr};
 
 /// The rows of a parameterized test.
-pub(super) struct Cases {
+pub(super) struct Cases<'ast> {
     /// The parameter names.
-    pub(super) names: Vec<String>,
+    pub(super) names: Vec<&'ast str>,
     /// The types of the parameters.
     pub(super) types: Vec<Ty>,
     /// The Rust type of each parameter.
@@ -17,40 +19,42 @@ pub(super) struct Cases {
     pub(super) rows: Vec<Vec<String>>,
 }
 
-/// One test to write.
-pub(super) struct Unit {
+/// One test to write, borrowing statements from the parsed AST.
+pub(super) struct Unit<'ast, 'src, A: Allocator> {
     /// The Python name (a test method or function), empty for a script.
-    pub(super) name: String,
+    pub(super) name: &'src str,
     /// The line of its `def` (or first statement).
     pub(super) line: usize,
     /// Its statements.
-    pub(super) body: Vec<Stmt>,
+    pub(super) body: &'ast [Stmt<'src, A>],
     /// What runs first (`setUp`, module-level assignments).
-    pub(super) prologue: Vec<Stmt>,
+    pub(super) prologue: Vec<&'ast [Stmt<'src, A>]>,
     /// What runs last (`tearDown`).
-    pub(super) epilogue: Vec<Stmt>,
+    pub(super) epilogue: Vec<&'ast [Stmt<'src, A>]>,
     /// Its parameter rows.
-    pub(super) cases: Option<Cases>,
+    pub(super) cases: Option<Cases<'ast>>,
     /// `SB(...)` as written, for a comment.
     pub(super) sb_args: Option<String>,
     /// Names, besides `self` and `sb`, that mean the browser.
-    pub(super) receivers: Vec<String>,
+    pub(super) receivers: Vec<&'src str>,
     /// It drives the pure CDP engine.
     pub(super) cdp: bool,
 }
 
 /// What the module holds.
-pub(super) struct Found {
+pub(super) struct Found<'ast, 'src, A: Allocator> {
     /// The module docstring.
-    pub(super) doc: Option<String>,
+    pub(super) doc: Option<&'ast str>,
     /// The tests.
-    pub(super) units: Vec<Unit>,
+    pub(super) units: Vec<Unit<'ast, 'src, A>>,
     /// What was not converted at module level: line and reason.
     pub(super) todos: Vec<(usize, String)>,
 }
 
-/// Finds the tests in the statements of a module.
-pub(super) fn discover(stmts: &[Stmt]) -> Found {
+/// Finds the tests in the statements of a module without cloning AST subtrees.
+pub(super) fn discover<'ast, 'src, A: Allocator>(
+    stmts: &'ast [Stmt<'src, A>],
+) -> Found<'ast, 'src, A> {
     let mut found = Found {
         doc: None,
         units: Vec::new(),
@@ -60,55 +64,63 @@ pub(super) fn discover(stmts: &[Stmt]) -> Found {
     if let Some(first) = stmts.first()
         && let StmtKind::Expr(Expr::Str(text)) = &first.kind
     {
-        found.doc = Some(text.clone());
+        found.doc = Some(text.as_ref());
         rest = &stmts[1..];
     }
-    let mut loose: Vec<Stmt> = Vec::new();
+    let mut loose: Vec<&'ast Stmt<'src, A>> = Vec::new();
     for stmt in rest {
         match &stmt.kind {
             StmtKind::Import(_) | StmtKind::Pass => {}
-            StmtKind::Expr(Expr::Call(func, _))
-                if func
-                    .dotted()
-                    .is_some_and(|path| path == ["BaseCase", "main"]) => {}
+            StmtKind::Expr(Expr::Call(func, _)) if func.dotted_eq(&["BaseCase", "main"]) => {}
             StmtKind::If { test, .. } if is_main_check(test) => {}
             StmtKind::ClassDef(class) => class_units(class, &mut found),
             StmtKind::FuncDef(def) => function_unit(def, stmt.line, &mut found),
             StmtKind::With { items, body } if sb_context(items).is_some() => {
                 let (args, receiver) = sb_context(items).unwrap_or_default();
                 found.units.push(script_unit(
-                    String::new(),
+                    "",
                     stmt.line,
-                    body.clone(),
+                    body.as_slice(),
                     Some(args),
                     receiver,
                 ));
             }
-            _ => loose.push(stmt.clone()),
+            _ => loose.push(stmt),
         }
     }
-    attach_loose(loose, &mut found);
+    attach_loose(&loose, rest, &mut found);
     found
 }
 
 /// Statements outside any test: a script of their own when nothing else is a
 /// test, else constants for every test.
-fn attach_loose(loose: Vec<Stmt>, found: &mut Found) {
+fn attach_loose<'ast, 'src, A: Allocator>(
+    loose: &[&'ast Stmt<'src, A>],
+    rest: &'ast [Stmt<'src, A>],
+    found: &mut Found<'ast, 'src, A>,
+) {
     if loose.is_empty() {
         return;
     }
     if found.units.is_empty() {
         let line = loose.first().map_or(1, |stmt| stmt.line);
-        let (body, args, receiver) = unwrap_sb_with(loose);
-        found
-            .units
-            .push(script_unit(String::new(), line, body, args, receiver));
+        if let (body, Some(args), receiver) = unwrap_sb_with(rest) {
+            found
+                .units
+                .push(script_unit("", line, body, Some(args), receiver));
+        } else {
+            found
+                .units
+                .push(script_unit("", line, rest, None, Vec::new()));
+        }
         return;
     }
-    let mut constants = Vec::new();
-    for stmt in loose {
-        match stmt.kind {
-            StmtKind::Assign { .. } | StmtKind::AnnAssign { .. } => constants.push(stmt),
+    let mut constants: Vec<&'ast [Stmt<'src, A>]> = Vec::new();
+    for &stmt in loose {
+        match &stmt.kind {
+            StmtKind::Assign { .. } | StmtKind::AnnAssign { .. } => {
+                constants.push(std::slice::from_ref(stmt));
+            }
             _ => found.todos.push((
                 stmt.line,
                 "this statement outside a test is not converted".to_owned(),
@@ -123,11 +135,13 @@ fn attach_loose(loose: Vec<Stmt>, found: &mut Found) {
 }
 
 /// `if __name__ == "__main__"`.
-fn is_main_check(test: &Expr) -> bool {
+fn is_main_check<A: Allocator>(test: &Expr<'_, A>) -> bool {
     match test {
         Expr::Binary(left, BinOp::Eq, right) => {
-            let is_name = |expr: &Expr| matches!(expr, Expr::Name(name) if name == "__name__");
-            let is_main = |expr: &Expr| matches!(expr, Expr::Str(text) if text == "__main__");
+            let is_name =
+                |expr: &Expr<'_, A>| matches!(expr, Expr::Name(name) if *name == "__name__");
+            let is_main =
+                |expr: &Expr<'_, A>| matches!(expr, Expr::Str(text) if text == "__main__");
             (is_name(left) && is_main(right)) || (is_name(right) && is_main(left))
         }
         _ => false,
@@ -135,58 +149,63 @@ fn is_main_check(test: &Expr) -> bool {
 }
 
 /// `SB(...) as sb`: the call as written and the name it binds.
-fn sb_context(items: &[(Expr, Option<Expr>)]) -> Option<(String, Vec<String>)> {
+fn sb_context<'src, A: Allocator>(
+    items: &[(Expr<'src, A>, Option<Expr<'src, A>>)],
+) -> Option<(String, Vec<&'src str>)> {
     let [(context @ Expr::Call(func, _), target)] = items else {
         return None;
     };
     let is_context_manager = match &**func {
         Expr::Name(name) => {
-            name == "SB"
-                || name == "Driver"
-                || name == "sync_playwright"
-                || name == "async_playwright"
+            *name == "SB"
+                || *name == "Driver"
+                || *name == "sync_playwright"
+                || *name == "async_playwright"
         }
-        Expr::Attr(_, attr) => attr == "sync_playwright" || attr == "async_playwright",
+        Expr::Attr(_, attr) => *attr == "sync_playwright" || *attr == "async_playwright",
         _ => false,
     };
     if !is_context_manager {
         return None;
     }
-    let mut receivers = match target {
-        Some(Expr::Name(name)) => vec![name.clone()],
-        _ => Vec::new(),
-    };
-    receivers.push("page".to_string());
-    receivers.push("sb".to_string());
-    receivers.push("browser".to_string());
-    receivers.push("context".to_string());
-    receivers.push("p".to_string());
+    let mut receivers: Vec<&'src str> = Vec::with_capacity(6);
+    if let Some(Expr::Name(name)) = target {
+        receivers.push(*name);
+    }
+    receivers.extend_from_slice(&["page", "sb", "browser", "context", "p"]);
     Some((py_repr(context), receivers))
 }
 
 /// A body that is one `with SB(...)` block gives that block's statements.
-fn unwrap_sb_with(stmts: Vec<Stmt>) -> (Vec<Stmt>, Option<String>, Vec<String>) {
-    let significant: Vec<&Stmt> = stmts
-        .iter()
-        .filter(|stmt| !matches!(stmt.kind, StmtKind::Pass | StmtKind::Import(_)))
-        .collect();
-    if let [only] = significant.as_slice()
-        && let StmtKind::With { items, body } = &only.kind
+fn unwrap_sb_with<'ast, 'src, A: Allocator>(
+    stmts: &'ast [Stmt<'src, A>],
+) -> (&'ast [Stmt<'src, A>], Option<String>, Vec<&'src str>) {
+    let mut only = None;
+    for stmt in stmts {
+        if !matches!(stmt.kind, StmtKind::Pass | StmtKind::Import(_)) {
+            if only.is_some() {
+                return (stmts, None, Vec::new());
+            }
+            only = Some(stmt);
+        }
+    }
+    if let Some(stmt) = only
+        && let StmtKind::With { items, body } = &stmt.kind
         && let Some((args, receivers)) = sb_context(items)
     {
-        return (body.clone(), Some(args), receivers);
+        return (body.as_slice(), Some(args), receivers);
     }
     (stmts, None, Vec::new())
 }
 
-fn script_unit(
-    name: String,
+fn script_unit<'ast, 'src, A: Allocator>(
+    name: &'src str,
     line: usize,
-    body: Vec<Stmt>,
+    body: &'ast [Stmt<'src, A>],
     sb_args: Option<String>,
-    receivers: Vec<String>,
-) -> Unit {
-    let cdp = uses_cdp(&body);
+    receivers: Vec<&'src str>,
+) -> Unit<'ast, 'src, A> {
+    let cdp = uses_cdp(body);
     Unit {
         name,
         line,
@@ -201,14 +220,17 @@ fn script_unit(
 }
 
 /// The test methods of a class, with its `setUp` and `tearDown`.
-fn class_units(class: &ClassDef, found: &mut Found) {
-    let mut prologue = Vec::new();
-    let mut epilogue = Vec::new();
+fn class_units<'ast, 'src, A: Allocator>(
+    class: &'ast ClassDef<'src, A>,
+    found: &mut Found<'ast, 'src, A>,
+) {
+    let mut prologue: Vec<&'ast [Stmt<'src, A>]> = Vec::new();
+    let mut epilogue: Vec<&'ast [Stmt<'src, A>]> = Vec::new();
     for stmt in &class.body {
         if let StmtKind::FuncDef(def) = &stmt.kind {
-            match def.name.as_str() {
-                "setUp" | "setup" | "setup_method" => prologue.extend(def.body.clone()),
-                "tearDown" | "teardown" | "teardown_method" => epilogue.extend(def.body.clone()),
+            match def.name {
+                "setUp" | "setup" | "setup_method" => prologue.push(def.body.as_slice()),
+                "tearDown" | "teardown" | "teardown_method" => epilogue.push(def.body.as_slice()),
                 _ => {}
             }
         }
@@ -228,7 +250,7 @@ fn class_units(class: &ClassDef, found: &mut Found) {
             }
             StmtKind::FuncDef(def)
                 if !matches!(
-                    def.name.as_str(),
+                    def.name,
                     "setUp"
                         | "setup"
                         | "setup_method"
@@ -252,13 +274,17 @@ fn class_units(class: &ClassDef, found: &mut Found) {
 }
 
 /// A test method as a unit.
-fn method_unit(def: &FuncDef, line: usize, found: &mut Found) -> Option<Unit> {
-    let params: Vec<String> = def
+fn method_unit<'ast, 'src, A: Allocator>(
+    def: &'ast FuncDef<'src, A>,
+    line: usize,
+    found: &mut Found<'ast, 'src, A>,
+) -> Option<Unit<'ast, 'src, A>> {
+    let params: Vec<&'src str> = def
         .params
         .iter()
         .filter(|param| !param.starred)
-        .map(|param| param.name.clone())
-        .filter(|name| name != "self" && name != "sb")
+        .map(|param| param.name)
+        .filter(|name| *name != "self" && *name != "sb")
         .collect();
     let cases = match cases_of(&def.decorators, &params) {
         Ok(cases) => cases,
@@ -277,11 +303,10 @@ fn method_unit(def: &FuncDef, line: usize, found: &mut Found) -> Option<Unit> {
             ));
         }
     }
-    let mut body = def.body.clone();
-    strip_docstring(&mut body);
-    let cdp = uses_cdp(&body);
+    let body = strip_docstring(def.body.as_slice());
+    let cdp = uses_cdp(body);
     Some(Unit {
-        name: def.name.clone(),
+        name: def.name,
         line,
         body,
         prologue: Vec::new(),
@@ -294,10 +319,14 @@ fn method_unit(def: &FuncDef, line: usize, found: &mut Found) -> Option<Unit> {
 }
 
 /// A function outside a class: a test, a script, or a helper.
-fn function_unit(def: &FuncDef, line: usize, found: &mut Found) {
+fn function_unit<'ast, 'src, A: Allocator>(
+    def: &'ast FuncDef<'src, A>,
+    line: usize,
+    found: &mut Found<'ast, 'src, A>,
+) {
     let is_test = def.name.starts_with("test");
-    let (body, sb_args, receivers) = unwrap_sb_with(def.body.clone());
-    let makes_browser = sb_args.is_some() || uses_cdp(&body);
+    let (body, sb_args, receivers) = unwrap_sb_with(def.body.as_slice());
+    let makes_browser = sb_args.is_some() || uses_cdp(body);
     if !is_test && !makes_browser {
         found.todos.push((
             line,
@@ -311,57 +340,54 @@ fn function_unit(def: &FuncDef, line: usize, found: &mut Found) {
             None => return,
         }
     } else {
-        let mut body = body.clone();
-        strip_docstring(&mut body);
-        script_unit(
-            def.name.clone(),
-            line,
-            body,
-            sb_args.clone(),
-            receivers.clone(),
-        )
+        let stripped = strip_docstring(body);
+        script_unit(def.name, line, stripped, sb_args.clone(), receivers.clone())
     };
     if is_test && sb_args.is_some() {
         unit.body = body;
         let is_playwright = sb_args
             .as_ref()
             .is_some_and(|args| args.contains("playwright"))
-            || uses_cdp(&unit.body);
+            || uses_cdp(unit.body);
         if is_playwright {
             unit.sb_args = None;
             unit.cdp = true;
         } else {
             unit.sb_args = sb_args;
-            unit.cdp = uses_cdp(&unit.body);
+            unit.cdp = uses_cdp(unit.body);
         }
     }
     unit.receivers.extend(receivers);
     found.units.push(unit);
 }
 
-/// Removes a leading docstring.
-fn strip_docstring(body: &mut Vec<Stmt>) {
+/// Returns `body` without a leading docstring statement.
+fn strip_docstring<'ast, 'src, A: Allocator>(body: &'ast [Stmt<'src, A>]) -> &'ast [Stmt<'src, A>] {
     if matches!(
         body.first().map(|stmt| &stmt.kind),
         Some(StmtKind::Expr(Expr::Str(_)))
     ) {
-        body.remove(0);
+        &body[1..]
+    } else {
+        body
     }
 }
 
 /// Whether a decorator makes rows of cases.
-fn is_parameterization(decorator: &Expr) -> bool {
+fn is_parameterization<A: Allocator>(decorator: &Expr<'_, A>) -> bool {
     let Expr::Call(func, _) = decorator else {
         return false;
     };
-    func.dotted().is_some_and(|path| {
-        path == ["parameterized", "expand"] || path == ["pytest", "mark", "parametrize"]
-    })
+    func.dotted_eq(&["parameterized", "expand"])
+        || func.dotted_eq(&["pytest", "mark", "parametrize"])
 }
 
 /// The rows of `@parameterized.expand([...])` or
 /// `@pytest.mark.parametrize("names", [...])`.
-fn cases_of(decorators: &[Expr], params: &[String]) -> Result<Option<Cases>, String> {
+fn cases_of<'ast, 'src, A: Allocator>(
+    decorators: &'ast [Expr<'src, A>],
+    params: &[&'ast str],
+) -> Result<Option<Cases<'ast>>, String> {
     for decorator in decorators {
         if !is_parameterization(decorator) {
             continue;
@@ -369,10 +395,8 @@ fn cases_of(decorators: &[Expr], params: &[String]) -> Result<Option<Cases>, Str
         let Expr::Call(func, args) = decorator else {
             continue;
         };
-        let pytest = func
-            .dotted()
-            .is_some_and(|path| path == ["pytest", "mark", "parametrize"]);
-        let positional: Vec<&Expr> = args
+        let pytest = func.dotted_eq(&["pytest", "mark", "parametrize"]);
+        let positional: Vec<&'ast Expr<'src, A>> = args
             .iter()
             .filter_map(|arg| match arg {
                 super::ast::Arg::Pos(value) => Some(value),
@@ -383,12 +407,12 @@ fn cases_of(decorators: &[Expr], params: &[String]) -> Result<Option<Cases>, Str
             let [names, table, ..] = positional.as_slice() else {
                 return Err("the parametrize call is not read".to_owned());
             };
-            let names: Vec<String> = match names {
-                Expr::Str(text) => text.split(',').map(|name| name.trim().to_owned()).collect(),
+            let names: Vec<&'ast str> = match names {
+                Expr::Str(text) => text.split(',').map(str::trim).collect(),
                 Expr::List(items) | Expr::Tuple(items) => items
                     .iter()
                     .filter_map(|item| match item {
-                        Expr::Str(text) => Some(text.clone()),
+                        Expr::Str(text) => Some(text.as_ref()),
                         _ => None,
                     })
                     .collect(),
@@ -404,17 +428,17 @@ fn cases_of(decorators: &[Expr], params: &[String]) -> Result<Option<Cases>, Str
         let (Expr::List(rows) | Expr::Tuple(rows)) = table else {
             return Err("the cases are not a list written out".to_owned());
         };
-        return build_cases(&names, rows).map(Some);
+        return build_cases(names, rows).map(Some);
     }
     Ok(None)
 }
 
 /// The Rust literal and type of a case value.
-fn case_literal(expr: &Expr) -> Option<(String, Ty, &'static str)> {
+fn case_literal<A: Allocator>(expr: &Expr<'_, A>) -> Option<(String, Ty, &'static str)> {
     match expr {
         Expr::Str(text) => Some((format!("{text:?}"), Ty::Str, "&str")),
-        Expr::Num { text, float: false } => Some((text.clone(), Ty::Int, "i64")),
-        Expr::Num { text, float: true } => Some((text.clone(), Ty::Float, "f64")),
+        Expr::Num { text, float: false } => Some((text.as_ref().to_owned(), Ty::Int, "i64")),
+        Expr::Num { text, float: true } => Some((text.as_ref().to_owned(), Ty::Float, "f64")),
         Expr::Bool(value) => Some((value.to_string(), Ty::Bool, "bool")),
         Expr::Unary(super::ast::UnOp::Neg, inner) => {
             let (code, ty, rust) = case_literal(inner)?;
@@ -424,12 +448,15 @@ fn case_literal(expr: &Expr) -> Option<(String, Ty, &'static str)> {
     }
 }
 
-fn build_cases(names: &[String], rows: &[Expr]) -> Result<Cases, String> {
-    let mut table: Vec<Vec<String>> = Vec::new();
+fn build_cases<'ast, 'src, A: Allocator>(
+    names: Vec<&'ast str>,
+    rows: &'ast [Expr<'src, A>],
+) -> Result<Cases<'ast>, String> {
+    let mut table: Vec<Vec<String>> = Vec::with_capacity(rows.len());
     let mut types: Vec<Ty> = Vec::new();
     let mut rust_types: Vec<&'static str> = Vec::new();
     for (index, row) in rows.iter().enumerate() {
-        let cells: Vec<&Expr> = match row {
+        let cells: Vec<&Expr<'src, A>> = match row {
             Expr::List(items) | Expr::Tuple(items) if names.len() != 1 || items.len() == 1 => {
                 items.iter().collect()
             }
@@ -443,7 +470,7 @@ fn build_cases(names: &[String], rows: &[Expr]) -> Result<Cases, String> {
                 names.len()
             ));
         }
-        let mut literals = Vec::new();
+        let mut literals = Vec::with_capacity(cells.len());
         for (column, cell) in cells.into_iter().enumerate() {
             let Some((code, ty, rust)) = case_literal(cell) else {
                 return Err("a case value is not a literal".to_owned());
@@ -462,7 +489,7 @@ fn build_cases(names: &[String], rows: &[Expr]) -> Result<Cases, String> {
         return Err("there are no cases".to_owned());
     }
     Ok(Cases {
-        names: names.to_vec(),
+        names,
         types,
         rust_types,
         rows: table,
@@ -470,7 +497,7 @@ fn build_cases(names: &[String], rows: &[Expr]) -> Result<Cases, String> {
 }
 
 /// Whether the statements make a pure CDP browser or call CDP Mode.
-pub(super) fn uses_cdp(stmts: &[Stmt]) -> bool {
+pub(super) fn uses_cdp<A: Allocator>(stmts: &[Stmt<'_, A>]) -> bool {
     let mut found = false;
     visit_stmts(stmts, &mut |expr| match expr {
         Expr::Call(func, _) => {
@@ -480,21 +507,21 @@ pub(super) fn uses_cdp(stmts: &[Stmt]) -> bool {
             {
                 found = true;
             }
-            if matches!(&**func, Expr::Attr(_, method) if method == "activate_cdp_mode" || method == "new_page" || method == "newPage")
+            if matches!(&**func, Expr::Attr(_, method) if *method == "activate_cdp_mode" || *method == "new_page" || *method == "newPage")
             {
                 found = true;
             }
-            if matches!(&**func, Expr::Name(name) if name == "sync_playwright" || name == "async_playwright")
+            if matches!(&**func, Expr::Name(name) if *name == "sync_playwright" || *name == "async_playwright")
             {
                 found = true;
             }
-            if matches!(&**func, Expr::Attr(_, attr) if attr == "sync_playwright" || attr == "async_playwright")
+            if matches!(&**func, Expr::Attr(_, attr) if *attr == "sync_playwright" || *attr == "async_playwright")
             {
                 found = true;
             }
         }
         Expr::Attr(base, name)
-            if (name == "cdp" || name == "chromium") && matches!(&**base, Expr::Name(_)) =>
+            if (*name == "cdp" || *name == "chromium") && matches!(&**base, Expr::Name(_)) =>
         {
             found = true;
         }
@@ -504,7 +531,7 @@ pub(super) fn uses_cdp(stmts: &[Stmt]) -> bool {
 }
 
 /// Calls `visit` on every expression of the statements, outermost first.
-fn visit_stmts(stmts: &[Stmt], visit: &mut dyn FnMut(&Expr)) {
+fn visit_stmts<'src, A: Allocator>(stmts: &[Stmt<'src, A>], visit: &mut dyn FnMut(&Expr<'src, A>)) {
     for stmt in stmts {
         match &stmt.kind {
             StmtKind::Expr(expr) => visit_expr(expr, visit),
@@ -578,7 +605,7 @@ fn visit_stmts(stmts: &[Stmt], visit: &mut dyn FnMut(&Expr)) {
     }
 }
 
-fn visit_expr(expr: &Expr, visit: &mut dyn FnMut(&Expr)) {
+fn visit_expr<'src, A: Allocator>(expr: &Expr<'src, A>, visit: &mut dyn FnMut(&Expr<'src, A>)) {
     visit(expr);
     match expr {
         Expr::Attr(base, _) => visit_expr(base, visit),

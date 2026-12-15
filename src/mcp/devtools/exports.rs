@@ -64,7 +64,7 @@ async fn capture_debug_bundle<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
     let wanted_calls = bounded(&args, "calls", 20, 200)?;
     let folder = format!(
         "debug_bundles/{label}_{}",
-        jiff::Zoned::now().strftime("%Y%m%d_%H%M%S_%3f")
+        jiff::ZonedDateTime::now().strftime("%Y%m%d_%H%M%S_%3f")
     );
     let path_of = |file: &str| ctx.output_path(Some(&folder), file);
 
@@ -117,7 +117,7 @@ async fn capture_debug_bundle<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
         })
     };
     let bundle = json!({
-        "captured_at": crate::mcp::journal::rfc3339_auto(&jiff::Zoned::now()),
+        "captured_at": crate::mcp::journal::rfc3339_auto(&jiff::ZonedDateTime::now()),
         "engine": engine,
         "page": facts,
         "console": outcome("console", console),

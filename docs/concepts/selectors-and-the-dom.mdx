@@ -39,6 +39,11 @@ flowchart TB
     F["form id=login"] --> L["label for=user<br/>text: Name"]
     F --> I["input id=user name=user"]
     F --> BT["button class=btn primary<br/>text: Sign in"]
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    class F accent
+    class L,I base
 ```
 
 *The DOM of that HTML. Each box is an element with attributes; the button has a
@@ -264,8 +269,12 @@ A few details that matter in practice:
 
 ```mermaid
 sequenceDiagram
-    participant B as Browser
-    participant S as Server
+    box rgba(206, 66, 43, 0.08)
+        participant B as Browser
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant S as Server
+    end
     B->>S: GET the page
     S-->>B: finished HTML, plus a script tag
     Note over B: The page is visible. Buttons look ready, but nothing is attached to them yet.

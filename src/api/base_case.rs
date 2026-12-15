@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tracing::{debug, info, instrument};
 
+pub use crate::api::cdp_page::CdpNode;
 use crate::api::deferred_model::DeferredAsserts;
 use crate::api::html::BeautifulSoup;
 use crate::api::jqc_model::JqcDefaults;
@@ -132,17 +133,18 @@ enum VisibilityOnError {
 }
 
 impl BaseCase {
-    /// Creates a new test case and connects to the browser described by `config`.
+    /// Connects to the browser described by `config` and returns a new `BaseCase`.
     ///
-    /// If the configuration names a start page (`start_page`, Python's
-    /// `--start-page`), the browser is taken there before this returns.
+    /// This is the canonical async constructor for starting or attaching to a
+    /// WebDriver session. If the configuration names a start page (`start_page`,
+    /// Python's `--start-page`), the browser is taken there before this returns.
     ///
     /// # Errors
     ///
     /// Returns an error if the browser cannot be started or the start page
     /// cannot be opened; the browser is closed again in the second case.
     #[instrument(skip(config))]
-    pub async fn new(config: BrowserConfig) -> Result<Self, SeleniumBaseError> {
+    pub async fn connect(config: BrowserConfig) -> Result<Self, SeleniumBaseError> {
         info!(browser = ?config.browser.kind, headless = config.browser.headless, "creating BaseCase");
         Self::check_recorder_browser(&config)?;
 
@@ -166,6 +168,19 @@ impl BaseCase {
             return Err(error);
         }
         Ok(case)
+    }
+
+    /// Creates a new test case and connects to the browser described by `config`.
+    ///
+    /// Delegates to [`connect`](Self::connect); prefer `BaseCase::connect` in
+    /// new code so browser startup and I/O are explicit at the call site.
+    ///
+    /// # Errors
+    ///
+    /// As [`connect`](Self::connect).
+    #[instrument(skip(config))]
+    pub async fn new(config: BrowserConfig) -> Result<Self, SeleniumBaseError> {
+        Self::connect(config).await
     }
 
     /// Creates a `BaseCase` from an existing browser session. Used internally for
@@ -349,6 +364,44 @@ impl BaseCase {
     /// Returns the current default implicit wait timeout.
     pub fn timeout_secs(&self) -> u64 {
         self.timeout_secs
+    }
+
+    /// Runs `action` with the default action timeout temporarily set to `timeout`,
+    /// restoring the previous timeout once `action` completes (whether it
+    /// succeeds, returns an error, or is dropped/cancelled mid-await).
+    ///
+    /// Fractional durations are rounded up to whole seconds, matching
+    /// [`set_timeout`](Self::set_timeout), and remain capped by any test-level
+    /// [`set_time_limit`](Self::set_time_limit).
+    ///
+    /// # Errors
+    ///
+    /// Returns whatever error `action` produces.
+    pub async fn with_timeout<T, F>(
+        &mut self,
+        timeout: Duration,
+        action: F,
+    ) -> Result<T, SeleniumBaseError>
+    where
+        F: AsyncFnOnce(&mut Self) -> Result<T, SeleniumBaseError>,
+    {
+        struct TimeoutGuard<'a> {
+            case: &'a mut BaseCase,
+            previous: u64,
+        }
+
+        impl Drop for TimeoutGuard<'_> {
+            fn drop(&mut self) {
+                self.case.timeout_secs = self.previous;
+            }
+        }
+
+        let guard = TimeoutGuard {
+            previous: self.timeout_secs,
+            case: self,
+        };
+        guard.case.timeout_secs = crate::api::demo_helpers::whole_seconds_up(timeout);
+        action(&mut *guard.case).await
     }
 
     /// Asserts that `text` is visible inside the element selected by `css`.
@@ -777,8 +830,10 @@ impl BaseCase {
     /// `save_cookies(name)`: only the last part of `name` is used and `.txt`
     /// is added when it is missing, so `"login"` and `"login.txt"` name the
     /// same file and a name cannot leave the folder. Use
-    /// [`save_cookies_to_path`](Self::save_cookies_to_path) for a file
-    /// somewhere else.
+    /// [`save_cookies_in`](Self::save_cookies_in) to pick the base directory
+    /// without relying on the process working directory, or
+    /// [`save_cookies_to_path`](Self::save_cookies_to_path) for an arbitrary
+    /// file path.
     ///
     /// # Errors
     ///
@@ -786,7 +841,35 @@ impl BaseCase {
     /// separator or has no file name, and the browser's or the file system's
     /// error otherwise.
     pub async fn save_cookies(&self, name: &str) -> Result<PathBuf, SeleniumBaseError> {
-        let path = saved_cookies_path(&std::env::current_dir()?, name)?;
+        self.save_cookies_in(std::env::current_dir()?, name).await
+    }
+
+    /// Saves the page's cookies, as JSON, to `<base_dir>/saved_cookies/<name>.txt`
+    /// and returns that path.
+    ///
+    /// Like [`save_cookies`](Self::save_cookies), `name` is confined to a single
+    /// file name under `saved_cookies/` and `.txt` is appended when missing,
+    /// without reading the process working directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] if `name` ends with a separator or
+    /// has no file name, or if the file cannot be written; returns the browser's
+    /// error when reading cookies fails.
+    pub async fn save_cookies_in(
+        &self,
+        base_dir: impl AsRef<Path>,
+        name: &str,
+    ) -> Result<PathBuf, SeleniumBaseError> {
+        self.save_cookies_in_inner(base_dir.as_ref(), name).await
+    }
+
+    async fn save_cookies_in_inner(
+        &self,
+        base_dir: &Path,
+        name: &str,
+    ) -> Result<PathBuf, SeleniumBaseError> {
+        let path = saved_cookies_path(base_dir, name)?;
         self.save_cookies_to_path(&path).await?;
         Ok(path)
     }
@@ -843,6 +926,9 @@ impl BaseCase {
     /// [`load_cookies`](Self::load_cookies) with a say in what happens to the
     /// expiry of the cookies, as Python's `expiry` argument.
     ///
+    /// Use [`load_cookies_in`](Self::load_cookies_in) to specify the base
+    /// directory explicitly instead of reading the process working directory.
+    ///
     /// # Errors
     ///
     /// As for [`load_cookies`](Self::load_cookies).
@@ -851,7 +937,33 @@ impl BaseCase {
         name: &str,
         expiry: CookieExpiry,
     ) -> Result<(), SeleniumBaseError> {
-        let path = saved_cookies_path(&std::env::current_dir()?, name)?;
+        self.load_cookies_in(std::env::current_dir()?, name, expiry)
+            .await
+    }
+
+    /// Adds the cookies saved in `<base_dir>/saved_cookies/<name>.txt` to the
+    /// browser without relying on the process working directory.
+    ///
+    /// # Errors
+    ///
+    /// As for [`load_cookies`](Self::load_cookies).
+    pub async fn load_cookies_in(
+        &self,
+        base_dir: impl AsRef<Path>,
+        name: &str,
+        expiry: CookieExpiry,
+    ) -> Result<(), SeleniumBaseError> {
+        self.load_cookies_in_inner(base_dir.as_ref(), name, expiry)
+            .await
+    }
+
+    async fn load_cookies_in_inner(
+        &self,
+        base_dir: &Path,
+        name: &str,
+        expiry: CookieExpiry,
+    ) -> Result<(), SeleniumBaseError> {
+        let path = saved_cookies_path(base_dir, name)?;
         self.load_cookies_from_path(&path, expiry).await
     }
 
@@ -965,7 +1077,7 @@ impl BaseCase {
     /// clicked with a script. The opacity is put back after.
     async fn click_toggle(&mut self, css: &Selector) -> Result<(), SeleniumBaseError> {
         if self.is_element_visible(css).await? {
-            return self.click_inner(css).await;
+            return self.click_inner(css, None).await;
         }
         self.await_ready(css, Ready::Present).await?;
         let selector = shadow_find::checked(css)?;
@@ -988,7 +1100,7 @@ impl BaseCase {
             tracing::debug!(%error, "failed to set temporary opacity before obscure_click");
         }
         let clicked = if self.is_element_visible(css).await? {
-            self.click_inner(css).await
+            self.click_inner(css, None).await
         } else {
             self.session.js_click_element(&element).await
         };

@@ -103,7 +103,7 @@ async fn case(driver: &MockWebDriver, headless: bool) -> BaseCase {
         .build()
         .expect("a valid config");
     config.session.auto_start_driver = false;
-    let mut sb = BaseCase::new(config)
+    let mut sb = Box::pin(BaseCase::new(config))
         .await
         .expect("the mock accepts a session");
     sb.set_run_settings(RunSettings::builder().verify_delay(Duration::ZERO).build());
@@ -124,7 +124,7 @@ fn escaped(text: &str) -> String {
     crate::js_code::quote(text).trim_matches('"').to_owned()
 }
 
-fn message_of(error: SeleniumBaseError) -> String {
+fn message_of(error: &SeleniumBaseError) -> String {
     error.to_string()
 }
 
@@ -202,7 +202,7 @@ async fn where_nobody_watches_a_check_is_skipped_and_asks_nothing() {
 
     assert_eq!(qa.counts.skipped, 2);
     assert_eq!(qa.counts.answered, 0);
-    assert!(qa.rows.is_empty());
+    assert_eq!(qa.rows.len(), 0);
     assert!(!scripts(&driver).iter().any(|s| s.contains("jconfirm({")));
     // A run nobody watches closes its results page by itself.
     assert!(qa.auto_close_results);
@@ -422,7 +422,7 @@ async fn nobody_answering_the_confirm_box_quits_the_browser_and_fails() {
         .unwrap_err();
 
     assert_eq!(
-        message_of(error),
+        message_of(&error),
         "wait timeout: 0.2 seconds passed without human action! Stopping..."
     );
     let quit = driver

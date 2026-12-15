@@ -6,14 +6,29 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use serde::Serialize;
+use serde::ser::SerializeSeq;
 use serde_json::{Value, json};
 
-use super::core::{TabCore, trace_masked, trace_no_detail};
+use super::core::{MASKED_TEXT, TabCore};
 use super::frames::{self, Scope, is_frame_gone, is_frames_request};
 use super::input::{Button, Key, Keyboard, Mouse};
 use super::types::{ElementInfo, OffsetFrom, Point, Rect, SelectBy, State};
 use crate::base::selectors::{Selector, xpath_root_branch};
 use crate::error::{ErrorKind, SeleniumBaseError};
+
+/// Detail closure for traced actions with no detail text.
+fn trace_no_detail() -> Option<String> {
+    None
+}
+
+/// Detail closure for traced actions whose typed text is never recorded.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "passed directly as detail callback matching trace_no_detail for TabCore::traced"
+)]
+fn trace_masked() -> Option<String> {
+    Some(MASKED_TEXT.to_owned())
+}
 
 /// One step of a locator chain: find within the previous step's matches.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -39,6 +54,18 @@ enum FrameOrigin {
     Include,
 }
 
+#[derive(Clone, Copy)]
+enum ActionableMiss {
+    Absent,
+    Hidden,
+}
+
+#[derive(Clone, Copy)]
+enum ActionableProbe {
+    Ready(Point),
+    Miss(ActionableMiss),
+}
+
 impl Step {
     fn new(selector: Selector) -> Self {
         Self {
@@ -62,12 +89,83 @@ struct Located {
     chain: Vec<Step>,
 }
 
+/// Inline-first locator step chain so single-step locators make zero heap allocations.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StepChain {
+    first: Step,
+    rest: Vec<Step>,
+}
+
+impl StepChain {
+    const fn single(first: Step) -> Self {
+        Self {
+            first,
+            rest: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, step: Step) {
+        self.rest.push(step);
+    }
+
+    fn last(&self) -> &Step {
+        self.rest.last().unwrap_or(&self.first)
+    }
+
+    fn last_mut(&mut self) -> &mut Step {
+        self.rest.last_mut().unwrap_or(&mut self.first)
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &Step> {
+        std::iter::once(&self.first).chain(self.rest.iter())
+    }
+
+    fn to_vec(&self) -> Vec<Step> {
+        let mut steps = Vec::with_capacity(1 + self.rest.len());
+        steps.push(self.first.clone());
+        steps.extend(self.rest.iter().cloned());
+        steps
+    }
+}
+
+impl Serialize for StepChain {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut seq = serializer.serialize_seq(Some(1 + self.rest.len()))?;
+        seq.serialize_element(&self.first)?;
+        for step in &self.rest {
+            seq.serialize_element(step)?;
+        }
+        seq.end()
+    }
+}
+
+/// Serializes `chain` directly between `prefix` and `suffix_parts` in a single buffer.
+fn build_chain_script(
+    chain: &impl Serialize,
+    prefix: &str,
+    suffix_parts: &[&str],
+) -> Result<String, SeleniumBaseError> {
+    let suffix_len: usize = suffix_parts.iter().map(|part| part.len()).sum();
+    let mut bytes = Vec::with_capacity(prefix.len() + 128 + suffix_len);
+    bytes.extend_from_slice(prefix.as_bytes());
+    serde_json::to_writer(&mut bytes, chain)?;
+    for part in suffix_parts {
+        bytes.extend_from_slice(part.as_bytes());
+    }
+    String::from_utf8(bytes).map_err(|err| {
+        SeleniumBaseError::new(
+            crate::error::ErrorKind::CdpDriver("invalid UTF-8 script".to_owned()),
+            err,
+        )
+    })
+}
+
 /// Leaf locator bound to [`TabCore`] so expectations, resilient locators, and
 /// `Locator` share logic without mutual cycles with `Page`.
 #[derive(Debug, Clone)]
 pub(crate) struct LocatorCore {
     tab: TabCore,
-    chain: Vec<Step>,
+    chain: StepChain,
     timeout: Duration,
     strict: bool,
 }
@@ -79,18 +177,27 @@ impl fmt::Display for LocatorCore {
                 f.write_str(" >> ")?;
             }
             write!(f, "{}", step.selector)?;
-            let mut modifiers = Vec::new();
-            if step.visible {
-                modifiers.push("visible".to_owned());
-            }
-            if let Some(nth) = step.nth {
-                modifiers.push(format!("nth={nth}"));
-            }
-            if step.last {
-                modifiers.push("last".to_owned());
-            }
-            if !modifiers.is_empty() {
-                write!(f, " [{}]", modifiers.join(", "))?;
+            if step.visible || step.nth.is_some() || step.last {
+                f.write_str(" [")?;
+                let mut wrote = false;
+                if step.visible {
+                    f.write_str("visible")?;
+                    wrote = true;
+                }
+                if let Some(nth) = step.nth {
+                    if wrote {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "nth={nth}")?;
+                    wrote = true;
+                }
+                if step.last {
+                    if wrote {
+                        f.write_str(", ")?;
+                    }
+                    f.write_str("last")?;
+                }
+                f.write_str("]")?;
             }
         }
         Ok(())
@@ -102,7 +209,7 @@ impl LocatorCore {
         let timeout = tab.timeout();
         Self {
             tab,
-            chain: vec![Step::new(selector)],
+            chain: StepChain::single(Step::new(selector)),
             strict: false,
             timeout,
         }
@@ -182,9 +289,7 @@ impl LocatorCore {
 
     fn narrowed(&self, change: impl FnOnce(&mut Step)) -> Self {
         let mut next = self.clone();
-        if let Some(step) = next.chain.last_mut() {
-            change(step);
-        }
+        change(next.chain.last_mut());
         next
     }
 
@@ -194,10 +299,6 @@ impl LocatorCore {
 
     fn keyboard(&self) -> Keyboard {
         Keyboard::new(self.tab.clone())
-    }
-
-    fn chain_json(&self) -> Result<String, SeleniumBaseError> {
-        Ok(serde_json::to_string(&self.chain)?)
     }
 
     async fn traced<T>(
@@ -216,42 +317,43 @@ impl LocatorCore {
         Ok(value)
     }
 
-    fn element_script(chain: &str, body: &str) -> String {
-        format!("(() => {{ const el = __sbcdp.one({chain}); {body} }})()")
-    }
-
     async fn run_element(
         &self,
         body: &str,
         origin: FrameOrigin,
     ) -> Result<(Value, Point), SeleniumBaseError> {
         self.check_strict().await?;
-        self.eval(
-            |chain| Self::element_script(chain, body),
+        self.eval_script(
+            "(() => { const el = __sbcdp.one(",
+            &["); ", body, " })()"],
             || Err(SeleniumBaseError::element_not_found(self.to_string())),
             origin,
         )
         .await
     }
 
-    async fn eval(
+    async fn eval_script(
         &self,
-        build: impl Fn(&str) -> String,
+        prefix: &str,
+        suffix_parts: &[&str],
         empty: impl FnOnce() -> Result<Value, SeleniumBaseError>,
         origin: FrameOrigin,
     ) -> Result<(Value, Point), SeleniumBaseError> {
-        let label = self.to_string();
         match self
             .tab
-            .eval_labelled(&label, &build(&self.chain_json()?))
+            .eval_lazy_with(
+                || self.to_string(),
+                || build_chain_script(&self.chain, prefix, suffix_parts),
+            )
             .await
         {
             Err(error) if is_frames_request(&error) => {}
             other => return other.map(|value| (value, Point::default())),
         }
+        let label = self.to_string();
         let mut gone = None;
         for _ in 0..FRAME_ATTEMPTS {
-            match self.in_frame(&label, &build, origin).await {
+            match self.in_frame(&label, prefix, suffix_parts, origin).await {
                 Ok(Some(found)) => return Ok(found),
                 Ok(None) => return empty().map(|value| (value, Point::default())),
                 Err(error) if is_frame_gone(&error) => gone = Some(error),
@@ -266,11 +368,12 @@ impl LocatorCore {
     async fn in_frame(
         &self,
         label: &str,
-        build: &impl Fn(&str) -> String,
+        prefix: &str,
+        suffix_parts: &[&str],
         origin: FrameOrigin,
     ) -> Result<Option<(Value, Point)>, SeleniumBaseError> {
         let Some(found) = self
-            .locate(frames::main_scope(&self.tab), self.chain.clone(), 0)
+            .locate(frames::main_scope(&self.tab), self.chain.to_vec(), 0)
             .await?
         else {
             return Ok(None);
@@ -279,9 +382,9 @@ impl LocatorCore {
             if matches!(origin, FrameOrigin::Include) {
                 frames::reveal_scope(&self.tab, &found.scope).await?;
             }
-            let script = build(&serde_json::to_string(&found.chain)?);
+            let script = build_chain_script(&found.chain, prefix, suffix_parts)?;
             let value = frames::eval_in(&self.tab, &found.scope, label, &script).await?;
-            let at = if matches!(origin, FrameOrigin::Include) {
+            let at = if matches!(origin, FrameOrigin::Include) && value.get("state").is_none() {
                 frames::settle_scope(&self.tab, &found.scope).await?;
                 frames::scope_origin(&self.tab, &found.scope).await?
             } else {
@@ -344,15 +447,13 @@ impl LocatorCore {
     }
 
     async fn check_strict(&self) -> Result<(), SeleniumBaseError> {
-        let picked = self
-            .chain
-            .last()
-            .is_some_and(|step| step.nth.is_some() || step.last);
+        let last = self.chain.last();
+        let picked = last.nth.is_some() || last.last;
         if !self.strict || picked {
             return Ok(());
         }
         let count = self
-            .count_in_frames(frames::main_scope(&self.tab), self.chain.clone(), 0)
+            .count_in_frames(frames::main_scope(&self.tab), self.chain.to_vec(), 0)
             .await?;
         if count > 1 {
             return Err(SeleniumBaseError::strict_mode_violation(
@@ -405,9 +506,10 @@ impl LocatorCore {
 
     pub(crate) async fn count(&self) -> Result<usize, SeleniumBaseError> {
         let (count, _) = self
-            .eval(
-                |chain| format!("__sbcdp.resolve({chain}).length"),
-                || Ok(json!(0)),
+            .eval_script(
+                "__sbcdp.resolve(",
+                &[").length"],
+                || Ok(Value::from(0)),
                 FrameOrigin::Skip,
             )
             .await?;
@@ -418,16 +520,21 @@ impl LocatorCore {
     }
 
     pub(crate) async fn is_in_state(&self, state: State) -> Result<bool, SeleniumBaseError> {
-        let probe = |chain: &str| match state {
-            State::Present => format!("__sbcdp.resolve({chain}).length > 0"),
-            State::Absent => format!("__sbcdp.resolve({chain}).length === 0"),
-            State::Visible => format!("__sbcdp.resolve({chain}).some(__sbcdp.visible)"),
-            State::Hidden => format!("!__sbcdp.resolve({chain}).some(__sbcdp.visible)"),
+        let (prefix, suffix) = match state {
+            State::Present => ("__sbcdp.resolve(", ").length > 0"),
+            State::Absent => ("__sbcdp.resolve(", ").length === 0"),
+            State::Visible => ("__sbcdp.resolve(", ").some(__sbcdp.visible)"),
+            State::Hidden => ("!__sbcdp.resolve(", ").some(__sbcdp.visible)"),
         };
         let none = matches!(state, State::Absent | State::Hidden);
         self.check_strict().await?;
         let (answer, _) = self
-            .eval(probe, || Ok(Value::Bool(none)), FrameOrigin::Skip)
+            .eval_script(
+                prefix,
+                &[suffix],
+                || Ok(Value::Bool(none)),
+                FrameOrigin::Skip,
+            )
             .await?;
         Ok(answer == Value::Bool(true))
     }
@@ -470,15 +577,71 @@ impl LocatorCore {
         }
     }
 
-    pub(crate) async fn actionable_center(&self) -> Result<Point, SeleniumBaseError> {
-        self.wait_actionable().await?;
-        let (center, origin) = self
-            .run_element("return __sbcdp.center(el);", FrameOrigin::Include)
+    const ACTIONABLE_CENTER_PREFIX: &'static str = "(() => { const els = __sbcdp.resolve(";
+    const ACTIONABLE_CENTER_SUFFIX: &'static str = "); \
+        if (els.length === 0) return { state: 'absent' }; \
+        if (!els.some(__sbcdp.visible)) return { state: 'hidden' }; \
+        return __sbcdp.center(els[0]); \
+    })()";
+
+    fn parse_actionable_probe(value: &Value, origin: Point) -> ActionableProbe {
+        match value.get("state").and_then(Value::as_str) {
+            Some("hidden") => ActionableProbe::Miss(ActionableMiss::Hidden),
+            Some("absent") => ActionableProbe::Miss(ActionableMiss::Absent),
+            _ => match (value["x"].as_f64(), value["y"].as_f64()) {
+                (Some(x), Some(y)) => ActionableProbe::Ready(Point {
+                    x: x + origin.x,
+                    y: y + origin.y,
+                }),
+                _ => ActionableProbe::Miss(ActionableMiss::Absent),
+            },
+        }
+    }
+
+    async fn poll_actionable_center(
+        &self,
+    ) -> Result<Result<Point, ActionableMiss>, SeleniumBaseError> {
+        let outcome = std::sync::Mutex::new(Err(ActionableMiss::Absent));
+        self.tab
+            .poll(self.timeout, || {
+                let outcome = &outcome;
+                async move {
+                    self.check_strict().await?;
+                    let (value, origin) = self
+                        .eval_script(
+                            Self::ACTIONABLE_CENTER_PREFIX,
+                            &[Self::ACTIONABLE_CENTER_SUFFIX],
+                            || Ok(json!({ "state": "absent" })),
+                            FrameOrigin::Include,
+                        )
+                        .await?;
+                    match Self::parse_actionable_probe(&value, origin) {
+                        ActionableProbe::Ready(point) => {
+                            *super::sync::locked(outcome) = Ok(point);
+                            Ok(true)
+                        }
+                        ActionableProbe::Miss(miss) => {
+                            *super::sync::locked(outcome) = Err(miss);
+                            Ok(false)
+                        }
+                    }
+                }
+            })
             .await?;
-        Ok(Point {
-            x: center["x"].as_f64().unwrap_or_default() + origin.x,
-            y: center["y"].as_f64().unwrap_or_default() + origin.y,
-        })
+        Ok(crate::common::poison::into_inner(outcome))
+    }
+
+    pub(crate) async fn actionable_center(&self) -> Result<Point, SeleniumBaseError> {
+        match self.poll_actionable_center().await? {
+            Ok(point) => Ok(point),
+            Err(ActionableMiss::Hidden) => Err(SeleniumBaseError::element_not_interactable(
+                self.to_string(),
+                format!("it was still not visible after {:?}", self.timeout),
+            )),
+            Err(ActionableMiss::Absent) => {
+                Err(SeleniumBaseError::element_not_found(self.to_string()))
+            }
+        }
     }
 
     pub(crate) async fn all(&self) -> Result<Vec<Self>, SeleniumBaseError> {
@@ -508,9 +671,10 @@ impl LocatorCore {
 
     pub(crate) async fn infos(&self) -> Result<Vec<ElementInfo>, SeleniumBaseError> {
         let (value, _) = self
-            .eval(
-                |chain| format!("__sbcdp.resolve({chain}).map(__sbcdp.info)"),
-                || Ok(json!([])),
+            .eval_script(
+                "__sbcdp.resolve(",
+                &[").map(__sbcdp.info)"],
+                || Ok(Value::Array(Vec::new())),
                 FrameOrigin::Skip,
             )
             .await?;
@@ -827,10 +991,9 @@ impl LocatorCore {
         let name = serde_json::to_string(name)?;
         let value = serde_json::to_string(value)?;
         self.check_strict().await?;
-        self.eval(
-            |chain| {
-                format!("__sbcdp.resolve({chain}).forEach(e => e.setAttribute({name}, {value}))")
-            },
+        self.eval_script(
+            "__sbcdp.resolve(",
+            &[").forEach(e => e.setAttribute(", &name, ", ", &value, "))"],
             || Ok(Value::Null),
             FrameOrigin::Skip,
         )
@@ -840,8 +1003,9 @@ impl LocatorCore {
 
     pub(crate) async fn remove(&self) -> Result<(), SeleniumBaseError> {
         self.check_strict().await?;
-        self.eval(
-            |chain| format!("__sbcdp.resolve({chain}).forEach(e => e.remove())"),
+        self.eval_script(
+            "__sbcdp.resolve(",
+            &[").forEach(e => e.remove())"],
             || Ok(Value::Null),
             FrameOrigin::Skip,
         )
@@ -929,18 +1093,17 @@ impl LocatorCore {
         &self,
         timeout: Duration,
     ) -> Result<bool, SeleniumBaseError> {
-        match self.with_timeout(timeout).wait_for(State::Visible).await {
-            Ok(()) => {}
-            Err(error) if error.is_wait_timeout() => return Ok(false),
-            Err(error) => return Err(error),
-        }
-        match self.with_timeout(Duration::ZERO).click().await {
-            Ok(()) => Ok(true),
+        let point = match self.with_timeout(timeout).poll_actionable_center().await {
+            Ok(Ok(point)) => point,
+            Ok(Err(_)) => return Ok(false),
             Err(error) if error.is_element_not_found() || error.is_element_not_interactable() => {
-                Ok(false)
+                return Ok(false);
             }
-            Err(error) => Err(error),
-        }
+            Err(error) => return Err(error),
+        };
+        self.traced("click", trace_no_detail, self.mouse().click(point))
+            .await?;
+        Ok(true)
     }
 
     pub(crate) async fn screen_rect(&self) -> Result<Rect, SeleniumBaseError> {
@@ -1050,5 +1213,399 @@ mod url_tests {
             absolute_url("https://example.com/a", None).as_deref(),
             Some("https://example.com/a")
         );
+    }
+}
+
+#[cfg(test)]
+mod actionable_center_tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use serde_json::{Value, json};
+
+    use crate::error::ErrorKind;
+    use crate::sb_cdp::browser::Browser;
+    use crate::sb_cdp::mock::MockCtrl;
+    use crate::sb_cdp::page::Page;
+
+    fn value(v: &Value) -> Value {
+        json!({ "result": { "value": v } })
+    }
+
+    fn exception(description: &str) -> Value {
+        json!({ "exceptionDetails": { "exception": { "description": description } } })
+    }
+
+    fn quick_page() -> (Page, MockCtrl) {
+        let (browser, mock) = Browser::new_mocked();
+        let page = Page::new(
+            browser,
+            Arc::from("T1"),
+            Arc::from("S1"),
+            Duration::from_millis(120),
+        );
+        (page, mock)
+    }
+
+    fn script_visible_element(mock: &MockCtrl, x: f64, y: f64) {
+        mock.on("Runtime.evaluate", move |params| {
+            let expr = params["expression"].as_str().unwrap_or_default();
+            if expr.contains("__sbcdp.search(") {
+                return Ok(value(&json!(1)));
+            }
+            if expr.contains("__sbcdp.center(") {
+                return Ok(value(&json!({ "x": x, "y": y, "covered": false })));
+            }
+            Ok(value(&Value::Null))
+        });
+    }
+
+    #[tokio::test]
+    async fn locator_actions_evaluate_visibility_and_center_in_one_cdp_call() {
+        let (page, mock) = quick_page();
+        script_visible_element(&mock, 120.0, 80.0);
+
+        let eval_count = || mock.calls_to("Runtime.evaluate").len();
+
+        let before = eval_count();
+        page.locator("host::shadow button")
+            .click()
+            .await
+            .expect("shadow click");
+        assert_eq!(eval_count() - before, 1, "click uses 1 Runtime.evaluate");
+        let expr = mock
+            .calls_to("Runtime.evaluate")
+            .pop()
+            .expect("eval recorded")
+            .params["expression"]
+            .as_str()
+            .expect("expression string")
+            .to_owned();
+        assert!(expr.contains("__sbcdp.resolve("), "{expr}");
+        assert!(expr.contains("__sbcdp.visible"), "{expr}");
+        assert!(expr.contains("__sbcdp.center("), "{expr}");
+        assert!(expr.contains("host::shadow button"), "{expr}");
+
+        let before = eval_count();
+        page.locator("#btn")
+            .double_click()
+            .await
+            .expect("double_click");
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "double_click uses 1 Runtime.evaluate"
+        );
+
+        let before = eval_count();
+        page.locator("#btn")
+            .right_click()
+            .await
+            .expect("right_click");
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "right_click uses 1 Runtime.evaluate"
+        );
+
+        let before = eval_count();
+        page.locator("#btn").hover().await.expect("hover");
+        assert_eq!(eval_count() - before, 1, "hover uses 1 Runtime.evaluate");
+
+        let before = eval_count();
+        page.locator("#btn")
+            .click_and_hold(Duration::from_millis(1))
+            .await
+            .expect("click_and_hold");
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "click_and_hold uses 1 Runtime.evaluate"
+        );
+
+        let before = eval_count();
+        assert!(
+            page.locator("#btn")
+                .click_if_visible()
+                .await
+                .expect("click_if_visible")
+        );
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "click_if_visible drops from 3 to 1 Runtime.evaluate"
+        );
+
+        let before = eval_count();
+        page.locator("#src")
+            .drag_to(&page.locator("#dst"))
+            .await
+            .expect("drag_to");
+        assert_eq!(
+            eval_count() - before,
+            2,
+            "drag_to uses 1 Runtime.evaluate per locator"
+        );
+
+        let before = eval_count();
+        page.locator("#only")
+            .strict()
+            .click()
+            .await
+            .expect("strict click");
+        assert_eq!(
+            eval_count() - before,
+            3,
+            "strict click uses 1 search + 1 blockedSteps + 1 combined eval (down from 6)"
+        );
+    }
+
+    #[tokio::test]
+    async fn hidden_absent_detached_and_offscreen_transitions_preserve_errors() {
+        // Hidden element times out as ElementNotInteractable with no extra fallback eval.
+        let (page, mock) = quick_page();
+        mock.on("Runtime.evaluate", |_| {
+            Ok(value(&json!({ "state": "hidden" })))
+        });
+        let error = page
+            .locator("#hidden")
+            .with_timeout(Duration::ZERO)
+            .click()
+            .await
+            .expect_err("hidden fails");
+        assert!(
+            matches!(error.kind(), ErrorKind::ElementNotInteractable { .. }),
+            "unexpected error: {error}"
+        );
+        assert_eq!(
+            mock.calls_to("Runtime.evaluate").len(),
+            1,
+            "timeout classifies hidden without an extra State::Present call"
+        );
+
+        // Absent element times out as ElementNotFound with no extra fallback eval.
+        let (page, mock) = quick_page();
+        mock.on("Runtime.evaluate", |_| {
+            Ok(value(&json!({ "state": "absent" })))
+        });
+        let error = page
+            .locator("#missing")
+            .with_timeout(Duration::ZERO)
+            .click()
+            .await
+            .expect_err("absent fails");
+        assert!(
+            matches!(error.kind(), ErrorKind::ElementNotFound { selector, .. } if selector == "#missing"),
+            "unexpected error: {error}"
+        );
+        assert_eq!(mock.calls_to("Runtime.evaluate").len(), 1);
+
+        // Element hidden on first poll, then detached on second poll, reports ElementNotFound.
+        let (page, mock) = quick_page();
+        let step = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&step);
+        mock.on("Runtime.evaluate", move |_| {
+            let state = if counter.fetch_add(1, Ordering::SeqCst) == 0 {
+                "hidden"
+            } else {
+                "absent"
+            };
+            Ok(value(&json!({ "state": state })))
+        });
+        let error = page
+            .locator("#detached")
+            .with_timeout(Duration::from_millis(80))
+            .click()
+            .await
+            .expect_err("detached fails");
+        assert!(
+            matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
+            "unexpected error: {error}"
+        );
+
+        // Element hidden/offscreen then becomes visible on poll 3 -> 3 total evals, not 4.
+        let (page, mock) = quick_page();
+        let step = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&step);
+        mock.on("Runtime.evaluate", move |_| {
+            let n = counter.fetch_add(1, Ordering::SeqCst);
+            if n < 2 {
+                Ok(value(&json!({ "state": "hidden" })))
+            } else {
+                Ok(value(&json!({ "x": 42.0, "y": 84.0, "covered": false })))
+            }
+        });
+        page.locator("#offscreen")
+            .with_timeout(Duration::from_secs(2))
+            .click()
+            .await
+            .expect("succeeds once visible");
+        assert_eq!(mock.calls_to("Runtime.evaluate").len(), 3);
+        let pressed = mock
+            .calls_to("Input.dispatchMouseEvent")
+            .into_iter()
+            .find(|c| c.params["type"] == "mousePressed")
+            .expect("mousePressed sent");
+        assert_eq!(pressed.params["x"], json!(42.0));
+        assert_eq!(pressed.params["y"], json!(84.0));
+    }
+
+    #[tokio::test]
+    async fn zero_size_nav_race_invalid_selector_and_click_if_visible_edge_cases() {
+        // Zero-size after scrollIntoView fails immediately without polling.
+        let (page, mock) = quick_page();
+        mock.on("Runtime.evaluate", |_| {
+            Ok(exception(
+                "Error: sbcdp:not-interactable:the element has no size",
+            ))
+        });
+        let error = page
+            .locator("#collapsed")
+            .with_timeout(Duration::from_secs(2))
+            .click()
+            .await
+            .expect_err("zero-size fails");
+        assert!(
+            matches!(error.kind(), ErrorKind::ElementNotInteractable { reason, .. } if reason.contains("no size")),
+            "unexpected error: {error}"
+        );
+        assert_eq!(mock.calls_to("Runtime.evaluate").len(), 1);
+
+        // click_if_visible suppresses zero-size / hidden / absent in 1 eval with no clicks.
+        let (page, mock) = quick_page();
+        mock.on("Runtime.evaluate", |_| {
+            Ok(exception(
+                "Error: sbcdp:not-interactable:the element has no size",
+            ))
+        });
+        assert!(
+            !page
+                .locator("#collapsed")
+                .click_if_visible()
+                .await
+                .expect("zero-size returns false")
+        );
+        assert_eq!(mock.calls_to("Runtime.evaluate").len(), 1);
+        assert_eq!(mock.calls_to("Input.dispatchMouseEvent").len(), 0);
+
+        // Navigation race retries cleanly and succeeds on the next probe.
+        let (page, mock) = quick_page();
+        let step = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&step);
+        mock.on("Runtime.evaluate", move |_| {
+            if counter.fetch_add(1, Ordering::SeqCst) == 0 {
+                Ok(exception("Error: Execution context was destroyed."))
+            } else {
+                Ok(value(&json!({ "x": 15.0, "y": 25.0, "covered": false })))
+            }
+        });
+        page.locator("#nav")
+            .with_timeout(Duration::from_secs(2))
+            .hover()
+            .await
+            .expect("recovers after navigation race");
+        assert_eq!(mock.calls_to("Runtime.evaluate").len(), 2);
+
+        // Invalid selector fails immediately in 1 eval.
+        let (page, mock) = quick_page();
+        mock.on("Runtime.evaluate", |_| {
+            Ok(exception("SyntaxError: 'div[' is not a valid selector."))
+        });
+        let error = page
+            .locator("div[")
+            .with_timeout(Duration::from_secs(2))
+            .click()
+            .await
+            .expect_err("invalid selector fails");
+        assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)));
+        assert_eq!(mock.calls_to("Runtime.evaluate").len(), 1);
+    }
+
+    fn script_cross_origin_frame(mock: &MockCtrl, center_reply: Value) {
+        mock.on("Runtime.evaluate", move |params| {
+            let expr = params["expression"].as_str().unwrap_or_default();
+            if expr.contains("__sbcdp.blockedSteps(") {
+                return Ok(value(&json!([1])));
+            }
+            if expr.contains("__sbcdp.blockedFrame(") {
+                return Ok(json!({ "result": { "objectId": "frame-obj" } }));
+            }
+            if expr.contains("iframe#f") {
+                return Ok(exception("Error: sbcdp:frames"));
+            }
+            if expr.contains("__sbcdp.center(") {
+                return Ok(value(&center_reply));
+            }
+            Ok(value(&json!(1)))
+        });
+        mock.reply("DOM.describeNode", json!({ "node": { "frameId": "F2" } }));
+        mock.reply(
+            "Page.createIsolatedWorld",
+            json!({ "executionContextId": 9 }),
+        );
+        mock.on("Runtime.callFunctionOn", |params| {
+            let func = params["functionDeclaration"].as_str().unwrap_or_default();
+            Ok(if func.contains("frameOrigin") {
+                value(&json!({ "x": 30.0, "y": 100.0 }))
+            } else {
+                json!({})
+            })
+        });
+    }
+
+    #[tokio::test]
+    async fn cross_origin_iframe_enters_frame_once_for_actionable_center() {
+        let (page, mock) = quick_page();
+        script_cross_origin_frame(&mock, json!({ "x": 12.0, "y": 18.0, "covered": false }));
+
+        page.locator("iframe#f")
+            .locator("#b")
+            .click()
+            .await
+            .expect("iframe click");
+
+        assert_eq!(
+            mock.calls_to("Page.createIsolatedWorld").len(),
+            1,
+            "frame is entered once instead of twice"
+        );
+        assert_eq!(mock.calls_to("DOM.describeNode").len(), 1);
+        assert_eq!(mock.calls_to("Runtime.releaseObject").len(), 1);
+        let pressed = mock
+            .calls_to("Input.dispatchMouseEvent")
+            .into_iter()
+            .find(|c| c.params["type"] == "mousePressed")
+            .expect("mousePressed");
+        assert_eq!(pressed.params["x"], json!(42.0));
+        assert_eq!(pressed.params["y"], json!(118.0));
+    }
+
+    #[tokio::test]
+    async fn hidden_element_in_iframe_skips_scope_origin_and_clicks() {
+        let (page, mock) = quick_page();
+        script_cross_origin_frame(&mock, json!({ "state": "hidden" }));
+
+        let error = page
+            .locator("iframe#f")
+            .locator("#hidden")
+            .with_timeout(Duration::ZERO)
+            .click()
+            .await
+            .expect_err("hidden in frame fails");
+        assert!(matches!(
+            error.kind(),
+            ErrorKind::ElementNotInteractable { .. }
+        ));
+        let origin_calls = mock
+            .calls_to("Runtime.callFunctionOn")
+            .into_iter()
+            .filter(|c| {
+                c.params["functionDeclaration"]
+                    .as_str()
+                    .is_some_and(|f| f.contains("frameOrigin"))
+            })
+            .count();
+        assert_eq!(origin_calls, 0, "hidden probe skips scope_origin");
     }
 }

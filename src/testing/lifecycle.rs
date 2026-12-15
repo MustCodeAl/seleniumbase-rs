@@ -116,6 +116,10 @@ pub trait Finalizer: Send + Sync {
 }
 
 /// The run configuration of one test, read once from the settings.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "mirrors the independent CLI and settings switches for one test run"
+)]
 #[derive(Clone, Debug)]
 pub(crate) struct Plan {
     /// The id of the test; it names the evidence folder.
@@ -175,7 +179,7 @@ impl Plan {
     ) -> Result<Self> {
         let test = &settings.test;
         let seconds = |name: &str, value: f64| {
-            Duration::try_from_secs_f64(value).map_err(|_| {
+            Duration::try_from_secs_f64(value).map_err(|_err| {
                 SeleniumBaseError::invalid_config(format!(
                     "{name}: expected a number of seconds, 0 or more, not {value}"
                 ))
@@ -495,7 +499,11 @@ impl Lifecycle<'_> {
         message: &str,
         failure: Option<&SeleniumBaseError>,
     ) -> Result<PromptOutcome> {
-        let mut scene = self.plan.spot.clone().map(Scene::at).unwrap_or_default();
+        let mut scene = self
+            .plan
+            .spot
+            .clone()
+            .map_or_else(Scene::default, Scene::at);
         if let Some(error) = failure {
             scene = scene
                 .into_builder()
@@ -569,10 +577,9 @@ impl Lifecycle<'_> {
         }
         {
             let outcome = match (&plugin_failure, skipped, ended) {
-                (Some(error), _, _) => Outcome::Failed(error),
+                (Some(error), _, _) | (None, None, Err(error)) => Outcome::Failed(error),
                 (None, Some(reason), _) => Outcome::Skipped(reason),
                 (None, None, Ok(())) => Outcome::Passed,
-                (None, None, Err(error)) => Outcome::Failed(error),
             };
             if matches!(outcome, Outcome::Passed) && plan.save_screenshot && !plan.no_screenshot {
                 evidence::take_pass(&plan.logs_dir, &self.subject(started), &*case).await;
@@ -725,6 +732,10 @@ mod tests {
         }
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "test fake implements async TestCase synchronously"
+    )]
     impl TestCase for FakeCase {
         async fn close(&mut self) -> Result<()> {
             self.events.push("close");
@@ -901,13 +912,14 @@ mod tests {
         }
 
         fn files(&self) -> HashSet<String> {
-            std::fs::read_dir(self.folder())
-                .map(|entries| {
+            std::fs::read_dir(self.folder()).map_or_else(
+                |_| HashSet::new(),
+                |entries| {
                     entries
                         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
                         .collect()
-                })
-                .unwrap_or_default()
+                },
+            )
         }
     }
 

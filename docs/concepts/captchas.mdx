@@ -65,10 +65,18 @@ Almost every vendor uses the same three steps:
 
 ```mermaid
 sequenceDiagram
-    participant P as Your page
-    participant W as Vendor widget
-    participant S as Your server
-    participant V as Vendor siteverify
+    box rgba(206, 66, 43, 0.08)
+        participant P as Your page
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant W as Vendor widget
+    end
+    box rgba(206, 66, 43, 0.08)
+        participant S as Your server
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant V as Vendor siteverify
+    end
     P->>W: loads the widget with the public site key
     W->>W: runs its checks, maybe shows a puzzle
     W-->>P: a short-lived token, written into the form

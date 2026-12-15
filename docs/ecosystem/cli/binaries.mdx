@@ -1,0 +1,90 @@
+---
+title: "MCP & Developer Binaries (sbrs-mcp, sbrs-dev)"
+sidebarTitle: "sbrs-mcp & sbrs-dev"
+description: "CLI reference for the companion workspace binaries in seleniumbase-rs-cli: sbrs-mcp (MCP server, client, and installer) and sbrs-dev (plugin scaffolding and validation)."
+keywords: ["sbrs-mcp", "sbrs-dev", "mcp", "cli", "plugin", "binaries"]
+---
+
+`crates/cli` (`seleniumbase-rs-cli`) builds three binaries:
+
+| Binary | Required feature | Role |
+|---|---|---|
+| `sbrs` | *(default)* | Main browser automation, test runner, and recording CLI. See [CLI usage](/ecosystem/cli/usage) and [CLI reference](/ecosystem/cli/reference). |
+| `sbrs-mcp` | `mcp-server` *(on by default)* | Model Context Protocol server (stdio & streamable HTTP), MCP client (`mcp-client`), and editor/IDE installer. |
+| `sbrs-dev` | *(default)* | Developer CLI for authoring, previewing, and validating `seleniumbase-rs` plugins. |
+
+---
+
+## `sbrs-mcp`
+
+Without a subcommand, `sbrs-mcp` serves one of four MCP toolsets (`cdp`, `driver`, `sb`, `dev`). With a subcommand, it manages client registrations or invokes tools from the command line.
+
+### Server flags
+
+| Flag | Env var | Description |
+|---|---|---|
+| `--server <cdp\|driver\|sb\|dev>` | `SB_MCP_SERVER` | Toolset to serve (`sb` is the default; `dev` starts no browser). |
+| `--plugin <NAME>` | `SB_PLUGINS` | Enable a built-in plugin on every browser the server starts (repeatable). |
+| `--plugin-opt <NAME.KEY=VALUE>` | - | Override a plugin option with a TOML value (repeatable). |
+| `--transport <stdio\|http>` | `SB_MCP_TRANSPORT` | Transport mode (`stdio` by default; `--listen` implies `http`). |
+| `--listen <ADDR>` | `SB_MCP_LISTEN` | Serve streamable HTTP at `http://ADDR/path` (default `127.0.0.1:8931`; port `0` picks a free port). |
+| `--path <PATH>` | `SB_MCP_PATH` | HTTP endpoint path (default `/mcp`). |
+| `--token-file <FILE>` | `SB_MCP_TOKEN_FILE`, `SB_MCP_TOKEN` | Read bearer token for HTTP clients from `FILE` (wins over `SB_MCP_TOKEN`; no `--token` flag is accepted on the CLI to avoid exposing secrets in process listings). |
+| `--no-token` | `SB_MCP_NO_TOKEN` | Serve HTTP without a bearer token on loopback addresses only. |
+| `--allow-origin <ORIGIN>` | `SB_MCP_ALLOW_ORIGIN` | Allow browser requests from `scheme://host[:port]` (repeatable). |
+| `--allow-host <HOST>` | `SB_MCP_ALLOW_HOST` | Accept `HOST` in the HTTP `Host` header beyond `localhost` (repeatable). |
+| `--max-sessions <N>` | `SB_MCP_MAX_SESSIONS` | Maximum concurrent HTTP browser sessions (default `4`). |
+
+### Subcommands
+
+| Subcommand | Description |
+|---|---|
+| `install <CLIENT>...` | Register `sbrs-mcp` (`NAME` and `NAME-dev`) in MCP clients (`claude-code`, `claude-desktop`, `codex`, `cursor`, `gemini-cli`, `grok`, `opencode`, `vscode`, `zed`). |
+| `uninstall <CLIENT>...` | Remove `sbrs-mcp` entries from MCP clients. |
+| `clients` | List supported MCP clients, config paths, and registration status. |
+| `repair` | Diagnose and fix broken `sbrs-mcp` client registrations (supports `--dry-run`). |
+| `upgrade` *(alias `update`)* | Rewrite client registrations to the current binary and print/run (`--run`) the upgrade command. |
+| `tools` *(feature `mcp-client`)* | List tools of an MCP server or inspect a tool schema (`--server`, `--url`, or `--connect`). |
+| `call` *(feature `mcp-client`)* | Call an MCP tool with JSON arguments (`sbrs-mcp call --server dev find_api '{"query":"click"}'`). |
+| `batch` *(feature `mcp-client`)* | Run a batch of MCP tool calls. |
+| `resources` / `read` *(feature `mcp-client`)* | List or read MCP resources. |
+| `prompts` / `prompt` *(feature `mcp-client`)* | List or render MCP prompts. |
+
+---
+
+## `sbrs-dev`
+
+`sbrs-dev` keeps plugin authoring workflows separate from runtime plugin management in `sbrs plugin`.
+
+### `sbrs-dev plugin` subcommands
+
+| Command | Description |
+|---|---|
+| `sbrs-dev plugin new [NAME]` | Scaffold a new `seleniumbase-rs-plugin` crate (opens the Ratatui TUI wizard by default when built with `tui`; pass `--no-tui` for non-interactive mode). |
+| `sbrs-dev plugin preview <NAME>` | Render the scaffold files in memory and print them to stdout without writing to disk. |
+| `sbrs-dev plugin check [PATH]` | Validate a local plugin crate directory (`Cargo.toml` and `src/lib.rs`). |
+
+### Common scaffolding flags (`new` and `preview`)
+
+| Flag | Default | Options |
+|---|---|---|
+| `--template` | `library` | `library`, `cli` |
+| `--backend` | - | `cdp`, `webdriver` |
+| `--focus` | `general` | `general`, `cli`, `scraping` |
+| `--integrations` | - | `mcp`, `ci`, or `mcp,ci` |
+| `--headless` | `false` | Enable headless mode by default |
+| `--dev-env` | `cargo` | `cargo`, `mise`, `docker`, `gitlab-ci`, `github-actions` |
+| `--ai-agent` | `none` | `none`, `cursor`, `claude-code`, `gemini`, `antigravity`, `codex` |
+| `--ide` | `cursor` | `cursor`, `vscode`, `zed`, `clion`, `neovim`, `helix` |
+| `--target-env` | `local` | `local`, `docker`, `cloud` |
+
+```sh Terminal
+sbrs-dev plugin new my-plugin --template library --backend cdp --focus scraping --no-tui
+sbrs-dev plugin preview my-plugin --focus cli
+sbrs-dev plugin check ./my-plugin
+```
+
+## See also
+
+- [CLI Rust API reference](/api/cli) for `seleniumbase_rs::cli` (`plugin_scaffold`, `plugin_manager`, `devtools`).
+- [MCP server](/ecosystem/mcp/server) for toolset details and HTTP security.

@@ -196,11 +196,14 @@ impl usage::Run for DevPluginPreviewArgs {
     fn run(self) -> Self::Output {
         let opts = self.common.into_options(self.name, None);
         let (files, instructions) = plugin_scaffold::render_plugin_files(&opts)?;
-        let mut out = std::io::stdout().lock();
         for (path, content) in files {
-            writeln!(out, "=== {} ===\n{}", path.display(), content)?;
+            println!("=== {} ===", path.display());
+            style::write_file_snippet_stdout(&content, &path, /* line_numbers = */ false)?;
+            if !content.ends_with('\n') {
+                println!();
+            }
         }
-        writeln!(out, "{instructions}")?;
+        println!("{instructions}");
         Ok(0)
     }
 }

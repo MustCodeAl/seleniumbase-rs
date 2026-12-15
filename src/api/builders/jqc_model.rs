@@ -678,13 +678,13 @@ fn form_dialog_script(message: &str, buttons: &[ResolvedButton], style: &JqcDefa
     )
 }
 
-/// What MasterQA's YES / PASS button stores as the answer.
+/// What `MasterQA`'s YES / PASS button stores as the answer.
 pub(crate) const MASTERQA_PASS: &str = "Success!";
 
-/// What MasterQA's NO / FAIL button stores as the answer.
+/// What `MasterQA`'s NO / FAIL button stores as the answer.
 pub(crate) const MASTERQA_FAIL: &str = "Failure!";
 
-/// The script that opens MasterQA's check number `count`, asking `question`
+/// The script that opens `MasterQA`'s check number `count`, asking `question`
 /// (HTML), as Python's `MasterQA.__jq_confirm_dialog` does: a 32.5% wide
 /// `bootstrap` box with a green YES / PASS button (keys `y`, `p`, `1`) and a
 /// red NO / FAIL button (keys `n`, `f`, `2`).
@@ -753,8 +753,7 @@ impl Request<'_> {
         let style = resolve_style(&self.defaults, &self.options)?;
         let last = buttons
             .last()
-            .map(|button| button.text.clone())
-            .unwrap_or_default();
+            .map_or_else(String::new, |button| button.text.clone());
         Ok(match self.kind {
             Kind::Button => Prepared {
                 script: button_dialog_script(self.message, &buttons, &style),
@@ -789,11 +788,9 @@ impl Request<'_> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use crate::api::jqc_model::*;
-    use crate::error::SeleniumBaseError;
-    use crate::js_code::quote;
 
     fn message_of<T: std::fmt::Debug>(result: Result<T, SeleniumBaseError>) -> String {
         match result.map_err(SeleniumBaseError::into_kind) {
@@ -936,7 +933,7 @@ mod tests {
         assert_eq!(shortcut_keys(2, 1, "Yes"), ["y", "1"]);
         assert_eq!(shortcut_keys(2, 2, "NO"), ["n", "2"]);
         assert_eq!(shortcut_keys(3, 3, "Maybe"), ["3"]);
-        assert!(shortcut_keys(12, 10, "Ten").is_empty());
+        assert_eq!(shortcut_keys(12, 10, "Ten"), [] as [&str; 0]);
         assert_eq!(shortcut_keys(12, 11, "yes"), ["y"]);
     }
 

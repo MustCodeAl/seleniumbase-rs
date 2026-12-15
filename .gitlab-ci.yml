@@ -25,7 +25,7 @@
 #   release:windows    the `.zip` for Windows x86_64 on a hosted Windows runner
 #   kani               scheduled or MANUAL: the Kani proof harnesses
 #   fuzz               scheduled or MANUAL: every cargo-fuzz target in fuzz/ for FUZZ_SECONDS each
-#   bench              scheduled or MANUAL: cargo bench harnesses (cpu, cdp_latency, cdp_profile, alloc) with output artifacts
+#   bench              scheduled or MANUAL: multi-engine headless + headed benchmarks (Rust, Python 3.14, Node LTS) + doc sync artifacts
 #   diagrams           scheduled or MANUAL: native Rust Mermaid diagram validation (tools/diagrams)
 #   release:github     attaches release artifacts to the GitHub release on tags (with GH_PAT) or web
 #
@@ -151,7 +151,7 @@ variables:
 .rust:
   image: rust:${RUST_VERSION}-bookworm
   variables:
-    MISE_ENABLE_TOOLS: rust
+    MISE_ENABLE_TOOLS: rust,cargo-nextest
   before_script:
     - !reference [.mise_install]
     - mise exec -- rustup component add clippy rustfmt
@@ -197,6 +197,7 @@ variables:
     MBX_GC_INCREMENTAL_MAX_SIZE: "0B"
     MBX_GC_STORE_RESERVE_SIZE: "4GiB"
     MBX_GC_AUTO: "0"
+    MBX_SCHEDULER_TESTS: "1"
     MBX_SUMMARY: "ci"
   before_script:
     - !reference [.rust, before_script]
@@ -246,7 +247,8 @@ test:
     - rm -rf target
     - mise run test-cdp
     - rm -rf target
-    - mise exec -- cargo test --no-fail-fast --features "$FEATURES"
+    - mise exec -- cargo nextest run --no-fail-fast --features "$FEATURES"
+    - mise exec -- cargo test --doc --features "$FEATURES"
     - rm -rf target
     - RUSTDOCFLAGS="-D warnings" mise exec -- cargo doc --no-deps --features "$FEATURES"
 
@@ -312,6 +314,7 @@ docs-drift:
     - !reference [.mise_install]
   script:
     - mise run check-docs
+    - mise exec -- python3 -I -B scripts/update_benchmarks_doc.py --check
     - mise exec -- python3 -I -B -m unittest discover -s scripts -p 'test_*.py' -v
 
 # The Docs7 check (every page builds as MDX, the navigation and the layout trees are current)
@@ -527,16 +530,20 @@ fuzz:
     paths:
       - fuzz/artifacts/
 
-# Runs the benchmark harnesses (`cargo bench --features "test-util profiling"` for `cpu`,
-# `cdp_latency`, and `cdp_profile`, plus `alloc` with `mcp-server test-util`) on GitLab's Linux
-# runners and saves the tables as CI artifacts so benchmarks do not have to run locally on an
-# 8 GB Mac. Automatic on scheduled pipelines; manual on merge-request, branch, web, and API
-# pipelines.
+# Runs the multi-engine headless and headed (under `xvfb-run -a`) Rust (`cdp_latency`,
+# `webdriver_latency`, `playwright_latency`, `cpu`, `cdp_profile`, `alloc`), Python 3.14
+# (`seleniumbase`, `playwright`, `selenium`), and Node LTS (`playwright`, `puppeteer`,
+# `selenium-webdriver`) benchmark harnesses on GitLab's Linux runners, renders updated Markdown
+# tables via `scripts/update_benchmarks_doc.py`, saves `bench_output/` artifacts +
+# `benchmarks-update.patch`, and optionally opens/updates a GitHub PR on scheduled runs when
+# `GH_PAT` is set (or `SB_AUTO_UPDATE_BENCH_PR=true`).
 bench:
   stage: test
   extends:
     - .rust
     - .mbx_cache
+  variables:
+    MISE_ENABLE_TOOLS: rust,python,node
   cache:
     policy: pull
   rules:
@@ -546,24 +553,108 @@ bench:
   timeout: 2h
   before_script:
     - apt-get update -qq
-    - apt-get install -y -qq --no-install-recommends chromium chromium-driver ca-certificates python3-venv
+    - apt-get install -y -qq --no-install-recommends chromium chromium-driver xvfb ca-certificates jq git
     - !reference [.mbx_cache, before_script]
     - mkdir -p /etc/chromium.d
     - echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage"' > /etc/chromium.d/zz-no-sandbox
     - chromium --version
+    - mise exec -- python3 --version
+    - mise exec -- node --version
   script:
     - |
       set -o pipefail
       mkdir -p bench_output
-      mise exec -- cargo bench --features "test-util profiling" 2>&1 | tee bench_output/bench-profiling.txt
+      CHROME_BIN=$(command -v chromium || command -v chromium-browser || command -v google-chrome || true)
+      CHROMEDRIVER_BIN=$(command -v chromedriver || command -v chromium-driver || true)
+      export CHROME_BIN CHROMEDRIVER_BIN
+
+      mise exec -- cargo bench --bench cpu --features "test-util profiling" 2>&1 | tee bench_output/cpu.txt
+      mise exec -- cargo bench --bench cdp_profile --features "profiling test-util" 2>&1 | tee bench_output/cdp-profile.txt
       mise exec -- cargo bench --bench alloc --features "mcp-server test-util" 2>&1 | tee bench_output/alloc.txt
+
+      # Headless Rust multi-engine benchmarks.
+      SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-cdp-headless.json" \
+        mise exec -- cargo bench --bench cdp_latency 2>&1 | tee bench_output/rust-cdp-headless.txt
+      SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-webdriver-headless.json" \
+        mise exec -- cargo bench --bench webdriver_latency 2>&1 | tee bench_output/rust-webdriver-headless.txt
+      SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-playwright-headless.json" \
+        mise exec -- cargo bench -p seleniumbase-rs-playwright --bench playwright_latency 2>&1 | tee bench_output/rust-playwright-headless.txt
+
+      # Headed Rust multi-engine benchmarks under Xvfb.
+      SB_BENCH_HEADED=1 SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-cdp-headed.json" \
+        xvfb-run -a -s "-screen 0 1920x1080x24" \
+        mise exec -- cargo bench --bench cdp_latency -- --headed 2>&1 | tee bench_output/rust-cdp-headed.txt || true
+      SB_BENCH_HEADED=1 SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-webdriver-headed.json" \
+        xvfb-run -a -s "-screen 0 1920x1080x24" \
+        mise exec -- cargo bench --bench webdriver_latency -- --headed 2>&1 | tee bench_output/rust-webdriver-headed.txt || true
+      SB_BENCH_HEADED=1 SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-playwright-headed.json" \
+        xvfb-run -a -s "-screen 0 1920x1080x24" \
+        mise exec -- cargo bench -p seleniumbase-rs-playwright --bench playwright_latency -- --headed 2>&1 | tee bench_output/rust-playwright-headed.txt || true
+
+      # Python 3.14 headless + headed benchmarks (SeleniumBase, Playwright, Selenium).
       (
-        python3 -m venv /tmp/sb-py-bench
-        /tmp/sb-py-bench/bin/pip install --quiet seleniumbase
-        /tmp/sb-py-bench/bin/python scripts/bench_python_seleniumbase.py 2>&1 | tee bench_output/python-seleniumbase.txt
+        mise exec -- python3 -m venv /tmp/sb-py-bench
+        /tmp/sb-py-bench/bin/pip install --quiet --upgrade pip
+        /tmp/sb-py-bench/bin/pip install --quiet seleniumbase playwright selenium
+        /tmp/sb-py-bench/bin/python scripts/bench_python_seleniumbase.py \
+          --mode headless \
+          --json-out "$CI_PROJECT_DIR/bench_output/python-frameworks-headless.json" \
+          2>&1 | tee bench_output/python-frameworks-headless.txt
+        xvfb-run -a -s "-screen 0 1920x1080x24" \
+          /tmp/sb-py-bench/bin/python scripts/bench_python_seleniumbase.py \
+          --mode headed \
+          --json-out "$CI_PROJECT_DIR/bench_output/python-frameworks-headed.json" \
+          2>&1 | tee bench_output/python-frameworks-headed.txt
         rm -rf /tmp/sb-py-bench
       ) || true
+
+      # Node LTS headless + headed benchmarks (Playwright, Puppeteer, Selenium WebDriver).
+      (
+        mkdir -p /tmp/sb-js-bench
+        cd /tmp/sb-js-bench
+        PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 PUPPETEER_SKIP_DOWNLOAD=1 \
+          mise exec -- npm install --no-save --silent playwright-core puppeteer-core selenium-webdriver
+        NODE_PATH=/tmp/sb-js-bench/node_modules \
+          mise exec -- node "$CI_PROJECT_DIR/scripts/bench_js_frameworks.mjs" \
+          --mode headless \
+          --json-out "$CI_PROJECT_DIR/bench_output/js-frameworks-headless.json" \
+          2>&1 | tee "$CI_PROJECT_DIR/bench_output/js-frameworks-headless.txt"
+        NODE_PATH=/tmp/sb-js-bench/node_modules \
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+          mise exec -- node "$CI_PROJECT_DIR/scripts/bench_js_frameworks.mjs" \
+          --mode headed \
+          --json-out "$CI_PROJECT_DIR/bench_output/js-frameworks-headed.json" \
+          2>&1 | tee "$CI_PROJECT_DIR/bench_output/js-frameworks-headed.txt"
+        cd "$CI_PROJECT_DIR"
+        rm -rf /tmp/sb-js-bench
+      ) || true
+
       pkill -f chromium || true
+
+      mise exec -- python3 -I -B scripts/update_benchmarks_doc.py --input-dir bench_output --write
+      git diff -- docs/why-rust/benchmarks.mdx docs/README.mdx > bench_output/benchmarks-update.patch
+
+      if [ -s bench_output/benchmarks-update.patch ] && [ -n "${GH_PAT:-}" ] && { [ "$CI_PIPELINE_SOURCE" = "schedule" ] || [ "${SB_AUTO_UPDATE_BENCH_PR:-false}" = "true" ]; }; then
+        git config user.name "seleniumbase-rs-bot"
+        git config user.email "bot@seleniumbase-rs.invalid"
+        PR_BRANCH="chore/auto-update-benchmarks"
+        GITHUB_REPO="${GITHUB_REPO:-MustCodeAl/seleniumbase-rs}"
+        git checkout -B "$PR_BRANCH"
+        git add docs/why-rust/benchmarks.mdx docs/README.mdx
+        git commit -m "docs(benchmarks): refresh multi-engine benchmark tables"
+        git push --force "https://x-access-token:${GH_PAT}@github.com/${GITHUB_REPO}.git" "HEAD:${PR_BRANCH}" >/dev/null 2>&1
+        PR_PAYLOAD=$(jq -n \
+          --arg title "docs(benchmarks): refresh multi-engine benchmark tables" \
+          --arg head "$PR_BRANCH" \
+          --arg base "main" \
+          --arg body "Automated multi-engine benchmark refresh from GitLab CI bench run \`${CI_COMMIT_SHORT_SHA}\`." \
+          '{title: $title, head: $head, base: $base, body: $body}')
+        curl -fsSL -X POST \
+          -H "Authorization: Bearer ${GH_PAT}" \
+          -H "Accept: application/vnd.github+json" \
+          "https://api.github.com/repos/${GITHUB_REPO}/pulls" \
+          -d "$PR_PAYLOAD" >/dev/null || true
+      fi
   artifacts:
     name: "seleniumbase-rs-bench-${CI_COMMIT_SHORT_SHA}"
     when: always

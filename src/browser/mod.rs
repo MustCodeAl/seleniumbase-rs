@@ -14,6 +14,7 @@ pub use crate::base::devtools;
 pub(crate) mod dialogs;
 #[cfg(feature = "webdriver")]
 pub(crate) mod download_progress;
+/// WebDriver binary download and archive extraction helpers.
 #[cfg(feature = "webdriver")]
 pub mod downloader;
 pub use crate::base::downloads;

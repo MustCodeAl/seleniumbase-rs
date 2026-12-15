@@ -60,8 +60,15 @@ pub struct Events {
 
 impl Events {
     /// Keeps only the events that belong to one tab's session.
+    #[cfg(feature = "plugins")]
     pub(crate) fn for_session(mut self, session: &str) -> Self {
-        self.session = Some(session.into());
+        self.session = Some(Arc::from(session));
+        self
+    }
+
+    /// Keeps only the events that belong to one tab's session, reusing an existing `Arc<str>`.
+    pub(crate) fn for_session_arc(mut self, session: Arc<str>) -> Self {
+        self.session = Some(session);
         self
     }
 
@@ -262,7 +269,7 @@ impl Client {
             Link::Ws(ws) => ws.send(method, params, session_id).await,
             Link::Channel(channel) => channel.send(method, params, session_id).await,
             #[cfg(any(test, feature = "test-util"))]
-            Link::Mock(ctrl) => match ctrl.handle(method, &params, session_id) {
+            Link::Mock(ctrl) => match ctrl.handle(method, params, session_id) {
                 Ok(value) => Ok(value),
                 Err(message) => Err(SeleniumBaseError::cdp_driver(format!(
                     "{method}: {message}"
@@ -293,7 +300,7 @@ impl Client {
                 let mut results = Vec::with_capacity(commands.len());
                 let mut first_error = None;
                 for (method, params) in commands {
-                    match ctrl.handle(method, &params, session_id) {
+                    match ctrl.handle(method, params, session_id) {
                         Ok(result) => results.push(result),
                         Err(message) => {
                             first_error.get_or_insert_with(|| {
@@ -489,7 +496,7 @@ async fn read_loop(
         match frame {
             Ok(Message::Text(text)) => {
                 if let Ok(value) = serde_json::from_str::<Value>(&text) {
-                    dispatch(&value, &pending, &events);
+                    dispatch(value, &pending, &events);
                 }
             }
             Ok(Message::Close(_)) | Err(_) => break,
@@ -549,12 +556,12 @@ mod tests {
     fn a_response_completes_only_the_request_it_answers() {
         let (pending, mut rx) = pending_with(7);
         let (events, _keep) = broadcast::channel(4);
-        dispatch(&json!({"id": 99, "result": {}}), &pending, &events);
+        dispatch(json!({"id": 99, "result": {}}), &pending, &events);
         assert!(
             rx.try_recv().is_err(),
             "an unrelated response must not complete request 7"
         );
-        dispatch(&json!({"id": 7, "result": {"ok": true}}), &pending, &events);
+        dispatch(json!({"id": 7, "result": {"ok": true}}), &pending, &events);
         assert_eq!(rx.try_recv().unwrap().unwrap(), json!({"ok": true}));
         assert!(pending.lock().unwrap().is_empty());
     }
@@ -564,7 +571,7 @@ mod tests {
         let (pending, mut rx) = pending_with(1);
         let (events, _keep) = broadcast::channel(4);
         dispatch(
-            &json!({"id": 1, "error": {"code": -32000, "message": "No node with given id"}}),
+            json!({"id": 1, "error": {"code": -32000, "message": "No node with given id"}}),
             &pending,
             &events,
         );
@@ -576,7 +583,7 @@ mod tests {
         let (pending, _rx) = pending_with(1);
         let (events, mut sub) = broadcast::channel(4);
         dispatch(
-            &json!({"method": "Page.loadEventFired", "params": {"timestamp": 1.5}, "sessionId": "S1"}),
+            json!({"method": "Page.loadEventFired", "params": {"timestamp": 1.5}, "sessionId": "S1"}),
             &pending,
             &events,
         );

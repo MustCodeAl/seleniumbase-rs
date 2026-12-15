@@ -69,6 +69,11 @@ flowchart LR
     W -- "CGI, FastCGI<br/>or HTTP" --> A["App server<br/>your backend code"]
     A --> DB[("Database")]
     A --> C[("Cache<br/>such as Redis")]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class P,D,C base
+    class B,E,W,A,DB remote
 ```
 
 *One request from a browser to the data. Small sites skip most of the boxes;
@@ -129,6 +134,13 @@ flowchart LR
         RP --> B1["App server 1"]
         RP --> B2["App server 2"]
     end
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class FP,S1,RP base
+    class C1,C2,B1,B2 remote
+    style FWD fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
+    style REV fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
 ```
 
 *A forward proxy hides the client from the site. A reverse proxy hides the
@@ -385,9 +397,13 @@ An HTML form is the oldest way to reach a back end, and many pages still use it.
 
 ```mermaid
 sequenceDiagram
-    participant B as Browser
-    participant S as Server
-    participant D as Database
+    box rgba(206, 66, 43, 0.08)
+        participant B as Browser
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant S as Server
+        participant D as Database
+    end
     B->>S: POST /tasks with the form fields
     S->>S: check the input
     S->>D: INSERT INTO tasks
@@ -428,6 +444,11 @@ flowchart LR
     P --> V["Validate"]
     V --> H["Handler<br/>the route's own code"]
     H -. "response goes back through the same steps" .-> R2["Response"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef ok fill:#052E16,stroke:#22C55E,color:#DCFCE7,stroke-width:1.5px
+    class R,L,A,P,H,R2 base
+    class V ok
 ```
 
 *Each box can end the request early: a failed check returns an error and the
@@ -454,9 +475,13 @@ machine, and you pay for the time it runs.
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
-    participant P as Platform
-    participant F as Function instance
+    box rgba(206, 66, 43, 0.08)
+        participant C as Client
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant P as Platform
+        participant F as Function instance
+    end
     C->>P: first request in a while
     P->>F: start a new instance
     Note over F: cold start: load code, open connections
@@ -559,6 +584,13 @@ flowchart TB
     T2["API tests<br/>more, fast, check the backend directly"]
     T3["Unit tests<br/>many, very fast, check one function"]
     T1 --- T2 --- T3
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+    class T3 base
+    class T2 remote
+    class T1 caution
 ```
 
 *The test pyramid, from the top: the higher a test sits, the more of the system

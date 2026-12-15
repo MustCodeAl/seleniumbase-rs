@@ -56,7 +56,7 @@ pub struct MasterQaReport {
 }
 
 impl MasterQA {
-    /// Starts a MasterQA run on `sb`, as Python's `setUp` does: the old results
+    /// Starts a `MasterQA` run on `sb`, as Python's `setUp` does: the old results
     /// in `latest_report` (the screenshots of failed checks, `report.html` and
     /// `results_table.csv`) are deleted. Where nobody watches the browser, the
     /// results page closes itself.

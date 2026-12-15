@@ -52,7 +52,7 @@ Pure CDP and WebDriver engines:
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.5", features = ["plugins"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", features = ["plugins"] }
 ```
 
 The official plugins are features of their own (`plugin-shield`,
@@ -148,18 +148,22 @@ in the plugins repository:
 | `seleniumbase-rs-plugin-extractor` | [Finds structured data](/plugins/builtin/extractor) on a page and reads it as typed JSON, as a task |
 | `seleniumbase-rs-plugin-batcher` | [Runs a list of jobs](/plugins/builtin/batcher) in tabs of their own, with time limits, retries and a resume file, as a task |
 | `seleniumbase-rs-plugin-crawler` | [Crawls a site](/plugins/builtin/crawler) you own and reports broken pages and console errors, as a task |
-| `seleniumbase-rs-plugin-browser` | [Loads extensions](/plugins/builtin/browser) from `.zip` and `.crx` files and unpacked folders |
+| `seleniumbase-rs-plugin-browser` | [Containerized persistent browser sessions](/plugins/builtin/browser) with cookies, storage, TTL expiry, geolocation, and `ProfileSet` |
+| `seleniumbase-rs-plugin-json-capture` | [Captures matching JSON API responses](/plugins/builtin/json-capture), streams to a `Sink`, and supports replay stubbing |
+| `seleniumbase-rs-plugin-proxy-health` | [Tracks per-proxy health](/plugins/builtin/proxy-health), applies cooldowns, and swaps proxies per profile |
+| `seleniumbase-rs-plugin-response-cache` | [Persistent disk-backed response cache](/plugins/builtin/response-cache) and URL deduplicator with TTL and bucket isolation |
 | `seleniumbase-rs-plugin-imap` | [Waits for a verification mail](/plugins/community/imap) and reads its code or link, as a task |
-| `seleniumbase-rs-plugin-tor` | [Routes the browser through a Tor daemon](/plugins/builtin/tor) you run |
-| `seleniumbase-rs-plugin-wasm` | [Runs plugins](/plugins/wasm) written in any language that compiles to WebAssembly, in a sandbox (no host imports, fuel and memory limits) |
+| `seleniumbase-rs-plugin` (`features = ["wasm"]`) | [Runs plugins](/plugins/wasm) written in any language that compiles to WebAssembly, in a sandbox (no host imports, fuel and memory limits) |
+
+(`plugin-tor` is an alias for `plugin-shield`, which includes opt-in [Tor SOCKS5 routing](/plugins/builtin/tor) via `shield.tor = true`.)
 
 Add one with `cargo add`, from the same revision of the plugins repository
 that this crate pins (the `rev` of `seleniumbase-rs-plugin` in its
-`Cargo.toml`, currently `0666904475f4f1f422f8f426f169f6a0e533e824`):
+`Cargo.toml`, currently `0787189fe6fcc45c810f2e2cf41cf0058b653647`):
 
 ```sh Terminal
 cargo add --git https://github.com/MustCodeAl/seleniumbase-rs-plugins \
-    --rev 0666904475f4f1f422f8f426f169f6a0e533e824 \
+    --rev 8b9461df96cc701c6e069ceb505c38053e60a83d \
     seleniumbase-rs-plugin-block-resources
 ```
 

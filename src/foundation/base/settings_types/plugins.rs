@@ -151,6 +151,34 @@ impl PluginSelection {
         }
     }
 
+    /// Merges a higher-precedence selection `over` on top of this one: each
+    /// enabled name in `over` is appended once (preserving order), and option
+    /// tables for the same plugin are merged key by key so keys in `over` win
+    /// while preserving keys from `self` that `over` did not set.
+    pub fn merge_over(&mut self, over: &Self) {
+        for name in &over.enable {
+            self.enable_once(name.as_str());
+        }
+        for (name, options) in &over.options {
+            match (self.options.get_mut(name), options) {
+                (Some(Value::Object(base)), Value::Object(above)) => {
+                    for (key, value) in above {
+                        base.insert(key.clone(), value.clone());
+                    }
+                }
+                _ => {
+                    self.options.insert(name.clone(), options.clone());
+                }
+            }
+        }
+    }
+
+    /// Clears every enabled plugin and option table (used by `--no-plugins`).
+    pub fn clear(&mut self) {
+        self.enable.clear();
+        self.options.clear();
+    }
+
     /// Adds `name` after the plugins already enabled, unless it is enabled
     /// already, in which case it keeps its place. [`enable`](Self::enable)
     /// adds a name twice, which the build then refuses.
@@ -539,6 +567,34 @@ mod tests {
 
         assert_eq!(selection.enabled(), ["shield", "crx"]);
         assert_eq!(selection.options_of("shield").unwrap()["level"], "strict");
+    }
+
+    #[test]
+    fn merging_over_deduplicates_names_and_merges_plugin_option_keys() {
+        let mut project = PluginSelection::new()
+            .enable("shield")
+            .enable("block-resources")
+            .options(
+                "shield",
+                json!({ "level": "basic", "extra_block_hosts": ["a.example"] }),
+            );
+        let user = PluginSelection::new()
+            .enable("shield")
+            .enable("crx")
+            .options("shield", json!({ "level": "strict" }))
+            .options("crx", json!({ "files": [] }));
+
+        project.merge_over(&user);
+
+        assert_eq!(project.enabled(), ["shield", "block-resources", "crx"]);
+        assert_eq!(
+            project.options_of("shield"),
+            Some(&json!({ "level": "strict", "extra_block_hosts": ["a.example"] }))
+        );
+        assert_eq!(project.options_of("crx"), Some(&json!({ "files": [] })));
+
+        project.clear();
+        assert!(project.is_empty());
     }
 
     #[test]

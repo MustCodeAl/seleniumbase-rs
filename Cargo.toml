@@ -14,7 +14,7 @@ resolver = "2"
 
 # Shared by workspace packages, so the command line and CDP facade match the library's version.
 [workspace.package]
-version = "0.16.5"
+version = "0.17.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -23,18 +23,19 @@ repository = "https://github.com/MustCodeAl/seleniumbase-rs"
 # One version for each crate more than one package of the workspace uses (M-CARGO-WORKSPACE);
 # a package adds its own features with `{ workspace = true, features = [...] }`.
 [workspace.dependencies]
-seleniumbase-rs = { version = "0.16.5", path = "." }
+seleniumbase-rs = { version = "0.17.0", path = "." }
 dirs = "7.0"
-jiff = "0.2.38"
+jiff = "1.1.1"
 regex = "1.13"
 reqwest = { version = "0.13", default-features = false }
 rstest-bdd = "0.6"
-serde_json = "1.0"
+secrecy = "0.10.3"
+serde_json = "1.0.157"
 serial_test = "4"
 syn = { version = "3", features = ["full", "visit"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 tempfile = { version = "3.27", default-features = false }
-tokio = "1.53"
+tokio = "1.54"
 tracing = "0.1"
 which = "8.0"
 anstream = "1.0"
@@ -103,7 +104,6 @@ exclude = [
     ".gitlab-ci.yml",
     ".tokensave/",
     "apps/",
-    "benches/",
     "completions/",
     "context7.json",
     "docker/",
@@ -272,11 +272,51 @@ path = "examples/workflows/stealth_fingerprint.rs"
 name = "stealth_options"
 path = "examples/workflows/stealth_options.rs"
 
+[[example]]
+name = "multi_browser"
+path = "examples/workflows/multi_browser.rs"
+required-features = ["webdriver"]
+
+[[example]]
+name = "firefox_bidi"
+path = "examples/workflows/firefox_bidi.rs"
+
+[[example]]
+name = "accessibility_audit"
+path = "examples/workflows/accessibility_audit.rs"
+
+[[example]]
+name = "cdp_advanced"
+path = "examples/workflows/cdp_advanced.rs"
+
+[[example]]
+name = "plugins_and_mcp"
+path = "examples/workflows/plugins_and_mcp.rs"
+required-features = ["plugins", "mcp-client"]
+
+[[example]]
+name = "offline_mocks"
+path = "examples/workflows/offline_mocks.rs"
+required-features = ["test-util"]
+
 # Timing harnesses without a framework: `cargo bench --bench cdp_latency`
 # drives a real Chrome, `cargo bench --bench cpu` needs no browser.
 [[bench]]
 name = "cdp_latency"
 harness = false
+
+[[bench]]
+name = "webdriver_latency"
+harness = false
+required-features = ["webdriver"]
+
+[[test]]
+name = "firefox_bidi_live"
+path = "tests/firefox_bidi_live.rs"
+
+[[test]]
+name = "multi_browser_live"
+path = "tests/multi_browser_live.rs"
 
 [[bench]]
 name = "cpu"
@@ -316,7 +356,6 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "si
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
 tracing-log = "0.2"
-tracing-timing = { version = "0.7", optional = true }
 # Feature `tokio-console`: live view of async tasks for debugging (heavy: gRPC).
 console-subscriber = { version = "0.5", optional = true }
 regex.workspace = true
@@ -334,12 +373,12 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 url = "2.5"
 tokio-tungstenite = "0.30"
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
-# Every time the crate reads, writes or prints is jiff's (`Zoned` for the local clock, `Timestamp`
+# Every time the crate reads, writes or prints is jiff's (`ZonedDateTime` for the local clock, `Timestamp`
 # for an instant). The crate names no chrono; rmcp, schemars and async-imap still pull it in.
 jiff.workspace = true
 enigo = { version = "0.6", optional = true }
 ring = "0.17"
-zip = { version = "9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # The zlib-rs backend zip already builds (lopdf still enables flate2's default one).
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"], optional = true }
 tar = { version = "0.4", default-features = false, optional = true }
@@ -347,8 +386,8 @@ dirs.workspace = true
 pdf-extract = { version = "0.12", optional = true }
 # Without `main` (getopts, for scraper's own CLI) and `errors` (unused parse errors).
 scraper = { version = "0.29", default-features = false }
-rfd = { version = "0.17", optional = true }
-toml = "1.1"
+rfd = { version = "0.18", optional = true }
+toml = "1.2"
 # Layers the settings: the settings file, the `SB_*` variables and explicit code
 # (`config::settings`). No default features: the format providers are not used, because the file
 # and the variables are read by our own providers (`config::settings_file`, `config::env_vars`).
@@ -360,10 +399,10 @@ async-trait = "0.1"
 # `http` and `bytes` name the types of thirtyfour's `HttpClient` trait, which
 # `browser::reuse` implements to attach to a running session. Both are already
 # in the graph through thirtyfour.
-http = { version = "1.5", optional = true }
+http = { version = "1.6", optional = true }
 bytes = { version = "1.12", optional = true }
-object_store = { version = "0.14.2", default-features = false, features = ["fs"], optional = true }
-rmcp = { version = "3.5", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"], optional = true }
+object_store = { version = "0.14.3", default-features = false, features = ["fs"], optional = true }
+rmcp = { version = "3.14", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"], optional = true }
 # `mcp::http`: the router and the listener that serve rmcp's streamable HTTP service. Only the
 # `tokio` and `http1` parts; it was already in the graph through tonic.
 axum = { version = "0.8", default-features = false, features = ["tokio", "http1"], optional = true }
@@ -379,10 +418,10 @@ image = { version = "0.25", optional = true, default-features = false, features 
 # `Plugin` a built-in implements is not the one this crate calls.
 # `tests/plugin_features.rs` fails when they differ. A plugin crate added with
 # `cargo add --git` needs the same `--rev` (see docs/plugins/selecting.mdx).
-seleniumbase-rs-plugin = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0787189fe6fcc45c810f2e2cf41cf0058b653647", optional = true }
-seleniumbase-rs-plugins-builtin = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0787189fe6fcc45c810f2e2cf41cf0058b653647", optional = true }
-seleniumbase-rs-plugin-block-resources = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0787189fe6fcc45c810f2e2cf41cf0058b653647", optional = true }
-seleniumbase-rs-plugin-imap = { version = "0.13", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0787189fe6fcc45c810f2e2cf41cf0058b653647", optional = true }
+seleniumbase-rs-plugin = { version = "0.14", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "8b9461df96cc701c6e069ceb505c38053e60a83d", optional = true }
+seleniumbase-rs-plugins-builtin = { version = "0.14", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "8b9461df96cc701c6e069ceb505c38053e60a83d", optional = true }
+seleniumbase-rs-plugin-block-resources = { version = "0.14", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "8b9461df96cc701c6e069ceb505c38053e60a83d", optional = true }
+seleniumbase-rs-plugin-imap = { version = "0.14", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "8b9461df96cc701c6e069ceb505c38053e60a83d", optional = true }
 # `visual`: structural similarity (SSIM) between a screenshot and its baseline.
 # MIT; no default features; brings rayon and itertools, and `image` without
 # defaults (the PNG codec comes from the `image` line above).
@@ -390,7 +429,7 @@ image-compare = { version = "0.5", optional = true }
 # `testing`: the `#[fixture]` attribute of the `sb` and `sb_cdp` fixtures. No default
 # features: the fixture needs neither the async-timeout nor the crate-rename support
 # (a test crate that uses `#[rstest]` chooses its own).
-rstest = { version = "0.28", default-features = false, optional = true }
+rstest = { version = "0.29", default-features = false, optional = true }
 # `bdd`: Gherkin features through rstest-bdd (see the feature below).
 rstest-bdd = { workspace = true, optional = true }
 rstest-bdd-macros = { version = "0.6", optional = true }
@@ -398,8 +437,10 @@ anstream.workspace = true
 owo-colors.workspace = true
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 zeroize = { version = "1", default-features = false, features = ["alloc"] }
+# Stable Rust 1.100 `std::alloc::Allocator` scratch arenas (MIT, zero transitive deps).
+stack-allocator = { version = "0.3", default-features = false, features = ["alloc"] }
 subtle = { version = "2.6", optional = true }
-secrecy = { version = "0.10.3", optional = true }
+secrecy = { workspace = true, optional = true }
 quantum-pulse = { version = "0.1", features = ["full"], optional = true }
 
 [features]
@@ -418,8 +459,8 @@ cli = ["webdriver"]
 tui = ["dep:ratatui", "dep:crossterm", "cli"]
 # Native OS dialogs and GUI automation (enigo/rfd).
 gui = ["dep:enigo", "dep:rfd"]
-# Extra tracing integrations (timing histograms, actix actor instrumentation).
-full-tracing = ["dep:tracing-timing"]
+# Extra tracing integrations (lightweight span-duration timing layer).
+full-tracing = []
 # Serves tokio-console (https://github.com/tokio-rs/console). Build with
 # RUSTFLAGS="--cfg tokio_unstable"; never on by default.
 tokio-console = ["dep:console-subscriber", "tokio/tracing"]
@@ -464,7 +505,7 @@ plugins-builtin = ["plugin-shield", "plugin-block-resources", "plugin-crx", "plu
 # `BaseCase::assert_visual_match`): screenshots compared with a saved baseline
 # by structural similarity, with a diff image on a mismatch. Pure Rust.
 visual = ["dep:image-compare", "dep:image"]
-# PDF text extraction: the module `api::pdf`, `BaseCase::get_pdf_text` and
+# PDF text extraction: the module `api::pdf`, `BaseCase::pdf_text` and
 # `assert_pdf_text`, and `sbrs pdf-text` / `assert-pdf-text`. It is optional because
 # pdf-extract (lopdf, fonts, ciphers) is 34 of the crates of a default build.
 pdf = ["dep:pdf-extract"]
@@ -490,7 +531,6 @@ mcp-tokensave = ["mcp-server"]
 [dev-dependencies]
 # Paused clocks let tests play out human-paced input instantly.
 tokio = { workspace = true, features = ["test-util"] }
-printpdf = "0.12"
 syn.workspace = true
 # With line and column of a span, so the test that writes the `find_api` index
 # (`src/mcp/dev/api/index_gen.rs`) can cut a signature out of the source as written.

@@ -15,8 +15,7 @@
 //! one on the browser target, and is not retried. A WebSocket therefore passes
 //! a password-protected proxy only with credentials Chrome already holds for
 //! that browser context from an earlier request of one of its tabs, which is
-//! why the MITM proxy of `seleniumbase-rs-wire` (in the
-//! seleniumbase-rs-stealth repository) has a start page of its own.
+//! why the MITM proxy in `seleniumbase-rs-stealth` has a start page of its own.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -123,10 +122,10 @@ impl ProxyAuth {
         method: &str,
         params: &Value,
     ) -> Option<(&'static str, Value)> {
-        let request_id = params["requestId"].clone();
         match method {
             "Fetch.authRequired" => {
                 let (username, password) = self.credentials(session)?;
+                let request_id = params["requestId"].clone();
                 // The proxy account belongs to the proxy alone. A website can
                 // answer any request, even an image, with `401` and
                 // `WWW-Authenticate: Basic`, and Chrome then repeats the
@@ -162,6 +161,7 @@ impl ProxyAuth {
                 if self.credentials(session).is_some()
                     && !locked(&self.intercepted).contains(session) =>
             {
+                let request_id = params["requestId"].clone();
                 Some(("Fetch.continueRequest", json!({ "requestId": request_id })))
             }
             _ => None,

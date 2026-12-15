@@ -229,6 +229,11 @@ component inside it.
 graph LR
   A["app-shell"] -->|"::shadow"| B["nav-menu"]
   B -->|"::shadow"| C["a[href='/settings']"]
+
+  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  class A accent
+  class B,C base
 ```
 
 ### Find elements inside shadow DOM

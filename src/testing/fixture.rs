@@ -232,8 +232,8 @@ impl Sb {
     /// Has `finalizer` told how every attempt of the test ended, with the page
     /// still open.
     #[must_use]
-    pub fn finalizer(mut self, finalizer: Arc<dyn Finalizer>) -> Self {
-        self.config.finalizers.push(finalizer);
+    pub fn finalizer(mut self, finalizer: impl Finalizer + 'static) -> Self {
+        self.config.finalizers.push(Arc::new(finalizer));
         self
     }
 
@@ -295,7 +295,7 @@ impl Sb {
             .run(
                 plan,
                 async |_attempt: u32| {
-                    let mut case = BaseCase::new(browser.clone()).await?;
+                    let mut case = Box::pin(BaseCase::new(browser.clone())).await?;
                     if case.recorder_mode() {
                         case.set_recording_output(RecordingTarget::from_test_id(&test_id));
                     }
@@ -384,8 +384,8 @@ impl SbCdp {
 
     /// As `Sb::finalizer`.
     #[must_use]
-    pub fn finalizer(mut self, finalizer: Arc<dyn Finalizer>) -> Self {
-        self.config.finalizers.push(finalizer);
+    pub fn finalizer(mut self, finalizer: impl Finalizer + 'static) -> Self {
+        self.config.finalizers.push(Arc::new(finalizer));
         self
     }
 
@@ -583,10 +583,13 @@ mod tests {
     #[test]
     fn configure_changes_the_settings_of_this_test() {
         #[cfg(feature = "webdriver")]
-        {
+        let sb = {
             let sb = Sb::new(Settings::default()).configure(|settings| settings.test.reruns = 2);
             assert_eq!(sb.settings().unwrap().test.reruns, 2);
-        }
+            sb
+        };
+        #[cfg(feature = "webdriver")]
+        let _ = sb;
         let cdp = SbCdp::new(Settings::default()).configure(|settings| {
             settings.test = TestSettings {
                 data: TestData {

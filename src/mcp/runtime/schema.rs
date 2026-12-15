@@ -61,6 +61,15 @@ impl Prop {
         Self::of("boolean", description)
     }
 
+    /// A JSON array of UTF-8 strings.
+    #[must_use]
+    pub fn string_array(description: &str) -> Self {
+        let mut prop = Self::of("array", description);
+        prop.schema
+            .insert("items".into(), json!({ "type": "string" }));
+        prop
+    }
+
     /// One of a fixed set of strings.
     #[must_use]
     pub fn choice(options: &[&str], description: &str) -> Self {
@@ -187,6 +196,20 @@ mod tests {
         assert_eq!(
             schema["properties"]["url"]["description"],
             "Address to open"
+        );
+    }
+
+    #[test]
+    fn string_array_sets_array_type_and_string_items() {
+        let schema = Schema::new()
+            .optional("plugins", Prop::string_array("Active plugin names"))
+            .to_json();
+
+        assert_eq!(schema["properties"]["plugins"]["type"], "array");
+        assert_eq!(schema["properties"]["plugins"]["items"]["type"], "string");
+        assert_eq!(
+            schema["properties"]["plugins"]["description"],
+            "Active plugin names"
         );
     }
 }

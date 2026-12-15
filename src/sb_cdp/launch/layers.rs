@@ -21,10 +21,13 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::types::{BrowserSource, DEFAULT_STARTUP_TIMEOUT, ProfileMode, Proxy, Redacted};
+use super::types::{
+    BrowserSource, DEFAULT_STARTUP_TIMEOUT, ProfileMode, Proxy, Redacted, WorkerOverrides,
+};
+use crate::base::kind::Browser;
 use crate::base::options::{
-    DeviceMetrics, LaunchSwitch, MOBILE_USER_AGENT, PacUrl, ProxyAddress, ProxyBypassList,
-    VirtualDisplay, WebRtcPolicy, chrome_preferences, emulated_phone,
+    DeviceMetrics, LaunchSwitch, PacUrl, ProxyAddress, ProxyBypassList, VirtualDisplay,
+    WebRtcPolicy, chrome_preferences, emulated_phone_for, mobile_user_agent_for_browser,
 };
 use crate::error::SeleniumBaseError;
 
@@ -99,6 +102,8 @@ pub(super) struct Layer {
     pub(super) disable_features: Vec<String>,
     pub(super) enable_features: Vec<String>,
     pub(super) host_resolver_rules: Vec<String>,
+    pub(super) worker_init_scripts: Vec<String>,
+    pub(super) worker_overrides: Option<WorkerOverrides>,
     /// Plugins named rather than built, added to the set by `resolve`.
     #[cfg(feature = "plugins")]
     pub(super) selection: crate::base::plugins::PluginSelection,
@@ -157,6 +162,8 @@ impl Layer {
             disable_features: joined(lower.disable_features, self.disable_features),
             enable_features: joined(lower.enable_features, self.enable_features),
             host_resolver_rules: joined(lower.host_resolver_rules, self.host_resolver_rules),
+            worker_init_scripts: joined(lower.worker_init_scripts, self.worker_init_scripts),
+            worker_overrides: self.worker_overrides.or(lower.worker_overrides),
             #[cfg(feature = "plugins")]
             selection,
         }
@@ -397,6 +404,8 @@ pub(super) struct AssembledOptions {
     pub(super) extensions: Vec<PathBuf>,
     pub(super) prefs: Map<String, Value>,
     pub(super) host_resolver_rules: Vec<String>,
+    pub(super) worker_init_scripts: Vec<String>,
+    pub(super) worker_overrides: Option<WorkerOverrides>,
     pub(super) disable_features: Vec<String>,
     pub(super) enable_features: Vec<String>,
     pub(super) disable_quic: bool,
@@ -483,6 +492,38 @@ impl Layers {
         )
     }
 
+    /// Resolves the emulated phone device and mobile user agent for a mobile preset.
+    fn resolve_mobile_device(
+        mobile: bool,
+        metrics: Option<DeviceMetrics>,
+        user_agent: Option<String>,
+        source: &BrowserSource,
+    ) -> (Option<String>, Option<(DeviceMetrics, Option<String>)>) {
+        let (target_browser, explicit_binary) = match source {
+            BrowserSource::Path(path) => (Browser::Chrome, Some(path.as_path())),
+            BrowserSource::Chromium => (Browser::Chromium, None),
+            BrowserSource::Chrome => (Browser::Chrome, None),
+        };
+        let device = emulated_phone_for(
+            mobile,
+            metrics,
+            user_agent.as_deref(),
+            target_browser,
+            explicit_binary,
+        );
+        let user_agent = user_agent.or_else(|| {
+            mobile.then(|| {
+                device
+                    .as_ref()
+                    .and_then(|(_, agent)| agent.clone())
+                    .unwrap_or_else(|| {
+                        mobile_user_agent_for_browser(target_browser, explicit_binary)
+                    })
+            })
+        });
+        (user_agent, device)
+    }
+
     /// Merges the layers into options, without checking the combination.
     fn assemble(self, view: View, parsed: Parsed) -> AssembledOptions {
         let View {
@@ -519,14 +560,13 @@ impl Layers {
             disable_features,
             mut enable_features,
             host_resolver_rules,
+            worker_init_scripts,
+            worker_overrides,
             ..
         } = merged;
 
-        // The phone, when one is asked for, and the agent the browser starts with.
-        let device = emulated_phone(mobile, metrics, user_agent.as_deref())
-            .map(|(metrics, agent)| (metrics, agent.map(str::to_owned)));
-        let user_agent = user_agent.or_else(|| mobile.then(|| MOBILE_USER_AGENT.to_owned()));
-
+        let (user_agent, device) =
+            Self::resolve_mobile_device(mobile, metrics, user_agent, &source);
         // The three that have fields of their own are not in the set.
         let (mode, no_sandbox, switches) = profile_of(switches, parsed.sandbox_off_by_variable);
 
@@ -565,6 +605,8 @@ impl Layers {
             extensions,
             prefs: merged_prefs,
             host_resolver_rules,
+            worker_init_scripts,
+            worker_overrides,
             disable_features,
             enable_features,
             disable_quic: false,

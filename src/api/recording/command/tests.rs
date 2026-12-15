@@ -1,4 +1,5 @@
-use super::model::*;
+use super::model::RecordedCommand;
+use super::parts::{ALIASES, CALLABLE_NAMES};
 
 /// Every name the table knows makes a typed command and keeps its name,
 /// whatever the arguments: the list of names, `parse` and `name` agree.

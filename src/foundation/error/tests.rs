@@ -810,6 +810,51 @@ fn format_pretty_covers_all_remediation_badges_and_sanitizes_escapes() {
     assert!(auto.contains("sbrs::session_not_started"), "{auto}");
 }
 
+#[test]
+fn format_pretty_uses_undercurl_for_invalid_expressions_and_bold_italic_for_env_vars() {
+    let bad_sel = SeleniumBaseError::invalid_selector("div[id=");
+    let plain_sel = bad_sel.format_pretty(false);
+    let colored_sel = bad_sel.format_pretty(true);
+    assert!(!plain_sel.contains('\x1b'));
+    assert!(
+        colored_sel.contains("\x1b[31m\x1b[4:3mdiv[id=\x1b[0m"),
+        "expected undercurled selector: {colored_sel:?}"
+    );
+    assert_eq!(super::color::strip_ansi(&colored_sel), plain_sel);
+
+    let bad_parse = SeleniumBaseError::parse("not-a-port", "u16");
+    let plain_parse = bad_parse.format_pretty(false);
+    let colored_parse = bad_parse.format_pretty(true);
+    assert!(!plain_parse.contains('\x1b'));
+    assert!(
+        colored_parse.contains("\x1b[31m\x1b[4:3mnot-a-port\x1b[0m"),
+        "expected undercurled parse input: {colored_parse:?}"
+    );
+    assert_eq!(super::color::strip_ansi(&colored_parse), plain_parse);
+
+    let db_err = SeleniumBaseError::database("locked".to_owned());
+    let plain_db = db_err.format_pretty(false);
+    let colored_db = db_err.format_pretty(true);
+    assert!(
+        colored_db.contains("\x1b[35;1;3mSB_REPORT_DB\x1b[0m"),
+        "expected bold+italic SB_REPORT_DB env var in hint: {colored_db:?}"
+    );
+    assert_eq!(super::color::strip_ansi(&colored_db), plain_db);
+
+    let cfg_err = SeleniumBaseError::invalid_config("invalid SB_BROWSER value");
+    let cfg_colored = cfg_err.format_pretty_for(super::color::TerminalCaps::TRUECOLOR);
+    assert!(
+        cfg_colored.contains("\x1b[35;1;3mSB_BROWSER\x1b[0m"),
+        "expected bold+italic SB_BROWSER env var in error message: {cfg_colored:?}"
+    );
+    let sel_ansi16 = bad_sel.format_pretty_for(super::color::TerminalCaps::ANSI16);
+    assert!(
+        !sel_ansi16.contains(super::color::UNDERCURL),
+        "ANSI16 degrades undercurl to underline: {sel_ansi16:?}"
+    );
+    assert!(sel_ansi16.contains("\x1b[31;4mdiv[id=\x1b[0m"));
+}
+
 #[cfg(feature = "error-backtrace")]
 #[test]
 fn error_backtrace_feature_exposes_backtrace_and_formats_in_color() {

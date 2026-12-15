@@ -59,6 +59,14 @@ flowchart TB
     subgraph Gecko["Gecko + SpiderMonkey"]
         F["Firefox"]
     end
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class B,S base
+    class C,E,SA,IOS,F remote
+    style Blink fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
+    style WebKit fill:none,stroke:#CE422B,stroke-width:1.5px,stroke-dasharray:4 4
+    style Gecko fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
 ```
 
 *Browsers grouped by the engine they are built on.*
@@ -162,6 +170,11 @@ flowchart TB
     B --> R1
     B --> R2
     B --> X
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class N,G,R1,R2,X base
+    class B remote
 ```
 
 *The main processes of Chrome. Arrows mean "starts and talks to".*

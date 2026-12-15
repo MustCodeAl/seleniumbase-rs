@@ -26,14 +26,14 @@ covers the four-layer architecture, stealth levels, and what a page can read fro
 other side, the wire, and the pieces that keep an identity, its cookies, and its
 exit address together.
 
-These pages were checked against `seleniumbase-rs-stealth` at `62f57baf`.
-Types and paths may change between commits, and nothing there is on crates.io.
-Read [Limits](/stealth/advanced/session/limits) before you rely on any of it. The short on-ramp,
-with a first fetch, is the [tutorial](/stealth/session/first-fetch).
+These pages track the current unified `seleniumbase-rs-stealth` crate (`Cargo.toml`
+and `src/lib.rs`). Types and paths may change between commits, and nothing there
+is on crates.io. Read [Limits](/stealth/advanced/session/limits) before you rely
+on any of it. The short on-ramp, with a first fetch, is the [tutorial](/stealth/session/first-fetch).
 
 <Visibility for="agents">
 
-Summary for AI exports: depend on the single `seleniumbase-rs-stealth` crate by Git, and on nothing else from this layer. It re-exports all of `seleniumbase-rs` alongside four layers: `identity` (always on), `client`, `network`, and `session`. The default `session` feature enables `identity`, `client`, `network::spec`, `network::proxy`, and `session::CdpSession` with zero BoringSSL or cmake. Enable `features = ["network"]` for `network::{WireFormat, MitmProxy, EphemeralCa}` and `session::{HttpSession, HybridSession}` (and `features = ["http3"]` for `network::http3` + `h3d/`). Import `session::CdpSession` directly from `seleniumbase_rs_stealth::session`. Wire impersonation is experimental and measured only for Chrome 155.0.8059.40 on macOS (captured 2026-10-11). An unmeasured pair is `NotMeasured`, not a guess.
+Summary for AI exports: depend on the single `seleniumbase-rs-stealth` crate by Git, and on nothing else from this layer. It re-exports all of `seleniumbase-rs` alongside four layers: `identity` (always on), `client`, `network`, and `session`. The default `default = ["session", "webdriver"]` feature set enables `identity`, `client`, `network::spec`, `network::proxy`, `session::CdpSession`, and WebDriver extensions (`BaseCaseFingerprintExt`, `HttpSession::from_browser_session`) with zero BoringSSL or cmake. Use `default-features = false, features = ["session"]` for Pure CDP `CdpSession` with zero `thirtyfour` and zero BoringSSL. Enable `features = ["network"]` for `network::{WireFormat, MitmProxy, EphemeralCa, FirefoxMitmPolicy}` and `session::{HttpSession, HybridSession}` (and `features = ["http3"]` for `network::http3` + `h3d/`). `network::spec::measured` ships 14 measured multi-browser profiles (Chrome macOS/Windows/Linux/Android, Edge Windows/Android, Brave Windows/Android, Opera Windows/Android, Firefox 157 Windows / 156 Android, Safari 26 macOS/iOS) via `WireFormat::for_brand` and `WireFormat::from_fingerprint`. An unmeasured pair is `NotMeasured`, not a guess.
 
 </Visibility>
 
@@ -44,7 +44,7 @@ Summary for AI exports: depend on the single `seleniumbase-rs-stealth` crate by 
 | Persona modeling, `Fingerprint`, `ProfileFingerprint`, `FingerprintGenerator`, `BayesianSampler`, `Spoof`, `StealthPolicy`, `Specimen` | `identity` (always on) | <Badge color="green">Available</Badge> |
 | Browser masking, `StealthLayer` (`minimal`/`balanced`/`default`/`strict`), 42-surface `StealthScriptBundle`, 32 JS `EvasionProvider`s, `StealthPlan` | `client` (in default) | <Badge color="green">Available</Badge> |
 | Wire parsers: `ClientHello`, JA3, JA4 and `JA4_r`, peetprint, Akamai HTTP/2 strings, `H3Spec` | `network::spec` (`network-spec`, in default) | <Badge color="green">Available</Badge> |
-| Measured browser table (Chrome 155 on macOS) and the lookup that refuses everything else | `network::spec` (`network-spec`, in default) | <Badge color="green">Available</Badge> |
+| Measured browser table (14 profiles across Chrome, Edge, Brave, Opera, Firefox, Safari) and lookup | `network::spec` (`network-spec`, in default) | <Badge color="green">Available</Badge> |
 | Capture tools `capture_tls` and `capture_hints` | `network::capture` (in default) | <Badge color="green">Available</Badge> |
 | Capture tool `capture_h2` | `network::capture::h2` (`network`) | <Badge color="green">Available</Badge> |
 | `WireFormat`, `WireFormatBuilder`, `WireFormat::client_builder` (wreq with BoringSSL) | `network::wire` (`network`) | <Badge color="green">Available</Badge> |
@@ -88,19 +88,21 @@ of what the layer does; the links are where each piece is spelled out.
 
 ## Features
 
-What the stealth crate does today, in plain words. Each claim was checked
-against the code of [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
-at `62f57baf`. All of it is experimental, measured only for Chrome 155 on
-macOS, and tested against local servers and a local Chrome, not against live
-services.
+What the stealth crate does today, in plain words. `network::spec::measured`
+ships 14 measured profiles across Chrome (155 macOS/Windows/Linux, 154 Android),
+Edge (157 Windows, 153 Android), Brave (158 Windows, 153 Android), Opera
+(139 Windows, 102 Android), Firefox (157 Windows, 156 Android), and Safari
+(26 macOS/iOS), resolved via `WireFormat::for_brand` and `WireFormat::from_fingerprint`,
+with `FirefoxMitmPolicy` for Firefox MITM/BiDi auth and `HttpSession::from_browser_session`
+for WebDriver session handoff.
 
 ### Measured fingerprints, checked by a round trip
 
 - The capture tools (`network::capture::{tls, hints}` in default `session`,
   `network::capture::h2` with `network`) record the TLS `ClientHello`, the client hints,
   `User-Agent`, `Accept-Language`, the HTTP/2 connection start and the header
-  lists of a local Chrome. They write
-  `src/network/spec/measured/chrome-155-macos.json` and keep the raw bytes as
+  lists of a local browser. They write
+  `src/network/spec/measured/<browser>-<major>-<os>.json` and keep the raw bytes as
   test fixtures.
 - Nothing is typed by hand. `seleniumbase_rs_stealth::network::spec::measurement` embeds that file.
   A system that was not measured gets `NotMeasured`, and a Chrome of another
@@ -427,6 +429,13 @@ flowchart TD
     network --> http
     http --> hybrid
     network --> hybrid
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class hybrid accent
+    class identity,client,network base
+    class cdp,http remote
 ```
 
 The CDP client, the in-page overrides, the locale move, the state store and

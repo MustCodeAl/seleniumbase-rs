@@ -16,6 +16,8 @@ use std::process::Command;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::common::color::{Style, TerminalCaps, palette};
+
 /// Environment variable overriding the user plugin store directory.
 pub const PLUGINS_DIR_ENV: &str = "SB_PLUGINS_DIR";
 
@@ -306,6 +308,58 @@ pub struct DirectoryInfo {
     pub exists: bool,
     /// Number of installed plugins recorded in `registry.json`.
     pub installed_count: usize,
+}
+
+/// Verification result for one installed user plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct VerifyOutcome {
+    /// Plugin name.
+    pub name: String,
+    /// Recorded version in `registry.json`.
+    pub version: String,
+    /// Whether all integrity checks succeeded.
+    pub ok: bool,
+    /// Problems detected for this plugin (empty when `ok` is `true`).
+    pub issues: Vec<String>,
+}
+
+/// Verification summary for a user plugin store.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct VerifyReport {
+    /// Per-plugin verification outcomes.
+    pub plugins: Vec<VerifyOutcome>,
+    /// Subdirectories inside `<plugins_dir>/installed/` not recorded in `registry.json`.
+    pub untracked_dirs: Vec<String>,
+}
+
+impl VerifyReport {
+    /// Returns `true` when every checked plugin passed and no untracked directories exist.
+    #[must_use]
+    pub fn is_clean(&self) -> bool {
+        self.plugins.iter().all(|item| item.ok) && self.untracked_dirs.is_empty()
+    }
+}
+
+/// One action performed while synchronizing a user plugin store.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SyncEntry {
+    /// Plugin or directory name.
+    pub name: String,
+    /// Action label (`synced`, `reinstalled`, `registered`, `pruned`, `missing`).
+    pub action: String,
+    /// Human-readable description of what happened.
+    pub detail: String,
+}
+
+/// Summary returned by [`sync_plugins`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SyncReport {
+    /// Entries describing each synchronized plugin or store directory.
+    pub entries: Vec<SyncEntry>,
 }
 
 /// Resolves the user plugin store directory using [`PLUGINS_DIR_ENV`], a caller
@@ -783,11 +837,27 @@ pub fn search_plugins(
 ///
 /// Returns [`PluginManagerError`] if the registry cannot be loaded.
 pub fn format_installed_section(store_dir: &Path) -> Result<Option<String>, PluginManagerError> {
+    format_installed_section_for(store_dir, TerminalCaps::PLAIN)
+}
+
+/// Formats installed user plugins adapted to `caps`.
+///
+/// # Errors
+///
+/// Returns [`PluginManagerError`] if the registry cannot be loaded.
+pub fn format_installed_section_for(
+    store_dir: &Path,
+    caps: TerminalCaps,
+) -> Result<Option<String>, PluginManagerError> {
     let registry = load_registry(store_dir)?;
     if registry.plugins.is_empty() {
         return Ok(None);
     }
-    let mut out = format!("\nInstalled plugins ({}):\n", store_dir.display());
+    let header = Style::keyword().paint_for(
+        format!("\nInstalled plugins ({}):", store_dir.display()),
+        caps,
+    );
+    let mut out = format!("{header}\n");
     let name_width = registry
         .plugins
         .keys()
@@ -801,9 +871,17 @@ pub fn format_installed_section(store_dir: &Path) -> Result<Option<String>, Plug
             PluginInstallOrigin::Local { .. } => "local",
             PluginInstallOrigin::Remote { .. } => "remote",
         };
+        let name_cell = Style::singleton().paint_for(format!("{:<name_width$}", plugin.name), caps);
+        let ver_cell = palette::DIM.paint_for(format!("{:<8}", plugin.version), caps);
+        let state_cell = if plugin.enabled {
+            palette::SUCCESS.paint_for(format!("{state:<7}"), caps)
+        } else {
+            palette::DIM.paint_for(format!("{state:<7}"), caps)
+        };
+        let origin_styled = Style::inferred().paint_for(origin_label, caps);
         out.push_str(&format!(
-            "  {:<name_width$}  {:<8}  {:<7}  {} ({})\n",
-            plugin.name, plugin.version, state, plugin.summary, origin_label
+            "  {name_cell}  {ver_cell}  {state_cell}  {} ({origin_styled})\n",
+            plugin.summary
         ));
     }
     Ok(Some(out))
@@ -847,6 +925,334 @@ pub fn check_plugin_project(dir: &Path) -> Result<String, PluginManagerError> {
         "ok: plugin crate `{name}` v{version} at {} (Cargo.toml and src/lib.rs present)",
         dir.display()
     ))
+}
+
+/// Verifies integrity of one named installed plugin or the full user plugin store.
+///
+/// Checks that each installed plugin directory, `Cargo.toml`, and `src/lib.rs` exist,
+/// reports manifest version drift, verifies local source availability, and lists any
+/// untracked folders inside `<store_dir>/installed/` when `target_name` is `None`.
+///
+/// # Errors
+///
+/// Returns [`PluginManagerError::NotInstalled`] when `target_name` is given and absent
+/// from `registry.json`, or [`PluginManagerError::Io`] / [`PluginManagerError::InvalidRegistry`].
+pub fn verify_plugins(
+    store_dir: &Path,
+    target_name: Option<&str>,
+) -> Result<VerifyReport, PluginManagerError> {
+    let registry = load_registry(store_dir)?;
+    let names: Vec<String> = match target_name {
+        Some(raw) => {
+            let name = validate_name(raw)?;
+            if !registry.plugins.contains_key(&name) {
+                return Err(PluginManagerError::NotInstalled(name));
+            }
+            vec![name]
+        }
+        None => registry.plugins.keys().cloned().collect(),
+    };
+
+    let mut plugins = Vec::with_capacity(names.len());
+    for name in names {
+        let Some(record) = registry.plugins.get(&name) else {
+            continue;
+        };
+        let mut issues = Vec::new();
+        let manifest_root = manifest_root_for(record);
+        if !record.installed_path.is_dir() {
+            issues.push(format!(
+                "installed directory missing at {}",
+                record.installed_path.display()
+            ));
+        } else {
+            if !manifest_root.join("Cargo.toml").is_file() {
+                issues.push(format!(
+                    "missing Cargo.toml under {}",
+                    manifest_root.display()
+                ));
+            } else {
+                let manifest = read_plugin_manifest(&manifest_root);
+                if let Some(found_ver) = manifest.version
+                    && found_ver != record.version
+                {
+                    issues.push(format!(
+                        "manifest version `{found_ver}` differs from registry version `{}`",
+                        record.version
+                    ));
+                }
+            }
+            if !manifest_root.join("src").join("lib.rs").is_file() {
+                issues.push(format!(
+                    "missing src/lib.rs under {}",
+                    manifest_root.display()
+                ));
+            }
+        }
+        match &record.origin {
+            PluginInstallOrigin::Local { path } if !path.is_dir() => {
+                issues.push(format!(
+                    "local origin directory no longer exists: {}",
+                    path.display()
+                ));
+            }
+            PluginInstallOrigin::Remote { url, .. } if url.trim().is_empty() => {
+                issues.push("remote origin URL is empty".to_owned());
+            }
+            _ => {}
+        }
+        plugins.push(VerifyOutcome {
+            name: record.name.clone(),
+            version: record.version.clone(),
+            ok: issues.is_empty(),
+            issues,
+        });
+    }
+
+    let mut untracked_dirs = Vec::new();
+    if target_name.is_none() {
+        let installed_root = store_dir.join(INSTALLED_SUBDIR);
+        if installed_root.is_dir() {
+            let entries =
+                fs::read_dir(&installed_root).map_err(|source| PluginManagerError::Io {
+                    path: installed_root.clone(),
+                    source,
+                })?;
+            for entry in entries {
+                let entry = entry.map_err(|source| PluginManagerError::Io {
+                    path: installed_root.clone(),
+                    source,
+                })?;
+                if entry.path().is_dir()
+                    && let Some(dir_name) = entry.file_name().to_str()
+                    && !registry.plugins.contains_key(dir_name)
+                {
+                    untracked_dirs.push(dir_name.to_owned());
+                }
+            }
+            untracked_dirs.sort();
+        }
+    }
+
+    Ok(VerifyReport {
+        plugins,
+        untracked_dirs,
+    })
+}
+
+/// Reconciles `registry.json` with `<store_dir>/installed/` and refreshes installed plugins
+/// from their local or remote origins.
+///
+/// When `prune` is `true`, entries whose installed copy and origin are both missing are removed
+/// from `registry.json`, and untracked directories under `<store_dir>/installed/` are deleted.
+/// When `prune` is `false`, untracked directories containing `Cargo.toml` and `src/lib.rs` are
+/// registered in `registry.json`.
+///
+/// # Errors
+///
+/// Returns [`PluginManagerError`] if `target_name` is unknown, registry I/O fails, or git
+/// synchronization fails.
+pub fn sync_plugins(
+    store_dir: &Path,
+    target_name: Option<&str>,
+    prune: bool,
+) -> Result<SyncReport, PluginManagerError> {
+    let mut registry = load_registry(store_dir)?;
+    let names: Vec<String> = match target_name {
+        Some(raw) => {
+            let name = validate_name(raw)?;
+            if !registry.plugins.contains_key(&name) {
+                return Err(PluginManagerError::NotInstalled(name));
+            }
+            vec![name]
+        }
+        None => registry.plugins.keys().cloned().collect(),
+    };
+
+    let mut entries = Vec::new();
+    let mut changed = false;
+
+    for name in names {
+        let Some(existing) = registry.plugins.get(&name).cloned() else {
+            continue;
+        };
+        let action_entry = sync_single_plugin(&mut registry, &existing, prune)?;
+        if action_entry.action != "missing" {
+            changed = true;
+        }
+        entries.push(action_entry);
+    }
+
+    if target_name.is_none() {
+        let installed_root = store_dir.join(INSTALLED_SUBDIR);
+        if installed_root.is_dir() {
+            let mut dir_entries: Vec<(String, PathBuf)> = Vec::new();
+            for entry in fs::read_dir(&installed_root).map_err(|source| PluginManagerError::Io {
+                path: installed_root.clone(),
+                source,
+            })? {
+                let entry = entry.map_err(|source| PluginManagerError::Io {
+                    path: installed_root.clone(),
+                    source,
+                })?;
+                let path = entry.path();
+                if path.is_dir()
+                    && let Some(dir_name) = entry.file_name().to_str()
+                    && !registry.plugins.contains_key(dir_name)
+                {
+                    dir_entries.push((dir_name.to_owned(), path));
+                }
+            }
+            dir_entries.sort_by(|a, b| a.0.cmp(&b.0));
+
+            for (dir_name, path) in dir_entries {
+                if prune {
+                    fs::remove_dir_all(&path).map_err(|source| PluginManagerError::Io {
+                        path: path.clone(),
+                        source,
+                    })?;
+                    entries.push(SyncEntry {
+                        name: dir_name,
+                        action: "pruned".to_owned(),
+                        detail: format!("removed untracked directory {}", path.display()),
+                    });
+                } else if path.join("Cargo.toml").is_file()
+                    && path.join("src").join("lib.rs").is_file()
+                {
+                    let name = validate_name(&dir_name)?;
+                    let manifest = read_plugin_manifest(&path);
+                    let canonical = path.canonicalize().unwrap_or_else(|_| path.clone());
+                    let record = InstalledPlugin {
+                        name: name.clone(),
+                        version: manifest.version.unwrap_or_else(|| "0.1.0".to_owned()),
+                        summary: manifest.summary.unwrap_or_else(|| {
+                            format!("Discovered plugin in {}", canonical.display())
+                        }),
+                        enabled: true,
+                        origin: PluginInstallOrigin::Local { path: canonical },
+                        installed_path: path.clone(),
+                    };
+                    registry.plugins.insert(name.clone(), record);
+                    changed = true;
+                    entries.push(SyncEntry {
+                        name,
+                        action: "registered".to_owned(),
+                        detail: format!("added untracked plugin at {} to registry", path.display()),
+                    });
+                }
+            }
+        }
+    }
+
+    if changed {
+        save_registry(store_dir, &registry)?;
+    }
+
+    Ok(SyncReport { entries })
+}
+
+fn manifest_root_for(record: &InstalledPlugin) -> PathBuf {
+    match &record.origin {
+        PluginInstallOrigin::Remote {
+            subpath: Some(sub), ..
+        } if record.installed_path.join(sub).is_dir() => record.installed_path.join(sub),
+        _ => record.installed_path.clone(),
+    }
+}
+
+fn sync_single_plugin(
+    registry: &mut PluginRegistry,
+    existing: &InstalledPlugin,
+    prune: bool,
+) -> Result<SyncEntry, PluginManagerError> {
+    let was_missing = !existing.installed_path.is_dir();
+    match &existing.origin {
+        PluginInstallOrigin::Local { path } => {
+            if path.is_dir() {
+                if existing.installed_path.exists() {
+                    fs::remove_dir_all(&existing.installed_path).map_err(|source| {
+                        PluginManagerError::Io {
+                            path: existing.installed_path.clone(),
+                            source,
+                        }
+                    })?;
+                }
+                copy_plugin_dir(path, &existing.installed_path)?;
+                let manifest = read_plugin_manifest(path);
+                let version = manifest.version.unwrap_or_else(|| existing.version.clone());
+                if let Some(entry) = registry.plugins.get_mut(&existing.name) {
+                    entry.version = version.clone();
+                    if let Some(summary) = manifest.summary {
+                        entry.summary = summary;
+                    }
+                }
+                let action = if was_missing { "reinstalled" } else { "synced" };
+                Ok(SyncEntry {
+                    name: existing.name.clone(),
+                    action: action.to_owned(),
+                    detail: format!("v{version} from local source {}", path.display()),
+                })
+            } else if was_missing && prune {
+                registry.plugins.remove(&existing.name);
+                Ok(SyncEntry {
+                    name: existing.name.clone(),
+                    action: "pruned".to_owned(),
+                    detail: "removed registry entry whose copy and local origin are missing"
+                        .to_owned(),
+                })
+            } else {
+                Ok(SyncEntry {
+                    name: existing.name.clone(),
+                    action: "missing".to_owned(),
+                    detail: format!(
+                        "local origin {} does not exist (pass --prune to remove broken entries)",
+                        path.display()
+                    ),
+                })
+            }
+        }
+        PluginInstallOrigin::Remote { url, subpath } => {
+            if existing.installed_path.join(".git").exists() {
+                git_pull(&existing.installed_path)?;
+            } else {
+                if existing.installed_path.exists() {
+                    fs::remove_dir_all(&existing.installed_path).map_err(|source| {
+                        PluginManagerError::Io {
+                            path: existing.installed_path.clone(),
+                            source,
+                        }
+                    })?;
+                }
+                if let Some(parent) = existing.installed_path.parent() {
+                    fs::create_dir_all(parent).map_err(|source| PluginManagerError::Io {
+                        path: parent.to_path_buf(),
+                        source,
+                    })?;
+                }
+                git_clone(url, &existing.installed_path)?;
+            }
+            let manifest_dir = match subpath {
+                Some(sub) if existing.installed_path.join(sub).is_dir() => {
+                    existing.installed_path.join(sub)
+                }
+                _ => existing.installed_path.clone(),
+            };
+            let manifest = read_plugin_manifest(&manifest_dir);
+            let version = manifest.version.unwrap_or_else(|| existing.version.clone());
+            if let Some(entry) = registry.plugins.get_mut(&existing.name) {
+                entry.version = version.clone();
+                if let Some(summary) = manifest.summary {
+                    entry.summary = summary;
+                }
+            }
+            let action = if was_missing { "reinstalled" } else { "synced" };
+            Ok(SyncEntry {
+                name: existing.name.clone(),
+                action: action.to_owned(),
+                detail: format!("v{version} from {url}"),
+            })
+        }
+    }
 }
 
 fn resolve_local_source(raw: &str) -> Option<PathBuf> {
@@ -1102,5 +1508,61 @@ mod tests {
         assert!(validate_name("../bad").is_err());
         assert!(validate_name("-bad").is_err());
         assert!(validate_name("good-plugin").is_ok());
+    }
+
+    #[test]
+    fn verify_and_sync_detect_drift_missing_files_and_untracked_dirs() {
+        let store = tempfile::tempdir().unwrap();
+        let src_dir = tempfile::tempdir().unwrap();
+        let plugin_src = src_dir.path().join("alpha");
+        create_sample_local_plugin(&plugin_src, "alpha", "0.1.0");
+
+        install_plugin(store.path(), &plugin_src.display().to_string(), None, false).unwrap();
+
+        let clean = verify_plugins(store.path(), None).unwrap();
+        assert!(clean.is_clean(), "{clean:?}");
+        assert_eq!(clean.plugins.len(), 1);
+        assert!(clean.plugins[0].ok);
+
+        // Drop an untracked plugin folder inside installed/ and delete alpha's copy.
+        let orphan = store.path().join("installed").join("beta");
+        create_sample_local_plugin(&orphan, "beta", "0.3.0");
+        fs::remove_dir_all(store.path().join("installed").join("alpha")).unwrap();
+
+        let broken = verify_plugins(store.path(), None).unwrap();
+        assert!(!broken.is_clean());
+        assert!(!broken.plugins[0].ok);
+        assert_eq!(broken.untracked_dirs, ["beta"]);
+
+        // Sync without prune restores alpha from its local source and registers beta.
+        let synced = sync_plugins(store.path(), None, false).unwrap();
+        assert!(
+            synced
+                .entries
+                .iter()
+                .any(|entry| entry.name == "alpha" && entry.action == "reinstalled"),
+            "{synced:?}"
+        );
+        assert!(
+            synced
+                .entries
+                .iter()
+                .any(|entry| entry.name == "beta" && entry.action == "registered"),
+            "{synced:?}"
+        );
+        assert!(verify_plugins(store.path(), None).unwrap().is_clean());
+
+        // Sync with prune removes untracked directories.
+        let stray = store.path().join("installed").join("stray");
+        fs::create_dir_all(&stray).unwrap();
+        let pruned = sync_plugins(store.path(), None, true).unwrap();
+        assert!(
+            pruned
+                .entries
+                .iter()
+                .any(|entry| entry.name == "stray" && entry.action == "pruned"),
+            "{pruned:?}"
+        );
+        assert!(!stray.exists());
     }
 }

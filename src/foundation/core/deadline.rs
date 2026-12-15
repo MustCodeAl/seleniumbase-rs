@@ -93,7 +93,7 @@ impl Deadline {
                 state.suspended_since = Some(Instant::now());
             }
             state.suspended += 1;
-        }
+        };
         self.changed.notify_waiters();
         Suspension {
             deadline: Arc::clone(self),
@@ -133,7 +133,7 @@ impl Deadline {
                         if elapsed >= limit {
                             return;
                         }
-                        Some(now + (limit - elapsed))
+                        Some(now + limit.saturating_sub(elapsed))
                     }
                     _ => None,
                 }
