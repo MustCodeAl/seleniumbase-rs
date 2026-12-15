@@ -1146,65 +1146,6 @@ mod tests {
             "http://127.0.0.1:9515/session"
         )));
     }
-}
-
-/// `Registry::shutdown` against the mock WebDriver (keeps `entries` private).
-#[cfg(test)]
-mod shutdown_driver_tests {
-    use super::*;
-    use crate::common::webdriver_mock::{MockWebDriver, Reply, Seen};
-
-    fn method_and_path(request: &Seen) -> (&str, &str) {
-        (request.method.as_str(), request.path.as_str())
-    }
-
-    fn mock_with_windows(windows: &'static [&'static str]) -> MockWebDriver {
-        MockWebDriver::start(json!({ "browserName": "chrome" }), move |request| {
-            match method_and_path(request) {
-                ("GET", "/window/handles") => Reply::Value(json!(windows)),
-                _ => Reply::Value(Value::Null),
-            }
-        })
-    }
-
-    fn ended_sessions(driver: &MockWebDriver) -> usize {
-        driver
-            .requests("")
-            .iter()
-            .filter(|request| request.method == "DELETE")
-            .count()
-    }
-
-    #[tokio::test]
-    async fn shutdown_ends_the_idle_sessions_and_forgets_them() {
-        let driver = mock_with_windows(&["w1"]);
-        let registry = Mutex::new(Registry::new(Arc::new(SystemClock)));
-        let config = BrowserConfig::builder()
-            .webdriver_url(driver.url())
-            .build()
-            .expect("a valid config");
-        {
-            let mut registry = registry.lock().unwrap();
-            let address = SessionAddress {
-                server_url: format!("{}/", driver.url()),
-                session_id: "mock".to_owned(),
-                capabilities: json!({}),
-            };
-            let idle = registry.insert_leased(ReuseKey::of(&config), address.clone(), None, None);
-            registry.release(idle);
-            registry.insert_leased(ReuseKey::of(&config), address, None, None);
-        }
-
-        let closed = tokio::task::spawn_blocking(move || {
-            let closed = shutdown(&registry);
-            (closed, registry.lock().unwrap().entries.len())
-        })
-        .await
-        .unwrap();
-
-        assert_eq!(closed, (1, 1), "the held session stays");
-        assert_eq!(ended_sessions(&driver), 1);
-    }
 
     #[cfg(feature = "plugins")]
     #[test]
@@ -1295,5 +1236,64 @@ mod shutdown_driver_tests {
             .lease(&key(&a_two))
             .expect("matching plugin config reuses");
         assert_eq!(leased.1.session_id, "sess-alpha");
+    }
+}
+
+/// `Registry::shutdown` against the mock WebDriver (keeps `entries` private).
+#[cfg(test)]
+mod shutdown_driver_tests {
+    use super::*;
+    use crate::common::webdriver_mock::{MockWebDriver, Reply, Seen};
+
+    fn method_and_path(request: &Seen) -> (&str, &str) {
+        (request.method.as_str(), request.path.as_str())
+    }
+
+    fn mock_with_windows(windows: &'static [&'static str]) -> MockWebDriver {
+        MockWebDriver::start(json!({ "browserName": "chrome" }), move |request| {
+            match method_and_path(request) {
+                ("GET", "/window/handles") => Reply::Value(json!(windows)),
+                _ => Reply::Value(Value::Null),
+            }
+        })
+    }
+
+    fn ended_sessions(driver: &MockWebDriver) -> usize {
+        driver
+            .requests("")
+            .iter()
+            .filter(|request| request.method == "DELETE")
+            .count()
+    }
+
+    #[tokio::test]
+    async fn shutdown_ends_the_idle_sessions_and_forgets_them() {
+        let driver = mock_with_windows(&["w1"]);
+        let registry = Mutex::new(Registry::new(Arc::new(SystemClock)));
+        let config = BrowserConfig::builder()
+            .webdriver_url(driver.url())
+            .build()
+            .expect("a valid config");
+        {
+            let mut registry = registry.lock().unwrap();
+            let address = SessionAddress {
+                server_url: format!("{}/", driver.url()),
+                session_id: "mock".to_owned(),
+                capabilities: json!({}),
+            };
+            let idle = registry.insert_leased(ReuseKey::of(&config), address.clone(), None, None);
+            registry.release(idle);
+            registry.insert_leased(ReuseKey::of(&config), address, None, None);
+        }
+
+        let closed = tokio::task::spawn_blocking(move || {
+            let closed = shutdown(&registry);
+            (closed, registry.lock().unwrap().entries.len())
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(closed, (1, 1), "the held session stays");
+        assert_eq!(ended_sessions(&driver), 1);
     }
 }

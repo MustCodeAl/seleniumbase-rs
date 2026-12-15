@@ -109,10 +109,8 @@ impl PdfReader {
     pub fn text(&self) -> Result<String, SeleniumBaseError> {
         guarded(|| {
             let mut text = String::new();
-            {
-                let mut output = pdf_extract::PlainTextOutput::new(&mut text);
-                pdf_extract::output_doc(&self.document, &mut output)?;
-            }
+            let mut output = pdf_extract::PlainTextOutput::new(&mut text);
+            pdf_extract::output_doc(&self.document, &mut output)?;
             Ok(expand_ligatures(&text))
         })
     }
@@ -135,10 +133,8 @@ impl PdfReader {
             })?;
         guarded(|| {
             let mut text = String::new();
-            {
-                let mut output = pdf_extract::PlainTextOutput::new(&mut text);
-                pdf_extract::output_doc_page(&self.document, &mut output, number)?;
-            }
+            let mut output = pdf_extract::PlainTextOutput::new(&mut text);
+            pdf_extract::output_doc_page(&self.document, &mut output, number)?;
             Ok(expand_ligatures(&text))
         })
     }

@@ -215,7 +215,10 @@ fn trim_quotes(value: &str) -> &str {
 
 /// `name` with the extension of a screenshot.
 fn with_png(name: &str) -> String {
-    if name.ends_with(".png") {
+    if Path::new(name)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+    {
         name.to_owned()
     } else {
         format!("{name}.png")

@@ -44,9 +44,10 @@ pub(super) fn stderr_console() -> Console {
     })
 }
 
-/// What a run writes and keeps: the `[report]` table of the settings file, the one table of the
-/// reports, evidence and results database (``Settings::report``). The `SB_*` variables of its
-/// fields are read once, by `Settings::load`; [`from_settings`](Self::from_settings) only
+/// What a run writes and keeps: the `[report]` table of the settings file.
+///
+/// Configures reports, evidence and the results database (`Settings::report`). The `SB_*` variables
+/// of its fields are read once by `Settings::load`; [`from_settings`](Self::from_settings) only
 /// chooses the results database. It is saved in `run.json`.
 ///
 /// | Field | Variable |
@@ -68,6 +69,10 @@ pub(super) fn stderr_console() -> Console {
 /// of the option table of `config::test_options`. A settings
 /// file writes them in `[report]`; the `[test]` table still reads the keys it held before the
 /// report moved here (`html`, `dashboard`, `databases`, ...).
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "mirrors the independent report switches from Settings::report and run.json"
+)]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ReportSettings {
@@ -77,7 +82,7 @@ pub struct ReportSettings {
     pub dash_title: Option<String>,
     /// Write an HTML report to this file (`SB_HTML`).
     pub html: Option<PathBuf>,
-    /// Write a JUnit XML report to this file (`SB_JUNIT_XML`).
+    /// Write a `JUnit` XML report to this file (`SB_JUNIT_XML`).
     pub junit_xml: Option<PathBuf>,
     /// Write Allure results to this folder (`SB_ALLURE_DIR`).
     pub allure_dir: Option<PathBuf>,
@@ -276,14 +281,19 @@ impl RunKey {
     }
 }
 
-#[cfg(unix)]
+#[cfg_attr(
+    unix,
+    expect(clippy::unnecessary_wraps, reason = "non-unix targets return None")
+)]
 fn parent_process() -> Option<u32> {
-    Some(std::os::unix::process::parent_id())
-}
-
-#[cfg(not(unix))]
-fn parent_process() -> Option<u32> {
-    None
+    #[cfg(unix)]
+    {
+        Some(std::os::unix::process::parent_id())
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
 }
 
 /// `run.json`.
@@ -540,7 +550,7 @@ pub struct FinalizeOutcome {
     pub dashboard: Option<PathBuf>,
     /// The HTML report that was written, if the run has one.
     pub html: Option<PathBuf>,
-    /// The JUnit XML that was written, if the run has one.
+    /// The `JUnit` XML that was written, if the run has one.
     pub junit_xml: Option<PathBuf>,
     /// The folder the logs were archived to, if they were.
     pub archived: Option<PathBuf>,

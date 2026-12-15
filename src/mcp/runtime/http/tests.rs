@@ -1,6 +1,3 @@
-use std::net::SocketAddr;
-use std::time::Duration;
-
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method};
 
 use super::gate::{Gate, Refusal, digest, same_digest, starts_session};

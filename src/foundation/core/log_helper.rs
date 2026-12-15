@@ -117,7 +117,7 @@ impl TestId {
     /// file name without the extension).
     #[must_use]
     pub fn from_thread(thread: &str, binary: Option<&str>) -> Self {
-        let suite = binary.map(binary_suite_name).unwrap_or_default();
+        let suite = binary.map_or_else(String::new, binary_suite_name);
         let names_a_test =
             !thread.is_empty() && thread != "main" && !thread.starts_with("tokio-runtime-worker");
         if !names_a_test {
@@ -150,8 +150,7 @@ impl TestId {
             display: name.to_owned(),
             suite: name
                 .split_once("::")
-                .map(|(suite, _)| suite.to_owned())
-                .unwrap_or_default(),
+                .map_or_else(String::new, |(suite, _)| suite.to_owned()),
             scenario: None,
         }
     }
@@ -183,8 +182,9 @@ impl TestId {
     }
 }
 
-/// The folder id of the test called `display`, by Python's rules: `.py::`,
-/// `::`, `/` and `\` become `.`, a space becomes `_`, and anything but
+/// The folder id of the test called `display`, formatted by Python's naming rules.
+///
+/// `.py::`, `::`, `/` and `\` become `.`, a space becomes `_`, and anything but
 /// letters, digits, `.`, `-` and `_` becomes `_`. Leading dots are dropped, so
 /// the id cannot be `..`. An id longer than 223 characters becomes its first
 /// 105, `__TRUNCATED__` and its last 105. `test` is what is left of nothing.
@@ -568,9 +568,11 @@ pub(crate) fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// The link from a page in `from_dir` to `to`, such as
-/// `../latest_logs/x/screenshot.png`: `/` separated, and percent-encoded where
-/// a URL needs it. Both paths are read as they are, without asking the file
-/// system, so give both relative to the same root or both absolute.
+/// `../latest_logs/x/screenshot.png`.
+///
+/// The result is `/` separated and percent-encoded where a URL needs it. Both
+/// paths are read as they are, without asking the file system, so give both
+/// relative to the same root or both absolute.
 ///
 /// # Examples
 ///

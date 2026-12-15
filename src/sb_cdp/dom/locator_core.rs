@@ -138,8 +138,12 @@ fn build_chain_script(
     for part in suffix_parts {
         bytes.extend_from_slice(part.as_bytes());
     }
-    String::from_utf8(bytes)
-        .map_err(|err| SeleniumBaseError::cdp_driver(format!("invalid UTF-8 script: {err}")))
+    String::from_utf8(bytes).map_err(|err| {
+        SeleniumBaseError::new(
+            crate::error::ErrorKind::CdpDriver("invalid UTF-8 script".to_owned()),
+            err,
+        )
+    })
 }
 
 /// Leaf locator bound to [`TabCore`] so expectations, resilient locators, and
@@ -1211,7 +1215,7 @@ mod actionable_center_tests {
     use crate::sb_cdp::mock::MockCtrl;
     use crate::sb_cdp::page::Page;
 
-    fn value(v: Value) -> Value {
+    fn value(v: &Value) -> Value {
         json!({ "result": { "value": v } })
     }
 
@@ -1234,12 +1238,12 @@ mod actionable_center_tests {
         mock.on("Runtime.evaluate", move |params| {
             let expr = params["expression"].as_str().unwrap_or_default();
             if expr.contains("__sbcdp.search(") {
-                return Ok(value(json!(1)));
+                return Ok(value(&json!(1)));
             }
             if expr.contains("__sbcdp.center(") {
-                return Ok(value(json!({ "x": x, "y": y, "covered": false })));
+                return Ok(value(&json!({ "x": x, "y": y, "covered": false })));
             }
-            Ok(value(Value::Null))
+            Ok(value(&Value::Null))
         });
     }
 
@@ -1348,7 +1352,7 @@ mod actionable_center_tests {
         // Hidden element times out as ElementNotInteractable with no extra fallback eval.
         let (page, mock) = quick_page();
         mock.on("Runtime.evaluate", |_| {
-            Ok(value(json!({ "state": "hidden" })))
+            Ok(value(&json!({ "state": "hidden" })))
         });
         let error = page
             .locator("#hidden")
@@ -1369,7 +1373,7 @@ mod actionable_center_tests {
         // Absent element times out as ElementNotFound with no extra fallback eval.
         let (page, mock) = quick_page();
         mock.on("Runtime.evaluate", |_| {
-            Ok(value(json!({ "state": "absent" })))
+            Ok(value(&json!({ "state": "absent" })))
         });
         let error = page
             .locator("#missing")
@@ -1393,7 +1397,7 @@ mod actionable_center_tests {
             } else {
                 "absent"
             };
-            Ok(value(json!({ "state": state })))
+            Ok(value(&json!({ "state": state })))
         });
         let error = page
             .locator("#detached")
@@ -1413,9 +1417,9 @@ mod actionable_center_tests {
         mock.on("Runtime.evaluate", move |_| {
             let n = counter.fetch_add(1, Ordering::SeqCst);
             if n < 2 {
-                Ok(value(json!({ "state": "hidden" })))
+                Ok(value(&json!({ "state": "hidden" })))
             } else {
-                Ok(value(json!({ "x": 42.0, "y": 84.0, "covered": false })))
+                Ok(value(&json!({ "x": 42.0, "y": 84.0, "covered": false })))
             }
         });
         page.locator("#offscreen")
@@ -1469,7 +1473,7 @@ mod actionable_center_tests {
                 .expect("zero-size returns false")
         );
         assert_eq!(mock.calls_to("Runtime.evaluate").len(), 1);
-        assert!(mock.calls_to("Input.dispatchMouseEvent").is_empty());
+        assert_eq!(mock.calls_to("Input.dispatchMouseEvent").len(), 0);
 
         // Navigation race retries cleanly and succeeds on the next probe.
         let (page, mock) = quick_page();
@@ -1479,7 +1483,7 @@ mod actionable_center_tests {
             if counter.fetch_add(1, Ordering::SeqCst) == 0 {
                 Ok(exception("Error: Execution context was destroyed."))
             } else {
-                Ok(value(json!({ "x": 15.0, "y": 25.0, "covered": false })))
+                Ok(value(&json!({ "x": 15.0, "y": 25.0, "covered": false })))
             }
         });
         page.locator("#nav")
@@ -1508,7 +1512,7 @@ mod actionable_center_tests {
         mock.on("Runtime.evaluate", move |params| {
             let expr = params["expression"].as_str().unwrap_or_default();
             if expr.contains("__sbcdp.blockedSteps(") {
-                return Ok(value(json!([1])));
+                return Ok(value(&json!([1])));
             }
             if expr.contains("__sbcdp.blockedFrame(") {
                 return Ok(json!({ "result": { "objectId": "frame-obj" } }));
@@ -1517,9 +1521,9 @@ mod actionable_center_tests {
                 return Ok(exception("Error: sbcdp:frames"));
             }
             if expr.contains("__sbcdp.center(") {
-                return Ok(value(center_reply.clone()));
+                return Ok(value(&center_reply));
             }
-            Ok(value(json!(1)))
+            Ok(value(&json!(1)))
         });
         mock.reply("DOM.describeNode", json!({ "node": { "frameId": "F2" } }));
         mock.reply(
@@ -1529,7 +1533,7 @@ mod actionable_center_tests {
         mock.on("Runtime.callFunctionOn", |params| {
             let func = params["functionDeclaration"].as_str().unwrap_or_default();
             Ok(if func.contains("frameOrigin") {
-                value(json!({ "x": 30.0, "y": 100.0 }))
+                value(&json!({ "x": 30.0, "y": 100.0 }))
             } else {
                 json!({})
             })

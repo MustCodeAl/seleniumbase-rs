@@ -1225,24 +1225,24 @@ async fn js_print_and_html_commands_apply_syntax_highlighting_when_colored() {
     )
     .await;
     assert!(
-        colored.contains("\x1b[36m\"ok\"\x1b[0m"),
-        "JSON key cyan: {colored:?}"
+        colored.contains("\x1b[35m\"ok\"\x1b[0m"),
+        "JSON key magenta (JS-object-derived): {colored:?}"
     );
     assert!(
-        colored.contains("\x1b[33mtrue\x1b[0m"),
-        "JSON bool yellow: {colored:?}"
+        colored.contains("\x1b[33;1mtrue\x1b[0m"),
+        "JSON bool bold yellow: {colored:?}"
     );
     assert!(
-        colored.contains("\x1b[35m42\x1b[0m"),
-        "JSON number magenta: {colored:?}"
+        colored.contains("\x1b[36m42\x1b[0m"),
+        "JSON number cyan: {colored:?}"
     );
     assert!(
-        colored.contains("\x1b[94m<div\x1b[0m"),
-        "HTML tag light-blue: {colored:?}"
+        colored.contains("\x1b[33mdiv\x1b[0m"),
+        "HTML tag un-bolded yellow: {colored:?}"
     );
     assert!(
-        colored.contains("\x1b[33mid\x1b[0m"),
-        "HTML attr name yellow: {colored:?}"
+        colored.contains("\x1b[36mid\x1b[0m"),
+        "HTML attr name cyan: {colored:?}"
     );
     assert!(
         colored.contains("\x1b[32m\"app\"\x1b[0m"),

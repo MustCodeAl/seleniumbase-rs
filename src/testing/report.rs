@@ -13,7 +13,7 @@
 //!   left. An attempt that failed and will be run again records nothing, and a
 //!   browser that did not start is a failure;
 //! - every end rewrites the outputs that are on (the dashboard, the HTML
-//!   report, the JUnit XML), so they are complete after each test.
+//!   report, the `JUnit` XML), so they are complete after each test.
 //!
 //! The evidence of a failure (`latest_logs/<test id>/basic_test_info.txt`,
 //! `screenshot.png`, `page_source.html`) is the lifecycle's; the run only links

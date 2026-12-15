@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::utilities::importer::pyconv;
+use crate::utilities::importer::pyconv::{self, one_line};
 use crate::utils::selectors::is_xpath_selector;
 
 #[expect(
@@ -580,17 +580,6 @@ fn css_escape(value: &str) -> Cow<'_, str> {
         }
     }
     Cow::Owned(escaped)
-}
-
-fn one_line(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for (idx, word) in value.split_whitespace().enumerate() {
-        if idx > 0 {
-            out.push(' ');
-        }
-        out.push_str(word);
-    }
-    out
 }
 
 // Compile check. `cargo test --doc --features testing` builds what the importer

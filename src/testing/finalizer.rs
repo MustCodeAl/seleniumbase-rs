@@ -71,16 +71,15 @@ impl RunFinalizer {
             return;
         }
         let begun = crate::common::poison::locked(&self.recorder).take();
-        let mut recorder = match begun {
-            Some(recorder) => recorder,
-            None => {
-                let Some(mut recorder) = self.start_async().await else {
-                    return;
-                };
-                // The attempt took `end.duration`; the recorder only just started.
-                recorder.set_elapsed(end.duration);
-                recorder
-            }
+        let mut recorder = if let Some(recorder) = begun {
+            recorder
+        } else {
+            let Some(mut recorder) = self.start_async().await else {
+                return;
+            };
+            // The attempt took `end.duration`; the recorder only just started.
+            recorder.set_elapsed(end.duration);
+            recorder
         };
         let finished = match &end.outcome {
             Outcome::Failed(error) => {

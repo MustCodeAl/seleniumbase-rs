@@ -153,8 +153,8 @@ impl<'src, A: Allocator + Copy> Parser<'src, A> {
         matches!(self.tok(), Some(Tok::Ident(ident)) if *ident == word)
     }
 
-    fn is_kw_at(&self, offset: usize, word: &str) -> bool {
-        matches!(self.peek_at(offset).map(|token| &token.tok), Some(Tok::Ident(ident)) if *ident == word)
+    fn next_is_kw(&self, word: &str) -> bool {
+        self.peek_at(1).is_some_and(|token| token.is_ident(word))
     }
 
     /// The next token starts a new logical line (or there is none).
@@ -331,7 +331,7 @@ impl<'src, A: Allocator + Copy> Parser<'src, A> {
                 Some(self.match_stmt(col)?)
             }
             "@" => Some(self.decorated(col)?),
-            "async" if ["def", "with", "for"].iter().any(|w| self.is_kw_at(1, w)) => {
+            "async" if ["def", "with", "for"].iter().any(|w| self.next_is_kw(w)) => {
                 self.pos += 1;
                 return self.statement_inner(col, out);
             }
@@ -433,7 +433,7 @@ impl<'src, A: Allocator + Copy> Parser<'src, A> {
             }
             // PEP 810 (Python 3.15): `lazy import` and `lazy from ... import`. `lazy` is a soft
             // keyword, so it stays a name everywhere else.
-            "lazy" if self.is_kw_at(1, "import") || self.is_kw_at(1, "from") => {
+            "lazy" if self.next_is_kw("import") || self.next_is_kw("from") => {
                 self.pos += 1;
                 let from = self.pos;
                 self.skip_line();
@@ -779,7 +779,7 @@ impl<'src, A: Allocator + Copy> Parser<'src, A> {
                 return Err("expected the end of a decorator line".to_owned());
             }
         }
-        if self.is_kw("async") && self.is_kw_at(1, "def") {
+        if self.is_kw("async") && self.next_is_kw("def") {
             self.pos += 1;
         }
         if self.is_kw("def") {
@@ -966,8 +966,8 @@ impl<'src, A: Allocator + Copy> Parser<'src, A> {
                 Some(Tok::Punct(">")) => (BinOp::Gt, 1),
                 Some(Tok::Punct(">=")) => (BinOp::Ge, 1),
                 Some(Tok::Ident("in")) => (BinOp::In, 1),
-                Some(Tok::Ident("not")) if self.is_kw_at(1, "in") => (BinOp::NotIn, 2),
-                Some(Tok::Ident("is")) if self.is_kw_at(1, "not") => (BinOp::IsNot, 2),
+                Some(Tok::Ident("not")) if self.next_is_kw("in") => (BinOp::NotIn, 2),
+                Some(Tok::Ident("is")) if self.next_is_kw("not") => (BinOp::IsNot, 2),
                 Some(Tok::Ident("is")) => (BinOp::Is, 1),
                 _ => break,
             };
@@ -1422,7 +1422,7 @@ fn parse_fstring<'src, A: Allocator + Copy>(
         .ok_or_else(|| "an f-string without a quote".to_owned())?;
     let is_raw = raw[..quote_at]
         .bytes()
-        .any(|b| b.to_ascii_lowercase() == b'r');
+        .any(|b| b.eq_ignore_ascii_case(&b'r'));
     let rest = &raw[quote_at..];
     let quote = rest.as_bytes().first().copied().unwrap_or(b'"');
     let triple = if quote == b'"' { "\"\"\"" } else { "'''" };

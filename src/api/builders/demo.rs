@@ -179,9 +179,10 @@ impl<'a> IntoFuture for Highlight<'a> {
 }
 
 /// Python's `highlight_click(selector, loops=3, scroll=True, timeout=None)`:
-/// wait for the element, highlight it (not in demo mode, where the click does
-/// that), and click it. From [`BaseCase::highlight_click`]; the keywords are those
-/// of [`Highlight`].
+/// wait, highlight, and click an element.
+///
+/// Not used in demo mode (where click already animates). From
+/// [`BaseCase::highlight_click`]; the keywords are those of [`Highlight`].
 #[must_use = "nothing happens until the call is awaited"]
 #[derive(Debug)]
 pub struct HighlightClick<'a> {
@@ -246,10 +247,11 @@ impl<'a> IntoFuture for HighlightClick<'a> {
     }
 }
 
-/// Python's `highlight_type(selector, text, loops=3, scroll=True,
-/// timeout=None)` and `highlight_update_text` (the same call): wait for the
-/// field, highlight it (not in demo mode), and replace its text with `text`.
-/// From [`BaseCase::highlight_type`] and [`BaseCase::highlight_update_text`].
+/// Python's `highlight_type(selector, text, ...)` and `highlight_update_text`:
+/// highlight the field and replace its text with `text`.
+///
+/// Waits for visibility unless demo mode handles it. From
+/// [`BaseCase::highlight_type`] and [`BaseCase::highlight_update_text`].
 #[must_use = "nothing happens until the call is awaited"]
 #[derive(Debug)]
 pub struct HighlightType<'a> {
@@ -375,8 +377,9 @@ impl<'a> IntoFuture for HighlightIfVisible<'a> {
 }
 
 /// Python's `highlight_elements(selector, loops=None, scroll=True, limit=0)`:
-/// highlight every visible element the selector matches, one after the other,
-/// up to `limit` of them (0 is all). From [`BaseCase::highlight_elements`].
+/// highlight every visible match, up to `limit` (0 means all).
+///
+/// From [`BaseCase::highlight_elements`].
 #[must_use = "nothing happens until the call is awaited"]
 #[derive(Debug)]
 pub struct HighlightElements<'a> {

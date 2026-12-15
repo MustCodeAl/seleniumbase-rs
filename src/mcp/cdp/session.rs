@@ -198,9 +198,9 @@ mod tests {
     fn start_browser_schema_declares_optional_plugins_string_array() {
         let start = tools()
             .into_iter()
-            .find(|tool| tool.name == "start_browser")
+            .find(|tool| tool.name() == "start_browser")
             .expect("start_browser tool");
-        let schema = start.schema.to_json();
+        let schema = serde_json::Value::Object(start.describe().input_schema.as_ref().clone());
         assert_eq!(schema["properties"]["plugins"]["type"], "array");
         assert_eq!(schema["properties"]["plugins"]["items"]["type"], "string");
     }
@@ -215,7 +215,10 @@ mod tests {
         let host = super::super::host(settings);
 
         let unenabled = host
-            .call("start_browser", json!({ "plugins": ["tor"] }))
+            .call(
+                "start_browser",
+                serde_json::from_value(json!({ "plugins": ["tor"] })).expect("object args"),
+            )
             .await
             .unwrap_err();
         assert!(
@@ -225,7 +228,10 @@ mod tests {
         assert!(unenabled.to_string().contains("`tor` is not enabled"));
 
         let wrong_type = host
-            .call("start_browser", json!({ "plugins": "shield" }))
+            .call(
+                "start_browser",
+                serde_json::from_value(json!({ "plugins": "shield" })).expect("object args"),
+            )
             .await
             .unwrap_err();
         assert!(

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use jiff::Timestamp;
+use seleniumbase_rs::common::color::{Style, TerminalCaps, palette};
 use seleniumbase_rs::core::report_helper::TestResult;
 use seleniumbase_rs::storage::{FlakyTest, ResultStore, RunId, RunSummary};
 use serde_json::{Value, json};
@@ -45,12 +46,15 @@ pub(crate) async fn run(
     }
     let store = ResultStore::open(&path).await?;
 
+    let caps = TerminalCaps::detect_stdout();
+
     if flaky {
         let tests = store.flaky_tests(limit).await?;
         if json {
             crate::output::write_json_stdout(&flaky_json(&tests))?;
         } else {
-            println!("{}", render_flaky(&tests, limit));
+            let rendered = format!("{}\n", render_flaky_for(&tests, limit, caps));
+            crate::output::write_stdout_for(caps, &rendered)?;
         }
     } else if let Some(id) = run {
         let summary = store
@@ -66,14 +70,16 @@ pub(crate) async fn run(
                 &json!({ "run": run_json(&summary), "results": results_json(&results) }),
             )?;
         } else {
-            println!("{}", render_run(&summary, &results));
+            let rendered = format!("{}\n", render_run_for(&summary, &results, caps));
+            crate::output::write_stdout_for(caps, &rendered)?;
         }
     } else {
         let runs = store.runs(limit).await?;
         if json {
             crate::output::write_json_stdout(&Value::Array(runs.iter().map(run_json).collect()))?;
         } else {
-            println!("{}", render_runs(&runs));
+            let rendered = format!("{}\n", render_runs_for(&runs, caps));
+            crate::output::write_stdout_for(caps, &rendered)?;
         }
     }
     Ok(())
@@ -140,7 +146,12 @@ fn flaky_json(tests: &[FlakyTest]) -> Value {
     )
 }
 
+#[cfg(test)]
 fn render_runs(runs: &[RunSummary]) -> String {
+    render_runs_for(runs, TerminalCaps::PLAIN)
+}
+
+fn render_runs_for(runs: &[RunSummary], caps: TerminalCaps) -> String {
     if runs.is_empty() {
         return "No runs recorded yet.".to_owned();
     }
@@ -157,37 +168,62 @@ fn render_runs(runs: &[RunSummary]) -> String {
         .unwrap_or(0)
         .max(MIN_ENV_WIDTH);
     let mut out = format!(
-        "{:>5}  {:<label_width$}  {:<env_width$}  {:<19}  {:>6}  {:>6}",
-        "RUN", "LABEL", "ENV", "STARTED (UTC)", "PASSED", "FAILED"
+        "{}  {}  {}  {}  {}  {}",
+        Style::keyword().paint_for(format!("{:>5}", "RUN"), caps),
+        Style::keyword().paint_for(format!("{:<label_width$}", "LABEL"), caps),
+        Style::keyword().paint_for(format!("{:<env_width$}", "ENV"), caps),
+        Style::keyword().paint_for(format!("{:<19}", "STARTED (UTC)"), caps),
+        Style::keyword().paint_for(format!("{:>6}", "PASSED"), caps),
+        Style::keyword().paint_for(format!("{:>6}", "FAILED"), caps),
     );
     for run in runs {
+        let id_cell = palette::DIM.paint_for(format!("{:>5}", run.id), caps);
+        let label_cell = Style::singleton().paint_for(format!("{:<label_width$}", run.label), caps);
+        let env_cell =
+            Style::inferred().paint_for(format!("{:<env_width$}", run.environment), caps);
+        let passed_cell = palette::SUCCESS.paint_for(format!("{:>6}", run.passed), caps);
+        let failed_cell = if run.failed > 0 {
+            palette::ERROR.paint_for(format!("{:>6}", run.failed), caps)
+        } else {
+            palette::DIM.paint_for(format!("{:>6}", run.failed), caps)
+        };
         out.push_str(&format!(
-            "\n{:>5}  {:<label_width$}  {:<env_width$}  {:<19}  {:>6}  {:>6}",
-            run.id,
-            run.label,
-            run.environment,
+            "\n{id_cell}  {label_cell}  {env_cell}  {:<19}  {passed_cell}  {failed_cell}",
             run.started_at.strftime("%Y-%m-%d %H:%M:%S"),
-            run.passed,
-            run.failed,
         ));
     }
     out
 }
 
+#[cfg(test)]
 fn render_run(run: &RunSummary, results: &[TestResult]) -> String {
+    render_run_for(run, results, TerminalCaps::PLAIN)
+}
+
+fn render_run_for(run: &RunSummary, results: &[TestResult], caps: TerminalCaps) -> String {
     let mut out = format!(
-        "Run {} \"{}\" on {}: {} passed, {} failed",
-        run.id, run.label, run.environment, run.passed, run.failed
+        "{} \"{}\" on {}: {} passed, {} failed",
+        Style::keyword().paint_for(format!("Run {}", run.id), caps),
+        Style::singleton().paint_for(&run.label, caps),
+        Style::inferred().paint_for(&run.environment, caps),
+        palette::SUCCESS.paint_for(run.passed, caps),
+        if run.failed > 0 {
+            palette::ERROR.paint_for(run.failed, caps)
+        } else {
+            run.failed.to_string()
+        },
     );
     if results.is_empty() {
         out.push_str("\n(no results to show)");
     }
     for result in results {
-        let status = if result.passed() { "PASS" } else { "FAIL" };
-        out.push_str(&format!(
-            "\n{status}  {:>8.3}s  {}",
-            result.duration_secs, result.name
-        ));
+        let status = if result.passed() {
+            palette::SUCCESS.paint_for("PASS", caps)
+        } else {
+            palette::ERROR.paint_for("FAIL", caps)
+        };
+        let duration_cell = palette::DIM.paint_for(format!("{:>8.3}s", result.duration_secs), caps);
+        out.push_str(&format!("\n{status}  {duration_cell}  {}", result.name));
         if !result.passed() && !result.message.is_empty() {
             for line in result.message.lines() {
                 out.push_str(&format!("\n          {line}"));
@@ -197,7 +233,12 @@ fn render_run(run: &RunSummary, results: &[TestResult]) -> String {
     out
 }
 
+#[cfg(test)]
 fn render_flaky(tests: &[FlakyTest], runs: usize) -> String {
+    render_flaky_for(tests, runs, TerminalCaps::PLAIN)
+}
+
+fn render_flaky_for(tests: &[FlakyTest], runs: usize, caps: TerminalCaps) -> String {
     if tests.is_empty() {
         return format!("No flaky tests in the latest {runs} runs.");
     }
@@ -207,11 +248,17 @@ fn render_flaky(tests: &[FlakyTest], runs: usize) -> String {
         .max()
         .unwrap_or(0)
         .max(4);
-    let mut out = format!("{:<width$}  {:>8}  {:>8}", "TEST", "ATTEMPTS", "FAILURES");
+    let mut out = format!(
+        "{}  {}  {}",
+        Style::keyword().paint_for(format!("{:<width$}", "TEST"), caps),
+        Style::keyword().paint_for(format!("{:>8}", "ATTEMPTS"), caps),
+        Style::keyword().paint_for(format!("{:>8}", "FAILURES"), caps),
+    );
     for test in tests {
+        let fail_cell = palette::ERROR.paint_for(format!("{:>8}", test.failures), caps);
         out.push_str(&format!(
-            "\n{:<width$}  {:>8}  {:>8}",
-            test.name, test.attempts, test.failures
+            "\n{:<width$}  {:>8}  {fail_cell}",
+            test.name, test.attempts
         ));
     }
     out
@@ -384,5 +431,9 @@ mod tests {
 
         let shape = regex::Regex::new(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}").unwrap();
         assert!(shape.is_match(&table), "{table}");
+
+        let colored = render_runs_for(&store.runs(1).await.unwrap(), TerminalCaps::ANSI16);
+        assert!(colored.contains("\x1b["), "{colored:?}");
+        assert_eq!(seleniumbase_rs::common::color::strip_ansi(&colored), table);
     }
 }

@@ -36,11 +36,27 @@ const XPATH_UPPER: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 /// See [`XPATH_UPPER`].
 const XPATH_LOWER: &str = "abcdefghijklmnopqrstuvwxyz";
 
+/// Whether [`normalized_literal_in`] folds ASCII capitals to lower case.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum LiteralCase {
+    Preserve,
+    Lowercase,
+}
+
+impl LiteralCase {
+    const fn for_matching(matching: TextMatching) -> Self {
+        match matching {
+            TextMatching::Contains => Self::Lowercase,
+            TextMatching::Exact => Self::Preserve,
+        }
+    }
+}
+
 /// Collapses runs of whitespace into single spaces, optionally ASCII-lowercasing,
 /// and writes the XPath string literal into an arena-backed text buffer.
 fn normalized_literal_in<A: Allocator + Copy>(
     text: &str,
-    lowercase: bool,
+    case: LiteralCase,
     alloc: A,
 ) -> ArenaText<A> {
     let mut collapsed = ArenaText::with_capacity_in(text.len(), alloc);
@@ -48,12 +64,13 @@ fn normalized_literal_in<A: Allocator + Copy>(
         if idx > 0 {
             collapsed.push(' ');
         }
-        if lowercase {
-            for ch in word.chars() {
-                collapsed.push(ch.to_ascii_lowercase());
+        match case {
+            LiteralCase::Lowercase => {
+                for ch in word.chars() {
+                    collapsed.push(ch.to_ascii_lowercase());
+                }
             }
-        } else {
-            collapsed.push_str(word);
+            LiteralCase::Preserve => collapsed.push_str(word),
         }
     }
     let mut literal = ArenaText::with_capacity_in(collapsed.len() + 2, alloc);
@@ -91,7 +108,7 @@ pub(super) fn text_match(value: &str, text: &str, matching: TextMatching) -> Str
     let scratch = ScratchArena::<512>::new();
     let literal = normalized_literal_in(
         text,
-        matching == TextMatching::Contains,
+        LiteralCase::for_matching(matching),
         scratch.allocator(),
     );
     let mut out = String::with_capacity(literal.len() + value.len() + 96);
@@ -102,7 +119,7 @@ pub(super) fn text_match(value: &str, text: &str, matching: TextMatching) -> Str
 /// Builds the XPath expression for [`Selector::containing_text`](super::Selector::containing_text).
 pub(super) fn containing_text_xpath(text: &str, tag: Option<&str>) -> String {
     let scratch = ScratchArena::<512>::new();
-    let literal = normalized_literal_in(text, false, scratch.allocator());
+    let literal = normalized_literal_in(text, LiteralCase::Preserve, scratch.allocator());
     let valid_tag = tag.map(str::trim).filter(|tag| {
         !tag.is_empty()
             && tag
@@ -129,7 +146,7 @@ pub(super) fn text_xpath(text: &str, matching: TextMatching) -> String {
     let scratch = ScratchArena::<512>::new();
     let literal = normalized_literal_in(
         text,
-        matching == TextMatching::Contains,
+        LiteralCase::for_matching(matching),
         scratch.allocator(),
     );
     let mut out = String::with_capacity(literal.len() * 3 + 384);
@@ -151,7 +168,7 @@ pub(super) fn text_xpath(text: &str, matching: TextMatching) -> String {
 /// Builds the XPath expression for [`Selector::has_text`](super::Selector::has_text).
 pub(super) fn has_text_xpath(text: &str) -> String {
     let scratch = ScratchArena::<512>::new();
-    let literal = normalized_literal_in(text, true, scratch.allocator());
+    let literal = normalized_literal_in(text, LiteralCase::Lowercase, scratch.allocator());
     let mut out = String::with_capacity(literal.len() + 112);
     out.push_str("self::*[");
     write_text_match_literal(&mut out, ".", literal.as_str(), TextMatching::Contains);
@@ -164,7 +181,7 @@ pub(super) fn label_xpath(text: &str, matching: TextMatching) -> String {
     let scratch = ScratchArena::<512>::new();
     let literal = normalized_literal_in(
         text,
-        matching == TextMatching::Contains,
+        LiteralCase::for_matching(matching),
         scratch.allocator(),
     );
     let mut out = String::with_capacity(literal.len() * 3 + 512);
@@ -203,7 +220,7 @@ pub(super) fn role_xpath(role: &str, name: Option<&str>, matching: TextMatching)
         let scratch = ScratchArena::<512>::new();
         let literal = normalized_literal_in(
             name,
-            matching == TextMatching::Contains,
+            LiteralCase::for_matching(matching),
             scratch.allocator(),
         );
         let lit = literal.as_str();

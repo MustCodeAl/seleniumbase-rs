@@ -60,6 +60,7 @@ pub struct Events {
 
 impl Events {
     /// Keeps only the events that belong to one tab's session.
+    #[cfg(feature = "plugins")]
     pub(crate) fn for_session(mut self, session: &str) -> Self {
         self.session = Some(Arc::from(session));
         self

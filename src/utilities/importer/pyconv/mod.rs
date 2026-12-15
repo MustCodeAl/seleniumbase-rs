@@ -33,6 +33,8 @@ mod table;
 #[cfg(test)]
 mod tests;
 mod tr;
+
+pub(crate) use tr::one_line;
 mod units;
 
 use std::alloc::Allocator;

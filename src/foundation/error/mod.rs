@@ -853,6 +853,26 @@ impl SeleniumBaseError {
 
     /// Formats this error as a multi-line console diagnostic with a status
     /// header, sanitized message, distinct source chain links, and recovery
+    /// hint, adapting styling to [`color::TerminalCaps`].
+    #[must_use]
+    pub fn format_pretty_for(&self, caps: color::TerminalCaps) -> String {
+        use std::error::Error as _;
+
+        format::format_pretty(
+            self.category(),
+            self.remediation(),
+            self.kind(),
+            &self.to_string(),
+            self.source(),
+            self.hint().as_deref(),
+            #[cfg(feature = "error-backtrace")]
+            self.backtrace(),
+            caps,
+        )
+    }
+
+    /// Formats this error as a multi-line console diagnostic with a status
+    /// header, sanitized message, distinct source chain links, and recovery
     /// hint.
     ///
     /// Pass `color = true` for ANSI styling or `color = false` for plain text
@@ -873,23 +893,16 @@ impl SeleniumBaseError {
     /// ```
     #[must_use]
     pub fn format_pretty(&self, on: bool) -> String {
-        use std::error::Error as _;
-
-        format::format_pretty(
-            self.category(),
-            self.remediation(),
-            self.kind(),
-            &self.to_string(),
-            self.source(),
-            self.hint().as_deref(),
-            #[cfg(feature = "error-backtrace")]
-            self.backtrace(),
-            on,
-        )
+        self.format_pretty_for(if on {
+            color::TerminalCaps::TRUECOLOR
+        } else {
+            color::TerminalCaps::PLAIN
+        })
     }
 
-    /// Formats this error with [`Self::format_pretty`], enabling ANSI color
-    /// only when standard error allows color (`stderr_color()`).
+    /// Formats this error with [`Self::format_pretty_for`], adapting ANSI styling
+    /// and undercurl fallback to standard error capabilities
+    /// (`TerminalCaps::detect_stderr()`).
     ///
     /// # Examples
     ///
@@ -903,7 +916,7 @@ impl SeleniumBaseError {
     /// ```
     #[must_use]
     pub fn pretty(&self) -> String {
-        self.format_pretty(color::stderr_color())
+        self.format_pretty_for(color::TerminalCaps::detect_stderr())
     }
 
     /// Returns the failure reason if this error is [`ErrorKind::Navigation`].

@@ -488,6 +488,10 @@ mod tests {
         }
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "test recorder implements async capability traits synchronously"
+    )]
     impl BrowserApi for Recorder {
         async fn open(&mut self, url: &str) -> crate::Result<()> {
             self.note(format!("open {url}"));
@@ -523,6 +527,10 @@ mod tests {
         }
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "test recorder implements async capability traits synchronously"
+    )]
     impl ElementApi for Recorder {
         async fn click(&mut self, selector: impl Into<Selector> + Send) -> crate::Result<()> {
             self.note(format!("click {}", selector.into()));
@@ -559,6 +567,10 @@ mod tests {
         }
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "test recorder implements async capability traits synchronously"
+    )]
     impl AssertionApi for Recorder {
         async fn assert_title(&self, expected: &str) -> crate::Result<()> {
             self.note(format!("assert_title {expected}"));
@@ -611,6 +623,10 @@ mod tests {
         }
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "test recorder implements async capability traits synchronously"
+    )]
     impl ScreenshotApi for Recorder {
         async fn save_screenshot(&self, filename: &str) -> crate::Result<PathBuf> {
             self.note(format!("save_screenshot {filename}"));
@@ -622,6 +638,10 @@ mod tests {
         }
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "test recorder implements async capability traits synchronously"
+    )]
     impl CaptchaApi for Recorder {
         async fn solve_captcha(&self) -> crate::Result<Option<Captcha>> {
             self.note("solve_captcha".to_owned());

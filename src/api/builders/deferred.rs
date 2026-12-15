@@ -450,7 +450,7 @@ mod tests {
         );
 
         // Reported once; a second report has nothing left.
-        assert!(deferred.failures().is_empty());
+        assert_eq!(deferred.failures().len(), 0);
         assert!(deferred.report().is_ok());
     }
 
@@ -474,7 +474,7 @@ mod tests {
                 .run_element_present(&mut page, &"#hidden".into())
                 .await
         );
-        assert!(deferred.failures().is_empty());
+        assert_eq!(deferred.failures().len(), 0);
         assert!(!deferred.run_element(&mut page, &"#hidden".into()).await);
         assert_eq!(deferred.failures().len(), 1);
         assert!(

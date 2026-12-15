@@ -144,10 +144,7 @@ where
 /// Locates `bat` or `batcat` on the current `PATH`.
 #[must_use]
 pub fn find_bat() -> Option<PathBuf> {
-    find_bat_with(|name| match which::which(name) {
-        Ok(path) => Some(path),
-        Err(_) => None,
-    })
+    find_bat_with(|name| which::which(name).ok())
 }
 
 /// Optional `bat` / `batcat` syntax highlighter with automatic fallback to the
@@ -177,10 +174,7 @@ impl BatHighlighter {
         Self::detect_with(
             color,
             |key| std::env::var_os(key),
-            |name| match which::which(name) {
-                Ok(path) => Some(path),
-                Err(_) => None,
-            },
+            |name| which::which(name).ok(),
         )
     }
 

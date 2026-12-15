@@ -1,8 +1,35 @@
 //! Leaf quoting and error helpers shared by selector parsers and builders.
 
-use std::fmt;
+use std::alloc::Allocator;
 
+use crate::common::arena::ArenaText;
 use crate::error::SeleniumBaseError;
+
+/// Infallible text sink shared by `String` and [`ArenaText`] when formatting XPath literals.
+pub(super) trait XpathTextSink {
+    fn push_char(&mut self, ch: char);
+    fn push_str(&mut self, text: &str);
+}
+
+impl XpathTextSink for String {
+    fn push_char(&mut self, ch: char) {
+        self.push(ch);
+    }
+
+    fn push_str(&mut self, text: &str) {
+        Self::push_str(self, text);
+    }
+}
+
+impl<A: Allocator> XpathTextSink for ArenaText<A> {
+    fn push_char(&mut self, ch: char) {
+        self.push(ch);
+    }
+
+    fn push_str(&mut self, text: &str) {
+        Self::push_str(self, text);
+    }
+}
 
 /// The error for a selector with nothing in it, whatever its kind.
 pub(super) fn empty_selector() -> SeleniumBaseError {
@@ -10,26 +37,26 @@ pub(super) fn empty_selector() -> SeleniumBaseError {
 }
 
 /// Writes `text` as an XPath string literal into `out`, quoted so any content is safe.
-pub(super) fn write_xpath_string_literal(out: &mut impl fmt::Write, text: &str) {
+pub(super) fn write_xpath_string_literal(out: &mut impl XpathTextSink, text: &str) {
     if !text.contains('\'') {
-        let _ = out.write_char('\'');
-        let _ = out.write_str(text);
-        let _ = out.write_char('\'');
+        out.push_char('\'');
+        out.push_str(text);
+        out.push_char('\'');
     } else if !text.contains('"') {
-        let _ = out.write_char('"');
-        let _ = out.write_str(text);
-        let _ = out.write_char('"');
+        out.push_char('"');
+        out.push_str(text);
+        out.push_char('"');
     } else {
-        let _ = out.write_str("concat(");
+        out.push_str("concat(");
         for (idx, part) in text.split('\'').enumerate() {
             if idx > 0 {
-                let _ = out.write_str(", \"'\", ");
+                out.push_str(", \"'\", ");
             }
-            let _ = out.write_char('\'');
-            let _ = out.write_str(part);
-            let _ = out.write_char('\'');
+            out.push_char('\'');
+            out.push_str(part);
+            out.push_char('\'');
         }
-        let _ = out.write_char(')');
+        out.push_char(')');
     }
 }
 

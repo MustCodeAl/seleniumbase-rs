@@ -1,4 +1,4 @@
-use super::model::{CommandError, RecordedCommand};
+use super::model::RecordedCommand;
 use super::parts::{ALIASES, CALLABLE_NAMES};
 
 /// Every name the table knows makes a typed command and keeps its name,

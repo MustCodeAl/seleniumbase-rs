@@ -45,18 +45,18 @@ use crate::api::switching_types::FrameVisibility;
 use crate::error::SeleniumBaseError;
 
 pub(crate) trait SwitchHost: Send + Sync + std::fmt::Debug {
-    fn run_switch_to_frame<'a>(
-        &'a mut self,
+    fn run_switch_to_frame(
+        &mut self,
         frame: FrameRef,
         timeout: Option<Duration>,
         visibility: FrameVisibility,
-    ) -> CallFuture<'a, ()>;
+    ) -> CallFuture<'_, ()>;
 
-    fn run_switch_to_window<'a>(
-        &'a self,
+    fn run_switch_to_window(
+        &self,
         window: WindowRef,
         timeout: Option<Duration>,
-    ) -> CallFuture<'a, ()>;
+    ) -> CallFuture<'_, ()>;
 
     fn run_switch_to_alert(&self, timeout: Option<Duration>) -> CallFuture<'_, Alert>;
 }

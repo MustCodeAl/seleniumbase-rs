@@ -31,6 +31,7 @@ use serde::Serialize;
 use std::path::Path;
 
 use crate::browser::config::BrowserConfig;
+use crate::common::color::{Style, TerminalCaps, palette, push_env_highlighted_with};
 use crate::config::plugins::{PLUGINS_ENV, PluginSelection};
 use crate::config::settings::Settings;
 #[cfg(doc)]
@@ -491,7 +492,25 @@ impl PluginChoice {
     /// Formats `sbrs plugin list` output for this selection.
     #[must_use]
     pub fn list(&self) -> String {
-        list(&self.selection)
+        self.list_for(TerminalCaps::PLAIN)
+    }
+
+    /// Formats `sbrs plugin list` output adapted to `caps`.
+    #[must_use]
+    pub fn list_for(&self, caps: TerminalCaps) -> String {
+        #[cfg(feature = "plugins")]
+        {
+            list_with_caps(
+                &crate::plugin_host::builtin_registry(),
+                &self.selection,
+                caps,
+            )
+        }
+        #[cfg(not(feature = "plugins"))]
+        {
+            let _ = caps;
+            list(&self.selection)
+        }
     }
 
     /// Formats `sbrs plugin info` output for `name` using this selection.
@@ -500,7 +519,29 @@ impl PluginChoice {
     ///
     /// Returns [`ErrorKind::InvalidConfig`] when this build has no plugin called `name`.
     pub fn info(&self, name: &str) -> Result<String, SeleniumBaseError> {
-        info(name, &self.selection)
+        self.info_for(name, TerminalCaps::PLAIN)
+    }
+
+    /// Formats `sbrs plugin info` output for `name` adapted to `caps`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] when this build has no plugin called `name`.
+    pub fn info_for(&self, name: &str, caps: TerminalCaps) -> Result<String, SeleniumBaseError> {
+        #[cfg(feature = "plugins")]
+        {
+            info_with_caps(
+                &crate::plugin_host::builtin_registry(),
+                name,
+                &self.selection,
+                caps,
+            )
+        }
+        #[cfg(not(feature = "plugins"))]
+        {
+            let _ = caps;
+            info(name, &self.selection)
+        }
     }
 
     /// Produces a capability, risk, and trust audit report for active (or all) built-in plugins.
@@ -755,6 +796,21 @@ pub fn audit_with(
 /// Formats a [`PluginAuditReport`] as a human-readable capability and trust table.
 #[must_use]
 pub fn format_audit(report: &PluginAuditReport) -> String {
+    format_audit_for(report, TerminalCaps::PLAIN)
+}
+
+fn risk_style(risk: &str) -> Style {
+    match risk {
+        "high" | "critical" => palette::ERROR,
+        "medium" => palette::WARNING,
+        "low" => palette::DIM,
+        _ => Style::PLAIN,
+    }
+}
+
+/// Formats a [`PluginAuditReport`] adapted to `caps`.
+#[must_use]
+pub fn format_audit_for(report: &PluginAuditReport, caps: TerminalCaps) -> String {
     if report.plugins.is_empty() && report.warnings.is_empty() {
         return format!("No plugins: {NO_PLUGINS}.\n");
     }
@@ -768,41 +824,67 @@ pub fn format_audit(report: &PluginAuditReport) -> String {
             .unwrap_or(4)
             .max(4);
         let risk_w = 8;
+        let hdr_name = Style::keyword().paint_for(format!("{:<name_w$}", "NAME"), caps);
+        let hdr_enabled = Style::keyword().paint_for(format!("{:<7}", "ENABLED"), caps);
+        let hdr_risk = Style::keyword().paint_for(format!("{:<risk_w$}", "MAX_RISK"), caps);
+        let hdr_trust = Style::keyword().paint_for(format!("{:<10}", "TRUST"), caps);
+        let hdr_caps = Style::keyword().paint_for("CAPABILITIES", caps);
         out.push_str(&format!(
-            "{:<name_w$}  {:<7}  {:<risk_w$}  {:<10}  CAPABILITIES\n",
-            "NAME", "ENABLED", "MAX_RISK", "TRUST"
+            "{hdr_name}  {hdr_enabled}  {hdr_risk}  {hdr_trust}  {hdr_caps}\n"
         ));
         for row in &report.plugins {
-            let enabled = if row.enabled { "yes" } else { "no" };
-            let trust = if !row.enabled {
+            let enabled_raw = if row.enabled { "yes" } else { "no" };
+            let trust_raw = if !row.enabled {
                 "-"
             } else if row.trusted {
                 "trusted"
             } else {
                 "untrusted"
             };
-            let caps = if row.capabilities.is_empty() {
-                "-".to_owned()
+            let caps_cell = if row.capabilities.is_empty() {
+                palette::DIM.paint_for("-", caps)
             } else {
                 row.capabilities
                     .iter()
                     .map(|cap| {
-                        let mode = if cap.enforced { "enforced" } else { "declared" };
-                        format!("{} ({}, {mode})", cap.name, cap.risk)
+                        let mode_raw = if cap.enforced { "enforced" } else { "declared" };
+                        let mode_styled = if cap.enforced {
+                            palette::SUCCESS.paint_for(mode_raw, caps)
+                        } else {
+                            Style::reassigned().paint_for(mode_raw, caps)
+                        };
+                        let risk_styled = risk_style(&cap.risk).paint_for(&cap.risk, caps);
+                        format!("{} ({risk_styled}, {mode_styled})", cap.name)
                     })
                     .collect::<Vec<_>>()
                     .join(", ")
             };
+            let name_cell = Style::singleton().paint_for(format!("{:<name_w$}", row.name), caps);
+            let enabled_cell = if row.enabled {
+                palette::SUCCESS.paint_for(format!("{enabled_raw:<7}"), caps)
+            } else {
+                palette::DIM.paint_for(format!("{enabled_raw:<7}"), caps)
+            };
+            let risk_cell = risk_style(&row.highest_risk)
+                .paint_for(format!("{:<risk_w$}", row.highest_risk), caps);
+            let trust_cell = match trust_raw {
+                "trusted" => palette::SUCCESS.paint_for(format!("{trust_raw:<10}"), caps),
+                "untrusted" => palette::ERROR.paint_for(format!("{trust_raw:<10}"), caps),
+                _ => palette::DIM.paint_for(format!("{trust_raw:<10}"), caps),
+            };
             out.push_str(&format!(
-                "{:<name_w$}  {:<7}  {:<risk_w$}  {:<10}  {caps}\n",
-                row.name, enabled, row.highest_risk, trust
+                "{name_cell}  {enabled_cell}  {risk_cell}  {trust_cell}  {caps_cell}\n"
             ));
         }
     }
     if !report.warnings.is_empty() {
-        out.push_str("\nWarnings:\n");
+        out.push('\n');
+        out.push_str(&palette::WARNING.paint_for("Warnings:", caps));
+        out.push('\n');
         for warning in &report.warnings {
-            out.push_str(&format!("  - {warning}\n"));
+            out.push_str("  - ");
+            push_env_highlighted_with(&mut out, warning, Style::PLAIN, caps);
+            out.push('\n');
         }
     }
     out
@@ -943,6 +1025,11 @@ pub fn check_origins_with(
 #[cfg(feature = "plugins")]
 #[must_use]
 pub fn list_with(registry: &Registry, selection: &PluginSelection) -> String {
+    list_with_caps(registry, selection, TerminalCaps::PLAIN)
+}
+
+#[cfg(feature = "plugins")]
+fn list_with_caps(registry: &Registry, selection: &PluginSelection, caps: TerminalCaps) -> String {
     let descriptors: Vec<&Descriptor> = registry
         .names()
         .into_iter()
@@ -971,12 +1058,31 @@ pub fn list_with(registry: &Registry, selection: &PluginSelection) -> String {
     let widths = [width(0), width(1), width(2)];
 
     let mut text = String::new();
-    for row in &rows {
-        for (cell, width) in row.iter().zip(widths) {
-            let _ = write!(text, "{cell:<width$}  ");
+    for (row_idx, row) in rows.iter().enumerate() {
+        for (col_idx, (cell, width)) in row.iter().zip(widths).enumerate() {
+            let padded = format!("{cell:<width$}");
+            let styled = if row_idx == 0 {
+                Style::keyword().paint_for(padded, caps)
+            } else if col_idx == 0 {
+                Style::singleton().paint_for(padded, caps)
+            } else if col_idx == 2 {
+                if cell == "yes" {
+                    palette::SUCCESS.paint_for(padded, caps)
+                } else {
+                    palette::DIM.paint_for(padded, caps)
+                }
+            } else {
+                padded
+            };
+            text.push_str(&styled);
+            text.push_str("  ");
         }
         // The last column is not padded: the summary ends the line.
-        text.push_str(&row[3]);
+        if row_idx == 0 {
+            text.push_str(&Style::keyword().paint_for(&row[3], caps));
+        } else {
+            text.push_str(&row[3]);
+        }
         text.push('\n');
     }
 
@@ -989,13 +1095,22 @@ pub fn list_with(registry: &Registry, selection: &PluginSelection) -> String {
     if !missing.is_empty() {
         let _ = write!(
             text,
-            "\nPlugins enabled but not in this build: {}\n",
-            missing.join(", ")
+            "\n{} {}\n",
+            palette::WARNING.paint_for("Plugins enabled but not in this build:", caps),
+            missing
+                .iter()
+                .map(|name| Style::invalid_expr().paint_for(name, caps))
+                .collect::<Vec<_>>()
+                .join(", ")
         );
     }
-    text.push_str(
-        "\nTurn one on with --plugin NAME, SB_PLUGINS, or `enable` in the [plugins] table of the \
+    text.push('\n');
+    push_env_highlighted_with(
+        &mut text,
+        "Turn one on with --plugin NAME, SB_PLUGINS, or `enable` in the [plugins] table of the \
          settings file. `sbrs plugin info NAME` shows what a plugin may do.\n",
+        Style::PLAIN,
+        caps,
     );
     text
 }
@@ -1011,16 +1126,28 @@ pub fn info_with(
     name: &str,
     selection: &PluginSelection,
 ) -> Result<String, SeleniumBaseError> {
+    info_with_caps(registry, name, selection, TerminalCaps::PLAIN)
+}
+
+#[cfg(feature = "plugins")]
+fn info_with_caps(
+    registry: &Registry,
+    name: &str,
+    selection: &PluginSelection,
+    caps: TerminalCaps,
+) -> Result<String, SeleniumBaseError> {
     let descriptor = registry.get(name).ok_or_else(|| unknown(name, registry))?;
     let meta = descriptor.metadata();
     let name = descriptor.name();
     let enabled = selection.enabled().iter().any(|enabled| enabled == name);
 
     let mut text = String::new();
+    let title = Style::singleton().paint_for(name, caps);
     if meta.version.is_empty() {
-        let _ = writeln!(text, "{name}");
+        let _ = writeln!(text, "{title}");
     } else {
-        let _ = writeln!(text, "{name} {}", meta.version);
+        let version = palette::DIM.paint_for(&meta.version, caps);
+        let _ = writeln!(text, "{title} {version}");
     }
     if !meta.summary.is_empty() {
         let _ = writeln!(text, "{}", meta.summary);
@@ -1034,19 +1161,30 @@ pub fn info_with(
             || "-".to_owned(),
             |phase| format!("{phase:?}").to_lowercase(),
         );
-    row(&mut text, "category", [category_of(meta)]);
-    row(
+    row_styled(&mut text, "category", [category_of(meta)], caps);
+    row_styled(
         &mut text,
         "enabled",
-        [if enabled { "yes" } else { "no" }.to_owned()],
+        [if enabled {
+            palette::SUCCESS.paint_for("yes", caps)
+        } else {
+            palette::DIM.paint_for("no", caps)
+        }],
+        caps,
     );
-    row(&mut text, "phase", [phase]);
+    row_styled(
+        &mut text,
+        "phase",
+        [Style::inferred().paint_for(phase, caps)],
+        caps,
+    );
 
     let (plugin, refusal) = build_for_info(registry, name, selection);
-    row(
+    row_styled(
         &mut text,
         "needs",
         [plugin.map_or_else(|| "-".to_owned(), |plugin| needs_of(plugin.requirements()))],
+        caps,
     );
 
     let capabilities = |set: &CapabilitySet| {
@@ -1054,13 +1192,15 @@ pub fn info_with(
         let width = names.iter().map(String::len).max().unwrap_or(0);
         set.iter()
             .zip(names)
-            .map(|(capability, name)| {
-                let risk = format!("{:?}", capability.risk()).to_lowercase();
+            .map(|(capability, cap_name)| {
+                let risk_raw = format!("{:?}", capability.risk()).to_lowercase();
+                let risk = risk_style(&risk_raw).paint_for(format!("{risk_raw:<8}"), caps);
                 let enforcement = match capability.enforcement(false) {
-                    Enforcement::Enforced => "enforced",
-                    _ => "declared only",
+                    Enforcement::Enforced => palette::SUCCESS.paint_for("enforced", caps),
+                    _ => Style::reassigned().paint_for("declared only", caps),
                 };
-                format!("{name:<width$}  {risk:<8}{enforcement}")
+                let padded_name = format!("{cap_name:<width$}");
+                format!("{padded_name}  {risk}{enforcement}")
             })
             .collect::<Vec<_>>()
     };
@@ -1069,15 +1209,23 @@ pub fn info_with(
         .iter()
         .chain(meta.optional.iter())
         .any(|capability| capability.enforcement(false) != Enforcement::Enforced);
-    row(&mut text, "capabilities", capabilities(&meta.capabilities));
-    row(&mut text, "optional", capabilities(&meta.optional));
+    row_styled(
+        &mut text,
+        "capabilities",
+        capabilities(&meta.capabilities),
+        caps,
+    );
+    row_styled(&mut text, "optional", capabilities(&meta.optional), caps);
     let names = |names: &[std::borrow::Cow<'static, str>]| {
-        names.iter().map(ToString::to_string).collect::<Vec<_>>()
+        names
+            .iter()
+            .map(|item| Style::singleton().paint_for(item, caps))
+            .collect::<Vec<_>>()
     };
-    row(&mut text, "requires", names(&meta.requires));
-    row(&mut text, "conflicts", names(&meta.conflicts));
-    row(&mut text, "runs after", names(&meta.after));
-    row(&mut text, "runs before", names(&meta.before));
+    row_styled(&mut text, "requires", names(&meta.requires), caps);
+    row_styled(&mut text, "conflicts", names(&meta.conflicts), caps);
+    row_styled(&mut text, "runs after", names(&meta.after), caps);
+    row_styled(&mut text, "runs before", names(&meta.before), caps);
     let seals: Vec<String> = [
         (Seals::PROXY, "proxy"),
         (Seals::CONTEXT_PROXY, "context-proxy"),
@@ -1087,9 +1235,9 @@ pub fn info_with(
     ]
     .into_iter()
     .filter(|(seal, _)| meta.seals.contains(*seal))
-    .map(|(_, label)| label.to_owned())
+    .map(|(_, label)| Style::keyword().paint_for(label, caps))
     .collect();
-    row(&mut text, "seals", seals);
+    row_styled(&mut text, "seals", seals, caps);
 
     let given = selection.options_of(name);
     let mut lines: Vec<String> = match given {
@@ -1107,13 +1255,18 @@ pub fn info_with(
         ));
     }
     if let Some(refusal) = refusal {
-        lines.push(if given.is_some() {
-            format!("refused by the plugin: {refusal}")
+        let prefix = if given.is_some() {
+            "refused by the plugin:"
         } else {
-            format!("the plugin does not start without options: {refusal}")
-        });
+            "the plugin does not start without options:"
+        };
+        lines.push(format!(
+            "{} {}",
+            palette::ERROR.paint_for(prefix, caps),
+            Style::invalid_expr().paint_for(refusal, caps)
+        ));
     }
-    row(&mut text, "options", lines);
+    row_styled(&mut text, "options", lines, caps);
 
     if declared_only {
         text.push_str(
@@ -1214,10 +1367,16 @@ fn dash_if_empty(text: &str) -> String {
 /// Writes `label` and its `lines`: the first on the label's line, the others
 /// indented under it. No line at all is a dash.
 #[cfg(feature = "plugins")]
-fn row(text: &mut String, label: &str, lines: impl IntoIterator<Item = String>) {
+fn row_styled(
+    text: &mut String,
+    label: &str,
+    lines: impl IntoIterator<Item = String>,
+    caps: TerminalCaps,
+) {
     let mut lines = lines.into_iter();
     let first = lines.next().unwrap_or_else(|| "-".to_owned());
-    let _ = writeln!(text, "{label:<14}{first}");
+    let styled_label = palette::DIM.paint_for(format!("{label:<14}"), caps);
+    let _ = writeln!(text, "{styled_label}{first}");
     for line in lines {
         let _ = writeln!(text, "{:14}{line}", "");
     }
@@ -2267,6 +2426,47 @@ mod tests {
         check_origins_with(&registry(), trusted.selection(), trusted.origins())
             .expect("user settings file trusts privileged capabilities");
     }
+
+    #[test]
+    fn audit_reports_capabilities_risk_and_untrusted_operator_powers() {
+        let registry = registry();
+        let project: PluginSelection = toml::from_str("enable = [\"probe\"]").unwrap();
+        let choice = PluginChoice::from_layers(
+            PluginLayers {
+                project: Some(project),
+                user: None,
+                config_file: None,
+                env_list: None,
+            },
+            &[] as &[&str],
+            &[] as &[&str],
+            false,
+        )
+        .unwrap();
+
+        let report =
+            audit_with(&registry, choice.selection(), choice.origins(), None, false).unwrap();
+        assert_eq!(report.plugins.len(), 1);
+        assert_eq!(report.plugins[0].name, "probe");
+        assert!(report.plugins[0].enabled);
+        assert!(!report.plugins[0].trusted);
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("probe")),
+            "{:?}",
+            report.warnings
+        );
+        let rendered = format_audit(&report);
+        assert!(rendered.contains("probe"), "{rendered}");
+        assert!(rendered.contains("untrusted"), "{rendered}");
+        assert!(rendered.contains("Warnings:"), "{rendered}");
+
+        let colored = format_audit_for(&report, TerminalCaps::ANSI16);
+        assert!(colored.contains("\x1b["));
+        assert_eq!(crate::common::color::strip_ansi(&colored), rendered);
+    }
 }
 
 #[cfg(test)]
@@ -2518,41 +2718,6 @@ mod choice_tests {
             PluginChoice::from_layers(layers, &["shield"], &[] as &[&str], true).unwrap_err();
         assert_eq!(conflict.exit_code(), 2);
         assert!(conflict.to_string().contains("--no-plugins"), "{conflict}");
-    }
-
-    #[cfg(feature = "plugins")]
-    #[test]
-    fn audit_reports_capabilities_risk_and_untrusted_operator_powers() {
-        let registry = sample_registry();
-        let choice = PluginChoice::from_layers(
-            PluginLayers {
-                project: Some(table("enable = [\"probe\"]")),
-                ..PluginLayers::default()
-            },
-            &[] as &[&str],
-            &[] as &[&str],
-            false,
-        )
-        .unwrap();
-
-        let report =
-            audit_with(&registry, choice.selection(), choice.origins(), None, false).unwrap();
-        assert_eq!(report.plugins.len(), 1);
-        assert_eq!(report.plugins[0].name, "probe");
-        assert!(report.plugins[0].enabled);
-        assert!(!report.plugins[0].trusted);
-        assert!(
-            report
-                .warnings
-                .iter()
-                .any(|warning| warning.contains("probe")),
-            "{:?}",
-            report.warnings
-        );
-        let rendered = format_audit(&report);
-        assert!(rendered.contains("probe"), "{rendered}");
-        assert!(rendered.contains("untrusted"), "{rendered}");
-        assert!(rendered.contains("Warnings:"), "{rendered}");
     }
 
     #[cfg(not(feature = "plugins"))]

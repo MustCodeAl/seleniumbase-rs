@@ -16,6 +16,8 @@ use std::process::Command;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::common::color::{Style, TerminalCaps, palette};
+
 /// Environment variable overriding the user plugin store directory.
 pub const PLUGINS_DIR_ENV: &str = "SB_PLUGINS_DIR";
 
@@ -835,11 +837,27 @@ pub fn search_plugins(
 ///
 /// Returns [`PluginManagerError`] if the registry cannot be loaded.
 pub fn format_installed_section(store_dir: &Path) -> Result<Option<String>, PluginManagerError> {
+    format_installed_section_for(store_dir, TerminalCaps::PLAIN)
+}
+
+/// Formats installed user plugins adapted to `caps`.
+///
+/// # Errors
+///
+/// Returns [`PluginManagerError`] if the registry cannot be loaded.
+pub fn format_installed_section_for(
+    store_dir: &Path,
+    caps: TerminalCaps,
+) -> Result<Option<String>, PluginManagerError> {
     let registry = load_registry(store_dir)?;
     if registry.plugins.is_empty() {
         return Ok(None);
     }
-    let mut out = format!("\nInstalled plugins ({}):\n", store_dir.display());
+    let header = Style::keyword().paint_for(
+        format!("\nInstalled plugins ({}):", store_dir.display()),
+        caps,
+    );
+    let mut out = format!("{header}\n");
     let name_width = registry
         .plugins
         .keys()
@@ -853,9 +871,17 @@ pub fn format_installed_section(store_dir: &Path) -> Result<Option<String>, Plug
             PluginInstallOrigin::Local { .. } => "local",
             PluginInstallOrigin::Remote { .. } => "remote",
         };
+        let name_cell = Style::singleton().paint_for(format!("{:<name_width$}", plugin.name), caps);
+        let ver_cell = palette::DIM.paint_for(format!("{:<8}", plugin.version), caps);
+        let state_cell = if plugin.enabled {
+            palette::SUCCESS.paint_for(format!("{state:<7}"), caps)
+        } else {
+            palette::DIM.paint_for(format!("{state:<7}"), caps)
+        };
+        let origin_styled = Style::inferred().paint_for(origin_label, caps);
         out.push_str(&format!(
-            "  {:<name_width$}  {:<8}  {:<7}  {} ({})\n",
-            plugin.name, plugin.version, state, plugin.summary, origin_label
+            "  {name_cell}  {ver_cell}  {state_cell}  {} ({origin_styled})\n",
+            plugin.summary
         ));
     }
     Ok(Some(out))

@@ -785,7 +785,7 @@ pub struct Element {
 #[derive(Clone)]
 enum Engine {
     WebDriver(WebElement, DriverMeta),
-    Cdp(Locator, CdpMeta),
+    Cdp(Box<Locator>, CdpMeta),
 }
 
 impl fmt::Debug for Element {
@@ -831,7 +831,7 @@ impl Element {
         dialogs: Option<std::sync::Arc<crate::browser::dialogs::DialogWatch>>,
     ) -> Self {
         Self {
-            engine: Engine::Cdp(locator, CdpMeta::new(selector, dialogs)),
+            engine: Engine::Cdp(Box::new(locator), CdpMeta::new(selector, dialogs)),
         }
     }
 

@@ -484,6 +484,38 @@ impl Layers {
         )
     }
 
+    /// Resolves the emulated phone device and mobile user agent for a mobile preset.
+    fn resolve_mobile_device(
+        mobile: bool,
+        metrics: Option<DeviceMetrics>,
+        user_agent: Option<String>,
+        source: &BrowserSource,
+    ) -> (Option<String>, Option<(DeviceMetrics, Option<String>)>) {
+        let (target_browser, explicit_binary) = match source {
+            BrowserSource::Path(path) => (Browser::Chrome, Some(path.as_path())),
+            BrowserSource::Chromium => (Browser::Chromium, None),
+            BrowserSource::Chrome => (Browser::Chrome, None),
+        };
+        let device = emulated_phone_for(
+            mobile,
+            metrics,
+            user_agent.as_deref(),
+            target_browser,
+            explicit_binary,
+        );
+        let user_agent = user_agent.or_else(|| {
+            mobile.then(|| {
+                device
+                    .as_ref()
+                    .and_then(|(_, agent)| agent.clone())
+                    .unwrap_or_else(|| {
+                        mobile_user_agent_for_browser(target_browser, explicit_binary)
+                    })
+            })
+        });
+        (user_agent, device)
+    }
+
     /// Merges the layers into options, without checking the combination.
     fn assemble(self, view: View, parsed: Parsed) -> AssembledOptions {
         let View {
@@ -523,31 +555,8 @@ impl Layers {
             ..
         } = merged;
 
-        // The phone, when one is asked for, and the agent the browser starts with,
-        // dynamically tracking the selected/installed Chromium major version.
-        let (target_browser, explicit_binary) = match &source {
-            BrowserSource::Path(path) => (Browser::Chrome, Some(path.as_path())),
-            BrowserSource::Chromium => (Browser::Chromium, None),
-            BrowserSource::Chrome => (Browser::Chrome, None),
-        };
-        let device = emulated_phone_for(
-            mobile,
-            metrics,
-            user_agent.as_deref(),
-            target_browser,
-            explicit_binary,
-        );
-        let user_agent = user_agent.or_else(|| {
-            mobile.then(|| {
-                device
-                    .as_ref()
-                    .and_then(|(_, agent)| agent.clone())
-                    .unwrap_or_else(|| {
-                        mobile_user_agent_for_browser(target_browser, explicit_binary)
-                    })
-            })
-        });
-
+        let (user_agent, device) =
+            Self::resolve_mobile_device(mobile, metrics, user_agent, &source);
         // The three that have fields of their own are not in the set.
         let (mode, no_sandbox, switches) = profile_of(switches, parsed.sandbox_off_by_variable);
 

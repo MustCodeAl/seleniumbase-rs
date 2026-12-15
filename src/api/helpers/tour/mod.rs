@@ -2,7 +2,7 @@
 //! `export_tour` and `set_introjs_colors` have them.
 //!
 //! A tour is a list of steps shown with one of five JavaScript libraries:
-//! IntroJS (the default), Shepherd, Bootstrap Tour, DriverJS and Hopscotch.
+//! `IntroJS` (the default), Shepherd, Bootstrap Tour, `DriverJS` and Hopscotch.
 //! The libraries come from the same CDNs and at the same versions as in
 //! Python, because the scripts below call their old APIs. This module holds
 //! what needs no browser: the steps, the themes, the scripts that show a tour
@@ -43,10 +43,10 @@ pub const DEFAULT_FILENAME: &str = "my_tour.js";
 /// The folder `export_tour` writes into, below the working directory.
 pub const EXPORT_FOLDER: &str = "tours_exported";
 
-/// The colour of the IntroJS buttons (Python's `TourColor.theme_color`).
+/// The colour of the `IntroJS` buttons (Python's `TourColor.theme_color`).
 pub const DEFAULT_THEME_COLOR: &str = "#367be5";
 
-/// The colour of the IntroJS buttons under the mouse and of their border
+/// The colour of the `IntroJS` buttons under the mouse and of their border
 /// (Python's `TourColor.hover_color`).
 pub const DEFAULT_HOVER_COLOR: &str = "#245ac0";
 

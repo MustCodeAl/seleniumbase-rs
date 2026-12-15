@@ -35,12 +35,11 @@
 
 use std::error::Error;
 use std::ffi::OsStr;
-use std::fmt::Write as _;
 use std::io::IsTerminal;
 
 use crate::error::SeleniumBaseError;
 
-use crate::common::color::{Color, Style, palette};
+use crate::common::color::{Color, Style, TerminalCaps, palette, push_env_highlighted_with};
 
 /// The `hint:` label of an error report: bold cyan.
 const HINT_LABEL: Style = Style::PLAIN.fg(Color::Cyan).bold();
@@ -201,26 +200,44 @@ pub fn print_error(text: &str) {
 /// ```
 #[must_use]
 pub fn format_error_report(error: &(dyn Error + 'static), color: bool) -> String {
+    format_error_report_for(
+        error,
+        if color {
+            TerminalCaps::TRUECOLOR
+        } else {
+            TerminalCaps::PLAIN
+        },
+    )
+}
+
+/// Formats a failed command's error report adapted to `caps`, highlighting
+/// `SB_*` and `RUST_*` environment variable names in bold+italic when colour
+/// is enabled and stripping control characters.
+#[must_use]
+pub fn format_error_report_for(error: &(dyn Error + 'static), caps: TerminalCaps) -> String {
+    let color = caps.supports_color();
     let label = |name: &str, style: Style| style.paint(format!("{name}:"), color) + " ";
     let summary = error.to_string();
-    let mut report = format!("{}{}\n", label("error", palette::ERROR), sanitize(&summary));
+    let mut report = label("error", palette::ERROR);
+    push_env_highlighted_with(&mut report, &sanitize(&summary), Style::PLAIN, caps);
+    report.push('\n');
     let mut said = vec![summary];
     let mut cause = error.source();
     while let Some(inner) = cause {
         let text = inner.to_string();
         if !text.is_empty() && !said.iter().any(|line| line.contains(&text)) {
-            let _ = writeln!(
-                report,
-                "  {}{}",
-                label("caused by", palette::DIM),
-                sanitize(&text)
-            );
+            report.push_str("  ");
+            report.push_str(&label("caused by", palette::DIM));
+            push_env_highlighted_with(&mut report, &sanitize(&text), Style::PLAIN, caps);
+            report.push('\n');
             said.push(text);
         }
         cause = inner.source();
     }
     if let Some(hint) = own_error(error).and_then(SeleniumBaseError::hint) {
-        let _ = writeln!(report, "{}{}", label("hint", HINT_LABEL), sanitize(&hint));
+        report.push_str(&label("hint", HINT_LABEL));
+        push_env_highlighted_with(&mut report, &sanitize(&hint), Style::PLAIN, caps);
+        report.push('\n');
     }
     report
 }
@@ -253,9 +270,11 @@ fn own_error<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a SeleniumBaseErr
     None
 }
 
-/// Prints [`format_error_report`] of `error` to standard error.
+/// Prints [`format_error_report_for`] of `error` to standard error, adapting
+/// to [`TerminalCaps::detect_stderr`].
 pub fn print_error_report(error: &(dyn Error + 'static)) {
-    anstream::eprint!("{}", format_error_report(error, true));
+    let caps = TerminalCaps::detect_stderr();
+    anstream::eprint!("{}", format_error_report_for(error, caps));
 }
 
 #[cfg(test)]
@@ -404,6 +423,13 @@ mod tests {
         );
         assert!(report.contains("\x1b[36;1mhint:\x1b[0m "), "{report:?}");
         assert_eq!(report.matches('\x1b').count(), 4, "{report:?}");
+
+        let db_err = SeleniumBaseError::database("locked".to_owned());
+        let db_colored = format_error_report_for(&db_err, TerminalCaps::TRUECOLOR);
+        assert!(
+            db_colored.contains("\x1b[35;1;3mSB_REPORT_DB\x1b[0m"),
+            "env var highlighted in hint: {db_colored:?}"
+        );
     }
 
     #[test]

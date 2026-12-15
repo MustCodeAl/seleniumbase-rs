@@ -97,6 +97,17 @@ pub(crate) fn write_json_compact_stdout(value: &serde_json::Value) -> std::io::R
     stream.flush()
 }
 
+/// Writes `text` to standard output through `anstream`, preserving ANSI
+/// sequences when `caps` permits colour and stripping them otherwise.
+pub(crate) fn write_stdout_for(caps: TerminalCaps, text: &str) -> std::io::Result<()> {
+    let choice = if caps.supports_color() {
+        UseColor::Always
+    } else {
+        UseColor::Never
+    };
+    write_styled(std::io::stdout(), choice, text)
+}
+
 #[cfg(test)]
 mod tests {
     use seleniumbase_rs::common::color::strip_ansi;

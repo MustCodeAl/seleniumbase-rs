@@ -1,4 +1,4 @@
-//! Tour theme, alignment, step, and IntroJS color data types.
+//! Tour theme, alignment, step, and `IntroJS` color data types.
 
 use std::str::FromStr;
 use std::time::Duration;
@@ -68,9 +68,9 @@ pub enum TourTheme {
     Bootstrap,
     /// Driver.js highlighted overlay engine (`theme="driverjs"`).
     DriverJs,
-    /// LinkedIn Hopscotch callout tour library (`theme="hopscotch"`).
+    /// `LinkedIn` Hopscotch callout tour library (`theme="hopscotch"`).
     Hopscotch,
-    /// IntroJS, which Python uses when no theme is given.
+    /// `IntroJS`, which Python uses when no theme is given.
     #[default]
     IntroJs,
     /// Shepherd, with one of its looks.
@@ -89,7 +89,7 @@ impl FromStr for TourTheme {
     /// Reads the names Python's `create_tour(theme=...)` takes, in any case:
     /// `bootstrap`, `hopscotch`, `intro` or `introjs`, `driver` or `driverjs`,
     /// `shepherd`, and the Shepherd looks `light`, `arrows`, `dark`,
-    /// `default`, `square` and `square-dark`. (Python falls back to IntroJS
+    /// `default`, `square` and `square-dark`. (Python falls back to `IntroJS`
     /// for any other text; this reports it.)
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         match text.to_ascii_lowercase().as_str() {
@@ -100,7 +100,7 @@ impl FromStr for TourTheme {
             "shepherd" => Ok(Self::Shepherd(ShepherdTheme::Light)),
             other => ShepherdTheme::from_str(other)
                 .map(Self::Shepherd)
-                .map_err(|_| {
+                .map_err(|_err| {
                     SeleniumBaseError::invalid_config(format!(
                         "{text:?} is not a tour theme (expected bootstrap, driverjs, hopscotch, \
                      introjs, shepherd, or a Shepherd look: light, arrows, dark, default, \
@@ -114,9 +114,9 @@ impl FromStr for TourTheme {
 /// Where a step sits next to its element (Python's `alignment`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TourAlignment {
-    /// Above the element (Python's default, except for DriverJS and Hopscotch).
+    /// Above the element (Python's default, except for `DriverJS` and Hopscotch).
     Top,
-    /// Below the element (the default of DriverJS and Hopscotch).
+    /// Below the element (the default of `DriverJS` and Hopscotch).
     Bottom,
     /// To the left of the element.
     Left,
@@ -194,7 +194,7 @@ impl TourStep {
     }
 }
 
-/// The colours of IntroJS buttons, as Python's `set_introjs_colors` sets them.
+/// The colours of `IntroJS` buttons, as Python's `set_introjs_colors` sets them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IntroJsColors {
     theme_color: String,
@@ -260,7 +260,7 @@ impl IntroJsColors {
         &self.hover_color
     }
 
-    /// The style sheet that gives IntroJS these colours.
+    /// The style sheet that gives `IntroJS` these colours.
     pub(crate) fn style(&self) -> String {
         let (theme, hover) = (&self.theme_color, &self.hover_color);
         format!(

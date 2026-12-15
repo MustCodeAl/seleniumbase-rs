@@ -107,7 +107,7 @@ struct DbRecorder;
 
 #[cfg(not(feature = "turso"))]
 impl DbRecorder {
-    async fn open(report: &ReportSettings, _root: &Path) -> Option<Self> {
+    fn open(report: &ReportSettings, _root: &Path) -> std::future::Ready<Option<Self>> {
         if report.with_db_reporting {
             static WARNED: std::sync::Once = std::sync::Once::new();
             WARNED.call_once(|| {
@@ -117,15 +117,20 @@ impl DbRecorder {
                 );
             });
         }
-        None
+        std::future::ready(None)
     }
 
-    async fn record_finished(
+    #[expect(
+        clippy::unused_self,
+        reason = "matches async DbRecorder::record_finished method signature when turso is enabled"
+    )]
+    fn record_finished(
         &self,
         _name: &str,
         _elapsed: std::time::Duration,
         _outcome: &Result<()>,
-    ) {
+    ) -> std::future::Ready<()> {
+        std::future::ready(())
     }
 }
 
@@ -189,7 +194,7 @@ where
         return run_browser_test_with_report(&name, config, &report, root, test).await;
     }
     crate::common::color::install_panic_hook();
-    let mut sb = BaseCase::new(config).await?;
+    let mut sb = Box::pin(BaseCase::new(config)).await?;
     drive(&mut sb, test, no_evidence, close_browser)
         .await
         .finish()
@@ -230,7 +235,7 @@ where
     crate::common::color::install_panic_hook();
     let recorder = DbRecorder::open(report, root).await;
     let started = Instant::now();
-    let mut sb = match BaseCase::new(config).await {
+    let mut sb = match Box::pin(BaseCase::new(config)).await {
         Ok(sb) => sb,
         Err(error) => {
             if let Some(recorder) = recorder.as_ref() {
@@ -334,7 +339,7 @@ where
 }
 
 /// [`run_cdp_test_with_report`] on a browser that is already running (or mocked).
-#[cfg(test)]
+#[cfg(all(test, feature = "turso"))]
 pub(crate) async fn run_cdp_test_on_with_report<F>(
     name: &str,
     browser: Browser,

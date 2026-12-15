@@ -249,10 +249,14 @@ fn a_selector_for_an_id_with_quotes_stays_valid_css() {
 
 #[test]
 fn radio_groups_are_reported_in_document_order_every_time() {
-    let radios: String = [5, 2, 9, 0, 7, 1, 8, 3, 6, 4]
-        .iter()
-        .map(|g| format!(r#"<input type="radio" name="g{g}" id="a{g}"><input type="radio" name="g{g}" id="b{g}">"#))
-        .collect();
+    use std::fmt::Write as _;
+    let mut radios = String::new();
+    for g in [5, 2, 9, 0, 7, 1, 8, 3, 6, 4] {
+        let _ = write!(
+            radios,
+            r#"<input type="radio" name="g{g}" id="a{g}"><input type="radio" name="g{g}" id="b{g}">"#
+        );
+    }
     let html = page(&radios);
     let first = HtmlInspector::inspect(&html).unwrap().issues;
     let groups: Vec<&str> = first
@@ -307,7 +311,7 @@ fn a_select_or_textarea_is_not_labelled_by_its_own_content() {
     for control in [
         r#"<select aria-label="Colour"><option>Red</option></select>"#,
         r#"<label for="c">Colour</label><select id="c"><option>Red</option></select>"#,
-        r#"<label>Notes <textarea></textarea></label>"#,
+        r"<label>Notes <textarea></textarea></label>",
     ] {
         assert!(
             !rules(&page(control)).contains(&"form-control-label".to_owned()),
@@ -339,7 +343,7 @@ fn a_link_or_button_is_named_by_what_is_inside_it() {
     for unnamed in [
         r#"<a href="/"></a>"#,
         r#"<a href="/"><img src="h.png" alt=""></a>"#,
-        r#"<button></button>"#,
+        r"<button></button>",
     ] {
         assert!(
             rules(&page(unnamed)).contains(&"interactive-name".to_owned()),
@@ -364,9 +368,9 @@ fn a_link_with_only_an_aria_label_is_not_told_to_add_an_aria_label() {
 fn a_skip_link_may_point_at_any_element_that_exists() {
     let html = |link: &str| {
         format!(
-            r##"<html lang="en"><head><title>t</title>
+            r#"<html lang="en"><head><title>t</title>
             <meta name="viewport" content="width=device-width"></head><body>
-            {link}<nav>menu</nav><main id="primary"><h1>x</h1><section id="s2">two</section></main></body></html>"##
+            {link}<nav>menu</nav><main id="primary"><h1>x</h1><section id="s2">two</section></main></body></html>"#
         )
     };
     for accepted in [
@@ -384,7 +388,7 @@ fn a_skip_link_may_point_at_any_element_that_exists() {
         r##"<a href="#s2">Section two</a>"##,
         r##"<a href="#nowhere">Skip to content</a>"##,
         r##"<a href="#">Skip to content</a>"##,
-        r##"<a href="/other#primary">Skip to content</a>"##,
+        r#"<a href="/other#primary">Skip to content</a>"#,
     ] {
         assert!(
             rules(&html(rejected)).contains(&"skip-link".to_owned()),
@@ -468,7 +472,7 @@ fn markup_that_is_not_a_document_is_still_inspected() {
     let found = rules("just text");
     assert!(found.contains(&"document-lang".to_owned()));
     assert!(found.contains(&"document-title".to_owned()));
-    assert!(!rules("").is_empty());
+    assert_ne!(rules(""), [] as [String; 0]);
 }
 
 #[test]

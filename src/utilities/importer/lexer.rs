@@ -69,6 +69,10 @@ impl Token<'_> {
     pub(super) fn is_punct(&self, punct: &str) -> bool {
         matches!(self.tok, Tok::Punct(found) if found == punct)
     }
+
+    pub(super) fn is_ident(&self, name: &str) -> bool {
+        matches!(self.tok, Tok::Ident(found) if found == name)
+    }
 }
 
 /// A comment and where it starts.
@@ -810,7 +814,7 @@ impl<'a, A: Allocator + Copy> Lexer<'a, A> {
         let line = self.line;
         let start = self.pos;
         let prefix_bytes = &self.rest().as_bytes()[..prefix_len];
-        let raw = prefix_bytes.iter().any(|b| b.to_ascii_lowercase() == b'r');
+        let raw = prefix_bytes.iter().any(|b| b.eq_ignore_ascii_case(&b'r'));
         // Include `t` because PEP 750 template strings share f-string placeholder syntax.
         let formatted = prefix_bytes
             .iter()
@@ -979,7 +983,7 @@ mod tests {
             vec![
                 Tok::Str("a'b".into()),
                 Tok::Str("c\"d\n".into()),
-                Tok::Interpolated("`e${\"}\"}f`".into()),
+                Tok::Interpolated("`e${\"}\"}f`"),
                 Tok::Str("gABC".into()),
             ]
         );
@@ -1004,7 +1008,7 @@ mod tests {
                 Tok::Str("a\\b".into()),
                 Tok::Str("c".into()),
                 Tok::Str("{x}".into()),
-                Tok::Interpolated("f'{y}'".into()),
+                Tok::Interpolated("f'{y}'"),
                 Tok::Str("multi\nline".into()),
                 Tok::Str("AA".into()),
             ]
@@ -1016,15 +1020,15 @@ mod tests {
         assert_eq!(
             toks("a / b; x = /a\\/[/]b/gi;", Dialect::Js),
             vec![
-                Tok::Ident("a".into()),
+                Tok::Ident("a"),
                 Tok::Punct("/"),
-                Tok::Ident("b".into()),
+                Tok::Ident("b"),
                 Tok::Punct(";"),
-                Tok::Ident("x".into()),
+                Tok::Ident("x"),
                 Tok::Punct("="),
                 Tok::Regex {
-                    pattern: "a\\/[/]b".into(),
-                    flags: "gi".into()
+                    pattern: "a\\/[/]b",
+                    flags: "gi"
                 },
                 Tok::Punct(";"),
             ]
@@ -1055,11 +1059,7 @@ mod tests {
             .collect();
         assert_eq!(
             starts,
-            vec![
-                Tok::Ident("f".into()),
-                Tok::Ident("x".into()),
-                Tok::Ident("y".into())
-            ]
+            vec![Tok::Ident("f"), Tok::Ident("x"), Tok::Ident("y")]
         );
     }
 

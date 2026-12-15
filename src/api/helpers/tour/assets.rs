@@ -409,7 +409,7 @@ impl Library {
     }
 
     /// Whether the page's focus is taken off the element that had it before
-    /// the tour started (Python does not for DriverJS, which focuses its Next
+    /// the tour started (Python does not for `DriverJS`, which focuses its Next
     /// button).
     pub(crate) fn blurs_focus(self) -> bool {
         self != Self::DriverJs

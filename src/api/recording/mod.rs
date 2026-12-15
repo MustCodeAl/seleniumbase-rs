@@ -29,7 +29,7 @@ pub use process::{add_parent_frame_switches, process};
 pub use raw::RawAction;
 pub use state::RecorderEnd;
 pub(crate) use state::RecorderState;
-pub(crate) use types::{SECRET_PLACEHOLDER, revealed};
 #[cfg(test)]
 pub(crate) use types::SECRET_VARIABLE;
 pub use types::{RecordedAction, ReplayReport, ReplayStep, UnsupportedAction, recorded_secret};
+pub(crate) use types::{SECRET_PLACEHOLDER, revealed};

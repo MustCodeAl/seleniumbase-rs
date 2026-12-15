@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use super::color::{self, Color, Style, palette, sanitize};
+use super::color::{self, Color, Style, TerminalCaps, palette, sanitize};
 use super::kind::ErrorKind;
 use super::remediation::ErrorRemediation;
 
@@ -14,12 +14,18 @@ pub(super) fn write_plain_or_styled(
     out: &mut impl std::fmt::Write,
     on: bool,
 ) -> std::fmt::Result {
-    palette::ERROR.write(out, display, on)?;
+    let caps = if on {
+        TerminalCaps::TRUECOLOR
+    } else {
+        TerminalCaps::PLAIN
+    };
+    let rendered = sanitize(&display.to_string());
+    color::write_env_highlighted_with(out, &rendered, palette::ERROR, caps)?;
     if let Some(hint) = hint {
         out.write_char('\n')?;
         palette::WARNING.write(out, "hint:", on)?;
         out.write_char(' ')?;
-        palette::DIM.write(out, hint, on)?;
+        color::write_env_highlighted_with(out, &sanitize(hint), palette::DIM, caps)?;
     }
     #[cfg(feature = "error-backtrace")]
     append_debug_backtrace(out, backtrace, on)?;
@@ -28,10 +34,13 @@ pub(super) fn write_plain_or_styled(
 
 /// Formats an error as a multi-line console diagnostic with a status
 /// header, sanitized message, distinct source chain links, and recovery
-/// hint.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "internal diagnostic formatter passes decomposed error parts to avoid a module cycle"
+/// hint, adapting styling to `caps`.
+#[cfg_attr(
+    feature = "error-backtrace",
+    expect(
+        clippy::too_many_arguments,
+        reason = "internal diagnostic formatter passes decomposed error parts to avoid a module cycle"
+    )
 )]
 pub(super) fn format_pretty(
     category: &str,
@@ -41,7 +50,7 @@ pub(super) fn format_pretty(
     source: Option<&(dyn std::error::Error + 'static)>,
     hint: Option<&str>,
     #[cfg(feature = "error-backtrace")] backtrace: Option<&std::backtrace::Backtrace>,
-    on: bool,
+    caps: TerminalCaps,
 ) -> String {
     let message = sanitize(display);
     let mut out = String::with_capacity(message.len() + 160);
@@ -53,12 +62,12 @@ pub(super) fn format_pretty(
         &message,
         source,
         hint,
-        on,
+        caps,
     ) {
         tracing::error!(%error, "unexpected failure formatting pretty SeleniumBaseError");
     }
     #[cfg(feature = "error-backtrace")]
-    append_pretty_backtrace(&mut out, backtrace, on);
+    append_pretty_backtrace(&mut out, backtrace, caps.supports_color());
     out
 }
 
@@ -85,11 +94,12 @@ fn write_pretty_diagnostic(
     message: &str,
     first_source: Option<&(dyn std::error::Error + 'static)>,
     hint: Option<&str>,
-    on: bool,
+    caps: TerminalCaps,
 ) -> std::fmt::Result {
-    append_pretty_header(out, category, remediation, kind, message, on)?;
+    let on = caps.supports_color();
+    append_pretty_header(out, category, remediation, kind, message, caps)?;
     append_pretty_causes(out, message.to_owned(), first_source, on)?;
-    append_pretty_hint(out, hint, on)
+    append_pretty_hint(out, hint, caps)
 }
 
 fn append_pretty_header(
@@ -98,8 +108,9 @@ fn append_pretty_header(
     remediation: ErrorRemediation,
     kind: &ErrorKind,
     message: &str,
-    on: bool,
+    caps: TerminalCaps,
 ) -> std::fmt::Result {
+    let on = caps.supports_color();
     let (badge, badge_style) = remediation_badge(remediation);
     write!(
         out,
@@ -108,16 +119,16 @@ fn append_pretty_header(
         palette::BANNER_LABEL.paint(format!("sbrs::{category}"), on),
         badge_style.paint(badge, on),
     )?;
-    append_pretty_message(out, kind, message, on)
+    append_pretty_message(out, kind, message, caps)
 }
 
 fn append_pretty_message(
     out: &mut String,
     kind: &ErrorKind,
     message: &str,
-    on: bool,
+    caps: TerminalCaps,
 ) -> std::fmt::Result {
-    if on {
+    if caps.supports_color() {
         match kind {
             ErrorKind::InvalidSelector(detail) => {
                 let clean_detail = sanitize(detail);
@@ -125,7 +136,7 @@ fn append_pretty_message(
                     out,
                     "{} {}",
                     palette::ERROR.paint("x invalid selector:", true),
-                    Style::invalid_expr().paint(&clean_detail, true),
+                    Style::invalid_expr().paint_for(&clean_detail, caps),
                 );
             }
             ErrorKind::Parse { input, expected } => {
@@ -138,14 +149,15 @@ fn append_pretty_message(
                         format!("x parse error: expected {clean_expected}, got '"),
                         true
                     ),
-                    Style::invalid_expr().paint(&clean_input, true),
+                    Style::invalid_expr().paint_for(&clean_input, caps),
                     palette::ERROR.paint("'", true),
                 );
             }
             _ => {}
         }
     }
-    write!(out, "{}", palette::ERROR.paint(format!("x {message}"), on))
+    let full = format!("x {message}");
+    color::write_env_highlighted_with(out, &full, palette::ERROR, caps)
 }
 
 fn append_pretty_causes(
@@ -180,58 +192,21 @@ fn append_pretty_causes(
     Ok(())
 }
 
-fn append_pretty_hint(out: &mut String, hint: Option<&str>, on: bool) -> std::fmt::Result {
+fn append_pretty_hint(
+    out: &mut String,
+    hint: Option<&str>,
+    caps: TerminalCaps,
+) -> std::fmt::Result {
     if let Some(hint) = hint {
         let clean_hint = sanitize(hint);
-        write!(out, "\n  {} ", palette::WARNING.paint("hint:", on))?;
-        if on {
-            write_styled_hint_text(out, &clean_hint)?;
-        } else {
-            out.push_str(&clean_hint);
-        }
+        write!(
+            out,
+            "\n  {} ",
+            palette::WARNING.paint("hint:", caps.supports_color())
+        )?;
+        color::write_env_highlighted_with(out, &clean_hint, palette::PATH, caps)?;
     }
     Ok(())
-}
-
-/// Paints hint text in `palette::PATH`, emphasizing `SB_*` and `RUST_*`
-/// environment variable names with [`Style::global_var`] (bold + italic).
-fn write_styled_hint_text(out: &mut String, hint: &str) -> std::fmt::Result {
-    let bytes = hint.as_bytes();
-    let mut seg_start = 0;
-    let mut i = 0;
-
-    while i < bytes.len() {
-        if bytes[i].is_ascii_uppercase() && (i == 0 || !is_ident_byte(bytes[i - 1])) {
-            let mut end = i;
-            while end < bytes.len() && is_ident_byte(bytes[end]) {
-                end += 1;
-            }
-            let token = &hint[i..end];
-            if (token.starts_with("SB_") || token.starts_with("RUST_"))
-                && color::is_env_var_name(token)
-            {
-                if seg_start < i {
-                    palette::PATH.write(out, &hint[seg_start..i], true)?;
-                }
-                Style::global_var().write(out, token, true)?;
-                seg_start = end;
-            }
-            i = end;
-        } else if let Some(ch) = hint[i..].chars().next() {
-            i += ch.len_utf8();
-        } else {
-            break;
-        }
-    }
-
-    if seg_start < hint.len() {
-        palette::PATH.write(out, &hint[seg_start..], true)?;
-    }
-    Ok(())
-}
-
-const fn is_ident_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
 #[cfg(feature = "error-backtrace")]

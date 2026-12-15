@@ -15,12 +15,15 @@ use std::fmt::{self, Display, Write as _};
 use std::io::Write as _;
 use std::path::Path;
 
-use anstyle::{AnsiColor, Color as AnstyleColor, Effects, Style as AnstyleStyle};
-use owo_colors::OwoColorize as _;
+#[cfg(test)]
+use anstyle::Effects;
+use anstyle::{AnsiColor, Color as AnstyleColor, Style as AnstyleStyle};
 use seleniumbase_rs::cli::scripts::sb_print;
+#[cfg(test)]
+use seleniumbase_rs::common::color::SemanticRole;
 use seleniumbase_rs::common::color::{
-    BatHighlighter, SemanticRole, Style, SyntaxLanguage, TerminalCaps, UseColor, highlight_json,
-    highlight_markup, sanitize, write_styled,
+    BatHighlighter, Style, SyntaxLanguage, TerminalCaps, UseColor, highlight_json,
+    highlight_markup, sanitize, write_env_highlighted_with, write_styled,
 };
 
 /// `anstyle` style for CLI error prefixes (`error:`).
@@ -33,6 +36,7 @@ pub(crate) const fn error_style() -> AnstyleStyle {
 
 /// Maps a [`SemanticRole`] to its corresponding `anstyle::Style` using the
 /// user's standard terminal ANSI palette and typographic attributes.
+#[cfg(test)]
 #[must_use]
 pub(crate) const fn anstyle_for(role: SemanticRole) -> AnstyleStyle {
     match role {
@@ -82,11 +86,11 @@ pub(crate) fn format_cli_error(message: &str, caps: TerminalCaps) -> String {
 
 fn write_semantic_cli_message(out: &mut String, clean: &str, caps: TerminalCaps) -> fmt::Result {
     if let Some((prefix, expr)) = split_invalid_selector_tail(clean) {
-        write_env_highlighted(out, prefix)?;
+        write_env_highlighted_with(out, prefix, Style::PLAIN, caps)?;
         let styled_expr = Style::invalid_expr().paint_for(expr, caps);
         return out.write_str(&styled_expr);
     }
-    write_env_highlighted(out, clean)
+    write_env_highlighted_with(out, clean, Style::PLAIN, caps)
 }
 
 fn split_invalid_selector_tail(message: &str) -> Option<(&str, &str)> {
@@ -96,51 +100,6 @@ fn split_invalid_selector_tail(message: &str) -> Option<(&str, &str)> {
     let tail = message[split_at..].trim_start_matches(' ');
     let space_len = message[split_at..].len() - tail.len();
     Some((&message[..split_at + space_len], tail))
-}
-
-fn write_env_highlighted(out: &mut String, text: &str) -> fmt::Result {
-    let env_style = anstyle_for(SemanticRole::GlobalVar);
-    let bytes = text.as_bytes();
-    let mut seg_start = 0;
-    let mut i = 0;
-
-    while i < bytes.len() {
-        if bytes[i].is_ascii_uppercase() && (i == 0 || !is_ident_byte(bytes[i - 1])) {
-            let mut end = i;
-            while end < bytes.len() && is_ident_byte(bytes[end]) {
-                end += 1;
-            }
-            let token = &text[i..end];
-            if is_cli_env_token(token) {
-                if seg_start < i {
-                    write!(out, "{}", (&text[seg_start..i]).default_color())?;
-                }
-                write!(out, "{env_style}{token}{env_style:#}")?;
-                seg_start = end;
-            }
-            i = end;
-        } else if let Some(ch) = text[i..].chars().next() {
-            i += ch.len_utf8();
-        } else {
-            break;
-        }
-    }
-
-    if seg_start < text.len() {
-        write!(out, "{}", (&text[seg_start..]).default_color())?;
-    }
-    Ok(())
-}
-
-const fn is_ident_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_'
-}
-
-fn is_cli_env_token(token: &str) -> bool {
-    (token.starts_with("SB_") || token.starts_with("RUST_"))
-        && token
-            .bytes()
-            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
 }
 
 /// Formats an error line with `error:` styled via `anstyle` and semantic
@@ -325,7 +284,7 @@ mod tests {
             TerminalCaps::TRUECOLOR,
         );
         assert!(tc.contains("\x1b[1m\x1b[31merror:"), "{tc:?}");
-        assert!(tc.contains("\x1b[1m\x1b[3m\x1b[35mSB_BROWSER"), "{tc:?}");
+        assert!(tc.contains("\x1b[35;1;3mSB_BROWSER\x1b[0m"), "{tc:?}");
         assert!(tc.contains(UNDERCURL), "{tc:?}");
         assert!(!tc.contains("\x1b[2J"), "{tc:?}");
         assert_eq!(

@@ -341,10 +341,6 @@ pub(crate) fn bracketed_message(label: &str, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use crate::api::demo_helpers::*;
-    use crate::api::page_scripts::TextMatch;
-    use crate::base::selectors::Selector;
-    use crate::sb_cdp::messenger::{MessageStyle, html_escape};
-    use std::time::Duration;
 
     fn position(script: &str, needle: &str) -> usize {
         script

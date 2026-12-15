@@ -200,9 +200,6 @@ pub mod undetected;
 )]
 pub mod sb_cdp;
 // The Microsoft Pragmatic Rust Guidelines lint set, held to for this module.
-/// The `sb` and `sb_cdp` fixtures for `cargo test` with the per-test lifecycle:
-/// the run configuration, reruns, a time limit, evidence of a failure and the debug
-/// prompts (feature `testing`).
 #[cfg(feature = "testing")]
 #[warn(
     clippy::pedantic,

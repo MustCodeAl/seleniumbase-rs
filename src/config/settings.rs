@@ -1396,7 +1396,6 @@ mod file_tests {
 #[cfg(test)]
 mod user_config_tests {
     use std::fs;
-    use std::path::PathBuf;
 
     use super::*;
 
@@ -1578,7 +1577,7 @@ mod user_config_tests {
             })
             .unwrap()
             .map(|(path, _)| path),
-            Some(PathBuf::from(user_cfg))
+            Some(user_cfg)
         );
     }
 }

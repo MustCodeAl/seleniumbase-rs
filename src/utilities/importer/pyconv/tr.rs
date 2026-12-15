@@ -228,6 +228,10 @@ pub(super) struct Var {
     pub(super) line_index: usize,
 }
 
+/// Handler signature for translating CDP-mode browser calls cleanly without cyclic imports.
+pub(super) type CdpCallHandler<'a, 'src, A> =
+    fn(&mut Tr<'a, 'src, A>, &str, &[Arg<'src, A>]) -> TResult<Rendered>;
+
 /// The state of one translation: one test.
 pub(super) struct Tr<'a, 'src, A: Allocator> {
     /// Where diagnostics go.
@@ -262,7 +266,7 @@ pub(super) struct Tr<'a, 'src, A: Allocator> {
     /// a consequence and not a new error.
     pub(super) failed: HashSet<String>,
     /// Dispatcher for CDP-mode browser calls, injected at construction so `expr` need not import `cdp`.
-    cdp_call_handler: fn(&mut Tr<'a, 'src, A>, &str, &[Arg<'src, A>]) -> TResult<Rendered>,
+    cdp_call_handler: CdpCallHandler<'a, 'src, A>,
 }
 
 impl<'a, 'src, A: Allocator> Tr<'a, 'src, A> {
@@ -272,7 +276,7 @@ impl<'a, 'src, A: Allocator> Tr<'a, 'src, A> {
         comments: &'a [Comment<'src>],
         code_lines: &'a [usize],
         source: &'src str,
-        cdp_call_handler: fn(&mut Tr<'a, 'src, A>, &str, &[Arg<'src, A>]) -> TResult<Rendered>,
+        cdp_call_handler: CdpCallHandler<'a, 'src, A>,
     ) -> Self {
         let mut receivers = HashSet::with_capacity(4);
         receivers.insert("self".to_owned());
@@ -472,7 +476,7 @@ fn comment_text(text: &str) -> String {
 }
 
 /// `text` on one line, without runs of spaces.
-pub(super) fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for (idx, word) in text.split_whitespace().enumerate() {
         if idx > 0 {

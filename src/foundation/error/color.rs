@@ -960,6 +960,89 @@ pub(crate) fn is_env_var_name(token: &str) -> bool {
         && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
 }
 
+const fn is_ident_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+fn is_highlighted_env_var(token: &str) -> bool {
+    (token.starts_with("SB_") || token.starts_with("RUST_")) && is_env_var_name(token)
+}
+
+/// Splits `text` into segments paired with whether each segment is a highlighted
+/// `SB_*` or `RUST_*` environment variable name.
+fn visit_env_segments<E>(
+    text: &str,
+    mut on_segment: impl FnMut(&str, bool) -> Result<(), E>,
+) -> Result<(), E> {
+    let bytes = text.as_bytes();
+    let mut seg_start = 0;
+    let mut i = 0;
+
+    while i < bytes.len() {
+        if bytes[i].is_ascii_uppercase() && (i == 0 || !is_ident_byte(bytes[i - 1])) {
+            let mut end = i;
+            while end < bytes.len() && is_ident_byte(bytes[end]) {
+                end += 1;
+            }
+            let token = &text[i..end];
+            if is_highlighted_env_var(token) {
+                if seg_start < i {
+                    on_segment(&text[seg_start..i], false)?;
+                }
+                on_segment(token, true)?;
+                seg_start = end;
+            }
+            i = end;
+        } else if let Some(ch) = text[i..].chars().next() {
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+
+    if seg_start < text.len() {
+        on_segment(&text[seg_start..], false)?;
+    }
+    Ok(())
+}
+
+/// Writes `text` into `out`, painting surrounding segments with `base` and
+/// highlighting `SB_*` and `RUST_*` environment variable names with
+/// [`Style::global_var`] (bold + italic), adapted to `caps`.
+///
+/// # Errors
+///
+/// Returns any formatting error from writing to `out`.
+pub fn write_env_highlighted_with(
+    out: &mut impl fmt::Write,
+    text: &str,
+    base: Style,
+    caps: TerminalCaps,
+) -> fmt::Result {
+    if !caps.supports_color() {
+        return out.write_str(text);
+    }
+    visit_env_segments(text, |segment, is_env| {
+        let style = if is_env { Style::global_var() } else { base };
+        style.write_for(out, segment, caps)
+    })
+}
+
+/// Appends `text` into `out`, painting surrounding segments with `base` and
+/// highlighting `SB_*` and `RUST_*` environment variable names with
+/// [`Style::global_var`] (bold + italic), adapted to `caps`.
+pub fn push_env_highlighted_with(out: &mut String, text: &str, base: Style, caps: TerminalCaps) {
+    if !caps.supports_color() {
+        out.push_str(text);
+        return;
+    }
+    let Ok(()) = visit_env_segments::<std::convert::Infallible>(text, |segment, is_env| {
+        let style = if is_env { Style::global_var() } else { base };
+        out.push_str(&style.paint_for(segment, caps));
+        Ok(())
+    });
+}
+
 /// A banner as Python SeleniumBase prints it: `lead` in `lead_style`, then
 /// `rest`, a space, and `subject` (a file name) in the file style.
 ///
@@ -1629,5 +1712,39 @@ mod tests {
         let mut stripped = Vec::new();
         write_colored(&mut stripped, anstream::ColorChoice::Never, &tc).unwrap();
         assert_eq!(String::from_utf8(stripped).unwrap(), "div[");
+    }
+
+    #[test]
+    fn write_env_highlighted_with_emphasizes_sb_and_rust_vars() {
+        let mut plain = String::new();
+        write_env_highlighted_with(
+            &mut plain,
+            "invalid SB_BROWSER and RUST_LOG=debug",
+            Style::PLAIN,
+            TerminalCaps::PLAIN,
+        )
+        .unwrap();
+        assert_eq!(plain, "invalid SB_BROWSER and RUST_LOG=debug");
+
+        let mut colored = String::new();
+        write_env_highlighted_with(
+            &mut colored,
+            "invalid SB_BROWSER and RUST_LOG=debug",
+            Style::PLAIN,
+            TerminalCaps::ANSI16,
+        )
+        .unwrap();
+        assert!(
+            colored.contains("\x1b[35;1;3mSB_BROWSER\x1b[0m"),
+            "{colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[35;1;3mRUST_LOG\x1b[0m"),
+            "{colored:?}"
+        );
+        assert_eq!(
+            strip_ansi(&colored),
+            "invalid SB_BROWSER and RUST_LOG=debug"
+        );
     }
 }

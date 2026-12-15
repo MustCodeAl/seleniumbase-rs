@@ -1,4 +1,4 @@
-//! JUnit XML for a run (`--junit-xml`): the format CI systems read.
+//! `JUnit` XML for a run (`--junit-xml`): the format CI systems read.
 //!
 //! [`render_junit_xml`] makes the document, shaped like the one pytest writes:
 //! a `<testsuites>` root with one `<testsuite>` per suite (the test binary, or
@@ -14,7 +14,7 @@
 //!
 //! A failed test also gets a `<system-out>` with the page it ended on
 //! (`Last Page: <url>`) and one `[[ATTACHMENT|<absolute path>]]` line per
-//! evidence file, the convention the Jenkins JUnit attachments plugin reads.
+//! evidence file, the convention the Jenkins `JUnit` attachments plugin reads.
 //!
 //! Test names and messages come from the code under test, so every text and
 //! attribute is escaped (`& < > " '`), ANSI escape sequences are removed, and
@@ -35,7 +35,7 @@ use crate::core::report_helper::{RunSnapshot, TestResult, TestStatus, write_atom
 /// no suite in front of it.
 const ROOT_NAME: &str = "sbrs";
 
-/// The JUnit XML of `run`, with the name of this machine as the `hostname` of
+/// The `JUnit` XML of `run`, with the name of this machine as the `hostname` of
 /// every suite.
 ///
 /// See the [module](self) documentation for what is written.
@@ -91,7 +91,7 @@ pub fn render_junit_xml_for_host(run: &RunSnapshot, hostname: &str) -> String {
     xml
 }
 
-/// Writes the JUnit XML of `run` to `path`, replacing any file there. The
+/// Writes the `JUnit` XML of `run` to `path`, replacing any file there. The
 /// parent directory must exist.
 ///
 /// # Errors
@@ -690,7 +690,7 @@ mod tests {
 
     #[test]
     fn the_machine_name_comes_from_the_environment_or_is_localhost() {
-        assert!(!hostname().is_empty());
+        assert_ne!(hostname(), "");
         assert!(render_junit_xml(&three()).contains(" hostname=\""));
     }
 }
