@@ -2100,7 +2100,7 @@ See [Modern web technologies](/concepts/modern-web#how-a-page-talks-to-a-wallet)
 
 <Badge color="orange">Plugins</Badge>
 
-A [plugin](#plugin) written in any language that compiles to WebAssembly, loaded with the `seleniumbase-rs-plugin-wasm` crate. The host reads its data once (a name, browser switches, page scripts and URL patterns to block), checks every value and drops the module, which has no imports; it is the only kind of plugin that is sandboxed.
+A [plugin](#plugin) written in any language that compiles to WebAssembly, loaded with `seleniumbase-rs-plugin` (`features = ["wasm"]`, `seleniumbase_rs_plugin::wasm`). The host reads its data once (a name, browser switches, page scripts and URL patterns to block), checks every value and drops the module, which has no imports; it is the only kind of plugin that is sandboxed.
 
 See [wasm Plugin Host](/plugins/wasm).
 

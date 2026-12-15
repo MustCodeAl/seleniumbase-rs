@@ -11,8 +11,12 @@ imitates. Each one was measured from a real browser by a capture tool
 (`capture_tls`, `capture_hints`, `capture_h2`) and stored as JSON under
 `src/network/spec/measured`. The files are embedded with `include_str!`, parsed
 once, and looked up by `Browser` and `OsType`. Only what was measured
-exists: an unmeasured pair is an error, never a nearby guess. Today the table
-holds `chrome-155-macos.json`. How the files are made and refreshed is in
+exists: an unmeasured pair is an error, never a nearby guess. The embedded table
+holds 14 measured profiles (`brave-153-android.json`, `brave-158-windows.json`,
+`chrome-154-android.json`, `chrome-155-linux.json`, `chrome-155-macos.json`,
+`chrome-155-windows.json`, `edge-153-android.json`, `edge-157-windows.json`,
+`firefox-156-android.json`, `firefox-157-windows.json`, `opera-102-android.json`,
+`opera-139-windows.json`, `safari-26-ios.json`, `safari-26-macos.json`). How the files are made and refreshed is in
 [Wire formats](/stealth/advanced/network/wire-formats#re-measuring-when-chrome-updates).
 
 <AccordionGroup>
@@ -22,9 +26,9 @@ holds `chrome-155-macos.json`. How the files are made and refreshed is in
 <CodeGroup>
 
 ```rust Look up a measured browser
+use seleniumbase_rs_stealth::browser::config::Browser;
 use seleniumbase_rs_stealth::identity::fingerprint::OsType;
 use seleniumbase_rs_stealth::network::spec::measurement::{self, WireMeasurementError};
-use seleniumbase_rs::browser::config::Browser;
 
 fn main() -> Result<(), WireMeasurementError> {
     let chrome = measurement::get(Browser::Chrome, OsType::Macos)?;
@@ -36,13 +40,13 @@ fn main() -> Result<(), WireMeasurementError> {
 }
 ```
 
-```rust An unmeasured system is refused
+```rust An unmeasured pair is refused
+use seleniumbase_rs_stealth::browser::config::Browser;
 use seleniumbase_rs_stealth::identity::fingerprint::OsType;
 use seleniumbase_rs_stealth::network::spec::measurement::{self, WireMeasurementError};
-use seleniumbase_rs::browser::config::Browser;
 
-let windows = measurement::get(Browser::Chrome, OsType::Windows);
-assert!(matches!(windows, Err(WireMeasurementError::NotMeasured { .. })));
+let ie = measurement::get(Browser::InternetExplorer, OsType::Windows);
+assert!(matches!(ie, Err(WireMeasurementError::NotMeasured { .. })));
 ```
 
 ```rust A table of your own
@@ -430,9 +434,10 @@ The operating systems with a measured entry for `kind`, without repeats.
 pub fn source_names() -> Vec<&'static str>
 ```
 
-The names of the embedded measured files: today `["chrome-155-macos.json"]`. A
-file added to `src/measured` must be added to the crate's list of sources too; the
-test `tests/wire_measurement.rs` fails when one is missing.
+The names of the embedded measured files (14 profiles across Brave, Chrome, Edge,
+Firefox, Opera, and Safari in `src/network/spec/measured/*.json`). A file added
+to `src/network/spec/measured` must be added to the crate's list of sources too;
+the test `tests/impersonate_wire/measured.rs` fails when one is missing.
 
 ## Constants
 
