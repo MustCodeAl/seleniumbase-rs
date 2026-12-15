@@ -120,8 +120,21 @@ impl BaseCase {
     ///
     /// Returns [`ErrorKind::WaitTimeout`] naming the selector and the
     /// state it never reached.
-    async fn await_ready(&self, css: &Selector, ready: Ready) -> Result<(), SeleniumBaseError> { self.await_ready_within(css, ready, self.default_wait_secs())
-        .await }
+    async fn await_ready(&self, css: &Selector, ready: Ready) -> Result<(), SeleniumBaseError> {
+        self.await_ready_within(css, ready, self.default_wait_secs())
+            .await
+    }
+
+    /// [`await_element_within`](Self::await_element_within) using the case's
+    /// default timeout.
+    async fn await_element(
+        &self,
+        css: &Selector,
+        ready: Ready,
+    ) -> Result<crate::browser::element::Element, SeleniumBaseError> {
+        self.await_element_within(css, ready, self.default_wait_secs())
+            .await
+    }
     
     /// [`await_ready`](Self::await_ready) for up to `timeout` seconds, for the
     /// calls that take a timeout of their own.
@@ -811,6 +824,54 @@ mod tests_cookies {
             driver.requests("/element").len() - before,
             1,
             "BaseCase::hover looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.double_click("#btn").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::double_click looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.context_click("#btn").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::context_click looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.js_click("#btn").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::js_click looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.add_text("#field", "more").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::add_text looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        let _ = sb.attribute("#btn", "id").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::attribute looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.drag_and_drop("#src", "#dst").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            2,
+            "BaseCase::drag_and_drop looks up source and target once each"
         );
 
         // First click returns stale element reference -> retries once via session.click.

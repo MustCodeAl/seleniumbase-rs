@@ -130,13 +130,13 @@ impl BrowserSession {
             WAIT_POLL_POLICY,
             || async {
                 match self.find(selector.clone()).await {
-                    Ok(element) => {
-                        let (visible, enabled) = tokio::join!(
-                            element_is_visible(&element, &selector),
-                            element_is_enabled(&element, &selector),
-                        );
-                        (visible && enabled).then_some(element)
+                    Ok(element)
+                        if element_is_visible(&element, &selector).await
+                            && element_is_enabled(&element, &selector).await =>
+                    {
+                        Some(element)
                     }
+                    Ok(_) => None,
                     Err(error) => {
                         tracing::trace!(%error, %selector, "element not ready yet during clickable wait");
                         None

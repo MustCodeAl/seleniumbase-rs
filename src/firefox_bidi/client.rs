@@ -9,7 +9,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, broadcast, oneshot};
 use tokio::task::JoinHandle;
-use tokio_tungstenite::connect_async;
+use tokio_tungstenite::connect_async_with_config;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::error::SeleniumBaseError;
@@ -55,12 +55,14 @@ impl BidiTransport {
         ws_url: &str,
         command_timeout: Duration,
     ) -> Result<Self, SeleniumBaseError> {
-        let (stream, _resp) = connect_async(ws_url).await.map_err(|error| {
-            SeleniumBaseError::cdp_driver(format!(
-                "cannot connect to Firefox WebDriver BiDi at {ws_url}"
-            ))
-            .with_source(error)
-        })?;
+        let (stream, _resp) = connect_async_with_config(ws_url, None, true)
+            .await
+            .map_err(|error| {
+                SeleniumBaseError::cdp_driver(format!(
+                    "cannot connect to Firefox WebDriver BiDi at {ws_url}"
+                ))
+                .with_source(error)
+            })?;
         let (sink, mut source) = stream.split();
         let pending: PendingMap = Arc::new(StdMutex::new(HashMap::new()));
         let pending_reader = Arc::clone(&pending);
@@ -76,17 +78,16 @@ impl BidiTransport {
                         break;
                     }
                 };
-                let text = match msg {
-                    Message::Text(t) => t.to_string(),
+                let frame = match msg {
+                    Message::Text(text) => match serde_json::from_str::<Value>(text.as_str()) {
+                        Ok(frame) => frame,
+                        Err(error) => {
+                            tracing::debug!(%error, "ignoring non-JSON Firefox BiDi frame");
+                            continue;
+                        }
+                    },
                     Message::Close(_) => break,
                     _ => continue,
-                };
-                let frame = match serde_json::from_str::<Value>(&text) {
-                    Ok(frame) => frame,
-                    Err(error) => {
-                        tracing::debug!(%error, "ignoring non-JSON Firefox BiDi frame");
-                        continue;
-                    }
                 };
                 handle_frame(&frame, &pending_reader, &events_reader);
             }

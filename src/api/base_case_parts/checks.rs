@@ -784,14 +784,12 @@ impl BaseCase {
         css: &Selector,
         value: &str,
     ) -> Result<(), SeleniumBaseError> {
-        let selector = shadow_find::checked(css)?;
-        self.await_ready(css, Ready::Present).await?;
+        let element = self.await_element(css, Ready::Present).await?;
         self.demo_highlight(css).await?;
         let (value, enter) = match value.strip_suffix('\n') {
             Some(value) => (value, true),
             None => (value, false),
         };
-        let element = self.session.find(selector).await?;
         let kind = element
             .run_script(SET_VALUE_SCRIPT, &[Value::String(value.to_owned())])
             .await?;

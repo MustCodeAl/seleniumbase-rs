@@ -1079,9 +1079,7 @@ impl BaseCase {
         if self.is_element_visible(css).await? {
             return self.click_inner(css, None).await;
         }
-        self.await_ready(css, Ready::Present).await?;
-        let selector = shadow_find::checked(css)?;
-        let element = self.session.find(selector).await?;
+        let element = self.await_element(css, Ready::Present).await?;
         let opacity = match element
             .run_script("return arguments[0].style.opacity;", &[])
             .await

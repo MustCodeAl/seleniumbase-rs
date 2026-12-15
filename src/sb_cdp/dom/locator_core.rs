@@ -649,15 +649,6 @@ impl LocatorCore {
         }
     }
 
-    async fn wait_present(&self) -> Result<(), SeleniumBaseError> {
-        match self.wait_for(State::Present).await {
-            Err(error) if error.is_wait_timeout() => {
-                Err(SeleniumBaseError::element_not_found(self.to_string()))
-            }
-            other => other,
-        }
-    }
-
     const ACTIONABLE_PREFIX: &'static str = "(() => { const els = __sbcdp.resolve(";
     const ACTIONABLE_VISIBILITY_GUARD: &'static str = "); \
         if (els.length === 0) return { state: 'absent' }; \
@@ -832,26 +823,35 @@ impl LocatorCore {
     }
 
     pub(crate) async fn numeric_text(&self) -> Result<String, SeleniumBaseError> {
-        self.wait_present().await?;
-        let found = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
-        self.tab
+        let found = std::sync::Mutex::new(None::<String>);
+        let saw_element = std::sync::atomic::AtomicBool::new(false);
+        let reached = self
+            .tab
             .poll(self.timeout, || {
-                let found = std::sync::Arc::clone(&found);
+                let found = &found;
+                let saw_element = &saw_element;
                 async move {
-                    let value = self.with_element("return __sbcdp.fieldText(el);").await?;
+                    let value = match self.with_element("return __sbcdp.fieldText(el);").await {
+                        Ok(value) => {
+                            saw_element.store(true, std::sync::atomic::Ordering::Relaxed);
+                            value
+                        }
+                        Err(error) if error.is_element_not_found() => return Ok(false),
+                        Err(error) => return Err(error),
+                    };
                     let trimmed = value.as_str().unwrap_or_default().trim();
                     if !trimmed.is_empty() && trimmed.parse::<f64>().is_ok_and(f64::is_finite) {
-                        if let Ok(mut slot) = found.lock() {
-                            *slot = Some(trimmed.to_owned());
-                        }
+                        *super::sync::locked(found) = Some(trimmed.to_owned());
                         return Ok(true);
                     }
                     Ok(false)
                 }
             })
             .await?;
-        let result = found.lock().ok().and_then(|mut slot| slot.take());
-        Ok(result.unwrap_or_default())
+        if !reached && !saw_element.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(SeleniumBaseError::element_not_found(self.to_string()));
+        }
+        Ok(crate::common::poison::into_inner(found).unwrap_or_default())
     }
 
     pub(crate) async fn highlight_if_visible(&self) -> Result<bool, SeleniumBaseError> {

@@ -528,19 +528,37 @@ impl BaseCase {
         let css: &Selector = &selector.into();
         let checked = shadow_find::checked(css)?;
         let timeout = self.effective_timeout(timeout_secs);
-        self.await_ready(css, Ready::Present).await?;
+        let initial = std::sync::Mutex::new(Some(self.await_element(css, Ready::Present).await?));
         poll_until_found(
             timeout,
             format!("Element text for '{css}' was not numeric"),
-            || async {
-                let raw = self.session.text(checked.clone()).await?;
-                let trimmed = raw.trim();
-                if !trimmed.is_empty() && trimmed.parse::<f64>().is_ok_and(f64::is_finite) {
-                    Ok(Polled::Found(trimmed.to_owned()))
-                } else {
-                    Ok(Polled::Pending {
-                        seen: Some(format!("actual text: '{trimmed}'")),
-                    })
+            || {
+                let first = initial.lock().ok().and_then(|mut slot| slot.take());
+                let checked = checked.clone();
+                async move {
+                    let raw = match first {
+                        Some(element) => match element.text().await {
+                            Ok(text) => text,
+                            Err(error)
+                                if matches!(
+                                    error.kind(),
+                                    crate::error::ErrorKind::StaleElement { .. }
+                                ) =>
+                            {
+                                self.session.text(checked).await?
+                            }
+                            Err(error) => return Err(error),
+                        },
+                        None => self.session.text(checked).await?,
+                    };
+                    let trimmed = raw.trim();
+                    if !trimmed.is_empty() && trimmed.parse::<f64>().is_ok_and(f64::is_finite) {
+                        Ok(Polled::Found(trimmed.to_owned()))
+                    } else {
+                        Ok(Polled::Pending {
+                            seen: Some(format!("actual text: '{trimmed}'")),
+                        })
+                    }
                 }
             },
         )
