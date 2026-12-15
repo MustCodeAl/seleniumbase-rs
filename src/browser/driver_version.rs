@@ -16,10 +16,12 @@
 //! assert_eq!(fit(driver, browser), Fit::Mismatch { driver: 151, browser: 155 });
 //! ```
 
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io::Read as _;
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, SystemTime};
 
 use crate::base::kind::Browser;
 use tokio::process::Command;
@@ -138,7 +140,7 @@ fn plist_string<'a>(plist: &'a str, key: &str) -> Option<&'a str> {
     Some(value[..value.find("</string>")?].trim())
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum VersionFormat {
     ThreePartOnly,
     AllowTwoPart,
@@ -193,15 +195,64 @@ async fn version_flag_major_inner(
     }))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct VersionCacheKey {
+    path: PathBuf,
+    modified: Option<SystemTime>,
+    len: u64,
+    format: VersionFormat,
+}
+
+fn version_cache() -> &'static Mutex<HashMap<VersionCacheKey, u32>> {
+    static CACHE: OnceLock<Mutex<HashMap<VersionCacheKey, u32>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+async fn cache_key_for(binary: &Path, format: VersionFormat) -> Option<VersionCacheKey> {
+    let meta = match tokio::fs::metadata(binary).await {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            tracing::debug!(%error, path = %binary.display(), "could not stat binary for version cache");
+            return None;
+        }
+    };
+    let modified = match meta.modified() {
+        Ok(time) => Some(time),
+        Err(error) => {
+            tracing::debug!(%error, path = %binary.display(), "could not read mtime for version cache");
+            None
+        }
+    };
+    Some(VersionCacheKey {
+        path: binary.to_path_buf(),
+        modified,
+        len: meta.len(),
+        format,
+    })
+}
+
+fn cached_major(key: Option<&VersionCacheKey>) -> Option<u32> {
+    let key = key?;
+    version_cache().lock().ok()?.get(key).copied()
+}
+
+fn store_cached_major(key: Option<VersionCacheKey>, major: Option<u32>) {
+    if let (Some(key), Some(major)) = (key, major)
+        && let Ok(mut guard) = version_cache().lock()
+    {
+        guard.insert(key, major);
+    }
+}
+
 /// The major version of the program at `binary`, or `None` when it cannot be
 /// told.
 ///
-/// The folder the program sits in is looked at first: Chrome and Edge on
-/// Windows keep their files in a folder named after the version beside the
-/// program (`Application\154.0.8037.98\`), and there `chrome.exe --version`
-/// prints nothing. The newest such folder counts, as in Python SeleniumBase.
-/// Otherwise `binary --version` is run, and `None` comes back when it does not
-/// start, takes longer than ten seconds, or prints no version.
+/// Reads static metadata first (Windows product version, macOS `Info.plist`, or
+/// Windows version folders) before falling back to `binary --version`.
+/// Successful `--version` subprocess results are cached in-process keyed by
+/// `(path, mtime, len)` so repeated launches do not re-spawn `chrome --version`
+/// / `chromedriver --version`.
 pub async fn binary_major(binary: &Path) -> Option<u32> {
     if cfg!(windows)
         && let Some(major) = windows_product_major(binary).await
@@ -209,20 +260,26 @@ pub async fn binary_major(binary: &Path) -> Option<u32> {
         return Some(major);
     }
     let owned = binary.to_path_buf();
-    match tokio::task::spawn_blocking(move || major_from_install_dir(&owned)).await {
+    match tokio::task::spawn_blocking(move || major_without_running(&owned)).await {
         Ok(Some(major)) => return Some(major),
         Ok(None) => {}
         Err(error) => {
-            tracing::warn!(%error, path = %binary.display(), "major_from_install_dir task failed");
+            tracing::warn!(%error, path = %binary.display(), "major_without_running task failed");
         }
     }
-    match version_flag_major(binary, VERSION_TIMEOUT).await {
+    let key = cache_key_for(binary, VersionFormat::ThreePartOnly).await;
+    if let Some(major) = cached_major(key.as_ref()) {
+        return Some(major);
+    }
+    let major = match version_flag_major(binary, VERSION_TIMEOUT).await {
         Ok(major) => major,
         Err(error) => {
             tracing::debug!(%error, path = %binary.display(), "could not query --version");
             None
         }
-    }
+    };
+    store_cached_major(key, major);
+    major
 }
 
 /// The major version of `binary` for `browser`, or `None` when it cannot be
@@ -250,13 +307,24 @@ pub async fn binary_major_for(binary: &Path, browser: Browser) -> Option<u32> {
         return None;
     }
     let allow_two_part = matches!(browser, Browser::Firefox);
-    match version_flag_major_for(binary, VERSION_TIMEOUT, allow_two_part).await {
+    let format = if allow_two_part {
+        VersionFormat::AllowTwoPart
+    } else {
+        VersionFormat::ThreePartOnly
+    };
+    let key = cache_key_for(binary, format).await;
+    if let Some(major) = cached_major(key.as_ref()) {
+        return Some(major);
+    }
+    let major = match version_flag_major_for(binary, VERSION_TIMEOUT, allow_two_part).await {
         Ok(major) => major,
         Err(error) => {
             tracing::debug!(%error, path = %binary.display(), %browser, "could not query --version");
             None
         }
-    }
+    };
+    store_cached_major(key, major);
+    major
 }
 
 /// The product version Windows records in the program file itself: the browser
@@ -585,5 +653,35 @@ mod tests {
             two_part_major("Included with Safari 26.2 (21620.1.16.11.6)"),
             Some(26)
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn binary_major_caches_and_invalidates_when_binary_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let counter = dir.path().join("invocations");
+        let body = format!(
+            "echo x >> '{}' && echo 'ChromeDriver 155.0.8059.40 (abc)'",
+            counter.display()
+        );
+        let driver = stand_in(dir.path(), "cached-driver", &body);
+        // `stand_in` runs the script once on macOS to warm it; reset the log.
+        std::fs::write(&counter, b"").unwrap();
+
+        assert_eq!(binary_major(&driver).await, Some(155));
+        assert_eq!(binary_major(&driver).await, Some(155));
+        let runs = std::fs::read_to_string(&counter).unwrap().lines().count();
+        assert_eq!(runs, 1, "second binary_major hit the metadata cache");
+
+        // Replacing the script changes file size/mtime and invalidates the cache.
+        let updated = format!(
+            "echo x >> '{}' && echo 'ChromeDriver 156.0.8078.149 (def-updated)'",
+            counter.display()
+        );
+        let driver = stand_in(dir.path(), "cached-driver", &updated);
+        std::fs::write(&counter, b"").unwrap();
+        assert_eq!(binary_major(&driver).await, Some(156));
+        let runs = std::fs::read_to_string(&counter).unwrap().lines().count();
+        assert_eq!(runs, 1, "rewritten binary bypassed stale cache entry");
     }
 }

@@ -138,6 +138,18 @@
   // Every element the chain currently matches, in document order per step.
   function search(chain) {
     blocked = [];
+    if (chain.length === 1) {
+      const step = chain[0];
+      if (step.selector.kind === "css" && !SHADOW.test(step.selector.value)) {
+        let matches = Array.from(document.querySelectorAll(step.selector.value));
+        if (step.visible) matches = matches.filter(visible);
+        if (step.last) return matches.slice(-1);
+        if (step.nth !== null && step.nth !== undefined) {
+          return matches.slice(step.nth, step.nth + 1);
+        }
+        return matches;
+      }
+    }
     let scopes = [document];
     chain.forEach((step, index) => {
       const found = new Set();
@@ -157,7 +169,10 @@
     // it matches nothing and some frame on its way could not be entered, the
     // answer is not "nothing" yet: the Rust side enters those frames through the
     // protocol, so this throws `sbcdp:frames` for it to take over.
+    // A plain CSS string bypasses chain/Set/Array allocation and returns the
+    // `NodeList` directly (used by count, presence, and actionable checks).
     function resolve(chain) {
+      if (typeof chain === "string") return document.querySelectorAll(chain);
       const found = search(chain);
       if (found.length === 0 && blocked.length > 0) throw new Error("sbcdp:frames");
       return found;
@@ -177,6 +192,11 @@
     }
 
   function one(chain) {
+    if (typeof chain === "string") {
+      const el = document.querySelector(chain);
+      if (!el) throw new Error("sbcdp:not-found");
+      return el;
+    }
     const els = resolve(chain);
     if (els.length === 0) throw new Error("sbcdp:not-found");
     return els[0];

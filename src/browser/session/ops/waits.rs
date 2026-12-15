@@ -11,6 +11,16 @@ use crate::utilities::retry::{RetryPolicy, poll_until};
 
 use super::browser_session::BrowserSession;
 
+/// Responsive polling policy for WebDriver element waits: starts at 25 ms so
+/// newly rendered elements are noticed promptly, and backs off gently to 100 ms
+/// (matching Python SeleniumBase's 0.1 s poll cadence) on longer waits.
+const WAIT_POLL_POLICY: RetryPolicy = RetryPolicy {
+    max_attempts: usize::MAX,
+    base_delay: Duration::from_millis(25),
+    backoff_factor: 1.5,
+    max_delay: Duration::from_millis(100),
+};
+
 async fn element_is_visible(element: &Element, selector: &Selector) -> bool {
     match element.is_visible().await {
         Ok(visible) => visible,
@@ -50,7 +60,7 @@ impl BrowserSession {
 
         poll_until(
             Duration::from_secs(timeout_secs),
-            RetryPolicy::webdriver(),
+            WAIT_POLL_POLICY,
             || async {
                 match self.find(selector.clone()).await {
                     Ok(element) => Some(element),
@@ -83,7 +93,7 @@ impl BrowserSession {
 
         poll_until(
             Duration::from_secs(timeout_secs),
-            RetryPolicy::webdriver(),
+            WAIT_POLL_POLICY,
             || async {
                 match self.find(selector.clone()).await {
                     Ok(element) if element_is_visible(&element, &selector).await => Some(element),
@@ -117,16 +127,16 @@ impl BrowserSession {
 
         poll_until(
             Duration::from_secs(timeout_secs),
-            RetryPolicy::webdriver(),
+            WAIT_POLL_POLICY,
             || async {
                 match self.find(selector.clone()).await {
-                    Ok(element)
-                        if element_is_visible(&element, &selector).await
-                            && element_is_enabled(&element, &selector).await =>
-                    {
-                        Some(element)
+                    Ok(element) => {
+                        let (visible, enabled) = tokio::join!(
+                            element_is_visible(&element, &selector),
+                            element_is_enabled(&element, &selector),
+                        );
+                        (visible && enabled).then_some(element)
                     }
-                    Ok(_) => None,
                     Err(error) => {
                         tracing::trace!(%error, %selector, "element not ready yet during clickable wait");
                         None
@@ -155,7 +165,7 @@ impl BrowserSession {
 
         poll_until(
             Duration::from_secs(timeout_secs),
-            RetryPolicy::webdriver(),
+            WAIT_POLL_POLICY,
             || async {
                 match self.find_all(selector.clone()).await {
                     Ok(elements) if elements.is_empty() => Some(()),
@@ -187,7 +197,7 @@ impl BrowserSession {
 
         poll_until(
             Duration::from_secs(timeout_secs),
-            RetryPolicy::webdriver(),
+            WAIT_POLL_POLICY,
             || async {
                 match self.find(selector.clone()).await {
                     Ok(element) => match element.text().await {

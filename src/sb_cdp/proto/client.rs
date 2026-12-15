@@ -181,7 +181,7 @@ impl Client {
         let config = WebSocketConfig::default()
             .max_message_size(Some(MAX_MESSAGE_BYTES))
             .max_frame_size(Some(MAX_MESSAGE_BYTES));
-        let connecting = connect_async_with_config(ws_url, Some(config), false);
+        let connecting = connect_async_with_config(ws_url, Some(config), true);
         let (stream, _) = tokio::time::timeout(timeout, connecting)
             .await
             .map_err(|_elapsed| {
