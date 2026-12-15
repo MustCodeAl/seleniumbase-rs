@@ -22,6 +22,21 @@ Adds to the plugins the settings file (the [plugins] table) and SB_PLUGINS turn 
 """#
         arg <NAME>
     }
+    flag --no-plugins help="Disable every plugin from settings files and SB_PLUGINS for this run" global=#true bool_value=#true {
+        long_help #"""
+Disable every plugin from settings files and SB_PLUGINS for this run
+
+Cannot be combined with --plugin or --plugin-opt. For `sbrs test`, forwards an empty SB_PLUGINS so tests start with no plugins enabled.
+"""#
+    }
+    flag --plugins-dir help="Directory holding user-installed plugins and their registry (SB_PLUGINS_DIR)" global=#true {
+        long_help #"""
+Directory holding user-installed plugins and their registry (SB_PLUGINS_DIR)
+
+Overrides SB_PLUGINS_DIR and the platform configuration directory for `sbrs plugin` store commands (`list`, `install`, `uninstall`, `upgrade`, `search`, `enable`, `disable`, `directory`, `verify`, `sync`, `audit`).
+"""#
+        arg <DIR>
+    }
 }
 flagset test-options {
     flag --browser help="The browser to run: chrome, edge, firefox, brave, ... (SB_BROWSER)" help_heading="Browser and page options" {
@@ -1063,6 +1078,7 @@ complete proxy_pac_url type=url
 complete user_data_dir type=dir
 complete extension_dir type=dir
 complete config type=path:toml,json
+complete dir type=dir
 complete "name.key=value" type=none
 complete path type=path
 complete value type=none
@@ -2410,6 +2426,7 @@ Convert an exported Selenium WebDriver test (Python) into a Rust test.
 Python's `sbase convert` for a Selenium IDE or Katalon Recorder export: reads FILE.py as Selenium WebDriver code and writes FILE_SB.rs next to it. The original is kept, and an existing FILE_SB.rs is never replaced unless `--force` is given. What could not be converted stays as a placeholder comment in the file and is listed on standard error; if a statement could not be read at all the exit status is 1. `import-python` converts any Python source and writes where you say.
 """#
     flag --force help="Replace the converted file if it already exists." bool_value=#true
+    flag "-p --print" help="Print the converted Rust file to standard output (syntax-highlighted on a terminal)." bool_value=#true
     flag "-h --help" help="Print help" action=help builtin=#true
     arg <FILE> help="The exported Selenium WebDriver test (a Selenium IDE or Katalon Recorder export)."
     complete file type=path:py
@@ -2736,6 +2753,47 @@ Only plugins that offer a task can be run, and the named plugin is turned on for
         flag --ensure help="Create the plugins directory and registry file if they do not exist." bool_value=#true
         flag "-h --help" help="Print help" action=help builtin=#true
         example "sbrs plugin directory"
+    }
+    cmd verify help="Verify installed plugins and active plugin configuration integrity." args_override_self=#false {
+        long_help #"""
+Verify installed plugins and active plugin configuration integrity.
+
+Checks the active built-in plugin selection and verifies that installed user plugins have intact manifests and source trees with no untracked directories. Exits with status 1 when any integrity check fails.
+"""#
+        flag --json help="Emit machine-readable JSON instead of text." bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg "[NAME]" help="Specific plugin name to verify (verifies all when omitted)."
+        complete name type=none
+        example "sbrs plugin verify"
+        example "sbrs plugin verify --json"
+    }
+    cmd sync help="Synchronize the user plugin registry with installed directories and origins." args_override_self=#false {
+        long_help #"""
+Synchronize the user plugin registry with installed directories and origins.
+
+Refreshes local or remote installed plugins, restores missing copies when their origin is still available, and registers untracked plugin folders (or removes them with --prune).
+"""#
+        flag --prune help="Remove broken registry entries and untracked folders in the store." bool_value=#true
+        flag --json help="Emit machine-readable JSON instead of text." bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg "[NAME]" help="Specific installed plugin to synchronize (synchronizes all when omitted)."
+        complete name type=none
+        example "sbrs plugin sync"
+        example "sbrs plugin sync --prune"
+    }
+    cmd audit help="Audit capabilities, risk tiers, seals, and trust origins of plugins." args_override_self=#false {
+        long_help #"""
+Audit capabilities, risk tiers, seals, and trust origins of plugins.
+
+Shows each plugin's declared capabilities, risk level, enforcement status, and whether any untrusted project file requests operator-only capabilities.
+"""#
+        flag --all help="Audit every built-in plugin even when specific plugins are enabled." bool_value=#true
+        flag --json help="Emit machine-readable JSON instead of text." bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg "[NAME]" help="Specific built-in plugin to audit."
+        complete name run="sbrs __complete_word__ --candidates name --line={{ words | shell_join | shell_quote }}"
+        example "sbrs plugin audit"
+        example "sbrs plugin audit --all --json"
     }
     example "sbrs plugin list"
 }

@@ -20,9 +20,9 @@ use std::io::IsTerminal;
 
 use miette::{Diagnostic, GraphicalReportHandler, GraphicalTheme};
 use seleniumbase_rs::SeleniumBaseError;
-use seleniumbase_rs::cli::scripts::rich_helper::{Stream, sanitize, use_color};
-use seleniumbase_rs::common::color::format_backtrace;
+use seleniumbase_rs::cli::scripts::rich_helper::sanitize;
 pub(crate) use seleniumbase_rs::common::color::install_panic_hook;
+use seleniumbase_rs::common::color::{TerminalCaps, format_backtrace};
 
 /// The width a report wraps at on a terminal that does not say how wide it is.
 pub(crate) const DEFAULT_WIDTH: usize = 80;
@@ -179,16 +179,17 @@ pub(crate) fn render(failure: &Failure, color: bool, wrap_at: Option<usize>) -> 
 /// Prints the report of `error` to standard error: coloured and wrapped on a terminal, plain
 /// and unwrapped anywhere else.
 pub(crate) fn print(program: &str, error: &(dyn Error + 'static)) {
-    let color = use_color(Stream::Stderr);
+    let caps = TerminalCaps::detect_stderr();
+    let color = caps.supports_color();
     let wrap_at = std::io::stderr().is_terminal().then(terminal_width);
-    eprint!("{}", render(&Failure::of(program, error), color, wrap_at));
+    anstream::eprint!("{}", render(&Failure::of(program, error), color, wrap_at));
     if std::env::var("RUST_BACKTRACE")
         .map(|v| v != "0")
         .unwrap_or(false)
     {
         let backtrace = std::backtrace::Backtrace::capture();
         if backtrace.status() == std::backtrace::BacktraceStatus::Captured {
-            eprintln!("\n{}", format_backtrace(&format!("{backtrace}"), color));
+            anstream::eprintln!("\n{}", format_backtrace(&format!("{backtrace}"), color));
         }
     }
 }

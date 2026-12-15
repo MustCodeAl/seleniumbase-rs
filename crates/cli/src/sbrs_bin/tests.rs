@@ -415,9 +415,32 @@ mod plugin_cli_tests {
             &["sbrs", "plugin", "disable", "shield"],
             &["sbrs", "plugin", "uninstall", "demo"],
             &["sbrs", "plugin", "directory"],
+            &["sbrs", "plugin", "verify"],
+            &["sbrs", "plugin", "verify", "shield", "--json"],
+            &["sbrs", "plugin", "sync"],
+            &["sbrs", "plugin", "sync", "--prune", "--json"],
+            &["sbrs", "plugin", "audit"],
+            &["sbrs", "plugin", "audit", "--all", "--json"],
+            &["sbrs", "--no-plugins", "open", "https://example.test/"],
+            &["sbrs", "--plugins-dir", "/tmp/plugins", "plugin", "list"],
         ] {
             assert!(try_parse(sub).is_ok(), "{sub:?} failed");
         }
+
+        let no_plugins = parse(&["sbrs", "--no-plugins", "plugin", "list"]);
+        assert!(no_plugins.plugin_flags.no_plugins);
+
+        let custom_dir = parse(&[
+            "sbrs",
+            "--plugins-dir",
+            "/tmp/my-plugins",
+            "plugin",
+            "directory",
+        ]);
+        assert_eq!(
+            custom_dir.plugin_flags.plugins_dir.as_deref(),
+            Some(Path::new("/tmp/my-plugins"))
+        );
     }
 
     #[test]

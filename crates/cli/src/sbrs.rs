@@ -43,6 +43,7 @@ use seleniumbase_rs::{
 };
 use serde_json::{Value, json};
 
+mod output;
 mod style;
 
 // The sources name the parser crate `usage`; the dependency is `usage-rs`, which is the name
@@ -393,7 +394,7 @@ fn run_command() -> std::process::ExitCode {
     {
         Ok(runtime) => runtime,
         Err(error) => {
-            eprintln!("error: could not start the async runtime: {error}");
+            style::eprint_error(format!("could not start the async runtime: {error}"));
             return std::process::ExitCode::FAILURE;
         }
     };
@@ -435,7 +436,7 @@ fn parse_command_line() -> Cli {
     let raw_args = match usage::response::expand(std::env::args_os().skip(1)) {
         Ok(expanded) => expanded,
         Err(error) => {
-            eprintln!("error: could not expand response file: {error}");
+            style::eprint_error(format!("could not expand response file: {error}"));
             std::process::exit(2);
         }
     };
@@ -711,15 +712,15 @@ pub(crate) async fn run_devtools(args: &Cli) -> Result<(), Box<dyn std::error::E
     let options = request.launch_options()?;
     let browser = seleniumbase_rs::sb_cdp::Browser::launch(options).await?;
     let endpoint = browser.devtools_endpoint();
-    let mut out = std::io::stdout();
     if *json {
         let mut answer = endpoint.to_json();
         answer["browser"] = json!(name);
-        writeln!(out, "{}", serde_json::to_string(&answer)?)?;
+        output::write_json_compact_stdout(&answer)?;
     } else {
+        let mut out = std::io::stdout();
         write!(out, "{}", ready_message(&endpoint, &name))?;
+        out.flush()?;
     }
-    out.flush()?;
 
     loop {
         tokio::select! {
@@ -764,6 +765,7 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
         selection: _,
         start_page_set,
         forward_plugins: _,
+        plugins_dir: _,
     } = prepared;
 
     match args.command {

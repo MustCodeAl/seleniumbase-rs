@@ -114,18 +114,50 @@ pub use crate::base::env_read::{CRUMBS_VAR, crumbs, parse_crumbs, set_crumbs};
 
 /// What two sessions must share to use the same browser: the configuration the
 /// browser was started with, less what does not change the browser (the start
-/// page, which the session opens itself, and the reuse settings), and the class
-/// under `--rcs`.
+/// page, which the session opens itself, and the reuse settings), the class
+/// under `--rcs`, and the active plugin set fingerprint so sessions with
+/// identical plugin configs reuse safely while differing configs stay isolated.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ReuseKey {
     config: BrowserConfig,
     class: Option<String>,
+    plugins_fingerprint: Vec<String>,
+}
+
+/// Computes a deterministic fingerprint of the active plugin set (names in
+/// hook order plus declared capability/grant audit signatures).
+fn plugin_fingerprint(config: &BrowserConfig) -> Vec<String> {
+    #[cfg(feature = "plugins")]
+    {
+        let set = config.plugins();
+        let mut entries: Vec<String> = set
+            .names()
+            .into_iter()
+            .map(|name| format!("plugin:{name}"))
+            .collect();
+        for row in set.audit() {
+            entries.push(format!(
+                "cap:{}:{}:{}:{}",
+                row.plugin,
+                row.capability,
+                if row.granted { "granted" } else { "denied" },
+                format!("{:?}", row.risk).to_ascii_lowercase(),
+            ));
+        }
+        entries
+    }
+    #[cfg(not(feature = "plugins"))]
+    {
+        let _ = config;
+        Vec::new()
+    }
 }
 
 impl ReuseKey {
     /// The key of `config`, with its class resolved on the calling thread.
     pub(crate) fn of(config: &BrowserConfig) -> Self {
         let class = config.session.reuse_class.as_ref().map(ReuseClass::resolve);
+        let plugins_fingerprint = plugin_fingerprint(config);
         let mut config = config.clone();
         config.session.reuse = false;
         config.browser.url = None;
@@ -133,7 +165,11 @@ impl ReuseKey {
         // How a test behaves (demo mode, message time) does not change the
         // browser, so a demo test and a plain one still share browsers.
         config.run = crate::api::run_settings::RunSettings::default();
-        Self { config, class }
+        Self {
+            config,
+            class,
+            plugins_fingerprint,
+        }
     }
 }
 
@@ -1168,5 +1204,96 @@ mod shutdown_driver_tests {
 
         assert_eq!(closed, (1, 1), "the held session stays");
         assert_eq!(ended_sessions(&driver), 1);
+    }
+
+    #[cfg(feature = "plugins")]
+    #[test]
+    fn reuse_key_shares_identical_plugin_configs_and_isolates_differing_ones() {
+        use seleniumbase_rs_plugin::{
+            Capability, Category, Metadata, Plugin, PluginSet, async_trait,
+        };
+
+        struct DummyPlugin {
+            name: &'static str,
+            with_net: bool,
+        }
+
+        #[async_trait]
+        impl Plugin for DummyPlugin {
+            fn name(&self) -> &str {
+                self.name
+            }
+
+            fn metadata(&self) -> Metadata {
+                let meta = Metadata::new(Category::Core);
+                if self.with_net {
+                    meta.capability(Capability::NetObserve)
+                } else {
+                    meta
+                }
+            }
+        }
+
+        let make = |plugins: PluginSet| {
+            BrowserConfig::builder()
+                .reuse_session(true)
+                .plugins(plugins)
+                .build()
+                .expect("valid config")
+        };
+
+        let plain = BrowserConfig::builder()
+            .reuse_session(true)
+            .build()
+            .expect("valid config");
+        let a_one = make(
+            PluginSet::new()
+                .with(DummyPlugin {
+                    name: "alpha",
+                    with_net: false,
+                })
+                .unwrap(),
+        );
+        let a_two = make(
+            PluginSet::new()
+                .with(DummyPlugin {
+                    name: "alpha",
+                    with_net: false,
+                })
+                .unwrap(),
+        );
+        let a_with_cap = make(
+            PluginSet::new()
+                .with(DummyPlugin {
+                    name: "alpha",
+                    with_net: true,
+                })
+                .unwrap(),
+        );
+        let b_one = make(
+            PluginSet::new()
+                .with(DummyPlugin {
+                    name: "beta",
+                    with_net: false,
+                })
+                .unwrap(),
+        );
+
+        assert_eq!(key(&a_one), key(&a_two));
+        assert_ne!(key(&a_one), key(&plain));
+        assert_ne!(key(&a_one), key(&b_one));
+        assert_ne!(key(&a_one), key(&a_with_cap));
+
+        let mut reg = Registry::new(FakeClock::new());
+        let id = insert(&mut reg, &a_one, "sess-alpha");
+        reg.release(id);
+
+        assert!(reg.lease(&key(&b_one)).is_none());
+        assert!(reg.lease(&key(&plain)).is_none());
+        assert!(reg.lease(&key(&a_with_cap)).is_none());
+        let leased = reg
+            .lease(&key(&a_two))
+            .expect("matching plugin config reuses");
+        assert_eq!(leased.1.session_id, "sess-alpha");
     }
 }

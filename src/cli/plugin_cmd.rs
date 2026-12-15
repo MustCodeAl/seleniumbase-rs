@@ -27,6 +27,7 @@ use seleniumbase_rs_plugin::{
 #[cfg(feature = "plugins")]
 use serde_json::Value;
 
+use serde::Serialize;
 use std::path::Path;
 
 use crate::browser::config::BrowserConfig;
@@ -209,7 +210,7 @@ impl PluginChoice {
         N: AsRef<str>,
         O: AsRef<str>,
     {
-        Self::load_with_flags(config, plugins, options, false)
+        Self::load_with_flags(config, plugins, options, /* no_plugins = */ false)
     }
 
     /// Like [`load`](Self::load), with `--no-plugins` support.
@@ -233,7 +234,12 @@ impl PluginChoice {
         O: AsRef<str>,
     {
         if no_plugins {
-            return Self::from_layers(PluginLayers::default(), plugins, options, true);
+            return Self::from_layers(
+                PluginLayers::default(),
+                plugins,
+                options,
+                /* no_plugins = */ true,
+            );
         }
         let user_path = Settings::user_config_file();
         let env_config = crate::config::env_vars::text(crate::config::settings::SETTINGS_FILE_ENV)
@@ -254,7 +260,7 @@ impl PluginChoice {
             std::env::var(PLUGINS_ENV).ok(),
             plugins,
             options,
-            false,
+            /* no_plugins = */ false,
         )
     }
 
@@ -277,7 +283,12 @@ impl PluginChoice {
         O: AsRef<str>,
     {
         if no_plugins {
-            return Self::from_layers(PluginLayers::default(), plugins, options, true);
+            return Self::from_layers(
+                PluginLayers::default(),
+                plugins,
+                options,
+                /* no_plugins = */ true,
+            );
         }
         let user = match user_file {
             Some(path) if config_file != Some(path) && project_file != Some(path) => {
@@ -307,7 +318,7 @@ impl PluginChoice {
             },
             plugins,
             options,
-            false,
+            /* no_plugins = */ false,
         )
     }
 
@@ -492,6 +503,49 @@ impl PluginChoice {
         info(name, &self.selection)
     }
 
+    /// Produces a capability, risk, and trust audit report for active (or all) built-in plugins.
+    ///
+    /// When `name` is `Some`, audits only that plugin. When `include_all` is `true` (or when no
+    /// plugins are enabled and `name` is `None`), audits every built-in plugin in this build.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`] when `name` is given and no such built-in plugin exists.
+    pub fn audit(
+        &self,
+        name: Option<&str>,
+        include_all: bool,
+    ) -> Result<PluginAuditReport, SeleniumBaseError> {
+        #[cfg(feature = "plugins")]
+        {
+            audit_with(
+                &crate::plugin_host::builtin_registry(),
+                &self.selection,
+                &self.origins,
+                name,
+                include_all,
+            )
+        }
+        #[cfg(not(feature = "plugins"))]
+        {
+            let _ = include_all;
+            if let Some(name) = name {
+                return Err(SeleniumBaseError::invalid_config(format!(
+                    "no plugin named `{name}`: {NO_PLUGINS}"
+                )));
+            }
+            let warnings = if self.selection.is_empty() {
+                Vec::new()
+            } else {
+                vec![format!("enabled plugins cannot run: {NO_PLUGINS}")]
+            };
+            Ok(PluginAuditReport {
+                plugins: Vec::new(),
+                warnings,
+            })
+        }
+    }
+
     /// Writes this plugin selection onto `settings`.
     pub fn apply_to_settings(&self, settings: &mut Settings) {
         settings.plugins = self.selection.clone();
@@ -533,6 +587,225 @@ pub fn apply_to_config(
         selection.ensure_supported()?;
         Ok(config)
     }
+}
+
+/// Capability entry in a [`PluginAuditRow`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PluginAuditCapability {
+    /// Capability identifier (such as `launch.proxy`, `net.intercept`, `host.fs.read`).
+    pub name: String,
+    /// Risk tier (`low`, `medium`, `high`, `critical`).
+    pub risk: String,
+    /// Whether the host enforces this capability rather than relying on declaration alone.
+    pub enforced: bool,
+    /// Whether a project settings file cannot grant this capability without operator opt-in.
+    pub requires_operator: bool,
+    /// Whether the capability is optional rather than required.
+    pub optional: bool,
+}
+
+/// Audit summary for one built-in plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PluginAuditRow {
+    /// Plugin name.
+    pub name: String,
+    /// Plugin category label.
+    pub category: String,
+    /// Whether the plugin is currently enabled in this selection.
+    pub enabled: bool,
+    /// Origin that turned the plugin on (`"not enabled"` when disabled).
+    pub origin: String,
+    /// Whether the enabling origin is trusted (`true` for CLI, env, user config, or disabled).
+    pub trusted: bool,
+    /// Highest capability risk tier (`none`, `low`, `medium`, `high`, `critical`).
+    pub highest_risk: String,
+    /// Declared required and optional capabilities.
+    pub capabilities: Vec<PluginAuditCapability>,
+    /// Operator-only capabilities requested by this plugin.
+    pub operator_powers: Vec<String>,
+    /// Launch seals declared by this plugin.
+    pub seals: Vec<String>,
+}
+
+/// Capability and trust audit report returned by [`PluginChoice::audit`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PluginAuditReport {
+    /// Audited built-in plugins.
+    pub plugins: Vec<PluginAuditRow>,
+    /// Trust or availability warnings discovered during the audit.
+    pub warnings: Vec<String>,
+}
+
+/// Audits `selection` and `origins` against `registry`.
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::InvalidConfig`] when `target` is given and absent from `registry`.
+#[cfg(feature = "plugins")]
+pub fn audit_with(
+    registry: &Registry,
+    selection: &PluginSelection,
+    origins: &[PluginOrigin],
+    target: Option<&str>,
+    include_all: bool,
+) -> Result<PluginAuditReport, SeleniumBaseError> {
+    let descriptors: Vec<&Descriptor> = if let Some(name) = target {
+        let descriptor = registry.get(name).ok_or_else(|| unknown(name, registry))?;
+        vec![descriptor]
+    } else {
+        let all_names = registry.names();
+        let show_all = include_all || selection.is_empty();
+        all_names
+            .into_iter()
+            .filter(|name| show_all || selection.enabled().iter().any(|enabled| enabled == name))
+            .filter_map(|name| registry.get(name))
+            .collect()
+    };
+
+    let mut plugins = Vec::with_capacity(descriptors.len());
+    let mut warnings = Vec::new();
+
+    for descriptor in descriptors {
+        let meta = descriptor.metadata();
+        let name = descriptor.name();
+        let origin_entry = origins.iter().find(|entry| entry.name == name);
+        let enabled = selection.enabled().iter().any(|enabled| enabled == name);
+        let (origin, trusted) = match origin_entry {
+            Some(entry) => (
+                entry.source.describe().to_owned(),
+                entry.source.is_trusted(),
+            ),
+            None if enabled => ("enabled".to_owned(), true),
+            None => ("not enabled".to_owned(), true),
+        };
+
+        let mut capabilities = Vec::new();
+        let mut max_risk: Option<seleniumbase_rs_plugin::Risk> = None;
+        for (set, optional) in [(&meta.capabilities, false), (&meta.optional, true)] {
+            for capability in set.iter() {
+                let risk = capability.risk();
+                max_risk = Some(match max_risk {
+                    Some(prev) => prev.max(risk),
+                    None => risk,
+                });
+                let cap_name = capability.to_string();
+                let requires_operator = needs_the_operator(&cap_name);
+                capabilities.push(PluginAuditCapability {
+                    name: cap_name,
+                    risk: format!("{risk:?}").to_lowercase(),
+                    enforced: capability.enforcement(false) == Enforcement::Enforced,
+                    requires_operator,
+                    optional,
+                });
+            }
+        }
+
+        let powers = operator_powers(registry, descriptor, selection);
+        if enabled && !trusted && !powers.is_empty() {
+            warnings.push(format!(
+                "plugin `{name}` requests operator-only capabilities ({}) from untrusted origin ({origin})",
+                powers.join(", ")
+            ));
+        }
+
+        let seals: Vec<String> = [
+            (Seals::PROXY, "proxy"),
+            (Seals::CONTEXT_PROXY, "context-proxy"),
+            (Seals::WEBRTC, "webrtc"),
+            (Seals::HEADLESS, "headless"),
+            (Seals::FULFILL, "fulfill"),
+        ]
+        .into_iter()
+        .filter(|(seal, _)| meta.seals.contains(*seal))
+        .map(|(_, label)| label.to_owned())
+        .collect();
+
+        let highest_risk = max_risk.map_or_else(
+            || "none".to_owned(),
+            |risk| format!("{risk:?}").to_lowercase(),
+        );
+
+        plugins.push(PluginAuditRow {
+            name: name.to_owned(),
+            category: category_of(meta),
+            enabled,
+            origin,
+            trusted,
+            highest_risk,
+            capabilities,
+            operator_powers: powers,
+            seals,
+        });
+    }
+
+    if target.is_none() {
+        for name in selection.enabled() {
+            if registry.get(name).is_none() {
+                warnings.push(format!("enabled plugin `{name}` is not in this build"));
+            }
+        }
+    }
+
+    Ok(PluginAuditReport { plugins, warnings })
+}
+
+/// Formats a [`PluginAuditReport`] as a human-readable capability and trust table.
+#[must_use]
+pub fn format_audit(report: &PluginAuditReport) -> String {
+    if report.plugins.is_empty() && report.warnings.is_empty() {
+        return format!("No plugins: {NO_PLUGINS}.\n");
+    }
+    let mut out = String::new();
+    if !report.plugins.is_empty() {
+        let name_w = report
+            .plugins
+            .iter()
+            .map(|row| row.name.len())
+            .max()
+            .unwrap_or(4)
+            .max(4);
+        let risk_w = 8;
+        out.push_str(&format!(
+            "{:<name_w$}  {:<7}  {:<risk_w$}  {:<10}  CAPABILITIES\n",
+            "NAME", "ENABLED", "MAX_RISK", "TRUST"
+        ));
+        for row in &report.plugins {
+            let enabled = if row.enabled { "yes" } else { "no" };
+            let trust = if !row.enabled {
+                "-"
+            } else if row.trusted {
+                "trusted"
+            } else {
+                "untrusted"
+            };
+            let caps = if row.capabilities.is_empty() {
+                "-".to_owned()
+            } else {
+                row.capabilities
+                    .iter()
+                    .map(|cap| {
+                        let mode = if cap.enforced { "enforced" } else { "declared" };
+                        format!("{} ({}, {mode})", cap.name, cap.risk)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            out.push_str(&format!(
+                "{:<name_w$}  {:<7}  {:<risk_w$}  {:<10}  {caps}\n",
+                row.name, enabled, row.highest_risk, trust
+            ));
+        }
+    }
+    if !report.warnings.is_empty() {
+        out.push_str("\nWarnings:\n");
+        for warning in &report.warnings {
+            out.push_str(&format!("  - {warning}\n"));
+        }
+    }
+    out
 }
 
 /// What `sbrs plugin list` prints: the built-in plugins of this build, with
@@ -2236,15 +2509,50 @@ mod choice_tests {
             config_file: None,
             env_list: Some("shield".to_owned()),
         };
-        let off =
-            PluginChoice::from_layers(layers.clone(), &[] as &[&str], &[] as &[&str], true).unwrap();
+        let off = PluginChoice::from_layers(layers.clone(), &[] as &[&str], &[] as &[&str], true)
+            .unwrap();
         assert!(off.selection().is_empty());
         assert!(off.origins().is_empty());
 
-        let conflict = PluginChoice::from_layers(layers, &["shield"], &[] as &[&str], true)
-            .unwrap_err();
+        let conflict =
+            PluginChoice::from_layers(layers, &["shield"], &[] as &[&str], true).unwrap_err();
         assert_eq!(conflict.exit_code(), 2);
         assert!(conflict.to_string().contains("--no-plugins"), "{conflict}");
+    }
+
+    #[cfg(feature = "plugins")]
+    #[test]
+    fn audit_reports_capabilities_risk_and_untrusted_operator_powers() {
+        let registry = sample_registry();
+        let choice = PluginChoice::from_layers(
+            PluginLayers {
+                project: Some(table("enable = [\"probe\"]")),
+                ..PluginLayers::default()
+            },
+            &[] as &[&str],
+            &[] as &[&str],
+            false,
+        )
+        .unwrap();
+
+        let report =
+            audit_with(&registry, choice.selection(), choice.origins(), None, false).unwrap();
+        assert_eq!(report.plugins.len(), 1);
+        assert_eq!(report.plugins[0].name, "probe");
+        assert!(report.plugins[0].enabled);
+        assert!(!report.plugins[0].trusted);
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("probe")),
+            "{:?}",
+            report.warnings
+        );
+        let rendered = format_audit(&report);
+        assert!(rendered.contains("probe"), "{rendered}");
+        assert!(rendered.contains("untrusted"), "{rendered}");
+        assert!(rendered.contains("Warnings:"), "{rendered}");
     }
 
     #[cfg(not(feature = "plugins"))]

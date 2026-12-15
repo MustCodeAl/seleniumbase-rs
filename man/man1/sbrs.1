@@ -91,6 +91,16 @@ Turn on a built\-in plugin in the browsers the command starts (SB_PLUGINS; repea
 
 Adds to the plugins the settings file (the [plugins] table) and SB_PLUGINS turn on. Precedence, highest first: the command line, then SB_PLUGINS (which replaces the names the file enables), then the settings file. `sbrs plugin list` shows the plugins this build has. `sbrs test` passes the names on to the tests as SB_PLUGINS.
 .TP
+\fB\-\-no\-plugins\fR
+Disable every plugin from settings files and SB_PLUGINS for this run
+
+Cannot be combined with \-\-plugin or \-\-plugin\-opt. For `sbrs test`, forwards an empty SB_PLUGINS so tests start with no plugins enabled.
+.TP
+\fB\-\-plugins\-dir\fR \fI<DIR>\fR
+Directory holding user\-installed plugins and their registry (SB_PLUGINS_DIR)
+
+Overrides SB_PLUGINS_DIR and the platform configuration directory for `sbrs plugin` store commands (`list`, `install`, `uninstall`, `upgrade`, `search`, `enable`, `disable`, `directory`, `verify`, `sync`, `audit`).
+.TP
 \fB\-\-plugin\-opt\fR \fI<NAME.KEY=VALUE>\fR
 Set one option of a plugin, NAME.KEY=VALUE with a TOML VALUE (repeatable)
 
@@ -764,6 +774,15 @@ Print (and optionally initialize) the user plugins directory.
 .RS
 \fIAliases: \fRdir
 .RE
+.TP
+\fBplugin verify\fR
+Verify installed plugins and active plugin configuration integrity.
+.TP
+\fBplugin sync\fR
+Synchronize the user plugin registry with installed directories and origins.
+.TP
+\fBplugin audit\fR
+Audit capabilities, risk tiers, seals, and trust origins of plugins.
 .TP
 \fBtrace\fR
 Look at a recorded trace.
@@ -3855,6 +3874,9 @@ Python's `sbase convert` for a Selenium IDE or Katalon Recorder export: reads FI
 \fB\-\-force\fR
 Replace the converted file if it already exists.
 .TP
+\fB\-p, \-\-print\fR
+Print the converted Rust file to standard output (syntax\-highlighted on a terminal).
+.TP
 \fB\-h, \-\-help\fR
 Print help
 \fBArguments:\fR
@@ -4513,6 +4535,105 @@ Print help
 .PP
 .RS 4
 sbrs plugin directory
+.RE
+.SH "SBRS PLUGIN VERIFY"
+Verify installed plugins and active plugin configuration integrity.
+
+Checks the active built\-in plugin selection and verifies that installed user plugins have intact manifests and source trees with no untracked directories. Exits with status 1 when any integrity check fails.
+.PP
+\fBUsage:\fR sbrs plugin verify [OPTIONS] [<NAME>]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON instead of text.
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBArguments:\fR
+.PP
+.TP
+\fB<NAME>\fR
+Specific plugin name to verify (verifies all when omitted).
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs plugin verify
+.RE
+.PP
+.PP
+.RS 4
+sbrs plugin verify \-\-json
+.RE
+.SH "SBRS PLUGIN SYNC"
+Synchronize the user plugin registry with installed directories and origins.
+
+Refreshes local or remote installed plugins, restores missing copies when their origin is still available, and registers untracked plugin folders (or removes them with \-\-prune).
+.PP
+\fBUsage:\fR sbrs plugin sync [OPTIONS] [<NAME>]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-prune\fR
+Remove broken registry entries and untracked folders in the store.
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON instead of text.
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBArguments:\fR
+.PP
+.TP
+\fB<NAME>\fR
+Specific installed plugin to synchronize (synchronizes all when omitted).
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs plugin sync
+.RE
+.PP
+.PP
+.RS 4
+sbrs plugin sync \-\-prune
+.RE
+.SH "SBRS PLUGIN AUDIT"
+Audit capabilities, risk tiers, seals, and trust origins of plugins.
+
+Shows each plugin's declared capabilities, risk level, enforcement status, and whether any untrusted project file requests operator\-only capabilities.
+.PP
+\fBUsage:\fR sbrs plugin audit [OPTIONS] [<NAME>]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-all\fR
+Audit every built\-in plugin even when specific plugins are enabled.
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON instead of text.
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBArguments:\fR
+.PP
+.TP
+\fB<NAME>\fR
+Specific built\-in plugin to audit.
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs plugin audit
+.RE
+.PP
+.PP
+.RS 4
+sbrs plugin audit \-\-all \-\-json
 .RE
 .SH "SBRS TRACE"
 Look at a recorded trace.

@@ -295,6 +295,29 @@ pub(crate) enum PluginCommand {
     #[usage(alias = "dir")]
     #[usage(example = "sbrs plugin directory")]
     Directory(PluginDirectoryArgs),
+    /// Verify installed plugins and active plugin configuration integrity.
+    ///
+    /// Checks the active built-in plugin selection and verifies that installed user plugins
+    /// have intact manifests and source trees with no untracked directories. Exits with
+    /// status 1 when any integrity check fails.
+    #[usage(example = "sbrs plugin verify")]
+    #[usage(example = "sbrs plugin verify --json")]
+    Verify(PluginVerifyArgs),
+    /// Synchronize the user plugin registry with installed directories and origins.
+    ///
+    /// Refreshes local or remote installed plugins, restores missing copies when their
+    /// origin is still available, and registers untracked plugin folders (or removes them
+    /// with --prune).
+    #[usage(example = "sbrs plugin sync")]
+    #[usage(example = "sbrs plugin sync --prune")]
+    Sync(PluginSyncArgs),
+    /// Audit capabilities, risk tiers, seals, and trust origins of plugins.
+    ///
+    /// Shows each plugin's declared capabilities, risk level, enforcement status, and whether
+    /// any untrusted project file requests operator-only capabilities.
+    #[usage(example = "sbrs plugin audit")]
+    #[usage(example = "sbrs plugin audit --all --json")]
+    Audit(PluginAuditArgs),
     // The task of a plugin as a command of its own (`sbrs plugin crawler --input crawl.json`):
     // the plugins that have a task depend on the build, so the words are met by the catalog of
     // `plugin_catalog.rs`, which makes them `plugin run`. (Plain comments, not docs.)
@@ -370,6 +393,48 @@ pub(crate) struct PluginDirectoryArgs {
     /// Create the plugins directory and registry file if they do not exist.
     #[usage(long, bool_value)]
     pub(crate) ensure: bool,
+}
+
+// The arguments of `plugin verify`. (Plain comments, not docs.)
+#[derive(Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct PluginVerifyArgs {
+    /// Specific plugin name to verify (verifies all when omitted).
+    #[usage(value_hint = usage::ValueHint::Other)]
+    pub(crate) name: Option<String>,
+    /// Emit machine-readable JSON instead of text.
+    #[usage(long, bool_value)]
+    pub(crate) json: bool,
+}
+
+// The arguments of `plugin sync`. (Plain comments, not docs.)
+#[derive(Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct PluginSyncArgs {
+    /// Specific installed plugin to synchronize (synchronizes all when omitted).
+    #[usage(value_hint = usage::ValueHint::Other)]
+    pub(crate) name: Option<String>,
+    /// Remove broken registry entries and untracked folders in the store.
+    #[usage(long, bool_value)]
+    pub(crate) prune: bool,
+    /// Emit machine-readable JSON instead of text.
+    #[usage(long, bool_value)]
+    pub(crate) json: bool,
+}
+
+// The arguments of `plugin audit`. (Plain comments, not docs.)
+#[derive(Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct PluginAuditArgs {
+    /// Specific built-in plugin to audit.
+    #[usage(complete = crate::runtime_values::plugin_candidates)]
+    pub(crate) name: Option<String>,
+    /// Audit every built-in plugin even when specific plugins are enabled.
+    #[usage(long, bool_value)]
+    pub(crate) all: bool,
+    /// Emit machine-readable JSON instead of text.
+    #[usage(long, bool_value)]
+    pub(crate) json: bool,
 }
 
 // The `trace` command: it holds only its own subcommands. (Plain comments, not docs: a doc

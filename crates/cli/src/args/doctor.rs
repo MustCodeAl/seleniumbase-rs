@@ -87,9 +87,13 @@ pub(crate) fn patch_cache_directory(configured: Option<PathBuf>) -> PathBuf {
 /// A missing chromedriver, and a major version that is not Chrome's, ask for one install.
 /// A driver whose version could not be read does not. A missing patch-cache directory is
 /// created. A missing browser is reported and left in the failure list.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn plan_fixes(found: &DoctorFindings) -> DoctorFixPlan {
-    plan_fixes_for(found, true, true, true)
+    plan_fixes_for(
+        found, /* supports_driver_download = */ true,
+        /* requires_matching_major = */ true, /* supports_patch_cache = */ true,
+    )
 }
 
 /// What `--fix` will try for `found`, parameterized by the selected browser's
@@ -140,6 +144,7 @@ fn download_is_not_the_driver_used(driver: ChromedriverFinding) -> bool {
 /// so a test can count the calls without downloading. `failures` are the problems the check
 /// already recorded. A repair that fails stays in [`DoctorFixReport::failures`].
 /// Creating the directory and installing the driver are independent.
+#[cfg(test)]
 pub(crate) async fn apply_fixes<Install, Fut, E>(
     plan: &DoctorFixPlan,
     cache_dir: &Path,
@@ -162,7 +167,7 @@ where
     .await
 }
 
-/// Like [`apply_fixes`], naming `driver_name` (`chromedriver`, `geckodriver`,
+/// Applies `plan`, naming `driver_name` (`chromedriver`, `geckodriver`,
 /// `msedgedriver`) and `driver_env_var` (`CHROMEDRIVER_PATH`, `GECKODRIVER_PATH`,
 /// `MSEDGEDRIVER_PATH`) in status messages.
 pub(crate) async fn apply_fixes_for<Install, Fut, E>(

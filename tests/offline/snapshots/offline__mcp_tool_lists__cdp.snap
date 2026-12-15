@@ -37,6 +37,13 @@ expression: text
             "description": "Incognito window",
             "type": "boolean"
           },
+          "plugins": {
+            "description": "Subset of operator-enabled plugins to activate for this session; omit for all enabled plugins, pass [] for none",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "proxy": {
             "description": "SERVER:PORT or USER:PASS@SERVER:PORT",
             "type": "string"

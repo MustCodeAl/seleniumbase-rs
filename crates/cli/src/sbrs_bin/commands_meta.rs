@@ -683,10 +683,9 @@ pub(crate) fn selected_browser(args: &Cli) -> Result<Option<Browser>, Box<dyn st
     if let Some(text) = shorthand_value {
         return Ok(Some(text.parse::<Browser>()?));
     }
-    match seleniumbase_rs::config::env_vars::text("SB_BROWSER") {
-        Some(text) => Ok(Some(text.parse::<Browser>()?)),
-        None => Ok(None),
-    }
+    Ok(seleniumbase_rs::config::env_vars::parse::<Browser>(
+        "SB_BROWSER",
+    )?)
 }
 
 /// Human-readable browser label used in `sbrs doctor` diagnostics.
@@ -1163,7 +1162,13 @@ async fn inspect_browsers_for_drivers(targets: &[Browser]) -> Vec<BrowserDriverR
 
         let browser_path = match &location {
             prompt::BrowserLocation::Found(path) => Some(path.clone()),
-            prompt::BrowserLocation::Given { path, .. } if path.is_file() => Some(path.clone()),
+            prompt::BrowserLocation::Given { path, .. }
+                if tokio::fs::metadata(path)
+                    .await
+                    .is_ok_and(|meta| meta.is_file()) =>
+            {
+                Some(path.clone())
+            }
             _ => None,
         };
         let driver_path = driver_lookup.found().map(Path::to_path_buf);
@@ -1232,13 +1237,10 @@ fn run_drivers_list_output(
                 })
             })
             .collect();
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&json!({
-                "browsers": browsers_json,
-                "downloaded_drivers": downloaded_json,
-            }))?
-        );
+        output::write_json_stdout(&json!({
+            "browsers": browsers_json,
+            "downloaded_drivers": downloaded_json,
+        }))?;
         return Ok(());
     }
 

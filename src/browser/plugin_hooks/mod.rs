@@ -547,22 +547,19 @@ fn firefox_options(
 /// Checks the plugins of `config` and lets them change its start-up
 /// settings; the set is checked again afterwards.
 ///
+/// Compatible with `reuse_session`: sessions sharing identical post-launch
+/// settings and plugin set fingerprints reuse safely via [`crate::browser::reuse::ReuseKey`],
+/// while differing plugin configs remain isolated.
+///
 /// # Errors
 ///
 /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) when a plugin is refused or a hook fails,
-/// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for plugins with `reuse_session`, and
-/// what [`apply_settings`] returns.
+/// and what [`apply_settings`] returns.
 pub(crate) async fn before_launch(
     mut config: BrowserConfig,
 ) -> Result<BrowserConfig, SeleniumBaseError> {
     if config.plugins().is_empty() {
         return Ok(config);
-    }
-    if config.session.reuse {
-        return Err(SeleniumBaseError::invalid_config(
-            "browser plugins cannot be used with reuse_session: a browser kept for reuse would \
-             get the plugins' hooks a second time, or not at all. Turn one of them off.",
-        ));
     }
     let family = family_of(config.browser.kind)?;
     // A fresh instance of each per-launch plugin, kept in the configuration so
