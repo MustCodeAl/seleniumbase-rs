@@ -316,9 +316,7 @@ fn watch_chromedriver_stdout(stdout: ChildStdout) -> oneshot::Receiver<()> {
             match reader.read_line(&mut line) {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {
-                    if line.contains("was started successfully")
-                        || line.contains("Only local connections are allowed")
-                    {
+                    if line.contains("was started successfully") {
                         if let Some(tx) = sender.take() {
                             let _ = tx.send(());
                         }
@@ -351,8 +349,7 @@ async fn wait_for_chromedriver_ready(
     loop {
         if let Some(rx) = ready_rx.as_mut() {
             match rx.try_recv() {
-                Ok(()) => return Ok(Waited::Ready),
-                Err(oneshot::error::TryRecvError::Closed) => ready_rx = None,
+                Ok(()) | Err(oneshot::error::TryRecvError::Closed) => ready_rx = None,
                 Err(oneshot::error::TryRecvError::Empty) => {}
             }
         }
@@ -373,11 +370,9 @@ async fn wait_for_chromedriver_ready(
         if let Some(rx) = ready_rx.as_mut() {
             tokio::select! {
                 biased;
-                res = rx => {
-                    match res {
-                        Ok(()) => return Ok(Waited::Ready),
-                        Err(_) => ready_rx = None,
-                    }
+                _ = rx => {
+                    // Wake immediately and confirm the TCP socket accepts before returning.
+                    ready_rx = None;
                 }
                 _ = poll_tick.tick() => {}
             }

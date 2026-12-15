@@ -241,6 +241,27 @@ impl LaunchOptions {
         &self.plugins
     }
 
+    /// Baseline Chromium startup, stealth, and compositor flags passed on every launch.
+    const BASELINE_CHROME_ARGS: [&str; 17] = [
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-search-engine-choice-screen",
+        "--disable-blink-features=AutomationControlled",
+        "--disable-infobars",
+        "--disable-background-timer-throttling",
+        "--disable-backgrounding-occluded-windows",
+        "--disable-renderer-backgrounding",
+        "--disable-ipc-flooding-protection",
+        "--disable-component-update",
+        "--disable-default-apps",
+        "--disable-sync",
+        "--disable-hang-monitor",
+        "--metrics-recording-only",
+        "--no-service-autorun",
+        "--password-store=basic",
+        "--use-mock-keychain",
+    ];
+
     /// The command-line arguments Chrome will be started with.
     ///
     /// `profile_dir` is the profile directory in use, which may be a
@@ -268,34 +289,20 @@ impl LaunchOptions {
         if self.webrtc.is_some() {
             take_switch_values(&mut extra_args, "force-webrtc-ip-handling-policy");
         }
-        let mut args = vec![
-            format!("--remote-debugging-port={}", self.debugging_port),
-            format!("--user-data-dir={}", profile_dir.display()),
-            "--no-first-run".to_owned(),
-            "--no-default-browser-check".to_owned(),
-            "--disable-search-engine-choice-screen".to_owned(),
-            "--disable-blink-features=AutomationControlled".to_owned(),
-            "--disable-infobars".to_owned(),
-            "--disable-background-timer-throttling".to_owned(),
-            "--disable-backgrounding-occluded-windows".to_owned(),
-            "--disable-renderer-backgrounding".to_owned(),
-            "--disable-ipc-flooding-protection".to_owned(),
-            "--disable-component-update".to_owned(),
-            "--disable-default-apps".to_owned(),
-            "--disable-sync".to_owned(),
-            "--disable-hang-monitor".to_owned(),
-            "--metrics-recording-only".to_owned(),
-            "--no-service-autorun".to_owned(),
-            // Chrome keeps only the last `--disable-features`, so there is one:
-            // the library's own entry and the ones plugins ask for.
-            format!(
-                "--disable-features={}",
-                feature_list(&["Translate"], &disable_features)
-            ),
-            // Keeps macOS from prompting for keychain access on launch.
-            "--password-store=basic".to_owned(),
-            "--use-mock-keychain".to_owned(),
-        ];
+        let mut args = Vec::with_capacity(Self::BASELINE_CHROME_ARGS.len() + 12);
+        args.push(format!("--remote-debugging-port={}", self.debugging_port));
+        args.push(format!("--user-data-dir={}", profile_dir.display()));
+        args.extend(
+            Self::BASELINE_CHROME_ARGS
+                .iter()
+                .map(|flag| (*flag).to_owned()),
+        );
+        // Chrome keeps only the last `--disable-features`, so there is one:
+        // the library's own entry and the ones plugins ask for.
+        args.push(format!(
+            "--disable-features={}",
+            feature_list(&["Translate"], &disable_features)
+        ));
         if self.is_headless() {
             args.push("--headless=new".to_owned());
         }
@@ -306,6 +313,9 @@ impl LaunchOptions {
         }
         if self.no_sandbox {
             args.push("--no-sandbox".to_owned());
+        }
+        if cfg!(target_os = "linux") {
+            args.push("--disable-dev-shm-usage".to_owned());
         }
         if !self.switches.contains(&LaunchSwitch::NoTestType) {
             args.push("--test-type".to_owned());
