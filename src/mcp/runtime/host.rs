@@ -1,5 +1,6 @@
 //! The server: a set of tools sharing one browser session.
 
+use std::collections::HashMap;
 #[cfg(test)]
 use std::path::Path;
 use std::sync::Arc;
@@ -38,6 +39,7 @@ struct Shared<S> {
     name: &'static str,
     instructions: &'static str,
     tools: Vec<ToolDef<S>>,
+    tool_index: HashMap<&'static str, usize>,
     ctx: Ctx<S>,
     probe: Option<Probe<S>>,
     resources: Vec<ResourceDef<S>>,
@@ -78,11 +80,17 @@ impl<S: Send + 'static> Host<S> {
         tools: Vec<ToolDef<S>>,
         settings: Settings,
     ) -> Self {
+        let mut tool_index = HashMap::with_capacity(tools.len());
+        for (index, tool) in tools.iter().enumerate() {
+            // Preserve `Vec::iter().find` first-match precedence if duplicate names exist.
+            tool_index.entry(tool.name()).or_insert(index);
+        }
         Self {
             shared: Arc::new(Shared {
                 name,
                 instructions,
                 tools,
+                tool_index,
                 ctx: Ctx::new(settings),
                 probe: None,
                 resources: Vec::new(),
@@ -356,7 +364,7 @@ impl<S: Send + 'static> Host<S> {
     /// Whether the server offers a tool called `name`.
     #[must_use]
     pub fn has_tool(&self, name: &str) -> bool {
-        self.shared.tools.iter().any(|tool| tool.name() == name)
+        self.shared.tool_index.contains_key(name)
     }
 
     /// The server's name, as clients see it.
@@ -426,10 +434,7 @@ impl<S: Send + 'static> Host<S> {
         progress: Option<ProgressSink>,
     ) -> Result<Output, ToolError> {
         let tool = self
-            .shared
-            .tools
-            .iter()
-            .find(|tool| tool.name() == name)
+            .find_tool(name)
             .ok_or_else(|| ToolError::UnknownTool(name.to_owned()))?;
         let arguments = self.resolve_refs(arguments).await?;
         let logged = arguments.clone();
@@ -507,7 +512,10 @@ impl<S: Send + 'static> Host<S> {
     }
 
     fn find_tool(&self, name: &str) -> Option<&ToolDef<S>> {
-        self.shared.tools.iter().find(|tool| tool.name() == name)
+        self.shared
+            .tool_index
+            .get(name)
+            .and_then(|&index| self.shared.tools.get(index))
     }
 
     /// A call that succeeded, as the client sees it.

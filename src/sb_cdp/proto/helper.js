@@ -303,16 +303,22 @@
     return { x: origin.x + outer.x, y: origin.y + outer.y };
   }
 
+  // Native value setters cached once at helper injection so `setValue` avoids
+  // repeated prototype descriptor lookups on every clear/fill call.
+  const INPUT_VALUE_SETTER = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  const TEXTAREA_VALUE_SETTER = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+  const SELECT_VALUE_SETTER = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+
   // Sets a value through the native setter, so controlled inputs in React and
   // similar frameworks notice it, then fires the events a user's edit would.
   function setValue(el, value) {
     const tag = el.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
-      const proto = tag === "INPUT" ? HTMLInputElement.prototype
-        : tag === "TEXTAREA" ? HTMLTextAreaElement.prototype
-        : HTMLSelectElement.prototype;
-      const desc = Object.getOwnPropertyDescriptor(proto, "value");
-      if (desc && desc.set) desc.set.call(el, value); else el.value = value;
+    if (tag === "INPUT") {
+      if (INPUT_VALUE_SETTER) INPUT_VALUE_SETTER.call(el, value); else el.value = value;
+    } else if (tag === "TEXTAREA") {
+      if (TEXTAREA_VALUE_SETTER) TEXTAREA_VALUE_SETTER.call(el, value); else el.value = value;
+    } else if (tag === "SELECT") {
+      if (SELECT_VALUE_SETTER) SELECT_VALUE_SETTER.call(el, value); else el.value = value;
     } else if (el.isContentEditable) {
       el.textContent = value;
     } else {
@@ -320,6 +326,24 @@
     }
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  // Extracts raw `href` and `src` attribute values on `el` and its descendants
+  // in document order, alongside `location.href`, without serializing full
+  // `outerHTML` or `innerText` over DevTools.
+  function urlsOf(el) {
+    const raw = [];
+    const push = (node) => {
+      const href = node.getAttribute("href");
+      if (href !== null) raw.push(href);
+      const src = node.getAttribute("src");
+      if (src !== null) raw.push(src);
+    };
+    push(el);
+    if (el.querySelectorAll) {
+      for (const child of el.querySelectorAll("[href], [src]")) push(child);
+    }
+    return { base: window.location.href, raw };
   }
 
   function focus(el) {
@@ -388,6 +412,6 @@
   window.__sbcdp = {
     resolve, search, one, visible, info, center, frameOrigin, blockedSteps, blockedFrame,
     setValue, focus, caretToEnd, selectOption, flash,
-    textOf, fieldText, rectOf, attrs, errors,
+    textOf, fieldText, rectOf, attrs, urlsOf, errors,
   };
 })();

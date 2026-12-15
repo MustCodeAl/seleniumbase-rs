@@ -536,6 +536,7 @@ impl BaseCase {
         let timeout = std::time::Duration::from_secs(self.default_wait_secs());
         let started = std::time::Instant::now();
         let mut last_title = String::new();
+        let mut delay = Duration::from_millis(25);
         loop {
             match self.session.current_title().await {
                 Ok(title) => {
@@ -553,10 +554,12 @@ impl BaseCase {
                     tracing::debug!(%error, "retrying assert_title after current_title error");
                 }
             }
-            if started.elapsed() >= timeout {
+            let elapsed = started.elapsed();
+            if elapsed >= timeout {
                 break;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            tokio::time::sleep(delay.min(timeout - elapsed)).await;
+            delay = Duration::from_millis(50);
         }
         Err(SeleniumBaseError::assertion_failed(format!(
             "Expected title to be '{}', but got '{}'",
@@ -797,6 +800,7 @@ impl BaseCase {
         let selector = shadow_find::checked(css)?;
         let start = std::time::Instant::now();
         let timeout_dur = Duration::from_secs(self.effective_timeout(timeout));
+        let mut delay = Duration::from_millis(25);
         loop {
             if start.elapsed() > timeout_dur {
                 return Err(SeleniumBaseError::wait_timeout(
@@ -821,7 +825,8 @@ impl BaseCase {
                 }
                 Err(_) => return Ok(()), // Not present means not visible
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            tokio::time::sleep(delay).await;
+            delay = Duration::from_millis(50);
         }
     }
 
@@ -1285,6 +1290,7 @@ impl BaseCase {
         let selector = shadow_find::checked(css)?;
         let start = std::time::Instant::now();
         let timeout_dur = Duration::from_secs(self.effective_timeout(timeout));
+        let mut delay = Duration::from_millis(25);
         loop {
             if self.session.find(selector.clone()).await.is_ok() {
                 return Ok(());
@@ -1295,7 +1301,8 @@ impl BaseCase {
                     None,
                 ));
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            tokio::time::sleep(delay).await;
+            delay = Duration::from_millis(50);
         }
     }
 

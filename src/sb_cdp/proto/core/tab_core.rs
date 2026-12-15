@@ -318,6 +318,7 @@ impl TabCore {
         Fut: Future<Output = Result<bool, SeleniumBaseError>>,
     {
         let deadline = Instant::now() + timeout;
+        let mut delay = POLL_INTERVAL_INITIAL;
         loop {
             match check().await {
                 Ok(true) => return Ok(true),
@@ -325,10 +326,12 @@ impl TabCore {
                 Err(error) if error.cdp_driver_message().is_some_and(is_navigation_race) => {}
                 Err(error) => return Err(error),
             }
-            if Instant::now() >= deadline {
+            let now = Instant::now();
+            if now >= deadline {
                 return Ok(false);
             }
-            tokio::time::sleep(POLL_INTERVAL).await;
+            tokio::time::sleep(delay.min(deadline - now)).await;
+            delay = delay.saturating_mul(2).min(POLL_INTERVAL_MAX);
         }
     }
 
@@ -370,15 +373,21 @@ impl TabCore {
     /// Steps browser history back or forward by `delta`.
     pub(crate) async fn step_history(&self, delta: i64) -> Result<(), SeleniumBaseError> {
         let history = self.execute("Page.getNavigationHistory", json!({})).await?;
-        let target = history["currentIndex"].as_i64().unwrap_or(0) + delta;
+        let current = history["currentIndex"].as_i64().unwrap_or(0);
+        let entries = history["entries"].as_array();
+        let target = current + delta;
         let Some(entry) = usize::try_from(target)
             .ok()
-            .and_then(|index| history["entries"].as_array()?.get(index))
+            .and_then(|index| entries?.get(index))
         else {
             return Ok(());
         };
         let expected = entry["url"].as_str().unwrap_or_default().to_owned();
-        let before = self.url().await?;
+        let before = usize::try_from(current)
+            .ok()
+            .and_then(|index| entries?.get(index))
+            .and_then(|cur| cur["url"].as_str())
+            .map_or_else(String::new, str::to_owned);
         self.execute(
             "Page.navigateToHistoryEntry",
             json!({ "entryId": entry["id"] }),
@@ -386,9 +395,17 @@ impl TabCore {
         .await?;
         let arrived = self
             .poll(NAVIGATION_TIMEOUT, || async {
-                let url = self.url().await?;
-                let complete = self.evaluate("document.readyState").await? == "complete";
-                Ok(complete && (url == expected || url != before))
+                let state = self
+                    .evaluate("[window.location.href, document.readyState]")
+                    .await?;
+                let (url, ready) = match state.as_array().map(Vec::as_slice) {
+                    Some([url, ready]) => (
+                        url.as_str().unwrap_or_default(),
+                        ready.as_str() == Some("complete"),
+                    ),
+                    _ => return Ok(false),
+                };
+                Ok(ready && (url == expected || (!before.is_empty() && url != before)))
             })
             .await?;
         if arrived {

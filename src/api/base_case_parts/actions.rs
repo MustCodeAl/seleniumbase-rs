@@ -1283,6 +1283,7 @@ impl BaseCase {
     ) -> Result<ShownText, SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
         let deadline = tokio::time::Instant::now() + Duration::from_secs(timeout_secs);
+        let mut delay = WAIT_POLL_INITIAL;
         loop {
             let seen = match self.session.find(selector.clone()).await {
                 Ok(element)
@@ -1312,7 +1313,8 @@ impl BaseCase {
             if held || now >= deadline {
                 return Ok(ShownText { held, seen });
             }
-            tokio::time::sleep(WAIT_POLL_INTERVAL.min(deadline - now)).await;
+            tokio::time::sleep(delay.min(deadline - now)).await;
+            delay = delay.saturating_mul(2).min(WAIT_POLL_MAX);
         }
     }
 

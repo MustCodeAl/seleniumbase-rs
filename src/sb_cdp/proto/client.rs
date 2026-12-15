@@ -25,7 +25,9 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_config};
 
 pub use super::sync::CdpEvent;
-use super::sync::{EVENT_BACKLOG, Pending, Reply, await_reply, dispatch, locked};
+#[cfg(test)]
+use super::sync::dispatch;
+use super::sync::{EVENT_BACKLOG, Pending, Reply, await_reply, dispatch_text, locked};
 use crate::error::{ErrorKind, SeleniumBaseError};
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -495,9 +497,7 @@ async fn read_loop(
     while let Some(frame) = source.next().await {
         match frame {
             Ok(Message::Text(text)) => {
-                if let Ok(value) = serde_json::from_str::<Value>(&text) {
-                    dispatch(value, &pending, &events);
-                }
+                dispatch_text(&text, &pending, &events);
             }
             Ok(Message::Close(_)) | Err(_) => break,
             Ok(_) => {}
@@ -591,6 +591,33 @@ mod tests {
         assert_eq!(event.method, "Page.loadEventFired");
         assert_eq!(event.session_id.as_deref(), Some("S1"));
         assert_eq!(pending.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn dispatch_text_routes_responses_errors_and_events_directly() {
+        let (pending, mut rx) = pending_with(42);
+        let (events, mut sub) = broadcast::channel(4);
+
+        dispatch_text(
+            r#"{"method":"Page.domContentEventFired","params":{"timestamp":2.5},"sessionId":"S9"}"#,
+            &pending,
+            &events,
+        );
+        let event = sub.try_recv().unwrap();
+        assert_eq!(event.method, "Page.domContentEventFired");
+        assert_eq!(event.session_id.as_deref(), Some("S9"));
+
+        dispatch_text(r#"{"id":42,"result":{"value":99}}"#, &pending, &events);
+        assert_eq!(rx.try_recv().unwrap().unwrap(), json!({"value": 99}));
+        assert!(pending.lock().unwrap().is_empty());
+
+        let (pending_err, mut rx_err) = pending_with(43);
+        dispatch_text(
+            r#"{"id":43,"error":{"code":-32000,"message":"detached"}}"#,
+            &pending_err,
+            &events,
+        );
+        assert_eq!(rx_err.try_recv().unwrap().unwrap_err(), "detached");
     }
 
     /// A DevTools endpoint on a local port that answers every command with

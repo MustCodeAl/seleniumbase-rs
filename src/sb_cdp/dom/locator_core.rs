@@ -855,11 +855,20 @@ impl LocatorCore {
     }
 
     pub(crate) async fn highlight_if_visible(&self) -> Result<bool, SeleniumBaseError> {
-        if self.is_in_state(State::Visible).await? {
-            self.flash().await?;
-            return Ok(true);
-        }
-        Ok(false)
+        self.check_strict().await?;
+        let (value, _) = self
+            .eval_script(
+                "(() => { const els = __sbcdp.resolve(",
+                &[
+                    "); if (!els.length || !__sbcdp.visible(els[0])) return false; \
+                   __sbcdp.flash(els[0]); return true; })()",
+                ],
+                || Ok(Value::Bool(false)),
+                FrameOrigin::Skip,
+                ScriptEncoding::SelectorOrChain,
+            )
+            .await?;
+        Ok(value == Value::Bool(true))
     }
 
     pub(crate) async fn html(&self) -> Result<String, SeleniumBaseError> {
@@ -876,7 +885,10 @@ impl LocatorCore {
     }
 
     pub(crate) async fn bounding_box(&self) -> Result<Rect, SeleniumBaseError> {
-        Ok(self.info().await?.rect)
+        let rect = self
+            .with_element_waiting("return __sbcdp.rectOf(el);")
+            .await?;
+        Ok(parse_rect(&rect))
     }
 
     pub(crate) async fn viewport_rect(&self) -> Result<Rect, SeleniumBaseError> {
@@ -886,12 +898,7 @@ impl LocatorCore {
                  return { x: r.left, y: r.top, width: r.width, height: r.height };",
             )
             .await?;
-        Ok(Rect {
-            x: rect["x"].as_f64().unwrap_or_default(),
-            y: rect["y"].as_f64().unwrap_or_default(),
-            width: rect["width"].as_f64().unwrap_or_default(),
-            height: rect["height"].as_f64().unwrap_or_default(),
-        })
+        Ok(parse_rect(&rect))
     }
 
     pub(crate) async fn is_visible(&self) -> Result<bool, SeleniumBaseError> {
@@ -958,8 +965,7 @@ impl LocatorCore {
             async {
                 let at = self.actionable_center().await?;
                 let mouse = self.mouse();
-                mouse.move_to(at).await?;
-                mouse.down(at, Button::Left).await?;
+                mouse.move_and_down(at, Button::Left).await?;
                 tokio::time::sleep(hold).await;
                 mouse.up(at, Button::Left).await
             },
@@ -1166,8 +1172,14 @@ impl LocatorCore {
     }
 
     pub(crate) async fn screenshot(&self) -> Result<Vec<u8>, SeleniumBaseError> {
-        self.scroll_into_view().await?;
-        let rect = self.bounding_box().await?;
+        let rect = parse_rect(
+            &self
+                .with_element_waiting(
+                    "el.scrollIntoView({block:'center', inline:'center', behavior:'instant'}); \
+                     return __sbcdp.rectOf(el);",
+                )
+                .await?,
+        );
         let response = self
             .tab
             .execute(
@@ -1247,32 +1259,41 @@ impl LocatorCore {
     }
 
     pub(crate) async fn urls(&self) -> Result<Vec<String>, SeleniumBaseError> {
-        let base = url::Url::parse(&self.tab.url().await?).ok();
-        let mut found = vec![self.info().await?];
-        found.extend(self.locator("[href], [src]".into()).infos().await?);
-
+        let payload = self
+            .with_element_waiting("return __sbcdp.urlsOf(el);")
+            .await?;
+        let base = payload["base"]
+            .as_str()
+            .and_then(|raw| url::Url::parse(raw).ok());
         let mut seen = std::collections::BTreeSet::new();
         let mut urls = Vec::new();
-        for info in found {
-            for attribute in ["href", "src"] {
-                let Some(url) = info
-                    .attributes
-                    .get(attribute)
-                    .and_then(|raw| absolute_url(raw, base.as_ref()))
-                else {
-                    continue;
-                };
-                if seen.insert(url.clone()) {
-                    urls.push(url);
-                }
+        for raw in payload["raw"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            let Some(url) = absolute_url(raw, base.as_ref()) else {
+                continue;
+            };
+            if seen.insert(url.clone()) {
+                urls.push(url);
             }
         }
         Ok(urls)
     }
 }
 
+fn parse_rect(rect: &Value) -> Rect {
+    Rect {
+        x: rect["x"].as_f64().unwrap_or_default(),
+        y: rect["y"].as_f64().unwrap_or_default(),
+        width: rect["width"].as_f64().unwrap_or_default(),
+        height: rect["height"].as_f64().unwrap_or_default(),
+    }
+}
+
 fn parse_info(value: &Value) -> ElementInfo {
-    let rect = &value["rect"];
     ElementInfo {
         tag: value["tag"].as_str().unwrap_or_default().to_owned(),
         text: value["text"].as_str().unwrap_or_default().to_owned(),
@@ -1283,12 +1304,7 @@ fn parse_info(value: &Value) -> ElementInfo {
                 .map(|(name, value)| (name.clone(), value.as_str().unwrap_or_default().to_owned()))
                 .collect()
         }),
-        rect: Rect {
-            x: rect["x"].as_f64().unwrap_or_default(),
-            y: rect["y"].as_f64().unwrap_or_default(),
-            width: rect["width"].as_f64().unwrap_or_default(),
-            height: rect["height"].as_f64().unwrap_or_default(),
-        },
+        rect: parse_rect(&value["rect"]),
         visible: value["visible"].as_bool().unwrap_or_default(),
     }
 }
@@ -1866,6 +1882,79 @@ mod actionable_center_tests {
             eval_count() - before,
             1,
             "send_keys combines wait_actionable + focus + caretToEnd into 1 Runtime.evaluate"
+        );
+    }
+
+    #[tokio::test]
+    async fn rect_urls_and_screenshot_avoid_full_element_info_and_extra_evals() {
+        let (page, mock) = quick_page();
+        mock.reply("Page.captureScreenshot", json!({ "data": "AAAA" }));
+        mock.on("Runtime.evaluate", |params| {
+            let expr = params["expression"].as_str().unwrap_or_default();
+            assert!(
+                !expr.contains("__sbcdp.info("),
+                "bounding_box/screenshot/urls must not serialize full __sbcdp.info: {expr}"
+            );
+            if expr.contains("__sbcdp.rectOf(") {
+                return Ok(value(&json!({
+                    "x": 10.0, "y": 20.0, "width": 80.0, "height": 30.0
+                })));
+            }
+            if expr.contains("__sbcdp.urlsOf(") {
+                return Ok(value(&json!({
+                    "base": "https://example.com/",
+                    "raw": ["/docs", "/docs", "#frag"]
+                })));
+            }
+            if expr.contains("__sbcdp.flash(") {
+                return Ok(value(&json!(true)));
+            }
+            Ok(value(&Value::Null))
+        });
+
+        let eval_count = || mock.calls_to("Runtime.evaluate").len();
+
+        let before = eval_count();
+        let rect = page
+            .locator("#box")
+            .bounding_box()
+            .await
+            .expect("bounding_box");
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "bounding_box uses 1 Runtime.evaluate"
+        );
+        assert_eq!(
+            (rect.x, rect.y, rect.width, rect.height),
+            (10.0, 20.0, 80.0, 30.0)
+        );
+
+        let before = eval_count();
+        let png = page.locator("#box").screenshot().await.expect("screenshot");
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "screenshot combines scrollIntoView + rectOf into 1 Runtime.evaluate"
+        );
+        assert_eq!(png, [0, 0, 0]);
+
+        let before = eval_count();
+        let urls = page.locator("body").urls().await.expect("urls");
+        assert_eq!(eval_count() - before, 1, "urls uses 1 Runtime.evaluate");
+        assert_eq!(urls, vec!["https://example.com/docs"]);
+
+        let before = eval_count();
+        assert!(
+            page.locator("#box")
+                .highlight_if_visible()
+                .await
+                .expect("highlight_if_visible")
+        );
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "highlight_if_visible combines visibility check + flash into 1 Runtime.evaluate"
         );
     }
 }

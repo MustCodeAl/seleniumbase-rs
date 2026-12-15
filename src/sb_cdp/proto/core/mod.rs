@@ -79,8 +79,14 @@ const NAVIGATION_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long to keep checking `document.readyState` after a load event was missed.
 const LOAD_FALLBACK: Duration = Duration::from_secs(2);
 
-/// How often waits re-check their condition.
-const POLL_INTERVAL: Duration = Duration::from_millis(50);
+/// Initial interval between poll retries in [`TabCore::poll`].
+///
+/// Starts brisk so freshly appearing elements or states are noticed within
+/// milliseconds, then backs off up to [`POLL_INTERVAL_MAX`] on long waits.
+const POLL_INTERVAL_INITIAL: Duration = Duration::from_millis(10);
+
+/// Maximum interval between poll retries in [`TabCore::poll`].
+const POLL_INTERVAL_MAX: Duration = Duration::from_millis(50);
 
 /// How long [`TabCore::close`] waits for the browser to drop the tab from its target list.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);

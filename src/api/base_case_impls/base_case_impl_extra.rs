@@ -47,9 +47,6 @@ fn whole_pixels(offset: f64, center: bool) -> i64 {
 }
 
 /// How long [`fetch_bytes`] waits for a server, as Python's download does
-/// (`timeout=5`) but for the whole exchange and with more patience.
-const FETCH_BYTES_TIMEOUT: Duration = Duration::from_secs(30);
-
 /// The body of `url`, fetched with the user agent `agent`; redirects are
 /// followed.
 ///
@@ -59,13 +56,13 @@ const FETCH_BYTES_TIMEOUT: Duration = Duration::from_secs(30);
 /// is not a success status.
 async fn fetch_bytes(url: &str, agent: &str) -> Result<Vec<u8>, SeleniumBaseError> {
     let failed = |error: reqwest::Error| SeleniumBaseError::network(url, 0, error.to_string());
-    crate::install_tls_provider();
-    let client = reqwest::Client::builder()
-        .timeout(FETCH_BYTES_TIMEOUT)
-        .user_agent(agent)
-        .build()
+    let client = shared_http_fetch_client(url)?;
+    let response = client
+        .get(url)
+        .header(reqwest::header::USER_AGENT, agent)
+        .send()
+        .await
         .map_err(failed)?;
-    let response = client.get(url).send().await.map_err(failed)?;
     let status = response.status();
     if !status.is_success() {
         return Err(SeleniumBaseError::network(url, status.as_u16(), status.to_string()));

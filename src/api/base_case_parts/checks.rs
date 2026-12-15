@@ -684,21 +684,25 @@ impl BaseCase {
     /// 404, [`ErrorKind::Unsupported`] when the HTTP client cannot be built, and the
     /// errors of [`unique_links`](Self::unique_links).
     pub async fn assert_no_404_errors(&mut self) -> Result<(), SeleniumBaseError> {
+        use futures_util::stream::{self, StreamExt};
+
         let links = self.unique_links().await?;
-        crate::install_tls_provider();
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| SeleniumBaseError::unsupported(format!("{e:#}")).with_source(e))?;
-        let mut broken = Vec::new();
-        for link in links {
-            if link.starts_with("http://") || link.starts_with("https://") {
-                match client.head(&link).send().await {
-                    Ok(resp) if resp.status().as_u16() == 404 => broken.push(link),
-                    _ => {}
-                }
+        let client = shared_404_check_client()?;
+        let broken: Vec<String> = stream::iter(
+            links
+                .into_iter()
+                .filter(|link| link.starts_with("http://") || link.starts_with("https://")),
+        )
+        .map(|link| async move {
+            match client.head(&link).send().await {
+                Ok(resp) if resp.status().as_u16() == 404 => Some(link),
+                _ => None,
             }
-        }
+        })
+        .buffered(LINK_CHECK_CONCURRENCY)
+        .filter_map(std::future::ready)
+        .collect()
+        .await;
         if broken.is_empty() {
             let message = demo::label_message("ASSERT NO 404 ERRORS");
             self.demo_assert_success(&message, Some(&Selector::css("html")))
