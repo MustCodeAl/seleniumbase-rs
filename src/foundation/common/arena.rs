@@ -1,16 +1,17 @@
 //! Safe scratch and bump arenas built on Rust 1.100's stable [`std::alloc::Allocator`].
 //!
 //! These wrappers back standard collections (`Vec<T, A>`, `Box<T, A>`) and
-//! [`ArenaText`] with inline stack buffers ([`ScratchArena`]) or chunked bump
-//! sections ([`BumpArena`]) without any `unsafe` code in this crate.
+//! [`ArenaText`](crate::common::arena::ArenaText) with inline stack buffers
+//! ([`ScratchArena`](crate::common::arena::ScratchArena)) or chunked bump
+//! sections ([`BumpArena`](crate::common::arena::BumpArena)) without any `unsafe` code in this crate.
 //!
-//! Use [`ScratchArena`] for short-lived synchronous buffers whose typical size
-//! fits on the stack (falling back to the global allocator or a [`BumpArena`]
-//! if a request overflows). Use [`BumpArena`] for unbounded parse trees or
+//! Use [`ScratchArena`](crate::common::arena::ScratchArena) for short-lived synchronous buffers whose typical size
+//! fits on the stack (falling back to the global allocator or a [`BumpArena`](crate::common::arena::BumpArena)
+//! if a request overflows). Use [`BumpArena`](crate::common::arena::BumpArena) for unbounded parse trees or
 //! multi-step passes whose allocations share a single lifetime and can be freed
 //! together.
 //!
-//! Never hold a [`ScratchArena`] across an `.await` point in an async state
+//! Never hold a [`ScratchArena`](crate::common::arena::ScratchArena) across an `.await` point in an async state
 //! machine, because storing a multi-kilobyte inline buffer inside a future
 //! inflates the future's frame size. Build scratch data inside a synchronous
 //! block before `.await`.

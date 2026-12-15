@@ -177,7 +177,7 @@ async fn finish_with_db_recorder(
 ///
 /// When `with_db_reporting` is enabled in the loaded settings or environment
 /// (`SB_WITH_DB_REPORTING`, `SB_DATABASE_ENV`, `SB_REPORT_DB`) and the `turso`
-/// feature is active, a [`ResultStorePlugin`](crate::plugins::reports::ResultStorePlugin)
+/// feature is active, a `ResultStorePlugin`
 /// is attached automatically to record the outcome.
 ///
 /// # Errors
@@ -200,7 +200,7 @@ where
         .finish()
 }
 
-/// Like [`run_browser_test`], attaching a [`ResultStorePlugin`](crate::plugins::reports::ResultStorePlugin)
+/// Like [`run_browser_test`], attaching a `ResultStorePlugin`
 /// from explicit `report` settings under `root` when `report.with_db_reporting`
 /// is enabled (without reading the process environment).
 ///
@@ -271,7 +271,7 @@ where
 ///
 /// When `with_db_reporting` is enabled in the loaded settings or environment
 /// (`SB_WITH_DB_REPORTING`, `SB_DATABASE_ENV`, `SB_REPORT_DB`) and the `turso`
-/// feature is active, a [`ResultStorePlugin`](crate::plugins::reports::ResultStorePlugin)
+/// feature is active, a `ResultStorePlugin`
 /// is attached automatically to record the outcome.
 ///
 /// # Errors
@@ -290,7 +290,7 @@ where
     run_cdp_test_on(browser, PanicHook::Install, test).await
 }
 
-/// Like [`run_cdp_test`], attaching a [`ResultStorePlugin`](crate::plugins::reports::ResultStorePlugin)
+/// Like [`run_cdp_test`], attaching a `ResultStorePlugin`
 /// from explicit `report` settings under `root` when `report.with_db_reporting`
 /// is enabled (without reading the process environment).
 ///

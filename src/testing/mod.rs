@@ -49,7 +49,7 @@
 //! [`Page`](crate::sb_cdp::Page) in place of the `BaseCase`. Per-test
 //! overrides, the Rust form of Python's `SB(...)` arguments, go through
 //! [`Sb::configure`](crate::testing::Sb::configure). Anything that wants to know how each attempt ended (the
-//! reports, the plugin host, the recorder) is a [`Finalizer`](crate::testing::Finalizer).
+//! reports, the plugin host, the recorder) is a [`Finalizer`].
 
 #[cfg(feature = "bdd")]
 pub mod bdd;
