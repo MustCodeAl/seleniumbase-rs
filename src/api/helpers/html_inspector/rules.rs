@@ -1,11 +1,14 @@
 //! Rule evaluation and accessible-name computation for [`super::HtmlInspector`].
 
+use std::alloc::Allocator;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write as _;
 
 use scraper::{ElementRef, Html};
 
 use super::selectors::{self, Selectors};
 use super::{InspectionIssue, InspectionSeverity};
+use crate::common::arena::{ArenaText, ScratchArena};
 
 /// Link texts that say nothing out of context.
 const GENERIC_LINK_TEXTS: [&str; 6] =
@@ -50,24 +53,34 @@ pub(super) fn run_all(document: &Html) -> Vec<InspectionIssue> {
 struct Inspection<'a> {
     document: &'a Html,
     sel: &'static Selectors,
-    ids: BTreeMap<String, Vec<IdElement>>,
+    ids: BTreeMap<&'a str, Vec<IdElement>>,
     issues: Vec<InspectionIssue>,
 }
 
-impl Inspection<'_> {
+fn push_issue(
+    issues: &mut Vec<InspectionIssue>,
+    rule: &str,
+    severity: InspectionSeverity,
+    message: impl Into<String>,
+    selector: Option<String>,
+) {
+    issues.push(InspectionIssue {
+        rule: rule.to_owned(),
+        severity,
+        message: message.into(),
+        selector,
+    });
+}
+
+impl<'a> Inspection<'a> {
     fn issue(
         &mut self,
         rule: &str,
         severity: InspectionSeverity,
-        message: &str,
+        message: impl Into<String>,
         selector: Option<String>,
     ) {
-        self.issues.push(InspectionIssue {
-            rule: rule.to_owned(),
-            severity,
-            message: message.to_owned(),
-            selector,
-        });
+        push_issue(&mut self.issues, rule, severity, message, selector);
     }
 
     fn document_metadata(&mut self) {
@@ -93,7 +106,7 @@ impl Inspection<'_> {
             .document
             .select(&self.sel.document.title)
             .find(|element| &*element.value().name.ns == HTML_NAMESPACE)
-            .is_none_or(|element| text(&element).is_empty())
+            .is_none_or(|element| !has_text(&element))
         {
             self.issue(
                 "document-title",
@@ -105,36 +118,39 @@ impl Inspection<'_> {
     }
 
     fn images(&mut self) {
-        let missing: Vec<String> = self
+        for image in self
             .document
             .select(&self.sel.interactive.img)
             .filter(|image| image.value().attr("alt").is_none())
-            .map(|image| element_selector(&image))
-            .collect();
-        for selector in missing {
-            self.issue(
+        {
+            push_issue(
+                &mut self.issues,
                 "image-alt",
                 InspectionSeverity::Error,
                 "Image is missing an alt attribute. Use alt=\"\" for decorative images.",
-                Some(selector),
+                Some(element_selector(&image)),
             );
         }
     }
 
     fn interactive_names(&mut self) {
-        let unnamed: Vec<String> = self
-            .document
-            .select(&self.sel.interactive.interactive)
-            .filter(|element| self.accessible_name(element).is_empty())
-            .map(|element| element_selector(&element))
-            .collect();
-        for selector in unnamed {
-            self.issue(
-                "interactive-name",
-                InspectionSeverity::Error,
-                "Link or button has no static accessible name.",
-                Some(selector),
-            );
+        let mut scratch = ScratchArena::<1024>::new();
+        for element in self.document.select(&self.sel.interactive.interactive) {
+            let empty = {
+                let mut name = scratch.text();
+                write_accessible_name(&self.ids, self.sel, &element, &mut name);
+                name.is_empty()
+            };
+            scratch.reset();
+            if empty {
+                push_issue(
+                    &mut self.issues,
+                    "interactive-name",
+                    InspectionSeverity::Error,
+                    "Link or button has no static accessible name.",
+                    Some(element_selector(&element)),
+                );
+            }
         }
     }
 
@@ -144,51 +160,55 @@ impl Inspection<'_> {
             .select(&self.sel.forms.label_for)
             .filter_map(|label| label.value().attr("for"))
             .collect();
-        let unlabelled: Vec<String> = self
-            .document
-            .select(&self.sel.forms.form_controls)
-            .filter(|control| {
-                let labelled_by_id = control
-                    .value()
-                    .attr("id")
-                    .is_some_and(|id| labels_for.contains(id));
-                !labelled_by_id
-                    && !has_wrapping_label(control)
-                    && self.accessible_name(control).is_empty()
-            })
-            .map(|control| element_selector(&control))
-            .collect();
-        for selector in unlabelled {
-            self.issue(
-                "form-control-label",
-                InspectionSeverity::Error,
-                "Form control needs a label, aria-label, or valid aria-labelledby reference.",
-                Some(selector),
-            );
+        let mut scratch = ScratchArena::<1024>::new();
+        for control in self.document.select(&self.sel.forms.form_controls) {
+            let labelled_by_id = control
+                .value()
+                .attr("id")
+                .is_some_and(|id| labels_for.contains(id));
+            if labelled_by_id || has_wrapping_label(&control) {
+                continue;
+            }
+            let unnamed = {
+                let mut name = scratch.text();
+                write_accessible_name(&self.ids, self.sel, &control, &mut name);
+                name.is_empty()
+            };
+            scratch.reset();
+            if unnamed {
+                push_issue(
+                    &mut self.issues,
+                    "form-control-label",
+                    InspectionSeverity::Error,
+                    "Form control needs a label, aria-label, or valid aria-labelledby reference.",
+                    Some(element_selector(&control)),
+                );
+            }
         }
     }
 
     fn duplicate_ids(&mut self) {
-        let duplicates: Vec<(String, usize)> = self
-            .ids
-            .iter()
-            .filter(|(_, elements)| elements.len() > 1)
-            .map(|(id, elements)| (id.clone(), elements.len()))
-            .collect();
-        for (id, count) in duplicates {
-            self.issue(
-                "duplicate-id",
-                InspectionSeverity::Error,
-                &format!("ID '{id}' is used {count} times."),
-                Some(format!(r#"[id="{}"]"#, escape_attribute(&id))),
-            );
+        for (&id, elements) in &self.ids {
+            let count = elements.len();
+            if count > 1 {
+                let mut selector = String::with_capacity(id.len() + 8);
+                selector.push_str(r#"[id=""#);
+                write_escaped_attribute(&mut selector, id);
+                selector.push_str(r#""]"#);
+                push_issue(
+                    &mut self.issues,
+                    "duplicate-id",
+                    InspectionSeverity::Error,
+                    format!("ID '{id}' is used {count} times."),
+                    Some(selector),
+                );
+            }
         }
     }
 
     fn headings(&mut self) {
         let mut previous: Option<u8> = None;
         let mut h1_count = 0_usize;
-        let mut found = Vec::new();
 
         for heading in self.document.select(&self.sel.structure.headings) {
             let level = heading.value().name()[1..]
@@ -200,28 +220,29 @@ impl Inspection<'_> {
             if level == 1 {
                 h1_count += 1;
             }
-            if text(&heading).is_empty() {
-                found.push((
+            if !has_text(&heading) {
+                push_issue(
+                    &mut self.issues,
                     "empty-heading",
+                    InspectionSeverity::Warning,
                     format!("h{level} element has no accessible text."),
                     Some(element_selector(&heading)),
-                ));
+                );
             }
             if let Some(previous_level) =
                 previous.filter(|previous_level| level > previous_level + 1)
             {
-                found.push((
+                push_issue(
+                    &mut self.issues,
                     "heading-order",
+                    InspectionSeverity::Warning,
                     format!("Heading level jumps from h{previous_level} to h{level}."),
                     Some(element_selector(&heading)),
-                ));
+                );
             }
             previous = Some(level);
         }
 
-        for (rule, message, selector) in found {
-            self.issue(rule, InspectionSeverity::Warning, &message, selector);
-        }
         match h1_count {
             0 => self.issue(
                 "page-h1",
@@ -233,7 +254,7 @@ impl Inspection<'_> {
             count => self.issue(
                 "page-h1",
                 InspectionSeverity::Warning,
-                &format!("Document has {count} h1 headings; verify there is one page topic."),
+                format!("Document has {count} h1 headings; verify there is one page topic."),
                 Some("h1".to_owned()),
             ),
         }
@@ -259,6 +280,7 @@ impl Inspection<'_> {
     /// says it skips ("Skip to content", "Jump to main") or points at the
     /// conventional id of the main content.
     fn skip_link(&mut self) {
+        let mut scratch = ScratchArena::<1024>::new();
         let has_skip = self
             .document
             .select(&self.sel.interactive.in_page_links)
@@ -271,11 +293,26 @@ impl Inspection<'_> {
                 else {
                     return false;
                 };
+                if !self.ids.contains_key(target) {
+                    return false;
+                }
+                if MAIN_CONTENT_IDS.contains(&target) {
+                    return true;
+                }
                 let says_skip = {
-                    let name = self.accessible_name(&link).to_lowercase();
-                    name.contains("skip") || name.contains("jump to")
+                    let mut name = scratch.text();
+                    write_accessible_name(&self.ids, self.sel, &link, &mut name);
+                    let mut lower = scratch.text_with_capacity(name.len());
+                    for ch in name.as_str().chars() {
+                        for lc in ch.to_lowercase() {
+                            lower.push(lc);
+                        }
+                    }
+                    let lowered = lower.as_str();
+                    lowered.contains("skip") || lowered.contains("jump to")
                 };
-                self.ids.contains_key(target) && (says_skip || MAIN_CONTENT_IDS.contains(&target))
+                scratch.reset();
+                says_skip
             });
         if !has_skip {
             self.issue(
@@ -307,23 +344,21 @@ impl Inspection<'_> {
     }
 
     fn nested_interactives(&mut self) {
-        let nested: Vec<String> = self
+        for element in self
             .document
             .select(&self.sel.interactive.nested_interactive)
-            .map(|element| element_selector(&element))
-            .collect();
-        for selector in nested {
-            self.issue(
+        {
+            push_issue(
+                &mut self.issues,
                 "nested-interactive",
                 InspectionSeverity::Error,
                 "Button is nested inside a link; nested interactive elements break accessibility and input handling.",
-                Some(selector),
+                Some(element_selector(&element)),
             );
         }
     }
 
     fn invalid_references(&mut self) {
-        let mut missing = Vec::new();
         for element in self.document.select(&self.sel.aria.references) {
             for attribute in ["aria-labelledby", "aria-describedby"] {
                 let Some(references) = element.value().attr(attribute) else {
@@ -331,21 +366,16 @@ impl Inspection<'_> {
                 };
                 for id in references.split_whitespace() {
                     if !self.ids.contains_key(id) {
-                        missing.push((
+                        push_issue(
+                            &mut self.issues,
+                            "invalid-aria-reference",
+                            InspectionSeverity::Error,
                             format!("{attribute} references missing ID '{id}'."),
-                            element_selector(&element),
-                        ));
+                            Some(element_selector(&element)),
+                        );
                     }
                 }
             }
-        }
-        for (message, selector) in missing {
-            self.issue(
-                "invalid-aria-reference",
-                InspectionSeverity::Error,
-                &message,
-                Some(selector),
-            );
         }
     }
 
@@ -353,61 +383,47 @@ impl Inspection<'_> {
     /// fieldset with a legend. Groups are reported in the order their first
     /// radio appears in the document.
     fn radio_groups(&mut self) {
-        let mut order: Vec<String> = Vec::new();
-        let mut groups: HashMap<String, Vec<ElementRef<'_>>> = HashMap::new();
+        let scratch = ScratchArena::<2048>::new();
+        let mut order = scratch.vec::<&'a str>();
+        let mut groups: HashMap<&'a str, Vec<ElementRef<'a>>> = HashMap::new();
         for radio in self.document.select(&self.sel.forms.radios) {
             let name = radio.value().attr("name").unwrap_or_default();
             if name.is_empty() {
                 continue;
             }
             groups
-                .entry(name.to_owned())
+                .entry(name)
                 .or_insert_with(|| {
-                    order.push(name.to_owned());
+                    order.push(name);
                     Vec::new()
                 })
                 .push(radio);
         }
 
-        let mut found = Vec::new();
         for name in order {
-            let radios = &groups[&name];
+            let Some(radios) = groups.get(name) else {
+                continue;
+            };
             if radios.len() < 2 {
                 continue;
             }
             let in_fieldset = radios
                 .iter()
-                .any(|radio| self.in_fieldset_with_legend(radio));
+                .any(|radio| in_fieldset_with_legend(self.sel, radio));
             if !in_fieldset {
-                found.push((name, element_selector(&radios[0])));
+                push_issue(
+                    &mut self.issues,
+                    "radio-group-legend",
+                    InspectionSeverity::Warning,
+                    format!("Radio group '{name}' should be inside a fieldset with a legend."),
+                    Some(element_selector(&radios[0])),
+                );
             }
         }
-        for (name, selector) in found {
-            self.issue(
-                "radio-group-legend",
-                InspectionSeverity::Warning,
-                &format!("Radio group '{name}' should be inside a fieldset with a legend."),
-                Some(selector),
-            );
-        }
-    }
-
-    fn in_fieldset_with_legend(&self, element: &ElementRef<'_>) -> bool {
-        let mut parent = element.parent();
-        while let Some(node) = parent {
-            if ElementRef::wrap(node).is_some_and(|ancestor| {
-                ancestor.value().name() == "fieldset"
-                    && ancestor.select(&self.sel.forms.legend).next().is_some()
-            }) {
-                return true;
-            }
-            parent = node.parent();
-        }
-        false
     }
 
     fn tables(&mut self) {
-        let headerless: Vec<String> = self
+        for table in self
             .document
             .select(&self.sel.structure.tables)
             .filter(|table| !is_layout_table(table))
@@ -417,89 +433,132 @@ impl Inspection<'_> {
                     .next()
                     .is_none()
             })
-            .map(|table| element_selector(&table))
-            .collect();
-        for selector in headerless {
-            self.issue(
+        {
+            push_issue(
+                &mut self.issues,
                 "table-headers",
                 InspectionSeverity::Warning,
                 "Table has no th elements; add headers so screen-reader users can navigate it.",
-                Some(selector),
+                Some(element_selector(&table)),
             );
         }
     }
 
     fn link_text(&mut self) {
-        let mut found = Vec::new();
+        let mut scratch = ScratchArena::<1024>::new();
         for link in self.document.select(&self.sel.interactive.links) {
-            let name = self.accessible_name(&link).to_lowercase();
-            if name.is_empty() {
-                found.push((
-                    "Link has no visible text; add descriptive text or an aria-label.".to_owned(),
-                    element_selector(&link),
-                ));
-            } else if GENERIC_LINK_TEXTS.contains(&name.as_str()) {
-                found.push((
-                    format!("Link text '{name}' is not descriptive out of context."),
-                    element_selector(&link),
-                ));
+            let maybe_message = {
+                let mut name = scratch.text();
+                write_accessible_name(&self.ids, self.sel, &link, &mut name);
+                if name.is_empty() {
+                    Some(
+                        "Link has no visible text; add descriptive text or an aria-label."
+                            .to_owned(),
+                    )
+                } else {
+                    let mut lower = scratch.text_with_capacity(name.len());
+                    for ch in name.as_str().chars() {
+                        for lc in ch.to_lowercase() {
+                            lower.push(lc);
+                        }
+                    }
+                    let lowered = lower.as_str();
+                    GENERIC_LINK_TEXTS.contains(&lowered).then(|| {
+                        format!("Link text '{lowered}' is not descriptive out of context.")
+                    })
+                }
+            };
+            scratch.reset();
+            if let Some(message) = maybe_message {
+                push_issue(
+                    &mut self.issues,
+                    "link-text",
+                    InspectionSeverity::Warning,
+                    message,
+                    Some(element_selector(&link)),
+                );
             }
-        }
-        for (message, selector) in found {
-            self.issue(
-                "link-text",
-                InspectionSeverity::Warning,
-                &message,
-                Some(selector),
-            );
         }
     }
+}
 
-    /// The name a screen reader would announce for `element`, or an empty
-    /// string if it has none.
-    ///
-    /// In order: the text of the elements `aria-labelledby` points at, the
-    /// `aria-label`, the element's own text (not for form controls, whose
-    /// inner text is their options or default value, not a label), the `alt`
-    /// of images and the `aria-label` of elements inside it, and the `alt`
-    /// and `title` attributes.
-    fn accessible_name(&self, element: &ElementRef<'_>) -> String {
-        let referenced: Vec<&str> = element
-            .value()
-            .attr("aria-labelledby")
-            .into_iter()
-            .flat_map(str::split_whitespace)
-            .filter_map(|id| self.ids.get(id))
-            .flat_map(|elements| elements.iter().map(|e| e.text.as_str()))
-            .filter(|text| !text.is_empty())
-            .collect();
-        if !referenced.is_empty() {
-            return referenced.join(" ");
+fn in_fieldset_with_legend(sel: &Selectors, element: &ElementRef<'_>) -> bool {
+    let mut parent = element.parent();
+    while let Some(node) = parent {
+        if ElementRef::wrap(node).is_some_and(|ancestor| {
+            ancestor.value().name() == "fieldset"
+                && ancestor.select(&sel.forms.legend).next().is_some()
+        }) {
+            return true;
         }
-        if let Some(label) = non_blank_attribute(element, "aria-label") {
-            return label;
-        }
-        if !is_form_control(element) {
-            let own = text(element);
-            if !own.is_empty() {
-                return own;
-            }
-            let from_inside: Vec<String> = element
-                .select(&self.sel.aria.images_with_alt)
-                .filter_map(|image| non_blank_attribute(&image, "alt"))
-                .chain(
-                    element
-                        .select(&self.sel.aria.labelled_descendants)
-                        .filter_map(|inner| non_blank_attribute(&inner, "aria-label")),
-                )
-                .collect();
-            if !from_inside.is_empty() {
-                return from_inside.join(" ");
+        parent = node.parent();
+    }
+    false
+}
+
+/// Writes the name a screen reader would announce for `element` into `out`.
+fn write_accessible_name<A: Allocator>(
+    ids: &BTreeMap<&str, Vec<IdElement>>,
+    sel: &Selectors,
+    element: &ElementRef<'_>,
+    out: &mut ArenaText<A>,
+) {
+    if let Some(labelled_by) = element.value().attr("aria-labelledby") {
+        let mut wrote = false;
+        for id in labelled_by.split_whitespace() {
+            let Some(elements) = ids.get(id) else {
+                continue;
+            };
+            for item in elements {
+                if !item.text.is_empty() {
+                    if wrote {
+                        out.push(' ');
+                    }
+                    out.push_str(&item.text);
+                    wrote = true;
+                }
             }
         }
-        non_blank_attribute(element, "alt")
-            .or_else(|| non_blank_attribute(element, "title"))
-            .unwrap_or_default()
+        if wrote {
+            return;
+        }
+    }
+    if let Some(label) = non_blank_attribute_ref(element, "aria-label") {
+        out.push_str(label);
+        return;
+    }
+    if !is_form_control(element) {
+        write_normalized_text(element, out);
+        if !out.is_empty() {
+            return;
+        }
+        let mut wrote = false;
+        for image in element.select(&sel.aria.images_with_alt) {
+            if let Some(alt) = non_blank_attribute_ref(&image, "alt") {
+                if wrote {
+                    out.push(' ');
+                }
+                out.push_str(alt);
+                wrote = true;
+            }
+        }
+        for inner in element.select(&sel.aria.labelled_descendants) {
+            if let Some(label) = non_blank_attribute_ref(&inner, "aria-label") {
+                if wrote {
+                    out.push(' ');
+                }
+                out.push_str(label);
+                wrote = true;
+            }
+        }
+        if wrote {
+            return;
+        }
+    }
+    if let Some(fallback) = non_blank_attribute_ref(element, "alt")
+        .or_else(|| non_blank_attribute_ref(element, "title"))
+    {
+        out.push_str(fallback);
     }
 }
 
@@ -508,13 +567,13 @@ struct IdElement {
     text: String,
 }
 
-fn collect_ids(document: &Html, sel: &Selectors) -> BTreeMap<String, Vec<IdElement>> {
-    let mut ids: BTreeMap<String, Vec<IdElement>> = BTreeMap::new();
+fn collect_ids<'a>(document: &'a Html, sel: &Selectors) -> BTreeMap<&'a str, Vec<IdElement>> {
+    let mut ids: BTreeMap<&'a str, Vec<IdElement>> = BTreeMap::new();
     for element in document.select(&sel.document.with_id) {
         let Some(id) = element.value().attr("id") else {
             continue;
         };
-        ids.entry(id.to_owned()).or_default().push(IdElement {
+        ids.entry(id).or_default().push(IdElement {
             text: text(&element),
         });
     }
@@ -525,10 +584,8 @@ fn collect_ids(document: &Html, sel: &Selectors) -> BTreeMap<String, Vec<IdEleme
 /// or `role="none"`), which has no headers to announce.
 fn is_layout_table(table: &ElementRef<'_>) -> bool {
     table.value().attr("role").is_some_and(|role| {
-        matches!(
-            role.trim().to_ascii_lowercase().as_str(),
-            "presentation" | "none"
-        )
+        let trimmed = role.trim();
+        trimmed.eq_ignore_ascii_case("presentation") || trimmed.eq_ignore_ascii_case("none")
     })
 }
 
@@ -536,13 +593,12 @@ fn is_form_control(element: &ElementRef<'_>) -> bool {
     matches!(element.value().name(), "input" | "select" | "textarea")
 }
 
-fn non_blank_attribute(element: &ElementRef<'_>, attribute: &str) -> Option<String> {
+fn non_blank_attribute_ref<'a>(element: &'a ElementRef<'a>, attribute: &str) -> Option<&'a str> {
     element
         .value()
         .attr(attribute)
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
 }
 
 fn has_wrapping_label(element: &ElementRef<'_>) -> bool {
@@ -556,18 +612,49 @@ fn has_wrapping_label(element: &ElementRef<'_>) -> bool {
     false
 }
 
-fn text(element: &ElementRef<'_>) -> String {
+fn has_text(element: &ElementRef<'_>) -> bool {
     element
         .text()
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+        .any(|chunk| chunk.chars().any(|ch| !ch.is_whitespace()))
 }
 
-/// `value` escaped for use inside a double-quoted CSS attribute value.
-fn escape_attribute(value: &str) -> String {
-    value.replace('\\', "\\\\").replace('"', "\\\"")
+fn write_normalized_text<A: Allocator>(element: &ElementRef<'_>, out: &mut ArenaText<A>) {
+    let mut pending_space = false;
+    let mut wrote = false;
+    for chunk in element.text() {
+        for ch in chunk.chars() {
+            if ch.is_whitespace() {
+                if wrote {
+                    pending_space = true;
+                }
+            } else {
+                if pending_space {
+                    out.push(' ');
+                    pending_space = false;
+                }
+                out.push(ch);
+                wrote = true;
+            }
+        }
+    }
+}
+
+fn text(element: &ElementRef<'_>) -> String {
+    let scratch = ScratchArena::<512>::new();
+    let mut buf = scratch.text();
+    write_normalized_text(element, &mut buf);
+    buf.to_owned_string()
+}
+
+/// Writes `value` escaped for use inside a double-quoted CSS attribute value.
+fn write_escaped_attribute(out: &mut String, value: &str) {
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            other => out.push(other),
+        }
+    }
 }
 
 /// A CSS selector that matches `element` and no other element of its document.
@@ -578,22 +665,36 @@ fn escape_attribute(value: &str) -> String {
 /// `:nth-of-type` counts. (The id is only unique if the document has no
 /// duplicate ids, which the `duplicate-id` rule reports.)
 fn element_selector(element: &ElementRef<'_>) -> String {
-    let mut steps = Vec::new();
+    let scratch = ScratchArena::<1024>::new();
+    let mut steps = scratch.vec::<(&str, Option<&str>, usize)>();
     let mut current = Some(*element);
-    while let Some(element) = current {
-        let name = element.value().name();
-        if let Some(id) = element.value().attr("id") {
-            steps.push(format!(r#"{name}[id="{}"]"#, escape_attribute(id)));
+    while let Some(node) = current {
+        let name = node.value().name();
+        if let Some(id) = node.value().attr("id") {
+            steps.push((name, Some(id), 0));
             break;
         }
-        let position = 1 + element
+        let position = 1 + node
             .prev_siblings()
             .filter_map(ElementRef::wrap)
             .filter(|sibling| sibling.value().name() == name)
             .count();
-        steps.push(format!("{name}:nth-of-type({position})"));
-        current = element.parent().and_then(ElementRef::wrap);
+        steps.push((name, None, position));
+        current = node.parent().and_then(ElementRef::wrap);
     }
-    steps.reverse();
-    steps.join(" > ")
+    let mut out = String::with_capacity(steps.len() * 24);
+    for (idx, &(name, id, position)) in steps.iter().rev().enumerate() {
+        if idx > 0 {
+            out.push_str(" > ");
+        }
+        if let Some(id) = id {
+            out.push_str(name);
+            out.push_str(r#"[id=""#);
+            write_escaped_attribute(&mut out, id);
+            out.push_str(r#""]"#);
+        } else {
+            let _ = write!(out, "{name}:nth-of-type({position})");
+        }
+    }
+    out
 }

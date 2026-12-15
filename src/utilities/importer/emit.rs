@@ -143,28 +143,69 @@ pub(super) fn rust_str(text: &str) -> String {
 /// end the comment.
 pub(super) fn comment_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
+    let mut pending_space = false;
+    let mut wrote = false;
     for ch in text.chars() {
-        match ch {
-            '\n' | '\r' | '\t' => out.push(' '),
-            ch if needs_unicode_escape(ch) => {
-                let _ = write!(out, "\\u{{{:x}}}", u32::from(ch));
+        if matches!(ch, '\n' | '\r' | '\t') {
+            if wrote {
+                pending_space = true;
             }
-            ch => out.push(ch),
+            continue;
         }
+        if needs_unicode_escape(ch) {
+            if pending_space {
+                out.push(' ');
+                pending_space = false;
+            }
+            let _ = write!(out, "\\u{{{:x}}}", u32::from(ch));
+            wrote = true;
+            continue;
+        }
+        if ch.is_whitespace() {
+            if wrote {
+                pending_space = true;
+            }
+            continue;
+        }
+        if pending_space {
+            out.push(' ');
+            pending_space = false;
+        }
+        out.push(ch);
+        wrote = true;
     }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    out
 }
 
 /// `text` on one line and at most `limit` characters long.
 pub(super) fn one_line(text: &str, limit: usize) -> String {
-    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if joined.chars().count() > limit {
-        let mut cut: String = joined.chars().take(limit).collect();
-        cut.push_str("...");
-        cut
-    } else {
-        joined
+    let mut out = String::with_capacity(text.len().min(limit + 3));
+    let mut chars_written = 0;
+    let mut pending_space = false;
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            if chars_written > 0 {
+                pending_space = true;
+            }
+            continue;
+        }
+        if pending_space {
+            if chars_written >= limit {
+                out.push_str("...");
+                return out;
+            }
+            out.push(' ');
+            chars_written += 1;
+            pending_space = false;
+        }
+        if chars_written >= limit {
+            out.push_str("...");
+            return out;
+        }
+        out.push(ch);
+        chars_written += 1;
     }
+    out
 }
 
 /// Formats `text` to quote inside an unconverted statement comment, capped at [`PLACEHOLDER_TEXT_LIMIT`].
@@ -196,7 +237,7 @@ const RESERVED_LOCALS: &[&str] = &[
 /// everything else a separator, and a lower-to-upper case change a word
 /// break (`submitButton` is `submit_button`).
 fn snake_words(text: &str) -> String {
-    let mut out = String::new();
+    let mut out = String::with_capacity(text.len());
     let mut previous_lower = false;
     for ch in text.chars() {
         if ch.is_ascii_alphanumeric() {
@@ -212,7 +253,10 @@ fn snake_words(text: &str) -> String {
             previous_lower = false;
         }
     }
-    out.trim_matches('_').to_owned()
+    while out.ends_with('_') {
+        out.pop();
+    }
+    out
 }
 
 const MAX_TEST_IDENT_LEN: usize = 80;
@@ -227,7 +271,9 @@ pub(super) fn test_ident(title: &str, fallback: &str) -> String {
     // Cap length so verbose titles still yield readable Rust test identifiers.
     if name.len() > MAX_TEST_IDENT_LEN {
         name.truncate(MAX_TEST_IDENT_LEN);
-        name = name.trim_end_matches('_').to_owned();
+        while name.ends_with('_') {
+            name.pop();
+        }
     }
     if name.is_empty() {
         return fallback.to_owned();

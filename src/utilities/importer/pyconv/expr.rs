@@ -4,8 +4,16 @@
 //! `let` first (`let selected = sb.is_selected("#a").await?;`), so no await
 //! sits inside the arguments of another call.
 
+use std::alloc::Allocator;
+use std::borrow::Cow;
+use std::fmt::Write as _;
+
 use super::ast::{Arg, BinOp, Expr, FPart, UnOp};
 use super::table::{Call, Fill, Flow, K, P, Ret, TABLE};
+use super::tr::{
+    Bound, Rendered, Skip, TResult, Tr, Ty, Val, bind_in, compare_operand, one_line, py_repr, quote,
+};
+use crate::common::arena::ScratchArena;
 
 /// The Python method `name` (or an alias of it) and its Rust call.
 fn lookup(name: &str) -> Option<&'static Call> {
@@ -14,29 +22,41 @@ fn lookup(name: &str) -> Option<&'static Call> {
         .chain(super::generated::GENERATED.iter())
         .find(|entry| entry.py.contains(&name))
 }
-use super::tr::{
-    Bound, Rendered, Skip, TResult, Tr, Ty, Val, bind, compare_operand, one_line, py_repr, quote,
-};
 
 /// A piece of a string that is built from parts.
-pub(super) enum Piece {
+pub(super) enum Piece<'p> {
     /// Literal text.
-    Lit(String),
+    Lit(Cow<'p, str>),
     /// A value written with `{}`.
     Arg(Val),
 }
 
+/// Appends `text` into `out`, doubling `{` and `}` for a Rust format literal.
+fn extend_escaped_braces(out: &mut String, text: &str) {
+    let mut rest = text;
+    while let Some(pos) = rest.find(['{', '}']) {
+        out.push_str(&rest[..pos]);
+        let ch = rest.as_bytes()[pos];
+        out.push_str(if ch == b'{' { "{{" } else { "}}" });
+        rest = &rest[pos + 1..];
+    }
+    out.push_str(rest);
+}
+
 /// The `format!` template and arguments of `pieces`, or the literal text when
 /// there are no arguments.
-fn template_of(pieces: Vec<Piece>) -> (String, Vec<String>, String) {
+fn template_of<'p, PA: Allocator, AA: Allocator + Copy>(
+    pieces: Vec<Piece<'p>, PA>,
+    arg_alloc: AA,
+) -> (String, Vec<String, AA>, String) {
     let mut template = String::new();
     let mut plain = String::new();
-    let mut args = Vec::new();
+    let mut args = Vec::new_in(arg_alloc);
     for piece in pieces {
         match piece {
             Piece::Lit(text) => {
                 plain.push_str(&text);
-                template.push_str(&text.replace('{', "{{").replace('}', "}}"));
+                extend_escaped_braces(&mut template, &text);
             }
             Piece::Arg(value) => {
                 template.push_str(if matches!(value.ty, Ty::List(_)) {
@@ -52,15 +72,23 @@ fn template_of(pieces: Vec<Piece>) -> (String, Vec<String>, String) {
 }
 
 /// A string built from `pieces`: a literal, or a `format!`.
-pub(super) fn format_pieces(pieces: Vec<Piece>) -> Val {
-    let (template, args, plain) = template_of(pieces);
+pub(super) fn format_pieces<'p, PA: Allocator, AA: Allocator + Copy>(
+    pieces: Vec<Piece<'p>, PA>,
+    arg_alloc: AA,
+) -> Val {
+    let (template, args, plain) = template_of(pieces, arg_alloc);
     if args.is_empty() {
         return Val::new(quote(&plain), Ty::Str);
     }
-    Val::new(
-        format!("format!({}, {})", quote(&template), args.join(", ")),
-        Ty::String,
-    )
+    let mut out = String::with_capacity(template.len() + args.len() * 8 + 16);
+    out.push_str("format!(");
+    out.push_str(&quote(&template));
+    for arg in &args {
+        out.push_str(", ");
+        out.push_str(arg);
+    }
+    out.push(')');
+    Val::new(out, Ty::String)
 }
 
 /// The name a hoisted value gets: the method without `is_`, `get_` or `has_`.
@@ -100,16 +128,16 @@ pub(super) enum CallHoist {
     KeepInline,
 }
 
-impl Tr<'_> {
+impl<'src, A: Allocator> Tr<'_, 'src, A> {
     /// The expression as Rust code; an awaiting call is first written to a
     /// `let`.
-    pub(super) fn expr(&mut self, expr: &Expr) -> TResult<Val> {
+    pub(super) fn expr(&mut self, expr: &Expr<'src, A>) -> TResult<Val> {
         self.value(expr, CallHoist::HoistToLet)
     }
 
     /// The expression as Rust code. With [`CallHoist::KeepInline`], an awaiting call
     /// stays in the expression (for the right side of a `let`).
-    pub(super) fn value(&mut self, expr: &Expr, hoist: CallHoist) -> TResult<Val> {
+    pub(super) fn value(&mut self, expr: &Expr<'src, A>, hoist: CallHoist) -> TResult<Val> {
         match expr {
             Expr::Str(text) => Ok(Val::new(quote(text), Ty::Str)),
             Expr::FStr(parts) => self.fstring(parts),
@@ -123,10 +151,10 @@ impl Tr<'_> {
             Expr::Call(func, args) => {
                 let rendered = self.render_any(func, args)?;
                 let hint = match &**func {
-                    Expr::Attr(_, method) => hint_for(method).to_owned(),
-                    _ => "value".to_owned(),
+                    Expr::Attr(_, method) => hint_for(method),
+                    _ => "value",
                 };
-                self.rendered_value(rendered, &hint, hoist)
+                self.rendered_value(rendered, hint, hoist)
             }
             Expr::Index(base, index) => self.index(base, index),
             Expr::Unary(op, operand) => self.unary(*op, operand),
@@ -152,7 +180,7 @@ impl Tr<'_> {
     }
 
     /// Whether translating `expr` may write a `let` first.
-    pub(super) fn may_await(&self, expr: &Expr) -> bool {
+    pub(super) fn may_await(&self, expr: &Expr<'src, A>) -> bool {
         match expr {
             Expr::Call(func, args) => {
                 self.receiver_method(func).is_some()
@@ -196,11 +224,12 @@ impl Tr<'_> {
         Err(Skip::error(format!("the name '{name}' is not defined")))
     }
 
-    fn fstring(&mut self, parts: &[FPart]) -> TResult<Val> {
-        let mut pieces = Vec::new();
+    fn fstring(&mut self, parts: &[FPart<'src, A>]) -> TResult<Val> {
+        let scratch = ScratchArena::<1024>::new();
+        let mut pieces = scratch.vec_with_capacity::<Piece<'_>>(parts.len());
         for part in parts {
             match part {
-                FPart::Lit(text) => pieces.push(Piece::Lit(text.clone())),
+                FPart::Lit(text) => pieces.push(Piece::Lit(Cow::Borrowed(text.as_ref()))),
                 FPart::Expr(value) => {
                     if is_colorama(value) {
                         continue;
@@ -216,54 +245,62 @@ impl Tr<'_> {
                 }
             }
         }
-        Ok(format_pieces(pieces))
+        Ok(format_pieces(pieces, scratch.allocator()))
     }
 
-    fn list(&mut self, items: &[Expr]) -> TResult<Val> {
+    fn list(&mut self, items: &[Expr<'src, A>]) -> TResult<Val> {
         if items.is_empty() {
             return Ok(Val::new("Vec::new()", Ty::List(Box::new(Ty::Unknown))));
         }
-        let mut vals = Vec::new();
+        let scratch = ScratchArena::<1024>::new();
+        let mut vals = scratch.vec_with_capacity::<Val>(items.len());
         for item in items {
             vals.push(self.expr(item)?);
         }
         if vals.iter().all(|value| value.ty.is_text()) {
-            let mut codes = Vec::new();
-            for (item, value) in items.iter().zip(&vals) {
-                codes.push(match value.ty {
-                    Ty::String => format!("&{}", value.operand()),
-                    _ => value.code.clone(),
-                });
-                let _ = item;
+            let mut out = String::with_capacity(vals.len() * 12 + 28);
+            out.push('[');
+            for (idx, value) in vals.iter().enumerate() {
+                if idx > 0 {
+                    out.push_str(", ");
+                }
+                if value.ty == Ty::String {
+                    let _ = write!(out, "&{}", value.operand());
+                } else {
+                    out.push_str(&value.code);
+                }
             }
-            return Ok(Val::new(
-                format!("[{}].map(String::from).to_vec()", codes.join(", ")),
-                Ty::List(Box::new(Ty::Str)),
-            ));
+            out.push_str("].map(String::from).to_vec()");
+            return Ok(Val::new(out, Ty::List(Box::new(Ty::Str))));
         }
         for number in [Ty::Int, Ty::Float, Ty::Bool] {
             if vals.iter().all(|value| value.ty == number) {
-                let codes: Vec<String> = vals.iter().map(|value| value.code.clone()).collect();
-                return Ok(Val::new(
-                    format!("vec![{}]", codes.join(", ")),
-                    Ty::List(Box::new(number)),
-                ));
+                let mut out = String::with_capacity(vals.len() * 6 + 6);
+                out.push_str("vec![");
+                for (idx, value) in vals.iter().enumerate() {
+                    if idx > 0 {
+                        out.push_str(", ");
+                    }
+                    out.push_str(&value.code);
+                }
+                out.push(']');
+                return Ok(Val::new(out, Ty::List(Box::new(number))));
             }
         }
         Err(Skip::warn("a list of mixed values is not translated"))
     }
 
-    fn attribute(&mut self, base: &Expr, attr: &str) -> TResult<Val> {
+    fn attribute(&mut self, base: &Expr<'src, A>, attr: &str) -> TResult<Val> {
         if let Expr::Name(name) = base {
-            if name == "Fore" || name == "Style" || name == "colorama" {
+            if *name == "Fore" || *name == "Style" || *name == "colorama" {
                 return Ok(Val::new("\"\"", Ty::Str));
             }
-            if (name == "p" || name == "playwright")
+            if (*name == "p" || *name == "playwright")
                 && (attr == "chromium" || attr == "firefox" || attr == "webkit")
             {
                 return Ok(Val::new("page.browser()", Ty::Locator));
             }
-            if name == "browser" && attr == "contexts" {
+            if *name == "browser" && attr == "contexts" {
                 return Ok(Val::new(
                     "vec![page.context()]",
                     Ty::List(Box::new(Ty::Locator)),
@@ -271,12 +308,12 @@ impl Tr<'_> {
             }
         }
         if let Expr::Attr(_inner, inner_attr) = base
-            && (inner_attr == "Fore" || inner_attr == "Style")
+            && (*inner_attr == "Fore" || *inner_attr == "Style")
         {
             return Ok(Val::new("\"\"", Ty::Str));
         }
         if let Expr::Name(name) = base
-            && self.receivers.contains(name)
+            && self.receivers.contains(*name)
         {
             if attr == "driver" {
                 return Ok(Val::new("page", Ty::Locator));
@@ -304,7 +341,7 @@ impl Tr<'_> {
         }
     }
 
-    fn index(&mut self, base: &Expr, index: &Expr) -> TResult<Val> {
+    fn index(&mut self, base: &Expr<'src, A>, index: &Expr<'src, A>) -> TResult<Val> {
         let list = self.expr(base)?;
         let position = self.expr(index)?;
         let Ty::Int = position.ty else {
@@ -352,12 +389,12 @@ impl Tr<'_> {
     }
 
     /// A condition: the expression as a `bool` expression.
-    pub(super) fn condition(&mut self, expr: &Expr) -> TResult<Val> {
+    pub(super) fn condition(&mut self, expr: &Expr<'src, A>) -> TResult<Val> {
         let value = self.expr(expr)?;
         self.truthy(value)
     }
 
-    fn unary(&mut self, op: UnOp, operand: &Expr) -> TResult<Val> {
+    fn unary(&mut self, op: UnOp, operand: &Expr<'src, A>) -> TResult<Val> {
         let value = self.expr(operand)?;
         match op {
             UnOp::Not => {
@@ -372,7 +409,12 @@ impl Tr<'_> {
         }
     }
 
-    fn if_exp(&mut self, test: &Expr, then: &Expr, orelse: &Expr) -> TResult<Val> {
+    fn if_exp(
+        &mut self,
+        test: &Expr<'src, A>,
+        then: &Expr<'src, A>,
+        orelse: &Expr<'src, A>,
+    ) -> TResult<Val> {
         let condition = self.condition(test)?;
         let then_val = self.expr(then)?;
         let else_val = self.expr(orelse)?;
@@ -411,7 +453,7 @@ impl Tr<'_> {
         ))
     }
 
-    fn binary(&mut self, expr: &Expr) -> TResult<Val> {
+    fn binary(&mut self, expr: &Expr<'src, A>) -> TResult<Val> {
         let Expr::Binary(left, op, right) = expr else {
             return Err(Skip::warn("not a binary expression"));
         };
@@ -461,25 +503,26 @@ impl Tr<'_> {
         }
     }
 
-    fn add(&mut self, expr: &Expr) -> TResult<Val> {
-        let mut operands = Vec::new();
+    fn add(&mut self, expr: &Expr<'src, A>) -> TResult<Val> {
+        let scratch = ScratchArena::<1024>::new();
+        let mut operands = scratch.vec::<&Expr<'src, A>>();
         collect_add(expr, &mut operands);
         if operands.iter().any(|op| !is_colorama(op)) {
             operands.retain(|op| !is_colorama(op));
         }
-        let mut vals = Vec::new();
+        let mut vals = scratch.vec_with_capacity::<Val>(operands.len());
         for operand in &operands {
             vals.push(self.expr(operand)?);
         }
         if vals.iter().all(|value| value.ty.is_text()) {
-            let mut pieces = Vec::new();
+            let mut pieces = scratch.vec_with_capacity::<Piece<'_>>(operands.len());
             for (operand, value) in operands.iter().zip(vals) {
                 match operand {
-                    Expr::Str(text) => pieces.push(Piece::Lit(text.clone())),
+                    Expr::Str(text) => pieces.push(Piece::Lit(Cow::Borrowed(text.as_ref()))),
                     _ => pieces.push(Piece::Arg(value)),
                 }
             }
-            return Ok(format_pieces(pieces));
+            return Ok(format_pieces(pieces, scratch.allocator()));
         }
         if vals.iter().all(|value| value.ty.is_number()) {
             let ty = if vals.iter().any(|value| value.ty == Ty::Float) {
@@ -487,8 +530,14 @@ impl Tr<'_> {
             } else {
                 Ty::Int
             };
-            let code: Vec<String> = vals.iter().map(Val::operand).collect();
-            return Ok(Val::compound(code.join(" + "), ty));
+            let mut code = String::with_capacity(vals.len() * 6);
+            for (idx, val) in vals.iter().enumerate() {
+                if idx > 0 {
+                    code.push_str(" + ");
+                }
+                let _ = write!(code, "{}", val.operand());
+            }
+            return Ok(Val::compound(code, ty));
         }
         Err(Skip::warn(
             "`+` on values that are not all strings or all numbers",
@@ -496,13 +545,17 @@ impl Tr<'_> {
     }
 
     /// `"format" % value` (the only use of `%` on a string).
-    fn modulo(&mut self, left: &Expr, right: &Expr) -> TResult<Val> {
+    fn modulo(&mut self, left: &Expr<'src, A>, right: &Expr<'src, A>) -> TResult<Val> {
         if let Expr::Str(format) = left {
-            let args: Vec<&Expr> = match right {
-                Expr::Tuple(items) => items.iter().collect(),
-                other => vec![other],
+            return match right {
+                Expr::Tuple(items) => {
+                    let scratch = ScratchArena::<512>::new();
+                    let mut args = scratch.vec_with_capacity::<&Expr<'src, A>>(items.len());
+                    args.extend(items.iter());
+                    self.percent_format(format, &args)
+                }
+                other => self.percent_format(format, &[other]),
             };
-            return self.percent_format(format, &args);
         }
         let lhs = self.expr(left)?;
         let rhs = self.expr(right)?;
@@ -517,8 +570,9 @@ impl Tr<'_> {
         ))
     }
 
-    fn percent_format(&mut self, format: &str, args: &[&Expr]) -> TResult<Val> {
-        let mut pieces = Vec::new();
+    fn percent_format(&mut self, format: &str, args: &[&Expr<'src, A>]) -> TResult<Val> {
+        let scratch = ScratchArena::<1024>::new();
+        let mut pieces = scratch.vec::<Piece<'_>>();
         let mut literal = String::new();
         let mut used = 0;
         let mut chars = format.chars();
@@ -531,7 +585,7 @@ impl Tr<'_> {
                 Some('%') => literal.push('%'),
                 Some('s' | 'd' | 'i' | 'f' | 'r') => {
                     if !literal.is_empty() {
-                        pieces.push(Piece::Lit(std::mem::take(&mut literal)));
+                        pieces.push(Piece::Lit(Cow::Owned(std::mem::take(&mut literal))));
                     }
                     let Some(arg) = args.get(used) else {
                         return Err(Skip::error("the % format has more fields than values"));
@@ -547,12 +601,17 @@ impl Tr<'_> {
             return Err(Skip::error("the % format has fewer fields than values"));
         }
         if !literal.is_empty() {
-            pieces.push(Piece::Lit(literal));
+            pieces.push(Piece::Lit(Cow::Owned(literal)));
         }
-        Ok(format_pieces(pieces))
+        Ok(format_pieces(pieces, scratch.allocator()))
     }
 
-    pub(super) fn membership(&mut self, left: &Expr, right: &Expr, negate: bool) -> TResult<Val> {
+    pub(super) fn membership(
+        &mut self,
+        left: &Expr<'src, A>,
+        right: &Expr<'src, A>,
+        negate: bool,
+    ) -> TResult<Val> {
         let item = self.expr(left)?;
         let container = self.expr(right)?;
         let needle = Self::str_code(&item, left)?;
@@ -575,7 +634,12 @@ impl Tr<'_> {
         }
     }
 
-    fn comparison(&mut self, left: &Expr, op: BinOp, right: &Expr) -> TResult<Val> {
+    fn comparison(
+        &mut self,
+        left: &Expr<'src, A>,
+        op: BinOp,
+        right: &Expr<'src, A>,
+    ) -> TResult<Val> {
         let lhs = self.expr(left)?;
         let rhs = self.expr(right)?;
         let comparable = (lhs.ty.is_text() && rhs.ty.is_text())
@@ -600,7 +664,7 @@ impl Tr<'_> {
     }
 
     /// The code that passes `value` where a `&str` is wanted.
-    fn str_code(value: &Val, source: &Expr) -> TResult<String> {
+    fn str_code(value: &Val, source: &Expr<'_, A>) -> TResult<String> {
         match value.ty {
             Ty::Str => Ok(value.code.clone()),
             Ty::String | Ty::Unknown => Ok(format!("&{}", value.operand())),
@@ -612,13 +676,13 @@ impl Tr<'_> {
     }
 
     /// An expression as a `&str` argument.
-    pub(super) fn str_arg(&mut self, expr: &Expr) -> TResult<String> {
+    pub(super) fn str_arg(&mut self, expr: &Expr<'src, A>) -> TResult<String> {
         let value = self.expr(expr)?;
         Self::str_code(&value, expr)
     }
 
     /// An expression as a float argument.
-    fn float_arg(&mut self, expr: &Expr) -> TResult<String> {
+    fn float_arg(&mut self, expr: &Expr<'src, A>) -> TResult<String> {
         let value = self.expr(expr)?;
         let literal_negative = matches!(expr, Expr::Unary(UnOp::Neg, _));
         if literal_negative {
@@ -635,8 +699,22 @@ impl Tr<'_> {
         }
     }
 
+    /// Formats `items` as a borrowed `&[a, b, ...]` string slice literal.
+    fn str_slice_from_exprs(&mut self, items: &[Expr<'src, A>]) -> TResult<String> {
+        let mut out = String::with_capacity(items.len() * 10 + 4);
+        out.push_str("&[");
+        for (idx, item) in items.iter().enumerate() {
+            if idx > 0 {
+                out.push_str(", ");
+            }
+            out.push_str(&self.str_arg(item)?);
+        }
+        out.push(']');
+        Ok(out)
+    }
+
     /// An expression as an argument of the given kind.
-    pub(super) fn argument(&mut self, kind: K, expr: &Expr) -> TResult<String> {
+    pub(super) fn argument(&mut self, kind: K, expr: &Expr<'src, A>) -> TResult<String> {
         match kind {
             K::Str => self.str_arg(expr),
             K::Int => {
@@ -669,11 +747,7 @@ impl Tr<'_> {
             }
             K::Strs => {
                 if let Expr::List(list) | Expr::Tuple(list) = expr {
-                    let mut codes = Vec::new();
-                    for item in list {
-                        codes.push(self.str_arg(item)?);
-                    }
-                    Ok(format!("&[{}]", codes.join(", ")))
+                    self.str_slice_from_exprs(list)
                 } else {
                     let item = self.str_arg(expr)?;
                     Ok(format!("&[{item}]"))
@@ -684,16 +758,12 @@ impl Tr<'_> {
     }
 
     /// The arguments for the slice parameter of `assert_elements`.
-    fn rest_argument(&mut self, items: &[&Expr]) -> TResult<String> {
+    fn rest_argument(&mut self, items: &[&Expr<'src, A>]) -> TResult<String> {
         if items.is_empty() {
             return Err(Skip::error("no selectors are given"));
         }
         if let [Expr::List(list) | Expr::Tuple(list)] = items {
-            let mut codes = Vec::new();
-            for item in list {
-                codes.push(self.str_arg(item)?);
-            }
-            return Ok(format!("&[{}]", codes.join(", ")));
+            return self.str_slice_from_exprs(list);
         }
         if let [single] = items {
             let value = self.expr(single)?;
@@ -707,20 +777,23 @@ impl Tr<'_> {
             }
             return Ok(format!("&[{}]", Self::str_code(&value, single)?));
         }
-        let mut codes = Vec::new();
-        for item in items {
-            codes.push(self.str_arg(item)?);
+        let mut out = String::with_capacity(items.len() * 10 + 4);
+        out.push_str("&[");
+        for (idx, item) in items.iter().enumerate() {
+            if idx > 0 {
+                out.push_str(", ");
+            }
+            out.push_str(&self.str_arg(item)?);
         }
-        Ok(format!("&[{}]", codes.join(", ")))
+        out.push(']');
+        Ok(out)
     }
 
     /// Python's `by=`: only the CSS strategy has an equal.
-    fn check_by(by: &Expr) -> TResult<()> {
+    fn check_by(by: &Expr<'_, A>) -> TResult<()> {
         let css = match by {
             Expr::Str(text) => text == "css selector",
-            other => other
-                .dotted()
-                .is_some_and(|path| path == ["By", "CSS_SELECTOR"]),
+            other => other.dotted_eq(&["By", "CSS_SELECTOR"]),
         };
         if css {
             Ok(())
@@ -732,23 +805,12 @@ impl Tr<'_> {
         }
     }
 
-    /// The Rust arguments of a call, in the order of its Python parameters.
-    pub(super) fn rust_arguments(
+    fn collect_rust_arguments<BA: Allocator>(
         &mut self,
         params: &[P],
-        bound: &Bound<'_>,
-    ) -> TResult<Vec<String>> {
-        Ok(self.rust_arguments_chained(params, bound)?.0)
-    }
-
-    /// The Rust arguments of a call, and the methods to chain after the call
-    /// when it returns a call builder.
-    pub(super) fn rust_arguments_chained(
-        &mut self,
-        params: &[P],
-        bound: &Bound<'_>,
-    ) -> TResult<(Vec<String>, String)> {
-        let mut out = Vec::new();
+        bound: &Bound<'_, 'src, A, BA>,
+        mut emit_arg: impl FnMut(Cow<'_, str>),
+    ) -> TResult<String> {
         let mut chain = String::new();
         for (param, given) in params.iter().zip(&bound.slots) {
             match param.fill {
@@ -789,37 +851,71 @@ impl Tr<'_> {
                             param.name
                         )));
                     };
-                    out.push(self.argument(param.kind, value)?);
+                    emit_arg(Cow::Owned(self.argument(param.kind, value)?));
                 }
                 Fill::Default(default) => match given {
-                    Some(value) => out.push(self.argument(param.kind, value)?),
-                    None => out.push(default.to_owned()),
+                    Some(value) => emit_arg(Cow::Owned(self.argument(param.kind, value)?)),
+                    None => emit_arg(Cow::Borrowed(default)),
                 },
-                Fill::Rest => out.push(self.rest_argument(&bound.rest)?),
+                Fill::Rest => emit_arg(Cow::Owned(self.rest_argument(&bound.rest)?)),
             }
         }
-        Ok((out, chain))
+        Ok(chain)
+    }
+
+    /// The Rust arguments of a call, written comma-separated into `out`, returning
+    /// any chained builder methods.
+    pub(super) fn write_rust_arguments<BA: Allocator>(
+        &mut self,
+        params: &[P],
+        bound: &Bound<'_, 'src, A, BA>,
+        out: &mut String,
+    ) -> TResult<String> {
+        let mut first = true;
+        self.collect_rust_arguments(params, bound, |arg| {
+            if !first {
+                out.push_str(", ");
+            }
+            first = false;
+            out.push_str(&arg);
+        })
+    }
+
+    /// The Rust arguments of a call into `alloc`, in the order of its Python parameters.
+    pub(super) fn rust_arguments_in<BA: Allocator, RA: Allocator + Copy>(
+        &mut self,
+        params: &[P],
+        bound: &Bound<'_, 'src, A, BA>,
+        alloc: RA,
+    ) -> TResult<Vec<String, RA>> {
+        let mut out = Vec::with_capacity_in(params.len(), alloc);
+        self.collect_rust_arguments(params, bound, |arg| out.push(arg.into_owned()))?;
+        Ok(out)
     }
 
     /// `self.method` or `self.cdp.method`: the method name.
-    pub(super) fn receiver_method(&self, func: &Expr) -> Option<String> {
+    pub(super) fn receiver_method(&self, func: &Expr<'src, A>) -> Option<&'src str> {
         let Expr::Attr(base, method) = func else {
             return None;
         };
         match &**base {
-            Expr::Name(name) if self.receivers.contains(name) => Some(method.clone()),
-            Expr::Attr(inner, cdp) if cdp == "cdp" => {
-                matches!(&**inner, Expr::Name(name) if self.receivers.contains(name))
-                    .then(|| method.clone())
+            Expr::Name(name) if self.receivers.contains(*name) => Some(*method),
+            Expr::Attr(inner, cdp) if *cdp == "cdp" => {
+                matches!(&**inner, Expr::Name(name) if self.receivers.contains(*name))
+                    .then_some(*method)
             }
             _ => None,
         }
     }
 
     /// Any call: a browser method, a builtin or a method of a value.
-    pub(super) fn render_any(&mut self, func: &Expr, args: &[Arg]) -> TResult<Rendered> {
+    pub(super) fn render_any(
+        &mut self,
+        func: &Expr<'src, A>,
+        args: &[Arg<'src, A>],
+    ) -> TResult<Rendered> {
         if let Some(method) = self.receiver_method(func) {
-            return self.render_call(&method, args);
+            return self.render_call(method, args);
         }
         match func {
             Expr::Name(name) => self.builtin(name, args),
@@ -829,7 +925,7 @@ impl Tr<'_> {
     }
 
     /// A call of a browser method.
-    pub(super) fn render_call(&mut self, method: &str, args: &[Arg]) -> TResult<Rendered> {
+    pub(super) fn render_call(&mut self, method: &str, args: &[Arg<'src, A>]) -> TResult<Rendered> {
         if self.cdp {
             return self.call_cdp(method, args);
         }
@@ -844,7 +940,11 @@ impl Tr<'_> {
         self.table_call(call, args)
     }
 
-    fn render_special_call(&mut self, method: &str, args: &[Arg]) -> TResult<Option<Rendered>> {
+    fn render_special_call(
+        &mut self,
+        method: &str,
+        args: &[Arg<'src, A>],
+    ) -> TResult<Option<Rendered>> {
         if let Some(&(_, code, ret)) = SPECIAL_NO_ARG_CALLS
             .iter()
             .find(|&&(py, _, _)| py == method)
@@ -893,15 +993,16 @@ impl Tr<'_> {
         Ok(Some(rendered))
     }
 
-    fn optional_str_arg(&mut self, arg: Option<&Arg>, default: &str) -> TResult<String> {
+    fn optional_str_arg(&mut self, arg: Option<&Arg<'src, A>>, default: &str) -> TResult<String> {
         match arg {
             Some(Arg::Pos(expr)) => self.str_arg(expr),
             _ => Ok(default.to_owned()),
         }
     }
 
-    fn render_press_keys(&mut self, args: &[Arg]) -> TResult<Rendered> {
-        let mut pos = Vec::new();
+    fn render_press_keys(&mut self, args: &[Arg<'src, A>]) -> TResult<Rendered> {
+        let scratch = ScratchArena::<512>::new();
+        let mut pos = scratch.vec_with_capacity::<&Expr<'src, A>>(args.len());
         for arg in args {
             match arg {
                 Arg::Pos(value) => pos.push(value),
@@ -920,15 +1021,30 @@ impl Tr<'_> {
     }
 
     /// Renders a `BaseCase` call matched in `table::TABLE` or `generated::GENERATED`.
-    fn table_call(&mut self, call: &Call, args: &[Arg]) -> TResult<Rendered> {
-        let bound = bind(call.params, args)?;
-        let (rust_args, chain) = self.rust_arguments_chained(call.params, &bound)?;
-        let rust_args = rust_args.join(", ");
+    fn table_call(&mut self, call: &Call, args: &[Arg<'src, A>]) -> TResult<Rendered> {
+        let scratch = ScratchArena::<512>::new();
+        let bound = bind_in(call.params, args, scratch.allocator())?;
         let name = call.rust;
-        let (mut code, awaits) = match call.flow {
-            Flow::Await => (format!("sb.{name}({rust_args}){chain}.await?"), true),
-            Flow::AwaitInfallible => (format!("sb.{name}({rust_args}){chain}.await"), true),
-            Flow::Try => (format!("sb.{name}({rust_args}){chain}?"), false),
+        let mut code = String::with_capacity(name.len() + 32);
+        code.push_str("sb.");
+        code.push_str(name);
+        code.push('(');
+        let chain = self.write_rust_arguments(call.params, &bound, &mut code)?;
+        code.push(')');
+        code.push_str(&chain);
+        let awaits = match call.flow {
+            Flow::Await => {
+                code.push_str(".await?");
+                true
+            }
+            Flow::AwaitInfallible => {
+                code.push_str(".await");
+                true
+            }
+            Flow::Try => {
+                code.push('?');
+                false
+            }
         };
         let ty = match call.ret {
             Ret::Unit => Ty::Unit,
@@ -946,25 +1062,32 @@ impl Tr<'_> {
     }
 
     /// The two positional arguments of `assert_equal(first, second)`.
-    pub(super) fn two_values<'e>(args: &'e [Arg], name: &str) -> TResult<(&'e Expr, &'e Expr)> {
-        let mut positional = Vec::new();
+    pub(super) fn two_values<'e>(
+        args: &'e [Arg<'src, A>],
+        name: &str,
+    ) -> TResult<(&'e Expr<'src, A>, &'e Expr<'src, A>)> {
+        let (mut first, mut second) = (None, None);
         for arg in args {
-            match arg {
-                Arg::Pos(value) => positional.push(value),
-                _ => {
-                    return Err(Skip::error(format!(
-                        "{name} takes two values, written positionally"
-                    )));
-                }
+            let Arg::Pos(value) = arg else {
+                return Err(Skip::error(format!(
+                    "{name} takes two values, written positionally"
+                )));
+            };
+            if first.is_none() {
+                first = Some(value);
+            } else if second.is_none() {
+                second = Some(value);
+            } else {
+                return Err(Skip::error(format!("{name} takes two values")));
             }
         }
-        match positional.as_slice() {
-            [first, second] => Ok((first, second)),
+        match (first, second) {
+            (Some(first), Some(second)) => Ok((first, second)),
             _ => Err(Skip::error(format!("{name} takes two values"))),
         }
     }
 
-    fn assert_equal(&mut self, method: &str, args: &[Arg]) -> TResult<Rendered> {
+    fn assert_equal(&mut self, method: &str, args: &[Arg<'src, A>]) -> TResult<Rendered> {
         let (first, second) = Self::two_values(args, method)?;
         let lhs = self.expr(first)?;
         let rhs = self.expr(second)?;
@@ -986,7 +1109,7 @@ impl Tr<'_> {
         ))
     }
 
-    fn assert_in(&mut self, method: &str, args: &[Arg]) -> TResult<Rendered> {
+    fn assert_in(&mut self, method: &str, args: &[Arg<'src, A>]) -> TResult<Rendered> {
         let (first, second) = Self::two_values(args, method)?;
         let item = self.expr(first)?;
         let container = self.expr(second)?;
@@ -1019,17 +1142,17 @@ impl Tr<'_> {
         ))
     }
 
-    fn highlight_elements(&mut self, args: &[Arg]) -> TResult<Rendered> {
+    fn highlight_elements(&mut self, args: &[Arg<'src, A>]) -> TResult<Rendered> {
         let mut selector = None;
         let mut chain = String::new();
         for arg in args {
             match arg {
                 Arg::Pos(value) if selector.is_none() => selector = Some(self.str_arg(value)?),
-                Arg::Kw(name, value) if name == "loops" || name == "limit" => {
+                Arg::Kw(name, value) if *name == "loops" || *name == "limit" => {
                     let count = self.argument(K::Int, value)?;
-                    chain.push_str(&format!(".{name}({count})"));
+                    let _ = write!(chain, ".{name}({count})");
                 }
-                Arg::Kw(name, value) if name == "by" => Self::check_by(value)?,
+                Arg::Kw(name, value) if *name == "by" => Self::check_by(value)?,
                 _ => {
                     return Err(Skip::error(
                         "highlight_elements is translated with a selector, loops and limit",
@@ -1047,8 +1170,9 @@ impl Tr<'_> {
     }
 
     /// A call of a name: `print`, `len`, `str`.
-    fn builtin(&mut self, name: &str, args: &[Arg]) -> TResult<Rendered> {
-        let values = positional_args(args, &format!("`{name}`"))?;
+    fn builtin(&mut self, name: &str, args: &[Arg<'src, A>]) -> TResult<Rendered> {
+        let scratch = ScratchArena::<512>::new();
+        let values = positional_args_in(args, "`", name, "`", scratch.allocator())?;
         let Some(&(_, _, kind)) = BUILTIN_SPECS.iter().find(|&&(spec_name, arity, _)| {
             spec_name == name && arity.is_none_or(|n| n == values.len())
         }) else {
@@ -1063,35 +1187,46 @@ impl Tr<'_> {
         }
     }
 
-    fn builtin_print(&mut self, values: &[&Expr]) -> TResult<Rendered> {
-        let mut pieces = Vec::new();
+    fn builtin_print(&mut self, values: &[&Expr<'src, A>]) -> TResult<Rendered> {
+        let scratch = ScratchArena::<1024>::new();
+        let mut pieces = scratch.vec_with_capacity::<Piece<'_>>(values.len() * 2);
         for (index, value) in values.iter().enumerate() {
             if is_colorama(value) {
                 continue;
             }
             if index > 0 && !pieces.is_empty() {
-                pieces.push(Piece::Lit(" ".to_owned()));
+                pieces.push(Piece::Lit(Cow::Borrowed(" ")));
             }
             self.push_print_arg(value, &mut pieces)?;
         }
-        let (template, args, _) = template_of(pieces);
+        let (template, args, _) = template_of(pieces, scratch.allocator());
         let code = if args.is_empty() && template.is_empty() {
             "println!()".to_owned()
-        } else if args.is_empty() {
-            format!("println!({})", quote(&template))
         } else {
-            format!("println!({}, {})", quote(&template), args.join(", "))
+            let mut out = String::with_capacity(template.len() + args.len() * 8 + 16);
+            out.push_str("println!(");
+            out.push_str(&quote(&template));
+            for arg in &args {
+                out.push_str(", ");
+                out.push_str(arg);
+            }
+            out.push(')');
+            out
         };
         Ok(Rendered::plain(code, Ty::Unit))
     }
 
-    fn push_print_arg(&mut self, value: &Expr, pieces: &mut Vec<Piece>) -> TResult<()> {
+    fn push_print_arg<'e, PA: Allocator>(
+        &mut self,
+        value: &'e Expr<'src, A>,
+        pieces: &mut Vec<Piece<'e>, PA>,
+    ) -> TResult<()> {
         match value {
-            Expr::Str(text) => pieces.push(Piece::Lit(text.clone())),
+            Expr::Str(text) => pieces.push(Piece::Lit(Cow::Borrowed(text.as_ref()))),
             Expr::FStr(parts) => {
                 for part in parts {
                     match part {
-                        FPart::Lit(text) => pieces.push(Piece::Lit(text.clone())),
+                        FPart::Lit(text) => pieces.push(Piece::Lit(Cow::Borrowed(text.as_ref()))),
                         FPart::Expr(inner) if is_colorama(inner) => {}
                         FPart::Expr(inner) => {
                             let val = self.expr(inner)?;
@@ -1108,7 +1243,7 @@ impl Tr<'_> {
         Ok(())
     }
 
-    fn builtin_len(&mut self, values: &[&Expr]) -> TResult<Rendered> {
+    fn builtin_len(&mut self, values: &[&Expr<'src, A>]) -> TResult<Rendered> {
         let [value] = values else {
             return Err(Skip::warn("the call of `len` is not translated"));
         };
@@ -1122,7 +1257,7 @@ impl Tr<'_> {
         }
     }
 
-    fn builtin_str(&mut self, values: &[&Expr]) -> TResult<Rendered> {
+    fn builtin_str(&mut self, values: &[&Expr<'src, A>]) -> TResult<Rendered> {
         let [value] = values else {
             return Err(Skip::warn("the call of `str` is not translated"));
         };
@@ -1134,8 +1269,13 @@ impl Tr<'_> {
     }
 
     /// `time.sleep(n)` and the methods of strings and locators.
-    fn value_method(&mut self, base: &Expr, method: &str, args: &[Arg]) -> TResult<Rendered> {
-        if matches!(base, Expr::Name(name) if name == "time") && method == "sleep" {
+    fn value_method(
+        &mut self,
+        base: &Expr<'src, A>,
+        method: &str,
+        args: &[Arg<'src, A>],
+    ) -> TResult<Rendered> {
+        if matches!(base, Expr::Name(name) if *name == "time") && method == "sleep" {
             let call = lookup("sleep").ok_or_else(|| Skip::warn("sleep is not translated"))?;
             return self.table_call(call, args);
         }
@@ -1154,7 +1294,8 @@ impl Tr<'_> {
             ));
         }
 
-        let positional = positional_args(args, &format!("`.{method}()`"))?;
+        let scratch = ScratchArena::<512>::new();
+        let positional = positional_args_in(args, "`.", method, "()`", scratch.allocator())?;
         if value.ty == Ty::Locator {
             return self.locator_method(&value, method, &positional);
         }
@@ -1168,7 +1309,7 @@ impl Tr<'_> {
         &mut self,
         value: &Val,
         method: &str,
-        positional: &[&Expr],
+        positional: &[&Expr<'src, A>],
     ) -> TResult<Rendered> {
         let text = value.operand();
         let Some(spec) = STR_METHODS
@@ -1207,10 +1348,10 @@ impl Tr<'_> {
 
     fn collection_value_method(
         &mut self,
-        base: &Expr,
+        base: &Expr<'src, A>,
         value: &Val,
         method: &str,
-        positional: &[&Expr],
+        positional: &[&Expr<'src, A>],
     ) -> TResult<Rendered> {
         let Some(&(_, arity, rust, returns_unknown)) = COLLECTION_METHODS
             .iter()
@@ -1245,7 +1386,7 @@ impl Tr<'_> {
     }
 
     /// The selector of `find_element(selector)`.
-    pub(super) fn one_selector(&mut self, method: &str, args: &[Arg]) -> TResult<String> {
+    pub(super) fn one_selector(&mut self, method: &str, args: &[Arg<'src, A>]) -> TResult<String> {
         match args {
             [Arg::Pos(selector)] | [Arg::Pos(selector), Arg::Kw(..)] => self.str_arg(selector),
             _ => Err(Skip::error(format!("{method} takes one selector"))),
@@ -1253,7 +1394,12 @@ impl Tr<'_> {
     }
 
     /// A method of a `Locator` held in a variable.
-    fn locator_method(&mut self, locator: &Val, method: &str, args: &[&Expr]) -> TResult<Rendered> {
+    fn locator_method(
+        &mut self,
+        locator: &Val,
+        method: &str,
+        args: &[&Expr<'src, A>],
+    ) -> TResult<Rendered> {
         let base = locator.operand();
         let none = |code: String| Ok(Rendered::awaiting(code, Ty::Unit));
         match (method, args) {
@@ -1486,7 +1632,7 @@ enum CollectionArity {
 }
 
 impl CollectionArity {
-    const fn matches(self, positional: &[&Expr]) -> bool {
+    const fn matches<A: Allocator>(self, positional: &[&Expr<'_, A>]) -> bool {
         match self {
             Self::Zero => positional.is_empty(),
             Self::One => positional.len() == 1,
@@ -1501,14 +1647,20 @@ const COLLECTION_METHODS: &[(&str, CollectionArity, &str, bool)] = &[
     ("clear", CollectionArity::Zero, "clear", false),
 ];
 
-fn positional_args<'e>(args: &'e [Arg], caller: &str) -> TResult<Vec<&'e Expr>> {
-    let mut values = Vec::with_capacity(args.len());
+fn positional_args_in<'e, 'src, A: Allocator, PA: Allocator + Copy>(
+    args: &'e [Arg<'src, A>],
+    prefix: &str,
+    caller: &str,
+    suffix: &str,
+    alloc: PA,
+) -> TResult<Vec<&'e Expr<'src, A>, PA>> {
+    let mut values = Vec::with_capacity_in(args.len(), alloc);
     for arg in args {
         match arg {
             Arg::Pos(value) => values.push(value),
             Arg::Kw(..) | Arg::Spread(_) => {
                 return Err(Skip::warn(format!(
-                    "{caller} with keyword arguments is not translated"
+                    "{prefix}{caller}{suffix} with keyword arguments is not translated"
                 )));
             }
         }
@@ -1517,18 +1669,19 @@ fn positional_args<'e>(args: &'e [Arg], caller: &str) -> TResult<Vec<&'e Expr>> 
 }
 
 /// Colorama colour names (`Fore`, `Back`, `Style`) are printed as nothing.
-fn is_colorama(expr: &Expr) -> bool {
+fn is_colorama<A: Allocator>(expr: &Expr<'_, A>) -> bool {
     match expr {
-        Expr::Name(name) => matches!(name.as_str(), "Fore" | "Back" | "Style" | "colorama"),
-        Expr::Attr(inner, attr) => {
-            matches!(attr.as_str(), "Fore" | "Back" | "Style") || is_colorama(inner)
-        }
+        Expr::Name(name) => matches!(*name, "Fore" | "Back" | "Style" | "colorama"),
+        Expr::Attr(inner, attr) => matches!(*attr, "Fore" | "Back" | "Style") || is_colorama(inner),
         _ => false,
     }
 }
 
 /// The operands of `a + b + c`, left to right.
-fn collect_add<'e>(expr: &'e Expr, out: &mut Vec<&'e Expr>) {
+fn collect_add<'e, 'src, A: Allocator, OA: Allocator>(
+    expr: &'e Expr<'src, A>,
+    out: &mut Vec<&'e Expr<'src, A>, OA>,
+) {
     if let Expr::Binary(left, BinOp::Add, right) = expr {
         collect_add(left, out);
         out.push(right);
@@ -1538,7 +1691,7 @@ fn collect_add<'e>(expr: &'e Expr, out: &mut Vec<&'e Expr>) {
 }
 
 /// A number written out in the source (not a name).
-fn expr_is_literal(expr: &Expr) -> bool {
+fn expr_is_literal<A: Allocator>(expr: &Expr<'_, A>) -> bool {
     matches!(expr, Expr::Num { .. })
 }
 

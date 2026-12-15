@@ -1,7 +1,16 @@
+use std::borrow::Cow;
+
 use super::super::emit::{Helper, Line, float, rust_str, whole};
 use super::super::parser::{Arg, Expr, FnBody, Stmt, StmtKind};
 use super::super::selector::{self, Step};
-use super::tables::*;
+use super::tables::{
+    Args, AssertionPolarity, BODY_TEXT_MATCHERS, DefaultMatchMode, ElementReadTarget, Ev,
+    Expectation, Flavor, JEST_PAGE_MATCHERS, JestPageAction, JestPageSpec, KeyPress,
+    LOCATOR_STATE_MATCHERS, Lit, Matcher, NODE_ASSERT_MATCHERS, ORDER_OPS, PAGE_TEXT_MATCHERS,
+    Subject, TResult, Translator, Ty, VALUE_MATCHERS, assert_line, assert_null_line,
+    assert_truthy_line, check_options, code, code_line, eq_line, key_press, lookup_matcher,
+    not_converted, not_modifier, option, regex_text, text_matching,
+};
 use crate::utils::selectors::{SelectorRef, css_quoted};
 
 impl Translator<'_> {
@@ -27,7 +36,7 @@ impl Translator<'_> {
         name: &str,
         args: &Args<'_>,
     ) -> TResult<Option<(Vec<Step>, bool)>> {
-        let exact = |this: &mut Self, options: &[(String, &Expr)]| -> TResult<bool> {
+        let exact = |this: &mut Self, options: &[(Cow<'_, str>, &Expr)]| -> TResult<bool> {
             option(options, "exact")
                 .map(|value| this.boolean(value))
                 .transpose()
@@ -189,7 +198,7 @@ impl Translator<'_> {
     pub(super) fn with_timeout(
         &mut self,
         locator: &str,
-        options: &[(String, &Expr)],
+        options: &[(Cow<'_, str>, &Expr)],
     ) -> TResult<String> {
         match option(options, "timeout") {
             Some(timeout) => {
@@ -484,7 +493,7 @@ impl Translator<'_> {
         let keyword = args
             .kw
             .iter()
-            .find(|(key, _)| matches!(key.as_str(), "value" | "label" | "index"));
+            .find(|(key, _)| matches!(key.as_ref(), "value" | "label" | "index"));
         let by = match (args.get(0), keyword) {
             (None, Some((key, value))) => self.select_by(key, value)?,
             (Some(arg), None) => match arg {
@@ -1119,7 +1128,7 @@ impl Translator<'_> {
         )))
     }
 
-    fn expect_timeout(&mut self, options: &[(String, &Expr)]) -> TResult<String> {
+    fn expect_timeout(&mut self, options: &[(Cow<'_, str>, &Expr)]) -> TResult<String> {
         match option(options, "timeout") {
             Some(timeout) => {
                 let ms = self.whole_number(timeout, "the timeout")?;
@@ -1285,7 +1294,7 @@ impl Translator<'_> {
         )))
     }
 
-    fn flip_bool_option(&mut self, options: &[(String, &Expr)], key: &str) -> TResult<bool> {
+    fn flip_bool_option(&mut self, options: &[(Cow<'_, str>, &Expr)], key: &str) -> TResult<bool> {
         Ok(match option(options, key) {
             Some(value) => !self.boolean(value)?,
             None => false,

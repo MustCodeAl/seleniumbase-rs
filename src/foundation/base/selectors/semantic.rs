@@ -1,6 +1,9 @@
 //! Semantic XPath builders for text, label, and ARIA role matching.
 
-use super::escape::xpath_string_literal;
+use std::alloc::Allocator;
+
+use super::escape::write_xpath_string_literal;
+use crate::common::arena::{ArenaText, ScratchArena};
 
 /// How [`Selector::text`](super::Selector::text), [`Selector::label`](super::Selector::label) and
 /// [`Selector::role`](super::Selector::role) compare the text they are given with the text of the
@@ -33,103 +36,200 @@ const XPATH_UPPER: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 /// See [`XPATH_UPPER`].
 const XPATH_LOWER: &str = "abcdefghijklmnopqrstuvwxyz";
 
+/// Collapses runs of whitespace into single spaces, optionally ASCII-lowercasing,
+/// and writes the XPath string literal into an arena-backed text buffer.
+fn normalized_literal_in<A: Allocator + Copy>(
+    text: &str,
+    lowercase: bool,
+    alloc: A,
+) -> ArenaText<A> {
+    let mut collapsed = ArenaText::with_capacity_in(text.len(), alloc);
+    for (idx, word) in text.split_whitespace().enumerate() {
+        if idx > 0 {
+            collapsed.push(' ');
+        }
+        if lowercase {
+            for ch in word.chars() {
+                collapsed.push(ch.to_ascii_lowercase());
+            }
+        } else {
+            collapsed.push_str(word);
+        }
+    }
+    let mut literal = ArenaText::with_capacity_in(collapsed.len() + 2, alloc);
+    write_xpath_string_literal(&mut literal, collapsed.as_str());
+    literal
+}
+
+fn write_text_match_literal(out: &mut String, value: &str, literal: &str, matching: TextMatching) {
+    match matching {
+        TextMatching::Exact => {
+            out.push_str("normalize-space(");
+            out.push_str(value);
+            out.push_str(")=");
+            out.push_str(literal);
+        }
+        TextMatching::Contains => {
+            out.push_str("contains(translate(normalize-space(");
+            out.push_str(value);
+            out.push_str("), '");
+            out.push_str(XPATH_UPPER);
+            out.push_str("', '");
+            out.push_str(XPATH_LOWER);
+            out.push_str("'), ");
+            out.push_str(literal);
+            out.push(')');
+        }
+    }
+}
+
 /// An XPath test that the string of `value` (an XPath expression such as `.`
 /// or `@title`) matches `text`, white space collapsed on both sides: equal
 /// for [`TextMatching::Exact`], else containing `text` with ASCII case ignored.
+#[cfg(test)]
 pub(super) fn text_match(value: &str, text: &str, matching: TextMatching) -> String {
-    let wanted = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    match matching {
-        TextMatching::Exact => {
-            format!("normalize-space({value})={}", xpath_string_literal(&wanted))
-        }
-        TextMatching::Contains => format!(
-            "contains(translate(normalize-space({value}), '{XPATH_UPPER}', '{XPATH_LOWER}'), {})",
-            xpath_string_literal(&wanted.to_ascii_lowercase())
-        ),
-    }
+    let scratch = ScratchArena::<512>::new();
+    let literal = normalized_literal_in(
+        text,
+        matching == TextMatching::Contains,
+        scratch.allocator(),
+    );
+    let mut out = String::with_capacity(literal.len() + value.len() + 96);
+    write_text_match_literal(&mut out, value, literal.as_str(), matching);
+    out
 }
 
 /// Builds the XPath expression for [`Selector::containing_text`](super::Selector::containing_text).
 pub(super) fn containing_text_xpath(text: &str, tag: Option<&str>) -> String {
-    let wanted = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let literal = xpath_string_literal(&wanted);
-    let tag = tag
-        .map(str::trim)
-        .filter(|tag| {
-            !tag.is_empty()
-                && tag
-                    .chars()
-                    .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '*'))
-        })
-        .map(str::to_owned);
-    match tag {
-        Some(tag) => format!(".//{tag}[contains(normalize-space(.), {literal})]"),
-        None => format!(".//*[text()[contains(normalize-space(.), {literal})]]"),
+    let scratch = ScratchArena::<512>::new();
+    let literal = normalized_literal_in(text, false, scratch.allocator());
+    let valid_tag = tag.map(str::trim).filter(|tag| {
+        !tag.is_empty()
+            && tag
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '*'))
+    });
+    let mut out = String::with_capacity(literal.len() + 48);
+    if let Some(tag) = valid_tag {
+        out.push_str(".//");
+        out.push_str(tag);
+        out.push_str("[contains(normalize-space(.), ");
+        out.push_str(literal.as_str());
+        out.push_str(")]");
+    } else {
+        out.push_str(".//*[text()[contains(normalize-space(.), ");
+        out.push_str(literal.as_str());
+        out.push_str(")]]");
     }
+    out
 }
 
 /// Builds the XPath expression for [`Selector::text`](super::Selector::text).
 pub(super) fn text_xpath(text: &str, matching: TextMatching) -> String {
-    let content = text_match(".", text, matching);
-    let value = text_match("@value", text, matching);
-    format!(
+    let scratch = ScratchArena::<512>::new();
+    let literal = normalized_literal_in(
+        text,
+        matching == TextMatching::Contains,
+        scratch.allocator(),
+    );
+    let mut out = String::with_capacity(literal.len() * 3 + 384);
+    out.push_str(
         ".//*[not(ancestor-or-self::head)]\
-         [not(self::script or self::style or self::noscript or self::template)]\
-         [({content} and not(.//*[{content}])) or \
-         (self::input and (@type='button' or @type='submit' or @type='reset') and {value})]"
-    )
+         [not(self::script or self::style or self::noscript or self::template)][(",
+    );
+    write_text_match_literal(&mut out, ".", literal.as_str(), matching);
+    out.push_str(" and not(.//*[");
+    write_text_match_literal(&mut out, ".", literal.as_str(), matching);
+    out.push_str(
+        "])) or (self::input and (@type='button' or @type='submit' or @type='reset') and ",
+    );
+    write_text_match_literal(&mut out, "@value", literal.as_str(), matching);
+    out.push_str(")]");
+    out
 }
 
 /// Builds the XPath expression for [`Selector::has_text`](super::Selector::has_text).
 pub(super) fn has_text_xpath(text: &str) -> String {
-    format!("self::*[{}]", text_match(".", text, TextMatching::Contains))
+    let scratch = ScratchArena::<512>::new();
+    let literal = normalized_literal_in(text, true, scratch.allocator());
+    let mut out = String::with_capacity(literal.len() + 112);
+    out.push_str("self::*[");
+    write_text_match_literal(&mut out, ".", literal.as_str(), TextMatching::Contains);
+    out.push(']');
+    out
 }
 
 /// Builds the XPath expression for [`Selector::label`](super::Selector::label).
 pub(super) fn label_xpath(text: &str, matching: TextMatching) -> String {
-    let by_label = text_match(".", text, matching);
-    let by_aria = text_match("@aria-label", text, matching);
-    format!(
+    let scratch = ScratchArena::<512>::new();
+    let literal = normalized_literal_in(
+        text,
+        matching == TextMatching::Contains,
+        scratch.allocator(),
+    );
+    let mut out = String::with_capacity(literal.len() * 3 + 512);
+    out.push_str(
         ".//*[(self::input and not(@type='hidden')) or self::textarea or self::select or \
          self::button or self::meter or self::output or self::progress or \
          @role='textbox' or @role='combobox' or @role='checkbox' or @role='radio' or \
          @role='switch' or @role='slider' or @role='spinbutton' or @role='listbox']\
-         [(@id and @id=//label[{by_label}]/@for) or ancestor::label[{by_label}] or \
-         (@aria-label and {by_aria})]"
-    )
+         [(@id and @id=//label[",
+    );
+    write_text_match_literal(&mut out, ".", literal.as_str(), matching);
+    out.push_str("]/@for) or ancestor::label[");
+    write_text_match_literal(&mut out, ".", literal.as_str(), matching);
+    out.push_str("] or (@aria-label and ");
+    write_text_match_literal(&mut out, "@aria-label", literal.as_str(), matching);
+    out.push_str(")]");
+    out
 }
 
 /// Builds the XPath expression for [`Selector::role`](super::Selector::role).
 pub(super) fn role_xpath(role: &str, name: Option<&str>, matching: TextMatching) -> String {
     let role = role.trim();
-    let mut xpath = String::from(".//*");
+    let mut xpath = String::with_capacity(if name.is_some() { 768 } else { 192 });
+    xpath.push_str(".//*");
     if !role.is_empty() {
-        let explicit = format!("@role={}", xpath_string_literal(role));
-        match implicit_role(role) {
-            Some(native) => {
-                xpath.push_str(&format!("[{explicit} or (not(@role) and ({native}))]"));
-            }
-            None => xpath.push_str(&format!("[{explicit}]")),
+        xpath.push_str("[@role=");
+        write_xpath_string_literal(&mut xpath, role);
+        if let Some(native) = implicit_role(role) {
+            xpath.push_str(" or (not(@role) and (");
+            xpath.push_str(native);
+            xpath.push_str("))");
         }
+        xpath.push(']');
     }
     if let Some(name) = name {
-        let by = |value: &str| text_match(value, name, matching);
-        let content = by(".");
-        let content = if role.is_empty() {
-            format!("({content} and not(.//*[{content}]))")
+        let scratch = ScratchArena::<512>::new();
+        let literal = normalized_literal_in(
+            name,
+            matching == TextMatching::Contains,
+            scratch.allocator(),
+        );
+        let lit = literal.as_str();
+        xpath.push('[');
+        write_text_match_literal(&mut xpath, "@aria-label", lit, matching);
+        xpath.push_str(" or ");
+        if role.is_empty() {
+            xpath.push('(');
+            write_text_match_literal(&mut xpath, ".", lit, matching);
+            xpath.push_str(" and not(.//*[");
+            write_text_match_literal(&mut xpath, ".", lit, matching);
+            xpath.push_str("]))");
         } else {
-            content
-        };
-        xpath.push_str(&format!(
-            "[{} or {content} or {} or {} or {} or (@id and @id=//label[{}]/@for) or \
-             ancestor::label[{}]]",
-            by("@aria-label"),
-            by("@value"),
-            by("@title"),
-            by("@alt"),
-            by("."),
-            by("."),
-        ));
+            write_text_match_literal(&mut xpath, ".", lit, matching);
+        }
+        xpath.push_str(" or ");
+        write_text_match_literal(&mut xpath, "@value", lit, matching);
+        xpath.push_str(" or ");
+        write_text_match_literal(&mut xpath, "@title", lit, matching);
+        xpath.push_str(" or ");
+        write_text_match_literal(&mut xpath, "@alt", lit, matching);
+        xpath.push_str(" or (@id and @id=//label[");
+        write_text_match_literal(&mut xpath, ".", lit, matching);
+        xpath.push_str("]/@for) or ancestor::label[");
+        write_text_match_literal(&mut xpath, ".", lit, matching);
+        xpath.push_str("]]");
     }
     xpath
 }

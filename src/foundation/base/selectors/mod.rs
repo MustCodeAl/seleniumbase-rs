@@ -50,7 +50,6 @@ pub use crate::error::selector::{
     is_link_text_selector, is_partial_link_text_selector, is_xpath_selector,
 };
 
-mod by;
 mod css_to_xpath;
 mod escape;
 mod semantic;
@@ -58,7 +57,6 @@ mod semantic;
 mod tests;
 mod xpath;
 
-pub use by::By;
 pub(crate) use css_to_xpath::css_to_relative_xpath;
 #[cfg(any(feature = "webdriver", test))]
 pub(crate) use css_to_xpath::css_to_xpath;
@@ -72,7 +70,81 @@ pub use xpath::xpath_to_css;
 #[cfg(test)]
 pub(super) use xpath::xpath_union_branches;
 
+/// The 8 locator strategies defined by W3C WebDriver and Selenium.
+///
+/// Matches Python Selenium's `selenium.webdriver.common.by.By` constants:
+/// ```python
+/// class By:
+///     ID = "id"
+///     NAME = "name"
+///     XPATH = "xpath"
+///     LINK_TEXT = "link text"
+///     PARTIAL_LINK_TEXT = "partial link text"
+///     TAG_NAME = "tag name"
+///     CLASS_NAME = "class name"
+///     CSS_SELECTOR = "css selector"
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum By {
+    /// Select an element by id (`"id"`).
+    #[serde(rename = "id")]
+    Id,
+    /// Select an element by name attribute (`"name"`).
+    #[serde(rename = "name")]
+    Name,
+    /// Select an element by XPath expression (`"xpath"`).
+    #[serde(rename = "xpath")]
+    XPath,
+    /// Select a link by exact text (`"link text"`).
+    #[serde(rename = "link text")]
+    LinkText,
+    /// Select a link by partial text (`"partial link text"`).
+    #[serde(rename = "partial link text")]
+    PartialLinkText,
+    /// Select an element by tag name (`"tag name"`).
+    #[serde(rename = "tag name")]
+    TagName,
+    /// Select an element by class name (`"class name"`).
+    #[serde(rename = "class name")]
+    ClassName,
+    /// Select an element by CSS selector (`"css selector"`).
+    #[serde(rename = "css selector")]
+    Css,
+}
+
 impl By {
+    /// The string constant for ID (`"id"`).
+    pub const ID: &'static str = "id";
+    /// The string constant for NAME (`"name"`).
+    pub const NAME: &'static str = "name";
+    /// The string constant for XPATH (`"xpath"`).
+    pub const XPATH: &'static str = "xpath";
+    /// The string constant for LINK_TEXT (`"link text"`).
+    pub const LINK_TEXT: &'static str = "link text";
+    /// The string constant for PARTIAL_LINK_TEXT (`"partial link text"`).
+    pub const PARTIAL_LINK_TEXT: &'static str = "partial link text";
+    /// The string constant for TAG_NAME (`"tag name"`).
+    pub const TAG_NAME: &'static str = "tag name";
+    /// The string constant for CLASS_NAME (`"class name"`).
+    pub const CLASS_NAME: &'static str = "class name";
+    /// The string constant for CSS_SELECTOR (`"css selector"`).
+    pub const CSS_SELECTOR: &'static str = "css selector";
+
+    /// Returns the canonical Selenium strategy name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Id => Self::ID,
+            Self::Name => Self::NAME,
+            Self::XPath => Self::XPATH,
+            Self::LinkText => Self::LINK_TEXT,
+            Self::PartialLinkText => Self::PARTIAL_LINK_TEXT,
+            Self::TagName => Self::TAG_NAME,
+            Self::ClassName => Self::CLASS_NAME,
+            Self::Css => Self::CSS_SELECTOR,
+        }
+    }
+
     /// Builds an owned [`Selector`] using this strategy and the given value.
     #[must_use]
     pub fn selector(self, value: impl Into<String>) -> Selector {
@@ -100,6 +172,58 @@ impl By {
             Self::TagName => SelectorRef::TagName(value),
             Self::ClassName => SelectorRef::ClassName(value),
             Self::Css => SelectorRef::Css(value),
+        }
+    }
+}
+
+impl std::fmt::Display for By {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for By {
+    type Err = SeleniumBaseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let trimmed = s.trim();
+        if trimmed.eq_ignore_ascii_case("id") {
+            Ok(Self::Id)
+        } else if trimmed.eq_ignore_ascii_case("name") {
+            Ok(Self::Name)
+        } else if trimmed.eq_ignore_ascii_case("xpath") {
+            Ok(Self::XPath)
+        } else if trimmed.eq_ignore_ascii_case("link text")
+            || trimmed.eq_ignore_ascii_case("link_text")
+            || trimmed.eq_ignore_ascii_case("link")
+        {
+            Ok(Self::LinkText)
+        } else if trimmed.eq_ignore_ascii_case("partial link text")
+            || trimmed.eq_ignore_ascii_case("partial_link_text")
+            || trimmed.eq_ignore_ascii_case("partial link")
+            || trimmed.eq_ignore_ascii_case("partial_link")
+        {
+            Ok(Self::PartialLinkText)
+        } else if trimmed.eq_ignore_ascii_case("tag name")
+            || trimmed.eq_ignore_ascii_case("tag_name")
+            || trimmed.eq_ignore_ascii_case("tag")
+        {
+            Ok(Self::TagName)
+        } else if trimmed.eq_ignore_ascii_case("class name")
+            || trimmed.eq_ignore_ascii_case("class_name")
+            || trimmed.eq_ignore_ascii_case("class")
+        {
+            Ok(Self::ClassName)
+        } else if trimmed.eq_ignore_ascii_case("css selector")
+            || trimmed.eq_ignore_ascii_case("css_selector")
+            || trimmed.eq_ignore_ascii_case("css")
+        {
+            Ok(Self::Css)
+        } else {
+            Err(SeleniumBaseError::invalid_selector(format!(
+                "unknown locator strategy: '{}'",
+                trimmed.to_ascii_lowercase()
+            )))
         }
     }
 }
@@ -324,24 +448,30 @@ impl<'a> SelectorRef<'a> {
     /// or contains only whitespace.
     #[cfg(feature = "webdriver")]
     pub(crate) fn to_by(self) -> Result<WebDriverBy, SeleniumBaseError> {
+        if self.as_str().trim().is_empty() {
+            return Err(empty_selector());
+        }
         match self {
             // An id needs no escaping, so it keeps the locator that names it.
-            Self::Id(value) if !value.trim().is_empty() => Ok(WebDriverBy::Id(value.to_owned())),
-            Self::Id(_) => Err(empty_selector()),
-            Self::Name(value) if !value.trim().is_empty() => {
-                Ok(WebDriverBy::Name(value.to_owned()))
+            Self::Id(value) => Ok(WebDriverBy::Id(value.to_owned())),
+            Self::Name(value) => Ok(WebDriverBy::Name(value.to_owned())),
+            Self::TagName(value) => Ok(WebDriverBy::Tag(value.to_owned())),
+            Self::ClassName(value) => Ok(WebDriverBy::ClassName(value.to_owned())),
+            Self::XPath(value) => Ok(WebDriverBy::XPath(value.to_owned())),
+            Self::LinkText(value) => Ok(WebDriverBy::LinkText(value.to_owned())),
+            Self::PartialLinkText(value) => Ok(WebDriverBy::PartialLinkText(value.to_owned())),
+            Self::Css(css) => {
+                if is_shadow_selector(css) {
+                    shadow_chain(css)?;
+                    return Ok(WebDriverBy::Css(css.to_owned()));
+                }
+                if css.contains(CONTAINS_PSEUDO)
+                    && let Some(xpath) = contains_to_xpath(css)
+                {
+                    return Ok(WebDriverBy::XPath(xpath));
+                }
+                Ok(WebDriverBy::Css(css.to_owned()))
             }
-            Self::Name(_) => Err(empty_selector()),
-            Self::TagName(value) if !value.trim().is_empty() => {
-                Ok(WebDriverBy::Tag(value.to_owned()))
-            }
-            Self::TagName(_) => Err(empty_selector()),
-            Self::ClassName(value) if !value.trim().is_empty() => {
-                Ok(WebDriverBy::ClassName(value.to_owned()))
-            }
-            Self::ClassName(_) => Err(empty_selector()),
-            // The rule and the rewrite are `Selector`'s, once for every engine.
-            other => Selector::from(other).to_by(),
         }
     }
 }

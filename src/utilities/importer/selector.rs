@@ -10,6 +10,9 @@
 //! Every loop here is bounded by the length of the selector; nothing recurses
 //! on the input.
 
+use std::alloc::Allocator;
+
+use crate::common::arena::ScratchArena;
 use crate::utils::selectors::css_quoted;
 
 /// One step of a locator chain.
@@ -69,9 +72,11 @@ pub(super) fn attribute_css(attribute: &str, value: &str, exact: bool) -> String
 /// The steps for a Playwright selector string (`locator()`, `waitForSelector()`
 /// and the selector argument of the page-level actions).
 pub(super) fn playwright(selector: &str) -> Result<Vec<Step>, String> {
-    let mut steps = Vec::new();
-    for part in split_chain(selector)? {
-        steps.extend(playwright_part(&part)?);
+    let scratch = ScratchArena::<1024>::new();
+    let parts = split_chain_in(selector, scratch.allocator())?;
+    let mut steps = Vec::with_capacity(parts.len());
+    for part in parts {
+        steps.extend(playwright_part(part)?);
     }
     if steps.is_empty() {
         return Err("an empty selector".to_owned());
@@ -79,52 +84,41 @@ pub(super) fn playwright(selector: &str) -> Result<Vec<Step>, String> {
     Ok(steps)
 }
 
-/// Splits on Playwright's `>>` outside quotes and brackets.
-fn split_chain(selector: &str) -> Result<Vec<String>, String> {
-    let mut parts = Vec::new();
-    let mut current = String::new();
+/// Splits on Playwright's `>>` outside quotes and brackets, borrowing slices into `alloc`.
+fn split_chain_in<A: Allocator>(selector: &str, alloc: A) -> Result<Vec<&str, A>, String> {
+    let mut parts = Vec::new_in(alloc);
+    let mut part_start = 0;
     let mut quote: Option<char> = None;
     let mut depth = 0_usize;
-    let mut chars = selector.chars().peekable();
-    while let Some(ch) = chars.next() {
+    let mut chars = selector.char_indices().peekable();
+    while let Some((at, ch)) = chars.next() {
         if let Some(open_quote) = quote {
-            current.push(ch);
             if ch == '\\' {
-                if let Some(next) = chars.next() {
-                    current.push(next);
-                }
+                chars.next();
             } else if ch == open_quote {
                 quote = None;
             }
             continue;
         }
         match ch {
-            '"' | '\'' => {
-                quote = Some(ch);
-                current.push(ch);
-            }
-            '(' | '[' => {
-                depth += 1;
-                current.push(ch);
-            }
-            ')' | ']' => {
-                depth = depth.saturating_sub(1);
-                current.push(ch);
-            }
-            '>' if depth == 0 && chars.peek() == Some(&'>') => {
-                chars.next();
-                if chars.peek() == Some(&'>') {
+            '"' | '\'' => quote = Some(ch),
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            '>' if depth == 0 && chars.peek().is_some_and(|&(_, next)| next == '>') => {
+                let (second_at, _) = chars.next().unwrap_or((at, '>'));
+                if chars.peek().is_some_and(|&(_, third)| third == '>') {
                     return Err("the `>>>` combinator".to_owned());
                 }
-                parts.push(std::mem::take(&mut current));
+                parts.push(&selector[part_start..at]);
+                part_start = second_at + '>'.len_utf8();
             }
-            _ => current.push(ch),
+            _ => {}
         }
     }
     if quote.is_some() {
         return Err("a selector with an unclosed quote".to_owned());
     }
-    parts.push(current);
+    parts.push(&selector[part_start..]);
     Ok(parts)
 }
 
@@ -187,19 +181,19 @@ fn playwright_part(part: &str) -> Result<Vec<Step>, String> {
 /// A CSS selector, with Playwright's `:has-text()`, `:text()` and `:visible`
 /// at its end peeled off into steps.
 fn css_steps(css: &str) -> Result<Vec<Step>, String> {
-    let mut base = css.trim().to_owned();
-    let mut filters = Vec::new();
+    let scratch = ScratchArena::<512>::new();
+    let mut base = css.trim();
+    let mut filters = scratch.vec::<String>();
     let mut visible = false;
     loop {
         if let Some(rest) = base.strip_suffix(":visible") {
             visible = true;
-            base = rest.trim_end().to_owned();
+            base = rest.trim_end();
             continue;
         }
-        let Some(text) = trailing_pseudo(&base, &[":has-text(", ":text("]) else {
+        let Some((rest, argument)) = trailing_pseudo(base, &[":has-text(", ":text("]) else {
             break;
         };
-        let (rest, argument) = text;
         filters.push(argument);
         base = rest;
     }
@@ -209,13 +203,12 @@ fn css_steps(css: &str) -> Result<Vec<Step>, String> {
             pseudo.trim_end_matches('(')
         ));
     }
-    if base.is_empty() {
-        base = "*".to_owned();
-    }
-    if !filters.is_empty() && base.contains(',') {
+    let final_base = if base.is_empty() { "*" } else { base };
+    if !filters.is_empty() && final_base.contains(',') {
         return Err("`:has-text()` on a selector list".to_owned());
     }
-    let mut steps = vec![Step::Css(base)];
+    let mut steps = Vec::with_capacity(1 + filters.len() + usize::from(visible));
+    steps.push(Step::Css(final_base.to_owned()));
     // Peeled from the end, so the last one found was written first.
     steps.extend(filters.into_iter().rev().map(Step::HasText));
     if visible {
@@ -226,7 +219,7 @@ fn css_steps(css: &str) -> Result<Vec<Step>, String> {
 
 /// When `css` ends with one of `pseudos` (`name(argument)`), the selector
 /// before it and the argument, unquoted.
-fn trailing_pseudo(css: &str, pseudos: &[&str]) -> Option<(String, String)> {
+fn trailing_pseudo<'a>(css: &'a str, pseudos: &[&str]) -> Option<(&'a str, String)> {
     if !css.ends_with(')') {
         return None;
     }
@@ -241,7 +234,7 @@ fn trailing_pseudo(css: &str, pseudos: &[&str]) -> Option<(String, String)> {
     if !(is_quoted(argument.trim()) || plain) {
         return None;
     }
-    Some((css[..at].trim_end().to_owned(), unquote(argument.trim())))
+    Some((css[..at].trim_end(), unquote(argument.trim())))
 }
 
 /// `text=` bodies: quoted means the exact text, otherwise containing it.

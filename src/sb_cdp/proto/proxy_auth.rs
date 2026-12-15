@@ -123,10 +123,10 @@ impl ProxyAuth {
         method: &str,
         params: &Value,
     ) -> Option<(&'static str, Value)> {
-        let request_id = params["requestId"].clone();
         match method {
             "Fetch.authRequired" => {
                 let (username, password) = self.credentials(session)?;
+                let request_id = params["requestId"].clone();
                 // The proxy account belongs to the proxy alone. A website can
                 // answer any request, even an image, with `401` and
                 // `WWW-Authenticate: Basic`, and Chrome then repeats the
@@ -162,6 +162,7 @@ impl ProxyAuth {
                 if self.credentials(session).is_some()
                     && !locked(&self.intercepted).contains(session) =>
             {
+                let request_id = params["requestId"].clone();
                 Some(("Fetch.continueRequest", json!({ "requestId": request_id })))
             }
             _ => None,

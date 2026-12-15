@@ -1,9 +1,12 @@
-//! Helpers shared by both engines that are not themselves a browser: colour,
-//! the debug prompt, encryption and obfuscation, shutdown, and the test id.
+//! Helpers shared by both engines that are not themselves a browser: arenas,
+//! colour, the debug prompt, encryption and obfuscation, shutdown, and the test id.
 
+/// Safe scratch and bump arenas built on `std::alloc::Allocator`.
+pub mod arena;
 #[doc(inline)]
 pub use crate::error::color;
 pub mod debug_prompt;
+/// Authenticated encryption helpers for secret values and credentials.
 pub mod encryption;
 #[cfg(feature = "gui")]
 pub mod gui;

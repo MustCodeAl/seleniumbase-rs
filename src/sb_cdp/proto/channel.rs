@@ -88,11 +88,26 @@ impl CdpRequest {
     /// request has one. CEF's `SendDevToolsMessage` takes this text.
     #[must_use]
     pub fn to_json(&self) -> String {
-        let mut message = json!({ "id": self.id, "method": self.method, "params": self.params });
-        if let Some(session) = &self.session_id {
-            message["sessionId"] = Value::String(session.clone());
+        #[derive(serde::Serialize)]
+        struct WireRequest<'a> {
+            id: u64,
+            method: &'a str,
+            params: &'a Value,
+            #[serde(skip_serializing_if = "Option::is_none", rename = "sessionId")]
+            session_id: Option<&'a str>,
         }
-        message.to_string()
+        let frame = WireRequest {
+            id: self.id,
+            method: &self.method,
+            params: &self.params,
+            session_id: self.session_id.as_deref(),
+        };
+        serde_json::to_string(&frame).unwrap_or_else(|_| {
+            format!(
+                r#"{{"id":{},"method":{:?},"params":{{}}}}"#,
+                self.id, self.method
+            )
+        })
     }
 }
 
@@ -219,7 +234,7 @@ impl CdpInbox {
         if fields.contains_key("method") && !fields.contains_key("sessionId") {
             fields.insert("sessionId".to_owned(), json!(CHANNEL_SESSION));
         }
-        dispatch(&value, &self.shared.pending, &self.shared.events);
+        dispatch(value, &self.shared.pending, &self.shared.events);
         Ok(())
     }
 
