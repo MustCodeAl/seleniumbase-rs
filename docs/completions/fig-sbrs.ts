@@ -3409,6 +3409,10 @@ const completionSpec: Fig.Spec = {
           description: "Replace the converted file if it already exists.",
         },
         {
+          name: ["-p", "--print"],
+          description: "Print the converted Rust file to standard output (syntax-highlighted on a terminal).",
+        },
+        {
           name: ["-h", "--help"],
           description: "Print help",
         },
@@ -4009,6 +4013,77 @@ const completionSpec: Fig.Spec = {
             },
           ],
         },
+        {
+          name: "verify",
+          description: "Verify installed plugins and active plugin configuration integrity.",
+          options: [
+            {
+              name: "--json",
+              description: "Emit machine-readable JSON instead of text.",
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+          args: [
+            {
+              name: "name",
+              description: "Specific plugin name to verify (verifies all when omitted).",
+              isOptional: true,
+            },
+          ],
+        },
+        {
+          name: "sync",
+          description: "Synchronize the user plugin registry with installed directories and origins.",
+          options: [
+            {
+              name: "--prune",
+              description: "Remove broken registry entries and untracked folders in the store.",
+            },
+            {
+              name: "--json",
+              description: "Emit machine-readable JSON instead of text.",
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+          args: [
+            {
+              name: "name",
+              description: "Specific installed plugin to synchronize (synchronizes all when omitted).",
+              isOptional: true,
+            },
+          ],
+        },
+        {
+          name: "audit",
+          description: "Audit capabilities, risk tiers, seals, and trust origins of plugins.",
+          options: [
+            {
+              name: "--all",
+              description: "Audit every built-in plugin even when specific plugins are enabled.",
+            },
+            {
+              name: "--json",
+              description: "Emit machine-readable JSON instead of text.",
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+          args: [
+            {
+              name: "name",
+              description: "Specific built-in plugin to audit.",
+              isOptional: true,
+            },
+          ],
+        },
       ],
       options: [
         {
@@ -4229,6 +4304,20 @@ const completionSpec: Fig.Spec = {
       isPersistent: true,
       args: {
         name: "name",
+      },
+    },
+    {
+      name: "--no-plugins",
+      description: "Disable every plugin from settings files and SB_PLUGINS for this run",
+      isPersistent: true,
+    },
+    {
+      name: "--plugins-dir",
+      description: "Directory holding user-installed plugins and their registry (SB_PLUGINS_DIR)",
+      isPersistent: true,
+      args: {
+        name: "dir",
+        template: "folders",
       },
     },
     {

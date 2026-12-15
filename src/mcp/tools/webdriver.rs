@@ -20,6 +20,7 @@ use super::tool::{Args, Effect, Output, ToolError};
 use crate::api::base_case::BaseCase;
 use crate::browser::config::{Browser, BrowserConfig, DriverMode};
 use crate::common::{DOWNLOAD_CONNECT_TIMEOUT, DOWNLOAD_READ_TIMEOUT};
+use crate::config::plugins::PluginSelection;
 use crate::error::SeleniumBaseError;
 
 /// The largest download the server will write to disk, in bytes.
@@ -117,6 +118,58 @@ where
     Ok(act(case.inner_mut()).await?.into())
 }
 
+/// Parses an optional `plugins` string-array argument as a subset of the
+/// operator's enabled [`PluginSelection`], preserving operator plugin options
+/// and refusing any plugin not enabled by the operator.
+pub(crate) fn parse_plugins_subset(
+    args: &Args,
+    operator: &PluginSelection,
+) -> Result<Option<PluginSelection>, ToolError> {
+    let Some(raw) = args.value("plugins") else {
+        return Ok(None);
+    };
+    let Some(items) = raw.as_array() else {
+        return Err(ToolError::invalid(
+            "plugins",
+            "expected an array of plugin name strings",
+        ));
+    };
+    let enabled_list = || {
+        if operator.enabled().is_empty() {
+            "none".to_owned()
+        } else {
+            operator.enabled().join(", ")
+        }
+    };
+    let mut subset = PluginSelection::new();
+    for item in items {
+        let Some(name) = item.as_str().map(str::trim).filter(|name| !name.is_empty()) else {
+            return Err(ToolError::invalid(
+                "plugins",
+                "each element of `plugins` must be a non-empty string",
+            ));
+        };
+        if !operator.enabled().iter().any(|enabled| enabled == name) {
+            return Err(ToolError::invalid(
+                "plugins",
+                format!(
+                    "the plugin `{name}` is not enabled for this server: the operator turns \
+                     plugins on with `sbrs-mcp --plugin NAME` and no tool argument adds one \
+                     (enabled: {})",
+                    enabled_list()
+                ),
+            ));
+        }
+        if !subset.enabled().iter().any(|chosen| chosen == name) {
+            subset = subset.enable(name);
+            if let Some(options) = operator.options_of(name) {
+                subset = subset.options(name, options.clone());
+            }
+        }
+    }
+    Ok(Some(subset))
+}
+
 pub(super) async fn start_browser(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let choice = args.choice(
         "browser",
@@ -163,8 +216,15 @@ pub(super) async fn start_browser(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
     if let Some(proxy) = nonempty(&args, "proxy")? {
         builder = builder.proxy(proxy);
     }
-    // The operator's plugins (`sbrs-mcp --plugin`), never a tool argument.
-    let config = ctx.configure_webdriver_build(builder)?;
+    let requested_plugins = ctx.with_plugins(|operator| parse_plugins_subset(&args, operator))?;
+    let mut config = ctx.configure_webdriver_build(builder)?;
+    if let Some(subset) = requested_plugins {
+        subset.ensure_supported()?;
+        #[cfg(feature = "plugins")]
+        {
+            config.plugins = crate::plugin_host::build(&subset)?.into();
+        }
+    }
 
     let started = ctx
         .start(async move { Ok::<_, ToolError>(Box::pin(BaseCase::new(config)).await?) })
@@ -1248,6 +1308,13 @@ pub(super) fn start_schema() -> Schema {
             "proxy",
             Prop::string("SERVER:PORT or USER:PASS@SERVER:PORT"),
         )
+        .optional(
+            "plugins",
+            Prop::string_array(
+                "Subset of operator-enabled plugins to activate for this session; omit for all \
+                 enabled plugins, pass [] for none",
+            ),
+        )
 }
 
 #[cfg(test)]
@@ -1279,5 +1346,54 @@ mod tests {
         let names = DevSession::cookie_names(&mut sb).await.unwrap();
 
         assert_eq!(names, ["sid", "theme"]);
+    }
+
+    #[test]
+    fn start_schema_includes_optional_plugins_string_array() {
+        let schema = start_schema().to_json();
+        assert_eq!(schema["properties"]["plugins"]["type"], "array");
+        assert_eq!(schema["properties"]["plugins"]["items"]["type"], "string");
+    }
+
+    #[test]
+    fn parse_plugins_subset_selects_operator_subset_and_refuses_unenabled() {
+        let operator = PluginSelection::new()
+            .enable("shield")
+            .enable("block-resources")
+            .options("shield", json!({ "level": "strict" }));
+
+        let omitted = Args::new(serde_json::Map::new());
+        assert_eq!(parse_plugins_subset(&omitted, &operator).unwrap(), None);
+
+        let mut map = serde_json::Map::new();
+        map.insert("plugins".to_owned(), json!(["shield", "shield"]));
+        let subset = parse_plugins_subset(&Args::new(map), &operator)
+            .unwrap()
+            .expect("subset selected");
+        assert_eq!(subset.enabled(), ["shield"]);
+        assert_eq!(
+            subset.options_of("shield"),
+            Some(&json!({ "level": "strict" }))
+        );
+
+        let mut empty_map = serde_json::Map::new();
+        empty_map.insert("plugins".to_owned(), json!([]));
+        let none = parse_plugins_subset(&Args::new(empty_map), &operator)
+            .unwrap()
+            .expect("empty subset");
+        assert!(none.is_empty());
+
+        let mut bad_map = serde_json::Map::new();
+        bad_map.insert("plugins".to_owned(), json!(["tor"]));
+        let err = parse_plugins_subset(&Args::new(bad_map), &operator).unwrap_err();
+        assert!(
+            matches!(&err, ToolError::InvalidArgument { name, .. } if name == "plugins"),
+            "{err:?}"
+        );
+        assert!(err.to_string().contains("`tor` is not enabled"), "{err}");
+
+        let mut bad_elem = serde_json::Map::new();
+        bad_elem.insert("plugins".to_owned(), json!([123]));
+        assert!(parse_plugins_subset(&Args::new(bad_elem), &operator).is_err());
     }
 }

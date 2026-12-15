@@ -234,3 +234,28 @@ fn resources_mark_their_templates() {
 
     assert_eq!(table, "sbrs://output/{+path}  output (template)  Files.\n");
 }
+
+#[test]
+fn styled_outputs_color_json_and_markup_on_tty_and_keep_plain_on_pipe() {
+    use seleniumbase_rs::common::color::strip_ansi;
+
+    let sample_tool = tool("go", "Goes.");
+    let plain_tool = written(|out| write_tool_styled(&sample_tool, false, false, out));
+    let colored_tool = written(|out| write_tool_styled(&sample_tool, false, true, out));
+    assert!(!plain_tool.contains('\x1b'));
+    assert!(colored_tool.contains('\x1b'), "{colored_tool:?}");
+    assert_eq!(strip_ansi(&colored_tool), plain_tool);
+
+    let raw_plain = written(|out| write_tool_styled(&sample_tool, true, false, out));
+    let raw_colored = written(|out| write_tool_styled(&sample_tool, true, true, out));
+    assert!(!raw_plain.contains('\x1b'));
+    assert!(raw_colored.contains('\x1b'), "{raw_colored:?}");
+    assert_eq!(strip_ansi(&raw_colored), raw_plain);
+
+    let html_outcome = outcome("<div id=\"main\">ok</div>", None);
+    let html_plain = written(|out| write_outcome_styled(&html_outcome, false, false, out));
+    let html_colored = written(|out| write_outcome_styled(&html_outcome, false, true, out));
+    assert!(!html_plain.contains('\x1b'));
+    assert!(html_colored.contains('\x1b'), "{html_colored:?}");
+    assert_eq!(strip_ansi(&html_colored), html_plain);
+}

@@ -11,6 +11,7 @@ use seleniumbase_rs::cli::scaffold::ScaffoldError;
 use seleniumbase_rs::cli::scripts::sb_mkchart::ChartFile;
 use seleniumbase_rs::cli::scripts::sb_mkpres::PresentationFile;
 use seleniumbase_rs::cli::scripts::{sb_convert, sb_print, sb_translate};
+use seleniumbase_rs::common::color::SyntaxLanguage;
 
 use super::language::LanguageFlag;
 
@@ -77,18 +78,15 @@ pub(crate) struct PrintArgs {
 }
 
 impl PrintArgs {
-    /// Prints the file to standard output.
+    /// Prints the file to standard output, syntax-highlighted on a terminal via
+    /// `bat` or built-in highlighters and plain when piped or under `NO_COLOR`.
     ///
     /// A failure to read it carries the file's name and has the status of a local file error.
     pub(crate) fn run(&self) -> Result<(), Box<dyn Error>> {
         let text = sb_print::print_file(&self.file).map_err(|error| {
             crate::failure::wrap_io_error(error, format!("failed to read {}", self.file))
         })?;
-        if self.numbers {
-            print!("{}", sb_print::number_lines(&text));
-        } else {
-            print!("{text}");
-        }
+        crate::style::write_file_snippet_stdout(&text, Path::new(&self.file), self.numbers)?;
         Ok(())
     }
 }
@@ -145,11 +143,13 @@ impl TranslateArgs {
         };
         let report = sb_translate::run(&command)?;
         if self.prints() {
-            if self.numbers {
-                print!("{}", sb_print::number_lines(&report.text));
-            } else {
-                print!("{}", report.text);
-            }
+            let file_name = self.file.file_name().and_then(std::ffi::OsStr::to_str);
+            crate::style::write_code_or_numbered_stdout(
+                &report.text,
+                SyntaxLanguage::Json,
+                file_name,
+                self.numbers,
+            )?;
         }
         if let Some(path) = &report.written {
             println!(
@@ -180,6 +180,9 @@ pub(crate) struct ConvertArgs {
     /// Replace the converted file if it already exists.
     #[usage(long, bool_value)]
     pub(crate) force: bool,
+    /// Print the converted Rust file to standard output (syntax-highlighted on a terminal).
+    #[usage(short, long, bool_value)]
+    pub(crate) print: bool,
 }
 
 impl ConvertArgs {
@@ -196,6 +199,19 @@ impl ConvertArgs {
         };
         let report = sb_convert::convert(Path::new(&self.file), overwrite)?;
         println!("Created {}", report.output.display());
+        if self.print {
+            let converted = sb_print::print_file(&report.output).map_err(|error| {
+                crate::failure::wrap_io_error(
+                    error,
+                    format!("failed to read {}", report.output.display()),
+                )
+            })?;
+            crate::style::write_file_snippet_stdout(
+                &converted,
+                &report.output,
+                /* line_numbers = */ false,
+            )?;
+        }
         for diagnostic in &report.diagnostics {
             eprintln!(
                 "{:?} at line {}: {}",

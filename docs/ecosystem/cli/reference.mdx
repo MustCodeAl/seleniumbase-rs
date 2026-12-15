@@ -97,6 +97,7 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs patch-chromedriver`](#sbrs-patch-chromedriver) | Patch a chromedriver binary to reduce detection surface. |
 | [`sbrs pdf-text`](#sbrs-pdf-text) | Print the text extracted from a page or PDF URL. |
 | [`sbrs plugin`](#sbrs-plugin) | List the built-in plugins, or show what one declares. |
+| [`sbrs plugin audit`](#sbrs-plugin-audit) | Audit capabilities, risk tiers, seals, and trust origins of plugins. |
 | [`sbrs plugin directory`](#sbrs-plugin-directory) | Print (and optionally initialize) the user plugins directory. |
 | [`sbrs plugin disable`](#sbrs-plugin-disable) | Disable a plugin in the user plugin store. |
 | [`sbrs plugin enable`](#sbrs-plugin-enable) | Enable a plugin in the user plugin store. |
@@ -105,8 +106,10 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs plugin list`](#sbrs-plugin-list) | List the built-in and installed plugins, and whether they are enabled. |
 | [`sbrs plugin run`](#sbrs-plugin-run) | Run the task of a plugin on a browser it starts, and write its results as JSON lines. |
 | [`sbrs plugin search`](#sbrs-plugin-search) | Search built-in, community catalog, and installed plugins. |
+| [`sbrs plugin sync`](#sbrs-plugin-sync) | Synchronize the user plugin registry with installed directories and origins. |
 | [`sbrs plugin uninstall`](#sbrs-plugin-uninstall) | Uninstall an installed plugin from the user plugin directory. |
 | [`sbrs plugin upgrade`](#sbrs-plugin-upgrade) | Upgrade one installed plugin, or all installed plugins when NAME is omitted. |
+| [`sbrs plugin verify`](#sbrs-plugin-verify) | Verify installed plugins and active plugin configuration integrity. |
 | [`sbrs print`](#sbrs-print) | Print a file, with a line number in front of every line if you ask for it. |
 | [`sbrs print-pdf`](#sbrs-print-pdf) | Print a page to PDF and save it to disk. |
 | [`sbrs prompt`](#sbrs-prompt) | Print one short line for a shell prompt: the selected browser's major version and whether a matching WebDriver is at hand. |
@@ -340,6 +343,22 @@ The file is a fingerprint JSON file (for example, exported by seleniumbase-rs-st
 Turn on a built-in plugin in the browsers the command starts (SB_PLUGINS; repeatable)
 
 Adds to the plugins the settings file (the [plugins] table) and SB_PLUGINS turn on. Precedence, highest first: the command line, then SB_PLUGINS (which replaces the names the file enables), then the settings file. `sbrs plugin list` shows the plugins this build has. `sbrs test` passes the names on to the tests as SB_PLUGINS.
+
+</ParamField>
+
+<ParamField query="--no-plugins" type="boolean">
+
+Disable every plugin from settings files and SB_PLUGINS for this run
+
+Cannot be combined with --plugin or --plugin-opt. For `sbrs test`, forwards an empty SB_PLUGINS so tests start with no plugins enabled.
+
+</ParamField>
+
+<ParamField query="--plugins-dir <DIR>" type="string">
+
+Directory holding user-installed plugins and their registry (SB_PLUGINS_DIR)
+
+Overrides SB_PLUGINS_DIR and the platform configuration directory for `sbrs plugin` store commands (`list`, `install`, `uninstall`, `upgrade`, `search`, `enable`, `disable`, `directory`, `verify`, `sync`, `audit`).
 
 </ParamField>
 
@@ -1556,7 +1575,7 @@ Convert an exported Selenium WebDriver test (Python) into a Rust test.
 Python's `sbase convert` for a Selenium IDE or Katalon Recorder export: reads FILE.py as Selenium WebDriver code and writes FILE_SB.rs next to it. The original is kept, and an existing FILE_SB.rs is never replaced unless `--force` is given. What could not be converted stays as a placeholder comment in the file and is listed on standard error; if a statement could not be read at all the exit status is 1. `import-python` converts any Python source and writes where you say.
 
 ```bash Usage
-sbrs convert [--force] <FILE>
+sbrs convert [--force] [-p --print] <FILE>
 ```
 
 **Arguments**
@@ -1572,6 +1591,14 @@ The exported Selenium WebDriver test (a Selenium IDE or Katalon Recorder export)
 <ParamField query="--force" type="boolean">
 
 Replace the converted file if it already exists.
+
+</ParamField>
+
+<ParamField query="--print" type="boolean">
+
+Print the converted Rust file to standard output (syntax-highlighted on a terminal).
+
+Also: `-p`
 
 </ParamField>
 
@@ -3307,6 +3334,43 @@ sbrs plugin <SUBCOMMAND>
 sbrs plugin list
 ```
 
+### sbrs plugin audit
+
+Audit capabilities, risk tiers, seals, and trust origins of plugins.
+
+Shows each plugin's declared capabilities, risk level, enforcement status, and whether any untrusted project file requests operator-only capabilities.
+
+```bash Usage
+sbrs plugin audit [--all] [--json] [NAME]
+```
+
+**Arguments**
+
+<ParamField path="NAME" type="string">
+
+Specific built-in plugin to audit.
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--all" type="boolean">
+
+Audit every built-in plugin even when specific plugins are enabled.
+
+</ParamField>
+
+<ParamField query="--json" type="boolean">
+
+Emit machine-readable JSON instead of text.
+
+</ParamField>
+
+```bash Examples
+sbrs plugin audit
+sbrs plugin audit --all --json
+```
+
 ### sbrs plugin directory
 
 Also: `dir`
@@ -3501,6 +3565,43 @@ Search term matching name, category, or summary (lists all when omitted).
 sbrs plugin search owasp
 ```
 
+### sbrs plugin sync
+
+Synchronize the user plugin registry with installed directories and origins.
+
+Refreshes local or remote installed plugins, restores missing copies when their origin is still available, and registers untracked plugin folders (or removes them with --prune).
+
+```bash Usage
+sbrs plugin sync [--prune] [--json] [NAME]
+```
+
+**Arguments**
+
+<ParamField path="NAME" type="string">
+
+Specific installed plugin to synchronize (synchronizes all when omitted).
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--prune" type="boolean">
+
+Remove broken registry entries and untracked folders in the store.
+
+</ParamField>
+
+<ParamField query="--json" type="boolean">
+
+Emit machine-readable JSON instead of text.
+
+</ParamField>
+
+```bash Examples
+sbrs plugin sync
+sbrs plugin sync --prune
+```
+
 ### sbrs plugin uninstall
 
 Also: `remove`, `rm`
@@ -3543,6 +3644,37 @@ Specific plugin to upgrade (upgrades all installed plugins when omitted).
 
 ```bash Examples
 sbrs plugin upgrade
+```
+
+### sbrs plugin verify
+
+Verify installed plugins and active plugin configuration integrity.
+
+Checks the active built-in plugin selection and verifies that installed user plugins have intact manifests and source trees with no untracked directories. Exits with status 1 when any integrity check fails.
+
+```bash Usage
+sbrs plugin verify [--json] [NAME]
+```
+
+**Arguments**
+
+<ParamField path="NAME" type="string">
+
+Specific plugin name to verify (verifies all when omitted).
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--json" type="boolean">
+
+Emit machine-readable JSON instead of text.
+
+</ParamField>
+
+```bash Examples
+sbrs plugin verify
+sbrs plugin verify --json
 ```
 
 ## sbrs print

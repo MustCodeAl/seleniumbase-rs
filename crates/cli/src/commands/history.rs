@@ -45,12 +45,12 @@ pub(crate) async fn run(
     }
     let store = ResultStore::open(&path).await?;
 
-    let output = if flaky {
+    if flaky {
         let tests = store.flaky_tests(limit).await?;
         if json {
-            pretty(&flaky_json(&tests))
+            crate::output::write_json_stdout(&flaky_json(&tests))?;
         } else {
-            render_flaky(&tests, limit)
+            println!("{}", render_flaky(&tests, limit));
         }
     } else if let Some(id) = run {
         let summary = store
@@ -62,24 +62,21 @@ pub(crate) async fn run(
             results.retain(|result| !result.passed());
         }
         if json {
-            pretty(&json!({ "run": run_json(&summary), "results": results_json(&results) }))
+            crate::output::write_json_stdout(
+                &json!({ "run": run_json(&summary), "results": results_json(&results) }),
+            )?;
         } else {
-            render_run(&summary, &results)
+            println!("{}", render_run(&summary, &results));
         }
     } else {
         let runs = store.runs(limit).await?;
         if json {
-            pretty(&Value::Array(runs.iter().map(run_json).collect()))
+            crate::output::write_json_stdout(&Value::Array(runs.iter().map(run_json).collect()))?;
         } else {
-            render_runs(&runs)
+            println!("{}", render_runs(&runs));
         }
-    };
-    println!("{output}");
+    }
     Ok(())
-}
-
-fn pretty(value: &Value) -> String {
-    serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
 }
 
 /// `time` as RFC 3339 in UTC, with the offset written `+00:00` and as many fractional digits as it

@@ -84,7 +84,7 @@ pub(crate) fn show(target: &Path, print_only: bool) -> i32 {
     let viewer = match viewer_file(target) {
         Ok(viewer) => std::path::absolute(&viewer).unwrap_or(viewer),
         Err(problem) => {
-            eprintln!("error: {problem}");
+            crate::style::eprint_error(problem);
             return 2;
         }
     };
@@ -101,17 +101,17 @@ pub(crate) fn show(target: &Path, print_only: bool) -> i32 {
             0
         }
         Ok(status) => {
-            eprintln!(
-                "error: {program} {status}; open {} yourself",
+            crate::style::eprint_error(format!(
+                "{program} {status}; open {} yourself",
                 viewer.display()
-            );
+            ));
             1
         }
         Err(error) => {
-            eprintln!(
-                "error: could not run {program} ({error}); open {} yourself",
+            crate::style::eprint_error(format!(
+                "could not run {program} ({error}); open {} yourself",
                 viewer.display()
-            );
+            ));
             1
         }
     }

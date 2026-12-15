@@ -90,6 +90,14 @@ pub const EXTRA_VARIABLES: &[EnvVar] = &[
         refused: None,
     },
     EnvVar {
+        name: "SB_PLUGINS_DIR",
+        read_by: "sbrs",
+        flags: &["sbrs --plugins-dir"],
+        default: "platform config sbrs/plugins",
+        help: "Directory holding user-installed plugins and their registry",
+        refused: None,
+    },
+    EnvVar {
         name: "SB_PROXY_LIST",
         read_by: "sbrs",
         flags: &["sbrs --proxy-list"],

@@ -39,7 +39,11 @@ pub(crate) async fn import_script(
     if let Some(path) = output {
         tokio::fs::write(path, &result.rust).await?;
     } else {
-        print!("{}", result.rust);
+        output::write_code_stdout(
+            &result.rust,
+            seleniumbase_rs::common::color::SyntaxLanguage::Rust,
+            None,
+        )?;
     }
     for diagnostic in &result.diagnostics {
         eprintln!(
@@ -103,10 +107,11 @@ impl CompletionFormat {
 pub(crate) fn plugin_choice(
     args: &Cli,
 ) -> Result<PluginChoice, seleniumbase_rs::SeleniumBaseError> {
-    PluginChoice::load(
+    PluginChoice::load_with_flags(
         args.config.as_deref(),
         &args.plugin_flags.plugin,
         &args.plugin_opt,
+        args.plugin_flags.no_plugins,
     )
 }
 
@@ -155,7 +160,9 @@ pub(crate) async fn run_plugin(
     args: &Cli,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let choice = plugin_choice(args)?;
-    let store_dir = seleniumbase_rs::cli::plugin_manager::resolve_plugins_dir(None);
+    let store_dir = seleniumbase_rs::cli::plugin_manager::resolve_plugins_dir(
+        args.plugin_flags.plugins_dir.as_deref(),
+    );
     let text = match command {
         PluginCommand::List => {
             let mut out = choice.list();
@@ -207,6 +214,15 @@ pub(crate) async fn run_plugin(
                 info.installed_count
             )
         }
+        PluginCommand::Verify(verify) => {
+            return run_plugin_verify(&choice, &store_dir, verify);
+        }
+        PluginCommand::Sync(sync) => {
+            return run_plugin_sync(&store_dir, sync);
+        }
+        PluginCommand::Audit(audit) => {
+            return run_plugin_audit(&choice, &store_dir, audit);
+        }
         // `parse_command_line` has turned these words into `plugin run` or refused them.
         PluginCommand::External(words) => {
             let name = words
@@ -220,6 +236,158 @@ pub(crate) async fn run_plugin(
         }
     };
     std::io::stdout().lock().write_all(text.as_bytes())?;
+    Ok(())
+}
+
+fn run_plugin_verify(
+    choice: &PluginChoice,
+    store_dir: &Path,
+    args: &PluginVerifyArgs,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let config_error = if args.name.is_none() {
+        choice.check().err().map(|err| err.to_string())
+    } else {
+        None
+    };
+
+    let registry = seleniumbase_rs::cli::plugin_manager::load_registry(store_dir)?;
+    let builtin_only = args.name.as_deref().is_some_and(|name| {
+        let normalized = seleniumbase_rs::cli::plugin_manager::validate_name(name)
+            .unwrap_or_else(|_| name.to_owned());
+        !registry.plugins.contains_key(&normalized) && choice.info(name).is_ok()
+    });
+
+    if builtin_only {
+        let name = args.name.as_deref().unwrap_or_default();
+        if args.json {
+            output::write_json_stdout(&json!({
+                "ok": true,
+                "builtin": name,
+                "store_dir": store_dir.display().to_string(),
+                "plugins": [],
+                "untracked_dirs": [],
+            }))?;
+        } else {
+            println!("ok    {name} (built-in plugin verified)");
+        }
+        return Ok(());
+    }
+
+    let report =
+        seleniumbase_rs::cli::plugin_manager::verify_plugins(store_dir, args.name.as_deref())?;
+    let all_ok = report.is_clean() && config_error.is_none();
+
+    if args.json {
+        output::write_json_stdout(&json!({
+            "ok": all_ok,
+            "store_dir": store_dir.display().to_string(),
+            "config_error": config_error,
+            "plugins": report.plugins,
+            "untracked_dirs": report.untracked_dirs,
+        }))?;
+    } else {
+        if let Some(err) = &config_error {
+            println!("FAIL  config  {err}");
+        }
+        if report.plugins.is_empty() && report.untracked_dirs.is_empty() && config_error.is_none() {
+            println!(
+                "ok    plugin store at {} is clean (0 user plugins installed)",
+                store_dir.display()
+            );
+        }
+        for plugin in &report.plugins {
+            if plugin.ok {
+                println!("ok    {:<20}  v{}", plugin.name, plugin.version);
+            } else {
+                println!(
+                    "FAIL  {:<20}  v{}  {}",
+                    plugin.name,
+                    plugin.version,
+                    plugin.issues.join("; ")
+                );
+            }
+        }
+        for untracked in &report.untracked_dirs {
+            println!(
+                "WARN  {:<20}  untracked directory in installed/ (run `sbrs plugin sync`)",
+                untracked
+            );
+        }
+    }
+
+    if !all_ok {
+        return Err("plugin verification failed".into());
+    }
+    Ok(())
+}
+
+fn run_plugin_sync(
+    store_dir: &Path,
+    args: &PluginSyncArgs,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let report = seleniumbase_rs::cli::plugin_manager::sync_plugins(
+        store_dir,
+        args.name.as_deref(),
+        args.prune,
+    )?;
+    if args.json {
+        output::write_json_stdout(&json!({
+            "store_dir": store_dir.display().to_string(),
+            "entries": report.entries,
+        }))?;
+    } else if report.entries.is_empty() {
+        println!(
+            "Plugin store at {} is already synchronized (0 entries).",
+            store_dir.display()
+        );
+    } else {
+        for entry in &report.entries {
+            println!("{:<12}  {:<20}  {}", entry.action, entry.name, entry.detail);
+        }
+    }
+    Ok(())
+}
+
+fn run_plugin_audit(
+    choice: &PluginChoice,
+    store_dir: &Path,
+    args: &PluginAuditArgs,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let report = choice.audit(args.name.as_deref(), args.all)?;
+    let registry = seleniumbase_rs::cli::plugin_manager::load_registry(store_dir)?;
+    if args.json {
+        let installed: Vec<Value> = registry
+            .plugins
+            .values()
+            .filter(|plugin| args.name.as_deref().is_none_or(|name| plugin.name == name))
+            .map(|plugin| {
+                json!({
+                    "name": plugin.name,
+                    "version": plugin.version,
+                    "enabled": plugin.enabled,
+                    "origin": plugin.origin,
+                    "installed_path": plugin.installed_path.display().to_string(),
+                    "present": plugin.installed_path.is_dir(),
+                })
+            })
+            .collect();
+        output::write_json_stdout(&json!({
+            "store_dir": store_dir.display().to_string(),
+            "builtin": report.plugins,
+            "installed": installed,
+            "warnings": report.warnings,
+        }))?;
+        return Ok(());
+    }
+
+    let mut out = plugin_cmd::format_audit(&report);
+    if args.name.is_none()
+        && let Ok(Some(extra)) =
+            seleniumbase_rs::cli::plugin_manager::format_installed_section(store_dir)
+    {
+        out.push_str(&extra);
+    }
+    std::io::stdout().lock().write_all(out.as_bytes())?;
     Ok(())
 }
 
@@ -305,7 +473,12 @@ pub(crate) async fn run_plugin_task(
     if !names.contains(&run.name) {
         names.push(run.name.clone());
     }
-    let choice = PluginChoice::load(args.config.as_deref(), &names, &args.plugin_opt)?;
+    let choice = PluginChoice::load_with_flags(
+        args.config.as_deref(),
+        &names,
+        &args.plugin_opt,
+        args.plugin_flags.no_plugins,
+    )?;
 
     let mut settings = load_settings(args.config.as_deref())?;
     let mut options: Vec<(&'static str, String)> = Vec::new();
@@ -335,7 +508,7 @@ pub(crate) async fn run_plugin_task(
     .await?
     {
         Outcome::Completed(summary) => {
-            eprintln!("{}", serde_json::to_string_pretty(&summary)?);
+            output::write_json_stderr(&summary)?;
             Ok(())
         }
         Outcome::Interrupted(signal) => {
@@ -382,7 +555,11 @@ pub(crate) async fn run_import_python(
     if let Some(path) = output {
         tokio::fs::write(path, &result.rust).await?;
     } else {
-        print!("{}", result.rust);
+        output::write_code_stdout(
+            &result.rust,
+            seleniumbase_rs::common::color::SyntaxLanguage::Rust,
+            None,
+        )?;
     }
     for diagnostic in &result.diagnostics {
         eprintln!(
@@ -537,6 +714,7 @@ pub(crate) struct PreparedRun {
     pub(crate) selection: PluginSelection,
     pub(crate) start_page_set: bool,
     pub(crate) forward_plugins: bool,
+    pub(crate) plugins_dir: Option<PathBuf>,
 }
 
 pub(crate) fn collect_browser_overrides(
@@ -603,10 +781,11 @@ pub(crate) fn resolve_plugin_selection(
     let launches = args.command.launches_browser();
     let is_test = matches!(args.command, Commands::Test(_));
     let choice = if launches || is_test {
-        Some(PluginChoice::load(
+        Some(PluginChoice::load_with_flags(
             args.config.as_deref(),
             &args.plugin_flags.plugin,
             &args.plugin_opt,
+            args.plugin_flags.no_plugins,
         )?)
     } else {
         None
@@ -682,7 +861,7 @@ pub(crate) fn prepare_browser_run(args: &Cli) -> Result<PreparedRun, Box<dyn std
         screenshot: args.save_screenshot || settings.report.save_screenshot,
     };
 
-    let forward_plugins = !args.plugin_flags.plugin.is_empty();
+    let forward_plugins = !args.plugin_flags.plugin.is_empty() || args.plugin_flags.no_plugins;
     let selection = resolve_plugin_selection(args, &mut config)?;
 
     Ok(PreparedRun {
@@ -693,6 +872,7 @@ pub(crate) fn prepare_browser_run(args: &Cli) -> Result<PreparedRun, Box<dyn std
         selection,
         start_page_set,
         forward_plugins,
+        plugins_dir: args.plugin_flags.plugins_dir.clone(),
     })
 }
 
@@ -1008,7 +1188,7 @@ pub(crate) async fn try_run_page_navigation_or_capture(
             } else {
                 sb.execute_cdp(cmd).await?
             };
-            println!("{result}");
+            output::write_json_compact_stdout(&result)?;
         }
         Commands::CacheClear => {
             sb.clear_browser_cache().await?;
@@ -1145,7 +1325,12 @@ pub(crate) async fn try_run_page_state_or_alert(
         }
         Commands::Cookies => {
             let cookies = sb.cookies().await?;
-            println!("Cookies: {}", serde_json::to_string(&cookies)?);
+            let value = serde_json::to_value(&cookies)?;
+            let rendered = output::format_json_compact_for(
+                &value,
+                seleniumbase_rs::common::color::TerminalCaps::detect_stdout(),
+            );
+            anstream::println!("Cookies: {rendered}");
         }
         Commands::SaveCookies { file } => {
             sb.save_cookies_to_path(Path::new(file)).await?;
@@ -1332,6 +1517,12 @@ pub(crate) async fn run_test_cmd(
     }
     if prepared.forward_plugins {
         forwarded.push(("SB_PLUGINS".to_owned(), prepared.selection.to_list()));
+    }
+    if let Some(plugins_dir) = &prepared.plugins_dir {
+        forwarded.push((
+            seleniumbase_rs::cli::plugin_manager::PLUGINS_DIR_ENV.to_owned(),
+            plugins_dir.display().to_string(),
+        ));
     }
     if test.watch {
         return run_watch_test_cmd(config_path, &test, prepared, forwarded).await;

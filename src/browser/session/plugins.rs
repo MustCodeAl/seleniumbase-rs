@@ -2,9 +2,11 @@
 //! a session starts, reconnects and opens windows.
 
 use serde_json::Value;
+use tracing::{debug, warn};
 
 use crate::base::config::BrowserConfig;
 use crate::browser::plugin_hooks::{self, SessionPlugins};
+use crate::browser::reuse::{self, ReuseKey};
 use crate::error::SeleniumBaseError;
 
 use super::browser_session::BrowserSession;
@@ -14,25 +16,88 @@ use super::emulation::fingerprint_blocklist;
 /// [`BrowserConfigBuilder::plugins`](crate::BrowserConfigBuilder::plugins).
 impl BrowserSession {
     /// [`connect`](Self::connect) for a configuration with plugins.
+    ///
+    /// When `config.session.reuse` is enabled, sessions whose post-launch
+    /// configuration and active plugin fingerprint match reuse an idle pooled
+    /// browser without re-running `on_browser`; otherwise a new browser is
+    /// launched, started with its plugins, and registered in the reuse pool.
     pub(super) async fn connect_with_plugins(
         config: BrowserConfig,
     ) -> Result<Self, SeleniumBaseError> {
         let config = plugin_hooks::before_launch(config).await?;
         let family = plugin_hooks::family_of(config.browser.kind)?;
         let plugins = config.plugins().clone();
+        if config.session.reuse {
+            let key = ReuseKey::of(&config);
+            while let Some((lease, address)) = reuse::lease_idle(&key) {
+                match reuse::attach(&config, &address).await {
+                    Ok(driver) => {
+                        debug!(
+                            session = %address.session_id,
+                            "reusing a browser with matching plugin configuration"
+                        );
+                        let mut session = Self::attached_with_login(
+                            &config,
+                            driver,
+                            lease,
+                            &address.capabilities,
+                        )
+                        .await?;
+                        let blocked = session.plugin_blocklist();
+                        session.plugins = Some(
+                            SessionPlugins::new(plugins, family)
+                                .with_bidi(config.session.bidi)
+                                .with_blocked(blocked),
+                        );
+                        return Ok(session);
+                    }
+                    Err(error) => {
+                        warn!(
+                            %error,
+                            session = %address.session_id,
+                            "a reused plugin browser cannot be used again; closing it"
+                        );
+                        lease.discard();
+                    }
+                }
+            }
+            let mut session = Self::launch_with_plugins(&config, &plugins, family).await?;
+            session.share(key);
+            return Ok(session);
+        }
+        Self::launch_with_plugins(&config, &plugins, family).await
+    }
+
+    async fn launch_with_plugins(
+        config: &BrowserConfig,
+        plugins: &seleniumbase_rs_plugin::PluginSet,
+        family: seleniumbase_rs_plugin::BrowserFamily,
+    ) -> Result<Self, SeleniumBaseError> {
         let mut session = match Self::connect_new(config.clone()).await {
             Ok(session) => session,
             Err(error) => {
                 // `before_launch` ran for a launch that ends here.
-                plugin_hooks::close(&plugins).await;
+                plugin_hooks::close(plugins).await;
                 return Err(error);
             }
         };
-        session.check_server_for(&plugins, family).await?;
+        session.check_server_for(plugins, family).await?;
         session
-            .start_plugins(SessionPlugins::new(plugins, family).with_bidi(config.session.bidi))
+            .start_plugins(
+                SessionPlugins::new(plugins.clone(), family).with_bidi(config.session.bidi),
+            )
             .await?;
         Ok(session)
+    }
+
+    fn plugin_blocklist(&self) -> Vec<String> {
+        let mut blocked = plugin_hooks::blocked_urls_of(&self.ad_block);
+        for url in fingerprint_blocklist() {
+            if !blocked.contains(&url) {
+                blocked.push(url);
+            }
+        }
+        blocked
     }
 
     /// Checks `plugins` again against what the server says it is, now that
