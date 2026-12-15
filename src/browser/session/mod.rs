@@ -25,6 +25,7 @@ mod emulation;
 mod entry;
 mod launch;
 mod lifecycle;
+mod loopback_http;
 #[path = "ops/navigation.rs"]
 mod navigation;
 #[path = "ops/page.rs"]

@@ -26,6 +26,7 @@ use crate::browser::launcher::{DriverProcess, launch_driver_for};
 use crate::error::SeleniumBaseError;
 
 use super::capabilities::{debugger_attach_capabilities, session_capabilities};
+use super::loopback_http::LoopbackPool;
 
 pub(super) fn validate_mode_support(config: &BrowserConfig) -> Result<(), SeleniumBaseError> {
     if config.is_cdp_enabled() && !config.browser.kind.is_chromium_based() {
@@ -42,17 +43,6 @@ pub(super) fn validate_mode_support(config: &BrowserConfig) -> Result<(), Seleni
         ));
     }
     Ok(())
-}
-
-/// Whether `url` targets a local loopback WebDriver endpoint.
-fn is_loopback_http_url(url: &str) -> bool {
-    url::Url::parse(url).ok().is_some_and(|parsed| {
-        parsed.scheme() == "http"
-            && matches!(
-                parsed.host_str(),
-                Some("127.0.0.1" | "localhost" | "::1" | "[::1]")
-            )
-    })
 }
 
 fn build_webdriver_http_client(
@@ -102,25 +92,25 @@ fn cached_webdriver_http_client(
 
 /// Low-overhead [`HttpClient`] for WebDriver sessions.
 ///
-/// Reuses a `reqwest::Client` per `(tokio::runtime::Id, loopback, timeout)`
-/// with `TCP_NODELAY` (and `no_proxy()` + `http1_only()` for loopback
-/// `chromedriver`), and passes response [`Bytes`] through without eager UTF-8
-/// allocation on every reply.
+/// Uses a persistent pooled HTTP/1.1 keep-alive `TcpStream` client
+/// (`LoopbackPool`) with `TCP_NODELAY` for loopback HTTP WebDriver servers, and
+/// falls back to a cached `reqwest::Client` (per `(tokio::runtime::Id, loopback,
+/// timeout)`) for remote endpoints or non-matching URIs.
 #[derive(Clone)]
 struct FastWebDriverHttpClient {
     http: reqwest::Client,
     timeout: Duration,
-    loopback: bool,
+    loopback_pool: Option<LoopbackPool>,
 }
 
 impl FastWebDriverHttpClient {
     fn for_url(url: &str, timeout: Duration) -> Result<Self, SeleniumBaseError> {
-        let loopback = is_loopback_http_url(url);
-        let http = cached_webdriver_http_client(loopback, timeout)?;
+        let loopback_pool = LoopbackPool::parse(url);
+        let http = cached_webdriver_http_client(loopback_pool.is_some(), timeout)?;
         Ok(Self {
             http,
             timeout,
-            loopback,
+            loopback_pool,
         })
     }
 }
@@ -131,6 +121,18 @@ impl HttpClient for FastWebDriverHttpClient {
         &self,
         request: http::Request<Body<'_>>,
     ) -> WebDriverResult<http::Response<Bytes>> {
+        if let Some(pool) = &self.loopback_pool
+            && pool.matches_uri(request.uri())
+        {
+            let (parts, body) = request.into_parts();
+            let target = parts
+                .uri
+                .path_and_query()
+                .map_or("/", http::uri::PathAndQuery::as_str);
+            return pool
+                .send(&parts.method, target, &parts.headers, &body, self.timeout)
+                .await;
+        }
         let (parts, body) = request.into_parts();
         let mut req = self
             .http
@@ -153,8 +155,9 @@ impl HttpClient for FastWebDriverHttpClient {
     }
 
     async fn new(&self) -> Arc<dyn HttpClient> {
-        let http =
-            build_webdriver_http_client(self.loopback, self.timeout).unwrap_or_else(|error| {
+        let loopback_pool = self.loopback_pool.as_ref().map(LoopbackPool::clone_fresh);
+        let http = build_webdriver_http_client(loopback_pool.is_some(), self.timeout)
+            .unwrap_or_else(|error| {
                 tracing::warn!(
                     %error,
                     "failed to build fallback WebDriver HTTP client; using default"
@@ -164,7 +167,7 @@ impl HttpClient for FastWebDriverHttpClient {
         Arc::new(Self {
             http,
             timeout: self.timeout,
-            loopback: self.loopback,
+            loopback_pool,
         })
     }
 }

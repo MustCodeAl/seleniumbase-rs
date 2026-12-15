@@ -18,6 +18,25 @@ use crate::utilities::retry::{RetryPolicy, poll_until};
 
 use super::browser_session::BrowserSession;
 
+/// Compact CSS visibility probe returning the DOM element directly (`null` if
+/// missing, `false` if hidden, `0` if the selector is invalid).
+const WD_FIND_CSS_VISIBLE_JS: &str = "\
+let e;try{e=document.querySelector(arguments[0]);}catch(x){return 0;}\
+if(!e)return null;\
+return(typeof e.checkVisibility==='function'\
+?(e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&e.getClientRects().length>0)\
+:(e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).visibility!=='collapse'))?e:false;";
+
+/// Compact CSS clickable probe (visible and enabled) returning the DOM element
+/// directly (`null` if missing, `false` if hidden/disabled, `0` if invalid).
+const WD_FIND_CSS_CLICKABLE_JS: &str = "\
+let e;try{e=document.querySelector(arguments[0]);}catch(x){return 0;}\
+if(!e)return null;\
+if(!(typeof e.checkVisibility==='function'\
+?(e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&e.getClientRects().length>0)\
+:(e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).visibility!=='collapse')))return false;\
+return e.matches(':disabled')?false:e;";
+
 /// Single-round-trip WebDriver probe: locates a CSS or XPath element, verifies
 /// visibility (and optionally enabledness), optionally clears an editable text
 /// input via its native prototype setter, and returns the DOM node directly as
@@ -119,48 +138,79 @@ async fn probe_webdriver_ready(
     query: &str,
     mode: ProbeMode,
 ) -> JsReadyProbe {
-    let (need_enabled, clear_input) = match mode {
-        ProbeMode::Visible => (false, false),
-        ProbeMode::VisibleAndClear => (false, true),
-        ProbeMode::Clickable => (true, false),
+    let compact_script = match (kind, mode) {
+        ("css", ProbeMode::Visible) => Some(WD_FIND_CSS_VISIBLE_JS),
+        ("css", ProbeMode::Clickable) => Some(WD_FIND_CSS_CLICKABLE_JS),
+        _ => None,
     };
-    let args = vec![
-        json!(kind),
-        json!(query),
-        json!(need_enabled),
-        json!(clear_input),
-    ];
-    let ret = match driver.execute(WD_FIND_READY_JS, args).await {
-        Ok(ret) => ret,
-        Err(error) => {
-            tracing::trace!(%error, %selector, "JS readiness probe errored");
-            return JsReadyProbe::NotYet;
+    let ret = if let Some(script) = compact_script {
+        match driver.execute(script, vec![json!(query)]).await {
+            Ok(ret) => ret,
+            Err(error) => {
+                tracing::trace!(%error, %selector, "JS readiness probe errored");
+                return JsReadyProbe::NotYet;
+            }
+        }
+    } else {
+        let (need_enabled, clear_input) = match mode {
+            ProbeMode::Visible => (false, false),
+            ProbeMode::VisibleAndClear => (false, true),
+            ProbeMode::Clickable => (true, false),
+        };
+        let args = vec![
+            json!(kind),
+            json!(query),
+            json!(need_enabled),
+            json!(clear_input),
+        ];
+        match driver.execute(WD_FIND_READY_JS, args).await {
+            Ok(ret) => ret,
+            Err(error) => {
+                tracing::trace!(%error, %selector, "JS readiness probe errored");
+                return JsReadyProbe::NotYet;
+            }
         }
     };
     let val = ret.json();
-    let Some(status) = val.get("__sbrs").and_then(Value::as_str) else {
-        return JsReadyProbe::Unsupported;
-    };
-    match status {
-        "ok" => {
-            let Some(el_val) = val.get("el") else {
-                return JsReadyProbe::Unsupported;
-            };
-            let cleared = val.get("cleared").and_then(Value::as_bool).unwrap_or(false);
-            match WebElement::from_json(el_val.clone(), Arc::clone(driver)) {
-                Ok(raw) => JsReadyProbe::Ready(
-                    Element::new(raw, driver.clone(), selector.clone()),
-                    cleared,
-                ),
+    if let Some(status) = val.get("__sbrs").and_then(Value::as_str) {
+        return match status {
+            "ok" => {
+                let Some(el_val) = val.get("el") else {
+                    return JsReadyProbe::Unsupported;
+                };
+                let cleared = val.get("cleared").and_then(Value::as_bool).unwrap_or(false);
+                match WebElement::from_json(el_val.clone(), Arc::clone(driver)) {
+                    Ok(raw) => JsReadyProbe::Ready(
+                        Element::new(raw, driver.clone(), selector.clone()),
+                        cleared,
+                    ),
+                    Err(error) => {
+                        tracing::trace!(%error, %selector, "JS readiness probe element decode failed");
+                        JsReadyProbe::Unsupported
+                    }
+                }
+            }
+            "missing" | "pending" | "invalid" => JsReadyProbe::NotYet,
+            _ => JsReadyProbe::Unsupported,
+        };
+    }
+    if compact_script.is_some() {
+        if val.is_null() || val.is_boolean() || val.is_number() {
+            return JsReadyProbe::NotYet;
+        }
+        if val.is_object() {
+            return match ret.element() {
+                Ok(raw) => {
+                    JsReadyProbe::Ready(Element::new(raw, driver.clone(), selector.clone()), false)
+                }
                 Err(error) => {
                     tracing::trace!(%error, %selector, "JS readiness probe element decode failed");
                     JsReadyProbe::Unsupported
                 }
-            }
+            };
         }
-        "missing" | "pending" | "invalid" => JsReadyProbe::NotYet,
-        _ => JsReadyProbe::Unsupported,
     }
+    JsReadyProbe::Unsupported
 }
 
 async fn probe_webdriver_text(
