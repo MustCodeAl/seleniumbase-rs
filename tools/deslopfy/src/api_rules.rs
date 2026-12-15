@@ -47,11 +47,9 @@ static RULES: [RuleInfo; 5] = [
         "implementing `Deref` on non-smart-pointer wrappers simulates inheritance, obscures method resolution, and violates C-DEREF",
         "remove the `Deref`/`DerefMut` impl and provide explicit accessor methods or `AsRef`/`AsMut`",
     ),
-    // Opt-in until the 4 legacy public `Arc` signatures (`core::allure::attach`,
-    // `TestRun::add_sink`, `Sb::finalizer`, `SbCdp::finalizer`) are migrated.
     RuleInfo::new(
         RULE_SMART_PTR_IN_PUB_SIG,
-        Tier::OptIn,
+        Tier::Default,
         "`Arc<...>` or `Rc<...>` exposed in a public `src/` function signature (R28 / C-SMART-PTR); borrow or expose a `Clone` handle",
         "exposing reference-counted smart pointers in public signatures leaks internal ownership strategy and constrains callers",
         "accept borrowed slices/references (`&T`) or wrap shared state in a cheap `Clone` handle type",

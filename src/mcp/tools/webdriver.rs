@@ -217,6 +217,10 @@ pub(super) async fn start_browser(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
         builder = builder.proxy(proxy);
     }
     let requested_plugins = ctx.with_plugins(|operator| parse_plugins_subset(&args, operator))?;
+    #[cfg_attr(
+        not(feature = "plugins"),
+        expect(unused_mut, reason = "mutated only when plugins feature is enabled")
+    )]
     let mut config = ctx.configure_webdriver_build(builder)?;
     if let Some(subset) = requested_plugins {
         subset.ensure_supported()?;

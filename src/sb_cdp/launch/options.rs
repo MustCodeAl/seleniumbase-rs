@@ -8,7 +8,7 @@ use seleniumbase_rs_plugin::{LaunchSettings, ProfileView};
 use serde_json::{Map, Value};
 
 use super::layers::{AssembledOptions, Layer, Layers, ProxySpec};
-use super::types::{BrowserSource, ProfileMode, Proxy, Redacted};
+use super::types::{BrowserSource, ProfileMode, Proxy, Redacted, WorkerOverrides};
 use crate::base::config::BrowserConfig;
 use crate::base::options::{
     DeviceMetrics, LaunchSwitch, PacUrl, ProxyBypassList, VirtualDisplay, WebRtcPolicy,
@@ -77,6 +77,8 @@ pub struct LaunchOptions {
     /// `--host-resolver-rules` entries, joined into the one switch Chrome reads.
     /// Only plugins set these.
     pub(crate) host_resolver_rules: Vec<String>,
+    pub(crate) worker_init_scripts: Vec<String>,
+    pub(crate) worker_overrides: Option<WorkerOverrides>,
     /// Features to turn off, merged with the library's own into one
     /// `--disable-features` switch. Only plugins set these.
     pub(crate) disable_features: Vec<String>,
@@ -137,6 +139,8 @@ impl LaunchOptions {
             extensions: a.extensions,
             prefs: a.prefs,
             host_resolver_rules: a.host_resolver_rules,
+            worker_init_scripts: a.worker_init_scripts,
+            worker_overrides: a.worker_overrides,
             disable_features: a.disable_features,
             enable_features: a.enable_features,
             disable_quic: a.disable_quic,
@@ -197,6 +201,19 @@ impl LaunchOptions {
     #[must_use]
     pub fn lang(&self) -> Option<&str> {
         self.lang.as_deref()
+    }
+
+    /// JavaScript bootstrap scripts evaluated inside attached worker targets
+    /// (`worker`, `shared_worker`, `service_worker`) before resuming execution.
+    #[must_use]
+    pub fn worker_init_scripts(&self) -> &[String] {
+        &self.worker_init_scripts
+    }
+
+    /// Emulation overrides applied to attached worker targets before resuming.
+    #[must_use]
+    pub fn worker_overrides(&self) -> Option<&WorkerOverrides> {
+        self.worker_overrides.as_ref()
     }
 
     /// The timezone for emulation (`Emulation.setTimezoneOverride`), if set.
@@ -1202,6 +1219,24 @@ impl LaunchOptionsBuilder {
     #[must_use]
     pub fn browser_config(mut self, config: &BrowserConfig) -> Self {
         self.given.config = Layer::from_config(config);
+        self
+    }
+
+    /// Adds a JavaScript bootstrap script evaluated inside every newly attached
+    /// `worker`, `shared_worker`, and `service_worker` target before it resumes
+    /// from `waitForDebuggerOnStart`.
+    #[must_use]
+    pub fn worker_init_script(mut self, script: impl Into<String>) -> Self {
+        self.given.set.worker_init_scripts.push(script.into());
+        self
+    }
+
+    /// Sets emulation overrides (`Emulation.setUserAgentOverride`,
+    /// `setHardwareConcurrencyOverride`, `setLocaleOverride`,
+    /// `setTimezoneOverride`) applied to attached worker targets before they resume.
+    #[must_use]
+    pub fn worker_overrides(mut self, overrides: WorkerOverrides) -> Self {
+        self.given.set.worker_overrides = Some(overrides);
         self
     }
 

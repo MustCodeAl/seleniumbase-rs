@@ -44,7 +44,11 @@ RUN mkdir -p src crates/cdp/src crates/cli/src crates/own-imports/src crates/pla
           examples/gui_pdf/pdf_example.rs examples/gui_pdf/selenium_ide.rs examples/gui_pdf/totp_login.rs \
           examples/workflows/engine_patching.rs examples/workflows/multi_login.rs examples/workflows/record_replay.rs \
           examples/workflows/recorder_test.rs examples/workflows/remaining_helpers.rs \
-          examples/workflows/stealth_fingerprint.rs examples/workflows/stealth_options.rs && \
+          examples/workflows/stealth_fingerprint.rs examples/workflows/stealth_options.rs \
+          examples/workflows/multi_browser.rs examples/workflows/firefox_bidi.rs \
+          examples/workflows/accessibility_audit.rs examples/workflows/cdp_advanced.rs \
+          examples/workflows/plugins_and_mcp.rs examples/workflows/offline_mocks.rs \
+          tests/firefox_bidi_live.rs tests/multi_browser_live.rs && \
     echo 'fn main() {}' > crates/cli/src/sbrs.rs && \
     echo 'fn main() {}' > crates/cli/src/mcp_server.rs && \
     echo 'fn main() {}' > crates/cli/src/sbrs_dev.rs

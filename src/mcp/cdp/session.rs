@@ -120,6 +120,10 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     }
     let requested_plugins =
         ctx.with_plugins(|operator| crate::mcp::webdriver::parse_plugins_subset(&args, operator))?;
+    #[cfg_attr(
+        not(feature = "plugins"),
+        expect(unused_mut, reason = "mutated only when plugins feature is enabled")
+    )]
     let mut options = ctx.configure_cdp_launch(options, use_chromium)?;
     if let Some(subset) = requested_plugins {
         subset.ensure_supported()?;

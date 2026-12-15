@@ -1,0 +1,899 @@
+use super::*;
+
+impl ContextCore {
+    /// Creates a new isolated context core handle.
+    pub(crate) fn new(
+        browser: BrowserCore,
+        id: Arc<str>,
+        credentials: Option<Credentials>,
+    ) -> Self {
+        Self {
+            data: ContextData {
+                browser,
+                id,
+                credentials,
+                pages: Arc::new(StdMutex::new(Vec::new())),
+                #[cfg(feature = "plugins")]
+                gone: Arc::new(AtomicBool::new(false)),
+            },
+        }
+    }
+
+    /// Underlying shared context data.
+    pub(crate) fn data(&self) -> &ContextData {
+        &self.data
+    }
+
+    /// Whether any tab has been opened through this context.
+    pub(crate) fn has_pages(&self) -> bool {
+        !locked(&self.data.pages).is_empty()
+    }
+
+    /// Notes a tab id created inside this context.
+    pub(crate) fn record_page(&self, id: &str) {
+        locked(&self.data.pages).push(id.to_owned());
+    }
+
+    /// Drains and returns all recorded tab ids.
+    pub(crate) fn drain_pages(&self) -> Vec<String> {
+        locked(&self.data.pages).drain(..).collect()
+    }
+
+    /// Disposes the DevTools context and cleans up tracked tabs and proxy routes.
+    pub(crate) async fn dispose_base(&self) -> Result<(), SeleniumBaseError> {
+        let outcome = self
+            .data
+            .browser
+            .execute(
+                "Target.disposeBrowserContext",
+                json!({ "browserContextId": &*self.data.id }),
+            )
+            .await
+            .map(drop);
+        for id in self.drain_pages() {
+            self.data.browser.forget_page(&id);
+        }
+        locked(&self.data.browser.inner().context_routes).remove(&*self.data.id);
+        outcome
+    }
+}
+
+/// Shared data for a browser tab handle.
+#[derive(Debug, Clone)]
+pub(crate) struct TabData {
+    pub(crate) browser: BrowserCore,
+    pub(crate) id: Arc<str>,
+    pub(crate) session: Arc<str>,
+    pub(crate) timeout: Duration,
+    pub(crate) skip_reason: Arc<StdMutex<Option<String>>>,
+}
+
+/// Low-level handle to a single browser tab, independent of high-level feature modules.
+#[derive(Debug, Clone)]
+pub(crate) struct TabCore {
+    data: TabData,
+}
+
+impl TabCore {
+    /// Creates a new tab core handle.
+    pub(crate) fn new(
+        browser: BrowserCore,
+        id: Arc<str>,
+        session: Arc<str>,
+        timeout: Duration,
+    ) -> Self {
+        Self {
+            data: TabData {
+                browser,
+                id,
+                session,
+                timeout,
+                skip_reason: Arc::new(StdMutex::new(None)),
+            },
+        }
+    }
+
+    /// Underlying shared tab data.
+    pub(crate) fn data(&self) -> &TabData {
+        &self.data
+    }
+
+    /// Marks the current test as skipped with `reason`.
+    pub(crate) fn skip_test(&self, reason: &str) -> Result<(), SeleniumBaseError> {
+        *locked(&self.data.skip_reason) = Some(reason.to_owned());
+        Err(SeleniumBaseError::test_lifecycle(format!(
+            "test skipped: {reason}"
+        )))
+    }
+
+    /// Whether [`skip_test`](Self::skip_test) marked this page's test skipped.
+    pub(crate) fn is_skipped(&self) -> bool {
+        locked(&self.data.skip_reason).is_some()
+    }
+
+    /// The reason recorded by [`skip_test`](Self::skip_test), if any.
+    pub(crate) fn skip_reason(&self) -> Option<String> {
+        locked(&self.data.skip_reason).clone()
+    }
+
+    /// Takes and clears any skip reason recorded on this tab.
+    pub(crate) fn take_skip_reason(&self) -> Option<String> {
+        locked(&self.data.skip_reason).take()
+    }
+
+    /// Default action/wait timeout for this tab handle.
+    pub(crate) fn timeout(&self) -> Duration {
+        self.data.timeout
+    }
+
+    /// Returns a cloned handle with `timeout`.
+    pub(crate) fn with_timeout(&self, timeout: Duration) -> Self {
+        let mut data = self.data.clone();
+        data.timeout = timeout;
+        Self { data }
+    }
+
+    /// Sends a raw protocol command to this tab's session.
+    pub(crate) async fn execute(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, SeleniumBaseError> {
+        self.data
+            .browser
+            .inner()
+            .client
+            .send(method, params, Some(&self.data.session))
+            .await
+    }
+
+    /// Sends multiple commands to this tab in order.
+    pub(crate) async fn execute_ordered(
+        &self,
+        commands: Vec<(&str, Value)>,
+    ) -> Result<Vec<Value>, SeleniumBaseError> {
+        self.data
+            .browser
+            .inner()
+            .client
+            .send_ordered(commands, Some(&self.data.session))
+            .await
+    }
+
+    /// Subscribes to protocol events from this tab.
+    pub(crate) fn events(&self) -> Events {
+        self.data
+            .browser
+            .events()
+            .for_session_arc(Arc::clone(&self.data.session))
+    }
+
+    /// Sends a command to an explicit session (the tab's own or an out-of-process frame's).
+    pub(crate) async fn send_to(
+        &self,
+        session: &str,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, SeleniumBaseError> {
+        self.data
+            .browser
+            .inner()
+            .client
+            .send(method, params, Some(session))
+            .await
+    }
+
+    /// Evaluates a JavaScript expression on this tab.
+    pub(crate) async fn evaluate(&self, expression: &str) -> Result<Value, SeleniumBaseError> {
+        let stripped = without_final_return_cow(expression);
+        self.eval_in_target_with(&self.data.session, None, String::new, || {
+            Ok(stripped.as_ref().to_owned())
+        })
+        .await
+    }
+
+    /// Evaluates a JavaScript expression and deserialises the result as `T`.
+    pub(crate) async fn evaluate_as<T: DeserializeOwned>(
+        &self,
+        expression: &str,
+    ) -> Result<T, SeleniumBaseError> {
+        Ok(serde_json::from_value(self.evaluate(expression).await?)?)
+    }
+
+    /// Evaluates `expression` with locator error labelling in the main document.
+    pub(crate) async fn eval_labelled(
+        &self,
+        label: &str,
+        expression: &str,
+    ) -> Result<Value, SeleniumBaseError> {
+        self.eval_in_target(&self.data.session, None, label, expression)
+            .await
+    }
+
+    /// Evaluates a lazily built script in the main document, building `label` only on error.
+    pub(crate) async fn eval_lazy_with(
+        &self,
+        label: impl Fn() -> String,
+        build: impl Fn() -> Result<String, SeleniumBaseError>,
+    ) -> Result<Value, SeleniumBaseError> {
+        self.eval_in_target_with(&self.data.session, None, label, build)
+            .await
+    }
+
+    /// Evaluates `expression` in `session` and optional isolated `context`, installing `__sbcdp` on demand.
+    pub(crate) async fn eval_in_target(
+        &self,
+        session: &str,
+        context: Option<i64>,
+        label: &str,
+        expression: &str,
+    ) -> Result<Value, SeleniumBaseError> {
+        self.eval_in_target_with(
+            session,
+            context,
+            || label.to_owned(),
+            || Ok(expression.to_owned()),
+        )
+        .await
+    }
+
+    async fn eval_in_target_with(
+        &self,
+        session: &str,
+        context: Option<i64>,
+        label: impl Fn() -> String,
+        build: impl Fn() -> Result<String, SeleniumBaseError>,
+    ) -> Result<Value, SeleniumBaseError> {
+        let expression = build()?;
+        match self
+            .eval_once_in_owned(session, context, &label, expression)
+            .await
+        {
+            Err(error)
+                if error
+                    .cdp_driver_message()
+                    .is_some_and(|message| message.contains("__sbcdp is not defined")) =>
+            {
+                let mut params = Map::with_capacity(1 + usize::from(context.is_some()));
+                params.insert("expression".to_owned(), Value::String(HELPER_JS.to_owned()));
+                if let Some(id) = context {
+                    params.insert("contextId".to_owned(), Value::from(id));
+                }
+                self.send_to(session, "Runtime.evaluate", Value::Object(params))
+                    .await?;
+                let retry_expression = build()?;
+                self.eval_once_in_owned(session, context, &label, retry_expression)
+                    .await
+            }
+            other => other,
+        }
+    }
+
+    async fn eval_once_in_owned(
+        &self,
+        session: &str,
+        context: Option<i64>,
+        label: &impl Fn() -> String,
+        expression: String,
+    ) -> Result<Value, SeleniumBaseError> {
+        let mut params = Map::with_capacity(4 + usize::from(context.is_some()));
+        params.insert("expression".to_owned(), Value::String(expression));
+        params.insert("returnByValue".to_owned(), Value::Bool(true));
+        params.insert("awaitPromise".to_owned(), Value::Bool(true));
+        params.insert("userGesture".to_owned(), Value::Bool(true));
+        if let Some(id) = context {
+            params.insert("contextId".to_owned(), Value::from(id));
+        }
+        let mut response = self
+            .send_to(session, "Runtime.evaluate", Value::Object(params))
+            .await?;
+        if let Some(details) = response.get("exceptionDetails") {
+            let description = details["exception"]["description"]
+                .as_str()
+                .or_else(|| details["text"].as_str())
+                .unwrap_or("script error");
+            let label_text = label();
+            return Err(map_script_error(&label_text, description));
+        }
+        Ok(response
+            .get_mut("result")
+            .and_then(|result| result.get_mut("value"))
+            .map_or(Value::Null, Value::take))
+    }
+
+    async fn string_of(&self, expression: &str) -> Result<String, SeleniumBaseError> {
+        Ok(match self.evaluate(expression).await? {
+            Value::String(text) => text,
+            Value::Null => String::new(),
+            other => other.to_string(),
+        })
+    }
+
+    /// Repeats `check` until it returns `true` or `timeout` elapses, ignoring navigation races.
+    pub(crate) async fn poll<F, Fut>(
+        &self,
+        timeout: Duration,
+        mut check: F,
+    ) -> Result<bool, SeleniumBaseError>
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = Result<bool, SeleniumBaseError>>,
+    {
+        let deadline = Instant::now() + timeout;
+        loop {
+            match check().await {
+                Ok(true) => return Ok(true),
+                Ok(false) => {}
+                Err(error) if error.cdp_driver_message().is_some_and(is_navigation_race) => {}
+                Err(error) => return Err(error),
+            }
+            if Instant::now() >= deadline {
+                return Ok(false);
+            }
+            tokio::time::sleep(POLL_INTERVAL).await;
+        }
+    }
+
+    /// Sends `Page.navigate` to `url` and waits for completion.
+    pub(crate) async fn load(&self, url: String) -> Result<(), SeleniumBaseError> {
+        let mut events = self.events();
+        let response = self.execute("Page.navigate", json!({ "url": url })).await?;
+        if let Some(error) = response["errorText"].as_str() {
+            return if error == "net::ERR_ABORTED" {
+                Ok(())
+            } else {
+                Err(SeleniumBaseError::navigation(url, error))
+            };
+        }
+        if response.get("loaderId").is_none() {
+            return Ok(());
+        }
+        self.await_load_event(&mut events).await
+    }
+
+    /// Reloads the tab while keeping the browser cache.
+    pub(crate) async fn reload(&self) -> Result<(), SeleniumBaseError> {
+        self.reload_with(ReloadCache::UseCache).await
+    }
+
+    /// Reloads the tab while bypassing the browser cache.
+    pub(crate) async fn hard_reload(&self) -> Result<(), SeleniumBaseError> {
+        self.reload_with(ReloadCache::BypassCache).await
+    }
+
+    async fn reload_with(&self, cache: ReloadCache) -> Result<(), SeleniumBaseError> {
+        let mut events = self.events();
+        let ignore_cache = matches!(cache, ReloadCache::BypassCache);
+        self.execute("Page.reload", json!({ "ignoreCache": ignore_cache }))
+            .await?;
+        self.await_load_event(&mut events).await
+    }
+
+    /// Steps browser history back or forward by `delta`.
+    pub(crate) async fn step_history(&self, delta: i64) -> Result<(), SeleniumBaseError> {
+        let history = self.execute("Page.getNavigationHistory", json!({})).await?;
+        let target = history["currentIndex"].as_i64().unwrap_or(0) + delta;
+        let Some(entry) = usize::try_from(target)
+            .ok()
+            .and_then(|index| history["entries"].as_array()?.get(index))
+        else {
+            return Ok(());
+        };
+        let expected = entry["url"].as_str().unwrap_or_default().to_owned();
+        let before = self.url().await?;
+        self.execute(
+            "Page.navigateToHistoryEntry",
+            json!({ "entryId": entry["id"] }),
+        )
+        .await?;
+        let arrived = self
+            .poll(NAVIGATION_TIMEOUT, || async {
+                let url = self.url().await?;
+                let complete = self.evaluate("document.readyState").await? == "complete";
+                Ok(complete && (url == expected || url != before))
+            })
+            .await?;
+        if arrived {
+            Ok(())
+        } else {
+            Err(SeleniumBaseError::navigation(
+                expected,
+                "the page did not finish loading",
+            ))
+        }
+    }
+
+    async fn await_load_event(&self, events: &mut Events) -> Result<(), SeleniumBaseError> {
+        match events
+            .wait_for("Page.loadEventFired", NAVIGATION_TIMEOUT)
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(error) if error.is_wait_timeout() => self.wait_for_ready_state(LOAD_FALLBACK).await,
+            Err(other) => Err(other),
+        }
+    }
+
+    /// Waits until `document.readyState == "complete"`.
+    pub(crate) async fn wait_for_load(&self) -> Result<(), SeleniumBaseError> {
+        self.wait_for_ready_state(NAVIGATION_TIMEOUT).await
+    }
+
+    async fn wait_for_ready_state(&self, timeout: Duration) -> Result<(), SeleniumBaseError> {
+        let ready = self
+            .poll(timeout, || async {
+                Ok(self.evaluate("document.readyState").await? == "complete")
+            })
+            .await?;
+        if ready {
+            Ok(())
+        } else {
+            Err(SeleniumBaseError::wait_timeout(
+                "document.readyState to be complete",
+                Some(timeout),
+            ))
+        }
+    }
+
+    /// Waits until `expression` evaluates to truthy within `self.data.timeout`.
+    pub(crate) async fn wait_for_function(
+        &self,
+        expression: &str,
+    ) -> Result<(), SeleniumBaseError> {
+        let wrapped = format!("!!({expression})");
+        let satisfied = self
+            .poll(self.data.timeout, || async {
+                Ok(self.evaluate(&wrapped).await? == Value::Bool(true))
+            })
+            .await?;
+        if satisfied {
+            Ok(())
+        } else {
+            Err(SeleniumBaseError::wait_timeout(
+                format!("`{expression}` to be truthy"),
+                Some(self.data.timeout),
+            ))
+        }
+    }
+
+    /// The tab's current URL.
+    pub(crate) async fn url(&self) -> Result<String, SeleniumBaseError> {
+        self.string_of("window.location.href").await
+    }
+
+    /// The tab's title.
+    pub(crate) async fn title(&self) -> Result<String, SeleniumBaseError> {
+        self.string_of("document.title").await
+    }
+
+    /// The document's current outer HTML.
+    pub(crate) async fn content(&self) -> Result<String, SeleniumBaseError> {
+        self.string_of("document.documentElement.outerHTML").await
+    }
+
+    /// CSS selector for the active element.
+    pub(crate) async fn active_element_css(&self) -> Result<String, SeleniumBaseError> {
+        let script = format!(
+            "(function () {{\n{}\n}})()",
+            crate::js_code::active_css_js::ACTIVE_CSS_JS
+        );
+        self.string_of(&script).await
+    }
+
+    /// The browser's `User-Agent`.
+    pub(crate) async fn user_agent(&self) -> Result<String, SeleniumBaseError> {
+        self.string_of("navigator.userAgent").await
+    }
+
+    /// The current document origin.
+    pub(crate) async fn origin(&self) -> Result<String, SeleniumBaseError> {
+        self.string_of("window.location.origin").await
+    }
+
+    /// The browser language.
+    pub(crate) async fn locale_code(&self) -> Result<String, SeleniumBaseError> {
+        self.string_of("navigator.language || navigator.languages[0]")
+            .await
+    }
+
+    /// Screen rectangle for this tab's display.
+    pub(crate) async fn screen_rect(&self) -> Result<ScreenRect, SeleniumBaseError> {
+        self.evaluate_as(
+            "({ width: screen.width, height: screen.height, \
+             availWidth: screen.availWidth, availHeight: screen.availHeight, \
+             availLeft: screen.availLeft || 0, availTop: screen.availTop || 0, \
+             colorDepth: screen.colorDepth, pixelDepth: screen.pixelDepth })",
+        )
+        .await
+    }
+
+    /// Clicks `document.activeElement` via DOM `.click()`.
+    pub(crate) async fn click_active_element(&self) -> Result<(), SeleniumBaseError> {
+        self.evaluate("document.activeElement.click()").await?;
+        Ok(())
+    }
+
+    /// Returns uncaught script errors collected on the current document.
+    pub(crate) async fn js_errors(&self) -> Result<Vec<String>, SeleniumBaseError> {
+        self.evaluate_as("__sbcdp.errors.slice()").await
+    }
+
+    /// Fails if the document has recorded any uncaught script errors.
+    pub(crate) async fn assert_no_js_errors(&self) -> Result<(), SeleniumBaseError> {
+        let errors = self.js_errors().await?;
+        match errors.as_slice() {
+            [] => Ok(()),
+            [only] => Err(SeleniumBaseError::assertion_failed(format!(
+                "JS error detected: {only}"
+            ))),
+            [first, rest @ ..] => Err(SeleniumBaseError::assertion_failed(format!(
+                "JS error detected: {first} (and {} more)",
+                rest.len()
+            ))),
+        }
+    }
+
+    /// Whether `navigator.onLine` is `true`.
+    pub(crate) async fn is_online(&self) -> Result<bool, SeleniumBaseError> {
+        Ok(self.evaluate("navigator.onLine").await? == Value::Bool(true))
+    }
+
+    /// Describes this tab: id, URL, and title.
+    pub(crate) async fn info(&self) -> Result<PageInfo, SeleniumBaseError> {
+        Ok(PageInfo {
+            id: self.data.id.to_string(),
+            url: self.url().await?,
+            title: self.title().await?,
+        })
+    }
+
+    /// Brings the tab to the foreground.
+    pub(crate) async fn bring_to_front(&self) -> Result<(), SeleniumBaseError> {
+        self.execute("Page.bringToFront", json!({})).await?;
+        Ok(())
+    }
+
+    /// Closes this tab and waits until the target list drops it.
+    pub(crate) async fn close(&self) -> Result<(), SeleniumBaseError> {
+        self.data
+            .browser
+            .execute("Target.closeTarget", json!({ "targetId": &*self.data.id }))
+            .await?;
+        self.data.browser.forget_page(&self.data.id);
+        poll_until(CLOSE_WAIT, RetryPolicy::every(CLOSE_POLL), || async {
+            match self.data.browser.list_pages().await {
+                Ok(pages) if pages.iter().any(|page| page.id == *self.data.id) => None,
+                _ => Some(()),
+            }
+        })
+        .await;
+        Ok(())
+    }
+
+    /// Scrolls the page.
+    pub(crate) async fn scroll(&self, to: Scroll) -> Result<(), SeleniumBaseError> {
+        let script = match to {
+            Scroll::Top => "window.scrollTo(0, 0)".to_owned(),
+            Scroll::Bottom => {
+                "window.scrollTo(0, document.documentElement.scrollHeight)".to_owned()
+            }
+            Scroll::To(y) => format!("window.scrollTo(0, {y})"),
+            Scroll::By(dy) => format!("window.scrollBy(0, {dy})"),
+            Scroll::PageDown(percent) => {
+                format!("window.scrollBy(0, window.innerHeight * {percent} / 100)")
+            }
+            Scroll::PageUp(percent) => {
+                format!("window.scrollBy(0, -window.innerHeight * {percent} / 100)")
+            }
+        };
+        self.evaluate(&script).await?;
+        Ok(())
+    }
+
+    /// Captures the viewport as PNG bytes.
+    pub(crate) async fn screenshot(&self) -> Result<Vec<u8>, SeleniumBaseError> {
+        let response = self
+            .execute("Page.captureScreenshot", json!({ "format": "png" }))
+            .await?;
+        decode_payload(&response, CaptureKind::Screenshot)
+    }
+
+    /// Renders the page to PDF bytes.
+    pub(crate) async fn pdf(&self) -> Result<Vec<u8>, SeleniumBaseError> {
+        let response = self
+            .execute("Page.printToPDF", json!({ "printBackground": true }))
+            .await?;
+        decode_payload(&response, CaptureKind::Pdf)
+    }
+
+    /// DevTools endpoint of the owning browser.
+    pub(crate) fn devtools_endpoint(&self) -> DevToolsEndpoint {
+        self.data.browser.devtools_endpoint()
+    }
+
+    /// DevTools endpoint and target id tuple.
+    pub(crate) fn devtools_target(&self) -> (DevToolsEndpoint, String) {
+        (
+            self.data.browser.devtools_endpoint(),
+            self.data.id.to_string(),
+        )
+    }
+
+    /// Returns whether another tab shares this target id.
+    #[cfg(feature = "mcp-server")]
+    pub(crate) fn is_same_target(&self, other: &TabCore) -> bool {
+        self.data.id == other.data.id
+    }
+
+    /// Registers an active trace sink on this tab.
+    pub(crate) fn register_trace(&self, sink: Arc<dyn TraceSink>) {
+        locked(&self.data.browser.inner().traces).insert(self.data.id.to_string(), sink);
+    }
+
+    /// Removes the trace sink from this tab if its `uid` matches.
+    pub(crate) fn unregister_trace(&self, uid: u64) {
+        let mut traces = locked(&self.data.browser.inner().traces);
+        if traces
+            .get(&*self.data.id)
+            .is_some_and(|sink| sink.uid() == uid)
+        {
+            traces.remove(&*self.data.id);
+        }
+    }
+
+    /// Returns the running trace sink for this tab, if any.
+    pub(crate) fn running_trace(&self) -> Option<Arc<dyn TraceSink>> {
+        locked(&self.data.browser.inner().traces)
+            .get(&*self.data.id)
+            .map(Arc::clone)
+    }
+
+    /// Runs `body` as one traced action if a trace is active on this tab.
+    pub(crate) async fn traced<T, F>(
+        &self,
+        name: &'static str,
+        selector: impl FnOnce() -> String,
+        detail: impl FnOnce() -> Option<String>,
+        body: F,
+    ) -> Result<T, SeleniumBaseError>
+    where
+        F: Future<Output = Result<T, SeleniumBaseError>>,
+    {
+        let Some(state) = self.running_trace() else {
+            return body.await;
+        };
+        let Some(id) = state.begin() else {
+            return body.await;
+        };
+        let start_ms = state.now_ms();
+        let result = body.await;
+        let action = TracedAction {
+            id,
+            name,
+            selector: cut(&selector(), MAX_TEXT_CHARS),
+            detail: detail().map(|text| cut(&text, MAX_TEXT_CHARS)),
+            start_ms,
+            end_ms: state.now_ms(),
+            ok: result.is_ok(),
+            error: result.as_ref().err().map(error_text),
+        };
+        state.finish(self, action).await;
+        result
+    }
+
+    /// Records an open JavaScript dialog for this tab.
+    pub(in crate::sb_cdp) fn record_open_dialog(&self, dialog: PendingDialog) {
+        locked(&self.data.browser.inner().open_dialogs).insert(self.data.id.to_string(), dialog);
+    }
+
+    /// Takes any open JavaScript dialog recorded for this tab.
+    pub(in crate::sb_cdp) fn take_open_dialog(&self) -> Option<PendingDialog> {
+        locked(&self.data.browser.inner().open_dialogs).remove(&*self.data.id)
+    }
+
+    /// Appends typed text to a recorded open prompt dialog on this tab.
+    pub(crate) fn append_dialog_text(&self, text: &str) -> bool {
+        let mut guard = locked(&self.data.browser.inner().open_dialogs);
+        if let Some(dialog) = guard.get_mut(&*self.data.id)
+            && dialog.kind == "prompt"
+        {
+            dialog.typed.get_or_insert_with(String::new).push_str(text);
+            return true;
+        }
+        false
+    }
+
+    /// Disables Fetch interception while restoring proxy auth Fetch handling if needed.
+    pub(crate) async fn end_interception(&self) -> Result<(), SeleniumBaseError> {
+        let auth = self.data.browser.proxy_auth();
+        auth.clear_intercepted(&self.data.session);
+        self.execute("Fetch.disable", json!({})).await?;
+        if auth.handles_auth(&self.data.session) {
+            self.execute(
+                "Fetch.enable",
+                json!({ "handleAuthRequests": true, "patterns": [{ "urlPattern": "*" }] }),
+            )
+            .await?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+enum CaptureKind {
+    Screenshot,
+    Pdf,
+}
+
+impl CaptureKind {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Screenshot => "screenshot",
+            Self::Pdf => "PDF",
+        }
+    }
+
+    fn error_kind(self, message: String) -> ErrorKind {
+        match self {
+            Self::Screenshot => ErrorKind::Screenshot(message),
+            Self::Pdf => ErrorKind::Pdf(message),
+        }
+    }
+}
+
+fn decode_payload(response: &Value, kind: CaptureKind) -> Result<Vec<u8>, SeleniumBaseError> {
+    let what = kind.label();
+    let data = response["data"].as_str().ok_or_else(|| {
+        SeleniumBaseError::from(kind.error_kind(format!("the browser returned no {what} data")))
+    })?;
+    base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|e| {
+            SeleniumBaseError::new(
+                kind.error_kind(format!("the {what} data was not valid base64: {e:#}")),
+                e,
+            )
+        })
+}
+
+fn map_script_error(label: &str, description: &str) -> SeleniumBaseError {
+    let first_line = |rest: &str| rest.lines().next().unwrap_or_default().to_owned();
+    if description.contains("sbcdp:not-found") {
+        return SeleniumBaseError::element_not_found(label);
+    }
+    if let Some(rest) = description.split("sbcdp:not-interactable:").nth(1) {
+        return SeleniumBaseError::element_not_interactable(label, first_line(rest));
+    }
+    if let Some(rest) = description.split("sbcdp:no-option:").nth(1) {
+        return SeleniumBaseError::invalid_selector(format!(
+            "no such option in {label}: {}",
+            first_line(rest)
+        ));
+    }
+    if description.contains("is not a valid selector")
+        || description.contains("is not a valid XPath expression")
+        || description.contains("sbcdp:bad-selector:")
+    {
+        let reason = first_line(description);
+        return SeleniumBaseError::invalid_selector(if label.is_empty() {
+            reason
+        } else {
+            format!("{label}: {reason}")
+        });
+    }
+    SeleniumBaseError::cdp_driver(description.lines().next().unwrap_or(description))
+}
+
+fn without_final_return_cow(expression: &str) -> Cow<'_, str> {
+    let expression = expression.trim();
+    let (head, last) = match expression.rsplit_once('\n') {
+        Some((head, last)) => (Some(head), last),
+        None => (None, expression),
+    };
+    let Some(rest) = last.trim().strip_prefix("return ") else {
+        return Cow::Borrowed(expression);
+    };
+    match head {
+        Some(head) => Cow::Owned(format!("{head}\n{rest}").trim().to_owned()),
+        None => Cow::Borrowed(rest.trim()),
+    }
+}
+
+/// `expression` without the `return ` that starts its last line.
+pub(crate) fn without_final_return(expression: &str) -> String {
+    without_final_return_cow(expression).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn element_problems_in_scripts_become_typed_errors() {
+        assert!(
+            matches!(map_script_error("#login", "Error: sbcdp:not-found\n    at one").into_kind(), ErrorKind::ElementNotFound{ ref selector, .. } if selector == "#login")
+        );
+        assert!(
+            matches!(map_script_error("#hidden", "Error: sbcdp:not-interactable:the element has no size").into_kind(), ErrorKind::ElementNotInteractable{ ref selector, ref reason }
+            if selector == "#hidden" && reason == "the element has no size")
+        );
+        assert!(matches!(
+            map_script_error("select", "Error: sbcdp:no-option:text=Mars").into_kind(),
+            ErrorKind::InvalidSelector(_)
+        ));
+    }
+
+    #[test]
+    fn invalid_selectors_become_selector_errors() {
+        for description in [
+            "SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'div[' is not a valid selector.\n    at query",
+            "SyntaxError: Failed to execute 'evaluate' on 'Document': The string '//[' is not a valid XPath expression.",
+            "Error: sbcdp:bad-selector:regex",
+        ] {
+            assert!(
+                matches!(map_script_error("div[", description).into_kind(), ErrorKind::InvalidSelector(ref m) if m.starts_with("div[: ")),
+                "{description}"
+            );
+        }
+    }
+
+    #[test]
+    fn ordinary_script_errors_keep_only_their_first_line() {
+        let error = map_script_error(
+            "",
+            "ReferenceError: nope is not defined\n    at <anonymous>:1:1",
+        );
+        assert!(
+            matches!(error.kind(), ErrorKind::CdpDriver(m) if m == "ReferenceError: nope is not defined")
+        );
+    }
+
+    #[test]
+    fn a_leading_return_on_the_last_line_is_dropped_like_python_does() {
+        assert_eq!(without_final_return("return 1"), "1");
+        assert_eq!(without_final_return("  return  1 + 1;  "), "1 + 1;");
+        assert_eq!(
+            without_final_return("const a = 1;\n  return a;\n"),
+            "const a = 1;\na;"
+        );
+    }
+
+    #[test]
+    fn other_scripts_are_left_as_they_are() {
+        for script in [
+            "document.title",
+            "returned",
+            "return;",
+            "(() => {\n  return 5;\n})()",
+        ] {
+            assert_eq!(without_final_return(script), script.trim());
+        }
+    }
+
+    #[test]
+    fn only_page_teardown_errors_count_as_navigation_races() {
+        assert!(is_navigation_race(
+            "Runtime.evaluate: Execution context was destroyed."
+        ));
+        assert!(is_navigation_race("Target closed"));
+        assert!(!is_navigation_race("TypeError: x is not a function"));
+    }
+
+    #[test]
+    fn capture_payloads_are_decoded_and_bad_ones_rejected() {
+        assert_eq!(
+            decode_payload(&json!({ "data": "aGk=" }), CaptureKind::Screenshot).unwrap(),
+            b"hi"
+        );
+        assert!(decode_payload(&json!({}), CaptureKind::Screenshot).is_err());
+        assert!(
+            decode_payload(
+                &json!({ "data": "!!not base64!!" }),
+                CaptureKind::Screenshot
+            )
+            .is_err()
+        );
+    }
+}
