@@ -196,6 +196,12 @@ All four SeleniumBase implementations across Rust and Python (Pure CDP and WebDr
 
 {/* bench:END:multi-engine-matrix */}
 
+<Note>
+
+**Default feature parity on startup and screenshots:** `benches/cdp_latency.rs` launches `sb_cdp` with its default out-of-the-box configuration (stealth init scripts, UA and Client Hints overrides, focus emulation, profile prefs, and `Page`/`Runtime`/`DOM`/`Network` domain setup). Bare `puppeteer-core` skips all of that setup and finishes only **38 ms** ahead on headless launch (`428.5 ms` vs. `466.6 ms`), while `sb_cdp` beats all three Playwright runtimes (`476.8` to `516.0 ms`) and all four WebDriver engines (`538.2` to `818.1 ms`). On headed viewport screenshots below, Puppeteer and Playwright default to an `800×600` viewport (`33.2` to `33.7 ms`), whereas `sb_cdp`, `BaseCase`, and Selenium capture the full Xvfb window (`48.8` to `49.9 ms`, one extra display frame for PNG encoding).
+
+</Note>
+
 ## Headed comparison by engine family
 
 The same ten engines run in headed mode (`--headed` or `SB_BENCH_HEADED=1`;
