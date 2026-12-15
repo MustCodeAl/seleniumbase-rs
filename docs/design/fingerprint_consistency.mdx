@@ -4,7 +4,7 @@ title: "Design: fingerprint consistency"
 
 # Fingerprint consistency
 
-Status: **implemented and extended for multi-browser spoofing in v0.16.5**
+Status: **implemented and extended for multi-browser spoofing through v0.17.0**
 (`CHANGELOG.md`, `seleniumbase-rs-stealth`). The fingerprint, capture, and
 evasion modules cited as `src/evasion/*` in the historical inventory below moved
 into the unified 4-layer [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
@@ -12,7 +12,18 @@ crate (`identity` and `client` layers, plus `network` and `session`), building
 on the [identity API](/stealth/api/identity/overview) and
 [capture diagnostics](/stealth/api/identity/profile-payloads-capture).
 
-## v0.16.5 multi-browser and Client Hints update
+## v0.17.0 multi-browser, Client Hints, and worker/mobile consistency update
+
+- **Dynamic live-browser alignment and mobile PDF viewer closure**: unpinned
+  personas auto-align UA, `core_version`, and Client Hints to the live browser
+  via `BrowserVersion` / `apply_fingerprint_aligned`; Chromium's
+  `StealthLaunchHook` sets `plugins.always_open_pdf_externally = true` (and
+  Firefox sets `pdfjs.disabled = true`) for mobile personas, closing
+  `plugins_vs_device` (4/4 live-Chrome personas pass
+  `fingerprint_consistency_chrome`: Linux, macOS, Windows, Android). Worker
+  scope (`WorkerOverrides` + `StealthScriptBundle::worker_script`) wires
+  `hardwareConcurrency`, `deviceMemory`, timezone, and Client Hints into
+  workers.
 
 - **Chrome 159 catalog and GREASE Client Hints**: `identity::fingerprint::catalog`
   sets `CURRENT_STABLE_MAJOR` and `PRESET_CHROMIUM_MAJOR` to `159`

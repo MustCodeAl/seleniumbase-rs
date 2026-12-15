@@ -3,17 +3,17 @@ title: "Design: security hardening plan"
 sidebarTitle: "Security hardening plan"
 ---
 
-Status: **completed (shipped by v0.16.5)**. Originally written as an eight-step
+Status: **completed (verified through v0.17.0)**. Originally written as an eight-step
 implementation plan on branch `lane/sec-2` (from `2327ffb8`, 2026-11-07) based
 on the GitLab Advanced SAST report of pipeline 3039131874 (commit `266bd5f5`).
 The historical plan and baseline table are preserved below for reference.
 
-## Outcome in v0.16.5 (all 8 steps complete)
+## Outcome through v0.17.0 (all 8 steps complete)
 
-Every item from the eight-step plan is implemented and verified in the v0.16.5
+Every item from the eight-step plan is implemented and verified in the v0.17.0
 tree:
 
-| Step | Scope | v0.16.5 implementation in code |
+| Step | Scope | v0.17.0 implementation in code |
 |---|---|---|
 | 1 | GitLab Advanced SAST triage | Recorded in [SAST triage](/design/security_triage) (`docs/design/security_triage.mdx`), with all 81 findings classified by source and sink and untrusted path confinements documented. |
 | 2 | XPath recursion and branch limits | `src/foundation/base/selectors/xpath.rs` bounds group nesting at `MAX_GROUP_DEPTH = 64` (returning root-anchored past the limit so hostile inputs run in linear time and bounded stack) and caps alternatives at `MAX_XPATH_ALTERNATIVES = 16`, covered by `src/foundation/base/selectors/tests.rs`. |
