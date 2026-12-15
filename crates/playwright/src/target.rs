@@ -74,7 +74,13 @@ impl private::TargetAttachment for Page {
             hints: TabHints {
                 target_id: Some(target_id),
                 // A tab that cannot say its URL is still found by its id.
-                url: self.url().await.ok(),
+                url: match self.url().await {
+                    Ok(url) => Some(url),
+                    Err(error) => {
+                        error.log_in_context("playwright_target_url");
+                        None
+                    }
+                },
             },
             timeout: self.timeout(),
         })
