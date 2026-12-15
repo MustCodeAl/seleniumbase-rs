@@ -28,6 +28,7 @@ fi
 synced_targets=(
   "README.md"
   "llms.txt"
+  "context7.json"
   "CONTRIBUTING.md"
   "docs/concepts/architecture.mdx"
   "docs/ecosystem/mcp/server.mdx"
@@ -48,7 +49,10 @@ synced_targets=(
 
 if [ "${SBRS_HOOK_CHECK_ONLY:-0}" = "1" ]; then
   python3 -I -B scripts/sync_docs_metadata.py --check
+python3 -m json.tool docs/docs.json > /dev/null
+python3 -m json.tool context7.json > /dev/null
   python3 -m json.tool docs/docs.json > /dev/null
+  python3 -m json.tool context7.json > /dev/null
   python3 -I -B tools/docs_layout_tree.py --check
   if [ "$parity_staged" -eq 1 ]; then
     tmp_parity=$(mktemp)
@@ -61,7 +65,9 @@ fi
 
 unstaged_docs=$(git diff --name-only -- "${synced_targets[@]}" 2>/dev/null || true)
 if [ -n "$unstaged_docs" ]; then
-  if ! python3 -I -B scripts/sync_docs_metadata.py --check >/dev/null 2>&1 \
+  if ! python3 -I -B scripts/sync_docs_metadata.py --check
+python3 -m json.tool docs/docs.json > /dev/null
+python3 -m json.tool context7.json > /dev/null >/dev/null 2>&1 \
     || ! python3 -I -B tools/docs_layout_tree.py --check >/dev/null 2>&1; then
     echo "pre-commit: docs are out of sync and you have unstaged edits in:" >&2
     printf '  %s\n' "$unstaged_docs" >&2
@@ -87,4 +93,6 @@ if [ -n "$changed_docs" ]; then
 fi
 
 python3 -I -B scripts/sync_docs_metadata.py --check
+python3 -m json.tool docs/docs.json > /dev/null
+python3 -m json.tool context7.json > /dev/null
 python3 -I -B tools/docs_layout_tree.py --check

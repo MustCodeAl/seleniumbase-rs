@@ -982,6 +982,32 @@ def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted
             updated = prose_ver_re.sub(rf"\g<1>{version}", updated)
         _record_file_update(root, path, original, updated, write, drifted)
 
+    llms_txt = root / "llms.txt"
+    if llms_txt.exists():
+        original = llms_txt.read_text(encoding="utf-8")
+        llms_ver_re = re.compile(r"(Version\s+)[0-9]+\.[0-9]+\.[0-9]+")
+        updated = llms_ver_re.sub(rf"\g<1>{version}", original)
+        _record_file_update(root, llms_txt, original, updated, write, drifted)
+
+    context7_json = root / "context7.json"
+    if context7_json.exists():
+        original = context7_json.read_text(encoding="utf-8")
+        updated = prose_ver_re.sub(rf"\g<1>{version}", original)
+        updated = re.sub(
+            r"(seleniumbase-rs \(imported as seleniumbase_rs\) v)[0-9]+\.[0-9]+\.[0-9]+",
+            rf"\g<1>{version}",
+            updated,
+        )
+        updated = re.sub(r"(Pure CDP v)[0-9]+\.[0-9]+\.[0-9]+", rf"\g<1>{version}", updated)
+        updated = re.sub(r"(Install from GitHub tag v)[0-9]+\.[0-9]+\.[0-9]+", rf"\g<1>{version}", updated)
+        updated = re.sub(r'(tag\s*=\s*\\")v[0-9]+\.[0-9]+\.[0-9]+(\\")', rf"\g<1>v{version}\g<2>", updated)
+        updated = re.sub(
+            r'("previousVersions"\s*:\s*\[\s*\{\s*"tag"\s*:\s*")v[0-9]+\.[0-9]+\.[0-9]+(")',
+            rf"\g<1>v{version}\g<2>",
+            updated,
+        )
+        _record_file_update(root, context7_json, original, updated, write, drifted)
+
     docs_json = root / "docs" / "docs.json"
     if docs_json.exists():
         original = docs_json.read_text(encoding="utf-8")
