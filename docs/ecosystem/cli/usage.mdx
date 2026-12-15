@@ -365,7 +365,7 @@ Chromedriver
 ./target/debug/sbrs --browser brave install chromedriver   # matched to installed Brave
 ./target/debug/sbrs --browser edge install chromedriver    # downloads msedgedriver for Edge
 ./target/debug/sbrs --browser firefox install chromedriver # downloads geckodriver for Firefox
-./target/debug/sbrs install chromedriver 155        # the newest chromedriver of Chrome 155
+./target/debug/sbrs install chromedriver 159        # the newest chromedriver of Chrome 159
 ./target/debug/sbrs get chromedriver previous       # `get` is another name for `install`
 ./target/debug/sbrs get uc_driver                   # chromedriver patched for UC Mode
 ./target/debug/sbrs get geckodriver 0.36.0          # one geckodriver release
@@ -542,7 +542,7 @@ warning: 0.0.0.0:18899 accepts connections from other machines; this is an open 
 
 ```bash
 sbrs download server                      # the version this build pins
-sbrs download server --version 4.51.0     # another release
+sbrs download server --version 4.60.2     # another release
 sbrs grid-hub start                       # uses the newest jar in downloaded_drivers/
 sbrs grid-node start --hub 127.0.0.1      # registers with that hub
 sbrs grid-node status

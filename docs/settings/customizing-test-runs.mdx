@@ -122,7 +122,7 @@ URL patterns is refused when the session starts. Limits:
   `BrowserSession::apply_ad_block()`.
 - A URL that names a port (`https://ads.example.com:8443/`) is not matched.
 - A frame of another site is not stopped from loading, and what it requests is
-  not blocked (checked in Chrome 155). A frame of the page's own site is blocked
+  not blocked (checked in Chrome). A frame of the page's own site is blocked
   like the page. Ad frames are usually of another site, so this blocks the
   scripts, pixels and images a page asks for, and not the frames that carry the
   ads.

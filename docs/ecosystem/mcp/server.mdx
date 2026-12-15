@@ -394,23 +394,23 @@ bearer token).
 
 | Client | Alias | User config | `--scope project` | Format |
 | --- | --- | --- | --- | --- |
-| `auggie` | `augment` | `~/.augment/config.json` | `.augment/config.json` | JSON (`mcpServers`) |
+| `auggie` | `augment` | `~/.augment/settings.json` | `.augment/settings.json` | JSON (`mcpServers`) |
 | `cline` | none | VS Code `globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json` | none | JSON (`mcpServers`) |
-| `copilot` | `github-copilot` | `~/.config/github-copilot/mcp.json` | `.github/copilot-mcp.json` | JSON (`mcpServers`) |
+| `copilot` | `github-copilot` | `~/.copilot/mcp-config.json` | `.mcp.json` | JSON (`mcpServers`, `type: "local"`, `tools: ["*"]`) |
 | `droid` | `factory-droid` | `~/.factory/mcp.json` | `.factory/mcp.json` | JSON (`mcpServers`) |
-| `hermes` | none | `~/.hermes/config.json` | `.hermes/config.json` | JSON (`mcpServers`) |
-| `kilo` | none | `~/.kilo/config.json` | `.kilo/config.json` | JSON (`mcpServers`) |
-| `kimi` | none | `~/.kimi/mcp.json` | `.kimi/mcp.json` | JSON (`mcpServers`) |
-| `kiro` | none | `~/.kiro/settings.json` | `.kiro/settings.json` | JSON (`mcpServers`) |
-| `omp` | none | `~/.omp/mcp.json` | `.omp/mcp.json` | JSON (`mcpServers`) |
-| `openclaw` | none | `~/.openclaw/config.json` | `.openclaw/config.json` | JSON (`mcpServers`) |
-| `pi` | none | `~/.pi/mcp.json` | `.pi/mcp.json` | JSON (`mcpServers`) |
-| `plank` | none | `~/.plank/config.json` | `.plank/config.json` | JSON (`mcpServers`) |
-| `qwen` | none | `~/.qwen/mcp.json` | `.qwen/mcp.json` | JSON (`mcpServers`) |
+| `hermes` | none | `~/.hermes/config.yaml` | none | YAML (`mcp_servers:`) |
+| `kilo` | none | `~/.config/kilo/kilo.json` | `.kilo/kilo.json` | JSON (Opencode `"mcp"` layout) |
+| `kimi` | none | `~/.kimi-code/mcp.json` | `.kimi-code/mcp.json` | JSON (`mcpServers`) |
+| `kiro` | none | `~/.kiro/settings/mcp.json` | `.kiro/settings/mcp.json` | JSON (`mcpServers`) |
+| `omp` | none | `~/.omp/agent/mcp.json` | `.omp/mcp.json` | JSON (`mcpServers`) |
+| `openclaw` | none | `~/.openclaw/openclaw.json` | none | JSON (`mcp.servers`) |
+| `pi` | none | `~/.pi/agent/mcp.json` | `.pi/mcp.json` | JSON (`mcpServers`) |
+| `plank` | none | `~/.plank/.mcp.json` | `.mcp.json` | JSON (`mcpServers`) |
+| `qwen` | none | `~/.qwen/settings.json` | `.qwen/settings.json` | JSON (`mcpServers`) |
 | `roo-code` | `roo` | VS Code `globalStorage/rooveterinaryinc.roo-cline/settings/cline_mcp_settings.json` | none | JSON (`mcpServers`) |
 | `trae` | none | `<App Support>/Trae/User/mcp.json` | `.trae/mcp.json` | JSON (`mcpServers`) |
-| `vibe` | `mistral-vibe` | `~/.vibe/config.json` | `.vibe/config.json` | JSON (`mcpServers`) |
-| `warp` | none | `<App Support>/dev.warp.Warp-Stable/mcp.json` (macOS), `warp/mcp.json` (Windows), `warp-terminal/mcp.json` (Linux) | `.warp/mcp.json` | JSON (`mcpServers`) |
+| `vibe` | `mistral-vibe` | `~/.vibe/config.toml` | `.vibe/config.toml` | TOML (`[[mcp_servers]]`) |
+| `warp` | none | `~/.warp/.mcp.json` | `.warp/.mcp.json` | JSON (`mcpServers`) |
 
 </Accordion>
 
@@ -430,8 +430,21 @@ documentation:
 [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md),
 [Grok Build](https://docs.x.ai/build/features/mcp-servers),
 [opencode](https://opencode.ai/docs/mcp-servers/),
-[VS Code](https://code.visualstudio.com/docs/copilot/customization/mcp-servers) and
-[Zed](https://zed.dev/docs/ai/mcp).
+[VS Code](https://code.visualstudio.com/docs/copilot/customization/mcp-servers),
+[Zed](https://zed.dev/docs/ai/mcp),
+[Kiro](https://kiro.dev/docs/mcp/),
+[Hermes](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp/),
+[Kilo](https://kilo.ai/docs/automate/mcp/using-in-kilo-code),
+[Kimi](https://www.kimi.com/coding/docs/en/kimi-cli.html),
+[OpenClaw](https://docs.openclaw.ai/),
+[Mistral Vibe](https://docs.mistral.ai/),
+[AugmentCode](https://docs.augmentcode.com/),
+[Copilot CLI](https://docs.github.com/en/copilot/),
+[Qwen Code](https://qwenlm.github.io/qwen-code-docs/),
+[Pi](https://pi.dev),
+[Plank](https://plank-agent.dev/),
+[Oh My Pi](https://github.com/can1357/oh-my-pi),
+and [Warp](https://docs.warp.dev/features/mcp).
 Windsurf and LM Studio are not in the list: their documentation does not give the
 path (LM Studio) or no longer gives the one that was used (Windsurf).
 
@@ -1204,7 +1217,7 @@ When to use it: before writing a call from memory, or to see what the pure CDP
 
 ### `parity_lookup`
 
-Looks up a name of Python SeleniumBase 4.55.2 (a `BaseCase` or `sb.cdp` method, a
+Looks up a name of Python SeleniumBase 4.60.2 (a `BaseCase` or `sb.cdp` method, a
 `Driver()` method, a command, an option or an upstream MCP tool) in
 `parity/api.toml`. `self.`, `sb.`, `sb.cdp.` and a call's arguments are ignored
 (`sb.cdp.click("#a")` looks up `click` in the CDP methods). The answer gives, for
@@ -1376,7 +1389,7 @@ Its annotations say so: not read-only, destructive, idempotent, open-world.
   "browser": "chrome",
   "requested_version": null,
   "path": "downloaded_drivers/chromedriver",
-  "installed_version": "ChromeDriver 155.0.7100.4 (...)",
+  "installed_version": "ChromeDriver 159.0.8154.59 (...)",
   "cache": "the downloaded_drivers folder of the folder the server runs in",
   "note": "Installed. diagnose_environment checks that the driver and the browser agree."
 }

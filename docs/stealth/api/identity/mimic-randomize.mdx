@@ -17,7 +17,7 @@ use seleniumbase_rs_stealth::identity::fingerprint::mimic::{
 use seleniumbase_rs_stealth::identity::fingerprint::spoof::Spoof;
 use seleniumbase_rs_stealth::identity::Fingerprint;
 
-let build = Build::named("chrome-156-windows")?;
+let build = Build::named("chrome-159-windows")?;
 let machine = Machine::named("windows-uhd-620")?;
 let place = Place::named("de-de-berlin")?;
 
@@ -59,9 +59,9 @@ Variants: `Specimen::Build(Build)`, `Specimen::Machine(Machine)`, `Specimen::Pla
 
 | Item | Type / Definition | Description |
 |---|---|---|
-| `CURRENT_STABLE_MAJOR` | `pub const CURRENT_STABLE_MAJOR: u32 = 157` | Current Chromium stable major targeted by generated personas. |
-| `PRESET_CHROMIUM_MAJOR` | `pub const PRESET_CHROMIUM_MAJOR: u32` | Chromium major shared across `Fingerprint` fixed presets (`157`). |
-| `KNOWN_FULL_VERSIONS` | `pub const KNOWN_FULL_VERSIONS: [KnownFullVersion; 4]` | Verified milestone builds (`154.0.8037.100`, `155.0.8059.40`, `156.0.8078.35`, `157.0.8103.39`). |
+| `CURRENT_STABLE_MAJOR` | `pub const CURRENT_STABLE_MAJOR: u32 = 159` | Current Chromium stable major targeted by generated personas. |
+| `PRESET_CHROMIUM_MAJOR` | `pub const PRESET_CHROMIUM_MAJOR: u32` | Chromium major shared across `Fingerprint` fixed presets (`159`). |
+| `KNOWN_FULL_VERSIONS` | `pub const KNOWN_FULL_VERSIONS: [KnownFullVersion; ...]` | Verified milestone builds (`154.0.8037.100`, `155.0.8059.40`, `156.0.8078.35`, `157.0.8103.39`, `158.0.8127.110`, `159.0.8154.59`). |
 | `FullVersionSource` | `MeasuredOnMac \| GooglePublished` | Provenance of a `KNOWN_FULL_VERSIONS` row. |
 | `KnownFullVersion` | `{ pub major: u32, pub full_version: &'static str, pub source: FullVersionSource }` | Row returned by `known_full_version`. |
 | `known_full_version` | `pub fn known_full_version(major: u32) -> Option<&'static KnownFullVersion>` | Finds the known full version string for `major`. |

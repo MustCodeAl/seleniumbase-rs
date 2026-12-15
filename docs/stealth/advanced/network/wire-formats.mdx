@@ -213,14 +213,12 @@ BoringSSL and wreq stack can send it, and names what it cannot.
 
 ## An impersonating client
 
-The `wire` crate turns a measured profile into a wreq client:
+`network::wire` turns a measured profile into a wreq client:
 
 ```rust
-use seleniumbase_rs_stealth::network::wire::{
-    WireFormat::client_builder, WireFormat, WireProtocol,
-};
+use seleniumbase_rs_stealth::browser::config::Browser;
 use seleniumbase_rs_stealth::network::spec::header_spec::RequestShape;
-use seleniumbase_rs::browser::config::Browser;
+use seleniumbase_rs_stealth::network::wire::{WireFormat, WireProtocol};
 
 async fn demo() -> Result<(), Box<dyn std::error::Error>> {
     let profile = WireFormat::measured(Browser::Chrome)?;

@@ -540,7 +540,7 @@ tag, and change it to upgrade.
 ```bash Terminal
 mise outdated sbrs
 mise use -g sbrs@latest
-mise uninstall sbrs@0.15.0
+mise uninstall sbrs@0.17.0
 ```
 
 For the `cargo:` entry, write the new tag in `mise.toml` (or run `mise use`
@@ -940,7 +940,7 @@ equivalent and are not sent; the session proxy is not passed to Firefox either.
 Run on 2026-10-11 to 12 with `docker/Dockerfile.verify` and `docker/verify-linux.sh`
 (commands in [Building and installing](#run-the-tests-in-a-container)).
 The host was an Apple-silicon Mac, so the containers were
-**linux/arm64** on **Debian 12 (bookworm)** with **Rust 1.99** and **Chromium
+**linux/arm64** on **Debian 12 (bookworm)** with **Rust 1.100** and **Chromium
 154.0.8037.92** from Debian's `chromium` and `chromium-driver` packages. Cargo ran
 with `CARGO_BUILD_JOBS=2` in a container limited to 4 GB.
 
@@ -987,7 +987,7 @@ was not tried.
 
 <Badge color="blue">Checked by hand: Windows 11</Badge>
 
-**Status:** on Windows 11 x64 (Rust 1.99, Chrome 154 and 155, Edge 155, Firefox
+**Status:** on Windows 11 x64 (Rust 1.100, Chrome 159, Edge, Firefox
 153) formatting, clippy, the whole test suite and the real-browser tests pass,
 and the Tauri example builds its `.msi` and setup `.exe`. (The stealth layer,
 then the `impersonate` feature, built and passed there too; it now lives in

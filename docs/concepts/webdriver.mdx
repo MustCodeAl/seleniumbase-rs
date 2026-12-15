@@ -346,7 +346,7 @@ an error reply names a W3C error such as `no such element`.
 
 A chromedriver only drives the Chrome of its own major version, and
 msedgedriver only drives the Edge of its own major version
-(`src/browser/driver_version.rs`). Pairing driver 151 with Chrome 155 does not
+(`src/browser/driver_version.rs`). Pairing driver 151 with Chrome 159 does not
 crash the process. The session fails later with `session not created`.
 `sbrs doctor` prints the browser and the driver it found, with both versions
 side by side.
@@ -355,7 +355,7 @@ side by side.
 `Mismatch` names both numbers. `Unknown` means at least one could not be read,
 so the launcher does not throw the file away. `major_version` takes the first
 word in `--version` output that is at least three dot-separated numbers
-(`ChromeDriver 155.0.8059.40` and `Google Chrome 155.0.8059.40` are both 155).
+(`ChromeDriver 159.0.8154.59` and `Google Chrome 159.0.8154.59` are both 159).
 `binary_major` runs the program with `--version` and waits at most 10 seconds
 (`VERSION_TIMEOUT`), which covers macOS checking a freshly downloaded binary.
 `major_without_running` does not start the program: on macOS it reads the
