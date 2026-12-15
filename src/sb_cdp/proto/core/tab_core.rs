@@ -317,8 +317,8 @@ impl TabCore {
         F: FnMut() -> Fut,
         Fut: Future<Output = Result<bool, SeleniumBaseError>>,
     {
-        let deadline = Instant::now() + timeout;
-        let mut delay = POLL_INTERVAL_INITIAL;
+        let started = Instant::now();
+        let deadline = started + timeout;
         loop {
             match check().await {
                 Ok(true) => return Ok(true),
@@ -330,8 +330,12 @@ impl TabCore {
             if now >= deadline {
                 return Ok(false);
             }
+            let delay = if now.saturating_duration_since(started) < POLL_FAST_WINDOW {
+                POLL_INTERVAL_FAST
+            } else {
+                POLL_INTERVAL_STEADY
+            };
             tokio::time::sleep(delay.min(deadline - now)).await;
-            delay = delay.saturating_mul(2).min(POLL_INTERVAL_MAX);
         }
     }
 

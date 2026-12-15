@@ -79,14 +79,18 @@ const NAVIGATION_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long to keep checking `document.readyState` after a load event was missed.
 const LOAD_FALLBACK: Duration = Duration::from_secs(2);
 
-/// Initial interval between poll retries in [`TabCore::poll`].
+/// Fast poll cadence during the initial [`POLL_FAST_WINDOW`] of [`TabCore::poll`].
 ///
-/// Starts brisk so freshly appearing elements or states are noticed within
-/// milliseconds, then backs off up to [`POLL_INTERVAL_MAX`] on long waits.
-const POLL_INTERVAL_INITIAL: Duration = Duration::from_millis(10);
+/// Sub-500 ms DOM transitions (modals, SPA renders, hydration) are detected
+/// within ~5–10 ms without waiting a full 50 ms tick; longer waits settle onto
+/// [`POLL_INTERVAL_STEADY`] so multi-second waits stay light on Chromium.
+const POLL_INTERVAL_FAST: Duration = Duration::from_millis(10);
 
-/// Maximum interval between poll retries in [`TabCore::poll`].
-const POLL_INTERVAL_MAX: Duration = Duration::from_millis(50);
+/// Duration of the initial fast-polling phase in [`TabCore::poll`].
+const POLL_FAST_WINDOW: Duration = Duration::from_millis(500);
+
+/// Steady-state poll cadence in [`TabCore::poll`] after [`POLL_FAST_WINDOW`].
+const POLL_INTERVAL_STEADY: Duration = Duration::from_millis(50);
 
 /// How long [`TabCore::close`] waits for the browser to drop the tab from its target list.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
