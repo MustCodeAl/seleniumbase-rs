@@ -1367,7 +1367,8 @@
               "ecosystem/cli/usage",
               "ecosystem/cli/commander",
               "ecosystem/cli/caseplans",
-              "ecosystem/cli/behave-gui"
+              "ecosystem/cli/behave-gui",
+              "ecosystem/cli/binaries"
             ]
           },
           {

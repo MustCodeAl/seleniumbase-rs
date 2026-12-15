@@ -70,6 +70,7 @@ hidden: true
 - [CLI Usage](ecosystem/cli/usage.mdx)
   - [CLI TL;DR](ecosystem/cli/tldr.mdx)
   - [CLI reference](ecosystem/cli/reference.mdx)
+  - [sbrs-mcp & sbrs-dev](ecosystem/cli/binaries.mdx)
   - [Commander](ecosystem/cli/commander.mdx)
   - [Case Plans Generator](ecosystem/cli/caseplans.mdx)
   - [BDD Commander](ecosystem/cli/behave-gui.mdx)
