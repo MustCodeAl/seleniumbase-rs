@@ -25,7 +25,7 @@ work, `docs/why-rust/parity.md` the per-API status).
 - **MCP servers (`src/mcp/`) & plugins (`Cargo.toml`)**:
   - Pre-indexed lowercased fields once in `mcp::dev::api` (cutting `dev_find_api` latency ~2.4× from `303 µs` → `126 µs`), added O(1) `HashMap` tool lookup in `mcp::runtime::Host`, and updated the `parity_lookup` description & snapshot to Python SeleniumBase `4.60.2`.
   - Updated pinned `seleniumbase-rs-plugins` dependencies (`seleniumbase-rs-plugin`, `seleniumbase-rs-plugins-builtin`, `seleniumbase-rs-plugin-block-resources`, `seleniumbase-rs-plugin-imap`) to `v0.14.1` (`88fba5f9`).
-- **Benchmarks (`docs/why-rust/benchmarks.mdx`, `docs/README.mdx`)**: Refreshed all 10-engine headless and headed (`xvfb-run -a`) Linux CI benchmark tables with measured `v0.17.1` results.
+- **Benchmarks (`docs/why-rust/benchmarks.mdx`, `docs/README.mdx`, `scripts/update_benchmarks_doc.py`)**: Reorganized the 10-engine headless and headed (`xvfb-run -a`) Linux CI benchmark matrices into grouped engine-family `<Tabs>` (`SeleniumBase vs. Others`, `Playwright`, `Selenium & WebDriver`, `Direct CDP`, and `SeleniumBase`), removed hover-only table tooltips, upgraded hardware card accents to WCAG AA contrast, and refreshed all tables, HDR profiles, and allocation metrics with measured `v0.17.1` performance-wave results.
 
 ## [0.17.0] - 2026-12-15
 
