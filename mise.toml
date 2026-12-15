@@ -32,6 +32,29 @@ cargo-nextest = "0.9"
 description = "Check formatting"
 run = "cargo fmt --all -- --check"
 
+[tasks.fmt-fix]
+description = "Auto-format all Rust workspace crates"
+run = "cargo fmt --all"
+
+[tasks.deslopfy]
+description = "Run workspace deslopfy + deslop-please hygiene check"
+run = "tools/deslopfy --check --with-deslop-please"
+
+[tasks.audit]
+description = "Run cargo-deny and cargo-audit (when installed)"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+cargo deny --workspace check
+if command -v cargo-audit >/dev/null 2>&1; then
+  cargo audit
+fi
+'''
+
+[tasks.tokensave-sync]
+description = "Refresh the local TokenSave code graph index"
+run = "tokensave sync ."
+
 [tasks.lint]
 description = "Clippy with warnings as errors, without and with the plugins and visual features"
 env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
@@ -70,6 +93,16 @@ run = "cargo run --manifest-path tools/diagrams/Cargo.toml -- --check README.md 
 description = "Run unit and integration tests with cargo-nextest (doctests run via test/nextest-gate)"
 env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
 run = 'cargo nextest run --features "mcp-server test-util plugins"'
+
+[tasks.nextest-cli]
+description = "Run seleniumbase-rs-cli offline unit and integration tests via cargo-nextest"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+run = 'cargo nextest run -p seleniumbase-rs-cli --features "mcp-server test-util testing"'
+
+[tasks.examples-check]
+description = "Type-check all workspace examples across default and optional features"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+run = 'cargo check --examples --features "mcp-server test-util testing bdd"'
 
 [tasks.nextest-gate]
 description = "Run workspace standard feature tests via nextest, doctests, and stealth contract tests"
@@ -170,7 +203,7 @@ run = [
 ]
 
 [tasks.gate-release]
-description = "Complete release gate: fmt, matrix clippy, strict rustdoc, no-default/cdp/workspace tests, diagrams, docs, deny"
+description = "Complete release gate: fmt, matrix clippy, strict rustdoc, no-default/cdp/workspace tests, diagrams, docs, deslopfy, deny"
 env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
 run = [
   { task = "fmt" },
@@ -182,6 +215,7 @@ run = [
   'cargo test --doc --features "mcp-server test-util testing bdd"',
   { task = "diagrams" },
   { task = "check-docs" },
+  { task = "deslopfy" },
   { task = "deny" },
 ]
 
@@ -193,6 +227,23 @@ set -e
 cargo test -p seleniumbase-rs --features "mcp-server test-util" --test chrome -- --ignored --test-threads=1
 cargo test -p seleniumbase-rs --features "mcp-server test-util" --test browser_smoke -- --ignored --test-threads=1
 cargo test -p seleniumbase-rs-cli --features "mcp-server test-util" --test chrome -- --ignored --test-threads=1
+'''
+
+[tasks.live-browsers]
+description = "Run real-browser integration suites (Chrome, Firefox, Edge, Safari where installed)"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+cargo test -p seleniumbase-rs --features "mcp-server test-util" --test browser_smoke -- --ignored --test-threads=1
+cargo test -p seleniumbase-rs --features "mcp-server test-util" --test chrome -- --ignored --test-threads=1
+cargo test -p seleniumbase-rs-cli --features "mcp-server test-util" --test chrome -- --ignored --test-threads=1
+if command -v geckodriver >/dev/null 2>&1; then
+  cargo test -p seleniumbase-rs --features "mcp-server test-util" --test firefox_geckodriver -- --ignored --test-threads=1
+fi
+if command -v msedgedriver >/dev/null 2>&1; then
+  cargo test -p seleniumbase-rs --features "mcp-server test-util" --test edge_msedgedriver -- --ignored --test-threads=1
+fi
 '''
 
 [tasks.linux-check]
