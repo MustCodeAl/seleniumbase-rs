@@ -5,11 +5,12 @@ sidebarTitle: "Stealth parity plan"
 
 > **Moved and unified:** on 2026-10-15 (version 0.3.0) this code moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). In v0.10.0 those crates unified into the single 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`, plus standalone `h3d/`). This plan is kept as design history from this repository. The current guide is [Stealth scraping](/stealth/session/overview).
 
-Status: **completed and extended to multi-browser wire, HTTP/3, BiDi, and session
-handoff in v0.16.5**. All original work packages (WP0 to WP19) shipped and were
-later unified into the 4-layer `seleniumbase-rs-stealth` crate (`v0.16.5`).
+Status: **completed and extended to multi-browser wire, HTTP/3, BiDi, live-version
+alignment, and session handoff through v0.17.0**. All original work packages
+(WP0 to WP19) shipped and were later unified into the 4-layer
+`seleniumbase-rs-stealth` crate (`v0.17.0`).
 
-## Outcome in v0.16.5
+## Outcome in v0.17.0
 
 - **14 measured multi-browser wire profiles (`src/network/spec/measured/`)**:
   expanded beyond the initial Chrome 155 macOS capture to cover Chrome (macOS,
