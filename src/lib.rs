@@ -8,6 +8,8 @@
 //! ## Quick start
 //!
 //! ```no_run
+//! # #[cfg(feature = "webdriver")]
+//! # mod quick_start {
 //! use seleniumbase_rs::{BaseCase, BrowserConfig, DriverMode};
 //!
 //! #[tokio::main]
@@ -19,6 +21,7 @@
 //!     sb.quit().await?;
 //!     Ok(())
 //! }
+//! # }
 //! ```
 //!
 //! ## Helpers

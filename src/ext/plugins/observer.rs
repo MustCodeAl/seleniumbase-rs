@@ -12,13 +12,14 @@
 //! # Examples
 //!
 //! ```no_run
+//! # #[cfg(feature = "webdriver")]
+//! # async fn demo() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 //! use seleniumbase_rs::plugins::observer::Plugins;
 //! use seleniumbase_rs::plugins::page_source::PageSourceOnFailurePlugin;
 //! use seleniumbase_rs::plugins::reports::ReportPlugin;
 //! use seleniumbase_rs::plugins::screen_shots::ScreenshotOnFailurePlugin;
 //! use seleniumbase_rs::BrowserConfig;
 //!
-//! # async fn demo() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 //! let mut plugins = Plugins::new()
 //!     .with(ScreenshotOnFailurePlugin::new("latest_logs"))
 //!     .with(PageSourceOnFailurePlugin::new("latest_logs"))
