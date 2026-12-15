@@ -136,8 +136,8 @@ browser:
 | `common::webdriver_mock::MockBidiServer` *(feature `webdriver`)* | Loopback WebDriver BiDi WebSocket mock server (`start`, `SeenBidiCommand`) for offline BiDi preload, emulation, and auth tests. |
 
 ```rust,no_run
+use seleniumbase_rs::json;
 use seleniumbase_rs::sb_cdp::Browser;
-use serde_json::json;
 
 # async fn run() -> seleniumbase_rs::Result<()> {
 let (browser, mock) = Browser::new_mocked();
