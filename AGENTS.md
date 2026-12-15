@@ -18,7 +18,8 @@ Rust port of Python SeleniumBase 4.60.2 and its MCP server. Engines: WebDriver (
 export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 cargo fmt --all -- --check
 cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings
-cargo test --features "mcp-server test-util testing bdd"
+cargo nextest run --features "mcp-server test-util testing bdd"
+cargo test --doc --features "mcp-server test-util testing bdd"
 cargo clippy -p seleniumbase-rs --all-targets --features "mcp-server test-util testing bdd allure tui plugins turso" -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"
 cargo deny check
