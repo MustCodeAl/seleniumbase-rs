@@ -553,7 +553,7 @@ bench:
   timeout: 2h
   before_script:
     - apt-get update -qq
-    - apt-get install -y -qq --no-install-recommends chromium chromium-driver xvfb ca-certificates jq git
+    - apt-get install -y -qq --no-install-recommends chromium chromium-driver xvfb xauth ca-certificates jq git
     - !reference [.mbx_cache, before_script]
     - mkdir -p /etc/chromium.d
     - echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage"' > /etc/chromium.d/zz-no-sandbox
@@ -613,15 +613,15 @@ bench:
         mkdir -p /tmp/sb-js-bench
         cd /tmp/sb-js-bench
         PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 PUPPETEER_SKIP_DOWNLOAD=1 \
-          mise exec -- npm install --no-save --silent playwright-core puppeteer-core selenium-webdriver
+          mise -C "$CI_PROJECT_DIR" exec -- npm install --no-save --silent playwright-core puppeteer-core selenium-webdriver
         NODE_PATH=/tmp/sb-js-bench/node_modules \
-          mise exec -- node "$CI_PROJECT_DIR/scripts/bench_js_frameworks.mjs" \
+          mise -C "$CI_PROJECT_DIR" exec -- node "$CI_PROJECT_DIR/scripts/bench_js_frameworks.mjs" \
           --mode headless \
           --json-out "$CI_PROJECT_DIR/bench_output/js-frameworks-headless.json" \
           2>&1 | tee "$CI_PROJECT_DIR/bench_output/js-frameworks-headless.txt"
         NODE_PATH=/tmp/sb-js-bench/node_modules \
           xvfb-run -a -s "-screen 0 1920x1080x24" \
-          mise exec -- node "$CI_PROJECT_DIR/scripts/bench_js_frameworks.mjs" \
+          mise -C "$CI_PROJECT_DIR" exec -- node "$CI_PROJECT_DIR/scripts/bench_js_frameworks.mjs" \
           --mode headed \
           --json-out "$CI_PROJECT_DIR/bench_output/js-frameworks-headed.json" \
           2>&1 | tee "$CI_PROJECT_DIR/bench_output/js-frameworks-headed.txt"
