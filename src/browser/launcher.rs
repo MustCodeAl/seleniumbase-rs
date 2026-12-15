@@ -300,7 +300,8 @@ async fn wait_for_port(
     child: &mut Child,
 ) -> Result<Waited, SeleniumBaseError> {
     let addr = format!("127.0.0.1:{port}");
-    let deadline = Instant::now() + timeout;
+    let started = Instant::now();
+    let deadline = started + timeout;
     loop {
         if tokio::net::TcpStream::connect(&addr).await.is_ok() {
             return Ok(Waited::Ready);
@@ -316,7 +317,12 @@ async fn wait_for_port(
             err.log_in_context("wait_for_port");
             return Err(err);
         }
-        tokio::time::sleep(Duration::from_millis(5)).await;
+        let step = if started.elapsed() < Duration::from_millis(50) {
+            Duration::from_millis(2)
+        } else {
+            Duration::from_millis(5)
+        };
+        tokio::time::sleep(step).await;
     }
 }
 

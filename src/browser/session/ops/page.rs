@@ -2,8 +2,11 @@
 //! WebDriver cookies.
 
 use std::path::Path;
+use std::sync::atomic::Ordering;
 
+use base64::Engine as _;
 use serde_json::{Value, json};
+use thirtyfour::WebDriver;
 
 use crate::cookie::Cookie;
 use crate::error::{DriverErrorKind, SeleniumBaseError, driver_kind};
@@ -61,16 +64,16 @@ impl BrowserSession {
     /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if capturing the screenshot fails, or
     /// [`ErrorKind::Io`](crate::ErrorKind::Io) if writing the file fails.
     pub async fn screenshot(&self, path: &Path) -> Result<(), SeleniumBaseError> {
-        if let Some(page) = self.external_page.get() {
-            let png = page.screenshot().await?;
-            tokio::fs::write(path, png).await?;
-            return Ok(());
-        }
-        self.webdriver()?.screenshot(path).await?;
+        let png = self.screenshot_as_png().await?;
+        tokio::fs::write(path, png).await?;
         Ok(())
     }
 
     /// Captures a screenshot and returns the raw PNG bytes.
+    ///
+    /// On Chromium WebDriver sessions, uses ChromeDriver's native CDP passthrough
+    /// with `optimizeForSpeed: true` (lossless fast PNG encoding) and falls back
+    /// automatically to W3C `GET /screenshot` on non-Chromium or mock drivers.
     ///
     /// # Errors
     ///
@@ -81,7 +84,14 @@ impl BrowserSession {
         if let Some(page) = self.external_page.get() {
             return page.screenshot().await;
         }
-        Ok(self.webdriver()?.screenshot_as_png().await?)
+        let driver = self.webdriver()?;
+        if self.fast_cdp_screenshot.load(Ordering::Relaxed) {
+            match try_cdp_fast_screenshot(driver).await {
+                Some(png) => return Ok(png),
+                None => self.fast_cdp_screenshot.store(false, Ordering::Relaxed),
+            }
+        }
+        Ok(driver.screenshot_as_png().await?)
     }
 
     /// WebDriver interaction: `switch_to_alert_accept`.
@@ -262,5 +272,40 @@ impl BrowserSession {
             )));
         }
         Ok(())
+    }
+}
+
+/// Attempts a lossless fast PNG screenshot via ChromeDriver's native CDP
+/// passthrough (`Page.captureScreenshot` with `optimizeForSpeed: true`).
+/// Returns `None` when the WebDriver server does not expose `/goog/cdp/execute`
+/// or does not return valid base64 PNG data (for example Firefox, Safari, or
+/// scripted mock drivers).
+async fn try_cdp_fast_screenshot(driver: &WebDriver) -> Option<Vec<u8>> {
+    let answer: Value = match driver
+        .cdp()
+        .send_raw(
+            "Page.captureScreenshot",
+            json!({ "format": "png", "optimizeForSpeed": true }),
+        )
+        .await
+    {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::trace!(%error, "fast CDP screenshot unavailable; falling back to W3C /screenshot");
+            return None;
+        }
+    };
+    let Some(data) = answer.get("data").and_then(Value::as_str) else {
+        tracing::trace!(
+            "fast CDP screenshot returned no base64 data; falling back to W3C /screenshot"
+        );
+        return None;
+    };
+    match base64::engine::general_purpose::STANDARD.decode(data) {
+        Ok(bytes) => Some(bytes),
+        Err(error) => {
+            tracing::trace!(%error, "fast CDP screenshot base64 decode failed; falling back to W3C /screenshot");
+            None
+        }
     }
 }

@@ -224,6 +224,15 @@ async fn default_driver_listening(url: &str) -> bool {
     let Some(port) = parsed.port_or_known_default() else {
         return false;
     };
+    if host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" {
+        let addr = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port));
+        return tokio::time::timeout(
+            Duration::from_millis(20),
+            tokio::net::TcpStream::connect(addr),
+        )
+        .await
+        .is_ok_and(|res| res.is_ok());
+    }
     tokio::time::timeout(
         Duration::from_millis(50),
         tokio::net::TcpStream::connect((host, port)),

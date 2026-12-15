@@ -118,6 +118,14 @@ pub struct BrowserSession {
     /// Whether the current WebDriver session was re-attached to an already
     /// running Chromium browser via `debuggerAddress` (UC reconnect).
     pub(super) attached_debugger: bool,
+    /// Whether the WebDriver server executes our single-round-trip JS element
+    /// probes (true on real browsers; flips to false on scripted mock drivers
+    /// that return `null` for `POST /execute/sync`).
+    pub(super) js_probe_supported: std::sync::atomic::AtomicBool,
+    /// Whether this Chromium WebDriver session supports ChromeDriver's
+    /// `/goog/cdp/execute` fast lossless PNG screenshot (`optimizeForSpeed: true`);
+    /// flips to `false` automatically on non-Chromium or mock drivers.
+    pub(super) fast_cdp_screenshot: std::sync::atomic::AtomicBool,
     /// The browser plugins of the session (feature `plugins`), and the scripts
     /// they added; none without plugins.
     #[cfg(feature = "plugins")]
@@ -215,6 +223,8 @@ impl BrowserSession {
             proxy_login: None,
             reuse: None,
             attached_debugger: false,
+            js_probe_supported: std::sync::atomic::AtomicBool::new(false),
+            fast_cdp_screenshot: std::sync::atomic::AtomicBool::new(false),
             #[cfg(feature = "plugins")]
             plugins: None,
         }
