@@ -47,7 +47,13 @@ fn script_locator(mock: &MockCtrl, present: usize, visible: bool) {
             return Ok(value(json!(present)));
         }
         Ok(if expression.contains("__sbcdp.center(") {
-            value(json!({ "x": 120.0, "y": 80.0, "covered": false }))
+            if present == 0 {
+                value(json!({ "state": "absent" }))
+            } else if !visible {
+                value(json!({ "state": "hidden" }))
+            } else {
+                value(json!({ "x": 120.0, "y": 80.0, "covered": false }))
+            }
         } else if expression.contains(".some(__sbcdp.visible)") {
             value(json!(visible && present > 0))
         } else if expression.contains("resolve(") && expression.contains(".length === 0") {
@@ -758,7 +764,11 @@ fn script_sized_element(mock: &MockCtrl, visible: bool) {
     mock.on("Runtime.evaluate", move |params| {
         let expression = params["expression"].as_str().unwrap_or_default();
         Ok(if expression.contains("__sbcdp.center(") {
-            value(json!({ "x": 200.0, "y": 100.0, "covered": false }))
+            if visible {
+                value(json!({ "x": 200.0, "y": 100.0, "covered": false }))
+            } else {
+                value(json!({ "state": "hidden" }))
+            }
         } else if expression.contains("__sbcdp.info(") {
             value(json!({
                 "tag": "div", "text": "", "html": "", "attributes": {}, "visible": visible,
@@ -848,9 +858,13 @@ async fn clicking_only_if_visible_waits_up_to_the_timeout_for_the_element() {
     mock.on("Runtime.evaluate", move |params| {
         let expression = params["expression"].as_str().unwrap_or_default();
         Ok(if expression.contains("__sbcdp.center(") {
-            value(json!({ "x": 20.0, "y": 30.0, "covered": false }))
-        } else if expression.contains(".some(__sbcdp.visible)") {
             // The banner shows up on the fourth look.
+            if counter.fetch_add(1, Ordering::SeqCst) >= 3 {
+                value(json!({ "x": 20.0, "y": 30.0, "covered": false }))
+            } else {
+                value(json!({ "state": "hidden" }))
+            }
+        } else if expression.contains(".some(__sbcdp.visible)") {
             value(json!(counter.fetch_add(1, Ordering::SeqCst) >= 3))
         } else {
             value(json!(true))

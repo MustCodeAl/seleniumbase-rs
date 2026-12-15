@@ -12,7 +12,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use seleniumbase_rs::core::allure::{AllureSink, ENVIRONMENT_FILE};
 use seleniumbase_rs::core::log_helper::TestId;
-use seleniumbase_rs::core::test_run::{ReportSettings, RunKey, RunSink, TestRun};
+use seleniumbase_rs::core::test_run::{ReportSettings, RunKey, TestRun};
 use seleniumbase_rs::plugins::observer::PageEvidence;
 use seleniumbase_rs::{Result, SeleniumBaseError};
 use serde_json::{Value, json};
@@ -216,7 +216,7 @@ async fn a_second_sink_on_the_same_folder_does_not_record_a_test_twice() {
     let root = tempfile::tempdir().unwrap();
     let run = run_with_allure(root.path(), "allure-results");
     let dir = root.path().join("allure-results");
-    run.add_sink(Arc::new(AllureSink::try_new(&dir).unwrap()) as Arc<dyn RunSink>);
+    run.add_sink(AllureSink::try_new(&dir).unwrap());
 
     let recorder = run.start(TestId::named("shop::once")).unwrap();
     recorder.finish(&Ok(())).unwrap();
@@ -264,7 +264,7 @@ async fn a_result_matches_its_golden_json() {
         Arc::new(|| "00000000-0000-4000-8000-00000000000a".to_owned()),
     )
     .unwrap();
-    run.add_sink(Arc::new(sink) as Arc<dyn RunSink>);
+    run.add_sink(sink);
 
     let recorder = run.start(TestId::named("shop::checkout")).unwrap();
     recorder.finish(&Ok(())).unwrap();

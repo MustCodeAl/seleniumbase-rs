@@ -6,6 +6,8 @@
 //! is a JavaScript expression), so its strings are decoded the same way and
 //! each step keeps its line number for diagnostics.
 
+use std::alloc::Allocator;
+
 use super::emit::{Helper, float, rust_str, whole};
 use super::lexer::{Lexed, Tok};
 use super::parser::Expr;
@@ -13,7 +15,7 @@ use super::selector::{self, Step};
 use super::translate::Translator;
 
 /// The line and byte span of each element of the top-level `"steps"` array.
-pub(super) fn step_spans(lexed: &Lexed) -> Vec<(usize, usize, usize)> {
+pub(super) fn step_spans<A: Allocator>(lexed: &Lexed<'_, A>) -> Vec<(usize, usize, usize)> {
     let tokens = &lexed.tokens;
     let mut depth = 0_usize;
     let mut index = 0;

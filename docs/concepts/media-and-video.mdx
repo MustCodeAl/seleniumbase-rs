@@ -95,10 +95,14 @@ Instead the page runs a player library that uses **Media Source Extensions**
 
 ```mermaid
 sequenceDiagram
-    participant P as Player script
-    participant S as Server or CDN
-    participant M as MediaSource
-    participant V as video element
+    box rgba(206, 66, 43, 0.08)
+        participant P as Player script
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant S as Server or CDN
+        participant M as MediaSource
+        participant V as video element
+    end
     P->>S: GET the manifest (.m3u8 or .mpd)
     S-->>P: list of qualities and segments
     P->>M: create a MediaSource
@@ -150,6 +154,11 @@ flowchart LR
     C -- "license request" --> L["License server"]
     L -- "keys" --> C
     C --> D["Decrypted picture,<br/>sent straight to the screen"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class V,E,C,D base
+    class L remote
 ```
 
 *The page never sees the keys or the clear video.*

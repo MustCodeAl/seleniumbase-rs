@@ -80,6 +80,42 @@ impl Proxy {
             .as_ref()
             .map(|(user, pass)| (user.as_str(), pass.as_str()))
     }
+
+    /// Formats the proxy specification with credentials embedded when present.
+    ///
+    /// Crate-internal so credentials are never accidentally printed through
+    /// [`Display`](fmt::Display) or [`Debug`](fmt::Debug).
+    #[must_use]
+    pub(crate) fn to_spec(&self) -> String {
+        let Some((user, pass)) = &self.credentials else {
+            return self.server.clone();
+        };
+        let auth = if pass.is_empty() {
+            user.clone()
+        } else {
+            format!("{user}:{pass}")
+        };
+        match self.server.split_once("://") {
+            Some((scheme, host)) => format!("{scheme}://{auth}@{host}"),
+            None => format!("{auth}@{}", self.server),
+        }
+    }
+}
+
+impl std::str::FromStr for Proxy {
+    type Err = SeleniumBaseError;
+
+    fn from_str(spec: &str) -> Result<Self, Self::Err> {
+        Self::parse(spec)
+    }
+}
+
+impl TryFrom<&str> for Proxy {
+    type Error = SeleniumBaseError;
+
+    fn try_from(spec: &str) -> Result<Self, Self::Error> {
+        Self::parse(spec)
+    }
 }
 
 impl fmt::Debug for Proxy {
@@ -297,5 +333,32 @@ impl Key {
             Self::Decimal => (".", "NumpadDecimal", 110),
             Self::Divide => ("/", "NumpadDivide", 111),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn proxy_parses_via_from_str_and_try_from_and_round_trips_spec() {
+        let parsed: Proxy = "socks5://alice:s3cret@proxy.example.com:1080"
+            .parse()
+            .expect("valid proxy");
+        assert_eq!(parsed.server(), "socks5://proxy.example.com:1080");
+        assert_eq!(parsed.credentials(), Some(("alice", "s3cret")));
+        assert_eq!(
+            parsed.to_spec(),
+            "socks5://alice:s3cret@proxy.example.com:1080"
+        );
+        assert!(!format!("{parsed:?}").contains("s3cret"));
+        assert_eq!(parsed.to_string(), "socks5://proxy.example.com:1080");
+
+        let from_ref = Proxy::try_from("proxy.example.com:8080").expect("host:port parses");
+        assert_eq!(from_ref.server(), "proxy.example.com:8080");
+        assert!(!from_ref.has_credentials());
+        assert_eq!(from_ref.to_spec(), "proxy.example.com:8080");
+
+        assert!(Proxy::try_from("alice:s3cret@").is_err());
     }
 }

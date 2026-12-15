@@ -20,15 +20,14 @@ Welcome to the official documentation for **SeleniumBase Rust**, a high-performa
 
 ## Installation
 
-Add `seleniumbase-rs` to your `Cargo.toml`:
+Add `seleniumbase-rs` (or `seleniumbase-rs-cdp` for Pure CDP only) from GitHub to your `Cargo.toml` (the crate is not on crates.io, and re-exports `tokio` as `seleniumbase_rs::tokio`):
 
 ```toml
 [dependencies]
-seleniumbase-rs = "0.1.0"
-tokio = { version = "1.0", features = ["full"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.5" }
 ```
 
-*Note: This crate relies on an asynchronous runtime like `tokio` and uses `thirtyfour` under the hood for WebDriver communication.*
+*Note: `default = ["webdriver"]` enables both `BaseCase` (WebDriver) and `sb_cdp` (Pure CDP). Use `use seleniumbase_rs::prelude::*;` for ergonomic imports.*
 
 ---
 

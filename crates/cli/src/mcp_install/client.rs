@@ -87,6 +87,10 @@ pub enum Kind {
     Codex,
     /// A TOML file of `[mcp_servers.NAME]` tables, written directly.
     Toml,
+    /// A TOML file of `[[mcp_servers]]` array of tables, written directly.
+    TomlArray,
+    /// A YAML file with a top-level `mcp_servers:` mapping.
+    Yaml,
 }
 
 impl Client {
@@ -215,12 +219,12 @@ impl Client {
     pub const fn docs(self) -> &'static str {
         match self {
             Self::Antigravity => "https://antigravity.google/docs/mcp",
-            Self::AugmentCode => "https://docs.augmentcode.com/mcp",
+            Self::AugmentCode => "https://docs.augmentcode.com/",
             Self::ClaudeCode => "https://code.claude.com/docs/en/mcp",
             Self::ClaudeDesktop => "https://modelcontextprotocol.io/quickstart/user",
             Self::Cline => "https://github.com/cline/cline",
             Self::Codex => "https://developers.openai.com/codex/mcp",
-            Self::Copilot => "https://docs.github.com/en/copilot/mcp",
+            Self::Copilot => "https://docs.github.com/en/copilot/",
             Self::Cursor => "https://cursor.com/docs/context/mcp",
             Self::Droid => "https://factory.ai/docs/droid",
             Self::GeminiCli => {
@@ -229,21 +233,21 @@ impl Client {
             Self::Grok => {
                 "https://docs.x.ai/build/features/mcp-servers and https://docs.x.ai/build/settings"
             }
-            Self::Hermes => "https://hermes-agent.io/docs/mcp",
-            Self::Kilo => "https://kilo.dev/docs/mcp",
-            Self::Kimi => "https://kimi.moonshot.cn/docs/mcp",
-            Self::Kiro => "https://kiro.ai/docs/mcp",
-            Self::Omp => "https://github.com/oh-my-pi/omp",
+            Self::Hermes => "https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp/",
+            Self::Kilo => "https://kilo.ai/docs/automate/mcp/using-in-kilo-code",
+            Self::Kimi => "https://www.kimi.com/coding/docs/en/kimi-cli.html",
+            Self::Kiro => "https://kiro.dev/docs/mcp/",
+            Self::Omp => "https://github.com/can1357/oh-my-pi",
             Self::Opencode => {
                 "https://opencode.ai/docs/mcp-servers/ and https://opencode.ai/docs/config/"
             }
-            Self::Openclaw => "https://openclaw.ai/docs/mcp",
-            Self::Pi => "https://pi.ai/docs/mcp",
-            Self::Plank => "https://plank.dev/docs/mcp",
-            Self::Qwen => "https://qwenlm.github.io/docs/mcp",
+            Self::Openclaw => "https://docs.openclaw.ai/",
+            Self::Pi => "https://pi.dev",
+            Self::Plank => "https://plank-agent.dev/",
+            Self::Qwen => "https://qwenlm.github.io/qwen-code-docs/",
             Self::RooCode => "https://github.com/RooVetGit/Roo-Code",
             Self::Trae => "https://trae.ai/docs/mcp",
-            Self::Vibe => "https://mistral.ai/docs/vibe/mcp",
+            Self::Vibe => "https://docs.mistral.ai/",
             Self::Vscode => {
                 "https://code.visualstudio.com/docs/copilot/customization/mcp-servers and \
                  https://code.visualstudio.com/docs/configure/profiles"
@@ -262,6 +266,8 @@ impl Client {
             Self::ClaudeCode => Kind::ClaudeCli,
             Self::Codex => Kind::Codex,
             Self::Grok => Kind::Toml,
+            Self::Vibe => Kind::TomlArray,
+            Self::Hermes => Kind::Yaml,
             _ => Kind::Json,
         }
     }
@@ -272,38 +278,53 @@ impl Client {
             Self::ClaudeCode => "claude mcp add-json / claude mcp remove",
             Self::Codex => "codex mcp add / remove, else config.toml (table mcp_servers)",
             Self::Grok => "config.toml (table mcp_servers)",
-            Self::Opencode => "JSON, key mcp (type local)",
+            Self::Vibe => "config.toml ([[mcp_servers]] array)",
+            Self::Hermes => "YAML, key mcp_servers",
+            Self::Opencode | Self::Kilo => "JSON, key mcp (type local)",
+            Self::Openclaw => "JSON, key mcp.servers",
+            Self::Copilot => "JSON, key mcpServers (type local)",
+            Self::Omp => "JSON, key mcpServers (type stdio)",
             Self::Vscode => "JSON, key servers (type stdio)",
             Self::Zed => "JSON, key context_servers",
             _ => "JSON, key mcpServers",
         }
     }
 
-    /// The program that can register a server (`claude`, `codex`) or help with it (`code`).
-    pub const fn program(self) -> Option<&'static str> {
+    /// The program names that may be on `PATH` for this client.
+    pub const fn programs(self) -> &'static [&'static str] {
         match self {
-            Self::Antigravity => Some("agy"),
-            Self::ClaudeCode => Some("claude"),
-            Self::Codex => Some("codex"),
-            Self::Grok => Some("grok"),
-            Self::Vscode => Some("code"),
-            Self::AugmentCode => Some("auggie"),
-            Self::Copilot => Some("copilot"),
-            Self::Droid => Some("droid"),
-            Self::GeminiCli => Some("gemini"),
-            Self::Hermes => Some("hermes"),
-            Self::Kilo => Some("kilo"),
-            Self::Kimi => Some("kimi"),
-            Self::Kiro => Some("kiro"),
-            Self::Omp => Some("omp"),
-            Self::Openclaw => Some("openclaw"),
-            Self::Pi => Some("pi"),
-            Self::Plank => Some("plank"),
-            Self::Qwen => Some("qwen"),
-            Self::Trae => Some("trae"),
-            Self::Vibe => Some("vibe"),
-            Self::Warp => Some("warp"),
-            _ => None,
+            Self::Antigravity => &["agy"],
+            Self::ClaudeCode => &["claude"],
+            Self::Codex => &["codex"],
+            Self::Grok => &["grok"],
+            Self::Vscode => &["code"],
+            Self::AugmentCode => &["auggie"],
+            Self::Copilot => &["copilot"],
+            Self::Droid => &["droid"],
+            Self::GeminiCli => &["gemini"],
+            Self::Hermes => &["hermes"],
+            Self::Kilo => &["kilo"],
+            Self::Kimi => &["kimi"],
+            Self::Kiro => &["kiro-cli", "kiro"],
+            Self::Omp => &["omp"],
+            Self::Openclaw => &["openclaw"],
+            Self::Pi => &["pi"],
+            Self::Plank => &["plank"],
+            Self::Qwen => &["qwen"],
+            Self::Trae => &["trae"],
+            Self::Vibe => &["vibe"],
+            Self::Warp => &["warp"],
+            _ => &[],
+        }
+    }
+
+    /// The primary program that can register a server (`claude`, `codex`) or help with it (`code`).
+    pub const fn program(self) -> Option<&'static str> {
+        let progs = self.programs();
+        if progs.is_empty() {
+            None
+        } else {
+            Some(progs[0])
         }
     }
 
@@ -325,7 +346,7 @@ impl Client {
     /// The layout of the JSON this client reads, for the clients with a JSON file.
     pub const fn layout(self) -> Option<Layout> {
         match self {
-            Self::ClaudeCode | Self::Cursor => Some(Layout {
+            Self::ClaudeCode | Self::Cursor | Self::Omp => Some(Layout {
                 key: "mcpServers",
                 kind: LayoutKind::Plain { typed: true },
             }),
@@ -337,11 +358,19 @@ impl Client {
                 key: "context_servers",
                 kind: LayoutKind::Plain { typed: false },
             }),
-            Self::Opencode => Some(Layout {
+            Self::Opencode | Self::Kilo => Some(Layout {
                 key: "mcp",
                 kind: LayoutKind::Opencode,
             }),
-            Self::Codex | Self::Grok => None,
+            Self::Openclaw => Some(Layout {
+                key: "mcp.servers",
+                kind: LayoutKind::Plain { typed: false },
+            }),
+            Self::Copilot => Some(Layout {
+                key: "mcpServers",
+                kind: LayoutKind::Copilot,
+            }),
+            Self::Codex | Self::Grok | Self::Vibe | Self::Hermes => None,
             _ => Some(Layout {
                 key: "mcpServers",
                 kind: LayoutKind::Plain { typed: false },
@@ -352,20 +381,11 @@ impl Client {
     /// Clients whose user path (`$HOME/<dir>/<file>`) and project path (`$CWD/<dir>/<file>`) match.
     const fn dot_client_path(self) -> Option<(&'static str, &'static str)> {
         match self {
-            Self::AugmentCode => Some((".augment", "config.json")),
+            Self::AugmentCode => Some((".augment", "settings.json")),
             Self::Cursor => Some((".cursor", "mcp.json")),
             Self::Droid => Some((".factory", "mcp.json")),
             Self::GeminiCli => Some((".gemini", "settings.json")),
-            Self::Hermes => Some((".hermes", "config.json")),
-            Self::Kilo => Some((".kilo", "config.json")),
-            Self::Kimi => Some((".kimi", "mcp.json")),
-            Self::Kiro => Some((".kiro", "settings.json")),
-            Self::Omp => Some((".omp", "mcp.json")),
-            Self::Openclaw => Some((".openclaw", "config.json")),
-            Self::Pi => Some((".pi", "mcp.json")),
-            Self::Plank => Some((".plank", "config.json")),
-            Self::Qwen => Some((".qwen", "mcp.json")),
-            Self::Vibe => Some((".vibe", "config.json")),
+            Self::Qwen => Some((".qwen", "settings.json")),
             _ => None,
         }
     }
@@ -375,7 +395,12 @@ impl Client {
         match self {
             Self::Antigravity => Some(".gemini/config/mcp_config.json"),
             Self::ClaudeCode => Some(".claude.json"),
-            Self::Copilot => Some(".config/github-copilot/mcp.json"),
+            Self::Hermes => Some(".hermes/config.yaml"),
+            Self::Kiro => Some(".kiro/settings/mcp.json"),
+            Self::Openclaw => Some(".openclaw/openclaw.json"),
+            Self::Pi => Some(".pi/agent/mcp.json"),
+            Self::Plank => Some(".plank/.mcp.json"),
+            Self::Warp => Some(".warp/.mcp.json"),
             _ => None,
         }
     }
@@ -394,11 +419,17 @@ impl Client {
         match self {
             Self::Antigravity => Some(".agents/mcp_config.json"),
             Self::ClaudeCode => Some(".mcp.json"),
-            Self::Copilot => Some(".github/copilot-mcp.json"),
+            Self::Copilot => Some(".mcp.json"),
             Self::Grok => Some(".grok/config.toml"),
+            Self::Kimi => Some(".kimi-code/mcp.json"),
+            Self::Kiro => Some(".kiro/settings/mcp.json"),
+            Self::Omp => Some(".omp/mcp.json"),
+            Self::Pi => Some(".pi/mcp.json"),
+            Self::Plank => Some(".mcp.json"),
             Self::Trae => Some(".trae/mcp.json"),
+            Self::Vibe => Some(".vibe/config.toml"),
             Self::Vscode => Some(".vscode/mcp.json"),
-            Self::Warp => Some(".warp/mcp.json"),
+            Self::Warp => Some(".warp/.mcp.json"),
             _ => None,
         }
     }
@@ -432,18 +463,36 @@ impl Client {
                 Os::Linux => return None,
             },
             Self::Codex => env.codex_home.join("config.toml"),
+            Self::Copilot => env.copilot_home.join("mcp-config.json"),
             Self::Grok => env.grok_home.join("config.toml"),
-            Self::Opencode => opencode_file(&env.home.join(".config").join("opencode")),
-            Self::Trae => join_rel(&app_support_base(env), "Trae/User/mcp.json"),
-            Self::Vscode => env.config_dir.join("Code").join("User").join("mcp.json"),
-            Self::Warp => {
-                let rel = match env.os {
-                    Os::Mac => "dev.warp.Warp-Stable/mcp.json",
-                    Os::Windows => "warp/mcp.json",
-                    Os::Linux => "warp-terminal/mcp.json",
-                };
-                join_rel(&app_support_base(env), rel)
+            Self::Kilo => json_or_jsonc_file(&env.home.join(".config").join("kilo"), "kilo"),
+            Self::Kimi => {
+                let primary = env.kimi_code_home.join("mcp.json");
+                let legacy = env.home.join(".kimi").join("mcp.json");
+                if !primary.exists()
+                    && env.kimi_code_home == env.home.join(".kimi-code")
+                    && legacy.exists()
+                {
+                    legacy
+                } else {
+                    primary
+                }
             }
+            Self::Omp => {
+                let primary = env.home.join(".omp").join("agent").join("mcp.json");
+                let legacy = env.home.join(".omp").join("mcp.json");
+                if !primary.exists() && legacy.exists() {
+                    legacy
+                } else {
+                    primary
+                }
+            }
+            Self::Opencode => {
+                json_or_jsonc_file(&env.home.join(".config").join("opencode"), "opencode")
+            }
+            Self::Trae => join_rel(&app_support_base(env), "Trae/User/mcp.json"),
+            Self::Vibe => env.vibe_home.join("config.toml"),
+            Self::Vscode => env.config_dir.join("Code").join("User").join("mcp.json"),
             Self::Zed => match env.os {
                 Os::Windows => env.config_dir.join("Zed").join("settings.json"),
                 Os::Linux => env
@@ -467,7 +516,8 @@ impl Client {
             return Some(join_rel(&env.cwd, rel));
         }
         match self {
-            Self::Opencode => Some(opencode_file(&env.cwd)),
+            Self::Opencode => Some(json_or_jsonc_file(&env.cwd, "opencode")),
+            Self::Kilo => Some(json_or_jsonc_file(&env.cwd.join(".kilo"), "kilo")),
             _ => None,
         }
     }
@@ -476,15 +526,16 @@ impl Client {
     ///
     /// Installed means its user config file is there, or a folder that belongs to
     /// the client (not the home folder and not the shared config folder), or its
-    /// program (`claude`, `codex`, `grok` or `code`) is on `PATH`.
+    /// program (`claude`, `codex`, `grok`, `kiro-cli`, `kiro`, or `code`) is on `PATH`.
     pub fn detected(self, env: &Env) -> bool {
         if let Some(path) = self.user_path(env)
             && (path.exists() || config_folder_exists(env, &path))
         {
             return true;
         }
-        self.program()
-            .is_some_and(|program| env.find_program(program).is_some())
+        self.programs()
+            .iter()
+            .any(|program| env.find_program(program).is_some())
     }
 }
 
@@ -530,10 +581,10 @@ fn is_shared_root(env: &Env, path: &std::path::Path) -> bool {
         || path == env.home.join(".config")
 }
 
-/// `opencode.json` in `dir`, or the `opencode.jsonc` that is there instead.
-fn opencode_file(dir: &std::path::Path) -> PathBuf {
-    let json = dir.join("opencode.json");
-    let jsonc = dir.join("opencode.jsonc");
+/// `<stem>.json` in `dir`, or `<stem>.jsonc` that is there instead.
+fn json_or_jsonc_file(dir: &std::path::Path, stem: &str) -> PathBuf {
+    let json = dir.join(format!("{stem}.json"));
+    let jsonc = dir.join(format!("{stem}.jsonc"));
     if !json.exists() && jsonc.exists() {
         jsonc
     } else {
@@ -544,7 +595,7 @@ fn opencode_file(dir: &std::path::Path) -> PathBuf {
 /// Where a client keeps its servers in the file and how one entry looks.
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
-    /// The top-level key that holds the servers by name.
+    /// The key (or dot-separated nested key path) that holds the servers by name.
     pub key: &'static str,
     /// The shape of an entry.
     pub kind: LayoutKind,
@@ -558,8 +609,10 @@ pub enum LayoutKind {
         /// Whether the entry carries `"type": "stdio"`.
         typed: bool,
     },
-    /// opencode: `{ "type": "local", "command": [program, args...], "environment": {...} }`.
+    /// opencode / kilo: `{ "type": "local", "command": [program, args...], "environment": {...} }`.
     Opencode,
+    /// GitHub Copilot CLI: `{ "type": "local", "tools": ["*"], "command": ..., "args": [...], "env": {...} }`.
+    Copilot,
 }
 
 impl Layout {
@@ -586,6 +639,15 @@ impl Layout {
                     object.insert("environment".to_owned(), map_value(&spec.env));
                 }
                 object.insert("enabled".to_owned(), true.into());
+            }
+            LayoutKind::Copilot => {
+                object.insert("type".to_owned(), "local".into());
+                object.insert("tools".to_owned(), strings_value(&["*".to_owned()]));
+                object.insert("command".to_owned(), spec.command.clone().into());
+                object.insert("args".to_owned(), strings_value(&spec.args));
+                if !spec.env.is_empty() {
+                    object.insert("env".to_owned(), map_value(&spec.env));
+                }
             }
         }
         Value::Object(object)
@@ -631,6 +693,19 @@ impl Layout {
                     command: program,
                     args: command,
                     env: optional(object.get("environment"), string_map)?,
+                })
+            }
+            LayoutKind::Copilot => {
+                if object
+                    .get("type")
+                    .is_some_and(|kind| kind.as_str() != Some("local"))
+                {
+                    return None;
+                }
+                Some(LaunchSpec {
+                    command: object.get("command")?.as_str()?.to_owned(),
+                    args: optional(object.get("args"), strings)?,
+                    env: optional(object.get("env"), string_map)?,
                 })
             }
         }
@@ -745,13 +820,11 @@ mod tests {
                 "droid",
                 "gemini",
                 "grok",
-                "hermes",
                 "kilo",
                 "kimi",
                 "kiro",
                 "omp",
                 "opencode",
-                "openclaw",
                 "pi",
                 "plank",
                 "qwen",
@@ -852,7 +925,15 @@ mod tests {
         assert_eq!(Client::Antigravity.program(), Some("agy"));
         assert_eq!(
             Client::AugmentCode.user_path(&env),
-            Some(PathBuf::from("/r/home/.augment/config.json"))
+            Some(PathBuf::from("/r/home/.augment/settings.json"))
+        );
+        assert_eq!(
+            Client::Copilot.user_path(&env),
+            Some(PathBuf::from("/r/home/.copilot/mcp-config.json"))
+        );
+        assert_eq!(
+            Client::Copilot.project_path(&env),
+            Some(PathBuf::from("/r/project/.mcp.json"))
         );
         assert_eq!(
             Client::Droid.user_path(&env),
@@ -860,43 +941,79 @@ mod tests {
         );
         assert_eq!(
             Client::Hermes.user_path(&env),
-            Some(PathBuf::from("/r/home/.hermes/config.json"))
+            Some(PathBuf::from("/r/home/.hermes/config.yaml"))
         );
         assert_eq!(
             Client::Kilo.user_path(&env),
-            Some(PathBuf::from("/r/home/.kilo/config.json"))
+            Some(PathBuf::from("/r/home/.config/kilo/kilo.json"))
+        );
+        assert_eq!(
+            Client::Kilo.project_path(&env),
+            Some(PathBuf::from("/r/project/.kilo/kilo.json"))
         );
         assert_eq!(
             Client::Kimi.user_path(&env),
-            Some(PathBuf::from("/r/home/.kimi/mcp.json"))
+            Some(PathBuf::from("/r/home/.kimi-code/mcp.json"))
+        );
+        assert_eq!(
+            Client::Kimi.project_path(&env),
+            Some(PathBuf::from("/r/project/.kimi-code/mcp.json"))
         );
         assert_eq!(
             Client::Kiro.user_path(&env),
-            Some(PathBuf::from("/r/home/.kiro/settings.json"))
+            Some(PathBuf::from("/r/home/.kiro/settings/mcp.json"))
+        );
+        assert_eq!(
+            Client::Kiro.project_path(&env),
+            Some(PathBuf::from("/r/project/.kiro/settings/mcp.json"))
         );
         assert_eq!(
             Client::Omp.user_path(&env),
-            Some(PathBuf::from("/r/home/.omp/mcp.json"))
+            Some(PathBuf::from("/r/home/.omp/agent/mcp.json"))
+        );
+        assert_eq!(
+            Client::Omp.project_path(&env),
+            Some(PathBuf::from("/r/project/.omp/mcp.json"))
         );
         assert_eq!(
             Client::Openclaw.user_path(&env),
-            Some(PathBuf::from("/r/home/.openclaw/config.json"))
+            Some(PathBuf::from("/r/home/.openclaw/openclaw.json"))
         );
         assert_eq!(
             Client::Pi.user_path(&env),
-            Some(PathBuf::from("/r/home/.pi/mcp.json"))
+            Some(PathBuf::from("/r/home/.pi/agent/mcp.json"))
+        );
+        assert_eq!(
+            Client::Pi.project_path(&env),
+            Some(PathBuf::from("/r/project/.pi/mcp.json"))
         );
         assert_eq!(
             Client::Plank.user_path(&env),
-            Some(PathBuf::from("/r/home/.plank/config.json"))
+            Some(PathBuf::from("/r/home/.plank/.mcp.json"))
+        );
+        assert_eq!(
+            Client::Plank.project_path(&env),
+            Some(PathBuf::from("/r/project/.mcp.json"))
         );
         assert_eq!(
             Client::Qwen.user_path(&env),
-            Some(PathBuf::from("/r/home/.qwen/mcp.json"))
+            Some(PathBuf::from("/r/home/.qwen/settings.json"))
         );
         assert_eq!(
             Client::Vibe.user_path(&env),
-            Some(PathBuf::from("/r/home/.vibe/config.json"))
+            Some(PathBuf::from("/r/home/.vibe/config.toml"))
+        );
+        assert_eq!(
+            Client::Vibe.project_path(&env),
+            Some(PathBuf::from("/r/project/.vibe/config.toml"))
+        );
+        assert_eq!(
+            Client::Warp.user_path(&env),
+            Some(PathBuf::from("/r/home/.warp/.mcp.json"))
+        );
+        assert_eq!(
+            Client::Warp.project_path(&env),
+            Some(PathBuf::from("/r/project/.warp/.mcp.json"))
         );
     }
 
@@ -923,20 +1040,6 @@ mod tests {
         assert_eq!(
             Client::Trae.user_path(&linux),
             Some(PathBuf::from("/r/home/.config/Trae/User/mcp.json"))
-        );
-        assert_eq!(
-            Client::Warp.user_path(&mac),
-            Some(PathBuf::from(
-                "/r/home/Library/Application Support/dev.warp.Warp-Stable/mcp.json"
-            ))
-        );
-        assert_eq!(
-            Client::Warp.user_path(&windows),
-            Some(PathBuf::from("/r/AppData/Roaming/warp/mcp.json"))
-        );
-        assert_eq!(
-            Client::Warp.user_path(&linux),
-            Some(PathBuf::from("/r/home/.config/warp-terminal/mcp.json"))
         );
         for os in [Os::Mac, Os::Windows, Os::Linux] {
             let env = Env::rooted(root, os);

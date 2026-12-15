@@ -1,10 +1,9 @@
-#[cfg(doc)]
-use super::SeleniumBaseError;
-use super::{DriverErrorKind, ErrorKind};
+use super::driver::DriverErrorKind;
+use super::kind::ErrorKind;
 
-/// Recommended recovery strategy for a [`SeleniumBaseError`].
+/// Recommended recovery strategy for a [`SeleniumBaseError`](crate::error::SeleniumBaseError).
 ///
-/// Returned by [`SeleniumBaseError::remediation`] and [`ErrorKind::remediation`]
+/// Returned by [`SeleniumBaseError::remediation`](crate::error::SeleniumBaseError::remediation) and [`ErrorKind::remediation`]
 /// so retry layers, browser plugins, and downstream orchestrators share one
 /// consistent classification instead of matching on ad-hoc error strings.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -51,12 +50,12 @@ impl std::fmt::Display for ErrorRemediation {
     }
 }
 
-/// What the predicates and the advice of [`SeleniumBaseError`] say for one kind. The error's
+/// What the predicates and the advice of [`SeleniumBaseError`](crate::error::SeleniumBaseError) say for one kind. The error's
 /// methods call these on the kind of the innermost error a context chain wraps, so a
 /// [`Context`](Self::Context) answers for itself only when its cause is not one of ours.
 impl ErrorKind {
     /// Recommended recovery strategy for this error kind; see
-    /// [`SeleniumBaseError::remediation`].
+    /// [`SeleniumBaseError::remediation`](crate::error::SeleniumBaseError::remediation).
     #[must_use]
     pub fn remediation(&self) -> ErrorRemediation {
         match self {

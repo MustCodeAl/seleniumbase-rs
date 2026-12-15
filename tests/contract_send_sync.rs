@@ -4,24 +4,29 @@
 
 use std::fmt::Debug;
 
-fn send_sync<T: Send + Sync>() {}
+fn assert_send_sync<T: Send + Sync>() {}
 
-fn debug<T: Debug>() {}
+fn assert_debug<T: Debug>() {}
 
 const _: fn() = || {
-    send_sync::<seleniumbase_rs::BaseCase>();
-    send_sync::<seleniumbase_rs::BrowserSession>();
-    send_sync::<seleniumbase_rs::sb_cdp::Browser>();
-    send_sync::<seleniumbase_rs::sb_cdp::Page>();
-    send_sync::<seleniumbase_rs::sb_cdp::Locator>();
-    send_sync::<seleniumbase_rs::utils::selectors::Selector>();
-    send_sync::<seleniumbase_rs::utils::selectors::SelectorRef<'static>>();
-    send_sync::<seleniumbase_rs::sb_cdp::BrowserPool>();
-    send_sync::<seleniumbase_rs::sb_cdp::Lease>();
-    send_sync::<seleniumbase_rs::sb_cdp::Cookies>();
-    send_sync::<seleniumbase_rs::api::run_settings::RunSettings>();
-    debug::<seleniumbase_rs::BaseCase>();
-    debug::<seleniumbase_rs::BrowserSession>();
+    assert_send_sync::<seleniumbase_rs::BaseCase>();
+    assert_send_sync::<seleniumbase_rs::BrowserSession>();
+    assert_send_sync::<seleniumbase_rs::BrowserKind>();
+    assert_send_sync::<seleniumbase_rs::Proxy>();
+    assert_send_sync::<seleniumbase_rs::CdpNode>();
+    assert_send_sync::<seleniumbase_rs::sb_cdp::Browser>();
+    assert_send_sync::<seleniumbase_rs::sb_cdp::Page>();
+    assert_send_sync::<seleniumbase_rs::sb_cdp::Locator>();
+    assert_send_sync::<seleniumbase_rs::utils::selectors::Selector>();
+    assert_send_sync::<seleniumbase_rs::utils::selectors::SelectorRef<'static>>();
+    assert_send_sync::<seleniumbase_rs::sb_cdp::BrowserPool>();
+    assert_send_sync::<seleniumbase_rs::sb_cdp::Lease>();
+    assert_send_sync::<seleniumbase_rs::sb_cdp::Cookies>();
+    assert_send_sync::<seleniumbase_rs::api::run_settings::RunSettings>();
+    assert_debug::<seleniumbase_rs::BaseCase>();
+    assert_debug::<seleniumbase_rs::BrowserSession>();
+    assert_debug::<seleniumbase_rs::Proxy>();
+    assert_debug::<seleniumbase_rs::CdpNode>();
 };
 
 #[test]
@@ -40,8 +45,8 @@ fn the_public_handles_are_send_and_sync() {
 
 #[cfg(feature = "testing")]
 const _: fn() = || {
-    send_sync::<seleniumbase_rs::testing::Sb>();
-    send_sync::<seleniumbase_rs::testing::SbCdp>();
+    assert_send_sync::<seleniumbase_rs::testing::Sb>();
+    assert_send_sync::<seleniumbase_rs::testing::SbCdp>();
 };
 
 #[cfg(feature = "testing")]

@@ -1,0 +1,250 @@
+---
+title: "Releasing, CI, and maintenance"
+sidebarTitle: "Releasing & CI"
+description: "How a release ships via GitHub PR and GitLab CI, the GitLab pipeline and security scanners, syncing with upstream SeleniumBase, and regenerating Fig completions."
+keywords: ["release", "ci", "gitlab", "github", "upstream-sync", "completions", "fig", "gate"]
+---
+
+This page covers the release workflow, the GitLab CI pipeline, syncing with
+upstream Python SeleniumBase, and regenerating the CLI completion spec.
+
+## Releasing a version
+
+`seleniumbase-rs` is **not** published on crates.io; it is distributed from
+GitHub and GitLab. Work reaches `main` only via a `feat/vX.Y.Z-release` branch
+and GitHub pull request, never by pushing `main` directly. GitLab CI builds
+and attaches the release archives to the GitHub release via `release:github`
+when the `vX.Y.Z` tag is pushed.
+
+<Warning>
+
+Every push, tag, GitHub release and Homebrew commit is public. Run the full
+release gate on the exact commit you tag, and never force-push.
+
+</Warning>
+
+<Steps>
+<Step title="Start from a clean, current main">
+
+```bash Terminal
+git fetch origin
+git switch -c feat/vX.Y.Z-release origin/main
+git status --short
+```
+
+</Step>
+<Step title="Bump the workspace version and changelog">
+
+Update `[workspace.package].version` in the root `Cargo.toml` (all workspace
+crates inherit `version.workspace = true`). Update version pins in `README.md`
+where needed.
+
+In `CHANGELOG.md`, convert `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, open
+a new empty `## [Unreleased]` section above it, and regenerate the docs
+changelog page:
+
+```bash Terminal
+python3 -I tools/docs7_changelog.py
+```
+
+</Step>
+<Step title="Regenerate generated files">
+
+```bash Terminal
+SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs --bin sbrs-mcp -- usage_spec man_page
+SB_UPDATE_API_INDEX=1 cargo test -p seleniumbase-rs --features mcp-server api_index
+mise run sync-docs
+```
+
+Commit the release preparation cleanly on `feat/vX.Y.Z-release`.
+
+</Step>
+<Step title="Run the full release gate">
+
+```bash Terminal
+export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+mise run gate-release
+cargo deslopfy --changed-since origin/main
+```
+
+`mise run gate-release` runs `fmt`, `lint-matrix`, `doc-check` (`RUSTDOCFLAGS="-D warnings" cargo doc --no-deps ...`),
+no-default-features tests, `seleniumbase-rs-cdp` tests, workspace `cargo nextest run --features "mcp-server test-util testing bdd"`,
+doctests, Mermaid `diagrams`, and `cargo deny --workspace check`.
+
+</Step>
+<Step title="Merge via GitHub PR and tag">
+
+Push `feat/vX.Y.Z-release` to GitHub, open a PR, and merge it (`gh pr merge --merge`).
+Then create an annotated tag on the merge commit and push the tag to both
+`origin` (GitHub) and `gitlab`:
+
+```bash Terminal
+git fetch origin
+git switch main && git merge --ff-only origin/main
+C=$(git rev-parse HEAD)
+git tag -a vX.Y.Z -m "seleniumbase-rs X.Y.Z" "$C"
+git push origin vX.Y.Z
+git push gitlab vX.Y.Z
+```
+
+</Step>
+<Step title="Mirror main to GitLab and verify binaries">
+
+Merge GitHub `main` into GitLab `main` while preserving GitLab's
+`context7.json`. GitLab CI's `release:binaries`, `release:macos`,
+`release:windows`, and `release:github` jobs build and attach the release
+archives to the GitHub release (`gh release view vX.Y.Z -R MustCodeAl/seleniumbase-rs`).
+
+If you need local release archives on macOS, `mise run release-binaries` builds
+Linux arm64, Linux x86_64, and macOS Intel archives into `bench_output/` / `dist/`
+without uploading (see `tools/release/README.md`).
+
+</Step>
+<Step title="Update the Homebrew tap">
+
+Update the formula in `MustCodeAl/homebrew-tap` with the new tag and SHA-256
+checksums, then verify with `cargo nextest run -p seleniumbase-rs-cli --test contract_homebrew`.
+
+</Step>
+</Steps>
+
+## CI on GitLab
+
+CI runs on GitLab.com (`gitlab.com/seleniumbaserust/seleniumbase-rs`) using
+`.gitlab-ci.yml`. Only release branches, their `main` merges, and release tags
+go to GitHub; `.github/workflows/release.yml` is inactive.
+
+### When a pipeline is created
+
+The `workflow:` rules of `.gitlab-ci.yml` decide:
+
+| Event | Pipeline |
+|---|---|
+| A merge request is opened or its source branch is pushed to | Merge request pipeline |
+| A push to `main` or a `vX.Y.Z` tag | Branch / tag pipeline |
+| A push to a `lane/` or `batch/` branch with no open merge request | Branch pipeline |
+| A push to a branch that has an open merge request | None (the merge request pipeline covers the push) |
+| Build -> Pipelines -> New pipeline | Manual pipeline |
+
+A new push cancels an earlier pipeline of the same kind (`interruptible: true`).
+
+### The jobs
+
+| Job | What it runs | Stops pipeline on failure |
+|---|---|---|
+| `gate` | `cargo fmt --all -- --check` and `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings` | Yes |
+| `test` | `cargo nextest run`, doctests, and `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` | Yes |
+| `supply-chain` | `cargo deny --all-features --workspace check` and `cargo audit` | Yes |
+| `docs-drift` | `mise run check-docs` and `python3 -m unittest scripts/test_sync_docs_metadata.py` | Yes |
+| `docs` | `mise run mdx` and `mdbook build` when docs or doc tooling changed | Yes |
+| `bench` | Scheduled or manual: multi-engine benchmarks (`cpu`, `cdp_latency`, `webdriver_latency`, `playwright_latency`, Python, Node) + `bench_output/` artifacts | Optional (`allow_failure`) |
+| `diagrams` | Scheduled or manual: native Rust Mermaid validation (`tools/diagrams`) across `README.md` and `docs` | Optional (`allow_failure`) |
+| `msrv`, `chrome`, `chrome:undetected` | Manual: declared `rust-version` check, real-Chrome tests, and live stealth suite | Manual |
+| `release:binaries`, `release:macos`, `release:windows`, `release:github` | Tag or manual: build platform archives and attach to the GitHub release | On release tags |
+| `kani`, `fuzz` | Scheduled or manual: Kani proof harnesses and `cargo-fuzz` targets | Optional |
+
+Every job takes its tools from [mise](https://mise.jdx.dev/continuous-integration.html)
+using the versions pinned in `mise.toml`.
+
+### Security scanners
+
+`.gitlab-ci.yml` includes GitLab's SAST, Secret Detection, and Dependency
+Scanning templates (`AST_ENABLE_MR_PIPELINES: "true"`,
+`GITLAB_ADVANCED_SAST_ENABLED: "true"`). Findings appear in the pipeline
+**Security** tab, the merge request security widget, and JSON report artifacts
+(`gl-sast-report.json`, `gl-secret-detection-report.json`,
+`gl-dependency-scanning-report.json`).
+
+## Syncing with upstream SeleniumBase
+
+This crate follows Python [SeleniumBase](https://github.com/seleniumbase/SeleniumBase)
+and [seleniumbase-mcp](https://github.com/seleniumbase/seleniumbase-mcp)
+releases. The public API of both is recorded as data in `parity/` and checked
+by `tests/parity.rs`.
+
+| File | What it is |
+|---|---|
+| `parity/upstream.toml` | Upstream versions and commits the crate is synced to |
+| `parity/upstream-api.json` | Upstream public API, extracted by `tools/parity/` (generated) |
+| `parity/api.toml` | Mapping from each upstream name to Rust (`implemented`, `composed`, `not-applicable`, `planned`) |
+| `tests/parity.rs` | Fails until `upstream-api.json` and `api.toml` agree and every `rust` path exists |
+| `docs/why-rust/parity.mdx` | Rendered parity table (generated; never hand-edit) |
+
+<Steps>
+<Step title="Extract the upstream API">
+
+Pull the new releases of `SeleniumBase` and `seleniumbase-mcp` locally, then run:
+
+```bash Terminal
+mise run parity-extract ~/src/SeleniumBase ~/src/seleniumbase-mcp
+```
+
+</Step>
+<Step title="Pin the release and seed new names">
+
+Update `version` and `commit` in `parity/upstream.toml` and
+`UPSTREAM_SELENIUMBASE_VERSION` in `src/lib.rs`, then classify new names:
+
+```bash Terminal
+mise run parity-seed
+mise run parity-check
+```
+
+For each `planned` name, either port it, mark it `composed` with an existing
+Rust path, or mark it `not-applicable` with a specific `reason`.
+
+</Step>
+<Step title="Regenerate parity docs">
+
+```bash Terminal
+mise run parity-docs
+```
+
+</Step>
+</Steps>
+
+## Fig completion spec
+
+`docs/completions/fig-sbrs.ts` is the completion spec for `sbrs` in the Fig
+format (used by Warp, inshellisense, and Amazon Q Developer CLI), generated by
+`sbrs completions fig` (`crates/cli/src/spec/fig.rs`) from the `usage` parser
+tables without the `turso` feature.
+
+The test `the_committed_fig_spec_matches_the_cli` fails when the committed spec
+drifts from `crates/cli/src/sbrs.rs`. Regenerate it alongside `completions/sbrs.usage.kdl`
+and `docs/ecosystem/cli/reference.mdx` whenever CLI commands or flags change:
+
+```bash Terminal
+SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec
+SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs-mcp man_page
+```
+
+## Next steps
+
+<Columns cols={2}>
+
+<Card color="#d47628" title="Testing and verification" icon="vial" href="/contributing/testing-and-verification">
+
+Code coverage, manual checks, and consumer contracts.
+
+</Card>
+
+<Card color="#1a85d4" title="Build from source" icon="hammer" href="/contributing/from-source">
+
+The toolchain, the checks and the real-Chrome tests.
+
+</Card>
+
+<Card color="#199f43" title="Developer guide" icon="book-open" href="/contributing/developer-guide">
+
+Repository layout, architecture, and coding conventions.
+
+</Card>
+
+<Card color="#a631be" title="Contributing overview" icon="code-branch" href="/contributing/overview">
+
+Quick start, PR checklist, and feature requests.
+
+</Card>
+
+</Columns>

@@ -334,6 +334,8 @@ impl crate::api::switching::SwitchHost for BaseCase {
     }
 }
 
+impl crate::api::switching::sealed::Sealed for BaseCase {}
+
 impl crate::api::switching::FrameSwitchHost for BaseCase {
     fn run_enter_visible_frame<'a>(
         &'a mut self,

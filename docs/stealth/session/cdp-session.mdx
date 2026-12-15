@@ -73,6 +73,11 @@ flowchart TD
     E --> A
     B -->|"a rate limit, or a block with no egress to change to"| F["cooldown for the site"]
     B -->|the attempts run out| G["SessionError::Unsolved or SessionError::GaveUp"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+    class A,B,C,E,F base
+    class D,G caution
 ```
 
 *One fetch, and where each answer leads*

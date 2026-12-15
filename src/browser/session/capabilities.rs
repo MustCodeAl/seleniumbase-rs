@@ -614,4 +614,35 @@ mod capability_tests {
             );
         }
     }
+
+    #[test]
+    fn mobile_capabilities_adapt_user_agent_to_detected_binary_major() {
+        let dir = tempfile::tempdir().unwrap();
+        let contents = dir.path().join("Google Chrome.app/Contents");
+        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::write(
+            contents.join("Info.plist"),
+            "<dict><key>CFBundleShortVersionString</key><string>160.0.8200.4</string></dict>",
+        )
+        .unwrap();
+        let bin = contents.join("MacOS/Google Chrome");
+        std::fs::write(&bin, b"").unwrap();
+
+        let config = BrowserConfig::builder()
+            .mobile(true)
+            .browser_binary_path(&bin)
+            .build()
+            .expect("a valid config");
+        let caps = caps_json(&config);
+        let expected_ua = crate::base::options::mobile_user_agent_for_major(160);
+        assert_eq!(
+            caps["goog:chromeOptions"]["mobileEmulation"]["userAgent"],
+            expected_ua
+        );
+        let args = caps["goog:chromeOptions"]["args"].as_array().unwrap();
+        assert!(
+            args.contains(&json!(format!("--user-agent={expected_ua}"))),
+            "{args:?}"
+        );
+    }
 }

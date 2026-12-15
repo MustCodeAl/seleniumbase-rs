@@ -59,18 +59,32 @@ use crate::base::selectors::Selector;
 use crate::error::ErrorKind;
 use crate::error::SeleniumBaseError;
 
-/// What deferred assertions need from the browser: the two checks, and where
-/// the browser is. [`BaseCase`] is the implementation; the seam lets the
-/// bookkeeping be tested without a browser.
-/// What deferred assertions need from the browser: the checks, and where
-/// the browser is. [`BaseCase`] implements this trait; custom fakes implement it
-/// in tests without a browser.
-pub trait AssertTarget: Send {
+pub(crate) mod sealed {
+    pub trait Sealed {}
+}
+
+/// Sealed host trait for deferred assertions.
+///
+/// [`BaseCase`] is the sole public implementation; internal tests provide
+/// lightweight fakes to verify deferred-assertion bookkeeping without a browser.
+pub trait AssertTarget: sealed::Sealed + Send {
+    /// Checks that `css` exists and is visible.
+    #[doc(hidden)]
     fn assert_element<'a>(&'a mut self, css: &'a Selector) -> CallFuture<'a, ()>;
+    /// Checks that `css` exists in the DOM.
+    #[doc(hidden)]
     fn assert_element_present<'a>(&'a mut self, css: &'a Selector) -> CallFuture<'a, ()>;
+    /// Checks that `css` contains `text`.
+    #[doc(hidden)]
     fn assert_text<'a>(&'a mut self, text: &'a str, css: &'a Selector) -> CallFuture<'a, ()>;
+    /// Checks that `css` matches `text` exactly.
+    #[doc(hidden)]
     fn assert_exact_text<'a>(&'a mut self, text: &'a str, css: &'a Selector) -> CallFuture<'a, ()>;
+    /// Checks that `css` has non-empty visible text.
+    #[doc(hidden)]
     fn assert_non_empty_text<'a>(&'a mut self, css: &'a Selector) -> CallFuture<'a, ()>;
+    /// Returns the browser's current URL, if available.
+    #[doc(hidden)]
     fn current_url(
         &mut self,
     ) -> std::pin::Pin<Box<dyn Future<Output = Option<String>> + Send + '_>>;
@@ -287,6 +301,8 @@ mod tests {
         }
     }
 
+    impl sealed::Sealed for FakePage {}
+
     impl AssertTarget for FakePage {
         fn assert_element<'a>(&'a mut self, css: &'a Selector) -> CallFuture<'a, ()> {
             Box::pin(async move {
@@ -434,7 +450,7 @@ mod tests {
         );
 
         // Reported once; a second report has nothing left.
-        assert!(deferred.failures().is_empty());
+        assert_eq!(deferred.failures().len(), 0);
         assert!(deferred.report().is_ok());
     }
 
@@ -458,7 +474,7 @@ mod tests {
                 .run_element_present(&mut page, &"#hidden".into())
                 .await
         );
-        assert!(deferred.failures().is_empty());
+        assert_eq!(deferred.failures().len(), 0);
         assert!(!deferred.run_element(&mut page, &"#hidden".into()).await);
         assert_eq!(deferred.failures().len(), 1);
         assert!(

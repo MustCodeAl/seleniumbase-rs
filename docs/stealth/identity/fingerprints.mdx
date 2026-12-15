@@ -58,7 +58,7 @@ let macbook = Machine::named("macbook-13-m1")?;
 let machine_spoof = Spoof::mimic(macbook);
 
 // Mimic a browser build
-let chrome_win = Build::named("chrome-156-windows")?;
+let chrome_win = Build::named("chrome-159-windows")?;
 let build_spoof = Spoof::mimic(chrome_win);
 
 // Mimic a place (locale, time zone, coordinates)
@@ -194,9 +194,9 @@ Things to know:
   and turns `client_hints` `Off`.
 - **Client Hints carry a real full version.** The user agent keeps Chrome's
   frozen `major.0.0.0`, but `uaFullVersion` and `fullVersionList` name a real
-  build from `randomize::KNOWN_FULL_VERSIONS`: 154.0.8037.100 and
-  156.0.8078.35 and 157.0.8103.38 from Google's published stable releases, and 155.0.8059.40 as
-  Chrome 155 reported it on a Mac (`tests/client_hints_chrome.rs`). A major the
+  build from `randomize::KNOWN_FULL_VERSIONS` (up to `159.0.8154.59` from Google's
+  published stable releases, alongside `154.0.8037.100`, `155.0.8059.40`,
+  `156.0.8078.35`, `157.0.8103.39`, and `158.0.8127.110`). A major the
   table does not list (one forced with `randomized_with_major`) falls back to
   `major.0.0.0`.
 - **Platform versions.** A Mac claims macOS 15.8.1, 26.7.1, 27.0.0 or 27.0.1, in

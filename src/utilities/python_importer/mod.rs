@@ -1,11 +1,50 @@
 //! Static migration of common SeleniumBase and Selenium Python tests to Rust.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::utilities::importer::pyconv;
+use crate::utilities::importer::pyconv::{self, one_line};
 use crate::utils::selectors::is_xpath_selector;
+
+#[expect(
+    clippy::expect_used,
+    reason = "constant importer regex patterns: an invalid pattern is a bug, not an input error"
+)]
+fn compile_static_regex(pattern: &str) -> Regex {
+    Regex::new(pattern).expect("importer regex must compile")
+}
+
+static RE_FIND_ASSIGN: LazyLock<Regex> = LazyLock::new(|| {
+    compile_static_regex(
+        r"^(?P<name>[A-Za-z_]\w*)\s*=\s*(?:driver|self\.driver)\.find_element\((?P<args>.+)\)$",
+    )
+});
+static RE_DRIVER_GET: LazyLock<Regex> =
+    LazyLock::new(|| compile_static_regex(r"^(?:driver|self\.driver)\.get\((?P<url>.+)\)$"));
+static RE_ASSERT_TITLE_IN: LazyLock<Regex> = LazyLock::new(|| {
+    compile_static_regex(r#"^assert\s+(?P<value>.+?)\s+in\s+(?:driver|self\.driver)\.title$"#)
+});
+static RE_ASSERT_TITLE_EQ: LazyLock<Regex> = LazyLock::new(|| {
+    compile_static_regex(r#"^assert\s+(?:driver|self\.driver)\.title\s*==\s*(?P<value>.+)$"#)
+});
+static RE_FIND_CHAIN: LazyLock<Regex> = LazyLock::new(|| {
+    compile_static_regex(
+        r"^(?:driver|self\.driver)\.find_element\((?P<locator>.+)\)\.(?P<method>click|clear|submit|send_keys)\((?P<args>.*)\)$",
+    )
+});
+static RE_VAR_ACTION: LazyLock<Regex> = LazyLock::new(|| {
+    compile_static_regex(
+        r"^(?P<name>[A-Za-z_]\w*)\.(?P<method>click|clear|submit|send_keys)\((?P<args>.*)\)$",
+    )
+});
+static RE_VAR_READ: LazyLock<Regex> = LazyLock::new(|| {
+    compile_static_regex(
+        r"^(?:[A-Za-z_]\w*\s*=\s*)?(?P<name>[A-Za-z_]\w*)\.(?P<method>text|get_attribute)\s*(?:\((?P<args>.*)\))?$",
+    )
+});
 
 /// Python API family used by the input file.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -22,7 +61,9 @@ pub enum PythonSource {
 /// Import configuration.
 #[derive(Clone, Debug)]
 pub struct ImportOptions {
+    /// Python API family to assume, or [`PythonSource::Auto`] to detect from the source.
     pub source: PythonSource,
+    /// Name of the generated Rust test function when the input has no named test.
     pub test_name: String,
 }
 
@@ -40,8 +81,11 @@ pub use crate::utilities::importer::script_import_options::{ImportDiagnostic, Im
 /// Generated Rust and diagnostics from one Python source file.
 #[derive(Clone, Debug)]
 pub struct ImportResult {
+    /// Generated Rust test source code.
     pub rust: String,
+    /// Warnings and errors collected for statements that could not be translated cleanly.
     pub diagnostics: Vec<ImportDiagnostic>,
+    /// Python API family detected (or configured) for the input.
     pub detected_source: PythonSource,
 }
 
@@ -186,11 +230,7 @@ fn parse_selenium(
     line: usize,
     elements: &mut HashMap<String, Locator>,
 ) -> ParseOutcome {
-    if let Some(captures) = regex(
-        r"^(?P<name>[A-Za-z_]\w*)\s*=\s*(?:driver|self\.driver)\.find_element\((?P<args>.+)\)$",
-    )
-    .captures(statement)
-    {
+    if let Some(captures) = RE_FIND_ASSIGN.captures(statement) {
         let name = captures["name"].to_owned();
         return match parse_locator(&captures["args"]) {
             Ok(locator) => ParseOutcome::Element(name, locator),
@@ -198,9 +238,7 @@ fn parse_selenium(
         };
     }
 
-    if let Some(captures) =
-        regex(r"^(?:driver|self\.driver)\.get\((?P<url>.+)\)$").captures(statement)
-    {
+    if let Some(captures) = RE_DRIVER_GET.captures(statement) {
         return match python_string(&captures["url"]) {
             Some(url) => ParseOutcome::Action(Action::Open(url)),
             None => ParseOutcome::Invalid("driver.get() requires a string literal URL".to_owned()),
@@ -220,30 +258,20 @@ fn parse_selenium(
         return ParseOutcome::Action(Action::Refresh);
     }
 
-    if let Some(captures) =
-        regex(r#"^assert\s+(?P<value>.+?)\s+in\s+(?:driver|self\.driver)\.title$"#)
-            .captures(statement)
-    {
+    if let Some(captures) = RE_ASSERT_TITLE_IN.captures(statement) {
         return python_string(&captures["value"]).map_or_else(
             || ParseOutcome::Invalid("title assertion must use a string literal".to_owned()),
             |value| ParseOutcome::Action(Action::AssertTitleContains(value)),
         );
     }
-    if let Some(captures) =
-        regex(r#"^assert\s+(?:driver|self\.driver)\.title\s*==\s*(?P<value>.+)$"#)
-            .captures(statement)
-    {
+    if let Some(captures) = RE_ASSERT_TITLE_EQ.captures(statement) {
         return python_string(&captures["value"]).map_or_else(
             || ParseOutcome::Invalid("title assertion must use a string literal".to_owned()),
             |value| ParseOutcome::Action(Action::AssertTitle(value)),
         );
     }
 
-    if let Some(captures) = regex(
-        r"^(?:driver|self\.driver)\.find_element\((?P<locator>.+)\)\.(?P<method>click|clear|submit|send_keys)\((?P<args>.*)\)$",
-    )
-    .captures(statement)
-    {
+    if let Some(captures) = RE_FIND_CHAIN.captures(statement) {
         return selenium_element_action(
             parse_locator(&captures["locator"]),
             &captures["method"],
@@ -251,10 +279,7 @@ fn parse_selenium(
         );
     }
 
-    if let Some(captures) =
-        regex(r"^(?P<name>[A-Za-z_]\w*)\.(?P<method>click|clear|submit|send_keys)\((?P<args>.*)\)$")
-            .captures(statement)
-    {
+    if let Some(captures) = RE_VAR_ACTION.captures(statement) {
         let Some(locator) = elements.get(&captures["name"]).cloned() else {
             return ParseOutcome::Unsupported(format!(
                 "element variable '{}' was not created by a supported find_element call",
@@ -264,11 +289,7 @@ fn parse_selenium(
         return selenium_element_action(Ok(locator), &captures["method"], &captures["args"]);
     }
 
-    if let Some(captures) = regex(
-        r"^(?:[A-Za-z_]\w*\s*=\s*)?(?P<name>[A-Za-z_]\w*)\.(?P<method>text|get_attribute)\s*(?:\((?P<args>.*)\))?$",
-    )
-    .captures(statement)
-    {
+    if let Some(captures) = RE_VAR_READ.captures(statement) {
         let Some(locator) = elements.get(&captures["name"]).cloned() else {
             return ParseOutcome::Unsupported(format!(
                 "element variable '{}' was not created by a supported find_element call",
@@ -338,7 +359,7 @@ fn parse_locator(input: &str) -> Result<Locator, String> {
     if args.len() != 2 {
         return Err("find_element() must contain a By strategy and string literal".to_owned());
     }
-    let value = python_string(&args[1])
+    let value = python_string(args[1])
         .ok_or_else(|| "dynamic Selenium locators need manual migration".to_owned())?;
     let strategy = args[0].trim().rsplit('.').next().unwrap_or_default();
     match strategy {
@@ -370,7 +391,7 @@ fn parse_locator(input: &str) -> Result<Locator, String> {
     }
 }
 
-fn statements(source: &str) -> Vec<(usize, String)> {
+fn statements(source: &str) -> Vec<(usize, Cow<'_, str>)> {
     let mut result = Vec::new();
     let mut current = String::new();
     let mut start_line = 1;
@@ -412,37 +433,41 @@ fn statements(source: &str) -> Vec<(usize, String)> {
                 }
             }
         }
+        let trimmed = line[..code_end].trim();
+        if current.is_empty() && depth <= 0 && quote.is_none() {
+            result.push((index + 1, Cow::Borrowed(trimmed)));
+            depth = 0;
+            continue;
+        }
         if current.is_empty() {
             start_line = index + 1;
         } else {
             current.push(' ');
         }
-        current.push_str(line[..code_end].trim());
+        current.push_str(trimmed);
         if depth <= 0 && quote.is_none() {
-            result.push((start_line, std::mem::take(&mut current)));
+            result.push((start_line, Cow::Owned(std::mem::take(&mut current))));
             depth = 0;
         }
     }
     if !current.trim().is_empty() {
-        result.push((start_line, current));
+        result.push((start_line, Cow::Owned(current)));
     }
     result
 }
 
-fn split_args(input: &str) -> Vec<String> {
+fn split_args(input: &str) -> Vec<&str> {
     let mut args = Vec::new();
-    let mut current = String::new();
+    let mut start = 0;
     let mut depth = 0_i32;
     let mut quote = None;
     let mut escaped = false;
-    for character in input.chars() {
+    for (at, character) in input.char_indices() {
         if escaped {
-            current.push(character);
             escaped = false;
             continue;
         }
         if character == '\\' && quote.is_some() {
-            current.push(character);
             escaped = true;
             continue;
         }
@@ -452,7 +477,6 @@ fn split_args(input: &str) -> Vec<String> {
             } else if quote.is_none() {
                 quote = Some(character);
             }
-            current.push(character);
             continue;
         }
         if quote.is_none() {
@@ -460,17 +484,16 @@ fn split_args(input: &str) -> Vec<String> {
                 '(' | '[' | '{' => depth += 1,
                 ')' | ']' | '}' => depth -= 1,
                 ',' if depth == 0 => {
-                    args.push(current.trim().to_owned());
-                    current.clear();
-                    continue;
+                    args.push(input[start..at].trim());
+                    start = at + character.len_utf8();
                 }
                 _ => {}
             }
         }
-        current.push(character);
     }
-    if !current.trim().is_empty() {
-        args.push(current.trim().to_owned());
+    let tail = input[start..].trim();
+    if !tail.is_empty() {
+        args.push(tail);
     }
     args
 }
@@ -485,8 +508,12 @@ fn python_string(input: &str) -> Option<String> {
     if !matches!(quote, '\'' | '"') || !input.ends_with(quote) || input.len() < 2 {
         return None;
     }
-    let mut output = String::new();
-    let mut chars = input[1..input.len() - 1].chars();
+    let inner = &input[1..input.len() - 1];
+    if !inner.contains('\\') {
+        return Some(inner.to_owned());
+    }
+    let mut output = String::with_capacity(inner.len());
+    let mut chars = inner.chars();
     while let Some(character) = chars.next() {
         if character != '\\' {
             output.push(character);
@@ -540,20 +567,19 @@ fn render_action(action: &Action) -> String {
     }
 }
 
-#[expect(
-    clippy::expect_used,
-    reason = "called with the importer's constant patterns: a bad one is a bug, not an input error"
-)]
-fn regex(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("importer regex must compile")
-}
-
-fn css_escape(value: &str) -> String {
-    value.replace('\\', r"\\").replace('"', r#"\""#)
-}
-
-fn one_line(value: &str) -> String {
-    value.split_whitespace().collect::<Vec<_>>().join(" ")
+fn css_escape(value: &str) -> Cow<'_, str> {
+    if !value.contains(['\\', '"']) {
+        return Cow::Borrowed(value);
+    }
+    let mut escaped = String::with_capacity(value.len() + 4);
+    for ch in value.chars() {
+        match ch {
+            '\\' => escaped.push_str(r"\\"),
+            '"' => escaped.push_str(r#"\""#),
+            other => escaped.push(other),
+        }
+    }
+    Cow::Owned(escaped)
 }
 
 // Compile check. `cargo test --doc --features testing` builds what the importer

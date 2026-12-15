@@ -127,6 +127,13 @@ flowchart TD
   M -- yes --> D["Download the driver of Chrome's milestone into downloaded_drivers/"]
   M -- no --> L["Launch downloaded_drivers/chromedriver on a free port"]
   D --> L
+
+  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+  class A accent
+  class N,U,V,D,L base
+  class B,C,M caution
 ```
 
 *How BaseCase::new finds or starts a chromedriver*
@@ -156,7 +163,7 @@ drivers of Firefox and Edge (see the
 For Chrome the auto-start does not look at your `PATH` or at `CHROMEDRIVER_PATH`;
 those are consulted only by `sbrs doctor`, which prints which chromedriver it
 finds (`CHROMEDRIVER_PATH`, then `downloaded_drivers/`, then `PATH`), its major
-version next to Chrome's (`Version: 155 (matches Chrome 155)`, or
+version next to Chrome's (`Version: 159 (matches Chrome 159)`, or
 `Version: 151, but Chrome is 155` with a hint to run `sbrs install`), and whether
 it still has automation markers.
 

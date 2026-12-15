@@ -117,9 +117,13 @@ real one.
 
 ```mermaid
 sequenceDiagram
-    participant T as Test
-    participant P as Plugin
-    participant G as Page
+    box rgba(206, 66, 43, 0.08)
+        participant T as Test
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant P as Plugin
+        participant G as Page
+    end
     T->>P: POST /alert/accept (no dialog recorded)
     P->>G: the answer for the next confirm or prompt
     T->>P: POST .../click

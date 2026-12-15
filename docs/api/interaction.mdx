@@ -84,3 +84,18 @@ The builders are in `api::misc_calls`.
 | `scroll_down()` | Scrolls down by a percentage of the window's height, 25 by default. Same call builder. |
 | `smooth_scroll_to(selector)` | Smooth-scrolls the element into view. |
 | `scroll_by_y(pixels)` | Scrolls vertically by `pixels`. |
+| `fast_type(selector, text)` | Clears and sets input text quickly via JavaScript without per-keystroke events. |
+| `click_with_timeout(selector, timeout)` | Waits up to `timeout` (`Duration`), then clicks `selector`. |
+| `double_click_with_timeout(selector, timeout)` | Waits up to `timeout`, then double-clicks `selector`. |
+| `context_click_with_timeout(selector, timeout)` | Waits up to `timeout`, then right-clicks `selector`. |
+| `hover_with_timeout(selector, timeout)` | Waits up to `timeout`, then hovers over `selector`. |
+| `js_click_with_timeout(selector, timeout)` | Waits up to `timeout`, then clicks `selector` via JavaScript. |
+| `clear_with_timeout(selector, timeout)` | Waits up to `timeout`, then clears `selector`. |
+| `submit_with_timeout(selector, timeout)` | Waits up to `timeout`, then submits `selector`. |
+| `type_text_with_timeout(selector, text, timeout)` | Waits up to `timeout`, clears, and types `text`. |
+| `update_text_with_timeout(selector, text, timeout)` | Waits up to `timeout`, clears, and updates text. |
+| `add_text_with_timeout(selector, text, timeout)` | Waits up to `timeout`, then appends `text` without clearing. |
+| `send_keys_with_timeout(selector, keys, timeout)` | Waits up to `timeout`, then sends `keys`. |
+| `select_option_by_text_with_timeout(selector, text, timeout)` | Waits up to `timeout`, then selects `<option>` by visible text. |
+| `select_option_by_value_with_timeout(selector, value, timeout)` | Waits up to `timeout`, then selects `<option>` by `value`. |
+| `select_option_by_index_with_timeout(selector, index, timeout)` | Waits up to `timeout`, then selects `<option>` by zero-based index. |

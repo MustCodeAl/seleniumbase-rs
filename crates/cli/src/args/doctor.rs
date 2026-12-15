@@ -6,8 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
-/// The sentence a version mismatch contributes to the failure list.
-const MISMATCH_MARK: &str = "cannot drive Chrome";
+/// The phrase a version mismatch contributes to the failure list.
+const MISMATCH_MARK: &str = "cannot drive ";
 
 /// Printed when Chrome itself is missing. `--fix` does not download a browser.
 const CANNOT_INSTALL_BROWSER: &str = "--fix cannot install a browser";
@@ -87,22 +87,46 @@ pub(crate) fn patch_cache_directory(configured: Option<PathBuf>) -> PathBuf {
 /// A missing chromedriver, and a major version that is not Chrome's, ask for one install.
 /// A driver whose version could not be read does not. A missing patch-cache directory is
 /// created. A missing browser is reported and left in the failure list.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn plan_fixes(found: &DoctorFindings) -> DoctorFixPlan {
-    let install_chromedriver = match found.chromedriver {
-        ChromedriverFinding::Missing { .. } => true,
-        ChromedriverFinding::Found { major, .. } => {
-            matches!(
-                (major, found.chrome_major),
-                (Some(driver), Some(chrome)) if driver != chrome
-            )
+    plan_fixes_for(
+        found, /* supports_driver_download = */ true,
+        /* requires_matching_major = */ true, /* supports_patch_cache = */ true,
+    )
+}
+
+/// What `--fix` will try for `found`, parameterized by the selected browser's
+/// capabilities: whether its WebDriver can be downloaded automatically, whether
+/// the driver must match the browser's exact major version, and whether the
+/// Chromium binary patch cache applies.
+#[must_use]
+pub(crate) fn plan_fixes_for(
+    found: &DoctorFindings,
+    supports_driver_download: bool,
+    requires_matching_major: bool,
+    supports_patch_cache: bool,
+) -> DoctorFixPlan {
+    let install_chromedriver = if !supports_driver_download {
+        false
+    } else {
+        match found.chromedriver {
+            ChromedriverFinding::Missing { .. } => true,
+            ChromedriverFinding::Found { major, .. } => {
+                requires_matching_major
+                    && matches!(
+                        (major, found.chrome_major),
+                        (Some(driver), Some(chrome)) if driver != chrome
+                    )
+            }
         }
     };
     DoctorFixPlan {
         install_chromedriver,
-        create_patch_cache: !found.patch_cache_exists,
+        create_patch_cache: supports_patch_cache && !found.patch_cache_exists,
         chrome_unfixable: !found.chrome_present,
-        installed_driver_unused: download_is_not_the_driver_used(found.chromedriver),
+        installed_driver_unused: supports_driver_download
+            && download_is_not_the_driver_used(found.chromedriver),
     }
 }
 
@@ -120,9 +144,37 @@ fn download_is_not_the_driver_used(driver: ChromedriverFinding) -> bool {
 /// so a test can count the calls without downloading. `failures` are the problems the check
 /// already recorded. A repair that fails stays in [`DoctorFixReport::failures`].
 /// Creating the directory and installing the driver are independent.
+#[cfg(test)]
 pub(crate) async fn apply_fixes<Install, Fut, E>(
     plan: &DoctorFixPlan,
     cache_dir: &Path,
+    failures: Vec<String>,
+    install: Install,
+) -> DoctorFixReport
+where
+    Install: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<PathBuf, E>>,
+    E: std::fmt::Display,
+{
+    apply_fixes_for(
+        plan,
+        cache_dir,
+        "chromedriver",
+        "CHROMEDRIVER_PATH",
+        failures,
+        install,
+    )
+    .await
+}
+
+/// Applies `plan`, naming `driver_name` (`chromedriver`, `geckodriver`,
+/// `msedgedriver`) and `driver_env_var` (`CHROMEDRIVER_PATH`, `GECKODRIVER_PATH`,
+/// `MSEDGEDRIVER_PATH`) in status messages.
+pub(crate) async fn apply_fixes_for<Install, Fut, E>(
+    plan: &DoctorFixPlan,
+    cache_dir: &Path,
+    driver_name: &str,
+    driver_env_var: &str,
     mut failures: Vec<String>,
     install: Install,
 ) -> DoctorFixReport
@@ -151,7 +203,7 @@ where
         match install().await {
             Ok(path) if plan.installed_driver_unused => {
                 lines.push(format!(
-                    "Installed chromedriver at {}; CHROMEDRIVER_PATH still decides which driver \
+                    "Installed {driver_name} at {}; {driver_env_var} still decides which driver \
                      is used",
                     path.display()
                 ));
@@ -159,22 +211,21 @@ where
                     .iter()
                     .any(|problem| problem.contains(MISMATCH_MARK));
                 if !had_mismatch {
-                    failures.push(
-                        "CHROMEDRIVER_PATH names no usable chromedriver; --fix installed one in \
+                    failures.push(format!(
+                        "{driver_env_var} names no usable {driver_name}; --fix installed one in \
                          downloaded_drivers/ but does not change that variable"
-                            .to_owned(),
-                    );
+                    ));
                 }
             }
             Ok(path) => {
                 lines.push(format!(
-                    "Fixed: installed chromedriver at {}",
+                    "Fixed: installed {driver_name} at {}",
                     path.display()
                 ));
                 failures.retain(|problem| !problem.contains(MISMATCH_MARK));
             }
             Err(error) => {
-                failures.push(format!("could not install chromedriver: {error}"));
+                failures.push(format!("could not install {driver_name}: {error}"));
             }
         }
     }
@@ -403,5 +454,81 @@ mod tests {
             patch_cache_exists: existing.is_dir(),
         });
         assert!(!plan.create_patch_cache);
+    }
+
+    #[tokio::test]
+    async fn multi_browser_fix_plans_handle_firefox_edge_and_safari() {
+        // Firefox: geckodriver 0 does not mismatch Firefox 148, and no Chrome patch cache is created.
+        let ff_ok = plan_fixes_for(
+            &DoctorFindings {
+                chrome_present: true,
+                chromedriver: found(Some(0), false),
+                chrome_major: Some(148),
+                patch_cache_exists: false,
+            },
+            true,
+            false,
+            false,
+        );
+        assert!(!ff_ok.install_chromedriver);
+        assert!(!ff_ok.create_patch_cache);
+
+        // Firefox missing geckodriver schedules a download.
+        let ff_missing = plan_fixes_for(
+            &DoctorFindings {
+                chrome_present: true,
+                chromedriver: ChromedriverFinding::Missing { configured: false },
+                chrome_major: Some(148),
+                patch_cache_exists: false,
+            },
+            true,
+            false,
+            false,
+        );
+        assert!(ff_missing.install_chromedriver);
+        assert!(!ff_missing.create_patch_cache);
+
+        // Edge mismatched msedgedriver clears its failure once installed.
+        let calls = AtomicUsize::new(0);
+        let edge_plan = plan_fixes_for(
+            &DoctorFindings {
+                chrome_present: true,
+                chromedriver: found(Some(158), false),
+                chrome_major: Some(159),
+                patch_cache_exists: true,
+            },
+            true,
+            true,
+            true,
+        );
+        let report = apply_fixes_for(
+            &edge_plan,
+            Path::new("unused"),
+            "msedgedriver",
+            "MSEDGEDRIVER_PATH",
+            vec![
+                "msedgedriver 158 cannot drive Edge 159: run `sbrs install edgedriver`".to_owned(),
+            ],
+            installer(&calls),
+        )
+        .await;
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert!(report.lines[0].contains("Fixed: installed msedgedriver"));
+
+        // Safari never downloads a driver or creates a patch cache.
+        let safari_plan = plan_fixes_for(
+            &DoctorFindings {
+                chrome_present: true,
+                chromedriver: ChromedriverFinding::Missing { configured: false },
+                chrome_major: Some(26),
+                patch_cache_exists: false,
+            },
+            false,
+            false,
+            false,
+        );
+        assert!(!safari_plan.install_chromedriver);
+        assert!(!safari_plan.create_patch_cache);
     }
 }

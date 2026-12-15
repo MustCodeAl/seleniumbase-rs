@@ -182,13 +182,21 @@ impl Closing {
         }
     }
 
-    /// Prints the lines on standard output and the warnings on standard error.
+    /// Prints the lines on standard output and the warnings on standard error,
+    /// styling banner paths and warnings when attached to a colour terminal.
     pub(crate) fn print(&self) {
+        use seleniumbase_rs::common::color::{TerminalCaps, palette, sanitize};
+
+        let out_caps = TerminalCaps::detect_stdout();
+        let err_caps = TerminalCaps::detect_stderr();
         for line in &self.lines {
-            println!("{line}");
+            let styled = palette::BANNER_LABEL.paint_for(sanitize(line), out_caps);
+            anstream::println!("{styled}");
         }
         for warning in &self.warnings {
-            eprintln!("warning: {warning}");
+            let prefix = palette::WARNING.paint_for("warning:", err_caps);
+            let msg = sanitize(warning);
+            anstream::eprintln!("{prefix} {msg}");
         }
     }
 }

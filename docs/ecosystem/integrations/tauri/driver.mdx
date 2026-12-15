@@ -353,6 +353,11 @@ flowchart LR
     B -- "eval" --> C["bridge.js in the webview"]
     C -- "IPC reply" --> B
     B -- "window commands,<br/>screenshots" --> D["the native window<br/>(Tauri, WKWebView)"]
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class A accent
+    class B,C,D remote
 ```
 
 The server turns each WebDriver command into an operation of an injected script

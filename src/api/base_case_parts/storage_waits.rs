@@ -278,12 +278,32 @@ impl BaseCase {
         &mut self,
         selector: impl Into<Selector>,
     ) -> Result<(), SeleniumBaseError> {
-        self.double_click_inner(&selector.into()).await
+        self.double_click_inner(&selector.into(), None).await
     }
 
-    async fn double_click_inner(&mut self, css: &Selector) -> Result<(), SeleniumBaseError> {
+    /// Double-clicks `selector`, waiting at most `timeout` for it to become
+    /// clickable instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`double_click`](Self::double_click).
+    pub async fn double_click_with_timeout(
+        &mut self,
+        selector: impl Into<Selector>,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.double_click_inner(&selector.into(), Some(timeout))
+            .await
+    }
+
+    async fn double_click_inner(
+        &mut self,
+        css: &Selector,
+        timeout: Option<Duration>,
+    ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready(css, Ready::Clickable).await?;
+        self.await_ready_within(css, Ready::Clickable, self.wait_secs(timeout))
+            .await?;
         self.record_selector("double_click", css, None);
         self.demo_highlight(css).await?;
         let before = self.demo_page_before().await;
@@ -304,12 +324,32 @@ impl BaseCase {
         &mut self,
         selector: impl Into<Selector>,
     ) -> Result<(), SeleniumBaseError> {
-        self.context_click_inner(&selector.into()).await
+        self.context_click_inner(&selector.into(), None).await
     }
 
-    async fn context_click_inner(&mut self, css: &Selector) -> Result<(), SeleniumBaseError> {
+    /// Right-clicks `selector`, waiting at most `timeout` for it to become
+    /// clickable instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`context_click`](Self::context_click).
+    pub async fn context_click_with_timeout(
+        &mut self,
+        selector: impl Into<Selector>,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.context_click_inner(&selector.into(), Some(timeout))
+            .await
+    }
+
+    async fn context_click_inner(
+        &mut self,
+        css: &Selector,
+        timeout: Option<Duration>,
+    ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready(css, Ready::Clickable).await?;
+        self.await_ready_within(css, Ready::Clickable, self.wait_secs(timeout))
+            .await?;
         self.record_selector("context_click", css, None);
         self.demo_highlight(css).await?;
         let before = self.demo_page_before().await;
@@ -712,13 +752,32 @@ impl BaseCase {
         &mut self,
         selector: impl Into<Selector>,
     ) -> Result<(), SeleniumBaseError> {
-        self.js_click_inner(&selector.into()).await
+        self.js_click_inner(&selector.into(), None).await
     }
 
-    async fn js_click_inner(&mut self, css: &Selector) -> Result<(), SeleniumBaseError> {
+    /// Clicks `selector` with JavaScript, waiting at most `timeout` for the
+    /// element to appear in the DOM instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`js_click`](Self::js_click).
+    pub async fn js_click_with_timeout(
+        &mut self,
+        selector: impl Into<Selector>,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.js_click_inner(&selector.into(), Some(timeout)).await
+    }
+
+    async fn js_click_inner(
+        &mut self,
+        css: &Selector,
+        timeout: Option<Duration>,
+    ) -> Result<(), SeleniumBaseError> {
         self.record_selector("js_click", css, None);
         let selector = shadow_find::checked(css)?;
-        self.await_ready(css, Ready::Present).await?;
+        self.await_ready_within(css, Ready::Present, self.wait_secs(timeout))
+            .await?;
         self.demo_highlight(css).await?;
         let element = self.session.find(selector).await?;
         self.session.js_click_element(&element).await?;
@@ -899,15 +958,33 @@ impl BaseCase {
         &mut self,
         selector: impl Into<Selector>,
     ) -> Result<Element, SeleniumBaseError> {
-        self.find_element_inner(&selector.into()).await
+        self.find_element_inner(&selector.into(), None).await
     }
 
-    async fn find_element_inner(&mut self, css: &Selector) -> Result<Element, SeleniumBaseError> {
+    /// Finds the first element matching `selector`, waiting at most `timeout`
+    /// for it to appear instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`find_element`](Self::find_element).
+    pub async fn find_element_with_timeout(
+        &mut self,
+        selector: impl Into<Selector>,
+        timeout: Duration,
+    ) -> Result<Element, SeleniumBaseError> {
+        self.find_element_inner(&selector.into(), Some(timeout))
+            .await
+    }
+
+    async fn find_element_inner(
+        &mut self,
+        css: &Selector,
+        timeout: Option<Duration>,
+    ) -> Result<Element, SeleniumBaseError> {
         const FIND_ELEMENT_WAIT_SECS: u64 = 10;
         self.record_selector("find_element", css, None);
-        self.session
-            .wait_for_element(css, FIND_ELEMENT_WAIT_SECS)
-            .await
+        let wait_secs = timeout.map_or(FIND_ELEMENT_WAIT_SECS, |t| self.wait_secs(Some(t)));
+        self.session.wait_for_element(css, wait_secs).await
     }
 
     /// Returns all elements matching `css`, as [`Element`]s, possibly none.
@@ -1038,16 +1115,34 @@ impl BaseCase {
         selector: impl Into<Selector>,
         text: &str,
     ) -> Result<(), SeleniumBaseError> {
-        self.add_text_inner(&selector.into(), text).await
+        self.add_text_inner(&selector.into(), text, None).await
+    }
+
+    /// Appends `text` to `selector`, waiting at most `timeout` for the element
+    /// to become visible instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`add_text`](Self::add_text).
+    pub async fn add_text_with_timeout(
+        &mut self,
+        selector: impl Into<Selector>,
+        text: &str,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.add_text_inner(&selector.into(), text, Some(timeout))
+            .await
     }
 
     async fn add_text_inner(
         &mut self,
         css: &Selector,
         text: &str,
+        timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready(css, Ready::Visible).await?;
+        self.await_ready_within(css, Ready::Visible, self.wait_secs(timeout))
+            .await?;
         self.record_selector("add_text", css, Some(text));
         self.demo_highlight(css).await?;
         let before = self.demo_page_before().await;
@@ -1069,7 +1164,23 @@ impl BaseCase {
         selector: impl Into<Selector>,
         text: &str,
     ) -> Result<(), SeleniumBaseError> {
-        self.add_text_inner(&selector.into(), text).await
+        self.add_text_inner(&selector.into(), text, None).await
+    }
+
+    /// Appends `text` to `selector`, waiting at most `timeout` for the element
+    /// to become visible instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`add_text_with_timeout`](Self::add_text_with_timeout).
+    pub async fn send_keys_with_timeout(
+        &mut self,
+        selector: impl Into<Selector>,
+        text: &str,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.add_text_inner(&selector.into(), text, Some(timeout))
+            .await
     }
 
     /// Executes the `value` action.
@@ -1082,16 +1193,41 @@ impl BaseCase {
         &mut self,
         selector: impl Into<Selector>,
     ) -> Result<String, SeleniumBaseError> {
-        self.value_inner(&selector.into()).await
+        self.value_inner(&selector.into(), None).await
     }
 
-    async fn value_inner(&mut self, css: &Selector) -> Result<String, SeleniumBaseError> {
+    /// Reads the `value` of `selector`, waiting at most `timeout` for the
+    /// element to appear instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`value`](Self::value).
+    pub async fn value_with_timeout(
+        &mut self,
+        selector: impl Into<Selector>,
+        timeout: Duration,
+    ) -> Result<String, SeleniumBaseError> {
+        self.value_inner(&selector.into(), Some(timeout)).await
+    }
+
+    async fn value_inner(
+        &mut self,
+        css: &Selector,
+        timeout: Option<Duration>,
+    ) -> Result<String, SeleniumBaseError> {
+        if timeout.is_some() {
+            self.await_ready_within(css, Ready::Present, self.wait_secs(timeout))
+                .await?;
+        }
         // The live `value` property reflects typed input; the HTML `value`
         // attribute only reflects the initial markup.
         if let Some(value) = self.property(css, "value").await? {
             return Ok(value);
         }
-        Ok(self.attribute(css, "value").await?.unwrap_or_default())
+        Ok(self
+            .attribute_inner(css, "value", timeout)
+            .await?
+            .unwrap_or_default())
     }
 
     /// Executes the `click_visible_elements` action.

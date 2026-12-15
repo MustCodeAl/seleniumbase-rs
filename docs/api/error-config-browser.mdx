@@ -49,8 +49,20 @@ Submodules: `config::{ad_block_list, browser_options, env_vars, plugins, proxy_l
 | `browser::element` | `Element` wrapper for WebDriver nodes or attached CDP `Locator` (`as_webdriver_element()`, `as_locator()`). |
 | `browser::options` | `StealthOptions`, `CapabilityOverrides`, `NetworkThrottle`, `WebRtcPolicy`, `DeviceMetrics`, `plugins::BrowserPlugins`. |
 | `browser::devtools` & `driver_access` | `CdpClient`, `DETECTABLE_DOMAINS`, `is_detectable_enable`, `make_runnable`, `CodeSignature`, `Repairs`, `spawn_repairing`. See [Stealth API: core](/stealth/api/core/overview). |
-| `browser::{binaries, chrome_for_testing, chromium_snapshots, downloader, downloads, driver_install, driver_version, launcher, reuse, virtual_display}` | Automatic driver/browser resolution, downloaders, process launching, `shutdown_reused_sessions()`, and `Xvfb` support. |
+| `browser::{binaries, chrome_for_testing, chromium_snapshots, downloader, downloads, driver_install, driver_version, launcher, reuse, virtual_display}` | Automatic driver/browser resolution, version checks (`driver_version`), installation (`driver_install`, `downloader`), CfT/Chromium snapshots, process launching, `shutdown_reused_sessions()`, and `Xvfb` support. |
 | `drivers` | Raw `thirtyfour` escape hatches only: `drivers::{WebDriver, WebElement, WebDriverError}`. |
+
+### WebDriver BiDi (`browser::session::bidi`, default feature `webdriver`)
+
+`BrowserSession` and `BaseCase` expose W3C WebDriver BiDi helpers for preload
+scripts, emulation overrides, network interception, and HTTP auth:
+
+| Item / Method | Role |
+|---|---|
+| `bidi_add_preload_script`, `bidi_remove_preload_script` | Inject or remove a script evaluated before page scripts in new documents (`PreloadScriptId`). |
+| `bidi_set_geolocation_override`, `bidi_set_locale_override`, `bidi_set_forced_colors_mode_theme_override` | Apply BiDi emulation overrides (`GeolocationCoordinates`, `ForcedColorsModeTheme`). |
+| `bidi_listen_logs`, `bidi_listen_network`, `bidi_listen_requests`, `bidi_listen_responses` | Subscribe to BiDi console/log and `BidiNetworkEvent` streams (`DEFAULT_BIDI_BUFFER_SIZE`). |
+| `bidi_add_intercept`, `bidi_continue_request`, `bidi_continue_response`, `bidi_fail_request`, `bidi_continue_with_auth` | Intercept and resolve BiDi network requests and auth prompts (`InterceptGuard`, `InterceptPhase`, `RequestId`, `AuthAction`, `AuthCredentials`). |
 
 ---
 
@@ -72,6 +84,9 @@ Submodules: `config::{ad_block_list, browser_options, env_vars, plugins, proxy_l
 
 | Module | Key items | Role |
 |---|---|---|
+| `common::color` | `install_panic_hook()`, `format_backtrace()`, `format_panic_info()`, `TerminalCaps`, `BatHighlighter`, `SemanticRole`, `use_color()`, `Style`, `palette` | Terminal capability detection, ANSI/bat syntax highlighting, panic hook formatting, and `error-backtrace` (`SeleniumBaseError::backtrace()`). |
+| `common::debug_prompt` | `DebugPrompt`, `Failure` | Interactive `(sbdb)` breakpoint/TUI debugger commands (`--sbdb`, `--debug-on-start`, `--debug-on-exit`). |
+| `common::profiling` *(feature `profiling`)* | `BrowserOp`, `ProfileScope`, `scope()`, `record()`, `OpStats`, `ProfileReport`, `report()`, `reset()` | `quantum-pulse` HDR latency profiling for browser operations. |
 | `common::encryption` | `encrypt_with_passphrase`, `decrypt_with_passphrase`, `aes_encrypt`, `aes_decrypt`, `xor_obfuscate`, `xor_deobfuscate` | Argon2id (`sbenc2:`) & legacy PBKDF2 (`sbenc1:`) AES-256-GCM token encryption (`Zeroizing` keys). |
 | `common::obfuscate` | `rot13`, `base64_encode`, `base64_decode`, `obfuscate`, `unobfuscate` | Text encoding/obfuscation helpers. |
 | `common::tls` | `install_tls_provider()` | Installs `ring` crypto provider for `rustls` once per process. |

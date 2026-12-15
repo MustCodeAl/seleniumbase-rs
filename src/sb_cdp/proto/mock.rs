@@ -166,9 +166,11 @@ impl MockCtrl {
     /// Every received `method` command, oldest first.
     #[must_use]
     pub fn calls_to(&self, method: &str) -> Vec<Call> {
-        self.calls()
-            .into_iter()
+        locked(&self.inner.state)
+            .calls
+            .iter()
             .filter(|call| call.method == method)
+            .cloned()
             .collect()
     }
 
@@ -202,23 +204,30 @@ impl MockCtrl {
     pub(crate) fn handle(
         &self,
         method: &str,
-        params: &Value,
+        params: Value,
         session_id: Option<&str>,
     ) -> Result<Value, String> {
         if self.is_disconnected() {
             return Err("the connection is closed".to_owned());
         }
-        let mut state = locked(&self.inner.state);
+        let mut guard = locked(&self.inner.state);
+        let state = &mut *guard;
         state.calls.push(Call {
             method: method.to_owned(),
-            params: params.clone(),
+            params,
             session_id: session_id.map(str::to_owned),
         });
+        let Some(recorded_params) = state.calls.last().map(|call| &call.params) else {
+            return Ok(Value::Object(serde_json::Map::new()));
+        };
         state
             .handlers
             .iter_mut()
             .rev()
             .find(|(registered, _)| registered == method)
-            .map_or_else(|| Ok(json!({})), |(_, handler)| handler(params))
+            .map_or_else(
+                || Ok(Value::Object(serde_json::Map::new())),
+                |(_, handler)| handler(recorded_params),
+            )
     }
 }

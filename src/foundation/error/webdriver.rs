@@ -1,6 +1,7 @@
 use thirtyfour::error::{WebDriverError, WebDriverErrorInner};
 
-use super::{DriverError, DriverErrorKind, ErrorKind, SeleniumBaseError};
+use super::driver::{DriverError, DriverErrorKind};
+use super::kind::ErrorKind;
 
 fn element_driver_kind(inner: &WebDriverErrorInner) -> Option<DriverErrorKind> {
     use DriverErrorKind as Kind;
@@ -84,29 +85,19 @@ impl DriverError {
     }
 }
 
-/// A WebDriver library error is what the escape hatches (`Element::as_webdriver_element`,
-/// `BrowserSession::webdriver`) return, so `?` on their results gives this crate's error.
+/// Maps a WebDriver library error into this crate's [`ErrorKind`].
 ///
-/// The driver's `invalid session id` is [`BrowserDisconnected`](ErrorKind::BrowserDisconnected)
-/// and its `invalid selector` is [`InvalidSelector`](ErrorKind::InvalidSelector); every
-/// other answer is [`WebDriver`](ErrorKind::WebDriver) with its [`DriverErrorKind`].
-impl From<WebDriverError> for SeleniumBaseError {
-    fn from(error: WebDriverError) -> Self {
-        match error.as_inner() {
-            WebDriverErrorInner::InvalidSessionId(_) => ErrorKind::BrowserDisconnected {
-                reason: summarize(&error.to_string()),
-            }
-            .into(),
-            WebDriverErrorInner::InvalidSelector(_) => {
-                ErrorKind::InvalidSelector(summarize(&error.to_string())).into()
-            }
-            _ => ErrorKind::WebDriver(DriverError::of(error)).into(),
+/// The driver's `invalid session id` becomes [`BrowserDisconnected`](ErrorKind::BrowserDisconnected)
+/// and its `invalid selector` becomes [`InvalidSelector`](ErrorKind::InvalidSelector); every
+/// other answer becomes [`WebDriver`](ErrorKind::WebDriver) with its [`DriverErrorKind`].
+pub(super) fn error_kind_from_webdriver(error: WebDriverError) -> ErrorKind {
+    match error.as_inner() {
+        WebDriverErrorInner::InvalidSessionId(_) => ErrorKind::BrowserDisconnected {
+            reason: summarize(&error.to_string()),
+        },
+        WebDriverErrorInner::InvalidSelector(_) => {
+            ErrorKind::InvalidSelector(summarize(&error.to_string()))
         }
-    }
-}
-
-impl From<thirtyfour::bidi::BidiError> for SeleniumBaseError {
-    fn from(error: thirtyfour::bidi::BidiError) -> Self {
-        Self::from(WebDriverError::from(error))
+        _ => ErrorKind::WebDriver(DriverError::of(error)),
     }
 }

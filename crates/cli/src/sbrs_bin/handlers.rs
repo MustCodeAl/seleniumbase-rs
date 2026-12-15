@@ -39,13 +39,23 @@ pub(crate) async fn import_script(
     if let Some(path) = output {
         tokio::fs::write(path, &result.rust).await?;
     } else {
-        print!("{}", result.rust);
+        output::write_code_stdout(
+            &result.rust,
+            seleniumbase_rs::common::color::SyntaxLanguage::Rust,
+            None,
+        )?;
     }
+    let diag_caps = seleniumbase_rs::common::color::TerminalCaps::detect_stderr();
     for diagnostic in &result.diagnostics {
-        eprintln!(
-            "{:?} at line {}: {}",
-            diagnostic.severity, diagnostic.line, diagnostic.message
-        );
+        let sev_style = match diagnostic.severity {
+            ImportSeverity::Error => seleniumbase_rs::common::color::palette::ERROR,
+            ImportSeverity::Warning => seleniumbase_rs::common::color::palette::WARNING,
+        };
+        let label = sev_style.paint_for(format!("{:?}", diagnostic.severity), diag_caps);
+        let loc = seleniumbase_rs::common::color::palette::PATH
+            .paint_for(format!("line {}", diagnostic.line), diag_caps);
+        let msg = seleniumbase_rs::common::color::sanitize(&diagnostic.message);
+        anstream::eprintln!("{label} at {loc}: {msg}");
     }
     if result
         .diagnostics
@@ -103,10 +113,11 @@ impl CompletionFormat {
 pub(crate) fn plugin_choice(
     args: &Cli,
 ) -> Result<PluginChoice, seleniumbase_rs::SeleniumBaseError> {
-    PluginChoice::load(
+    PluginChoice::load_with_flags(
         args.config.as_deref(),
         &args.plugin_flags.plugin,
         &args.plugin_opt,
+        args.plugin_flags.no_plugins,
     )
 }
 
@@ -115,17 +126,19 @@ pub(crate) fn plugin_choice(
 pub(crate) fn format_plugin_upgrade(
     store_dir: &Path,
     name: Option<&str>,
+    caps: seleniumbase_rs::common::color::TerminalCaps,
 ) -> Result<String, Box<dyn std::error::Error>> {
+    use seleniumbase_rs::common::color::{Style, palette};
+
     let outcomes = seleniumbase_rs::cli::plugin_manager::upgrade_plugins(store_dir, name)?;
     if outcomes.is_empty() {
         return Ok("No user-installed plugins to upgrade.\n".to_owned());
     }
     let mut buf = String::new();
     for outcome in outcomes {
-        buf.push_str(&format!(
-            "{:<20}  v{:<10}  {}\n",
-            outcome.name, outcome.version, outcome.detail
-        ));
+        let name_cell = Style::singleton().paint_for(format!("{:<20}", outcome.name), caps);
+        let ver_cell = palette::DIM.paint_for(format!("v{:<10}", outcome.version), caps);
+        buf.push_str(&format!("{name_cell}  {ver_cell}  {}\n", outcome.detail));
     }
     Ok(buf)
 }
@@ -133,18 +146,34 @@ pub(crate) fn format_plugin_upgrade(
 pub(crate) fn format_plugin_search(
     store_dir: &Path,
     query: Option<&str>,
+    caps: seleniumbase_rs::common::color::TerminalCaps,
 ) -> Result<String, Box<dyn std::error::Error>> {
+    use seleniumbase_rs::common::color::{Style, palette};
+
     let hits = seleniumbase_rs::cli::plugin_manager::search_plugins(store_dir, query)?;
     if hits.is_empty() {
         return Ok("No matching plugins found.\n".to_owned());
     }
-    let mut buf =
-        String::from("NAME                  SOURCE                  INSTALLED  SUMMARY\n");
+    let header = format!(
+        "{}  {}  {}  {}\n",
+        Style::keyword().paint_for(format!("{:<20}", "NAME"), caps),
+        Style::keyword().paint_for(format!("{:<22}", "SOURCE"), caps),
+        Style::keyword().paint_for(format!("{:<9}", "INSTALLED"), caps),
+        Style::keyword().paint_for("SUMMARY", caps),
+    );
+    let mut buf = header;
     for hit in hits {
-        let inst = if hit.installed { "yes" } else { "no" };
+        let inst_raw = if hit.installed { "yes" } else { "no" };
+        let name_cell = Style::singleton().paint_for(format!("{:<20}", hit.name), caps);
+        let source_cell = palette::DIM.paint_for(format!("{:<22}", hit.source_label), caps);
+        let inst_cell = if hit.installed {
+            palette::SUCCESS.paint_for(format!("{inst_raw:<9}"), caps)
+        } else {
+            palette::DIM.paint_for(format!("{inst_raw:<9}"), caps)
+        };
         buf.push_str(&format!(
-            "{:<20}  {:<22}  {:<9}  {}\n",
-            hit.name, hit.source_label, inst, hit.summary
+            "{name_cell}  {source_cell}  {inst_cell}  {}\n",
+            hit.summary
         ));
     }
     Ok(buf)
@@ -154,19 +183,24 @@ pub(crate) async fn run_plugin(
     command: &PluginCommand,
     args: &Cli,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    use seleniumbase_rs::common::color::{Style, TerminalCaps, palette};
+
+    let caps = TerminalCaps::detect_stdout();
     let choice = plugin_choice(args)?;
-    let store_dir = seleniumbase_rs::cli::plugin_manager::resolve_plugins_dir(None);
+    let store_dir = seleniumbase_rs::cli::plugin_manager::resolve_plugins_dir(
+        args.plugin_flags.plugins_dir.as_deref(),
+    );
     let text = match command {
         PluginCommand::List => {
-            let mut out = choice.list();
+            let mut out = choice.list_for(caps);
             if let Ok(Some(extra)) =
-                seleniumbase_rs::cli::plugin_manager::format_installed_section(&store_dir)
+                seleniumbase_rs::cli::plugin_manager::format_installed_section_for(&store_dir, caps)
             {
                 out.push_str(&extra);
             }
             out
         }
-        PluginCommand::Info(info) => choice.info(&info.name)?,
+        PluginCommand::Info(info) => choice.info_for(&info.name, caps)?,
         PluginCommand::Run(run) => return run_plugin_task(run, args).await,
         PluginCommand::Install(install) => {
             let outcome = seleniumbase_rs::cli::plugin_manager::install_plugin(
@@ -180,12 +214,18 @@ pub(crate) async fn run_plugin(
         PluginCommand::Uninstall(target) => {
             let removed =
                 seleniumbase_rs::cli::plugin_manager::uninstall_plugin(&store_dir, &target.name)?;
-            format!("Removed plugin `{}` ({})\n", target.name, removed.display())
+            format!(
+                "Removed plugin `{}` ({})\n",
+                Style::singleton().paint_for(&target.name, caps),
+                palette::PATH.paint_for(removed.display(), caps),
+            )
         }
         PluginCommand::Upgrade(upgrade) => {
-            format_plugin_upgrade(&store_dir, upgrade.name.as_deref())?
+            format_plugin_upgrade(&store_dir, upgrade.name.as_deref(), caps)?
         }
-        PluginCommand::Search(search) => format_plugin_search(&store_dir, search.query.as_deref())?,
+        PluginCommand::Search(search) => {
+            format_plugin_search(&store_dir, search.query.as_deref(), caps)?
+        }
         PluginCommand::Enable(target) | PluginCommand::Disable(target) => {
             let enable = matches!(command, PluginCommand::Enable(_));
             let msg = seleniumbase_rs::cli::plugin_manager::set_plugin_enabled(
@@ -198,14 +238,33 @@ pub(crate) async fn run_plugin(
         PluginCommand::Directory(dir) => {
             let info =
                 seleniumbase_rs::cli::plugin_manager::directory_info(&store_dir, dir.ensure)?;
+            let exists_styled = if info.exists {
+                palette::SUCCESS.paint_for("yes", caps)
+            } else {
+                palette::DIM.paint_for("no", caps)
+            };
             format!(
-                "Plugins directory: {}\nInstalled folder:  {}\nRegistry file:     {}\nExists:            {}\nInstalled plugins: {}\n",
-                info.root.display(),
-                info.installed_dir.display(),
-                info.registry_path.display(),
-                if info.exists { "yes" } else { "no" },
+                "{} {}\n{} {}\n{} {}\n{} {}\n{} {}\n",
+                palette::DIM.paint_for("Plugins directory:", caps),
+                palette::PATH.paint_for(info.root.display(), caps),
+                palette::DIM.paint_for("Installed folder: ", caps),
+                palette::PATH.paint_for(info.installed_dir.display(), caps),
+                palette::DIM.paint_for("Registry file:    ", caps),
+                palette::PATH.paint_for(info.registry_path.display(), caps),
+                palette::DIM.paint_for("Exists:           ", caps),
+                exists_styled,
+                palette::DIM.paint_for("Installed plugins:", caps),
                 info.installed_count
             )
+        }
+        PluginCommand::Verify(verify) => {
+            return run_plugin_verify(&choice, &store_dir, verify, caps);
+        }
+        PluginCommand::Sync(sync) => {
+            return run_plugin_sync(&store_dir, sync, caps);
+        }
+        PluginCommand::Audit(audit) => {
+            return run_plugin_audit(&choice, &store_dir, audit, caps);
         }
         // `parse_command_line` has turned these words into `plugin run` or refused them.
         PluginCommand::External(words) => {
@@ -219,7 +278,192 @@ pub(crate) async fn run_plugin(
             .into());
         }
     };
-    std::io::stdout().lock().write_all(text.as_bytes())?;
+    output::write_stdout_for(caps, &text)?;
+    Ok(())
+}
+
+fn run_plugin_verify(
+    choice: &PluginChoice,
+    store_dir: &Path,
+    args: &PluginVerifyArgs,
+    caps: seleniumbase_rs::common::color::TerminalCaps,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use seleniumbase_rs::common::color::{Style, palette};
+
+    let config_error = if args.name.is_none() {
+        choice.check().err().map(|err| err.to_string())
+    } else {
+        None
+    };
+
+    let registry = seleniumbase_rs::cli::plugin_manager::load_registry(store_dir)?;
+    let builtin_only = args.name.as_deref().is_some_and(|name| {
+        let normalized = seleniumbase_rs::cli::plugin_manager::validate_name(name)
+            .unwrap_or_else(|_| name.to_owned());
+        !registry.plugins.contains_key(&normalized) && choice.info(name).is_ok()
+    });
+
+    if builtin_only {
+        let name = args.name.as_deref().unwrap_or_default();
+        if args.json {
+            output::write_json_stdout(&json!({
+                "ok": true,
+                "builtin": name,
+                "store_dir": store_dir.display().to_string(),
+                "plugins": [],
+                "untracked_dirs": [],
+            }))?;
+        } else {
+            let ok_tag = palette::SUCCESS.paint_for("ok", caps);
+            let name_styled = Style::singleton().paint_for(name, caps);
+            let note = Style::inferred().paint_for("(built-in plugin verified)", caps);
+            output::write_stdout_for(caps, &format!("{ok_tag}    {name_styled} {note}\n"))?;
+        }
+        return Ok(());
+    }
+
+    let report =
+        seleniumbase_rs::cli::plugin_manager::verify_plugins(store_dir, args.name.as_deref())?;
+    let all_ok = report.is_clean() && config_error.is_none();
+
+    if args.json {
+        output::write_json_stdout(&json!({
+            "ok": all_ok,
+            "store_dir": store_dir.display().to_string(),
+            "config_error": config_error,
+            "plugins": report.plugins,
+            "untracked_dirs": report.untracked_dirs,
+        }))?;
+    } else {
+        let mut rendered = String::new();
+        if let Some(err) = &config_error {
+            rendered.push_str(&format!(
+                "{}  {}  {err}\n",
+                palette::ERROR.paint_for("FAIL", caps),
+                Style::keyword().paint_for("config", caps),
+            ));
+        }
+        if report.plugins.is_empty() && report.untracked_dirs.is_empty() && config_error.is_none() {
+            rendered.push_str(&format!(
+                "{}    plugin store at {} is clean (0 user plugins installed)\n",
+                palette::SUCCESS.paint_for("ok", caps),
+                palette::PATH.paint_for(store_dir.display(), caps),
+            ));
+        }
+        for plugin in &report.plugins {
+            let name_cell = Style::singleton().paint_for(format!("{:<20}", plugin.name), caps);
+            let ver_cell = palette::DIM.paint_for(format!("v{}", plugin.version), caps);
+            if plugin.ok {
+                rendered.push_str(&format!(
+                    "{}    {name_cell}  {ver_cell}\n",
+                    palette::SUCCESS.paint_for("ok", caps),
+                ));
+            } else {
+                rendered.push_str(&format!(
+                    "{}  {name_cell}  {ver_cell}  {}\n",
+                    palette::ERROR.paint_for("FAIL", caps),
+                    Style::invalid_expr().paint_for(plugin.issues.join("; "), caps),
+                ));
+            }
+        }
+        for untracked in &report.untracked_dirs {
+            rendered.push_str(&format!(
+                "{}  {:<20}  untracked directory in installed/ (run `sbrs plugin sync`)\n",
+                palette::WARNING.paint_for("WARN", caps),
+                Style::singleton().paint_for(untracked, caps),
+            ));
+        }
+        output::write_stdout_for(caps, &rendered)?;
+    }
+
+    if !all_ok {
+        return Err("plugin verification failed".into());
+    }
+    Ok(())
+}
+
+fn run_plugin_sync(
+    store_dir: &Path,
+    args: &PluginSyncArgs,
+    caps: seleniumbase_rs::common::color::TerminalCaps,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use seleniumbase_rs::common::color::{Style, palette};
+
+    let report = seleniumbase_rs::cli::plugin_manager::sync_plugins(
+        store_dir,
+        args.name.as_deref(),
+        args.prune,
+    )?;
+    if args.json {
+        output::write_json_stdout(&json!({
+            "store_dir": store_dir.display().to_string(),
+            "entries": report.entries,
+        }))?;
+    } else if report.entries.is_empty() {
+        let rendered = format!(
+            "Plugin store at {} is already synchronized (0 entries).\n",
+            palette::PATH.paint_for(store_dir.display(), caps),
+        );
+        output::write_stdout_for(caps, &rendered)?;
+    } else {
+        let mut rendered = String::new();
+        for entry in &report.entries {
+            let action_style = match entry.action.as_str() {
+                "missing" => palette::ERROR,
+                "pruned" => palette::WARNING,
+                "synced" | "reinstalled" | "registered" => palette::SUCCESS,
+                _ => Style::keyword(),
+            };
+            let action_cell = action_style.paint_for(format!("{:<12}", entry.action), caps);
+            let name_cell = Style::singleton().paint_for(format!("{:<20}", entry.name), caps);
+            rendered.push_str(&format!("{action_cell}  {name_cell}  {}\n", entry.detail));
+        }
+        output::write_stdout_for(caps, &rendered)?;
+    }
+    Ok(())
+}
+
+fn run_plugin_audit(
+    choice: &PluginChoice,
+    store_dir: &Path,
+    args: &PluginAuditArgs,
+    caps: seleniumbase_rs::common::color::TerminalCaps,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let report = choice.audit(args.name.as_deref(), args.all)?;
+    let registry = seleniumbase_rs::cli::plugin_manager::load_registry(store_dir)?;
+    if args.json {
+        let installed: Vec<Value> = registry
+            .plugins
+            .values()
+            .filter(|plugin| args.name.as_deref().is_none_or(|name| plugin.name == name))
+            .map(|plugin| {
+                json!({
+                    "name": plugin.name,
+                    "version": plugin.version,
+                    "enabled": plugin.enabled,
+                    "origin": plugin.origin,
+                    "installed_path": plugin.installed_path.display().to_string(),
+                    "present": plugin.installed_path.is_dir(),
+                })
+            })
+            .collect();
+        output::write_json_stdout(&json!({
+            "store_dir": store_dir.display().to_string(),
+            "builtin": report.plugins,
+            "installed": installed,
+            "warnings": report.warnings,
+        }))?;
+        return Ok(());
+    }
+
+    let mut out = plugin_cmd::format_audit_for(&report, caps);
+    if args.name.is_none()
+        && let Ok(Some(extra)) =
+            seleniumbase_rs::cli::plugin_manager::format_installed_section_for(store_dir, caps)
+    {
+        out.push_str(&extra);
+    }
+    output::write_stdout_for(caps, &out)?;
     Ok(())
 }
 
@@ -305,7 +549,12 @@ pub(crate) async fn run_plugin_task(
     if !names.contains(&run.name) {
         names.push(run.name.clone());
     }
-    let choice = PluginChoice::load(args.config.as_deref(), &names, &args.plugin_opt)?;
+    let choice = PluginChoice::load_with_flags(
+        args.config.as_deref(),
+        &names,
+        &args.plugin_opt,
+        args.plugin_flags.no_plugins,
+    )?;
 
     let mut settings = load_settings(args.config.as_deref())?;
     let mut options: Vec<(&'static str, String)> = Vec::new();
@@ -335,7 +584,7 @@ pub(crate) async fn run_plugin_task(
     .await?
     {
         Outcome::Completed(summary) => {
-            eprintln!("{}", serde_json::to_string_pretty(&summary)?);
+            output::write_json_stderr(&summary)?;
             Ok(())
         }
         Outcome::Interrupted(signal) => {
@@ -382,13 +631,23 @@ pub(crate) async fn run_import_python(
     if let Some(path) = output {
         tokio::fs::write(path, &result.rust).await?;
     } else {
-        print!("{}", result.rust);
+        output::write_code_stdout(
+            &result.rust,
+            seleniumbase_rs::common::color::SyntaxLanguage::Rust,
+            None,
+        )?;
     }
+    let diag_caps = seleniumbase_rs::common::color::TerminalCaps::detect_stderr();
     for diagnostic in &result.diagnostics {
-        eprintln!(
-            "{:?} at line {}: {}",
-            diagnostic.severity, diagnostic.line, diagnostic.message
-        );
+        let sev_style = match diagnostic.severity {
+            ImportSeverity::Error => seleniumbase_rs::common::color::palette::ERROR,
+            ImportSeverity::Warning => seleniumbase_rs::common::color::palette::WARNING,
+        };
+        let label = sev_style.paint_for(format!("{:?}", diagnostic.severity), diag_caps);
+        let loc = seleniumbase_rs::common::color::palette::PATH
+            .paint_for(format!("line {}", diagnostic.line), diag_caps);
+        let msg = seleniumbase_rs::common::color::sanitize(&diagnostic.message);
+        anstream::eprintln!("{label} at {loc}: {msg}");
     }
     if result
         .diagnostics
@@ -496,6 +755,24 @@ pub(crate) async fn try_run_offline_command(
             };
             std::io::stdout().write_all(completion.as_bytes())?;
         }
+        Commands::Upgrade(upgrade) => {
+            let opts = crate::upgrade::SelfUpgradeOptions {
+                check: upgrade.check,
+                dry_run: upgrade.dry_run,
+                version: upgrade.version.clone(),
+                method: upgrade.method.into_method(),
+                force: upgrade.force,
+                json: upgrade.json,
+                ..crate::upgrade::SelfUpgradeOptions::default()
+            };
+            let stdout = std::io::stdout();
+            let stderr = std::io::stderr();
+            let (mut out, mut err) = (stdout.lock(), stderr.lock());
+            match crate::upgrade::run_self_upgrade(&opts, &mut out, &mut err).await {
+                0 => {}
+                status => std::process::exit(status),
+            }
+        }
         Commands::GridHub(grid) => run_grid(GridRole::Hub, grid).await?,
         Commands::GridNode(grid) => run_grid(GridRole::Node, grid).await?,
         Commands::Proxy(proxy) => proxy::run(proxy).await?,
@@ -515,7 +792,8 @@ pub(crate) async fn try_run_offline_command(
         Commands::Options(options) => print!("{}", browser_flags::options_listing(options)),
         Commands::BddOptions => print!("{}", behave_options::render()),
         Commands::Methods => print!("{}", info::methods_listing()),
-        Commands::Prompt(options) => run_prompt(options).await?,
+        Commands::Prompt(options) => run_prompt(options, args).await?,
+        Commands::Drivers(drivers) => crate::drivers::run_drivers(drivers, args).await?,
         Commands::Plugin(plugin) => run_plugin(&plugin.command, args).await?,
         Commands::Trace(TraceArgs {
             command: TraceCommand::Show(show),
@@ -536,6 +814,7 @@ pub(crate) struct PreparedRun {
     pub(crate) selection: PluginSelection,
     pub(crate) start_page_set: bool,
     pub(crate) forward_plugins: bool,
+    pub(crate) plugins_dir: Option<PathBuf>,
 }
 
 pub(crate) fn collect_browser_overrides(
@@ -548,14 +827,22 @@ pub(crate) fn collect_browser_overrides(
         .options()
         .map_err(|message| ArgumentError::new(&command_name(&args.command), message))?;
     browser_options.extend(args.recorder.options());
-    let gives = |variable: &str| browser_options.iter().any(|(name, _)| *name == variable);
-    if args.browser.is_some() && gives("SB_BROWSER") {
+    let has_shorthand = browser_options
+        .iter()
+        .any(|(name, _)| *name == "SB_BROWSER");
+    if (args.browser.is_some() || args.vivaldi) && has_shorthand
+        || (args.browser.is_some() && args.vivaldi)
+    {
         return Err(ArgumentError::new(
             &command_name(&args.command),
             "choose --browser or a browser flag such as --firefox, not both",
         )
         .into());
     }
+    if args.vivaldi {
+        browser_options.push(("SB_BROWSER", "vivaldi".to_owned()));
+    }
+    let gives = |variable: &str| browser_options.iter().any(|(name, _)| *name == variable);
     if args.webdriver.is_some() && gives("SB_SERVER") {
         return Err(ArgumentError::new(
             &command_name(&args.command),
@@ -602,10 +889,11 @@ pub(crate) fn resolve_plugin_selection(
     let launches = args.command.launches_browser();
     let is_test = matches!(args.command, Commands::Test(_));
     let choice = if launches || is_test {
-        Some(PluginChoice::load(
+        Some(PluginChoice::load_with_flags(
             args.config.as_deref(),
             &args.plugin_flags.plugin,
             &args.plugin_opt,
+            args.plugin_flags.no_plugins,
         )?)
     } else {
         None
@@ -681,7 +969,7 @@ pub(crate) fn prepare_browser_run(args: &Cli) -> Result<PreparedRun, Box<dyn std
         screenshot: args.save_screenshot || settings.report.save_screenshot,
     };
 
-    let forward_plugins = !args.plugin_flags.plugin.is_empty();
+    let forward_plugins = !args.plugin_flags.plugin.is_empty() || args.plugin_flags.no_plugins;
     let selection = resolve_plugin_selection(args, &mut config)?;
 
     Ok(PreparedRun {
@@ -692,6 +980,7 @@ pub(crate) fn prepare_browser_run(args: &Cli) -> Result<PreparedRun, Box<dyn std
         selection,
         start_page_set,
         forward_plugins,
+        plugins_dir: args.plugin_flags.plugins_dir.clone(),
     })
 }
 
@@ -1007,7 +1296,7 @@ pub(crate) async fn try_run_page_navigation_or_capture(
             } else {
                 sb.execute_cdp(cmd).await?
             };
-            println!("{result}");
+            output::write_json_compact_stdout(&result)?;
         }
         Commands::CacheClear => {
             sb.clear_browser_cache().await?;
@@ -1144,7 +1433,12 @@ pub(crate) async fn try_run_page_state_or_alert(
         }
         Commands::Cookies => {
             let cookies = sb.cookies().await?;
-            println!("Cookies: {}", serde_json::to_string(&cookies)?);
+            let value = serde_json::to_value(&cookies)?;
+            let rendered = output::format_json_compact_for(
+                &value,
+                seleniumbase_rs::common::color::TerminalCaps::detect_stdout(),
+            );
+            anstream::println!("Cookies: {rendered}");
         }
         Commands::SaveCookies { file } => {
             sb.save_cookies_to_path(Path::new(file)).await?;
@@ -1331,6 +1625,12 @@ pub(crate) async fn run_test_cmd(
     }
     if prepared.forward_plugins {
         forwarded.push(("SB_PLUGINS".to_owned(), prepared.selection.to_list()));
+    }
+    if let Some(plugins_dir) = &prepared.plugins_dir {
+        forwarded.push((
+            seleniumbase_rs::cli::plugin_manager::PLUGINS_DIR_ENV.to_owned(),
+            plugins_dir.display().to_string(),
+        ));
     }
     if test.watch {
         return run_watch_test_cmd(config_path, &test, prepared, forwarded).await;

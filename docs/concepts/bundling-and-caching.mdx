@@ -33,6 +33,11 @@ flowchart LR
     B --> O["Output<br/>a few JS and CSS files<br/>with hashed names"]
     O --> W["Web server or CDN"]
     W --> R["Browser"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class S,B,O base
+    class W,R remote
 ```
 
 *What a build does. The browser never sees the source tree.*
@@ -140,9 +145,13 @@ checkout.
 
 ```mermaid
 sequenceDiagram
-    participant U as Visitor
-    participant B as Browser
-    participant S as Server
+    box rgba(206, 66, 43, 0.08)
+        participant U as Visitor
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant B as Browser
+        participant S as Server
+    end
     U->>B: open the home page
     B->>S: GET main.4be1.js
     S-->>B: the shared code
@@ -261,9 +270,13 @@ tiny. Otherwise it answers `200` with the new file.
 
 ```mermaid
 sequenceDiagram
-    participant B as Browser
-    participant C as Browser cache
-    participant S as Server
+    box rgba(206, 66, 43, 0.08)
+        participant B as Browser
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant C as Browser cache
+        participant S as Server
+    end
     B->>C: Need /app.js
     C-->>B: Nothing stored
     B->>S: GET /app.js

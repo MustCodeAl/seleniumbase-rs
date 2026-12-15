@@ -11,7 +11,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use seleniumbase_rs::browser::options::{
-    DeviceMetrics, LaunchSwitch, ProxyBypassList, WindowPosition, WindowSize, MOBILE_USER_AGENT,
+    DeviceMetrics, LaunchSwitch, ProxyBypassList, WindowPosition, WindowSize,
+    default_mobile_user_agent, mobile_user_agent_for_major,
 };
 use seleniumbase_rs::sb_cdp::{
     Browser, ColorScheme, LaunchOptions, LaunchOptionsBuilder, MockCtrl,
@@ -55,7 +56,10 @@ async fn a_mobile_launch_sets_every_tab_up_as_a_phone() {
 
     let agent = mock.calls_to("Emulation.setUserAgentOverride");
     assert_eq!(agent.len(), 1);
-    assert_eq!(agent[0].params["userAgent"], json!(MOBILE_USER_AGENT));
+    assert_eq!(
+        agent[0].params["userAgent"],
+        json!(default_mobile_user_agent())
+    );
     assert_eq!(agent[0].params["userAgentMetadata"]["mobile"], json!(true));
     assert_eq!(
         agent[0].params["userAgentMetadata"]["platform"],
@@ -102,10 +106,41 @@ async fn a_plain_launch_emulates_no_device() {
 #[test]
 fn the_phone_agent_is_also_the_browsers_own_agent() {
     let arguments = args(LaunchOptions::builder().mobile(true));
+    let expected = default_mobile_user_agent();
     assert!(
-        arguments.contains(&format!("--user-agent={MOBILE_USER_AGENT}")),
+        arguments.contains(&format!("--user-agent={expected}")),
         "{arguments:?}"
     );
+}
+
+#[test_log::test(tokio::test)]
+async fn mobile_launch_dynamically_matches_executable_major_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let contents = dir.path().join("Google Chrome.app/Contents");
+    std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+    std::fs::write(
+        contents.join("Info.plist"),
+        "<dict><key>CFBundleShortVersionString</key><string>160.0.8200.99</string></dict>",
+    )
+    .unwrap();
+    let bin = contents.join("MacOS/Google Chrome");
+    std::fs::write(&bin, b"").unwrap();
+
+    let expected = mobile_user_agent_for_major(160);
+    let options = LaunchOptions::builder()
+        .mobile(true)
+        .executable_path(&bin)
+        .build()
+        .unwrap();
+    let cli_args = options.browser_args(Path::new("/tmp/profile"));
+    assert!(
+        cli_args.contains(&format!("--user-agent={expected}")),
+        "{cli_args:?}"
+    );
+    let (_browser, mock) = launched(options).await;
+    let agent = mock.calls_to("Emulation.setUserAgentOverride");
+    assert_eq!(agent.len(), 1);
+    assert_eq!(agent[0].params["userAgent"], json!(expected));
 }
 
 #[test]
@@ -503,7 +538,7 @@ async fn a_config_with_mobile_set_makes_every_tab_a_phone() {
     );
     assert_eq!(
         mock.calls_to("Emulation.setUserAgentOverride")[0].params["userAgent"],
-        json!(MOBILE_USER_AGENT)
+        json!(default_mobile_user_agent())
     );
 }
 

@@ -522,6 +522,10 @@ mod tests {
         }
     }
 
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "test runner implements async StepRunner synchronously"
+    )]
     impl StepRunner for FakeRunner {
         async fn run_step(&mut self, step: &ScenarioStep) -> Result<(), SeleniumBaseError> {
             self.ran.push(step.action());
@@ -701,7 +705,7 @@ mod tests {
             Scenario::from_json(r#"{"name": "n", "steps": [{"action": "refresh"}]}"#).unwrap();
         let summary = run_steps(&mut FakeRunner::failing(&[]), &scenario).await;
         assert!(summary.is_success());
-        assert!(summary.errors.is_empty());
+        assert_eq!(summary.errors.len(), 0);
 
         let empty = Scenario::from_json(r#"{"name": "none", "steps": []}"#).unwrap();
         let summary = run_steps(&mut FakeRunner::failing(&[]), &empty).await;
@@ -814,7 +818,7 @@ mod tests {
         ))
         .unwrap();
 
-        let mut sb = BaseCase::new(BrowserConfig::default())
+        let mut sb = Box::pin(BaseCase::new(BrowserConfig::default()))
             .await
             .expect("Chrome starts");
         let summary = run_scenario(&mut sb, &scenario).await.unwrap();

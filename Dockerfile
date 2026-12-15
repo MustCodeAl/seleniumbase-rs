@@ -28,10 +28,11 @@ COPY crates/cdp/Cargo.toml ./crates/cdp/Cargo.toml
 COPY crates/cli/Cargo.toml ./crates/cli/Cargo.toml
 COPY crates/own-imports/Cargo.toml ./crates/own-imports/Cargo.toml
 COPY crates/playwright/Cargo.toml ./crates/playwright/Cargo.toml
-RUN mkdir -p src crates/cdp/src crates/cli/src crates/own-imports/src crates/playwright/src benches \
+RUN mkdir -p src crates/cdp/src crates/cli/src crates/own-imports/src crates/playwright/src crates/playwright/benches benches \
              examples/basics examples/cdp examples/features examples/gui_pdf examples/workflows tests && \
     touch src/lib.rs crates/cdp/src/lib.rs crates/own-imports/src/lib.rs crates/playwright/src/lib.rs \
-          benches/cdp_latency.rs benches/cpu.rs benches/alloc.rs benches/alloc_sites.rs benches/cdp_profile.rs \
+          crates/playwright/benches/playwright_latency.rs \
+          benches/cdp_latency.rs benches/webdriver_latency.rs benches/cpu.rs benches/alloc.rs benches/alloc_sites.rs benches/cdp_profile.rs \
           examples/basics/basic_snippets.rs examples/basics/basic_test.rs examples/basics/browser_test_runner.rs \
           examples/basics/selectors.rs examples/basics/settings_config.rs examples/basics/waits_assertions.rs \
           examples/cdp/cdp_mode.rs examples/cdp/network_throttle.rs examples/cdp/raw_google.rs \
@@ -43,7 +44,11 @@ RUN mkdir -p src crates/cdp/src crates/cli/src crates/own-imports/src crates/pla
           examples/gui_pdf/pdf_example.rs examples/gui_pdf/selenium_ide.rs examples/gui_pdf/totp_login.rs \
           examples/workflows/engine_patching.rs examples/workflows/multi_login.rs examples/workflows/record_replay.rs \
           examples/workflows/recorder_test.rs examples/workflows/remaining_helpers.rs \
-          examples/workflows/stealth_fingerprint.rs examples/workflows/stealth_options.rs && \
+          examples/workflows/stealth_fingerprint.rs examples/workflows/stealth_options.rs \
+          examples/workflows/multi_browser.rs examples/workflows/firefox_bidi.rs \
+          examples/workflows/accessibility_audit.rs examples/workflows/cdp_advanced.rs \
+          examples/workflows/plugins_and_mcp.rs examples/workflows/offline_mocks.rs \
+          tests/firefox_bidi_live.rs tests/multi_browser_live.rs && \
     echo 'fn main() {}' > crates/cli/src/sbrs.rs && \
     echo 'fn main() {}' > crates/cli/src/mcp_server.rs && \
     echo 'fn main() {}' > crates/cli/src/sbrs_dev.rs

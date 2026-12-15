@@ -78,8 +78,7 @@ they talk to are started on `127.0.0.1` by the example itself.
 
 <Note>
 
-Only Chrome 155 on macOS is measured. An example that needs a measured system stops at once with
-the `NotMeasured` error anywhere else; it never borrows the values of another system.
+14 browser/OS pairs are measured in `src/network/spec/measured/` (Chrome macOS/Windows/Linux/Android, Edge Windows/Android, Brave Windows/Android, Opera Windows/Android, Firefox 157 Windows / 156 Android, Safari 26 macOS/iOS). An example that needs a measured pair stops with `NotMeasured` for any unmeasured browser/OS; it never borrows the values of another system.
 
 </Note>
 

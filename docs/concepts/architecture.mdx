@@ -36,6 +36,13 @@ flowchart TD
     PW --> CORE
     STEALTH --> CORE
     TAURI --> CORE
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class CORE accent
+    class CDP,CLI,PW base
+    class PLUGIN_API,PLUGINS,STEALTH,TAURI remote
 ```
 
 - **Dependency direction is strictly one-way:** `seleniumbase-rs` never depends on `seleniumbase-rs-cdp`, `seleniumbase-rs-stealth`, `seleniumbase-rs-cli`, `seleniumbase-rs-playwright`, or `tauri-plugin-sbrs-automation`.
@@ -50,11 +57,11 @@ flowchart TD
 {/* auto-sync:START workspace-crates */}
 | Crate | Path | Version | Binaries | Role |
 | --- | --- | --- | --- | --- |
-| `seleniumbase-rs` | `.` | `0.16.5` | *(library)* | Rust browser automation framework with a driverless Pure CDP engine, WebDriver BaseCase API, Layer 0 stealth, and MCP servers. |
-| `seleniumbase-rs-cdp` | `crates/cdp` | `0.16.5` | *(library)* | Lean pure-CDP browser automation engine from seleniumbase-rs with no WebDriver or driver-binary dependency. |
-| `seleniumbase-rs-cli` *(workspace-only)* | `crates/cli` | `0.16.5` | `sbrs`, `sbrs-mcp`, `sbrs-dev` | The sbrs command line and the sbrs-mcp MCP server of seleniumbase-rs. |
-| `seleniumbase-rs-own-imports` *(workspace-only)* | `crates/own-imports` | `0.16.5` | *(library)* | Tests that compile with only seleniumbase-rs imported: the proof that its re-exports work. |
-| `seleniumbase-rs-playwright` *(workspace-only)* | `crates/playwright` | `0.16.5` | *(library)* | Stealthy Playwright Mode for seleniumbase-rs: rustwright attached to a stealthy CDP browser. |
+| `seleniumbase-rs` | `.` | `0.17.0` | *(library)* | Rust browser automation framework with a driverless Pure CDP engine, WebDriver BaseCase API, Layer 0 stealth, and MCP servers. |
+| `seleniumbase-rs-cdp` | `crates/cdp` | `0.17.0` | *(library)* | Lean pure-CDP browser automation engine from seleniumbase-rs with no WebDriver or driver-binary dependency. |
+| `seleniumbase-rs-cli` *(workspace-only)* | `crates/cli` | `0.17.0` | `sbrs`, `sbrs-mcp`, `sbrs-dev` | The sbrs command line and the sbrs-mcp MCP server of seleniumbase-rs. |
+| `seleniumbase-rs-own-imports` *(workspace-only)* | `crates/own-imports` | `0.17.0` | *(library)* | Tests that compile with only seleniumbase-rs imported: the proof that its re-exports work. |
+| `seleniumbase-rs-playwright` *(workspace-only)* | `crates/playwright` | `0.17.0` | *(library)* | Stealthy Playwright Mode for seleniumbase-rs: rustwright attached to a stealthy CDP browser. |
 {/* auto-sync:END workspace-crates */}
 
 ## Stealth layering
@@ -77,7 +84,7 @@ flowchart TD
 | `cli` | `webdriver` | The library half of the `sbrs` command line (`seleniumbase_rs::cli`: scaffolding, the scripts and their reports, plugin management). Off by default, so a crate that only drives a browser does not compile it; `crates/cli`, `mcp-server` and `tui` turn it on. |
 | `tui` | `dep:ratatui`, `dep:crossterm`, `cli` | Interactive Commander TUI (`sbrs commander`). |
 | `gui` | `dep:enigo`, `dep:rfd` | Native OS dialogs and GUI automation (enigo/rfd). |
-| `full-tracing` | `dep:tracing-timing` | Extra tracing integrations (timing histograms, actix actor instrumentation). |
+| `full-tracing` | *(no extra dependencies)* | Extra tracing integrations (lightweight span-duration timing layer). |
 | `tokio-console` | `dep:console-subscriber`, `tokio/tracing` | Serves tokio-console (https://github.com/tokio-rs/console). Build with RUSTFLAGS="--cfg tokio_unstable"; never on by default. |
 | `error-backtrace` | *(no extra dependencies)* | Capture a backtrace for every SeleniumBaseError (useful for debugging). |
 | `s3` | `dep:object_store`, `object_store/aws`, `dep:bytes` | Uploads screenshots and artifacts to Amazon S3 (`object_store`). |
@@ -87,7 +94,7 @@ flowchart TD
 | `turso` | `dep:turso` | Embedded Turso database: `ResultStore` (test-run reporting, `sbrs report`) and `ProfileVault` (encrypted browser-profile storage). |
 | `plugins`, `plugin-*`, `plugins-builtin` | `dep:seleniumbase-rs-plugin` | Browser plugins (ADR 004) for both engines: `LaunchOptionsBuilder::plugins` (pure CDP) and `BrowserConfigBuilder::plugins` (WebDriver), with hooks at launch, connect, every new tab or window and close. The API is re-exported as `seleniumbase_rs::plugin_api`. Individual built-ins: `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`, `plugin-tor`; `plugins-builtin` enables all of them. |
 | `visual` | `dep:image-compare`, `dep:image` | Visual regression testing (`visual::VisualBaseline`, `BaseCase::assert_visual_match`): screenshots compared with a saved baseline by structural similarity, with a diff image on a mismatch. Pure Rust. |
-| `pdf` | `dep:pdf-extract` | PDF text extraction: the module `api::pdf`, `BaseCase::get_pdf_text` and `assert_pdf_text`, and `sbrs pdf-text` / `assert-pdf-text`. It is optional because pdf-extract (lopdf, fonts, ciphers) is 34 of the crates of a default build. |
+| `pdf` | `dep:pdf-extract` | PDF text extraction: the module `api::pdf`, `BaseCase::pdf_text` and `assert_pdf_text`, and `sbrs pdf-text` / `assert-pdf-text`. It is optional because pdf-extract (lopdf, fonts, ciphers) is 34 of the crates of a default build. |
 | `testing` | `dep:rstest` | Test fixtures for `cargo test`: `testing::{sb, sb_cdp}` (rstest), the per-test lifecycle that reads the run configuration (reruns, time limit, evidence on failure, debug prompts) and the test id. See `docs/guides/write-tests/rust-test-tooling.mdx`. |
 | `bdd` | `testing`, `dep:rstest-bdd`, `dep:rstest-bdd-macros` | Gherkin features as cargo tests (rstest-bdd; replaces the removed `behave` module): `testing::bdd::{sb, sb_cdp, SbCase, SbCdpCase}`. The crates are optional and the macros' own dependency tree (i18n, rust-embed, gherkin) comes with them. The harness crates are not used: an async step cannot run on that path. |
 | `allure` | *(no extra dependencies)* | Allure results (`core::allure`, `SB_ALLURE_DIR`). The feature has no dependency on purpose: the results are written with serde, and allure-rust-commons would add a crate for a sink that is told the duration of each test afterwards (its facade stamps the time of its own calls). |

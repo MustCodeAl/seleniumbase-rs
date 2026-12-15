@@ -8,12 +8,12 @@ description: "WireFormat, WireFormatBuilder and WireFormat::client_builder."
 
 `client` turns a measured browser into a wreq client. `WireFormat` is the measurement as data, including the known gaps BoringSSL cannot send. `WireFormat::client_builder` builds a `ClientBuilder` from a profile. `WireFormatBuilder` lays a JA3 or an Akamai string over the measured profile. A browser or system with no measurement is refused.
 
-See [Wire formats](/stealth/advanced/network/wire-formats) and [Limits](/stealth/advanced/session/limits). Only Chrome 155.0.8059.40 on macOS is measured.
+See [Wire formats](/stealth/advanced/network/wire-formats) and [Limits](/stealth/advanced/session/limits). 14 browser/OS pairs are measured across Chrome, Edge, Brave, Opera, Firefox, and Safari (resolved via `WireFormat::for_system`, `WireFormat::for_brand`, and `WireFormat::from_fingerprint`).
 
 <Accordion title="Example: The measured Chrome on this operating system" icon="code">
 
 ```rust The measured Chrome on this operating system
-use seleniumbase_rs::browser::config::Browser;
+use seleniumbase_rs_stealth::browser::config::Browser;
 use seleniumbase_rs_stealth::identity::fingerprint::OsType;
 use seleniumbase_rs_stealth::network::{WireFormatError, WireFormat};
 

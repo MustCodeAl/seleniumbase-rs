@@ -18,6 +18,7 @@ use std::io::{self, IsTerminal};
 use std::path::Path;
 
 use seleniumbase_rs::SeleniumBaseError;
+use seleniumbase_rs::common::color::TerminalCaps;
 use seleniumbase_rs::mcp::client::{CallOutcome, McpClient, ProgressCallback};
 
 use args::Connect;
@@ -104,11 +105,12 @@ pub fn tools(args: ToolsArgs) -> i32 {
             Ok(listed) => listed,
             Err(error) => return fail(&error),
         };
+        let color = TerminalCaps::detect_stdout().supports_color();
         let mut out = io::stdout().lock();
         match &tool {
-            None => finish(output::write_tools(&listed, raw, &mut out)),
+            None => finish(output::write_tools_styled(&listed, raw, color, &mut out)),
             Some(name) => match listed.iter().find(|candidate| &candidate.name == name) {
-                Some(found) => finish(output::write_tool(found, raw, &mut out)),
+                Some(found) => finish(output::write_tool_styled(found, raw, color, &mut out)),
                 None => {
                     eprintln!(
                         "sbrs-mcp: the server has no tool {name}; `sbrs-mcp tools` lists them"
@@ -133,9 +135,11 @@ async fn report(
     dir: Option<&Path>,
     counter: &mut usize,
 ) -> i32 {
-    let written = finish(output::write_outcome(
+    let color = TerminalCaps::detect_stdout().supports_color();
+    let written = finish(output::write_outcome_styled(
         outcome,
         format == OutcomeFormat::Raw,
+        color,
         &mut io::stdout().lock(),
     ));
     if written != OK {
@@ -248,8 +252,13 @@ pub fn batch(args: BatchArgs) -> i32 {
             let outcome = client.call(&call.tool, call.arguments, callback).await;
             let result = match outcome {
                 Ok(outcome) if raw => {
-                    let written =
-                        output::write_outcome_json(&call.tool, &outcome, &mut io::stdout().lock());
+                    let color = TerminalCaps::detect_stdout().supports_color();
+                    let written = output::write_outcome_json_styled(
+                        &call.tool,
+                        &outcome,
+                        color,
+                        &mut io::stdout().lock(),
+                    );
                     save_images(&outcome, out.as_deref(), &mut images).await;
                     finish(written).max(if outcome.is_error { FAILED } else { OK })
                 }
@@ -292,10 +301,12 @@ pub fn resources(args: ListArgs) -> i32 {
         if !offers(client, "resources") {
             return MISTAKE;
         }
+        let color = TerminalCaps::detect_stdout().supports_color();
         match client.list_resources().await {
-            Ok(listed) => finish(output::write_resources(
+            Ok(listed) => finish(output::write_resources_styled(
                 &listed,
                 raw,
+                color,
                 &mut io::stdout().lock(),
             )),
             Err(error) => fail(&error),
@@ -313,11 +324,13 @@ pub fn read(args: ReadArgs) -> i32 {
         match client.read_resource(&uri).await {
             Ok(contents) => {
                 let out_dir = out;
+                let color = TerminalCaps::detect_stdout().supports_color();
                 let (res, stdout_buf, stderr_buf) = match tokio::task::spawn_blocking(move || {
                     let (mut out_buf, mut err_buf) = (Vec::new(), Vec::new());
-                    let res = output::write_contents(
+                    let res = output::write_contents_styled(
                         &contents,
                         out_dir.as_deref(),
+                        color,
                         &mut out_buf,
                         &mut err_buf,
                     );
@@ -346,10 +359,12 @@ pub fn prompts(args: ListArgs) -> i32 {
         if !offers(client, "prompts") {
             return MISTAKE;
         }
+        let color = TerminalCaps::detect_stdout().supports_color();
         match client.list_prompts().await {
-            Ok(listed) => finish(output::write_prompts(
+            Ok(listed) => finish(output::write_prompts_styled(
                 &listed,
                 raw,
+                color,
                 &mut io::stdout().lock(),
             )),
             Err(error) => fail(&error),
@@ -370,10 +385,12 @@ pub fn prompt(args: PromptArgs) -> i32 {
         if !offers(client, "prompts") {
             return MISTAKE;
         }
+        let color = TerminalCaps::detect_stdout().supports_color();
         match client.prompt(&name, arguments).await {
-            Ok(rendered) => finish(output::write_prompt(
+            Ok(rendered) => finish(output::write_prompt_styled(
                 &rendered,
                 raw,
+                color,
                 &mut io::stdout().lock(),
             )),
             Err(error) => fail(&error),

@@ -1537,3 +1537,142 @@ fn plugin_lifecycle_installs_upgrades_disables_enables_searches_and_uninstalls_l
     assert!(rm_out.status.success(), "{}", stderr(&rm_out));
     assert!(stdout(&rm_out).contains("Removed plugin `my-local-plugin`"));
 }
+
+#[test]
+fn plugin_global_flags_verify_sync_and_audit_work_offline() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let store = tempfile::tempdir().expect("store dir");
+    let local_src = dir.path().join("demo-verify");
+    std::fs::create_dir_all(local_src.join("src")).unwrap();
+    std::fs::write(
+        local_src.join("Cargo.toml"),
+        "[package]\nname = \"demo-verify\"\nversion = \"0.1.0\"\ndescription = \"Verify test plugin\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        local_src.join("src/lib.rs"),
+        "pub fn ok() -> bool { true }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("sbase_config.toml"),
+        "[plugins]\nenable = [\"block-resources\"]\n",
+    )
+    .unwrap();
+
+    let store_path = store.path().to_str().unwrap();
+
+    // `--plugins-dir` overrides `SB_PLUGINS_DIR` and works with install/verify/sync/audit.
+    let dir_out = run(
+        dir.path(),
+        &[],
+        &["--plugins-dir", store_path, "plugin", "directory"],
+    );
+    assert!(dir_out.status.success(), "{}", stderr(&dir_out));
+    assert!(stdout(&dir_out).contains(store_path));
+
+    let inst_out = run(
+        dir.path(),
+        &[],
+        &[
+            "--plugins-dir",
+            store_path,
+            "plugin",
+            "install",
+            local_src.to_str().unwrap(),
+        ],
+    );
+    assert!(inst_out.status.success(), "{}", stderr(&inst_out));
+
+    let verify_ok = run(
+        dir.path(),
+        &[],
+        &["--plugins-dir", store_path, "plugin", "verify", "--json"],
+    );
+    assert!(
+        verify_ok.status.success(),
+        "stdout: {}\nstderr: {}",
+        stdout(&verify_ok),
+        stderr(&verify_ok)
+    );
+    let parsed_verify: serde_json::Value =
+        serde_json::from_str(&stdout(&verify_ok)).expect("valid piped JSON from verify --json");
+    assert_eq!(parsed_verify["ok"], true);
+    assert_eq!(parsed_verify["plugins"][0]["name"], "demo-verify");
+
+    // Break installed copy and verify `plugin verify` fails until `plugin sync` restores it.
+    std::fs::remove_dir_all(store.path().join("installed").join("demo-verify")).unwrap();
+    let verify_fail = run(
+        dir.path(),
+        &[],
+        &["--plugins-dir", store_path, "plugin", "verify"],
+    );
+    assert!(!verify_fail.status.success());
+
+    let sync_out = run(
+        dir.path(),
+        &[],
+        &["--plugins-dir", store_path, "plugin", "sync", "--json"],
+    );
+    assert!(sync_out.status.success(), "{}", stderr(&sync_out));
+    let parsed_sync: serde_json::Value =
+        serde_json::from_str(&stdout(&sync_out)).expect("valid piped JSON from sync --json");
+    assert_eq!(parsed_sync["entries"][0]["action"], "reinstalled");
+
+    let verify_restored = run(
+        dir.path(),
+        &[],
+        &["--plugins-dir", store_path, "plugin", "verify"],
+    );
+    assert!(
+        verify_restored.status.success(),
+        "{}",
+        stderr(&verify_restored)
+    );
+
+    // `plugin audit --json` reports capabilities and trust cleanly.
+    let audit_out = run(
+        dir.path(),
+        &[],
+        &[
+            "--plugins-dir",
+            store_path,
+            "plugin",
+            "audit",
+            "--all",
+            "--json",
+        ],
+    );
+    assert!(audit_out.status.success(), "{}", stderr(&audit_out));
+    let parsed_audit: serde_json::Value =
+        serde_json::from_str(&stdout(&audit_out)).expect("valid piped JSON from audit --json");
+    assert!(parsed_audit["builtin"].is_array());
+    assert_eq!(parsed_audit["installed"][0]["name"], "demo-verify");
+
+    // `--no-plugins` disables config-file and env plugins, and refuses combining with `--plugin`.
+    let no_plug_list = run(
+        dir.path(),
+        &[("SB_PLUGINS", "shield")],
+        &["--no-plugins", "plugin", "list"],
+    );
+    assert!(no_plug_list.status.success(), "{}", stderr(&no_plug_list));
+    let list_text = stdout(&no_plug_list);
+    let shield_line = list_text
+        .lines()
+        .find(|line| line.starts_with("shield"))
+        .expect("shield row");
+    assert!(shield_line.contains(" no "), "{shield_line}");
+    let block_line = list_text
+        .lines()
+        .find(|line| line.starts_with("block-resources"))
+        .expect("block-resources row");
+    assert!(block_line.contains(" no "), "{block_line}");
+
+    let conflict = run(
+        dir.path(),
+        &[],
+        &["--no-plugins", "--plugin", "shield", "plugin", "list"],
+    );
+    assert_eq!(conflict.status.code(), Some(2), "{}", stderr(&conflict));
+    assert!(stderr(&conflict).contains("--no-plugins"));
+}

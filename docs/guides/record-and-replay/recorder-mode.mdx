@@ -407,6 +407,11 @@ graph LR
   B --> C["sbrs replay"]
   D["Hand-written scenario: a name and steps"] --> E["sbrs run-scenario"]
   B -.->|fails to parse| E
+
+  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  class A accent
+  class B,C,D,E base
 ```
 
 Action files are portable and can be replayed by CI jobs without recompiling a

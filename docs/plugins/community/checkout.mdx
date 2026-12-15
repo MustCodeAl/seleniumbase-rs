@@ -20,6 +20,54 @@ Summary for AI exports: `checkout` (`seleniumbase-rs-plugin-checkout` in `seleni
 seleniumbase-rs-plugin-checkout = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins" }
 ```
 
+## Quick start: attach `CheckoutPlugin` to `PluginSet`
+
+```rust,no_run
+use seleniumbase_rs::plugin_api::{Configurable, PluginSet};
+use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
+use seleniumbase_rs_plugin_checkout::CheckoutPlugin;
+
+# async fn run() -> Result<(), Box<dyn std::error::Error>> {
+let plugin = CheckoutPlugin::configure(&seleniumbase_rs::json::json!({
+    "default_profile_id": "drop-us-1"
+}))?;
+let plugins = PluginSet::strict().with(plugin)?;
+let options = LaunchOptions::builder().plugins(plugins).build();
+let browser = Browser::launch(options).await?;
+browser.close().await?;
+# Ok(())
+# }
+```
+
+## Encrypted profile storage
+
+`CheckoutProfile::save(path, encryption_key)` writes owner-only `0600` files (plaintext JSON when `encryption_key` is `None`, or AES-256-GCM ciphertext with a random 12-byte nonce when `Some(&[u8; 32])`), and `CheckoutProfile::load(path, encryption_key)` restores them. Sensitive email, name, address, and postal code fields are redacted in `Debug` output.
+
+```rust,no_run
+use std::path::Path;
+use seleniumbase_rs_plugin_checkout::CheckoutProfile;
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let profile = CheckoutProfile::new(
+    "drop-us-1",
+    "buyer@example.com",
+    "Alex Buyer",
+    "123 Market St",
+    "94105",
+    "US",
+)
+.with_browser_profile("us-chrome-01");
+
+let key: [u8; 32] = [0x42; 32]; // load from a secret manager in production
+let path = Path::new("profiles/drop-us-1.enc");
+profile.save(path, Some(&key))?;
+
+let loaded = CheckoutProfile::load(path, Some(&key))?;
+assert_eq!(loaded.browser_profile.as_deref(), Some("us-chrome-01"));
+# Ok(())
+# }
+```
+
 ## Pipeline & mid-flow proxy retries
 
 Implement `CheckoutFlow` for your runner:
@@ -29,6 +77,55 @@ Implement `CheckoutFlow` for your runner:
 - Call `run_stage_with_proxy_retry(stage, profile, max_retries)` or `run_flow_with_proxy_retry(profile, max_stage_retries)` to swap proxies mid-flow and retry only the failed stage while preserving the active `CheckoutProfile`, browser profile, fingerprint, and cookies.
 - Call `run_flow_reporting_stage(profile)` to fail fast and receive the failing `CheckoutStageError { stage, source }`.
 
-## Encrypted profile storage
+```rust,no_run
+use seleniumbase_rs::plugin_api::{Result as PluginResult, async_trait};
+use seleniumbase_rs_plugin_checkout::{
+    CheckoutFlow, CheckoutProfile, CheckoutStage, CheckoutStageError,
+};
 
-`CheckoutProfile::save(path, encryption_key)` writes owner-only `0600` files (plaintext JSON when `encryption_key` is `None`, or AES-256-GCM ciphertext with a random 12-byte nonce when `Some(&[u8; 32])`), and `CheckoutProfile::load(path, encryption_key)` restores them. Sensitive billing, address, and email fields are redacted in `Debug` output.
+struct MyCheckoutRunner {
+    proxy_index: usize,
+}
+
+#[async_trait]
+impl CheckoutFlow for MyCheckoutRunner {
+    async fn monitor(&mut self, _profile: &CheckoutProfile) -> PluginResult<()> {
+        Ok(())
+    }
+    async fn cart(&mut self, _profile: &CheckoutProfile) -> PluginResult<()> {
+        Ok(())
+    }
+    async fn checkout(&mut self, _profile: &CheckoutProfile) -> PluginResult<()> {
+        Ok(())
+    }
+    async fn verify(&mut self, _profile: &CheckoutProfile) -> PluginResult<()> {
+        Ok(())
+    }
+    async fn swap_proxy(&mut self, _profile: &CheckoutProfile) -> PluginResult<()> {
+        self.proxy_index += 1;
+        Ok(())
+    }
+}
+
+# async fn run(profile: &CheckoutProfile) -> std::result::Result<(), CheckoutStageError> {
+let mut runner = MyCheckoutRunner { proxy_index: 0 };
+
+// Retry any failing stage up to 2 times by swapping egress mid-flow:
+let stage = runner.run_flow_with_proxy_retry(profile, 2).await?;
+assert_eq!(stage, CheckoutStage::Complete);
+
+// Or fail fast and inspect which stage failed:
+let _ = runner.run_flow_reporting_stage(profile).await?;
+Ok(())
+# }
+```
+
+## Configuration (`sbase_config.toml` & CLI)
+
+```toml sbase_config.toml
+[plugins]
+enable = ["checkout"]
+
+[plugins.checkout]
+default_profile_id = "drop-us-1"
+```

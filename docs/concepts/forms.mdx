@@ -42,6 +42,13 @@ flowchart LR
     E --> F["Encode the pairs"]
     F --> G["GET puts them in the URL<br/>POST puts them in the body"]
     G --> H["Server answers,<br/>often with a redirect"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+    class A,C,D,E,F,G base
+    class H remote
+    class B caution
 ```
 
 *What the browser does between the click and the request.*

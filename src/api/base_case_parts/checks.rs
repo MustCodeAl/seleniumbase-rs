@@ -364,6 +364,22 @@ impl BaseCase {
         self.type_text(css, text).await
     }
 
+    /// Replaces the text in `selector` with `text`, waiting at most `timeout`
+    /// for the element to become visible instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`type_text_with_timeout`](Self::type_text_with_timeout).
+    pub async fn update_text_with_timeout(
+        &mut self,
+        selector: impl Into<Selector>,
+        text: &str,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.type_text_inner(&selector.into(), text, Some(timeout))
+            .await
+    }
+
     /// Focus the element matching `css`.
     ///
     /// # Errors

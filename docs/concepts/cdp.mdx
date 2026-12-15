@@ -212,6 +212,13 @@ flowchart LR
     D["DevTools panels<br/>(a person)"] -- "WebSocket" --> P["Debugging port<br/>127.0.0.1:9222"]
     S["A script or MCP server<br/>(a program)"] -- "WebSocket" --> P
     P --> T["The tabs of the browser"]
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class S accent
+    class D,P base
+    class T remote
 ```
 
 *Several clients can attach to the same tab at once, so a person can watch the
@@ -298,8 +305,12 @@ else. See [Sessions, cookies and storage](/concepts/sessions-and-state).
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
-    participant B as Chrome tab
+    box rgba(206, 66, 43, 0.08)
+        participant C as Client
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant B as Chrome tab
+    end
     C->>B: Page.enable
     C->>B: Page.navigate with the URL
     B-->>C: result with frameId and loaderId
@@ -323,8 +334,12 @@ CDP has no "click this element" command. A click is built from smaller pieces:
 
 ```mermaid
 sequenceDiagram
-    participant C as Client
-    participant B as Chrome tab
+    box rgba(206, 66, 43, 0.08)
+        participant C as Client
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant B as Chrome tab
+    end
     C->>B: Runtime.evaluate to find the element and measure its box
     B-->>C: x, y, width and height
     C->>B: Input.dispatchMouseEvent mouseMoved to the centre
@@ -376,6 +391,11 @@ The pure CDP engine lives in `seleniumbase_rs::sb_cdp`.
 flowchart LR
     T["Your code<br/>Browser, Page, Locator"] -- "JSON over one WebSocket" --> C["Chrome<br/>--remote-debugging-port"]
     C -- "replies and events" --> T
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class T accent
+    class C remote
 ```
 
 *The pure CDP engine and Chrome*

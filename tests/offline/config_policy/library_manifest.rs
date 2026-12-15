@@ -168,13 +168,22 @@ fn the_playwright_bridge_depends_on_the_library_and_the_engine() {
             "crates/playwright does not depend on {needed}: {dependencies:?}"
         );
     }
-    // The bridge is reached through the library's `sb_cdp` module, not a second copy of it.
-    let library_path = bridge
+    // The bridge inherits the workspace library dependency so its version stays in lockstep
+    // with the workspace and resolves to the local crate rather than a second copy of it.
+    let uses_workspace = bridge
         .get("dependencies")
+        .and_then(|dependencies| dependencies.get("seleniumbase-rs"))
+        .and_then(|dependency| dependency.get("workspace"))
+        .and_then(toml::Value::as_bool);
+    assert_eq!(uses_workspace, Some(true));
+    let root = parse(LIBRARY);
+    let workspace_path = root
+        .get("workspace")
+        .and_then(|workspace| workspace.get("dependencies"))
         .and_then(|dependencies| dependencies.get("seleniumbase-rs"))
         .and_then(|dependency| dependency.get("path"))
         .and_then(toml::Value::as_str);
-    assert_eq!(library_path, Some("../.."));
+    assert_eq!(workspace_path, Some("."));
 }
 
 #[test]

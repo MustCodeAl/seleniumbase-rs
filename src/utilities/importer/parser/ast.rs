@@ -229,7 +229,7 @@ pub(super) const COMPOUND_ASSIGN: &[&str] = &[
     "??=", "//=", "@=",
 ];
 
-pub(super) fn continues_line(tok: &Tok) -> bool {
+pub(super) fn continues_line(tok: &Tok<'_>) -> bool {
     matches!(
         tok,
         Tok::Punct(

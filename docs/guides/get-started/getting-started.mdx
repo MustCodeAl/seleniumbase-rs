@@ -59,12 +59,35 @@ cd my_first_test
 
 <Step title="Add the dependencies" icon="box">
 
-Open `Cargo.toml` and add the dependency:
+Open `Cargo.toml` and choose the dependency setup that matches your target engine:
 
-```toml Cargo.toml
+<CodeGroup>
+
+```toml Default (WebDriver + Pure CDP)
 [dependencies]
 seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs" }
 ```
+
+```toml Lean Pure CDP (zero thirtyfour)
+[dependencies]
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs" }
+# Or: seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", default-features = false }
+```
+
+```toml With Stealth (single dependency)
+[dependencies]
+# default = ["session", "webdriver"]; use default-features = false, features = ["session"] for Pure CDP only,
+# or features = ["network"] for BoringSSL TLS/HTTP2 impersonation.
+seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth" }
+```
+
+```toml With Built-in Plugins
+[dependencies]
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", features = ["plugin-shield"] }
+# Or `plugins-builtin` for all built-in plugins; external plugin crates must match the pinned rev in Cargo.toml.
+```
+
+</CodeGroup>
 
 <Note>
 

@@ -1,4 +1,4 @@
-//! MasterQA: a person verifies pages by eye while an automated test drives
+//! `MasterQA`: a person verifies pages by eye while an automated test drives
 //! the browser.
 //!
 //! [`MasterQA`] wraps a [`BaseCase`](crate::api::base_case::BaseCase).

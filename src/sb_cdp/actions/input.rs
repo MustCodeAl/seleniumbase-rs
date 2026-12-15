@@ -20,6 +20,9 @@ const KEY_DELAY: Duration = Duration::from_millis(8);
 /// handlers only start once the pointer has actually travelled.
 const DRAG_STEPS: u32 = 5;
 
+/// Protocol command name for synthetic pointer events.
+const DISPATCH_MOUSE_EVENT: &str = "Input.dispatchMouseEvent";
+
 /// A mouse button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -96,7 +99,7 @@ impl Mouse {
     ) -> Result<(), SeleniumBaseError> {
         self.tab
             .execute(
-                "Input.dispatchMouseEvent",
+                DISPATCH_MOUSE_EVENT,
                 Self::event(kind, at, button, pressed, count),
             )
             .await?;
@@ -131,26 +134,12 @@ impl Mouse {
         self.dispatch("mouseReleased", at, Some(button), 0, 1).await
     }
 
-    /// Moves to `at` and presses and releases `button` `times` times.
-    ///
-    /// Chrome holds a pointer move back until the next frame (about 33 ms in
-    /// headless mode) before it answers, but it delivers that move ahead of
-    /// the press that follows. So all the events go out together, in order, and
-    /// the page sees the same sequence as before, in under a millisecond
-    /// instead of waiting a frame for the move.
-    async fn click_n(&self, at: Point, button: Button, times: u8) -> Result<(), SeleniumBaseError> {
-        const METHOD: &str = "Input.dispatchMouseEvent";
-        let mut commands = vec![(METHOD, Self::event("mouseMoved", at, None, 0, 0))];
-        for count in 1..=times {
-            commands.push((
-                METHOD,
-                Self::event("mousePressed", at, Some(button), button.mask(), count),
-            ));
-            commands.push((
-                METHOD,
-                Self::event("mouseReleased", at, Some(button), 0, count),
-            ));
-        }
+    /// Sends an ordered batch of mouse events, returning early if a JavaScript
+    /// dialog opens and blocks the browser from answering the remaining input.
+    async fn dispatch_ordered(
+        &self,
+        commands: Vec<(&str, Value)>,
+    ) -> Result<(), SeleniumBaseError> {
         let mut events = self.tab.events();
         let dialog_opened = async {
             while let Some(event) = events.next().await {
@@ -169,6 +158,32 @@ impl Mouse {
             }
         }
         Ok(())
+    }
+
+    /// Moves to `at` and presses and releases `button` `times` times.
+    ///
+    /// Chrome holds a pointer move back until the next frame (about 33 ms in
+    /// headless mode) before it answers, but it delivers that move ahead of
+    /// the press that follows. So all the events go out together, in order, and
+    /// the page sees the same sequence as before, in under a millisecond
+    /// instead of waiting a frame for the move.
+    async fn click_n(&self, at: Point, button: Button, times: u8) -> Result<(), SeleniumBaseError> {
+        let mut commands = Vec::with_capacity(1 + usize::from(times) * 2);
+        commands.push((
+            DISPATCH_MOUSE_EVENT,
+            Self::event("mouseMoved", at, None, 0, 0),
+        ));
+        for count in 1..=times {
+            commands.push((
+                DISPATCH_MOUSE_EVENT,
+                Self::event("mousePressed", at, Some(button), button.mask(), count),
+            ));
+            commands.push((
+                DISPATCH_MOUSE_EVENT,
+                Self::event("mouseReleased", at, Some(button), 0, count),
+            ));
+        }
+        self.dispatch_ordered(commands).await
     }
 
     /// Clicks the primary button at `at`.
@@ -200,22 +215,47 @@ impl Mouse {
 
     /// Drags from `from` to `to` with the primary button held.
     ///
+    /// The initial move, press, interpolated moves and release are sent in one
+    /// ordered pipeline so intermediate pointer moves do not each wait a frame
+    /// round-trip before the next step leaves, while preserving the exact event
+    /// sequence the page observes.
+    ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn drag(&self, from: Point, to: Point) -> Result<(), SeleniumBaseError> {
-        self.move_to(from).await?;
-        self.down(from, Button::Left).await?;
+        let capacity = usize::try_from(DRAG_STEPS).unwrap_or(0).saturating_add(3);
+        let mut commands = Vec::with_capacity(capacity);
+        commands.push((
+            DISPATCH_MOUSE_EVENT,
+            Self::event("mouseMoved", from, None, 0, 0),
+        ));
+        commands.push((
+            DISPATCH_MOUSE_EVENT,
+            Self::event(
+                "mousePressed",
+                from,
+                Some(Button::Left),
+                Button::Left.mask(),
+                1,
+            ),
+        ));
         for step in 1..=DRAG_STEPS {
             let t = f64::from(step) / f64::from(DRAG_STEPS);
             let at = Point {
                 x: from.x + (to.x - from.x) * t,
                 y: from.y + (to.y - from.y) * t,
             };
-            self.dispatch("mouseMoved", at, Some(Button::Left), Button::Left.mask(), 0)
-                .await?;
+            commands.push((
+                DISPATCH_MOUSE_EVENT,
+                Self::event("mouseMoved", at, Some(Button::Left), Button::Left.mask(), 0),
+            ));
         }
-        self.up(to, Button::Left).await
+        commands.push((
+            DISPATCH_MOUSE_EVENT,
+            Self::event("mouseReleased", to, Some(Button::Left), 0, 1),
+        ));
+        self.dispatch_ordered(commands).await
     }
 
     /// Scrolls the wheel by `dx` / `dy` pixels with the pointer at `at`.
@@ -226,7 +266,7 @@ impl Mouse {
     pub async fn wheel(&self, at: Point, dx: f64, dy: f64) -> Result<(), SeleniumBaseError> {
         self.tab
             .execute(
-                "Input.dispatchMouseEvent",
+                DISPATCH_MOUSE_EVENT,
                 json!({ "type": "mouseWheel", "x": at.x, "y": at.y, "deltaX": dx, "deltaY": dy }),
             )
             .await?;
@@ -646,5 +686,212 @@ mod dialog_input_tests {
             let (name, code, vk) = key.descriptor();
             assert!(!name.is_empty() && !code.is_empty() && vk > 0);
         }
+    }
+}
+
+#[cfg(test)]
+mod drag_pipeline_tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use futures_util::{SinkExt, StreamExt};
+    use serde_json::{Value, json};
+    use tokio_tungstenite::tungstenite::Message;
+
+    use crate::sb_cdp::browser::Browser;
+    use crate::sb_cdp::client::Client;
+    use crate::sb_cdp::core::{BrowserCore, TabCore};
+    use crate::sb_cdp::input::{DRAG_STEPS, Mouse};
+    use crate::sb_cdp::launch::LaunchOptions;
+    use crate::sb_cdp::page::Page;
+    use crate::sb_cdp::types::{DEFAULT_TIMEOUT, Point};
+
+    fn expected_drag_params(from: Point, to: Point) -> Vec<Value> {
+        let mut expected = vec![
+            json!({
+                "type": "mouseMoved", "x": from.x, "y": from.y,
+                "button": "none", "buttons": 0, "clickCount": 0,
+            }),
+            json!({
+                "type": "mousePressed", "x": from.x, "y": from.y,
+                "button": "left", "buttons": 1, "clickCount": 1,
+            }),
+        ];
+        for step in 1..=DRAG_STEPS {
+            let t = f64::from(step) / f64::from(DRAG_STEPS);
+            expected.push(json!({
+                "type": "mouseMoved",
+                "x": from.x + (to.x - from.x) * t,
+                "y": from.y + (to.y - from.y) * t,
+                "button": "left",
+                "buttons": 1,
+                "clickCount": 0,
+            }));
+        }
+        expected.push(json!({
+            "type": "mouseReleased", "x": to.x, "y": to.y,
+            "button": "left", "buttons": 0, "clickCount": 1,
+        }));
+        expected
+    }
+
+    async fn ws_tab_connected_to(url: &str) -> TabCore {
+        let client = Arc::new(Client::connect(url).await.expect("connect loopback ws"));
+        let browser = BrowserCore::from_parts(
+            client,
+            None,
+            None,
+            None,
+            ("127.0.0.1".to_owned(), 0),
+            url.to_owned(),
+            LaunchOptions::default(),
+        );
+        TabCore::new(browser, Arc::from("T1"), Arc::from("S1"), DEFAULT_TIMEOUT)
+    }
+
+    #[tokio::test]
+    async fn drag_preserves_exact_mouse_event_sequence_and_interpolation() {
+        let (browser, mock) = Browser::new_mocked();
+        let page = Page::new(browser, Arc::from("T1"), Arc::from("S1"), DEFAULT_TIMEOUT);
+        let from = Point { x: 10.0, y: 20.0 };
+        let to = Point { x: 110.0, y: 70.0 };
+
+        page.mouse().drag(from, to).await.expect("drag succeeds");
+
+        let sent: Vec<Value> = mock
+            .calls_to("Input.dispatchMouseEvent")
+            .into_iter()
+            .map(|c| c.params)
+            .collect();
+        assert_eq!(sent.len(), usize::try_from(DRAG_STEPS).unwrap() + 3);
+        assert_eq!(sent, expected_drag_params(from, to));
+    }
+
+    #[tokio::test]
+    async fn drag_propagates_first_browser_error() {
+        let (browser, mock) = Browser::new_mocked();
+        let page = Page::new(browser, Arc::from("T1"), Arc::from("S1"), DEFAULT_TIMEOUT);
+        let seen = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&seen);
+        mock.on("Input.dispatchMouseEvent", move |_| {
+            let n = counter.fetch_add(1, Ordering::SeqCst);
+            if n == 3 {
+                Err("intermediate step rejected".to_owned())
+            } else if n == 5 {
+                Err("later step rejected".to_owned())
+            } else {
+                Ok(json!({}))
+            }
+        });
+
+        let error = page
+            .mouse()
+            .drag(Point { x: 0.0, y: 0.0 }, Point { x: 50.0, y: 50.0 })
+            .await
+            .expect_err("drag should fail when a step is rejected");
+
+        assert!(
+            error.to_string().contains("intermediate step rejected"),
+            "expected first error, got: {error}"
+        );
+    }
+
+    #[tokio::test]
+    async fn drag_pipelines_all_events_over_websocket_before_first_reply() {
+        let from = Point { x: 10.0, y: 20.0 };
+        let to = Point { x: 110.0, y: 70.0 };
+        let total_expected = usize::try_from(DRAG_STEPS).unwrap() + 3;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback");
+        let url = format!("ws://{}", listener.local_addr().expect("local addr"));
+
+        // Collect every drag frame before sending the first response; serial
+        // dispatch would deadlock waiting for response #1.
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.expect("accept ws");
+            let mut socket = tokio_tungstenite::accept_async(stream)
+                .await
+                .expect("ws handshake");
+            let mut received = Vec::with_capacity(total_expected);
+            while received.len() < total_expected {
+                let Some(Ok(Message::Text(text))) = socket.next().await else {
+                    panic!("socket closed after {} frames", received.len());
+                };
+                received.push(serde_json::from_str::<Value>(&text).expect("valid json"));
+            }
+            for frame in &received {
+                let reply = json!({ "id": frame["id"], "result": {} }).to_string();
+                socket
+                    .send(Message::Text(reply.into()))
+                    .await
+                    .expect("send reply");
+            }
+            received
+        });
+
+        let tab = ws_tab_connected_to(&url).await;
+        let mouse = Mouse::new(tab);
+        tokio::time::timeout(Duration::from_secs(3), mouse.drag(from, to))
+            .await
+            .expect("pipelined drag must not wait on intermediate replies")
+            .expect("drag succeeds");
+
+        let received = server.await.expect("server task finishes");
+        assert_eq!(received.len(), total_expected);
+        let params: Vec<Value> = received
+            .iter()
+            .map(|frame| {
+                assert_eq!(frame["method"], "Input.dispatchMouseEvent");
+                assert_eq!(frame["sessionId"], "S1");
+                frame["params"].clone()
+            })
+            .collect();
+        assert_eq!(params, expected_drag_params(from, to));
+    }
+
+    #[tokio::test]
+    async fn drag_unblocks_and_records_dialog_when_drop_opens_modal() {
+        let total_expected = usize::try_from(DRAG_STEPS).unwrap() + 3;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback");
+        let url = format!("ws://{}", listener.local_addr().expect("local addr"));
+
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.expect("accept ws");
+            let mut socket = tokio_tungstenite::accept_async(stream)
+                .await
+                .expect("ws handshake");
+            for _ in 0..total_expected {
+                let Some(Ok(Message::Text(_))) = socket.next().await else {
+                    return;
+                };
+            }
+            let event = json!({
+                "method": "Page.javascriptDialogOpening",
+                "sessionId": "S1",
+                "params": { "type": "confirm", "message": "Move item?" },
+            })
+            .to_string();
+            let _ = socket.send(Message::Text(event.into())).await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        });
+
+        let tab = ws_tab_connected_to(&url).await;
+        let mouse = Mouse::new(tab.clone());
+        tokio::time::timeout(
+            Duration::from_secs(3),
+            mouse.drag(Point { x: 0.0, y: 0.0 }, Point { x: 40.0, y: 40.0 }),
+        )
+        .await
+        .expect("dialog event unblocks drag")
+        .expect("drag succeeds");
+
+        let dialog = tab.take_open_dialog().expect("dialog recorded on tab");
+        assert_eq!(dialog.kind, "confirm");
+        server.abort();
     }
 }

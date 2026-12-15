@@ -49,6 +49,9 @@ See [Waits and Assertions](/guides/write-tests/utilities#waits-and-assertions) f
 | `assert_element_absent(selector)` | Waits for the element to be removed from the DOM or not present (SeleniumBase parity). |
 | `assert_attribute(selector, attr, value)` | Asserts the attribute equals `value`, polling until the default timeout. |
 | `assert_url_contains(fragment)` | Asserts current URL contains fragment. |
+| `assert_url(expected)` | Asserts current URL equals `expected`. |
+| `assert_non_empty_text(selector)` | Asserts the element's trimmed text is non-empty. |
+| `assert_link(text)` | Asserts a link with visible text `text` exists. |
 | `assert_no_404_errors()` | Fails if any same-origin link returns HTTP 404. |
 | `assert_link_text(text)` | Asserts a link with exact text exists. |
 | `assert_any_of_elements_visible(selectors)` | Asserts at least one selector is visible. |

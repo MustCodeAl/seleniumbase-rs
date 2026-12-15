@@ -21,7 +21,9 @@ use std::panic::Location;
 use std::path::{Path, PathBuf};
 
 use super::PromptKind;
-use crate::common::color::{Color, Style, palette, sanitize};
+use crate::common::color::{
+    Color, Style, highlight_json as shared_highlight_json, highlight_markup, palette, sanitize,
+};
 use crate::error::selector::is_lookup_selector;
 use crate::error::{ErrorRemediation, SeleniumBaseError};
 
@@ -59,28 +61,8 @@ const POST_MORTEM_BAR: Style = Style::PLAIN.fg(Color::Red).bold();
 /// A line that names what failed: bold yellow.
 const FAILING_BAR: Style = Style::PLAIN.fg(Color::Yellow).bold();
 
-/// JSON object key.
-const JSON_KEY: Style = Style::PLAIN.fg(Color::Cyan);
-/// Green tint for quoted string values in JSON inspector output.
-const JSON_STRING: Style = Style::PLAIN.fg(Color::Green);
-/// JSON numeric value.
-const JSON_NUMBER: Style = Style::PLAIN.fg(Color::Magenta);
-/// JSON `true`, `false`, or `null` literal.
-const JSON_LITERAL: Style = Style::PLAIN.fg(Color::Yellow);
-/// JSON structural punctuation (`{`, `}`, `[`, `]`, `:`, `,`).
-const JSON_PUNCT: Style = palette::DIM;
-
-/// HTML tag delimiter or name.
-const HTML_TAG: Style = Style::PLAIN.fg(Color::LightBlue);
-/// HTML attribute name.
-const HTML_ATTR_NAME: Style = Style::PLAIN.fg(Color::Yellow);
-/// HTML attribute value.
-const HTML_ATTR_VALUE: Style = Style::PLAIN.fg(Color::Green);
-/// Dimmed style for `<!-- ... -->` comment nodes in HTML inspector output.
-const HTML_COMMENT: Style = palette::DIM;
-
 /// Unicode table header cell text.
-const TABLE_HEADER: Style = Style::PLAIN.fg(Color::Cyan).bold();
+const TABLE_HEADER: Style = Style::keyword();
 /// Unicode table box-drawing borders.
 const TABLE_BORDER: Style = palette::DIM;
 
@@ -884,319 +866,18 @@ pub(super) fn render_table(
     out
 }
 
-/// The index after a JSON number starting at `at`.
-fn json_number_end(bytes: &[u8], at: usize) -> usize {
-    let mut end = at;
-    if bytes.get(end) == Some(&b'-') {
-        end += 1;
-    }
-    while bytes.get(end).is_some_and(u8::is_ascii_digit) {
-        end += 1;
-    }
-    if bytes.get(end) == Some(&b'.') && bytes.get(end + 1).is_some_and(u8::is_ascii_digit) {
-        end += 1;
-        while bytes.get(end).is_some_and(u8::is_ascii_digit) {
-            end += 1;
-        }
-    }
-    if matches!(bytes.get(end), Some(b'e' | b'E')) {
-        let mut exp = end + 1;
-        if matches!(bytes.get(exp), Some(b'+' | b'-')) {
-            exp += 1;
-        }
-        if bytes.get(exp).is_some_and(u8::is_ascii_digit) {
-            end = exp;
-            while bytes.get(end).is_some_and(u8::is_ascii_digit) {
-                end += 1;
-            }
-        }
-    }
-    end
-}
-
-/// The index after `true`, `false`, or `null` at `at` when bounded as a word.
-fn json_literal_end(text: &str, at: usize) -> Option<usize> {
-    let rest = text.get(at..)?;
-    for word in ["true", "false", "null"] {
-        if rest.starts_with(word) {
-            let end = at + word.len();
-            let boundary = text
-                .as_bytes()
-                .get(end)
-                .is_none_or(|&b| !(b.is_ascii_alphanumeric() || b == b'_'));
-            if boundary {
-                return Some(end);
-            }
-        }
-    }
-    None
-}
-
-/// Writes `text` into `out` using `style`, logging any unexpected write failure.
-fn push_styled(style: Style, out: &mut String, text: &str) {
-    if let Err(error) = style.write(out, text, true) {
-        tracing::warn!(%error, "syntax highlighting buffer write failed");
-    }
-}
-
-/// Syntax-highlights JSON text using ANSI styles when `color` is enabled.
-///
-/// Input always passes through [`sanitize`] first so untrusted page data
-/// cannot inject terminal escape sequences.
+/// Syntax-highlights JSON text using the shared JS-object-derived ANSI scheme
+/// when `color` is enabled, or returns sanitized plain text otherwise.
 #[must_use]
 pub(super) fn highlight_json(text: &str, color: bool) -> String {
-    let clean = sanitize(text);
-    if !color {
-        return clean;
-    }
-    let bytes = clean.as_bytes();
-    let mut out = String::with_capacity(clean.len().saturating_mul(2));
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        match byte {
-            b'"' => {
-                let end = string_end(bytes, at + 1);
-                let mut next = end;
-                while bytes
-                    .get(next)
-                    .is_some_and(|&b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
-                {
-                    next += 1;
-                }
-                let style = if bytes.get(next) == Some(&b':') {
-                    JSON_KEY
-                } else {
-                    JSON_STRING
-                };
-                if let Some(slice) = clean.get(at..end) {
-                    push_styled(style, &mut out, slice);
-                }
-                at = end;
-            }
-            b'{' | b'}' | b'[' | b']' | b':' | b',' => {
-                if let Some(slice) = clean.get(at..at + 1) {
-                    push_styled(JSON_PUNCT, &mut out, slice);
-                }
-                at += 1;
-            }
-            b'0'..=b'9' => {
-                let end = json_number_end(bytes, at);
-                if let Some(slice) = clean.get(at..end) {
-                    push_styled(JSON_NUMBER, &mut out, slice);
-                }
-                at = end;
-            }
-            b'-' if bytes.get(at + 1).is_some_and(u8::is_ascii_digit) => {
-                let end = json_number_end(bytes, at);
-                if let Some(slice) = clean.get(at..end) {
-                    push_styled(JSON_NUMBER, &mut out, slice);
-                }
-                at = end;
-            }
-            b't' | b'f' | b'n' => {
-                if let Some(end) = json_literal_end(&clean, at) {
-                    if let Some(slice) = clean.get(at..end) {
-                        push_styled(JSON_LITERAL, &mut out, slice);
-                    }
-                    at = end;
-                } else if let Some(ch) = clean.get(at..).and_then(|s| s.chars().next()) {
-                    out.push(ch);
-                    at += ch.len_utf8();
-                } else {
-                    break;
-                }
-            }
-            _ => {
-                if let Some(ch) = clean.get(at..).and_then(|s| s.chars().next()) {
-                    out.push(ch);
-                    at += ch.len_utf8();
-                } else {
-                    break;
-                }
-            }
-        }
-    }
-    out
+    shared_highlight_json(text, color)
 }
 
-/// Highlights a quoted HTML attribute value starting at `at` with quote byte `quote`.
-fn highlight_html_quoted(clean: &str, at: usize, quote: u8, out: &mut String) -> usize {
-    let bytes = clean.as_bytes();
-    let end = bytes
-        .get(at + 1..)
-        .and_then(|rest| rest.iter().position(|&b| b == quote))
-        .map_or(bytes.len(), |offset| at + 1 + offset + 1);
-    if let Some(val) = clean.get(at..end) {
-        push_styled(HTML_ATTR_VALUE, out, val);
-    }
-    end
-}
-
-/// Highlights an HTML attribute value right after `=`, preserving leading spaces.
-fn highlight_html_attr_value(clean: &str, at: usize, out: &mut String) -> usize {
-    let bytes = clean.as_bytes();
-    let mut pos = at;
-    while bytes
-        .get(pos)
-        .is_some_and(|&b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
-    {
-        pos += 1;
-    }
-    if let Some(ws) = clean.get(at..pos) {
-        out.push_str(ws);
-    }
-    match bytes.get(pos) {
-        Some(&quote @ (b'"' | b'\'')) => highlight_html_quoted(clean, pos, quote, out),
-        Some(&b'>') | None => pos,
-        Some(_) => {
-            let start = pos;
-            while let Some(ch) = clean.get(pos..).and_then(|s| s.chars().next()) {
-                if ch.is_ascii_whitespace() || ch == '>' {
-                    break;
-                }
-                if ch == '/' && bytes.get(pos + 1) == Some(&b'>') {
-                    break;
-                }
-                pos += ch.len_utf8();
-            }
-            if let Some(val) = clean.get(start..pos) {
-                push_styled(HTML_ATTR_VALUE, out, val);
-            }
-            pos
-        }
-    }
-}
-
-/// Highlights one HTML tag starting at `at` (`<tag ...>`, `</tag>`, `<br/>`)
-/// and returns the byte index immediately after the tag.
-fn highlight_html_tag(clean: &str, at: usize, out: &mut String) -> usize {
-    let bytes = clean.as_bytes();
-    let mut pos = at + 1;
-    if bytes.get(pos) == Some(&b'/') {
-        pos += 1;
-    }
-    let mut name_end = pos;
-    while bytes
-        .get(name_end)
-        .is_some_and(|&b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b':' | b'_'))
-    {
-        name_end += 1;
-    }
-    if let Some(head) = clean.get(at..name_end) {
-        push_styled(HTML_TAG, out, head);
-    }
-    pos = name_end;
-
-    while let Some(&byte) = bytes.get(pos) {
-        match byte {
-            b'>' => {
-                push_styled(HTML_TAG, out, ">");
-                return pos + 1;
-            }
-            b'/' if bytes.get(pos + 1) == Some(&b'>') => {
-                push_styled(HTML_TAG, out, "/>");
-                return pos + 2;
-            }
-            b' ' | b'\t' | b'\n' | b'\r' => {
-                let start = pos;
-                while bytes
-                    .get(pos)
-                    .is_some_and(|&b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
-                {
-                    pos += 1;
-                }
-                if let Some(ws) = clean.get(start..pos) {
-                    out.push_str(ws);
-                }
-            }
-            b'=' => {
-                push_styled(palette::DIM, out, "=");
-                pos += 1;
-                pos = highlight_html_attr_value(clean, pos, out);
-            }
-            b'"' | b'\'' => {
-                pos = highlight_html_quoted(clean, pos, byte, out);
-            }
-            b'/' => {
-                push_styled(HTML_TAG, out, "/");
-                pos += 1;
-            }
-            _ => {
-                let start = pos;
-                while let Some(ch) = clean.get(pos..).and_then(|s| s.chars().next()) {
-                    if ch.is_ascii_whitespace() || matches!(ch, '=' | '>' | '/' | '"' | '\'') {
-                        break;
-                    }
-                    pos += ch.len_utf8();
-                }
-                if pos == start {
-                    break;
-                }
-                if let Some(attr) = clean.get(start..pos) {
-                    push_styled(HTML_ATTR_NAME, out, attr);
-                }
-            }
-        }
-    }
-    pos
-}
-
-/// Syntax-highlights HTML markup using ANSI styles when `color` is enabled.
-///
-/// Input always passes through [`sanitize`] first so untrusted page data
-/// cannot inject terminal escape sequences.
+/// Syntax-highlights HTML/XML markup using the restrained shared ANSI scheme
+/// when `color` is enabled, or returns sanitized plain text otherwise.
 #[must_use]
 pub(super) fn highlight_html(text: &str, color: bool) -> String {
-    let clean = sanitize(text);
-    if !color {
-        return clean;
-    }
-    let bytes = clean.as_bytes();
-    let mut out = String::with_capacity(clean.len().saturating_mul(2));
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        if byte == b'<' {
-            let rest = clean.get(at..).unwrap_or("");
-            const HTML_COMMENT_OPEN: &str = "<!--";
-            const HTML_COMMENT_CLOSE: &str = "-->";
-            if rest.starts_with(HTML_COMMENT_OPEN) {
-                let end = rest
-                    .get(HTML_COMMENT_OPEN.len()..)
-                    .and_then(|body| body.find(HTML_COMMENT_CLOSE))
-                    .map_or(clean.len(), |offset| {
-                        at + HTML_COMMENT_OPEN.len() + offset + HTML_COMMENT_CLOSE.len()
-                    });
-                if let Some(comment) = clean.get(at..end) {
-                    push_styled(HTML_COMMENT, &mut out, comment);
-                }
-                at = end;
-            } else if rest.starts_with("<!") {
-                let end = rest.find('>').map_or(clean.len(), |offset| at + offset + 1);
-                if let Some(decl) = clean.get(at..end) {
-                    push_styled(HTML_TAG, &mut out, decl);
-                }
-                at = end;
-            } else if bytes.get(at + 1).is_some_and(|&b| {
-                b.is_ascii_alphabetic()
-                    || (b == b'/' && bytes.get(at + 2).is_some_and(u8::is_ascii_alphabetic))
-            }) {
-                at = highlight_html_tag(&clean, at, &mut out);
-            } else {
-                out.push('<');
-                at += 1;
-            }
-        } else {
-            let next_lt = bytes
-                .get(at..)
-                .and_then(|rest| rest.iter().position(|&b| b == b'<'))
-                .map_or(bytes.len(), |offset| at + offset);
-            if let Some(plain) = clean.get(at..next_lt) {
-                out.push_str(plain);
-            }
-            at = next_lt;
-        }
-    }
-    out
+    highlight_markup(text, color)
 }
 
 /// What a marked line is marked for.

@@ -12,6 +12,7 @@ use super::external::{Cmd, codex_has_mcp_commands};
 use super::jsonfile::{self, Op};
 use super::report::{ClientReport, EntryReport, InstallError, Preview, Problem, Status};
 use super::tomlfile;
+use super::yamlfile;
 
 /// Where a registration lives.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -111,6 +112,8 @@ pub fn perform(job: &Job<'_>, client: Client, task: &Task<'_>) -> ClientReport {
         Kind::ClaudeCli => claude_code(job, &path, task, &mut report),
         Kind::Codex => codex(job, &path, task, &mut report),
         Kind::Toml => write_toml(job, &path, task, &mut report),
+        Kind::TomlArray => write_toml_array(job, &path, task, &mut report),
+        Kind::Yaml => write_yaml(job, &path, task, &mut report),
     }
     report
 }
@@ -129,9 +132,16 @@ pub fn registered(env: &Env, client: Client, scope: Scope) -> Result<Existing, I
     let Some(path) = path.filter(|path| path.exists()) else {
         return Ok(Existing::new());
     };
-    match client.layout() {
-        Some(layout) => jsonfile::read_existing(&path, &layout),
-        None => tomlfile::read_existing(&path),
+    match client.kind() {
+        Kind::Json | Kind::ClaudeCli => {
+            let Some(layout) = client.layout() else {
+                return Ok(Existing::new());
+            };
+            jsonfile::read_existing(&path, &layout)
+        }
+        Kind::Codex | Kind::Toml => tomlfile::read_existing(&path),
+        Kind::TomlArray => tomlfile::read_existing_array(&path),
+        Kind::Yaml => yamlfile::read_existing(&path),
     }
 }
 
@@ -379,13 +389,8 @@ fn claude_code(job: &Job<'_>, path: &Path, task: &Task<'_>, report: &mut ClientR
     drive(job, report, steps, "claude", presence);
 }
 
-/// Writes `[mcp_servers.NAME]` tables into `path`.
-///
-/// Grok Build's config is this format
-/// (<https://docs.x.ai/build/features/mcp-servers>), and so is Codex's when
-/// `codex mcp` is not available.
-fn write_toml(job: &Job<'_>, path: &Path, task: &Task<'_>, report: &mut ClientReport) {
-    let ops: Vec<tomlfile::Op<'_>> = match *task {
+fn toml_ops<'a>(task: &'a Task<'a>) -> Vec<tomlfile::Op<'a>> {
+    match *task {
         Task::Install { entries, force } => entries
             .iter()
             .map(|entry| tomlfile::Op::Upsert { entry, force })
@@ -399,8 +404,41 @@ fn write_toml(job: &Job<'_>, path: &Path, task: &Task<'_>, report: &mut ClientRe
             .map(|entry| tomlfile::Op::Upsert { entry, force: true })
             .chain(remove.iter().map(|name| tomlfile::Op::Remove { name }))
             .collect(),
-    };
+    }
+}
+
+/// Writes `[mcp_servers.NAME]` tables into `path`.
+///
+/// Grok Build's config is this format
+/// (<https://docs.x.ai/build/features/mcp-servers>), and so is Codex's when
+/// `codex mcp` is not available.
+fn write_toml(job: &Job<'_>, path: &Path, task: &Task<'_>, report: &mut ClientReport) {
+    let ops = toml_ops(task);
     match tomlfile::apply(path, &ops, job.dry_run) {
+        Ok(applied) => {
+            report.entries = applied.reports;
+            report.preview = applied.preview;
+        }
+        Err(problem) => report.problem = Some(problem),
+    }
+}
+
+/// Writes `[[mcp_servers]]` array-of-tables entries into `path` (Mistral Vibe).
+fn write_toml_array(job: &Job<'_>, path: &Path, task: &Task<'_>, report: &mut ClientReport) {
+    let ops = toml_ops(task);
+    match tomlfile::apply_array(path, &ops, job.dry_run) {
+        Ok(applied) => {
+            report.entries = applied.reports;
+            report.preview = applied.preview;
+        }
+        Err(problem) => report.problem = Some(problem),
+    }
+}
+
+/// Writes `mcp_servers:` YAML entries into `path` (Hermes).
+fn write_yaml(job: &Job<'_>, path: &Path, task: &Task<'_>, report: &mut ClientReport) {
+    let ops = toml_ops(task);
+    match yamlfile::apply(path, &ops, job.dry_run) {
         Ok(applied) => {
             report.entries = applied.reports;
             report.preview = applied.preview;

@@ -34,7 +34,7 @@ APIs retain their feature gates.
 |---|---|
 | `BaseCase` *(default feature `webdriver`)* | The browser test case. `BaseCase::new(config).await` connects; `BaseCase::without_session(config)` does not. WebDriver is the default; `cdp_url` or `cdp_discovery` attaches the pure engine for `cdp_*` methods without starting a driver, and `pure_cdp_page() -> Option<sb_cdp::Page>` exposes the attached pure-CDP page directly. |
 | `BrowserConfig` | The session configuration (`#[non_exhaustive]`): build with `BrowserConfig::builder()` (e.g. `.browser(..)`, `.headless(..)`, `.mode(..)`, `.plugins(..)`, `.build()?`), or `BrowserConfig::default()` / `BrowserConfig::from_env()`. `BrowserConfig::plugins: BrowserPlugins` is always present (empty when feature `plugins` is off). See [Getting Started](/guides/get-started/getting-started#configuration). |
-| `Browser` | Enum of browsers: `Chrome` (default), `Chromium`, `Edge`, `Firefox`, `Brave`, `Comet`, `Opera`, `Safari`, `InternetExplorer`, `ChromeForTesting`, `ChromeHeadlessShell`, `Remote`. It parses from text such as `chrome`, `edge`, `ie`, `cft`, `chs` (`FromStr`). `is_chromium_based()` and `as_str()` are `const fn`s. |
+| `Browser` | Enum of browsers: `Chrome` (default), `Chromium`, `Edge`, `Firefox`, `Brave`, `Vivaldi`, `Comet`, `Opera`, `Safari`, `InternetExplorer`, `ChromeForTesting`, `ChromeHeadlessShell`, `Remote`. It parses from text such as `chrome`, `edge`, `vivaldi`, `ie`, `cft`, `chs` (`FromStr`). `is_chromium_based()` and `as_str()` are `const fn`s. |
 | `DriverMode` | `WebDriver` (default), `Cdp` or `Uc` (undetected mode). |
 | `BrowserSession` *(default feature `webdriver`)* | Owns a WebDriver session or a directly attached pure CDP page. `BrowserSession::connect(config).await` is what `BaseCase::new` calls. `pure_cdp_page() -> Option<sb_cdp::Page>` exposes the attached page and its browser; it returns `None` for WebDriver. |
 | `BiDi`, `BidiNetworkEvent`, `DEFAULT_BIDI_BUFFER_SIZE` *(default feature `webdriver`)* | W3C WebDriver BiDi handle (`thirtyfour::bidi::BiDi`), network lifecycle enum, and default channel buffer size (`256`). `BidiNetworkEvent` (`#[non_exhaustive]`) has variants `BeforeRequestSent`, `ResponseStarted`, `ResponseCompleted`, `FetchError`, and `AuthRequired`, with accessors `url()`, `method()`, `status()`, `request_id()`, and `timestamp()`. Returned by `BaseCase::bidi_listen_network` and `BrowserSession::bidi_listen_network`; see [Lifecycle and navigation](/api/lifecycle-navigation#webdriver-bidi). |
@@ -120,6 +120,36 @@ diagnostic. See [Retries, Grid & Scenarios](/api/utilities-scenario#test--record
 
 Every public module in `src/lib.rs` has a dedicated reference page:
 
-- **Core modules & subsystems:** [MCP server & client](/api/mcp) (`mcp`), [Visual & storage](/api/visual-storage) (`visual`, `storage`), [Retries, Grid & Scenarios](/api/utilities-scenario) (`utilities`, `api::scenario`), [Errors, config & utils](/api/error-config-browser) (`error`, `config`, `browser`, `drivers`, `utils`, `common`, `tracing_util`, `artifacts`, `resources`, `cookie`, `json`, `js_code`, `macros`, `tokio`), [Reporting, GUI & PDF](/api/reporting-core) (`core`, `plugins`, `api::{gui, pdf, chart, tour, html_inspector, recorder}`), and [Testing & BDD fixtures](/api/testing-fixtures) (`testing`, `testing::bdd`).
-- **Engines & browser plugins:** [Pure CDP API](/api/pure-cdp/overview) (`sb_cdp`, including `ResilientLocator`, `human`, and `webrtc`), [Plugin API](/plugins/api/overview) (`plugin_api`, `builtin_plugins`, `plugin_host`), and [Stealth API: core (Layer 0)](/stealth/api/core/overview) (`undetected`).
+- **Core modules & subsystems:** [MCP server & client](/api/mcp) (`mcp`), [Visual & storage](/api/visual-storage) (`visual`, `storage`), [Retries, Grid & Scenarios](/api/utilities-scenario) (`utilities`, `api::scenario`), [Errors, config & utils](/api/error-config-browser) (`error`, `config`, `browser`, `drivers`, `utils`, `common`, `tracing_util`, `artifacts`, `resources`, `cookie`, `json`, `js_code`, `macros`, `tokio`), [Reporting, GUI & PDF](/api/reporting-core) (`core`, `plugins`, `api::{gui, pdf, chart, tour, html_inspector, recorder}`), [CLI (cli)](/api/cli) (`cli`), and [Testing & BDD fixtures](/api/testing-fixtures) (`testing`, `testing::bdd`).
+- **Engines & browser plugins:** [Pure CDP API](/api/pure-cdp/overview) (`sb_cdp`, including `ResilientLocator`, `human`, and `webrtc`), [Plugin API](/plugins/api/overview) (`plugin_api`, `builtin_plugins`, `plugin_host`, see [Host integration](/plugins/api/host)), and [Stealth API: core (Layer 0)](/stealth/api/core/overview) (`undetected`).
 - **Workspace & external crates:** Lean Pure CDP facade (`seleniumbase-rs-cdp`, `crates/cdp`, compiling with zero `thirtyfour` or driver downloaders), [Playwright sidecar (`seleniumbase-rs-playwright`)](/api/playwright), [Stealth facade (`seleniumbase-rs-stealth`)](/stealth/api/identity/overview), [OCR](/plugins/community/ocr), and [Cloud logging](/plugins/community/cloud-logging).
+
+| Plugin module | Feature | Role |
+|---|---|---|
+| `plugin_api` | `plugins` | Re-export of `seleniumbase-rs-plugin` (`Plugin`, `PluginSet`, `Configurable`, `Metadata`, `Capability`, `Task`). |
+| `builtin_plugins` | `plugins-builtin` / `plugin-*` | Re-export of `seleniumbase-rs-plugins-builtin` built-in plugin crates. |
+| `plugin_host` | `plugins` | Host bridge (`run_task`, `run_task_until`, `run_task_on`, `check_task`, `resolve`) documented in [The seleniumbase-rs Host](/plugins/api/host). |
+
+## Curated prelude (`seleniumbase_rs::prelude`)
+
+`use seleniumbase_rs::prelude::*;` imports the core session types, builders,
+selectors, error types, and capability traits without name collisions
+(re-exporting `sb_cdp::Browser` as `CdpBrowser` alongside the `Browser` enum):
+
+| Category | Exports in `src/prelude.rs` |
+|---|---|
+| WebDriver (`webdriver` feature) | `BaseCase`, `BrowserSession`, `Element`, `run_browser_test` |
+| Pure CDP (`sb_cdp`) | `CdpBrowser`, `Page`, `Locator`, `ResilientLocator`, `LaunchOptions`, `LaunchOptionsBuilder`, `Proxy`, `Key`, `SelectBy`, `Captcha`, `SolveOptions`, `Solved`, `AccessibilityImpact`, `AccessibilityOptions`, `AccessibilityOptionsBuilder`, `AccessibilityReport`, `AccessibilitySource`, `AccessibilityViolation`, `WcagLevel`, `run_cdp_test` |
+| Config & capabilities | `Browser`, `BrowserKind`, `BrowserConfig`, `BrowserConfigBuilder`, `DriverMode`, `RunSettings`, `RunSettingsBuilder`, `AssertionApi`, `BrowserApi`, `CaptchaApi`, `ElementApi`, `ScreenshotApi` |
+| Selectors, cookies, errors, retry | `By`, `Selector`, `SelectorRef`, `Keys`, `Cookie`, `SameSite`, `RetryPolicy`, `DriverError`, `DriverErrorKind`, `ErrorKind`, `ErrorRemediation`, `Result`, `ResultExt`, `SeleniumBaseError`, `install_panic_hook`, `tokio` |
+| Testing fixtures (`testing` feature) | `SbCdp`, `sb_cdp`, `rstest` (and `Sb`, `sb` when `webdriver` is enabled) |
+
+## Lean Pure CDP crate (`seleniumbase-rs-cdp`)
+
+`crates/cdp` (`seleniumbase-rs-cdp`) depends on `seleniumbase-rs` with
+`default-features = false`, omitting `thirtyfour` and WebDriver downloaders:
+
+| Surface | Re-exports / Forwarded features |
+|---|---|
+| Re-exports (`crates/cdp/src/lib.rs`) | `prelude`, `sb_cdp::*` (glob), `testing` *(feature `testing`)*, `tokio`, `undetected`, `AssertionApi`, `BrowserKind`, `BrowserApi`, `BrowserConfig`, `BrowserConfigBuilder`, `By`, `CaptchaApi`, `Color`, `Cookie`, `DriverError`, `DriverErrorKind`, `DriverMode`, `ElementApi`, `ErrorKind`, `ErrorRemediation`, `Key`, `Keys`, `NetworkThrottle`, `Result`, `ResultExt`, `RetryPolicy`, `RunSettings`, `RunSettingsBuilder`, `SameSite`, `ScreenshotApi`, `SelectBy`, `Selector`, `SelectorRef`, `SeleniumBaseError`, `Settings`, `SettingsOverrides`, `WebRtcPolicy`, `install_tls_provider`, `json`, `run_cdp_test`, `selector` |
+| Forwarded features (`crates/cdp/Cargo.toml`) | `testing`, `bdd`, `plugins`, `visual`, `pdf`, `gui`, `turso`, `test-util`, `allure`, `profiling` |

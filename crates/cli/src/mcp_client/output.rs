@@ -6,11 +6,86 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+use seleniumbase_rs::common::color::{
+    SyntaxLanguage, highlight_json, highlight_markup, highlight_snippet_auto,
+};
 use seleniumbase_rs::mcp::client::{
     CallOutcome, ClientProgress, PromptOutcome, PromptSummary, ResourceContent, ResourceSummary,
     ToolSummary,
 };
 use serde_json::{Value, json};
+
+/// Highlights a compact single-line JSON value when `color` is `true`, or
+/// returns raw compact JSON otherwise.
+fn compact_json(value: &Value, color: bool) -> String {
+    let raw = value.to_string();
+    if color {
+        highlight_json(&raw, true)
+    } else {
+        raw
+    }
+}
+
+/// Highlights a pretty-printed JSON value via `bat` (or built-in JSON
+/// highlighting fallback) when `color` is `true`, or returns raw pretty JSON
+/// otherwise.
+fn pretty_json(value: &Value, color: bool) -> String {
+    let text = serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string());
+    if color {
+        highlight_snippet_auto(&text, SyntaxLanguage::Json, true)
+    } else {
+        text
+    }
+}
+
+/// Infers a [`SyntaxLanguage`] from a resource MIME type or URI extension.
+fn language_for_resource(uri: &str, mime_type: Option<&str>) -> SyntaxLanguage {
+    if let Some(mime) = mime_type {
+        let base = mime.split(';').next().unwrap_or_default().trim();
+        match base {
+            "application/json" | "text/json" => return SyntaxLanguage::Json,
+            "text/html" | "application/xhtml+xml" => return SyntaxLanguage::Html,
+            "application/xml" | "text/xml" | "image/svg+xml" => return SyntaxLanguage::Xml,
+            "application/javascript" | "text/javascript" => return SyntaxLanguage::JavaScript,
+            "application/typescript" | "text/typescript" => return SyntaxLanguage::TypeScript,
+            "text/css" => return SyntaxLanguage::Css,
+            "text/markdown" => return SyntaxLanguage::Markdown,
+            "text/x-python" | "application/x-python" => return SyntaxLanguage::Python,
+            "text/x-rust" | "text/rust" => return SyntaxLanguage::Rust,
+            "application/toml" | "text/toml" => return SyntaxLanguage::Toml,
+            "application/yaml" | "text/yaml" | "application/x-yaml" => return SyntaxLanguage::Yaml,
+            "text/x-shellscript" | "application/x-sh" => return SyntaxLanguage::Shell,
+            "text/x-diff" | "text/x-patch" => return SyntaxLanguage::Diff,
+            _ => {}
+        }
+    }
+    let clean_uri = uri.split(['?', '#']).next().unwrap_or(uri);
+    Path::new(clean_uri)
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .map_or(SyntaxLanguage::Plain, SyntaxLanguage::from_extension)
+}
+
+/// Highlights text returned by an MCP tool or resource when `color` is `true`.
+fn style_text(text: &str, language: SyntaxLanguage, color: bool) -> String {
+    if !color {
+        return text.to_owned();
+    }
+    if language != SyntaxLanguage::Plain {
+        return highlight_snippet_auto(text, language, true);
+    }
+    let trimmed = text.trim();
+    if ((trimmed.starts_with('{') && trimmed.ends_with('}'))
+        || (trimmed.starts_with('[') && trimmed.ends_with(']')))
+        && serde_json::from_str::<Value>(trimmed).is_ok()
+    {
+        return highlight_snippet_auto(text, SyntaxLanguage::Json, true);
+    }
+    if trimmed.starts_with('<') && trimmed.ends_with('>') {
+        return highlight_markup(text, true);
+    }
+    text.to_owned()
+}
 
 /// The first line of a description, for a table.
 fn first_line(text: &str) -> &str {
@@ -27,10 +102,21 @@ fn line(out: &mut dyn Write, text: &str) -> io::Result<()> {
 }
 
 /// The tools in a table: the name and the first line of the description.
+#[cfg(test)]
 pub fn write_tools(tools: &[ToolSummary], raw: bool, out: &mut dyn Write) -> io::Result<()> {
+    write_tools_styled(tools, raw, false, out)
+}
+
+/// The tools in a table or JSON, with optional ANSI highlighting on TTY.
+pub fn write_tools_styled(
+    tools: &[ToolSummary],
+    raw: bool,
+    color: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     if raw {
         let listed: Vec<Value> = tools.iter().map(tool_json).collect();
-        return line(out, &Value::Array(listed).to_string());
+        return line(out, &compact_json(&Value::Array(listed), color));
     }
     let width = tools.iter().map(|tool| tool.name.len()).max().unwrap_or(0);
     for tool in tools {
@@ -56,52 +142,81 @@ fn tool_json(tool: &ToolSummary) -> Value {
 }
 
 /// One tool in full: its description and the schema of its arguments.
+#[cfg(test)]
 pub fn write_tool(tool: &ToolSummary, raw: bool, out: &mut dyn Write) -> io::Result<()> {
+    write_tool_styled(tool, raw, false, out)
+}
+
+/// One tool in full with optional JSON syntax highlighting on TTY.
+pub fn write_tool_styled(
+    tool: &ToolSummary,
+    raw: bool,
+    color: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     if raw {
-        return line(out, &tool_json(tool).to_string());
+        return line(out, &compact_json(&tool_json(tool), color));
     }
     writeln!(out, "{}", tool.name)?;
     if let Some(description) = &tool.description {
         writeln!(out, "\n{description}")?;
     }
     writeln!(out, "\narguments (JSON Schema):")?;
-    line(out, &pretty(&tool.input_schema))?;
+    line(out, &pretty_json(&tool.input_schema, color))?;
     if let Some(schema) = &tool.output_schema {
         writeln!(out, "\nstructured result (JSON Schema):")?;
-        line(out, &pretty(schema))?;
+        line(out, &pretty_json(schema, color))?;
     }
     Ok(())
 }
 
-fn pretty(value: &Value) -> String {
-    serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
-}
-
 /// What a call returned: its text, or with `raw` its structured result as compact JSON (and
 /// the text when it has none).
+#[cfg(test)]
 pub fn write_outcome(outcome: &CallOutcome, raw: bool, out: &mut dyn Write) -> io::Result<()> {
+    write_outcome_styled(outcome, raw, false, out)
+}
+
+/// What a call returned, with optional syntax highlighting on TTY.
+pub fn write_outcome_styled(
+    outcome: &CallOutcome,
+    raw: bool,
+    color: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     match (&outcome.structured, raw) {
-        (Some(structured), true) => line(out, &structured.to_string()),
-        _ => line(out, &outcome.text),
+        (Some(structured), true) => line(out, &compact_json(structured, color)),
+        _ => line(
+            out,
+            &style_text(&outcome.text, SyntaxLanguage::Plain, color),
+        ),
     }
 }
 
 /// One call of a batch as a JSON line.
+#[cfg(test)]
 pub fn write_outcome_json(
     tool: &str,
     outcome: &CallOutcome,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    line(
-        out,
-        &json!({
-            "tool": tool,
-            "isError": outcome.is_error,
-            "text": outcome.text,
-            "structured": outcome.structured,
-        })
-        .to_string(),
-    )
+    write_outcome_json_styled(tool, outcome, false, out)
+}
+
+/// One call of a batch as a JSON line, with optional ANSI highlighting on TTY.
+pub fn write_outcome_json_styled(
+    tool: &str,
+    outcome: &CallOutcome,
+    color: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    let payload = json!({
+        "tool": tool,
+        "isError": outcome.is_error,
+        "text": outcome.text,
+        "structured": outcome.structured,
+    });
+    line(out, &compact_json(&payload, color))
 }
 
 /// The file extension for an image of this MIME type.
@@ -160,9 +275,20 @@ fn number(value: f64) -> String {
 }
 
 /// The resources in a table: the URI, the name and the first line of the description.
+#[cfg(test)]
 pub fn write_resources(
     resources: &[ResourceSummary],
     raw: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    write_resources_styled(resources, raw, false, out)
+}
+
+/// The resources in a table or JSON, with optional ANSI highlighting on TTY.
+pub fn write_resources_styled(
+    resources: &[ResourceSummary],
+    raw: bool,
+    color: bool,
     out: &mut dyn Write,
 ) -> io::Result<()> {
     if raw {
@@ -176,7 +302,7 @@ pub fn write_resources(
                 })
             })
             .collect();
-        return line(out, &Value::Array(listed).to_string());
+        return line(out, &compact_json(&Value::Array(listed), color));
     }
     let width = resources.iter().map(|r| r.uri.len()).max().unwrap_or(0);
     for resource in resources {
@@ -193,15 +319,28 @@ pub fn write_resources(
 
 /// What a resource holds: text is printed; a binary piece is saved in `dir` as
 /// `resource-N.ext`, or named on standard error when there is no `dir`.
+#[cfg(test)]
 pub fn write_contents(
     contents: &[ResourceContent],
     dir: Option<&Path>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> io::Result<()> {
+    write_contents_styled(contents, dir, false, out, err)
+}
+
+/// What a resource holds, with optional syntax highlighting for text pieces on TTY.
+pub fn write_contents_styled(
+    contents: &[ResourceContent],
+    dir: Option<&Path>,
+    color: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> io::Result<()> {
     for (index, piece) in contents.iter().enumerate() {
         if let Some(text) = &piece.text {
-            line(out, text)?;
+            let language = language_for_resource(&piece.uri, piece.mime_type.as_deref());
+            line(out, &style_text(text, language, color))?;
         } else if let Some(bytes) = &piece.blob {
             let mime = piece
                 .mime_type
@@ -233,7 +372,18 @@ pub fn write_contents(
 
 /// The prompts in a table: the name, its arguments (`*` marks a required one) and the first
 /// line of the description.
+#[cfg(test)]
 pub fn write_prompts(prompts: &[PromptSummary], raw: bool, out: &mut dyn Write) -> io::Result<()> {
+    write_prompts_styled(prompts, raw, false, out)
+}
+
+/// The prompts in a table or JSON, with optional ANSI highlighting on TTY.
+pub fn write_prompts_styled(
+    prompts: &[PromptSummary],
+    raw: bool,
+    color: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     if raw {
         let listed: Vec<Value> = prompts
             .iter()
@@ -246,7 +396,7 @@ pub fn write_prompts(prompts: &[PromptSummary], raw: bool, out: &mut dyn Write) 
                 json!({ "name": p.name, "title": p.title, "description": p.description, "arguments": arguments })
             })
             .collect();
-        return line(out, &Value::Array(listed).to_string());
+        return line(out, &compact_json(&Value::Array(listed), color));
     }
     let width = prompts.iter().map(|p| p.name.len()).max().unwrap_or(0);
     for prompt in prompts {
@@ -267,17 +417,26 @@ pub fn write_prompts(prompts: &[PromptSummary], raw: bool, out: &mut dyn Write) 
 }
 
 /// A rendered prompt: each message with its role, or with `raw` as JSON.
+#[cfg(test)]
 pub fn write_prompt(prompt: &PromptOutcome, raw: bool, out: &mut dyn Write) -> io::Result<()> {
+    write_prompt_styled(prompt, raw, false, out)
+}
+
+/// A rendered prompt, with optional ANSI highlighting for JSON output on TTY.
+pub fn write_prompt_styled(
+    prompt: &PromptOutcome,
+    raw: bool,
+    color: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     if raw {
         let messages: Vec<Value> = prompt
             .messages
             .iter()
             .map(|(role, text)| json!({ "role": role, "text": text }))
             .collect();
-        return line(
-            out,
-            &json!({ "description": prompt.description, "messages": messages }).to_string(),
-        );
+        let payload = json!({ "description": prompt.description, "messages": messages });
+        return line(out, &compact_json(&payload, color));
     }
     for (role, text) in &prompt.messages {
         writeln!(out, "[{role}]")?;

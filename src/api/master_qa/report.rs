@@ -6,6 +6,7 @@
 //! without a browser. The texts, the column order and the colours are those of
 //! Python's `masterqa/master_qa.py`.
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::common::html_escape as escape_html;
@@ -151,10 +152,11 @@ pub(crate) fn question_for(instructions: Option<&str>, default: &str) -> (String
 pub(crate) fn results_text(counts: &Counts, nobody_watched: bool) -> String {
     let mut text = String::new();
     if nobody_watched && counts.skipped > 0 {
-        text.push_str(&format!(
-            "WARNING: {} manual checks were skipped! (MasterQA)\n",
+        let _ = writeln!(
+            text,
+            "WARNING: {} manual checks were skipped! (MasterQA)",
             counts.skipped
-        ));
+        );
     }
     if !nobody_watched {
         text.push('\n');
@@ -238,8 +240,7 @@ pub(crate) fn results_page(counts: &Counts, archive_dir: &Path, rows: &[Row]) ->
 
     let folder = archive_dir
         .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
     let archive_url = format!("file://{}", archive_dir.display());
     let links = format!(
         "<p><p><p><p><h2><table><tbody>\
@@ -261,14 +262,15 @@ pub(crate) fn results_page(counts: &Counts, archive_dir: &Path, rows: &[Row]) ->
                  <th>LOCATION OF FAILURE</th></tr></thead><tbody>",
             );
         }
-        failures.push_str(&format!(
+        let _ = writeln!(
+            failures,
             "<tr><td><a href=\"{archive}/{shot}\">{shot}</a>&nbsp;&nbsp;&nbsp;&nbsp;\
-             <td><a href=\"{url}\">{shown}</a></tr>\n",
+             <td><a href=\"{url}\">{shown}</a></tr>",
             archive = escape_html(&archive_url),
             shot = escape_html(&row.screenshot),
             url = escape_html(&row.url),
             shown = escape_html(&shown_url(&row.url)),
-        ));
+        );
     }
     if !any {
         failures.push_str("<tbody>");
@@ -458,12 +460,12 @@ mod tests {
         let page = results_page(&counts, Path::new("/runs/archived_reports/log_17"), &rows);
         assert!(page.contains("CHECKS PASSED: <td>1</tr>"), "{page}");
         assert!(
-            page.contains(r##"<tr style="color:#EE3A3A"><td>CHECKS FAILED: <td>1</tr>"##),
+            page.contains(r#"<tr style="color:#EE3A3A"><td>CHECKS FAILED: <td>1</tr>"#),
             "{page}"
         );
         assert!(page.contains("TOTAL VERIFICATIONS: <td>2</tr>"));
         assert!(
-            page.contains(r##"<tr style="color:#11BB11"><td>INCOMPLETE TEST RUNS: <td>0</tr>"##),
+            page.contains(r#"<tr style="color:#11BB11"><td>INCOMPLETE TEST RUNS: <td>0</tr>"#),
             "{page}"
         );
         assert!(page.contains("../archived_reports/log_17"));
@@ -498,9 +500,7 @@ mod tests {
         let page = results_page(&errored, Path::new("/x/log_1"), &rows);
         assert!(page.contains("SCREENSHOT FILE"));
         assert!(page.contains("automation_failure_1.png"));
-        assert!(
-            page.contains(r##"<tr style="color:#EE3A3A"><td>INCOMPLETE TEST RUNS: <td>1</tr>"##)
-        );
+        assert!(page.contains(r#"<tr style="color:#EE3A3A"><td>INCOMPLETE TEST RUNS: <td>1</tr>"#));
     }
 
     #[test]

@@ -27,13 +27,19 @@ const GONE: &[(&str, &str)] = &[
     ("new_page(None", "new_page()"),
     // Settings (0.5.0 split load).
     ("Settings::load(None", "Settings::load() / load_from(path)"),
-    // The stealth crates moved out and were renamed (0.3.0, then codec/mimic, then codec/wire).
-    ("seleniumbase_rs_mimic", "seleniumbase_rs_wire"),
-    ("seleniumbase-rs-mimic", "seleniumbase-rs-wire"),
-    ("seleniumbase_rs_impersonate", "seleniumbase_rs_wire"),
-    ("seleniumbase-rs-impersonate", "seleniumbase-rs-wire"),
-    ("crates/mimic", "crates/wire"),
-    ("crates/impersonate", "crates/wire"),
+    // The stealth crates moved out and were renamed (0.3.0, then codec/mimic, then codec/wire, then seleniumbase-rs-stealth).
+    ("seleniumbase_rs_mimic", "seleniumbase_rs_stealth"),
+    ("seleniumbase-rs-mimic", "seleniumbase-rs-stealth"),
+    ("seleniumbase_rs_impersonate", "seleniumbase_rs_stealth"),
+    ("seleniumbase-rs-impersonate", "seleniumbase-rs-stealth"),
+    ("seleniumbase_rs_wire", "seleniumbase_rs_stealth"),
+    ("seleniumbase-rs-wire", "seleniumbase-rs-stealth"),
+    ("crates/mimic", "the seleniumbase-rs-stealth repository"),
+    (
+        "crates/impersonate",
+        "the seleniumbase-rs-stealth repository",
+    ),
+    ("crates/wire", "the seleniumbase-rs-stealth repository"),
     (
         "features = [\"scrape\"",
         "the seleniumbase-rs-stealth repository",
@@ -42,14 +48,26 @@ const GONE: &[(&str, &str)] = &[
         "features = [\"impersonate\"",
         "the seleniumbase-rs-stealth repository",
     ),
-    // The library's `stealth` module is `evasion` (the facade crate keeps its name).
-    ("seleniumbase_rs::stealth", "seleniumbase_rs::evasion"),
+    // The library's `stealth` / `evasion` module moved to `undetected` and `seleniumbase-rs-stealth`.
+    ("seleniumbase_rs::stealth", "seleniumbase_rs::undetected"),
     (
         "seleniumbase_rs_stealth::stealth",
-        "seleniumbase_rs_stealth::evasion",
+        "seleniumbase_rs_stealth",
     ),
-    ("crate::stealth", "crate::evasion"),
-    ("src/stealth", "src/evasion"),
+    ("crate::stealth", "crate::undetected"),
+    ("src/stealth", "src/ext/undetected"),
+    ("seleniumbase_rs::evasion", "seleniumbase_rs::undetected"),
+    ("crate::evasion", "crate::undetected"),
+    // Retired plugin names, stale commit pins, and old env/fixture spellings.
+    (
+        "seleniumbase-rs-plugin-tor",
+        "plugin-tor (seleniumbase-rs-plugins-builtin)",
+    ),
+    ("seleniumbase-rs-plugin-wasm", "removed"),
+    ("06669044", "current release revision"),
+    ("62f57baf", "current release revision"),
+    ("SB_PDB", "SB_DEBUG"),
+    ("(Sb+)", "(Sb)"),
     // The library has no Playwright engine any more: the bridge is the crate
     // `seleniumbase-rs-playwright` (`crates/playwright`), which re-exports rustwright.
     (

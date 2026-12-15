@@ -60,6 +60,11 @@ flowchart LR
     I["New input"] --> F["Inference<br/>fast, online"]
     M --> F
     F --> O["Output<br/>a guess with a confidence"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+    class D,M,I,F,O base
+    class T caution
 ```
 
 *Training builds the model once; inference uses it many times.*
@@ -151,11 +156,19 @@ works toward a goal in steps.
 
 ```mermaid
 sequenceDiagram
-    participant U as You
-    participant M as Model
-    participant H as Host program
-    participant S as MCP server
-    participant B as Browser
+    box rgba(206, 66, 43, 0.08)
+        participant U as You
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant M as Model
+    end
+    box rgba(206, 66, 43, 0.08)
+        participant H as Host program
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant S as MCP server
+        participant B as Browser
+    end
     U->>M: log in and tell me the page title
     M->>H: tool call open_url with the address
     H->>S: tools/call
@@ -192,6 +205,13 @@ flowchart LR
     H -- "client 1" --> S1["MCP server<br/>sbrs-mcp"]
     H -- "client 2" --> S2["MCP server<br/>files, git, ..."]
     S1 --> B["Chrome"]
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class S1,S2 accent
+    class U,H,M base
+    class B remote
 ```
 
 *The host runs one client per server. The model never connects to a server
@@ -230,8 +250,12 @@ a notification. They are carried by a **transport**.
 
 ```mermaid
 sequenceDiagram
-    participant H as Host client
-    participant S as sbrs-mcp server
+    box rgba(206, 66, 43, 0.08)
+        participant H as Host client
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant S as sbrs-mcp server
+    end
     H->>S: initialize (version, what the client supports)
     S-->>H: result (version, what the server offers)
     H->>S: notification initialized

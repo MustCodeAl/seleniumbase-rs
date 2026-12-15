@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use super::super::ImportDiagnostic;
@@ -175,13 +176,13 @@ pub(super) type TResult<T> = Result<T, String>;
 #[derive(Clone)]
 pub(super) struct Args<'e> {
     pub(super) pos: Vec<&'e Expr>,
-    pub(super) kw: Vec<(String, &'e Expr)>,
+    pub(super) kw: Vec<(Cow<'e, str>, &'e Expr)>,
 }
 
 impl<'e> Args<'e> {
     pub(super) fn new(args: &'e [Arg]) -> TResult<Self> {
         let mut out = Self {
-            pos: Vec::new(),
+            pos: Vec::with_capacity(args.len()),
             kw: Vec::new(),
         };
         for arg in args {
@@ -213,16 +214,17 @@ impl<'e> Args<'e> {
 
     /// The options: the keyword arguments and the object literal at
     /// position `at`, if there is one. More positional arguments are refused.
-    pub(super) fn options(&self, at: usize) -> TResult<Vec<(String, &'e Expr)>> {
+    pub(super) fn options(&self, at: usize) -> TResult<Vec<(Cow<'e, str>, &'e Expr)>> {
         let mut options = self.kw.clone();
         if let Some(expr) = self.pos.get(at) {
             match expr {
                 Expr::Object(entries) => {
+                    options.reserve(entries.len());
                     for (key, value) in entries {
                         if key == "..." {
                             return Err("computed or spread options are not converted".to_owned());
                         }
-                        options.push((key.clone(), value));
+                        options.push((Cow::Borrowed(key.as_str()), value));
                     }
                 }
                 Expr::Undefined | Expr::Null => {}
@@ -240,18 +242,21 @@ impl<'e> Args<'e> {
     }
 }
 
-pub(super) fn option<'e>(options: &[(String, &'e Expr)], key: &str) -> Option<&'e Expr> {
-    options.iter().find(|(k, _)| k == key).map(|(_, v)| *v)
+pub(super) fn option<'e>(options: &[(Cow<'e, str>, &'e Expr)], key: &str) -> Option<&'e Expr> {
+    options
+        .iter()
+        .find(|(k, _)| k.as_ref() == key)
+        .map(|(_, v)| *v)
 }
 
 pub(super) fn check_options(
     method: &str,
-    options: &[(String, &Expr)],
+    options: &[(Cow<'_, str>, &Expr)],
     allowed: &[&str],
 ) -> TResult<()> {
     match options
         .iter()
-        .find(|(key, _)| !allowed.contains(&key.as_str()))
+        .find(|(key, _)| !allowed.contains(&key.as_ref()))
     {
         Some((key, _)) => Err(format!(
             "the `{key}` option of `{method}()` is not converted"
@@ -262,9 +267,9 @@ pub(super) fn check_options(
 
 /// A Python name in camel case: `get_by_role` is `getByRole`, and keyword
 /// arguments such as `has_text` become `hasText`.
-pub(super) fn camel(name: &str) -> String {
+pub(super) fn camel(name: &str) -> Cow<'_, str> {
     if !name.contains('_') || name.starts_with('_') {
-        return name.to_owned();
+        return Cow::Borrowed(name);
     }
     let mut out = String::with_capacity(name.len());
     let mut upper = false;
@@ -278,7 +283,7 @@ pub(super) fn camel(name: &str) -> String {
             out.push(ch);
         }
     }
-    out
+    Cow::Owned(out)
 }
 
 fn strip_await(expr: &Expr) -> &Expr {
@@ -319,7 +324,7 @@ pub(super) fn module_object(module: &str) -> Obj {
 }
 
 /// The method name of a call on `page` (`page.waitForNavigation()`).
-pub(super) fn page_call_name(expr: &Expr) -> Option<String> {
+pub(super) fn page_call_name(expr: &Expr) -> Option<Cow<'_, str>> {
     match strip_await(expr) {
         Expr::Call { callee, .. } => match callee.as_ref() {
             Expr::Member { property, .. } => Some(camel(property)),

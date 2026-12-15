@@ -146,6 +146,7 @@ seleniumbase-rs/               # the workspace root
 │   ├── browser/               # the launcher, the WebDriver session, driver installers, and downloads
 │   ├── sb_cdp/                # the pure CDP engine: Browser, Page, Locator, human input, pool, mock
 │   ├── ext/                   # extension layers: undetected Chrome patching, reporting plugins, and plugin host (feature plugins live in seleniumbase-rs-plugins)
+│   ├── firefox_bidi/          # driverless Firefox WebDriver BiDi client (no geckodriver)
 │   ├── foundation/            # shared base types, error handling, core reports, common helpers, storage, and JS assets
 │   ├── mcp/                   # the MCP servers cdp, driver, sb and dev, and their tools
 │   ├── cli/                   # the library half of sbrs, with no parser: commands.rs, scaffold.rs, scripts/
@@ -211,19 +212,19 @@ seleniumbase-rs/               # the workspace root
 
 `seleniumbase-rs` is organized in layers:
 
-1. **Two engines** — the WebDriver engine (`BrowserConfig`, `BrowserSession`
+1. **Two engines**: the WebDriver engine (`BrowserConfig`, `BrowserSession`
    and the `BaseCase` state machine over `thirtyfour`) and the pure CDP engine
    (`sb_cdp`), which talks to Chrome directly with no driver. They share the
    capability traits where it makes sense, not a common base class.
-2. **API layer** — Capability traits (`BrowserApi`, `ElementApi`,
+2. **API layer**: Capability traits (`BrowserApi`, `ElementApi`,
    `AssertionApi`, `ScreenshotApi`) and the `base_case_impls` modules. New
    helpers should be added to the smallest applicable module and then exposed
    through the trait or `BaseCase` impl.
-3. **Stealth layer** — `Fingerprint` (one `Spoof` per setting) + `StealthPolicy` describe what to spoof;
+3. **Stealth layer**: `Fingerprint` (one `Spoof` per setting) + `StealthPolicy` describe what to spoof;
    `EvasionProvider`s generate the JavaScript bootstrap; `ChromedriverPatcher`
    mutates the local driver binary; `StealthReactor` intercepts network requests
    via CDP.
-4. **Tooling layer** — `sbrs` CLI, the MCP server, the test fixtures and Gherkin scenarios, and the
+4. **Tooling layer**: `sbrs` CLI, the MCP server, the test fixtures and Gherkin scenarios, and the
    Python importer.
 
 When adding a feature, try to keep each layer independent. For example, a new
@@ -361,10 +362,10 @@ is not. `tests/library_manifest.rs` fails if a binary or a command-line crate
 `cargo deny check` gates advisories, licenses, banned crates, and dependency
 sources against `deny.toml`. Every advisory that is ignored there carries a
 written rationale, so if a new one appears, either upgrade the dependency or
-add an entry explaining why the risk is acceptable — do not widen the ignore
+add an entry explaining why the risk is acceptable: do not widen the ignore
 list silently.
 
-The crate declares `rust-version = "1.99"`, the newest stable release when it was
+The crate declares `rust-version = "1.100"`, the newest stable release when it was
 last raised, which the `msrv` CI job enforces with that exact toolchain. The
 floor is a choice to track current stable, not something the crate's own source
 needs, so when it moves, bump `rust-version`, the `msrv` job, and the
@@ -408,7 +409,7 @@ GitLab Advanced SAST supports Rust in beta, and its Semgrep-based analyzer has n
 and `gitlab-advanced-sast` (the JavaScript, Python, TypeScript and Ruby files). Read their
 findings in the Security tab of the pipeline and in the security widget of the merge request;
 `cargo deny` and `cargo audit` in `supply-chain` stay the gate for advisories.
-[CI on GitLab](docs/contributing/ci.md) explains each scanner and its variables, and how a
+[CI on GitLab](docs/contributing/releasing-and-ci.mdx#ci-on-gitlab) explains each scanner and its variables, and how a
 future `fuzz/` crate plugs into GitLab's coverage-guided fuzzing.
 
 Two more jobs are manual and never start by themselves. `msrv` runs `cargo check` with the
@@ -448,7 +449,7 @@ at 60 minutes, raise the timeout under Settings, CI/CD, General pipelines.
 
 ## Parity with Python SeleniumBase
 
-The project's goal is that every API of Python SeleniumBase 4.59.2 (and of its
+The project's goal is that every API of Python SeleniumBase 4.60.2 (and of its
 MCP server) exists here or has a stated reason why not.
 
 - `parity/api.toml` records one entry per upstream API with a `status`:
@@ -464,14 +465,14 @@ MCP server) exists here or has a stated reason why not.
 
 ## Adding a Stealth Evasion Provider
 
-The stealth layer uses a provider registry. `evasions::bootstrap_script(fp)` is
+The stealth layer uses a provider registry in `seleniumbase-rs-stealth` (`client::providers`). `client::evasions::bootstrap_script(fp)` is
 a thin wrapper over the registry.
 
-1. Open `src/evasion/providers/builtin.rs` and implement `EvasionProvider`:
+1. Open `src/client/providers/builtin.rs` in `seleniumbase-rs-stealth` and implement `EvasionProvider`:
 
 ```rust
-use seleniumbase_rs::evasion::providers::{EvasionContext, EvasionProvider};
-use seleniumbase_rs::evasion::fingerprint::Dimension;
+use seleniumbase_rs_stealth::client::providers::{EvasionContext, EvasionProvider};
+use seleniumbase_rs_stealth::identity::fingerprint::{Dimension, Fingerprint};
 
 pub struct MyEvasionProvider;
 
@@ -486,7 +487,7 @@ impl EvasionProvider for MyEvasionProvider {
         100
     }
 
-    fn applies(&self, fp: &crate::evasion::fingerprint::Fingerprint) -> bool {
+    fn applies(&self, fp: &Fingerprint) -> bool {
         // The one predicate: on when the fingerprint holds a value for the
         // dimension, or its flag says Mask; off when the flag says Natural.
         fp.is_masked(Dimension::Navigator)
@@ -521,14 +522,15 @@ before any other provider runs.
 
 A setting is what the browser claims (one `Spoof<T>` field of `Fingerprint`); a
 policy field is how the claims are delivered (a field of `StealthPolicy` in
-`src/evasion/policy.rs`).
+`seleniumbase-rs-stealth`'s `src/identity/fingerprint/policy.rs`).
 
 For a setting:
 
-1. Add the field to `Fields` in `src/evasion/fingerprint.rs`, with its default
-   in `impl Default for Fields` and `#[serde(skip_serializing_if = "Spoof::is_natural")]`,
+1. Add the field to `Fields` in `seleniumbase-rs-stealth`'s
+   `src/identity/fingerprint/mod.rs`, with its default in `impl Default for Fields`
+   and `#[serde(skip_serializing_if = "Spoof::is_natural")]`,
    and a read accessor in the `accessors!` list of `Fingerprint`. If its value is
-   not a plain type, add the value type to `src/evasion/settings.rs` with a
+   not a plain type, add the value type to `src/identity/fingerprint/settings.rs` with a
    conversion from the obvious tuple.
 2. Add its setter to the `setters!` list of `FingerprintBuilder`, and its name to
    `has_random` and `without_random`. Decide whether it has an off state: if not,
@@ -631,7 +633,7 @@ External profile payloads are parsed in `src/profile_payloads/profile.rs`.
 `ChromedriverPatcher` modifies a local chromedriver binary to help evade
 binary-signature detection.
 
-- Patches are defined as `EnginePatch` structs in `src/evasion/patcher.rs`.
+- Patches are defined as `EnginePatch` structs in `src/ext/undetected/patcher/`.
 - Each patch has a human-readable `id`, byte sequence search/replace, and
   optional marker detection.
 - Add new patches to `ChromedriverPatcher::default_patches()`.
@@ -698,12 +700,13 @@ the result:
 
 - [ ] `cargo fmt --all -- --check` is clean.
 - [ ] `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings` is clean.
-- [ ] `cargo test --features "mcp-server test-util testing bdd"` passes.
-- [ ] `cargo deny check` and `cargo audit` are clean if `Cargo.lock` changed.
+- [ ] `cargo nextest run --features "mcp-server test-util testing bdd"` passes.
+- [ ] `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"` is clean.
+- [ ] `cargo deny check` and `tools/deslopfy` (`cargo deslopfy --changed-since origin/main`) are clean.
 - [ ] A new `[[bin]]`, `[[bench]]`, `[[example]]` or `[[test]]` is in the
       `Dockerfile` skeleton.
-- [ ] `parity/api.toml` and `docs/parity.md` are updated for a new API.
-- [ ] `mdbook build` succeeds if docs changed.
+- [ ] `parity/api.toml` and `docs/why-rust/parity.mdx` are updated for a new API.
+- [ ] `mise run mdx` and `mise run check-docs` succeed if docs changed.
 - [ ] New public items have doc comments.
 - [ ] New features are covered by tests or examples.
 - [ ] Documentation reflects the change.

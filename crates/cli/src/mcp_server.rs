@@ -67,6 +67,7 @@ mod mcp_client;
 mod man;
 mod mcp_cmd;
 mod mcp_install;
+mod self_upgrade;
 
 // The derive of `Cli` names the type of the subcommand field by its last path segment.
 use mcp_cmd::Command;

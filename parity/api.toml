@@ -3052,21 +3052,10 @@ rust = "sbrs commander"
 note = "`sbrs commander [PATH] [-k FILTER]`, also `sbrs gui`: a terminal menu (feature `tui`) that lists the tests and examples under PATH (a project folder, a folder of test files or one test file; by default `tests/` and `examples/`) and runs the one you pick with Cargo. `-k` starts with the list narrowed to the names that contain FILTER, as `/` does in the app; without `tui` it prints a hint and exits with status 2."
 divergence = "Python's `-k` is a pytest expression and its `-m` a marker; here `-k` is a plain substring of the test's name (`sbrs test -k` has the pytest expression)."
 
-[cli."convert"]
-status = "implemented"
-rust = "sbrs convert"
-note = "`sbrs convert FILE.py [--force]` reads a Selenium IDE or Katalon Recorder export (Selenium WebDriver code) with the Selenium reading of `import_python` and writes `FILE_SB.rs` next to it; the original is kept. An existing output is refused without `--force`. What it cannot convert stays a `TODO` and is listed on standard error; the exit status is 1 when a statement could not be read at all."
-divergence = "Python's convert writes `FILE_SB.py`, a SeleniumBase class; this writes a Rust test in the rstest `sb` fixture form that `sbrs mkfile` writes, named after the file."
-
 [cli."decrypt"]
 status = "implemented"
 rust = "sbrs decrypt"
 divergence = "Reads tokens made by `sbrs encrypt` only; see `encrypt`."
-
-[cli."download"]
-status = "implemented"
-rust = "sbrs download"
-divergence = "Downloads Selenium Server 4 (default 4.51.0, whose SHA-256 is pinned in the source and checked; another --version is saved with its SHA-256 and `not verified`) into downloaded_drivers/, not Python's Selenium 3.141.59, because Selenium Grid 3 is gone. `sbrs grid-hub` and `sbrs grid-node` use the newest jar there when neither --jar nor SB_SELENIUM_SERVER_JAR names one. (`sbrs download-file` downloads a file from a URL, which is another command.)"
 
 [cli."encrypt"]
 status = "implemented"
@@ -3084,16 +3073,6 @@ status = "implemented"
 rust = "sbrs get"
 note = "An alias of `sbrs install`, as in Python. `sbrs get DRIVER [VERSION]` fetches chromedriver, uc_driver (aliases `uc-driver` and `ucdriver`; chromedriver patched for UC mode, kept as downloaded_drivers/uc_driver-VERSION/uc_driver), geckodriver (alias `firefoxdriver`), edgedriver (alias `msedgedriver`), or the browsers cft (Chrome for Testing, downloaded_drivers/cft/), chs (chrome-headless-shell, downloaded_drivers/chs/) and chromium (a snapshot in downloaded_drivers/chromium/). Without a version, chromedriver and edgedriver match the installed Chrome and Edge, and geckodriver is the newest release. chromium takes `--revision` (a snapshot number; the newest when left out) instead of a version. VERSION is stable, beta, dev, canary, latest, previous, mlatest, browser or keep, a major version, a full build, or for geckodriver a version such as 0.36.0."
 divergence = "`-p`/`--path` also copies a driver into the folder named by SB_DRIVER_PATH_DIR, else /usr/local/bin. It never uses sudo and never replaces a symbolic link, and it does not copy a browser."
-
-[cli."grid-hub"]
-status = "implemented"
-rust = "sbrs grid-hub"
-note = "start, stop, restart and status; needs a Selenium Server jar you supply and Java, and downloads nothing. Python's options are `-v/--verbose` and `--timeout SECONDS` (not imposed when left out), and `sbrs grid_hub` is accepted."
-
-[cli."grid-node"]
-status = "implemented"
-rust = "sbrs grid-node"
-note = "start, stop, restart and status; registers with the hub named by --hub. `-v/--verbose`, `--timeout SECONDS` and the name `sbrs grid_node` are Python's."
 
 [cli."gui"]
 status = "implemented"

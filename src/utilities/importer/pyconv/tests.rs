@@ -809,7 +809,7 @@ fn the_converter_findings_of_the_examples_manifest_say_what_was_fixed() {
     }
 }
 
-fn parse(source: &str) -> Vec<super::ast::Stmt> {
+fn parse(source: &str) -> Vec<super::ast::Stmt<'_>> {
     parse_module(source).unwrap().stmts
 }
 
@@ -887,7 +887,7 @@ fn an_except_clause_may_name_several_types_without_parentheses() {
         "{:?}",
         handlers[0].ty
     );
-    assert_eq!(handlers[1].name.as_deref(), Some("e"));
+    assert_eq!(handlers[1].name, Some("e"));
 }
 
 #[test]
@@ -962,12 +962,12 @@ fn pep_695_type_aliases_are_read_and_soft_keyword_stays_valid() {
         parse("type Point = tuple[int, int]\ntype Pair[T] = tuple[T, T]\ntype(x)\ntype = 1\n");
     assert_eq!(stmts.len(), 4);
     assert!(
-        matches!(&stmts[0].kind, StmtKind::TypeAlias { name, value } if name == "Point" && value.contains("tuple")),
+        matches!(&stmts[0].kind, StmtKind::TypeAlias { name, value } if *name == "Point" && value.contains("tuple")),
         "{:?}",
         stmts[0]
     );
     assert!(
-        matches!(&stmts[1].kind, StmtKind::TypeAlias { name, value } if name == "Pair" && value.contains("tuple")),
+        matches!(&stmts[1].kind, StmtKind::TypeAlias { name, value } if *name == "Pair" && value.contains("tuple")),
         "{:?}",
         stmts[1]
     );

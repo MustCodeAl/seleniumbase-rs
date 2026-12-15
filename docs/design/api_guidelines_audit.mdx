@@ -3,13 +3,13 @@ title: "Design: API rules audit (Rust API Guidelines, Pragmatic Rust, Google, Id
 sidebarTitle: "API guidelines audit"
 ---
 
-Status: **active living audit, updated for v0.16.5** (originally drafted on
+Status: **active living audit, updated for v0.17.0** (originally drafted on
 `lane/api-audit` from `404208aa` on 2026-11-06, extended 2026-11-07 to
 2026-11-10, and re-tallied on `lane/code-health` on 2026-11-30). The detailed
-historical passes and baseline findings remain below; the v0.16.5 snapshot
+historical passes and baseline findings remain below; the v0.17.0 snapshot
 summarizes current compliance.
 
-## v0.16.5 compliance snapshot
+## v0.17.0 compliance snapshot
 
 - **Public API conventions**: zero `pub fn get_*` or `pub async fn get_*`
   getters in `src/`; fallible constructors use `try_new`; curated
@@ -28,20 +28,20 @@ summarizes current compliance.
   `clippy::pedantic` enabled on `cookie`, `mcp`, `sb_cdp`, and `visual`.
   `RUSTDOCFLAGS="-D warnings" cargo doc` passes across all feature matrices.
 - **Automated slop and hygiene gates (`tools/deslopfy`, `deslopfy.toml`)**:
-  all 15 opt-in `cargo-deslopfy` rules (`const-named-after-value`,
-  `partial-cmp-unwrap`, `generic-error-message`, `hedge-comment`,
-  `debug-print-leftover`, `log-without-cause`, `ignored-task-result`,
-  `shell-format`, `hardcoded-secret`, `http-no-timeout`, `step-comment`,
-  `silenced-dead-code`, `opaque-error-type`, `if-let-ok-without-else`,
-  `sleep-in-test`) are enabled in `deslopfy.toml`. On v0.16.5,
+  all 15 opt-in `cargo-deslopfy` rules plus `api-smart-ptr-in-pub-sig` (promoted
+  to `Tier::Default` in v0.17.0 after R28 `Arc` cleanup across `allure::attach`,
+  `TestRun::add_sink`, `Sb::finalizer`, and `SbCdp::finalizer`) are enforced.
   `tools/deslopfy --check --with-deslop-please` passes with **0 findings,
   0 disabled core rules, 0 invariant violations**, and `deslop-please` clean
   (`count=0`, `fixed_allowed=0`).
-- **Remaining work queued for v0.17.0**: Audit Lane 17 public module-tree
-  visibility narrowing, expanding `#![warn(clippy::pedantic)]` and
-  `#![warn(missing_docs)]` to additional modules, adding a directory-taking
-  helper for `BaseCase` cookie files to remove `std::env::current_dir()`
-  coupling, and consolidating split `Proxy` representations.
+- **Completed in v0.17.0**: directory-taking `BaseCase` cookie helpers
+  (`save_cookies_in`, `load_cookies_in`, `saved_cookies_in`, `delete_saved_cookies_in`),
+  unified library `Proxy` (`src/foundation/base/types/net.rs`), R28 `Arc` removal
+  from public signatures, removal of `printpdf` and `tracing-timing` (eliminating
+  `RUSTSEC-2025-0141` and `RUSTSEC-2025-0057`), and god-file splits across CLI,
+  CDP, importer, and TUI modules.
+- **Remaining work queued for v0.18.0**: expanding `#![warn(clippy::pedantic)]`
+  and `#![warn(missing_docs)]` to remaining modules.
 
 ## Historical audit scope (2026-11-06 to 2026-11-30)
 

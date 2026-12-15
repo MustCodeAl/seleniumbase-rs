@@ -161,6 +161,11 @@ flowchart LR
     B --> C["Accessibility tree<br/>role, name, state, value"]
     C --> D["Platform accessibility API<br/>UI Automation, AX, AT-SPI"]
     D --> E["Screen reader, magnifier,<br/>voice control, switch"]
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class A,B,C,E base
+    class D remote
 ```
 
 *From markup to a screen reader. The browser does the middle steps.*

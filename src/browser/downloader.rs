@@ -287,6 +287,7 @@ mod tests {
     use httpmock::prelude::*;
 
     fn http_client(_proxy: Option<&str>) -> Result<Client, SeleniumBaseError> {
+        crate::install_tls_provider();
         Client::builder().no_proxy().build().map_err(|error| {
             SeleniumBaseError::new(
                 ErrorKind::BrowserLaunch {

@@ -296,7 +296,7 @@ Use and verdict:
 | `async-trait` | scrape, wire | defaults | Object-safe async methods (the capability traits, plugin and launcher traits). | keep. Keep while the traits are used as `dyn`; check native async fn in traits against Rust 1.99 before dropping it (to verify). |
 | `base64` | wire | defaults | Base64 for CDP payloads (screenshots, PDFs) and HTTP headers. | keep |
 | `brotli` | wire | no defaults, `std` | wire: decodes brotli bodies of captured responses. | keep |
-| `btls` | wire | defaults | wire: BoringSSL TLS, for control of the JA3/JA4 fingerprint. | keep. Pinned `=0.5.6` together with tokio-btls; it builds BoringSSL (use the prebuilt, `docs/contributing/boringssl.md`). One maintainer. |
+| `btls` | network | defaults | network: BoringSSL TLS, for control of the JA3/JA4 fingerprint. | keep. Pinned `=0.5.6` together with tokio-btls; it builds BoringSSL (use the prebuilt, [Faster BoringSSL builds](/contributing/from-source#faster-boringssl-builds-in-the-stealth-repository)). One maintainer. |
 | `bytes` | wire | defaults | Names the byte buffer types of the HTTP stack the crate plugs into. | keep |
 | `chrono` | scrape, wire | defaults | Timestamps in the scrape and wire crates. | replace. Replace with `jiff`, as in core: one clock crate across the family. |
 | `flate2` | wire | no defaults, `zlib-rs` | zlib and gzip with the zlib-rs backend. | upgrade (lock) |

@@ -206,23 +206,23 @@ pub(crate) fn rust_identifier(name: &str) -> String {
 /// browser. The password is not written to the file: a generated test reads it
 /// from the `SB_RECORDED_SECRET` environment variable, and so does a replay.
 /// Set `SB_REC_KEEP_SECRETS=true` before recording to keep the typed text.
-pub const SECRET_PLACEHOLDER: &str = "{{SB_RECORDED_SECRET}}";
+pub(crate) const SECRET_PLACEHOLDER: &str = "{{SB_RECORDED_SECRET}}";
 
 /// The environment variable that holds the password [`SECRET_PLACEHOLDER`]
 /// stands for.
-pub const SECRET_VARIABLE: &str = "SB_RECORDED_SECRET";
+pub(crate) const SECRET_VARIABLE: &str = "SB_RECORDED_SECRET";
 
 /// The lines every generated rstest test starts with: the `rstest` attribute
 /// the `sb` fixture with its handle and the Tokio runtime behind `#[tokio::test]`,
 /// all imported from `seleniumbase_rs` so a project needs no `rstest` or `tokio`
 /// line in its manifest. They are in one place so that a
 /// change of the fixture's path is a change here.
-pub const RSTEST_PRELUDE: &str =
+pub(crate) const RSTEST_PRELUDE: &str =
     "use seleniumbase_rs::testing::{rstest, sb, Sb};\nuse seleniumbase_rs::{tokio, Result};\n";
 
-/// The password a recording stands for, read from `SB_RECORDED_SECRET`
-/// ([`SECRET_VARIABLE`]): what a generated test types in place of a password
-/// that was typed into the browser while recording.
+/// The password a recording stands for, read from `SB_RECORDED_SECRET`: what a
+/// generated test types in place of a password that was typed into the browser
+/// while recording.
 ///
 /// # Errors
 ///

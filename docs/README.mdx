@@ -22,6 +22,7 @@ driver binary, reaching **0.12 ms** locator counts and **0.46 ms** clicks on an
 `seleniumbase 4.60.2` (`SB` WebDriver) on the same 2-vCPU Linux container and
 local loopback page:
 
+{/* bench:START:readme-summary */}
 | Operation | Rust `sb_cdp` | Python `SB` (4.60.2) | Comparison |
 | --- | ---: | ---: | ---: |
 | Locator count | **0.42 ms** | 70.2 ms | **167x faster** |
@@ -29,6 +30,7 @@ local loopback page:
 | Fill a field (11 chars) | **2.22 ms** | 116.3 ms | **52x faster** |
 | Click a button | **2.30 ms** | 65.9 ms | **28.7x faster** |
 | Driving-process RAM (1 browser) | **7.9 MiB** | 62.5 MiB | **7.9x less RAM** |
+{/* bench:END:readme-summary */}
 
 See [Benchmarks](/why-rust/benchmarks) for the full desktop and container
 tables, Python `sb_cdp` measurements, and the reproducible benchmark harnesses.
@@ -107,12 +109,12 @@ dependency: it re-exports the Tokio runtime that runs the async code
 
 ```toml BaseCase + Pure CDP (default)
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.5" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.0" }
 ```
 
 ```toml Pure CDP only (zero WebDriver or driver downloaders)
 [dependencies]
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.5" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.0" }
 ```
 
 </CodeGroup>
@@ -129,22 +131,19 @@ driver; `BaseCase` uses WebDriver and starts `chromedriver` for you.
 <Tab title="Pure CDP (no driver)" icon="bolt">
 
 ```rust,no_run src/main.rs
-use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
-use seleniumbase_rs::tokio;
+use seleniumbase_rs::prelude::*;
+// Or for the standalone Pure CDP crate: `use seleniumbase_rs_cdp::prelude::*;`
 
 #[tokio::main]
-async fn main() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
-    let browser = Browser::launch(LaunchOptions::builder().headless(true).build()?).await?;
-    let page = browser.default_page().await?;
-
-    page.goto("seleniumbase.io/simple/login").await?; // https:// is added for you
-    page.locator("#username").fill("demo_user").await?;
-    page.locator("#password").fill("secret_pass").await?;
-    page.locator("#log-in").click().await?;
-    page.locator("h1").expect().to_contain_text("Welcome").await?;
-
-    browser.close().await?;
-    Ok(())
+async fn main() -> Result<()> {
+    run_cdp_test(LaunchOptions::default(), async |page| {
+        page.goto("seleniumbase.io/simple/login").await?; // https:// is added for you
+        page.locator("#username").fill("demo_user").await?;
+        page.locator("#password").fill("secret_pass").await?;
+        page.locator("#log-in").click().await?;
+        page.locator("h1").expect().to_contain_text("Welcome").await
+    })
+    .await
 }
 ```
 

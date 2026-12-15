@@ -5,16 +5,17 @@ use std::path::PathBuf;
 
 use crate::base::options::{
     BrowserSettings, Bundled, LaunchSwitch, LocaleCode, SessionSettings, chrome_preferences,
-    emulated_phone, switch_args, without_credentials,
+    emulated_phone_for, mobile_user_agent_for_browser, switch_args, without_credentials,
 };
 use crate::error::SeleniumBaseError;
 use thirtyfour::LoggingPrefsLogLevel;
 use thirtyfour::common::capabilities::chromium::ChromiumLikeCapabilities;
 
-/// The user agent a phone-emulating session reports when the caller names none:
-/// Chrome on Android in its frozen format (release 10, model `K`), claiming
-/// the preset Chromium major version.
-pub use crate::base::options::MOBILE_USER_AGENT;
+/// The offline fallback mobile user agent and dynamic major-version builders.
+pub use crate::base::options::{
+    MOBILE_USER_AGENT, default_mobile_user_agent, mobile_user_agent_for_binary,
+    mobile_user_agent_for_major,
+};
 
 /// Chrome's port for its remote debugger when none is named.
 pub use crate::base::options::DEFAULT_REMOTE_DEBUG_PORT;
@@ -22,20 +23,30 @@ pub use crate::base::options::DEFAULT_REMOTE_DEBUG_PORT;
 /// Collection of browser launch options that reduce automation fingerprints.
 #[derive(Clone, Default)]
 pub struct StealthOptions {
+    /// Launches Chromium with `--headless=new` and suppresses visible window chrome.
     pub headless: bool,
+    /// Initial viewport dimensions as `WIDTH,HEIGHT` in pixels for `--window-size`.
     pub window_size: Option<String>,
     /// `X,Y` of the window's top-left corner, for `--window-position`.
     pub window_position: Option<String>,
+    /// Custom `User-Agent` string passed via `--user-agent`.
     pub user_agent: Option<String>,
+    /// BCP 47 locale tag passed to `--lang` and `intl.accept_languages`.
     pub locale: Option<String>,
+    /// Proxy server specification (`[scheme://][user:pass@]host:port`) for `--proxy-server`.
     pub proxy: Option<String>,
+    /// Proxy auto-configuration script URL passed via `--proxy-pac-url`.
     pub proxy_pac_url: Option<String>,
+    /// Filesystem path to the persistent Chromium profile directory (`--user-data-dir`).
     pub user_data_dir: Option<String>,
+    /// Comma-separated paths to unpacked browser extensions (`--load-extension`).
     pub extension_dir: Option<String>,
+    /// Enables mobile viewport defaults (`390,844`) and phone user-agent emulation.
     pub mobile: bool,
     /// Whether the session blocks ad hosts. It adds no launch argument; see
     /// `BrowserSession::apply_ad_block`.
     pub ad_block: bool,
+    /// Applies undetected-chrome flags (`--disable-blink-features=AutomationControlled`, etc.).
     pub uc: bool,
     /// Headers supplied to the CDP network reactor when intercepting requests.
     pub extra_headers: HashMap<String, String>,
@@ -151,9 +162,15 @@ impl StealthOptions {
             caps.add_arg(&format!("--load-extension={extension_dir}"))?;
         }
 
-        // A phone user agent only where the caller named none.
+        // A phone user agent only where the caller named none, dynamically
+        // matching the selected/installed Chromium major version.
         if self.mobile && self.user_agent.is_none() {
-            caps.add_arg(&format!("--user-agent={MOBILE_USER_AGENT}"))?;
+            let effective_binary = self
+                .binary_path
+                .as_deref()
+                .or(self.browser.executable_path.as_deref());
+            let mobile_ua = mobile_user_agent_for_browser(self.browser.kind, effective_binary);
+            caps.add_arg(&format!("--user-agent={mobile_ua}"))?;
         }
 
         if let Some(binary) = self.binary_path.as_deref() {
@@ -220,13 +237,20 @@ impl StealthOptions {
         // it is sent the same phone over DevTools instead
         // (`BrowserSession::apply_mobile_emulation`).
         if !self.uc
-            && let Some((metrics, user_agent)) = emulated_phone(
+            && let Some((metrics, user_agent)) = emulated_phone_for(
                 self.mobile,
                 launch.device_metrics,
                 self.user_agent.as_deref(),
+                launch.kind,
+                self.binary_path
+                    .as_deref()
+                    .or(launch.executable_path.as_deref()),
             )
         {
-            caps.add_experimental_option("mobileEmulation", metrics.mobile_emulation(user_agent))?;
+            caps.add_experimental_option(
+                "mobileEmulation",
+                metrics.mobile_emulation(user_agent.as_deref()),
+            )?;
         }
 
         // Chrome Sync is off unless it was asked for. The undetected-mode
@@ -456,6 +480,31 @@ mod tests {
         let args = bare.args().unwrap();
         assert!(args.contains(&"--window-size=390,844".to_owned()));
         assert!(args.iter().any(|a| a.contains("Android")));
+
+        // Dynamically adopts the installed browser major from binary_path.
+        let dir = tempfile::tempdir().unwrap();
+        let contents = dir.path().join("Google Chrome.app/Contents");
+        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::write(
+            contents.join("Info.plist"),
+            "<dict><key>CFBundleShortVersionString</key><string>165.0.9100.42</string></dict>",
+        )
+        .unwrap();
+        let bin = contents.join("MacOS/Google Chrome");
+        std::fs::write(&bin, b"").unwrap();
+        let dynamic = StealthOptions {
+            mobile: true,
+            binary_path: Some(bin),
+            ..Default::default()
+        };
+        let dynamic_args = dynamic.args().unwrap();
+        assert!(
+            dynamic_args.contains(&format!(
+                "--user-agent={}",
+                mobile_user_agent_for_major(165)
+            )),
+            "{dynamic_args:?}"
+        );
     }
 
     #[test]

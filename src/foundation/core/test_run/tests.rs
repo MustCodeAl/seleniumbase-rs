@@ -62,3 +62,80 @@ fn a_time_that_cannot_be_read_counts_as_now() {
     assert!(seconds_since("not a time").abs() < 5);
     assert!(seconds_since(&now_string()).abs() < 5);
 }
+
+#[test]
+fn db_path_resolves_explicit_db_then_database_env_then_default() {
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+
+    let mut settings = ReportSettings::default();
+    assert_eq!(settings.db_path(), PathBuf::from("reports/results.db"));
+
+    settings.databases = BTreeMap::from([
+        ("staging".to_owned(), PathBuf::from("reports/staging.db")),
+        ("prod".to_owned(), PathBuf::from("reports/prod.db")),
+    ]);
+    settings.database_env = Some("staging".to_owned());
+    assert_eq!(settings.db_path(), PathBuf::from("reports/staging.db"));
+
+    settings.db = Some(PathBuf::from("custom/override.db"));
+    assert_eq!(settings.db_path(), PathBuf::from("custom/override.db"));
+}
+
+#[cfg(feature = "turso")]
+#[tokio::test]
+async fn result_store_plugin_attaches_from_report_settings() {
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    use crate::error::SeleniumBaseError;
+    use crate::plugins::observer::Plugins;
+    use crate::storage::ResultStore;
+
+    let dir = tempfile::tempdir().unwrap();
+    let off = ReportSettings::default();
+    assert!(
+        off.result_store_plugin_in(dir.path())
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    let settings = ReportSettings {
+        with_db_reporting: true,
+        dash_title: Some("Nightly_Suite".to_owned()),
+        database_env: Some("staging".to_owned()),
+        databases: BTreeMap::from([("staging".to_owned(), PathBuf::from("db/staging.db"))]),
+        ..ReportSettings::default()
+    };
+    let mut plugins = settings
+        .attach_result_store(dir.path(), Plugins::new())
+        .await
+        .unwrap();
+    assert_eq!(plugins.len(), 1);
+
+    plugins
+        .finished("checkout::passes", Duration::from_millis(15), &Ok(()))
+        .await;
+    plugins
+        .finished(
+            "checkout::fails",
+            Duration::from_millis(25),
+            &Err(SeleniumBaseError::assertion_failed("mismatch".to_owned())),
+        )
+        .await;
+
+    let db_file = dir.path().join("db/staging.db");
+    assert!(db_file.is_file());
+    let store = ResultStore::open(&db_file).await.unwrap();
+    let runs = store.runs(5).await.unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].label, "Nightly Suite");
+    assert_eq!(runs[0].environment, "staging");
+    assert_eq!((runs[0].passed, runs[0].failed), (1, 1));
+    let results = store.results(runs[0].id).await.unwrap();
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].name, "checkout::passes");
+    assert_eq!(results[1].name, "checkout::fails");
+}

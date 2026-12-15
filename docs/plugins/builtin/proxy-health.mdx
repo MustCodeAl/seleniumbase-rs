@@ -24,8 +24,10 @@ seleniumbase-rs-plugin-proxy-health = { git = "https://github.com/MustCodeAl/sel
 
 ```rust,no_run
 use seleniumbase_rs::plugin_api::{Configurable, PluginSet};
+use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
 use seleniumbase_rs_plugin_proxy_health::ProxyHealth;
 
+# async fn run() -> Result<(), Box<dyn std::error::Error>> {
 let health = ProxyHealth::configure(&seleniumbase_rs::json::json!({
     "proxies": [
         "http://user:pass@proxy1.example:8080",
@@ -36,8 +38,39 @@ let health = ProxyHealth::configure(&seleniumbase_rs::json::json!({
     "base_backoff_ms": 5000,
     "max_backoff_ms": 300000
 }))?;
-let plugins = PluginSet::strict().with(health)?;
-Ok::<(), seleniumbase_rs::plugin_api::PluginError>(())
+
+// Bind a saved profile to an initial proxy and swap if needed:
+health.bind_profile("us-account-1", "http://user:pass@proxy1.example:8080");
+let plugins = PluginSet::strict().with(health.clone())?;
+let options = LaunchOptions::builder().plugins(plugins).build();
+let browser = Browser::launch(options).await?;
+
+// Inspect the redacted egress ledger after traffic:
+let entries = health.drain_ledger();
+println!("recorded {} egress entries", entries.len());
+browser.close().await?;
+# Ok(())
+# }
+```
+
+## Configuration (`sbase_config.toml` & CLI)
+
+```toml sbase_config.toml
+[plugins]
+enable = ["proxy-health"]
+
+[plugins.proxy-health]
+proxies = ["http://user:pass@proxy1.example:8080", "http://user:pass@proxy2.example:8080"]
+degrade_threshold = 1
+ban_threshold = 3
+base_backoff_ms = 5000
+max_backoff_ms = 300000
+```
+
+```sh Terminal
+sbrs --headless --plugin proxy-health \
+  --plugin-opt 'proxy-health.proxies=["http://proxy1.example:8080","http://proxy2.example:8080"]' \
+  open https://example.com
 ```
 
 ## Egress ledger & profile swapping

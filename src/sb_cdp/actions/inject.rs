@@ -185,6 +185,25 @@ impl Page {
         .await
         .map(drop)
     }
+
+    /// Registers a JavaScript bootstrap script evaluated inside every newly
+    /// attached `worker`, `shared_worker`, and `service_worker` target on this
+    /// browser before it resumes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling
+    /// `Target.setAutoAttach` fails.
+    pub async fn add_worker_init_script(
+        &self,
+        source: impl AsRef<str>,
+    ) -> Result<(), SeleniumBaseError> {
+        self.core()
+            .data()
+            .browser
+            .add_worker_init_script(source.as_ref())
+            .await
+    }
 }
 
 /// `text` as a JavaScript string literal: what a caller gives reaches the page

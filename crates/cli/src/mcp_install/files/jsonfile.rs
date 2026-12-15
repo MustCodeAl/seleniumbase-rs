@@ -96,23 +96,35 @@ impl Doc {
         })
     }
 
-    /// The entries under the layout's key.
+    /// The entries under the layout's key (supports dot-separated nested object keys).
     ///
     /// # Errors
     ///
-    /// [`LoadError::Unreadable`] when the key holds something other than an object.
+    /// [`LoadError::Unreadable`] when any key along the path holds something other than an object.
     pub fn existing(&self, layout: &Layout) -> Result<Existing, LoadError> {
-        match self.root.get(layout.key) {
-            None => Ok(Existing::new()),
-            Some(Value::Object(servers)) => Ok(servers
-                .iter()
-                .map(|(name, entry)| (name.clone(), layout.parse(entry)))
-                .collect()),
-            Some(_) => Err(LoadError::Unreadable(format!(
-                "has `{}` set to something other than an object",
-                layout.key
-            ))),
+        let mut current = &self.root;
+        let segments: Vec<&str> = layout.key.split('.').collect();
+        for (idx, seg) in segments.iter().enumerate() {
+            match current.get(*seg) {
+                None => return Ok(Existing::new()),
+                Some(Value::Object(obj)) => {
+                    if idx + 1 == segments.len() {
+                        return Ok(obj
+                            .iter()
+                            .map(|(name, entry)| (name.clone(), layout.parse(entry)))
+                            .collect());
+                    }
+                    current = obj;
+                }
+                Some(_) => {
+                    return Err(LoadError::Unreadable(format!(
+                        "has `{}` set to something other than an object",
+                        layout.key
+                    )));
+                }
+            }
         }
+        Ok(Existing::new())
     }
 
     /// The file's text with the entries `write` added or replaced and the entries called
@@ -127,9 +139,14 @@ impl Doc {
                 .iter()
                 .map(|entry| (entry.name.clone(), layout.entry(&entry.spec)))
                 .collect();
-            let mut root = Map::new();
-            root.insert(layout.key.to_owned(), Value::Object(servers));
-            let mut text = jsonedit::pretty(&Value::Object(root), &self.unit);
+            let mut val = Value::Object(servers);
+            let segments: Vec<&str> = layout.key.split('.').collect();
+            for seg in segments.iter().rev() {
+                let mut wrapper = Map::new();
+                wrapper.insert((*seg).to_owned(), val);
+                val = Value::Object(wrapper);
+            }
+            let mut text = jsonedit::pretty(&val, &self.unit);
             text.push('\n');
             text
         } else {
@@ -166,12 +183,11 @@ impl Doc {
             return false;
         };
         let mut before = self.root.clone();
-        let mut expected = match before.remove(layout.key) {
-            Some(Value::Object(servers)) => servers,
-            None => Map::new(),
-            Some(_) => return false,
+        let segments: Vec<&str> = layout.key.split('.').collect();
+        let Ok(mut expected) = take_nested_object(&mut before, &segments) else {
+            return false;
         };
-        let Some(Value::Object(found)) = after.remove(layout.key) else {
+        let Ok(found) = take_nested_object(&mut after, &segments) else {
             return false;
         };
         for entry in write {
@@ -182,6 +198,35 @@ impl Doc {
         }
         before == after && expected == found
     }
+}
+
+/// Removes the nested object at `segments` from `root` (and prunes empty parent objects
+/// created solely along that path), returning the removed map or an empty map if absent.
+fn take_nested_object(
+    root: &mut Map<String, Value>,
+    segments: &[&str],
+) -> Result<Map<String, Value>, ()> {
+    let Some((first, rest)) = segments.split_first() else {
+        return Err(());
+    };
+    if rest.is_empty() {
+        return match root.remove(*first) {
+            None => Ok(Map::new()),
+            Some(Value::Object(obj)) => Ok(obj),
+            Some(_) => Err(()),
+        };
+    }
+    let Some(val) = root.get_mut(*first) else {
+        return Ok(Map::new());
+    };
+    let Value::Object(child) = val else {
+        return Err(());
+    };
+    let result = take_nested_object(child, rest)?;
+    if child.is_empty() {
+        root.remove(*first);
+    }
+    Ok(result)
 }
 
 /// The entries `layout` holds in the file at `path`, for a client whose file is only read.
@@ -326,9 +371,14 @@ pub fn snippet(layout: &Layout, entries: &[&Entry]) -> String {
         .iter()
         .map(|entry| (entry.name.clone(), layout.entry(&entry.spec)))
         .collect();
-    let mut root = Map::new();
-    root.insert(layout.key.to_owned(), Value::Object(servers));
-    jsonedit::pretty(&Value::Object(root), "  ")
+    let mut val = Value::Object(servers);
+    let segments: Vec<&str> = layout.key.split('.').collect();
+    for seg in segments.iter().rev() {
+        let mut wrapper = Map::new();
+        wrapper.insert((*seg).to_owned(), val);
+        val = Value::Object(wrapper);
+    }
+    jsonedit::pretty(&val, "  ")
 }
 
 fn problem(error: LoadError, path: &Path, layout: &Layout, ops: &[Op<'_>]) -> Problem {

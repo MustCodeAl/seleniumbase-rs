@@ -15,10 +15,14 @@ use crate::error::SeleniumBaseError;
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Hash)]
 #[non_exhaustive]
 pub enum Browser {
+    /// Google Chrome, driven via `chromedriver` or Pure CDP.
     #[default]
     Chrome,
+    /// Open-source Chromium build, driven via `chromedriver` or Pure CDP.
     Chromium,
+    /// Microsoft Edge (Chromium-based), driven via `msedgedriver` or Pure CDP.
     Edge,
+    /// Mozilla Firefox, driven via `geckodriver`.
     Firefox,
     /// Brave, a Chromium browser run with chromedriver.
     Brave,
@@ -132,11 +136,14 @@ impl std::str::FromStr for Browser {
 #[non_exhaustive]
 pub enum DriverMode {
     // The names in a file are lower case; the capitalized names of an older file are read too.
+    /// Classic W3C WebDriver protocol routed through a local or remote driver binary.
     #[default]
     #[serde(alias = "WebDriver")]
     WebDriver,
+    /// Direct Chrome DevTools Protocol over WebSocket without a WebDriver process.
     #[serde(alias = "Cdp")]
     Cdp,
+    /// Undetected-chrome mode with patched driver, CDC scrubbing, and CDP stealth hooks.
     #[serde(alias = "Uc")]
     Uc,
 }

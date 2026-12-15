@@ -71,6 +71,7 @@ impl TestRun {
 }
 
 /// How a test ended, borrowed from whoever ran it.
+#[derive(Clone, Copy)]
 enum Ended<'a> {
     Passed,
     Skipped(&'a str),
@@ -268,8 +269,8 @@ impl TestRecorder {
     /// changes the test's own result: log it and go on.
     pub fn finish(self, outcome: &Result<()>) -> Result<()> {
         match outcome {
-            Ok(()) => self.finish_with(Ended::Passed),
-            Err(error) => self.finish_with(Ended::Failed(error)),
+            Ok(()) => self.finish_with(&Ended::Passed),
+            Err(error) => self.finish_with(&Ended::Failed(error)),
         }
     }
 
@@ -279,12 +280,12 @@ impl TestRecorder {
     ///
     /// Returns an error if the run's files cannot be written.
     pub fn skip(self, reason: &str) -> Result<()> {
-        self.finish_with(Ended::Skipped(reason))
+        self.finish_with(&Ended::Skipped(reason))
     }
 
     /// Like [`finish`](Self::finish), for an outcome that is only borrowed.
-    fn finish_with(mut self, ended: Ended<'_>) -> Result<()> {
-        let (result, error) = match ended {
+    fn finish_with(mut self, ended: &Ended<'_>) -> Result<()> {
+        let (result, error) = match *ended {
             Ended::Passed => (self.result(TestStatus::Passed, "ok".to_owned(), None), None),
             Ended::Skipped(reason) => {
                 self.write_skip(reason);
@@ -306,7 +307,7 @@ impl TestRecorder {
                 )
             }
         };
-        self.record(result, error)
+        self.record(&result, error)
     }
 
     /// Async equivalent of [`finish`](Self::finish) for plugin hooks so report
@@ -340,13 +341,12 @@ impl TestRecorder {
                 )
             }
             Ended::Failed(error) => {
-                let details = match self.failure.take() {
-                    Some(details) => details,
-                    None => {
-                        let details = FailureDetails::from_error(error);
-                        self.write_info_async(error, &details).await;
-                        details
-                    }
+                let details = if let Some(details) = self.failure.take() {
+                    details
+                } else {
+                    let details = FailureDetails::from_error(error);
+                    self.write_info_async(error, &details).await;
+                    details
                 };
                 (
                     self.result_with_log_dir(
@@ -429,7 +429,7 @@ impl TestRecorder {
     }
 
     /// Appends the end event and tells the sinks.
-    fn record(&mut self, result: TestResult, error: Option<&SeleniumBaseError>) -> Result<()> {
+    fn record(&mut self, result: &TestResult, error: Option<&SeleniumBaseError>) -> Result<()> {
         self.finished = true;
         artifacts::deactivate_test_logs(self.thread, &self.log_dir);
         let recorded = self.run.record(Event::End {
@@ -441,7 +441,7 @@ impl TestRecorder {
         });
         let finished = FinishedTest {
             test: &self.test,
-            result: &result,
+            result,
             error,
             browser: self.browser.as_deref(),
             driver: self.driver.as_deref(),
@@ -503,7 +503,7 @@ impl TestRecorder {
             "the test did not finish".to_owned(),
             None,
         );
-        self.record(result, None)
+        self.record(&result, None)
     }
 }
 

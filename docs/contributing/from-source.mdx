@@ -307,6 +307,7 @@ CLI, so a plain `cargo build` or `cargo test` at the root covers both.
 <LayoutDir name="browser" note="the launcher, the WebDriver session, driver installers, and downloads" />
 <LayoutDir name="sb_cdp" note="the pure CDP engine: Browser, Page, Locator, human input, pool, mock" />
 <LayoutDir name="ext" note="extension layers: undetected Chrome patching, reporting plugins, and plugin host (feature plugins live in seleniumbase-rs-plugins)" />
+<LayoutDir name="firefox_bidi" note="driverless Firefox WebDriver BiDi client (no geckodriver)" />
 <LayoutDir name="foundation" note="shared base types, error handling, core reports, common helpers, storage, and JS assets" />
 <LayoutDir name="mcp" note="the MCP servers cdp, driver, sb and dev, and their tools" />
 <LayoutDir name="cli" note="the library half of sbrs, with no parser: commands.rs, scaffold.rs, scripts/" />
@@ -639,7 +640,7 @@ Run it when the docs changed. It writes the book to `book/`.
 </Steps>
 
 To see which lines the tests reach, with and without a browser, read
-[Code coverage](/contributing/coverage).
+[Testing and verification](/contributing/testing-and-verification).
 
 <Tip>
 
@@ -675,7 +676,7 @@ has a mise task:
 | `mise run unused-deps` | [cargo-shear](https://github.com/Boshen/cargo-shear) | A dependency that no code uses. One kept on purpose is named in `[package.metadata.cargo-shear] ignored = [..]` of its manifest, with the reason beside it. |
 
 `mise run contracts --check-build` is the fourth, for the repositories that build on this crate (see
-[Consumer contracts](/contributing/consumers)). `mise run semver` and `mise run contracts --check-build`
+[Consumer contracts](/contributing/testing-and-verification#consumer-contracts)). `mise run semver` and `mise run contracts --check-build`
 are the two to run before a tag.
 
 
@@ -737,7 +738,7 @@ Some files are generated. Edit their source, then write them again:
 | `completions/sbrs.usage.kdl` and `docs/ecosystem/cli/reference.mdx` | the declarations in `crates/cli/src/sbrs.rs` | `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec` |
 | `man/man1/sbrs.1` and `man/man1/sbrs-mcp.1` | the declarations of `crates/cli/src/sbrs.rs` and `mcp_server.rs`, rendered by usage | `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs --bin sbrs-mcp man_page` |
 | `docs/why-rust/parity.mdx` | `parity/api.toml` | `mise run parity-docs` |
-| `docs/completions/fig-sbrs.ts` | `sbrs completions fig`, checked by `the_committed_fig_spec_matches_the_cli` | see [Fig completion spec](/contributing/completions) |
+| `docs/completions/fig-sbrs.ts` | `sbrs completions fig`, checked by `the_committed_fig_spec_matches_the_cli` | see [Fig completion spec](/contributing/releasing-and-ci#fig-completion-spec) |
 
 The `usage_spec` test fails when the usage spec, Fig spec, or CLI reference is stale,
 the `man_page` tests fail when a man page is stale, and `mise run parity-docs`
@@ -945,6 +946,72 @@ crate is in the library's `[dependencies]`: it belongs in
 
 More system-specific notes are in [Operating systems](/guides/get-started/building#operating-systems).
 
+## Faster BoringSSL builds in the stealth repository
+
+This section is for contributors to the
+[stealth repository](https://github.com/MustCodeAl/seleniumbase-rs-stealth).
+`seleniumbase-rs` itself does not build BoringSSL: only `seleniumbase-rs-stealth`
+(`network` and `session` layers) does, through `btls` (`=0.5.6`). Its
+build script, `btls-sys`, compiles BoringSSL with cmake (about 280 C and C++
+files). A checkout or worktree with a fresh `target` compiles all of them again.
+The script that builds them once is `scripts/boringssl-prebuilt.sh` in that
+repository.
+
+### What was measured
+
+On an 8 GB Apple M1, macOS, Rust 1.100, `CARGO_BUILD_JOBS=2`, each run was a
+fresh crate depending on `btls-sys = "=0.5.6"` alone, built with plain
+`cargo build` (through `mbx`, with cmake using Ninja through rninja):
+
+| Build of btls-sys from a fresh target | Seconds | What `mbx explain --last` said |
+|---|---|---|
+| From source, as cargo builds it | 54 | 290 compilations bypassed the cache: 280 `cc-unknown-flag`, 8 `cc-compiler-query`, 4 `cc-missing-output`; 21 Rust crates missed (cold) |
+| From source, writing the result to a folder (`BORING_BSSL_INSTALL_DIR`) | 42 | 283 bypassed (279 `cc-unknown-flag`); the btls-sys build script missed |
+| Linking that folder (`BORING_BSSL_PATH`), first build | 6 | 28 hits, no misses |
+| The same, built again | 1 | nothing to do |
+
+- **BoringSSL's C files are not cache hits.** `mbx` bypasses them because its C cache
+  does not accept the flags cmake passes (`cc-unknown-flag`). The Rust crates
+  around them are cached as usual.
+- `btls-sys` `0.5.6` reads no compiler-launcher setting (`BORING_BSSL_COMPILER_LAUNCHER`
+  is only on btls's main branch, after 0.5.6).
+- Linking a prebuilt BoringSSL takes the build of `btls-sys` from 42-54 s to
+  6 s, and the folder is 29 MB.
+
+### Using a prebuilt BoringSSL
+
+`btls-sys` 0.5.6 reads:
+
+- `BORING_BSSL_INSTALL_DIR`: after building BoringSSL from source, copy
+  `lib/libcrypto.a`, `lib/libssl.a` and `include/openssl/` into this folder,
+  which must be empty.
+- `BORING_BSSL_PATH`: link the BoringSSL in this folder instead of building it,
+  with cmake and the patches skipped. Its headers come from `<path>/include`
+  (or `BORING_BSSL_INCLUDE_PATH`).
+
+`scripts/boringssl-prebuilt.sh` does both steps. It reads the `btls-sys` version
+from `Cargo.lock` and builds once into
+`~/.cache/seleniumbase-rs-stealth/boringssl-btls-sys-<version>` (or under
+`$XDG_CACHE_HOME`), then prints the command to use. From the stealth
+repository's root:
+
+```bash
+sh scripts/boringssl-prebuilt.sh
+BORING_BSSL_PATH="$HOME/.cache/seleniumbase-rs-stealth/boringssl-btls-sys-0.5.6" \
+    cargo test --workspace --features network
+```
+
+<Warning>
+
+- **Set `BORING_BSSL_PATH` for one command, not in a shell profile or
+  `.cargo/config.toml`.** The name is shared with `boring-sys` and its forks,
+  which may read it and must not link this build.
+- **One folder per `btls-sys` version.** Nothing checks the revision, so when
+  `Cargo.lock` moves `btls-sys`, run the script again.
+- **Local speed-up only.** CI and releases build BoringSSL from source.
+
+</Warning>
+
 ## Next steps
 
 <Columns cols={2}>
@@ -961,7 +1028,7 @@ Run the harnesses in `benches/` and compare a change fairly.
 
 </Card>
 
-<Card color="#199f43" title="Code coverage" icon="chart-pie" href="/contributing/coverage">
+<Card color="#199f43" title="Testing & verification" icon="chart-pie" href="/contributing/testing-and-verification">
 
 Which lines the tests reach, with a mocked browser and with a real one.
 

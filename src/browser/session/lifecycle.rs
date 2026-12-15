@@ -713,7 +713,9 @@ mod mobile_tests {
     use super::test_support::{config_for, devtools_commands};
     use super::*;
     use crate::base::config::{Browser, DriverMode};
-    use crate::base::options::{DeviceMetrics, MOBILE_USER_AGENT};
+    use crate::base::options::{
+        DeviceMetrics, default_mobile_user_agent, mobile_user_agent_for_major,
+    };
     use crate::common::webdriver_mock::{MockWebDriver, Reply};
 
     fn driver() -> MockWebDriver {
@@ -769,7 +771,30 @@ mod mobile_tests {
             commands[0].1,
             json!({ "width": 390, "height": 715, "deviceScaleFactor": 3.0, "mobile": true })
         );
-        assert_eq!(commands[2].1["userAgent"], MOBILE_USER_AGENT);
+        assert_eq!(commands[2].1["userAgent"], default_mobile_user_agent());
+
+        // UC mobile DevTools override dynamically tracks the installed binary major.
+        let dir = tempfile::tempdir().unwrap();
+        let contents = dir.path().join("Google Chrome.app/Contents");
+        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::write(
+            contents.join("Info.plist"),
+            "<dict><key>CFBundleShortVersionString</key><string>165.0.9100.1</string></dict>",
+        )
+        .unwrap();
+        let bin = contents.join("MacOS/Google Chrome");
+        std::fs::write(&bin, b"").unwrap();
+        let dynamic_uc = uc
+            .clone()
+            .into_builder()
+            .browser_binary_path(&bin)
+            .build()
+            .expect("a valid config");
+        let dynamic_commands = mobile_commands(&dynamic_uc);
+        assert_eq!(
+            dynamic_commands[2].1["userAgent"],
+            mobile_user_agent_for_major(165)
+        );
 
         let own = uc
             .into_builder()

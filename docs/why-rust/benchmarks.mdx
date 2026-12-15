@@ -15,8 +15,9 @@ library dispatch overhead, **7.6 to 9.8 MiB** Rust driving-process RSS across
 reads, **167x faster** on locator counts, and uses **7.9x less driving-process
 RAM** than Python WebDriver (`SB`).
 
-Every number on this page comes from the committed harnesses in `benches/` and
-`scripts/bench_python_seleniumbase.py` so you can repeat them on your own
+Every number on this page comes from the committed harnesses in `benches/`,
+`crates/playwright/benches/`, `scripts/bench_python_seleniumbase.py`, and
+`scripts/bench_js_frameworks.mjs` so you can repeat them on your own
 hardware. For advice on making your own tests faster, see
 [Performance](/why-rust/performance).
 
@@ -55,6 +56,7 @@ HTML fixture and run counts (`benches/cdp_latency.rs` vs.
 4.60.2`). All timings are median wall-clock latency in milliseconds (lower is
 faster).
 
+{/* bench:START:rust-vs-python */}
 | Operation | Runs | Rust `sb_cdp` | Python `sb_cdp` | Python `SB` (WebDriver) | vs. Python `sb_cdp` | vs. Python `SB` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Launch + first page loaded | 5 | **470.0 ms** | 1,575.1 ms | 655.4 ms | **3.4x faster** | **1.4x faster** |
@@ -66,6 +68,7 @@ faster).
 | Viewport screenshot (PNG) | 30 | **34.1 ms** | 283.5 ms | 50.0 ms | **8.3x faster** | **1.5x faster** |
 | `goto` a local page | 50 | **29.9 ms** | 847.2 ms* | 65.2 ms | **28.3x faster*** | **2.2x faster** |
 | Driving-process RSS (1 browser) | 1 | **7.9 MiB** | 58.2 MiB | 62.5 MiB | **7.4x less RAM** | **7.9x less RAM** |
+{/* bench:END:rust-vs-python */}
 
 <Note>
 
@@ -80,16 +83,60 @@ still incurs `chromedriver` HTTP round trips and Python wrapper overhead.
 
 </Note>
 
+## Multi-engine cross-framework matrix (Headless: Rust, Python 3.14, Node LTS)
+
+The benchmark suite covers all engines against the same 6-line local HTML
+fixture, iteration counts, and Chromium binary (`benches/cdp_latency.rs`,
+`benches/webdriver_latency.rs`, `crates/playwright/benches/playwright_latency.rs`,
+`scripts/bench_python_seleniumbase.py`, and `scripts/bench_js_frameworks.mjs`).
+The GitLab CI `bench` job runs both headless and headed matrices and refreshes
+the bounded tables below through `scripts/update_benchmarks_doc.py`.
+
+{/* bench:START:multi-engine-matrix */}
+Pending the first scheduled Linux CI `bench` run across headless Rust (`sb_cdp`, `BaseCase` WebDriver, `rustwright` Playwright), Python `3.14` (`sb_cdp`, `SB`, Playwright, Selenium), and Node LTS (`playwright-core`, `puppeteer-core`, `selenium-webdriver`). Run `scripts/update_benchmarks_doc.py --input-dir bench_output --write` after running the harnesses locally or downloading `bench_output/` artifacts from CI.
+{/* bench:END:multi-engine-matrix */}
+
+## Headed browser comparison (Rust, Python 3.14, Node LTS)
+
+All five harnesses also support headed browser execution (`--headed` or
+`SB_BENCH_HEADED=1`; Python and Node scripts also accept `--mode headless|headed|both`)
+so headed compositor and windowing overhead is tracked separately from headless
+numbers. On Linux CI runners, headed benchmarks execute under `xvfb-run -a`.
+
+{/* bench:START:headed_comparison */}
+Pending the first scheduled Linux CI `bench` headed run (under `xvfb-run -a`) across Rust (`sb_cdp`, `BaseCase` WebDriver, `rustwright` Playwright), Python `3.14` (`sb_cdp`, `SB`, Playwright, Selenium), and Node LTS (`playwright-core`, `puppeteer-core`, `selenium-webdriver`). Run the harnesses with `--headed` (or `--mode both`) and sync with `scripts/update_benchmarks_doc.py --input-dir bench_output --write`.
+{/* bench:END:headed_comparison */}
+
 ## Run the benchmarks yourself
 
 <CodeGroup>
 
-```bash Real Chromium (CDP latency, concurrency, RSS)
-cargo bench --bench cdp_latency
+```bash Real Chromium headless (Rust Pure CDP, WebDriver, Playwright)
+cargo bench --bench cdp_latency -- --json bench_output/rust-cdp-headless.json
+cargo bench --bench webdriver_latency -- --json bench_output/rust-webdriver-headless.json
+cargo bench -p seleniumbase-rs-playwright --bench playwright_latency -- --json bench_output/rust-playwright-headless.json
 ```
 
-```bash Python SeleniumBase comparison (same local fixture)
-python3 scripts/bench_python_seleniumbase.py
+```bash Real Chromium headed (Rust Pure CDP, WebDriver, Playwright)
+cargo bench --bench cdp_latency -- --headed --json bench_output/rust-cdp-headed.json
+cargo bench --bench webdriver_latency -- --headed --json bench_output/rust-webdriver-headed.json
+cargo bench -p seleniumbase-rs-playwright --bench playwright_latency -- --headed --json bench_output/rust-playwright-headed.json
+```
+
+```bash Python 3.14 comparison (headless, headed, or both)
+mise exec -- python3 scripts/bench_python_seleniumbase.py --mode both --json-out bench_output/python-frameworks.json
+```
+
+```bash Node LTS comparison (headless, headed, or both)
+mise exec -- node scripts/bench_js_frameworks.mjs --mode both --json-out bench_output/js-frameworks.json
+```
+
+```bash Sync benchmark docs from JSON artifacts
+python3 -I -B scripts/update_benchmarks_doc.py --input-dir bench_output --write
+```
+
+```bash Validate bounded benchmark markers (no JSON needed)
+python3 -I -B scripts/update_benchmarks_doc.py --check
 ```
 
 ```bash Mocked HDR latency profile (no browser)
@@ -153,6 +200,7 @@ Measured on a 2-vCPU Intel Xeon Platinum 8581C (`x86_64`, Debian 12 container,
 `v0.16.5`, commit `1f53b06a`) with headless Chromium `156.0.8078.149`
 (`--no-sandbox --disable-dev-shm-usage`).
 
+{/* bench:START:rust-cdp-linux */}
 ### One tab, one command at a time
 
 | Operation | Runs | <Tooltip tip="The middle measurement: half the runs were faster and half slower.">Median</Tooltip> | <Tooltip tip="95 of every 100 measurements were at or below this time.">p95</Tooltip> | Fastest |
@@ -194,6 +242,7 @@ Each tab clicks a button 150 times concurrently inside one Chromium instance on
 | 2 | 300 | 641.2 ms | 468 |
 | 4 | 600 | 1,143.2 ms | 525 |
 | 8 | 1,200 | 1,988.9 ms | 603 |
+{/* bench:END:rust-cdp-linux */}
 
 </Tab>
 
@@ -263,11 +312,21 @@ across `BrowserOp` categories (`launch`, `navigate`, `locate`, `action`,
 `.gitlab-ci.yml` defines a `bench` job so benchmarks run on Linux CI runners
 instead of a constrained local laptop. The job runs automatically on scheduled
 pipelines (`$CI_PIPELINE_SOURCE == "schedule"`) and appears as a manual play
-button on merge-request and branch pipelines. It installs headless Chromium,
-runs `cargo bench --features "test-util profiling"`,
-`cargo bench --bench alloc --features "mcp-server test-util"`, and
-`scripts/bench_python_seleniumbase.py`, and uploads the printed tables under the
-`bench_output/` job artifacts (retained for 4 weeks).
+button on merge-request and branch pipelines. It enables `mise`'s pinned
+`rust`, `python` (3.14), and `node` (LTS) toolchains, installs Chromium,
+`chromedriver`, and `xvfb`, and runs both headless and headed (via `xvfb-run -a`)
+suites across:
+
+- Rust harnesses: `cdp_latency`, `webdriver_latency`, `playwright_latency` (headless + headed), plus `cpu`, `cdp_profile`, and `alloc`
+- Python 3.14 harnesses: SeleniumBase (`sb_cdp` and `SB`), `playwright`, and `selenium` (headless + headed)
+- Node LTS harnesses: `playwright-core`, `puppeteer-core`, and `selenium-webdriver` (headless + headed)
+
+It writes headless and headed JSON summaries under `bench_output/`, updates the
+bounded `{/* bench:START:... */}` tables with `scripts/update_benchmarks_doc.py`
+without mixing modes, saves `bench_output/benchmarks-update.patch` as a CI
+artifact (retained for 4 weeks), and opens or updates a
+`chore/auto-update-benchmarks` pull request when `GH_PAT` is set on a scheduled
+run (or when `SB_AUTO_UPDATE_BENCH_PR=true`).
 
 ## What changed because of these measurements
 
@@ -292,6 +351,13 @@ tabs together managed **239 clicks a second**. Profiling exposed two bottlenecks
 flowchart TB
   A["Before: pointer move"] --> B["wait for move ack (1 to 2 frames, ~33 ms)"] --> C["press"] --> D["release"]
   E["After: pointer move, press, and release sent back to back"] --> F["awaited together (0.46 ms M1 / 2.30 ms 2-vCPU Linux)"]
+
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
+  classDef ok fill:#052E16,stroke:#22C55E,color:#DCFCE7,stroke-width:1.5px
+  class A,C,D base
+  class B caution
+  class E,F ok
 ```
 
 *How a click was sent before and after batching pointer dispatch.*

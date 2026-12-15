@@ -12,8 +12,10 @@
 //! where an action is told from its name.
 
 mod model;
+mod parse;
+mod parts;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use model::{ALIASES, CALLABLE_NAMES};
 pub use model::{CommandError, RecordedCommand};
+pub(crate) use parts::{ALIASES, CALLABLE_NAMES};

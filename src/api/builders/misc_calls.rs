@@ -615,6 +615,12 @@ impl<'a> IntoFuture for GetSelectOptions<'a> {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+enum ClickCount {
+    Single,
+    Double,
+}
+
 /// Python's `click_with_offset(selector, x, y, by, mark=None, timeout=None,
 /// center=None, scroll=True)` and `double_click_with_offset(...)`: click an
 /// element at an offset in pixels. `(0, 0)` is the top-left corner of the
@@ -625,12 +631,6 @@ impl<'a> IntoFuture for GetSelectOptions<'a> {
 /// [`mark`](Self::mark) (draw a dot at the click on a canvas; on by default in
 /// demo mode), [`timeout`](Self::timeout), [`center`](Self::center) and
 /// [`scroll`](Self::scroll) (default on).
-#[derive(Clone, Copy, Debug)]
-enum ClickCount {
-    Single,
-    Double,
-}
-
 #[must_use = "nothing happens until the call is awaited"]
 #[derive(Debug)]
 pub struct ClickWithOffset<'a> {

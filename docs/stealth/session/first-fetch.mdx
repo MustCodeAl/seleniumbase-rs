@@ -6,15 +6,15 @@ sidebarTitle: "First fetch"
 <Badge color="orange">Experimental</Badge>
 
 A short guide to the stealth scraping layer. It lives in
-[seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
-(commit `62f57baf` is what these pages were checked against), a single layered crate
-that re-exports all of `seleniumbase-rs` alongside `identity`, `client`, `network`, and `session`.
+[seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth),
+a single layered crate that re-exports all of `seleniumbase-rs` alongside
+`identity`, `client`, `network`, and `session`.
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-stealth" />
 
 <Visibility for="agents">
 
-Summary for AI exports: one Git dependency, `seleniumbase-rs-stealth`. It re-exports all of `seleniumbase-rs` alongside four layers: `identity` (always on), `client`, `network`, and `session`. By default (`session` feature), `identity`, `client`, `network::spec`, `network::proxy`, and `session::CdpSession` build with zero BoringSSL or cmake. Enable `features = ["network"]` for BoringSSL-backed TLS/HTTP2 impersonation (`network::{WireFormat, MitmProxy}`, `session::{HttpSession, HybridSession}`). Import `session::CdpSession`, `session::HttpSession`, `session::HybridSession`, and `network::MitmProxy` directly from `seleniumbase_rs_stealth`. UC mode in core is Layer 0 and does not impersonate TLS. `CdpSession` drives a real Chrome with no TLS spoofing. `HttpSession` and `HybridSession` need `network` and refuse any browser/OS pair that was not measured. Only Chrome 155 on macOS is measured.
+Summary for AI exports: one Git dependency, `seleniumbase-rs-stealth`. It re-exports all of `seleniumbase-rs` alongside four layers: `identity` (always on), `client`, `network`, and `session`. `default = ["session", "webdriver"]` enables `identity`, `client`, `network::spec`, `network::proxy`, `session::CdpSession`, and WebDriver extensions with zero BoringSSL or cmake (`default-features = false, features = ["session"]` omits `thirtyfour` too). Enable `features = ["network"]` for BoringSSL-backed TLS/HTTP2 impersonation (`network::{WireFormat, MitmProxy, EphemeralCa, FirefoxMitmPolicy}`, `session::{HttpSession, HybridSession}`). `network::spec::measured` ships 14 measured multi-browser profiles (Chrome macOS/Windows/Linux/Android, Edge Windows/Android, Brave Windows/Android, Opera Windows/Android, Firefox 157 Windows / 156 Android, Safari 26 macOS/iOS) via `WireFormat::for_brand` / `WireFormat::from_fingerprint`.
 
 </Visibility>
 
@@ -273,7 +273,7 @@ follow, and the `SOURCES` list the new file has to join, are on
 <Check>
 
 What was checked, and what was not. The types, re-exports and example names on
-this page were read from `seleniumbase-rs-stealth` at `62f57baf` (`src/lib.rs`,
+this page were verified against `seleniumbase-rs-stealth` (`Cargo.toml`, `src/lib.rs`,
 `src/identity/mod.rs`, `src/client/mod.rs`, `src/network/mod.rs`, `src/session/mod.rs`).
 No example was run for this rewrite, and nothing was
 checked against a live service. The note on

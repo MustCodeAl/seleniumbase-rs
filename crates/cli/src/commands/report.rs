@@ -74,7 +74,7 @@ fn nothing_to_finish(error: &SeleniumBaseError) -> ! {
     let message = error
         .invalid_config_message()
         .map_or_else(|| error.to_string(), str::to_owned);
-    eprintln!("error: {message}");
+    crate::style::eprint_error(&message);
     std::process::exit(1)
 }
 
@@ -96,7 +96,7 @@ async fn finish(args: &FinishArgs) -> Result<(), Box<dyn std::error::Error>> {
     let done = run.finish().await?;
     let closing = Closing::of(&settings, &done);
     if args.json {
-        println!("{}", serde_json::to_string_pretty(&finish_json(&done))?);
+        crate::output::write_json_stdout(&finish_json(&done))?;
     } else {
         closing.print();
     }

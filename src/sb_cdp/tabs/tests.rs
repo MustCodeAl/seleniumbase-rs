@@ -258,6 +258,97 @@ mod proxy_login_tests {
         assert_eq!(after[1].id, "tab-2");
         assert_eq!(browser.newest_page().await.unwrap().id(), "tab-2");
     }
+
+    #[tokio::test(start_paused = true)]
+    async fn worker_scope_applies_overrides_and_init_script_before_resume() {
+        use crate::sb_cdp::WorkerOverrides;
+
+        let (browser, mock) = Browser::new_mocked();
+        browser
+            .set_worker_overrides(
+                WorkerOverrides::new()
+                    .user_agent("WorkerUA/1.0")
+                    .accept_language("en-US")
+                    .platform("Linux x86_64")
+                    .hardware_concurrency(8)
+                    .locale("en-US")
+                    .timezone_id("America/New_York"),
+            )
+            .await
+            .unwrap();
+        browser
+            .add_worker_init_script("self.__patched = true;")
+            .await
+            .unwrap();
+
+        for (idx, kind) in ["worker", "shared_worker", "service_worker"]
+            .iter()
+            .enumerate()
+        {
+            let tid = format!("W{idx}");
+            let sid = format!("WS{idx}");
+            reported(&mock, &tid, kind, &sid, true);
+        }
+        settle().await;
+
+        let calls = mock.calls();
+        assert_eq!(mock.calls_to("Target.setAutoAttach").len(), 1);
+        for idx in 0..3 {
+            let sid = format!("WS{idx}");
+            let ua = sent(&calls, "Emulation.setUserAgentOverride", &sid);
+            let hc = sent(&calls, "Emulation.setHardwareConcurrencyOverride", &sid);
+            let loc = sent(&calls, "Emulation.setLocaleOverride", &sid);
+            let tz = sent(&calls, "Emulation.setTimezoneOverride", &sid);
+            let eval = sent(&calls, "Runtime.evaluate", &sid);
+            let resume = sent(&calls, "Runtime.runIfWaitingForDebugger", &sid);
+            assert_eq!(ua.len(), 1);
+            assert_eq!(hc.len(), 1);
+            assert_eq!(loc.len(), 1);
+            assert_eq!(tz.len(), 1);
+            assert_eq!(eval.len(), 1);
+            assert_eq!(resume.len(), 1);
+            assert!(ua[0] < resume[0]);
+            assert!(hc[0] < resume[0]);
+            assert!(loc[0] < resume[0]);
+            assert!(tz[0] < resume[0]);
+            assert!(eval[0] < resume[0]);
+            assert_eq!(
+                calls[eval[0]].params["expression"],
+                "self.__patched = true;"
+            );
+            assert_eq!(calls[hc[0]].params["hardwareConcurrency"], 8);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn worker_resumes_infallibly_when_overrides_or_init_script_fail() {
+        use crate::sb_cdp::WorkerOverrides;
+
+        let (browser, mock) = Browser::new_mocked();
+        mock.on("Emulation.setUserAgentOverride", |_| {
+            Err("unsupported".into())
+        });
+        mock.on("Runtime.evaluate", |_| Err("csp blocked".into()));
+
+        browser
+            .set_worker_overrides(WorkerOverrides::new().user_agent("FailUA"))
+            .await
+            .unwrap();
+        browser
+            .add_worker_init_script("throw new Error('boom');")
+            .await
+            .unwrap();
+
+        reported(&mock, "W-FAIL", "worker", "WS-FAIL", true);
+        settle().await;
+
+        let calls = mock.calls();
+        assert_eq!(
+            sent(&calls, "Runtime.runIfWaitingForDebugger", "WS-FAIL").len(),
+            1,
+            "worker must still be released even when overrides and init script fail"
+        );
+    }
 }
 
 #[cfg(test)]

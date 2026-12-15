@@ -33,10 +33,14 @@ log line of that fourth service says why.
 
 ```mermaid
 sequenceDiagram
-    participant B as Browser
-    participant W as Web server
-    participant A as API
-    participant D as Database
+    box rgba(206, 66, 43, 0.08)
+        participant B as Browser
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant W as Web server
+        participant A as API
+        participant D as Database
+    end
     B->>W: GET /checkout with a trace id
     W->>A: call, passing the same trace id
     A->>D: query, passing the same trace id

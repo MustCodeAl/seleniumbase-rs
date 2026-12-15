@@ -8,6 +8,7 @@ use super::super::client::Events;
 use super::super::context_options::ContextRoute;
 use super::super::endpoint::DevToolsEndpoint;
 pub use super::super::handles::Browser;
+use super::super::launch::WorkerOverrides;
 use super::super::types::{PageInfo, Permission};
 use crate::error::SeleniumBaseError;
 
@@ -183,5 +184,34 @@ impl Browser {
     #[must_use]
     pub fn context_route(&self, id: &str) -> Option<ContextRoute> {
         self.core().context_route(id)
+    }
+
+    /// Registers a JavaScript bootstrap script evaluated inside every newly
+    /// attached `worker`, `shared_worker`, and `service_worker` target before
+    /// it resumes from `waitForDebuggerOnStart`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling
+    /// `Target.setAutoAttach` fails.
+    pub async fn add_worker_init_script(
+        &self,
+        source: impl AsRef<str>,
+    ) -> Result<(), SeleniumBaseError> {
+        self.core().add_worker_init_script(source.as_ref()).await
+    }
+
+    /// Configures emulation overrides applied to newly attached worker targets
+    /// before they resume.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling
+    /// `Target.setAutoAttach` fails.
+    pub async fn set_worker_overrides(
+        &self,
+        overrides: WorkerOverrides,
+    ) -> Result<(), SeleniumBaseError> {
+        self.core().set_worker_overrides(overrides).await
     }
 }

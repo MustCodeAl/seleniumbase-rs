@@ -1,4 +1,9 @@
-use super::xpath_string_literal as xpath_literal;
+use std::alloc::Allocator;
+
+use super::escape::write_xpath_string_literal;
+#[cfg(test)]
+use super::escape::xpath_string_literal as xpath_literal;
+use crate::common::arena::{ArenaText, ScratchArena};
 #[cfg(doc)]
 use crate::error::ErrorKind;
 use crate::error::SeleniumBaseError;
@@ -12,21 +17,23 @@ enum CssCombinator {
     LaterSibling,
 }
 
-/// One compound selector (`tag#id.class[attr]:pseudo`) as an XPath step.
-struct CssStep {
+/// One compound selector (`tag#id.class[attr]:pseudo`) as an XPath step backed by an arena.
+struct CssStep<A: Allocator> {
     /// Element name, or `*`.
-    name: String,
+    name: ArenaText<A>,
     /// XPath predicates the element must satisfy.
-    predicates: Vec<String>,
+    predicates: Vec<ArenaText<A>, A>,
 }
 
-impl CssStep {
-    fn render(&self) -> String {
-        self.predicates
-            .iter()
-            .fold(self.name.clone(), |step, predicate| {
-                format!("{step}[{predicate}]")
-            })
+impl<A: Allocator> CssStep<A> {
+    fn write_to(&self, out: &mut String, prefix: &str) {
+        out.push_str(prefix);
+        out.push_str(self.name.as_str());
+        for predicate in &self.predicates {
+            out.push('[');
+            out.push_str(predicate.as_str());
+            out.push(']');
+        }
     }
 }
 
@@ -40,24 +47,31 @@ enum XPathRoot {
     ContextNode,
 }
 
-/// Reads one CSS selector list from a string.
-struct CssParser<'a> {
+/// Reads one CSS selector list from a string using an arena for intermediate predicates.
+struct CssParser<'a, A: Allocator + Copy> {
     chars: std::iter::Peekable<std::str::Chars<'a>>,
     root: XPathRoot,
-
     source: &'a str,
+    alloc: A,
 }
 
-impl<'a> CssParser<'a> {
-    fn new(source: &'a str, root: XPathRoot) -> Self {
+impl<'a, A: Allocator + Copy> CssParser<'a, A> {
+    fn new(source: &'a str, root: XPathRoot, alloc: A) -> Self {
         Self {
             chars: source.chars().peekable(),
             root,
             source,
+            alloc,
         }
     }
 
-    fn error(&self, reason: &str) -> SeleniumBaseError {
+    fn text_from(&self, text: &str) -> ArenaText<A> {
+        let mut buf = ArenaText::with_capacity_in(text.len(), self.alloc);
+        buf.push_str(text);
+        buf
+    }
+
+    fn conversion_error(&self, reason: &str) -> SeleniumBaseError {
         SeleniumBaseError::invalid_selector(format!(
             "cannot convert CSS selector '{}' to XPath: {reason}",
             self.source
@@ -77,8 +91,8 @@ impl<'a> CssParser<'a> {
     }
 
     /// An identifier; a backslash makes the next character literal.
-    fn ident(&mut self) -> String {
-        let mut ident = String::new();
+    fn ident(&mut self) -> ArenaText<A> {
+        let mut ident = ArenaText::new_in(self.alloc);
         loop {
             match self.chars.peek() {
                 Some('\\') => {
@@ -97,24 +111,28 @@ impl<'a> CssParser<'a> {
     }
 
     /// A quoted string or a bare identifier or number.
-    fn value(&mut self) -> Result<String, SeleniumBaseError> {
+    fn value(&mut self) -> Result<ArenaText<A>, SeleniumBaseError> {
         match self.chars.peek().copied() {
             Some(quote @ ('"' | '\'')) => {
                 self.chars.next();
-                let mut value = String::new();
+                let mut value = ArenaText::new_in(self.alloc);
                 loop {
                     match self.chars.next() {
                         Some(ch) if ch == quote => return Ok(value),
-                        Some('\\') => value.extend(self.chars.next()),
+                        Some('\\') => {
+                            if let Some(escaped) = self.chars.next() {
+                                value.push(escaped);
+                            }
+                        }
                         Some(ch) => value.push(ch),
-                        None => return Err(self.error("unterminated string")),
+                        None => return Err(self.conversion_error("unterminated string")),
                     }
                 }
             }
             _ => {
                 let value = self.ident();
                 if value.is_empty() {
-                    Err(self.error("expected a value"))
+                    Err(self.conversion_error("expected a value"))
                 } else {
                     Ok(value)
                 }
@@ -126,145 +144,234 @@ impl<'a> CssParser<'a> {
         self.skip_whitespace();
         match self.chars.next() {
             Some(ch) if ch == expected => Ok(()),
-            _ => Err(self.error(&format!("expected '{expected}'"))),
+            _ => Err(self.conversion_error(&format!("expected '{expected}'"))),
         }
     }
 
     /// `[name]`, `[name=value]` and the other attribute forms.
-    fn attribute(&mut self) -> Result<String, SeleniumBaseError> {
+    fn attribute(&mut self) -> Result<ArenaText<A>, SeleniumBaseError> {
+        use std::fmt::Write as _;
         self.skip_whitespace();
         let name = self.ident();
         if name.is_empty() {
-            return Err(self.error("expected an attribute name"));
+            return Err(self.conversion_error("expected an attribute name"));
         }
         self.skip_whitespace();
-        let operator = match self.chars.next() {
-            Some(']') => return Ok(format!("@{name}")),
-            Some('=') => "=".to_owned(),
+        let operator: &'static str = match self.chars.next() {
+            Some(']') => {
+                let mut pred = ArenaText::with_capacity_in(name.len() + 1, self.alloc);
+                pred.push('@');
+                pred.push_str(name.as_str());
+                return Ok(pred);
+            }
+            Some('=') => "=",
             Some(op @ ('~' | '|' | '^' | '$' | '*')) => {
                 if self.chars.next() != Some('=') {
-                    return Err(self.error("expected '=' in an attribute selector"));
+                    return Err(self.conversion_error("expected '=' in an attribute selector"));
                 }
-                format!("{op}=")
+                match op {
+                    '~' => "~=",
+                    '|' => "|=",
+                    '^' => "^=",
+                    '$' => "$=",
+                    _ => "*=",
+                }
             }
-            _ => return Err(self.error("malformed attribute selector")),
+            _ => return Err(self.conversion_error("malformed attribute selector")),
         };
         self.skip_whitespace();
         let value = self.value()?;
         self.skip_whitespace();
         self.expect(']')?;
-        let attr = format!("@{name}");
-        let literal = xpath_literal(&value);
-        let empty_or_blank = value.is_empty();
-        Ok(match operator.as_str() {
-            "=" => format!("{attr}={literal}"),
+        let name_str = name.as_str();
+        let val_str = value.as_str();
+        let empty_or_blank = val_str.is_empty();
+        let mut pred = ArenaText::with_capacity_in(name_str.len() + val_str.len() + 48, self.alloc);
+        match operator {
+            "=" => {
+                pred.push('@');
+                pred.push_str(name_str);
+                pred.push('=');
+                write_xpath_string_literal(&mut pred, val_str);
+            }
             // The value of `~=` is a whole word, so it cannot be empty or hold a space.
-            "~=" if empty_or_blank || value.contains(char::is_whitespace) => "false()".to_owned(),
-            "~=" => format!(
-                "contains(concat(' ', normalize-space({attr}), ' '), {})",
-                xpath_literal(&format!(" {value} "))
-            ),
-            "|=" => format!(
-                "({attr}={literal} or starts-with({attr}, {}))",
-                xpath_literal(&format!("{value}-"))
-            ),
+            "~=" if empty_or_blank || val_str.contains(char::is_whitespace) => {
+                pred.push_str("false()");
+            }
+            "~=" => {
+                let mut padded = ArenaText::with_capacity_in(val_str.len() + 2, self.alloc);
+                padded.push(' ');
+                padded.push_str(val_str);
+                padded.push(' ');
+                let _ = write!(
+                    pred,
+                    "contains(concat(' ', normalize-space(@{name_str}), ' '), "
+                );
+                write_xpath_string_literal(&mut pred, padded.as_str());
+                pred.push(')');
+            }
+            "|=" => {
+                let mut dashed = ArenaText::with_capacity_in(val_str.len() + 1, self.alloc);
+                dashed.push_str(val_str);
+                dashed.push('-');
+                pred.push_str("(@");
+                pred.push_str(name_str);
+                pred.push('=');
+                write_xpath_string_literal(&mut pred, val_str);
+                let _ = write!(pred, " or starts-with(@{name_str}, ");
+                write_xpath_string_literal(&mut pred, dashed.as_str());
+                pred.push_str("))");
+            }
             // These three match nothing when the value is empty.
-            "^=" | "$=" | "*=" if empty_or_blank => "false()".to_owned(),
-            "^=" => format!("starts-with({attr}, {literal})"),
-            "$=" => format!(
-                "substring({attr}, string-length({attr}) - string-length({literal}) + 1) = {literal}"
-            ),
-            _ => format!("contains({attr}, {literal})"),
-        })
+            "^=" | "$=" | "*=" if empty_or_blank => pred.push_str("false()"),
+            "^=" => {
+                let _ = write!(pred, "starts-with(@{name_str}, ");
+                write_xpath_string_literal(&mut pred, val_str);
+                pred.push(')');
+            }
+            "$=" => {
+                let mut lit = ArenaText::with_capacity_in(val_str.len() + 2, self.alloc);
+                write_xpath_string_literal(&mut lit, val_str);
+                let lit_str = lit.as_str();
+                let _ = write!(
+                    pred,
+                    "substring(@{name_str}, string-length(@{name_str}) - string-length({lit_str}) + 1) = {lit_str}"
+                );
+            }
+            _ => {
+                let _ = write!(pred, "contains(@{name_str}, ");
+                write_xpath_string_literal(&mut pred, val_str);
+                pred.push(')');
+            }
+        }
+        Ok(pred)
     }
 
     /// `:pseudo` and `:pseudo(argument)`.
-    fn pseudo(&mut self, name: &str) -> Result<Vec<String>, SeleniumBaseError> {
-        let pseudo = self.ident().to_ascii_lowercase();
+    fn pseudo(&mut self, name: &str) -> Result<ArenaText<A>, SeleniumBaseError> {
+        use std::fmt::Write as _;
+        let raw_pseudo = self.ident();
+        let mut pseudo = ArenaText::with_capacity_in(raw_pseudo.len(), self.alloc);
+        for ch in raw_pseudo.as_str().chars() {
+            pseudo.push(ch.to_ascii_lowercase());
+        }
         let argument = if self.chars.next_if_eq(&'(').is_some() {
             self.skip_whitespace();
             let argument = if matches!(self.chars.peek(), Some('"' | '\'')) {
                 self.value()?
             } else {
-                let mut raw = String::new();
+                let mut raw = ArenaText::new_in(self.alloc);
                 while let Some(c) = self.chars.next_if(|c| *c != ')') {
                     raw.push(c);
                 }
-                raw.trim().to_owned()
+                self.text_from(raw.as_str().trim())
             };
             self.expect(')')?;
             Some(argument)
         } else {
             None
         };
-        let same_name = |preceding: bool| -> Result<String, SeleniumBaseError> {
+        let pseudo_str = pseudo.as_str();
+        let same_name = |preceding: bool| -> Result<ArenaText<A>, SeleniumBaseError> {
             if name == "*" {
-                return Err(self.error(&format!(":{pseudo} needs an element name")));
+                return Err(self.conversion_error(&format!(":{pseudo_str} needs an element name")));
             }
             let axis = if preceding { "preceding" } else { "following" };
-            Ok(format!("not({axis}-sibling::{name})"))
+            let mut pred = ArenaText::with_capacity_in(name.len() + 24, self.alloc);
+            let _ = write!(pred, "not({axis}-sibling::{name})");
+            Ok(pred)
         };
-        let position = |argument: &str, counted: &str| -> Result<String, SeleniumBaseError> {
-            let before = format!("count(preceding-sibling::{counted})");
-            match argument.to_ascii_lowercase().as_str() {
-                "odd" => Ok(format!("{before} mod 2 = 0")),
-                "even" => Ok(format!("{before} mod 2 = 1")),
-                number => match number.parse::<u32>() {
-                    Ok(n) if n >= 1 => Ok(format!("{before} = {}", n - 1)),
-                    _ => Err(self.error(&format!("unsupported position '{argument}'"))),
-                },
+        let position = |argument: &str, counted: &str| -> Result<ArenaText<A>, SeleniumBaseError> {
+            let trimmed = argument.trim();
+            let mut pred = ArenaText::with_capacity_in(counted.len() + 40, self.alloc);
+            if trimmed.eq_ignore_ascii_case("odd") {
+                let _ = write!(pred, "count(preceding-sibling::{counted}) mod 2 = 0");
+                Ok(pred)
+            } else if trimmed.eq_ignore_ascii_case("even") {
+                let _ = write!(pred, "count(preceding-sibling::{counted}) mod 2 = 1");
+                Ok(pred)
+            } else {
+                match trimmed.parse::<u32>() {
+                    Ok(n) if n >= 1 => {
+                        let _ = write!(pred, "count(preceding-sibling::{counted}) = {}", n - 1);
+                        Ok(pred)
+                    }
+                    _ => Err(self.conversion_error(&format!("unsupported position '{argument}'"))),
+                }
             }
         };
-        let predicate = match (pseudo.as_str(), argument.as_deref()) {
-            ("first-child", None) => "not(preceding-sibling::*)".to_owned(),
-            ("last-child", None) => "not(following-sibling::*)".to_owned(),
+        let predicate = match (pseudo_str, argument.as_ref().map(ArenaText::as_str)) {
+            ("first-child", None) => self.text_from("not(preceding-sibling::*)"),
+            ("last-child", None) => self.text_from("not(following-sibling::*)"),
             ("only-child", None) => {
-                "not(preceding-sibling::*) and not(following-sibling::*)".to_owned()
+                self.text_from("not(preceding-sibling::*) and not(following-sibling::*)")
             }
             ("first-of-type", None) => same_name(true)?,
             ("last-of-type", None) => same_name(false)?,
-            ("empty", None) => "not(node())".to_owned(),
+            ("empty", None) => self.text_from("not(node())"),
             ("nth-child", Some(n)) => position(n, "*")?,
             ("nth-of-type", Some(n)) if name != "*" => position(n, name)?,
-            ("contains", Some(text)) => format!("contains(., {})", xpath_literal(text)),
-            _ => return Err(self.error(&format!("unsupported pseudo-class ':{pseudo}'"))),
+            ("contains", Some(text)) => {
+                let mut pred = ArenaText::with_capacity_in(text.len() + 16, self.alloc);
+                pred.push_str("contains(., ");
+                write_xpath_string_literal(&mut pred, text);
+                pred.push(')');
+                pred
+            }
+            _ => {
+                return Err(
+                    self.conversion_error(&format!("unsupported pseudo-class ':{pseudo_str}'"))
+                );
+            }
         };
-        Ok(vec![predicate])
+        Ok(predicate)
     }
 
     /// One compound selector.
-    fn compound(&mut self) -> Result<CssStep, SeleniumBaseError> {
+    fn compound(&mut self) -> Result<CssStep<A>, SeleniumBaseError> {
         let (name, named) = if self.chars.next_if_eq(&'*').is_some() {
-            ("*".to_owned(), true)
+            (self.text_from("*"), true)
         } else {
-            let tag = self.ident().to_ascii_lowercase();
-            if tag.is_empty() {
-                ("*".to_owned(), false)
+            let raw_tag = self.ident();
+            if raw_tag.is_empty() {
+                (self.text_from("*"), false)
             } else {
+                let mut tag = ArenaText::with_capacity_in(raw_tag.len(), self.alloc);
+                for ch in raw_tag.as_str().chars() {
+                    tag.push(ch.to_ascii_lowercase());
+                }
                 (tag, true)
             }
         };
-        let mut predicates = Vec::new();
+        let mut predicates = Vec::new_in(self.alloc);
         loop {
             match self.chars.peek().copied() {
                 Some('#') => {
                     self.chars.next();
                     let id = self.ident();
                     if id.is_empty() {
-                        return Err(self.error("expected an id after '#'"));
+                        return Err(self.conversion_error("expected an id after '#'"));
                     }
-                    predicates.push(format!("@id={}", xpath_literal(&id)));
+                    let mut pred = ArenaText::with_capacity_in(id.len() + 8, self.alloc);
+                    pred.push_str("@id=");
+                    write_xpath_string_literal(&mut pred, id.as_str());
+                    predicates.push(pred);
                 }
                 Some('.') => {
                     self.chars.next();
                     let class = self.ident();
                     if class.is_empty() {
-                        return Err(self.error("expected a class after '.'"));
+                        return Err(self.conversion_error("expected a class after '.'"));
                     }
-                    predicates.push(format!(
-                        "contains(concat(' ', normalize-space(@class), ' '), {})",
-                        xpath_literal(&format!(" {class} "))
-                    ));
+                    let mut padded = ArenaText::with_capacity_in(class.len() + 2, self.alloc);
+                    padded.push(' ');
+                    padded.push_str(class.as_str());
+                    padded.push(' ');
+                    let mut pred = ArenaText::with_capacity_in(class.len() + 64, self.alloc);
+                    pred.push_str("contains(concat(' ', normalize-space(@class), ' '), ");
+                    write_xpath_string_literal(&mut pred, padded.as_str());
+                    pred.push(')');
+                    predicates.push(pred);
                 }
                 Some('[') => {
                     self.chars.next();
@@ -272,52 +379,40 @@ impl<'a> CssParser<'a> {
                 }
                 Some(':') => {
                     self.chars.next();
-                    predicates.extend(self.pseudo(&name)?);
+                    predicates.push(self.pseudo(name.as_str())?);
                 }
                 _ => break,
             }
         }
         if !named && predicates.is_empty() {
-            return Err(self.error("expected a selector"));
+            return Err(self.conversion_error("expected a selector"));
         }
         Ok(CssStep { name, predicates })
     }
 
-    /// One complex selector, as an XPath path: absolute (`//a`), or from the
-    /// context node (`.//a`) when `self.root` is [`XPathRoot::ContextNode`].
-    fn complex(&mut self) -> Result<String, SeleniumBaseError> {
-        let mut path = match self.root {
-            XPathRoot::ContextNode => ".".to_owned(),
-            #[cfg(any(feature = "webdriver", test))]
-            XPathRoot::Document => String::new(),
-        };
+    /// Writes one complex selector into `out`, as an XPath path: absolute (`//a`),
+    /// or from the context node (`.//a`) when `self.root` is [`XPathRoot::ContextNode`].
+    fn write_complex(&mut self, out: &mut String) -> Result<(), SeleniumBaseError> {
+        if matches!(self.root, XPathRoot::ContextNode) {
+            out.push('.');
+        }
         let mut combinator = CssCombinator::Descendant;
         loop {
             let step = self.compound()?;
-            path.push_str(&match combinator {
-                CssCombinator::Descendant => format!("//{}", step.render()),
-                CssCombinator::Child => format!("/{}", step.render()),
-                CssCombinator::NextSibling => {
-                    let tail = CssStep {
-                        name: "*".to_owned(),
-                        predicates: Vec::new(),
-                    };
-                    let own = CssStep {
-                        name: format!("self::{}", step.name),
-                        predicates: step.predicates,
-                    };
-                    format!("/following-sibling::{}[1]/{}", tail.render(), own.render())
-                }
-                CssCombinator::LaterSibling => format!("/following-sibling::{}", step.render()),
-            });
+            match combinator {
+                CssCombinator::Descendant => step.write_to(out, "//"),
+                CssCombinator::Child => step.write_to(out, "/"),
+                CssCombinator::NextSibling => step.write_to(out, "/following-sibling::*[1]/self::"),
+                CssCombinator::LaterSibling => step.write_to(out, "/following-sibling::"),
+            }
             let spaced = self.skip_whitespace();
             combinator = match self.chars.peek().copied() {
-                None | Some(',') => return Ok(path),
+                None | Some(',') => return Ok(()),
                 Some('>') => CssCombinator::Child,
                 Some('+') => CssCombinator::NextSibling,
                 Some('~') => CssCombinator::LaterSibling,
                 Some(_) if spaced => CssCombinator::Descendant,
-                Some(c) => return Err(self.error(&format!("unexpected '{c}'"))),
+                Some(c) => return Err(self.conversion_error(&format!("unexpected '{c}'"))),
             };
             if combinator != CssCombinator::Descendant {
                 self.chars.next();
@@ -328,12 +423,17 @@ impl<'a> CssParser<'a> {
 
     /// A comma-separated list of complex selectors.
     fn list(&mut self) -> Result<String, SeleniumBaseError> {
-        let mut paths = Vec::new();
+        let mut out = String::with_capacity(self.source.len() * 2 + 16);
         self.skip_whitespace();
+        let mut first = true;
         loop {
-            paths.push(self.complex()?);
+            if !first {
+                out.push_str(" | ");
+            }
+            first = false;
+            self.write_complex(&mut out)?;
             if self.chars.next_if_eq(&',').is_none() {
-                return Ok(paths.join(" | "));
+                return Ok(out);
             }
             self.skip_whitespace();
         }
@@ -365,7 +465,8 @@ fn convert(css: &str, root: XPathRoot) -> Result<String, SeleniumBaseError> {
             "cannot convert an empty CSS selector to XPath".to_owned(),
         ));
     }
-    CssParser::new(css, root).list()
+    let scratch = ScratchArena::<2048>::new();
+    CssParser::new(css, root, scratch.allocator()).list()
 }
 
 #[cfg(test)]

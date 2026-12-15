@@ -173,8 +173,12 @@ mutate requests in real time without blocking the main WebDriver loop.
 
 ```mermaid
 sequenceDiagram
-    participant R as CdpReactor
-    participant B as Browser
+    box rgba(206, 66, 43, 0.08)
+        participant R as CdpReactor
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant B as Browser
+    end
     R->>B: connect to the debug WebSocket
     R->>B: enable the Fetch domain
     B-->>R: a request is paused

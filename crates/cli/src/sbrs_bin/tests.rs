@@ -86,22 +86,22 @@ mod devtools_cli_tests {
     }
 
     #[test]
-    fn devtools_launches_chromium_browsers_only() {
+    fn devtools_launches_chromium_and_firefox_browsers() {
         let (path, use_chromium, name) = devtools_browser(None, None).expect("Chrome");
         assert!(path.is_none() && !use_chromium);
         assert_eq!(name, "Google Chrome");
         let (_, use_chromium, _) =
-            devtools_browser(Some(BrowserArg::Chromium), None).expect("Chromium");
+            devtools_browser(Some(Browser::Chromium), None).expect("Chromium");
         assert!(use_chromium);
-        let (path, _, _) = devtools_browser(Some(BrowserArg::Firefox), Some("/opt/edge"))
+        let (path, _, _) = devtools_browser(Some(Browser::Firefox), Some("/opt/edge"))
             .expect("an explicit binary wins");
         assert_eq!(path, Some(PathBuf::from("/opt/edge")));
-        for other in [BrowserArg::Firefox, BrowserArg::Safari, BrowserArg::Ie] {
-            let error = devtools_browser(Some(other), None).expect_err("not Chromium");
+        for other in [Browser::Safari, Browser::InternetExplorer] {
+            let error = devtools_browser(Some(other), None).expect_err("unsupported");
             assert!(
                 error
                     .to_string()
-                    .contains("docs/ecosystem/mcp/devtools.mdx"),
+                    .contains("Safari and IE are not supported"),
                 "{error}"
             );
         }
@@ -415,9 +415,32 @@ mod plugin_cli_tests {
             &["sbrs", "plugin", "disable", "shield"],
             &["sbrs", "plugin", "uninstall", "demo"],
             &["sbrs", "plugin", "directory"],
+            &["sbrs", "plugin", "verify"],
+            &["sbrs", "plugin", "verify", "shield", "--json"],
+            &["sbrs", "plugin", "sync"],
+            &["sbrs", "plugin", "sync", "--prune", "--json"],
+            &["sbrs", "plugin", "audit"],
+            &["sbrs", "plugin", "audit", "--all", "--json"],
+            &["sbrs", "--no-plugins", "open", "https://example.test/"],
+            &["sbrs", "--plugins-dir", "/tmp/plugins", "plugin", "list"],
         ] {
             assert!(try_parse(sub).is_ok(), "{sub:?} failed");
         }
+
+        let no_plugins = parse(&["sbrs", "--no-plugins", "plugin", "list"]);
+        assert!(no_plugins.plugin_flags.no_plugins);
+
+        let custom_dir = parse(&[
+            "sbrs",
+            "--plugins-dir",
+            "/tmp/my-plugins",
+            "plugin",
+            "directory",
+        ]);
+        assert_eq!(
+            custom_dir.plugin_flags.plugins_dir.as_deref(),
+            Some(Path::new("/tmp/my-plugins"))
+        );
     }
 
     #[test]
@@ -1356,5 +1379,34 @@ mod page_cli_tests {
         let vivaldi = prepare_browser_run(&vivaldi_args).expect("prepares Vivaldi fingerprint run");
         assert_eq!(vivaldi.config.browser.kind, Browser::Vivaldi);
         assert_eq!(vivaldi.config.session.mode, Some(DriverMode::Cdp));
+    }
+
+    #[test]
+    fn drivers_subcommands_parse_and_do_not_launch_browsers() {
+        for argv in [
+            &["sbrs", "drivers", "list"][..],
+            &["sbrs", "drivers", "ls", "--json", "--installed-only"],
+            &[
+                "sbrs",
+                "--browser",
+                "firefox",
+                "drivers",
+                "sync",
+                "--dry-run",
+            ],
+            &["sbrs", "drivers", "clean", "--keep", "2", "--dry-run"],
+            &["sbrs", "drivers", "clean", "--all"],
+        ] {
+            let cli = parse(argv);
+            assert!(
+                !cli.command.launches_browser(),
+                "{argv:?} must not launch a browser"
+            );
+            assert!(
+                !cli.command.needs_page(),
+                "{argv:?} must not require a start page"
+            );
+        }
+        assert!(try_parse_checked(&["sbrs", "drivers"]).is_err());
     }
 }

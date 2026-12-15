@@ -990,9 +990,40 @@ impl BaseCase {
     /// Returns [`ErrorKind::AssertionFailed`] if `css` is not a
     /// `<select>`, has no option at `index`, or that option is disabled; the
     /// selection is left as it was.
-    pub async fn select_option_by_index(&mut self, selector: impl Into<Selector>, index: usize,) -> Result<(), SeleniumBaseError> {
-        let css: &Selector = &selector.into();
-        self.await_ready(css, Ready::Present).await?;
+    pub async fn select_option_by_index(
+        &mut self,
+        selector: impl Into<Selector>,
+        index: usize,
+    ) -> Result<(), SeleniumBaseError> {
+        self.select_option_by_index_inner(&selector.into(), index, None)
+            .await
+    }
+
+    /// Selects the `<option>` at zero-based `index` of `selector`, waiting at
+    /// most `timeout` for the element to appear instead of the case's default
+    /// timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`select_option_by_index`](Self::select_option_by_index).
+    pub async fn select_option_by_index_with_timeout(
+        &mut self,
+        selector: impl Into<Selector>,
+        index: usize,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.select_option_by_index_inner(&selector.into(), index, Some(timeout))
+            .await
+    }
+
+    async fn select_option_by_index_inner(
+        &mut self,
+        css: &Selector,
+        index: usize,
+        timeout: Option<Duration>,
+    ) -> Result<(), SeleniumBaseError> {
+        self.await_ready_within(css, Ready::Present, self.wait_secs(timeout))
+            .await?;
         self.record_selector("select_option_by_index", css, Some(&index.to_string()));
         let status = self
             .execute_script(&page_scripts::select_by_index_script(css.as_str(), index))

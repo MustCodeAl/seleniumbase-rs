@@ -9,9 +9,23 @@ name = "seleniumbase-rs-deslopfy"
 version = "0.0.0"
 publish = false
 edition = "2024"
+default-run = "seleniumbase-rs-deslopfy"
+
+[[bin]]
+name = "seleniumbase-rs-deslopfy"
+path = "src/main.rs"
+
+[[bin]]
+name = "cargo-sbrs-deslopfy"
+path = "src/bin/cargo_sbrs_deslopfy.rs"
 
 [dependencies]
+deslopfy = "0.5.0"
 serde_json = "1.0"
 
 [workspace]
 members = ["."]
+
+# Keep `ra_ap_syntax` / `deslopfy` fast when running `cargo run -- --check` in dev profile.
+[profile.dev.package."*"]
+opt-level = 2

@@ -5,9 +5,6 @@ pub use crate::base::run_settings::*;
 #[cfg(all(test, feature = "webdriver"))]
 mod base_case_tests {
     use super::*;
-    use crate::base::run_settings::{
-        apply_check_level, baseline_dir, check_level, check_page_structure, tag_levels,
-    };
     use crate::error::{ErrorKind, SeleniumBaseError};
     use serde_json::{Value, json};
     use std::path::Path;

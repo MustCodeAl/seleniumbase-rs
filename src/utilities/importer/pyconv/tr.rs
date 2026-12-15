@@ -1,10 +1,13 @@
 //! The translator's state: what it has written, the names in scope and the
 //! diagnostics. The translation itself is in `expr`, `stmt` and `cdp`.
 
+use std::alloc::Allocator;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fmt::Write as _;
 
 use super::ast::{Arg, Expr};
 use super::table::{Fill, P};
+use crate::common::arena::ScratchArena;
 use crate::utilities::importer::lexer::Comment;
 use crate::utilities::importer::script_import_options::{ImportDiagnostic, ImportSeverity};
 
@@ -39,18 +42,22 @@ impl Rendered {
 }
 
 /// The arguments of a call matched with the Python parameters.
-pub(super) struct Bound<'e> {
+pub(super) struct Bound<'e, 'src, A: Allocator, BA: Allocator = std::alloc::Global> {
     /// One slot per parameter.
-    pub(super) slots: Vec<Option<&'e Expr>>,
+    pub(super) slots: Vec<Option<&'e Expr<'src, A>>, BA>,
     /// The positional arguments taken by a `*args` parameter.
-    pub(super) rest: Vec<&'e Expr>,
+    pub(super) rest: Vec<&'e Expr<'src, A>, BA>,
 }
 
-/// Matches the arguments of a call with Python's parameters: positional ones
-/// in order, keyword ones by name.
-pub(super) fn bind<'e>(params: &[P], args: &'e [Arg]) -> TResult<Bound<'e>> {
-    let mut slots: Vec<Option<&Expr>> = vec![None; params.len()];
-    let mut rest = Vec::new();
+/// Matches the arguments of a call with Python's parameters inside `alloc`.
+pub(super) fn bind_in<'e, 'src, A: Allocator, BA: Allocator + Copy>(
+    params: &[P],
+    args: &'e [Arg<'src, A>],
+    alloc: BA,
+) -> TResult<Bound<'e, 'src, A, BA>> {
+    let mut slots = Vec::with_capacity_in(params.len(), alloc);
+    slots.resize(params.len(), None);
+    let mut rest = Vec::new_in(alloc);
     let mut next = 0;
     let rest_index = params.iter().position(|param| param.fill == Fill::Rest);
     for arg in args {
@@ -75,7 +82,7 @@ pub(super) fn bind<'e>(params: &[P], args: &'e [Arg]) -> TResult<Bound<'e>> {
             Arg::Kw(name, value) => {
                 let index = params
                     .iter()
-                    .position(|param| param.name == name.as_str())
+                    .position(|param| param.name == *name)
                     .ok_or_else(|| {
                         Skip::error(format!("the argument '{name}' is not supported"))
                     })?;
@@ -221,8 +228,12 @@ pub(super) struct Var {
     pub(super) line_index: usize,
 }
 
+/// Handler signature for translating CDP-mode browser calls cleanly without cyclic imports.
+pub(super) type CdpCallHandler<'a, 'src, A> =
+    fn(&mut Tr<'a, 'src, A>, &str, &[Arg<'src, A>]) -> TResult<Rendered>;
+
 /// The state of one translation: one test.
-pub(super) struct Tr<'a> {
+pub(super) struct Tr<'a, 'src, A: Allocator> {
     /// Where diagnostics go.
     pub(super) diags: &'a mut Vec<ImportDiagnostic>,
     /// The output: indentation level and text of each line.
@@ -238,9 +249,9 @@ pub(super) struct Tr<'a> {
     /// The names `sb_cdp` is imported under in `seleniumbase_rs::sb_cdp`.
     pub(super) imports: BTreeSet<&'static str>,
     /// The comments of the file.
-    pub(super) comments: &'a [Comment],
-    /// The lines that hold code.
-    pub(super) code_lines: &'a HashSet<usize>,
+    pub(super) comments: &'a [Comment<'src>],
+    /// Sorted line numbers that hold code.
+    pub(super) code_lines: &'a [usize],
     /// The comments up to this line are written or dropped.
     pub(super) comment_floor: usize,
     /// Comments are written (not in `setUp` and `tearDown`).
@@ -248,35 +259,35 @@ pub(super) struct Tr<'a> {
     /// The Rust names taken by temporaries.
     pub(super) taken: HashSet<String>,
     /// The Python source, for messages.
-    pub(super) source: &'a str,
+    pub(super) source: &'src str,
     /// Warnings about the statement being translated (dropped arguments).
     pub(super) notes: Vec<String>,
     /// The Python names whose assignment was not converted, so a later use is
     /// a consequence and not a new error.
     pub(super) failed: HashSet<String>,
     /// Dispatcher for CDP-mode browser calls, injected at construction so `expr` need not import `cdp`.
-    cdp_call_handler: fn(&mut Tr<'a>, &str, &[Arg]) -> TResult<Rendered>,
+    cdp_call_handler: CdpCallHandler<'a, 'src, A>,
 }
 
-impl<'a> Tr<'a> {
+impl<'a, 'src, A: Allocator> Tr<'a, 'src, A> {
     /// A translator with an empty scope.
     pub(super) fn new(
         diags: &'a mut Vec<ImportDiagnostic>,
-        comments: &'a [Comment],
-        code_lines: &'a HashSet<usize>,
-        source: &'a str,
-        cdp_call_handler: fn(&mut Tr<'a>, &str, &[Arg]) -> TResult<Rendered>,
+        comments: &'a [Comment<'src>],
+        code_lines: &'a [usize],
+        source: &'src str,
+        cdp_call_handler: CdpCallHandler<'a, 'src, A>,
     ) -> Self {
+        let mut receivers = HashSet::with_capacity(4);
+        receivers.insert("self".to_owned());
+        receivers.insert("sb".to_owned());
         Self {
             diags,
             out: Vec::new(),
             depth: 0,
             scopes: vec![HashMap::new()],
             cdp: false,
-            receivers: ["self", "sb"]
-                .iter()
-                .map(|name| (*name).to_owned())
-                .collect(),
+            receivers,
             imports: BTreeSet::new(),
             comments,
             code_lines,
@@ -285,22 +296,21 @@ impl<'a> Tr<'a> {
             taken: HashSet::new(),
             notes: Vec::new(),
             failed: HashSet::new(),
-
             source,
             cdp_call_handler,
         }
     }
 
     /// Dispatches a CDP-mode call through the injected handler.
-    pub(super) fn call_cdp(&mut self, method: &str, args: &[Arg]) -> TResult<Rendered> {
+    pub(super) fn call_cdp(&mut self, method: &str, args: &[Arg<'src, A>]) -> TResult<Rendered> {
         (self.cdp_call_handler)(self, method, args)
     }
 
     /// Configures whether this unit drives CDP mode and registers its receiver names.
-    pub(super) fn configure_unit(&mut self, cdp: bool, receivers: &[String]) {
+    pub(super) fn configure_unit(&mut self, cdp: bool, receivers: &[&str]) {
         self.cdp = cdp;
-        for receiver in receivers {
-            self.receivers.insert(receiver.clone());
+        for &receiver in receivers {
+            self.receivers.insert(receiver.to_owned());
         }
     }
 
@@ -429,7 +439,10 @@ impl<'a> Tr<'a> {
 
     /// Appends the comment that trails code on `line` to the last line written.
     pub(super) fn trailing_comment(&mut self, line: usize) {
-        if !self.with_comments || !self.code_lines.contains(&line) || line <= self.comment_floor {
+        if !self.with_comments
+            || self.code_lines.binary_search(&line).is_err()
+            || line <= self.comment_floor
+        {
             return;
         }
         let comments = self.comments;
@@ -439,34 +452,58 @@ impl<'a> Tr<'a> {
         };
         if let Some((_, text)) = self.out.last_mut() {
             text.push(' ');
-            text.push_str(&comment_text(&comment.text));
+            push_comment_text(text, &comment.text);
         }
         self.comment_floor = self.comment_floor.max(line);
     }
 }
 
-/// A Python comment as a Rust one.
-fn comment_text(text: &str) -> String {
+/// Appends a Python comment as a Rust `//` comment into `out`.
+fn push_comment_text(out: &mut String, text: &str) {
     if text.is_empty() {
-        "//".to_owned()
+        out.push_str("//");
     } else {
-        format!("// {text}")
+        out.push_str("// ");
+        out.push_str(text);
     }
 }
 
+/// A Python comment as a Rust one.
+fn comment_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 3);
+    push_comment_text(&mut out, text);
+    out
+}
+
 /// `text` on one line, without runs of spaces.
-pub(super) fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+pub(crate) fn one_line(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (idx, word) in text.split_whitespace().enumerate() {
+        if idx > 0 {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
 }
 
 /// `text` cut to `max` characters, with `...` when it was longer.
 fn truncate(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
-        text.to_owned()
-    } else {
-        let head: String = text.chars().take(max).collect();
-        format!("{head}...")
+    let mut chars = text.chars();
+    let mut end_byte = 0;
+    for _ in 0..max {
+        let Some(ch) = chars.next() else {
+            return text.to_owned();
+        };
+        end_byte += ch.len_utf8();
     }
+    if chars.next().is_none() {
+        return text.to_owned();
+    }
+    let mut cut = String::with_capacity(end_byte + 3);
+    cut.push_str(&text[..end_byte]);
+    cut.push_str("...");
+    cut
 }
 
 /// A Rust string literal.
@@ -484,25 +521,35 @@ pub(super) fn rust_ident(name: &str) -> String {
         "final", "macro", "override", "priv", "try", "typeof", "unsized", "virtual", "yield",
         "gen", "sb", "page", "sb_cdp",
     ];
-    let mut ident: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if ident.chars().any(|c| c.is_ascii_uppercase())
-        && ident
-            .chars()
-            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
-    {
-        ident = ident.to_ascii_lowercase();
+    let scratch = ScratchArena::<512>::new();
+    let mut sanitized = scratch.text_with_capacity(name.len());
+    let mut all_upper_alnum = true;
+    let mut has_upper = false;
+    for c in name.chars() {
+        let ch = if c.is_ascii_alphanumeric() || c == '_' {
+            c
+        } else {
+            '_'
+        };
+        if ch.is_ascii_uppercase() {
+            has_upper = true;
+        } else if ch != '_' && !ch.is_ascii_digit() {
+            all_upper_alnum = false;
+        }
+        sanitized.push(ch);
     }
-    if ident.is_empty() || ident.starts_with(|c: char| c.is_ascii_digit()) {
-        ident.insert(0, '_');
+    let raw = sanitized.as_str();
+    let needs_prefix = raw.is_empty() || raw.starts_with(|c: char| c.is_ascii_digit());
+    let mut ident = String::with_capacity(raw.len() + 2);
+    if needs_prefix {
+        ident.push('_');
+    }
+    if has_upper && all_upper_alnum {
+        for c in raw.chars() {
+            ident.push(c.to_ascii_lowercase());
+        }
+    } else {
+        ident.push_str(raw);
     }
     if KEYWORDS.contains(&ident.as_str()) {
         ident.push('_');
@@ -511,36 +558,87 @@ pub(super) fn rust_ident(name: &str) -> String {
 }
 
 /// Python source for a simple expression, for a comment.
-pub(super) fn py_repr(expr: &Expr) -> String {
+pub(super) fn py_repr<A: Allocator>(expr: &Expr<'_, A>) -> String {
+    let mut out = String::with_capacity(32);
+    write_py_repr(&mut out, expr);
+    out
+}
+
+fn write_py_repr<A: Allocator>(out: &mut String, expr: &Expr<'_, A>) {
     use super::ast::{Arg, BinOp, UnOp};
-    let join = |items: &[Expr]| items.iter().map(py_repr).collect::<Vec<_>>().join(", ");
     match expr {
-        Expr::Name(name) => name.clone(),
-        Expr::Str(text) => format!("{text:?}"),
-        Expr::FStr(_) => "f\"...\"".to_owned(),
-        Expr::Num { text, .. } => text.clone(),
-        Expr::Bool(true) => "True".to_owned(),
-        Expr::Bool(false) => "False".to_owned(),
-        Expr::None => "None".to_owned(),
-        Expr::List(items) => format!("[{}]", join(items)),
-        Expr::Tuple(items) => format!("({})", join(items)),
-        Expr::Dict(_) => "{...}".to_owned(),
-        Expr::Attr(base, name) => format!("{}.{name}", py_repr(base)),
-        Expr::Call(func, args) => {
-            let args: Vec<String> = args
-                .iter()
-                .map(|arg| match arg {
-                    Arg::Pos(value) => py_repr(value),
-                    Arg::Kw(name, value) => format!("{name}={}", py_repr(value)),
-                    Arg::Spread(text) => text.clone(),
-                })
-                .collect();
-            format!("{}({})", py_repr(func), args.join(", "))
+        Expr::Name(name) => out.push_str(name),
+        Expr::Str(text) => {
+            let _ = write!(out, "{:?}", text.as_ref());
         }
-        Expr::Index(base, index) => format!("{}[{}]", py_repr(base), py_repr(index)),
-        Expr::Unary(UnOp::Not, operand) => format!("not {}", py_repr(operand)),
-        Expr::Unary(UnOp::Neg, operand) => format!("-{}", py_repr(operand)),
-        Expr::Unary(UnOp::Pos, operand) => format!("+{}", py_repr(operand)),
+        Expr::FStr(_) => out.push_str("f\"...\""),
+        Expr::Num { text, .. } => out.push_str(text),
+        Expr::Bool(true) => out.push_str("True"),
+        Expr::Bool(false) => out.push_str("False"),
+        Expr::None => out.push_str("None"),
+        Expr::List(items) => {
+            out.push('[');
+            for (idx, item) in items.iter().enumerate() {
+                if idx > 0 {
+                    out.push_str(", ");
+                }
+                write_py_repr(out, item);
+            }
+            out.push(']');
+        }
+        Expr::Tuple(items) => {
+            out.push('(');
+            for (idx, item) in items.iter().enumerate() {
+                if idx > 0 {
+                    out.push_str(", ");
+                }
+                write_py_repr(out, item);
+            }
+            out.push(')');
+        }
+        Expr::Dict(_) => out.push_str("{...}"),
+        Expr::Attr(base, name) => {
+            write_py_repr(out, base);
+            out.push('.');
+            out.push_str(name);
+        }
+        Expr::Call(func, args) => {
+            write_py_repr(out, func);
+            out.push('(');
+            for (idx, arg) in args.iter().enumerate() {
+                if idx > 0 {
+                    out.push_str(", ");
+                }
+                match arg {
+                    Arg::Pos(value) => write_py_repr(out, value),
+                    Arg::Kw(name, value) => {
+                        out.push_str(name);
+                        out.push('=');
+                        write_py_repr(out, value);
+                    }
+                    Arg::Spread(text) => out.push_str(text),
+                }
+            }
+            out.push(')');
+        }
+        Expr::Index(base, index) => {
+            write_py_repr(out, base);
+            out.push('[');
+            write_py_repr(out, index);
+            out.push(']');
+        }
+        Expr::Unary(UnOp::Not, operand) => {
+            out.push_str("not ");
+            write_py_repr(out, operand);
+        }
+        Expr::Unary(UnOp::Neg, operand) => {
+            out.push('-');
+            write_py_repr(out, operand);
+        }
+        Expr::Unary(UnOp::Pos, operand) => {
+            out.push('+');
+            write_py_repr(out, operand);
+        }
         Expr::Binary(left, op, right) => {
             let symbol = match op {
                 BinOp::Add => "+",
@@ -563,34 +661,42 @@ pub(super) fn py_repr(expr: &Expr) -> String {
                 BinOp::IsNot => "is not",
                 BinOp::Other => "?",
             };
-            format!("{} {symbol} {}", py_repr(left), py_repr(right))
+            write_py_repr(out, left);
+            out.push(' ');
+            out.push_str(symbol);
+            out.push(' ');
+            write_py_repr(out, right);
         }
-        Expr::IfExp(test, then, orelse) => format!(
-            "{} if {} else {}",
-            py_repr(then),
-            py_repr(test),
-            py_repr(orelse)
-        ),
-        Expr::Other(text) => text.clone(),
+        Expr::IfExp(test, then, orelse) => {
+            write_py_repr(out, then);
+            out.push_str(" if ");
+            write_py_repr(out, test);
+            out.push_str(" else ");
+            write_py_repr(out, orelse);
+        }
+        Expr::Other(text) => out.push_str(text),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::alloc::Global;
+    use std::borrow::Cow;
+
     use super::super::ast::{Arg, BinOp, FPart, UnOp};
     use super::*;
 
-    fn name(text: &str) -> Expr {
-        Expr::Name(text.to_owned())
+    fn name(text: &str) -> Expr<'_, Global> {
+        Expr::Name(text)
     }
 
-    fn string(text: &str) -> Expr {
-        Expr::Str(text.to_owned())
+    fn string(text: &str) -> Expr<'_, Global> {
+        Expr::Str(Cow::Borrowed(text))
     }
 
-    fn num(text: &str) -> Expr {
+    fn num(text: &str) -> Expr<'_, Global> {
         Expr::Num {
-            text: text.to_owned(),
+            text: Cow::Borrowed(text),
             float: text.contains('.'),
         }
     }
@@ -609,12 +715,12 @@ mod tests {
             (Expr::Bool(false), "False"),
             (Expr::None, "None"),
             (
-                Expr::FStr(vec![FPart::Lit("a".to_owned()), FPart::Expr(name("x"))]),
+                Expr::FStr(vec![FPart::Lit(Cow::Borrowed("a")), FPart::Expr(name("x"))]),
                 "f\"...\"",
             ),
             (Expr::Dict(vec![(string("k"), num("1"))]), "{...}"),
             (Expr::Dict(Vec::new()), "{...}"),
-            (Expr::Other("lambda: 1".to_owned()), "lambda: 1"),
+            (Expr::Other(Cow::Borrowed("lambda: 1")), "lambda: 1"),
         ] {
             assert_eq!(py_repr(&expr), expected, "{expr:?}");
         }
@@ -630,14 +736,11 @@ mod tests {
             ),
             (Expr::Tuple(Vec::new()), "()"),
             (Expr::Tuple(vec![name("a"), name("b")]), "(a, b)"),
-            (
-                Expr::Attr(Box::new(name("self")), "driver".to_owned()),
-                "self.driver",
-            ),
+            (Expr::Attr(Box::new(name("self")), "driver"), "self.driver"),
             (
                 Expr::Attr(
-                    Box::new(Expr::Attr(Box::new(name("sb")), "driver".to_owned())),
-                    "title".to_owned(),
+                    Box::new(Expr::Attr(Box::new(name("sb")), "driver")),
+                    "title",
                 ),
                 "sb.driver.title",
             ),
@@ -652,13 +755,13 @@ mod tests {
 
     #[test]
     fn calls_print_positional_keyword_and_spread_arguments_in_order() {
-        let click = Expr::Attr(Box::new(name("sb")), "click".to_owned());
+        let click = Expr::Attr(Box::new(name("sb")), "click");
         let call = Expr::Call(
             Box::new(click.clone()),
             vec![
                 Arg::Pos(string("#a")),
-                Arg::Kw("timeout".to_owned(), num("5")),
-                Arg::Spread("**options".to_owned()),
+                Arg::Kw("timeout", num("5")),
+                Arg::Spread("**options"),
             ],
         );
         assert_eq!(py_repr(&call), r##"sb.click("#a", timeout=5, **options)"##);

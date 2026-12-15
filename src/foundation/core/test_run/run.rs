@@ -158,8 +158,8 @@ impl TestRun {
     }
 
     /// Hears about every test that starts or ends from now on.
-    pub fn add_sink(&self, sink: Arc<dyn RunSink>) {
-        crate::common::poison::locked(&self.state.sinks).push(sink);
+    pub fn add_sink(&self, sink: impl RunSink + 'static) {
+        crate::common::poison::locked(&self.state.sinks).push(Arc::new(sink));
     }
 
     pub(super) fn sinks(&self) -> Vec<Arc<dyn RunSink>> {
@@ -167,16 +167,13 @@ impl TestRun {
     }
 
     fn joins(&self, run: &RunFile) -> bool {
-        match self.state.key.as_str() {
-            Some(key) => {
-                // A process id comes round again after a while: an old run is not this one.
-                let age = seconds_since(&run.updated_at);
-                run.key == key && (!key.starts_with("cargo-ppid-") || age < PPID_REUSE_SECONDS)
-            }
-            None => {
-                let age = seconds_since(&run.updated_at);
-                run.finalized_at.is_none() && age < RECENT_SECONDS
-            }
+        if let Some(key) = self.state.key.as_str() {
+            // A process id comes round again after a while: an old run is not this one.
+            let age = seconds_since(&run.updated_at);
+            run.key == key && (!key.starts_with("cargo-ppid-") || age < PPID_REUSE_SECONDS)
+        } else {
+            let age = seconds_since(&run.updated_at);
+            run.finalized_at.is_none() && age < RECENT_SECONDS
         }
     }
 
@@ -243,12 +240,11 @@ impl TestRun {
     fn write_outputs(&self, snapshot: &RunSnapshot) -> Written {
         let mut written = Written::default();
         let options = |path: &Path| {
-            let page_dir = match path.parent() {
-                Some(parent) => parent.to_path_buf(),
-                None => {
-                    tracing::debug!(path = %path.display(), "report output has no parent; using run root");
-                    self.state.root.clone()
-                }
+            let page_dir = if let Some(parent) = path.parent() {
+                parent.to_path_buf()
+            } else {
+                tracing::debug!(path = %path.display(), "report output has no parent; using run root");
+                self.state.root.clone()
             };
             PageOptions {
                 title: snapshot.title.clone(),
@@ -262,12 +258,11 @@ impl TestRun {
                        path: PathBuf,
                        write: &dyn Fn(&Path) -> io::Result<()>,
                        slot: &mut Option<PathBuf>| {
-            let made = match path.parent() {
-                Some(parent) => fs::create_dir_all(parent).and_then(|()| write(&path)),
-                None => {
-                    tracing::debug!(path = %path.display(), "report output has no parent folder");
-                    write(&path)
-                }
+            let made = if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).and_then(|()| write(&path))
+            } else {
+                tracing::debug!(path = %path.display(), "report output has no parent folder");
+                write(&path)
             };
             match made {
                 Ok(()) => *slot = Some(path),

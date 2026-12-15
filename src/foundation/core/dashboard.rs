@@ -622,7 +622,8 @@ pub fn pie_chart_svg(summary: &ReportSummary, title: &str) -> String {
                 );
                 continue;
             }
-            let sweep = TAU * part.count as f64 / total as f64;
+            let sweep = TAU * f64::from(u32::try_from(part.count).unwrap_or(u32::MAX))
+                / f64::from(u32::try_from(total).unwrap_or(u32::MAX));
             let end = start + sweep;
             let point = |angle: f64| (cx + PIE_RADIUS * angle.cos(), cy + PIE_RADIUS * angle.sin());
             let ((x0, y0), (x1, y1)) = (point(start), point(end));
@@ -643,7 +644,8 @@ pub fn pie_chart_svg(summary: &ReportSummary, title: &str) -> String {
         let percent = if total == 0 {
             0.0
         } else {
-            part.count as f64 * PERCENT_SCALE / total as f64
+            f64::from(u32::try_from(part.count).unwrap_or(u32::MAX)) * PERCENT_SCALE
+                / f64::from(u32::try_from(total).unwrap_or(u32::MAX))
         };
         let _ = write!(
             svg,

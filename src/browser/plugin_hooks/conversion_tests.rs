@@ -423,7 +423,7 @@ async fn a_remote_server_is_refused_to_a_launch_only_plugin() {
 }
 
 #[tokio::test]
-async fn plugins_and_reuse_session_are_refused_together() {
+async fn plugins_and_reuse_session_are_allowed_together() {
     let (plugins, log) = recorder(Requirements::empty(), false);
     let config = BrowserConfig::builder()
         .reuse_session(true)
@@ -431,13 +431,12 @@ async fn plugins_and_reuse_session_are_refused_together() {
         .build()
         .expect("a valid config");
 
-    let error = before_launch(config).await.unwrap_err();
+    let prepared = before_launch(config).await.unwrap();
 
-    assert!(
-        matches!(error.kind(), ErrorKind::InvalidConfig(message) if message.contains("reuse_session")),
-        "{error:?}"
-    );
-    assert!(log.lock().unwrap().is_empty());
+    assert!(prepared.session.reuse);
+    assert_eq!(prepared.browser.chromium.args, ["--lang=de"]);
+    assert_eq!(prepared.plugins().names(), ["recorder"]);
+    assert_eq!(*log.lock().unwrap(), ["before_launch"]);
 }
 
 #[tokio::test]

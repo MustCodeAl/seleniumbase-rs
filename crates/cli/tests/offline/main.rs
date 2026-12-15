@@ -26,6 +26,8 @@ mod cli_crypto;
 mod cli_doctor;
 #[path = "cli_commands/cli_download.rs"]
 mod cli_download;
+#[path = "cli_commands/cli_drivers.rs"]
+mod cli_drivers;
 #[path = "cli_runner/cli_e2e.rs"]
 mod cli_e2e;
 #[path = "cli_flags/cli_env.rs"]
@@ -76,6 +78,8 @@ mod cli_test_cmd;
 mod cli_test_session;
 #[path = "cli_codegen/cli_translate.rs"]
 mod cli_translate;
+#[path = "cli_commands/cli_upgrade.rs"]
+mod cli_upgrade;
 #[path = "cli_flags/completion_shells.rs"]
 mod completion_shells;
 #[path = "cli_flags/completion_values.rs"]

@@ -4,6 +4,7 @@
 pub mod ad_block_list;
 #[path = "platform/binaries.rs"]
 pub mod binaries;
+/// Browser launch configuration ([`BrowserConfig`](config::BrowserConfig)), builder, and driver mode types.
 pub mod config;
 #[cfg(feature = "webdriver")]
 #[path = "platform/devtools.rs"]

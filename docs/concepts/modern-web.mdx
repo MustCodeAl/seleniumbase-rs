@@ -438,10 +438,18 @@ sending a transaction open the same kind of popup.
 
 ```mermaid
 sequenceDiagram
-    participant P as Dapp page
-    participant W as Wallet extension
-    participant U as Person
-    participant N as Blockchain node
+    box rgba(206, 66, 43, 0.08)
+        participant P as Dapp page
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant W as Wallet extension
+    end
+    box rgba(206, 66, 43, 0.08)
+        participant U as Person
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant N as Blockchain node
+    end
     P->>W: request accounts
     W->>U: popup, approve this site?
     U-->>W: approve
@@ -495,6 +503,11 @@ flowchart LR
     A["Browser A"] -- "offer, answer, candidates" --> S["Signaling server"]
     B["Browser B"] -- "offer, answer, candidates" --> S
     A <-->|"data channel, direct or via TURN"| B
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    class A accent
+    class S,B base
 ```
 
 *The server only introduces the two browsers. The data does not pass through it.*
@@ -537,6 +550,14 @@ flowchart TB
         f4 --- f1
         f1 --- f3
     end
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class c1,c2,c3,d0,d1,d2,d3,d4,d5,f1,f2,f3,f4 base
+    class c0 remote
+    style C fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
+    style D fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
+    style F fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
 ```
 
 *Three shapes. The step from one to the next removes a single point of control and a

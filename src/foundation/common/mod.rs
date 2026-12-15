@@ -1,9 +1,11 @@
-//! Helpers shared by both engines that are not themselves a browser: colour,
-//! the debug prompt, encryption and obfuscation, shutdown, and the test id.
+//! Helpers shared by both engines that are not themselves a browser: arenas,
+//! colour, the debug prompt, encryption and obfuscation, shutdown, and the test id.
 
+pub mod arena;
 #[doc(inline)]
 pub use crate::error::color;
 pub mod debug_prompt;
+/// Authenticated encryption helpers for secret values and credentials.
 pub mod encryption;
 #[cfg(feature = "gui")]
 pub mod gui;
@@ -16,8 +18,8 @@ pub mod test_id;
 pub(crate) mod tls;
 #[cfg(feature = "tui")]
 pub(crate) mod tui_kit;
-#[cfg(test)]
-pub(crate) mod webdriver_mock;
+#[cfg(any(test, feature = "test-util"))]
+pub mod webdriver_mock;
 
 #[cfg(any(feature = "pdf", feature = "cli", feature = "mcp-server"))]
 /// Connect timeout shared by HTTP file downloaders (PDF, Selenium Server jar, MCP download).

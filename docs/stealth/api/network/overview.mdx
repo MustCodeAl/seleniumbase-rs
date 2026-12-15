@@ -11,7 +11,7 @@ description: "Unified API reference for Layer 3 of seleniumbase-rs-stealth (sele
 1. **Pure Rust wire specs and proxy routing (`network-spec`, enabled by default through `session`, zero BoringSSL)**: `network::spec` (TLS `ClientHello`, JA3, JA4, peetprint, Akamai HTTP/2, HTTP/2 frames and HPACK, `TlsSpec`, `H2Spec`, `H3Spec`, `HeaderSpec`, `WireMeasurement`, and IANA registries) plus `network::proxy` (`ProxyPool`, `ProxyRoute`, `GeoResolver`, `StaticGeoResolver`, `RedactedUrl`, and `ProxySwitch`). Zero sockets, zero files, `#![forbid(unsafe_code)]`, and bounded parsers that return errors on truncated or hostile bytes instead of panicking.
 2. **BoringSSL wire engine and HTTP/3 (`features = ["network"]` and `features = ["http3"]`)**: `network::wire` (`WireFormat`, `WireFormatBuilder`, `WireProtocol`), `network::convert`, `network::mitm` (`MitmProxy`, `MitmOptions`), `network::tls_server` (`EphemeralCa`, `LeafCert`), `network::capture::h2`, and `network::http3` (`Http3Client`, `Http3Pool`, `Http3Options`, `Http3Request`, `Http3Response`, `Alt-Svc` HTTP/3 upgrades through the standalone `sbrs-h3d` helper in `h3d/`). Enabling `network` also unlocks the wire-backed sessions in Layer 4 (`session::HttpSession` and `session::HybridSession`).
 
-A browser or system that was not measured is refused. Today the embedded table (`src/network/spec/measured/*.json`) holds one measured entry: Chrome 155.0.8059.40 on macOS. See [Limits](/stealth/advanced/session/limits).
+A browser or system that was not measured is refused. The embedded table (`src/network/spec/measured/*.json`) holds 14 measured profiles across Chrome, Edge, Brave, Opera, Firefox, and Safari. See [Limits](/stealth/advanced/session/limits).
 
 ## When to use which tier
 
@@ -82,9 +82,14 @@ Chrome 155.0.8059.40 t13d1517h2_8daaf6152771_cb7bf5808d99
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", default-features = false, features = ["network-spec"] }
 ```
 
-```toml Default (includes identity, client, network-spec, session; zero BoringSSL)
+```toml Default (session + webdriver; zero BoringSSL)
 [dependencies]
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth" }
+```
+
+```toml Pure CDP session only (zero thirtyfour, zero BoringSSL)
+[dependencies]
+seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", default-features = false, features = ["session"] }
 ```
 
 ```toml BoringSSL wire impersonation, MitmProxy, HttpSession, HybridSession

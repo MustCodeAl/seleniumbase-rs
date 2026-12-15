@@ -255,61 +255,92 @@ struct Servers {
     list: Vec<Member>,
 }
 
-/// Where the root object opens, and the object under `key` (`None` inside when the root has no
-/// such key). `None` when `text` is not an object, or `key` holds something other than an
-/// object.
-fn find_servers(text: &str, key: &str) -> Option<(usize, Option<Servers>)> {
-    let root = skip_white(text.as_bytes(), 0);
-    let (root_members, _) = members(text, root)?;
-    let servers = match root_members.iter().rposition(|m| m.key == key) {
-        None => None,
-        Some(i) => {
-            let open = root_members[i].value_start;
-            let (list, _) = members(text, open)?;
-            Some(Servers { open, list })
-        }
-    };
-    Some((root, servers))
+/// Where the target servers object lives, or the deepest existing ancestor when a segment is
+/// missing.
+enum ServerTarget {
+    Found(Servers),
+    Missing {
+        parent_open: usize,
+        missing_path: Vec<String>,
+    },
 }
 
-/// Puts `entry` under `name` in the object `key` of the root object of `text`: replaces the
-/// entry that is there, or adds it last, or adds the object `key` too when the root has none.
-///
-/// `None` when `text` is not a JSON object with an object under `key`.
-pub fn upsert(text: &str, key: &str, name: &str, entry: &Value, unit: &str) -> Option<String> {
-    let (root, servers) = find_servers(text, key)?;
-    match servers {
-        None => {
-            let mut object = Map::new();
-            object.insert(name.to_owned(), entry.clone());
-            insert_member(text, root, key, &Value::Object(object), unit)
+/// Navigates dot-separated `key` segments from the root object. Returns `None` when `text` is
+/// not a JSON object or any existing segment along `key` holds something other than an object.
+fn locate_target(text: &str, key: &str) -> Option<ServerTarget> {
+    let segments: Vec<&str> = key.split('.').collect();
+    let mut current_open = skip_white(text.as_bytes(), 0);
+    for (idx, seg) in segments.iter().enumerate() {
+        let (list, _) = members(text, current_open)?;
+        let Some(pos) = list.iter().rposition(|m| m.key == *seg) else {
+            return Some(ServerTarget::Missing {
+                parent_open: current_open,
+                missing_path: segments[idx..].iter().map(|s| (*s).to_owned()).collect(),
+            });
+        };
+        let open = list[pos].value_start;
+        if idx + 1 == segments.len() {
+            let (inner_list, _) = members(text, open)?;
+            return Some(ServerTarget::Found(Servers {
+                open,
+                list: inner_list,
+            }));
         }
-        Some(Servers { open, list }) => match list.iter().rposition(|m| m.key == name) {
-            Some(i) => {
-                let member = &list[i];
-                let rendered = match own_line_indent(text, member.key_start) {
-                    Some(indent) => render(entry, unit, indent),
-                    None => compact(entry),
-                };
-                Some(splice(
-                    text,
-                    member.value_start,
-                    member.value_end,
-                    &rendered,
-                ))
+        current_open = open;
+    }
+    None
+}
+
+/// Puts `entry` under `name` in the object `key` (supporting dot-separated nested keys) of the
+/// root object of `text`: replaces the entry that is there, or adds it last, or adds missing
+/// container objects too when needed.
+///
+/// `None` when `text` is not a JSON object or a segment along `key` is not an object.
+pub fn upsert(text: &str, key: &str, name: &str, entry: &Value, unit: &str) -> Option<String> {
+    match locate_target(text, key)? {
+        ServerTarget::Missing {
+            parent_open,
+            missing_path,
+        } => {
+            let first = missing_path.first()?;
+            let mut inner = Map::new();
+            inner.insert(name.to_owned(), entry.clone());
+            let mut val = Value::Object(inner);
+            for seg in missing_path[1..].iter().rev() {
+                let mut wrapper = Map::new();
+                wrapper.insert(seg.clone(), val);
+                val = Value::Object(wrapper);
             }
-            None => insert_member(text, open, name, entry, unit),
-        },
+            insert_member(text, parent_open, first, &val, unit)
+        }
+        ServerTarget::Found(Servers { open, list }) => {
+            match list.iter().rposition(|m| m.key == name) {
+                Some(i) => {
+                    let member = &list[i];
+                    let rendered = match own_line_indent(text, member.key_start) {
+                        Some(indent) => render(entry, unit, indent),
+                        None => compact(entry),
+                    };
+                    Some(splice(
+                        text,
+                        member.value_start,
+                        member.value_end,
+                        &rendered,
+                    ))
+                }
+                None => insert_member(text, open, name, entry, unit),
+            }
+        }
     }
 }
 
-/// Removes the entry `name` from the object `key` of the root object of `text`, with its
-/// comma. The text is returned as it was when there is no such entry.
+/// Removes the entry `name` from the object `key` (supporting dot-separated nested keys) of the
+/// root object of `text`, with its comma. The text is returned as it was when there is no such
+/// entry.
 ///
-/// `None` when `text` is not a JSON object with an object under `key`.
+/// `None` when `text` is not a JSON object or a segment along `key` is not an object.
 pub fn remove(text: &str, key: &str, name: &str) -> Option<String> {
-    let (_, servers) = find_servers(text, key)?;
-    let Some(Servers { open, list }) = servers else {
+    let ServerTarget::Found(Servers { open, list }) = locate_target(text, key)? else {
         return Some(text.to_owned());
     };
     let Some(i) = list.iter().rposition(|m| m.key == name) else {

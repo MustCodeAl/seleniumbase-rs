@@ -214,8 +214,12 @@ pub(crate) fn render(argv: &[&OsStr], error: &Error<'static, '_>) -> String {
 /// The failure page of an [`ArgumentError`] found in `error`, or its message as a plain line
 /// when `error` is another kind.
 pub(crate) fn render_argument_error(error: &(dyn std::error::Error + 'static)) -> String {
+    let caps = seleniumbase_rs::common::color::TerminalCaps::detect_stderr();
     let Some(error) = error.downcast_ref::<ArgumentError>() else {
-        return format!("error: {error}\n");
+        return format!(
+            "{}\n",
+            crate::style::format_cli_error(&error.to_string(), caps)
+        );
     };
     let mut route = vec![Cli::command()];
     for word in &error.command {
@@ -232,7 +236,11 @@ pub(crate) fn render_argument_error(error: &(dyn std::error::Error + 'static)) -
     if !text.ends_with('\n') {
         text.push('\n');
     }
-    let _ = write!(text, "\nerror: {}\n", error.message);
+    let _ = writeln!(
+        text,
+        "\n{}",
+        crate::style::format_cli_error(&error.message, caps)
+    );
     text
 }
 

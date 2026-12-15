@@ -20,7 +20,7 @@ publish = false
 workspace = true
 
 [dependencies]
-seleniumbase-rs = { path = "../.." }
+seleniumbase-rs = { workspace = true }
 # The Rust Playwright port. Its calls block, so the crate runs them on Tokio's blocking pool.
 # The default features of `rustwright` are the engine itself (no Python bindings).
 rustwright = "0.3"
@@ -30,4 +30,8 @@ rustwright = "0.3"
 serial_test.workspace = true
 # `Browser::new_mocked`, so the tests of what a target tells the sidecar need no browser.
 seleniumbase-rs = { workspace = true, features = ["test-util"] }
+
+[[bench]]
+name = "playwright_latency"
+harness = false
 

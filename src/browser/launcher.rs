@@ -35,6 +35,7 @@ use crate::undetected::patcher::find_system_chrome;
 /// With no Tokio runtime current, dropping waits until the process is reaped.
 /// On a runtime, the wait runs on the blocking pool, so a worker is not stalled.
 pub struct DriverProcess {
+    /// Loopback HTTP endpoint URL (`http://127.0.0.1:<port>`) where the driver listens.
     pub url: String,
     /// Taken when the process is reaped, so `kill` can move it onto the blocking pool.
     child: Option<Child>,

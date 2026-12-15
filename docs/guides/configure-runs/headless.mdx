@@ -125,6 +125,11 @@ graph LR
   B --> C["SB_HEADLESS"]
   C --> D["sbrs --headless or --headed"]
   D --> E["to_browser_config()"]
+
+  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+  classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+  class A,B,C,D base
+  class E remote
 ```
 
 ## Switch between headless and headed
@@ -361,7 +366,7 @@ The stealth layer changes these:
 None of this makes a headless browser identical to a headed one. The network audit
 test (`tests/stealth_audit_network.rs`) only requires that, on <Tooltip tip="A public bot-detection test page that grades how headless and how patched a browser looks.">CreepJS</Tooltip>, a browser
 with a fingerprint looks no more headless than the same Chrome without one. On its
-first run (headless Chrome 155 on macOS), CreepJS still found two signs.
+first run (headless Chrome on macOS), CreepJS still found two signs.
 
 </Note>
 

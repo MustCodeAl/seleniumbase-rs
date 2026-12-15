@@ -20,10 +20,14 @@ fn doctor(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Output {
         .arg("doctor")
         .args(args)
         .current_dir(dir)
+        .env_remove("SB_BROWSER")
         .env_remove("SB_CHROME_BIN")
         .env_remove("CHROME_BIN")
         .env_remove("CHROMIUM_BIN")
         .env_remove("CHROMEDRIVER_PATH")
+        .env_remove("GECKODRIVER_PATH")
+        .env_remove("MSEDGEDRIVER_PATH")
+        .env_remove("SAFARIDRIVER_PATH")
         .env_remove("RUST_LOG")
         .env("SB_LOG_LEVEL", "error")
         .env("SB_PATCH_CACHE_DIR", dir.join("patch-cache"))
@@ -181,5 +185,28 @@ mod with_stand_ins {
             "{}",
             stdout(&output)
         );
+    }
+
+    #[test]
+    fn browser_flag_checks_firefox_geckodriver_and_skips_chrome_patch_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let gecko = stand_in(
+            &dir.path().join("drivers/geckodriver"),
+            "geckodriver 0.37.1 (abc)",
+        );
+        let output = doctor(
+            dir.path(),
+            &[("GECKODRIVER_PATH", &gecko)],
+            &["--browser", "firefox", "--warn-only"],
+        );
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let report = stdout(&output);
+        assert!(report.contains("SB_BROWSER: firefox"), "{report}");
+        assert!(
+            report.contains("Skipped (not applicable to Firefox)"),
+            "{report}"
+        );
+        assert!(report.contains("Geckodriver"), "{report}");
+        assert!(report.contains(&gecko.display().to_string()), "{report}");
     }
 }

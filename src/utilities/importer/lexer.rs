@@ -11,6 +11,8 @@
 //! The tokenizer is a loop over the input with no recursion, so no input can
 //! exhaust the stack here; depth is bounded by the parser.
 
+use std::alloc::{Allocator, Global};
+use std::borrow::Cow;
 use std::fmt;
 
 /// Which language's rules to read with.
@@ -24,26 +26,29 @@ pub(super) enum Dialect {
 
 /// What a token is.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Tok {
+pub(super) enum Tok<'src> {
     /// A name or keyword.
-    Ident(String),
-    /// A string literal, decoded.
-    Str(String),
+    Ident(&'src str),
+    /// A string literal, decoded (borrowed when no escape decoding was needed).
+    Str(Cow<'src, str>),
     /// A template literal with `${}` substitutions or an f-string with
     /// placeholders: its source text, never decoded.
-    Interpolated(String),
+    Interpolated(&'src str),
     /// A number literal.
     Num(f64),
     /// A JavaScript regular-expression literal.
-    Regex { pattern: String, flags: String },
+    Regex {
+        pattern: &'src str,
+        flags: &'src str,
+    },
     /// Punctuation or an operator.
     Punct(&'static str),
 }
 
 /// A token and where it is.
 #[derive(Clone, Debug)]
-pub(super) struct Token {
-    pub(super) tok: Tok,
+pub(super) struct Token<'src> {
+    pub(super) tok: Tok<'src>,
     /// 1-based line of the first character.
     pub(super) line: usize,
     /// 0-based column of the first character, with tabs to the next multiple
@@ -60,28 +65,32 @@ pub(super) struct Token {
     pub(super) line_start: bool,
 }
 
-impl Token {
+impl Token<'_> {
     pub(super) fn is_punct(&self, punct: &str) -> bool {
         matches!(self.tok, Tok::Punct(found) if found == punct)
+    }
+
+    pub(super) fn is_ident(&self, name: &str) -> bool {
+        matches!(self.tok, Tok::Ident(found) if found == name)
     }
 }
 
 /// A comment and where it starts.
 #[derive(Clone, Debug)]
-pub(super) struct Comment {
+pub(super) struct Comment<'src> {
     /// 1-based line.
     pub(super) line: usize,
     /// Byte offset of the comment marker.
     pub(super) start: usize,
     /// The text without the markers.
-    pub(super) text: String,
+    pub(super) text: Cow<'src, str>,
 }
 
 /// The tokens and comments of a source file.
-#[derive(Debug, Default)]
-pub(super) struct Lexed {
-    pub(super) tokens: Vec<Token>,
-    pub(super) comments: Vec<Comment>,
+#[derive(Debug)]
+pub(super) struct Lexed<'src, A: Allocator = Global> {
+    pub(super) tokens: Vec<Token<'src>, A>,
+    pub(super) comments: Vec<Comment<'src>, A>,
 }
 
 /// How many bytes of source one token takes, on average, when the token list is sized before
@@ -105,13 +114,13 @@ const UNICODE_SUPPLEMENTARY_BASE: u32 = 0x10000;
 const UTF16_SURROGATE_SHIFT_BITS: u32 = 10;
 const MULTILINE_QUOTE_COUNT: usize = 3;
 
-impl Lexed {
+impl<'src, A: Allocator + Copy> Lexed<'src, A> {
     /// An empty result whose token list has room for the tokens `source` is expected to hold, so
     /// the list is allocated once rather than doubled its way up.
-    fn for_source(source: &str) -> Self {
+    fn for_source_in(source: &str, alloc: A) -> Self {
         Self {
-            tokens: Vec::with_capacity(source.len() / BYTES_PER_TOKEN),
-            comments: Vec::new(),
+            tokens: Vec::with_capacity_in(source.len() / BYTES_PER_TOKEN, alloc),
+            comments: Vec::new_in(alloc),
         }
     }
 }
@@ -164,19 +173,29 @@ const REGEX_KEYWORDS: &[&str] = &[
     "yield",
 ];
 
-/// Reads `source` into tokens and comments.
-pub(super) fn tokenize(source: &str, dialect: Dialect) -> Result<Lexed, LexError> {
-    Lexer::new(source, dialect).run()
+/// Reads `source` into tokens and comments backed by [`Global`].
+#[cfg(test)]
+pub(super) fn tokenize(source: &str, dialect: Dialect) -> Result<Lexed<'_, Global>, LexError> {
+    tokenize_in(source, dialect, Global)
 }
 
-struct Lexer<'a> {
+/// Reads `source` into tokens and comments allocated in `alloc`.
+pub(super) fn tokenize_in<A: Allocator + Copy>(
+    source: &str,
+    dialect: Dialect,
+    alloc: A,
+) -> Result<Lexed<'_, A>, LexError> {
+    Lexer::new(source, dialect, alloc).run()
+}
+
+struct Lexer<'a, A: Allocator + Copy> {
     src: &'a str,
     pos: usize,
     line: usize,
     /// Byte offset where the current line starts.
     line_offset: usize,
     dialect: Dialect,
-    out: Lexed,
+    out: Lexed<'a, A>,
     nl_pending: bool,
     /// Python: a logical line ends at the next line break.
     py_line_start_pending: bool,
@@ -186,15 +205,15 @@ struct Lexer<'a> {
     regex_allowed: bool,
 }
 
-impl<'a> Lexer<'a> {
-    fn new(src: &'a str, dialect: Dialect) -> Self {
+impl<'a, A: Allocator + Copy> Lexer<'a, A> {
+    fn new(src: &'a str, dialect: Dialect, alloc: A) -> Self {
         Self {
             src,
             pos: 0,
             line: 1,
             line_offset: 0,
             dialect,
-            out: Lexed::for_source(src),
+            out: Lexed::for_source_in(src, alloc),
             nl_pending: true,
             py_line_start_pending: true,
             depth: 0,
@@ -245,7 +264,7 @@ impl<'a> Lexer<'a> {
         col
     }
 
-    fn run(mut self) -> Result<Lexed, LexError> {
+    fn run(mut self) -> Result<Lexed<'a, A>, LexError> {
         // Strip leading BOM and JS shebang because neither produces tokens.
         if self.rest().starts_with('\u{feff}') {
             self.pos += '\u{feff}'.len_utf8();
@@ -316,7 +335,7 @@ impl<'a> Lexer<'a> {
         self.out.comments.push(Comment {
             line,
             start,
-            text: self.src[text_start..self.pos].trim().to_owned(),
+            text: Cow::Borrowed(self.src[text_start..self.pos].trim()),
         });
     }
 
@@ -328,18 +347,24 @@ impl<'a> Lexer<'a> {
         let text_start = self.pos;
         loop {
             if self.rest().starts_with("*/") {
-                let text = self.src[text_start..self.pos].to_owned();
+                let raw = &self.src[text_start..self.pos];
                 self.bump();
                 self.bump();
+                let mut text = String::with_capacity(raw.len());
+                for segment in raw
+                    .lines()
+                    .map(|l| l.trim().trim_start_matches('*').trim())
+                    .filter(|l| !l.is_empty())
+                {
+                    if !text.is_empty() {
+                        text.push(' ');
+                    }
+                    text.push_str(segment);
+                }
                 self.out.comments.push(Comment {
                     line,
                     start,
-                    text: text
-                        .lines()
-                        .map(|l| l.trim().trim_start_matches('*').trim())
-                        .filter(|l| !l.is_empty())
-                        .collect::<Vec<_>>()
-                        .join(" "),
+                    text: Cow::Owned(text),
                 });
                 return Ok(());
             }
@@ -351,9 +376,9 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn push(&mut self, tok: Tok, start: usize, line: usize, col: usize) {
+    fn push(&mut self, tok: Tok<'a>, start: usize, line: usize, col: usize) {
         self.regex_allowed = match &tok {
-            Tok::Ident(name) => REGEX_KEYWORDS.contains(&name.as_str()),
+            Tok::Ident(name) => REGEX_KEYWORDS.contains(name),
             Tok::Str(_) | Tok::Interpolated(_) | Tok::Num(_) | Tok::Regex { .. } => false,
             Tok::Punct(punct) => !matches!(*punct, ")" | "]" | "}"),
         };
@@ -399,7 +424,7 @@ impl<'a> Lexer<'a> {
                     break;
                 }
             }
-            let name = self.src[start..self.pos].to_owned();
+            let name = &self.src[start..self.pos];
             self.push(Tok::Ident(name), start, line, col);
             return Ok(());
         }
@@ -453,28 +478,39 @@ impl<'a> Lexer<'a> {
             self.bump();
             self.bump();
             let digits_start = self.pos;
+            let mut has_underscore = false;
             while let Some(ch) = self.peek() {
-                if ch.is_ascii_hexdigit() || ch == '_' {
+                if ch.is_ascii_hexdigit() {
+                    self.bump();
+                } else if ch == '_' {
+                    has_underscore = true;
                     self.bump();
                 } else {
                     break;
                 }
             }
-            let digits: String = self.src[digits_start..self.pos]
-                .chars()
-                .filter(|ch| *ch != '_')
-                .collect();
+            let raw = &self.src[digits_start..self.pos];
             if self.peek() == Some('n') {
                 self.bump();
             }
-            return u64::from_str_radix(&digits, radix)
+            let parsed = if has_underscore {
+                let digits: String = raw.chars().filter(|ch| *ch != '_').collect();
+                u64::from_str_radix(&digits, radix)
+            } else {
+                u64::from_str_radix(raw, radix)
+            };
+            return parsed
                 .map(|val| val as f64)
                 .map_err(|_| self.error(line, "a number literal is malformed"));
         }
         let mut seen_dot = false;
         let mut seen_exp = false;
+        let mut has_underscore = false;
         while let Some(ch) = self.peek() {
-            if ch.is_ascii_digit() || ch == '_' {
+            if ch.is_ascii_digit() {
+                self.bump();
+            } else if ch == '_' {
+                has_underscore = true;
                 self.bump();
             } else if ch == '.' && !seen_dot && !seen_exp {
                 // Stop after one dot so `1..toString()` and `x.5` are not misread as floats.
@@ -495,30 +531,47 @@ impl<'a> Lexer<'a> {
                 break;
             }
         }
-        let text: String = self.src[start..self.pos]
-            .chars()
-            .filter(|ch| *ch != '_')
-            .collect();
+        let raw = &self.src[start..self.pos];
         // Skip JS BigInt (`n`) or Python imaginary (`j`/`J`) suffix so parsing stays numeric.
         if matches!(self.peek(), Some('n' | 'j' | 'J')) {
             self.bump();
         }
-        text.parse::<f64>()
-            .map_err(|_| self.error(line, "a number literal is malformed"))
+        let parsed = if has_underscore {
+            let text: String = raw.chars().filter(|ch| *ch != '_').collect();
+            text.parse::<f64>()
+        } else {
+            raw.parse::<f64>()
+        };
+        parsed.map_err(|_| self.error(line, "a number literal is malformed"))
     }
 
-    fn js_string(&mut self, quote: char) -> Result<String, LexError> {
+    fn js_string(&mut self, quote: char) -> Result<Cow<'a, str>, LexError> {
         let line = self.line;
         self.bump();
-        let mut out = String::new();
+        let content_start = self.pos;
+        let mut out: Option<String> = None;
         loop {
+            let char_start = self.pos;
             match self.bump() {
                 None | Some('\n') => {
                     return Err(self.error(line, "a string literal is never closed"));
                 }
-                Some(ch) if ch == quote => return Ok(out),
-                Some('\\') => self.js_escape(&mut out, line)?,
-                Some(ch) => out.push(ch),
+                Some(ch) if ch == quote => {
+                    return Ok(match out {
+                        Some(owned) => Cow::Owned(owned),
+                        None => Cow::Borrowed(&self.src[content_start..char_start]),
+                    });
+                }
+                Some('\\') => {
+                    let buf =
+                        out.get_or_insert_with(|| self.src[content_start..char_start].to_owned());
+                    self.js_escape(buf, line)?;
+                }
+                Some(ch) => {
+                    if let Some(buf) = &mut out {
+                        buf.push(ch);
+                    }
+                }
             }
         }
     }
@@ -613,41 +666,56 @@ impl<'a> Lexer<'a> {
 
     /// Reads exactly `count` hex digits, or none if they are not there.
     fn hex_digits(&mut self, count: usize) -> Option<u32> {
-        let digits: String = self.rest().chars().take(count).collect();
-        if digits.chars().count() == count && digits.chars().all(|digit| digit.is_ascii_hexdigit())
-        {
-            for _ in 0..count {
-                self.bump();
-            }
-            u32::from_str_radix(&digits, RADIX_HEX).ok()
+        let bytes = self.rest().as_bytes();
+        if bytes.len() >= count && bytes[..count].iter().all(u8::is_ascii_hexdigit) {
+            let digits = &self.src[self.pos..self.pos + count];
+            self.pos += count;
+            u32::from_str_radix(digits, RADIX_HEX).ok()
         } else {
             None
         }
     }
 
-    fn template(&mut self) -> Result<Tok, LexError> {
+    fn template(&mut self) -> Result<Tok<'a>, LexError> {
         let line = self.line;
         let start = self.pos;
         self.bump();
-        let mut out = String::new();
+        let content_start = self.pos;
+        let mut out: Option<String> = None;
         let mut interpolated = false;
+        let content_end;
         loop {
+            let char_start = self.pos;
             match self.bump() {
                 None => return Err(self.error(line, "a template literal is never closed")),
-                Some('`') => break,
-                Some('\\') => self.js_escape(&mut out, line)?,
+                Some('`') => {
+                    content_end = char_start;
+                    break;
+                }
+                Some('\\') => {
+                    let buf =
+                        out.get_or_insert_with(|| self.src[content_start..char_start].to_owned());
+                    self.js_escape(buf, line)?;
+                }
                 Some('$') if self.peek() == Some('{') => {
                     interpolated = true;
                     self.bump();
                     self.skip_substitution(line)?;
                 }
-                Some(ch) => out.push(ch),
+                Some(ch) => {
+                    if let Some(buf) = &mut out {
+                        buf.push(ch);
+                    }
+                }
             }
         }
         Ok(if interpolated {
-            Tok::Interpolated(self.src[start..self.pos].to_owned())
+            Tok::Interpolated(&self.src[start..self.pos])
         } else {
-            Tok::Str(out)
+            match out {
+                Some(owned) => Tok::Str(Cow::Owned(owned)),
+                None => Tok::Str(Cow::Borrowed(&self.src[content_start..content_end])),
+            }
         })
     }
 
@@ -679,7 +747,7 @@ impl<'a> Lexer<'a> {
 
     /// A regular-expression literal, or `None` (with nothing consumed) when
     /// the `/` cannot start one on this line.
-    fn regex(&mut self) -> Option<Tok> {
+    fn regex(&mut self) -> Option<Tok<'a>> {
         let rest = self.rest();
         let mut chars = rest.char_indices().skip(1);
         let mut in_class = false;
@@ -706,98 +774,126 @@ impl<'a> Lexer<'a> {
             // Reject empty `//` because line comments are lexed before regexes.
             return None;
         }
-        let pattern = rest[1..end].to_owned();
-        let flags: String = rest[end + 1..]
-            .chars()
-            .take_while(char::is_ascii_alphabetic)
-            .collect();
-        let consumed = end + 1 + flags.len();
-        for _ in rest[..consumed].chars() {
-            self.bump();
-        }
+        let pattern = &rest[1..end];
+        let flags_len = rest[end + 1..]
+            .bytes()
+            .take_while(u8::is_ascii_alphabetic)
+            .count();
+        let flags = &rest[end + 1..end + 1 + flags_len];
+        self.pos += end + 1 + flags_len;
         Some(Tok::Regex { pattern, flags })
     }
 
     /// The prefix length and quote of a Python string starting here, if one does.
     fn python_string_start(&self) -> Option<(usize, char)> {
-        let rest = self.rest();
-        let prefix_len = rest
-            .chars()
-            .take_while(|ch| matches!(ch.to_ascii_lowercase(), 'r' | 'b' | 'u' | 'f' | 't'))
-            .take(2)
-            .count();
-        let quote = rest[prefix_len..].chars().next()?;
-        if !matches!(quote, '\'' | '"') {
-            return None;
+        let bytes = self.rest().as_bytes();
+        let mut prefix_len = 0;
+        while prefix_len < 2 && prefix_len < bytes.len() {
+            match bytes[prefix_len].to_ascii_lowercase() {
+                b'r' | b'b' | b'u' | b'f' | b't' => prefix_len += 1,
+                _ => break,
+            }
         }
-        let prefix = rest[..prefix_len].to_ascii_lowercase();
-        let valid = matches!(
-            prefix.as_str(),
-            "" | "r" | "b" | "u" | "f" | "t" | "rb" | "br" | "fr" | "rf" | "tr" | "rt"
-        );
+        let quote = match bytes.get(prefix_len) {
+            Some(b'\'') => '\'',
+            Some(b'"') => '"',
+            _ => return None,
+        };
+        let valid = match prefix_len {
+            0 | 1 => true,
+            2 => matches!(
+                (bytes[0].to_ascii_lowercase(), bytes[1].to_ascii_lowercase()),
+                (b'r', b'b' | b'f' | b't') | (b'b' | b'f' | b't', b'r')
+            ),
+            _ => false,
+        };
         valid.then_some((prefix_len, quote))
     }
 
-    fn python_string(&mut self, prefix_len: usize, quote: char) -> Result<Tok, LexError> {
+    fn python_string(&mut self, prefix_len: usize, quote: char) -> Result<Tok<'a>, LexError> {
         let line = self.line;
         let start = self.pos;
-        let prefix = self.rest()[..prefix_len].to_ascii_lowercase();
-        let raw = prefix.contains('r');
+        let prefix_bytes = &self.rest().as_bytes()[..prefix_len];
+        let raw = prefix_bytes.iter().any(|b| b.eq_ignore_ascii_case(&b'r'));
         // Include `t` because PEP 750 template strings share f-string placeholder syntax.
-        let formatted = prefix.contains('f') || prefix.contains('t');
-        for _ in 0..prefix_len {
-            self.bump();
-        }
-        let triple: String = std::iter::repeat_n(quote, MULTILINE_QUOTE_COUNT).collect();
-        let is_triple = self.rest().starts_with(&triple);
-        for _ in 0..(if is_triple { MULTILINE_QUOTE_COUNT } else { 1 }) {
-            self.bump();
-        }
-        let mut out = String::new();
+        let formatted = prefix_bytes
+            .iter()
+            .any(|b| matches!(b.to_ascii_lowercase(), b'f' | b't'));
+        self.pos += prefix_len;
+        let triple = if quote == '"' { "\"\"\"" } else { "'''" };
+        let is_triple = self.rest().starts_with(triple);
+        self.pos += if is_triple { MULTILINE_QUOTE_COUNT } else { 1 };
+        let content_start = self.pos;
+        let mut out: Option<String> = None;
         let mut placeholder = false;
+        let content_end;
         loop {
-            if is_triple && self.rest().starts_with(&triple) {
-                for _ in 0..MULTILINE_QUOTE_COUNT {
-                    self.bump();
-                }
+            let char_start = self.pos;
+            if is_triple && self.rest().starts_with(triple) {
+                content_end = char_start;
+                self.pos += MULTILINE_QUOTE_COUNT;
                 break;
             }
             let Some(ch) = self.bump() else {
                 return Err(self.error(line, "a string literal is never closed"));
             };
             match ch {
-                ch if ch == quote && !is_triple => break,
+                ch if ch == quote && !is_triple => {
+                    content_end = char_start;
+                    break;
+                }
                 '\n' if !is_triple => {
                     return Err(self.error(line, "a string literal is never closed"));
                 }
                 '\\' if raw => {
                     // Keep the backslash because Python raw strings only use it to escape the delimiter.
-                    out.push('\\');
-                    if let Some(next) = self.bump() {
-                        out.push(next);
+                    if let Some(buf) = &mut out {
+                        buf.push('\\');
+                        if let Some(next) = self.bump() {
+                            buf.push(next);
+                        }
+                    } else {
+                        self.bump();
                     }
                 }
-                '\\' => self.python_escape(&mut out, line)?,
+                '\\' => {
+                    let buf =
+                        out.get_or_insert_with(|| self.src[content_start..char_start].to_owned());
+                    self.python_escape(buf, line)?;
+                }
                 '{' if formatted => {
                     if self.peek() == Some('{') {
+                        let buf = out
+                            .get_or_insert_with(|| self.src[content_start..char_start].to_owned());
                         self.bump();
-                        out.push('{');
+                        buf.push('{');
                     } else {
                         placeholder = true;
-                        out.push('{');
+                        if let Some(buf) = &mut out {
+                            buf.push('{');
+                        }
                     }
                 }
                 '}' if formatted && self.peek() == Some('}') => {
+                    let buf =
+                        out.get_or_insert_with(|| self.src[content_start..char_start].to_owned());
                     self.bump();
-                    out.push('}');
+                    buf.push('}');
                 }
-                ch => out.push(ch),
+                ch => {
+                    if let Some(buf) = &mut out {
+                        buf.push(ch);
+                    }
+                }
             }
         }
         Ok(if placeholder {
-            Tok::Interpolated(self.src[start..self.pos].to_owned())
+            Tok::Interpolated(&self.src[start..self.pos])
         } else {
-            Tok::Str(out)
+            match out {
+                Some(owned) => Tok::Str(Cow::Owned(owned)),
+                None => Tok::Str(Cow::Borrowed(&self.src[content_start..content_end])),
+            }
         })
     }
 
@@ -868,7 +964,7 @@ fn is_ident_continue(ch: char, dialect: Dialect) -> bool {
 mod tests {
     use super::*;
 
-    fn toks(source: &str, dialect: Dialect) -> Vec<Tok> {
+    fn toks(source: &str, dialect: Dialect) -> Vec<Tok<'_>> {
         tokenize(source, dialect)
             .unwrap_or_else(|e| panic!("{e}"))
             .tokens
@@ -887,7 +983,7 @@ mod tests {
             vec![
                 Tok::Str("a'b".into()),
                 Tok::Str("c\"d\n".into()),
-                Tok::Interpolated("`e${\"}\"}f`".into()),
+                Tok::Interpolated("`e${\"}\"}f`"),
                 Tok::Str("gABC".into()),
             ]
         );
@@ -912,7 +1008,7 @@ mod tests {
                 Tok::Str("a\\b".into()),
                 Tok::Str("c".into()),
                 Tok::Str("{x}".into()),
-                Tok::Interpolated("f'{y}'".into()),
+                Tok::Interpolated("f'{y}'"),
                 Tok::Str("multi\nline".into()),
                 Tok::Str("AA".into()),
             ]
@@ -924,15 +1020,15 @@ mod tests {
         assert_eq!(
             toks("a / b; x = /a\\/[/]b/gi;", Dialect::Js),
             vec![
-                Tok::Ident("a".into()),
+                Tok::Ident("a"),
                 Tok::Punct("/"),
-                Tok::Ident("b".into()),
+                Tok::Ident("b"),
                 Tok::Punct(";"),
-                Tok::Ident("x".into()),
+                Tok::Ident("x"),
                 Tok::Punct("="),
                 Tok::Regex {
-                    pattern: "a\\/[/]b".into(),
-                    flags: "gi".into()
+                    pattern: "a\\/[/]b",
+                    flags: "gi"
                 },
                 Tok::Punct(";"),
             ]
@@ -944,7 +1040,7 @@ mod tests {
         let lexed = tokenize("a // one\n/* two\n * three */ b # c", Dialect::Js);
         // `#` is a punctuator in JavaScript.
         let lexed = lexed.unwrap();
-        let texts: Vec<_> = lexed.comments.iter().map(|c| c.text.as_str()).collect();
+        let texts: Vec<_> = lexed.comments.iter().map(|c| c.text.as_ref()).collect();
         assert_eq!(texts, ["one", "two three"]);
         assert_eq!(lexed.comments[1].line, 2);
         let python = tokenize("a # it's\nb", Dialect::Python).unwrap();
@@ -963,11 +1059,7 @@ mod tests {
             .collect();
         assert_eq!(
             starts,
-            vec![
-                Tok::Ident("f".into()),
-                Tok::Ident("x".into()),
-                Tok::Ident("y".into())
-            ]
+            vec![Tok::Ident("f"), Tok::Ident("x"), Tok::Ident("y")]
         );
     }
 

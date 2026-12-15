@@ -4,6 +4,7 @@
 pub mod dprocess;
 pub mod patcher;
 pub mod reactor;
+/// Undetected-chrome JavaScript stealth scripts and CDP runtime overrides.
 pub mod uc;
 
 pub use dprocess::start_detached;

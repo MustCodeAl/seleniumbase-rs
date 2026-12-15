@@ -3,25 +3,25 @@ use super::ast::{ArrowBoundary, MAX_DEPTH, Stmt, StmtKind, short};
 
 pub(super) type PResult<T> = Result<T, String>;
 
-pub(super) struct Parser<'a> {
-    pub(super) toks: &'a [Token],
+pub(super) struct Parser<'a, 'src> {
+    pub(super) toks: &'a [Token<'src>],
     pub(super) pos: usize,
-    pub(super) comments: &'a [Comment],
+    pub(super) comments: &'a [Comment<'src>],
     pub(super) cpos: usize,
     pub(super) dialect: Dialect,
     pub(super) depth: usize,
 }
 
-impl Parser<'_> {
-    pub(super) fn peek(&self) -> Option<&Token> {
+impl<'a, 'src> Parser<'a, 'src> {
+    pub(super) fn peek(&self) -> Option<&Token<'src>> {
         self.toks.get(self.pos)
     }
 
-    pub(super) fn peek_at(&self, offset: usize) -> Option<&Token> {
+    pub(super) fn peek_at(&self, offset: usize) -> Option<&Token<'src>> {
         self.toks.get(self.pos + offset)
     }
 
-    pub(super) fn tok(&self) -> Option<&Tok> {
+    pub(super) fn tok(&self) -> Option<&Tok<'src>> {
         self.peek().map(|token| &token.tok)
     }
 
@@ -34,11 +34,11 @@ impl Parser<'_> {
     }
 
     pub(super) fn is_ident(&self, name: &str) -> bool {
-        matches!(self.tok(), Some(Tok::Ident(ident)) if ident == name)
+        matches!(self.tok(), Some(Tok::Ident(ident)) if *ident == name)
     }
 
     pub(super) fn is_ident_at(&self, offset: usize, name: &str) -> bool {
-        matches!(self.peek_at(offset).map(|token| &token.tok), Some(Tok::Ident(ident)) if ident == name)
+        matches!(self.peek_at(offset).map(|token| &token.tok), Some(Tok::Ident(ident)) if *ident == name)
     }
 
     pub(super) fn bump(&mut self) {
@@ -79,7 +79,7 @@ impl Parser<'_> {
     pub(super) fn expect_ident(&mut self) -> PResult<String> {
         match self.tok() {
             Some(Tok::Ident(name)) => {
-                let name = name.clone();
+                let name = (*name).to_owned();
                 self.bump();
                 Ok(name)
             }
@@ -147,7 +147,7 @@ impl Parser<'_> {
                 line: comment.line,
                 start: comment.start,
                 end: comment.start,
-                kind: StmtKind::Comment(comment.text.clone()),
+                kind: StmtKind::Comment(comment.text.as_ref().to_owned()),
             });
             self.cpos += 1;
         }
@@ -199,7 +199,7 @@ impl Parser<'_> {
                 Tok::Punct("-") if expect_operand => self.bump(),
                 Tok::Ident(word)
                     if matches!(
-                        word.as_str(),
+                        *word,
                         "is" | "extends" | "keyof" | "typeof" | "infer" | "readonly" | "unique"
                     ) =>
                 {

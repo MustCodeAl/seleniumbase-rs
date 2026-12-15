@@ -34,7 +34,7 @@ members = ["crates/cdp", "crates/cli"]
 default-members = [".", "crates/cli"]
 
 [workspace.package]
-version = "0.15.0"
+version = "0.16.5"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -83,6 +83,10 @@ name = "sbrs-mcp"
 path = "src/mcp_server.rs"
 required-features = ["mcp-server"]
 
+[[bin]]
+name = "sbrs-dev"
+path = "src/sbrs_dev.rs"
+
 [features]
 default = ["pdf", "mcp-server"]
 """,
@@ -90,7 +94,7 @@ default = ["pdf", "mcp-server"]
     _write(
         root / "parity" / "upstream.toml",
         """[seleniumbase]
-version = "4.58.3"
+version = "4.60.2"
 commit = "abcdef123456"
 
 [seleniumbase_mcp]
@@ -258,6 +262,36 @@ STALE
 {/* auto-sync:END api-index-summary */}
 """,
     )
+    _write(
+        root / "docs" / "api" / "cli.mdx",
+        """---
+title: "CLI Library Surface"
+---
+
+{/* auto-sync:START cli-api-inventory */}
+STALE
+{/* auto-sync:END cli-api-inventory */}
+""",
+    )
+    _write(
+        root / "docs" / "plugins" / "overview.mdx",
+        """---
+title: "Plugins"
+---
+
+{/* auto-sync:START plugin-inventory */}
+STALE
+{/* auto-sync:END plugin-inventory */}
+""",
+    )
+    _write(
+        root / "src" / "cli" / "mod.rs",
+        "pub mod commands;\npub mod scripts;\n",
+    )
+    _write(
+        root / "src" / "cli" / "scripts" / "mod.rs",
+        "pub mod run;\n#[cfg(feature = \"tui\")]\npub mod sb_commander;\n",
+    )
 
 
 class SyncDocsMetadataTests(unittest.TestCase):
@@ -273,6 +307,13 @@ class SyncDocsMetadataTests(unittest.TestCase):
         self.assertEqual([s.profile for s in meta.mcp_servers], ["cdp", "driver", "sb", "dev"])
         self.assertGreater(meta.api_index.total, 500)
         self.assertGreater(meta.parity_totals.total, 1000)
+        self.assertTrue(meta.plugins_rev)
+        self.assertGreater(len(meta.plugin_features), 5)
+        self.assertIn("commands", meta.cli_modules)
+        self.assertIn("scripts", meta.cli_modules)
+        drifted: list[str] = []
+        sdm.sync_plugin_rev_refs(REPO_ROOT, meta.plugins_rev, meta.plugins_version, write=False, drifted=drifted)
+        self.assertEqual(drifted, [], msg=f"Stale plugin rev in docs/plugins: {drifted}")
 
     def test_live_repo_check_is_clean(self) -> None:
         out = io.StringIO()
@@ -314,7 +355,8 @@ class SyncDocsMetadataTests(unittest.TestCase):
             readme = (root / "README.md").read_text(encoding="utf-8")
             self.assertIn("Human intro stays untouched.", readme)
             self.assertIn("Human footer stays untouched.", readme)
-            self.assertIn("0.15.0", readme)
+            self.assertIn("0.16.5", readme)
+            self.assertIn("4.60.2", readme)
             self.assertIn("1.100", readme)
 
             # Check mode must pass immediately after write.
@@ -347,7 +389,7 @@ class SyncDocsMetadataTests(unittest.TestCase):
             # Mutate Cargo.toml version/MSRV/features, KDL commands, MCP snapshot, and parity.
             cargo_path = root / "Cargo.toml"
             cargo_text = cargo_path.read_text(encoding="utf-8")
-            cargo_text = cargo_text.replace('version = "0.15.0"', 'version = "0.16.0"')
+            cargo_text = cargo_text.replace('version = "0.16.5"', 'version = "0.17.0"')
             cargo_text = cargo_text.replace('rust-version = "1.100"', 'rust-version = "1.101"')
             cargo_text += '# Experimental async hooks.\nasync-hooks = []\n'
             _write(cargo_path, cargo_text)
@@ -385,8 +427,8 @@ class SyncDocsMetadataTests(unittest.TestCase):
             with contextlib.redirect_stdout(diff_out), contextlib.redirect_stderr(err_out):
                 rc = sdm.run_sync(root, write=False)
             self.assertEqual(rc, 1)
-            self.assertIn("0.15.0", diff_out.getvalue())
-            self.assertIn("+> Version **`0.16.0`**", diff_out.getvalue())
+            self.assertIn("0.16.5", diff_out.getvalue())
+            self.assertIn("+> Version **`0.17.0`**", diff_out.getvalue())
             self.assertIn("out of sync", err_out.getvalue())
             # --check must never mutate files on disk.
             self.assertEqual((root / "README.md").read_text(encoding="utf-8"), before_readme)
@@ -395,7 +437,7 @@ class SyncDocsMetadataTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(sdm.run_sync(root, write=True), 0)
             updated_readme = (root / "README.md").read_text(encoding="utf-8")
-            self.assertIn("0.16.0", updated_readme)
+            self.assertIn("0.17.0", updated_readme)
             self.assertIn("1.101", updated_readme)
             self.assertIn("`async-hooks`", updated_readme)
             self.assertIn("`check_config`", updated_readme)
@@ -430,6 +472,78 @@ class SyncDocsMetadataTests(unittest.TestCase):
 
             # 3. Missing required section marker.
             _write(root / "docs" / "api" / "api_reference.mdx", "---\ntitle: \"API\"\n---\n")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=False), 2)
+
+    def test_release_tag_and_plugin_rev_sync(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _build_fixture_repo(root)
+            _write(
+                root / "docs" / "guides" / "intro.mdx",
+                'seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.14.0" }\n',
+            )
+            _write(
+                root / "docs" / "changelog.mdx",
+                'seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.10.0" }\n',
+            )
+            _write(
+                root / "docs" / "docs.json",
+                json.dumps({"agentSetup": [{"copy": "Set up seleniumbase-rs v0.14.0 here."}]}) + "\n",
+            )
+            _write(
+                root / "plugins" / "seleniumbase-rs" / "skills" / "seleniumbase-rs" / "SKILL.md",
+                'Use seleniumbase-rs v0.14.0:\nseleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.14.0" }\n',
+            )
+            old_sha = "a" * 40
+            new_sha = "b" * 40
+            _write(
+                root / "docs" / "plugins" / "api" / "host.mdx",
+                f'rev = "{old_sha}" (version `0.1`).\n',
+            )
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=True), 0)
+
+            self.assertIn('tag = "v0.16.5"', (root / "docs" / "guides" / "intro.mdx").read_text())
+            self.assertIn('tag = "v0.10.0"', (root / "docs" / "changelog.mdx").read_text())
+            self.assertIn("seleniumbase-rs v0.16.5", (root / "docs" / "docs.json").read_text())
+            skill = (root / "plugins" / "seleniumbase-rs" / "skills" / "seleniumbase-rs" / "SKILL.md").read_text()
+            self.assertIn("seleniumbase-rs v0.16.5", skill)
+            self.assertIn('tag = "v0.16.5"', skill)
+
+            drifted: list[str] = []
+            sdm.sync_plugin_rev_refs(root, new_sha, "0.13", write=True, drifted=drifted)
+            host_txt = (root / "docs" / "plugins" / "api" / "host.mdx").read_text()
+            self.assertIn(new_sha, host_txt)
+            self.assertIn("(version `0.13`).", host_txt)
+
+    def test_stale_docs_lint_and_upstream_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _build_fixture_repo(root)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=True), 0)
+
+            # Historical docs are excluded from stale-docs lint.
+            _write(root / "docs" / "design" / "old.mdx", "seleniumbase-rs-plugin-tor 06669044\n")
+            _write(root / "docs" / "changelog.mdx", "seleniumbase_rs::evasion SB_PDB\n")
+            self.assertEqual(sdm.check_stale_docs(root), [])
+
+            # Active docs fail loudly with file:line.
+            _write(
+                root / "docs" / "guides" / "bad.mdx",
+                "LaunchOptions::builder().fingerprint(&fp)\nhttps://kiro.ai/docs/mcp\n",
+            )
+            hits = sdm.check_stale_docs(root)
+            self.assertEqual(len(hits), 2)
+            self.assertIn("docs/guides/bad.mdx:1:", hits[0])
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=False), 1)
+
+            # UPSTREAM_SELENIUMBASE_VERSION mismatch exits 2.
+            (root / "docs" / "guides" / "bad.mdx").unlink()
+            _write(root / "src" / "lib.rs", 'pub const UPSTREAM_SELENIUMBASE_VERSION: &str = "4.0.0";\n')
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(sdm.run_sync(root, write=False), 2)
 

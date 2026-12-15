@@ -126,7 +126,7 @@ sb_steps! {
         match trim_quotes(&option) {
             "text" => sb.select_option_by_text(&selector, &text).await,
             "index" => {
-                let index = text.trim().parse::<usize>().map_err(|_| {
+                let index = text.trim().parse::<usize>().map_err(|_err| {
                     SeleniumBaseError::invalid_config(format!("Not an option index: {text}"))
                 })?;
                 sb.select_option_by_index(&selector, index).await
@@ -170,6 +170,10 @@ sb_steps! {
         "Press right arrow", "User presses right arrow";
 
     /// Clicks an element at an offset from its top left corner.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "viewport coordinates from Gherkin step integer patterns fit comfortably in f64"
+    )]
     fn click_with_offset(sb, selector: String, px: i64, py: i64) {
         sb.click_with_offset(&selector, px as f64, py as f64).await
     }

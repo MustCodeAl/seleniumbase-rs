@@ -1259,7 +1259,7 @@ mod builder_tests {
 mod stealth_tests {
 
     use super::*;
-    use crate::base::options::MOBILE_USER_AGENT;
+    use crate::base::options::{default_mobile_user_agent, mobile_user_agent_for_major};
     use thirtyfour::DesiredCapabilities;
 
     // -- Launch settings ---------------------------------------------------
@@ -1463,7 +1463,30 @@ mod stealth_tests {
             emulation["deviceMetrics"],
             json!({"width": 390, "height": 715, "pixelRatio": 3.0})
         );
-        assert_eq!(emulation["userAgent"], MOBILE_USER_AGENT);
+        assert_eq!(emulation["userAgent"], default_mobile_user_agent());
+
+        // An explicit Chromium binary path adapts mobileEmulation.userAgent dynamically.
+        let dir = tempfile::tempdir().unwrap();
+        let contents = dir.path().join("Google Chrome.app/Contents");
+        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::write(
+            contents.join("Info.plist"),
+            "<dict><key>CFBundleShortVersionString</key><string>160.0.8200.5</string></dict>",
+        )
+        .unwrap();
+        let bin = contents.join("MacOS/Google Chrome");
+        std::fs::write(&bin, b"").unwrap();
+        let dynamic_mobile = BrowserConfig::builder()
+            .mobile(true)
+            .browser_binary_path(&bin)
+            .build()
+            .expect("a valid config");
+        let dynamic_emulation =
+            chrome_options(&options_for(&dynamic_mobile))["mobileEmulation"].clone();
+        assert_eq!(
+            dynamic_emulation["userAgent"],
+            mobile_user_agent_for_major(160)
+        );
 
         // The undetected mode would show the capability: it is sent the phone
         // over DevTools instead (`BrowserSession::apply_mobile_emulation`).

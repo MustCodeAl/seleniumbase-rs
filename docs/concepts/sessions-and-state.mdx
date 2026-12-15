@@ -160,8 +160,12 @@ behave.
 
 ```mermaid
 sequenceDiagram
-    participant U as Browser
-    participant S as Server
+    box rgba(206, 66, 43, 0.08)
+        participant U as Browser
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant S as Server
+    end
     U->>S: POST /login with user name and password
     S->>S: check the password, create a session record
     S-->>U: 200 and Set-Cookie sid=9f2c41ab7e (HttpOnly, Secure)
@@ -214,9 +218,15 @@ The usual flow is the *authorization code flow* with **PKCE**:
 
 ```mermaid
 sequenceDiagram
-    participant U as Browser
-    participant A as App
-    participant I as Identity provider
+    box rgba(100, 116, 139, 0.09)
+        participant U as Browser
+    end
+    box rgba(206, 66, 43, 0.08)
+        participant A as App
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant I as Identity provider
+    end
     U->>A: Click "Sign in"
     A-->>U: Redirect to the provider with client_id, scope, state and a PKCE challenge
     U->>I: Open the provider's login page

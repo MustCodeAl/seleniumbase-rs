@@ -98,6 +98,11 @@ the browser is valid over `HttpSession`.
 flowchart LR
   A["Chrome"] -- "CONNECT with the proxy token" --> B["MitmProxy: ends the browser's TLS with an ephemeral-CA leaf"]
   B -- "replays the request through the impersonating client" --> C["Origin"]
+
+  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+  classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+  class B accent
+  class A,C remote
 ```
 
 *One request through MitmProxy.*

@@ -18,6 +18,8 @@ mod cursor;
 #[cfg(test)]
 mod tests;
 
+use std::alloc::Allocator;
+
 use super::lexer::{Dialect, Lexed, Tok};
 pub(in crate::utilities::importer) use ast::{
     Arg, Expr, FnBody, Function, Param, Pattern, Stmt, StmtKind, format_number,
@@ -30,7 +32,7 @@ use cursor::{PResult, Parser};
 
 /// Parses `lexed` into statements. Never fails: what cannot be read becomes
 /// [`StmtKind::Unsupported`].
-pub(super) fn parse(lexed: &Lexed, dialect: Dialect) -> Vec<Stmt> {
+pub(super) fn parse<A: Allocator>(lexed: &Lexed<'_, A>, dialect: Dialect) -> Vec<Stmt> {
     let mut parser = Parser {
         toks: &lexed.tokens,
         pos: 0,
@@ -52,7 +54,7 @@ pub(super) fn parse(lexed: &Lexed, dialect: Dialect) -> Vec<Stmt> {
 }
 
 /// Parses the whole input as one JavaScript expression: a JSON document.
-pub(super) fn parse_value(lexed: &Lexed) -> Result<Expr, String> {
+pub(super) fn parse_value<A: Allocator>(lexed: &Lexed<'_, A>) -> Result<Expr, String> {
     let mut parser = Parser {
         toks: &lexed.tokens,
         pos: 0,
@@ -68,7 +70,7 @@ pub(super) fn parse_value(lexed: &Lexed) -> Result<Expr, String> {
     Ok(value)
 }
 
-impl Parser<'_> {
+impl Parser<'_, '_> {
     fn js_block(&mut self, out: &mut Vec<Stmt>, delimiter: BlockDelimiter) {
         loop {
             let next_start = self.peek().map_or(usize::MAX, |t| t.start);
@@ -127,7 +129,7 @@ impl Parser<'_> {
         let Some(token) = self.peek() else {
             return Ok(());
         };
-        let kind = match token.tok.clone() {
+        let kind = match &token.tok {
             Tok::Punct(";") => {
                 self.bump();
                 return Ok(());
@@ -137,7 +139,7 @@ impl Parser<'_> {
                 self.js_block(out, BlockDelimiter::ClosingBrace);
                 return self.expect_punct("}");
             }
-            Tok::Ident(word) => match word.as_str() {
+            Tok::Ident(word) => match *word {
                 "import" if !self.is_punct_at(1, "(") && !self.is_punct_at(1, ".") => {
                     self.skip_js_statement();
                     StmtKind::Ignored
@@ -173,12 +175,14 @@ impl Parser<'_> {
                     StmtKind::Return(value)
                 }
                 "if" | "for" | "while" | "do" | "switch" | "try" | "class" | "with" => {
+                    let kw = *word;
                     self.skip_js_compound();
-                    StmtKind::Unsupported(describe_keyword(&word).to_owned())
+                    StmtKind::Unsupported(describe_keyword(kw).to_owned())
                 }
                 "throw" | "break" | "continue" | "debugger" => {
+                    let kw = *word;
                     self.skip_js_statement();
-                    StmtKind::Unsupported(describe_keyword(&word).to_owned())
+                    StmtKind::Unsupported(describe_keyword(kw).to_owned())
                 }
                 "interface" | "enum" | "declare" | "namespace" | "abstract"
                     if matches!(
@@ -317,7 +321,8 @@ impl Parser<'_> {
                     parser.collect_pattern_names(names)?;
                 } else {
                     let key = match parser.tok() {
-                        Some(Tok::Ident(name) | Tok::Str(name)) => name.clone(),
+                        Some(Tok::Ident(name)) => (*name).to_owned(),
+                        Some(Tok::Str(name)) => name.as_ref().to_owned(),
                         _ => return Err(format!("unexpected {} in a pattern", parser.describe())),
                     };
                     parser.bump();
@@ -403,10 +408,10 @@ impl Parser<'_> {
                 let after_dot =
                     index > 0 && matches!(tokens[index - 1].tok, Tok::Punct("." | "?."));
                 if !after_dot {
-                    if matches!(name.as_str(), "as" | "satisfies") && self.dialect == Dialect::Js {
+                    if matches!(*name, "as" | "satisfies") && self.dialect == Dialect::Js {
                         typescript = true;
                     }
-                    names.push(name.clone());
+                    names.push((*name).to_owned());
                 }
             }
         }
@@ -590,11 +595,11 @@ impl Parser<'_> {
         };
         let (line, start) = (token.line, token.start);
         let word = match &token.tok {
-            Tok::Ident(word) => word.clone(),
-            Tok::Punct("@") => String::from("@"),
-            _ => String::new(),
+            Tok::Ident(word) => *word,
+            Tok::Punct("@") => "@",
+            _ => "",
         };
-        let kind = match word.as_str() {
+        let kind = match word {
             "import" | "from" => {
                 self.skip_py_line();
                 StmtKind::Ignored
@@ -645,7 +650,7 @@ impl Parser<'_> {
                 if word != "match" || !self.is_punct_at(1, "=") =>
             {
                 self.skip_py_compound(indent);
-                StmtKind::Unsupported(describe_keyword(&word).to_owned())
+                StmtKind::Unsupported(describe_keyword(word).to_owned())
             }
             "assert" => {
                 self.bump();
@@ -671,7 +676,7 @@ impl Parser<'_> {
             }
             "raise" | "del" | "global" | "nonlocal" | "break" | "continue" | "yield" => {
                 self.skip_py_line();
-                StmtKind::Unsupported(describe_keyword(&word).to_owned())
+                StmtKind::Unsupported(describe_keyword(word).to_owned())
             }
             _ => self.py_simple_statement()?,
         };
@@ -958,7 +963,7 @@ impl Parser<'_> {
     fn binary_op(&mut self, ops: &[&'static str]) -> Option<&'static str> {
         let word = match self.tok()? {
             Tok::Punct(punct) => *punct,
-            Tok::Ident(name) => match name.as_str() {
+            Tok::Ident(name) => match *name {
                 "in" => "in",
                 "instanceof" => "instanceof",
                 "or" => "or",
@@ -990,7 +995,7 @@ impl Parser<'_> {
                 {
                     Some(*op)
                 }
-                Some(Tok::Ident(word)) if !parser.python() => match word.as_str() {
+                Some(Tok::Ident(word)) if !parser.python() => match *word {
                     "typeof" => Some("typeof"),
                     "void" => Some("void"),
                     "delete" => Some("delete"),
@@ -1062,7 +1067,7 @@ impl Parser<'_> {
                         expr = self.index(expr)?;
                     } else {
                         let property = match self.tok() {
-                            Some(Tok::Ident(name)) => name.clone(),
+                            Some(Tok::Ident(name)) => *name,
                             _ => {
                                 return Err(format!(
                                     "expected a property name but found {}",
@@ -1073,7 +1078,7 @@ impl Parser<'_> {
                         self.bump();
                         expr = Expr::Member {
                             object: Box::new(expr),
-                            property,
+                            property: property.to_owned(),
                         };
                     }
                 }
@@ -1098,7 +1103,7 @@ impl Parser<'_> {
                 Tok::Ident(word)
                     if !self.python()
                         && !token.nl_before
-                        && matches!(word.as_str(), "as" | "satisfies") =>
+                        && matches!(*word, "as" | "satisfies") =>
                 {
                     self.bump();
                     self.skip_type(ArrowBoundary::IncludeArrow);
@@ -1169,9 +1174,13 @@ impl Parser<'_> {
             return Err("unexpected end of the file".to_owned());
         };
         let start = token.start;
-        match token.tok.clone() {
-            Tok::Ident(name) => self.ident_primary(&name, start),
+        match &token.tok {
+            Tok::Ident(name) => {
+                let name = *name;
+                self.ident_primary(name, start)
+            }
             Tok::Str(value) => {
+                let value = value.as_ref().to_owned();
                 self.bump();
                 Ok(Expr::Str(value))
             }
@@ -1180,10 +1189,13 @@ impl Parser<'_> {
                 Ok(Expr::Interpolated)
             }
             Tok::Num(value) => {
+                let value = *value;
                 self.bump();
                 Ok(Expr::Num(value))
             }
             Tok::Regex { pattern, flags } => {
+                let pattern = (*pattern).to_owned();
+                let flags = (*flags).to_owned();
                 self.bump();
                 Ok(Expr::Regex { pattern, flags })
             }
@@ -1408,7 +1420,7 @@ impl Parser<'_> {
                 entries.push(("...".to_owned(), Expr::Opaque));
             } else {
                 // `get x() {}`, `async x() {}`: a method with a modifier.
-                let modifier = matches!(self.tok(), Some(Tok::Ident(w)) if matches!(w.as_str(), "get" | "set" | "async"))
+                let modifier = matches!(self.tok(), Some(Tok::Ident(w)) if matches!(*w, "get" | "set" | "async"))
                     && matches!(
                         self.peek_at(1).map(|t| &t.tok),
                         Some(Tok::Ident(_) | Tok::Str(_))
@@ -1417,8 +1429,13 @@ impl Parser<'_> {
                     self.bump();
                 }
                 let key = match self.tok() {
-                    Some(Tok::Ident(name) | Tok::Str(name)) => {
-                        let key = name.clone();
+                    Some(Tok::Ident(name)) => {
+                        let key = (*name).to_owned();
+                        self.bump();
+                        key
+                    }
+                    Some(Tok::Str(name)) => {
+                        let key = name.as_ref().to_owned();
                         self.bump();
                         key
                     }

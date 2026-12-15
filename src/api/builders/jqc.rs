@@ -248,7 +248,6 @@ mod tests {
     use crate::api::jqc_model::{ANSWER_SCRIPT, FOCUS_INPUT, OPEN_COUNT_SCRIPT};
     use crate::base::config::BrowserConfig;
     use crate::common::webdriver_mock::{MockWebDriver, Reply};
-    use crate::error::SeleniumBaseError;
 
     fn message_of<T: std::fmt::Debug>(result: Result<T, SeleniumBaseError>) -> String {
         match result.map_err(SeleniumBaseError::into_kind) {
@@ -275,7 +274,7 @@ mod tests {
             .build()
             .expect("a valid config");
         config.session.auto_start_driver = false;
-        let sb = BaseCase::new(config).await.unwrap();
+        let sb = Box::pin(BaseCase::new(config)).await.unwrap();
 
         let button = sb
             .jqc_button_input("Sure?", [("A", "red"), ("B", "green")])
@@ -353,7 +352,7 @@ mod tests {
             .build()
             .expect("a valid config");
         config.session.auto_start_driver = false;
-        BaseCase::new(config).await.unwrap()
+        Box::pin(BaseCase::new(config)).await.unwrap()
     }
 
     fn scripts(driver: &MockWebDriver) -> Vec<String> {

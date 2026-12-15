@@ -3,8 +3,36 @@
 All notable changes to `seleniumbase-rs`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). The target is feature parity with
-Python SeleniumBase 4.59.2 and `seleniumbase-mcp` (`ROADMAP.md` has the open
+Python SeleniumBase 4.60.2 and `seleniumbase-mcp` (`ROADMAP.md` has the open
 work, `docs/why-rust/parity.md` the per-API status).
+
+## [Unreleased]
+
+## [0.17.0] - 2026-12-15
+
+### Added
+
+- **Driverless Firefox WebDriver BiDi engine (`src/firefox_bidi/`, `tests/firefox_bidi_live.rs`, `examples/workflows/firefox_bidi.rs`)**: Added `FirefoxBidiBrowser`, `FirefoxBidiOptions`, `BidiAuthAction`, and `BidiEvent` connecting directly to Firefox over `--remote-debugging-port` WebSocket BiDi without `geckodriver`, backed by loopback `MockBidiServer` offline tests and an `#[ignore]` live Firefox suite.
+- **CDP worker scope support (`src/sb_cdp/`)**: Added `WorkerOverrides`, `LaunchOptionsBuilder::{worker_init_script, worker_overrides}`, `Browser::{add_worker_init_script, set_worker_overrides}`, `Page::add_worker_init_script`, and unified `Target.setAutoAttach` / `Target.attachedToTarget` handling for `worker`, `shared_worker`, and `service_worker` targets with infallible `Runtime.runIfWaitingForDebugger`.
+- **`sbrs upgrade` / `sbrs update` (`crates/cli/src/self_upgrade.rs`, `crates/cli/src/commands/upgrade.rs`)**: Added self-upgrade with install-method detection (`homebrew`, `mise`, `binstall`, `cargo`, `archive`), `--check`, `--dry-run`, `--version`, `--method`, `--force`, `--json`, zero-dependency SHA-256 checksum verification against `SHA256SUMS`, and atomic binary replacement across `sbrs`, `sbrs-mcp`, and `sbrs-dev`.
+- **Full multi-browser `sbrs drivers` (alias `driver`) and `sbrs devtools` (`crates/cli/src/commands/drivers/**`, `crates/cli/src/sbrs.rs`)**: Expanded `sbrs drivers` to 17 subcommands (`list`, `sync`, `clean`, `install`, `update`, `uninstall`, `doctor`, `patch`, `launch`, `alias`, `backup`, `restore`, `import`, `export`, `clone`, `config`, `logs`, `container`) with `--download-dir`, `--install-dir`, `--vivaldi`, container config generation, and multi-browser `sbrs devtools` (Chromium forks + Firefox `--remote-debugging-port`).
+- **Typed plugin `OptionSpec` rendering in `sbrs plugin info` & MCP `plugin_info` (`src/cli/plugin_cmd/ops.rs`)**: Updated `seleniumbase-rs-plugin*` pins to `v0.14.0` (`8b9461df96cc701c6e069ceb505c38053e60a83d`) and rendered declared option names, types, defaults, required markers, and descriptions in `sbrs plugin info` and MCP `plugin_info`.
+- **Scratch & bump arenas (`src/foundation/common/arena.rs`)**: Added safe zero-`unsafe` `ScratchArena`, `BumpArena`, and `ArenaText` built on Rust 1.100's `std::alloc::Allocator` (`stack-allocator`), plus `bat`-powered CLI syntax highlighting, semantic CLI/lib styling, and expanded `examples/workflows/*.rs` + `tests/offline/multi_browser_verification.rs` + `tests/multi_browser_live.rs`.
+- **Multi-browser `sbrs drivers {list, sync, clean}` and browser-aware `prompt`, `doctor`, and `install` (`src/browser/driver_version.rs`, `src/foundation/resources/assets.rs`, `src/cli/prompt.rs`, `src/cli/scripts/runner/sb_install.rs`, `crates/cli/`)**:
+  - Added `sbrs drivers list` (`--json`, `--installed-only`), `sbrs drivers sync` (`--dry-run`, `--path`), and `sbrs drivers clean` (`--keep`, `--all`, `--dry-run`) covering Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chrome for Testing (`cft`), and `chrome-headless-shell` (`chs`).
+  - Added `install_for_browser`, `resolve_driver_for_browser`, `DriverName::for_browser`, `list_downloaded_drivers`, and `clean_downloaded_drivers` in `sb_install`, plus `binary_major_for`, `lookup_driver_for`, and `probe_browser` / `locate_browser_for`.
+  - Wired global `--browser` / `SB_BROWSER` (and shorthand browser flags such as `--firefox`, `--edge`, `--brave`) into `sbrs prompt`, `sbrs doctor` (including `--fix`), and `sbrs install`.
+- **Dynamic latest-browser mobile emulation user agent (`src/foundation/base/options/core/device.rs`, `src/foundation/base/options/engines/chromium.rs`, `src/sb_cdp/launch/layers.rs`, `src/browser/session/emulation.rs`)**:
+  - Added `mobile_user_agent_for_major(major: u32) -> String`, `mobile_user_agent_for_binary(binary: Option<&Path>) -> String`, and `default_mobile_user_agent() -> String` so mobile emulation dynamically adopts the detected installed Chromium browser major version when no explicit `--user-agent` is configured, keeping `MOBILE_USER_AGENT` for API compatibility and as the offline fallback.
+
+### Changed
+
+- **All 27 MCP clients verified & fixed (`crates/cli/src/mcp_install/`)**: Fixed Kiro (`~/.kiro/settings/mcp.json`), Hermes (`~/.hermes/config.yaml` with zero-dep `yamlfile.rs`), Kilo, Kimi, OpenClaw (dot-separated nested JSON keys), Mistral Vibe (`[[mcp_servers]]` TOML array tables), AugmentCode, Copilot CLI, Qwen Code, Pi, Plank, OMP, and Warp across unit and offline CLI tests.
+- **R28 `Arc` cleanup & dependency trimming (`src/`, `Cargo.toml`, `deny.toml`, `tools/deslopfy`)**: Migrated `core::allure::attach`, `TestRun::add_sink`, `Sb::finalizer`, and `SbCdp::finalizer` off `Arc<...>` in public signatures; promoted `api-smart-ptr-in-pub-sig` to `Tier::Default` (`tools/deslopfy --check --with-deslop-please`: `0` findings); replaced `printpdf` with a pure-Rust PDF 1.4 test writer and `tracing-timing` with `SpanTimingLayer`, removing `RUSTSEC-2025-0141` and `RUSTSEC-2025-0057` from `deny.toml`.
+- **God-file splits, Mermaid diagram polish, CI & `mise` upgrades**: Split oversized modules (`cli/plugin_cmd/`, `sb_cdp/proto/core/`, `sb_cdp/trace/`, `sb_cdp/captcha/`, `pyconv/expr/`, `caseplans_tui`), applied a restrained accessible palette across all 89 Mermaid diagrams in `docs/`, upgraded `.gitlab-ci.yml` to `cargo-nextest` + `mbx`, expanded portable `mise.toml` tasks, and refreshed docs, `ROADMAP.md`, `llms.txt`, `context7.json`, and `docs/docs.json`.
+- **Upstream SeleniumBase `4.60.2` parity sync and Client Hints grease (`parity/`, `src/lib.rs`, `src/sb_cdp/proto/types.rs`)**:
+  - Synced `UPSTREAM_SELENIUMBASE_VERSION` and `parity/` to SeleniumBase `4.60.2` (`509d57017865059130ea221f9c27f4a438118afc`) and `seleniumbase-mcp` (`2fd98a8d072edc23125c513d05ea1ee83f15e4e4`) (`1107` implemented, `208` composed, `55` not-applicable, `0` planned; `1370` total).
+  - Updated `build_user_agent_metadata` grease brand to `Not.A/Brand` version `24` and included `fullVersion`.
 
 ## [0.16.5] - 2026-12-11
 

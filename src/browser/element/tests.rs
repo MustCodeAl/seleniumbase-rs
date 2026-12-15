@@ -9,6 +9,7 @@ use crate::common::webdriver_mock::{MockWebDriver, Reply, Seen, element};
 
 /// The session WebDriver on `driver` and the element `#a` as it finds it.
 async fn found(driver: &MockWebDriver, css: &str) -> (thirtyfour::WebDriver, Element) {
+    crate::install_tls_provider();
     let url = crate::base::config::server_url_for_joins(driver.url());
     let webdriver = thirtyfour::WebDriver::new(url, thirtyfour::DesiredCapabilities::chrome())
         .await

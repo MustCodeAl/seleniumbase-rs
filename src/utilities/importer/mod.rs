@@ -16,8 +16,8 @@
 //! fixtures other than the page) is kept in place as a
 //! placeholder comment (`playwright` or `puppeteer`) with an
 //! [`ImportDiagnostic`] naming its line, so nothing is dropped silently;
-//! [`ScriptImport::is_complete`] is then `false`. `docs/playwright-migration.md`
-//! and `docs/puppeteer-migration.md` list every mapping.
+//! [`ScriptImport::is_complete`] is then `false`. `docs/guides/migrate/playwright.mdx`
+//! and `docs/guides/migrate/puppeteer.mdx` list every mapping.
 //!
 //! The input is untrusted. It is read by a small hand-written tokenizer and
 //! parser with bounded nesting and size, and text from it reaches the Rust only
@@ -65,6 +65,7 @@ pub use script_import_options::{
 };
 
 use crate::SeleniumBaseError;
+use crate::common::arena::{BumpArena, ScratchArena};
 
 use emit::{TestOut, Tool};
 use lexer::Dialect;
@@ -137,7 +138,9 @@ fn import(
     }
     let python = language == ScriptLanguage::Python;
     let dialect = if python { Dialect::Python } else { Dialect::Js };
-    let lexed = lexer::tokenize(source, dialect).map_err(|error| {
+    let bump = BumpArena::<32768>::new();
+    let scratch = ScratchArena::<8192, _>::with_fallback(bump.allocator());
+    let lexed = lexer::tokenize_in(source, dialect, scratch.allocator()).map_err(|error| {
         SeleniumBaseError::from(ErrorKind::Parse {
             input: format!("line {}: {}", error.line, error.message),
             expected: format!("{} the importer can read", language.name()),

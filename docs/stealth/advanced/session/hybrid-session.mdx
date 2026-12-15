@@ -98,6 +98,11 @@ stateDiagram-v2
     [*] --> Http: preferred mode (default)
     Http --> Browser: before_fetch, or a challenge met over HTTP (escalation)
     Browser --> Http: a clearance earned (demotion, after_fetch)
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class Http accent
+    class Browser remote
 ```
 
 *The two modes, and what moves a session between them*

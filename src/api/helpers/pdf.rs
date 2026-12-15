@@ -109,10 +109,8 @@ impl PdfReader {
     pub fn text(&self) -> Result<String, SeleniumBaseError> {
         guarded(|| {
             let mut text = String::new();
-            {
-                let mut output = pdf_extract::PlainTextOutput::new(&mut text);
-                pdf_extract::output_doc(&self.document, &mut output)?;
-            }
+            let mut output = pdf_extract::PlainTextOutput::new(&mut text);
+            pdf_extract::output_doc(&self.document, &mut output)?;
             Ok(expand_ligatures(&text))
         })
     }
@@ -135,10 +133,8 @@ impl PdfReader {
             })?;
         guarded(|| {
             let mut text = String::new();
-            {
-                let mut output = pdf_extract::PlainTextOutput::new(&mut text);
-                pdf_extract::output_doc_page(&self.document, &mut output, number)?;
-            }
+            let mut output = pdf_extract::PlainTextOutput::new(&mut text);
+            pdf_extract::output_doc_page(&self.document, &mut output, number)?;
             Ok(expand_ligatures(&text))
         })
     }
@@ -297,32 +293,73 @@ pub fn save_pdf_bytes<P: AsRef<Path>>(bytes: &[u8], path: P) -> Result<(), Selen
 #[cfg(test)]
 mod tests {
     use super::*;
-    use printpdf::{
-        BuiltinFont, Mm, Op, PdfDocument, PdfFontHandle, PdfPage, PdfSaveOptions, Point,
-    };
+    use std::fmt::Write as _;
 
-    /// A document with one page of text per entry of `pages`.
-    fn pdf_bytes(pages: &[&str]) -> Vec<u8> {
-        let mut doc = PdfDocument::new("Sample");
-        for text in pages {
-            let ops = vec![
-                Op::StartTextSection,
-                Op::SetFont {
-                    font: PdfFontHandle::Builtin(BuiltinFont::Helvetica),
-                    size: printpdf::Pt(12.0),
-                },
-                Op::SetTextCursor {
-                    pos: Point::new(Mm(50.0), Mm(250.0)),
-                },
-                Op::ShowText {
-                    items: vec![(*text).into()],
-                },
-                Op::EndTextSection,
-            ];
-            doc.pages.push(PdfPage::new(Mm(210.0), Mm(297.0), ops));
+    /// Escapes a PDF literal string inside parentheses.
+    fn escape_pdf_literal(text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        for ch in text.chars() {
+            match ch {
+                '\\' | '(' | ')' => {
+                    out.push('\\');
+                    out.push(ch);
+                }
+                _ => out.push(ch),
+            }
         }
-        let mut warnings = Vec::new();
-        doc.save(&PdfSaveOptions::default(), &mut warnings)
+        out
+    }
+
+    /// Minimal pure-Rust PDF 1.4 writer with one page of text per entry of `pages`.
+    fn pdf_bytes(pages: &[&str]) -> Vec<u8> {
+        let mut bodies: Vec<String> = Vec::with_capacity(3 + pages.len() * 2);
+        // 1: Catalog, 2: Pages, 3: Helvetica Font, then per-page (Page, Contents)
+        bodies.push("<< /Type /Catalog /Pages 2 0 R >>".to_owned());
+        let page_refs: String = (0..pages.len())
+            .map(|i| format!("{} 0 R", 4 + i * 2))
+            .collect::<Vec<_>>()
+            .join(" ");
+        bodies.push(format!(
+            "<< /Type /Pages /Kids [{page_refs}] /Count {} >>",
+            pages.len()
+        ));
+        bodies.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned());
+        for (i, text) in pages.iter().enumerate() {
+            let page_id = 4 + i * 2;
+            let contents_id = page_id + 1;
+            bodies.push(format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] \
+                 /Resources << /Font << /F1 3 0 R >> >> /Contents {contents_id} 0 R >>"
+            ));
+            let stream = format!(
+                "BT /F1 12 Tf 50 700 Td ({}) Tj ET",
+                escape_pdf_literal(text)
+            );
+            bodies.push(format!(
+                "<< /Length {} >>\nstream\n{stream}\nendstream",
+                stream.len()
+            ));
+        }
+
+        let mut pdf = String::from("%PDF-1.4\n");
+        let mut offsets = Vec::with_capacity(bodies.len() + 1);
+        offsets.push(0usize);
+        for (idx, body) in bodies.iter().enumerate() {
+            offsets.push(pdf.len());
+            let _ = writeln!(pdf, "{} 0 obj\n{body}\nendobj", idx + 1);
+        }
+        let xref_offset = pdf.len();
+        let _ = writeln!(pdf, "xref\n0 {}", offsets.len());
+        pdf.push_str("0000000000 65535 f \n");
+        for offset in offsets.iter().skip(1) {
+            let _ = writeln!(pdf, "{offset:010} 00000 n ");
+        }
+        let _ = write!(
+            pdf,
+            "trailer\n<< /Size {} /Root 1 0 R /ID [<0123456789abcdef0123456789abcdef> <0123456789abcdef0123456789abcdef>] >>\nstartxref\n{xref_offset}\n%%EOF\n",
+            offsets.len()
+        );
+        pdf.into_bytes()
     }
 
     fn write_sample_pdf<P: AsRef<Path>>(path: P) {

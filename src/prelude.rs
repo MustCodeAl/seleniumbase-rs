@@ -34,7 +34,9 @@ pub use crate::api::runner::run_cdp_test;
 #[doc(inline)]
 pub use crate::api::traits::{AssertionApi, BrowserApi, CaptchaApi, ElementApi, ScreenshotApi};
 #[doc(inline)]
-pub use crate::browser::config::{Browser, BrowserConfig, BrowserConfigBuilder, DriverMode};
+pub use crate::browser::config::{
+    Browser, Browser as BrowserKind, BrowserConfig, BrowserConfigBuilder, DriverMode,
+};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use crate::browser::element::Element;
@@ -53,8 +55,8 @@ pub use crate::error::{
 pub use crate::sb_cdp::{
     AccessibilityImpact, AccessibilityOptions, AccessibilityOptionsBuilder, AccessibilityReport,
     AccessibilitySource, AccessibilityViolation, Browser as CdpBrowser, Captcha, Key,
-    LaunchOptions, LaunchOptionsBuilder, Locator, Page, ResilientLocator, SelectBy, SolveOptions,
-    Solved, WcagLevel,
+    LaunchOptions, LaunchOptionsBuilder, Locator, Page, Proxy, ResilientLocator, SelectBy,
+    SolveOptions, Solved, WcagLevel,
 };
 #[cfg(all(feature = "testing", feature = "webdriver"))]
 #[doc(inline)]

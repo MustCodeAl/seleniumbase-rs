@@ -4,14 +4,21 @@
 //! two questions: the log lines of `tracing_util`, the
 //! recorder's banners, the messages of `sbrs`, and later the debug prompts.
 //!
-//! 1. **May I colour?** [`color_allowed`] and [`use_color`] say yes only when
-//!    the destination is a terminal, `NO_COLOR` is unset or empty
-//!    (<https://no-color.org>) and `TERM` is not `dumb`. A pipe, a file, a CI
+//! 1. **May I colour?** [`color_allowed`], [`color_allowed_with_env`],
+//!    [`use_color`], and [`UseColor`] say yes only when the destination is a
+//!    terminal, `NO_COLOR` is unset or empty (<https://no-color.org>),
+//!    `CLICOLOR` is not `0`, and `TERM` is not `dumb` (with `CLICOLOR_FORCE`
+//!    overriding TTY checks when `NO_COLOR` is unset). A pipe, a file, a CI
 //!    capture and JSON logs (`SB_LOG_FORMAT=json`) therefore get plain text.
-//! 2. **With what?** A [`Style`] is a foreground, a background and the
-//!    attributes bold, dim and underline. The named styles in [`palette`] keep
-//!    the colours in one place; the banner ones use clean, modern foreground
-//!    colours that adapt cleanly to dark and light terminal backgrounds.
+//! 2. **With what?** A [`Style`] holds optional foreground and background
+//!    colours from the user's standard 16-colour terminal ANSI palette
+//!    ([`Color`]) plus systematic text attributes: bold, dim, italic,
+//!    underline, strikethrough, and curly underline (`\x1b[4:3m`). No RGB or
+//!    theme-specific palette is hardcoded, so every colour adapts natively to
+//!    the user's own terminal theme. The semantic constructors on [`Style`]
+//!    (`keyword`, `singleton`, `global_var`, `inferred`, `invalid_expr`,
+//!    `reassigned`, `deprecated`) and [`SemanticRole`] keep visual hierarchy
+//!    consistent across library diagnostics and `sbrs`.
 //!
 //! Painting never decides for itself. [`Style::paint`] takes the answer to the
 //! first question, so a caller that owns a stream decides once, and a test
@@ -34,6 +41,20 @@
 //! );
 //! ```
 
+mod bat;
+mod caps;
+mod highlight;
+
+pub use bat::{
+    BatHighlighter, SB_NO_BAT_ENV, SyntaxLanguage, find_bat, find_bat_with, highlight_snippet_auto,
+    is_bat_disabled_env,
+};
+pub use caps::{Color, ColorLevel, TerminalCaps, ansi256_to_ansi16, rgb_to_ansi16, rgb_to_ansi256};
+pub use highlight::{
+    format_json_styled, highlight_json, highlight_markup, highlight_xml, strip_ansi,
+    write_json_styled, write_styled,
+};
+
 use owo_colors::OwoColorize as _;
 use std::ffi::OsStr;
 use std::fmt::{self, Display};
@@ -41,6 +62,96 @@ use std::io::IsTerminal;
 
 /// The escape sequence that resets every attribute.
 pub const RESET: &str = "\x1b[0m";
+
+/// The SGR curly-underline escape sequence (`4:3`) used for invalid
+/// expressions, malformed selectors, and syntax errors.
+///
+/// Modern terminals (Kitty, Ghostty, WezTerm, iTerm2, VTE, Windows Terminal)
+/// render a curly underline in the active foreground or underline colour;
+/// terminals without `4:3` support ignore this sequence while keeping the
+/// surrounding error colour, and `anstream` strips it cleanly when colour is
+/// disabled.
+pub const UNDERCURL: &str = "\x1b[4:3m";
+
+/// The SGR sequence (`59`) that resets an explicit underline colour back to the
+/// terminal default.
+pub const UNDERLINE_COLOR_RESET: &str = "\x1b[59m";
+
+/// Policy controlling whether ANSI terminal styling is emitted.
+///
+/// Follows standard terminal conventions: `NO_COLOR`
+/// (<https://no-color.org>), `CLICOLOR`, `CLICOLOR_FORCE`, `TERM=dumb`, and
+/// TTY detection via [`anstream`].
+///
+/// # Examples
+///
+/// ```
+/// use seleniumbase_rs::common::color::UseColor;
+///
+/// assert!(UseColor::Always.resolve_stdout());
+/// assert!(!UseColor::Never.resolve_stdout());
+/// assert_eq!(UseColor::default(), UseColor::Auto);
+/// ```
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+#[non_exhaustive]
+pub enum UseColor {
+    /// Enable colour only when the destination stream is a terminal and the
+    /// environment allows colour.
+    #[default]
+    Auto,
+    /// Always emit ANSI styling sequences regardless of stream or environment.
+    Always,
+    /// Never emit ANSI styling sequences; degrade completely to plain text.
+    Never,
+}
+
+impl UseColor {
+    /// Resolves this policy against `stream`.
+    #[must_use]
+    pub fn resolve(self, stream: &impl IsTerminal) -> bool {
+        match self {
+            Self::Auto => use_color(stream),
+            Self::Always => true,
+            Self::Never => false,
+        }
+    }
+
+    /// Resolves this policy for standard output using `anstream`'s rules.
+    #[must_use]
+    pub fn resolve_stdout(self) -> bool {
+        match self {
+            Self::Auto => stdout_color(),
+            Self::Always => true,
+            Self::Never => false,
+        }
+    }
+
+    /// Resolves this policy for standard error using `anstream`'s rules.
+    #[must_use]
+    pub fn resolve_stderr(self) -> bool {
+        match self {
+            Self::Auto => stderr_color(),
+            Self::Always => true,
+            Self::Never => false,
+        }
+    }
+
+    /// Converts this policy to the matching [`anstream::ColorChoice`].
+    #[must_use]
+    pub const fn to_anstream(self) -> anstream::ColorChoice {
+        match self {
+            Self::Auto => anstream::ColorChoice::Auto,
+            Self::Always => anstream::ColorChoice::Always,
+            Self::Never => anstream::ColorChoice::Never,
+        }
+    }
+}
+
+impl From<UseColor> for anstream::ColorChoice {
+    fn from(choice: UseColor) -> Self {
+        choice.to_anstream()
+    }
+}
 
 /// Decides whether colour may be used, from the facts that matter.
 ///
@@ -63,8 +174,47 @@ pub fn color_allowed(is_terminal: bool, no_color: Option<&OsStr>, term: Option<&
         && term.is_none_or(|term| term != OsStr::new("dumb"))
 }
 
+/// Decides whether colour may be used across the full standard environment
+/// variable matrix (`NO_COLOR`, `CLICOLOR`, `CLICOLOR_FORCE`, `TERM`).
+///
+/// Precedence matches `anstream` and <https://no-color.org>:
+/// 1. Non-empty `NO_COLOR` always disables colour.
+/// 2. Non-empty `CLICOLOR_FORCE` other than `"0"` enables colour even on pipes.
+/// 3. `CLICOLOR=0` disables colour even on a terminal.
+/// 4. Otherwise falls back to [`color_allowed`].
+///
+/// # Examples
+///
+/// ```
+/// use seleniumbase_rs::common::color::color_allowed_with_env;
+///
+/// assert!(!color_allowed_with_env(true, Some("1".as_ref()), None, Some("1".as_ref()), None));
+/// assert!(color_allowed_with_env(false, None, None, Some("1".as_ref()), None));
+/// assert!(!color_allowed_with_env(true, None, Some("0".as_ref()), None, None));
+/// ```
+#[must_use]
+pub fn color_allowed_with_env(
+    is_terminal: bool,
+    no_color: Option<&OsStr>,
+    clicolor: Option<&OsStr>,
+    clicolor_force: Option<&OsStr>,
+    term: Option<&OsStr>,
+) -> bool {
+    if no_color.is_some_and(|v| !v.is_empty()) {
+        return false;
+    }
+    if clicolor_force.is_some_and(|v| !v.is_empty() && v != OsStr::new("0")) {
+        return true;
+    }
+    if clicolor.is_some_and(|v| v == OsStr::new("0")) {
+        return false;
+    }
+    color_allowed(is_terminal, no_color, term)
+}
+
 /// Whether text written to `stream` should be coloured right now: it is a
-/// terminal and the environment (`NO_COLOR`, `TERM`) allows colour.
+/// terminal and the environment (`NO_COLOR`, `CLICOLOR`, `CLICOLOR_FORCE`,
+/// `TERM`) allows colour.
 ///
 /// `stream` is any handle that knows whether it is a terminal, usually
 /// `&std::io::stdout()` or `&std::io::stderr()`.
@@ -80,20 +230,15 @@ pub fn color_allowed(is_terminal: bool, no_color: Option<&OsStr>, term: Option<&
 #[must_use]
 pub fn use_color(stream: &impl IsTerminal) -> bool {
     let no_color = std::env::var_os("NO_COLOR");
-    if no_color.as_deref().is_some_and(|v| !v.is_empty()) {
-        return false;
-    }
-    // The `anstream` rules: CLICOLOR_FORCE (not "0") forces colour on, CLICOLOR=0 turns it off.
-    if std::env::var_os("CLICOLOR_FORCE").is_some_and(|v| !v.is_empty() && v != "0") {
-        return true;
-    }
-    if std::env::var_os("CLICOLOR").is_some_and(|v| v == "0") {
-        return false;
-    }
-    color_allowed(
+    let clicolor = std::env::var_os("CLICOLOR");
+    let clicolor_force = std::env::var_os("CLICOLOR_FORCE");
+    let term = std::env::var_os("TERM");
+    color_allowed_with_env(
         stream.is_terminal(),
         no_color.as_deref(),
-        std::env::var_os("TERM").as_deref(),
+        clicolor.as_deref(),
+        clicolor_force.as_deref(),
+        term.as_deref(),
     )
 }
 
@@ -151,73 +296,71 @@ pub fn sanitize(text: &str) -> String {
         .collect()
 }
 
-/// One of the sixteen ANSI colours, named as colorama names them
-/// (`Fore.LIGHTRED_EX` is [`Color::LightRed`]).
+/// Semantic role for terminal text styling, mapping intent to systematic
+/// typographic attributes and the user's standard terminal ANSI palette.
+///
+/// Use [`SemanticRole::style`] or [`Style::for_role`] instead of passing raw
+/// style flags or ad-hoc escape strings.
+///
+/// # Examples
+///
+/// ```
+/// use seleniumbase_rs::common::color::{SemanticRole, Style};
+///
+/// assert_eq!(SemanticRole::Keyword.style(), Style::keyword());
+/// assert_eq!(SemanticRole::Deprecated.paint("--old-flag", true), "\x1b[9m--old-flag\x1b[0m");
+/// assert_eq!(SemanticRole::Deprecated.paint("--old-flag", false), "--old-flag");
+/// ```
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum Color {
-    /// ANSI 30.
-    Black,
-    /// ANSI 31.
-    Red,
-    /// ANSI 32.
-    Green,
-    /// ANSI 33.
-    Yellow,
-    /// ANSI 34.
-    Blue,
-    /// ANSI 35.
-    Magenta,
-    /// ANSI 36.
-    Cyan,
-    /// ANSI 37.
-    White,
-    /// ANSI 90, a dark grey.
-    LightBlack,
-    /// ANSI 91.
-    LightRed,
-    /// ANSI 92.
-    LightGreen,
-    /// ANSI 93.
-    LightYellow,
-    /// ANSI 94.
-    LightBlue,
-    /// ANSI 95.
-    LightMagenta,
-    /// ANSI 96.
-    LightCyan,
-    /// ANSI 97.
-    LightWhite,
+#[non_exhaustive]
+pub enum SemanticRole {
+    /// Primary commands, section headers, and action keywords (bold).
+    Keyword,
+    /// Canonical singletons such as browser, driver, profile, or plugin IDs (bold).
+    Singleton,
+    /// Global/static keys and `SB_*` environment variables (bold + italic).
+    GlobalVar,
+    /// Auto-detected or inferred values (standard ANSI foreground + subtle background).
+    Inferred,
+    /// Invalid expressions, malformed selectors, and syntax errors (ANSI red + undercurl).
+    InvalidExpr,
+    /// Reassigned or overridden settings (underline).
+    Reassigned,
+    /// Deprecated flags, legacy options, and removed items (strikethrough).
+    Deprecated,
 }
 
-impl Color {
-    /// The colour as `owo_colors` names it.
-    const fn owo(self) -> owo_colors::AnsiColors {
-        use owo_colors::AnsiColors as A;
+impl SemanticRole {
+    /// Returns the canonical [`Style`] for this semantic role.
+    #[must_use]
+    pub const fn style(self) -> Style {
         match self {
-            Self::Black => A::Black,
-            Self::Red => A::Red,
-            Self::Green => A::Green,
-            Self::Yellow => A::Yellow,
-            Self::Blue => A::Blue,
-            Self::Magenta => A::Magenta,
-            Self::Cyan => A::Cyan,
-            Self::White => A::White,
-            Self::LightBlack => A::BrightBlack,
-            Self::LightRed => A::BrightRed,
-            Self::LightGreen => A::BrightGreen,
-            Self::LightYellow => A::BrightYellow,
-            Self::LightBlue => A::BrightBlue,
-            Self::LightMagenta => A::BrightMagenta,
-            Self::LightCyan => A::BrightCyan,
-            Self::LightWhite => A::BrightWhite,
+            Self::Keyword => Style::keyword(),
+            Self::Singleton => Style::singleton(),
+            Self::GlobalVar => Style::global_var(),
+            Self::Inferred => Style::inferred(),
+            Self::InvalidExpr => Style::invalid_expr(),
+            Self::Reassigned => Style::reassigned(),
+            Self::Deprecated => Style::deprecated(),
         }
+    }
+
+    /// Paints `text` with this role's [`Style`] when `on` is `true`, or returns
+    /// `text` unmodified when `on` is `false`.
+    #[must_use]
+    pub fn paint(self, text: impl Display, on: bool) -> String {
+        self.style().paint(text, on)
     }
 }
 
-/// A foreground, a background and the attributes bold, dim and underline.
+/// A foreground, a background, and text emphasis attributes (bold, dim,
+/// italic, underline, strikethrough, and curly underline) using the user's
+/// standard terminal ANSI palette.
 ///
-/// Built from [`Style::PLAIN`] with the `const` builders, so a palette can be
-/// made of constants:
+/// Built from [`Style::PLAIN`] with the `const` builders or from the semantic
+/// constructors ([`Style::keyword`], [`Style::singleton`],
+/// [`Style::global_var`], [`Style::inferred`], [`Style::invalid_expr`],
+/// [`Style::reassigned`], [`Style::deprecated`], or [`Style::for_role`]):
 ///
 /// ```
 /// use seleniumbase_rs::common::color::{Color, Style};
@@ -225,14 +368,22 @@ impl Color {
 /// const WARNING: Style = Style::PLAIN.fg(Color::Yellow).bold();
 /// assert_eq!(WARNING.paint("slow", true), "\x1b[33;1mslow\x1b[0m");
 /// assert_eq!(WARNING.paint("slow", false), "slow");
+///
+/// assert!(Style::invalid_expr().paint("div[", true).contains("\x1b[4:3m"));
+/// assert_eq!(Style::invalid_expr().paint("div[", false), "div[");
+/// assert_eq!(Style::deprecated().paint("--legacy", true), "\x1b[9m--legacy\x1b[0m");
 /// ```
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Style {
     fg: Option<Color>,
     bg: Option<Color>,
+    underline_color: Option<Color>,
     bold: bool,
     dim: bool,
+    italic: bool,
     underline: bool,
+    strikethrough: bool,
+    undercurl: bool,
 }
 
 impl Style {
@@ -240,10 +391,77 @@ impl Style {
     pub const PLAIN: Self = Self {
         fg: None,
         bg: None,
+        underline_color: None,
         bold: false,
         dim: false,
+        italic: false,
         underline: false,
+        strikethrough: false,
+        undercurl: false,
     };
+
+    /// Returns the canonical semantic style for `role`.
+    #[must_use]
+    pub const fn for_role(role: SemanticRole) -> Self {
+        role.style()
+    }
+
+    /// Semantic style for primary commands, section headers, and action
+    /// keywords: bold using the terminal's standard ANSI yellow.
+    #[must_use]
+    pub const fn keyword() -> Self {
+        Self::PLAIN.fg(Color::Yellow).bold()
+    }
+
+    /// Semantic style for canonical singletons (browser names, driver names,
+    /// profile and plugin IDs): bold using the terminal's standard ANSI cyan.
+    /// Chain `.fg(...)` to preserve bold emphasis with another ANSI colour.
+    #[must_use]
+    pub const fn singleton() -> Self {
+        Self::PLAIN.fg(Color::Cyan).bold()
+    }
+
+    /// Semantic style for global/static identifiers and `SB_*` environment
+    /// variables: bold + italic using the terminal's standard ANSI magenta.
+    /// Chain `.fg(...)` to preserve bold+italic emphasis with another ANSI colour.
+    #[must_use]
+    pub const fn global_var() -> Self {
+        Self::PLAIN.fg(Color::Magenta).bold().italic()
+    }
+
+    /// Semantic style for auto-detected or inferred values (detected browser,
+    /// matched driver milestone, auto-selected BiDi/CDP mode, fallback
+    /// defaults): high-contrast foreground on subtle ANSI bright-black
+    /// background, adapting natively to the user's terminal palette.
+    #[must_use]
+    pub const fn inferred() -> Self {
+        Self::PLAIN.fg(Color::LightWhite).on(Color::LightBlack)
+    }
+
+    /// Semantic style for invalid expressions, malformed CSS/XPath selectors,
+    /// and bad flags: standard ANSI red with SGR curly underline (`\x1b[4:3m`),
+    /// stripped cleanly when colour is disabled.
+    #[must_use]
+    pub const fn invalid_expr() -> Self {
+        Self::PLAIN.fg(Color::Red).undercurl()
+    }
+
+    /// Semantic style for reassigned or overridden settings (for example a CLI
+    /// flag overriding an environment variable or `sbase_config.toml`):
+    /// underlined on the terminal's default foreground. Chain `.fg(...)` to
+    /// keep a semantic colour alongside the underline.
+    #[must_use]
+    pub const fn reassigned() -> Self {
+        Self::PLAIN.underline()
+    }
+
+    /// Semantic style for deprecated flags, legacy options, and removed items:
+    /// strikethrough (`\x1b[9m`) on the terminal's default foreground. Chain
+    /// `.dim()` or `.fg(...)` to adjust prominence.
+    #[must_use]
+    pub const fn deprecated() -> Self {
+        Self::PLAIN.strikethrough()
+    }
 
     /// This style with the foreground `color`.
     #[must_use]
@@ -275,6 +493,15 @@ impl Style {
         Self { dim: true, ..self }
     }
 
+    /// This style, italic.
+    #[must_use]
+    pub const fn italic(self) -> Self {
+        Self {
+            italic: true,
+            ..self
+        }
+    }
+
     /// This style, underlined.
     #[must_use]
     pub const fn underline(self) -> Self {
@@ -284,27 +511,150 @@ impl Style {
         }
     }
 
+    /// This style, struck through (SGR `9`).
+    #[must_use]
+    pub const fn strikethrough(self) -> Self {
+        Self {
+            strikethrough: true,
+            ..self
+        }
+    }
+
+    /// This style, curly-underlined (`\x1b[4:3m`).
+    #[must_use]
+    pub const fn undercurl(self) -> Self {
+        Self {
+            undercurl: true,
+            ..self
+        }
+    }
+
+    /// Sets an explicit underline / undercurl colour (`\x1b[58;...m`, reset
+    /// with `\x1b[59m`). Automatically downgrades or drops on terminals without
+    /// coloured-undercurl support when painted with [`Self::paint_for`].
+    #[must_use]
+    pub const fn underline_color(self, color: Color) -> Self {
+        Self {
+            underline_color: Some(color),
+            ..self
+        }
+    }
+
     /// Whether the style has no colour and no attribute.
     #[must_use]
     pub const fn is_plain(self) -> bool {
-        self.fg.is_none() && self.bg.is_none() && !self.bold && !self.dim && !self.underline
+        self.fg.is_none()
+            && self.bg.is_none()
+            && self.underline_color.is_none()
+            && !self.bold
+            && !self.dim
+            && !self.italic
+            && !self.underline
+            && !self.strikethrough
+            && !self.undercurl
     }
 
-    /// The escape sequence that starts the style (one sequence, such as
-    /// `\x1b[34;106;1m`), or an empty string for [`Style::PLAIN`].
+    /// Whether any attribute other than `undercurl`, `underline`, or
+    /// `underline_color` is set.
+    const fn has_base_style(self) -> bool {
+        self.fg.is_some()
+            || self.bg.is_some()
+            || self.bold
+            || self.dim
+            || self.italic
+            || self.strikethrough
+    }
+
+    /// Adapts this style to the detected [`TerminalCaps`], downgrading RGB and
+    /// 256-colour values to the supported [`ColorLevel`], degrading undercurl
+    /// to standard underline when unsupported, and dropping underline colour
+    /// when unsupported. Returns `None` when colour is disallowed.
+    #[must_use]
+    pub fn adapt(self, caps: TerminalCaps) -> Option<Self> {
+        let level = caps.level();
+        if matches!(level, ColorLevel::None) || self.is_plain() {
+            return None;
+        }
+        let fg = self.fg.and_then(|c| c.downgrade(level));
+        let bg = self.bg.and_then(|c| c.downgrade(level));
+        let (underline, undercurl) = if self.undercurl {
+            if caps.supports_undercurl() {
+                (false, true)
+            } else {
+                (true, false)
+            }
+        } else {
+            (self.underline, false)
+        };
+        let underline_color = if caps.supports_colored_undercurl() && (underline || undercurl) {
+            self.underline_color.and_then(|c| c.downgrade(level))
+        } else {
+            None
+        };
+        let adapted = Self {
+            fg,
+            bg,
+            underline_color,
+            bold: self.bold,
+            dim: self.dim,
+            italic: self.italic,
+            underline,
+            strikethrough: self.strikethrough,
+            undercurl,
+        };
+        (!adapted.is_plain()).then_some(adapted)
+    }
+
+    /// The escape sequence that starts the style (such as `\x1b[34;106;1m` or
+    /// `\x1b[31m\x1b[4:3m`), or an empty string for [`Style::PLAIN`].
     #[must_use]
     pub fn escape(self) -> String {
         if self.is_plain() {
             return String::new();
         }
-        let shown = "".style(self.owo()).to_string();
+        if !self.undercurl && self.underline_color.is_none() {
+            return Self::owo_escape(self.owo());
+        }
+        let mut seq = if self.has_base_style() || (self.underline && !self.undercurl) {
+            Self::owo_escape(self.owo())
+        } else {
+            String::new()
+        };
+        if self.undercurl {
+            seq.push_str(UNDERCURL);
+        }
+        if let Some(ul_color) = self.underline_color {
+            seq.push_str(&ul_color.underline_sgr());
+        }
+        seq
+    }
+
+    /// The escape sequence that starts this style after adapting to `caps`, or
+    /// an empty string when colour is disabled.
+    #[must_use]
+    pub fn escape_for(self, caps: TerminalCaps) -> String {
+        self.adapt(caps).map_or_else(String::new, Self::escape)
+    }
+
+    fn owo_escape(owo: owo_colors::Style) -> String {
+        let shown = "".style(owo).to_string();
         shown.strip_suffix(RESET).unwrap_or(&shown).to_owned()
     }
 
     /// The same style as an [`owo_colors::Style`], which does the writing of
-    /// the escape sequences. `"text".style(style.owo())` is the styled text.
+    /// standard SGR escape sequences. `"text".style(style.owo())` is the styled
+    /// text for styles without [`undercurl`](Self::undercurl) or
+    /// [`underline_color`](Self::underline_color).
     #[must_use]
     pub(crate) fn owo(self) -> owo_colors::Style {
+        let mut style = self.owo_without_underline();
+        if self.underline && !self.undercurl {
+            style = style.underline();
+        }
+        style
+    }
+
+    fn owo_without_underline(self) -> owo_colors::Style {
         let mut style = owo_colors::Style::new();
         if self.bold {
             style = style.bold();
@@ -312,14 +662,17 @@ impl Style {
         if self.dim {
             style = style.dimmed();
         }
-        if self.underline {
-            style = style.underline();
+        if self.italic {
+            style = style.italic();
+        }
+        if self.strikethrough {
+            style = style.strikethrough();
         }
         if let Some(color) = self.fg {
-            style = style.color(color.owo());
+            style = color.apply_fg(style);
         }
         if let Some(color) = self.bg {
-            style = style.on_color(color.owo());
+            style = color.apply_bg(style);
         }
         style
     }
@@ -337,26 +690,65 @@ impl Style {
         out
     }
 
+    /// `text` painted according to detected [`TerminalCaps`], automatically
+    /// downgrading True Color RGB and coloured undercurls for the terminal.
+    #[must_use]
+    pub fn paint_for(self, text: impl Display, caps: TerminalCaps) -> String {
+        let mut out = String::new();
+        if let Err(error) = self.write_for(&mut out, text, caps) {
+            tracing::error!(%error, "unexpected failure formatting capability-adapted output");
+        }
+        out
+    }
+
     /// Writes `text` in this style to `out` when `on` is set, else as it is.
     ///
     /// # Errors
     ///
     /// Returns the error of `out`.
     pub fn write(self, out: &mut impl fmt::Write, text: impl Display, on: bool) -> fmt::Result {
-        if on && !self.is_plain() {
-            write!(out, "{}", text.style(self.owo()))
+        if !on || self.is_plain() {
+            return write!(out, "{text}");
+        }
+        if !self.undercurl && self.underline_color.is_none() {
+            return write!(out, "{}", text.style(self.owo()));
+        }
+        let prefix = self.escape();
+        if self.underline_color.is_some() {
+            write!(out, "{prefix}{text}{UNDERLINE_COLOR_RESET}{RESET}")
         } else {
-            write!(out, "{text}")
+            write!(out, "{prefix}{text}{RESET}")
+        }
+    }
+
+    /// Writes `text` adapted to `caps` into `out`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of `out`.
+    pub fn write_for(
+        self,
+        out: &mut impl fmt::Write,
+        text: impl Display,
+        caps: TerminalCaps,
+    ) -> fmt::Result {
+        match self.adapt(caps) {
+            Some(adapted) => adapted.write(out, text, true),
+            None => write!(out, "{text}"),
         }
     }
 }
 
-/// The named styles.
+/// The named styles, built strictly from the user's standard 16-colour
+/// terminal ANSI palette and text attributes so every colour adapts natively
+/// to dark and light terminal themes.
 ///
-/// The `BANNER_*` ones style banners across the CLI and recorder with clean,
-/// modern foreground colours that adapt cleanly to dark and light terminal
-/// themes; the rest colour the log lines and are for any message that means the
-/// same thing.
+/// The `BANNER_*` constants style banners across the CLI and recorder. The
+/// semantic emphasis constants (`KEYWORD`, `SINGLETON`, `GLOBAL_VAR`,
+/// `INFERRED`, `INVALID_EXPR`, `REASSIGNED`, `DEPRECATED`) establish
+/// typographic hierarchy across diagnostics, while `JSON_*` and `MARKUP_*`
+/// highlight structured output without overpowering bold keyword or error
+/// emphasis.
 pub mod palette {
     use super::{Color, Style};
 
@@ -387,6 +779,268 @@ pub mod palette {
     pub const DETAIL: Style = Style::PLAIN.fg(Color::Blue).bold();
     /// The finest detail.
     pub const TRACE: Style = Style::PLAIN.fg(Color::Magenta);
+
+    /// Primary commands, section headers, and action keywords: bold ANSI yellow.
+    pub const KEYWORD: Style = Style::keyword();
+    /// Canonical singletons (browser names, driver names, profile/plugin IDs): bold ANSI cyan.
+    pub const SINGLETON: Style = Style::singleton();
+    /// Global/static keys and `SB_*` environment variables: bold italic ANSI magenta.
+    pub const GLOBAL_VAR: Style = Style::global_var();
+    /// Auto-detected or inferred values: standard ANSI bright white on subtle
+    /// ANSI bright-black background, adapting natively to the terminal palette.
+    pub const INFERRED: Style = Style::inferred();
+    /// Invalid expressions, malformed selectors, and bad flags: standard ANSI
+    /// red with curly underline (`\x1b[4:3m`).
+    pub const INVALID_EXPR: Style = Style::invalid_expr();
+    /// Reassigned or overridden settings: underlined on the terminal's default foreground.
+    pub const REASSIGNED: Style = Style::reassigned();
+    /// Deprecated flags, legacy options, and removed items: strikethrough (`\x1b[9m`).
+    pub const DEPRECATED: Style = Style::deprecated();
+
+    /// JSON object property keys (JS-object-derived): ANSI magenta.
+    pub const JSON_KEY: Style = Style::PLAIN.fg(Color::Magenta);
+    /// JSON string values: ANSI green.
+    pub const JSON_STRING: Style = Style::PLAIN.fg(Color::Green);
+    /// JSON numeric literals: ANSI cyan.
+    pub const JSON_NUMBER: Style = Style::PLAIN.fg(Color::Cyan);
+    /// JSON boolean literals (`true`, `false`): bold ANSI yellow keyword style.
+    pub const JSON_BOOL: Style = KEYWORD;
+    /// JSON `null` literal: italic ANSI yellow so it distinguishes cleanly from booleans.
+    pub const JSON_NULL: Style = Style::PLAIN.fg(Color::Yellow).italic();
+    /// JSON structural punctuation (`{`, `}`, `[`, `]`, `:`, `,`): dim.
+    pub const JSON_PUNCTUATION: Style = DIM;
+
+    /// XML/HTML tag names: un-bolded ANSI yellow so markup never overpowers bold keywords.
+    pub const MARKUP_TAG: Style = Style::PLAIN.fg(Color::Yellow);
+    /// XML/HTML attribute names: un-bolded ANSI cyan.
+    pub const MARKUP_ATTR: Style = Style::PLAIN.fg(Color::Cyan);
+    /// XML/HTML attribute values: un-bolded ANSI green.
+    pub const MARKUP_VALUE: Style = Style::PLAIN.fg(Color::Green);
+    /// XML/HTML delimiters (`<`, `>`, `</`, `/>`, `=`): dim.
+    pub const MARKUP_PUNCTUATION: Style = DIM;
+    /// XML/HTML comments, DOCTYPE, and declarations: dim italic.
+    pub const MARKUP_COMMENT: Style = Style::PLAIN.dim().italic();
+    /// XML/HTML character entities (`&amp;`, `&#39;`): un-bolded ANSI magenta.
+    pub const MARKUP_ENTITY: Style = Style::PLAIN.fg(Color::Magenta);
+}
+
+/// Formats a deprecated flag, option, or symbol with [`Style::deprecated`]
+/// strikethrough and an optional replacement hint.
+///
+/// All inputs are scrubbed with [`sanitize`].
+///
+/// # Examples
+///
+/// ```
+/// use seleniumbase_rs::common::color::format_deprecated;
+///
+/// assert_eq!(
+///     format_deprecated("--legacy-mode", Some("--mode"), false),
+///     "--legacy-mode (deprecated, use --mode)"
+/// );
+/// assert_eq!(
+///     format_deprecated("--legacy-mode", None, false),
+///     "--legacy-mode (deprecated)"
+/// );
+/// ```
+#[must_use]
+pub fn format_deprecated(item: &str, replacement: Option<&str>, color: bool) -> String {
+    let clean_item = sanitize(item);
+    let struck = Style::deprecated().paint(&clean_item, color);
+    match replacement {
+        Some(next) => {
+            let clean_next = sanitize(next);
+            format!(
+                "{struck} {}",
+                palette::DIM.paint(format!("(deprecated, use {clean_next})"), color),
+            )
+        }
+        None => format!("{struck} {}", palette::DIM.paint("(deprecated)", color)),
+    }
+}
+
+/// Formats a setting override diagnostic line, marking the key as a global
+/// variable (when uppercase such as `SB_*`) or keyword, underlining the active
+/// overridden value, and dimming the replaced value.
+///
+/// All inputs are scrubbed with [`sanitize`] so untrusted values cannot inject
+/// escape sequences.
+///
+/// # Examples
+///
+/// ```
+/// use seleniumbase_rs::common::color::format_setting_override;
+///
+/// assert_eq!(
+///     format_setting_override("SB_HEADLESS", "false", "true", false),
+///     "SB_HEADLESS: true (overrides false)"
+/// );
+/// ```
+#[must_use]
+pub fn format_setting_override(key: &str, previous: &str, active: &str, color: bool) -> String {
+    let clean_key = sanitize(key);
+    let clean_prev = sanitize(previous);
+    let clean_active = sanitize(active);
+    let key_style = if is_env_var_name(&clean_key) {
+        Style::global_var()
+    } else {
+        Style::keyword()
+    };
+    format!(
+        "{}: {} {}",
+        key_style.paint(&clean_key, color),
+        Style::reassigned().paint(&clean_active, color),
+        palette::DIM.paint(format!("(overrides {clean_prev})"), color),
+    )
+}
+
+/// Formats an auto-detected or inferred diagnostic value (`label: value`)
+/// using [`Style::keyword`] for the label and [`Style::inferred`] for the
+/// inferred value.
+///
+/// All inputs are scrubbed with [`sanitize`].
+///
+/// # Examples
+///
+/// ```
+/// use seleniumbase_rs::common::color::format_inferred_value;
+///
+/// assert_eq!(
+///     format_inferred_value("browser", "chrome 134", false),
+///     "browser: chrome 134"
+/// );
+/// ```
+#[must_use]
+pub fn format_inferred_value(label: &str, value: &str, color: bool) -> String {
+    let clean_label = sanitize(label);
+    let clean_value = sanitize(value);
+    format!(
+        "{}: {}",
+        Style::keyword().paint(&clean_label, color),
+        Style::inferred().paint(&clean_value, color),
+    )
+}
+
+/// Formats an invalid expression diagnostic (`label: expr`) with bold error
+/// emphasis on the label and curly-underlined [`Style::invalid_expr`] on the
+/// offending expression.
+///
+/// All inputs are scrubbed with [`sanitize`].
+///
+/// # Examples
+///
+/// ```
+/// use seleniumbase_rs::common::color::format_invalid_expression;
+///
+/// assert_eq!(
+///     format_invalid_expression("invalid selector", "div[id=", false),
+///     "invalid selector: div[id="
+/// );
+/// ```
+#[must_use]
+pub fn format_invalid_expression(label: &str, expr: &str, color: bool) -> String {
+    let clean_label = sanitize(label);
+    let clean_expr = sanitize(expr);
+    format!(
+        "{}: {}",
+        palette::ERROR.paint(&clean_label, color),
+        Style::invalid_expr().paint(&clean_expr, color),
+    )
+}
+
+/// Returns `true` when `token` looks like an uppercase environment variable
+/// name such as `SB_HEADLESS` or `RUST_BACKTRACE`.
+pub(crate) fn is_env_var_name(token: &str) -> bool {
+    let mut chars = token.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    first.is_ascii_uppercase()
+        && token.contains('_')
+        && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+}
+
+const fn is_ident_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+fn is_highlighted_env_var(token: &str) -> bool {
+    (token.starts_with("SB_") || token.starts_with("RUST_")) && is_env_var_name(token)
+}
+
+/// Splits `text` into segments paired with whether each segment is a highlighted
+/// `SB_*` or `RUST_*` environment variable name.
+fn visit_env_segments<E>(
+    text: &str,
+    mut on_segment: impl FnMut(&str, bool) -> Result<(), E>,
+) -> Result<(), E> {
+    let bytes = text.as_bytes();
+    let mut seg_start = 0;
+    let mut i = 0;
+
+    while i < bytes.len() {
+        if bytes[i].is_ascii_uppercase() && (i == 0 || !is_ident_byte(bytes[i - 1])) {
+            let mut end = i;
+            while end < bytes.len() && is_ident_byte(bytes[end]) {
+                end += 1;
+            }
+            let token = &text[i..end];
+            if is_highlighted_env_var(token) {
+                if seg_start < i {
+                    on_segment(&text[seg_start..i], false)?;
+                }
+                on_segment(token, true)?;
+                seg_start = end;
+            }
+            i = end;
+        } else if let Some(ch) = text[i..].chars().next() {
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+
+    if seg_start < text.len() {
+        on_segment(&text[seg_start..], false)?;
+    }
+    Ok(())
+}
+
+/// Writes `text` into `out`, painting surrounding segments with `base` and
+/// highlighting `SB_*` and `RUST_*` environment variable names with
+/// [`Style::global_var`] (bold + italic), adapted to `caps`.
+///
+/// # Errors
+///
+/// Returns any formatting error from writing to `out`.
+pub fn write_env_highlighted_with(
+    out: &mut impl fmt::Write,
+    text: &str,
+    base: Style,
+    caps: TerminalCaps,
+) -> fmt::Result {
+    if !caps.supports_color() {
+        return out.write_str(text);
+    }
+    visit_env_segments(text, |segment, is_env| {
+        let style = if is_env { Style::global_var() } else { base };
+        style.write_for(out, segment, caps)
+    })
+}
+
+/// Appends `text` into `out`, painting surrounding segments with `base` and
+/// highlighting `SB_*` and `RUST_*` environment variable names with
+/// [`Style::global_var`] (bold + italic), adapted to `caps`.
+pub fn push_env_highlighted_with(out: &mut String, text: &str, base: Style, caps: TerminalCaps) {
+    if !caps.supports_color() {
+        out.push_str(text);
+        return;
+    }
+    let Ok(()) = visit_env_segments::<std::convert::Infallible>(text, |segment, is_env| {
+        let style = if is_env { Style::global_var() } else { base };
+        out.push_str(&style.paint_for(segment, caps));
+        Ok(())
+    });
 }
 
 /// A banner as Python SeleniumBase prints it: `lead` in `lead_style`, then
@@ -793,5 +1447,304 @@ mod tests {
         assert!(colored.contains("\x1b[1;32mseleniumbase_rs::run\x1b[0m"));
         assert!(colored.contains("\x1b[4;36msrc/lib.rs\x1b[0m\x1b[1;33m:10:5\x1b[0m"));
         assert!(!colored.contains('\x07'));
+    }
+
+    #[test]
+    fn semantic_styles_emit_expected_ansi_attributes_and_degrade_to_plain() {
+        // Keyword: bold standard ANSI yellow.
+        assert_eq!(
+            Style::keyword().paint("doctor", true),
+            "\x1b[33;1mdoctor\x1b[0m"
+        );
+        assert_eq!(Style::keyword().paint("doctor", false), "doctor");
+
+        // Singleton: bold standard ANSI cyan, composable with any ANSI colour.
+        assert_eq!(
+            Style::singleton().paint("chrome", true),
+            "\x1b[36;1mchrome\x1b[0m"
+        );
+        assert_eq!(
+            Style::singleton().fg(Color::Green).paint("shield", true),
+            "\x1b[32;1mshield\x1b[0m"
+        );
+        assert_eq!(Style::singleton().paint("chrome", false), "chrome");
+
+        // Global / static / env var: bold + italic standard ANSI magenta, composable.
+        assert_eq!(
+            Style::global_var().paint("SB_HEADLESS", true),
+            "\x1b[35;1;3mSB_HEADLESS\x1b[0m"
+        );
+        assert_eq!(
+            Style::global_var().fg(Color::Blue).paint("SB_PORT", true),
+            "\x1b[34;1;3mSB_PORT\x1b[0m"
+        );
+        assert_eq!(
+            Style::global_var().paint("SB_HEADLESS", false),
+            "SB_HEADLESS"
+        );
+
+        // Inferred value: standard terminal ANSI bright white on subtle ANSI bright-black bg.
+        let inferred = Style::inferred().paint("auto-cdp", true);
+        assert_eq!(inferred, "\x1b[97;100mauto-cdp\x1b[0m");
+        assert_eq!(Style::inferred().paint("auto-cdp", false), "auto-cdp");
+
+        // Invalid expression: standard ANSI red + SGR 4:3 curly underline.
+        let invalid = Style::invalid_expr().paint("div[id=", true);
+        assert_eq!(invalid, "\x1b[31m\x1b[4:3mdiv[id=\x1b[0m");
+        assert_eq!(Style::invalid_expr().escape(), "\x1b[31m\x1b[4:3m");
+        assert_eq!(Style::invalid_expr().paint("div[id=", false), "div[id=");
+
+        // Standalone undercurl without foreground colour.
+        assert_eq!(Style::PLAIN.undercurl().escape(), UNDERCURL);
+        assert_eq!(
+            Style::PLAIN.undercurl().paint("x", true),
+            "\x1b[4:3mx\x1b[0m"
+        );
+        assert!(!Style::PLAIN.undercurl().is_plain());
+        assert!(!Style::PLAIN.italic().is_plain());
+        assert!(!Style::PLAIN.strikethrough().is_plain());
+
+        // Reassigned / overridden value: underline, composable with fg.
+        assert_eq!(
+            Style::reassigned().paint("headed", true),
+            "\x1b[4mheaded\x1b[0m"
+        );
+        assert_eq!(
+            Style::reassigned().fg(Color::Cyan).paint("headed", true),
+            "\x1b[36;4mheaded\x1b[0m"
+        );
+        assert_eq!(Style::reassigned().paint("headed", false), "headed");
+
+        // Deprecated flag / legacy item: strikethrough (SGR 9), composable with dim/fg.
+        assert_eq!(
+            Style::deprecated().paint("--old-flag", true),
+            "\x1b[9m--old-flag\x1b[0m"
+        );
+        assert_eq!(
+            Style::deprecated().dim().paint("--old-flag", true),
+            "\x1b[2;9m--old-flag\x1b[0m"
+        );
+        assert_eq!(Style::deprecated().paint("--old-flag", false), "--old-flag");
+
+        // Typed SemanticRole dispatch matches constructors.
+        assert_eq!(Style::for_role(SemanticRole::Keyword), Style::keyword());
+        assert_eq!(Style::for_role(SemanticRole::Singleton), Style::singleton());
+        assert_eq!(
+            Style::for_role(SemanticRole::GlobalVar),
+            Style::global_var()
+        );
+        assert_eq!(Style::for_role(SemanticRole::Inferred), Style::inferred());
+        assert_eq!(
+            Style::for_role(SemanticRole::InvalidExpr),
+            Style::invalid_expr()
+        );
+        assert_eq!(
+            Style::for_role(SemanticRole::Reassigned),
+            Style::reassigned()
+        );
+        assert_eq!(
+            Style::for_role(SemanticRole::Deprecated),
+            Style::deprecated()
+        );
+        assert_eq!(
+            SemanticRole::Deprecated.paint("--legacy", true),
+            "\x1b[9m--legacy\x1b[0m"
+        );
+    }
+
+    #[test]
+    fn anstream_strips_undercurl_strikethrough_and_ansi_bg_when_never() {
+        let combined = format!(
+            "{} {} {} {} {} {} {}",
+            Style::keyword().paint("cmd", true),
+            Style::singleton().paint("chromium", true),
+            Style::global_var().paint("SB_BROWSER", true),
+            Style::inferred().paint("bidi", true),
+            Style::invalid_expr().paint("div[", true),
+            Style::reassigned().paint("true", true),
+            Style::deprecated().paint("--old", true),
+        );
+        assert!(combined.contains(UNDERCURL), "{combined:?}");
+        assert!(combined.contains("\x1b[97;100m"), "{combined:?}");
+        assert!(combined.contains("\x1b[9m"), "{combined:?}");
+
+        let mut stripped = Vec::new();
+        write_colored(&mut stripped, UseColor::Never.to_anstream(), &combined).unwrap();
+        assert_eq!(
+            String::from_utf8(stripped).unwrap(),
+            "cmd chromium SB_BROWSER bidi div[ true --old"
+        );
+
+        let mut kept = Vec::new();
+        write_colored(&mut kept, UseColor::Always.to_anstream(), &combined).unwrap();
+        assert_eq!(String::from_utf8(kept).unwrap(), combined);
+    }
+
+    #[test]
+    fn use_color_and_env_matrix_respect_no_color_clicolor_and_force() {
+        let xterm = Some(OsStr::new("xterm-256color"));
+        let one = Some(OsStr::new("1"));
+        let zero = Some(OsStr::new("0"));
+        let empty = Some(OsStr::new(""));
+
+        // NO_COLOR beats CLICOLOR_FORCE and TTY.
+        assert!(!color_allowed_with_env(true, one, None, one, xterm));
+        // Empty NO_COLOR does not disable colour.
+        assert!(color_allowed_with_env(true, empty, None, None, xterm));
+        // CLICOLOR_FORCE=1 forces colour on pipes; CLICOLOR_FORCE=0 does not.
+        assert!(color_allowed_with_env(false, None, None, one, xterm));
+        assert!(!color_allowed_with_env(false, None, None, zero, xterm));
+        // CLICOLOR=0 turns colour off on a terminal.
+        assert!(!color_allowed_with_env(true, None, zero, None, xterm));
+        // TERM=dumb disables colour when not forced.
+        assert!(!color_allowed_with_env(
+            true,
+            None,
+            None,
+            None,
+            Some(OsStr::new("dumb"))
+        ));
+
+        // UseColor policy resolution against a non-terminal handle.
+        let file = not_a_terminal();
+        assert!(UseColor::Always.resolve(&file));
+        assert!(!UseColor::Never.resolve(&file));
+        assert!(UseColor::Always.resolve_stdout());
+        assert!(!UseColor::Never.resolve_stdout());
+        assert!(UseColor::Always.resolve_stderr());
+        assert!(!UseColor::Never.resolve_stderr());
+        assert_eq!(
+            anstream::ColorChoice::from(UseColor::Never),
+            anstream::ColorChoice::Never
+        );
+        assert_eq!(
+            anstream::ColorChoice::from(UseColor::Always),
+            anstream::ColorChoice::Always
+        );
+        assert_eq!(
+            anstream::ColorChoice::from(UseColor::Auto),
+            anstream::ColorChoice::Auto
+        );
+    }
+
+    #[test]
+    fn semantic_diagnostic_helpers_sanitize_and_style() {
+        let override_colored = format_setting_override("SB_HEADLESS", "false", "true", true);
+        assert!(override_colored.contains("\x1b[35;1;3mSB_HEADLESS\x1b[0m"));
+        assert!(override_colored.contains("\x1b[4mtrue\x1b[0m"));
+        assert!(override_colored.contains("\x1b[2m(overrides false)\x1b[0m"));
+        assert_eq!(
+            format_setting_override("SB_HEADLESS", "false", "true", false),
+            "SB_HEADLESS: true (overrides false)"
+        );
+
+        let flag_override = format_setting_override("headless", "false", "true", true);
+        assert!(flag_override.contains("\x1b[33;1mheadless\x1b[0m"));
+
+        let inferred_colored = format_inferred_value("driver", "chromedriver 134", true);
+        assert!(inferred_colored.contains("\x1b[33;1mdriver\x1b[0m"));
+        assert!(inferred_colored.contains("\x1b[97;100mchromedriver 134\x1b[0m"));
+        assert_eq!(
+            format_inferred_value("driver", "chromedriver 134", false),
+            "driver: chromedriver 134"
+        );
+
+        let deprecated_colored = format_deprecated("--old", Some("--new"), true);
+        assert!(deprecated_colored.contains("\x1b[9m--old\x1b[0m"));
+        assert!(deprecated_colored.contains("\x1b[2m(deprecated, use --new)\x1b[0m"));
+        assert_eq!(
+            format_deprecated("--old", Some("--new"), false),
+            "--old (deprecated, use --new)"
+        );
+        assert_eq!(
+            format_deprecated("--old", None, false),
+            "--old (deprecated)"
+        );
+
+        let invalid_colored = format_invalid_expression("selector", "div[id=\x1b[2J", true);
+        assert!(invalid_colored.contains(UNDERCURL));
+        assert!(!invalid_colored.contains("\x1b[2J"));
+        assert_eq!(
+            format_invalid_expression("selector", "div[id=", false),
+            "selector: div[id="
+        );
+    }
+
+    #[test]
+    fn truecolor_rgb_and_colored_undercurl_degrade_gracefully_across_terminal_caps() {
+        let rich = Style::PLAIN
+            .fg(Color::Rgb(255, 85, 85))
+            .on(Color::Rgb(30, 40, 50))
+            .undercurl()
+            .underline_color(Color::Rgb(255, 85, 85));
+
+        // True Color terminal: emits 24-bit fg, 24-bit bg, 4:3 undercurl, 58;2 underline colour, and 59 reset.
+        let tc = rich.paint_for("div[", TerminalCaps::TRUECOLOR);
+        assert!(tc.contains("38;2;255;85;85"), "{tc:?}");
+        assert!(tc.contains("48;2;30;40;50"), "{tc:?}");
+        assert!(tc.contains(UNDERCURL), "{tc:?}");
+        assert!(tc.contains("\x1b[58;2;255;85;85m"), "{tc:?}");
+        assert!(tc.ends_with("\x1b[59m\x1b[0m"), "{tc:?}");
+        assert_eq!(strip_ansi(&tc), "div[");
+
+        // 256-colour terminal without undercurl: downgrades RGB to 256-colour and undercurl to plain underline.
+        let c256 = rich.paint_for("div[", TerminalCaps::ANSI256);
+        assert!(c256.contains("38;5;"), "{c256:?}");
+        assert!(c256.contains("48;5;"), "{c256:?}");
+        assert!(!c256.contains("38;2;"), "{c256:?}");
+        assert!(!c256.contains(UNDERCURL), "{c256:?}");
+        assert!(!c256.contains("\x1b[58;"), "{c256:?}");
+        assert_eq!(strip_ansi(&c256), "div[");
+
+        // Basic 16-colour ANSI terminal: downgrades RGB to 16-colour ANSI + standard underline.
+        let c16 = rich.paint_for("div[", TerminalCaps::ANSI16);
+        assert!(c16.contains("\x1b["), "{c16:?}");
+        assert!(!c16.contains("38;2;") && !c16.contains("38;5;"), "{c16:?}");
+        assert!(!c16.contains(UNDERCURL), "{c16:?}");
+        assert_eq!(strip_ansi(&c16), "div[");
+
+        // Plain / piped / NO_COLOR: zero escape sequences.
+        let plain = rich.paint_for("div[", TerminalCaps::PLAIN);
+        assert_eq!(plain, "div[");
+        assert!(!plain.contains('\x1b'));
+
+        // anstream strips 24-bit RGB and coloured undercurl sequences cleanly when Never.
+        let mut stripped = Vec::new();
+        write_colored(&mut stripped, anstream::ColorChoice::Never, &tc).unwrap();
+        assert_eq!(String::from_utf8(stripped).unwrap(), "div[");
+    }
+
+    #[test]
+    fn write_env_highlighted_with_emphasizes_sb_and_rust_vars() {
+        let mut plain = String::new();
+        write_env_highlighted_with(
+            &mut plain,
+            "invalid SB_BROWSER and RUST_LOG=debug",
+            Style::PLAIN,
+            TerminalCaps::PLAIN,
+        )
+        .unwrap();
+        assert_eq!(plain, "invalid SB_BROWSER and RUST_LOG=debug");
+
+        let mut colored = String::new();
+        write_env_highlighted_with(
+            &mut colored,
+            "invalid SB_BROWSER and RUST_LOG=debug",
+            Style::PLAIN,
+            TerminalCaps::ANSI16,
+        )
+        .unwrap();
+        assert!(
+            colored.contains("\x1b[35;1;3mSB_BROWSER\x1b[0m"),
+            "{colored:?}"
+        );
+        assert!(
+            colored.contains("\x1b[35;1;3mRUST_LOG\x1b[0m"),
+            "{colored:?}"
+        );
+        assert_eq!(
+            strip_ansi(&colored),
+            "invalid SB_BROWSER and RUST_LOG=debug"
+        );
     }
 }
