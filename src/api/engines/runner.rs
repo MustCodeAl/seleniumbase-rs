@@ -16,7 +16,6 @@ use futures_util::FutureExt;
 use crate::config::settings::Settings;
 use crate::core::log_helper::TestId;
 use crate::core::test_run::ReportSettings;
-use crate::plugins::observer::Plugins;
 use crate::sb_cdp::{Browser, LaunchOptions, Page};
 #[cfg(feature = "webdriver")]
 use crate::{BaseCase, BrowserConfig};
@@ -27,6 +26,18 @@ pub(crate) enum PanicHook {
     Install,
     #[cfg(test)]
     KeepExisting,
+}
+
+/// Loads active database reporting settings from the process configuration
+/// on the blocking pool when `with_db_reporting` is turned on.
+async fn active_db_report_async() -> Option<(ReportSettings, PathBuf)> {
+    match tokio::task::spawn_blocking(active_db_report).await {
+        Ok(found) => found,
+        Err(error) => {
+            tracing::warn!(%error, "skipping automatic DB reporting: settings task failed");
+            None
+        }
+    }
 }
 
 /// Loads active database reporting settings from the process configuration
@@ -46,47 +57,87 @@ fn active_db_report() -> Option<(ReportSettings, PathBuf)> {
 }
 
 #[cfg(feature = "turso")]
-async fn db_plugins_for(report: &ReportSettings, root: &Path) -> Option<Plugins> {
-    if !report.with_db_reporting {
-        return None;
+struct DbRecorder {
+    store: crate::storage::ResultStore,
+    run: crate::storage::RunId,
+}
+
+#[cfg(feature = "turso")]
+impl DbRecorder {
+    async fn open(report: &ReportSettings, root: &Path) -> Option<Self> {
+        if !report.with_db_reporting {
+            return None;
+        }
+        match report.open_result_store_in(root).await {
+            Ok(Some((store, run))) => Some(Self { store, run }),
+            Ok(None) => None,
+            Err(error) => {
+                tracing::warn!(
+                    %error,
+                    root = %root.display(),
+                    "with_db_reporting is on, but the results database could not be opened; running test without DB recording"
+                );
+                None
+            }
+        }
     }
-    match report.result_store_plugin_in(root).await {
-        Ok(Some(plugin)) => Some(Plugins::new().with(plugin)),
-        Ok(None) => None,
-        Err(error) => {
+
+    async fn record_finished(
+        &self,
+        name: &str,
+        elapsed: std::time::Duration,
+        outcome: &Result<()>,
+    ) {
+        if let Err(error) = self
+            .store
+            .record_outcome(self.run, name, elapsed, outcome)
+            .await
+        {
             tracing::warn!(
                 %error,
-                root = %root.display(),
-                "with_db_reporting is on, but the results database could not be opened; running test without DB recording"
+                test = name,
+                "failed to record test outcome in results database"
             );
-            None
         }
     }
 }
 
 #[cfg(not(feature = "turso"))]
-async fn db_plugins_for(report: &ReportSettings, _root: &Path) -> Option<Plugins> {
-    if report.with_db_reporting {
-        static WARNED: std::sync::Once = std::sync::Once::new();
-        WARNED.call_once(|| {
-            tracing::warn!(
-                "with_db_reporting is on, but seleniumbase-rs was built without the \"turso\" \
-                 feature; add features = [\"turso\"] to its dependency"
-            );
-        });
+struct DbRecorder;
+
+#[cfg(not(feature = "turso"))]
+impl DbRecorder {
+    async fn open(report: &ReportSettings, _root: &Path) -> Option<Self> {
+        if report.with_db_reporting {
+            static WARNED: std::sync::Once = std::sync::Once::new();
+            WARNED.call_once(|| {
+                tracing::warn!(
+                    "with_db_reporting is on, but seleniumbase-rs was built without the \"turso\" \
+                     feature; add features = [\"turso\"] to its dependency"
+                );
+            });
+        }
+        None
     }
-    None
+
+    async fn record_finished(
+        &self,
+        _name: &str,
+        _elapsed: std::time::Duration,
+        _outcome: &Result<()>,
+    ) {
+    }
 }
 
-async fn finish_with_db_plugins(
-    mut plugins: Option<Plugins>,
+async fn finish_with_db_recorder(
+    recorder: Option<DbRecorder>,
     name: &str,
     started: Instant,
     ended: Ended,
 ) -> Result<()> {
-    if let Some(plugins) = plugins.as_mut() {
-        plugins
-            .finished(name, started.elapsed(), ended.outcome())
+    if let Some(recorder) = recorder.as_ref() {
+        recorder
+            .record_finished(name, started.elapsed(), ended.outcome())
             .await;
     }
     ended.finish()
@@ -133,7 +184,7 @@ pub async fn run_browser_test<F>(config: BrowserConfig, test: F) -> Result<()>
 where
     F: AsyncFnOnce(&mut BaseCase) -> Result<()>,
 {
-    if let Some((report, root)) = active_db_report() {
+    if let Some((report, root)) = active_db_report_async().await {
         let name = TestId::current().display;
         return run_browser_test_with_report(&name, config, &report, root, test).await;
     }
@@ -177,24 +228,23 @@ where
     F: AsyncFnOnce(&mut BaseCase) -> Result<()>,
 {
     crate::common::color::install_panic_hook();
-    let mut plugins = db_plugins_for(report, root).await;
-    if let Some(plugins) = plugins.as_mut() {
-        plugins.started(name).await;
-    }
+    let recorder = DbRecorder::open(report, root).await;
     let started = Instant::now();
     let mut sb = match BaseCase::new(config).await {
         Ok(sb) => sb,
         Err(error) => {
-            if let Some(plugins) = plugins.as_mut() {
+            if let Some(recorder) = recorder.as_ref() {
                 let outcome = Err(error);
-                plugins.finished(name, started.elapsed(), &outcome).await;
+                recorder
+                    .record_finished(name, started.elapsed(), &outcome)
+                    .await;
                 return outcome;
             }
             return Err(error);
         }
     };
     let ended = drive(&mut sb, test, no_evidence, close_browser).await;
-    finish_with_db_plugins(plugins, name, started, ended).await
+    finish_with_db_recorder(recorder, name, started, ended).await
 }
 
 /// Launches a Pure CDP browser, runs `test` on its first tab and always closes
@@ -227,7 +277,7 @@ pub async fn run_cdp_test<F>(options: LaunchOptions, test: F) -> Result<()>
 where
     F: AsyncFnOnce(&Page) -> Result<()>,
 {
-    if let Some((report, root)) = active_db_report() {
+    if let Some((report, root)) = active_db_report_async().await {
         let name = TestId::current().display;
         return run_cdp_test_with_report(&name, options, &report, root, test).await;
     }
@@ -265,23 +315,22 @@ async fn run_cdp_test_with_report_inner<F>(
 where
     F: AsyncFnOnce(&Page) -> Result<()>,
 {
-    let mut plugins = db_plugins_for(report, root).await;
-    if let Some(plugins) = plugins.as_mut() {
-        plugins.started(name).await;
-    }
+    let recorder = DbRecorder::open(report, root).await;
     let started = Instant::now();
     let browser = match Browser::launch(options).await {
         Ok(browser) => browser,
         Err(error) => {
-            if let Some(plugins) = plugins.as_mut() {
+            if let Some(recorder) = recorder.as_ref() {
                 let outcome = Err(error);
-                plugins.finished(name, started.elapsed(), &outcome).await;
+                recorder
+                    .record_finished(name, started.elapsed(), &outcome)
+                    .await;
                 return outcome;
             }
             return Err(error);
         }
     };
-    run_cdp_test_on_with_plugins(name, browser, plugins, started, PanicHook::Install, test).await
+    run_cdp_test_on_with_recorder(name, browser, recorder, started, PanicHook::Install, test).await
 }
 
 /// [`run_cdp_test_with_report`] on a browser that is already running (or mocked).
@@ -297,18 +346,15 @@ pub(crate) async fn run_cdp_test_on_with_report<F>(
 where
     F: AsyncFnOnce(&Page) -> Result<()>,
 {
-    let mut plugins = db_plugins_for(report, root).await;
-    if let Some(plugins) = plugins.as_mut() {
-        plugins.started(name).await;
-    }
+    let recorder = DbRecorder::open(report, root).await;
     let started = Instant::now();
-    run_cdp_test_on_with_plugins(name, browser, plugins, started, panic_hook, test).await
+    run_cdp_test_on_with_recorder(name, browser, recorder, started, panic_hook, test).await
 }
 
-async fn run_cdp_test_on_with_plugins<F>(
+async fn run_cdp_test_on_with_recorder<F>(
     name: &str,
     browser: Browser,
-    mut plugins: Option<Plugins>,
+    recorder: Option<DbRecorder>,
     started: Instant,
     panic_hook: PanicHook,
     test: F,
@@ -322,9 +368,11 @@ where
     let mut case = match CdpCase::open(browser).await {
         Ok(case) => case,
         Err(error) => {
-            if let Some(plugins) = plugins.as_mut() {
+            if let Some(recorder) = recorder.as_ref() {
                 let outcome = Err(error);
-                plugins.finished(name, started.elapsed(), &outcome).await;
+                recorder
+                    .record_finished(name, started.elapsed(), &outcome)
+                    .await;
                 return outcome;
             }
             return Err(error);
@@ -337,7 +385,7 @@ where
         CdpCase::close_browser,
     )
     .await;
-    finish_with_db_plugins(plugins, name, started, ended).await
+    finish_with_db_recorder(recorder, name, started, ended).await
 }
 
 /// [`run_cdp_test`] on a browser that is already running (or mocked).

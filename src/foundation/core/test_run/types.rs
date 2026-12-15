@@ -155,10 +155,10 @@ impl ReportSettings {
     }
 
     #[cfg(feature = "turso")]
-    async fn result_store_plugin_in_inner(
+    pub(crate) async fn open_result_store_in(
         &self,
         root: &Path,
-    ) -> Result<Option<crate::plugins::reports::ResultStorePlugin>> {
+    ) -> Result<Option<(crate::storage::ResultStore, crate::storage::RunId)>> {
         if !self.with_db_reporting {
             return Ok(None);
         }
@@ -177,9 +177,18 @@ impl ReportSettings {
             info = info.environment(environment);
         }
         let run = store.start_run(&info).await?;
-        Ok(Some(crate::plugins::reports::ResultStorePlugin::new(
-            store, run,
-        )))
+        Ok(Some((store, run)))
+    }
+
+    #[cfg(feature = "turso")]
+    async fn result_store_plugin_in_inner(
+        &self,
+        root: &Path,
+    ) -> Result<Option<crate::plugins::reports::ResultStorePlugin>> {
+        Ok(self
+            .open_result_store_in(root)
+            .await?
+            .map(|(store, run)| crate::plugins::reports::ResultStorePlugin::new(store, run)))
     }
 
     /// Attaches a [`ResultStorePlugin`](crate::plugins::reports::ResultStorePlugin)

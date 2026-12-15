@@ -1070,8 +1070,14 @@ impl Settings {
         if below.len() > 1 {
             let mut merged_plugins = PluginSelection::new();
             for file_layer in below {
-                if let Ok(single) = Self::extract(&[*file_layer]) {
-                    merged_plugins.merge_over(&single.plugins);
+                match Self::extract(&[*file_layer]) {
+                    Ok(single) => merged_plugins.merge_over(&single.plugins),
+                    Err(error) => {
+                        tracing::debug!(
+                            %error,
+                            "skipping partial settings file layer while merging plugin options"
+                        );
+                    }
                 }
             }
             if plugins_named {

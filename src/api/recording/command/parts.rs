@@ -1,5 +1,7 @@
 //! Canonical command names, legacy aliases, and decomposition back into `(target, value)` parts.
 
+use std::fmt;
+
 use super::model::RecordedCommand;
 
 /// The names that the generators and the replay know an action by, with the
@@ -547,5 +549,19 @@ impl RecordedCommand {
     #[must_use]
     pub fn value(&self) -> Option<String> {
         self.parts().1
+    }
+}
+
+impl fmt::Display for RecordedCommand {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())?;
+        let (target, value) = self.parts();
+        if let Some(target) = target {
+            write!(f, " {target}")?;
+        }
+        if let Some(value) = value {
+            write!(f, " {value:?}")?;
+        }
+        Ok(())
     }
 }

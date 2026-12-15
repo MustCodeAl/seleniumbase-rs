@@ -871,17 +871,3 @@ impl fmt::Display for CommandError {
 }
 
 impl std::error::Error for CommandError {}
-
-impl fmt::Display for RecordedCommand {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.name())?;
-        let (target, value) = self.parts();
-        if let Some(target) = target {
-            write!(f, " {target}")?;
-        }
-        if let Some(value) = value {
-            write!(f, " {value:?}")?;
-        }
-        Ok(())
-    }
-}
