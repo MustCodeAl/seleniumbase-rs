@@ -951,25 +951,41 @@ def _record_file_update(
 
 
 def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted: list[str]) -> None:
-    """Sync `tag = \"vX.Y.Z\"` for seleniumbase-rs crates and `seleniumbase-rs vX.Y.Z` prose pins."""
+    """Sync release tags, badges, AI summaries, and install commands across active docs."""
     if not version:
         return
     candidates: list[pathlib.Path] = []
-    if (root / "README.md").exists():
-        candidates.append(root / "README.md")
+    for rel_extra in (
+        "README.md",
+        "DOCS.md",
+        "contrib/mise/sbrs/README.md",
+        "contrib/tldr/README.md",
+    ):
+        extra = root / rel_extra
+        if extra.exists():
+            candidates.append(extra)
     if (root / "docs").exists():
         candidates.extend(sorted((root / "docs").rglob("*.mdx")))
-    skill_md = root / "plugins" / "seleniumbase-rs" / "skills" / "seleniumbase-rs" / "SKILL.md"
-    if skill_md.exists():
-        candidates.append(skill_md)
+    plugin_bundle_dir = root / "plugins" / "seleniumbase-rs"
+    if plugin_bundle_dir.exists():
+        candidates.extend(sorted(plugin_bundle_dir.rglob("*.md")))
 
     tag_line_re = re.compile(
         r'((?:seleniumbase-rs(?:-cdp|-playwright)?)\s*=\s*\{[^}]*git\s*=\s*"https://github\.com/MustCodeAl/seleniumbase-rs"[^}]*tag\s*=\s*")v[0-9]+\.[0-9]+\.[0-9]+(")'
     )
     cli_tag_re = re.compile(
-        r'(cargo\s+add\s+seleniumbase-rs(?:-cdp|-playwright)?\s[^\n]*--git\s+https://github\.com/MustCodeAl/seleniumbase-rs(?:\s|$)[^\n]*--tag\s+)v[0-9]+\.[0-9]+\.[0-9]+'
+        r'(cargo\s+(?:add|install)\s+[^\n]*--git\s+https://github\.com/MustCodeAl/seleniumbase-rs(?:\s|$)[^\n]*--tag\s+)v[0-9]+\.[0-9]+\.[0-9]+'
     )
+    mise_sbrs_re = re.compile(r"(\bsbrs@)[0-9]+\.[0-9]+\.[0-9]+")
+    mise_cargo_tag_re = re.compile(
+        r"(cargo:https://github\.com/MustCodeAl/seleniumbase-rs@tag:)v[0-9]+\.[0-9]+\.[0-9]+"
+    )
+    ai_summary_re = re.compile(
+        r"((?:Summary for AI exports|Ground truth for AI agents|Set up seleniumbase-rs)\s+\(v)[0-9]+\.[0-9]+\.[0-9]+(\))"
+    )
+    badge_ver_re = re.compile(r'(<Badge color="orange">v)[0-9]+\.[0-9]+\.[0-9]+(</Badge>)')
     prose_ver_re = re.compile(r"(seleniumbase-rs v)[0-9]+\.[0-9]+\.[0-9]+")
+    backtick_paren_ver_re = re.compile(r"(\(`v)[0-9]+\.[0-9]+\.[0-9]+(`\))")
 
     for path in candidates:
         rel = path.relative_to(root).as_posix()
@@ -978,8 +994,40 @@ def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted
         original = path.read_text(encoding="utf-8")
         updated = tag_line_re.sub(rf"\g<1>v{version}\g<2>", original)
         updated = cli_tag_re.sub(rf"\g<1>v{version}", updated)
-        if path == skill_md:
+        updated = mise_sbrs_re.sub(rf"\g<1>{version}", updated)
+        updated = mise_cargo_tag_re.sub(rf"\g<1>v{version}", updated)
+        if rel != "docs/why-rust/benchmarks.mdx":
+            updated = ai_summary_re.sub(rf"\g<1>{version}\g<2>", updated)
+            updated = badge_ver_re.sub(rf"\g<1>{version}\g<2>", updated)
+        if rel.startswith("plugins/seleniumbase-rs/"):
             updated = prose_ver_re.sub(rf"\g<1>{version}", updated)
+            if rel != "plugins/seleniumbase-rs/skills/seleniumbase-rs/references/ecosystem.md":
+                updated = backtick_paren_ver_re.sub(rf"\g<1>{version}\g<2>", updated)
+            if rel.endswith("SKILL.md"):
+                updated = re.sub(
+                    r'(tag\s*=\s*"v)[0-9]+\.[0-9]+\.[0-9]+(")',
+                    rf"\g<1>{version}\g<2>",
+                    updated,
+                )
+        elif rel == "docs/why-rust/comparison.mdx":
+            updated = backtick_paren_ver_re.sub(rf"\g<1>{version}\g<2>", updated)
+            updated = re.sub(
+                r"(This crate is at v)[0-9]+\.[0-9]+\.[0-9]+",
+                rf"\g<1>{version}",
+                updated,
+            )
+        elif rel == "docs/concepts/containers-and-deployment.mdx":
+            updated = re.sub(
+                r"(such as `v)[0-9]+\.[0-9]+\.[0-9]+(`)",
+                rf"\g<1>{version}\g<2>",
+                updated,
+            )
+        elif rel == "contrib/tldr/README.md":
+            updated = re.sub(
+                r"(of version )[0-9]+\.[0-9]+\.[0-9]+",
+                rf"\g<1>{version}",
+                updated,
+            )
         _record_file_update(root, path, original, updated, write, drifted)
 
     llms_txt = root / "llms.txt"
@@ -1031,31 +1079,67 @@ def sync_plugin_rev_refs(
     """Keep all 40-char seleniumbase-rs-plugins git rev references and version pins synced to Cargo.toml."""
     if not rev:
         return
-    scan_dirs = [root / "docs" / "plugins", root / "docs" / "guides"]
+    plugin_semver = (
+        f"{plugin_version}.0"
+        if plugin_version and plugin_version.count(".") == 1
+        else plugin_version
+    )
+    candidates: list[pathlib.Path] = []
+    for base in (root / "docs" / "plugins", root / "docs" / "guides"):
+        if base.exists():
+            candidates.extend(sorted(base.rglob("*.mdx")))
+    for extra in (
+        root / "docs" / "README.mdx",
+        root / "plugins" / "seleniumbase-rs" / "skills" / "seleniumbase-rs" / "references" / "ecosystem.md",
+    ):
+        if extra.exists():
+            candidates.append(extra)
+
     rev_line_re = re.compile(r"([0-9a-f]{40})")
     host_ver_re = re.compile(r'(\(version `)([0-9]+\.[0-9]+)(`\)\.)')
-    for base in scan_dirs:
-        if not base.exists():
-            continue
-        for path in sorted(base.rglob("*.mdx")):
-            rel = path.relative_to(root).as_posix()
-            original = path.read_text(encoding="utf-8")
-            new_lines: list[str] = []
-            changed = False
-            for line in original.splitlines(keepends=True):
-                if ("rev" in line or "seleniumbase-rs-plugins" in line) and rev not in line:
-                    updated_line = rev_line_re.sub(rev, line)
-                    if updated_line != line:
-                        changed = True
-                        line = updated_line
-                if plugin_version and rel == "docs/plugins/api/host.mdx":
-                    updated_line = host_ver_re.sub(rf"\g<1>{plugin_version}\g<3>", line)
-                    if updated_line != line:
-                        changed = True
-                        line = updated_line
-                new_lines.append(line)
-            if changed:
-                _record_file_update(root, path, original, "".join(new_lines), write, drifted)
+    plugin_tag_re = re.compile(
+        r'(seleniumbase-rs-plugins(?:"|\s)[^\n]*(?:tag\s*=\s*"|--tag\s+)v)[0-9]+\.[0-9]+\.[0-9]+'
+    )
+    plugin_paren_re = re.compile(
+        r"(`seleniumbase-rs-plugins`\s+\(`?v)[0-9]+\.[0-9]+\.[0-9]+(`?\))"
+    )
+    plugin_crate_ver_re = re.compile(
+        r"((?:`?seleniumbase-rs-plugin`?\s+|crate\s+`?))[0-9]+\.[0-9]+\.[0-9]+"
+    )
+    plugin_list_ver_re = re.compile(r"^(\s*(?:block-resources|shield)\s+)[0-9]+\.[0-9]+\.[0-9]+(\s*)$")
+
+    for path in candidates:
+        rel = path.relative_to(root).as_posix()
+        original = path.read_text(encoding="utf-8")
+        new_lines: list[str] = []
+        changed = False
+        for line in original.splitlines(keepends=True):
+            updated_line = line
+            if (
+                rel.startswith(("docs/plugins/", "docs/guides/"))
+                and any(
+                    tok in updated_line
+                    for tok in ("rev", "seleniumbase-rs-plugins", "crate", "Cargo.toml", "repository")
+                )
+                and rev not in updated_line
+            ):
+                updated_line = rev_line_re.sub(rev, updated_line)
+            if plugin_version and rel == "docs/plugins/api/host.mdx":
+                updated_line = host_ver_re.sub(rf"\g<1>{plugin_version}\g<3>", updated_line)
+            if plugin_semver:
+                updated_line = plugin_tag_re.sub(rf"\g<1>{plugin_semver}", updated_line)
+                updated_line = plugin_paren_re.sub(rf"\g<1>{plugin_semver}\g<2>", updated_line)
+                if rel.startswith("docs/plugins/"):
+                    updated_line = plugin_crate_ver_re.sub(rf"\g<1>{plugin_semver}", updated_line)
+                    updated_line = plugin_list_ver_re.sub(
+                        rf"\g<1>{plugin_semver}\g<2>", updated_line
+                    )
+            if updated_line != line:
+                changed = True
+                line = updated_line
+            new_lines.append(line)
+        if changed:
+            _record_file_update(root, path, original, "".join(new_lines), write, drifted)
 
 
 def check_stale_docs(root: pathlib.Path) -> list[str]:

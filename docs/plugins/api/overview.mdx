@@ -4,7 +4,7 @@ sidebarTitle: "Overview"
 description: "Every public item of seleniumbase-rs-plugin, the browser-plugin API of seleniumbase-rs, its testing crate and the host side in seleniumbase-rs, with exact signatures and examples."
 ---
 
-<Badge color="blue">Feature: plugins</Badge> <Badge color="gray" stroke>seleniumbase-rs-plugin 0.13.0</Badge>
+<Badge color="blue">Feature: plugins</Badge> <Badge color="gray" stroke>seleniumbase-rs-plugin 0.14.0</Badge>
 
 The browser-plugin API of seleniumbase-rs is the crate `seleniumbase-rs-plugin`
 in the [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)
@@ -12,7 +12,7 @@ repository. A plugin is a type that implements its `Plugin` trait; a
 `PluginSet` holds the plugins a program uses, checks them and calls their
 hooks; seleniumbase-rs calls the set from both of its engines. These pages
 document the public items at the revision seleniumbase-rs pins,
-`0787189fe6fcc45c810f2e2cf41cf0058b653647` (crate `0.13.0`), as the code defines
+`8b9461df96cc701c6e069ceb505c38053e60a83d` (crate `0.14.0`), as the code defines
 it. The extended hooks are listed under
 [Navigation, network, context, and task hooks](/plugins/api/plugin-trait#navigation-network-context-and-task-hooks).
 Navigation, the network and tasks have their own pages. Browser contexts and
@@ -110,7 +110,7 @@ sb.quit().await?;
 
 <Visibility for="agents">
 
-Summary for AI agents. Crate `seleniumbase-rs-plugin` 0.13.0 (git https://github.com/MustCodeAl/seleniumbase-rs-plugins, rev 8b9461df96cc701c6e069ceb505c38053e60a83d), re-exported by seleniumbase-rs as `seleniumbase_rs::plugin_api` (feature `plugins`). Items: `Plugin` (trait; only `name` required; hooks `before_launch(&mut LaunchSettings)`, `on_browser(&dyn BrowserHandle)`, `on_page_created(&dyn PageHandle)`, `on_close()`, `before_context`, `on_context_created`, `on_context_closed`, `before_navigate`, `after_navigate`, `on_request`, `on_response`, `on_protocol_event`, `before_close`, `on_test_start`, `on_test_end`; declarations `dependencies`, `requirements`, `metadata`, `per_launch`, `packages`, `network`, `protocol_events`, `task`, `job_runner`; see the plugin-trait page), `Result<T>`, `PluginError`, `PluginSet`, `AuditRow`, `LaunchContext`, `LaunchSettings`, `ProfileView`, `Engine`, `BrowserFamily`, `WebRtcPolicy`, `BrowserHandle`, `PageHandle`, `Requirements`, `Package`, `Configurable`, `Descriptor`, `PluginSpec`, `Registry`, `Metadata`, `Category`, `Phase`, `Seals`, `Budgets`, `Capability`, `CapabilitySet`, `HostScope`, `NetScope`, `PathScope`, `RawKind`, `Risk`, `Enforcement`, `ParseCapabilityError`, `HostInfo`, `HostKind`, `ExtensionWorker`, module `switch_policy`, and the `async_trait` macro. Test crate `seleniumbase-rs-plugin-testing`: `RecordingPage`, `RecordingBrowser`, `Call`, `block_on`, `block_on_advancing`, `ManualTimer`, `VecSink`. Host side in seleniumbase-rs: `LaunchOptionsBuilder::plugins`/`plugins_named`/`plugin_selection`, `BrowserConfigBuilder::plugins`/`plugins_named`/`plugin_selection`, `Browser::connect_with_plugins`, `plugin_host::builtin_registry`/`build`/`build_with`, `config::plugins::PluginSelection`, `PLUGINS_ENV` (`SB_PLUGINS`), `cli::plugin_cmd`, `ErrorKind::Plugin`.
+Summary for AI agents. Crate `seleniumbase-rs-plugin` 0.14.0 (git https://github.com/MustCodeAl/seleniumbase-rs-plugins, rev 8b9461df96cc701c6e069ceb505c38053e60a83d), re-exported by seleniumbase-rs as `seleniumbase_rs::plugin_api` (feature `plugins`). Items: `Plugin` (trait; only `name` required; hooks `before_launch(&mut LaunchSettings)`, `on_browser(&dyn BrowserHandle)`, `on_page_created(&dyn PageHandle)`, `on_close()`, `before_context`, `on_context_created`, `on_context_closed`, `before_navigate`, `after_navigate`, `on_request`, `on_response`, `on_protocol_event`, `before_close`, `on_test_start`, `on_test_end`; declarations `dependencies`, `requirements`, `metadata`, `per_launch`, `packages`, `network`, `protocol_events`, `task`, `job_runner`; see the plugin-trait page), `Result<T>`, `PluginError`, `PluginSet`, `AuditRow`, `LaunchContext`, `LaunchSettings`, `ProfileView`, `Engine`, `BrowserFamily`, `WebRtcPolicy`, `BrowserHandle`, `PageHandle`, `Requirements`, `Package`, `Configurable`, `Descriptor`, `PluginSpec`, `Registry`, `Metadata`, `Category`, `Phase`, `Seals`, `Budgets`, `Capability`, `CapabilitySet`, `HostScope`, `NetScope`, `PathScope`, `RawKind`, `Risk`, `Enforcement`, `ParseCapabilityError`, `HostInfo`, `HostKind`, `ExtensionWorker`, module `switch_policy`, and the `async_trait` macro. Test crate `seleniumbase-rs-plugin-testing`: `RecordingPage`, `RecordingBrowser`, `Call`, `block_on`, `block_on_advancing`, `ManualTimer`, `VecSink`. Host side in seleniumbase-rs: `LaunchOptionsBuilder::plugins`/`plugins_named`/`plugin_selection`, `BrowserConfigBuilder::plugins`/`plugins_named`/`plugin_selection`, `Browser::connect_with_plugins`, `plugin_host::builtin_registry`/`build`/`build_with`, `config::plugins::PluginSelection`, `PLUGINS_ENV` (`SB_PLUGINS`), `cli::plugin_cmd`, `ErrorKind::Plugin`.
 
 </Visibility>
 
@@ -148,7 +148,7 @@ cargo add --dev seleniumbase-rs-plugin-testing --git https://github.com/MustCode
 
 seleniumbase-rs takes `seleniumbase-rs-plugin` and
 `seleniumbase-rs-plugins-builtin` from one git URL at one `rev`,
-`0787189fe6fcc45c810f2e2cf41cf0058b653647`. Cargo counts the same repository
+`8b9461df96cc701c6e069ceb505c38053e60a83d`. Cargo counts the same repository
 under another reference (a branch, a tag, another `rev`) as another source, so a
 plugin crate pinned differently builds a second copy of the API, and its
 `Plugin` is not the trait seleniumbase-rs calls. See

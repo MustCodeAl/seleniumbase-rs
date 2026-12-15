@@ -801,6 +801,20 @@ mod on_a_temporary_home {
 
         for id in all_clients {
             let install = machine.run(&["install", "--output-dir", out_str, id]);
+            if cfg!(target_os = "linux") && id == "claude-desktop" {
+                assert_eq!(
+                    install.status.code(),
+                    Some(2),
+                    "{id} should refuse on Linux: {}",
+                    text(&install.stderr)
+                );
+                assert!(
+                    text(&install.stderr).contains("macOS and Windows only"),
+                    "unexpected stderr for {id} on Linux: {}",
+                    text(&install.stderr)
+                );
+                continue;
+            }
             assert_eq!(
                 install.status.code(),
                 Some(0),
