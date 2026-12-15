@@ -68,3 +68,9 @@ WebDriver BiDi provides bidirectional event streaming and network interception a
 | `bidi_continue_request(request)` | `Result<()>` | Continues an intercepted network request unmodified via BiDi `network.continueRequest`. |
 | `bidi_continue_response(request)` | `Result<()>` | Continues an intercepted response unmodified via BiDi `network.continueResponse`. |
 | `bidi_fail_request(request)` | `Result<()>` | Fails an intercepted request with network error via BiDi `network.failRequest`. |
+| `bidi_add_preload_script(function_declaration)` | `Result<PreloadScriptId>` | Registers a BiDi preload script evaluated before page scripts in new documents (`script.addPreloadScript`). |
+| `bidi_remove_preload_script(script)` | `Result<()>` | Removes a previously registered BiDi preload script (`script.removePreloadScript`). |
+| `bidi_set_geolocation_override(coordinates)` | `Result<()>` | Sets or clears (`None`) a BiDi geolocation override (`Option<GeolocationCoordinates>`). |
+| `bidi_set_locale_override(locale)` | `Result<()>` | Sets or clears (`None`) a BiDi locale override (`Option<&str>`). |
+| `bidi_set_forced_colors_mode_theme_override(theme)` | `Result<()>` | Sets or clears (`None`) a BiDi `forced-colors` media theme override (`Option<ForcedColorsModeTheme>`). |
+| `bidi_continue_with_auth(request, action)` | `Result<()>` | Resolves a BiDi HTTP auth challenge (`RequestId`, `AuthAction` / `AuthCredentials`). |

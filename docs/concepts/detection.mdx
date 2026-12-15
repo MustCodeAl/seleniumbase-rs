@@ -483,14 +483,11 @@ In the pure CDP engine you hand the fingerprint to the launch options, and every
 tab the browser opens gets it, or apply it to one tab:
 
 ```rust,ignore src/main.rs
-use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
-use seleniumbase_rs::{Fingerprint, OsType};
+use seleniumbase_rs_stealth::prelude::*;
 
 let fingerprint = Fingerprint::randomized(OsType::Windows, 42);
-let browser = Browser::launch(
-    LaunchOptions::builder().fingerprint(&fingerprint).build()?,
-)
-.await?;
+let options = LaunchOptions::builder().build().with_fingerprint(&fingerprint)?;
+let browser = CdpBrowser::launch(options).await?;
 let page = browser.default_page().await?;
 page.goto("https://example.com").await?;
 ```
