@@ -158,8 +158,8 @@ impl TestRun {
     }
 
     /// Hears about every test that starts or ends from now on.
-    pub fn add_sink(&self, sink: Arc<dyn RunSink>) {
-        crate::common::poison::locked(&self.state.sinks).push(sink);
+    pub fn add_sink(&self, sink: impl RunSink + 'static) {
+        crate::common::poison::locked(&self.state.sinks).push(Arc::new(sink));
     }
 
     pub(super) fn sinks(&self) -> Vec<Arc<dyn RunSink>> {

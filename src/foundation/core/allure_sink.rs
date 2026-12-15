@@ -398,6 +398,7 @@ static ATTEMPTS: Mutex<BTreeMap<(PathBuf, String), Attempt>> = Mutex::new(BTreeM
 
 /// Writes the results of a run in the Allure format. See the [module](self)
 /// documentation.
+#[derive(Clone)]
 pub struct AllureSink {
     dir: PathBuf,
     now: Clock,
@@ -588,7 +589,7 @@ fn write_environment(dir: &Path) -> io::Result<()> {
 
 /// Creates an [`AllureSink`] when `allure_dir` is set, resolving a relative
 /// path under `root`.
-pub(crate) fn attach_dir(allure_dir: Option<&Path>, root: &Path) -> Option<Arc<AllureSink>> {
+pub(crate) fn attach_dir(allure_dir: Option<&Path>, root: &Path) -> Option<AllureSink> {
     let dir = allure_dir?;
     let dir = if dir.is_absolute() {
         dir.to_path_buf()
@@ -596,7 +597,7 @@ pub(crate) fn attach_dir(allure_dir: Option<&Path>, root: &Path) -> Option<Arc<A
         root.join(dir)
     };
     match AllureSink::try_new(&dir) {
-        Ok(sink) => Some(Arc::new(sink)),
+        Ok(sink) => Some(sink),
         Err(error) => {
             tracing::warn!(%error, dir = %dir.display(), "the Allure results folder cannot be used");
             None

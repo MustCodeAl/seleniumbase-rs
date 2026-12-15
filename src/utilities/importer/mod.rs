@@ -16,8 +16,8 @@
 //! fixtures other than the page) is kept in place as a
 //! placeholder comment (`playwright` or `puppeteer`) with an
 //! [`ImportDiagnostic`] naming its line, so nothing is dropped silently;
-//! [`ScriptImport::is_complete`] is then `false`. `docs/playwright-migration.md`
-//! and `docs/puppeteer-migration.md` list every mapping.
+//! [`ScriptImport::is_complete`] is then `false`. `docs/guides/migrate/playwright.mdx`
+//! and `docs/guides/migrate/puppeteer.mdx` list every mapping.
 //!
 //! The input is untrusted. It is read by a small hand-written tokenizer and
 //! parser with bounded nesting and size, and text from it reaches the Rust only

@@ -10,12 +10,9 @@
 //!
 //! [Allure 2 results format]: https://allurereport.org/docs/how-it-works-test-result-file/
 
-use std::sync::Arc;
-
 pub use super::allure_sink::{
     AllureSink, AllureStatus, Clock, ENVIRONMENT_FILE, FRAMEWORK, IdSource,
 };
-use crate::core::report_helper::RunSink;
 use crate::core::test_run::TestRun;
 
 /// Adds an [`AllureSink`] to `run` when the run's settings name a results
@@ -25,8 +22,8 @@ use crate::core::test_run::TestRun;
 ///
 /// [`TestRun::open`] calls this, so a run needs no other set-up.
 #[must_use]
-pub fn attach(run: &TestRun) -> Option<Arc<AllureSink>> {
+pub fn attach(run: &TestRun) -> Option<AllureSink> {
     let sink = super::allure_sink::attach_dir(run.settings().allure_dir.as_deref(), run.root())?;
-    run.add_sink(Arc::clone(&sink) as Arc<dyn RunSink>);
+    run.add_sink(sink.clone());
     Some(sink)
 }

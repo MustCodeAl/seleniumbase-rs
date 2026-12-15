@@ -113,6 +113,7 @@ pub mod core;
 pub mod drivers;
 #[path = "foundation/error/mod.rs"]
 pub mod error;
+pub mod firefox_bidi;
 #[path = "foundation/js_code/mod.rs"]
 pub mod js_code;
 #[path = "foundation/json.rs"]

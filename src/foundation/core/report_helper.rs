@@ -54,6 +54,16 @@ pub trait RunSink: Send + Sync {
     fn finished(&self, finished: &FinishedTest<'_>);
 }
 
+impl<T: RunSink + ?Sized> RunSink for std::sync::Arc<T> {
+    fn started(&self, test: &TestId) {
+        (**self).started(test);
+    }
+
+    fn finished(&self, finished: &FinishedTest<'_>) {
+        (**self).finished(finished);
+    }
+}
+
 /// A test that ended, as a [`RunSink`] sees it.
 #[derive(Debug)]
 #[non_exhaustive]

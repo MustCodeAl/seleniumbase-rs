@@ -5,8 +5,7 @@
 //! * `tracing-subscriber` for human-readable or JSON logs.
 //! * `tracing-log` to capture legacy `log` records as tracing events.
 //! * JSON lines, from `tracing-subscriber`'s own JSON formatter.
-//! * `tracing-timing` (when the `full-tracing` feature is enabled) for
-//!   histogram timing of spans/events.
+//! * Lightweight span-duration timing layer (when the `full-tracing` feature is enabled).
 //!
 //! Logs go to standard error, never to standard output. Standard output is for
 //! what a program produces: the answer of an `sbrs` command, or the JSON-RPC
@@ -196,11 +195,47 @@ pub fn init_tracing_json() {
 }
 
 #[cfg(feature = "full-tracing")]
-fn timing_layer() -> tracing_timing::TimingLayer {
-    tracing_timing::Builder::default().layer(|| {
-        tracing_timing::Histogram::new_with_max(1_000_000_000, 2)
-            .expect("failed to create timing histogram")
-    })
+struct SpanStarted(std::time::Instant);
+
+#[cfg(feature = "full-tracing")]
+struct SpanTimingLayer;
+
+#[cfg(feature = "full-tracing")]
+impl<S> Layer<S> for SpanTimingLayer
+where
+    S: tracing::Subscriber + for<'span> LookupSpan<'span>,
+{
+    fn on_new_span(
+        &self,
+        _attrs: &tracing::span::Attributes<'_>,
+        id: &tracing::span::Id,
+        ctx: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        if let Some(span) = ctx.span(id) {
+            span.extensions_mut()
+                .insert(SpanStarted(std::time::Instant::now()));
+        }
+    }
+
+    fn on_close(&self, id: tracing::span::Id, ctx: tracing_subscriber::layer::Context<'_, S>) {
+        if let Some(span) = ctx.span(&id)
+            && let Some(started) = span.extensions().get::<SpanStarted>()
+        {
+            tracing::trace!(
+                span = span.name(),
+                elapsed_us = started.0.elapsed().as_micros(),
+                "span closed"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "full-tracing")]
+fn timing_layer<S>() -> impl Layer<S>
+where
+    S: tracing::Subscriber + for<'span> LookupSpan<'span>,
+{
+    SpanTimingLayer
 }
 
 /// Initialize tracing with a custom [`EnvFilter`] string.

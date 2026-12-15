@@ -21,7 +21,9 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::types::{BrowserSource, DEFAULT_STARTUP_TIMEOUT, ProfileMode, Proxy, Redacted};
+use super::types::{
+    BrowserSource, DEFAULT_STARTUP_TIMEOUT, ProfileMode, Proxy, Redacted, WorkerOverrides,
+};
 use crate::base::kind::Browser;
 use crate::base::options::{
     DeviceMetrics, LaunchSwitch, PacUrl, ProxyAddress, ProxyBypassList, VirtualDisplay,
@@ -100,6 +102,8 @@ pub(super) struct Layer {
     pub(super) disable_features: Vec<String>,
     pub(super) enable_features: Vec<String>,
     pub(super) host_resolver_rules: Vec<String>,
+    pub(super) worker_init_scripts: Vec<String>,
+    pub(super) worker_overrides: Option<WorkerOverrides>,
     /// Plugins named rather than built, added to the set by `resolve`.
     #[cfg(feature = "plugins")]
     pub(super) selection: crate::base::plugins::PluginSelection,
@@ -158,6 +162,8 @@ impl Layer {
             disable_features: joined(lower.disable_features, self.disable_features),
             enable_features: joined(lower.enable_features, self.enable_features),
             host_resolver_rules: joined(lower.host_resolver_rules, self.host_resolver_rules),
+            worker_init_scripts: joined(lower.worker_init_scripts, self.worker_init_scripts),
+            worker_overrides: self.worker_overrides.or(lower.worker_overrides),
             #[cfg(feature = "plugins")]
             selection,
         }
@@ -398,6 +404,8 @@ pub(super) struct AssembledOptions {
     pub(super) extensions: Vec<PathBuf>,
     pub(super) prefs: Map<String, Value>,
     pub(super) host_resolver_rules: Vec<String>,
+    pub(super) worker_init_scripts: Vec<String>,
+    pub(super) worker_overrides: Option<WorkerOverrides>,
     pub(super) disable_features: Vec<String>,
     pub(super) enable_features: Vec<String>,
     pub(super) disable_quic: bool,
@@ -552,6 +560,8 @@ impl Layers {
             disable_features,
             mut enable_features,
             host_resolver_rules,
+            worker_init_scripts,
+            worker_overrides,
             ..
         } = merged;
 
@@ -595,6 +605,8 @@ impl Layers {
             extensions,
             prefs: merged_prefs,
             host_resolver_rules,
+            worker_init_scripts,
+            worker_overrides,
             disable_features,
             enable_features,
             disable_quic: false,

@@ -425,6 +425,11 @@ async fn start_core(core: &BrowserCore) -> Result<(), SeleniumBaseError> {
     if core.inner().auth.has_launch_credentials() {
         core.ensure_proxy_auth();
     }
+    if !core.inner().options.worker_init_scripts.is_empty()
+        || core.inner().options.worker_overrides.is_some()
+    {
+        core.ensure_target_auto_attach().await?;
+    }
     for dir in &core.inner().options.extensions {
         let loaded = core
             .execute(

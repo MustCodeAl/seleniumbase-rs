@@ -1,20 +1,26 @@
 //! Minimal loopback W3C WebDriver mock server shared across test suites.
 
+#[cfg(test)]
 use std::io::{Read, Write};
+#[cfg(test)]
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
 /// The key W3C WebDriver gives an element reference.
+#[cfg(test)]
 const ELEMENT_KEY: &str = "element-6066-11e4-a52e-4f735466cecf";
 
 /// An element reference for the element with `id`.
+#[cfg(test)]
 pub fn element(id: &str) -> Value {
     json!({ ELEMENT_KEY: id })
 }
 
 /// What the server answers a command with.
+#[cfg(test)]
+#[derive(Debug)]
 pub enum Reply {
     /// The command succeeded and returned this `value`.
     Value(Value),
@@ -23,6 +29,7 @@ pub enum Reply {
 }
 
 /// A request the server received.
+#[cfg(test)]
 #[derive(Clone, Debug)]
 pub struct Seen {
     pub method: String,
@@ -32,11 +39,14 @@ pub struct Seen {
 }
 
 /// The running mock W3C WebDriver server.
+#[cfg(test)]
+#[derive(Debug)]
 pub struct MockWebDriver {
     url: String,
     seen: Arc<Mutex<Vec<Seen>>>,
 }
 
+#[cfg(test)]
 impl MockWebDriver {
     /// Starts the server. `capabilities` is what a new session reports.
     pub fn start(
@@ -86,6 +96,7 @@ impl MockWebDriver {
 }
 
 /// Starts a [`MockWebDriver`] backed by shared `state` answered by `answer`.
+#[cfg(test)]
 pub fn start_with<F: Send + 'static>(
     state: F,
     answer: fn(&mut F, &Seen) -> Reply,
@@ -99,6 +110,7 @@ pub fn start_with<F: Send + 'static>(
 }
 
 /// Reads one request, answers it, and closes the connection.
+#[cfg(test)]
 fn answer(
     mut stream: TcpStream,
     seen: &Mutex<Vec<Seen>>,
@@ -140,6 +152,7 @@ fn answer(
 }
 
 /// The method, target and JSON body of the request on `stream`.
+#[cfg(test)]
 fn read_request(stream: &mut TcpStream) -> Option<(String, String, Value)> {
     let mut buffer = Vec::new();
     let mut chunk = [0_u8; 4096];
@@ -172,21 +185,24 @@ fn read_request(stream: &mut TcpStream) -> Option<(String, String, Value)> {
     Some((method, target, body))
 }
 
-#[cfg(feature = "webdriver")]
+#[cfg(any(test, feature = "test-util", feature = "webdriver"))]
 type BidiResponder =
     Arc<dyn Fn(&SeenBidiCommand) -> Result<Value, (&'static str, &'static str)> + Send + Sync>;
 
 /// Recorded WebDriver BiDi JSON-RPC command frame received by [`MockBidiServer`].
-#[cfg(feature = "webdriver")]
+#[cfg(any(test, feature = "test-util", feature = "webdriver"))]
 #[derive(Clone, Debug)]
 pub struct SeenBidiCommand {
+    /// JSON-RPC command identifier.
     pub id: u64,
+    /// BiDi method name.
     pub method: String,
+    /// BiDi command parameters.
     pub params: Value,
 }
 
 /// Minimal loopback WebDriver BiDi WebSocket server for offline tests.
-#[cfg(feature = "webdriver")]
+#[cfg(any(test, feature = "test-util", feature = "webdriver"))]
 pub struct MockBidiServer {
     url: String,
     seen: Arc<Mutex<Vec<SeenBidiCommand>>>,
@@ -194,10 +210,11 @@ pub struct MockBidiServer {
     connections: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>>,
 }
 
-#[cfg(feature = "webdriver")]
+#[cfg(any(test, feature = "test-util", feature = "webdriver"))]
 impl MockBidiServer {
     /// Starts a loopback WebSocket server accepting BiDi commands and passing each
     /// [`SeenBidiCommand`] to `respond`, which returns `Ok(result)` or `Err((error_code, message))`.
+    #[expect(clippy::expect_used, reason = "loopback test BiDi server")]
     pub async fn start(
         respond: impl Fn(&SeenBidiCommand) -> Result<Value, (&'static str, &'static str)>
         + Send
@@ -266,7 +283,7 @@ impl MockBidiServer {
                         };
                         let reply = respond(&command);
                         let reply_id = command.id;
-                        seen.lock().expect("BiDi command log").push(command);
+                        crate::common::poison::locked(&seen).push(command);
                         let payload = match reply {
                             Ok(result) => json!({
                                 "type": "success",
@@ -289,10 +306,7 @@ impl MockBidiServer {
                         }
                     }
                 });
-                connections_clone
-                    .lock()
-                    .expect("BiDi connection list")
-                    .push(conn_task);
+                crate::common::poison::locked(&connections_clone).push(conn_task);
             }
         });
 
@@ -305,26 +319,32 @@ impl MockBidiServer {
     }
 
     /// WebSocket URL (`ws://127.0.0.1:<port>`) suitable for `webSocketUrl` capabilities.
+    #[must_use]
     pub fn url(&self) -> &str {
         &self.url
     }
 
     /// All BiDi commands received so far, oldest first.
+    #[must_use]
     pub fn commands(&self) -> Vec<SeenBidiCommand> {
-        self.seen.lock().expect("BiDi command log").clone()
+        crate::common::poison::locked(&self.seen).clone()
     }
 }
 
-#[cfg(feature = "webdriver")]
+#[cfg(any(test, feature = "test-util", feature = "webdriver"))]
+impl std::fmt::Debug for MockBidiServer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MockBidiServer")
+            .field("url", &self.url)
+            .finish_non_exhaustive()
+    }
+}
+
+#[cfg(any(test, feature = "test-util", feature = "webdriver"))]
 impl Drop for MockBidiServer {
     fn drop(&mut self) {
         self.task.abort();
-        for handle in self
-            .connections
-            .lock()
-            .expect("BiDi connection list")
-            .drain(..)
-        {
+        for handle in crate::common::poison::locked(&self.connections).drain(..) {
             handle.abort();
         }
     }

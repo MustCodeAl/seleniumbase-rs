@@ -49,6 +49,7 @@ mod mcp_http;
 #[path = "mcp/mcp_pagetools.rs"]
 mod mcp_pagetools;
 mod mcp_tool_lists;
+mod multi_browser_verification;
 #[path = "config_policy/no_deprecated.rs"]
 mod no_deprecated;
 #[path = "config_policy/parity.rs"]

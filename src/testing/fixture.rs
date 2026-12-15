@@ -232,8 +232,8 @@ impl Sb {
     /// Has `finalizer` told how every attempt of the test ended, with the page
     /// still open.
     #[must_use]
-    pub fn finalizer(mut self, finalizer: Arc<dyn Finalizer>) -> Self {
-        self.config.finalizers.push(finalizer);
+    pub fn finalizer(mut self, finalizer: impl Finalizer + 'static) -> Self {
+        self.config.finalizers.push(Arc::new(finalizer));
         self
     }
 
@@ -384,8 +384,8 @@ impl SbCdp {
 
     /// As `Sb::finalizer`.
     #[must_use]
-    pub fn finalizer(mut self, finalizer: Arc<dyn Finalizer>) -> Self {
-        self.config.finalizers.push(finalizer);
+    pub fn finalizer(mut self, finalizer: impl Finalizer + 'static) -> Self {
+        self.config.finalizers.push(Arc::new(finalizer));
         self
     }
 

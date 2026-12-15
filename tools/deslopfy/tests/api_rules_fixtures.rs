@@ -14,3 +14,14 @@ fn api_guideline_rule_fixtures_pass() {
         problems.join("\n")
     );
 }
+
+#[test]
+fn smart_ptr_in_pub_sig_is_default_tier() {
+    let checks = api_rules::checks();
+    let rule = checks
+        .iter()
+        .flat_map(|c| c.rules())
+        .find(|r| r.name == "api-smart-ptr-in-pub-sig")
+        .expect("api-smart-ptr-in-pub-sig rule must be registered");
+    assert_eq!(rule.tier, deslopfy::Tier::Default);
+}
