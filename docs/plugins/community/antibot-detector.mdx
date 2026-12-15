@@ -52,3 +52,37 @@ Attach `AntibotDetector` to a `PluginSet` and run its `antibot-detector` task, w
 
 - **Plugin name**: `"antibot-detector"` (`antibot_detector::NAME`)
 - **Declared capabilities**: `Capability::PageEvaluate`, `Capability::Task`
+
+```rust,no_run
+use antibot_detector::AntibotDetector;
+use seleniumbase_rs::plugin_api::{NoPrompt, NullSink, PluginSet};
+use seleniumbase_rs::plugin_host::run_task;
+use seleniumbase_rs::sb_cdp::LaunchOptions;
+
+# async fn run() -> Result<(), Box<dyn std::error::Error>> {
+let plugins = PluginSet::new().with(AntibotDetector::new())?;
+let options = LaunchOptions::builder().plugins(plugins).build();
+let input = seleniumbase_rs::json::json!({});
+let outcome = run_task(
+    options,
+    "antibot-detector",
+    &input,
+    &NullSink,
+    &NoPrompt,
+)
+.await?;
+println!("outcome: {outcome:?}");
+# Ok(())
+# }
+```
+
+### Configuration (`sbase_config.toml` & CLI)
+
+```toml sbase_config.toml
+[plugins]
+enable = ["antibot-detector"]
+```
+
+```sh Terminal
+sbrs --headless --plugin antibot-detector plugin run antibot-detector
+```

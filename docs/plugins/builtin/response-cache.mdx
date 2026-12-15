@@ -24,8 +24,10 @@ seleniumbase-rs-plugin-response-cache = { git = "https://github.com/MustCodeAl/s
 
 ```rust,no_run
 use seleniumbase_rs::plugin_api::{Configurable, PluginSet};
-use seleniumbase_rs_plugin_response_cache::ResponseCache;
+use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
+use seleniumbase_rs_plugin_response_cache::{ResponseCache, ResponseCacheStore};
 
+# async fn run() -> Result<(), Box<dyn std::error::Error>> {
 let cache = ResponseCache::configure(&seleniumbase_rs::json::json!({
     "cache_dir": "saved_cache",
     "ttl_secs": 300,
@@ -33,8 +35,40 @@ let cache = ResponseCache::configure(&seleniumbase_rs::json::json!({
     "fingerprint_bucket": "win-chrome-1",
     "proxy_bucket": "us-east"
 }))?;
+
+// Deduplicate candidate URLs and read/write bucketed entries via store():
+let deduped = ResponseCacheStore::dedup_urls(&[
+    "https://example.com/api/items?b=2&a=1#top".to_owned(),
+    "https://EXAMPLE.COM/api/items?a=1&b=2".to_owned(),
+]);
+assert_eq!(deduped.len(), 1);
+
 let plugins = PluginSet::strict().with(cache)?;
-Ok::<(), seleniumbase_rs::plugin_api::PluginError>(())
+let options = LaunchOptions::builder().plugins(plugins).build();
+let browser = Browser::launch(options).await?;
+browser.close().await?;
+# Ok(())
+# }
+```
+
+## Configuration (`sbase_config.toml` & CLI)
+
+```toml sbase_config.toml
+[plugins]
+enable = ["response-cache"]
+
+[plugins.response-cache]
+cache_dir = "saved_cache"
+ttl_secs = 300
+url_patterns = ["https://example.com/api/*"]
+fingerprint_bucket = "win-chrome-1"
+proxy_bucket = "us-east"
+```
+
+```sh Terminal
+sbrs --headless --plugin response-cache \
+  --plugin-opt 'response-cache.ttl_secs=300' \
+  open https://example.com
 ```
 
 ## Store & key isolation

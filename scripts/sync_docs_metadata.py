@@ -154,6 +154,11 @@ class RepoMetadata:
     cli_commands: tuple[CliCommand, ...]
     mcp_servers: tuple[McpServerInfo, ...]
     api_index: ApiIndexSummary
+    plugins_rev: str
+    plugin_features: tuple[str, ...]
+    cli_modules: tuple[str, ...]
+    cli_script_tui_count: int
+    cli_script_cli_count: int
 
 
 def _extract_feature_comments(cargo_text: str) -> dict[str, str]:
@@ -417,12 +422,56 @@ def parse_api_index(root: pathlib.Path) -> ApiIndexSummary:
     )
 
 
+def parse_plugin_inventory(root: pathlib.Path) -> tuple[str, tuple[str, ...]]:
+    cargo_data = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+    deps = cargo_data.get("dependencies", {})
+    plugin_dep = deps.get("seleniumbase-rs-plugin", {})
+    rev = str(plugin_dep.get("rev", "")) if isinstance(plugin_dep, dict) else ""
+    features = tuple(
+        sorted(k for k in cargo_data.get("features", {}) if k.startswith("plugin-"))
+    )
+    return rev, features
+
+
+def parse_cli_api_inventory(root: pathlib.Path) -> tuple[tuple[str, ...], int, int]:
+    cli_mod = root / "src" / "cli" / "mod.rs"
+    if not cli_mod.exists():
+        return (), 0, 0
+    cli_modules = tuple(
+        re.findall(r"(?m)^\s*pub\s+mod\s+([A-Za-z0-9_]+)\s*;", cli_mod.read_text(encoding="utf-8"))
+    )
+    scripts_mod = root / "src" / "cli" / "scripts" / "mod.rs"
+    if not scripts_mod.exists():
+        return cli_modules, 0, 0
+    scripts_text = scripts_mod.read_text(encoding="utf-8")
+    tui_count = 0
+    cli_count = 0
+    pending_attrs: list[str] = []
+    for line in scripts_text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#["):
+            pending_attrs.append(stripped)
+            continue
+        if re.match(r"pub\s+(?:mod|use)\b", stripped):
+            joined = " ".join(pending_attrs)
+            if "feature = \"tui\"" in joined:
+                tui_count += 1
+            else:
+                cli_count += 1
+            pending_attrs.clear()
+        elif stripped and not stripped.startswith("//"):
+            pending_attrs.clear()
+    return cli_modules, tui_count, cli_count
+
+
 def extract_metadata(root: pathlib.Path = ROOT) -> RepoMetadata:
     cargo_summary, features, crates = parse_cargo_metadata(root)
     upstream_version, sync_date, parity_totals, parity_surfaces = parse_parity_metadata(root)
     cli_commands = parse_cli_commands(root)
     mcp_servers = parse_mcp_servers(root)
     api_index = parse_api_index(root)
+    plugins_rev, plugin_features = parse_plugin_inventory(root)
+    cli_modules, cli_script_tui_count, cli_script_cli_count = parse_cli_api_inventory(root)
     return RepoMetadata(
         version=cargo_summary["version"],
         edition=cargo_summary["edition"],
@@ -441,6 +490,11 @@ def extract_metadata(root: pathlib.Path = ROOT) -> RepoMetadata:
         cli_commands=cli_commands,
         mcp_servers=mcp_servers,
         api_index=api_index,
+        plugins_rev=plugins_rev,
+        plugin_features=plugin_features,
+        cli_modules=cli_modules,
+        cli_script_tui_count=cli_script_tui_count,
+        cli_script_cli_count=cli_script_cli_count,
     )
 
 
@@ -689,6 +743,27 @@ def render_api_index_summary_mdx(meta: RepoMetadata) -> str:
     return "\n".join(lines)
 
 
+def render_plugin_inventory_mdx(meta: RepoMetadata) -> str:
+    rev = meta.plugins_rev or "unpinned"
+    feats = ", ".join(f"`{name}`" for name in meta.plugin_features) or "none"
+    return "\n".join([
+        f"- **Pinned `seleniumbase-rs-plugins` revision**: `{rev}`",
+        f"- **Built-in plugin features (`Cargo.toml`)**: {feats}",
+    ])
+
+
+def render_cli_api_inventory_mdx(meta: RepoMetadata) -> str:
+    mods = ", ".join(f"`{name}`" for name in meta.cli_modules) or "none"
+    total_scripts = meta.cli_script_tui_count + meta.cli_script_cli_count
+    visible_cmds = sum(1 for cmd in meta.cli_commands if not cmd.hidden)
+    headings = len({cmd.heading for cmd in meta.cli_commands if not cmd.hidden})
+    return "\n".join([
+        f"- **Top-level `src/cli/` modules**: {mods} ({len(meta.cli_modules)} modules)",
+        f"- **`src/cli/scripts/` submodules**: {total_scripts} public submodules ({meta.cli_script_tui_count} `tui`-gated, {meta.cli_script_cli_count} `cli`-gated)",
+        f"- **Top-level `sbrs` commands (`completions/sbrs.usage.kdl`)**: {visible_cmds} commands across {headings} help headings",
+    ])
+
+
 TargetSpec = tuple[str, bool, dict[str, Callable[[RepoMetadata], str]]]
 
 TARGETS: list[TargetSpec] = [
@@ -744,6 +819,20 @@ TARGETS: list[TargetSpec] = [
         True,
         {
             "api-index-summary": render_api_index_summary_mdx,
+        },
+    ),
+    (
+        "docs/api/cli.mdx",
+        True,
+        {
+            "cli-api-inventory": render_cli_api_inventory_mdx,
+        },
+    ),
+    (
+        "docs/plugins/overview.mdx",
+        True,
+        {
+            "plugin-inventory": render_plugin_inventory_mdx,
         },
     ),
 ]

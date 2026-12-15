@@ -55,6 +55,11 @@ yourself to use it in code; the plugins are also examples of how to write one.
 
 **Community plugins** (standalone crates in the same repository, see [Community plugins](/plugins/community/overview)): [`block-resources`](/plugins/community/block-resources), [`checkout`](/plugins/community/checkout), [`imap`](/plugins/community/imap), [`antibot-detector`](/plugins/community/antibot-detector), [`behavior-dataset`](/plugins/community/behavior-dataset), [`cloud-logging`](/plugins/community/cloud-logging), [`langchain`](/plugins/community/langchain), [`ocr`](/plugins/community/ocr), and [`owasp`](/plugins/community/owasp).
 
+{/* auto-sync:START plugin-inventory */}
+- **Pinned `seleniumbase-rs-plugins` revision**: `0787189fe6fcc45c810f2e2cf41cf0058b653647`
+- **Built-in plugin features (`Cargo.toml`)**: `plugin-batcher`, `plugin-block-resources`, `plugin-browser`, `plugin-crawler`, `plugin-crx`, `plugin-extractor`, `plugin-fetcher`, `plugin-imap`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-shield`, `plugin-tor`
+{/* auto-sync:END plugin-inventory */}
+
 To add a plugin's crate, use `cargo add` with the revision shown, the one that
 seleniumbase-rs pins. `shield` is also the feature `plugin-shield`, and so on
 for each built-in plugin.
@@ -62,31 +67,31 @@ for each built-in plugin.
 <CodeGroup>
 
 ```bash shield
-cargo add seleniumbase-rs-plugin-shield --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0666904475f4f1f422f8f426f169f6a0e533e824
+cargo add seleniumbase-rs-plugin-shield --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0787189fe6fcc45c810f2e2cf41cf0058b653647
 ```
 
 ```bash block-resources
-cargo add seleniumbase-rs-plugin-block-resources --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0666904475f4f1f422f8f426f169f6a0e533e824
+cargo add seleniumbase-rs-plugin-block-resources --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0787189fe6fcc45c810f2e2cf41cf0058b653647
 ```
 
 ```bash crx
-cargo add seleniumbase-rs-plugin-crx --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0666904475f4f1f422f8f426f169f6a0e533e824
+cargo add seleniumbase-rs-plugin-crx --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0787189fe6fcc45c810f2e2cf41cf0058b653647
 ```
 
 ```bash fetcher
-cargo add seleniumbase-rs-plugin-fetcher --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0666904475f4f1f422f8f426f169f6a0e533e824
+cargo add seleniumbase-rs-plugin-fetcher --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0787189fe6fcc45c810f2e2cf41cf0058b653647
 ```
 
 ```bash extractor
-cargo add seleniumbase-rs-plugin-extractor --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0666904475f4f1f422f8f426f169f6a0e533e824
+cargo add seleniumbase-rs-plugin-extractor --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0787189fe6fcc45c810f2e2cf41cf0058b653647
 ```
 
 ```bash batcher
-cargo add seleniumbase-rs-plugin-batcher --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0666904475f4f1f422f8f426f169f6a0e533e824
+cargo add seleniumbase-rs-plugin-batcher --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0787189fe6fcc45c810f2e2cf41cf0058b653647
 ```
 
 ```bash crawler
-cargo add seleniumbase-rs-plugin-crawler --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0666904475f4f1f422f8f426f169f6a0e533e824
+cargo add seleniumbase-rs-plugin-crawler --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 0787189fe6fcc45c810f2e2cf41cf0058b653647
 ```
 
 ```bash browser

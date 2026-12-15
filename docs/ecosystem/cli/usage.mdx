@@ -32,7 +32,7 @@ Summary for AI exports: `sbrs` is the command line of the `seleniumbase-rs-cli` 
 ## Command inventory
 
 {/* auto-sync:START cli-commands */}
-`completions/sbrs.usage.kdl` currently declares **109** top-level `sbrs` commands across **7** groups (see the [CLI reference](/ecosystem/cli/reference) for every flag and argument).
+`completions/sbrs.usage.kdl` currently declares **110** top-level `sbrs` commands across **7** groups (see the [CLI reference](/ecosystem/cli/reference) for every flag and argument).
 
 | Group | Count | Commands |
 | --- | ---: | --- |
@@ -40,9 +40,9 @@ Summary for AI exports: `sbrs` is the command line of the `seleniumbase-rs-cli` 
 | Files and generators | 14 | `convert`, `extract-objects`, `import-playwright`, `import-puppeteer`, `import-python`, `inject-objects`, `mkchart`, `mkdir`, `mkfile`, `mkpres`, `objectify`, `print`, `revert-objects`, `translate` |
 | Record and replay | 4 | `mkrec`, `recorder`, `replay`, `trace` (show) |
 | Tests | 6 | `bdd`, `bdd-options`, `caseplans`, `commander`, `run-scenario`, `test` |
-| Drivers, grid and servers | 8 | `devtools`, `download` (server), `grid-hub`, `grid-node`, `install`, `patch-chrome`, `patch-chromedriver`, `proxy` |
+| Drivers, grid and servers | 9 | `devtools`, `download` (server), `drivers` (list, sync, clean), `grid-hub`, `grid-node`, `install`, `patch-chrome`, `patch-chromedriver`, `proxy` |
 | Security | 3 | `decrypt`, `encrypt`, `solve-captcha` |
-| Info and setup | 8 | `completions`, `doctor`, `methods`, `options`, `plugin` (list, info, run, install, uninstall, upgrade, search, enable, disable, directory), `prompt`, `report` (finish), `version` |
+| Info and setup | 8 | `completions`, `doctor`, `methods`, `options`, `plugin` (list, info, run, install, uninstall, upgrade, search, enable, disable, directory, verify, sync, audit), `prompt`, `report` (finish), `version` |
 {/* auto-sync:END cli-commands */}
 
 ## Build the CLI
@@ -1277,7 +1277,7 @@ and Amazon Q read Fig completion specs
 
 The spec is not in withfig/autocomplete yet, so these tools do not know `sbrs`
 until it is. How the repository's copy is made and how to submit it is in
-[Submit the Fig spec](/contributing/completions).
+[Fig completion spec](/contributing/releasing-and-ci#fig-completion-spec).
 
 **Warp Workflows:** the repository has ready-made `sbrs` commands in
 `.warp/workflows/` (smoke test, install a driver, doctor, explain the prompt

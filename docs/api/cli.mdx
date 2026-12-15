@@ -1,0 +1,104 @@
+---
+title: "CLI Library Surface (cli)"
+sidebarTitle: "CLI (cli)"
+description: "Rust API reference for seleniumbase_rs::cli: commands, devtools, plugin_cmd, plugin_manager, plugin_scaffold, prompt, scaffold, and scripts behind the cli and tui features."
+keywords: ["cli", "sbrs", "devtools", "plugin_cmd", "plugin_manager", "plugin_scaffold", "scaffold", "prompt", "scripts"]
+---
+
+<Badge color="blue">Module: seleniumbase_rs::cli</Badge> <Badge color="orange">Features: cli, tui, plugins, turso</Badge>
+
+`seleniumbase_rs::cli` is the library half of the `sbrs` command-line tool
+([CLI reference](/ecosystem/cli/reference)). `pub mod cli` is always present,
+while most submodules are gated behind the `cli` feature (off by default on the
+library crate; enabled automatically by `seleniumbase-rs-cli`, `mcp-server`,
+and `tui`).
+
+<Visibility for="agents">
+
+Summary for AI exports: `seleniumbase_rs::cli` exposes `commands` and `scripts` unconditionally, and `devtools`, `plugin_cmd`, `plugin_manager`, `plugin_scaffold`, `prompt`, and `scaffold` behind `#[cfg(feature = "cli")]`. Inside `scripts`, TUI helpers (`behave_gui_tui`, `caseplans_tui`, `debug_tui`, `plugin_scaffold_tui`, `recorder_tui`, `sb_commander`) additionally require `feature = "tui"`. `plugin_cmd` integrates with `PluginSet` (`feature = "plugins"`), and `sbrs report history` in `crates/cli` requires `feature = "turso"`.
+
+</Visibility>
+
+## Feature gates
+
+| Feature | What it unlocks |
+|---|---|
+| `cli` | `cli::{devtools, plugin_cmd, plugin_manager, plugin_scaffold, prompt, scaffold}` and all non-TUI `cli::scripts::*` submodules (implies `webdriver`). |
+| `tui` | `cli::scripts::{behave_gui_tui, caseplans_tui, debug_tui, plugin_scaffold_tui, recorder_tui, sb_commander}` (implies `cli`). |
+| `plugins` | Live `PluginSet` resolution, capability audits, and `plugin_host::run_task` execution used by `cli::plugin_cmd`. |
+| `turso` | `ResultStore` database history (`sbrs report history` and `--with-db-reporting` in `crates/cli`). |
+
+## Auto-synced module & command inventory
+
+{/* auto-sync:START cli-api-inventory */}
+- **Top-level `src/cli/` modules**: `commands`, `devtools`, `plugin_cmd`, `plugin_manager`, `plugin_scaffold`, `prompt`, `scaffold`, `scripts` (8 modules)
+- **`src/cli/scripts/` submodules**: 29 public submodules (6 `tui`-gated, 23 `cli`-gated)
+- **Top-level `sbrs` commands (`completions/sbrs.usage.kdl`)**: 110 commands across 7 help headings
+{/* auto-sync:END cli-api-inventory */}
+
+---
+
+## Submodules (`seleniumbase_rs::cli::*`)
+
+| Submodule | Feature | Key public items | Role |
+|---|---|---|---|
+| `cli::commands` | - | `DeferredSpec` (`parse`, `describe`), `DeferredResult` (`passed`), `parse_deferred_specs`, `parse_deferred_spec_json`, `format_deferred_summary`, `looks_like_pdf`, `blank_file_input_page`, `html_data_url`, `write_new_file` | Shared helpers for deferred-assertion CLI specs, PDF/HTML data URLs, and safe new-file writes. |
+| `cli::devtools` | `cli` | `DEFAULT_DEVTOOLS_PORT`, `DevtoolsRequest` (`launch_options`), `ensure_port_is_free`, `ready_message` | Launches and guards a persistent Chromium DevTools session (`sbrs dev`). |
+| `cli::plugin_cmd` | `cli` | `PluginSource` (`describe`, `is_trusted`), `PluginLayers`, `PluginOrigin`, `PluginChoice` (`disabled`, `load`, `load_with_flags`, `load_from_paths`, `from_layers`, `selection`, `into_selection`, `origins`, `check`, `log`, `list`, `list_for`, `info`, `info_for`, `audit`, `apply_to_settings`, `apply_to_config`), `PluginAuditCapability`, `PluginAuditRow`, `PluginAuditReport`, `check_selection`, `check_selection_with`, `check_origins_with`, `apply_to_config`, `audit_with`, `format_audit`, `format_audit_for`, `list`, `list_with`, `info`, `info_with`, `task_names_with`, `task_launch_options`, `task_launch_options_with` | Resolves CLI/env/config plugin layers, audits capabilities, and builds `LaunchOptions` for `sbrs plugin`. |
+| `cli::plugin_manager` | `cli` | `PLUGINS_DIR_ENV`, `PluginManagerError`, `PluginInstallOrigin`, `InstalledPlugin`, `PluginRegistry`, `CatalogPlugin`, `InstallOutcome`, `UpgradeOutcome`, `SearchHit`, `DirectoryInfo`, `VerifyOutcome`, `VerifyReport` (`is_clean`), `SyncEntry`, `SyncReport`, `resolve_plugins_dir`, `validate_name`, `load_registry`, `directory_info`, `install_plugin`, `uninstall_plugin`, `set_plugin_enabled`, `upgrade_plugins`, `search_plugins`, `format_installed_section`, `format_installed_section_for`, `check_plugin_project`, `verify_plugins`, `sync_plugins` | Manages installed third-party plugins on disk (`SB_PLUGINS_DIR`), registries, checksums, and upgrades. |
+| `cli::plugin_scaffold` | `cli` | `PluginScaffoldError`, `PluginScaffoldOptions` (`new`), `ScaffoldResult`, `render_plugin_files`, `scaffold_plugin` | Generates standalone `seleniumbase-rs-plugin` crate projects (`sbrs plugin new`). |
+| `cli::prompt` | `cli` | `DEFAULT_FORMAT`, `PLACEHOLDERS`, `CACHE_TTL`, `PROBE_TIMEOUT`, `DriverStatus`, `Segment` (`driver_major`), `Marks` (`mark`), `PromptFormat` (`render`), `FormatError`, `FileStamp` (`of`), `VersionCache` (`default_path`, `open`, `disabled`, `get`, `put`, `save`), `BrowserLocation`, `locate_browser`, `locate_browser_for`, `safari_app_binary`, `Probe`, `probe`, `probe_browser` | Fast cached browser/driver version probing and shell prompt formatting (`sbrs prompt`). |
+| `cli::scaffold` | `cli` | `ScaffoldError`, `RelativeName` (`try_new`, `as_path`, `file_name`, `file_stem`, `extension`, `with_extension_or_default`), `GeneratedFile` (`new`, `name`, `contents`), `Scaffold` (`new`, `replacing`, `root`, `write_all`), `rust_fn_name` | Atomic path-validated file scaffolding used by `mkfile`, `mkdir`, `mkpres`, and `mkchart`. |
+| `cli::scripts` | `cli` / `tui` | `all_scripts`, `behave_options`, `case_plans`, `discovery`, `feature_files`, `logo_helper`, `rich_helper`, `run`, `run_filter`, `run_logs`, `sb_behave_gui`, `sb_caseplans`, `sb_convert`, `sb_grid`, `sb_install`, `sb_mkchart`, `sb_mkdir`, `sb_mkfile`, `sb_mkpres`, `sb_objectify`, `sb_print`, `sb_recorder`, `sb_translate`; plus `tui`: `behave_gui_tui`, `caseplans_tui`, `debug_tui`, `plugin_scaffold_tui`, `recorder_tui`, `sb_commander` | Subcommand script runners, test/BDD/objectify generators, and Ratatui terminal UIs. |
+
+---
+
+## Usage examples
+
+### Scaffold files safely with `cli::scaffold`
+
+```rust,no_run
+use seleniumbase_rs::cli::scaffold::{GeneratedFile, RelativeName, Scaffold};
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let name = RelativeName::try_new("tests/smoke_test.rs")?;
+let file = GeneratedFile::new(name, "fn main() {}\n");
+let written = Scaffold::new("my_suite")?.write_all(&[file])?;
+println!("wrote {} file(s)", written.len());
+# Ok(())
+# }
+```
+
+### Generate a new plugin crate with `cli::plugin_scaffold`
+
+```rust,no_run
+use seleniumbase_rs::cli::plugin_scaffold::{PluginScaffoldOptions, scaffold_plugin};
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let mut opts = PluginScaffoldOptions::new("my-custom-plugin");
+opts.backend = Some("cdp".to_owned());
+opts.focus = "scraping".to_owned();
+let result = scaffold_plugin(&opts)?;
+println!("created {} files", result.created_files.len());
+# Ok(())
+# }
+```
+
+### Probe local browser & driver versions with `cli::prompt`
+
+```rust,no_run
+use seleniumbase_rs::cli::prompt::{PromptFormat, VersionCache, probe};
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let mut cache = VersionCache::disabled();
+let segment = probe(&mut cache);
+let line = PromptFormat::default().render(&segment)?;
+println!("{line}");
+# Ok(())
+# }
+```
+
+## See also
+
+- [CLI reference](/ecosystem/cli/reference) for the `sbrs` and `sbrs-mcp` command-line flags and subcommands.
+- [Reporting, GUI & PDF](/api/reporting-core) for `TestRun`, `dashboard`, and `ResultStore`.

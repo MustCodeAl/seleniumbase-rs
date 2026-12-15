@@ -1089,6 +1089,51 @@
       "source": "/feature-requests",
       "destination": "/contributing/feature-requests",
       "permanent": true
+    },
+    {
+      "source": "/contributing/feature-requests",
+      "destination": "/contributing/overview#feature-requests",
+      "permanent": true
+    },
+    {
+      "source": "/contributing/stealth-boringssl",
+      "destination": "/contributing/from-source#faster-boringssl-builds-in-the-stealth-repository",
+      "permanent": true
+    },
+    {
+      "source": "/contributing/coverage",
+      "destination": "/contributing/testing-and-verification",
+      "permanent": true
+    },
+    {
+      "source": "/contributing/manual-checks",
+      "destination": "/contributing/testing-and-verification#manual-checks",
+      "permanent": true
+    },
+    {
+      "source": "/contributing/consumers",
+      "destination": "/contributing/testing-and-verification#consumer-contracts",
+      "permanent": true
+    },
+    {
+      "source": "/contributing/releasing",
+      "destination": "/contributing/releasing-and-ci",
+      "permanent": true
+    },
+    {
+      "source": "/contributing/ci",
+      "destination": "/contributing/releasing-and-ci#ci-on-gitlab",
+      "permanent": true
+    },
+    {
+      "source": "/contributing/upstream-sync",
+      "destination": "/contributing/releasing-and-ci#syncing-with-upstream-seleniumbase",
+      "permanent": true
+    },
+    {
+      "source": "/contributing/completions",
+      "destination": "/contributing/releasing-and-ci#fig-completion-spec",
+      "permanent": true
     }
   ],
   "navigation": {
@@ -1475,7 +1520,8 @@
                       "api/visual-storage",
                       "api/utilities-scenario",
                       "api/error-config-browser",
-                      "api/reporting-core"
+                      "api/reporting-core",
+                      "api/cli"
                     ]
                   }
                 ]
@@ -1825,16 +1871,9 @@
               "contributing/from-source",
               "contributing/developer-guide",
               "contributing/debugging",
+              "contributing/testing-and-verification",
               "contributing/benchmarking",
-              "contributing/coverage",
-              "contributing/releasing",
-              "contributing/ci",
-              "contributing/consumers",
-              "contributing/manual-checks",
-              "contributing/stealth-boringssl",
-              "contributing/upstream-sync",
-              "contributing/completions",
-              "contributing/feature-requests"
+              "contributing/releasing-and-ci"
             ]
           },
           {

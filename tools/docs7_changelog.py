@@ -74,8 +74,8 @@ STATIC_DOC_ROUTES = {
     "CONTRIBUTING.md": "/contributing/overview",
     "DEVELOPER_GUIDE": "/contributing/developer-guide",
     "DEVELOPER_GUIDE.md": "/contributing/developer-guide",
-    "UPSTREAM_SYNC": "/contributing/upstream-sync",
-    "UPSTREAM_SYNC.md": "/contributing/upstream-sync",
+    "UPSTREAM_SYNC": "/contributing/releasing-and-ci#syncing-with-upstream-seleniumbase",
+    "UPSTREAM_SYNC.md": "/contributing/releasing-and-ci#syncing-with-upstream-seleniumbase",
 }
 
 

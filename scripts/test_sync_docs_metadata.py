@@ -258,6 +258,36 @@ STALE
 {/* auto-sync:END api-index-summary */}
 """,
     )
+    _write(
+        root / "docs" / "api" / "cli.mdx",
+        """---
+title: "CLI Library Surface"
+---
+
+{/* auto-sync:START cli-api-inventory */}
+STALE
+{/* auto-sync:END cli-api-inventory */}
+""",
+    )
+    _write(
+        root / "docs" / "plugins" / "overview.mdx",
+        """---
+title: "Plugins"
+---
+
+{/* auto-sync:START plugin-inventory */}
+STALE
+{/* auto-sync:END plugin-inventory */}
+""",
+    )
+    _write(
+        root / "src" / "cli" / "mod.rs",
+        "pub mod commands;\npub mod scripts;\n",
+    )
+    _write(
+        root / "src" / "cli" / "scripts" / "mod.rs",
+        "pub mod run;\n#[cfg(feature = \"tui\")]\npub mod sb_commander;\n",
+    )
 
 
 class SyncDocsMetadataTests(unittest.TestCase):
@@ -273,6 +303,10 @@ class SyncDocsMetadataTests(unittest.TestCase):
         self.assertEqual([s.profile for s in meta.mcp_servers], ["cdp", "driver", "sb", "dev"])
         self.assertGreater(meta.api_index.total, 500)
         self.assertGreater(meta.parity_totals.total, 1000)
+        self.assertTrue(meta.plugins_rev)
+        self.assertGreater(len(meta.plugin_features), 5)
+        self.assertIn("commands", meta.cli_modules)
+        self.assertIn("scripts", meta.cli_modules)
 
     def test_live_repo_check_is_clean(self) -> None:
         out = io.StringIO()
