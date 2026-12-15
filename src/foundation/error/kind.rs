@@ -18,20 +18,38 @@ use super::driver::DriverError;
 pub enum ErrorKind {
     /// The requested element could not be located.
     #[error("element not found: {selector} (strategy: {strategy})")]
-    ElementNotFound { selector: String, strategy: String },
+    ElementNotFound {
+        /// Locator expression passed to the lookup call.
+        selector: String,
+        /// Locator strategy used to interpret `selector` (for example `css` or `xpath`).
+        strategy: String,
+    },
 
     /// The element was located but is not currently interactable.
     #[error("element not interactable: {selector} ({reason})")]
-    ElementNotInteractable { selector: String, reason: String },
+    ElementNotInteractable {
+        /// Locator expression for the target element.
+        selector: String,
+        /// Cause reported by the browser (such as obscured, disabled, or zero-sized).
+        reason: String,
+    },
 
     /// A previously located element became stale before it could be used.
     #[error("stale element reference: {selector}")]
-    StaleElement { selector: String },
+    StaleElement {
+        /// Locator expression that originally resolved the detached DOM node.
+        selector: String,
+    },
 
     /// A strict locator matched more than one element, so it did not guess
     /// which one was meant.
     #[error("strict mode violation: {selector} matched {count} elements")]
-    StrictModeViolation { selector: String, count: usize },
+    StrictModeViolation {
+        /// Locator expression that resolved ambiguously.
+        selector: String,
+        /// Total number of DOM elements matched in the active document or frame.
+        count: usize,
+    },
 
     /// The selector string itself is malformed or unsupported.
     #[error("invalid selector: {0}")]
@@ -43,11 +61,19 @@ pub enum ErrorKind {
 
     /// The browser process could not be started.
     #[error("failed to launch browser binary '{binary}': {reason}")]
-    BrowserLaunch { binary: String, reason: String },
+    BrowserLaunch {
+        /// Executable path or command name that failed to start.
+        binary: String,
+        /// Diagnostic detail from spawning or probing the browser process.
+        reason: String,
+    },
 
     /// The browser session disconnected unexpectedly.
     #[error("browser disconnected: {reason}")]
-    BrowserDisconnected { reason: String },
+    BrowserDisconnected {
+        /// Diagnostic detail explaining how or why the session closed.
+        reason: String,
+    },
 
     /// An operation was attempted before a session was started.
     #[error("no active browser session")]
@@ -55,7 +81,12 @@ pub enum ErrorKind {
 
     /// Navigation to a URL failed.
     #[error("navigation to '{url}' failed: {reason}")]
-    Navigation { url: String, reason: String },
+    Navigation {
+        /// Target page address passed to the navigation call.
+        url: String,
+        /// Failure detail returned by the browser or transport layer.
+        reason: String,
+    },
 
     /// The WebDriver engine's driver failed a command, or could not be reached.
     ///
@@ -77,23 +108,39 @@ pub enum ErrorKind {
 
     /// A binary patch operation failed.
     #[error("binary patch failed for '{path}': {reason}")]
-    Patcher { path: String, reason: String },
+    Patcher {
+        /// Filesystem path of the driver or browser binary being patched.
+        path: String,
+        /// Failure detail explaining why reading, matching, or writing failed.
+        reason: String,
+    },
 
     /// A stealth / anti-detection operation failed.
     #[error("stealth error: {reason}")]
-    Stealth { reason: String },
+    Stealth {
+        /// Diagnostic detail from the stealth script or CDP override.
+        reason: String,
+    },
 
     /// A network request failed.
     #[error("network request to '{url}' failed ({status}): {reason}")]
     Network {
+        /// Request URL that failed or returned an error status.
         url: String,
+        /// HTTP status code received, or `0` when no HTTP response arrived.
         status: u16,
+        /// Transport or protocol failure detail.
         reason: String,
     },
 
     /// A file download failed.
     #[error("download failed for '{url}': {reason}")]
-    Download { url: String, reason: String },
+    Download {
+        /// Remote URL of the file that could not be fetched.
+        url: String,
+        /// Transport, HTTP, or filesystem failure detail.
+        reason: String,
+    },
 
     /// An operating-system I/O call failed; `?` on a [`std::io::Error`] gives this kind,
     /// and the error is the [`source`](std::error::Error::source).
@@ -107,7 +154,12 @@ pub enum ErrorKind {
 
     /// Parsing an unstructured value failed.
     #[error("parse error: expected {expected}, got '{input}'")]
-    Parse { input: String, expected: String },
+    Parse {
+        /// Raw text that could not be parsed.
+        input: String,
+        /// Description of the accepted syntax or value range.
+        expected: String,
+    },
 
     /// The supplied configuration is invalid.
     #[error("invalid configuration: {0}")]
@@ -151,7 +203,12 @@ pub enum ErrorKind {
 
     /// MCP server tool execution failed.
     #[error("MCP tool '{tool}' failed: {reason}")]
-    Mcp { tool: String, reason: String },
+    Mcp {
+        /// Registered MCP tool name that returned an error.
+        tool: String,
+        /// Failure detail returned by the tool handler or server transport.
+        reason: String,
+    },
 
     /// Python-to-Rust migration/import error.
     #[error("Python migration error: {0}")]

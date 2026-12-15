@@ -23,20 +23,30 @@ pub use crate::base::options::DEFAULT_REMOTE_DEBUG_PORT;
 /// Collection of browser launch options that reduce automation fingerprints.
 #[derive(Clone, Default)]
 pub struct StealthOptions {
+    /// Launches Chromium with `--headless=new` and suppresses visible window chrome.
     pub headless: bool,
+    /// Initial viewport dimensions as `WIDTH,HEIGHT` in pixels for `--window-size`.
     pub window_size: Option<String>,
     /// `X,Y` of the window's top-left corner, for `--window-position`.
     pub window_position: Option<String>,
+    /// Custom `User-Agent` string passed via `--user-agent`.
     pub user_agent: Option<String>,
+    /// BCP 47 locale tag passed to `--lang` and `intl.accept_languages`.
     pub locale: Option<String>,
+    /// Proxy server specification (`[scheme://][user:pass@]host:port`) for `--proxy-server`.
     pub proxy: Option<String>,
+    /// Proxy auto-configuration script URL passed via `--proxy-pac-url`.
     pub proxy_pac_url: Option<String>,
+    /// Filesystem path to the persistent Chromium profile directory (`--user-data-dir`).
     pub user_data_dir: Option<String>,
+    /// Comma-separated paths to unpacked browser extensions (`--load-extension`).
     pub extension_dir: Option<String>,
+    /// Enables mobile viewport defaults (`390,844`) and phone user-agent emulation.
     pub mobile: bool,
     /// Whether the session blocks ad hosts. It adds no launch argument; see
     /// `BrowserSession::apply_ad_block`.
     pub ad_block: bool,
+    /// Applies undetected-chrome flags (`--disable-blink-features=AutomationControlled`, etc.).
     pub uc: bool,
     /// Headers supplied to the CDP network reactor when intercepting requests.
     pub extra_headers: HashMap<String, String>,

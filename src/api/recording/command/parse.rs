@@ -118,427 +118,429 @@ impl Wire<'_> {
     }
 }
 
-fn parse_zero_arg(action: &str) -> Option<RecordedCommand> {
-    Some(match action {
-        "switch_to_default_content" => RecordedCommand::SwitchToDefaultContent,
-        "switch_to_parent_frame" => RecordedCommand::SwitchToParentFrame,
-        "wait_for_ready_state_complete" => RecordedCommand::WaitForReadyStateComplete,
-        "maximize_window" => RecordedCommand::MaximizeWindow,
-        "switch_to_new_window" => RecordedCommand::SwitchToNewWindow,
-        "switch_to_newest_window" => RecordedCommand::SwitchToNewestWindow,
-        "switch_to_default_window" => RecordedCommand::SwitchToDefaultWindow,
-        "go_back" => RecordedCommand::GoBack,
-        "go_forward" => RecordedCommand::GoForward,
-        "refresh" => RecordedCommand::Refresh,
-        "delete_all_cookies" => RecordedCommand::DeleteAllCookies,
-        "scroll_to_bottom" => RecordedCommand::ScrollToBottom,
-        "scroll_to_top" => RecordedCommand::ScrollToTop,
-        "wait_for_and_accept_alert" => RecordedCommand::WaitForAndAcceptAlert,
-        "wait_for_and_dismiss_alert" => RecordedCommand::WaitForAndDismissAlert,
-        "accept_alert" => RecordedCommand::AcceptAlert,
-        "dismiss_alert" => RecordedCommand::DismissAlert,
-        "clear_local_storage" => RecordedCommand::ClearLocalStorage,
-        "close_window" => RecordedCommand::CloseWindow,
-        "open_new_window" => RecordedCommand::OpenNewWindow,
-        "set_content_to_default" => RecordedCommand::SetContentToDefault,
-        "set_content_to_parent" => RecordedCommand::SetContentToParent,
-        "save_screenshot_to_logs" => RecordedCommand::SaveScreenshotToLogs,
-        "save_page_source_to_logs" => RecordedCommand::SavePageSourceToLogs,
-        "show_file_choosers" => RecordedCommand::ShowFileChoosers,
-        "process_deferred_asserts" => RecordedCommand::ProcessDeferredAsserts,
-        "activate_demo_mode" => RecordedCommand::ActivateDemoMode,
-        "deactivate_demo_mode" => RecordedCommand::DeactivateDemoMode,
-        "clear_session_storage" => RecordedCommand::ClearSessionStorage,
-        "save_as_pdf_to_logs" => RecordedCommand::SaveAsPdfToLogs,
-        _ => return None,
-    })
-}
+impl RecordedCommand {
+    fn parse_zero_arg(action: &str) -> Option<Self> {
+        Some(match action {
+            "switch_to_default_content" => RecordedCommand::SwitchToDefaultContent,
+            "switch_to_parent_frame" => RecordedCommand::SwitchToParentFrame,
+            "wait_for_ready_state_complete" => RecordedCommand::WaitForReadyStateComplete,
+            "maximize_window" => RecordedCommand::MaximizeWindow,
+            "switch_to_new_window" => RecordedCommand::SwitchToNewWindow,
+            "switch_to_newest_window" => RecordedCommand::SwitchToNewestWindow,
+            "switch_to_default_window" => RecordedCommand::SwitchToDefaultWindow,
+            "go_back" => RecordedCommand::GoBack,
+            "go_forward" => RecordedCommand::GoForward,
+            "refresh" => RecordedCommand::Refresh,
+            "delete_all_cookies" => RecordedCommand::DeleteAllCookies,
+            "scroll_to_bottom" => RecordedCommand::ScrollToBottom,
+            "scroll_to_top" => RecordedCommand::ScrollToTop,
+            "wait_for_and_accept_alert" => RecordedCommand::WaitForAndAcceptAlert,
+            "wait_for_and_dismiss_alert" => RecordedCommand::WaitForAndDismissAlert,
+            "accept_alert" => RecordedCommand::AcceptAlert,
+            "dismiss_alert" => RecordedCommand::DismissAlert,
+            "clear_local_storage" => RecordedCommand::ClearLocalStorage,
+            "close_window" => RecordedCommand::CloseWindow,
+            "open_new_window" => RecordedCommand::OpenNewWindow,
+            "set_content_to_default" => RecordedCommand::SetContentToDefault,
+            "set_content_to_parent" => RecordedCommand::SetContentToParent,
+            "save_screenshot_to_logs" => RecordedCommand::SaveScreenshotToLogs,
+            "save_page_source_to_logs" => RecordedCommand::SavePageSourceToLogs,
+            "show_file_choosers" => RecordedCommand::ShowFileChoosers,
+            "process_deferred_asserts" => RecordedCommand::ProcessDeferredAsserts,
+            "activate_demo_mode" => RecordedCommand::ActivateDemoMode,
+            "deactivate_demo_mode" => RecordedCommand::DeactivateDemoMode,
+            "clear_session_storage" => RecordedCommand::ClearSessionStorage,
+            "save_as_pdf_to_logs" => RecordedCommand::SaveAsPdfToLogs,
+            _ => return None,
+        })
+    }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "single-target dispatch table stays clearest as one match"
-)]
-fn parse_target_only(w: &Wire<'_>) -> Result<Option<RecordedCommand>, CommandError> {
-    Ok(Some(match w.action {
-        "open" => {
-            let url = w.target()?;
-            RecordedCommand::Open { url }
-        }
-        "goto" => {
-            let url = w.target()?;
-            RecordedCommand::Goto { url }
-        }
-        "goto_if_not_url" => {
-            let url = w.target()?;
-            RecordedCommand::GotoIfNotUrl { url }
-        }
-        "click" => {
-            let selector = w.target()?;
-            RecordedCommand::Click { selector }
-        }
-        "clear" => {
-            let selector = w.target()?;
-            RecordedCommand::Clear { selector }
-        }
-        "click_link_text" => {
-            let link_text = w.target()?;
-            RecordedCommand::ClickLinkText { link_text }
-        }
-        "click_link" => {
-            let link_text = w.target()?;
-            RecordedCommand::ClickLink { link_text }
-        }
-        "click_partial_link" => {
-            let link_text = w.target()?;
-            RecordedCommand::ClickPartialLink { link_text }
-        }
-        "click_partial_link_text" => {
-            let link_text = w.target()?;
-            RecordedCommand::ClickPartialLinkText { link_text }
-        }
-        "submit" => {
-            let selector = w.target()?;
-            RecordedCommand::Submit { selector }
-        }
-        "hover" => {
-            let selector = w.target()?;
-            RecordedCommand::Hover { selector }
-        }
-        "select_all" => {
-            let selector = w.target()?;
-            RecordedCommand::SelectAll { selector }
-        }
-        "unselect_all" => {
-            let selector = w.target()?;
-            RecordedCommand::UnselectAll { selector }
-        }
-        "switch_to_frame" => {
-            let frame = w.target()?;
-            RecordedCommand::SwitchToFrame { frame }
-        }
-        "cdp_click" => {
-            let selector = w.target()?;
-            RecordedCommand::CdpClick { selector }
-        }
-        "wait_for_element_visible" => {
-            let selector = w.target()?;
-            RecordedCommand::WaitForElementVisible { selector }
-        }
-        "wait_for_element_absent" => {
-            let selector = w.target()?;
-            RecordedCommand::WaitForElementAbsent { selector }
-        }
-        "wait_for_element_not_visible" => {
-            let selector = w.target()?;
-            RecordedCommand::WaitForElementNotVisible { selector }
-        }
-        "wait_for_element_present" => {
-            let selector = w.target()?;
-            RecordedCommand::WaitForElementPresent { selector }
-        }
-        "wait_for_element_clickable" => {
-            let selector = w.target()?;
-            RecordedCommand::WaitForElementClickable { selector }
-        }
-        "assert_title" => {
-            let title = w.target()?;
-            RecordedCommand::AssertTitle { title }
-        }
-        "assert_title_contains" => {
-            let title = w.target()?;
-            RecordedCommand::AssertTitleContains { title }
-        }
-        "assert_link_text" => {
-            let link_text = w.target()?;
-            RecordedCommand::AssertLinkText { link_text }
-        }
-        "switch_to_window" => {
-            let window = w.target()?;
-            RecordedCommand::SwitchToWindow { window }
-        }
-        "delete_cookie" => {
-            let name = w.target()?;
-            RecordedCommand::DeleteCookie { name }
-        }
-        "double_click" => {
-            let selector = w.target()?;
-            RecordedCommand::DoubleClick { selector }
-        }
-        "context_click" => {
-            let selector = w.target()?;
-            RecordedCommand::ContextClick { selector }
-        }
-        "scroll_to" => {
-            let selector = w.target()?;
-            RecordedCommand::ScrollTo { selector }
-        }
-        "scroll_into_view" => {
-            let selector = w.target()?;
-            RecordedCommand::ScrollIntoView { selector }
-        }
-        "smooth_scroll_to" => {
-            let selector = w.target()?;
-            RecordedCommand::SmoothScrollTo { selector }
-        }
-        "slow_scroll_to" => {
-            let selector = w.target()?;
-            RecordedCommand::SlowScrollTo { selector }
-        }
-        "check_if_unchecked" => {
-            let selector = w.target()?;
-            RecordedCommand::CheckIfUnchecked { selector }
-        }
-        "uncheck_if_checked" => {
-            let selector = w.target()?;
-            RecordedCommand::UncheckIfChecked { selector }
-        }
-        "js_click" => {
-            let selector = w.target()?;
-            RecordedCommand::JsClick { selector }
-        }
-        "js_click_if_present" => {
-            let selector = w.target()?;
-            RecordedCommand::JsClickIfPresent { selector }
-        }
-        "js_click_all" => {
-            let selector = w.target()?;
-            RecordedCommand::JsClickAll { selector }
-        }
-        "jquery_click" => {
-            let selector = w.target()?;
-            RecordedCommand::JqueryClick { selector }
-        }
-        "jquery_click_all" => {
-            let selector = w.target()?;
-            RecordedCommand::JqueryClickAll { selector }
-        }
-        "type_alert_text" => {
-            let text = w.target()?;
-            RecordedCommand::TypeAlertText { text }
-        }
-        "remove_local_storage_item" => {
-            let key = w.target()?;
-            RecordedCommand::RemoveLocalStorageItem { key }
-        }
-        "highlight_click" => {
-            let selector = w.target()?;
-            RecordedCommand::HighlightClick { selector }
-        }
-        "click_visible_elements" => {
-            let selector = w.target()?;
-            RecordedCommand::ClickVisibleElements { selector }
-        }
-        "find_element" => {
-            let selector = w.target()?;
-            RecordedCommand::FindElement { selector }
-        }
-        "find_elements" => {
-            let selector = w.target()?;
-            RecordedCommand::FindElements { selector }
-        }
-        "slow_click" => {
-            let selector = w.target()?;
-            RecordedCommand::SlowClick { selector }
-        }
-        "human_click" => {
-            let selector = w.target()?;
-            RecordedCommand::HumanClick { selector }
-        }
-        "uc_click" => {
-            let selector = w.target()?;
-            RecordedCommand::UcClick { selector }
-        }
-        "click_xpath" => {
-            let xpath = w.target()?;
-            RecordedCommand::ClickXpath { xpath }
-        }
-        "highlight" => {
-            let selector = w.target()?;
-            RecordedCommand::Highlight { selector }
-        }
-        "set_content_to_frame" => {
-            let frame = w.target()?;
-            RecordedCommand::SetContentToFrame { frame }
-        }
-        "wait_for_element" => {
-            let selector = w.target()?;
-            RecordedCommand::WaitForElement { selector }
-        }
-        "assert_element" => {
-            let selector = w.target()?;
-            RecordedCommand::AssertElement { selector }
-        }
-        "assert_element_present" => {
-            let selector = w.target()?;
-            RecordedCommand::AssertElementPresent { selector }
-        }
-        "assert_element_not_visible" => {
-            let selector = w.target()?;
-            RecordedCommand::AssertElementNotVisible { selector }
-        }
-        "assert_non_empty_text" => {
-            let selector = w.target()?;
-            RecordedCommand::AssertNonEmptyText { selector }
-        }
-        "deferred_assert_element" => {
-            let selector = w.target()?;
-            RecordedCommand::DeferredAssertElement { selector }
-        }
-        "deferred_assert_element_present" => {
-            let selector = w.target()?;
-            RecordedCommand::DeferredAssertElementPresent { selector }
-        }
-        "deferred_assert_non_empty_text" => {
-            let selector = w.target()?;
-            RecordedCommand::DeferredAssertNonEmptyText { selector }
-        }
-        "assert_url" => {
-            let url = w.target()?;
-            RecordedCommand::AssertUrl { url }
-        }
-        "assert_url_contains" => {
-            let url = w.target()?;
-            RecordedCommand::AssertUrlContains { url }
-        }
-        "assert_downloaded_file" => {
-            let name = w.target()?;
-            RecordedCommand::AssertDownloadedFile { name }
-        }
-        _ => return Ok(None),
-    }))
-}
+    #[expect(
+        clippy::too_many_lines,
+        reason = "single-target dispatch table stays clearest as one match"
+    )]
+    fn parse_target_only(w: &Wire<'_>) -> Result<Option<RecordedCommand>, CommandError> {
+        Ok(Some(match w.action {
+            "open" => {
+                let url = w.target()?;
+                RecordedCommand::Open { url }
+            }
+            "goto" => {
+                let url = w.target()?;
+                RecordedCommand::Goto { url }
+            }
+            "goto_if_not_url" => {
+                let url = w.target()?;
+                RecordedCommand::GotoIfNotUrl { url }
+            }
+            "click" => {
+                let selector = w.target()?;
+                RecordedCommand::Click { selector }
+            }
+            "clear" => {
+                let selector = w.target()?;
+                RecordedCommand::Clear { selector }
+            }
+            "click_link_text" => {
+                let link_text = w.target()?;
+                RecordedCommand::ClickLinkText { link_text }
+            }
+            "click_link" => {
+                let link_text = w.target()?;
+                RecordedCommand::ClickLink { link_text }
+            }
+            "click_partial_link" => {
+                let link_text = w.target()?;
+                RecordedCommand::ClickPartialLink { link_text }
+            }
+            "click_partial_link_text" => {
+                let link_text = w.target()?;
+                RecordedCommand::ClickPartialLinkText { link_text }
+            }
+            "submit" => {
+                let selector = w.target()?;
+                RecordedCommand::Submit { selector }
+            }
+            "hover" => {
+                let selector = w.target()?;
+                RecordedCommand::Hover { selector }
+            }
+            "select_all" => {
+                let selector = w.target()?;
+                RecordedCommand::SelectAll { selector }
+            }
+            "unselect_all" => {
+                let selector = w.target()?;
+                RecordedCommand::UnselectAll { selector }
+            }
+            "switch_to_frame" => {
+                let frame = w.target()?;
+                RecordedCommand::SwitchToFrame { frame }
+            }
+            "cdp_click" => {
+                let selector = w.target()?;
+                RecordedCommand::CdpClick { selector }
+            }
+            "wait_for_element_visible" => {
+                let selector = w.target()?;
+                RecordedCommand::WaitForElementVisible { selector }
+            }
+            "wait_for_element_absent" => {
+                let selector = w.target()?;
+                RecordedCommand::WaitForElementAbsent { selector }
+            }
+            "wait_for_element_not_visible" => {
+                let selector = w.target()?;
+                RecordedCommand::WaitForElementNotVisible { selector }
+            }
+            "wait_for_element_present" => {
+                let selector = w.target()?;
+                RecordedCommand::WaitForElementPresent { selector }
+            }
+            "wait_for_element_clickable" => {
+                let selector = w.target()?;
+                RecordedCommand::WaitForElementClickable { selector }
+            }
+            "assert_title" => {
+                let title = w.target()?;
+                RecordedCommand::AssertTitle { title }
+            }
+            "assert_title_contains" => {
+                let title = w.target()?;
+                RecordedCommand::AssertTitleContains { title }
+            }
+            "assert_link_text" => {
+                let link_text = w.target()?;
+                RecordedCommand::AssertLinkText { link_text }
+            }
+            "switch_to_window" => {
+                let window = w.target()?;
+                RecordedCommand::SwitchToWindow { window }
+            }
+            "delete_cookie" => {
+                let name = w.target()?;
+                RecordedCommand::DeleteCookie { name }
+            }
+            "double_click" => {
+                let selector = w.target()?;
+                RecordedCommand::DoubleClick { selector }
+            }
+            "context_click" => {
+                let selector = w.target()?;
+                RecordedCommand::ContextClick { selector }
+            }
+            "scroll_to" => {
+                let selector = w.target()?;
+                RecordedCommand::ScrollTo { selector }
+            }
+            "scroll_into_view" => {
+                let selector = w.target()?;
+                RecordedCommand::ScrollIntoView { selector }
+            }
+            "smooth_scroll_to" => {
+                let selector = w.target()?;
+                RecordedCommand::SmoothScrollTo { selector }
+            }
+            "slow_scroll_to" => {
+                let selector = w.target()?;
+                RecordedCommand::SlowScrollTo { selector }
+            }
+            "check_if_unchecked" => {
+                let selector = w.target()?;
+                RecordedCommand::CheckIfUnchecked { selector }
+            }
+            "uncheck_if_checked" => {
+                let selector = w.target()?;
+                RecordedCommand::UncheckIfChecked { selector }
+            }
+            "js_click" => {
+                let selector = w.target()?;
+                RecordedCommand::JsClick { selector }
+            }
+            "js_click_if_present" => {
+                let selector = w.target()?;
+                RecordedCommand::JsClickIfPresent { selector }
+            }
+            "js_click_all" => {
+                let selector = w.target()?;
+                RecordedCommand::JsClickAll { selector }
+            }
+            "jquery_click" => {
+                let selector = w.target()?;
+                RecordedCommand::JqueryClick { selector }
+            }
+            "jquery_click_all" => {
+                let selector = w.target()?;
+                RecordedCommand::JqueryClickAll { selector }
+            }
+            "type_alert_text" => {
+                let text = w.target()?;
+                RecordedCommand::TypeAlertText { text }
+            }
+            "remove_local_storage_item" => {
+                let key = w.target()?;
+                RecordedCommand::RemoveLocalStorageItem { key }
+            }
+            "highlight_click" => {
+                let selector = w.target()?;
+                RecordedCommand::HighlightClick { selector }
+            }
+            "click_visible_elements" => {
+                let selector = w.target()?;
+                RecordedCommand::ClickVisibleElements { selector }
+            }
+            "find_element" => {
+                let selector = w.target()?;
+                RecordedCommand::FindElement { selector }
+            }
+            "find_elements" => {
+                let selector = w.target()?;
+                RecordedCommand::FindElements { selector }
+            }
+            "slow_click" => {
+                let selector = w.target()?;
+                RecordedCommand::SlowClick { selector }
+            }
+            "human_click" => {
+                let selector = w.target()?;
+                RecordedCommand::HumanClick { selector }
+            }
+            "uc_click" => {
+                let selector = w.target()?;
+                RecordedCommand::UcClick { selector }
+            }
+            "click_xpath" => {
+                let xpath = w.target()?;
+                RecordedCommand::ClickXpath { xpath }
+            }
+            "highlight" => {
+                let selector = w.target()?;
+                RecordedCommand::Highlight { selector }
+            }
+            "set_content_to_frame" => {
+                let frame = w.target()?;
+                RecordedCommand::SetContentToFrame { frame }
+            }
+            "wait_for_element" => {
+                let selector = w.target()?;
+                RecordedCommand::WaitForElement { selector }
+            }
+            "assert_element" => {
+                let selector = w.target()?;
+                RecordedCommand::AssertElement { selector }
+            }
+            "assert_element_present" => {
+                let selector = w.target()?;
+                RecordedCommand::AssertElementPresent { selector }
+            }
+            "assert_element_not_visible" => {
+                let selector = w.target()?;
+                RecordedCommand::AssertElementNotVisible { selector }
+            }
+            "assert_non_empty_text" => {
+                let selector = w.target()?;
+                RecordedCommand::AssertNonEmptyText { selector }
+            }
+            "deferred_assert_element" => {
+                let selector = w.target()?;
+                RecordedCommand::DeferredAssertElement { selector }
+            }
+            "deferred_assert_element_present" => {
+                let selector = w.target()?;
+                RecordedCommand::DeferredAssertElementPresent { selector }
+            }
+            "deferred_assert_non_empty_text" => {
+                let selector = w.target()?;
+                RecordedCommand::DeferredAssertNonEmptyText { selector }
+            }
+            "assert_url" => {
+                let url = w.target()?;
+                RecordedCommand::AssertUrl { url }
+            }
+            "assert_url_contains" => {
+                let url = w.target()?;
+                RecordedCommand::AssertUrlContains { url }
+            }
+            "assert_downloaded_file" => {
+                let name = w.target()?;
+                RecordedCommand::AssertDownloadedFile { name }
+            }
+            _ => return Ok(None),
+        }))
+    }
 
-fn parse_target_value(w: &Wire<'_>) -> Result<Option<RecordedCommand>, CommandError> {
-    Ok(Some(match w.action {
-        "type_text" => {
-            let (selector, text) = (w.target()?, w.value()?);
-            RecordedCommand::TypeText { selector, text }
-        }
-        "select_option_by_text" => {
-            let (selector, text) = (w.target()?, w.value()?);
-            RecordedCommand::SelectOptionByText { selector, text }
-        }
-        "select_option_by_value" => {
-            let (selector, value) = (w.target()?, w.value()?);
-            RecordedCommand::SelectOptionByValue { selector, value }
-        }
-        "drag_and_drop" => {
-            let (source, destination) = (w.target()?, w.value()?);
-            RecordedCommand::DragAndDrop {
-                source,
-                destination,
+    fn parse_target_value(w: &Wire<'_>) -> Result<Option<RecordedCommand>, CommandError> {
+        Ok(Some(match w.action {
+            "type_text" => {
+                let (selector, text) = (w.target()?, w.value()?);
+                RecordedCommand::TypeText { selector, text }
             }
-        }
-        "add_cookie" => {
-            let (name, value) = (w.target()?, w.value()?);
-            RecordedCommand::AddCookie { name, value }
-        }
-        "add_text" => {
-            let (selector, text) = (w.target()?, w.value()?);
-            RecordedCommand::AddText { selector, text }
-        }
-        "send_keys" => {
-            let (selector, keys) = (w.target()?, w.value()?);
-            RecordedCommand::SendKeys { selector, keys }
-        }
-        "js_type" => {
-            let (selector, text) = (w.target()?, w.value()?);
-            RecordedCommand::JsType { selector, text }
-        }
-        "js_update_text" => {
-            let (selector, text) = (w.target()?, w.value()?);
-            RecordedCommand::JsUpdateText { selector, text }
-        }
-        "jquery_type" => {
-            let (selector, text) = (w.target()?, w.value()?);
-            RecordedCommand::JqueryType { selector, text }
-        }
-        "jquery_update_text" => {
-            let (selector, text) = (w.target()?, w.value()?);
-            RecordedCommand::JqueryUpdateText { selector, text }
-        }
-        "remove_attribute" => {
-            let (selector, attribute) = (w.target()?, w.value()?);
-            RecordedCommand::RemoveAttribute {
-                selector,
-                attribute,
+            "select_option_by_text" => {
+                let (selector, text) = (w.target()?, w.value()?);
+                RecordedCommand::SelectOptionByText { selector, text }
             }
-        }
-        "choose_file" => {
-            let (selector, path) = (w.target()?, w.value()?);
-            RecordedCommand::ChooseFile { selector, path }
-        }
-        "set_local_storage_item" => {
-            let (key, value) = (w.target()?, w.value()?);
-            RecordedCommand::SetLocalStorageItem { key, value }
-        }
-        "human_type" => {
-            let (selector, text) = (w.target()?, w.value()?);
-            RecordedCommand::HumanType { selector, text }
-        }
-        "uc_type" => {
-            let (selector, text) = (w.target()?, w.value()?);
-            RecordedCommand::UcType { selector, text }
-        }
-        "update_text" => {
-            let (selector, text) = (w.target()?, w.value()?);
-            RecordedCommand::UpdateText { selector, text }
-        }
-        "press_keys" => {
-            let (selector, keys) = (w.target()?, w.value()?);
-            RecordedCommand::PressKeys { selector, keys }
-        }
-        "enter_mfa_code" => {
-            let (selector, code) = (w.target()?, w.value()?);
-            RecordedCommand::EnterMfaCode { selector, code }
-        }
-        "hover_and_click" => {
-            let (hover_selector, click_selector) = (w.target()?, w.value()?);
-            RecordedCommand::HoverAndClick {
-                hover_selector,
-                click_selector,
+            "select_option_by_value" => {
+                let (selector, value) = (w.target()?, w.value()?);
+                RecordedCommand::SelectOptionByValue { selector, value }
             }
-        }
-        "set_value" => {
-            let (selector, value) = (w.target()?, w.value()?);
-            RecordedCommand::SetValue { selector, value }
-        }
-        _ => return Ok(None),
-    }))
-}
+            "drag_and_drop" => {
+                let (source, destination) = (w.target()?, w.value()?);
+                RecordedCommand::DragAndDrop {
+                    source,
+                    destination,
+                }
+            }
+            "add_cookie" => {
+                let (name, value) = (w.target()?, w.value()?);
+                RecordedCommand::AddCookie { name, value }
+            }
+            "add_text" => {
+                let (selector, text) = (w.target()?, w.value()?);
+                RecordedCommand::AddText { selector, text }
+            }
+            "send_keys" => {
+                let (selector, keys) = (w.target()?, w.value()?);
+                RecordedCommand::SendKeys { selector, keys }
+            }
+            "js_type" => {
+                let (selector, text) = (w.target()?, w.value()?);
+                RecordedCommand::JsType { selector, text }
+            }
+            "js_update_text" => {
+                let (selector, text) = (w.target()?, w.value()?);
+                RecordedCommand::JsUpdateText { selector, text }
+            }
+            "jquery_type" => {
+                let (selector, text) = (w.target()?, w.value()?);
+                RecordedCommand::JqueryType { selector, text }
+            }
+            "jquery_update_text" => {
+                let (selector, text) = (w.target()?, w.value()?);
+                RecordedCommand::JqueryUpdateText { selector, text }
+            }
+            "remove_attribute" => {
+                let (selector, attribute) = (w.target()?, w.value()?);
+                RecordedCommand::RemoveAttribute {
+                    selector,
+                    attribute,
+                }
+            }
+            "choose_file" => {
+                let (selector, path) = (w.target()?, w.value()?);
+                RecordedCommand::ChooseFile { selector, path }
+            }
+            "set_local_storage_item" => {
+                let (key, value) = (w.target()?, w.value()?);
+                RecordedCommand::SetLocalStorageItem { key, value }
+            }
+            "human_type" => {
+                let (selector, text) = (w.target()?, w.value()?);
+                RecordedCommand::HumanType { selector, text }
+            }
+            "uc_type" => {
+                let (selector, text) = (w.target()?, w.value()?);
+                RecordedCommand::UcType { selector, text }
+            }
+            "update_text" => {
+                let (selector, text) = (w.target()?, w.value()?);
+                RecordedCommand::UpdateText { selector, text }
+            }
+            "press_keys" => {
+                let (selector, keys) = (w.target()?, w.value()?);
+                RecordedCommand::PressKeys { selector, keys }
+            }
+            "enter_mfa_code" => {
+                let (selector, code) = (w.target()?, w.value()?);
+                RecordedCommand::EnterMfaCode { selector, code }
+            }
+            "hover_and_click" => {
+                let (hover_selector, click_selector) = (w.target()?, w.value()?);
+                RecordedCommand::HoverAndClick {
+                    hover_selector,
+                    click_selector,
+                }
+            }
+            "set_value" => {
+                let (selector, value) = (w.target()?, w.value()?);
+                RecordedCommand::SetValue { selector, value }
+            }
+            _ => return Ok(None),
+        }))
+    }
 
-fn parse_value_target(w: &Wire<'_>) -> Result<Option<RecordedCommand>, CommandError> {
-    Ok(Some(match w.action {
-        "assert_text" => {
-            let (text, selector) = (w.value()?, w.target()?);
-            RecordedCommand::AssertText { text, selector }
-        }
-        "assert_text_visible" => {
-            let (text, selector) = (w.value()?, w.target()?);
-            RecordedCommand::AssertTextVisible { text, selector }
-        }
-        "assert_text_not_visible" => {
-            let (text, selector) = (w.value()?, w.target()?);
-            RecordedCommand::AssertTextNotVisible { text, selector }
-        }
-        "assert_exact_text" => {
-            let (text, selector) = (w.value()?, w.target()?);
-            RecordedCommand::AssertExactText { text, selector }
-        }
-        "deferred_assert_text" => {
-            let (text, selector) = (w.value()?, w.target()?);
-            RecordedCommand::DeferredAssertText { text, selector }
-        }
-        "deferred_assert_exact_text" => {
-            let (text, selector) = (w.value()?, w.target()?);
-            RecordedCommand::DeferredAssertExactText { text, selector }
-        }
-        "assert_exact_text_not_visible" => {
-            let (text, selector) = (w.value()?, w.target()?);
-            RecordedCommand::AssertExactTextNotVisible { text, selector }
-        }
-        _ => return Ok(None),
-    }))
+    fn parse_value_target(w: &Wire<'_>) -> Result<Option<RecordedCommand>, CommandError> {
+        Ok(Some(match w.action {
+            "assert_text" => {
+                let (text, selector) = (w.value()?, w.target()?);
+                RecordedCommand::AssertText { text, selector }
+            }
+            "assert_text_visible" => {
+                let (text, selector) = (w.value()?, w.target()?);
+                RecordedCommand::AssertTextVisible { text, selector }
+            }
+            "assert_text_not_visible" => {
+                let (text, selector) = (w.value()?, w.target()?);
+                RecordedCommand::AssertTextNotVisible { text, selector }
+            }
+            "assert_exact_text" => {
+                let (text, selector) = (w.value()?, w.target()?);
+                RecordedCommand::AssertExactText { text, selector }
+            }
+            "deferred_assert_text" => {
+                let (text, selector) = (w.value()?, w.target()?);
+                RecordedCommand::DeferredAssertText { text, selector }
+            }
+            "deferred_assert_exact_text" => {
+                let (text, selector) = (w.value()?, w.target()?);
+                RecordedCommand::DeferredAssertExactText { text, selector }
+            }
+            "assert_exact_text_not_visible" => {
+                let (text, selector) = (w.value()?, w.target()?);
+                RecordedCommand::AssertExactTextNotVisible { text, selector }
+            }
+            _ => return Ok(None),
+        }))
+    }
 }
 
 impl RecordedCommand {
@@ -597,7 +599,7 @@ impl RecordedCommand {
         value: Option<&str>,
     ) -> Result<Option<Self>, CommandError> {
         let action = canonical_name(name);
-        if let Some(command) = parse_zero_arg(action) {
+        if let Some(command) = Self::parse_zero_arg(action) {
             return Ok(Some(command));
         }
         let w = Wire {
@@ -605,13 +607,13 @@ impl RecordedCommand {
             target,
             value,
         };
-        if let Some(command) = parse_target_only(&w)? {
+        if let Some(command) = Self::parse_target_only(&w)? {
             return Ok(Some(command));
         }
-        if let Some(command) = parse_target_value(&w)? {
+        if let Some(command) = Self::parse_target_value(&w)? {
             return Ok(Some(command));
         }
-        if let Some(command) = parse_value_target(&w)? {
+        if let Some(command) = Self::parse_value_target(&w)? {
             return Ok(Some(command));
         }
         Self::parse_special(&w, target, value)

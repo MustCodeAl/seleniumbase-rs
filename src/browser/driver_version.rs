@@ -54,13 +54,7 @@ pub enum Fit {
 /// numbers) counts.
 #[must_use]
 pub fn major_version(output: &str) -> Option<u32> {
-    output.split_whitespace().find_map(|word| {
-        let mut parts = word.split('.');
-        let major = parts.next()?.parse::<u32>().ok()?;
-        let rest: Vec<&str> = parts.collect();
-        let numeric = |part: &&str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
-        (rest.len() >= 2 && rest.iter().all(numeric)).then_some(major)
-    })
+    crate::base::options::parse_chromium_major(output)
 }
 
 /// Compares the major versions of a driver and a browser.
@@ -87,9 +81,6 @@ pub fn major_without_running(binary: &Path) -> Option<u32> {
     major_from_bundle(binary).or_else(|| major_from_install_dir(binary))
 }
 
-/// The most of an `Info.plist` that is read; Chrome's is about 20 KB.
-const MAX_PLIST_BYTES: u64 = 1024 * 1024;
-
 /// The major version in the `Info.plist` of the macOS app bundle whose
 /// `Contents/MacOS/` folder holds `binary`.
 fn major_from_bundle(binary: &Path) -> Option<u32> {
@@ -110,7 +101,10 @@ fn major_from_bundle(binary: &Path) -> Option<u32> {
         }
     };
     let mut plist = String::new();
-    if let Err(error) = file.take(MAX_PLIST_BYTES).read_to_string(&mut plist) {
+    if let Err(error) = file
+        .take(crate::base::options::MAX_PLIST_BYTES)
+        .read_to_string(&mut plist)
+    {
         tracing::debug!(%error, path = %plist_path.display(), "could not read Info.plist");
         return None;
     }
@@ -144,6 +138,12 @@ fn plist_string<'a>(plist: &'a str, key: &str) -> Option<&'a str> {
     Some(value[..value.find("</string>")?].trim())
 }
 
+#[derive(Clone, Copy)]
+enum VersionFormat {
+    ThreePartOnly,
+    AllowTwoPart,
+}
+
 /// The major version `binary --version` prints, `None` when it prints none.
 ///
 /// # Errors
@@ -151,7 +151,7 @@ fn plist_string<'a>(plist: &'a str, key: &str) -> Option<&'a str> {
 /// When the program cannot be started, or has not ended within `timeout`
 /// ([`std::io::ErrorKind::TimedOut`]; the program is then killed).
 pub async fn version_flag_major(binary: &Path, timeout: Duration) -> std::io::Result<Option<u32>> {
-    version_flag_major_inner(binary, timeout, false).await
+    version_flag_major_inner(binary, timeout, VersionFormat::ThreePartOnly).await
 }
 
 /// Like [`version_flag_major`], optionally accepting two-part `M.N` version strings
@@ -161,13 +161,18 @@ pub(crate) async fn version_flag_major_for(
     timeout: Duration,
     allow_two_part: bool,
 ) -> std::io::Result<Option<u32>> {
-    version_flag_major_inner(binary, timeout, allow_two_part).await
+    let format = if allow_two_part {
+        VersionFormat::AllowTwoPart
+    } else {
+        VersionFormat::ThreePartOnly
+    };
+    version_flag_major_inner(binary, timeout, format).await
 }
 
 async fn version_flag_major_inner(
     binary: &Path,
     timeout: Duration,
-    allow_two_part: bool,
+    format: VersionFormat,
 ) -> std::io::Result<Option<u32>> {
     let run = Command::new(binary)
         .arg("--version")
@@ -182,7 +187,10 @@ async fn version_flag_major_inner(
             )
         })??;
     let text = String::from_utf8_lossy(&output.stdout);
-    Ok(major_version(&text).or_else(|| allow_two_part.then(|| two_part_major(&text)).flatten()))
+    Ok(major_version(&text).or_else(|| match format {
+        VersionFormat::AllowTwoPart => two_part_major(&text),
+        VersionFormat::ThreePartOnly => None,
+    }))
 }
 
 /// The major version of the program at `binary`, or `None` when it cannot be

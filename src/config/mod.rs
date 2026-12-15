@@ -11,6 +11,7 @@ pub(crate) mod layers;
 pub use crate::base::plugins;
 pub mod proxy_list;
 pub mod runtime;
+/// Layered [`Settings`](settings::Settings) loader combining defaults, files, `SB_*` variables, and overrides.
 pub mod settings;
 pub(crate) mod settings_file;
 

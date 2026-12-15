@@ -232,7 +232,18 @@ pub fn lookup_driver_for_in(
 
 /// Finds the newest `<stem>-<version>/` driver binary inside `root`.
 fn newest_versioned_driver(root: &Path, stem: &str, names: &[&str]) -> Option<PathBuf> {
-    let entries = std::fs::read_dir(root).ok()?;
+    let entries = match std::fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(err) => {
+            tracing::debug!(
+                path = %root.display(),
+                %err,
+                "cannot scan versioned driver directory"
+            );
+            return None;
+        }
+    };
     let mut folders: Vec<(Vec<u32>, PathBuf)> = entries
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
@@ -260,7 +271,18 @@ fn newest_versioned_driver(root: &Path, stem: &str, names: &[&str]) -> Option<Pa
 
 /// Walks at most `depth` directory levels below `dir` looking for a regular file in `names`.
 fn find_nested_driver(dir: &Path, names: &[&str], depth: usize) -> Option<PathBuf> {
-    let entries = std::fs::read_dir(dir).ok()?;
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(err) => {
+            tracing::debug!(
+                path = %dir.display(),
+                %err,
+                "cannot scan nested driver directory"
+            );
+            return None;
+        }
+    };
     let mut children: Vec<PathBuf> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())

@@ -50,12 +50,28 @@ pub fn mobile_user_agent_for_binary(binary: Option<&Path>) -> String {
         .map_or_else(|| MOBILE_USER_AGENT.to_owned(), mobile_user_agent_for_major)
 }
 
+/// Resolves a system Chrome/Chromium binary without depending on `undetected`.
+fn locate_system_chrome() -> Option<PathBuf> {
+    for var in ["CHROME_BIN", "CHROMIUM_BIN"] {
+        if let Ok(path) = std::env::var(var)
+            && !path.trim().is_empty()
+        {
+            let candidate = PathBuf::from(path);
+            if candidate.exists() {
+                return Some(candidate);
+            }
+        }
+    }
+    crate::base::binaries::locate(Browser::Chrome)
+        .or_else(|| crate::base::binaries::locate(Browser::Chromium))
+}
+
 /// Resolves the default mobile user agent for the detected system Chromium
 /// installation, falling back to [`MOBILE_USER_AGENT`] when no browser binary
 /// or major version is found.
 #[must_use]
 pub fn default_mobile_user_agent() -> String {
-    let detected = crate::undetected::patcher::find_system_chrome();
+    let detected = locate_system_chrome();
     mobile_user_agent_for_binary(detected.as_deref())
 }
 
@@ -70,14 +86,15 @@ pub(crate) fn mobile_user_agent_for_browser(
         return mobile_user_agent_for_binary(Some(binary));
     }
     let detected = match browser {
-        Browser::Chrome => crate::undetected::patcher::find_system_chrome(),
+        Browser::Chrome => locate_system_chrome(),
         other if other.is_chromium_based() => crate::base::binaries::locate(other),
         _ => None,
     };
     mobile_user_agent_for_binary(detected.as_deref())
 }
 
-const MAX_PLIST_BYTES: u64 = 1024 * 1024;
+/// Upper bound read from an app bundle `Info.plist`; Chrome's is around 20 KB.
+pub(crate) const MAX_PLIST_BYTES: u64 = 1024 * 1024;
 
 /// Reads the Chromium major version of `binary` without launching a browser
 /// when static metadata exists (macOS `Info.plist`, Windows version directory),
@@ -171,7 +188,7 @@ fn parse_four_part_version(name: &str) -> Option<[u32; 4]> {
     (count == parts.len()).then_some(parts)
 }
 
-fn parse_chromium_major(text: &str) -> Option<u32> {
+pub(crate) fn parse_chromium_major(text: &str) -> Option<u32> {
     text.split_whitespace().find_map(|word| {
         let mut parts = word.split('.');
         let major = parts.next()?.parse::<u32>().ok()?;

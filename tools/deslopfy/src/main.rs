@@ -1,20 +1,63 @@
 //! Standalone `deslopfy` and zero-suppression invariant checker for `seleniumbase-rs`.
 //!
-//! Runs `cargo deslopfy --format json` alongside repository-specific invariants:
+//! Runs `deslopfy` (with built-in rules plus the project's custom R1-R50 API guideline checks via
+//! `deslopfy::cli::run_with`) alongside repository-specific invariants:
 //! - No `deslopfy-baseline.toml` at the repository root.
 //! - No inline suppression markers (`deslopfy:allow`, `deslop-please:allow`, `lint-allow`)
 //!   in Rust source trees (`src/`, `crates/`, `tests/`, `examples/`, `benches/`).
-//! - Zero `findings` and zero `disabled_core` rules from `cargo deslopfy --format json`.
+//! - Zero `findings` and zero `disabled_core` rules from `deslopfy` JSON output (covering both
+//!   built-in rules and custom R3/R5/R11/R25/R28 `deslopfy::Check` AST rules).
 //! - Optional `--with-deslop-please` check (`count == 0` and `fixed_allowed == 0`).
 
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use seleniumbase_rs_deslopfy::api_rules;
 use serde_json::{Value, json};
 
 const SOURCE_ROOTS: [&str; 5] = ["src", "crates", "tests", "examples", "benches"];
 const FORBIDDEN_MARKERS: [&str; 3] = ["deslopfy:allow", "deslop-please:allow", "lint-allow"];
+
+#[derive(Debug)]
+enum CheckError {
+    Args(String),
+    Io {
+        context: String,
+        source: std::io::Error,
+    },
+    Json {
+        tool: &'static str,
+        stderr: String,
+        source: serde_json::Error,
+    },
+    Protocol(String),
+}
+
+impl fmt::Display for CheckError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Args(msg) | Self::Protocol(msg) => f.write_str(msg),
+            Self::Io { context, source } => write!(f, "{context}: {source}"),
+            Self::Json {
+                tool,
+                stderr,
+                source,
+            } => write!(f, "invalid JSON from `{tool}`: {source}; stderr: {stderr}"),
+        }
+    }
+}
+
+impl std::error::Error for CheckError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io { source, .. } => Some(source),
+            Self::Json { source, .. } => Some(source),
+            Self::Args(_) | Self::Protocol(_) => None,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OutputFormat {
@@ -52,6 +95,10 @@ impl Report {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if is_deslopfy_subcommand(&args) {
+        return deslopfy::cli::run_with(api_rules::checks());
+    }
+
     let config = match parse_args(&args) {
         Ok(cfg) => cfg,
         Err(err) => {
@@ -81,12 +128,20 @@ fn main() -> ExitCode {
     }
 }
 
-fn usage() -> &'static str {
-    "usage: seleniumbase-rs-deslopfy [--check] [--format text|json] \
-     [--changed-since <git-rev>] [--with-deslop-please] [--repo-root <path>]"
+fn is_deslopfy_subcommand(args: &[String]) -> bool {
+    matches!(
+        args.first().map(String::as_str),
+        Some("lint" | "rules" | "measure" | "baseline" | "--version" | "-V")
+    )
 }
 
-fn parse_args(args: &[String]) -> Result<Config, String> {
+fn usage() -> &'static str {
+    "usage: seleniumbase-rs-deslopfy [--check] [--format text|json] \
+     [--changed-since <git-rev>] [--with-deslop-please] [--repo-root <path>]\n\
+     or:    seleniumbase-rs-deslopfy lint|rules|measure <rule>|baseline [deslopfy flags]"
+}
+
+fn parse_args(args: &[String]) -> Result<Config, CheckError> {
     let mut format = OutputFormat::Text;
     let mut changed_since = None;
     let mut repo_root = PathBuf::from(".");
@@ -101,27 +156,38 @@ fn parse_args(args: &[String]) -> Result<Config, String> {
             "--with-deslop-please" => with_deslop_please = true,
             "--format" => {
                 idx += 1;
-                let value = args.get(idx).ok_or("--format requires `text` or `json`")?;
+                let value = args
+                    .get(idx)
+                    .ok_or_else(|| CheckError::Args("--format requires `text` or `json`".into()))?;
                 format = match value.as_str() {
                     "text" => OutputFormat::Text,
                     "json" => OutputFormat::Json,
-                    other => return Err(format!("unsupported format `{other}`")),
+                    other => {
+                        return Err(CheckError::Args(format!("unsupported format `{other}`")));
+                    }
                 };
             }
             "--changed-since" => {
                 idx += 1;
-                let rev = args
-                    .get(idx)
-                    .ok_or("--changed-since requires a git revision")?;
+                let rev = args.get(idx).ok_or_else(|| {
+                    CheckError::Args("--changed-since requires a git revision".into())
+                })?;
                 validate_git_rev(rev)?;
                 changed_since = Some(rev.clone());
             }
             "--repo-root" => {
                 idx += 1;
-                let root = args.get(idx).ok_or("--repo-root requires a path")?;
+                let root = args
+                    .get(idx)
+                    .ok_or_else(|| CheckError::Args("--repo-root requires a path".into()))?;
                 repo_root = PathBuf::from(root);
             }
-            other => return Err(format!("unknown argument `{other}`\n{}", usage())),
+            other => {
+                return Err(CheckError::Args(format!(
+                    "unknown argument `{other}`\n{}",
+                    usage()
+                )));
+            }
         }
         idx += 1;
     }
@@ -135,22 +201,22 @@ fn parse_args(args: &[String]) -> Result<Config, String> {
     })
 }
 
-fn validate_git_rev(rev: &str) -> Result<(), String> {
+fn validate_git_rev(rev: &str) -> Result<(), CheckError> {
     if rev.is_empty()
         || rev.starts_with('-')
         || !rev
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '/' | '~' | '^' | '-'))
     {
-        return Err(format!("invalid git revision `{rev}`"));
+        return Err(CheckError::Args(format!("invalid git revision `{rev}`")));
     }
     Ok(())
 }
 
-fn run(config: &Config) -> Result<Report, String> {
+fn run(config: &Config) -> Result<Report, CheckError> {
     let invariant_violations = check_repo_invariants(&config.repo_root)?;
     let (deslopfy_findings, disabled_core) =
-        run_cargo_deslopfy(&config.repo_root, config.changed_since.as_deref())?;
+        run_sbrs_deslopfy(&config.repo_root, config.changed_since.as_deref())?;
     let (deslop_please_count, deslop_please_fixed_allowed) = if config.with_deslop_please {
         let (count, fixed) = run_deslop_please(&config.repo_root)?;
         (Some(count), Some(fixed))
@@ -167,7 +233,7 @@ fn run(config: &Config) -> Result<Report, String> {
     })
 }
 
-fn check_repo_invariants(repo_root: &Path) -> Result<Vec<String>, String> {
+fn check_repo_invariants(repo_root: &Path) -> Result<Vec<String>, CheckError> {
     let mut violations = Vec::new();
     let baseline = repo_root.join("deslopfy-baseline.toml");
     if baseline.exists() {
@@ -186,20 +252,27 @@ fn check_repo_invariants(repo_root: &Path) -> Result<Vec<String>, String> {
     }
     rust_files.sort();
 
-    for file in rust_files {
-        let content = fs::read_to_string(&file)
-            .map_err(|err| format!("failed to read {}: {err}", file.display()))?;
-        scan_file_markers(repo_root, &file, &content, &mut violations);
+    for file in &rust_files {
+        let content = fs::read_to_string(file).map_err(|source| CheckError::Io {
+            context: format!("failed to read {}", file.display()),
+            source,
+        })?;
+        scan_file_markers(repo_root, file, &content, &mut violations);
     }
 
     Ok(violations)
 }
 
-fn collect_rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    let entries = fs::read_dir(dir)
-        .map_err(|err| format!("failed to read directory {}: {err}", dir.display()))?;
+fn collect_rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), CheckError> {
+    let entries = fs::read_dir(dir).map_err(|source| CheckError::Io {
+        context: format!("failed to read directory {}", dir.display()),
+        source,
+    })?;
     for entry in entries {
-        let entry = entry.map_err(|err| format!("failed to read entry: {err}"))?;
+        let entry = entry.map_err(|source| CheckError::Io {
+            context: format!("failed to read entry in {}", dir.display()),
+            source,
+        })?;
         let path = entry.path();
         if path.is_dir() {
             if path.file_name().and_then(|n| n.to_str()) == Some("target") {
@@ -226,34 +299,39 @@ fn scan_file_markers(repo_root: &Path, file: &Path, content: &str, violations: &
     }
 }
 
-fn run_cargo_deslopfy(
+fn run_sbrs_deslopfy(
     repo_root: &Path,
     changed_since: Option<&str>,
-) -> Result<(usize, usize), String> {
-    let mut cmd = Command::new("cargo");
-    cmd.arg("deslopfy").arg("--format").arg("json");
+) -> Result<(usize, usize), CheckError> {
+    let exe = std::env::current_exe().map_err(|source| CheckError::Io {
+        context: "failed to locate current `seleniumbase-rs-deslopfy` binary".into(),
+        source,
+    })?;
+    let mut cmd = Command::new(exe);
+    cmd.arg("lint").arg("--format").arg("json");
     if let Some(rev) = changed_since {
         cmd.arg("--changed-since").arg(rev);
     }
     let output = cmd
         .current_dir(repo_root)
         .output()
-        .map_err(|err| format!("failed to run `cargo deslopfy`: {err}"))?;
+        .map_err(|source| CheckError::Io {
+            context: "failed to run embedded `deslopfy` pass".into(),
+            source,
+        })?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let parsed: Value = serde_json::from_str(stdout.trim()).map_err(|err| {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        format!(
-            "invalid JSON from `cargo deslopfy`: {err}; stderr: {}",
-            stderr.trim()
-        )
+    let parsed: Value = serde_json::from_str(stdout.trim()).map_err(|source| CheckError::Json {
+        tool: "deslopfy",
+        stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        source,
     })?;
 
     let findings = parsed
         .get("findings")
         .and_then(Value::as_array)
         .map(Vec::len)
-        .ok_or("`cargo deslopfy` JSON missing `findings` array")?;
+        .ok_or_else(|| CheckError::Protocol("`deslopfy` JSON missing `findings` array".into()))?;
     let disabled_core = parsed
         .get("disabled_core")
         .and_then(Value::as_array)
@@ -263,27 +341,28 @@ fn run_cargo_deslopfy(
     Ok((findings, disabled_core))
 }
 
-fn run_deslop_please(repo_root: &Path) -> Result<(usize, usize), String> {
+fn run_deslop_please(repo_root: &Path) -> Result<(usize, usize), CheckError> {
     let output = Command::new("deslop-please")
         .arg("--json")
         .current_dir(repo_root)
         .output()
-        .map_err(|err| format!("failed to run `deslop-please`: {err}"))?;
+        .map_err(|source| CheckError::Io {
+            context: "failed to run `deslop-please`".into(),
+            source,
+        })?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let parsed: Value = serde_json::from_str(stdout.trim()).map_err(|err| {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        format!(
-            "invalid JSON from `deslop-please`: {err}; stderr: {}",
-            stderr.trim()
-        )
+    let parsed: Value = serde_json::from_str(stdout.trim()).map_err(|source| CheckError::Json {
+        tool: "deslop-please",
+        stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        source,
     })?;
 
     let count = parsed
         .get("count")
         .and_then(Value::as_u64)
         .and_then(|v| usize::try_from(v).ok())
-        .ok_or("`deslop-please` JSON missing `count`")?;
+        .ok_or_else(|| CheckError::Protocol("`deslop-please` JSON missing `count`".into()))?;
     let fixed_allowed = parsed
         .get("fixed_allowed")
         .and_then(Value::as_u64)
@@ -350,6 +429,17 @@ mod tests {
     fn parse_args_rejects_flag_like_git_rev() {
         let args = vec!["--changed-since".to_owned(), "--exec=evil".to_owned()];
         assert!(parse_args(&args).is_err());
+    }
+
+    #[test]
+    fn subcommand_detection_routes_deslopfy_modes() {
+        assert!(is_deslopfy_subcommand(&["lint".to_owned()]));
+        assert!(is_deslopfy_subcommand(&["rules".to_owned()]));
+        assert!(is_deslopfy_subcommand(&[
+            "measure".to_owned(),
+            "api-getter-prefix".to_owned()
+        ]));
+        assert!(!is_deslopfy_subcommand(&["--check".to_owned()]));
     }
 
     #[test]

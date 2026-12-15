@@ -32,7 +32,7 @@ pub(super) fn cut(text: &str, limit: usize) -> String {
     }
 }
 
-/// The tools of this module.
+/// Registers the offline `explain_error` and `check_config` diagnostics for the dev MCP server.
 pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
     vec![
         ToolDef::new(
