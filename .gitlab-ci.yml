@@ -556,7 +556,15 @@ bench:
   variables:
     MISE_ENABLE_TOOLS: rust,python,node
   cache:
-    policy: pull
+    key: "mbx-bench-rust-${RUST_VERSION}"
+    fallback_keys:
+      - "mbx-rust-${RUST_VERSION}"
+    paths:
+      - .cargo/registry/index/
+      - .cargo/registry/cache/
+      - .cargo/git/db/
+      - .mbx/
+    when: always
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
     - when: manual
@@ -582,6 +590,19 @@ bench:
       mise exec -- cargo bench --bench cpu --features "test-util profiling" 2>&1 | tee bench_output/cpu.txt
       mise exec -- cargo bench --bench cdp_profile --features "profiling test-util" 2>&1 | tee bench_output/cdp-profile.txt
       mise exec -- cargo bench --bench alloc --features "mcp-server test-util" 2>&1 | tee bench_output/alloc.txt
+
+      # Compile all Rust browser bench binaries before measuring so heavy
+      # release/LTO compilation never evicts Chromium from the OS page cache
+      # between engines, then warm Chromium/chromedriver once so every engine
+      # (Rust, Python, JS) starts from the same warm OS page cache.
+      mise exec -- cargo bench --no-run --bench cdp_latency --bench webdriver_latency
+      mise exec -- cargo bench --no-run -p seleniumbase-rs-playwright --bench playwright_latency
+      if [ -n "$CHROME_BIN" ]; then
+        "$CHROME_BIN" --headless=new --no-sandbox --disable-dev-shm-usage --dump-dom about:blank >/dev/null 2>&1 || true
+      fi
+      if [ -n "$CHROMEDRIVER_BIN" ]; then
+        "$CHROMEDRIVER_BIN" --version >/dev/null 2>&1 || true
+      fi
 
       # Headless Rust multi-engine benchmarks.
       SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-cdp-headless.json" \

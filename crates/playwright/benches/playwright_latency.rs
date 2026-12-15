@@ -12,9 +12,8 @@
 //! to run headed instead of headless.
 
 use std::future::Future;
-use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -22,6 +21,8 @@ use seleniumbase_rs::json::{Value, json, to_string_pretty};
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
 use seleniumbase_rs::tokio;
 use seleniumbase_rs_playwright::PlaywrightPage;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::TcpListener;
 use tokio::process::Command;
 
 const FIXTURE: &str = r##"<!doctype html><html><head><title>Bench</title></head><body>
@@ -33,32 +34,46 @@ const FIXTURE: &str = r##"<!doctype html><html><head><title>Bench</title></head>
 </body></html>"##;
 
 /// Serves [`FIXTURE`] for every request on a loopback port.
-fn serve() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
+async fn serve() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind a loopback port");
     let address = listener.local_addr().expect("bound address");
-    thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = match stream {
-                Ok(stream) => stream,
+    let response: Arc<[u8]> = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{FIXTURE}",
+        FIXTURE.len()
+    )
+    .into_bytes()
+    .into();
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = match listener.accept().await {
+                Ok(pair) => pair,
                 Err(error) => {
                     eprintln!("bench server accept error: {error}");
                     continue;
                 }
             };
-            thread::spawn(move || {
-                if let Err(error) = stream.set_read_timeout(Some(Duration::from_secs(2))) {
-                    eprintln!("bench server read timeout error: {error}");
-                }
-                let mut buffer = [0_u8; 1024];
-                if stream.read(&mut buffer).unwrap_or(0) == 0 {
+            let payload = Arc::clone(&response);
+            tokio::spawn(async move {
+                let _ = stream.set_nodelay(true);
+                let mut buffer = [0_u8; 2048];
+                if !matches!(
+                    tokio::time::timeout(Duration::from_secs(2), stream.read(&mut buffer)).await,
+                    Ok(Ok(n)) if n > 0
+                ) {
                     return;
                 }
-                let response = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{FIXTURE}",
-                    FIXTURE.len()
-                );
-                if let Err(error) = stream.write_all(response.as_bytes()) {
+                if let Err(error) = stream.write_all(&payload).await
+                    && error.kind() != std::io::ErrorKind::BrokenPipe
+                    && error.kind() != std::io::ErrorKind::ConnectionReset
+                {
                     eprintln!("bench server write error: {error}");
+                }
+                if let Err(error) = stream.shutdown().await
+                    && error.kind() != std::io::ErrorKind::NotConnected
+                {
+                    eprintln!("bench server shutdown error: {error}");
                 }
             });
         }
@@ -237,7 +252,7 @@ async fn rss_kib() -> u64 {
 async fn main() {
     let (json_path, headed) = parse_cli_args();
     let mode = if headed { "headed" } else { "headless" };
-    let url = format!("{}/", serve());
+    let url = format!("{}/", serve().await);
     let cores = thread::available_parallelism().map_or(0, usize::from);
     let rustc_version = option_env!("RUSTC_VERSION").unwrap_or("stable");
 
