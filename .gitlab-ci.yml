@@ -121,7 +121,7 @@ variables:
   MISE_VERSION: "v2026.12.0"
   MISE_INSTALL_PATH: /usr/local/bin/mise
   # The mr-boxington (mbx) release fetched for non-release Rust jobs.
-  MBX_VERSION: "v2.0.1"
+  MBX_VERSION: "v2.1.0"
 
 # When a job is added to a pipeline. Merge requests and the default branch run it by itself; a
 # pipeline made by hand holds it as a manual job that does not block the pipeline.
@@ -193,7 +193,7 @@ variables:
     MBX_TARGET_VIEWS: "0"
     MBX_SHARED_INCREMENTAL: "false"
     MBX_EAGER_INCREMENTAL: "false"
-    MBX_GC_MAX_SIZE: "3GiB"
+    MBX_GC_MAX_SIZE: "6GiB"
     MBX_GC_INCREMENTAL_MAX_SIZE: "0B"
     MBX_GC_STORE_RESERVE_SIZE: "4GiB"
     MBX_GC_AUTO: "0"
@@ -211,14 +211,25 @@ variables:
       - .mbx/
     when: always
   after_script:
-    - '[ -x /usr/local/bin/mbx ] && mbx gc --max-size 3GiB || true'
+    - '[ -x /usr/local/bin/mbx ] && mbx gc --max-size 6GiB || true'
 
 # fmt and clippy of "Build and check", on every pipeline: cheap next to the tests, and they
-# catch most mistakes. The first run populates `.mbx/` for later jobs and pipelines.
+# catch most mistakes. `gate` writes its own check/clippy cache key so its `.rmeta` uploads
+# never clobber `test`'s compiled codegen cache (`mbx-rust-${RUST_VERSION}`).
 gate:
   extends:
     - .rust
     - .mbx_cache
+  cache:
+    key: "mbx-gate-rust-${RUST_VERSION}"
+    fallback_keys:
+      - "mbx-rust-${RUST_VERSION}"
+    paths:
+      - .cargo/registry/index/
+      - .cargo/registry/cache/
+      - .cargo/git/db/
+      - .mbx/
+    when: always
   rules:
     - !reference [.rules_automatic]
   timeout: 2h
