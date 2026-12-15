@@ -14,6 +14,9 @@ WebDriver server URL (default: SB_WEBDRIVER_URL, else http://localhost:4444)
 \fB\-\-browser\fR \fI<BROWSER>\fR
 Browser engine to launch (SB_BROWSER; default: chrome, or the config file's)
 .TP
+\fB\-\-vivaldi\fR
+Use Vivaldi (SB_BROWSER=vivaldi)
+.TP
 \fB\-\-headed\fR
 Run the browser in headed mode (SB_HEADLESS=false)
 .TP
@@ -346,6 +349,12 @@ Print version
 \fBversion\fR
 Print the sbrs version, as `sbrs \-\-version` does.
 .TP
+\fBupgrade\fR
+Upgrade sbrs (and sibling sbrs\-mcp / sbrs\-dev binaries) to a newer release.
+.RS
+\fIAliases: \fRupdate
+.RE
+.TP
 \fBopen\fR
 Open a URL in the browser.
 .TP
@@ -576,6 +585,9 @@ Download a driver or a browser into ./downloaded_drivers/ (Python's `sbrs get`).
 .TP
 \fBdrivers\fR
 Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads.
+.RS
+\fIAliases: \fRdriver
+.RE
 .TP
 \fBdrivers list\fR
 List installed browsers, their major versions, active driver status, and downloaded drivers.
@@ -586,8 +598,91 @@ List installed browsers, their major versions, active driver status, and downloa
 \fBdrivers sync\fR
 Download matching WebDriver binaries for detected browsers (or \-\-browser).
 .TP
+\fBdrivers update\fR
+Update one or all WebDriver binaries to a specific version or release channel.
+.TP
+\fBdrivers uninstall\fR
+Uninstall a downloaded or installed WebDriver binary by version, channel, or \-\-all.
+.RS
+\fIAliases: \fRremove, rm
+.RE
+.TP
 \fBdrivers clean\fR
 Remove stale downloaded driver versions from ./downloaded_drivers/.
+.TP
+\fBdrivers path\fR
+Print the active installed or downloaded binary path for a driver.
+.TP
+\fBdrivers doctor\fR
+Check browser/driver version alignment, permissions, broken symlinks, and directories.
+.TP
+\fBdrivers patch\fR
+Patch a chromedriver or Chrome binary to reduce detection surface.
+.TP
+\fBdrivers launch\fR
+Launch a driver binary or saved alias with merged flags and log capture.
+.TP
+\fBdrivers alias\fR
+Manage saved driver launch aliases in driver_aliases.toml.
+.TP
+\fBdrivers alias set\fR
+Save or update a driver launch alias.
+.TP
+\fBdrivers alias list\fR
+List saved driver aliases.
+.TP
+\fBdrivers alias show\fR
+Show a saved driver alias as JSON.
+.TP
+\fBdrivers alias remove\fR
+Remove a saved driver alias.
+.TP
+\fBdrivers alias env\fR
+Print shell export statements for a saved alias's env vars.
+.TP
+\fBdrivers backup\fR
+Create a portable .tar.gz or .zip backup of downloaded drivers and optional config/aliases.
+.TP
+\fBdrivers import\fR
+Restore drivers (and optional config/aliases) from a verified backup archive.
+.RS
+\fIAliases: \fRrestore
+.RE
+.TP
+\fBdrivers clone\fR
+Clone a driver binary, versioned folder, or saved alias preset.
+.TP
+\fBdrivers config\fR
+Inspect or modify persistent driver settings in drivers.toml.
+.TP
+\fBdrivers config dir\fR
+.TP
+\fBdrivers config path\fR
+.TP
+\fBdrivers config show\fR
+.TP
+\fBdrivers config set\fR
+.TP
+\fBdrivers config unset\fR
+.TP
+\fBdrivers env\fR
+Print effective driver environment variables (SB_DRIVERS_DIR, SB_DRIVER_PATH_DIR, etc.).
+.TP
+\fBdrivers logs\fR
+Inspect, tail, or clean driver launch logs.
+.TP
+\fBdrivers logs dir\fR
+.TP
+\fBdrivers logs path\fR
+.TP
+\fBdrivers logs list\fR
+.TP
+\fBdrivers logs clean\fR
+.TP
+\fBdrivers logs tail\fR
+.TP
+\fBdrivers container\fR
+Generate a reproducible Dockerfile and/or compose.yaml for multi\-browser containers.
 .TP
 \fBtest\fR
 Run the project's tests, or one example, through Cargo or cargo\-nextest.
@@ -804,6 +899,43 @@ Print help
 .PP
 .RS 4
 sbrs version
+.RE
+.SH "SBRS UPGRADE"
+Upgrade sbrs (and sibling sbrs\-mcp / sbrs\-dev binaries) to a newer release.
+.PP
+\fBUsage:\fR sbrs upgrade [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-check\fR
+Check whether a newer release is available without installing
+.TP
+\fB\-\-dry\-run\fR
+Show what would be run or replaced without changing anything
+.TP
+\fB\-\-version\fR \fI<VERSION>\fR
+Target release tag or version (e.g. v0.9.0)
+.TP
+\fB\-\-method\fR \fI<METHOD>\fR
+Override auto\-detected install method
+.RS
+\fIDefault: \fRauto
+.RE
+.TP
+\fB\-\-force\fR
+Upgrade even if the current version matches the target
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON output
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs upgrade \-\-check
 .RE
 .SH "SBRS OPEN"
 Open a URL in the browser.
@@ -2351,6 +2483,12 @@ Also copy the driver into the folder named by SB_DRIVER_PATH_DIR (else /usr/loca
 \fB\-\-revision\fR \fI<REVISION>\fR
 The Chromium snapshot to take (chromium only); the newest when left out.
 .TP
+\fB\-\-download\-dir, \-\-dir\fR \fI<DOWNLOAD_DIR>\fR
+Override driver download directory.
+.TP
+\fB\-\-install\-dir\fR \fI<INSTALL_DIR>\fR
+Override driver PATH install directory (SB_DRIVER_PATH_DIR).
+.TP
 \fB\-h, \-\-help\fR
 Print help
 \fBArguments:\fR
@@ -2375,7 +2513,7 @@ sbrs \-\-browser brave install chromedriver
 .SH "SBRS DRIVERS"
 Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads.
 
-Covers Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chrome for Testing (cft), and chrome\-headless\-shell (chs). Use `\-\-browser` or `SB_BROWSER` to scope `list` or `sync` to a single browser.
+Covers Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Comet, Chrome for Testing (cft), and chrome\-headless\-shell (chs). Use `\-\-browser` or `SB_BROWSER` to scope `list` or `sync` to a single browser.
 .PP
 \fBUsage:\fR sbrs drivers [OPTIONS] <COMMAND>
 .PP
@@ -2402,8 +2540,6 @@ sbrs drivers clean
 .RE
 .SH "SBRS DRIVERS LIST"
 List installed browsers, their major versions, active driver status, and downloaded drivers.
-
-Inspects Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chrome for Testing (cft), and chrome\-headless\-shell (chs), or only the browser named by the global \-\-browser option or SB_BROWSER.
 .PP
 \fBUsage:\fR sbrs drivers list [OPTIONS]
 .PP
@@ -2411,10 +2547,14 @@ Inspects Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chrome 
 .PP
 .TP
 \fB\-\-json\fR
-Emit machine\-readable JSON instead of a table.
 .TP
 \fB\-\-installed\-only\fR
-Show only browsers detected on this machine.
+.TP
+\fB\-\-download\-dir, \-\-dir\fR \fI<DOWNLOAD_DIR>\fR
+Override driver download directory
+.TP
+\fB\-\-install\-dir\fR \fI<INSTALL_DIR>\fR
+Override driver PATH install directory (SB_DRIVER_PATH_DIR)
 .TP
 \fB\-h, \-\-help\fR
 Print help
@@ -2436,8 +2576,6 @@ sbrs drivers list \-\-json
 .RE
 .SH "SBRS DRIVERS SYNC"
 Download matching WebDriver binaries for detected browsers (or \-\-browser).
-
-Skips browsers whose active driver already matches, and skips Safari (which uses macOS's built\-in /usr/bin/safaridriver). Pass \-\-dry\-run to preview what would be downloaded without touching the network.
 .PP
 \fBUsage:\fR sbrs drivers sync [OPTIONS]
 .PP
@@ -2445,10 +2583,17 @@ Skips browsers whose active driver already matches, and skips Safari (which uses
 .PP
 .TP
 \fB\-\-dry\-run\fR
-Preview which drivers would be installed without downloading anything.
 .TP
 \fB\-p, \-\-path\fR
-Also copy each synced driver into SB_DRIVER_PATH_DIR (else /usr/local/bin).
+.TP
+\fB\-\-download\-dir, \-\-dir\fR \fI<DOWNLOAD_DIR>\fR
+Override driver download directory
+.TP
+\fB\-\-install\-dir\fR \fI<INSTALL_DIR>\fR
+Override driver PATH install directory (SB_DRIVER_PATH_DIR)
+.TP
+\fB\-\-channel\fR \fI<CHANNEL>\fR
+Release channel (stable, beta, dev, canary)
 .TP
 \fB\-h, \-\-help\fR
 Print help
@@ -2468,10 +2613,80 @@ sbrs \-\-browser brave drivers sync
 .RS 4
 sbrs drivers sync \-\-dry\-run
 .RE
+.SH "SBRS DRIVERS UPDATE"
+Update one or all WebDriver binaries to a specific version or release channel.
+.PP
+\fBUsage:\fR sbrs drivers update [OPTIONS] [<NAME>]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-force\fR
+Force re\-download even if already present
+.TP
+\fB\-\-version\fR \fI<VERSION>\fR
+Target driver version
+.TP
+\fB\-\-channel\fR \fI<CHANNEL>\fR
+Release channel (stable, beta, dev, canary)
+.TP
+\fB\-\-dry\-run\fR
+.TP
+\fB\-p, \-\-path\fR
+.TP
+\fB\-\-download\-dir, \-\-dir\fR \fI<DOWNLOAD_DIR>\fR
+.TP
+\fB\-\-install\-dir\fR \fI<INSTALL_DIR>\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBArguments:\fR
+.PP
+.TP
+\fB<NAME>\fR
+Driver name (chromedriver, msedgedriver, geckodriver, uc_driver)
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers update chromedriver \-\-channel beta
+.RE
+.SH "SBRS DRIVERS UNINSTALL"
+Uninstall a downloaded or installed WebDriver binary by version, channel, or \-\-all.
+.PP
+\fBUsage:\fR sbrs drivers uninstall [OPTIONS] <NAME>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-version\fR \fI<VERSION>\fR
+Uninstall only this version
+.TP
+\fB\-\-channel\fR \fI<CHANNEL>\fR
+Uninstall only this channel (stable, beta, dev, canary)
+.TP
+\fB\-\-all\fR
+Remove all versions and PATH\-installed binary
+.TP
+\fB\-\-download\-dir, \-\-dir\fR \fI<DOWNLOAD_DIR>\fR
+.TP
+\fB\-\-install\-dir\fR \fI<INSTALL_DIR>\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBArguments:\fR
+.PP
+.TP
+\fB<NAME>\fR
+Driver name to uninstall
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers uninstall chromedriver \-\-all
+.RE
 .SH "SBRS DRIVERS CLEAN"
 Remove stale downloaded driver versions from ./downloaded_drivers/.
-
-Keeps the newest versioned directory per driver family by default (\-\-keep 1). Downloaded browsers (cft, chs, chromium) and Selenium Server jars are never removed.
 .PP
 \fBUsage:\fR sbrs drivers clean [OPTIONS]
 .PP
@@ -2479,16 +2694,20 @@ Keeps the newest versioned directory per driver family by default (\-\-keep 1). 
 .PP
 .TP
 \fB\-\-keep\fR \fI<COUNT>\fR
-Number of newest versioned folders to keep per driver family (default: 1).
 .RS
 \fIDefault: \fR1
 .RE
 .TP
+\fB\-\-channel\fR \fI<CHANNEL>\fR
+Clean only drivers tagged with this channel
+.TP
 \fB\-\-all\fR
-Remove all downloaded driver versions and flat driver binaries (browsers and jars are kept).
 .TP
 \fB\-\-dry\-run\fR
-Show what would be removed without deleting anything.
+.TP
+\fB\-\-download\-dir, \-\-dir\fR \fI<DOWNLOAD_DIR>\fR
+.TP
+\fB\-\-install\-dir\fR \fI<INSTALL_DIR>\fR
 .TP
 \fB\-h, \-\-help\fR
 Print help
@@ -2507,6 +2726,560 @@ sbrs drivers clean \-\-keep 2 \-\-dry\-run
 .PP
 .RS 4
 sbrs drivers clean \-\-all
+.RE
+.SH "SBRS DRIVERS PATH"
+Print the active installed or downloaded binary path for a driver.
+.PP
+\fBUsage:\fR sbrs drivers path [OPTIONS] [<NAME>]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-download\-dir, \-\-dir\fR \fI<DOWNLOAD_DIR>\fR
+.TP
+\fB\-\-install\-dir\fR \fI<INSTALL_DIR>\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBArguments:\fR
+.PP
+.TP
+\fB<NAME>\fR
+Driver name (defaults to \-\-browser's driver)
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers path chromedriver
+.RE
+.SH "SBRS DRIVERS DOCTOR"
+Check browser/driver version alignment, permissions, broken symlinks, and directories.
+.PP
+\fBUsage:\fR sbrs drivers doctor [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-fix\fR
+Repair missing directories, permissions, and broken symlinks
+.TP
+\fB\-\-download\-dir, \-\-dir\fR \fI<DOWNLOAD_DIR>\fR
+.TP
+\fB\-\-install\-dir\fR \fI<INSTALL_DIR>\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers doctor \-\-fix
+.RE
+.SH "SBRS DRIVERS PATCH"
+Patch a chromedriver or Chrome binary to reduce detection surface.
+.PP
+\fBUsage:\fR sbrs drivers patch [OPTIONS] <TARGET>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-preset\fR \fI<PRESET>\fR
+Named patch preset
+.TP
+\fB\-\-out\fR \fI<OUT>\fR
+Output path for patched binary
+.TP
+\fB\-\-in\-place\fR
+Patch target binary in place
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBArguments:\fR
+.PP
+.TP
+\fB<TARGET>\fR
+Path to chromedriver or chrome binary
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers patch ./chromedriver \-\-in\-place
+.RE
+.SH "SBRS DRIVERS LAUNCH"
+Launch a driver binary or saved alias with merged flags and log capture.
+.PP
+\fBUsage:\fR sbrs drivers launch [OPTIONS] <TARGET> [<FLAGS>] ...
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-port\fR \fI<PORT>\fR
+Port to pass as \-\-port=<PORT>
+.TP
+\fB\-\-log\-dir\fR \fI<LOG_DIR>\fR
+Override driver log directory
+.TP
+\fB\-\-download\-dir, \-\-dir\fR \fI<DOWNLOAD_DIR>\fR
+.TP
+\fB\-\-install\-dir\fR \fI<INSTALL_DIR>\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBArguments:\fR
+.PP
+.TP
+\fB<TARGET>\fR
+Driver name, binary path, or saved alias
+.TP
+\fB<FLAGS>\fR
+Extra flags passed to the driver
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers launch chromedriver \-\-port 4444
+.RE
+.SH "SBRS DRIVERS ALIAS"
+Manage saved driver launch aliases in driver_aliases.toml.
+.PP
+\fBUsage:\fR sbrs drivers alias [OPTIONS] <COMMAND>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers alias list
+.RE
+.SH "SBRS DRIVERS ALIAS SET"
+Save or update a driver launch alias.
+.PP
+\fBUsage:\fR sbrs drivers alias set [OPTIONS] <NAME> [<FLAGS>] ...
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-driver\fR \fI<DRIVER>\fR
+.TP
+\fB\-\-port\fR \fI<PORT>\fR
+.TP
+\fB\-\-env\fR \fI<K=V>\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers alias set fast \-\-driver chromedriver \-\-port 4444
+.RE
+.SH "SBRS DRIVERS ALIAS LIST"
+List saved driver aliases.
+.PP
+\fBUsage:\fR sbrs drivers alias list [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-json\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers alias list
+.RE
+.SH "SBRS DRIVERS ALIAS SHOW"
+Show a saved driver alias as JSON.
+.PP
+\fBUsage:\fR sbrs drivers alias show [OPTIONS] <NAME>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers alias show fast
+.RE
+.SH "SBRS DRIVERS ALIAS REMOVE"
+Remove a saved driver alias.
+.PP
+\fBUsage:\fR sbrs drivers alias remove [OPTIONS] <NAME>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers alias remove fast
+.RE
+.SH "SBRS DRIVERS ALIAS ENV"
+Print shell export statements for a saved alias's env vars.
+.PP
+\fBUsage:\fR sbrs drivers alias env [OPTIONS] <NAME>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers alias env fast
+.RE
+.SH "SBRS DRIVERS BACKUP"
+Create a portable .tar.gz or .zip backup of downloaded drivers and optional config/aliases.
+.PP
+\fBUsage:\fR sbrs drivers backup [OPTIONS] <OUT>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-include\-aliases\fR
+.TP
+\fB\-\-include\-config\fR
+.TP
+\fB\-\-download\-dir, \-\-dir\fR \fI<DOWNLOAD_DIR>\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBArguments:\fR
+.PP
+.TP
+\fB<OUT>\fR
+Output .tar.gz or .zip archive path
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers backup drivers\-backup.tar.gz \-\-include\-aliases
+.RE
+.SH "SBRS DRIVERS IMPORT"
+Restore drivers (and optional config/aliases) from a verified backup archive.
+.PP
+\fBUsage:\fR sbrs drivers import [OPTIONS] <SOURCE>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-restore\-aliases\fR
+.TP
+\fB\-\-restore\-config\fR
+.TP
+\fB\-\-download\-dir, \-\-dir\fR \fI<DOWNLOAD_DIR>\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBArguments:\fR
+.PP
+.TP
+\fB<SOURCE>\fR
+Source .tar.gz or .zip backup archive
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers import drivers\-backup.tar.gz
+.RE
+.SH "SBRS DRIVERS CLONE"
+Clone a driver binary, versioned folder, or saved alias preset.
+.PP
+\fBUsage:\fR sbrs drivers clone [OPTIONS] <SOURCE> <DEST>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-patch\fR
+Patch the cloned binary with ChromedriverPatcher
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers clone ./chromedriver ./chromedriver\-patched \-\-patch
+.RE
+.SH "SBRS DRIVERS CONFIG"
+Inspect or modify persistent driver settings in drivers.toml.
+.PP
+\fBUsage:\fR sbrs drivers config [OPTIONS] <COMMAND>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers config show
+.RE
+.SH "SBRS DRIVERS CONFIG DIR"
+\fBUsage:\fR sbrs drivers config dir [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers config dir
+.RE
+.SH "SBRS DRIVERS CONFIG PATH"
+\fBUsage:\fR sbrs drivers config path [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers config path
+.RE
+.SH "SBRS DRIVERS CONFIG SHOW"
+\fBUsage:\fR sbrs drivers config show [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-json\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers config show
+.RE
+.SH "SBRS DRIVERS CONFIG SET"
+\fBUsage:\fR sbrs drivers config set [OPTIONS] <KEY> <VALUE>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers config set default_channel beta
+.RE
+.SH "SBRS DRIVERS CONFIG UNSET"
+\fBUsage:\fR sbrs drivers config unset [OPTIONS] <KEY>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers config unset default_channel
+.RE
+.SH "SBRS DRIVERS ENV"
+Print effective driver environment variables (SB_DRIVERS_DIR, SB_DRIVER_PATH_DIR, etc.).
+.PP
+\fBUsage:\fR sbrs drivers env [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-shell\fR \fI<SHELL>\fR
+Shell syntax (sh, fish, powershell)
+.RS
+\fIDefault: \fRsh
+.RE
+.TP
+\fB\-\-json\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers env \-\-shell sh
+.RE
+.SH "SBRS DRIVERS LOGS"
+Inspect, tail, or clean driver launch logs.
+.PP
+\fBUsage:\fR sbrs drivers logs [OPTIONS] <COMMAND>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-log\-dir\fR \fI<LOG_DIR>\fR
+Override driver log directory
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers logs list
+.RE
+.SH "SBRS DRIVERS LOGS DIR"
+\fBUsage:\fR sbrs drivers logs dir [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers logs dir
+.RE
+.SH "SBRS DRIVERS LOGS PATH"
+\fBUsage:\fR sbrs drivers logs path [OPTIONS] [<DRIVER>]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers logs path chromedriver
+.RE
+.SH "SBRS DRIVERS LOGS LIST"
+\fBUsage:\fR sbrs drivers logs list [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-json\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers logs list
+.RE
+.SH "SBRS DRIVERS LOGS CLEAN"
+\fBUsage:\fR sbrs drivers logs clean [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-keep\fR \fI<KEEP>\fR
+.RS
+\fIDefault: \fR5
+.RE
+.TP
+\fB\-\-all\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers logs clean \-\-keep 5
+.RE
+.SH "SBRS DRIVERS LOGS TAIL"
+\fBUsage:\fR sbrs drivers logs tail [OPTIONS] [<DRIVER>]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-lines\fR \fI<LINES>\fR
+.RS
+\fIDefault: \fR50
+.RE
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers logs tail chromedriver \-\-lines 50
+.RE
+.SH "SBRS DRIVERS CONTAINER"
+Generate a reproducible Dockerfile and/or compose.yaml for multi\-browser containers.
+.PP
+\fBUsage:\fR sbrs drivers container [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-browsers\fR \fI<BROWSERS>\fR
+Comma\-separated browsers (chrome,firefox,edge,...)
+.RS
+\fIDefault: \fRchrome
+.RE
+.TP
+\fB\-\-mode\fR \fI<MODE>\fR
+Container display mode (headless or xvfb)
+.RS
+\fIDefault: \fRheadless
+.RE
+.TP
+\fB\-\-format\fR \fI<FORMAT>\fR
+Output format (dockerfile, compose, or both)
+.RS
+\fIDefault: \fRboth
+.RE
+.TP
+\fB\-\-out\fR \fI<OUT>\fR
+Output directory
+.RS
+\fIDefault: \fR.
+.RE
+.TP
+\fB\-\-base\-image\fR \fI<BASE_IMAGE>\fR
+.TP
+\fB\-\-shm\-size\fR \fI<SHM_SIZE>\fR
+.TP
+\fB\-\-include\-aliases\fR
+.TP
+\fB\-\-driver\-version\fR \fI<DRIVER_VERSION>\fR
+.TP
+\fB\-\-dry\-run\fR
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs drivers container \-\-browsers chrome,firefox \-\-format both
 .RE
 .SH "SBRS TEST"
 Run the project's tests, or one example, through Cargo or cargo\-nextest.

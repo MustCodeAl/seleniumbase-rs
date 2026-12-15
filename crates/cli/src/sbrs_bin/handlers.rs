@@ -755,6 +755,24 @@ pub(crate) async fn try_run_offline_command(
             };
             std::io::stdout().write_all(completion.as_bytes())?;
         }
+        Commands::Upgrade(upgrade) => {
+            let opts = crate::upgrade::SelfUpgradeOptions {
+                check: upgrade.check,
+                dry_run: upgrade.dry_run,
+                version: upgrade.version.clone(),
+                method: upgrade.method.into_method(),
+                force: upgrade.force,
+                json: upgrade.json,
+                ..crate::upgrade::SelfUpgradeOptions::default()
+            };
+            let stdout = std::io::stdout();
+            let stderr = std::io::stderr();
+            let (mut out, mut err) = (stdout.lock(), stderr.lock());
+            match crate::upgrade::run_self_upgrade(&opts, &mut out, &mut err).await {
+                0 => {}
+                status => std::process::exit(status),
+            }
+        }
         Commands::GridHub(grid) => run_grid(GridRole::Hub, grid).await?,
         Commands::GridNode(grid) => run_grid(GridRole::Node, grid).await?,
         Commands::Proxy(proxy) => proxy::run(proxy).await?,
@@ -775,7 +793,7 @@ pub(crate) async fn try_run_offline_command(
         Commands::BddOptions => print!("{}", behave_options::render()),
         Commands::Methods => print!("{}", info::methods_listing()),
         Commands::Prompt(options) => run_prompt(options, args).await?,
-        Commands::Drivers(drivers) => run_drivers(drivers, args).await?,
+        Commands::Drivers(drivers) => crate::drivers::run_drivers(drivers, args).await?,
         Commands::Plugin(plugin) => run_plugin(&plugin.command, args).await?,
         Commands::Trace(TraceArgs {
             command: TraceCommand::Show(show),
@@ -809,14 +827,22 @@ pub(crate) fn collect_browser_overrides(
         .options()
         .map_err(|message| ArgumentError::new(&command_name(&args.command), message))?;
     browser_options.extend(args.recorder.options());
-    let gives = |variable: &str| browser_options.iter().any(|(name, _)| *name == variable);
-    if args.browser.is_some() && gives("SB_BROWSER") {
+    let has_shorthand = browser_options
+        .iter()
+        .any(|(name, _)| *name == "SB_BROWSER");
+    if (args.browser.is_some() || args.vivaldi) && has_shorthand
+        || (args.browser.is_some() && args.vivaldi)
+    {
         return Err(ArgumentError::new(
             &command_name(&args.command),
             "choose --browser or a browser flag such as --firefox, not both",
         )
         .into());
     }
+    if args.vivaldi {
+        browser_options.push(("SB_BROWSER", "vivaldi".to_owned()));
+    }
+    let gives = |variable: &str| browser_options.iter().any(|(name, _)| *name == variable);
     if args.webdriver.is_some() && gives("SB_SERVER") {
         return Err(ArgumentError::new(
             &command_name(&args.command),

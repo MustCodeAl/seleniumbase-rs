@@ -60,6 +60,8 @@ mod args_install;
 mod completion;
 #[path = "commands/crypto.rs"]
 mod crypto;
+#[path = "commands/drivers/mod.rs"]
+mod drivers;
 
 mod diagnostic;
 
@@ -94,10 +96,13 @@ mod reference;
 mod report;
 #[path = "spec/runtime_values.rs"]
 mod runtime_values;
+mod self_upgrade;
 #[path = "spec/strict.rs"]
 mod strict;
 #[path = "commands/trace.rs"]
 mod trace;
+#[path = "commands/upgrade.rs"]
+mod upgrade;
 
 #[path = "flags/test_args.rs"]
 mod test_args;
@@ -161,6 +166,8 @@ pub(crate) struct Cli {
         help = "Browser engine to launch (SB_BROWSER; default: chrome, or the config file's)"
     )]
     pub(crate) browser: Option<BrowserArg>,
+    #[usage(long, global, bool_value, help = "Use Vivaldi (SB_BROWSER=vivaldi)")]
+    pub(crate) vivaldi: bool,
     #[usage(long, global, aliases = ["gui"], bool_value, help = "Run the browser in headed mode (SB_HEADLESS=false)")]
     pub(crate) headed: bool,
     #[usage(long, global, aliases = ["headless2"], bool_value, help = "Run the browser in headless mode (SB_HEADLESS)")]
@@ -628,7 +635,7 @@ pub(crate) fn patch_cache_dir(flag: Option<String>, variable: Option<String>) ->
 /// The browser `sbrs devtools` launches: its binary (`None` to search for
 /// Chrome), whether to search for Chromium instead, and its name.
 pub(crate) fn devtools_browser(
-    browser: Option<BrowserArg>,
+    browser: Option<Browser>,
     browser_path: Option<&str>,
 ) -> Result<(Option<PathBuf>, bool, String), Box<dyn std::error::Error>> {
     if let Some(path) = browser_path {
@@ -639,26 +646,87 @@ pub(crate) fn devtools_browser(
         ));
     }
     match browser {
-        None | Some(BrowserArg::Chrome) => Ok((None, false, "Google Chrome".to_owned())),
-        Some(BrowserArg::Chromium) => Ok((None, true, "Chromium".to_owned())),
-        Some(BrowserArg::Firefox | BrowserArg::Safari | BrowserArg::Ie) => Err(
-            "sbrs devtools launches Chromium browsers (Chrome, Chromium, Edge, ...), which \
-             speak the DevTools Protocol; for Firefox and Safari see \
-             docs/ecosystem/mcp/devtools.mdx"
+        None | Some(Browser::Chrome) => Ok((None, false, "Google Chrome".to_owned())),
+        Some(Browser::Chromium) => Ok((None, true, "Chromium".to_owned())),
+        Some(Browser::Safari | Browser::InternetExplorer | Browser::Remote) => Err(
+            "sbrs devtools launches Chromium browsers (Chrome, Chromium, Edge, Brave, Opera, Vivaldi, Comet, cft, chs) or Firefox; Safari and IE are not supported"
                 .into(),
         ),
         Some(other) => {
-            let kind = Browser::from(other);
             let name = match other {
-                BrowserArg::Edge => "Microsoft Edge".to_owned(),
-                _ => format!("{kind:?}"),
+                Browser::Edge => "Microsoft Edge".to_owned(),
+                _ => format!("{other:?}"),
             };
-            let path = seleniumbase_rs::browser::binaries::locate(kind).ok_or_else(|| {
+            let path = seleniumbase_rs::browser::binaries::locate(other).ok_or_else(|| {
                 format!("{name} was not found on this machine; install it or pass --browser-path")
             })?;
             Ok((Some(path), false, name))
         }
     }
+}
+
+fn is_firefox_target(browser: Option<Browser>, browser_path: Option<&str>) -> bool {
+    browser == Some(Browser::Firefox)
+        || browser_path.is_some_and(|p| p.to_ascii_lowercase().contains("firefox"))
+}
+
+async fn run_firefox_devtools(
+    args: &Cli,
+    executable: Option<PathBuf>,
+    name: &str,
+    port: u16,
+    json_mode: bool,
+    page: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut shutdown = Shutdown::install()?;
+    let bin = executable
+        .or_else(|| seleniumbase_rs::browser::binaries::locate(Browser::Firefox))
+        .ok_or("Firefox was not found on this machine; install it or pass --browser-path")?;
+    let actual_port = if port == 0 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        listener.local_addr()?.port()
+    } else {
+        ensure_port_is_free(port)?;
+        port
+    };
+    let mut cmd = tokio::process::Command::new(&bin);
+    cmd.arg(format!("--remote-debugging-port={actual_port}"));
+    if args.headless {
+        cmd.arg("--headless");
+    }
+    if let Some(profile) = &args.user_data_dir {
+        cmd.arg("--profile").arg(profile);
+    }
+    if let Some(start) = page {
+        cmd.arg(start_page_url(start)?);
+    }
+    let mut child = cmd.spawn()?;
+    let ws_url = format!("ws://127.0.0.1:{actual_port}/session");
+    let http_url = format!("http://127.0.0.1:{actual_port}");
+    if json_mode {
+        output::write_json_compact_stdout(&json!({
+            "browser": name,
+            "protocol": "webdriver-bidi",
+            "port": actual_port,
+            "http_endpoint": http_url,
+            "ws_endpoint": ws_url,
+        }))?;
+    } else {
+        println!("{name} remote debugging / WebDriver BiDi listening:");
+        println!("  HTTP endpoint: {http_url}");
+        println!("  BiDi WebSocket: {ws_url}");
+        println!("  sbrs-mcp (Firefox): sbrs-mcp --server sb --browser firefox");
+    }
+    tokio::select! {
+        signal = shutdown.recv() => {
+            eprintln!("{signal} received; closing Firefox.");
+            let _ = child.kill().await;
+        }
+        status = child.wait() => {
+            let _ = status;
+        }
+    }
+    Ok(())
 }
 
 /// `sbrs devtools`: launches a browser with an open DevTools endpoint, prints
@@ -673,16 +741,19 @@ pub(crate) async fn run_devtools(args: &Cli) -> Result<(), Box<dyn std::error::E
     else {
         return Err("run_devtools runs only for sbrs devtools".into());
     };
-    // Listen before the browser starts, so a Ctrl-C during the start is heard.
-    let mut shutdown = Shutdown::install()?;
-    let (executable, use_chromium, name) = devtools_browser(args.browser, browser_path.as_deref())?;
-    let choice = plugin_choice(args)?;
-    choice.check()?;
-    choice.log();
-    // The page to open once the browser runs: the global --url, else SB_START_PAGE.
+    let selected = selected_browser(args)?;
+    let (executable, use_chromium, name) = devtools_browser(selected, browser_path.as_deref())?;
     let page = args.start_page.clone().or_else(|| {
         seleniumbase_rs::config::env_vars::text(seleniumbase_rs::config::settings::START_PAGE_ENV)
     });
+    if is_firefox_target(selected, browser_path.as_deref()) {
+        return run_firefox_devtools(args, executable, &name, *port, *json, page.as_deref()).await;
+    }
+    // Listen before the browser starts, so a Ctrl-C during the start is heard.
+    let mut shutdown = Shutdown::install()?;
+    let choice = plugin_choice(args)?;
+    choice.check()?;
+    choice.log();
     let request = DevtoolsRequest {
         headless: if args.headless {
             Some(true)
@@ -824,10 +895,50 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
             version,
             path,
             revision,
+            download_dir,
+            install_dir,
         } => {
-            let request = args_install::request(driver, version, path, revision)?;
+            let (paths, _) = drivers::DriverPaths::resolve(
+                download_dir.as_deref(),
+                install_dir.as_deref(),
+                None,
+            )?;
+            let request =
+                args_install::request(driver, version, path && install_dir.is_none(), revision)?;
             let effective_name = sb_install::resolve_driver_for_browser(request.name, selected)?;
             let installed = sb_install::install_for_browser(&request, selected).await?;
+            let _ = drivers::ops::write_driver_meta(
+                installed.path.parent().unwrap_or_else(|| Path::new(".")),
+                &drivers::ops::DriverMeta {
+                    driver: effective_name.to_string(),
+                    version: installed
+                        .version
+                        .clone()
+                        .unwrap_or_else(|| "unknown".to_owned()),
+                    channel: "stable".to_owned(),
+                    browser: selected.map(|b| b.as_str().to_owned()),
+                },
+            );
+            if download_dir.is_some()
+                && let Some(src_dir) = installed.path.parent()
+            {
+                let ver = installed.version.as_deref().unwrap_or("latest");
+                let dest_dir = paths.download_dir.join(format!("{effective_name}-{ver}"));
+                std::fs::create_dir_all(&dest_dir)?;
+                if let Some(name) = installed.path.file_name() {
+                    std::fs::copy(&installed.path, dest_dir.join(name))?;
+                }
+                let _ = src_dir;
+            }
+            if path && install_dir.is_some() {
+                std::fs::create_dir_all(&paths.install_dir)?;
+                if let Some(name) = installed.path.file_name() {
+                    let dest = paths.install_dir.join(name);
+                    if !std::fs::symlink_metadata(&dest).is_ok_and(|m| m.file_type().is_symlink()) {
+                        std::fs::copy(&installed.path, &dest)?;
+                    }
+                }
+            }
             println!("{}", args_install::report(effective_name, &installed));
         }
         #[cfg(feature = "tui")]

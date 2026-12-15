@@ -9,6 +9,13 @@ pub(crate) enum Commands {
     /// Print the sbrs version, as `sbrs --version` does.
     #[usage(help_heading = "Info and setup", example = "sbrs version")]
     Version,
+    /// Upgrade sbrs (and sibling sbrs-mcp / sbrs-dev binaries) to a newer release.
+    #[usage(
+        alias = "update",
+        help_heading = "Info and setup",
+        example = "sbrs upgrade --check"
+    )]
+    Upgrade(UpgradeArgs),
     /// Open a URL in the browser.
     #[usage(
         help_heading = "Page commands",
@@ -782,6 +789,12 @@ pub(crate) enum Commands {
         /// The Chromium snapshot to take (chromium only); the newest when left out.
         #[usage(long, value_name = "REVISION", value_hint = usage::ValueHint::Other)]
         revision: Option<u64>,
+        /// Override driver download directory.
+        #[usage(long, visible_alias = "dir", value_hint = usage::ValueHint::DirPath)]
+        download_dir: Option<String>,
+        /// Override driver PATH install directory (SB_DRIVER_PATH_DIR).
+        #[usage(long, value_hint = usage::ValueHint::DirPath)]
+        install_dir: Option<String>,
         /// A version word (stable, beta, dev, canary, latest, previous, mlatest, browser, keep),
         /// a major version, a full build,
         /// or for geckodriver a version such as 0.36.0.
@@ -790,10 +803,11 @@ pub(crate) enum Commands {
     },
     /// Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads.
     ///
-    /// Covers Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi,
+    /// Covers Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Comet,
     /// Chrome for Testing (cft), and chrome-headless-shell (chs). Use `--browser`
     /// or `SB_BROWSER` to scope `list` or `sync` to a single browser.
     #[usage(
+        alias = "driver",
         help_heading = "Drivers, grid and servers",
         example = "sbrs drivers list",
         example = "sbrs drivers sync --dry-run",

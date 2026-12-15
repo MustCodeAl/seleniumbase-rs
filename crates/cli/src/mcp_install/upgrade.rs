@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use super::apply::{Job, Scope, Task, perform, registered};
 use super::client::{Client, parse_clients};
 use super::entry::{Entry, LaunchSpec, Only, PlanInput, names, plan};
-use super::env::{Env, homebrew_prefix};
+use super::env::Env;
 use super::external::Cmd;
 use super::report::{ClientReport, Problem, check_name, exit_code, print_reports};
 
@@ -45,25 +45,13 @@ pub enum InstallMethod {
 
 /// How the program at `exe` was installed.
 pub fn detect_method(env: &Env, exe: &Path) -> InstallMethod {
-    let exe = super::fsx::canonicalize_or_warn(exe);
-    if homebrew_prefix(&exe).is_some() {
-        return InstallMethod::Homebrew;
+    use crate::self_upgrade::{InstallMethod as Shared, detect_method as shared_detect};
+    let probe = |prog: &str, args: &[&str]| env.runner.output(&tool(env, prog, args));
+    match shared_detect(exe, &env.cargo_home, env.path.as_deref(), &probe) {
+        Shared::Homebrew => InstallMethod::Homebrew,
+        Shared::Cargo | Shared::Binstall => InstallMethod::Cargo,
+        Shared::Mise | Shared::Archive => InstallMethod::Archive,
     }
-    let cargo_bin = super::fsx::canonicalize_or_warn(&env.cargo_home.join("bin"));
-    if exe.starts_with(&cargo_bin) {
-        return InstallMethod::Cargo;
-    }
-    if brew_lists_sbrs(env) {
-        return InstallMethod::Homebrew;
-    }
-    InstallMethod::Archive
-}
-
-/// Whether `brew list sbrs` succeeds: Homebrew has the `sbrs` formula installed.
-fn brew_lists_sbrs(env: &Env) -> bool {
-    env.runner
-        .output(&tool(env, "brew", &["list", "sbrs"]))
-        .is_some()
 }
 
 /// The command `name` with `args`, started from the program of that name on `PATH` when it is

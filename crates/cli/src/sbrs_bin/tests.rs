@@ -86,22 +86,22 @@ mod devtools_cli_tests {
     }
 
     #[test]
-    fn devtools_launches_chromium_browsers_only() {
+    fn devtools_launches_chromium_and_firefox_browsers() {
         let (path, use_chromium, name) = devtools_browser(None, None).expect("Chrome");
         assert!(path.is_none() && !use_chromium);
         assert_eq!(name, "Google Chrome");
         let (_, use_chromium, _) =
-            devtools_browser(Some(BrowserArg::Chromium), None).expect("Chromium");
+            devtools_browser(Some(Browser::Chromium), None).expect("Chromium");
         assert!(use_chromium);
-        let (path, _, _) = devtools_browser(Some(BrowserArg::Firefox), Some("/opt/edge"))
+        let (path, _, _) = devtools_browser(Some(Browser::Firefox), Some("/opt/edge"))
             .expect("an explicit binary wins");
         assert_eq!(path, Some(PathBuf::from("/opt/edge")));
-        for other in [BrowserArg::Firefox, BrowserArg::Safari, BrowserArg::Ie] {
-            let error = devtools_browser(Some(other), None).expect_err("not Chromium");
+        for other in [Browser::Safari, Browser::InternetExplorer] {
+            let error = devtools_browser(Some(other), None).expect_err("unsupported");
             assert!(
                 error
                     .to_string()
-                    .contains("docs/ecosystem/mcp/devtools.mdx"),
+                    .contains("Safari and IE are not supported"),
                 "{error}"
             );
         }

@@ -157,6 +157,7 @@ impl Commands {
     pub(crate) fn launches_browser(&self) -> bool {
         match self {
             Self::Version
+            | Self::Upgrade(_)
             | Self::PatchChromedriver { .. }
             | Self::PatchChrome { .. }
             | Self::Encrypt { .. }
@@ -670,7 +671,11 @@ pub(crate) fn selected_browser(args: &Cli) -> Result<Option<Browser>, Box<dyn st
         .iter()
         .find(|(name, _)| *name == "SB_BROWSER")
         .map(|(_, value)| value.as_str());
-    if flag_browser.is_some() && shorthand_value.is_some() {
+    let has_vivaldi = args.vivaldi;
+    let count = usize::from(flag_browser.is_some())
+        + usize::from(shorthand_value.is_some())
+        + usize::from(has_vivaldi);
+    if count > 1 {
         return Err(ArgumentError::new(
             &command_name(&args.command),
             "choose --browser or a browser flag such as --firefox, not both",
@@ -679,6 +684,9 @@ pub(crate) fn selected_browser(args: &Cli) -> Result<Option<Browser>, Box<dyn st
     }
     if let Some(browser) = flag_browser {
         return Ok(Some(browser));
+    }
+    if has_vivaldi {
+        return Ok(Some(Browser::Vivaldi));
     }
     if let Some(text) = shorthand_value {
         return Ok(Some(text.parse::<Browser>()?));
@@ -1118,310 +1126,4 @@ pub(crate) async fn run_prompt(
         out.flush()?;
     }
     Ok(())
-}
-
-/// The ten browsers `sbrs drivers` inspects when no `--browser` / `SB_BROWSER` filter is set.
-const INSPECTED_BROWSERS: [Browser; 10] = [
-    Browser::Chrome,
-    Browser::Chromium,
-    Browser::Edge,
-    Browser::Firefox,
-    Browser::Safari,
-    Browser::Brave,
-    Browser::Opera,
-    Browser::Vivaldi,
-    Browser::ChromeForTesting,
-    Browser::ChromeHeadlessShell,
-];
-
-/// Status snapshot for one browser inspected by `sbrs drivers`.
-struct BrowserDriverRow {
-    browser: Browser,
-    browser_path: Option<PathBuf>,
-    browser_major: Option<u32>,
-    driver_stem: &'static str,
-    driver_path: Option<PathBuf>,
-    driver_major: Option<u32>,
-    status: &'static str,
-    ready: bool,
-}
-
-async fn inspect_browsers_for_drivers(targets: &[Browser]) -> Vec<BrowserDriverRow> {
-    let chrome_bin_env =
-        seleniumbase_rs::config::env_vars::text("SB_CHROME_BIN").map(std::ffi::OsString::from);
-    let cache_path = prompt::VersionCache::default_path();
-    let mut cache =
-        cache_path.map_or_else(prompt::VersionCache::disabled, prompt::VersionCache::open);
-    let now = std::time::SystemTime::now();
-    let mut rows = Vec::with_capacity(targets.len());
-
-    for &target in targets {
-        let location = prompt::locate_browser_for(target, None, chrome_bin_env.as_deref());
-        let driver_lookup = assets::lookup_driver_for(target);
-        let probe = prompt::probe_browser(target, &location, &driver_lookup, &mut cache, now).await;
-
-        let browser_path = match &location {
-            prompt::BrowserLocation::Found(path) => Some(path.clone()),
-            prompt::BrowserLocation::Given { path, .. }
-                if tokio::fs::metadata(path)
-                    .await
-                    .is_ok_and(|meta| meta.is_file()) =>
-            {
-                Some(path.clone())
-            }
-            _ => None,
-        };
-        let driver_path = driver_lookup.found().map(Path::to_path_buf);
-        let (browser_major, driver_major, status, ready) = match &probe.segment {
-            Some(segment) => {
-                let (status, ready) = match segment.driver {
-                    prompt::DriverStatus::Ready => ("ready", true),
-                    prompt::DriverStatus::Mismatch { .. } => ("mismatch", false),
-                    prompt::DriverStatus::Missing => ("missing", false),
-                    prompt::DriverStatus::Unknown => ("unknown", false),
-                };
-                (Some(segment.major), segment.driver_major(), status, ready)
-            }
-            None => (None, None, "not-installed", false),
-        };
-        rows.push(BrowserDriverRow {
-            browser: target,
-            browser_path,
-            browser_major,
-            driver_stem: assets::driver_stem_for(target),
-            driver_path,
-            driver_major,
-            status,
-            ready,
-        });
-    }
-    if let Err(error) = cache.save(now) {
-        tracing::debug!(%error, "could not persist prompt version cache during drivers scan");
-    }
-    rows
-}
-
-fn run_drivers_list_output(
-    rows: &[BrowserDriverRow],
-    downloaded: &[sb_install::DownloadedDriver],
-    options: &DriversListArgs,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let filtered: Vec<&BrowserDriverRow> = rows
-        .iter()
-        .filter(|row| !options.installed_only || row.browser_path.is_some())
-        .collect();
-    if options.json {
-        let browsers_json: Vec<Value> = filtered
-            .iter()
-            .map(|row| {
-                json!({
-                    "browser": row.browser.as_str(),
-                    "installed": row.browser_path.is_some(),
-                    "browser_path": row.browser_path.as_ref().map(|p| p.display().to_string()),
-                    "browser_major": row.browser_major,
-                    "driver": row.driver_stem,
-                    "driver_path": row.driver_path.as_ref().map(|p| p.display().to_string()),
-                    "driver_major": row.driver_major,
-                    "status": row.status,
-                })
-            })
-            .collect();
-        let downloaded_json: Vec<Value> = downloaded
-            .iter()
-            .map(|item| {
-                json!({
-                    "driver": item.name.to_string(),
-                    "version": item.version,
-                    "executable": item.executable.display().to_string(),
-                    "entry_path": item.entry_path.display().to_string(),
-                })
-            })
-            .collect();
-        output::write_json_stdout(&json!({
-            "browsers": browsers_json,
-            "downloaded_drivers": downloaded_json,
-        }))?;
-        return Ok(());
-    }
-
-    println!("Browsers and active drivers");
-    println!(
-        "{:<10} {:<7} {:<14} {:<14} {:<8} PATH",
-        "BROWSER", "MAJOR", "STATUS", "DRIVER", "DRV_MAJ"
-    );
-    for row in &filtered {
-        let major = row
-            .browser_major
-            .map_or_else(|| "-".to_owned(), |m| m.to_string());
-        let drv_major = row
-            .driver_major
-            .map_or_else(|| "-".to_owned(), |m| m.to_string());
-        let path = row
-            .browser_path
-            .as_ref()
-            .map_or_else(|| "-".to_owned(), |p| p.display().to_string());
-        println!(
-            "{:<10} {:<7} {:<14} {:<14} {:<8} {}",
-            row.browser.as_str(),
-            major,
-            row.status,
-            row.driver_stem,
-            drv_major,
-            path
-        );
-    }
-
-    println!();
-    println!("Downloaded drivers ({}/)", assets::DRIVERS_DIR);
-    if downloaded.is_empty() {
-        println!("  (none)");
-    } else {
-        println!("{:<14} {:<18} PATH", "DRIVER", "VERSION");
-        for item in downloaded {
-            let version = item.version.as_deref().unwrap_or("(unversioned)");
-            println!(
-                "{:<14} {:<18} {}",
-                item.name,
-                version,
-                item.executable.display()
-            );
-        }
-    }
-    Ok(())
-}
-
-async fn run_drivers_sync(
-    targets: &[Browser],
-    options: &DriversSyncArgs,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let rows = inspect_browsers_for_drivers(targets).await;
-    let mut synced_keys: std::collections::BTreeSet<(String, Option<u32>)> =
-        std::collections::BTreeSet::new();
-    let mut any_detected = false;
-
-    for row in &rows {
-        if row.browser_path.is_none() {
-            continue;
-        }
-        any_detected = true;
-        let Some(driver_name) = sb_install::DriverName::for_browser(row.browser) else {
-            println!(
-                "{}: uses OS-bundled {} (skip)",
-                row.browser.as_str(),
-                row.driver_stem
-            );
-            continue;
-        };
-        if row.ready {
-            let path_text = row
-                .driver_path
-                .as_ref()
-                .map_or_else(String::new, |p| format!(" ({})", p.display()));
-            println!(
-                "{}: {} already ready{path_text}",
-                row.browser.as_str(),
-                driver_name
-            );
-            continue;
-        }
-        let target_major = if driver_requires_matching_major(row.browser) {
-            row.browser_major
-        } else {
-            None
-        };
-        let key = (driver_name.to_string(), target_major);
-        if !synced_keys.insert(key) {
-            println!(
-                "{}: {} already synced for major {}",
-                row.browser.as_str(),
-                driver_name,
-                target_major.map_or_else(|| "latest".to_owned(), |m| m.to_string())
-            );
-            continue;
-        }
-        let mut request = sb_install::InstallRequest::new(driver_name).copy_to_path(options.path);
-        if let Some(major) = target_major {
-            request = request.version(major.to_string());
-        }
-        if options.dry_run {
-            let version_label = request.version.as_deref().unwrap_or("latest");
-            println!(
-                "Would install {} ({}) for {}",
-                driver_name,
-                version_label,
-                row.browser.as_str()
-            );
-        } else {
-            let installed = sb_install::install_for_browser(&request, Some(row.browser)).await?;
-            println!(
-                "Synced {}: {}",
-                row.browser.as_str(),
-                args_install::report(driver_name, &installed)
-            );
-        }
-    }
-
-    if !any_detected {
-        println!("No matching browsers detected on this machine.");
-    }
-    Ok(())
-}
-
-fn run_drivers_clean(options: &DriversCleanArgs) -> Result<(), Box<dyn std::error::Error>> {
-    let keep = if options.all { 0 } else { options.keep };
-    let root = Path::new(assets::DRIVERS_DIR);
-    let report = sb_install::clean_downloaded_drivers(root, keep, options.dry_run)?;
-    if report.removed.is_empty() {
-        println!(
-            "No stale downloaded drivers to remove in {}/ ({} kept).",
-            assets::DRIVERS_DIR,
-            report.kept.len()
-        );
-        return Ok(());
-    }
-    let verb = if options.dry_run {
-        "Would remove"
-    } else {
-        "Removed"
-    };
-    for item in &report.removed {
-        let version = item.version.as_deref().unwrap_or("unversioned");
-        println!(
-            "{verb} {} ({version}): {}",
-            item.name,
-            item.entry_path.display()
-        );
-    }
-    println!(
-        "Summary: {} {}, {} kept.",
-        report.removed.len(),
-        if options.dry_run {
-            "would be removed"
-        } else {
-            "removed"
-        },
-        report.kept.len()
-    );
-    Ok(())
-}
-
-/// `sbrs drivers {list, sync, clean}`: inspect browsers and drivers, sync
-/// matching drivers for detected browsers, or clean stale downloaded versions.
-pub(crate) async fn run_drivers(
-    drivers: &DriversArgs,
-    args: &Cli,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let targets: Vec<Browser> = match selected_browser(args)? {
-        Some(browser) => vec![browser],
-        None => INSPECTED_BROWSERS.to_vec(),
-    };
-    match &drivers.command {
-        DriversCommand::List(options) => {
-            let rows = inspect_browsers_for_drivers(&targets).await;
-            let downloaded = sb_install::list_downloaded_drivers(Path::new(assets::DRIVERS_DIR))?;
-            run_drivers_list_output(&rows, &downloaded, options)
-        }
-        DriversCommand::Sync(options) => run_drivers_sync(&targets, options).await,
-        DriversCommand::Clean(options) => run_drivers_clean(options),
-    }
 }

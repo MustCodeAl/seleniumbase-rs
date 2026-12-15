@@ -338,7 +338,7 @@ fn browser_flag_routes_install_and_drivers_clean_manages_downloads() {
     assert!(listed.status.success(), "{}", stderr(&listed));
     let parsed: serde_json::Value =
         serde_json::from_str(&stdout(&listed)).expect("valid JSON output from sbrs drivers list");
-    assert_eq!(parsed["browsers"].as_array().unwrap().len(), 10);
+    assert_eq!(parsed["browsers"].as_array().unwrap().len(), 11);
     assert_eq!(parsed["downloaded_drivers"].as_array().unwrap().len(), 3);
 
     let dry = sbrs_in(dir.path(), &[], &["drivers", "clean", "--dry-run"]);
