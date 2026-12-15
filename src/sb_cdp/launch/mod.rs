@@ -6,7 +6,9 @@ use std::time::Instant;
 
 use serde_json::{Map, Value};
 use tempfile::TempDir;
-use tokio::process::{Child, Command};
+use tokio::io::{AsyncBufReadExt as _, BufReader};
+use tokio::process::{Child, ChildStderr, Command};
+use tokio::sync::oneshot;
 
 use crate::base::binaries::Platform;
 use crate::base::virtual_display::{self, BrowserWindow, XvfbProcess};
@@ -171,7 +173,7 @@ pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, S
         .args(options.browser_args(&profile_dir))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .kill_on_drop(true);
     if let Some(display) = &display {
         command.env("DISPLAY", display.display());
@@ -187,12 +189,97 @@ pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, S
             e,
         )
     })?;
+    let stderr_rx = child
+        .stderr
+        .take()
+        .map(|stderr| watch_stderr_endpoint(stderr, fixed_port));
 
-    let deadline = Instant::now() + options.startup_timeout;
+    let (port, path) = wait_for_devtools_endpoint(
+        &mut child,
+        &binary_name,
+        options.startup_timeout,
+        fixed_port,
+        probe.as_ref(),
+        &endpoint_file,
+        stderr_rx,
+    )
+    .await?;
+    Ok(LaunchedBrowser {
+        child,
+        port,
+        ws_url: format!("ws://127.0.0.1:{port}{path}"),
+        profile,
+        guard,
+        display,
+    })
+}
+
+/// Watches Chrome's piped `stderr` for the immediate `DevTools listening on ws://...`
+/// announcement, then drains the pipe to EOF so the child never blocks on a full buffer.
+fn watch_stderr_endpoint(
+    stderr: ChildStderr,
+    fixed_port: Option<u16>,
+) -> oneshot::Receiver<(u16, String)> {
+    let (tx, rx) = oneshot::channel();
+    tokio::spawn(async move {
+        let mut reader = BufReader::new(stderr);
+        let mut line = String::with_capacity(256);
+        let mut sender = Some(tx);
+        loop {
+            line.clear();
+            match reader.read_line(&mut line).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    if let Some((port, path)) = parse_devtools_stderr_line(&line)
+                        && fixed_port.is_none_or(|expected| expected == port)
+                        && let Some(tx) = sender.take()
+                    {
+                        if tx.send((port, path)).is_err() {
+                            tracing::trace!(
+                                "DevTools endpoint already resolved before stderr line"
+                            );
+                        }
+                        if let Err(error) =
+                            tokio::io::copy(&mut reader, &mut tokio::io::sink()).await
+                        {
+                            tracing::trace!(%error, "Chrome stderr drain ended");
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    rx
+}
+
+/// Races Chrome's immediate `stderr` endpoint line against `DevToolsActivePort`
+/// (or `/json/version` on a fixed port) until an endpoint is published.
+async fn wait_for_devtools_endpoint(
+    child: &mut Child,
+    binary_name: &str,
+    startup_timeout: std::time::Duration,
+    fixed_port: Option<u16>,
+    probe: Option<&reqwest::Client>,
+    endpoint_file: &Path,
+    mut stderr_rx: Option<oneshot::Receiver<(u16, String)>>,
+) -> Result<(u16, String), SeleniumBaseError> {
+    let deadline = Instant::now() + startup_timeout;
+    let mut poll_tick = tokio::time::interval(STARTUP_POLL_INTERVAL);
+    poll_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    // Consume the immediate first tick so the first wait sleeps one interval.
+    poll_tick.tick().await;
     loop {
-        let endpoint = match (fixed_port, &probe) {
+        if let Some(rx) = stderr_rx.as_mut() {
+            match rx.try_recv() {
+                Ok(found) => return Ok(found),
+                Err(oneshot::error::TryRecvError::Closed) => stderr_rx = None,
+                Err(oneshot::error::TryRecvError::Empty) => {}
+            }
+        }
+        let endpoint = match (fixed_port, probe) {
             (Some(port), Some(probe)) => advertised_endpoint(probe, port).await,
-            _ => match tokio::fs::read_to_string(&endpoint_file).await {
+            _ => match tokio::fs::read_to_string(endpoint_file).await {
                 Ok(content) => parse_endpoint(&content),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
                 Err(error) => {
@@ -205,15 +292,8 @@ pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, S
                 }
             },
         };
-        if let Some((port, path)) = endpoint {
-            return Ok(LaunchedBrowser {
-                child,
-                port,
-                ws_url: format!("ws://127.0.0.1:{port}{path}"),
-                profile,
-                guard,
-                display,
-            });
+        if let Some(found) = endpoint {
+            return Ok(found);
         }
         if let Ok(Some(status)) = child.try_wait() {
             return Err(SeleniumBaseError::browser_launch(
@@ -225,13 +305,23 @@ pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, S
             let _ = child.start_kill();
             return Err(SeleniumBaseError::browser_launch(
                 binary_name,
-                format!(
-                    "no DevTools endpoint appeared within {:?}",
-                    options.startup_timeout
-                ),
+                format!("no DevTools endpoint appeared within {startup_timeout:?}"),
             ));
         }
-        tokio::time::sleep(STARTUP_POLL_INTERVAL).await;
+        if let Some(rx) = stderr_rx.as_mut() {
+            tokio::select! {
+                biased;
+                res = rx => {
+                    match res {
+                        Ok(found) => return Ok(found),
+                        Err(_) => stderr_rx = None,
+                    }
+                }
+                _ = poll_tick.tick() => {}
+            }
+        } else {
+            poll_tick.tick().await;
+        }
     }
 }
 
@@ -371,6 +461,17 @@ fn parse_version(port: u16, version: &Value) -> Option<(u16, String)> {
     let (authority, path) = url.strip_prefix("ws://")?.split_once('/')?;
     let advertised: u16 = authority.rsplit_once(':')?.1.parse().ok()?;
     (advertised == port).then(|| (port, format!("/{path}")))
+}
+
+/// Parses Chrome's `DevTools listening on ws://127.0.0.1:<port><path>` stderr line.
+fn parse_devtools_stderr_line(line: &str) -> Option<(u16, String)> {
+    const PREFIX: &str = "DevTools listening on ws://";
+    let start = line.find(PREFIX)? + PREFIX.len();
+    let rest = line[start..].trim();
+    let (authority, path_rest) = rest.split_once('/')?;
+    let port: u16 = authority.rsplit_once(':')?.1.parse().ok()?;
+    let path = path_rest.split_whitespace().next()?;
+    (!path.is_empty()).then(|| (port, format!("/{path}")))
 }
 
 /// Parses `DevToolsActivePort`: the port on the first line, the browser
@@ -806,6 +907,23 @@ mod launch_tests {
         write_profile_preferences(profile.path(), false, &prefs).unwrap();
         let written = read_preferences(profile.path());
         assert_eq!(written, json!({ "intl": { "accept_languages": "de-DE" } }));
+    }
+
+    #[test]
+    fn parse_devtools_stderr_line_extracts_port_and_path() {
+        assert_eq!(
+            parse_devtools_stderr_line(
+                "\nDevTools listening on ws://127.0.0.1:41234/devtools/browser/abc-123\n"
+            ),
+            Some((41234, "/devtools/browser/abc-123".to_owned()))
+        );
+        assert_eq!(
+            parse_devtools_stderr_line(
+                "[1234:5678] DevTools listening on ws://[::1]:9222/devtools/browser/xyz"
+            ),
+            Some((9222, "/devtools/browser/xyz".to_owned()))
+        );
+        assert_eq!(parse_devtools_stderr_line("unrelated chromium log"), None);
     }
 
     #[test]

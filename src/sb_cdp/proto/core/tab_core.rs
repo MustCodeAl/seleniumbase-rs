@@ -612,7 +612,10 @@ impl TabCore {
     /// Captures the viewport as PNG bytes.
     pub(crate) async fn screenshot(&self) -> Result<Vec<u8>, SeleniumBaseError> {
         let response = self
-            .execute("Page.captureScreenshot", json!({ "format": "png" }))
+            .execute(
+                "Page.captureScreenshot",
+                json!({ "format": "png", "optimizeForSpeed": true }),
+            )
             .await?;
         decode_payload(&response, CaptureKind::Screenshot)
     }

@@ -28,6 +28,7 @@ pub use super::sync::CdpEvent;
 #[cfg(test)]
 use super::sync::dispatch;
 use super::sync::{EVENT_BACKLOG, Pending, Reply, await_reply, dispatch_text, locked};
+use crate::common::arena::ScratchArena;
 use crate::error::{ErrorKind, SeleniumBaseError};
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -392,10 +393,18 @@ impl WsLink {
             params,
             session_id,
         };
-        let frame = match serde_json::to_string(&cmd) {
-            Ok(json_text) => Message::Text(json_text.into()),
+        let scratch = ScratchArena::<1024>::new();
+        let mut buf = scratch.vec_with_capacity::<u8>(256);
+        let frame = match serde_json::to_writer(&mut buf, &cmd) {
+            Ok(()) => match std::str::from_utf8(&buf) {
+                Ok(json_text) => Message::Text(json_text.into()),
+                Err(err) => {
+                    tracing::error!(%err, method, "serialized CDP command was not valid UTF-8");
+                    Message::Text(format!(r#"{{"id":{id},"method":"{method}"}}"#).into())
+                }
+            },
             Err(err) => {
-                tracing::error!("failed to serialize CDP command: {err}");
+                tracing::error!(%err, method, "failed to serialize CDP command");
                 Message::Text(format!(r#"{{"id":{id},"method":"{method}"}}"#).into())
             }
         };

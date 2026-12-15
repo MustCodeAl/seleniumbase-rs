@@ -24,8 +24,8 @@ use super::context_options::{ContextOptions, ContextRoute};
 #[cfg(any(test, feature = "test-util"))]
 use super::core::MOCK_WS_URL;
 use super::core::{
-    BrowserCore, ContextCore, ContextTarget, DEFAULT_DOWNLOAD_DIR, GRACEFUL_CLOSE, LOCAL_HOST,
-    TabCore, TargetKind, devtools_authority,
+    BrowserCore, ContextCore, ContextTarget, DEFAULT_DOWNLOAD_DIR, GRACEFUL_CLOSE, HelperInjection,
+    LOCAL_HOST, TabCore, TargetKind, devtools_authority,
 };
 use super::launch::{LaunchOptions, Proxy, launch};
 #[cfg(feature = "plugins")]
@@ -46,8 +46,9 @@ async fn prepare_session(
     browser: &BrowserCore,
     target: &str,
     session: &str,
+    injection: HelperInjection,
 ) -> Result<(), SeleniumBaseError> {
-    browser.prepare_base_session(session).await?;
+    browser.prepare_base_session(session, injection).await?;
     #[cfg(feature = "plugins")]
     super::plugin_network::start_router(browser, target, session).await?;
     #[cfg(feature = "plugins")]
@@ -67,7 +68,11 @@ async fn prepare_session(
 }
 
 /// Returns the attached session id for `id`, preparing the session on first attach.
-async fn session_for(browser: &BrowserCore, id: &str) -> Result<Arc<str>, SeleniumBaseError> {
+async fn session_for(
+    browser: &BrowserCore,
+    id: &str,
+    injection: HelperInjection,
+) -> Result<Arc<str>, SeleniumBaseError> {
     let known = locked(&browser.inner().sessions).get(id).cloned();
     if let Some(session) = known {
         return Ok(session);
@@ -91,7 +96,7 @@ async fn session_for(browser: &BrowserCore, id: &str) -> Result<Arc<str>, Seleni
             .ok_or_else(|| SeleniumBaseError::cdp_driver("attach returned no sessionId"))?
             .into()
     };
-    prepare_session(browser, id, &session).await?;
+    prepare_session(browser, id, &session, injection).await?;
     browser.note_page(id);
     locked(&browser.inner().sessions).insert(id.to_owned(), Arc::clone(&session));
     Ok(session)
@@ -102,7 +107,15 @@ pub(super) async fn attach_tab_core(
     browser: &BrowserCore,
     id: &str,
 ) -> Result<TabCore, SeleniumBaseError> {
-    let session = session_for(browser, id).await?;
+    attach_tab_core_with(browser, id, HelperInjection::Eager).await
+}
+
+async fn attach_tab_core_with(
+    browser: &BrowserCore,
+    id: &str,
+    injection: HelperInjection,
+) -> Result<TabCore, SeleniumBaseError> {
+    let session = session_for(browser, id, injection).await?;
     Ok(TabCore::new(
         browser.clone(),
         id.into(),
@@ -114,7 +127,16 @@ pub(super) async fn attach_tab_core(
 /// Returns the first tab core, opening a blank one if none exists.
 pub(super) async fn default_tab_core(browser: &BrowserCore) -> Result<TabCore, SeleniumBaseError> {
     match browser.list_pages().await?.into_iter().next() {
-        Some(info) => attach_tab_core(browser, &info.id).await,
+        Some(info) => {
+            let injection = if !browser.inner().attached.load(Ordering::Relaxed)
+                && (info.url.is_empty() || info.url == "about:blank")
+            {
+                HelperInjection::Deferred
+            } else {
+                HelperInjection::Eager
+            };
+            attach_tab_core_with(browser, &info.id, injection).await
+        }
         None => open_tab_core(browser, None, TargetKind::Tab, None).await,
     }
 }
@@ -179,7 +201,7 @@ pub(super) async fn open_tab_core(
         locked(&browser.inner().tab_contexts).insert(id.to_owned(), context.id.to_owned());
     }
 
-    let session = match session_for(browser, id).await {
+    let session = match session_for(browser, id, HelperInjection::Deferred).await {
         Ok(session) => session,
         Err(error) => {
             if matches!(error.kind(), ErrorKind::Plugin { .. }) {

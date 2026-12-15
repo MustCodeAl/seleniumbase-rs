@@ -234,6 +234,12 @@ pub(super) struct Inner {
     pub(super) extension_ids: StdMutex<Vec<String>>,
     /// Running trace sinks by tab id.
     pub(super) traces: StdMutex<HashMap<String, Arc<dyn TraceSink>>>,
+    /// Cached browser-level `User-Agent` from `Browser.getVersion`, avoiding a
+    /// renderer `Runtime.evaluate("navigator.userAgent")` round trip per tab.
+    pub(super) browser_user_agent: StdMutex<Option<String>>,
+    /// Whether browser-wide headless stealth (`Emulation.updateScreen` +
+    /// `Browser.setPermission`) has already been applied on this browser.
+    pub(super) headless_stealth_applied: AtomicBool,
     /// Open JavaScript dialogs observed while dispatching input on a tab, keyed by tab id.
     pub(super) open_dialogs: StdMutex<HashMap<String, PendingDialog>>,
     /// Whether `Target.setAutoAttach` and its `Target.attachedToTarget` listener are running.
@@ -300,6 +306,18 @@ pub(crate) struct BrowserCore {
     inner: Arc<Inner>,
 }
 
+/// Whether `HELPER_JS` (and the WebRTC shim) should be evaluated immediately on
+/// the current document during session setup or deferred until navigation /
+/// first helper-requiring evaluation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HelperInjection {
+    /// Register on new documents and evaluate on the current document right away.
+    Eager,
+    /// Register on new documents only (used for freshly launched `about:blank`
+    /// tabs so cold V8 bootstrap is skipped before the caller navigates).
+    Deferred,
+}
+
 impl BrowserCore {
     /// Creates a [`BrowserCore`] from an already built [`Inner`].
     #[cfg(feature = "plugins")]
@@ -343,6 +361,8 @@ impl BrowserCore {
                 extension_ids: StdMutex::new(Vec::new()),
                 traces: StdMutex::new(HashMap::new()),
                 open_dialogs: StdMutex::new(HashMap::new()),
+                browser_user_agent: StdMutex::new(None),
+                headless_stealth_applied: AtomicBool::new(false),
                 auto_attach_started: AtomicBool::new(false),
                 #[cfg(feature = "plugins")]
                 plugin_blocked: super::plugin_hooks::BlockedUrls::default(),
@@ -1028,11 +1048,19 @@ impl BrowserCore {
     }
 
     /// Enables base page domains, injects helpers, and applies emulation/ad-block/proxy settings.
+    ///
+    /// With [`HelperInjection::Deferred`] (a freshly launched browser's initial
+    /// `about:blank` tab before the caller navigates), `HELPER_JS` is still
+    /// registered via `Page.addScriptToEvaluateOnNewDocument` so every
+    /// navigation has it immediately, and `eval_in_target_with` injects it on
+    /// demand if the caller evaluates directly on `about:blank`, avoiding a
+    /// cold V8 bootstrap on the throwaway blank document.
     pub(crate) async fn prepare_base_session(
         &self,
         session: &str,
+        injection: HelperInjection,
     ) -> Result<(), SeleniumBaseError> {
-        let (commands, blocked) = self.base_session_commands();
+        let (commands, blocked) = self.base_session_commands(injection);
         let headless = self.inner.options.is_headless() && self.inner.options.device.is_none();
         let ua_override = self.inner.options.fallback_user_agent_override();
 
@@ -1066,7 +1094,11 @@ impl BrowserCore {
         Ok(())
     }
 
-    fn base_session_commands(&self) -> (Vec<(&'static str, Value)>, Vec<String>) {
+    fn base_session_commands(
+        &self,
+        injection: HelperInjection,
+    ) -> (Vec<(&'static str, Value)>, Vec<String>) {
+        let eager = injection == HelperInjection::Eager;
         let mut commands = Vec::with_capacity(8);
         commands.push(("Page.enable", json!({})));
         commands.push((
@@ -1077,13 +1109,17 @@ impl BrowserCore {
             "Page.addScriptToEvaluateOnNewDocument",
             json!({ "source": HELPER_JS }),
         ));
-        commands.push(("Runtime.evaluate", json!({ "expression": HELPER_JS })));
+        if eager {
+            commands.push(("Runtime.evaluate", json!({ "expression": HELPER_JS })));
+        }
         if self.inner.options.shield_webrtc {
             commands.push((
                 "Page.addScriptToEvaluateOnNewDocument",
                 json!({ "source": RELAY_ONLY_SHIM }),
             ));
-            commands.push(("Runtime.evaluate", json!({ "expression": RELAY_ONLY_SHIM })));
+            if eager {
+                commands.push(("Runtime.evaluate", json!({ "expression": RELAY_ONLY_SHIM })));
+            }
         }
         commands.extend(self.inner.options.device_emulation_commands());
         if let Some(tz) = self.inner.options.timezone() {
@@ -1114,6 +1150,39 @@ impl BrowserCore {
         (commands, blocked)
     }
 
+    async fn resolve_browser_user_agent(&self, session: &str) -> String {
+        if let Some(cached) = locked(&self.inner.browser_user_agent).clone() {
+            return cached;
+        }
+        if let Ok(ver) = self.execute("Browser.getVersion", json!({})).await
+            && let Some(ua) = ver.get("userAgent").and_then(Value::as_str)
+            && !ua.is_empty()
+        {
+            let owned = ua.to_owned();
+            *locked(&self.inner.browser_user_agent) = Some(owned.clone());
+            return owned;
+        }
+        match self
+            .inner
+            .client
+            .send(
+                "Runtime.evaluate",
+                json!({ "expression": "navigator.userAgent", "returnByValue": true }),
+                Some(session),
+            )
+            .await
+        {
+            Ok(res) => res
+                .pointer("/result/value")
+                .and_then(Value::as_str)
+                .map_or_else(String::new, ToOwned::to_owned),
+            Err(error) => {
+                tracing::debug!(%error, "could not read navigator.userAgent");
+                String::new()
+            }
+        }
+    }
+
     async fn apply_user_agent_override(
         &self,
         session: &str,
@@ -1125,23 +1194,7 @@ impl BrowserCore {
         let client = &self.inner.client;
         let mut ua = match configured_ua {
             Some(ua) => ua.to_owned(),
-            None => match client
-                .send(
-                    "Runtime.evaluate",
-                    json!({ "expression": "navigator.userAgent", "returnByValue": true }),
-                    Some(session),
-                )
-                .await
-            {
-                Ok(res) => res
-                    .pointer("/result/value")
-                    .and_then(Value::as_str)
-                    .map_or_else(String::new, ToOwned::to_owned),
-                Err(error) => {
-                    tracing::debug!(%error, "could not read navigator.userAgent");
-                    String::new()
-                }
-            },
+            None => self.resolve_browser_user_agent(session).await,
         };
         if headless && ua.contains("Headless") {
             ua = ua.replace("Headless", "");
@@ -1186,6 +1239,9 @@ impl BrowserCore {
     }
 
     async fn apply_headless_stealth(&self, session: &str) {
+        if self.inner.headless_stealth_applied.load(Ordering::Relaxed) {
+            return;
+        }
         let display = async {
             let screen_updated = async {
                 let infos = self.execute("Emulation.getScreenInfos", json!({})).await?;
@@ -1206,7 +1262,11 @@ impl BrowserCore {
             }
             .await
             .is_ok();
-            if !screen_updated {
+            if screen_updated {
+                self.inner
+                    .headless_stealth_applied
+                    .store(true, Ordering::Relaxed);
+            } else {
                 let _ = self
                     .inner
                     .client
