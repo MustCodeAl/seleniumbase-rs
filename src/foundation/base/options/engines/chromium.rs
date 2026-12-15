@@ -106,6 +106,31 @@ impl StealthOptions {
         if cfg!(target_os = "linux") {
             caps.add_arg("--no-sandbox")?;
         }
+        // Baseline startup and compositor flags matching Puppeteer/Playwright
+        // defaults so fresh Chromium profiles do not stall on first-run, sync,
+        // component-update, or occluded-window throttling work.
+        for arg in [
+            "--disable-background-timer-throttling",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-renderer-backgrounding",
+            "--disable-ipc-flooding-protection",
+            "--disable-component-update",
+            "--disable-hang-monitor",
+            "--no-service-autorun",
+        ] {
+            caps.add_arg(arg)?;
+        }
+        if !self.uc && self.session.driver_mode() != crate::base::kind::DriverMode::Cdp {
+            for arg in [
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-default-apps",
+                "--disable-sync",
+                "--metrics-recording-only",
+            ] {
+                caps.add_arg(arg)?;
+            }
+        }
         if self.headless {
             // `--disable-gpu` comes from `switch_args`: a test that needs WebGL
             // (`enable_3d_apis`, `swiftshader`) keeps the GPU.

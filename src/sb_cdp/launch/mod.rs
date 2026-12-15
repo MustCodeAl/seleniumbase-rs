@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use serde_json::{Map, Value};
@@ -86,8 +87,14 @@ async fn prepare_launch_profile(
         let tmp = tempfile::Builder::new().prefix("sb-cdp-").tempdir()?;
         (tmp.path().to_path_buf(), Some(tmp))
     };
-    let prefs_dir = profile_dir.clone();
     let fresh_profile = profile.is_some();
+    if fresh_profile && options.prefs.is_empty() {
+        let dir = profile_dir.join("Default");
+        tokio::fs::create_dir_all(&dir).await?;
+        tokio::fs::write(dir.join("Preferences"), default_profile_preferences_bytes()).await?;
+        return Ok((profile_dir, profile));
+    }
+    let prefs_dir = profile_dir.clone();
     let prefs = options.prefs.clone();
     let prefs_binary = binary_name.to_owned();
     tokio::task::spawn_blocking(move || {
@@ -104,6 +111,21 @@ async fn prepare_launch_profile(
         )
     })??;
     Ok((profile_dir, profile))
+}
+
+fn default_profile_preferences_bytes() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    BYTES
+        .get_or_init(|| {
+            let defaults = crate::base::password_prompts::preferences();
+            let mut merged = Map::new();
+            for (name, value) in &defaults {
+                let path: Vec<&str> = name.split('.').collect();
+                merge_at(&mut merged, &path, value);
+            }
+            serde_json::to_vec(&Value::Object(merged)).unwrap_or_else(|_| b"{}".to_vec())
+        })
+        .as_slice()
 }
 
 fn fixed_port_probe(

@@ -276,6 +276,16 @@ impl LaunchOptions {
             "--disable-search-engine-choice-screen".to_owned(),
             "--disable-blink-features=AutomationControlled".to_owned(),
             "--disable-infobars".to_owned(),
+            "--disable-background-timer-throttling".to_owned(),
+            "--disable-backgrounding-occluded-windows".to_owned(),
+            "--disable-renderer-backgrounding".to_owned(),
+            "--disable-ipc-flooding-protection".to_owned(),
+            "--disable-component-update".to_owned(),
+            "--disable-default-apps".to_owned(),
+            "--disable-sync".to_owned(),
+            "--disable-hang-monitor".to_owned(),
+            "--metrics-recording-only".to_owned(),
+            "--no-service-autorun".to_owned(),
             // Chrome keeps only the last `--disable-features`, so there is one:
             // the library's own entry and the ones plugins ask for.
             format!(
