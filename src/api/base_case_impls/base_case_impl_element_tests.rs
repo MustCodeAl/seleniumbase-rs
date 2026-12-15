@@ -208,6 +208,7 @@ mod tests_selector_forms_by_file {
 
 
 mod tests_element_semantics {
+    use crate::error::{ErrorKind, SeleniumBaseError};
     use super::webdriver_support::{element, MockWebDriver, Reply};
     use serde_json::{json, Value};
     use std::time::{Duration, Instant};
