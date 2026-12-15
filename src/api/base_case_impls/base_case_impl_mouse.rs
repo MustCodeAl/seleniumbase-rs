@@ -112,11 +112,10 @@ impl BaseCase {
         return Ok(());
     }
     let seconds = self.wait_secs(None);
-    self.await_ready_within(selector, Ready::Present, seconds)
+    let element = self
+        .await_element_within(selector, Ready::Present, seconds)
         .await?;
     self.demo_highlight(selector).await?;
-    let element = self.session.find(shadow_find::checked(selector)?)
-        .await?;
     if !self.run_settings.demo_mode() && !self.run_settings.slow_mode() {
         element.scroll_into_view().await?;
     }
@@ -138,15 +137,33 @@ impl BaseCase {
     /// The work of [`hover_and_double_click`](Self::hover_and_double_click) and
     /// [`hover_and_js_click`](Self::hover_and_js_click).
     pub(crate) async fn run_hover_and_click(&mut self, hover_selector: &Selector, click_selector: &Selector, kind: HoverClick,
-    timeout: Option<Duration>,) -> Result<(), SeleniumBaseError> { let seconds = self.wait_secs(timeout);
-    self.await_ready_within(hover_selector, Ready::Visible, seconds)
-        .await?;
-    self.hover(hover_selector).await?;
-    self.await_ready_within(click_selector, Ready::Visible, seconds)
-        .await?;
+    timeout: Option<Duration>,) -> Result<(), SeleniumBaseError> { let wait = Duration::from_secs(self.wait_secs(timeout));
+    self.hover_with_timeout(hover_selector.clone(), wait).await?;
     match kind {
-        HoverClick::Double => self.double_click(click_selector).await,
-        HoverClick::Js => self.js_click(click_selector).await,
+        HoverClick::Double => {
+            self.double_click_with_timeout(click_selector.clone(), wait)
+                .await
+        }
+        HoverClick::Js => {
+            let selector = shadow_find::checked(click_selector)?;
+            let element = self
+                .await_element_within(click_selector, Ready::Visible, wait.as_secs())
+                .await?;
+            self.record_selector("js_click", click_selector, None);
+            self.demo_highlight(click_selector).await?;
+            match self.session.js_click_element(&element).await {
+                Ok(()) => {}
+                Err(error)
+                    if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) =>
+                {
+                    let fresh = self.session.find(selector).await?;
+                    self.session.js_click_element(&fresh).await?;
+                }
+                Err(error) => return Err(error),
+            }
+            self.demo_pause(PauseKind::Full).await;
+            Ok(())
+        }
     } }
 }
 

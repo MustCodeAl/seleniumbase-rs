@@ -53,14 +53,37 @@ pub(super) struct ApiEntry {
     pub feature: Option<String>,
 }
 
-/// The embedded index.
-fn index() -> &'static [ApiEntry] {
-    static INDEX: OnceLock<Vec<ApiEntry>> = OnceLock::new();
+/// Pre-lowercased view of an [`ApiEntry`] built once at first search so
+/// `find_api` never re-lowercases non-ASCII doc strings on every call.
+struct IndexedEntry {
+    entry: ApiEntry,
+    name_lower: String,
+    owner_lower: String,
+    doc_lower: String,
+}
+
+/// The embedded index with pre-lowercased search fields.
+fn indexed() -> &'static [IndexedEntry] {
+    static INDEX: OnceLock<Vec<IndexedEntry>> = OnceLock::new();
     INDEX.get_or_init(|| {
-        serde_json::from_str(INDEX_JSON).unwrap_or_else(|error| {
+        let entries: Vec<ApiEntry> = serde_json::from_str(INDEX_JSON).unwrap_or_else(|error| {
             tracing::error!(%error, "embedded API index JSON failed to parse");
             Vec::new()
-        })
+        });
+        entries
+            .into_iter()
+            .map(|entry| {
+                let name_lower = entry.name.to_lowercase();
+                let owner_lower = entry.owner.to_lowercase();
+                let doc_lower = entry.doc.to_lowercase();
+                IndexedEntry {
+                    entry,
+                    name_lower,
+                    owner_lower,
+                    doc_lower,
+                }
+            })
+            .collect()
     })
 }
 
@@ -104,7 +127,7 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
         ToolDef::new(
             "parity_lookup",
             "Parity Lookup",
-            "Look up a Python SeleniumBase 4.58.3 name (a BaseCase or sb.cdp method, a Driver() \
+            "Look up a Python SeleniumBase 4.60.2 name (a BaseCase or sb.cdp method, a Driver() \
              method, a command, an option or an upstream MCP tool) and say what this library has \
              for it: its status (implemented, composed, not-applicable, planned), the Rust path, \
              and notes on any difference in behavior. With no exact match, lists close names.",
@@ -130,12 +153,35 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Pre-lowercased scoring counterpart to [`score`] that avoids per-call
+/// lowercasing and byte-window scans across the embedded index.
+fn score_indexed(item: &IndexedEntry, words: &[String], joined: &str) -> Option<u32> {
+    if item.name_lower == joined {
+        return Some(100);
+    }
+    if item.name_lower.contains(joined) {
+        return Some(80);
+    }
+    if words.iter().all(|word| item.name_lower.contains(word)) {
+        return Some(60);
+    }
+    words
+        .iter()
+        .all(|word| {
+            item.name_lower.contains(word)
+                || item.owner_lower.contains(word)
+                || item.doc_lower.contains(word)
+        })
+        .then_some(40)
+}
+
 /// How well `entry` answers a query of `words`, or `None` when it does not. `joined` is the
 /// words joined with `_`, built once per search.
 ///
 /// An exact name scores 100, a name that contains the words joined with `_`
 /// 80, a name that contains every word 60, and a method whose name, type and
 /// documentation together mention every word 40.
+#[cfg(test)]
 fn score(entry: &ApiEntry, words: &[String], joined: &str) -> Option<u32> {
     if folded_eq(&entry.name, joined) {
         return Some(100);
@@ -170,6 +216,7 @@ fn folded_eq(text: &str, lowered: &str) -> bool {
 
 /// Whether the lowercase form of `text` contains `lowered`, a string that is lowercase already.
 /// ASCII text is folded in place, like in [`folded_eq`].
+#[cfg(test)]
 fn folded_contains(text: &str, lowered: &str) -> bool {
     if text.is_ascii() {
         lowered.is_empty()
@@ -191,6 +238,40 @@ pub(super) struct Found<'a> {
 
 /// Searches `index` for `query` in the methods of `engine` (`basecase`, `cdp`
 /// or `any`). `Type::name` restricts the search to one type.
+fn search_indexed<'a>(index: &'a [IndexedEntry], query: &str, engine: &str) -> Option<Found<'a>> {
+    let (owner, name_query) = match query.rsplit_once("::") {
+        Some((owner, name)) => (Some(owner.trim().to_lowercase()), name),
+        None => (None, query),
+    };
+    let words = words(name_query);
+    if words.is_empty() {
+        return None;
+    }
+    let joined = words.join("_");
+
+    let mut matches: Vec<(u32, &ApiEntry)> = index
+        .iter()
+        .filter(|item| engine == "any" || item.entry.engine == engine)
+        .filter(|item| {
+            owner
+                .as_ref()
+                .is_none_or(|owner| item.owner_lower == *owner)
+        })
+        .filter_map(|item| score_indexed(item, &words, &joined).map(|score| (score, &item.entry)))
+        .collect();
+    matches.sort_by(|(a_score, a), (b_score, b)| {
+        b_score
+            .cmp(a_score)
+            .then_with(|| a.engine.cmp(&b.engine))
+            .then_with(|| a.owner.cmp(&b.owner))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Some(Found { matches })
+}
+
+/// Searches `index` for `query` in the methods of `engine` (`basecase`, `cdp`
+/// or `any`). `Type::name` restricts the search to one type.
+#[cfg(test)]
 pub(super) fn search<'a>(index: &'a [ApiEntry], query: &str, engine: &str) -> Option<Found<'a>> {
     let (owner, name_query) = match query.rsplit_once("::") {
         Some((owner, name)) => (Some(owner.trim().to_lowercase()), name),
@@ -235,8 +316,8 @@ fn find_api(args: &Args) -> Result<Output, ToolError> {
             ));
         }
     };
-    let index = index();
-    let Some(found) = search(index, query, engine) else {
+    let index = indexed();
+    let Some(found) = search_indexed(index, query, engine) else {
         return Err(ToolError::invalid(
             "query",
             "give a method name or some words, such as `screenshot` or `wait for text`",
@@ -377,9 +458,7 @@ pub(super) fn lookup(table: &toml::Table, raw: &str) -> Value {
     let lower = name.to_lowercase();
     let exact = if exact.is_empty() {
         entries(table)
-            .filter(|(surface, entry_name, _)| {
-                in_section(surface) && entry_name.to_lowercase() == lower
-            })
+            .filter(|(surface, entry_name, _)| in_section(surface) && folded_eq(entry_name, &lower))
             .map(|(surface, name, entry)| entry_json(surface, name, entry))
             .collect()
     } else {
@@ -555,6 +634,25 @@ mod tests {
     fn a_query_without_words_is_not_a_search() {
         assert!(search(&sample(), "  ::  ", "any").is_none());
         assert!(search(&sample(), "", "any").is_none());
+    }
+
+    #[test]
+    fn indexed_search_matches_plain_search_across_queries() {
+        let embedded = indexed();
+        let plain: Vec<ApiEntry> = embedded.iter().map(|item| item.entry.clone()).collect();
+        for (query, engine) in [
+            ("click", "any"),
+            ("Page::click", "any"),
+            ("wait text", "basecase"),
+            ("screenshot", "cdp"),
+        ] {
+            let a = search_indexed(embedded, query, engine).expect("indexed search");
+            let b = search(&plain, query, engine).expect("plain search");
+            assert_eq!(names(&a), names(&b), "query={query:?} engine={engine:?}");
+            let a_scores: Vec<u32> = a.matches.iter().map(|(s, _)| *s).collect();
+            let b_scores: Vec<u32> = b.matches.iter().map(|(s, _)| *s).collect();
+            assert_eq!(a_scores, b_scores, "scores for query={query:?}");
+        }
     }
 
     #[test]

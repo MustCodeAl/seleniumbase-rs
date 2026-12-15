@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
-use tokio_tungstenite::connect_async;
+use tokio_tungstenite::connect_async_with_config;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::error::SeleniumBaseError;
@@ -34,14 +34,16 @@ impl CdpReactor {
         let ws_url = discover_ws_url(host, port).await.inspect_err(|e| {
             e.log_in_context("CdpReactor::start");
         })?;
-        let (mut ws_stream, _) = connect_async(&ws_url).await.map_err(|e| {
-            let err = SeleniumBaseError::browser_disconnected(format!(
-                "CDP WebSocket connect to {ws_url} failed: {e:#}"
-            ))
-            .with_source(e);
-            err.log_in_context("CdpReactor::start");
-            err
-        })?;
+        let (mut ws_stream, _) = connect_async_with_config(&ws_url, None, true)
+            .await
+            .map_err(|e| {
+                let err = SeleniumBaseError::browser_disconnected(format!(
+                    "CDP WebSocket connect to {ws_url} failed: {e:#}"
+                ))
+                .with_source(e);
+                err.log_in_context("CdpReactor::start");
+                err
+            })?;
 
         // Enable Fetch domain and wait for the command acknowledgement.
         let enable = json!({

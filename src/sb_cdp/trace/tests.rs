@@ -30,6 +30,8 @@ fn one_visible_element(expression: &str) -> Value {
         value(json!({ "x": 120.0, "y": 80.0, "covered": false }))
     } else if expression.contains("window.innerWidth") {
         value(json!([1000.0, 800.0]))
+    } else if expression.contains("__sbcdp.rectOf(") {
+        value(json!({ "x": 70.0, "y": 60.0, "width": 100.0, "height": 40.0 }))
     } else if expression.contains("__sbcdp.info(") {
         value(json!({
             "tag": "button", "text": "", "html": "", "attributes": {}, "visible": true,

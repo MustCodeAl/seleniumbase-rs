@@ -24,7 +24,7 @@ Add `seleniumbase-rs` (or `seleniumbase-rs-cdp` for Pure CDP only) from GitHub t
 
 ```toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.0" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.1" }
 ```
 
 *Note: `default = ["webdriver"]` enables both `BaseCase` (WebDriver) and `sb_cdp` (Pure CDP). Use `use seleniumbase_rs::prelude::*;` for ergonomic imports.*

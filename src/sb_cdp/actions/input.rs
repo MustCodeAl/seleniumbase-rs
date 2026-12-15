@@ -134,6 +134,26 @@ impl Mouse {
         self.dispatch("mouseReleased", at, Some(button), 0, 1).await
     }
 
+    /// Moves to `at` and presses `button` in one ordered pipeline so the move
+    /// does not wait a full headless compositor frame before the press leaves.
+    pub(crate) async fn move_and_down(
+        &self,
+        at: Point,
+        button: Button,
+    ) -> Result<(), SeleniumBaseError> {
+        self.dispatch_ordered(vec![
+            (
+                DISPATCH_MOUSE_EVENT,
+                Self::event("mouseMoved", at, None, 0, 0),
+            ),
+            (
+                DISPATCH_MOUSE_EVENT,
+                Self::event("mousePressed", at, Some(button), button.mask(), 1),
+            ),
+        ])
+        .await
+    }
+
     /// Sends an ordered batch of mouse events, returning early if a JavaScript
     /// dialog opens and blocks the browser from answering the remaining input.
     async fn dispatch_ordered(
@@ -337,18 +357,20 @@ impl Keyboard {
         if let Some(text) = text {
             down["text"] = json!(text);
         }
-        self.tab.execute("Input.dispatchKeyEvent", down).await?;
         self.tab
-            .execute(
-                "Input.dispatchKeyEvent",
-                json!({
-                    "type": "keyUp",
-                    "key": name,
-                    "code": code,
-                    "windowsVirtualKeyCode": virtual_code,
-                    "nativeVirtualKeyCode": virtual_code,
-                }),
-            )
+            .execute_ordered(vec![
+                ("Input.dispatchKeyEvent", down),
+                (
+                    "Input.dispatchKeyEvent",
+                    json!({
+                        "type": "keyUp",
+                        "key": name,
+                        "code": code,
+                        "windowsVirtualKeyCode": virtual_code,
+                        "nativeVirtualKeyCode": virtual_code,
+                    }),
+                ),
+            ])
             .await?;
         Ok(())
     }
@@ -397,61 +419,55 @@ impl Keyboard {
                 };
                 let modifiers = if is_upper { 8 } else { 0 };
 
+                let mut commands = Vec::with_capacity(if is_upper { 4 } else { 2 });
                 if is_upper {
-                    self.tab
-                        .execute(
-                            "Input.dispatchKeyEvent",
-                            json!({
-                                "type": "rawKeyDown",
-                                "key": "Shift",
-                                "code": "ShiftLeft",
-                                "windowsVirtualKeyCode": 16,
-                                "nativeVirtualKeyCode": 16,
-                                "modifiers": 8,
-                            }),
-                        )
-                        .await?;
-                }
-
-                self.tab
-                    .execute(
+                    commands.push((
                         "Input.dispatchKeyEvent",
                         json!({
-                            "type": "keyDown",
-                            "key": typed,
-                            "text": typed,
-                            "unmodifiedText": unmodified,
-                            "modifiers": modifiers,
+                            "type": "rawKeyDown",
+                            "key": "Shift",
+                            "code": "ShiftLeft",
+                            "windowsVirtualKeyCode": 16,
+                            "nativeVirtualKeyCode": 16,
+                            "modifiers": 8,
                         }),
-                    )
-                    .await?;
-                self.tab
-                    .execute(
+                    ));
+                }
+
+                commands.push((
+                    "Input.dispatchKeyEvent",
+                    json!({
+                        "type": "keyDown",
+                        "key": typed,
+                        "text": typed,
+                        "unmodifiedText": unmodified,
+                        "modifiers": modifiers,
+                    }),
+                ));
+                commands.push((
+                    "Input.dispatchKeyEvent",
+                    json!({
+                        "type": "keyUp",
+                        "key": typed,
+                        "modifiers": modifiers,
+                    }),
+                ));
+
+                if is_upper {
+                    commands.push((
                         "Input.dispatchKeyEvent",
                         json!({
                             "type": "keyUp",
-                            "key": typed,
-                            "modifiers": modifiers,
+                            "key": "Shift",
+                            "code": "ShiftLeft",
+                            "windowsVirtualKeyCode": 16,
+                            "nativeVirtualKeyCode": 16,
+                            "modifiers": 0,
                         }),
-                    )
-                    .await?;
-
-                if is_upper {
-                    self.tab
-                        .execute(
-                            "Input.dispatchKeyEvent",
-                            json!({
-                                "type": "keyUp",
-                                "key": "Shift",
-                                "code": "ShiftLeft",
-                                "windowsVirtualKeyCode": 16,
-                                "nativeVirtualKeyCode": 16,
-                                "modifiers": 0,
-                            }),
-                        )
-                        .await?;
+                    ));
                 }
 
+                self.tab.execute_ordered(commands).await?;
                 Ok(())
             }
         }

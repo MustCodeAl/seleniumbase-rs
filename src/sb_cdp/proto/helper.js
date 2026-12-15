@@ -138,6 +138,18 @@
   // Every element the chain currently matches, in document order per step.
   function search(chain) {
     blocked = [];
+    if (chain.length === 1) {
+      const step = chain[0];
+      if (step.selector.kind === "css" && !SHADOW.test(step.selector.value)) {
+        let matches = Array.from(document.querySelectorAll(step.selector.value));
+        if (step.visible) matches = matches.filter(visible);
+        if (step.last) return matches.slice(-1);
+        if (step.nth !== null && step.nth !== undefined) {
+          return matches.slice(step.nth, step.nth + 1);
+        }
+        return matches;
+      }
+    }
     let scopes = [document];
     chain.forEach((step, index) => {
       const found = new Set();
@@ -157,7 +169,10 @@
     // it matches nothing and some frame on its way could not be entered, the
     // answer is not "nothing" yet: the Rust side enters those frames through the
     // protocol, so this throws `sbcdp:frames` for it to take over.
+    // A plain CSS string bypasses chain/Set/Array allocation and returns the
+    // `NodeList` directly (used by count, presence, and actionable checks).
     function resolve(chain) {
+      if (typeof chain === "string") return document.querySelectorAll(chain);
       const found = search(chain);
       if (found.length === 0 && blocked.length > 0) throw new Error("sbcdp:frames");
       return found;
@@ -177,6 +192,11 @@
     }
 
   function one(chain) {
+    if (typeof chain === "string") {
+      const el = document.querySelector(chain);
+      if (!el) throw new Error("sbcdp:not-found");
+      return el;
+    }
     const els = resolve(chain);
     if (els.length === 0) throw new Error("sbcdp:not-found");
     return els[0];
@@ -283,16 +303,22 @@
     return { x: origin.x + outer.x, y: origin.y + outer.y };
   }
 
+  // Native value setters cached once at helper injection so `setValue` avoids
+  // repeated prototype descriptor lookups on every clear/fill call.
+  const INPUT_VALUE_SETTER = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  const TEXTAREA_VALUE_SETTER = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+  const SELECT_VALUE_SETTER = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+
   // Sets a value through the native setter, so controlled inputs in React and
   // similar frameworks notice it, then fires the events a user's edit would.
   function setValue(el, value) {
     const tag = el.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
-      const proto = tag === "INPUT" ? HTMLInputElement.prototype
-        : tag === "TEXTAREA" ? HTMLTextAreaElement.prototype
-        : HTMLSelectElement.prototype;
-      const desc = Object.getOwnPropertyDescriptor(proto, "value");
-      if (desc && desc.set) desc.set.call(el, value); else el.value = value;
+    if (tag === "INPUT") {
+      if (INPUT_VALUE_SETTER) INPUT_VALUE_SETTER.call(el, value); else el.value = value;
+    } else if (tag === "TEXTAREA") {
+      if (TEXTAREA_VALUE_SETTER) TEXTAREA_VALUE_SETTER.call(el, value); else el.value = value;
+    } else if (tag === "SELECT") {
+      if (SELECT_VALUE_SETTER) SELECT_VALUE_SETTER.call(el, value); else el.value = value;
     } else if (el.isContentEditable) {
       el.textContent = value;
     } else {
@@ -300,6 +326,24 @@
     }
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  // Extracts raw `href` and `src` attribute values on `el` and its descendants
+  // in document order, alongside `location.href`, without serializing full
+  // `outerHTML` or `innerText` over DevTools.
+  function urlsOf(el) {
+    const raw = [];
+    const push = (node) => {
+      const href = node.getAttribute("href");
+      if (href !== null) raw.push(href);
+      const src = node.getAttribute("src");
+      if (src !== null) raw.push(src);
+    };
+    push(el);
+    if (el.querySelectorAll) {
+      for (const child of el.querySelectorAll("[href], [src]")) push(child);
+    }
+    return { base: window.location.href, raw };
   }
 
   function focus(el) {
@@ -368,6 +412,6 @@
   window.__sbcdp = {
     resolve, search, one, visible, info, center, frameOrigin, blockedSteps, blockedFrame,
     setValue, focus, caretToEnd, selectOption, flash,
-    textOf, fieldText, rectOf, attrs, errors,
+    textOf, fieldText, rectOf, attrs, urlsOf, errors,
   };
 })();

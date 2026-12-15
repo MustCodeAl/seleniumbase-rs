@@ -460,9 +460,11 @@ async fn start_core(core: &BrowserCore) -> Result<(), SeleniumBaseError> {
     .await?;
     #[cfg(feature = "plugins")]
     forward_protocol_events(core);
-    let tab = default_tab_core(core).await?;
-    core.use_default_download_dir(Path::new(DEFAULT_DOWNLOAD_DIR))
-        .await;
+    let (tab_result, ()) = tokio::join!(
+        default_tab_core(core),
+        core.use_default_download_dir(Path::new(DEFAULT_DOWNLOAD_DIR)),
+    );
+    let tab = tab_result?;
     if let Some(url) = &core.inner().options.url {
         goto_tab(&tab, url).await?;
     }

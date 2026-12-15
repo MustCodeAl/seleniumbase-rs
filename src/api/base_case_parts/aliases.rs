@@ -353,9 +353,7 @@ impl BaseCase {
     }
 
     async fn press_keys_inner(&self, css: &Selector, text: &str) -> Result<(), SeleniumBaseError> {
-        self.await_ready(css, Ready::Present).await?;
-        let selector = shadow_find::checked(css)?;
-        let element = self.session.find(selector).await?;
+        let element = self.await_element(css, Ready::Present).await?;
         self.demo_highlight(css).await?;
         let (body, enter) = split_trailing_enter(text);
         for key in body.chars() {

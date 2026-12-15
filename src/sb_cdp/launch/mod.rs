@@ -141,16 +141,19 @@ pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, S
     let binary_name = binary.display().to_string();
     let (profile_dir, profile) = prepare_launch_profile(options, &binary_name).await?;
     let endpoint_file = profile_dir.join("DevToolsActivePort");
-    // A stale file from an earlier run would be read as the new endpoint.
-    match tokio::fs::remove_file(&endpoint_file).await {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => {
-            tracing::debug!(
-                path = %endpoint_file.display(),
-                %error,
-                "could not remove stale DevToolsActivePort before launch"
-            );
+    // A reused profile can hold a stale endpoint file from an earlier run; a
+    // brand-new throwaway profile cannot.
+    if profile.is_none() {
+        match tokio::fs::remove_file(&endpoint_file).await {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                tracing::debug!(
+                    path = %endpoint_file.display(),
+                    %error,
+                    "could not remove stale DevToolsActivePort before launch"
+                );
+            }
         }
     }
     // Chrome writes `DevToolsActivePort` only for a port it picks itself; on a
@@ -238,9 +241,17 @@ pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, S
 /// A dotted top-level name is a path into the file; objects are merged key by
 /// key, so what the profile already holds stays unless a preference replaces
 /// it. A file that is not a JSON object is left alone and reported.
+#[cfg(test)]
 pub(crate) fn write_preferences(
     profile_dir: &Path,
     prefs: &Map<String, Value>,
+) -> Result<(), SeleniumBaseError> {
+    write_preference_layers(profile_dir, &[prefs])
+}
+
+fn write_preference_layers(
+    profile_dir: &Path,
+    layers: &[&Map<String, Value>],
 ) -> Result<(), SeleniumBaseError> {
     let dir = profile_dir.join("Default");
     std::fs::create_dir_all(&dir)?;
@@ -258,9 +269,11 @@ pub(crate) fn write_preferences(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Map::new(),
         Err(error) => return Err(error.into()),
     };
-    for (name, value) in prefs {
-        let path: Vec<&str> = name.split('.').collect();
-        merge_at(&mut current, &path, value);
+    for prefs in layers {
+        for (name, value) in *prefs {
+            let path: Vec<&str> = name.split('.').collect();
+            merge_at(&mut current, &path, value);
+        }
     }
     std::fs::write(&file, serde_json::to_vec(&Value::Object(current))?)?;
     Ok(())
@@ -280,10 +293,14 @@ pub(crate) fn write_profile_preferences(
     prefs: &Map<String, Value>,
 ) -> Result<(), SeleniumBaseError> {
     if own_profile {
-        write_preferences(profile_dir, &crate::base::password_prompts::preferences())?;
-    }
-    if !prefs.is_empty() {
-        write_preferences(profile_dir, prefs)?;
+        let defaults = crate::base::password_prompts::preferences();
+        if prefs.is_empty() {
+            write_preference_layers(profile_dir, &[&defaults])?;
+        } else {
+            write_preference_layers(profile_dir, &[&defaults, prefs])?;
+        }
+    } else if !prefs.is_empty() {
+        write_preference_layers(profile_dir, &[prefs])?;
     }
 
     Ok(())

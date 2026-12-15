@@ -1,5 +1,6 @@
 //! Leaf implementation of lazy DOM/frame locators bound only to [`TabCore`].
 
+use std::borrow::Cow;
 use std::fmt;
 use std::pin::Pin;
 use std::time::Duration;
@@ -52,6 +53,18 @@ fn serialize_lookup_form<S: serde::Serializer>(
 enum FrameOrigin {
     Skip,
     Include,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScriptEncoding {
+    /// Emits a plain JSON CSS string when this is a single plain CSS step
+    /// (bypassing step-chain/Set/Array allocation in `helper.js`), or the full
+    /// step array otherwise. Suitable for `resolve(...).length`, `one(...)`,
+    /// `.forEach(...)`, and `NodeList`-safe scripts.
+    SelectorOrChain,
+    /// Always emits the full step array so `resolve(...)` returns a JS `Array`
+    /// (required by callers invoking `.some(...)` or `.map(...)`).
+    ChainArray,
 }
 
 #[derive(Clone, Copy)]
@@ -126,6 +139,25 @@ impl StepChain {
         steps.extend(self.rest.iter().cloned());
         steps
     }
+
+    /// Returns the plain CSS selector when this single-step chain needs no
+    /// visibility filter, positional narrowing, or `::shadow` traversal.
+    fn plain_css(&self) -> Option<Cow<'_, str>> {
+        if !self.rest.is_empty()
+            || self.first.visible
+            || self.first.last
+            || self.first.nth.is_some()
+        {
+            return None;
+        }
+        match self.first.selector.lookup_form() {
+            Cow::Borrowed(Selector::Css(css)) if !css.contains("::shadow") => {
+                Some(Cow::Borrowed(css.as_str()))
+            }
+            Cow::Owned(Selector::Css(css)) if !css.contains("::shadow") => Some(Cow::Owned(css)),
+            _ => None,
+        }
+    }
 }
 
 impl Serialize for StepChain {
@@ -158,6 +190,21 @@ fn build_chain_script(
             err,
         )
     })
+}
+
+/// Serializes `chain` using either a plain CSS string fast path or the full step array.
+fn build_selector_script(
+    chain: &StepChain,
+    encoding: ScriptEncoding,
+    prefix: &str,
+    suffix_parts: &[&str],
+) -> Result<String, SeleniumBaseError> {
+    if encoding == ScriptEncoding::SelectorOrChain
+        && let Some(css) = chain.plain_css()
+    {
+        return build_chain_script(&css.as_ref(), prefix, suffix_parts);
+    }
+    build_chain_script(chain, prefix, suffix_parts)
 }
 
 /// Leaf locator bound to [`TabCore`] so expectations, resilient locators, and
@@ -328,8 +375,37 @@ impl LocatorCore {
             &["); ", body, " })()"],
             || Err(SeleniumBaseError::element_not_found(self.to_string())),
             origin,
+            ScriptEncoding::SelectorOrChain,
         )
         .await
+    }
+
+    /// Evaluates `body` with `el` bound to the first match, waiting up to
+    /// `self.timeout` for the element to appear in one combined round trip on
+    /// the common already-present path.
+    async fn with_element_waiting(&self, body: &str) -> Result<Value, SeleniumBaseError> {
+        let found = std::sync::Mutex::new(None);
+        let reached = self
+            .tab
+            .poll(self.timeout, || {
+                let found = &found;
+                async move {
+                    match self.with_element(body).await {
+                        Ok(value) => {
+                            *super::sync::locked(found) = Some(value);
+                            Ok(true)
+                        }
+                        Err(error) if error.is_element_not_found() => Ok(false),
+                        Err(error) => Err(error),
+                    }
+                }
+            })
+            .await?;
+        if reached {
+            Ok(crate::common::poison::into_inner(found).unwrap_or(Value::Null))
+        } else {
+            Err(SeleniumBaseError::element_not_found(self.to_string()))
+        }
     }
 
     async fn eval_script(
@@ -338,12 +414,13 @@ impl LocatorCore {
         suffix_parts: &[&str],
         empty: impl FnOnce() -> Result<Value, SeleniumBaseError>,
         origin: FrameOrigin,
+        encoding: ScriptEncoding,
     ) -> Result<(Value, Point), SeleniumBaseError> {
         match self
             .tab
             .eval_lazy_with(
                 || self.to_string(),
-                || build_chain_script(&self.chain, prefix, suffix_parts),
+                || build_selector_script(&self.chain, encoding, prefix, suffix_parts),
             )
             .await
         {
@@ -511,6 +588,7 @@ impl LocatorCore {
                 &[").length"],
                 || Ok(Value::from(0)),
                 FrameOrigin::Skip,
+                ScriptEncoding::SelectorOrChain,
             )
             .await?;
         Ok(count
@@ -520,11 +598,27 @@ impl LocatorCore {
     }
 
     pub(crate) async fn is_in_state(&self, state: State) -> Result<bool, SeleniumBaseError> {
-        let (prefix, suffix) = match state {
-            State::Present => ("__sbcdp.resolve(", ").length > 0"),
-            State::Absent => ("__sbcdp.resolve(", ").length === 0"),
-            State::Visible => ("__sbcdp.resolve(", ").some(__sbcdp.visible)"),
-            State::Hidden => ("!__sbcdp.resolve(", ").some(__sbcdp.visible)"),
+        let (prefix, suffix, encoding) = match state {
+            State::Present => (
+                "__sbcdp.resolve(",
+                ").length > 0",
+                ScriptEncoding::SelectorOrChain,
+            ),
+            State::Absent => (
+                "__sbcdp.resolve(",
+                ").length === 0",
+                ScriptEncoding::SelectorOrChain,
+            ),
+            State::Visible => (
+                "__sbcdp.resolve(",
+                ").some(__sbcdp.visible)",
+                ScriptEncoding::ChainArray,
+            ),
+            State::Hidden => (
+                "!__sbcdp.resolve(",
+                ").some(__sbcdp.visible)",
+                ScriptEncoding::ChainArray,
+            ),
         };
         let none = matches!(state, State::Absent | State::Hidden);
         self.check_strict().await?;
@@ -534,6 +628,7 @@ impl LocatorCore {
                 &[suffix],
                 || Ok(Value::Bool(none)),
                 FrameOrigin::Skip,
+                encoding,
             )
             .await?;
         Ok(answer == Value::Bool(true))
@@ -554,35 +649,69 @@ impl LocatorCore {
         }
     }
 
-    async fn wait_present(&self) -> Result<(), SeleniumBaseError> {
-        match self.wait_for(State::Present).await {
-            Err(error) if error.is_wait_timeout() => {
-                Err(SeleniumBaseError::element_not_found(self.to_string()))
-            }
-            other => other,
-        }
-    }
-
-    async fn wait_actionable(&self) -> Result<(), SeleniumBaseError> {
-        if self.wait_for(State::Visible).await.is_ok() {
-            return Ok(());
-        }
-        if self.is_in_state(State::Present).await? {
-            Err(SeleniumBaseError::element_not_interactable(
-                self.to_string(),
-                format!("it was still not visible after {:?}", self.timeout),
-            ))
-        } else {
-            Err(SeleniumBaseError::element_not_found(self.to_string()))
-        }
-    }
-
-    const ACTIONABLE_CENTER_PREFIX: &'static str = "(() => { const els = __sbcdp.resolve(";
+    const ACTIONABLE_PREFIX: &'static str = "(() => { const els = __sbcdp.resolve(";
+    const ACTIONABLE_VISIBILITY_GUARD: &'static str = "); \
+        if (els.length === 0) return { state: 'absent' }; \
+        if (!(els.length === 1 ? __sbcdp.visible(els[0]) : Array.prototype.some.call(els, __sbcdp.visible))) return { state: 'hidden' }; ";
     const ACTIONABLE_CENTER_SUFFIX: &'static str = "); \
         if (els.length === 0) return { state: 'absent' }; \
-        if (!els.some(__sbcdp.visible)) return { state: 'hidden' }; \
+        if (!(els.length === 1 ? __sbcdp.visible(els[0]) : Array.prototype.some.call(els, __sbcdp.visible))) return { state: 'hidden' }; \
         return __sbcdp.center(els[0]); \
     })()";
+
+    /// Waits until the locator matches a visible element and executes `body`
+    /// (with `el` bound to the first match) in a single `Runtime.evaluate`
+    /// round trip on the common already-visible path.
+    async fn with_actionable_element(&self, body: &str) -> Result<Value, SeleniumBaseError> {
+        let outcome: std::sync::Mutex<Result<Value, ActionableMiss>> =
+            std::sync::Mutex::new(Err(ActionableMiss::Absent));
+        self.tab
+            .poll(self.timeout, || {
+                let outcome = &outcome;
+                async move {
+                    self.check_strict().await?;
+                    let (value, _) = self
+                        .eval_script(
+                            Self::ACTIONABLE_PREFIX,
+                            &[
+                                Self::ACTIONABLE_VISIBILITY_GUARD,
+                                "const el = els[0]; ",
+                                body,
+                                " })()",
+                            ],
+                            || Ok(json!({ "state": "absent" })),
+                            FrameOrigin::Skip,
+                            ScriptEncoding::SelectorOrChain,
+                        )
+                        .await?;
+                    match value.get("state").and_then(Value::as_str) {
+                        Some("hidden") => {
+                            *super::sync::locked(outcome) = Err(ActionableMiss::Hidden);
+                            Ok(false)
+                        }
+                        Some("absent") => {
+                            *super::sync::locked(outcome) = Err(ActionableMiss::Absent);
+                            Ok(false)
+                        }
+                        _ => {
+                            *super::sync::locked(outcome) = Ok(value);
+                            Ok(true)
+                        }
+                    }
+                }
+            })
+            .await?;
+        match crate::common::poison::into_inner(outcome) {
+            Ok(value) => Ok(value),
+            Err(ActionableMiss::Hidden) => Err(SeleniumBaseError::element_not_interactable(
+                self.to_string(),
+                format!("it was still not visible after {:?}", self.timeout),
+            )),
+            Err(ActionableMiss::Absent) => {
+                Err(SeleniumBaseError::element_not_found(self.to_string()))
+            }
+        }
+    }
 
     fn parse_actionable_probe(value: &Value, origin: Point) -> ActionableProbe {
         match value.get("state").and_then(Value::as_str) {
@@ -609,10 +738,11 @@ impl LocatorCore {
                     self.check_strict().await?;
                     let (value, origin) = self
                         .eval_script(
-                            Self::ACTIONABLE_CENTER_PREFIX,
+                            Self::ACTIONABLE_PREFIX,
                             &[Self::ACTIONABLE_CENTER_SUFFIX],
                             || Ok(json!({ "state": "absent" })),
                             FrameOrigin::Include,
+                            ScriptEncoding::SelectorOrChain,
                         )
                         .await?;
                     match Self::parse_actionable_probe(&value, origin) {
@@ -664,8 +794,9 @@ impl LocatorCore {
     }
 
     pub(crate) async fn info(&self) -> Result<ElementInfo, SeleniumBaseError> {
-        self.wait_present().await?;
-        let value = self.with_element("return __sbcdp.info(el);").await?;
+        let value = self
+            .with_element_waiting("return __sbcdp.info(el);")
+            .await?;
         Ok(parse_info(&value))
     }
 
@@ -676,6 +807,7 @@ impl LocatorCore {
                 &[").map(__sbcdp.info)"],
                 || Ok(Value::Array(Vec::new())),
                 FrameOrigin::Skip,
+                ScriptEncoding::ChainArray,
             )
             .await?;
         Ok(value
@@ -684,75 +816,89 @@ impl LocatorCore {
     }
 
     pub(crate) async fn text(&self) -> Result<String, SeleniumBaseError> {
-        self.wait_present().await?;
-        let value = self.with_element("return __sbcdp.fieldText(el);").await?;
+        let value = self
+            .with_element_waiting("return __sbcdp.fieldText(el);")
+            .await?;
         Ok(value.as_str().unwrap_or_default().to_owned())
     }
 
     pub(crate) async fn numeric_text(&self) -> Result<String, SeleniumBaseError> {
-        self.wait_present().await?;
-        let found = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
-        self.tab
+        let found = std::sync::Mutex::new(None::<String>);
+        let saw_element = std::sync::atomic::AtomicBool::new(false);
+        let reached = self
+            .tab
             .poll(self.timeout, || {
-                let found = std::sync::Arc::clone(&found);
+                let found = &found;
+                let saw_element = &saw_element;
                 async move {
-                    let value = self.with_element("return __sbcdp.fieldText(el);").await?;
+                    let value = match self.with_element("return __sbcdp.fieldText(el);").await {
+                        Ok(value) => {
+                            saw_element.store(true, std::sync::atomic::Ordering::Relaxed);
+                            value
+                        }
+                        Err(error) if error.is_element_not_found() => return Ok(false),
+                        Err(error) => return Err(error),
+                    };
                     let trimmed = value.as_str().unwrap_or_default().trim();
                     if !trimmed.is_empty() && trimmed.parse::<f64>().is_ok_and(f64::is_finite) {
-                        if let Ok(mut slot) = found.lock() {
-                            *slot = Some(trimmed.to_owned());
-                        }
+                        *super::sync::locked(found) = Some(trimmed.to_owned());
                         return Ok(true);
                     }
                     Ok(false)
                 }
             })
             .await?;
-        let result = found.lock().ok().and_then(|mut slot| slot.take());
-        Ok(result.unwrap_or_default())
+        if !reached && !saw_element.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(SeleniumBaseError::element_not_found(self.to_string()));
+        }
+        Ok(crate::common::poison::into_inner(found).unwrap_or_default())
     }
 
     pub(crate) async fn highlight_if_visible(&self) -> Result<bool, SeleniumBaseError> {
-        if self.is_in_state(State::Visible).await? {
-            self.flash().await?;
-            return Ok(true);
-        }
-        Ok(false)
+        self.check_strict().await?;
+        let (value, _) = self
+            .eval_script(
+                "(() => { const els = __sbcdp.resolve(",
+                &[
+                    "); if (!els.length || !__sbcdp.visible(els[0])) return false; \
+                   __sbcdp.flash(els[0]); return true; })()",
+                ],
+                || Ok(Value::Bool(false)),
+                FrameOrigin::Skip,
+                ScriptEncoding::SelectorOrChain,
+            )
+            .await?;
+        Ok(value == Value::Bool(true))
     }
 
     pub(crate) async fn html(&self) -> Result<String, SeleniumBaseError> {
-        self.wait_present().await?;
-        let value = self.with_element("return el.outerHTML;").await?;
+        let value = self.with_element_waiting("return el.outerHTML;").await?;
         Ok(value.as_str().unwrap_or_default().to_owned())
     }
 
     pub(crate) async fn attribute(&self, name: &str) -> Result<Option<String>, SeleniumBaseError> {
-        self.wait_present().await?;
         let name = serde_json::to_string(name)?;
         let value = self
-            .with_element(&format!("return el.getAttribute({name});"))
+            .with_element_waiting(&format!("return el.getAttribute({name});"))
             .await?;
         Ok(value.as_str().map(str::to_owned))
     }
 
     pub(crate) async fn bounding_box(&self) -> Result<Rect, SeleniumBaseError> {
-        Ok(self.info().await?.rect)
+        let rect = self
+            .with_element_waiting("return __sbcdp.rectOf(el);")
+            .await?;
+        Ok(parse_rect(&rect))
     }
 
     pub(crate) async fn viewport_rect(&self) -> Result<Rect, SeleniumBaseError> {
-        self.wait_present().await?;
         let rect = self
-            .with_element(
+            .with_element_waiting(
                 "const r = el.getBoundingClientRect(); \
                  return { x: r.left, y: r.top, width: r.width, height: r.height };",
             )
             .await?;
-        Ok(Rect {
-            x: rect["x"].as_f64().unwrap_or_default(),
-            y: rect["y"].as_f64().unwrap_or_default(),
-            width: rect["width"].as_f64().unwrap_or_default(),
-            height: rect["height"].as_f64().unwrap_or_default(),
-        })
+        Ok(parse_rect(&rect))
     }
 
     pub(crate) async fn is_visible(&self) -> Result<bool, SeleniumBaseError> {
@@ -764,21 +910,18 @@ impl LocatorCore {
     }
 
     pub(crate) async fn is_checked(&self) -> Result<bool, SeleniumBaseError> {
-        self.wait_present().await?;
-        Ok(self.with_element("return !!el.checked;").await? == Value::Bool(true))
+        Ok(self.with_element_waiting("return !!el.checked;").await? == Value::Bool(true))
     }
 
     pub(crate) async fn is_selected(&self) -> Result<bool, SeleniumBaseError> {
-        self.wait_present().await?;
         Ok(self
-            .with_element("return !!(el.selected || el.checked);")
+            .with_element_waiting("return !!(el.selected || el.checked);")
             .await?
             == Value::Bool(true))
     }
 
     pub(crate) async fn is_enabled(&self) -> Result<bool, SeleniumBaseError> {
-        self.wait_present().await?;
-        Ok(self.with_element("return !el.disabled;").await? == Value::Bool(true))
+        Ok(self.with_element_waiting("return !el.disabled;").await? == Value::Bool(true))
     }
 
     pub(crate) async fn click(&self) -> Result<(), SeleniumBaseError> {
@@ -822,8 +965,7 @@ impl LocatorCore {
             async {
                 let at = self.actionable_center().await?;
                 let mouse = self.mouse();
-                mouse.move_to(at).await?;
-                mouse.down(at, Button::Left).await?;
+                mouse.move_and_down(at, Button::Left).await?;
                 tokio::time::sleep(hold).await;
                 mouse.up(at, Button::Left).await
             },
@@ -846,8 +988,8 @@ impl LocatorCore {
     }
 
     async fn focus_step(&self) -> Result<(), SeleniumBaseError> {
-        self.wait_actionable().await?;
-        self.with_element("__sbcdp.focus(el); return null;").await?;
+        self.with_actionable_element("__sbcdp.focus(el); return null;")
+            .await?;
         Ok(())
     }
 
@@ -857,8 +999,7 @@ impl LocatorCore {
     }
 
     async fn clear_step(&self) -> Result<(), SeleniumBaseError> {
-        self.wait_actionable().await?;
-        self.with_element("__sbcdp.focus(el); __sbcdp.setValue(el, ''); return null;")
+        self.with_actionable_element("__sbcdp.focus(el); __sbcdp.setValue(el, ''); return null;")
             .await?;
         Ok(())
     }
@@ -873,8 +1014,7 @@ impl LocatorCore {
 
     pub(crate) async fn send_keys(&self, text: &str) -> Result<(), SeleniumBaseError> {
         self.traced("send_keys", trace_masked, async {
-            self.focus_step().await?;
-            self.with_element("__sbcdp.caretToEnd(el); return null;")
+            self.with_actionable_element("__sbcdp.focus(el); __sbcdp.caretToEnd(el); return null;")
                 .await?;
             self.keyboard().type_text(text).await
         })
@@ -891,9 +1031,8 @@ impl LocatorCore {
 
     pub(crate) async fn set_value(&self, value: &str) -> Result<(), SeleniumBaseError> {
         self.traced("set_value", trace_masked, async {
-            self.wait_actionable().await?;
             let value = serde_json::to_string(value)?;
-            self.with_element(&format!(
+            self.with_actionable_element(&format!(
                 "__sbcdp.focus(el); __sbcdp.setValue(el, {value}); return null;"
             ))
             .await?;
@@ -912,14 +1051,13 @@ impl LocatorCore {
 
     pub(crate) async fn select_option(&self, by: SelectBy<'_>) -> Result<(), SeleniumBaseError> {
         self.traced("select_option", || Some(format!("{by:?}")), async {
-            self.wait_actionable().await?;
             let (kind, wanted) = match by {
                 SelectBy::Text(text) => ("text", text.to_owned()),
                 SelectBy::Value(value) => ("value", value.to_owned()),
                 SelectBy::Index(index) => ("index", index.to_string()),
             };
             let wanted = serde_json::to_string(&wanted)?;
-            self.with_element(&format!(
+            self.with_actionable_element(&format!(
                 "__sbcdp.selectOption(el, '{kind}', {wanted}); return null;"
             ))
             .await?;
@@ -956,8 +1094,7 @@ impl LocatorCore {
 
     pub(crate) async fn submit(&self) -> Result<(), SeleniumBaseError> {
         self.traced("submit", trace_no_detail, async {
-            self.wait_present().await?;
-            self.with_element(
+            self.with_element_waiting(
                 "const form = el.form || el.closest('form'); \
                  if (!form) { \
                      throw new Error('sbcdp:not-interactable:the element is not inside a form'); \
@@ -972,8 +1109,7 @@ impl LocatorCore {
 
     pub(crate) async fn scroll_into_view(&self) -> Result<(), SeleniumBaseError> {
         self.traced("scroll_into_view", trace_no_detail, async {
-            self.wait_present().await?;
-            self.with_element(
+            self.with_element_waiting(
                 "el.scrollIntoView({block:'center', inline:'center', behavior:'instant'}); \
                  return null;",
             )
@@ -996,6 +1132,7 @@ impl LocatorCore {
             &[").forEach(e => e.setAttribute(", &name, ", ", &value, "))"],
             || Ok(Value::Null),
             FrameOrigin::Skip,
+            ScriptEncoding::SelectorOrChain,
         )
         .await?;
         Ok(())
@@ -1008,14 +1145,15 @@ impl LocatorCore {
             &[").forEach(e => e.remove())"],
             || Ok(Value::Null),
             FrameOrigin::Skip,
+            ScriptEncoding::SelectorOrChain,
         )
         .await?;
         Ok(())
     }
 
     pub(crate) async fn flash(&self) -> Result<(), SeleniumBaseError> {
-        self.wait_present().await?;
-        self.with_element("__sbcdp.flash(el); return null;").await?;
+        self.with_element_waiting("__sbcdp.flash(el); return null;")
+            .await?;
         Ok(())
     }
 
@@ -1024,10 +1162,9 @@ impl LocatorCore {
         color: &str,
         duration: Duration,
     ) -> Result<(), SeleniumBaseError> {
-        self.wait_present().await?;
         let color = serde_json::to_string(color)?;
         let millis = duration.as_millis();
-        self.with_element(&format!(
+        self.with_element_waiting(&format!(
             "__sbcdp.flash(el, {color}, {millis}); return null;"
         ))
         .await?;
@@ -1035,8 +1172,14 @@ impl LocatorCore {
     }
 
     pub(crate) async fn screenshot(&self) -> Result<Vec<u8>, SeleniumBaseError> {
-        self.scroll_into_view().await?;
-        let rect = self.bounding_box().await?;
+        let rect = parse_rect(
+            &self
+                .with_element_waiting(
+                    "el.scrollIntoView({block:'center', inline:'center', behavior:'instant'}); \
+                     return __sbcdp.rectOf(el);",
+                )
+                .await?,
+        );
         let response = self
             .tab
             .execute(
@@ -1116,32 +1259,41 @@ impl LocatorCore {
     }
 
     pub(crate) async fn urls(&self) -> Result<Vec<String>, SeleniumBaseError> {
-        let base = url::Url::parse(&self.tab.url().await?).ok();
-        let mut found = vec![self.info().await?];
-        found.extend(self.locator("[href], [src]".into()).infos().await?);
-
+        let payload = self
+            .with_element_waiting("return __sbcdp.urlsOf(el);")
+            .await?;
+        let base = payload["base"]
+            .as_str()
+            .and_then(|raw| url::Url::parse(raw).ok());
         let mut seen = std::collections::BTreeSet::new();
         let mut urls = Vec::new();
-        for info in found {
-            for attribute in ["href", "src"] {
-                let Some(url) = info
-                    .attributes
-                    .get(attribute)
-                    .and_then(|raw| absolute_url(raw, base.as_ref()))
-                else {
-                    continue;
-                };
-                if seen.insert(url.clone()) {
-                    urls.push(url);
-                }
+        for raw in payload["raw"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            let Some(url) = absolute_url(raw, base.as_ref()) else {
+                continue;
+            };
+            if seen.insert(url.clone()) {
+                urls.push(url);
             }
         }
         Ok(urls)
     }
 }
 
+fn parse_rect(rect: &Value) -> Rect {
+    Rect {
+        x: rect["x"].as_f64().unwrap_or_default(),
+        y: rect["y"].as_f64().unwrap_or_default(),
+        width: rect["width"].as_f64().unwrap_or_default(),
+        height: rect["height"].as_f64().unwrap_or_default(),
+    }
+}
+
 fn parse_info(value: &Value) -> ElementInfo {
-    let rect = &value["rect"];
     ElementInfo {
         tag: value["tag"].as_str().unwrap_or_default().to_owned(),
         text: value["text"].as_str().unwrap_or_default().to_owned(),
@@ -1152,12 +1304,7 @@ fn parse_info(value: &Value) -> ElementInfo {
                 .map(|(name, value)| (name.clone(), value.as_str().unwrap_or_default().to_owned()))
                 .collect()
         }),
-        rect: Rect {
-            x: rect["x"].as_f64().unwrap_or_default(),
-            y: rect["y"].as_f64().unwrap_or_default(),
-            width: rect["width"].as_f64().unwrap_or_default(),
-            height: rect["height"].as_f64().unwrap_or_default(),
-        },
+        rect: parse_rect(&value["rect"]),
         visible: value["visible"].as_bool().unwrap_or_default(),
     }
 }
@@ -1607,5 +1754,207 @@ mod actionable_center_tests {
             })
             .count();
         assert_eq!(origin_calls, 0, "hidden probe skips scope_origin");
+    }
+
+    #[tokio::test]
+    async fn plain_css_count_and_single_eval_reads_avoid_extra_round_trips() {
+        let (page, mock) = quick_page();
+        mock.on("Runtime.evaluate", |params| {
+            let expr = params["expression"].as_str().unwrap_or_default();
+            if expr.contains("__sbcdp.fieldText(") {
+                return Ok(value(&json!("hello")));
+            }
+            if expr.contains("el.outerHTML") {
+                return Ok(value(&json!("<p>hello</p>")));
+            }
+            if expr.contains("el.getAttribute(") {
+                return Ok(value(&json!("val")));
+            }
+            if expr.contains("el.checked") || expr.contains("!el.disabled") {
+                return Ok(value(&json!(true)));
+            }
+            if expr.ends_with(".length") {
+                return Ok(value(&json!(1)));
+            }
+            Ok(value(&Value::Null))
+        });
+
+        let eval_count = || mock.calls_to("Runtime.evaluate").len();
+
+        let before = eval_count();
+        assert_eq!(page.locator("#btn").count().await.expect("count"), 1);
+        assert_eq!(eval_count() - before, 1, "count uses 1 Runtime.evaluate");
+        let count_expr = mock
+            .calls_to("Runtime.evaluate")
+            .pop()
+            .expect("count eval")
+            .params["expression"]
+            .as_str()
+            .expect("count expr")
+            .to_owned();
+        assert_eq!(
+            count_expr, r##"__sbcdp.resolve("#btn").length"##,
+            "plain CSS count uses direct string fast path"
+        );
+
+        let before = eval_count();
+        assert_eq!(page.locator("#para").text().await.expect("text"), "hello");
+        assert_eq!(eval_count() - before, 1, "text uses 1 Runtime.evaluate");
+
+        let before = eval_count();
+        assert_eq!(
+            page.locator("#para").html().await.expect("html"),
+            "<p>hello</p>"
+        );
+        assert_eq!(eval_count() - before, 1, "html uses 1 Runtime.evaluate");
+
+        let before = eval_count();
+        assert_eq!(
+            page.locator("#para")
+                .attribute("data-k")
+                .await
+                .expect("attribute")
+                .as_deref(),
+            Some("val")
+        );
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "attribute uses 1 Runtime.evaluate"
+        );
+
+        let before = eval_count();
+        assert!(page.locator("#chk").is_checked().await.expect("is_checked"));
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "is_checked uses 1 Runtime.evaluate"
+        );
+
+        let before = eval_count();
+        assert!(page.locator("#btn").is_enabled().await.expect("is_enabled"));
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "is_enabled uses 1 Runtime.evaluate"
+        );
+    }
+
+    #[tokio::test]
+    async fn single_eval_inputs_combine_actionability_and_dom_work() {
+        let (page, mock) = quick_page();
+        mock.on("Runtime.evaluate", |_| Ok(value(&Value::Null)));
+
+        let eval_count = || mock.calls_to("Runtime.evaluate").len();
+
+        let before = eval_count();
+        page.locator("#field")
+            .fill("hello world")
+            .await
+            .expect("fill");
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "fill combines wait_actionable + focus + clear into 1 Runtime.evaluate"
+        );
+
+        let before = eval_count();
+        page.locator("#field").clear().await.expect("clear");
+        assert_eq!(eval_count() - before, 1, "clear uses 1 Runtime.evaluate");
+
+        let before = eval_count();
+        page.locator("#field")
+            .set_value("abc")
+            .await
+            .expect("set_value");
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "set_value uses 1 Runtime.evaluate"
+        );
+
+        let before = eval_count();
+        page.locator("#field")
+            .send_keys("x")
+            .await
+            .expect("send_keys");
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "send_keys combines wait_actionable + focus + caretToEnd into 1 Runtime.evaluate"
+        );
+    }
+
+    #[tokio::test]
+    async fn rect_urls_and_screenshot_avoid_full_element_info_and_extra_evals() {
+        let (page, mock) = quick_page();
+        mock.reply("Page.captureScreenshot", json!({ "data": "AAAA" }));
+        mock.on("Runtime.evaluate", |params| {
+            let expr = params["expression"].as_str().unwrap_or_default();
+            assert!(
+                !expr.contains("__sbcdp.info("),
+                "bounding_box/screenshot/urls must not serialize full __sbcdp.info: {expr}"
+            );
+            if expr.contains("__sbcdp.rectOf(") {
+                return Ok(value(&json!({
+                    "x": 10.0, "y": 20.0, "width": 80.0, "height": 30.0
+                })));
+            }
+            if expr.contains("__sbcdp.urlsOf(") {
+                return Ok(value(&json!({
+                    "base": "https://example.com/",
+                    "raw": ["/docs", "/docs", "#frag"]
+                })));
+            }
+            if expr.contains("__sbcdp.flash(") {
+                return Ok(value(&json!(true)));
+            }
+            Ok(value(&Value::Null))
+        });
+
+        let eval_count = || mock.calls_to("Runtime.evaluate").len();
+
+        let before = eval_count();
+        let rect = page
+            .locator("#box")
+            .bounding_box()
+            .await
+            .expect("bounding_box");
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "bounding_box uses 1 Runtime.evaluate"
+        );
+        assert_eq!(
+            (rect.x, rect.y, rect.width, rect.height),
+            (10.0, 20.0, 80.0, 30.0)
+        );
+
+        let before = eval_count();
+        let png = page.locator("#box").screenshot().await.expect("screenshot");
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "screenshot combines scrollIntoView + rectOf into 1 Runtime.evaluate"
+        );
+        assert_eq!(png, [0, 0, 0]);
+
+        let before = eval_count();
+        let urls = page.locator("body").urls().await.expect("urls");
+        assert_eq!(eval_count() - before, 1, "urls uses 1 Runtime.evaluate");
+        assert_eq!(urls, vec!["https://example.com/docs"]);
+
+        let before = eval_count();
+        assert!(
+            page.locator("#box")
+                .highlight_if_visible()
+                .await
+                .expect("highlight_if_visible")
+        );
+        assert_eq!(
+            eval_count() - before,
+            1,
+            "highlight_if_visible combines visibility check + flash into 1 Runtime.evaluate"
+        );
     }
 }

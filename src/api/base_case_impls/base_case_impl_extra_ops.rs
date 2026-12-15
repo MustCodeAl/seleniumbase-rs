@@ -520,9 +520,8 @@ impl BaseCase {
             "the offset must be numbers, got ({x}, {y})"
         )));
     }
-    let selector = shadow_find::checked(css)?;
     let seconds = self.wait_secs(options.timeout);
-    self.await_ready_within(css, Ready::Visible, seconds).await?;
+    let element = self.await_element_within(css, Ready::Visible, seconds).await?;
     let center = options.center.unwrap_or(false);
     let (x, y) = (whole_pixels(x, center), whole_pixels(y, center));
     let offset = if center {
@@ -532,7 +531,6 @@ impl BaseCase {
     };
     self.record_selector(action, css, Some(&offset));
     self.demo_highlight(css).await?;
-    let element = self.session.find(selector).await?;
     if options.scroll {
         // Python scrolls first: the offset is measured from the centre of the
         // part of the element in view, so an element below the fold or taller
@@ -585,12 +583,10 @@ impl BaseCase {
     /// The work of `drag_and_drop_with_offset`.
     pub(crate) async fn run_drag_by_offset(&mut self, css: &Selector, x: i64,
     y: i64,
-    timeout: Option<Duration>,) -> Result<(), SeleniumBaseError> { let selector = shadow_find::checked(css)?;
-    let seconds = self.wait_secs(timeout);
-    self.await_ready_within(css, Ready::Visible, seconds).await?;
+    timeout: Option<Duration>,) -> Result<(), SeleniumBaseError> { let seconds = self.wait_secs(timeout);
+    let element = self.await_element_within(css, Ready::Visible, seconds).await?;
     self.record_selector("drag_and_drop_with_offset", css, None);
     self.demo_highlight(css).await?;
-    let element = self.session.find(selector).await?;
     match element.as_webdriver_element() {
                 Some(raw) => {
                     self.session

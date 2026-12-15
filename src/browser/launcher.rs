@@ -316,7 +316,7 @@ async fn wait_for_port(
             err.log_in_context("wait_for_port");
             return Err(err);
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
 
@@ -334,12 +334,24 @@ async fn ensure_chromedriver_binary() -> Result<PathBuf, SeleniumBaseError> {
         "chromedriver"
     };
     let existing = PathBuf::from("downloaded_drivers").join(name);
-    let browser = match find_system_chrome() {
-        Some(chrome) => binary_major(&chrome).await,
-        None => None,
+    let browser_fut = async {
+        match find_system_chrome() {
+            Some(chrome) => binary_major(&chrome).await,
+            None => None,
+        }
     };
+    let existing_fut = async {
+        if path_exists_async(&existing).await {
+            Some(binary_major(&existing).await)
+        } else {
+            None
+        }
+    };
+    let (browser, existing_major) = tokio::join!(browser_fut, existing_fut);
 
-    if let Some(found) = chromedriver_on_hand(&existing, browser).await {
+    if let Some(driver_major) = existing_major
+        && let Some(found) = chromedriver_fit(&existing, driver_major, browser)
+    {
         return Ok(found);
     }
 
@@ -379,19 +391,29 @@ async fn ensure_chromedriver_binary() -> Result<PathBuf, SeleniumBaseError> {
 ///
 /// `existing` (the one in `downloaded_drivers/`) is used when its major version
 /// is the browser's or when either version cannot be read.
+fn chromedriver_fit(
+    existing: &Path,
+    driver_major: Option<u32>,
+    browser: Option<u32>,
+) -> Option<PathBuf> {
+    match fit(driver_major, browser) {
+        Fit::Mismatch { driver, browser } => {
+            tracing::warn!(
+                driver,
+                browser,
+                path = %existing.display(),
+                "chromedriver {driver} cannot drive Chrome {browser}; looking for the matching driver"
+            );
+            None
+        }
+        Fit::Matches | Fit::Unknown => Some(existing.to_path_buf()),
+    }
+}
+
+#[cfg(test)]
 async fn chromedriver_on_hand(existing: &Path, browser: Option<u32>) -> Option<PathBuf> {
     if path_exists_async(existing).await {
-        match fit(binary_major(existing).await, browser) {
-            Fit::Mismatch { driver, browser } => {
-                tracing::warn!(
-                    driver,
-                    browser,
-                    path = %existing.display(),
-                    "chromedriver {driver} cannot drive Chrome {browser}; looking for the matching driver"
-                );
-            }
-            Fit::Matches | Fit::Unknown => return Some(existing.to_path_buf()),
-        }
+        return chromedriver_fit(existing, binary_major(existing).await, browser);
     }
     None
 }

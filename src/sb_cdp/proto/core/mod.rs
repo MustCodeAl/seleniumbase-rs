@@ -79,8 +79,18 @@ const NAVIGATION_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long to keep checking `document.readyState` after a load event was missed.
 const LOAD_FALLBACK: Duration = Duration::from_secs(2);
 
-/// How often waits re-check their condition.
-const POLL_INTERVAL: Duration = Duration::from_millis(50);
+/// Fast poll cadence during the initial [`POLL_FAST_WINDOW`] of [`TabCore::poll`].
+///
+/// Sub-500 ms DOM transitions (modals, SPA renders, hydration) are detected
+/// within ~5–10 ms without waiting a full 50 ms tick; longer waits settle onto
+/// [`POLL_INTERVAL_STEADY`] so multi-second waits stay light on Chromium.
+const POLL_INTERVAL_FAST: Duration = Duration::from_millis(10);
+
+/// Duration of the initial fast-polling phase in [`TabCore::poll`].
+const POLL_FAST_WINDOW: Duration = Duration::from_millis(500);
+
+/// Steady-state poll cadence in [`TabCore::poll`] after [`POLL_FAST_WINDOW`].
+const POLL_INTERVAL_STEADY: Duration = Duration::from_millis(50);
 
 /// How long [`TabCore::close`] waits for the browser to drop the tab from its target list.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
@@ -1022,63 +1032,86 @@ impl BrowserCore {
         &self,
         session: &str,
     ) -> Result<(), SeleniumBaseError> {
-        let client = &self.inner.client;
-        let send = |method: &'static str, params: Value| client.send(method, params, Some(session));
-        send("Page.enable", json!({})).await?;
-        send(
-            "Emulation.setFocusEmulationEnabled",
-            json!({ "enabled": true }),
-        )
-        .await?;
-        send(
-            "Page.addScriptToEvaluateOnNewDocument",
-            json!({ "source": HELPER_JS }),
-        )
-        .await?;
-        send("Runtime.evaluate", json!({ "expression": HELPER_JS })).await?;
-        if self.inner.options.shield_webrtc {
-            send(
-                "Page.addScriptToEvaluateOnNewDocument",
-                json!({ "source": RELAY_ONLY_SHIM }),
-            )
-            .await?;
-            send("Runtime.evaluate", json!({ "expression": RELAY_ONLY_SHIM })).await?;
+        let (commands, blocked) = self.base_session_commands();
+        let headless = self.inner.options.is_headless() && self.inner.options.device.is_none();
+        let ua_override = self.inner.options.fallback_user_agent_override();
+
+        let base = self.inner.client.send_ordered(commands, Some(session));
+        let ua = async {
+            if let Some((configured_ua, platform, lang)) = ua_override {
+                self.apply_user_agent_override(session, configured_ua, platform, lang, headless)
+                    .await
+            } else if headless {
+                self.apply_user_agent_override(session, None, None, None, headless)
+                    .await
+            } else {
+                Ok(())
+            }
+        };
+        let stealth = async {
+            if headless {
+                self.apply_headless_stealth(session).await;
+            }
+            Ok::<(), SeleniumBaseError>(())
+        };
+        tokio::try_join!(base, ua, stealth)?;
+
+        #[cfg(feature = "plugins")]
+        if !blocked.is_empty() {
+            let known: Vec<&str> = blocked.iter().map(String::as_str).collect();
+            self.inner.plugin_blocked.seed(session, &known);
         }
-        self.apply_emulation_overrides(session).await?;
-        self.apply_network_policies_base(session).await
+        #[cfg(not(feature = "plugins"))]
+        let _ = blocked;
+        Ok(())
     }
 
-    async fn apply_emulation_overrides(&self, session: &str) -> Result<(), SeleniumBaseError> {
-        let client = &self.inner.client;
-        let send = |method: &'static str, params: Value| client.send(method, params, Some(session));
-        for (method, params) in self.inner.options.device_emulation_commands() {
-            send(method, params).await?;
+    fn base_session_commands(&self) -> (Vec<(&'static str, Value)>, Vec<String>) {
+        let mut commands = Vec::with_capacity(8);
+        commands.push(("Page.enable", json!({})));
+        commands.push((
+            "Emulation.setFocusEmulationEnabled",
+            json!({ "enabled": true }),
+        ));
+        commands.push((
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({ "source": HELPER_JS }),
+        ));
+        commands.push(("Runtime.evaluate", json!({ "expression": HELPER_JS })));
+        if self.inner.options.shield_webrtc {
+            commands.push((
+                "Page.addScriptToEvaluateOnNewDocument",
+                json!({ "source": RELAY_ONLY_SHIM }),
+            ));
+            commands.push(("Runtime.evaluate", json!({ "expression": RELAY_ONLY_SHIM })));
         }
+        commands.extend(self.inner.options.device_emulation_commands());
         if let Some(tz) = self.inner.options.timezone() {
-            send("Emulation.setTimezoneOverride", json!({ "timezoneId": tz })).await?;
+            commands.push(("Emulation.setTimezoneOverride", json!({ "timezoneId": tz })));
         }
         if let Some((lat, lon, accuracy)) = self.inner.options.geolocation() {
             let accuracy = accuracy.unwrap_or(100.0);
-            send(
+            commands.push((
                 "Emulation.setGeolocationOverride",
                 json!({ "latitude": lat, "longitude": lon, "accuracy": accuracy }),
-            )
-            .await?;
+            ));
         }
-        let headless = self.inner.options.is_headless() && self.inner.options.device.is_none();
-        if let Some((configured_ua, platform, lang)) =
-            self.inner.options.fallback_user_agent_override()
-        {
-            self.apply_user_agent_override(session, configured_ua, platform, lang, headless)
-                .await?;
-        } else if headless {
-            self.apply_user_agent_override(session, None, None, None, headless)
-                .await?;
+        let mut blocked = Vec::new();
+        if self.inner.options.disables_csp() {
+            commands.push(("Page.setBypassCSP", json!({ "enabled": true })));
         }
-        if headless {
-            self.apply_headless_stealth(session).await;
+        if self.inner.options.ad_block {
+            commands.push(("Network.enable", json!({})));
+            add_blocked(&mut blocked, &json!({ "urls": AD_BLOCK_PATTERNS }));
+            commands.push(("Network.setBlockedURLs", json!({ "urls": blocked })));
         }
-        Ok(())
+        if self.inner.auth.has_launch_credentials() {
+            commands.push((
+                "Fetch.enable",
+                json!({ "handleAuthRequests": true, "patterns": [{ "urlPattern": "*" }] }),
+            ));
+        }
+        (commands, blocked)
     }
 
     async fn apply_user_agent_override(
@@ -1153,80 +1186,58 @@ impl BrowserCore {
     }
 
     async fn apply_headless_stealth(&self, session: &str) {
-        let screen_updated = async {
-            let infos = self.execute("Emulation.getScreenInfos", json!({})).await?;
-            let id = infos
-                .pointer("/screenInfos/0/id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| SeleniumBaseError::cdp_driver("no virtual screens available"))?;
-            self.execute(
-                "Emulation.updateScreen",
-                json!({
-                    "screenId": id,
-                    "width": 1920,
-                    "height": 1080,
-                    "workAreaInsets": { "bottom": 16 },
-                }),
-            )
-            .await
-        }
-        .await
-        .is_ok();
-        if !screen_updated {
-            let _ = self
-                .inner
-                .client
-                .send(
-                    "Emulation.setDeviceMetricsOverride",
+        let display = async {
+            let screen_updated = async {
+                let infos = self.execute("Emulation.getScreenInfos", json!({})).await?;
+                let id = infos
+                    .pointer("/screenInfos/0/id")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| SeleniumBaseError::cdp_driver("no virtual screens available"))?;
+                self.execute(
+                    "Emulation.updateScreen",
                     json!({
-                        "width": 1440,
-                        "height": 1056,
-                        "deviceScaleFactor": 1,
-                        "mobile": false,
+                        "screenId": id,
+                        "width": 1920,
+                        "height": 1080,
+                        "workAreaInsets": { "bottom": 16 },
                     }),
-                    Some(session),
                 )
-                .await;
-        }
-        if let Err(error) = self
-            .execute(
-                "Browser.setPermission",
-                json!({
-                    "permission": { "name": "notifications" },
-                    "setting": "prompt",
-                }),
-            )
+                .await
+            }
             .await
-        {
-            tracing::debug!(%error, "could not set headless notifications permission");
-        }
-    }
-
-    async fn apply_network_policies_base(&self, session: &str) -> Result<(), SeleniumBaseError> {
-        let client = &self.inner.client;
-        let send = |method: &'static str, params: Value| client.send(method, params, Some(session));
-        let mut blocked: Vec<String> = Vec::new();
-        if self.inner.options.disables_csp() {
-            send("Page.setBypassCSP", json!({ "enabled": true })).await?;
-        }
-        if self.inner.options.ad_block {
-            send("Network.enable", json!({})).await?;
-            add_blocked(&mut blocked, &json!({ "urls": AD_BLOCK_PATTERNS }));
-            send("Network.setBlockedURLs", json!({ "urls": blocked })).await?;
-        }
-        #[cfg(feature = "plugins")]
-        if !blocked.is_empty() {
-            let known: Vec<&str> = blocked.iter().map(String::as_str).collect();
-            self.inner.plugin_blocked.seed(session, &known);
-        }
-        if self.inner.auth.has_launch_credentials() {
-            send(
-                "Fetch.enable",
-                json!({ "handleAuthRequests": true, "patterns": [{ "urlPattern": "*" }] }),
-            )
-            .await?;
-        }
-        Ok(())
+            .is_ok();
+            if !screen_updated {
+                let _ = self
+                    .inner
+                    .client
+                    .send(
+                        "Emulation.setDeviceMetricsOverride",
+                        json!({
+                            "width": 1440,
+                            "height": 1056,
+                            "deviceScaleFactor": 1,
+                            "mobile": false,
+                        }),
+                        Some(session),
+                    )
+                    .await;
+            }
+        };
+        let permission = async {
+            if let Err(error) = self
+                .execute(
+                    "Browser.setPermission",
+                    json!({
+                        "permission": { "name": "notifications" },
+                        "setting": "prompt",
+                    }),
+                )
+                .await
+            {
+                tracing::debug!(%error, "could not set headless notifications permission");
+            }
+        };
+        tokio::join!(display, permission);
     }
 }
 

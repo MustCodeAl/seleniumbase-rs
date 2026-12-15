@@ -7,11 +7,14 @@
 
 use regex::Regex;
 
-/// How often the `wait_for_*` helpers re-check their condition.
+/// Initial interval between poll retries in `poll_until_found`.
 ///
-/// Short enough that a condition that becomes true is noticed promptly, long
-/// enough that polling does not flood the driver with commands.
-const WAIT_POLL_INTERVAL: Duration = Duration::from_millis(100);
+/// Starts at 25 ms so conditions that settle quickly are noticed promptly,
+/// then backs off up to [`WAIT_POLL_MAX`] so long waits do not flood the driver.
+const WAIT_POLL_INITIAL: Duration = Duration::from_millis(25);
+
+/// Maximum interval between poll retries in `poll_until_found`.
+const WAIT_POLL_MAX: Duration = Duration::from_millis(100);
 
 /// How many links `print_unique_links_with_status_codes` checks at once.
 const LINK_CHECK_CONCURRENCY: usize = 8;
@@ -58,6 +61,7 @@ where
     Fut: std::future::Future<Output = Result<Polled<T>, SeleniumBaseError>>,
 {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(timeout_secs);
+    let mut delay = WAIT_POLL_INITIAL;
     loop {
         let (seen, last_error) = match check().await {
             Ok(Polled::Found(value)) => return Ok(value),
@@ -75,7 +79,8 @@ where
                 "{failure} after {timeout_secs}s{seen}{error}"
             ), None));
         }
-        tokio::time::sleep(WAIT_POLL_INTERVAL.min(deadline - now)).await;
+        tokio::time::sleep(delay.min(deadline - now)).await;
+        delay = delay.saturating_mul(2).min(WAIT_POLL_MAX);
     }
 }
 
@@ -120,6 +125,46 @@ where
         }
     })
     .await
+}
+
+/// Shared HTTP client for general fetches (`fetch_text`, `fetch_bytes`) that
+/// follow redirects with a 30-second timeout, avoiding repeated TLS root-store
+/// initialization and connection-pool teardown on every request.
+fn shared_http_fetch_client(url: &str) -> Result<&'static reqwest::Client, SeleniumBaseError> {
+    static CLIENT: std::sync::OnceLock<Result<reqwest::Client, std::sync::Arc<reqwest::Error>>> =
+        std::sync::OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            crate::install_tls_provider();
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(30))
+                .build()
+                .map_err(std::sync::Arc::new)
+        })
+        .as_ref()
+        .map_err(|error| {
+            SeleniumBaseError::network(url, 0, format!("{error:#}"))
+                .with_source(std::sync::Arc::clone(error))
+        })
+}
+
+/// Shared HTTP client for `assert_no_404_errors` (10-second timeout, follows redirects).
+fn shared_404_check_client() -> Result<&'static reqwest::Client, SeleniumBaseError> {
+    static CLIENT: std::sync::OnceLock<Result<reqwest::Client, std::sync::Arc<reqwest::Error>>> =
+        std::sync::OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            crate::install_tls_provider();
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(10))
+                .build()
+                .map_err(std::sync::Arc::new)
+        })
+        .as_ref()
+        .map_err(|error| {
+            SeleniumBaseError::unsupported(format!("{error:#}"))
+                .with_source(std::sync::Arc::clone(error))
+        })
 }
 
 /// The client every link check shares: it does not follow redirects, because
@@ -528,19 +573,37 @@ impl BaseCase {
         let css: &Selector = &selector.into();
         let checked = shadow_find::checked(css)?;
         let timeout = self.effective_timeout(timeout_secs);
-        self.await_ready(css, Ready::Present).await?;
+        let initial = std::sync::Mutex::new(Some(self.await_element(css, Ready::Present).await?));
         poll_until_found(
             timeout,
             format!("Element text for '{css}' was not numeric"),
-            || async {
-                let raw = self.session.text(checked.clone()).await?;
-                let trimmed = raw.trim();
-                if !trimmed.is_empty() && trimmed.parse::<f64>().is_ok_and(f64::is_finite) {
-                    Ok(Polled::Found(trimmed.to_owned()))
-                } else {
-                    Ok(Polled::Pending {
-                        seen: Some(format!("actual text: '{trimmed}'")),
-                    })
+            || {
+                let first = initial.lock().ok().and_then(|mut slot| slot.take());
+                let checked = checked.clone();
+                async move {
+                    let raw = match first {
+                        Some(element) => match element.text().await {
+                            Ok(text) => text,
+                            Err(error)
+                                if matches!(
+                                    error.kind(),
+                                    crate::error::ErrorKind::StaleElement { .. }
+                                ) =>
+                            {
+                                self.session.text(checked).await?
+                            }
+                            Err(error) => return Err(error),
+                        },
+                        None => self.session.text(checked).await?,
+                    };
+                    let trimmed = raw.trim();
+                    if !trimmed.is_empty() && trimmed.parse::<f64>().is_ok_and(f64::is_finite) {
+                        Ok(Polled::Found(trimmed.to_owned()))
+                    } else {
+                        Ok(Polled::Pending {
+                            seen: Some(format!("actual text: '{trimmed}'")),
+                        })
+                    }
                 }
             },
         )
