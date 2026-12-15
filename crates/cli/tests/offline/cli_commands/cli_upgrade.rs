@@ -195,8 +195,10 @@ fn spawn_mock_release_server(
                         "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         body.len()
                     );
-                    let _ = stream.write_all(header.as_bytes());
-                    let _ = stream.write_all(&body);
+                    stream
+                        .write_all(header.as_bytes())
+                        .expect("write HTTP response headers");
+                    stream.write_all(&body).expect("write HTTP response body");
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     thread::sleep(std::time::Duration::from_millis(10));
@@ -243,7 +245,7 @@ fn archive_upgrade_verifies_sha256_rejects_mismatch_and_replaces_siblings() {
     assert!(tar_status.success());
     let archive_bytes = fs::read(&archive_path).unwrap();
 
-    // 1. Checksum mismatch must fail and leave binaries untouched
+    // Checksum mismatch must fail and leave binaries untouched
     let bad_sums = format!(
         "0000000000000000000000000000000000000000000000000000000000000000  {archive_name}\n"
     );
@@ -267,7 +269,7 @@ fn archive_upgrade_verifies_sha256_rejects_mismatch_and_replaces_siblings() {
     );
     assert_eq!(fs::read(&local_mcp).unwrap(), b"old-mcp");
 
-    // 2. Valid SHA256SUMS replaces sbrs and both sibling binaries
+    // Valid SHA256SUMS replaces sbrs and both sibling binaries
     let sha_out = Command::new("shasum")
         .args(["-a", "256"])
         .arg(&archive_path)

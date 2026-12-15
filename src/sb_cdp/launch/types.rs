@@ -2,7 +2,7 @@ use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-pub(super) const DEFAULT_STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
+pub(crate) const DEFAULT_STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// How often to look for the endpoint file while the browser starts.
 pub(super) const STARTUP_POLL_INTERVAL: Duration = Duration::from_millis(50);

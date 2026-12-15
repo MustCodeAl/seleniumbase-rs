@@ -21,8 +21,8 @@ use std::fmt::Write as _;
 
 #[cfg(feature = "plugins")]
 use seleniumbase_rs_plugin::{
-    CapabilitySet, Category, Descriptor, Enforcement, Metadata, Plugin, PluginSpec, Registry,
-    Requirements, Seals,
+    CapabilitySet, Category, Descriptor, Enforcement, Metadata, OptionSpec, OptionType, Plugin,
+    PluginSpec, Registry, Requirements, Seals,
 };
 #[cfg(feature = "plugins")]
 use serde_json::Value;
@@ -416,7 +416,7 @@ impl PluginChoice {
 
     /// [`load`](Self::load) from one `[plugins]` table (`table`, found as
     /// `file_source` says) and the value of `SB_PLUGINS`, when it is set.
-    #[cfg(all(test, feature = "plugins"))]
+    #[cfg(test)]
     fn from_parts<N, O>(
         table: PluginSelection,
         file_source: PluginSource,
@@ -891,11 +891,13 @@ pub fn format_audit_for(report: &PluginAuditReport, caps: TerminalCaps) -> Strin
 }
 
 mod ops;
+#[cfg(all(test, feature = "plugins"))]
+use ops::read_task_input_from;
 pub use ops::*;
 #[cfg(feature = "plugins")]
 use ops::{
     category_of, info_with_caps, list_with_caps, needs_the_operator, operator_powers, unknown,
 };
 
-#[cfg(all(test, feature = "plugins"))]
+#[cfg(test)]
 mod tests;

@@ -6,6 +6,7 @@ use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
+use seleniumbase_rs::SeleniumBaseError;
 use serde_json::{Value, json};
 
 use super::DriverPaths;
@@ -43,29 +44,33 @@ impl BackupManifest {
         }))
     }
 
-    fn from_json_bytes(bytes: &[u8]) -> Result<Self, String> {
-        let val: Value =
-            serde_json::from_slice(bytes).map_err(|e| format!("invalid manifest.json: {e}"))?;
+    fn from_json_bytes(bytes: &[u8]) -> Result<Self, SeleniumBaseError> {
+        let val: Value = serde_json::from_slice(bytes).map_err(|e| {
+            SeleniumBaseError::parse("manifest.json", "invalid manifest.json").with_source(e)
+        })?;
         let version = val
             .get("version")
             .and_then(Value::as_u64)
             .and_then(|v| u32::try_from(v).ok())
             .unwrap_or(1);
-        let arr = val
-            .get("files")
-            .and_then(Value::as_array)
-            .ok_or("manifest.json missing `files` array")?;
+        let arr = val.get("files").and_then(Value::as_array).ok_or_else(|| {
+            SeleniumBaseError::parse("manifest.json", "manifest.json missing `files` array")
+        })?;
         let mut files = Vec::with_capacity(arr.len());
         for item in arr {
             let path = item
                 .get("path")
                 .and_then(Value::as_str)
-                .ok_or("manifest entry missing `path`")?
+                .ok_or_else(|| {
+                    SeleniumBaseError::parse("manifest.json", "manifest entry missing `path`")
+                })?
                 .to_owned();
             let sha256 = item
                 .get("sha256")
                 .and_then(Value::as_str)
-                .ok_or("manifest entry missing `sha256`")?
+                .ok_or_else(|| {
+                    SeleniumBaseError::parse("manifest.json", "manifest entry missing `sha256`")
+                })?
                 .to_owned();
             let executable = item
                 .get("executable")
@@ -98,9 +103,18 @@ fn is_executable_file(path: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        fs::metadata(path)
-            .map(|m| (m.permissions().mode() & 0o111) != 0)
-            .unwrap_or(false)
+        match fs::metadata(path) {
+            Ok(m) => (m.permissions().mode() & 0o111) != 0,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => false,
+            Err(err) => {
+                tracing::debug!(
+                    path = %path.display(),
+                    error = %err,
+                    "failed to stat file for executable check"
+                );
+                false
+            }
+        }
     }
     #[cfg(not(unix))]
     {
@@ -110,16 +124,21 @@ fn is_executable_file(path: &Path) -> bool {
     }
 }
 
-fn make_executable(path: &Path) -> Result<(), String> {
+fn make_executable(path: &Path) -> Result<(), SeleniumBaseError> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
         let mut perms = fs::metadata(path)
-            .map_err(|e| format!("cannot stat {}: {e}", path.display()))?
+            .map_err(|e| {
+                SeleniumBaseError::invalid_config(format!("cannot stat {}", path.display()))
+                    .with_source(e)
+            })?
             .permissions();
         perms.set_mode(0o755);
-        fs::set_permissions(path, perms)
-            .map_err(|e| format!("cannot chmod {}: {e}", path.display()))?;
+        fs::set_permissions(path, perms).map_err(|e| {
+            SeleniumBaseError::invalid_config(format!("cannot chmod {}", path.display()))
+                .with_source(e)
+        })?;
     }
     #[cfg(not(unix))]
     {
@@ -133,18 +152,22 @@ fn collect_tree(
     rel_prefix: &str,
     stage_root: &Path,
     manifest_entries: &mut Vec<BackupEntry>,
-) -> Result<(), String> {
+) -> Result<(), SeleniumBaseError> {
     if !root.exists() {
         return Ok(());
     }
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let entries =
-            fs::read_dir(&dir).map_err(|e| format!("cannot read {}: {e}", dir.display()))?;
+        let entries = fs::read_dir(&dir).map_err(|e| {
+            SeleniumBaseError::invalid_config(format!("cannot read {}", dir.display()))
+                .with_source(e)
+        })?;
         for entry in entries.flatten() {
             let path = entry.path();
-            let meta = fs::symlink_metadata(&path)
-                .map_err(|e| format!("cannot stat {}: {e}", path.display()))?;
+            let meta = fs::symlink_metadata(&path).map_err(|e| {
+                SeleniumBaseError::invalid_config(format!("cannot stat {}", path.display()))
+                    .with_source(e)
+            })?;
             if meta.file_type().is_symlink() {
                 continue;
             }
@@ -155,20 +178,26 @@ fn collect_tree(
             if !meta.is_file() {
                 continue;
             }
-            let rel = path
-                .strip_prefix(root)
-                .map_err(|e| format!("strip_prefix failed: {e}"))?;
+            let rel = path.strip_prefix(root).map_err(|e| {
+                SeleniumBaseError::invalid_config("strip_prefix failed").with_source(e)
+            })?;
             let rel_str = format!("{rel_prefix}/{}", rel.to_string_lossy().replace('\\', "/"));
-            let bytes =
-                fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            let bytes = fs::read(&path).map_err(|e| {
+                SeleniumBaseError::invalid_config(format!("cannot read {}", path.display()))
+                    .with_source(e)
+            })?;
             let sha256 = sha256_hex(&bytes);
             let dest = stage_root.join(&rel_str);
             if let Some(parent) = dest.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+                fs::create_dir_all(parent).map_err(|e| {
+                    SeleniumBaseError::invalid_config(format!("cannot create {}", parent.display()))
+                        .with_source(e)
+                })?;
             }
-            fs::write(&dest, &bytes)
-                .map_err(|e| format!("cannot write {}: {e}", dest.display()))?;
+            fs::write(&dest, &bytes).map_err(|e| {
+                SeleniumBaseError::invalid_config(format!("cannot write {}", dest.display()))
+                    .with_source(e)
+            })?;
             manifest_entries.push(BackupEntry {
                 path: rel_str,
                 sha256,
@@ -184,7 +213,7 @@ pub(crate) fn run_backup(
     args: &crate::DriversBackupArgs,
     paths: &DriverPaths,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let temp = tempfile::tempdir()?;
     let stage = temp.path().join("stage");
     fs::create_dir_all(&stage)?;
@@ -297,7 +326,7 @@ pub(crate) fn run_import(
     args: &crate::DriversImportArgs,
     paths: &DriverPaths,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let source = Path::new(&args.source);
     if !source.is_file() {
         return Err(format!("backup archive `{}` does not exist", source.display()).into());
@@ -352,8 +381,13 @@ pub(crate) fn run_import(
             return Err(format!("unsafe path in manifest: `{}`", entry.path).into());
         }
         let staged = extract.join(&entry.path);
-        let meta = fs::symlink_metadata(&staged)
-            .map_err(|_| format!("manifest entry `{}` is missing from archive", entry.path))?;
+        let meta = fs::symlink_metadata(&staged).map_err(|e| {
+            SeleniumBaseError::invalid_config(format!(
+                "manifest entry `{}` is missing from archive",
+                entry.path
+            ))
+            .with_source(e)
+        })?;
         if meta.file_type().is_symlink() || !meta.is_file() {
             return Err(format!("invalid file type for `{}`", entry.path).into());
         }
@@ -406,15 +440,24 @@ pub(crate) fn run_import(
     Ok(())
 }
 
-fn verify_no_symlinks(dir: &Path) -> Result<(), String> {
+fn verify_no_symlinks(dir: &Path) -> Result<(), SeleniumBaseError> {
     let mut stack = vec![dir.to_path_buf()];
     while let Some(cur) = stack.pop() {
-        let entries = fs::read_dir(&cur).map_err(|e| format!("read_dir failed: {e}"))?;
+        let entries = fs::read_dir(&cur).map_err(|e| {
+            SeleniumBaseError::invalid_config(format!("read_dir failed for {}", cur.display()))
+                .with_source(e)
+        })?;
         for entry in entries.flatten() {
             let p = entry.path();
-            let meta = fs::symlink_metadata(&p).map_err(|e| format!("stat failed: {e}"))?;
+            let meta = fs::symlink_metadata(&p).map_err(|e| {
+                SeleniumBaseError::invalid_config(format!("stat failed for {}", p.display()))
+                    .with_source(e)
+            })?;
             if meta.file_type().is_symlink() {
-                return Err(format!("symlink blocked in archive: {}", p.display()));
+                return Err(SeleniumBaseError::invalid_config(format!(
+                    "symlink blocked in archive: {}",
+                    p.display()
+                )));
             }
             if meta.is_dir() {
                 stack.push(p);

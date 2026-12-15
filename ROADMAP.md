@@ -143,6 +143,7 @@ pages now live under `docs/`).
 ## 4. Quality and CI
 
 - Extend the Microsoft Pragmatic Rust Guidelines lint set (enabled in `src/lib.rs` on `cookie`, `mcp`, `sb_cdp`, and `visual`, alongside `[workspace.lints]` in `Cargo.toml` and crate-wide `missing_debug_implementations`/`unwrap_used`/`expect_used`/`allow_attributes_without_reason`) to the rest of the crate, module by module.
+- **v0.18.0 test error handling**: remove `allow-unwrap-in-tests = true` / `allow-expect-in-tests = true` from `clippy.toml`, enable `clippy::unwrap_used` and `clippy::expect_used` in tests/benches too, and migrate tests/benches to return `Result<..., ...>` with `?` propagation instead of panicking on unexpected errors.
 - GitHub Actions on the account are billing-locked, so no workflow has run
   since the layout change. Re-run them once billing is fixed, starting with the
   `ubuntu-latest` image change on 2026-10-19.

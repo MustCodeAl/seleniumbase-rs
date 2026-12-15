@@ -43,6 +43,7 @@ use seleniumbase_rs::{
 };
 use serde_json::{Value, json};
 
+#[path = "sbrs_bin/output.rs"]
 mod output;
 mod style;
 
@@ -898,44 +899,68 @@ async fn run(args: Cli) -> Result<(), Box<dyn std::error::Error>> {
             download_dir,
             install_dir,
         } => {
-            let (paths, _) = drivers::DriverPaths::resolve(
-                download_dir.as_deref(),
-                install_dir.as_deref(),
-                None,
-            )?;
+            let dl_owned = download_dir.clone();
+            let inst_owned = install_dir.clone();
+            let (paths, _) = tokio::task::spawn_blocking(move || {
+                drivers::DriverPaths::resolve(dl_owned.as_deref(), inst_owned.as_deref(), None)
+            })
+            .await
+            .map_err(|e| {
+                seleniumbase_rs::SeleniumBaseError::invalid_config(
+                    "resolve driver paths task failed",
+                )
+                .with_source(e)
+            })??;
             let request =
                 args_install::request(driver, version, path && install_dir.is_none(), revision)?;
             let effective_name = sb_install::resolve_driver_for_browser(request.name, selected)?;
             let installed = sb_install::install_for_browser(&request, selected).await?;
-            let _ = drivers::ops::write_driver_meta(
-                installed.path.parent().unwrap_or_else(|| Path::new(".")),
-                &drivers::ops::DriverMeta {
-                    driver: effective_name.to_string(),
-                    version: installed
-                        .version
-                        .clone()
-                        .unwrap_or_else(|| "unknown".to_owned()),
-                    channel: "stable".to_owned(),
-                    browser: selected.map(|b| b.as_str().to_owned()),
-                },
-            );
-            if download_dir.is_some()
-                && let Some(src_dir) = installed.path.parent()
+            let meta_dir = installed
+                .path
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .to_path_buf();
+            let meta = drivers::ops::DriverMeta {
+                driver: effective_name.to_string(),
+                version: installed
+                    .version
+                    .clone()
+                    .unwrap_or_else(|| "unknown".to_owned()),
+                channel: "stable".to_owned(),
+                browser: selected.map(|b| b.as_str().to_owned()),
+            };
+            match tokio::task::spawn_blocking(move || {
+                drivers::ops::write_driver_meta(&meta_dir, &meta)
+            })
+            .await
             {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => {
+                    tracing::debug!(%error, "failed to write driver metadata");
+                }
+                Err(error) => {
+                    tracing::debug!(%error, "driver metadata task failed");
+                }
+            }
+            if download_dir.is_some() && installed.path.parent().is_some() {
                 let ver = installed.version.as_deref().unwrap_or("latest");
                 let dest_dir = paths.download_dir.join(format!("{effective_name}-{ver}"));
-                std::fs::create_dir_all(&dest_dir)?;
+                tokio::fs::create_dir_all(&dest_dir).await?;
                 if let Some(name) = installed.path.file_name() {
-                    std::fs::copy(&installed.path, dest_dir.join(name))?;
+                    tokio::fs::copy(&installed.path, dest_dir.join(name)).await?;
                 }
-                let _ = src_dir;
             }
             if path && install_dir.is_some() {
-                std::fs::create_dir_all(&paths.install_dir)?;
+                tokio::fs::create_dir_all(&paths.install_dir).await?;
                 if let Some(name) = installed.path.file_name() {
                     let dest = paths.install_dir.join(name);
-                    if !std::fs::symlink_metadata(&dest).is_ok_and(|m| m.file_type().is_symlink()) {
-                        std::fs::copy(&installed.path, &dest)?;
+                    let is_symlink = match tokio::fs::symlink_metadata(&dest).await {
+                        Ok(meta) => crate::drivers::ops::metadata_is_symlink(&meta),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+                        Err(error) => return Err(error.into()),
+                    };
+                    if !is_symlink {
+                        tokio::fs::copy(&installed.path, &dest).await?;
                     }
                 }
             }

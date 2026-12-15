@@ -286,11 +286,11 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
-seleniumbase-rs-plugin = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0787189fe6fcc45c810f2e2cf41cf0058b653647" }
+seleniumbase-rs-plugin = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "8b9461df96cc701c6e069ceb505c38053e60a83d" }
 serde_json = "1"
 
 [dev-dependencies]
-seleniumbase-rs-plugin-testing = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0787189fe6fcc45c810f2e2cf41cf0058b653647" }
+seleniumbase-rs-plugin-testing = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "8b9461df96cc701c6e069ceb505c38053e60a83d" }
 ```
 
 The crate depends on the plugin API, and on `serde_json` because options and
@@ -509,7 +509,7 @@ sent.
 
 ```toml Cargo.toml
 [dev-dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.5", features = ["plugins", "test-util"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.0", features = ["plugins", "test-util"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
@@ -681,7 +681,7 @@ A program adds the plugin crate next to seleniumbase-rs:
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.5", features = ["plugins"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.0", features = ["plugins"] }
 seleniumbase-rs-plugin-hello = { path = "../seleniumbase-rs-plugin-hello" }
 serde_json = "1"
 ```

@@ -7,26 +7,26 @@ use crate::error::SeleniumBaseError;
 
 /// Infallible text sink shared by `String` and [`ArenaText`] when formatting XPath literals.
 pub(super) trait XpathTextSink {
-    fn push_char(&mut self, ch: char);
-    fn push_str(&mut self, text: &str);
+    fn write_xpath_char(&mut self, ch: char);
+    fn write_xpath_str(&mut self, text: &str);
 }
 
 impl XpathTextSink for String {
-    fn push_char(&mut self, ch: char) {
+    fn write_xpath_char(&mut self, ch: char) {
         self.push(ch);
     }
 
-    fn push_str(&mut self, text: &str) {
+    fn write_xpath_str(&mut self, text: &str) {
         Self::push_str(self, text);
     }
 }
 
 impl<A: Allocator> XpathTextSink for ArenaText<A> {
-    fn push_char(&mut self, ch: char) {
+    fn write_xpath_char(&mut self, ch: char) {
         self.push(ch);
     }
 
-    fn push_str(&mut self, text: &str) {
+    fn write_xpath_str(&mut self, text: &str) {
         Self::push_str(self, text);
     }
 }
@@ -39,24 +39,24 @@ pub(super) fn empty_selector() -> SeleniumBaseError {
 /// Writes `text` as an XPath string literal into `out`, quoted so any content is safe.
 pub(super) fn write_xpath_string_literal(out: &mut impl XpathTextSink, text: &str) {
     if !text.contains('\'') {
-        out.push_char('\'');
-        out.push_str(text);
-        out.push_char('\'');
+        out.write_xpath_char('\'');
+        out.write_xpath_str(text);
+        out.write_xpath_char('\'');
     } else if !text.contains('"') {
-        out.push_char('"');
-        out.push_str(text);
-        out.push_char('"');
+        out.write_xpath_char('"');
+        out.write_xpath_str(text);
+        out.write_xpath_char('"');
     } else {
-        out.push_str("concat(");
+        out.write_xpath_str("concat(");
         for (idx, part) in text.split('\'').enumerate() {
             if idx > 0 {
-                out.push_str(", \"'\", ");
+                out.write_xpath_str(", \"'\", ");
             }
-            out.push_char('\'');
-            out.push_str(part);
-            out.push_char('\'');
+            out.write_xpath_char('\'');
+            out.write_xpath_str(part);
+            out.write_xpath_char('\'');
         }
-        out.push_char(')');
+        out.write_xpath_char(')');
     }
 }
 

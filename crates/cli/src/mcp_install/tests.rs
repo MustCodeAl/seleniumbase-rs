@@ -1797,7 +1797,7 @@ fn all_27_clients_lifecycle_install_conflict_repair_upgrade_uninstall() {
             continue;
         }
         let user_path = client.user_path(&sb.env).expect("mac user_path");
-        // 1. Install
+        // Install
         let res = sb.install(&[client.id()], |_| {});
         assert_eq!(res.code, 0, "{}: {}", client.id(), res.err);
         assert!(
@@ -1807,14 +1807,14 @@ fn all_27_clients_lifecycle_install_conflict_repair_upgrade_uninstall() {
             user_path.display()
         );
 
-        // 2. Detected once config exists
+        // Detected once config exists
         assert!(
             client.detected(&sb.env),
             "{} should be detected",
             client.id()
         );
 
-        // 3. Idempotent re-install
+        // Idempotent re-install
         let again = sb.install(&[client.id()], |_| {});
         assert_eq!(again.code, 0, "{}: {}", client.id(), again.err);
         assert!(
@@ -1824,25 +1824,25 @@ fn all_27_clients_lifecycle_install_conflict_repair_upgrade_uninstall() {
             again.out
         );
 
-        // 4. Conflict refusal without --force
+        // Conflict refusal without --force
         let conflict = sb.install(&[client.id()], |r| r.browser = "sb".to_owned());
         assert_eq!(conflict.code, 2, "{}: expected conflict", client.id());
 
-        // 5. Force replace
+        // Force replace
         let forced = sb.install(&[client.id()], |r| {
             r.browser = "sb".to_owned();
             r.force = true;
         });
         assert_eq!(forced.code, 0, "{}: {}", client.id(), forced.err);
 
-        // 6. Project scope if supported
+        // Project scope if supported
         if let Some(proj_path) = client.project_path(&sb.env) {
             let proj = sb.install(&[client.id()], |r| r.scope = Scope::Project);
             assert_eq!(proj.code, 0, "{} project: {}", client.id(), proj.err);
             assert!(proj_path.exists(), "{} project path missing", client.id());
         }
 
-        // 7. Uninstall
+        // Uninstall
         let rm = sb.uninstall(&[client.id()], |_| {});
         assert_eq!(rm.code, 0, "{} uninstall: {}", client.id(), rm.err);
         assert!(

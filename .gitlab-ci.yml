@@ -197,6 +197,7 @@ variables:
     MBX_GC_INCREMENTAL_MAX_SIZE: "0B"
     MBX_GC_STORE_RESERVE_SIZE: "4GiB"
     MBX_GC_AUTO: "0"
+    MBX_SCHEDULER_TESTS: "1"
     MBX_SUMMARY: "ci"
   before_script:
     - !reference [.rust, before_script]

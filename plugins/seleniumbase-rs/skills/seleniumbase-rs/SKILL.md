@@ -1,7 +1,7 @@
 ---
 name: seleniumbase-rs
 description: >-
-  Use SeleniumBaseRust (seleniumbase-rs v0.16.5) to write, run, migrate, and
+  Use SeleniumBaseRust (seleniumbase-rs v0.17.0) to write, run, migrate, and
   debug Rust browser automation and end-to-end tests (Pure CDP via
   seleniumbase-rs-cdp and WebDriver via BaseCase), run the sbrs CLI and
   sbrs-mcp servers, or integrate seleniumbase-rs-stealth,
@@ -44,14 +44,14 @@ Pure CDP only (fastest compile, no WebDriver binary required):
 
 ```toml
 [dependencies]
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.5" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.0" }
 ```
 
 Full `seleniumbase-rs` with `testing` fixtures:
 
 ```toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.16.5", features = ["testing"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.0", features = ["testing"] }
 ```
 
 ## Step 2: Core Code Patterns

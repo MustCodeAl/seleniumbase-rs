@@ -12,7 +12,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use seleniumbase_rs::core::allure::{AllureSink, ENVIRONMENT_FILE};
 use seleniumbase_rs::core::log_helper::TestId;
-use seleniumbase_rs::core::test_run::{ReportSettings, RunKey, RunSink, TestRun};
+use seleniumbase_rs::core::test_run::{ReportSettings, RunKey, TestRun};
 use seleniumbase_rs::plugins::observer::PageEvidence;
 use seleniumbase_rs::{Result, SeleniumBaseError};
 use serde_json::{Value, json};

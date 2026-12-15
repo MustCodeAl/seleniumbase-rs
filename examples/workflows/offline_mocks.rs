@@ -7,7 +7,7 @@ use seleniumbase_rs::sb_cdp::Browser;
 
 #[seleniumbase_rs::tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
-    // 1. Mocked Pure CDP browser
+    // Exercise the mocked Pure CDP browser without starting Chrome.
     let (browser, mock) = Browser::new_mocked();
     mock.reply(
         "Runtime.evaluate",
@@ -17,7 +17,7 @@ async fn main() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
     let val = page.evaluate("document.title").await?;
     println!("Mocked CDP evaluate: {val}");
 
-    // 2. Mocked WebDriver BiDi server + driverless FirefoxBiDiBrowser
+    // Exercise the mocked WebDriver BiDi server and driverless Firefox client.
     let server = MockBidiServer::start(|cmd| match cmd.method.as_str() {
         "session.new" => Ok(json!({ "sessionId": "mock-bidi", "capabilities": {} })),
         "browsingContext.getTree" => Ok(json!({ "contexts": [{ "context": "tab-1" }] })),

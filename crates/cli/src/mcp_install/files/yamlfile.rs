@@ -10,13 +10,13 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
+use seleniumbase_rs::SeleniumBaseError;
+
 use super::entry::{Decision, Entry, Existing, LaunchSpec, decide};
 use super::fsx;
 use super::jsonfile::Applied;
 use super::report::{EntryReport, InstallError, Preview, Problem, Status};
-use super::tomlfile::Op;
-
-const KEY: &str = "mcp_servers";
+use super::tomlfile::{KEY, Op};
 
 #[derive(Debug)]
 struct ServerBlock {
@@ -283,7 +283,7 @@ fn parse_server_block(lines: &[String], base_indent: usize) -> Option<LaunchSpec
     })
 }
 
-fn parse_doc(text: &str) -> Result<ParsedDoc, String> {
+fn parse_doc(text: &str) -> Result<ParsedDoc, SeleniumBaseError> {
     let trailing_newline = text.ends_with('\n');
     let lines: Vec<String> = if text.is_empty() {
         Vec::new()
@@ -296,7 +296,10 @@ fn parse_doc(text: &str) -> Result<ParsedDoc, String> {
             continue;
         }
         let Some(indent) = leading_spaces(line) else {
-            return Err("contains tab indentation".to_owned());
+            return Err(SeleniumBaseError::parse(
+                "config.yaml",
+                "contains tab indentation",
+            ));
         };
         if indent == 0
             && let Some((key, rest)) = split_key_value(line)
@@ -304,7 +307,10 @@ fn parse_doc(text: &str) -> Result<ParsedDoc, String> {
         {
             let clean = strip_inline_comment(rest).trim();
             if !clean.is_empty() && clean != "{}" {
-                return Err(format!("`{KEY}` is not a mapping"));
+                return Err(SeleniumBaseError::parse(
+                    "config.yaml",
+                    format!("`{KEY}` is not a mapping"),
+                ));
             }
             section_line = Some(idx);
             break;
@@ -326,7 +332,10 @@ fn parse_doc(text: &str) -> Result<ParsedDoc, String> {
             continue;
         }
         let Some(indent) = leading_spaces(line) else {
-            return Err("contains tab indentation".to_owned());
+            return Err(SeleniumBaseError::parse(
+                "config.yaml",
+                "contains tab indentation",
+            ));
         };
         if indent == 0 {
             section_end = idx;
@@ -339,7 +348,8 @@ fn parse_doc(text: &str) -> Result<ParsedDoc, String> {
         if is_blank_or_comment(line) {
             continue;
         }
-        let indent = leading_spaces(line).ok_or_else(|| "contains tab indentation".to_owned())?;
+        let indent = leading_spaces(line)
+            .ok_or_else(|| SeleniumBaseError::parse("config.yaml", "contains tab indentation"))?;
         let base = match child_indent {
             Some(b) => b,
             None => {
@@ -348,8 +358,9 @@ fn parse_doc(text: &str) -> Result<ParsedDoc, String> {
             }
         };
         if indent == base {
-            let (name, _) = split_key_value(line.trim_start())
-                .ok_or_else(|| format!("invalid YAML entry under `{KEY}`"))?;
+            let (name, _) = split_key_value(line.trim_start()).ok_or_else(|| {
+                SeleniumBaseError::parse("config.yaml", format!("invalid YAML entry under `{KEY}`"))
+            })?;
             server_starts.push((idx, name));
         }
     }
@@ -488,7 +499,7 @@ pub fn read_existing(path: &Path) -> Result<Existing, InstallError> {
         return Ok(Existing::new());
     };
     let parsed = parse_doc(&text)
-        .map_err(|why| InstallError::ConfigRead(format!("{}: {why}", path.display())))?;
+        .map_err(|why| InstallError::ConfigRead(format!("{}: {why:#}", path.display())))?;
     Ok(parsed
         .servers
         .into_iter()
@@ -507,7 +518,7 @@ pub fn apply(path: &Path, ops: &[Op<'_>], dry_run: bool) -> Result<Applied, Prob
     let text = load_text(path)?.unwrap_or_default();
     let parsed = parse_doc(&text).map_err(|why| {
         Problem::refused(format!(
-            "{}: {why}, so sbrs-mcp does not rewrite it",
+            "{}: {why:#}, so sbrs-mcp does not rewrite it",
             path.display()
         ))
     })?;

@@ -11,7 +11,10 @@ use seleniumbase_rs::browser::driver_version::binary_major_for;
 use seleniumbase_rs::cli::prompt;
 use seleniumbase_rs::cli::scripts::sb_install;
 use seleniumbase_rs::resources::assets;
-use seleniumbase_rs::{Browser, ChromeBinaryPatcher, ChromedriverPatcher, PatchPreset};
+use seleniumbase_rs::{
+    Browser, ChromeBinaryPatcher, ChromedriverPatcher, PatchPreset, ResultExt as _,
+    SeleniumBaseError,
+};
 use serde_json::{Value, json};
 
 use super::DriverPaths;
@@ -28,7 +31,10 @@ pub(crate) struct DriverMeta {
     pub(crate) browser: Option<String>,
 }
 
-pub(crate) fn write_driver_meta(entry_dir: &Path, meta: &DriverMeta) -> Result<(), String> {
+pub(crate) fn write_driver_meta(
+    entry_dir: &Path,
+    meta: &DriverMeta,
+) -> Result<(), SeleniumBaseError> {
     let path = entry_dir.join(".sbrs-driver-meta.json");
     let mut obj = serde_json::Map::new();
     obj.insert("driver".to_owned(), json!(meta.driver));
@@ -37,15 +43,27 @@ pub(crate) fn write_driver_meta(entry_dir: &Path, meta: &DriverMeta) -> Result<(
     if let Some(browser) = &meta.browser {
         obj.insert("browser".to_owned(), json!(browser));
     }
-    let data = serde_json::to_vec_pretty(&Value::Object(obj))
-        .map_err(|e| format!("serialize meta: {e}"))?;
-    fs::write(&path, data).map_err(|e| format!("write {}: {e}", path.display()))
+    let data = serde_json::to_vec_pretty(&Value::Object(obj)).sb_context("serialize meta")?;
+    fs::write(&path, data).sb_context(format!("write {}", path.display()))
 }
 
 pub(crate) fn read_driver_meta(entry_dir: &Path) -> Option<DriverMeta> {
     let path = entry_dir.join(".sbrs-driver-meta.json");
-    let bytes = fs::read(path).ok()?;
-    let val: Value = serde_json::from_slice(&bytes).ok()?;
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            tracing::debug!(path = %path.display(), %error, "failed to read driver metadata");
+            return None;
+        }
+    };
+    let val: Value = match serde_json::from_slice(&bytes) {
+        Ok(val) => val,
+        Err(error) => {
+            tracing::debug!(path = %path.display(), %error, "failed to parse driver metadata");
+            return None;
+        }
+    };
     Some(DriverMeta {
         driver: val.get("driver")?.as_str()?.to_owned(),
         version: val.get("version")?.as_str()?.to_owned(),
@@ -80,24 +98,32 @@ fn driver_name_from_stem(stem: &str) -> Option<sb_install::DriverName> {
     }
 }
 
-fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
-    fs::create_dir_all(dst).map_err(|e| format!("mkdir {}: {e}", dst.display()))?;
-    let entries = fs::read_dir(src).map_err(|e| format!("readdir {}: {e}", src.display()))?;
+#[cfg(unix)]
+fn copy_unix_permissions(src: &Path, dst: &Path) {
+    match fs::metadata(src) {
+        Ok(meta) => {
+            if let Err(error) = fs::set_permissions(dst, meta.permissions()) {
+                tracing::debug!(path = %dst.display(), %error, "failed to copy file permissions");
+            }
+        }
+        Err(error) => {
+            tracing::debug!(path = %src.display(), %error, "failed to read source file permissions");
+        }
+    }
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), SeleniumBaseError> {
+    fs::create_dir_all(dst).sb_context(format!("mkdir {}", dst.display()))?;
+    let entries = fs::read_dir(src).sb_context(format!("readdir {}", src.display()))?;
     for entry in entries.flatten() {
         let from = entry.path();
         let to = dst.join(entry.file_name());
         if from.is_dir() {
             copy_dir_recursive(&from, &to)?;
         } else {
-            fs::copy(&from, &to).map_err(|e| format!("copy {}: {e}", from.display()))?;
+            fs::copy(&from, &to).sb_context(format!("copy {}", from.display()))?;
             #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                if let Ok(meta) = fs::metadata(&from) {
-                    let _ = fs::set_permissions(&to, meta.permissions());
-                    let _ = meta.permissions().mode();
-                }
-            }
+            copy_unix_permissions(&from, &to);
         }
     }
     Ok(())
@@ -110,7 +136,7 @@ fn relocate_if_needed(
     browser: Option<Browser>,
     paths: &DriverPaths,
     copy_to_path: bool,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, SeleniumBaseError> {
     let default_root = Path::new(assets::DRIVERS_DIR);
     let target_bin = if paths.download_dir != default_root {
         let ver = installed.version.as_deref().unwrap_or("latest");
@@ -127,8 +153,8 @@ fn relocate_if_needed(
         installed.path.clone()
     };
 
-    if let Some(entry_dir) = target_bin.parent() {
-        let _ = write_driver_meta(
+    if let Some(entry_dir) = target_bin.parent()
+        && let Err(error) = write_driver_meta(
             entry_dir,
             &DriverMeta {
                 driver: driver_stem.to_owned(),
@@ -139,32 +165,36 @@ fn relocate_if_needed(
                 channel: channel.to_owned(),
                 browser: browser.map(|b| b.as_str().to_owned()),
             },
-        );
+        )
+    {
+        tracing::debug!(dir = %entry_dir.display(), %error, "failed to write driver metadata");
     }
 
     if copy_to_path {
         fs::create_dir_all(&paths.install_dir)
-            .map_err(|e| format!("cannot create {}: {e}", paths.install_dir.display()))?;
+            .sb_context(format!("cannot create {}", paths.install_dir.display()))?;
         let bin_name = target_bin
             .file_name()
             .unwrap_or_else(|| std::ffi::OsStr::new(driver_stem));
         let dest = paths.install_dir.join(bin_name);
         if fs::symlink_metadata(&dest).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Err(format!(
+            return Err(SeleniumBaseError::invalid_config(format!(
                 "refusing to overwrite symlink `{}`",
                 dest.display()
-            ));
+            )));
         }
         fs::copy(&target_bin, &dest)
-            .map_err(|e| format!("cannot copy driver to {}: {e}", dest.display()))?;
+            .sb_context(format!("cannot copy driver to {}", dest.display()))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
             let mut perms = fs::metadata(&dest)
-                .map_err(|e| format!("cannot stat {}: {e}", dest.display()))?
+                .sb_context(format!("cannot stat {}", dest.display()))?
                 .permissions();
             perms.set_mode(0o755);
-            let _ = fs::set_permissions(&dest, perms);
+            if let Err(error) = fs::set_permissions(&dest, perms) {
+                tracing::debug!(path = %dest.display(), %error, "failed to set driver permissions");
+            }
         }
     }
     Ok(target_bin)
@@ -214,21 +244,46 @@ pub(crate) async fn inspect_browsers(
 ) -> Vec<BrowserDriverRow> {
     let chrome_bin_env =
         seleniumbase_rs::config::env_vars::text("SB_CHROME_BIN").map(std::ffi::OsString::from);
-    let cache_path = prompt::VersionCache::default_path();
-    let mut cache =
-        cache_path.map_or_else(prompt::VersionCache::disabled, prompt::VersionCache::open);
-    let now = std::time::SystemTime::now();
-    let mut rows = Vec::with_capacity(targets.len());
+    let targets_owned = targets.to_vec();
+    let paths_owned = paths.clone();
+    let probed = match tokio::task::spawn_blocking(move || {
+        let cache_path = prompt::VersionCache::default_path();
+        let mut cache =
+            cache_path.map_or_else(prompt::VersionCache::disabled, prompt::VersionCache::open);
+        let now = std::time::SystemTime::now();
+        let mut discovered = Vec::with_capacity(targets_owned.len());
+        for browser in targets_owned {
+            let driver_stem = assets::driver_stem_for(browser);
+            let location = prompt::locate_browser_for(browser, None, chrome_bin_env.as_deref());
+            let browser_path = match &location {
+                prompt::BrowserLocation::Found(path) => Some(path.clone()),
+                prompt::BrowserLocation::Given { path, .. } if path.is_file() => Some(path.clone()),
+                _ => None,
+            };
+            let driver_path = active_driver_for_paths(browser, &paths_owned);
+            let channel = driver_path
+                .as_ref()
+                .and_then(|p| p.parent())
+                .and_then(read_driver_meta)
+                .map(|m| m.channel);
+            discovered.push((browser, driver_stem, browser_path, driver_path, channel));
+        }
+        if let Err(error) = cache.save(now) {
+            tracing::debug!(%error, "failed to save driver version cache");
+        }
+        discovered
+    })
+    .await
+    {
+        Ok(discovered) => discovered,
+        Err(error) => {
+            tracing::debug!(%error, "browser inspection task failed");
+            return Vec::new();
+        }
+    };
 
-    for &browser in targets {
-        let driver_stem = assets::driver_stem_for(browser);
-        let location = prompt::locate_browser_for(browser, None, chrome_bin_env.as_deref());
-        let browser_path = match &location {
-            prompt::BrowserLocation::Found(path) => Some(path.clone()),
-            prompt::BrowserLocation::Given { path, .. } if path.is_file() => Some(path.clone()),
-            _ => None,
-        };
-        let driver_path = active_driver_for_paths(browser, paths);
+    let mut rows = Vec::with_capacity(probed.len());
+    for (browser, driver_stem, browser_path, driver_path, channel) in probed {
         let (browser_major, driver_major) = tokio::join!(
             async {
                 match &browser_path {
@@ -243,11 +298,6 @@ pub(crate) async fn inspect_browsers(
                 }
             }
         );
-        let channel = driver_path
-            .as_ref()
-            .and_then(|p| p.parent())
-            .and_then(read_driver_meta)
-            .map(|m| m.channel);
 
         let (status, ready) = match (&browser_path, &driver_path, browser_major, driver_major) {
             (None, _, _, _) => ("not installed", false),
@@ -274,7 +324,6 @@ pub(crate) async fn inspect_browsers(
             ready,
         });
     }
-    let _ = cache.save(now);
     rows
 }
 
@@ -285,7 +334,24 @@ pub(crate) async fn run_list(
     out: &mut dyn Write,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let rows = inspect_browsers(targets, paths).await;
-    let downloaded = sb_install::list_downloaded_drivers(&paths.download_dir)?;
+    let dl_dir = paths.download_dir.clone();
+    let downloaded_with_meta = tokio::task::spawn_blocking(move || {
+        let downloaded = sb_install::list_downloaded_drivers(&dl_dir)?;
+        let entries: Vec<(sb_install::DownloadedDriver, Option<DriverMeta>)> = downloaded
+            .into_iter()
+            .map(|item| {
+                let meta = item
+                    .entry_path
+                    .parent()
+                    .and_then(read_driver_meta)
+                    .or_else(|| read_driver_meta(&item.entry_path));
+                (item, meta)
+            })
+            .collect();
+        Ok::<_, SeleniumBaseError>(entries)
+    })
+    .await
+    .map_err(|e| SeleniumBaseError::invalid_config("list drivers task failed").with_source(e))??;
     let filtered: Vec<&BrowserDriverRow> = rows
         .iter()
         .filter(|row| !options.installed_only || row.browser_path.is_some())
@@ -308,18 +374,13 @@ pub(crate) async fn run_list(
                 })
             })
             .collect();
-        let downloaded_json: Vec<Value> = downloaded
+        let downloaded_json: Vec<Value> = downloaded_with_meta
             .iter()
-            .map(|item| {
-                let meta = item
-                    .entry_path
-                    .parent()
-                    .and_then(read_driver_meta)
-                    .or_else(|| read_driver_meta(&item.entry_path));
+            .map(|(item, meta)| {
                 json!({
                     "driver": item.name.to_string(),
                     "version": item.version,
-                    "channel": meta.map(|m| m.channel),
+                    "channel": meta.as_ref().map(|m| m.channel.as_str()),
                     "executable": item.executable.display().to_string(),
                     "entry_path": item.entry_path.display().to_string(),
                 })
@@ -375,11 +436,11 @@ pub(crate) async fn run_list(
         "Downloaded drivers ({}/)",
         paths.download_dir.display()
     )?;
-    if downloaded.is_empty() {
+    if downloaded_with_meta.is_empty() {
         writeln!(out, "  (none)")?;
     } else {
         writeln!(out, "{:<14} {:<18} PATH", "DRIVER", "VERSION")?;
-        for item in &downloaded {
+        for (item, _) in &downloaded_with_meta {
             let version = item.version.as_deref().unwrap_or("(unversioned)");
             writeln!(
                 out,
@@ -458,14 +519,26 @@ pub(crate) async fn run_sync(
             )?;
         } else {
             let installed = sb_install::install_for_browser(&request, Some(row.browser)).await?;
-            relocate_if_needed(
-                &installed,
-                row.driver_stem,
-                channel,
-                Some(row.browser),
-                paths,
-                options.path,
-            )?;
+            let installed_owned = installed.clone();
+            let stem_owned = row.driver_stem.to_owned();
+            let channel_owned = channel.to_owned();
+            let browser_val = Some(row.browser);
+            let paths_owned = paths.clone();
+            let copy_to_path = options.path;
+            tokio::task::spawn_blocking(move || {
+                relocate_if_needed(
+                    &installed_owned,
+                    &stem_owned,
+                    &channel_owned,
+                    browser_val,
+                    &paths_owned,
+                    copy_to_path,
+                )
+            })
+            .await
+            .map_err(|e| {
+                SeleniumBaseError::invalid_config("relocate driver task failed").with_source(e)
+            })??;
             writeln!(
                 out,
                 "Synced {}: {}",
@@ -519,7 +592,24 @@ pub(crate) async fn run_update(
         let mut request = sb_install::InstallRequest::new(driver_name);
         request = request.version(requested_ver);
         let installed = sb_install::install_for_browser(&request, None).await?;
-        let final_path = relocate_if_needed(&installed, stem, channel, None, paths, options.path)?;
+        let stem_owned = stem.to_owned();
+        let channel_owned = channel.to_owned();
+        let paths_owned = paths.clone();
+        let copy_to_path = options.path;
+        let final_path = tokio::task::spawn_blocking(move || {
+            relocate_if_needed(
+                &installed,
+                &stem_owned,
+                &channel_owned,
+                None,
+                &paths_owned,
+                copy_to_path,
+            )
+        })
+        .await
+        .map_err(|e| {
+            SeleniumBaseError::invalid_config("relocate driver task failed").with_source(e)
+        })??;
         writeln!(out, "Updated {stem} at {}", final_path.display())?;
     }
     Ok(())
@@ -529,7 +619,7 @@ pub(crate) fn run_uninstall(
     options: &crate::DriversUninstallArgs,
     paths: &DriverPaths,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let stem = normalize_driver_stem(&options.name)?;
     let downloaded = sb_install::list_downloaded_drivers(&paths.download_dir)?;
     let mut removed = 0usize;
@@ -584,7 +674,7 @@ pub(crate) fn run_clean(
     options: &crate::DriversCleanArgs,
     paths: &DriverPaths,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(ch) = &options.channel {
         let downloaded = sb_install::list_downloaded_drivers(&paths.download_dir)?;
         let mut by_driver: BTreeMap<String, Vec<sb_install::DownloadedDriver>> = BTreeMap::new();
@@ -670,7 +760,7 @@ pub(crate) fn run_path(
     selected: Option<Browser>,
     paths: &DriverPaths,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let stem = match name {
         Some(raw) => normalize_driver_stem(raw)?,
         None => assets::driver_stem_for(selected.unwrap_or(Browser::Chrome)),
@@ -710,9 +800,16 @@ pub(crate) async fn run_doctor(
         ("log_dir", &paths.log_dir),
         ("config_dir", &paths.config_dir),
     ] {
-        if !dir.exists() {
+        let exists = match tokio::fs::try_exists(dir).await {
+            Ok(exists) => exists,
+            Err(error) => {
+                tracing::debug!(path = %dir.display(), %error, "failed to check directory existence");
+                false
+            }
+        };
+        if !exists {
             if fix {
-                fs::create_dir_all(dir)?;
+                tokio::fs::create_dir_all(dir).await?;
                 writeln!(out, "[fixed] created missing {label}: {}", dir.display())?;
                 fixed += 1;
             } else {
@@ -722,22 +819,50 @@ pub(crate) async fn run_doctor(
         }
     }
 
-    if let Ok(entries) = fs::read_dir(&paths.install_dir) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if let Ok(meta) = fs::symlink_metadata(&p)
-                && meta.file_type().is_symlink()
-                && !p.exists()
-            {
-                if fix {
-                    fs::remove_file(&p)?;
-                    writeln!(out, "[fixed] removed broken symlink {}", p.display())?;
-                    fixed += 1;
-                } else {
-                    writeln!(out, "[issue] broken symlink {}", p.display())?;
-                    issues += 1;
+    match tokio::fs::read_dir(&paths.install_dir).await {
+        Ok(mut entries) => loop {
+            match entries.next_entry().await {
+                Ok(Some(entry)) => {
+                    let p = entry.path();
+                    match tokio::fs::symlink_metadata(&p).await {
+                        Ok(meta) if metadata_is_symlink(&meta) => {
+                            match tokio::fs::metadata(&p).await {
+                                Ok(_) => {}
+                                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                                    if fix {
+                                        tokio::fs::remove_file(&p).await?;
+                                        writeln!(
+                                            out,
+                                            "[fixed] removed broken symlink {}",
+                                            p.display()
+                                        )?;
+                                        fixed += 1;
+                                    } else {
+                                        writeln!(out, "[issue] broken symlink {}", p.display())?;
+                                        issues += 1;
+                                    }
+                                }
+                                Err(error) => {
+                                    tracing::debug!(path = %p.display(), %error, "failed to stat symlink target");
+                                }
+                            }
+                        }
+                        Ok(_) => {}
+                        Err(error) => {
+                            tracing::debug!(path = %p.display(), %error, "failed to stat install_dir entry");
+                        }
+                    }
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    tracing::debug!(dir = %paths.install_dir.display(), %error, "failed to read install_dir entry");
+                    break;
                 }
             }
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            tracing::debug!(dir = %paths.install_dir.display(), %error, "failed to open install_dir");
         }
     }
 
@@ -750,18 +875,22 @@ pub(crate) async fn run_doctor(
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt as _;
-                if let Ok(meta) = fs::metadata(drv)
-                    && (meta.permissions().mode() & 0o111) == 0
-                {
-                    if fix {
-                        let mut perms = meta.permissions();
-                        perms.set_mode(0o755);
-                        fs::set_permissions(drv, perms)?;
-                        writeln!(out, "[fixed] restored +x permission on {}", drv.display())?;
-                        fixed += 1;
-                    } else {
-                        writeln!(out, "[issue] driver not executable: {}", drv.display())?;
-                        issues += 1;
+                match tokio::fs::metadata(drv).await {
+                    Ok(meta) if (meta.permissions().mode() & 0o111) == 0 => {
+                        if fix {
+                            let mut perms = meta.permissions();
+                            perms.set_mode(0o755);
+                            tokio::fs::set_permissions(drv, perms).await?;
+                            writeln!(out, "[fixed] restored +x permission on {}", drv.display())?;
+                            fixed += 1;
+                        } else {
+                            writeln!(out, "[issue] driver not executable: {}", drv.display())?;
+                            issues += 1;
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::debug!(path = %drv.display(), %error, "failed to inspect driver permissions");
                     }
                 }
             }
@@ -799,7 +928,7 @@ pub(crate) async fn run_doctor(
 pub(crate) fn run_patch(
     options: &crate::DriversPatchArgs,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let target = Path::new(&options.target);
     if !target.exists() {
         return Err(format!("patch target `{}` does not exist", target.display()).into());
@@ -861,7 +990,7 @@ pub(crate) fn run_launch(
     options: &crate::DriversLaunchArgs,
     paths: &DriverPaths,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let store = AliasStore::load(&paths.config_dir.join("driver_aliases.toml"))?;
     let (driver_ref, alias_port, alias_flags, alias_env) =
         if let Some(alias) = store.aliases.get(&options.target) {
@@ -940,7 +1069,7 @@ pub(crate) fn run_clone(
     options: &crate::DriversCloneArgs,
     paths: &DriverPaths,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let store_path = paths.config_dir.join("driver_aliases.toml");
     let mut store = AliasStore::load(&store_path)?;
     if let Some(existing_alias) = store.aliases.get(&options.source).cloned() {
@@ -988,14 +1117,13 @@ pub(crate) fn run_clone(
     } else {
         fs::copy(src, dst)?;
         #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            if let Ok(meta) = fs::metadata(src) {
-                let _ = fs::set_permissions(dst, meta.permissions());
-                let _ = meta.permissions().mode();
-            }
-        }
+        copy_unix_permissions(src, dst);
         writeln!(out, "Cloned {} -> {}", src.display(), dst.display())?;
     }
     Ok(())
+}
+
+/// Checks an already-loaded `Metadata` value without touching the filesystem.
+pub(crate) fn metadata_is_symlink(meta: &fs::Metadata) -> bool {
+    meta.file_type().is_symlink()
 }

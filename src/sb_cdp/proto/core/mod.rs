@@ -131,20 +131,6 @@ pub(crate) fn error_text(error: &SeleniumBaseError) -> String {
     cut(&redact_credentials(&error.to_string()), MAX_TEXT_CHARS)
 }
 
-/// Detail closure for traced actions with no detail text.
-pub(crate) fn trace_no_detail() -> Option<String> {
-    None
-}
-
-/// Detail closure for traced actions whose typed text is never recorded.
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "passed directly as detail callback matching trace_no_detail for TabCore::traced"
-)]
-pub(crate) fn trace_masked() -> Option<String> {
-    Some(MASKED_TEXT.to_owned())
-}
-
 /// Whether a target open request creates a tab or a window.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum TargetKind {
@@ -821,8 +807,8 @@ impl BrowserCore {
             Ok(Err(error)) => {
                 tracing::debug!(session, method, %error, "worker scope step failed");
             }
-            Err(_) => {
-                tracing::debug!(session, method, "worker scope step timed out");
+            Err(elapsed) => {
+                tracing::debug!(session, method, error = %elapsed, "worker scope step timed out");
             }
         }
     }
@@ -1274,5 +1260,4 @@ pub(crate) struct ContextCore {
     data: ContextData,
 }
 
-mod tab_core;
-pub(crate) use tab_core::*;
+include!("tab_core.rs");

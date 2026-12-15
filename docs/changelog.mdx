@@ -5,19 +5,19 @@ title: "Changelog"
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
-## Latest release: v0.16.5
+## Latest release: v0.17.0
 
 <Columns cols={3}>
 
-<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.16.5">
-  v0.16.5 on GitHub.
+<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.17.0">
+  v0.17.0 on GitHub.
 </Card>
 
-<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.16.5.zip">
+<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.0.zip">
   The source of this release as a zip archive.
 </Card>
 
-<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.16.5.tar.gz">
+<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.0.tar.gz">
   The source of this release as a tarball.
 </Card>
 
@@ -26,15 +26,28 @@ Semantic Versioning.
 Install the prebuilt binaries (`mise`, `cargo binstall`, or the release archives) or build the command line from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.16.5 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.17.0 seleniumbase-rs-cli
 ```
 
 ## All releases
 
-<Update label="Unreleased" description="Next release" tags={["New"]}>
+<Update label="Unreleased" description="Next release" tags={[]}>
+
+
+</Update>
+
+<Update label="2026-12-15" description="v0.17.0" tags={["New"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.17.0) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.0.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.0.tar.gz)
 
 ### Added
 
+- **Driverless Firefox WebDriver BiDi engine (`src/firefox_bidi/`, `tests/firefox_bidi_live.rs`, `examples/workflows/firefox_bidi.rs`)**: Added `FirefoxBidiBrowser`, `FirefoxBidiOptions`, `BidiAuthAction`, and `BidiEvent` connecting directly to Firefox over `--remote-debugging-port` WebSocket BiDi without `geckodriver`, backed by loopback `MockBidiServer` offline tests and an `#[ignore]` live Firefox suite.
+- **CDP worker scope support (`src/sb_cdp/`)**: Added `WorkerOverrides`, `LaunchOptionsBuilder::{worker_init_script, worker_overrides}`, `Browser::{add_worker_init_script, set_worker_overrides}`, `Page::add_worker_init_script`, and unified `Target.setAutoAttach` / `Target.attachedToTarget` handling for `worker`, `shared_worker`, and `service_worker` targets with infallible `Runtime.runIfWaitingForDebugger`.
+- **`sbrs upgrade` / `sbrs update` (`crates/cli/src/self_upgrade.rs`, `crates/cli/src/commands/upgrade.rs`)**: Added self-upgrade with install-method detection (`homebrew`, `mise`, `binstall`, `cargo`, `archive`), `--check`, `--dry-run`, `--version`, `--method`, `--force`, `--json`, zero-dependency SHA-256 checksum verification against `SHA256SUMS`, and atomic binary replacement across `sbrs`, `sbrs-mcp`, and `sbrs-dev`.
+- **Full multi-browser `sbrs drivers` (alias `driver`) and `sbrs devtools` (`crates/cli/src/commands/drivers/**`, `crates/cli/src/sbrs.rs`)**: Expanded `sbrs drivers` to 17 subcommands (`list`, `sync`, `clean`, `install`, `update`, `uninstall`, `doctor`, `patch`, `launch`, `alias`, `backup`, `restore`, `import`, `export`, `clone`, `config`, `logs`, `container`) with `--download-dir`, `--install-dir`, `--vivaldi`, container config generation, and multi-browser `sbrs devtools` (Chromium forks + Firefox `--remote-debugging-port`).
+- **Typed plugin `OptionSpec` rendering in `sbrs plugin info` & MCP `plugin_info` (`src/cli/plugin_cmd/ops.rs`)**: Updated `seleniumbase-rs-plugin*` pins to `v0.14.0` (`8b9461df96cc701c6e069ceb505c38053e60a83d`) and rendered declared option names, types, defaults, required markers, and descriptions in `sbrs plugin info` and MCP `plugin_info`.
+- **Scratch & bump arenas (`src/foundation/common/arena.rs`)**: Added safe zero-`unsafe` `ScratchArena`, `BumpArena`, and `ArenaText` built on Rust 1.100's `std::alloc::Allocator` (`stack-allocator`), plus `bat`-powered CLI syntax highlighting, semantic CLI/lib styling, and expanded `examples/workflows/*.rs` + `tests/offline/multi_browser_verification.rs` + `tests/multi_browser_live.rs`.
 - **Multi-browser `sbrs drivers {list, sync, clean}` and browser-aware `prompt`, `doctor`, and `install` (`src/browser/driver_version.rs`, `src/foundation/resources/assets.rs`, `src/cli/prompt.rs`, `src/cli/scripts/runner/sb_install.rs`, `crates/cli/`)**:
   - Added `sbrs drivers list` (`--json`, `--installed-only`), `sbrs drivers sync` (`--dry-run`, `--path`), and `sbrs drivers clean` (`--keep`, `--all`, `--dry-run`) covering Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chrome for Testing (`cft`), and `chrome-headless-shell` (`chs`).
   - Added `install_for_browser`, `resolve_driver_for_browser`, `DriverName::for_browser`, `list_downloaded_drivers`, and `clean_downloaded_drivers` in `sb_install`, plus `binary_major_for`, `lookup_driver_for`, and `probe_browser` / `locate_browser_for`.
@@ -44,6 +57,9 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.16.5 
 
 ### Changed
 
+- **All 27 MCP clients verified & fixed (`crates/cli/src/mcp_install/`)**: Fixed Kiro (`~/.kiro/settings/mcp.json`), Hermes (`~/.hermes/config.yaml` with zero-dep `yamlfile.rs`), Kilo, Kimi, OpenClaw (dot-separated nested JSON keys), Mistral Vibe (`[[mcp_servers]]` TOML array tables), AugmentCode, Copilot CLI, Qwen Code, Pi, Plank, OMP, and Warp across unit and offline CLI tests.
+- **R28 `Arc` cleanup & dependency trimming (`src/`, `Cargo.toml`, `deny.toml`, `tools/deslopfy`)**: Migrated `core::allure::attach`, `TestRun::add_sink`, `Sb::finalizer`, and `SbCdp::finalizer` off `Arc<...>` in public signatures; promoted `api-smart-ptr-in-pub-sig` to `Tier::Default` (`tools/deslopfy --check --with-deslop-please`: `0` findings); replaced `printpdf` with a pure-Rust PDF 1.4 test writer and `tracing-timing` with `SpanTimingLayer`, removing `RUSTSEC-2025-0141` and `RUSTSEC-2025-0057` from `deny.toml`.
+- **God-file splits, Mermaid diagram polish, CI & `mise` upgrades**: Split oversized modules (`cli/plugin_cmd/`, `sb_cdp/proto/core/`, `sb_cdp/trace/`, `sb_cdp/captcha/`, `pyconv/expr/`, `caseplans_tui`), applied a restrained accessible palette across all 89 Mermaid diagrams in `docs/`, upgraded `.gitlab-ci.yml` to `cargo-nextest` + `mbx`, expanded portable `mise.toml` tasks, and refreshed docs, `ROADMAP.md`, `llms.txt`, `context7.json`, and `docs/docs.json`.
 - **Upstream SeleniumBase `4.60.2` parity sync and Client Hints grease (`parity/`, `src/lib.rs`, `src/sb_cdp/proto/types.rs`)**:
   - Synced `UPSTREAM_SELENIUMBASE_VERSION` and `parity/` to SeleniumBase `4.60.2` (`509d57017865059130ea221f9c27f4a438118afc`) and `seleniumbase-mcp` (`2fd98a8d072edc23125c513d05ea1ee83f15e4e4`) (`1107` implemented, `208` composed, `55` not-applicable, `0` planned; `1370` total).
   - Updated `build_user_agent_metadata` grease brand to `Not.A/Brand` version `24` and included `fullVersion`.

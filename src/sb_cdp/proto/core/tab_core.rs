@@ -1,5 +1,3 @@
-use super::*;
-
 impl ContextCore {
     /// Creates a new isolated context core handle.
     pub(crate) fn new(
@@ -800,6 +798,7 @@ fn without_final_return_cow(expression: &str) -> Cow<'_, str> {
 }
 
 /// `expression` without the `return ` that starts its last line.
+#[cfg(any(feature = "webdriver", test))]
 pub(crate) fn without_final_return(expression: &str) -> String {
     without_final_return_cow(expression).into_owned()
 }

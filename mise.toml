@@ -38,7 +38,17 @@ run = "cargo fmt --all"
 
 [tasks.deslopfy]
 description = "Run workspace deslopfy + deslop-please hygiene check"
-run = "tools/deslopfy --check --with-deslop-please"
+run = "cargo run --manifest-path tools/deslopfy/Cargo.toml -- --check --with-deslop-please"
+
+[tasks.coverage]
+description = "Run workspace test coverage with cargo-llvm-cov + cargo-nextest"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
+run = 'cargo llvm-cov nextest --features "mcp-server test-util testing bdd"'
+
+[tasks.mutants]
+description = "Run mutation testing with cargo-mutants + cargo-nextest (pass cargo-mutants args after --)"
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
+run = 'cargo mutants --test-tool=nextest --features "mcp-server test-util"'
 
 [tasks.audit]
 description = "Run cargo-deny and cargo-audit (when installed)"
@@ -91,12 +101,12 @@ run = "cargo run --manifest-path tools/diagrams/Cargo.toml -- --check README.md 
 
 [tasks.nextest]
 description = "Run unit and integration tests with cargo-nextest (doctests run via test/nextest-gate)"
-env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = 'cargo nextest run --features "mcp-server test-util plugins"'
 
 [tasks.nextest-cli]
 description = "Run seleniumbase-rs-cli offline unit and integration tests via cargo-nextest"
-env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = 'cargo nextest run -p seleniumbase-rs-cli --features "mcp-server test-util testing"'
 
 [tasks.examples-check]
@@ -106,7 +116,7 @@ run = 'cargo check --examples --features "mcp-server test-util testing bdd"'
 
 [tasks.nextest-gate]
 description = "Run workspace standard feature tests via nextest, doctests, and stealth contract tests"
-env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
   'cargo nextest run --features "mcp-server test-util testing bdd"',
   'cargo test --doc --features "mcp-server test-util testing bdd"',
@@ -115,7 +125,7 @@ run = [
 
 [tasks.test]
 description = "The test suite (via cargo-nextest + doctests; real-browser tests are ignored)"
-env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
   'cargo nextest run --features "mcp-server test-util plugins"',
   'cargo test --doc --features "mcp-server test-util plugins"',
@@ -123,7 +133,7 @@ run = [
 
 [tasks.test-library]
 description = "Test the library alone, with its own default features (no command line)"
-env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
   "cargo nextest run -p seleniumbase-rs",
   "cargo test --doc -p seleniumbase-rs",
@@ -131,7 +141,7 @@ run = [
 
 [tasks.test-no-default]
 description = "Verify zero thirtyfour dependency and run Pure CDP library tests (--no-default-features)"
-env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
   '! (cargo tree -p seleniumbase-rs --no-default-features | grep -q thirtyfour)',
   '! (cargo tree -p seleniumbase-rs-cdp | grep -q thirtyfour)',
@@ -141,7 +151,7 @@ run = [
 
 [tasks.test-cdp]
 description = "Run unit tests for the standalone seleniumbase-rs-cdp crate"
-env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
   "cargo nextest run -p seleniumbase-rs-cdp",
   "cargo test --doc -p seleniumbase-rs-cdp",
@@ -149,12 +159,12 @@ run = [
 
 [tasks.test-gate]
 description = "Run workspace standard feature tests and stealth contract tests"
-env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [{ task = "nextest-gate" }]
 
 [tasks.test-contracts]
 description = "Compile and run contract test targets"
-env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
   'cargo nextest run -p seleniumbase-rs --features "plugins test-util" --test contract_stealth',
   'cargo nextest run -p seleniumbase-rs --features "mcp-server test-util testing" --test contract_companion',
@@ -162,7 +172,7 @@ run = [
 
 [tasks.test-playwright]
 description = "Lint and test the seleniumbase-rs-playwright bridge"
-env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
   "cargo clippy -p seleniumbase-rs-playwright --all-targets -- -D warnings",
   "cargo nextest run -p seleniumbase-rs-playwright",
@@ -174,7 +184,7 @@ run = [
 # `gui` and `s3` features.
 [tasks.test-all]
 description = "Run tests with all optional features enabled"
-env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
   "cargo nextest run --features s3,mcp-server,full-tracing,gui,tui,pdf",
   "cargo test --doc --features s3,mcp-server,full-tracing,gui,tui,pdf",
@@ -191,7 +201,7 @@ run = "cargo deny --workspace check"
 
 [tasks.gate]
 description = "Format, lint, tests and dependency policy, one after the other"
-env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
   "cargo fmt --all -- --check",
   'cargo clippy --all-targets --features "mcp-server test-util" -- -D warnings',
@@ -204,7 +214,7 @@ run = [
 
 [tasks.gate-release]
 description = "Complete release gate: fmt, matrix clippy, strict rustdoc, no-default/cdp/workspace tests, diagrams, docs, deslopfy, deny"
-env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
+env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
   { task = "fmt" },
   { task = "lint-matrix" },

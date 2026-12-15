@@ -28,7 +28,7 @@ use client::BidiTransport;
 pub use options::{FirefoxBidiOptions, FirefoxBidiOptionsBuilder};
 
 /// Action to take on a WebDriver BiDi `network.continueWithAuth` prompt.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum BidiAuthAction {
     /// Supply `username` and `password` credentials.
     ProvideCredentials {
@@ -41,6 +41,20 @@ pub enum BidiAuthAction {
     Default,
     /// Cancel authentication.
     Cancel,
+}
+
+impl std::fmt::Debug for BidiAuthAction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ProvideCredentials { username, .. } => f
+                .debug_struct("ProvideCredentials")
+                .field("username", username)
+                .field("password", &"<redacted>")
+                .finish(),
+            Self::Default => f.write_str("Default"),
+            Self::Cancel => f.write_str("Cancel"),
+        }
+    }
 }
 
 /// Driverless Firefox WebDriver BiDi browser session.
@@ -90,7 +104,7 @@ impl FirefoxBidiBrowser {
                 (Some(temp), path)
             }
         };
-        write_user_js(&profile_dir, &options.prefs)?;
+        write_user_js(&profile_dir, &options.prefs).await?;
 
         let mut cmd = Command::new(&binary);
         cmd.arg("--no-remote")
@@ -197,7 +211,7 @@ impl FirefoxBidiBrowser {
     /// # Errors
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on BiDi failure.
-    pub async fn get_tree(&self) -> Result<Value, SeleniumBaseError> {
+    pub async fn tree(&self) -> Result<Value, SeleniumBaseError> {
         self.execute("browsingContext.getTree", json!({})).await
     }
 
@@ -385,18 +399,18 @@ fn resolve_port(port: u16) -> Result<u16, SeleniumBaseError> {
     Ok(listener.local_addr()?.port())
 }
 
-fn write_user_js(
+async fn write_user_js(
     profile_dir: &Path,
     prefs: &std::collections::BTreeMap<String, Value>,
 ) -> Result<(), SeleniumBaseError> {
     use std::fmt::Write as _;
 
-    std::fs::create_dir_all(profile_dir)?;
+    tokio::fs::create_dir_all(profile_dir).await?;
     let mut out = String::from("user_pref(\"remote.active-protocols\", 1);\n");
     for (key, value) in prefs {
         let _ = writeln!(out, "user_pref({key:?}, {value});");
     }
-    std::fs::write(profile_dir.join("user.js"), out)?;
+    tokio::fs::write(profile_dir.join("user.js"), out).await?;
     Ok(())
 }
 
@@ -459,6 +473,10 @@ mod tests {
         let browser = FirefoxBidiBrowser::launch(opts).await.unwrap();
         assert_eq!(browser.session_id(), Some("bidi-sess-1"));
         assert_eq!(browser.default_context(), Some("ctx-1"));
+        assert_eq!(
+            browser.tree().await.unwrap()["contexts"][0]["context"],
+            "ctx-1"
+        );
 
         let ctx2 = browser.create_context("tab").await.unwrap();
         assert_eq!(ctx2, "ctx-2");

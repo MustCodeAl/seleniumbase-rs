@@ -57,8 +57,9 @@ impl BidiTransport {
     ) -> Result<Self, SeleniumBaseError> {
         let (stream, _resp) = connect_async(ws_url).await.map_err(|error| {
             SeleniumBaseError::cdp_driver(format!(
-                "cannot connect to Firefox WebDriver BiDi at {ws_url}: {error}"
+                "cannot connect to Firefox WebDriver BiDi at {ws_url}"
             ))
+            .with_source(error)
         })?;
         let (sink, mut source) = stream.split();
         let pending: PendingMap = Arc::new(StdMutex::new(HashMap::new()));
@@ -68,16 +69,24 @@ impl BidiTransport {
 
         let reader = tokio::spawn(async move {
             while let Some(item) = source.next().await {
-                let Ok(msg) = item else {
-                    break;
+                let msg = match item {
+                    Ok(msg) => msg,
+                    Err(error) => {
+                        tracing::debug!(%error, "Firefox BiDi WebSocket stream ended with error");
+                        break;
+                    }
                 };
                 let text = match msg {
                     Message::Text(t) => t.to_string(),
                     Message::Close(_) => break,
                     _ => continue,
                 };
-                let Ok(frame) = serde_json::from_str::<Value>(&text) else {
-                    continue;
+                let frame = match serde_json::from_str::<Value>(&text) {
+                    Ok(frame) => frame,
+                    Err(error) => {
+                        tracing::debug!(%error, "ignoring non-JSON Firefox BiDi frame");
+                        continue;
+                    }
                 };
                 handle_frame(&frame, &pending_reader, &events_reader);
             }

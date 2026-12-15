@@ -22,6 +22,7 @@ pub(super) mod types;
 pub use options::{LaunchOptions, LaunchOptionsBuilder};
 #[cfg(test)]
 mod tests;
+pub(crate) use types::DEFAULT_STARTUP_TIMEOUT;
 pub use types::{Proxy, WorkerOverrides};
 use types::{STARTUP_POLL_INTERVAL, VERSION_PROBE_TIMEOUT};
 

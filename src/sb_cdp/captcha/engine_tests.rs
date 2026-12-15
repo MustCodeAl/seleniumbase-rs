@@ -748,8 +748,15 @@ fn set_cookie_after_the_press(
 /// A tab whose page has no response field, so only a cookie can show a result.
 fn tab_with_no_field() -> Scripted {
     Scripted::new(|ask, _| match ask {
-        Ask::Probe => probe_of(widget(), false),
-        Ask::Check => reading(false, true, 0),
+        Ask::Probe => json!({ "widget": widget(), "pending": false }),
+        Ask::Check => json!({
+            "fields": 0,
+            "filled": false,
+            "success": false,
+            "widget": true,
+            "pending": false,
+            "epoch": "doc-1"
+        }),
         other => plain(other).unwrap(),
     })
 }

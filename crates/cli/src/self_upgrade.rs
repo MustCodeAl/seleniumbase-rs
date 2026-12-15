@@ -39,6 +39,20 @@ fn is_mise_path(path: &Path) -> bool {
     })
 }
 
+fn canonicalize_or_fallback(path: &Path) -> PathBuf {
+    match fs::canonicalize(path) {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            tracing::debug!(
+                path = %path.display(),
+                %error,
+                "failed to canonicalize path; using original"
+            );
+            path.to_path_buf()
+        }
+    }
+}
+
 /// Detects how `exe` was installed.
 pub fn detect_method(
     exe: &Path,
@@ -46,15 +60,14 @@ pub fn detect_method(
     path_env: Option<&OsStr>,
     probe_cmd: &dyn Fn(&str, &[&str]) -> Option<String>,
 ) -> InstallMethod {
-    let resolved = fs::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf());
+    let resolved = canonicalize_or_fallback(exe);
     if homebrew_prefix(&resolved).is_some() {
         return InstallMethod::Homebrew;
     }
     if is_mise_path(&resolved) {
         return InstallMethod::Mise;
     }
-    let cargo_bin =
-        fs::canonicalize(cargo_home.join("bin")).unwrap_or_else(|_| cargo_home.join("bin"));
+    let cargo_bin = canonicalize_or_fallback(&cargo_home.join("bin"));
     if resolved.starts_with(&cargo_bin) {
         if let Some(paths) = path_env
             && which::which_in("cargo-binstall", Some(paths), ".").is_ok()

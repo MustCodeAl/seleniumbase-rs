@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-const DEFAULT_STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
+use crate::sb_cdp::DEFAULT_STARTUP_TIMEOUT;
+
 const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Configuration for [`FirefoxBidiBrowser`](super::FirefoxBidiBrowser).
@@ -77,7 +78,8 @@ impl FirefoxBidiOptions {
     }
 }
 
-/// Builder for [`FirefoxBidiOptions`].
+/// Fluent configuration builder that customizes Firefox binary discovery,
+/// headless mode, `user.js` preferences, and startup/command timeouts.
 #[derive(Debug, Clone, Default)]
 pub struct FirefoxBidiOptionsBuilder {
     inner: FirefoxBidiOptions,
@@ -148,7 +150,8 @@ impl FirefoxBidiOptionsBuilder {
         self
     }
 
-    /// Builds [`FirefoxBidiOptions`].
+    /// Finalizes the configured options, keeping default timeouts and ephemeral
+    /// port selection for any fields left unset.
     #[must_use]
     pub fn build(self) -> FirefoxBidiOptions {
         self.inner

@@ -113,6 +113,7 @@ mod intercept;
 #[path = "actions/intercept_types.rs"]
 mod intercept_types;
 mod launch;
+pub(crate) use launch::DEFAULT_STARTUP_TIMEOUT;
 #[path = "dom/locator.rs"]
 mod locator;
 #[path = "dom/locator_core.rs"]

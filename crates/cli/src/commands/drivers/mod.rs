@@ -10,8 +10,8 @@ pub(crate) mod ops;
 use std::io;
 use std::path::PathBuf;
 
-use seleniumbase_rs::Browser;
 use seleniumbase_rs::resources::assets;
+use seleniumbase_rs::{Browser, SeleniumBaseError};
 
 use config::{DriversConfig, default_config_dir};
 
@@ -44,7 +44,7 @@ impl DriverPaths {
         cli_download_dir: Option<&str>,
         cli_install_dir: Option<&str>,
         cli_log_dir: Option<&str>,
-    ) -> Result<(Self, DriversConfig), String> {
+    ) -> Result<(Self, DriversConfig), SeleniumBaseError> {
         let config_dir = default_config_dir();
         let cfg = DriversConfig::load(&config_dir.join("drivers.toml"))?;
 
@@ -125,34 +125,19 @@ fn subcommand_dirs(cmd: &crate::DriversCommand) -> (Option<&str>, Option<&str>, 
     }
 }
 
-/// Dispatches `sbrs drivers ...` (alias `sbrs driver ...`).
-pub(crate) async fn run_drivers(
-    drivers: &crate::DriversArgs,
-    args: &crate::Cli,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let selected = crate::commands_meta::selected_browser(args)?;
-    let targets: Vec<Browser> = match selected {
-        Some(browser) => vec![browser],
-        None => INSPECTED_BROWSERS.to_vec(),
-    };
-    let (dl, inst, log) = subcommand_dirs(&drivers.command);
-    let (paths, cfg) = DriverPaths::resolve(dl, inst, log)?;
+fn run_blocking_driver_cmd(
+    cmd: crate::DriversCommand,
+    selected: Option<Browser>,
+    paths: DriverPaths,
+    cfg: DriversConfig,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let stdout = io::stdout();
     let mut out = stdout.lock();
-
-    match &drivers.command {
-        crate::DriversCommand::List(opts) => ops::run_list(&targets, opts, &paths, &mut out).await,
-        crate::DriversCommand::Sync(opts) => ops::run_sync(&targets, opts, &paths, &mut out).await,
-        crate::DriversCommand::Update(opts) => {
-            ops::run_update(&targets, opts, &paths, &mut out).await
-        }
+    match &cmd {
         crate::DriversCommand::Uninstall(opts) => ops::run_uninstall(opts, &paths, &mut out),
         crate::DriversCommand::Clean(opts) => ops::run_clean(opts, &paths, &mut out),
         crate::DriversCommand::Path(opts) => {
             ops::run_path(opts.name.as_deref(), selected, &paths, &mut out)
-        }
-        crate::DriversCommand::Doctor(opts) => {
-            ops::run_doctor(&targets, opts.fix, &paths, &mut out).await
         }
         crate::DriversCommand::Patch(opts) => ops::run_patch(opts, &mut out),
         crate::DriversCommand::Launch(opts) => ops::run_launch(opts, &paths, &mut out),
@@ -172,5 +157,67 @@ pub(crate) async fn run_drivers(
             logs::run_logs(&logs_args.command, &paths, &mut out)
         }
         crate::DriversCommand::Container(opts) => container::run_container(opts, &paths, &mut out),
+        crate::DriversCommand::List(_)
+        | crate::DriversCommand::Sync(_)
+        | crate::DriversCommand::Update(_)
+        | crate::DriversCommand::Doctor(_) => Ok(()),
+    }
+}
+
+/// Dispatches `sbrs drivers ...` (alias `sbrs driver ...`).
+pub(crate) async fn run_drivers(
+    drivers: &crate::DriversArgs,
+    args: &crate::Cli,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let selected = crate::commands_meta::selected_browser(args)?;
+    let targets: Vec<Browser> = match selected {
+        Some(browser) => vec![browser],
+        None => INSPECTED_BROWSERS.to_vec(),
+    };
+    let (dl, inst, log) = subcommand_dirs(&drivers.command);
+    let dl_owned = dl.map(str::to_owned);
+    let inst_owned = inst.map(str::to_owned);
+    let log_owned = log.map(str::to_owned);
+    let (paths, cfg) = tokio::task::spawn_blocking(move || {
+        DriverPaths::resolve(
+            dl_owned.as_deref(),
+            inst_owned.as_deref(),
+            log_owned.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| {
+        SeleniumBaseError::invalid_config("resolve driver paths task failed").with_source(e)
+    })??;
+
+    match &drivers.command {
+        crate::DriversCommand::List(opts) => {
+            let mut out = io::stdout();
+            ops::run_list(&targets, opts, &paths, &mut out).await
+        }
+        crate::DriversCommand::Sync(opts) => {
+            let mut out = io::stdout();
+            ops::run_sync(&targets, opts, &paths, &mut out).await
+        }
+        crate::DriversCommand::Update(opts) => {
+            let mut out = io::stdout();
+            ops::run_update(&targets, opts, &paths, &mut out).await
+        }
+        crate::DriversCommand::Doctor(opts) => {
+            let mut out = io::stdout();
+            ops::run_doctor(&targets, opts.fix, &paths, &mut out).await
+        }
+        other => {
+            let cmd = other.clone();
+            tokio::task::spawn_blocking(move || run_blocking_driver_cmd(cmd, selected, paths, cfg))
+                .await
+                .map_err(|e| -> Box<dyn std::error::Error> {
+                    Box::new(
+                        SeleniumBaseError::invalid_config("driver command task failed")
+                            .with_source(e),
+                    )
+                })?
+                .map_err(|e| -> Box<dyn std::error::Error> { e })
+        }
     }
 }

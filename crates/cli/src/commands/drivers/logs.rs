@@ -5,6 +5,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use seleniumbase_rs::SeleniumBaseError;
 use serde_json::{Value, json};
 
 use super::DriverPaths;
@@ -16,11 +17,17 @@ struct LogEntryInfo {
     modified_epoch: u64,
 }
 
-fn collect_logs(dir: &Path) -> Result<Vec<(PathBuf, LogEntryInfo)>, String> {
+fn collect_logs(dir: &Path) -> Result<Vec<(PathBuf, LogEntryInfo)>, SeleniumBaseError> {
     let entries = match fs::read_dir(dir) {
         Ok(rd) => rd,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("cannot read {}: {e}", dir.display())),
+        Err(e) => {
+            return Err(SeleniumBaseError::invalid_config(format!(
+                "cannot read {}: {e}",
+                dir.display()
+            ))
+            .with_source(e));
+        }
     };
     let mut out = Vec::new();
     for entry in entries.flatten() {
@@ -30,7 +37,14 @@ fn collect_logs(dir: &Path) -> Result<Vec<(PathBuf, LogEntryInfo)>, String> {
         }
         let meta = match entry.metadata() {
             Ok(m) => m,
-            Err(_) => continue,
+            Err(err) => {
+                tracing::debug!(
+                    path = %path.display(),
+                    error = %err,
+                    "skipping unreadable driver log entry"
+                );
+                continue;
+            }
         };
         let modified_epoch = meta
             .modified()
@@ -66,7 +80,7 @@ pub(crate) fn run_logs(
     sub: &crate::DriversLogsCommand,
     paths: &DriverPaths,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     match sub {
         crate::DriversLogsCommand::Dir => {
             writeln!(out, "{}", paths.log_dir.display())?;

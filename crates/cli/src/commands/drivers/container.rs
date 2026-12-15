@@ -163,7 +163,7 @@ pub(crate) fn run_container(
     args: &crate::DriversContainerArgs,
     paths: &DriverPaths,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let browsers = parse_browsers(&args.browsers)?;
     let mode = args.mode.trim().to_ascii_lowercase();
     if mode != "headless" && mode != "xvfb" {

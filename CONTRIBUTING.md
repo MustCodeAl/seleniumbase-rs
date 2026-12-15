@@ -146,6 +146,7 @@ seleniumbase-rs/               # the workspace root
 │   ├── browser/               # the launcher, the WebDriver session, driver installers, and downloads
 │   ├── sb_cdp/                # the pure CDP engine: Browser, Page, Locator, human input, pool, mock
 │   ├── ext/                   # extension layers: undetected Chrome patching, reporting plugins, and plugin host (feature plugins live in seleniumbase-rs-plugins)
+│   ├── firefox_bidi/          # driverless Firefox WebDriver BiDi client (no geckodriver)
 │   ├── foundation/            # shared base types, error handling, core reports, common helpers, storage, and JS assets
 │   ├── mcp/                   # the MCP servers cdp, driver, sb and dev, and their tools
 │   ├── cli/                   # the library half of sbrs, with no parser: commands.rs, scaffold.rs, scripts/

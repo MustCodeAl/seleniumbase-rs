@@ -1,6 +1,6 @@
 //! Allure results for a run (`SB_ALLURE_DIR`, feature `allure`).
 //!
-//! [`AllureSink`] is a [`RunSink`]: it hears about every test of a [`TestRun`]
+//! [`AllureSink`] is a [`RunSink`](crate::core::test_run::RunSink): it hears about every test of a [`TestRun`]
 //! and writes the [Allure 2 results format] into one folder, so that
 //! `allure serve <folder>` shows the run with its statuses, durations, failure
 //! messages and traces, labels, and the screenshot and page source of a failure
@@ -15,10 +15,10 @@ pub use super::allure_sink::{
 };
 use crate::core::test_run::TestRun;
 
-/// Adds an [`AllureSink`] to `run` when the run's settings name a results
-/// folder (`SB_ALLURE_DIR`), and returns it. A relative folder is under the
-/// run's root. A folder that cannot be made is logged and the run goes on
-/// without Allure.
+/// Adds an [`AllureSink`] to `run` when `SB_ALLURE_DIR` is set, and returns it.
+///
+/// A relative folder is resolved under the run's root. A folder that cannot be
+/// created is logged and the run continues without Allure.
 ///
 /// [`TestRun::open`] calls this, so a run needs no other set-up.
 #[must_use]

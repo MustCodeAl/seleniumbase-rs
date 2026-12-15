@@ -1,11 +1,12 @@
+#[cfg(feature = "plugins")]
 mod core_tests {
     use seleniumbase_rs_plugin::{
-        Capability, Category, Configurable, Descriptor, Metadata, PathScope, Phase, Plugin,
-        PluginError, Registry, Requirements, async_trait,
+        Capability, Category, Configurable, Descriptor, Metadata, OptionSpec, OptionType,
+        PathScope, Phase, Plugin, PluginError, Registry, Requirements, async_trait,
     };
     use serde_json::{Value, json};
 
-    use super::*;
+    use super::super::*;
 
     /// A plugin that declares everything `info` shows, and accepts `{"mode": "..."}`.
     struct Probe;
@@ -833,12 +834,64 @@ mod core_tests {
         assert!(colored.contains("\x1b["));
         assert_eq!(crate::common::color::strip_ansi(&colored), rendered);
     }
+
+    #[test]
+    fn info_renders_declared_option_specs() {
+        struct Typed;
+
+        #[async_trait]
+        impl Plugin for Typed {
+            fn name(&self) -> &str {
+                Self::NAME
+            }
+
+            fn metadata(&self) -> Metadata {
+                Self::describe()
+            }
+        }
+
+        impl Configurable for Typed {
+            const NAME: &'static str = "typed";
+
+            fn describe() -> Metadata {
+                Metadata::new(Category::Core)
+                    .version("0.14.0")
+                    .summary("Plugin with typed options")
+                    .options([
+                        OptionSpec::new(
+                            "level",
+                            OptionType::Enum(vec!["basic".into(), "strict".into()]),
+                        )
+                        .default_value("basic")
+                        .description("Protection level"),
+                        OptionSpec::new("token", OptionType::String)
+                            .required(true)
+                            .description("API token"),
+                    ])
+            }
+
+            fn configure(_options: &Value) -> seleniumbase_rs_plugin::Result<Self> {
+                Ok(Self)
+            }
+        }
+
+        let registry = Registry::new().with(Descriptor::of::<Typed>());
+        let out = info_with(&registry, "typed", &PluginSelection::new()).unwrap();
+        assert!(out.contains("accepts"), "{out}");
+        assert!(out.contains("level"), "{out}");
+        assert!(out.contains("enum(basic|strict)"), "{out}");
+        assert!(out.contains("default=basic"), "{out}");
+        assert!(out.contains("Protection level"), "{out}");
+        assert!(out.contains("token"), "{out}");
+        assert!(out.contains("required"), "{out}");
+        assert!(out.contains("API token"), "{out}");
+    }
 }
 
 mod choice_tests {
     use serde_json::json;
 
-    use super::*;
+    use super::super::*;
 
     fn table(text: &str) -> PluginSelection {
         toml::from_str(text).expect("a plugin table")

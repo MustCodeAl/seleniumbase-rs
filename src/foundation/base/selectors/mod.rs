@@ -60,6 +60,7 @@ mod xpath;
 pub(crate) use css_to_xpath::css_to_relative_xpath;
 #[cfg(any(feature = "webdriver", test))]
 pub(crate) use css_to_xpath::css_to_xpath;
+#[cfg(any(feature = "cli", test))]
 pub(crate) use escape::css_quoted;
 use escape::empty_selector;
 pub use semantic::TextMatching;

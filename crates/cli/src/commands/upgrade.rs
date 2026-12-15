@@ -5,6 +5,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use seleniumbase_rs::{ResultExt as _, SeleniumBaseError};
 use serde_json::{Value, json};
 
 use crate::self_upgrade::{InstallMethod, detect_method};
@@ -326,17 +327,38 @@ pub async fn run_self_upgrade(
         .or_else(|| dirs::home_dir().map(|h| h.join(".cargo")))
         .unwrap_or_else(|| PathBuf::from(".cargo"));
     let path_env = std::env::var_os("PATH");
-    let method = opts
-        .method
-        .unwrap_or_else(|| detect_method(&exe, &cargo_home, path_env.as_deref(), &probe_system));
+    let method = match opts.method {
+        Some(method) => method,
+        None => {
+            let exe_owned = exe.clone();
+            let cargo_home_owned = cargo_home.clone();
+            let path_env_owned = path_env.clone();
+            match tokio::task::spawn_blocking(move || {
+                detect_method(
+                    &exe_owned,
+                    &cargo_home_owned,
+                    path_env_owned.as_deref(),
+                    &probe_system,
+                )
+            })
+            .await
+            {
+                Ok(method) => method,
+                Err(error) => {
+                    tracing::debug!(%error, "install-method detection task failed");
+                    InstallMethod::Archive
+                }
+            }
+        }
+    };
 
     if let Some((prog, args)) = package_manager_command(method, opts.version.as_deref()) {
-        return run_pm_upgrade(opts, method, &prog, &args, out, err);
+        return run_pm_upgrade(opts, method, &prog, &args, out, err).await;
     }
     run_archive_upgrade(opts, &exe, out, err).await
 }
 
-fn run_pm_upgrade(
+async fn run_pm_upgrade(
     opts: &SelfUpgradeOptions,
     method: InstallMethod,
     prog: &str,
@@ -362,7 +384,7 @@ fn run_pm_upgrade(
         );
         return 0;
     }
-    let status = match Command::new(prog).args(args).status() {
+    let status = match tokio::process::Command::new(prog).args(args).status().await {
         Ok(s) => s,
         Err(e) => {
             let _ = writeln!(err, "sbrs upgrade: failed to start `{cmd_str}`: {e}");
@@ -438,6 +460,7 @@ async fn run_archive_upgrade(
     seleniumbase_rs::install_tls_provider();
     let client = match reqwest::Client::builder()
         .user_agent(format!("sbrs/{current}"))
+        .timeout(std::time::Duration::from_secs(60))
         .build()
     {
         Ok(c) => c,
@@ -616,10 +639,20 @@ async fn run_archive_upgrade(
         return 1;
     }
 
-    let replaced = match install_from_archive(&archive_bytes, &archive_asset.name, exe) {
-        Ok(list) => list,
-        Err(msg) => {
-            let _ = writeln!(err, "sbrs upgrade: {msg}");
+    let archive_name = archive_asset.name.clone();
+    let exe_owned = exe.to_path_buf();
+    let replaced = match tokio::task::spawn_blocking(move || {
+        install_from_archive(&archive_bytes, &archive_name, &exe_owned)
+    })
+    .await
+    {
+        Ok(Ok(list)) => list,
+        Ok(Err(error)) => {
+            let _ = writeln!(err, "sbrs upgrade: {error}");
+            return 1;
+        }
+        Err(error) => {
+            let _ = writeln!(err, "sbrs upgrade: install task failed: {error}");
             return 1;
         }
     };
@@ -658,13 +691,12 @@ fn install_from_archive(
     archive_bytes: &[u8],
     asset_name: &str,
     exe: &Path,
-) -> Result<Vec<String>, String> {
-    let temp = tempfile::tempdir().map_err(|e| format!("failed to create temp dir: {e}"))?;
+) -> Result<Vec<String>, SeleniumBaseError> {
+    let temp = tempfile::tempdir().sb_context("failed to create temp dir")?;
     let archive_path = temp.path().join(asset_name);
-    fs::write(&archive_path, archive_bytes)
-        .map_err(|e| format!("failed to write temp archive: {e}"))?;
+    fs::write(&archive_path, archive_bytes).sb_context("failed to write temp archive")?;
     let extract_dir = temp.path().join("extracted");
-    fs::create_dir_all(&extract_dir).map_err(|e| format!("failed to create extract dir: {e}"))?;
+    fs::create_dir_all(&extract_dir).sb_context("failed to create extract dir")?;
 
     let status = if asset_name.ends_with(".zip") {
         if cfg!(windows) {
@@ -690,20 +722,21 @@ fn install_from_archive(
             .arg(&extract_dir)
             .status()
     }
-    .map_err(|e| format!("failed to extract archive: {e}"))?;
+    .sb_context("failed to extract archive")?;
 
     if !status.success() {
-        return Err(format!(
+        return Err(SeleniumBaseError::invalid_config(format!(
             "archive extraction failed with status {}",
             status.code().unwrap_or(1)
-        ));
+        )));
     }
 
     let mut replaced = Vec::new();
     let suffix = std::env::consts::EXE_SUFFIX;
     let main_name = format!("sbrs{suffix}");
-    let extracted_main = find_binary(&extract_dir, &main_name)
-        .ok_or_else(|| format!("archive did not contain `{main_name}`"))?;
+    let extracted_main = find_binary(&extract_dir, &main_name).ok_or_else(|| {
+        SeleniumBaseError::invalid_config(format!("archive did not contain `{main_name}`"))
+    })?;
     atomic_replace_binary(&extracted_main, exe)?;
     replaced.push(exe.display().to_string());
 
@@ -727,7 +760,13 @@ fn find_binary(dir: &Path, name: &str) -> Option<PathBuf> {
     if direct.is_file() {
         return Some(direct);
     }
-    let entries = fs::read_dir(dir).ok()?;
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) => {
+            tracing::debug!(dir = %dir.display(), %error, "failed to read extracted archive directory");
+            return None;
+        }
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir()
@@ -739,29 +778,32 @@ fn find_binary(dir: &Path, name: &str) -> Option<PathBuf> {
     None
 }
 
-fn atomic_replace_binary(src: &Path, dest: &Path) -> Result<(), String> {
-    let parent = dest
-        .parent()
-        .ok_or_else(|| format!("destination `{}` has no parent directory", dest.display()))?;
-    let mut tmp = tempfile::NamedTempFile::new_in(parent)
-        .map_err(|e| format!("failed to create staging file in {}: {e}", parent.display()))?;
-    let bytes = fs::read(src).map_err(|e| format!("failed to read {}: {e}", src.display()))?;
+fn atomic_replace_binary(src: &Path, dest: &Path) -> Result<(), SeleniumBaseError> {
+    let parent = dest.parent().ok_or_else(|| {
+        SeleniumBaseError::invalid_config(format!(
+            "destination `{}` has no parent directory",
+            dest.display()
+        ))
+    })?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent).sb_context(format!(
+        "failed to create staging file in {}",
+        parent.display()
+    ))?;
+    let bytes = fs::read(src).sb_context(format!("failed to read {}", src.display()))?;
     tmp.write_all(&bytes)
-        .map_err(|e| format!("failed to write staging file: {e}"))?;
-    tmp.flush()
-        .map_err(|e| format!("failed to flush staging file: {e}"))?;
+        .sb_context("failed to write staging file")?;
+    tmp.flush().sb_context("failed to flush staging file")?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
         let mut perms = fs::metadata(tmp.path())
-            .map_err(|e| format!("failed to stat staging file: {e}"))?
+            .sb_context("failed to stat staging file")?
             .permissions();
         perms.set_mode(0o755);
-        fs::set_permissions(tmp.path(), perms)
-            .map_err(|e| format!("failed to chmod staging file: {e}"))?;
+        fs::set_permissions(tmp.path(), perms).sb_context("failed to chmod staging file")?;
     }
     tmp.persist(dest)
-        .map_err(|e| format!("failed to replace {}: {}", dest.display(), e.error))?;
+        .sb_context(format!("failed to replace {}", dest.display()))?;
     Ok(())
 }
 

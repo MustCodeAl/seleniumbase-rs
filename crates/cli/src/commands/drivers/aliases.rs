@@ -2,14 +2,16 @@
 //! `sbrs drivers alias {set, list, show, remove, env}`.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::io::Write;
 use std::path::Path;
 
+use seleniumbase_rs::SeleniumBaseError;
 use serde_json::{Value, json};
 
 use super::DriverPaths;
-use super::config::{quote_toml, strip_toml_comment, unquote_toml};
+use super::config::{
+    load_text_store, quote_toml, save_text_store, strip_toml_comment, unquote_toml,
+};
 
 /// A saved driver launch preset.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -44,24 +46,15 @@ pub(crate) struct AliasStore {
 }
 
 impl AliasStore {
-    pub(crate) fn load(path: &Path) -> Result<Self, String> {
-        let text = match fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
-        };
-        Self::parse(&text).map_err(|e| format!("invalid {}: {e}", path.display()))
+    pub(crate) fn load(path: &Path) -> Result<Self, SeleniumBaseError> {
+        load_text_store(path, Self::parse)
     }
 
-    pub(crate) fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
-        }
-        fs::write(path, self.render()).map_err(|e| format!("cannot write {}: {e}", path.display()))
+    pub(crate) fn save(&self, path: &Path) -> Result<(), SeleniumBaseError> {
+        save_text_store(path, &self.render())
     }
 
-    pub(crate) fn parse(text: &str) -> Result<Self, String> {
+    pub(crate) fn parse(text: &str) -> Result<Self, SeleniumBaseError> {
         let mut store = Self::default();
         let mut current: Option<String> = None;
         let mut in_env = false;
@@ -96,7 +89,10 @@ impl AliasStore {
                 continue;
             };
             let Some((key, val)) = line.split_once('=') else {
-                return Err(format!("line {}: expected `key = value`", idx + 1));
+                return Err(SeleniumBaseError::parse(
+                    "driver_aliases.toml",
+                    format!("line {}: expected `key = value`", idx + 1),
+                ));
             };
             let key = key.trim();
             let val = val.trim();
@@ -110,25 +106,41 @@ impl AliasStore {
                     env: BTreeMap::new(),
                 });
             if in_env {
-                let s = unquote_toml(val)
-                    .ok_or_else(|| format!("line {}: invalid env string", idx + 1))?;
+                let s = unquote_toml(val).ok_or_else(|| {
+                    SeleniumBaseError::parse(
+                        "driver_aliases.toml",
+                        format!("line {}: invalid env string", idx + 1),
+                    )
+                })?;
                 entry.env.insert(key.to_owned(), s);
                 continue;
             }
             match key {
                 "driver" => {
-                    entry.driver = unquote_toml(val)
-                        .ok_or_else(|| format!("line {}: invalid driver string", idx + 1))?;
+                    entry.driver = unquote_toml(val).ok_or_else(|| {
+                        SeleniumBaseError::parse(
+                            "driver_aliases.toml",
+                            format!("line {}: invalid driver string", idx + 1),
+                        )
+                    })?;
                 }
                 "port" => {
-                    let port: u16 = val
-                        .parse()
-                        .map_err(|_| format!("line {}: invalid port `{val}`", idx + 1))?;
+                    let port: u16 = val.parse().map_err(|e| {
+                        SeleniumBaseError::parse(
+                            val,
+                            format!("line {}: invalid port `{val}`", idx + 1),
+                        )
+                        .with_source(e)
+                    })?;
                     entry.port = Some(port);
                 }
                 "flags" => {
-                    entry.flags = parse_toml_string_array(val)
-                        .ok_or_else(|| format!("line {}: invalid flags array", idx + 1))?;
+                    entry.flags = parse_toml_string_array(val).ok_or_else(|| {
+                        SeleniumBaseError::parse(
+                            "driver_aliases.toml",
+                            format!("line {}: invalid flags array", idx + 1),
+                        )
+                    })?;
                 }
                 _ => {}
             }
@@ -221,7 +233,7 @@ pub(crate) fn run_alias(
     sub: &crate::DriversAliasCommand,
     paths: &DriverPaths,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let store_path = paths.config_dir.join("driver_aliases.toml");
     let mut store = AliasStore::load(&store_path)?;
     match sub {

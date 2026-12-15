@@ -1,11 +1,13 @@
 //! Offline multi-browser, BiDi, worker-scope, accessibility, and common helper verification.
 
+#[cfg(feature = "test-util")]
 use std::path::Path;
 
 use seleniumbase_rs::browser::binaries;
 use seleniumbase_rs::common::color::{TerminalCaps, use_color};
 use seleniumbase_rs::common::encryption::{xor_deobfuscate, xor_obfuscate};
 use seleniumbase_rs::common::profiling::{BrowserOp, record, scope};
+#[cfg(feature = "test-util")]
 use seleniumbase_rs::firefox_bidi::{BidiAuthAction, FirefoxBidiBrowser, FirefoxBidiOptions};
 use seleniumbase_rs::{Browser, BrowserConfig};
 

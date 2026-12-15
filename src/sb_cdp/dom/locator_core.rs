@@ -9,12 +9,26 @@ use serde::Serialize;
 use serde::ser::SerializeSeq;
 use serde_json::{Value, json};
 
-use super::core::{TabCore, trace_masked, trace_no_detail};
+use super::core::{MASKED_TEXT, TabCore};
 use super::frames::{self, Scope, is_frame_gone, is_frames_request};
 use super::input::{Button, Key, Keyboard, Mouse};
 use super::types::{ElementInfo, OffsetFrom, Point, Rect, SelectBy, State};
 use crate::base::selectors::{Selector, xpath_root_branch};
 use crate::error::{ErrorKind, SeleniumBaseError};
+
+/// Detail closure for traced actions with no detail text.
+fn trace_no_detail() -> Option<String> {
+    None
+}
+
+/// Detail closure for traced actions whose typed text is never recorded.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "passed directly as detail callback matching trace_no_detail for TabCore::traced"
+)]
+fn trace_masked() -> Option<String> {
+    Some(MASKED_TEXT.to_owned())
+}
 
 /// One step of a locator chain: find within the previous step's matches.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

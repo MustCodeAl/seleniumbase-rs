@@ -17,7 +17,7 @@ use super::fsx;
 use super::jsonfile::Applied;
 use super::report::{EntryReport, InstallError, Preview, Problem, Status};
 
-const KEY: &str = "mcp_servers";
+pub(super) const KEY: &str = "mcp_servers";
 
 /// Reads `path`: an empty document when the file does not exist.
 fn load(path: &Path) -> Result<DocumentMut, Problem> {

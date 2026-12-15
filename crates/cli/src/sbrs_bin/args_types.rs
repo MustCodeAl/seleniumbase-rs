@@ -683,13 +683,13 @@ impl std::str::FromStr for Secret {
 
 // The `drivers` command: inspect installed browsers and drivers, sync matching
 // drivers, or clean stale downloads. (Plain comments, not docs.)
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 pub(crate) struct DriversArgs {
     #[usage(subcommand)]
     pub(crate) command: DriversCommand,
 }
 
-#[derive(Debug, usage::Subcommands)]
+#[derive(Clone, Debug, usage::Subcommands)]
 pub(crate) enum DriversCommand {
     /// List installed browsers, their major versions, active driver status, and downloaded drivers.
     #[usage(alias = "ls")]
@@ -753,7 +753,7 @@ pub(crate) enum DriversCommand {
     Container(DriversContainerArgs),
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversListArgs {
     #[usage(long, bool_value)]
@@ -766,7 +766,7 @@ pub(crate) struct DriversListArgs {
     pub(crate) install_dir: Option<String>,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversSyncArgs {
     #[usage(long, bool_value)]
@@ -781,7 +781,7 @@ pub(crate) struct DriversSyncArgs {
     pub(crate) channel: Option<String>,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversUpdateArgs {
     #[usage(value_hint = usage::ValueHint::Other, help = "Driver name (chromedriver, msedgedriver, geckodriver, uc_driver)")]
@@ -802,7 +802,7 @@ pub(crate) struct DriversUpdateArgs {
     pub(crate) install_dir: Option<String>,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversUninstallArgs {
     #[usage(value_hint = usage::ValueHint::Other, help = "Driver name to uninstall")]
@@ -823,7 +823,7 @@ pub(crate) struct DriversUninstallArgs {
     pub(crate) install_dir: Option<String>,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversCleanArgs {
     #[usage(long, value_name = "COUNT", default = "1", value_hint = usage::ValueHint::Other)]
@@ -840,7 +840,7 @@ pub(crate) struct DriversCleanArgs {
     pub(crate) install_dir: Option<String>,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversPathArgs {
     #[usage(value_hint = usage::ValueHint::Other, help = "Driver name (defaults to --browser's driver)")]
@@ -851,7 +851,7 @@ pub(crate) struct DriversPathArgs {
     pub(crate) install_dir: Option<String>,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversDoctorArgs {
     #[usage(
@@ -866,7 +866,7 @@ pub(crate) struct DriversDoctorArgs {
     pub(crate) install_dir: Option<String>,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversPatchArgs {
     #[usage(value_hint = usage::ValueHint::FilePath, help = "Path to chromedriver or chrome binary")]
@@ -879,7 +879,7 @@ pub(crate) struct DriversPatchArgs {
     pub(crate) in_place: bool,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversLaunchArgs {
     #[usage(value_hint = usage::ValueHint::Other, help = "Driver name, binary path, or saved alias")]
@@ -896,13 +896,13 @@ pub(crate) struct DriversLaunchArgs {
     pub(crate) flags: Vec<String>,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 pub(crate) struct DriversAliasArgs {
     #[usage(subcommand)]
     pub(crate) command: DriversAliasCommand,
 }
 
-#[derive(Debug, usage::Subcommands)]
+#[derive(Clone, Debug, usage::Subcommands)]
 pub(crate) enum DriversAliasCommand {
     /// Save or update a driver launch alias.
     #[usage(example = "sbrs drivers alias set fast --driver chromedriver --port 4444")]
@@ -944,7 +944,7 @@ pub(crate) enum DriversAliasCommand {
     },
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversBackupArgs {
     #[usage(value_hint = usage::ValueHint::FilePath, help = "Output .tar.gz or .zip archive path")]
@@ -957,7 +957,7 @@ pub(crate) struct DriversBackupArgs {
     pub(crate) download_dir: Option<String>,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversImportArgs {
     #[usage(value_hint = usage::ValueHint::FilePath, help = "Source .tar.gz or .zip backup archive")]
@@ -970,7 +970,7 @@ pub(crate) struct DriversImportArgs {
     pub(crate) download_dir: Option<String>,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversCloneArgs {
     #[usage(value_hint = usage::ValueHint::Other)]
@@ -985,13 +985,13 @@ pub(crate) struct DriversCloneArgs {
     pub(crate) patch: bool,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 pub(crate) struct DriversConfigArgs {
     #[usage(subcommand)]
     pub(crate) command: DriversConfigCommand,
 }
 
-#[derive(Debug, usage::Subcommands)]
+#[derive(Clone, Debug, usage::Subcommands)]
 pub(crate) enum DriversConfigCommand {
     #[usage(example = "sbrs drivers config dir")]
     Dir,
@@ -1016,7 +1016,7 @@ pub(crate) enum DriversConfigCommand {
     },
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversEnvArgs {
     #[usage(long, default = "sh", value_hint = usage::ValueHint::Other, help = "Shell syntax (sh, fish, powershell)")]
@@ -1025,7 +1025,7 @@ pub(crate) struct DriversEnvArgs {
     pub(crate) json: bool,
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 pub(crate) struct DriversLogsArgs {
     #[usage(long, global, value_hint = usage::ValueHint::DirPath, help = "Override driver log directory")]
     pub(crate) log_dir: Option<String>,
@@ -1033,7 +1033,7 @@ pub(crate) struct DriversLogsArgs {
     pub(crate) command: DriversLogsCommand,
 }
 
-#[derive(Debug, usage::Subcommands)]
+#[derive(Clone, Debug, usage::Subcommands)]
 pub(crate) enum DriversLogsCommand {
     #[usage(example = "sbrs drivers logs dir")]
     Dir,
@@ -1063,7 +1063,7 @@ pub(crate) enum DriversLogsCommand {
     },
 }
 
-#[derive(Debug, usage::Args)]
+#[derive(Clone, Debug, usage::Args)]
 #[usage(args_override_self = false)]
 pub(crate) struct DriversContainerArgs {
     #[usage(long, default = "chrome", value_hint = usage::ValueHint::Other, help = "Comma-separated browsers (chrome,firefox,edge,...)")]

@@ -353,6 +353,21 @@ pub(super) fn info_with_caps(
     .collect();
     row_styled(&mut text, "seals", seals, caps);
 
+    if !meta.options.is_empty() {
+        let width = meta
+            .options
+            .iter()
+            .map(|spec| spec.name.len())
+            .max()
+            .unwrap_or(0);
+        let spec_lines = meta
+            .options
+            .iter()
+            .map(|spec| format_option_spec(spec, width, caps))
+            .collect::<Vec<_>>();
+        row_styled(&mut text, "accepts", spec_lines, caps);
+    }
+
     let given = selection.options_of(name);
     let mut lines: Vec<String> = match given {
         Some(Value::Object(map)) => map
@@ -433,6 +448,35 @@ fn build_for_info(
             Some(error.to_string()),
         ),
     }
+}
+
+/// Formats one declared [`OptionSpec`] for `sbrs plugin info`.
+#[cfg(feature = "plugins")]
+fn format_option_spec(spec: &OptionSpec, width: usize, caps: TerminalCaps) -> String {
+    let kind_raw = match &spec.kind {
+        OptionType::Bool => "bool".to_owned(),
+        OptionType::Integer => "integer".to_owned(),
+        OptionType::Float => "float".to_owned(),
+        OptionType::String => "string".to_owned(),
+        OptionType::Enum(values) => format!("enum({})", values.join("|")),
+        OptionType::StringList => "string-list".to_owned(),
+        OptionType::Object => "object".to_owned(),
+        _ => "value".to_owned(),
+    };
+    let name_padded = format!("{:<width$}", spec.name);
+    let mut parts = vec![
+        Style::singleton().paint_for(&name_padded, caps),
+        Style::inferred().paint_for(&kind_raw, caps),
+    ];
+    if spec.required {
+        parts.push(palette::WARNING.paint_for("required", caps));
+    } else if let Some(default) = &spec.default {
+        parts.push(palette::DIM.paint_for(format!("default={default}"), caps));
+    }
+    if !spec.description.is_empty() {
+        parts.push(format!("- {}", spec.description));
+    }
+    parts.join("  ")
 }
 
 /// The conditions in `requirements` in words, or a dash.
@@ -609,7 +653,7 @@ pub fn read_task_input(source: Option<&str>) -> Result<Value, SeleniumBaseError>
 
 /// [`read_task_input`] with the reader that `-` means.
 #[cfg(feature = "plugins")]
-fn read_task_input_from(
+pub(super) fn read_task_input_from(
     source: Option<&str>,
     mut stdin: impl std::io::Read,
 ) -> Result<Value, SeleniumBaseError> {

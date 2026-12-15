@@ -396,8 +396,8 @@ struct Attempt {
 /// folder shares them, so a test is one result however many sinks hear of it.
 static ATTEMPTS: Mutex<BTreeMap<(PathBuf, String), Attempt>> = Mutex::new(BTreeMap::new());
 
-/// Writes the results of a run in the Allure format. See the [module](self)
-/// documentation.
+/// Writes the results of a run in the Allure format. See the
+/// [module](crate::core::allure) documentation.
 #[derive(Clone)]
 pub struct AllureSink {
     dir: PathBuf,
@@ -962,7 +962,7 @@ mod tests {
         let test = rust_test("t::never", "t.never");
         let result = TestResult::new("t::never", TestStatus::Untested, 0.0, "");
         sink(dir.path()).finished(&finished(&test, &result, None, logs.path()));
-        assert!(results(dir.path()).is_empty());
+        assert_eq!(results(dir.path()), Vec::<serde_json::Value>::new());
     }
 
     #[test]

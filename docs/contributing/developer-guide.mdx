@@ -184,6 +184,7 @@ presentations, and optional stealth/CDP integrations.
 <LayoutDir name="browser" note="the launcher, the WebDriver session, driver installers, and downloads" />
 <LayoutDir name="sb_cdp" note="the pure CDP engine: Browser, Page, Locator, human input, pool, mock" />
 <LayoutDir name="ext" note="extension layers: undetected Chrome patching, reporting plugins, and plugin host (feature plugins live in seleniumbase-rs-plugins)" />
+<LayoutDir name="firefox_bidi" note="driverless Firefox WebDriver BiDi client (no geckodriver)" />
 <LayoutDir name="foundation" note="shared base types, error handling, core reports, common helpers, storage, and JS assets" />
 <LayoutDir name="mcp" note="the MCP servers cdp, driver, sb and dev, and their tools" />
 <LayoutDir name="cli" note="the library half of sbrs, with no parser: commands.rs, scaffold.rs, scripts/" />
@@ -679,7 +680,12 @@ capability trait.
 <LayoutFile name="chart.rs" note="charts" />
 <LayoutFile name="dialog.rs" note="dialogs" />
 <LayoutFile name="html.rs" note="HTML reports and pages" />
-<LayoutFile name="html_inspector.rs" note="the HTML inspector" />
+<LayoutDir name="html_inspector" open note="the HTML inspector">
+<LayoutFile name="mod.rs" note="the html_inspector module" />
+<LayoutFile name="rules.rs" note="inspection rules" />
+<LayoutFile name="selectors.rs" note="inspector selector helpers" />
+<LayoutFile name="tests.rs" note="tests of the HTML inspector" />
+</LayoutDir>
 <LayoutFile name="master_qa_model.rs" note="MasterQA report model" />
 <LayoutFile name="membership.rs" note="membership helpers" />
 <LayoutFile name="page_scripts.rs" note="scripts BaseCase runs in the page" />
@@ -688,7 +694,13 @@ capability trait.
 <LayoutFile name="presentation.rs" note="presentations" />
 <LayoutFile name="reuse_session_tests.rs" note="tests of session reuse" />
 <LayoutFile name="run_settings.rs" note="the settings of one test run" />
-<LayoutFile name="tour.rs" note="tours" />
+<LayoutDir name="tour" open note="tours">
+<LayoutFile name="assets.rs" note="embedded tour JS/CSS assets" />
+<LayoutFile name="mod.rs" note="the tour module" />
+<LayoutFile name="render.rs" note="tour HTML and script rendering" />
+<LayoutFile name="tests.rs" note="tests of tours" />
+<LayoutFile name="types.rs" note="tour configuration and step types" />
+</LayoutDir>
 </LayoutDir>
 <LayoutDir name="master_qa" open note="MasterQA wrapper and reports">
 <LayoutFile name="mod.rs" note="MasterQA" />
@@ -708,6 +720,8 @@ capability trait.
 <LayoutDir name="command" open note="the typed recorded commands (RecordedCommand)">
 <LayoutFile name="mod.rs" note="command dispatch" />
 <LayoutFile name="model.rs" note="RecordedCommand model" />
+<LayoutFile name="parse.rs" note="recorded command parser" />
+<LayoutFile name="parts.rs" note="command payload parts" />
 <LayoutFile name="tests.rs" note="tests of recorded commands" />
 </LayoutDir>
 <LayoutFile name="extras.rs" note="extra recorded actions" />
@@ -819,7 +833,11 @@ tests share it. It has no command-line parser.
 <LayoutFile name="commands.rs" note="what each sbrs command does, with no parser" />
 <LayoutFile name="devtools.rs" note="Chrome with an open DevTools endpoint" />
 <LayoutFile name="mod.rs" note="the cli module" />
-<LayoutFile name="plugin_cmd.rs" note="sbrs plugin list and info, and the check of plugin names" />
+<LayoutDir name="plugin_cmd" open note="sbrs plugin list and info, and the check of plugin names">
+<LayoutFile name="mod.rs" note="plugin selection, origins, audit, and public entry points" />
+<LayoutFile name="ops.rs" note="plugin list, info, option rendering, and task runner" />
+<LayoutFile name="tests.rs" note="tests of plugin_cmd" />
+</LayoutDir>
 <LayoutFile name="plugin_manager.rs" note="user plugin lifecycle manager (install, uninstall, upgrade, search, enable, disable, directory)" />
 <LayoutFile name="plugin_scaffold.rs" note="plugin scaffolding generator for `sbrs-dev plugin new`" />
 <LayoutFile name="prompt.rs" note="the shell prompt line" />
@@ -871,6 +889,7 @@ tests share it. It has no command-line parser.
 <LayoutDir name="tui" open note="interactive terminal apps">
 <LayoutFile name="behave_gui_tui.rs" note="the sbrs bdd terminal app" />
 <LayoutFile name="caseplans_tui.rs" note="the caseplans terminal app" />
+<LayoutFile name="caseplans_tui_tests.rs" note="tests of the caseplans terminal app" />
 <LayoutFile name="plugin_scaffold_tui.rs" note="interactive TUI wizard for `sbrs-dev plugin new`" />
 <LayoutFile name="sb_commander.rs" note="sbrs commander" />
 </LayoutDir>
@@ -907,7 +926,8 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="fsx.rs" note="atomic writes and the backup" />
 <LayoutFile name="jsonedit.rs" note="edits JSON as text" />
 <LayoutFile name="jsonfile.rs" note="the JSON layouts" />
-<LayoutFile name="tomlfile.rs" note="edits Codex config.toml" />
+<LayoutFile name="tomlfile.rs" note="edits Codex and Mistral Vibe TOML configs" />
+<LayoutFile name="yamlfile.rs" note="edits Hermes YAML configs" />
 </LayoutDir>
 <LayoutFile name="mod.rs" note="install, uninstall and clients; dispatches repair and upgrade" />
 <LayoutFile name="repair.rs" note="sbrs-mcp repair: what is broken in an entry, and the fix" />
@@ -933,12 +953,22 @@ owns the dependencies only they use (the `usage` command-line parser).
 </LayoutDir>
 <LayoutDir name="commands" open note="subcommand implementations for sbrs">
 <LayoutFile name="crypto.rs" note="sbrs encrypt and decrypt" />
+<LayoutDir name="drivers" open note="sbrs drivers multi-browser management, aliases, backups, and container configs">
+<LayoutFile name="aliases.rs" note="saved driver launch flag aliases" />
+<LayoutFile name="archive.rs" note="backup, restore, import, export, and clone" />
+<LayoutFile name="config.rs" note="driver settings and config directory" />
+<LayoutFile name="container.rs" note="container configuration generator" />
+<LayoutFile name="logs.rs" note="driver log directory commands" />
+<LayoutFile name="mod.rs" note="drivers subcommand router" />
+<LayoutFile name="ops.rs" note="install, update, uninstall, doctor, patch, and launch" />
+</LayoutDir>
 <LayoutFile name="failure.rs" note="a command line that does not parse prints the command page, then the error" />
 <LayoutFile name="history.rs" note="sbrs report history" />
 <LayoutFile name="info.rs" note="sbrs version and the info commands" />
 <LayoutFile name="proxy.rs" note="sbrs proxy" />
 <LayoutFile name="report.rs" note="sbrs report" />
 <LayoutFile name="trace.rs" note="sbrs trace show: opens a trace folder's viewer" />
+<LayoutFile name="upgrade.rs" note="sbrs upgrade / update command handler" />
 </LayoutDir>
 <LayoutFile name="diagnostic.rs" note="the miette report printed when a command fails" />
 <LayoutDir name="flags" open note="shared flag structs and environment variable bindings">
@@ -963,9 +993,11 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="commands.rs" note="command dispatch" />
 <LayoutFile name="commands_meta.rs" note="command metadata" />
 <LayoutFile name="handlers.rs" note="command handlers" />
+<LayoutFile name="output.rs" note="CLI output formatting helpers" />
 <LayoutFile name="tests.rs" note="tests of sbrs binary dispatch" />
 <LayoutFile name="watch.rs" note="polling file watcher and affected-test selector for sbrs test --watch" />
 </LayoutDir>
+<LayoutFile name="self_upgrade.rs" note="install-method detection, SHA-256 verification, and atomic self-upgrade" />
 <LayoutDir name="spec" open note="usage specs, completions, and reference generation">
 <LayoutFile name="completion.rs" note="the patched PowerShell completion script" />
 <LayoutFile name="fig.rs" note="the Fig completion spec" />
@@ -1005,7 +1037,11 @@ helpers.
 <LayoutDir name="pyconv" open note="converts a Python test into Rust">
 <LayoutFile name="ast.rs" note="the Python syntax the converter reads" />
 <LayoutFile name="cdp.rs" note="CDP-mode calls" />
-<LayoutFile name="expr.rs" note="expressions" />
+<LayoutDir name="expr" open note="expressions">
+<LayoutFile name="mod.rs" note="expression translation" />
+<LayoutFile name="special_calls.rs" note="special Python call translations" />
+<LayoutFile name="tests.rs" note="tests of expression translation" />
+</LayoutDir>
 <LayoutFile name="generated.rs" note="generated pieces of the converter" />
 <LayoutFile name="mod.rs" note="the pyconv module" />
 <LayoutFile name="parse.rs" note="the parser" />

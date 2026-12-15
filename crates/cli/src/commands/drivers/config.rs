@@ -5,9 +5,42 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use seleniumbase_rs::SeleniumBaseError;
 use serde_json::json;
 
 use super::DriverPaths;
+
+pub(super) fn load_text_store<T: Default>(
+    path: &Path,
+    parse: impl FnOnce(&str) -> Result<T, SeleniumBaseError>,
+) -> Result<T, SeleniumBaseError> {
+    let text = match fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(T::default()),
+        Err(e) => {
+            return Err(SeleniumBaseError::invalid_config(format!(
+                "cannot read {}",
+                path.display()
+            ))
+            .with_source(e));
+        }
+    };
+    parse(&text).map_err(|e| {
+        SeleniumBaseError::invalid_config(format!("invalid {}", path.display())).with_source(e)
+    })
+}
+
+pub(super) fn save_text_store(path: &Path, rendered: &str) -> Result<(), SeleniumBaseError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| {
+            SeleniumBaseError::invalid_config(format!("cannot create {}", parent.display()))
+                .with_source(e)
+        })?;
+    }
+    fs::write(path, rendered).map_err(|e| {
+        SeleniumBaseError::invalid_config(format!("cannot write {}", path.display())).with_source(e)
+    })
+}
 
 /// Persistent settings stored in `drivers.toml`.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -22,25 +55,16 @@ pub(crate) struct DriversConfig {
 
 impl DriversConfig {
     /// Loads `drivers.toml` from `path`, returning defaults when absent.
-    pub(crate) fn load(path: &Path) -> Result<Self, String> {
-        let text = match fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
-        };
-        Self::parse(&text).map_err(|e| format!("invalid {}: {e}", path.display()))
+    pub(crate) fn load(path: &Path) -> Result<Self, SeleniumBaseError> {
+        load_text_store(path, Self::parse)
     }
 
     /// Saves `drivers.toml` to `path`, creating parent directories as needed.
-    pub(crate) fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
-        }
-        fs::write(path, self.render()).map_err(|e| format!("cannot write {}: {e}", path.display()))
+    pub(crate) fn save(&self, path: &Path) -> Result<(), SeleniumBaseError> {
+        save_text_store(path, &self.render())
     }
 
-    pub(crate) fn parse(text: &str) -> Result<Self, String> {
+    pub(crate) fn parse(text: &str) -> Result<Self, SeleniumBaseError> {
         let mut cfg = Self::default();
         let mut in_env = false;
         for (idx, raw) in text.lines().enumerate() {
@@ -54,11 +78,18 @@ impl DriversConfig {
                 continue;
             }
             let Some((key, val)) = line.split_once('=') else {
-                return Err(format!("line {}: expected `key = \"value\"`", idx + 1));
+                return Err(SeleniumBaseError::parse(
+                    "drivers.toml",
+                    format!("line {}: expected `key = \"value\"`", idx + 1),
+                ));
             };
             let key = key.trim();
-            let parsed = unquote_toml(val.trim())
-                .ok_or_else(|| format!("line {}: invalid string value", idx + 1))?;
+            let parsed = unquote_toml(val.trim()).ok_or_else(|| {
+                SeleniumBaseError::parse(
+                    "drivers.toml",
+                    format!("line {}: invalid string value", idx + 1),
+                )
+            })?;
             if in_env {
                 cfg.env.insert(key.to_owned(), parsed);
             } else {
@@ -103,10 +134,10 @@ impl DriversConfig {
         }
     }
 
-    pub(crate) fn set_key(&mut self, key: &str, value: &str) -> Result<(), String> {
+    pub(crate) fn set_key(&mut self, key: &str, value: &str) -> Result<(), SeleniumBaseError> {
         if let Some(env_key) = key.strip_prefix("env.") {
             if env_key.is_empty() {
-                return Err("env key cannot be empty".to_owned());
+                return Err(SeleniumBaseError::invalid_config("env key cannot be empty"));
             }
             self.env.insert(env_key.to_owned(), value.to_owned());
             return Ok(());
@@ -118,15 +149,15 @@ impl DriversConfig {
             "default_channel" => self.default_channel = Some(value.to_owned()),
             "default_browser" => self.default_browser = Some(value.to_owned()),
             other => {
-                return Err(format!(
+                return Err(SeleniumBaseError::invalid_config(format!(
                     "unknown config key `{other}`; valid keys: download_dir, install_dir, log_dir, default_channel, default_browser, env.<KEY>"
-                ));
+                )));
             }
         }
         Ok(())
     }
 
-    pub(crate) fn unset_key(&mut self, key: &str) -> Result<bool, String> {
+    pub(crate) fn unset_key(&mut self, key: &str) -> Result<bool, SeleniumBaseError> {
         if let Some(env_key) = key.strip_prefix("env.") {
             return Ok(self.env.remove(env_key).is_some());
         }
@@ -136,7 +167,11 @@ impl DriversConfig {
             "log_dir" => self.log_dir.take().is_some(),
             "default_channel" => self.default_channel.take().is_some(),
             "default_browser" => self.default_browser.take().is_some(),
-            other => return Err(format!("unknown config key `{other}`")),
+            other => {
+                return Err(SeleniumBaseError::invalid_config(format!(
+                    "unknown config key `{other}`"
+                )));
+            }
         };
         Ok(had)
     }
@@ -228,7 +263,7 @@ pub(crate) fn run_config(
     sub: &crate::DriversConfigCommand,
     paths: &DriverPaths,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let config_path = paths.config_dir.join("drivers.toml");
     match sub {
         crate::DriversConfigCommand::Dir => {
@@ -289,7 +324,7 @@ pub(crate) fn run_env(
     paths: &DriverPaths,
     cfg: &DriversConfig,
     out: &mut dyn Write,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut vars: BTreeMap<String, String> = BTreeMap::new();
     vars.insert(
         "SB_DRIVERS_DIR".to_owned(),
