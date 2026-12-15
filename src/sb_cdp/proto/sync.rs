@@ -71,30 +71,37 @@ pub(super) async fn await_reply(
 
 /// Routes one decoded message: a response completes its request, anything with
 /// a `method` is an event.
-pub(super) fn dispatch(value: &Value, pending: &Pending, events: &broadcast::Sender<CdpEvent>) {
-    if let Some(id) = value.get("id").and_then(Value::as_u64) {
+pub(super) fn dispatch(mut value: Value, pending: &Pending, events: &broadcast::Sender<CdpEvent>) {
+    let Some(fields) = value.as_object_mut() else {
+        return;
+    };
+    if let Some(id) = fields.get("id").and_then(Value::as_u64) {
         let waiter = locked(pending).remove(&id);
         if let Some(tx) = waiter {
-            let outcome = match value.get("error") {
-                Some(error) => Err(error
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .map_or_else(|| error.to_string(), str::to_owned)),
-                None => Ok(value.get("result").cloned().unwrap_or(Value::Null)),
+            let outcome = match fields.remove("error") {
+                Some(mut error) => {
+                    let message = match error.get_mut("message") {
+                        Some(Value::String(text)) => std::mem::take(text),
+                        _ => error.to_string(),
+                    };
+                    Err(message)
+                }
+                None => Ok(fields.remove("result").unwrap_or(Value::Null)),
             };
             let _ = tx.send(outcome);
         }
         return;
     }
-    if let Some(method) = value.get("method").and_then(Value::as_str) {
+    if let Some(Value::String(method)) = fields.remove("method") {
         // Nobody listening is the normal case, not an error.
+        let session_id = match fields.remove("sessionId") {
+            Some(Value::String(session)) => Some(session),
+            _ => None,
+        };
         let _ = events.send(CdpEvent {
-            method: method.to_owned(),
-            params: value.get("params").cloned().unwrap_or(Value::Null),
-            session_id: value
-                .get("sessionId")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
+            method,
+            params: fields.remove("params").unwrap_or(Value::Null),
+            session_id,
         });
     }
 }

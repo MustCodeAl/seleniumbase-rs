@@ -1,4 +1,4 @@
-use super::escape::css_quoted;
+use super::escape::{css_quoted, write_css_quoted};
 #[cfg(doc)]
 use crate::error::ErrorKind;
 use crate::error::SeleniumBaseError;
@@ -78,22 +78,28 @@ impl<'a> XPathReader<'a> {
         Some(number)
     }
 
-    /// `@name`, `@name='value'`, `contains(@name, 'value')` or
-    /// `starts-with(@name, 'value')`, as the CSS that tests the same.
-    fn test(&mut self) -> Option<String> {
+    /// Appends `@name`, `@name='value'`, `contains(@name, 'value')` or
+    /// `starts-with(@name, 'value')` as the equivalent CSS selector into `out`.
+    fn write_test(&mut self, out: &mut String) -> Option<()> {
         if self.eat("@") {
             let name = self.name()?;
             let before_space = self.rest;
             self.skip_space();
             if !self.eat("=") {
                 self.rest = before_space;
-                return Some(format!("[{name}]"));
+                out.push('[');
+                out.push_str(name);
+                out.push(']');
+                return Some(());
             }
             self.skip_space();
-            return Some(format!(
-                "[{name}={}]",
-                css_quoted(self.read_quoted_literal()?, '\'')
-            ));
+            let value = self.read_quoted_literal()?;
+            out.push('[');
+            out.push_str(name);
+            out.push('=');
+            write_css_quoted(out, value, '\'');
+            out.push(']');
+            return Some(());
         }
         let operator = if self.eat("contains(") {
             "*="
@@ -114,17 +120,25 @@ impl<'a> XPathReader<'a> {
         self.skip_space();
         // XPath finds the empty string in every string; `[a*='']` matches
         // nothing.
-        let value = self.read_quoted_literal().filter(|value| !value.is_empty())?;
+        let value = self
+            .read_quoted_literal()
+            .filter(|value| !value.is_empty())?;
         self.skip_space();
         if !self.eat(")") {
             return None;
         }
-        Some(format!("[{name}{operator}{}]", css_quoted(value, '\'')))
+        out.push('[');
+        out.push_str(name);
+        out.push_str(operator);
+        write_css_quoted(out, value, '\'');
+        out.push(']');
+        Some(())
     }
 
     /// Tests joined with `and`, as one run of CSS qualifiers.
     fn and_list(&mut self) -> Option<String> {
-        let mut css = self.test()?;
+        let mut css = String::with_capacity(24);
+        self.write_test(&mut css)?;
         loop {
             let before_space = self.rest;
             self.skip_space();
@@ -132,7 +146,7 @@ impl<'a> XPathReader<'a> {
                 self.rest = before_space;
                 return Some(css);
             }
-            css.push_str(&self.test()?);
+            self.write_test(&mut css)?;
         }
     }
 
@@ -324,33 +338,63 @@ pub fn xpath_to_css(xpath: &str) -> Result<String, SeleniumBaseError> {
         .ok_or_else(|| SeleniumBaseError::invalid_selector(format!("unsupported xpath: {xpath}")))
 }
 
+/// Zero-allocation iterator over top-level `|` union branches of an XPath expression.
+struct XPathUnionBranches<'a> {
+    xpath: &'a str,
+    offset: usize,
+    done: bool,
+}
+
+impl<'a> XPathUnionBranches<'a> {
+    const fn new(xpath: &'a str) -> Self {
+        Self {
+            xpath,
+            offset: 0,
+            done: false,
+        }
+    }
+}
+
+impl<'a> Iterator for XPathUnionBranches<'a> {
+    type Item = &'a str;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done {
+            return None;
+        }
+        let start = self.offset;
+        let rest = &self.xpath[start..];
+        let mut depth = 0_usize;
+        let mut quote = None;
+        for (rel, c) in rest.char_indices() {
+            match (quote, c) {
+                (Some(open), _) if c == open => quote = None,
+                (Some(_), _) => {}
+                (None, '\'' | '"') => quote = Some(c),
+                (None, '[' | '(') => depth += 1,
+                (None, ']' | ')') => depth = depth.saturating_sub(1),
+                (None, '|') if depth == 0 => {
+                    let end = start + rel;
+                    self.offset = end + '|'.len_utf8();
+                    return Some(&self.xpath[start..end]);
+                }
+                (None, _) => {}
+            }
+        }
+        self.done = true;
+        Some(rest)
+    }
+}
+
 /// The branches of the XPath `xpath`: the pieces a `|` of the whole expression
 /// joins, so `.//a | //b` is `.//a ` and ` //b`.
 ///
 /// A `|` inside a string literal (`'x | y'`), a predicate (`a[b | c]`) or a
 /// group (`(a | b)`) joins nothing of the expression itself and cuts nothing.
 /// The pieces are not trimmed. An expression without such a `|` is one piece.
+#[cfg(test)]
 pub(crate) fn xpath_union_branches(xpath: &str) -> Vec<&str> {
-    let mut branches = Vec::new();
-    let mut depth = 0_usize;
-    let mut quote = None;
-    let mut start = 0;
-    for (at, c) in xpath.char_indices() {
-        match (quote, c) {
-            (Some(open), _) if c == open => quote = None,
-            (Some(_), _) => {}
-            (None, '\'' | '"') => quote = Some(c),
-            (None, '[' | '(') => depth += 1,
-            (None, ']' | ')') => depth = depth.saturating_sub(1),
-            (None, '|') if depth == 0 => {
-                branches.push(&xpath[start..at]);
-                start = at + '|'.len_utf8();
-            }
-            (None, _) => {}
-        }
-    }
-    branches.push(&xpath[start..]);
-    branches
+    XPathUnionBranches::new(xpath).collect()
 }
 
 /// How many groups deep [`xpath_root_branch`] looks. A branch inside more groups than this
@@ -371,8 +415,7 @@ pub(super) const MAX_GROUP_DEPTH: usize = 64;
 /// A branch nested in more than [`MAX_GROUP_DEPTH`] groups counts as starting at the root,
 /// so a hostile selector costs linear time and a bounded stack.
 pub(crate) fn xpath_root_branch(xpath: &str) -> Option<&str> {
-    xpath_union_branches(xpath)
-        .into_iter()
+    XPathUnionBranches::new(xpath)
         .map(str::trim)
         .find(|branch| branch_starts_at_the_root(branch, 0))
 }
@@ -384,8 +427,7 @@ fn branch_starts_at_the_root(branch: &str, depth: usize) -> bool {
         if depth >= MAX_GROUP_DEPTH {
             return true;
         }
-        return xpath_union_branches(group)
-            .into_iter()
+        return XPathUnionBranches::new(group)
             .map(str::trim)
             .any(|inner| branch_starts_at_the_root(inner, depth + 1));
     }

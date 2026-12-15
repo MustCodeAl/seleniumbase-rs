@@ -22,7 +22,11 @@ mod tables;
 #[cfg(test)]
 mod tests;
 
-use tables::*;
+use tables::{
+    Args, AssertionPolarity, Ev, Expectation, KeyPress, Matcher, TResult, camel, check_options,
+    code, key_press, mark_unused, module_object, option, page_call_name, regex_text,
+    required_module,
+};
 pub(in crate::utilities::importer) use tables::{Flavor, Lit, Obj, Translator, Ty, Var};
 
 const TODO_SNIPPET_MAX_LEN: usize = 120;

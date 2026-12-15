@@ -5,6 +5,7 @@
 //! nothing about the higher-level handles (`Browser`, `BrowserContext`, `Page`,
 //! `Locator`, `HarRecorder`, `TraceRecorder`, etc.).
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -1293,7 +1294,10 @@ impl TabCore {
 
     /// Subscribes to protocol events from this tab.
     pub(crate) fn events(&self) -> Events {
-        self.data.browser.events().for_session(&self.data.session)
+        self.data
+            .browser
+            .events()
+            .for_session_arc(Arc::clone(&self.data.session))
     }
 
     /// Sends a command to an explicit session (the tab's own or an out-of-process frame's).
@@ -1313,8 +1317,11 @@ impl TabCore {
 
     /// Evaluates a JavaScript expression on this tab.
     pub(crate) async fn evaluate(&self, expression: &str) -> Result<Value, SeleniumBaseError> {
-        self.eval_labelled("", &without_final_return(expression))
-            .await
+        let stripped = without_final_return_cow(expression);
+        self.eval_in_target_with(&self.data.session, None, String::new, || {
+            Ok(stripped.as_ref().to_owned())
+        })
+        .await
     }
 
     /// Evaluates a JavaScript expression and deserialises the result as `T`.
@@ -1335,6 +1342,16 @@ impl TabCore {
             .await
     }
 
+    /// Evaluates a lazily built script in the main document, building `label` only on error.
+    pub(crate) async fn eval_lazy_with(
+        &self,
+        label: impl Fn() -> String,
+        build: impl Fn() -> Result<String, SeleniumBaseError>,
+    ) -> Result<Value, SeleniumBaseError> {
+        self.eval_in_target_with(&self.data.session, None, label, build)
+            .await
+    }
+
     /// Evaluates `expression` in `session` and optional isolated `context`, installing `__sbcdp` on demand.
     pub(crate) async fn eval_in_target(
         &self,
@@ -1343,48 +1360,77 @@ impl TabCore {
         label: &str,
         expression: &str,
     ) -> Result<Value, SeleniumBaseError> {
-        match self.eval_once_in(session, context, label, expression).await {
+        self.eval_in_target_with(
+            session,
+            context,
+            || label.to_owned(),
+            || Ok(expression.to_owned()),
+        )
+        .await
+    }
+
+    async fn eval_in_target_with(
+        &self,
+        session: &str,
+        context: Option<i64>,
+        label: impl Fn() -> String,
+        build: impl Fn() -> Result<String, SeleniumBaseError>,
+    ) -> Result<Value, SeleniumBaseError> {
+        let expression = build()?;
+        match self
+            .eval_once_in_owned(session, context, &label, expression)
+            .await
+        {
             Err(error)
                 if error
                     .cdp_driver_message()
                     .is_some_and(|message| message.contains("__sbcdp is not defined")) =>
             {
-                let mut params = json!({ "expression": HELPER_JS });
+                let mut params = Map::with_capacity(1 + usize::from(context.is_some()));
+                params.insert("expression".to_owned(), Value::String(HELPER_JS.to_owned()));
                 if let Some(id) = context {
-                    params["contextId"] = json!(id);
+                    params.insert("contextId".to_owned(), Value::from(id));
                 }
-                self.send_to(session, "Runtime.evaluate", params).await?;
-                self.eval_once_in(session, context, label, expression).await
+                self.send_to(session, "Runtime.evaluate", Value::Object(params))
+                    .await?;
+                let retry_expression = build()?;
+                self.eval_once_in_owned(session, context, &label, retry_expression)
+                    .await
             }
             other => other,
         }
     }
 
-    async fn eval_once_in(
+    async fn eval_once_in_owned(
         &self,
         session: &str,
         context: Option<i64>,
-        label: &str,
-        expression: &str,
+        label: &impl Fn() -> String,
+        expression: String,
     ) -> Result<Value, SeleniumBaseError> {
-        let mut params = json!({
-            "expression": expression,
-            "returnByValue": true,
-            "awaitPromise": true,
-            "userGesture": true,
-        });
+        let mut params = Map::with_capacity(4 + usize::from(context.is_some()));
+        params.insert("expression".to_owned(), Value::String(expression));
+        params.insert("returnByValue".to_owned(), Value::Bool(true));
+        params.insert("awaitPromise".to_owned(), Value::Bool(true));
+        params.insert("userGesture".to_owned(), Value::Bool(true));
         if let Some(id) = context {
-            params["contextId"] = json!(id);
+            params.insert("contextId".to_owned(), Value::from(id));
         }
-        let response = self.send_to(session, "Runtime.evaluate", params).await?;
+        let mut response = self
+            .send_to(session, "Runtime.evaluate", Value::Object(params))
+            .await?;
         if let Some(details) = response.get("exceptionDetails") {
             let description = details["exception"]["description"]
                 .as_str()
                 .or_else(|| details["text"].as_str())
                 .unwrap_or("script error");
-            return Err(map_script_error(label, description));
+            let label_text = label();
+            return Err(map_script_error(&label_text, description));
         }
-        Ok(response["result"]["value"].clone())
+        Ok(response
+            .get_mut("result")
+            .and_then(|result| result.get_mut("value"))
+            .map_or(Value::Null, Value::take))
     }
 
     async fn string_of(&self, expression: &str) -> Result<String, SeleniumBaseError> {
@@ -1870,20 +1916,24 @@ fn map_script_error(label: &str, description: &str) -> SeleniumBaseError {
     SeleniumBaseError::cdp_driver(description.lines().next().unwrap_or(description))
 }
 
-/// `expression` without the `return ` that starts its last line.
-pub(crate) fn without_final_return(expression: &str) -> String {
+fn without_final_return_cow(expression: &str) -> Cow<'_, str> {
     let expression = expression.trim();
     let (head, last) = match expression.rsplit_once('\n') {
         Some((head, last)) => (Some(head), last),
         None => (None, expression),
     };
     let Some(rest) = last.trim().strip_prefix("return ") else {
-        return expression.to_owned();
+        return Cow::Borrowed(expression);
     };
     match head {
-        Some(head) => format!("{head}\n{rest}").trim().to_owned(),
-        None => rest.trim().to_owned(),
+        Some(head) => Cow::Owned(format!("{head}\n{rest}").trim().to_owned()),
+        None => Cow::Borrowed(rest.trim()),
     }
+}
+
+/// `expression` without the `return ` that starts its last line.
+pub(crate) fn without_final_return(expression: &str) -> String {
+    without_final_return_cow(expression).into_owned()
 }
 
 #[cfg(test)]

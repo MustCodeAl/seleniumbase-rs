@@ -1,9 +1,12 @@
 //! Statements: assignments, loops, conditions, `try` and `with` as Rust.
 
+use std::alloc::Allocator;
+
 use super::ast::{Arg, Expr, Handler, Stmt, StmtKind};
 use super::expr::CallHoist;
 use super::table::{K, TIMEOUT, typed};
-use super::tr::{Skip, Tr, Ty, bind, one_line, py_repr, quote, rust_ident};
+use super::tr::{Skip, Tr, Ty, bind_in, one_line, py_repr, quote, rust_ident};
+use crate::common::arena::ScratchArena;
 use crate::utilities::python_importer::ImportSeverity;
 
 /// First line of a statement's source for unconverted placeholder comments.
@@ -32,11 +35,11 @@ fn clean_single_pattern(part: &str) -> String {
     }
 }
 
-fn collect_pattern_vars(pat: &Expr, ty: &Ty, vars: &mut Vec<(String, Ty)>) {
+fn collect_pattern_vars<A: Allocator>(pat: &Expr<'_, A>, ty: &Ty, vars: &mut Vec<(String, Ty)>) {
     match pat {
         Expr::Name(name) => {
-            if name != "_" {
-                vars.push((name.clone(), ty.clone()));
+            if *name != "_" {
+                vars.push(((*name).to_owned(), ty.clone()));
             }
         }
         Expr::Tuple(items) | Expr::List(items) => {
@@ -60,7 +63,7 @@ fn collect_pattern_vars(pat: &Expr, ty: &Ty, vars: &mut Vec<(String, Ty)>) {
 }
 
 /// A statement that ends on its own line (no block of its own).
-fn is_simple(kind: &StmtKind) -> bool {
+fn is_simple<A: Allocator>(kind: &StmtKind<'_, A>) -> bool {
     !matches!(
         kind,
         StmtKind::If { .. }
@@ -83,12 +86,10 @@ const CONTEXT_MANAGERS: &[(&str, bool)] = &[
 const PLAYWRIGHT_RECEIVERS: &[&str] = &["page", "browser", "context", "p", "playwright"];
 
 /// Returns `Some(is_playwright)` when `func` is a known browser context manager call.
-fn context_manager_is_playwright(func: &Expr) -> Option<bool> {
+fn context_manager_is_playwright<A: Allocator>(func: &Expr<'_, A>) -> Option<bool> {
     let name = match func {
-        Expr::Name(name) => name.as_str(),
-        Expr::Attr(_, attr) if attr == "sync_playwright" || attr == "async_playwright" => {
-            attr.as_str()
-        }
+        Expr::Name(name) => *name,
+        Expr::Attr(_, attr) if *attr == "sync_playwright" || *attr == "async_playwright" => *attr,
         _ => return None,
     };
     CONTEXT_MANAGERS
@@ -96,9 +97,9 @@ fn context_manager_is_playwright(func: &Expr) -> Option<bool> {
         .find_map(|&(manager, is_pw)| (manager == name).then_some(is_pw))
 }
 
-impl Tr<'_> {
+impl<'src, A: Allocator> Tr<'_, 'src, A> {
     /// The statements of a block, with the comments between them.
-    pub(super) fn stmts(&mut self, list: &[Stmt]) {
+    pub(super) fn stmts(&mut self, list: &[Stmt<'src, A>]) {
         for stmt in list {
             self.flush_comments(stmt.line);
             self.stmt(stmt);
@@ -109,7 +110,7 @@ impl Tr<'_> {
     }
 
     /// The source of a statement, cut to its first line.
-    fn source_of(&self, stmt: &Stmt) -> String {
+    fn source_of(&self, stmt: &Stmt<'_, A>) -> String {
         self.source
             .get(stmt.span.0..stmt.span.1)
             .map(first_line)
@@ -117,7 +118,7 @@ impl Tr<'_> {
     }
 
     /// Emits a placeholder comment and diagnostic for an untranslated statement.
-    fn skip_stmt(&mut self, stmt: &Stmt, skip: &Skip) {
+    fn skip_stmt(&mut self, stmt: &Stmt<'_, A>, skip: &Skip) {
         let python = self.source_of(stmt);
         self.notes.clear();
         self.todo(stmt.line, skip, &python);
@@ -130,7 +131,7 @@ impl Tr<'_> {
         }
     }
 
-    fn stmt(&mut self, stmt: &Stmt) {
+    fn stmt(&mut self, stmt: &Stmt<'src, A>) {
         match &stmt.kind {
             StmtKind::Expr(expr) => self.expr_stmt(stmt, expr),
             StmtKind::Assign { targets, value } => self.assign(stmt, targets, value),
@@ -175,7 +176,7 @@ impl Tr<'_> {
         }
     }
 
-    fn skip_unhandled_stmt(&mut self, stmt: &Stmt) {
+    fn skip_unhandled_stmt(&mut self, stmt: &Stmt<'_, A>) {
         match &stmt.kind {
             StmtKind::Raise(_) => self.skip_stmt(stmt, &Skip::warn("`raise` is not translated")),
             StmtKind::FuncDef(def) => self.skip_stmt(
@@ -205,7 +206,12 @@ impl Tr<'_> {
         }
     }
 
-    fn match_stmt(&mut self, stmt: &Stmt, subject: &Expr, cases: &[super::ast::MatchCase]) {
+    fn match_stmt(
+        &mut self,
+        stmt: &Stmt<'src, A>,
+        subject: &Expr<'src, A>,
+        cases: &[super::ast::MatchCase<'src, A>],
+    ) {
         let val = match self.expr(subject) {
             Ok(v) => v,
             Err(skip) => {
@@ -233,7 +239,7 @@ impl Tr<'_> {
         self.emit("}");
     }
 
-    fn match_case(&mut self, case: &super::ast::MatchCase, subject_ty: &Ty) -> bool {
+    fn match_case(&mut self, case: &super::ast::MatchCase<'src, A>, subject_ty: &Ty) -> bool {
         self.scopes.push(std::collections::HashMap::new());
         let mut pattern_vars = Vec::new();
         collect_pattern_vars(&case.pattern, subject_ty, &mut pattern_vars);
@@ -262,17 +268,17 @@ impl Tr<'_> {
         is_wildcard
     }
 
-    fn translate_pattern(&mut self, pat: &Expr) -> String {
+    fn translate_pattern(&mut self, pat: &Expr<'src, A>) -> String {
         match pat {
             Expr::Name(name) => {
-                if name == "_" {
+                if *name == "_" {
                     "_".to_owned()
                 } else {
-                    name.clone()
+                    (*name).to_owned()
                 }
             }
             Expr::Str(s) => quote(s),
-            Expr::Num { text, .. } => text.clone(),
+            Expr::Num { text, .. } => text.as_ref().to_owned(),
             Expr::Bool(b) => b.to_string(),
             Expr::None => "None".to_owned(),
             Expr::Tuple(items) => {
@@ -300,7 +306,7 @@ impl Tr<'_> {
         }
     }
 
-    fn expr_stmt(&mut self, stmt: &Stmt, expr: &Expr) {
+    fn expr_stmt(&mut self, stmt: &Stmt<'src, A>, expr: &Expr<'src, A>) {
         let Expr::Call(func, args) = expr else {
             // A bare string is a docstring; anything else does nothing.
             if !matches!(expr, Expr::Str(_) | Expr::Name(_)) {
@@ -312,16 +318,12 @@ impl Tr<'_> {
         // `super().setUp()`, `BaseCase.main(..)`, and `browser.close()` have no Rust equal and
         // need none.
         let is_super = matches!(&**func, Expr::Attr(base, _)
-            if matches!(&**base, Expr::Call(inner, _) if matches!(&**inner, Expr::Name(n) if n == "super")));
-        if is_super
-            || func
-                .dotted()
-                .is_some_and(|path| path == ["BaseCase", "main"])
-        {
+            if matches!(&**base, Expr::Call(inner, _) if matches!(&**inner, Expr::Name(n) if *n == "super")));
+        if is_super || func.dotted_eq(&["BaseCase", "main"]) {
             return;
         }
-        if func.dotted().is_some_and(|path| path.ends_with(&["close"]))
-            && let Some(base) = func.dotted().and_then(|p| p.first().copied())
+        if func.dotted_ends_with("close")
+            && let Some(base) = func.dotted_root()
             && (self.receivers.contains(base)
                 || base == "browser"
                 || base == "page"
@@ -341,7 +343,7 @@ impl Tr<'_> {
         }
     }
 
-    fn assign(&mut self, stmt: &Stmt, targets: &[Expr], value: &Expr) {
+    fn assign(&mut self, stmt: &Stmt<'src, A>, targets: &[Expr<'src, A>], value: &Expr<'src, A>) {
         match targets {
             [Expr::Name(name)] => {
                 // `sb = sb_cdp.Chrome()` or Playwright launch makes the browser; the fixture did.
@@ -349,10 +351,10 @@ impl Tr<'_> {
                     || is_playwright_launch(value)
                     || is_playwright_new_page(value)
                 {
-                    self.receivers.insert(name.clone());
+                    self.receivers.insert((*name).to_owned());
                     return;
                 }
-                self.failed.insert(name.clone());
+                self.failed.insert((*name).to_owned());
 
                 let val = match self.value(value, CallHoist::KeepInline) {
                     Ok(val) if val.ty != Ty::Unit => val,
@@ -367,7 +369,7 @@ impl Tr<'_> {
                     }
                 };
                 self.flush_notes(stmt.line);
-                self.failed.remove(name);
+                self.failed.remove(*name);
 
                 self.bind_name(name, val.code, val.ty);
             }
@@ -380,7 +382,12 @@ impl Tr<'_> {
     }
 
     /// `a, b = x, y`.
-    fn assign_tuple(&mut self, stmt: &Stmt, names: &[Expr], value: &Expr) {
+    fn assign_tuple(
+        &mut self,
+        stmt: &Stmt<'src, A>,
+        names: &[Expr<'src, A>],
+        value: &Expr<'src, A>,
+    ) {
         let Expr::Tuple(values) = value else {
             let skip = Skip::warn("a tuple is assigned only from a tuple written out");
             self.skip_stmt(stmt, &skip);
@@ -399,7 +406,7 @@ impl Tr<'_> {
                 return;
             };
             match self.expr(value) {
-                Ok(val) => bound.push((name.clone(), val)),
+                Ok(val) => bound.push((*name, val)),
                 Err(skip) => {
                     self.skip_stmt(stmt, &skip);
                     return;
@@ -407,7 +414,7 @@ impl Tr<'_> {
             }
         }
         for (name, val) in bound {
-            self.bind_name(&name, val.code, val.ty);
+            self.bind_name(name, val.code, val.ty);
         }
     }
 
@@ -443,7 +450,13 @@ impl Tr<'_> {
         }
     }
 
-    fn aug_assign(&mut self, stmt: &Stmt, target: &Expr, op: &str, value: &Expr) {
+    fn aug_assign(
+        &mut self,
+        stmt: &Stmt<'src, A>,
+        target: &Expr<'src, A>,
+        op: &str,
+        value: &Expr<'src, A>,
+    ) {
         let Expr::Name(name) = target else {
             let skip = Skip::warn("this assignment target is not translated");
             self.skip_stmt(stmt, &skip);
@@ -482,7 +495,12 @@ impl Tr<'_> {
         self.emit(line);
     }
 
-    fn assert_stmt(&mut self, stmt: &Stmt, test: &Expr, message: Option<&Expr>) {
+    fn assert_stmt(
+        &mut self,
+        stmt: &Stmt<'src, A>,
+        test: &Expr<'src, A>,
+        message: Option<&Expr<'src, A>>,
+    ) {
         let condition = match self.condition(test) {
             Ok(condition) => condition,
             Err(skip) => {
@@ -505,7 +523,13 @@ impl Tr<'_> {
     }
 
     /// `if`, `elif` and `else`.
-    fn if_chain(&mut self, line: usize, test: &Expr, body: &[Stmt], orelse: &[Stmt]) {
+    fn if_chain(
+        &mut self,
+        line: usize,
+        test: &Expr<'src, A>,
+        body: &[Stmt<'src, A>],
+        orelse: &[Stmt<'src, A>],
+    ) {
         let mut test = test;
         let mut body = body;
         let mut orelse = orelse;
@@ -566,7 +590,13 @@ impl Tr<'_> {
         self.depth -= 1;
     }
 
-    fn while_stmt(&mut self, stmt: &Stmt, test: &Expr, body: &[Stmt], has_else: bool) {
+    fn while_stmt(
+        &mut self,
+        stmt: &Stmt<'src, A>,
+        test: &Expr<'src, A>,
+        body: &[Stmt<'src, A>],
+        has_else: bool,
+    ) {
         if has_else {
             let skip = Skip::warn("the else part of a loop is not translated");
             self.todo(stmt.line, &skip, "");
@@ -598,7 +628,14 @@ impl Tr<'_> {
         self.emit("}");
     }
 
-    fn for_stmt(&mut self, stmt: &Stmt, target: &Expr, iter: &Expr, body: &[Stmt], has_else: bool) {
+    fn for_stmt(
+        &mut self,
+        stmt: &Stmt<'src, A>,
+        target: &Expr<'src, A>,
+        iter: &Expr<'src, A>,
+        body: &[Stmt<'src, A>],
+        has_else: bool,
+    ) {
         if has_else {
             let skip = Skip::warn("the else part of a loop is not translated");
             self.todo(stmt.line, &skip, "");
@@ -621,11 +658,15 @@ impl Tr<'_> {
     }
 
     /// The pattern, the iterable and the names a `for` binds.
-    fn for_header(&mut self, target: &Expr, iter: &Expr) -> Result<ForHeader, Skip> {
+    fn for_header(
+        &mut self,
+        target: &Expr<'src, A>,
+        iter: &Expr<'src, A>,
+    ) -> Result<ForHeader, Skip> {
         // Translate Python `enumerate()` loops over a list.
         if let Expr::Call(func, args) = iter {
             if let (Expr::Name(function), [Arg::Pos(inner)]) = (&**func, args.as_slice()) {
-                if function == "enumerate" {
+                if *function == "enumerate" {
                     let Expr::Tuple(names) = target else {
                         return Err(Skip::warn("enumerate needs an (index, item) target"));
                     };
@@ -641,28 +682,20 @@ impl Tr<'_> {
                         pattern: format!("({index_rust}, {item_rust})"),
                         iterable: format!("{}.iter().enumerate()", list.operand()),
                         names: vec![
-                            (index.clone(), Ty::Int),
-                            (item.clone(), (**element).clone()),
+                            ((*index).to_owned(), Ty::Int),
+                            ((*item).to_owned(), (**element).clone()),
                         ],
                     });
                 }
-                if function == "range" {
+                if *function == "range" {
                     return self.range_header(target, std::slice::from_ref(inner));
                 }
             }
-            if let (Expr::Name(function), true) = (&**func, args.len() == 2)
-                && function == "range"
+            if let (Expr::Name(function), [Arg::Pos(first), Arg::Pos(second)]) =
+                (&**func, args.as_slice())
+                && *function == "range"
             {
-                let items: Vec<&Expr> = args
-                    .iter()
-                    .filter_map(|arg| match arg {
-                        Arg::Pos(value) => Some(value),
-                        _ => None,
-                    })
-                    .collect();
-                if items.len() == 2 {
-                    return self.range_header_of(target, &items);
-                }
+                return self.range_header_of(target, &[first, second]);
             }
         }
         let Expr::Name(name) = target else {
@@ -670,14 +703,18 @@ impl Tr<'_> {
         };
         // A list written out: `for x in ["a", "b"]`.
         if let Expr::List(items) | Expr::Tuple(items) = iter {
-            let mut codes = Vec::new();
-            for item in items {
-                codes.push(self.str_arg(item)?);
+            let mut iterable = String::from("[");
+            for (idx, item) in items.iter().enumerate() {
+                if idx > 0 {
+                    iterable.push_str(", ");
+                }
+                iterable.push_str(&self.str_arg(item)?);
             }
+            iterable.push(']');
             return Ok(ForHeader {
                 pattern: rust_ident(name),
-                iterable: format!("[{}]", codes.join(", ")),
-                names: vec![(name.clone(), Ty::Str)],
+                iterable,
+                names: vec![((*name).to_owned(), Ty::Str)],
             });
         }
         let list = self.expr(iter)?;
@@ -685,45 +722,58 @@ impl Tr<'_> {
             Ty::List(element) => Ok(ForHeader {
                 pattern: rust_ident(name),
                 iterable: format!("&{}", list.operand()),
-                names: vec![(name.clone(), (**element).clone())],
+                names: vec![((*name).to_owned(), (**element).clone())],
             }),
             _ => Err(Skip::warn("a loop is translated over a list or a range")),
         }
     }
 
-    fn range_header(&mut self, target: &Expr, args: &[Expr]) -> Result<ForHeader, Skip> {
-        let items: Vec<&Expr> = args.iter().collect();
-        self.range_header_of(target, &items)
+    fn range_header(
+        &mut self,
+        target: &Expr<'src, A>,
+        args: &[Expr<'src, A>],
+    ) -> Result<ForHeader, Skip> {
+        let [arg] = args else {
+            return Err(Skip::warn("range is translated with one or two bounds"));
+        };
+        self.range_header_of(target, &[arg])
     }
 
-    fn range_header_of(&mut self, target: &Expr, args: &[&Expr]) -> Result<ForHeader, Skip> {
+    fn range_header_of(
+        &mut self,
+        target: &Expr<'src, A>,
+        args: &[&Expr<'src, A>],
+    ) -> Result<ForHeader, Skip> {
         let Expr::Name(name) = target else {
             return Err(Skip::warn("this loop target is not translated"));
         };
-        let bounds: Vec<String> = args
-            .iter()
-            .map(|arg| self.argument(K::Int, arg))
-            .collect::<Result<_, _>>()?;
-        let iterable = match bounds.as_slice() {
-            [end] => format!("0..{end}"),
-            [start, end] => format!("{start}..{end}"),
+        let iterable = match args {
+            [end] => {
+                let end = self.argument(K::Int, end)?;
+                format!("0..{end}")
+            }
+            [start, end] => {
+                let start = self.argument(K::Int, start)?;
+                let end = self.argument(K::Int, end)?;
+                format!("{start}..{end}")
+            }
             _ => return Err(Skip::warn("range is translated with one or two bounds")),
         };
         Ok(ForHeader {
             pattern: rust_ident(name),
             iterable,
-            names: vec![(name.clone(), Ty::Int)],
+            names: vec![((*name).to_owned(), Ty::Int)],
         })
     }
 
     /// `try`/`except` as an async block whose result the handler looks at.
     fn try_stmt(
         &mut self,
-        stmt: &Stmt,
-        body: &[Stmt],
-        handlers: &[Handler],
-        orelse: &[Stmt],
-        finalbody: &[Stmt],
+        stmt: &Stmt<'src, A>,
+        body: &[Stmt<'src, A>],
+        handlers: &[Handler<'src, A>],
+        orelse: &[Stmt<'src, A>],
+        finalbody: &[Stmt<'src, A>],
     ) {
         let attempt = self.temp("attempt");
         self.emit(format!("let {attempt}: Result<()> = async {{"));
@@ -758,13 +808,13 @@ impl Tr<'_> {
                     .iter()
                     .all(|inner| matches!(inner.kind, StmtKind::Pass));
                 if !only_pass {
-                    let head = match &handler.name {
+                    let head = match handler.name {
                         Some(name) => format!("if let Err({}) = &{attempt} {{", rust_ident(name)),
                         None => format!("if {attempt}.is_err() {{"),
                     };
                     self.emit(head);
                     self.indented(|tr| {
-                        if let Some(name) = &handler.name {
+                        if let Some(name) = handler.name {
                             tr.declare(name, Ty::Unknown);
                         }
                         tr.stmts(&handler.body);
@@ -783,9 +833,14 @@ impl Tr<'_> {
 
     /// `with self.frame_switch(x):` as the call builder; other `with` blocks
     /// are kept without the context manager.
-    fn with_stmt(&mut self, stmt: &Stmt, items: &[(Expr, Option<Expr>)], body: &[Stmt]) {
+    fn with_stmt(
+        &mut self,
+        stmt: &Stmt<'src, A>,
+        items: &[(Expr<'src, A>, Option<Expr<'src, A>>)],
+        body: &[Stmt<'src, A>],
+    ) {
         if let [(Expr::Call(func, args), None)] = items
-            && self.receiver_method(func).as_deref() == Some("frame_switch")
+            && self.receiver_method(func) == Some("frame_switch")
         {
             self.frame_switch_stmt(stmt, args, body);
             return;
@@ -797,7 +852,7 @@ impl Tr<'_> {
                 self.cdp = true;
             }
             if let Some(Expr::Name(target_name)) = target {
-                self.receivers.insert(target_name.clone());
+                self.receivers.insert((*target_name).to_owned());
             }
             for receiver in PLAYWRIGHT_RECEIVERS {
                 self.receivers.insert((*receiver).to_owned());
@@ -812,15 +867,24 @@ impl Tr<'_> {
         self.stmts(body);
     }
 
-    fn frame_switch_stmt(&mut self, stmt: &Stmt, args: &[Arg], body: &[Stmt]) {
+    fn frame_switch_stmt(
+        &mut self,
+        stmt: &Stmt<'src, A>,
+        args: &[Arg<'src, A>],
+        body: &[Stmt<'src, A>],
+    ) {
         let params = [typed("frame", K::Frame), TIMEOUT];
-        let frame = bind(&params, args)
-            .and_then(|bound| self.rust_arguments(&params, &bound))
-            .map(|rust_args| rust_args.join(", "));
+        let scratch = ScratchArena::<512>::new();
+        let frame = bind_in(&params, args, scratch.allocator()).and_then(|bound| {
+            let mut out = String::from("sb.frame_switch(");
+            let _ = self.write_rust_arguments(&params, &bound, &mut out)?;
+            out.push(')');
+            Ok(out)
+        });
         match frame {
             Ok(frame) => {
                 self.flush_notes(stmt.line);
-                self.emit(format!("sb.frame_switch({frame})"));
+                self.emit(frame);
                 self.depth += 1;
                 self.emit(".run(async |sb| {");
                 self.indented(|tr| {
@@ -847,16 +911,16 @@ struct ForHeader {
 }
 
 /// `sb_cdp.Chrome(..)`: the call that makes a pure CDP browser.
-pub(super) fn is_chrome_constructor(expr: &Expr) -> bool {
-    matches!(expr, Expr::Call(func, _) if func.dotted().is_some_and(|path| path == ["sb_cdp", "Chrome"]))
+pub(super) fn is_chrome_constructor<A: Allocator>(expr: &Expr<'_, A>) -> bool {
+    matches!(expr, Expr::Call(func, _) if func.dotted_eq(&["sb_cdp", "Chrome"]))
 }
 
 /// A call that launches a Playwright browser (`p.chromium.launch(...)`).
-pub(super) fn is_playwright_launch(expr: &Expr) -> bool {
-    matches!(expr, Expr::Call(func, _) if func.dotted().is_some_and(|path| path.ends_with(&["launch"])))
+pub(super) fn is_playwright_launch<A: Allocator>(expr: &Expr<'_, A>) -> bool {
+    matches!(expr, Expr::Call(func, _) if func.dotted_ends_with("launch"))
 }
 
 /// A call that creates a Playwright page (`browser.new_page(...)`).
-pub(super) fn is_playwright_new_page(expr: &Expr) -> bool {
-    matches!(expr, Expr::Call(func, _) if func.dotted().is_some_and(|path| path.ends_with(&["new_page"]) || path.ends_with(&["newPage"])))
+pub(super) fn is_playwright_new_page<A: Allocator>(expr: &Expr<'_, A>) -> bool {
+    matches!(expr, Expr::Call(func, _) if func.dotted_ends_with("new_page") || func.dotted_ends_with("newPage"))
 }

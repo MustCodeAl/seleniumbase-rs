@@ -1,4 +1,4 @@
-use scraper::{Html, Selector};
+use scraper::Selector;
 
 use crate::api::html_inspector::*;
 

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use serde::Serialize;
+use serde::ser::SerializeSeq;
 use serde_json::{Value, json};
 
 use super::core::{TabCore, trace_masked, trace_no_detail};
@@ -74,12 +75,79 @@ struct Located {
     chain: Vec<Step>,
 }
 
+/// Inline-first locator step chain so single-step locators make zero heap allocations.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StepChain {
+    first: Step,
+    rest: Vec<Step>,
+}
+
+impl StepChain {
+    const fn single(first: Step) -> Self {
+        Self {
+            first,
+            rest: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, step: Step) {
+        self.rest.push(step);
+    }
+
+    fn last(&self) -> &Step {
+        self.rest.last().unwrap_or(&self.first)
+    }
+
+    fn last_mut(&mut self) -> &mut Step {
+        self.rest.last_mut().unwrap_or(&mut self.first)
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &Step> {
+        std::iter::once(&self.first).chain(self.rest.iter())
+    }
+
+    fn to_vec(&self) -> Vec<Step> {
+        let mut steps = Vec::with_capacity(1 + self.rest.len());
+        steps.push(self.first.clone());
+        steps.extend(self.rest.iter().cloned());
+        steps
+    }
+}
+
+impl Serialize for StepChain {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut seq = serializer.serialize_seq(Some(1 + self.rest.len()))?;
+        seq.serialize_element(&self.first)?;
+        for step in &self.rest {
+            seq.serialize_element(step)?;
+        }
+        seq.end()
+    }
+}
+
+/// Serializes `chain` directly between `prefix` and `suffix_parts` in a single buffer.
+fn build_chain_script(
+    chain: &impl Serialize,
+    prefix: &str,
+    suffix_parts: &[&str],
+) -> Result<String, SeleniumBaseError> {
+    let suffix_len: usize = suffix_parts.iter().map(|part| part.len()).sum();
+    let mut bytes = Vec::with_capacity(prefix.len() + 128 + suffix_len);
+    bytes.extend_from_slice(prefix.as_bytes());
+    serde_json::to_writer(&mut bytes, chain)?;
+    for part in suffix_parts {
+        bytes.extend_from_slice(part.as_bytes());
+    }
+    String::from_utf8(bytes)
+        .map_err(|err| SeleniumBaseError::cdp_driver(format!("invalid UTF-8 script: {err}")))
+}
+
 /// Leaf locator bound to [`TabCore`] so expectations, resilient locators, and
 /// `Locator` share logic without mutual cycles with `Page`.
 #[derive(Debug, Clone)]
 pub(crate) struct LocatorCore {
     tab: TabCore,
-    chain: Vec<Step>,
+    chain: StepChain,
     timeout: Duration,
     strict: bool,
 }
@@ -91,18 +159,27 @@ impl fmt::Display for LocatorCore {
                 f.write_str(" >> ")?;
             }
             write!(f, "{}", step.selector)?;
-            let mut modifiers = Vec::new();
-            if step.visible {
-                modifiers.push("visible".to_owned());
-            }
-            if let Some(nth) = step.nth {
-                modifiers.push(format!("nth={nth}"));
-            }
-            if step.last {
-                modifiers.push("last".to_owned());
-            }
-            if !modifiers.is_empty() {
-                write!(f, " [{}]", modifiers.join(", "))?;
+            if step.visible || step.nth.is_some() || step.last {
+                f.write_str(" [")?;
+                let mut wrote = false;
+                if step.visible {
+                    f.write_str("visible")?;
+                    wrote = true;
+                }
+                if let Some(nth) = step.nth {
+                    if wrote {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "nth={nth}")?;
+                    wrote = true;
+                }
+                if step.last {
+                    if wrote {
+                        f.write_str(", ")?;
+                    }
+                    f.write_str("last")?;
+                }
+                f.write_str("]")?;
             }
         }
         Ok(())
@@ -114,7 +191,7 @@ impl LocatorCore {
         let timeout = tab.timeout();
         Self {
             tab,
-            chain: vec![Step::new(selector)],
+            chain: StepChain::single(Step::new(selector)),
             strict: false,
             timeout,
         }
@@ -194,9 +271,7 @@ impl LocatorCore {
 
     fn narrowed(&self, change: impl FnOnce(&mut Step)) -> Self {
         let mut next = self.clone();
-        if let Some(step) = next.chain.last_mut() {
-            change(step);
-        }
+        change(next.chain.last_mut());
         next
     }
 
@@ -206,10 +281,6 @@ impl LocatorCore {
 
     fn keyboard(&self) -> Keyboard {
         Keyboard::new(self.tab.clone())
-    }
-
-    fn chain_json(&self) -> Result<String, SeleniumBaseError> {
-        Ok(serde_json::to_string(&self.chain)?)
     }
 
     async fn traced<T>(
@@ -228,42 +299,43 @@ impl LocatorCore {
         Ok(value)
     }
 
-    fn element_script(chain: &str, body: &str) -> String {
-        format!("(() => {{ const el = __sbcdp.one({chain}); {body} }})()")
-    }
-
     async fn run_element(
         &self,
         body: &str,
         origin: FrameOrigin,
     ) -> Result<(Value, Point), SeleniumBaseError> {
         self.check_strict().await?;
-        self.eval(
-            |chain| Self::element_script(chain, body),
+        self.eval_script(
+            "(() => { const el = __sbcdp.one(",
+            &["); ", body, " })()"],
             || Err(SeleniumBaseError::element_not_found(self.to_string())),
             origin,
         )
         .await
     }
 
-    async fn eval(
+    async fn eval_script(
         &self,
-        build: impl Fn(&str) -> String,
+        prefix: &str,
+        suffix_parts: &[&str],
         empty: impl FnOnce() -> Result<Value, SeleniumBaseError>,
         origin: FrameOrigin,
     ) -> Result<(Value, Point), SeleniumBaseError> {
-        let label = self.to_string();
         match self
             .tab
-            .eval_labelled(&label, &build(&self.chain_json()?))
+            .eval_lazy_with(
+                || self.to_string(),
+                || build_chain_script(&self.chain, prefix, suffix_parts),
+            )
             .await
         {
             Err(error) if is_frames_request(&error) => {}
             other => return other.map(|value| (value, Point::default())),
         }
+        let label = self.to_string();
         let mut gone = None;
         for _ in 0..FRAME_ATTEMPTS {
-            match self.in_frame(&label, &build, origin).await {
+            match self.in_frame(&label, prefix, suffix_parts, origin).await {
                 Ok(Some(found)) => return Ok(found),
                 Ok(None) => return empty().map(|value| (value, Point::default())),
                 Err(error) if is_frame_gone(&error) => gone = Some(error),
@@ -278,11 +350,12 @@ impl LocatorCore {
     async fn in_frame(
         &self,
         label: &str,
-        build: &impl Fn(&str) -> String,
+        prefix: &str,
+        suffix_parts: &[&str],
         origin: FrameOrigin,
     ) -> Result<Option<(Value, Point)>, SeleniumBaseError> {
         let Some(found) = self
-            .locate(frames::main_scope(&self.tab), self.chain.clone(), 0)
+            .locate(frames::main_scope(&self.tab), self.chain.to_vec(), 0)
             .await?
         else {
             return Ok(None);
@@ -291,7 +364,7 @@ impl LocatorCore {
             if matches!(origin, FrameOrigin::Include) {
                 frames::reveal_scope(&self.tab, &found.scope).await?;
             }
-            let script = build(&serde_json::to_string(&found.chain)?);
+            let script = build_chain_script(&found.chain, prefix, suffix_parts)?;
             let value = frames::eval_in(&self.tab, &found.scope, label, &script).await?;
             let at = if matches!(origin, FrameOrigin::Include) && value.get("state").is_none() {
                 frames::settle_scope(&self.tab, &found.scope).await?;
@@ -356,15 +429,13 @@ impl LocatorCore {
     }
 
     async fn check_strict(&self) -> Result<(), SeleniumBaseError> {
-        let picked = self
-            .chain
-            .last()
-            .is_some_and(|step| step.nth.is_some() || step.last);
+        let last = self.chain.last();
+        let picked = last.nth.is_some() || last.last;
         if !self.strict || picked {
             return Ok(());
         }
         let count = self
-            .count_in_frames(frames::main_scope(&self.tab), self.chain.clone(), 0)
+            .count_in_frames(frames::main_scope(&self.tab), self.chain.to_vec(), 0)
             .await?;
         if count > 1 {
             return Err(SeleniumBaseError::strict_mode_violation(
@@ -417,9 +488,10 @@ impl LocatorCore {
 
     pub(crate) async fn count(&self) -> Result<usize, SeleniumBaseError> {
         let (count, _) = self
-            .eval(
-                |chain| format!("__sbcdp.resolve({chain}).length"),
-                || Ok(json!(0)),
+            .eval_script(
+                "__sbcdp.resolve(",
+                &[").length"],
+                || Ok(Value::from(0)),
                 FrameOrigin::Skip,
             )
             .await?;
@@ -430,16 +502,21 @@ impl LocatorCore {
     }
 
     pub(crate) async fn is_in_state(&self, state: State) -> Result<bool, SeleniumBaseError> {
-        let probe = |chain: &str| match state {
-            State::Present => format!("__sbcdp.resolve({chain}).length > 0"),
-            State::Absent => format!("__sbcdp.resolve({chain}).length === 0"),
-            State::Visible => format!("__sbcdp.resolve({chain}).some(__sbcdp.visible)"),
-            State::Hidden => format!("!__sbcdp.resolve({chain}).some(__sbcdp.visible)"),
+        let (prefix, suffix) = match state {
+            State::Present => ("__sbcdp.resolve(", ").length > 0"),
+            State::Absent => ("__sbcdp.resolve(", ").length === 0"),
+            State::Visible => ("__sbcdp.resolve(", ").some(__sbcdp.visible)"),
+            State::Hidden => ("!__sbcdp.resolve(", ").some(__sbcdp.visible)"),
         };
         let none = matches!(state, State::Absent | State::Hidden);
         self.check_strict().await?;
         let (answer, _) = self
-            .eval(probe, || Ok(Value::Bool(none)), FrameOrigin::Skip)
+            .eval_script(
+                prefix,
+                &[suffix],
+                || Ok(Value::Bool(none)),
+                FrameOrigin::Skip,
+            )
             .await?;
         Ok(answer == Value::Bool(true))
     }
@@ -482,16 +559,12 @@ impl LocatorCore {
         }
     }
 
-    fn actionable_center_script(chain: &str) -> String {
-        format!(
-            "(() => {{ \
-                const els = __sbcdp.resolve({chain}); \
-                if (els.length === 0) return {{ state: 'absent' }}; \
-                if (!els.some(__sbcdp.visible)) return {{ state: 'hidden' }}; \
-                return __sbcdp.center(els[0]); \
-            }})()"
-        )
-    }
+    const ACTIONABLE_CENTER_PREFIX: &'static str = "(() => { const els = __sbcdp.resolve(";
+    const ACTIONABLE_CENTER_SUFFIX: &'static str = "); \
+        if (els.length === 0) return { state: 'absent' }; \
+        if (!els.some(__sbcdp.visible)) return { state: 'hidden' }; \
+        return __sbcdp.center(els[0]); \
+    })()";
 
     fn parse_actionable_probe(value: &Value, origin: Point) -> ActionableProbe {
         match value.get("state").and_then(Value::as_str) {
@@ -517,8 +590,9 @@ impl LocatorCore {
                 async move {
                     self.check_strict().await?;
                     let (value, origin) = self
-                        .eval(
-                            Self::actionable_center_script,
+                        .eval_script(
+                            Self::ACTIONABLE_CENTER_PREFIX,
+                            &[Self::ACTIONABLE_CENTER_SUFFIX],
                             || Ok(json!({ "state": "absent" })),
                             FrameOrigin::Include,
                         )
@@ -579,9 +653,10 @@ impl LocatorCore {
 
     pub(crate) async fn infos(&self) -> Result<Vec<ElementInfo>, SeleniumBaseError> {
         let (value, _) = self
-            .eval(
-                |chain| format!("__sbcdp.resolve({chain}).map(__sbcdp.info)"),
-                || Ok(json!([])),
+            .eval_script(
+                "__sbcdp.resolve(",
+                &[").map(__sbcdp.info)"],
+                || Ok(Value::Array(Vec::new())),
                 FrameOrigin::Skip,
             )
             .await?;
@@ -898,10 +973,9 @@ impl LocatorCore {
         let name = serde_json::to_string(name)?;
         let value = serde_json::to_string(value)?;
         self.check_strict().await?;
-        self.eval(
-            |chain| {
-                format!("__sbcdp.resolve({chain}).forEach(e => e.setAttribute({name}, {value}))")
-            },
+        self.eval_script(
+            "__sbcdp.resolve(",
+            &[").forEach(e => e.setAttribute(", &name, ", ", &value, "))"],
             || Ok(Value::Null),
             FrameOrigin::Skip,
         )
@@ -911,8 +985,9 @@ impl LocatorCore {
 
     pub(crate) async fn remove(&self) -> Result<(), SeleniumBaseError> {
         self.check_strict().await?;
-        self.eval(
-            |chain| format!("__sbcdp.resolve({chain}).forEach(e => e.remove())"),
+        self.eval_script(
+            "__sbcdp.resolve(",
+            &[").forEach(e => e.remove())"],
             || Ok(Value::Null),
             FrameOrigin::Skip,
         )
