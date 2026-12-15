@@ -271,7 +271,12 @@ fn a_switch_turned_off_on_the_builder_beats_the_config_in_either_order() {
         seleniumbase_rs::browser::options::LaunchSwitch::DarkMode,
         true,
     );
-    let dark = "--enable-features=WebContentsForceDark".to_owned();
+    let has_dark = |arguments: &[String]| {
+        arguments.iter().any(|arg| {
+            arg.strip_prefix("--enable-features=")
+                .is_some_and(|list| list.split(',').any(|f| f == "WebContentsForceDark"))
+        })
+    };
     for builder in [
         LaunchOptions::builder()
             .dark_mode(false)
@@ -284,14 +289,14 @@ fn a_switch_turned_off_on_the_builder_beats_the_config_in_either_order() {
             .build()
             .unwrap()
             .browser_args(Path::new("/tmp/profile"));
-        assert!(!arguments.contains(&dark), "{arguments:?}");
+        assert!(!has_dark(&arguments), "{arguments:?}");
     }
     let from_config = LaunchOptions::builder()
         .browser_config(&config)
         .build()
         .unwrap()
         .browser_args(Path::new("/tmp/profile"));
-    assert!(from_config.contains(&dark), "{from_config:?}");
+    assert!(has_dark(&from_config), "{from_config:?}");
 }
 
 #[test]

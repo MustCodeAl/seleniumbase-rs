@@ -11,8 +11,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex as StdMutex};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine as _;
 use serde::de::DeserializeOwned;
@@ -237,6 +237,12 @@ pub(super) struct Inner {
     /// Cached browser-level `User-Agent` from `Browser.getVersion`, avoiding a
     /// renderer `Runtime.evaluate("navigator.userAgent")` round trip per tab.
     pub(super) browser_user_agent: StdMutex<Option<String>>,
+    /// One-shot cached initial target id set during `start_core` so the
+    /// immediate `browser.default_page()` skips a duplicate `Target.getTargets`.
+    pub(super) initial_target_id: StdMutex<Option<String>>,
+    /// Resolved local Chrome binary path for locally launched browsers, used to
+    /// reuse `Browser.getVersion` across launches of the same binary.
+    pub(super) binary_path: StdMutex<Option<PathBuf>>,
     /// Whether browser-wide headless stealth (`Emulation.updateScreen` +
     /// `Browser.setPermission`) has already been applied on this browser.
     pub(super) headless_stealth_applied: AtomicBool,
@@ -362,6 +368,8 @@ impl BrowserCore {
                 traces: StdMutex::new(HashMap::new()),
                 open_dialogs: StdMutex::new(HashMap::new()),
                 browser_user_agent: StdMutex::new(None),
+                initial_target_id: StdMutex::new(None),
+                binary_path: StdMutex::new(None),
                 headless_stealth_applied: AtomicBool::new(false),
                 auto_attach_started: AtomicBool::new(false),
                 #[cfg(feature = "plugins")]
@@ -659,6 +667,11 @@ impl BrowserCore {
     pub(crate) fn forget_page(&self, id: &str) {
         let removed = locked(&self.inner.sessions).remove(id);
         locked(&self.inner.known_pages).retain(|seen| seen != id);
+        let mut initial = locked(&self.inner.initial_target_id);
+        if initial.as_deref() == Some(id) {
+            *initial = None;
+        }
+        drop(initial);
         #[cfg(feature = "plugins")]
         locked(&self.inner.tab_contexts).remove(id);
 
@@ -964,8 +977,7 @@ impl BrowserCore {
         &self,
         dir: &Path,
     ) -> Result<PathBuf, SeleniumBaseError> {
-        tokio::fs::create_dir_all(dir).await?;
-        let absolute = plain_path(tokio::fs::canonicalize(dir).await?);
+        let absolute = resolve_download_dir(dir).await?;
         self.execute(
             "Browser.setDownloadBehavior",
             json!({ "behavior": "allow", "downloadPath": absolute, "eventsEnabled": true }),
@@ -1154,12 +1166,28 @@ impl BrowserCore {
         if let Some(cached) = locked(&self.inner.browser_user_agent).clone() {
             return cached;
         }
+        let local_binary = (!self.inner.attached.load(Ordering::Relaxed))
+            .then(|| locked(&self.inner.binary_path).clone())
+            .flatten();
+        let binary_key = match local_binary.as_deref() {
+            Some(path) => binary_ua_key(path).await,
+            None => None,
+        };
+        if let Some(key) = binary_key.as_ref()
+            && let Some(cached) = locked(binary_ua_cache()).get(key).cloned()
+        {
+            *locked(&self.inner.browser_user_agent) = Some(cached.clone());
+            return cached;
+        }
         if let Ok(ver) = self.execute("Browser.getVersion", json!({})).await
             && let Some(ua) = ver.get("userAgent").and_then(Value::as_str)
             && !ua.is_empty()
         {
             let owned = ua.to_owned();
             *locked(&self.inner.browser_user_agent) = Some(owned.clone());
+            if let Some(key) = binary_key {
+                store_binary_user_agent(key, &owned);
+            }
             return owned;
         }
         match self
@@ -1299,6 +1327,56 @@ impl BrowserCore {
         };
         tokio::join!(display, permission);
     }
+}
+
+/// Resolves and creates the downloads directory, caching the canonical path for
+/// the default `./downloaded_files` folder per working directory to avoid
+/// repeated `create_dir_all` + `canonicalize` blocking-pool hops on launch.
+async fn resolve_download_dir(dir: &Path) -> Result<PathBuf, SeleniumBaseError> {
+    if dir == Path::new(DEFAULT_DOWNLOAD_DIR)
+        && let Ok(cwd) = std::env::current_dir()
+    {
+        static DEFAULT_DIR_CACHE: OnceLock<StdMutex<Option<(PathBuf, PathBuf)>>> = OnceLock::new();
+        let cache = DEFAULT_DIR_CACHE.get_or_init(|| StdMutex::new(None));
+        let cached = locked(cache).clone();
+        if let Some((cached_cwd, cached_abs)) = cached
+            && cached_cwd == cwd
+            && matches!(tokio::fs::try_exists(&cached_abs).await, Ok(true))
+        {
+            return Ok(cached_abs);
+        }
+        tokio::fs::create_dir_all(dir).await?;
+        let absolute = plain_path(tokio::fs::canonicalize(dir).await?);
+        *locked(cache) = Some((cwd, absolute.clone()));
+        return Ok(absolute);
+    }
+    tokio::fs::create_dir_all(dir).await?;
+    Ok(plain_path(tokio::fs::canonicalize(dir).await?))
+}
+
+type BinaryUaKey = (PathBuf, u64, Option<SystemTime>);
+
+fn binary_ua_cache() -> &'static StdMutex<HashMap<BinaryUaKey, String>> {
+    static CACHE: OnceLock<StdMutex<HashMap<BinaryUaKey, String>>> = OnceLock::new();
+    CACHE.get_or_init(|| StdMutex::new(HashMap::new()))
+}
+
+async fn binary_ua_key(path: &Path) -> Option<BinaryUaKey> {
+    match tokio::fs::metadata(path).await {
+        Ok(meta) => Some((path.to_path_buf(), meta.len(), meta.modified().ok())),
+        Err(error) => {
+            tracing::debug!(%error, path = %path.display(), "could not stat Chrome binary for UA cache");
+            None
+        }
+    }
+}
+
+fn store_binary_user_agent(key: BinaryUaKey, user_agent: &str) {
+    let mut cache = locked(binary_ua_cache());
+    if cache.len() >= 16 {
+        cache.clear();
+    }
+    cache.insert(key, user_agent.to_owned());
 }
 
 /// Low-level shared state of an isolated browser context.

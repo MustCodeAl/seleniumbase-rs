@@ -241,8 +241,9 @@ impl LaunchOptions {
         &self.plugins
     }
 
-    /// Baseline Chromium startup, stealth, and compositor flags passed on every launch.
-    const BASELINE_CHROME_ARGS: [&str; 17] = [
+    /// Baseline Chromium startup, stealth, compositor, and screenshot flags
+    /// passed on every launch.
+    const BASELINE_CHROME_ARGS: [&str; 28] = [
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-search-engine-choice-screen",
@@ -253,13 +254,55 @@ impl LaunchOptions {
         "--disable-renderer-backgrounding",
         "--disable-ipc-flooding-protection",
         "--disable-component-update",
+        "--disable-component-extensions-with-background-pages",
+        "--disable-client-side-phishing-detection",
         "--disable-default-apps",
         "--disable-sync",
         "--disable-hang-monitor",
+        "--disable-field-trial-config",
+        "--disable-breakpad",
+        "--disable-crash-reporter",
+        "--disable-stack-profiler",
+        "--disable-popup-blocking",
+        "--disable-prompt-on-repost",
+        "--allow-pre-commit-input",
+        "--force-color-profile=srgb",
+        "--optimization-guide-performance-class=8",
         "--metrics-recording-only",
         "--no-service-autorun",
         "--password-store=basic",
         "--use-mock-keychain",
+    ];
+
+    /// Additional flags applied when running headless.
+    const HEADLESS_CHROME_ARGS: [&str; 3] = ["--headless=new", "--hide-scrollbars", "--mute-audio"];
+
+    /// Chromium features disabled by default (matching Playwright and Puppeteer
+    /// defaults to eliminate paint holding, startup background services, and
+    /// headed Omnibox/Lens/Cast initialization overhead).
+    const DEFAULT_DISABLED_FEATURES: [&str; 14] = [
+        "Translate",
+        "AcceptCHFrame",
+        "AvoidUnnecessaryBeforeUnloadCheckSync",
+        "DestroyProfileOnBrowserClose",
+        "LensOverlay",
+        "MediaRouter",
+        "OptimizationHints",
+        "PaintHolding",
+        "NetworkTimeServiceQuerying",
+        "AimEnabled",
+        "PreconnectToSearch",
+        "WebUIReloadButton",
+        "WebUIOmniboxPopup",
+        "WebUIOmniboxAimPopup",
+    ];
+
+    /// Chromium features enabled by default (`CDPScreenshotNewSurface` for fast
+    /// CDP screenshot capture and `SkipListAccountsWithoutGaiaCookies` to skip
+    /// startup Gaia requests).
+    const DEFAULT_ENABLED_FEATURES: [&str; 2] = [
+        "CDPScreenshotNewSurface",
+        "SkipListAccountsWithoutGaiaCookies",
     ];
 
     /// The command-line arguments Chrome will be started with.
@@ -298,13 +341,17 @@ impl LaunchOptions {
                 .map(|flag| (*flag).to_owned()),
         );
         // Chrome keeps only the last `--disable-features`, so there is one:
-        // the library's own entry and the ones plugins ask for.
+        // the library's own entries and the ones plugins/callers ask for.
         args.push(format!(
             "--disable-features={}",
-            feature_list(&["Translate"], &disable_features)
+            feature_list(&Self::DEFAULT_DISABLED_FEATURES, &disable_features)
         ));
-        if self.is_headless() {
-            args.push("--headless=new".to_owned());
+        if headless {
+            args.extend(
+                Self::HEADLESS_CHROME_ARGS
+                    .iter()
+                    .map(|flag| (*flag).to_owned()),
+            );
         }
         match self.mode {
             ProfileMode::Standard => {}
@@ -323,12 +370,10 @@ impl LaunchOptions {
         if let Some(policy) = self.webrtc {
             args.push(crate::base::options::webrtc_chrome_flag(policy).to_owned());
         }
-        if !enable_features.is_empty() {
-            args.push(format!(
-                "--enable-features={}",
-                feature_list(&[], &enable_features)
-            ));
-        }
+        args.push(format!(
+            "--enable-features={}",
+            feature_list(&Self::DEFAULT_ENABLED_FEATURES, &enable_features)
+        ));
         if !host_resolver_rules.is_empty() {
             args.push(format!(
                 "--host-resolver-rules={}",
@@ -369,6 +414,11 @@ impl LaunchOptions {
             // Branded Chrome ignores `--load-extension` since version 137; this
             // switch lets `Extensions.loadUnpacked` load them instead.
             args.push("--enable-unsafe-extension-debugging".to_owned());
+        } else if !extra_args
+            .iter()
+            .any(|arg| arg.starts_with("--load-extension"))
+        {
+            args.push("--disable-extensions".to_owned());
         }
         args.extend(extra_args);
         // The first page the browser opens.

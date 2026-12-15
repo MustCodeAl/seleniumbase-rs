@@ -123,9 +123,10 @@ fn an_alias_of_a_row_is_the_same_flag() {
 
     assert!(run.output.status.success(), "{}", stderr(&run.output));
     assert!(
-        run.args()
-            .iter()
-            .any(|arg| arg == "--enable-features=WebContentsForceDark"),
+        run.args().iter().any(|arg| {
+            arg.strip_prefix("--enable-features=")
+                .is_some_and(|list| list.split(',').any(|f| f == "WebContentsForceDark"))
+        }),
         "{:?}",
         run.args()
     );
@@ -156,11 +157,10 @@ fn the_settings_file_may_use_dashes_and_aliases_for_its_keys() {
 
     assert!(run.output.status.success(), "{}", stderr(&run.output));
     assert!(run.blocks_images());
-    assert!(
-        run.args()
-            .iter()
-            .any(|arg| arg == "--enable-features=WebContentsForceDark")
-    );
+    assert!(run.args().iter().any(|arg| {
+        arg.strip_prefix("--enable-features=")
+            .is_some_and(|list| list.split(',').any(|f| f == "WebContentsForceDark"))
+    }));
 }
 
 #[test]

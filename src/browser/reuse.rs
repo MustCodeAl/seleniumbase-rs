@@ -739,7 +739,11 @@ impl AttachClient {
 
 fn http_client(timeout: Duration) -> reqwest::Result<reqwest::Client> {
     crate::install_tls_provider();
-    reqwest::Client::builder().timeout(timeout).build()
+    reqwest::Client::builder()
+        .timeout(timeout)
+        .tcp_nodelay(true)
+        .pool_max_idle_per_host(8)
+        .build()
 }
 
 /// Whether `request` asks for a new session: a `POST` to `.../session`.

@@ -31,6 +31,7 @@ use types::{STARTUP_POLL_INTERVAL, VERSION_PROBE_TIMEOUT};
 
 /// A running browser and the DevTools endpoint it published.
 pub(crate) struct LaunchedBrowser {
+    pub(crate) binary: PathBuf,
     pub(crate) child: Child,
     pub(crate) port: u16,
     pub(crate) ws_url: String,
@@ -227,6 +228,7 @@ pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, S
     )
     .await?;
     Ok(LaunchedBrowser {
+        binary,
         child,
         port,
         ws_url: format!("ws://127.0.0.1:{port}{path}"),

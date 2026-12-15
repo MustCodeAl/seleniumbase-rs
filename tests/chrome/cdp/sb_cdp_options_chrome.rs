@@ -223,7 +223,7 @@ async fn the_switches_reach_the_command_line_of_the_browser() {
     browser.close().await.expect("Chrome closes");
 
     for want in [
-        "--enable-features=WebContentsForceDark",
+        "WebContentsForceDark",
         "--disable-web-security",
         "--host-resolver-rules=MAP never.test 127.0.0.1",
         "TranslateUI",
@@ -233,6 +233,7 @@ async fn the_switches_reach_the_command_line_of_the_browser() {
             "{want} is missing from {arguments}"
         );
     }
+    assert!(arguments.contains("--enable-features="), "{arguments}");
     assert!(arguments.contains("--disable-features="), "{arguments}");
 }
 

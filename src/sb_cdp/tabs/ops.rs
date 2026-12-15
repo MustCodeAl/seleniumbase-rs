@@ -126,6 +126,16 @@ async fn attach_tab_core_with(
 
 /// Returns the first tab core, opening a blank one if none exists.
 pub(super) async fn default_tab_core(browser: &BrowserCore) -> Result<TabCore, SeleniumBaseError> {
+    if let Some(id) = locked(&browser.inner().initial_target_id).take()
+        && let Some(session) = locked(&browser.inner().sessions).get(&id).cloned()
+    {
+        return Ok(TabCore::new(
+            browser.clone(),
+            id.into(),
+            session,
+            DEFAULT_TIMEOUT,
+        ));
+    }
     match browser.list_pages().await?.into_iter().next() {
         Some(info) => {
             let injection = if !browser.inner().attached.load(Ordering::Relaxed)
@@ -427,6 +437,7 @@ async fn launch_once_core(options: &LaunchOptions) -> Result<BrowserCore, Seleni
         options.clone(),
     );
     *locked(&core.inner().display) = launched.display;
+    *locked(&core.inner().binary_path) = Some(launched.binary);
 
     start_core(&core).await?;
     Ok(core)
@@ -487,6 +498,7 @@ async fn start_core(core: &BrowserCore) -> Result<(), SeleniumBaseError> {
         core.use_default_download_dir(Path::new(DEFAULT_DOWNLOAD_DIR)),
     );
     let tab = tab_result?;
+    *locked(&core.inner().initial_target_id) = Some(tab.data().id.to_string());
     if let Some(url) = &core.inner().options.url {
         goto_tab(&tab, url).await?;
     }

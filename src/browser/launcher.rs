@@ -452,6 +452,17 @@ async fn ensure_chromedriver_binary() -> Result<PathBuf, SeleniumBaseError> {
         return Ok(found);
     }
 
+    // Reuse a version-matched chromedriver from CHROMEDRIVER_PATH or PATH
+    // before downloading a duplicate binary over the network.
+    if let Some(candidate) = find_downloaded_or_on_path_async(DriverProgram::Chromedriver).await
+        && candidate != existing
+    {
+        let driver_major = binary_major(&candidate).await;
+        if let Some(found) = chromedriver_fit(&candidate, driver_major, browser) {
+            return Ok(found);
+        }
+    }
+
     let attempts: &[Option<u32>] = if browser.is_some() {
         &[browser, None]
     } else {
