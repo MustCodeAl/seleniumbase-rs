@@ -31,6 +31,7 @@ def _engine(
     scale: float,
     rss_mib: float,
     *,
+    mode: str = "headless",
     include_cdp_extras: bool = False,
     notes: list[str] | None = None,
 ) -> dict[str, object]:
@@ -98,6 +99,7 @@ def _engine(
         "framework_version": framework_version,
         "runtime_version": "1.100.1",
         "protocol": protocol,
+        "mode": mode,
         "status": "ok",
         "notes": notes or [],
         "operations": ops,
@@ -337,6 +339,192 @@ class UpdateBenchmarksDocTests(unittest.TestCase):
             _write_json(dup_dir, "b.json", payload)
             with self.assertRaises(ValueError):
                 ubd.load_bench_dataset(dup_dir)
+
+            bad_mode_dir = tmp / "bad_mode"
+            _write_json(
+                bad_mode_dir,
+                "bad.json",
+                {
+                    "schema_version": 1,
+                    "engines": [
+                        _engine(
+                            "rust_sb_cdp",
+                            "Rust `sb_cdp`",
+                            "rust",
+                            "seleniumbase-rs",
+                            "0.17.0",
+                            "cdp",
+                            1.0,
+                            7.9,
+                            mode="invalid-mode",
+                        )
+                    ],
+                },
+            )
+            with self.assertRaises(ValueError):
+                ubd.load_bench_dataset(bad_mode_dir)
+
+    def test_separates_headless_and_headed_modes_without_mixing(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = pathlib.Path(raw_tmp)
+            bench_dir = self._build_sample_dir(tmp)
+            _write_json(
+                bench_dir,
+                "rust_cdp_headed.json",
+                {
+                    "schema_version": 1,
+                    "environment": {"os": "linux", "mode": "headed"},
+                    "engines": [
+                        _engine(
+                            "rust_sb_cdp",
+                            "Rust `sb_cdp`",
+                            "rust",
+                            "seleniumbase-rs",
+                            "0.17.0",
+                            "cdp",
+                            2.0,
+                            9.1,
+                            mode="headed",
+                            include_cdp_extras=True,
+                        )
+                    ],
+                },
+            )
+            _write_json(
+                bench_dir,
+                "python_frameworks_headed.json",
+                {
+                    "schema_version": 1,
+                    "environment": {"python_version": "3.14.0", "mode": "headed"},
+                    "engines": [
+                        _engine(
+                            "python_sb_cdp",
+                            "Python `sb_cdp`",
+                            "python",
+                            "seleniumbase",
+                            "4.60.2",
+                            "cdp",
+                            20.0,
+                            64.0,
+                            mode="headed",
+                        ),
+                        _engine(
+                            "python_sb_webdriver",
+                            "Python `SB` (WebDriver)",
+                            "python",
+                            "seleniumbase",
+                            "4.60.2",
+                            "webdriver",
+                            35.0,
+                            71.5,
+                            mode="headed",
+                        ),
+                    ],
+                },
+            )
+            _write_json(
+                bench_dir,
+                "js_frameworks_both.json",
+                {
+                    "schema_version": 1,
+                    "environment": {"node_version": "24.0.0", "mode": "both"},
+                    "engines": [
+                        _engine(
+                            "js_puppeteer",
+                            "JS Puppeteer",
+                            "javascript",
+                            "puppeteer-core",
+                            "24.0.0",
+                            "cdp",
+                            4.0,
+                            92.0,
+                            mode="headless",
+                        ),
+                        _engine(
+                            "js_puppeteer",
+                            "JS Puppeteer",
+                            "javascript",
+                            "puppeteer-core",
+                            "24.0.0",
+                            "cdp",
+                            6.0,
+                            104.5,
+                            mode="headed",
+                        ),
+                    ],
+                },
+            )
+
+            benchmarks_mdx = tmp / "benchmarks.mdx"
+            benchmarks_mdx.write_text(
+                "# Benchmarks\n\n"
+                "{/* bench:START:multi-engine-matrix */}\nold headless\n{/* bench:END:multi-engine-matrix */}\n\n"
+                "{/* bench:START:headed_comparison */}\nold headed\n{/* bench:END:headed_comparison */}\n",
+                encoding="utf-8",
+            )
+
+            code, _ = ubd.sync_files(bench_dir, [benchmarks_mdx], write=True)
+            self.assertEqual(code, 0)
+            rendered = benchmarks_mdx.read_text(encoding="utf-8")
+
+            headless_block = rendered.split("{/* bench:START:multi-engine-matrix */}")[1].split(
+                "{/* bench:END:multi-engine-matrix */}"
+            )[0]
+            headed_block = rendered.split("{/* bench:START:headed_comparison */}")[1].split(
+                "{/* bench:END:headed_comparison */}"
+            )[0]
+
+            # Headless block uses scale=1.0 (0.40 ms locator_count, 7.9 MiB RSS) and includes JS Playwright.
+            self.assertIn("**0.40 ms**", headless_block)
+            self.assertIn("**7.9 MiB**", headless_block)
+            self.assertIn("JS Playwright", headless_block)
+            self.assertIn("92.0 MiB", headless_block)
+            self.assertNotIn("9.1 MiB", headless_block)
+            self.assertNotIn("104.5 MiB", headless_block)
+
+            # Headed block uses scale=2.0 (0.80 ms locator_count, 9.1 MiB RSS) and excludes headless-only JS Playwright.
+            self.assertIn("**0.80 ms**", headed_block)
+            self.assertIn("**9.1 MiB**", headed_block)
+            self.assertIn("104.5 MiB", headed_block)
+            self.assertNotIn("JS Playwright", headed_block)
+            self.assertNotIn("7.9 MiB", headed_block)
+
+    def test_headless_only_dataset_preserves_headed_placeholder(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = pathlib.Path(raw_tmp)
+            bench_dir = self._build_sample_dir(tmp)
+            benchmarks_mdx = tmp / "benchmarks.mdx"
+            benchmarks_mdx.write_text(
+                "{/* bench:START:multi-engine-matrix */}\nold\n{/* bench:END:multi-engine-matrix */}\n\n"
+                "{/* bench:START:headed_comparison */}\nPending headed run.\n{/* bench:END:headed_comparison */}\n",
+                encoding="utf-8",
+            )
+
+            code, _ = ubd.sync_files(bench_dir, [benchmarks_mdx], write=True)
+            self.assertEqual(code, 0)
+            rendered = benchmarks_mdx.read_text(encoding="utf-8")
+            self.assertIn("Rust `BaseCase` (WebDriver)", rendered)
+            self.assertIn("Pending headed run.", rendered)
+
+    def test_marker_only_check_mode_validates_repo_docs_and_rejects_malformed(self) -> None:
+        self.assertEqual(ubd.main(["--check"]), 0)
+
+        with self.assertRaises(ValueError):
+            ubd.validate_mdx_markers("{/* bench:END:readme-summary */}\n")
+
+        with self.assertRaises(ValueError):
+            ubd.validate_mdx_markers(
+                "{/* bench:START:multi-engine-matrix */}\n"
+                "{/* bench:START:headed_comparison */}\n"
+                "{/* bench:END:headed_comparison */}\n"
+                "{/* bench:END:multi-engine-matrix */}\n"
+            )
+
+        with self.assertRaises(ValueError):
+            ubd.validate_mdx_markers(
+                "{/* bench:START:readme-summary */}\n{/* bench:END:readme-summary */}\n"
+                "{/* bench:START:readme-summary */}\n{/* bench:END:readme-summary */}\n"
+            )
 
 
 if __name__ == "__main__":

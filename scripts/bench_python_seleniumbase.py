@@ -55,6 +55,11 @@ RUN_COUNTS = {
 }
 
 ENGINE_IDS = ("sb_cdp", "sb_webdriver", "playwright", "selenium")
+MODE_CHOICES = ("headless", "headed", "both")
+
+
+def _env_flag_truthy(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 class _FixtureHandler(BaseHTTPRequestHandler):
@@ -181,6 +186,7 @@ def _skipped_entry(
     framework: str,
     protocol: str,
     reason: str,
+    mode: str = "headless",
 ) -> dict[str, Any]:
     return {
         "id": engine_id,
@@ -190,6 +196,7 @@ def _skipped_entry(
         "framework_version": "unavailable",
         "runtime_version": platform.python_version(),
         "protocol": protocol,
+        "mode": mode,
         "status": "skipped",
         "skip_reason": reason,
         "notes": [],
@@ -204,6 +211,7 @@ def _failed_entry(
     framework: str,
     protocol: str,
     error: Exception,
+    mode: str = "headless",
 ) -> dict[str, Any]:
     return {
         "id": engine_id,
@@ -213,6 +221,7 @@ def _failed_entry(
         "framework_version": "unknown",
         "runtime_version": platform.python_version(),
         "protocol": protocol,
+        "mode": mode,
         "status": "error",
         "skip_reason": str(error),
         "notes": [],
@@ -221,12 +230,13 @@ def _failed_entry(
     }
 
 
-def bench_pure_cdp(url: str, binary: str | None) -> dict[str, Any]:
+def bench_pure_cdp(url: str, binary: str | None, headed: bool = False) -> dict[str, Any]:
+    mode = "headed" if headed else "headless"
     try:
         import seleniumbase  # type: ignore[import-not-found]
         from seleniumbase import sb_cdp  # type: ignore[import-not-found]
     except ImportError as exc:
-        print("## Python SeleniumBase - Pure CDP (`sb_cdp.Chrome`)\n")
+        print(f"## Python SeleniumBase - Pure CDP (`sb_cdp.Chrome`, {mode})\n")
         print(f"Skipped: `seleniumbase` is not installed ({exc}).\n")
         return _skipped_entry(
             "python_sb_cdp",
@@ -234,14 +244,15 @@ def bench_pure_cdp(url: str, binary: str | None) -> dict[str, Any]:
             "seleniumbase",
             "cdp",
             str(exc),
+            mode=mode,
         )
 
     version = package_version("seleniumbase", seleniumbase)
-    print("## Python SeleniumBase - Pure CDP (`sb_cdp.Chrome`)\n")
+    print(f"## Python SeleniumBase - Pure CDP (`sb_cdp.Chrome`, {mode})\n")
     print("| Operation | Runs | Median | p95 | Fastest |")
     print("| --- | ---: | ---: | ---: | ---: |")
 
-    kwargs: dict[str, object] = {"headless": True}
+    kwargs: dict[str, object] = {"headless": not headed}
     if binary:
         kwargs["binary_location"] = binary
 
@@ -313,6 +324,7 @@ def bench_pure_cdp(url: str, binary: str | None) -> dict[str, Any]:
         "framework_version": version,
         "runtime_version": platform.python_version(),
         "protocol": "cdp",
+        "mode": mode,
         "status": "ok",
         "notes": [
             "Default Python sb_cdp click() and open() helpers include built-in settling sleeps."
@@ -326,10 +338,11 @@ def bench_pure_cdp(url: str, binary: str | None) -> dict[str, Any]:
     }
 
 
-def bench_sb_webdriver(url: str, binary: str | None) -> dict[str, Any]:
+def bench_sb_webdriver(url: str, binary: str | None, headed: bool = False) -> dict[str, Any]:
+    mode = "headed" if headed else "headless"
     chromedriver = find_chromedriver_binary()
     if not chromedriver:
-        print("## Python SeleniumBase - WebDriver (`SB`)\n")
+        print(f"## Python SeleniumBase - WebDriver (`SB`, {mode})\n")
         print("Skipped: `chromedriver` / `chromium-driver` not found on `PATH`.\n")
         return _skipped_entry(
             "python_sb_webdriver",
@@ -337,13 +350,14 @@ def bench_sb_webdriver(url: str, binary: str | None) -> dict[str, Any]:
             "seleniumbase",
             "webdriver",
             "chromedriver not found on PATH",
+            mode=mode,
         )
 
     try:
         import seleniumbase  # type: ignore[import-not-found]
         from seleniumbase import SB  # type: ignore[import-not-found]
     except ImportError as exc:
-        print("## Python SeleniumBase - WebDriver (`SB`)\n")
+        print(f"## Python SeleniumBase - WebDriver (`SB`, {mode})\n")
         print(f"Skipped: `seleniumbase` is not installed ({exc}).\n")
         return _skipped_entry(
             "python_sb_webdriver",
@@ -351,14 +365,15 @@ def bench_sb_webdriver(url: str, binary: str | None) -> dict[str, Any]:
             "seleniumbase",
             "webdriver",
             str(exc),
+            mode=mode,
         )
 
     version = package_version("seleniumbase", seleniumbase)
-    print("## Python SeleniumBase - WebDriver (`SB(headless=True)`)\n")
+    print(f"## Python SeleniumBase - WebDriver (`SB(headless={not headed})`, {mode})\n")
     print("| Operation | Runs | Median | p95 | Fastest |")
     print("| --- | ---: | ---: | ---: | ---: |")
 
-    kwargs: dict[str, object] = {"headless": True}
+    kwargs: dict[str, object] = {"headless": not headed}
     if binary:
         kwargs["binary_location"] = binary
 
@@ -426,6 +441,7 @@ def bench_sb_webdriver(url: str, binary: str | None) -> dict[str, Any]:
         "framework_version": version,
         "runtime_version": platform.python_version(),
         "protocol": "webdriver",
+        "mode": mode,
         "status": "ok",
         "notes": [],
         "operations": ops,
@@ -437,11 +453,12 @@ def bench_sb_webdriver(url: str, binary: str | None) -> dict[str, Any]:
     }
 
 
-def bench_playwright_python(url: str, binary: str | None) -> dict[str, Any]:
+def bench_playwright_python(url: str, binary: str | None, headed: bool = False) -> dict[str, Any]:
+    mode = "headed" if headed else "headless"
     try:
         from playwright.sync_api import sync_playwright  # type: ignore[import-not-found]
     except ImportError as exc:
-        print("## Python Playwright (`playwright.sync_api`)\n")
+        print(f"## Python Playwright (`playwright.sync_api`, {mode})\n")
         print(f"Skipped: `playwright` is not installed ({exc}).\n")
         return _skipped_entry(
             "python_playwright",
@@ -449,10 +466,11 @@ def bench_playwright_python(url: str, binary: str | None) -> dict[str, Any]:
             "playwright",
             "playwright",
             str(exc),
+            mode=mode,
         )
 
     version = package_version("playwright")
-    print("## Python Playwright (`playwright.sync_api`)\n")
+    print(f"## Python Playwright (`playwright.sync_api`, {mode})\n")
     print("| Operation | Runs | Median | p95 | Fastest |")
     print("| --- | ---: | ---: | ---: | ---: |")
 
@@ -460,7 +478,7 @@ def bench_playwright_python(url: str, binary: str | None) -> dict[str, Any]:
     if os.environ.get("CI"):
         launch_args.extend(["--no-sandbox", "--disable-dev-shm-usage"])
 
-    launch_kwargs: dict[str, Any] = {"headless": True}
+    launch_kwargs: dict[str, Any] = {"headless": not headed}
     if launch_args:
         launch_kwargs["args"] = launch_args
     if binary:
@@ -538,6 +556,7 @@ def bench_playwright_python(url: str, binary: str | None) -> dict[str, Any]:
         "framework_version": version,
         "runtime_version": platform.python_version(),
         "protocol": "playwright",
+        "mode": mode,
         "status": "ok",
         "notes": [],
         "operations": ops,
@@ -549,13 +568,18 @@ def bench_playwright_python(url: str, binary: str | None) -> dict[str, Any]:
     }
 
 
-def _make_raw_selenium_driver(binary: str | None, chromedriver: str | None) -> Any:
+def _make_raw_selenium_driver(
+    binary: str | None,
+    chromedriver: str | None,
+    headed: bool = False,
+) -> Any:
     from selenium import webdriver  # type: ignore[import-not-found]
     from selenium.webdriver.chrome.options import Options  # type: ignore[import-not-found]
     from selenium.webdriver.chrome.service import Service  # type: ignore[import-not-found]
 
     opts = Options()
-    opts.add_argument("--headless=new")
+    if not headed:
+        opts.add_argument("--headless=new")
     if os.environ.get("CI"):
         opts.add_argument("--no-sandbox")
         opts.add_argument("--disable-dev-shm-usage")
@@ -568,10 +592,11 @@ def _make_raw_selenium_driver(binary: str | None, chromedriver: str | None) -> A
     return webdriver.Chrome(options=opts)
 
 
-def bench_raw_selenium(url: str, binary: str | None) -> dict[str, Any]:
+def bench_raw_selenium(url: str, binary: str | None, headed: bool = False) -> dict[str, Any]:
+    mode = "headed" if headed else "headless"
     chromedriver = find_chromedriver_binary()
     if not chromedriver:
-        print("## Python Selenium (raw WebDriver)\n")
+        print(f"## Python Selenium (raw WebDriver, {mode})\n")
         print("Skipped: `chromedriver` / `chromium-driver` not found on `PATH`.\n")
         return _skipped_entry(
             "python_selenium",
@@ -579,13 +604,14 @@ def bench_raw_selenium(url: str, binary: str | None) -> dict[str, Any]:
             "selenium",
             "webdriver",
             "chromedriver not found on PATH",
+            mode=mode,
         )
 
     try:
         import selenium  # type: ignore[import-not-found]
         from selenium.webdriver.common.by import By  # type: ignore[import-not-found]
     except ImportError as exc:
-        print("## Python Selenium (raw WebDriver)\n")
+        print(f"## Python Selenium (raw WebDriver, {mode})\n")
         print(f"Skipped: `selenium` is not installed ({exc}).\n")
         return _skipped_entry(
             "python_selenium",
@@ -593,10 +619,11 @@ def bench_raw_selenium(url: str, binary: str | None) -> dict[str, Any]:
             "selenium",
             "webdriver",
             str(exc),
+            mode=mode,
         )
 
     version = package_version("selenium", selenium)
-    print("## Python Selenium (raw WebDriver)\n")
+    print(f"## Python Selenium (raw WebDriver, {mode})\n")
     print("| Operation | Runs | Median | p95 | Fastest |")
     print("| --- | ---: | ---: | ---: | ---: |")
 
@@ -604,7 +631,7 @@ def bench_raw_selenium(url: str, binary: str | None) -> dict[str, Any]:
     startups: list[float] = []
     for _ in range(RUN_COUNTS["launch_first_page"]):
         started = time.perf_counter()
-        driver = _make_raw_selenium_driver(binary, chromedriver)
+        driver = _make_raw_selenium_driver(binary, chromedriver, headed=headed)
         try:
             driver.get(url)
             startups.append(time.perf_counter() - started)
@@ -613,7 +640,7 @@ def bench_raw_selenium(url: str, binary: str | None) -> dict[str, Any]:
     ops["launch_first_page"] = print_row("Launch + first page loaded", startups)
 
     rss_before = current_rss_mib()
-    driver = _make_raw_selenium_driver(binary, chromedriver)
+    driver = _make_raw_selenium_driver(binary, chromedriver, headed=headed)
     try:
         driver.get(url)
         rss_after = current_rss_mib()
@@ -676,6 +703,7 @@ def bench_raw_selenium(url: str, binary: str | None) -> dict[str, Any]:
         "framework_version": version,
         "runtime_version": platform.python_version(),
         "protocol": "webdriver",
+        "mode": mode,
         "status": "ok",
         "notes": [],
         "operations": ops,
@@ -685,6 +713,14 @@ def bench_raw_selenium(url: str, binary: str | None) -> dict[str, Any]:
             "after_ops": round(rss_end, 1),
         },
     }
+
+
+def _resolve_modes(args: argparse.Namespace) -> list[str]:
+    if args.mode is not None:
+        return ["headless", "headed"] if args.mode == "both" else [args.mode]
+    if args.headed or _env_flag_truthy("SB_BENCH_HEADED"):
+        return ["headed"]
+    return ["headless"]
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -704,20 +740,34 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=list(ENGINE_IDS),
         help="Subset of Python engines to run (default: all four).",
     )
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--mode",
+        choices=MODE_CHOICES,
+        default=None,
+        help="Browser display mode to benchmark: headless, headed, or both (default: headless, or headed if SB_BENCH_HEADED=1).",
+    )
+    mode_group.add_argument(
+        "--headed",
+        action="store_true",
+        help="Run in headed browser mode (shorthand for --mode headed).",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
+    modes = _resolve_modes(args)
+    env_mode = modes[0] if len(modes) == 1 else "both"
     binary = find_chrome_binary()
 
     print("# Python Browser Automation Benchmark\n")
     print(
         f"Python {platform.python_version()}, "
-        f"{os.cpu_count() or 0} cores, binary={binary or 'auto'}.\n"
+        f"{os.cpu_count() or 0} cores, mode={env_mode}, binary={binary or 'auto'}.\n"
     )
 
-    runners: dict[str, tuple[str, str, str, Callable[[str, str | None], dict[str, Any]]]] = {
+    runners: dict[str, tuple[str, str, str, Callable[[str, str | None, bool], dict[str, Any]]]] = {
         "sb_cdp": ("python_sb_cdp", "Python `sb_cdp`", "cdp", bench_pure_cdp),
         "sb_webdriver": ("python_sb_webdriver", "Python `SB` (WebDriver)", "webdriver", bench_sb_webdriver),
         "playwright": ("python_playwright", "Python Playwright", "playwright", bench_playwright_python),
@@ -727,14 +777,16 @@ def main(argv: list[str] | None = None) -> int:
     engines: list[dict[str, Any]] = []
     server, url = serve_fixture()
     try:
-        for key in args.engines:
-            engine_id, label, protocol, fn = runners[key]
-            framework = "seleniumbase" if key.startswith("sb_") else key
-            try:
-                engines.append(fn(url, binary))
-            except Exception as exc:  # noqa: BLE001
-                print(f"{label} benchmark failed: {exc}\n", file=sys.stderr)
-                engines.append(_failed_entry(engine_id, label, framework, protocol, exc))
+        for mode in modes:
+            headed = mode == "headed"
+            for key in args.engines:
+                engine_id, label, protocol, fn = runners[key]
+                framework = "seleniumbase" if key.startswith("sb_") else key
+                try:
+                    engines.append(fn(url, binary, headed))
+                except Exception as exc:  # noqa: BLE001
+                    print(f"{label} ({mode}) benchmark failed: {exc}\n", file=sys.stderr)
+                    engines.append(_failed_entry(engine_id, label, framework, protocol, exc, mode=mode))
     finally:
         server.shutdown()
         server.server_close()
@@ -749,6 +801,7 @@ def main(argv: list[str] | None = None) -> int:
                 "cpu_cores": os.cpu_count() or 0,
                 "python_version": platform.python_version(),
                 "chrome_binary": binary or "auto",
+                "mode": env_mode,
             },
             "engines": engines,
         }

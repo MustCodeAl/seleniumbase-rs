@@ -30,7 +30,9 @@ DEFAULT_BENCHMARKS_MDX = ROOT / "docs" / "why-rust" / "benchmarks.mdx"
 DEFAULT_README_MDX = ROOT / "docs" / "README.mdx"
 
 MARKER_START_RE = re.compile(r"\{/\*\s*bench:START:([A-Za-z0-9_-]+)\s*\*/\}")
+MARKER_END_RE = re.compile(r"\{/\*\s*bench:END:([A-Za-z0-9_-]+)\s*\*/\}")
 MARKER_END_TEMPLATE = "{{/* bench:END:{section_id} */}}"
+VALID_MODES: tuple[str, ...] = ("headless", "headed")
 
 ENGINE_ORDER: tuple[str, ...] = (
     "rust_sb_cdp",
@@ -78,9 +80,15 @@ README_OPERATIONS: tuple[tuple[str, str], ...] = (
 
 @dataclasses.dataclass(frozen=True)
 class BenchDataset:
-    engines: dict[str, dict[str, Any]]
+    engines: dict[tuple[str, str], dict[str, Any]]
     environments: dict[str, dict[str, Any]]
     source_files: tuple[str, ...]
+
+    def engine(self, engine_id: str, mode: str = "headless") -> dict[str, Any] | None:
+        return self.engines.get((engine_id, mode))
+
+    def has_mode(self, mode: str) -> bool:
+        return any(entry_mode == mode for _, entry_mode in self.engines)
 
 
 def format_latency_ms(ms: float, bold: bool = False) -> str:
@@ -109,6 +117,16 @@ def format_ratio(baseline_ms: float | None, candidate_ms: float | None, suffix: 
     return f"{inv:.1f}x slower"
 
 
+def _entry_mode(entry: dict[str, Any], path: pathlib.Path) -> str:
+    raw_mode = entry.get("mode", "headless")
+    if not isinstance(raw_mode, str) or raw_mode not in VALID_MODES:
+        raise ValueError(
+            f"{path}: invalid engine mode {raw_mode!r} for {entry.get('id')!r} "
+            f"(expected one of {', '.join(VALID_MODES)})"
+        )
+    return raw_mode
+
+
 def _validate_report_payload(payload: dict[str, Any], path: pathlib.Path) -> None:
     schema_version = payload.get("schema_version")
     if schema_version != 1:
@@ -119,13 +137,14 @@ def _validate_report_payload(payload: dict[str, Any], path: pathlib.Path) -> Non
     for entry in engines:
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
             raise ValueError(f"{path}: each engine entry must be a dict with string `id`")
+        _entry_mode(entry, path)
 
 
 def load_bench_dataset(input_dir: pathlib.Path) -> BenchDataset:
     if not input_dir.is_dir():
         raise FileNotFoundError(f"Benchmark input directory does not exist: {input_dir}")
 
-    engines: dict[str, dict[str, Any]] = {}
+    engines: dict[tuple[str, str], dict[str, Any]] = {}
     environments: dict[str, dict[str, Any]] = {}
     source_files: list[str] = []
 
@@ -140,11 +159,13 @@ def load_bench_dataset(input_dir: pathlib.Path) -> BenchDataset:
             environments[json_path.stem] = env
         for entry in raw["engines"]:
             engine_id = entry["id"]
-            if engine_id in engines:
+            mode = _entry_mode(entry, json_path)
+            key = (engine_id, mode)
+            if key in engines:
                 raise ValueError(
-                    f"Duplicate engine id {engine_id!r} found in {json_path.name}"
+                    f"Duplicate engine id {engine_id!r} (mode={mode!r}) found in {json_path.name}"
                 )
-            engines[engine_id] = entry
+            engines[key] = entry
 
     return BenchDataset(
         engines=engines,
@@ -180,10 +201,14 @@ def _engine_rss(engine: dict[str, Any] | None, key: str = "one_browser") -> floa
     return None
 
 
-def _ordered_engines(dataset: BenchDataset, candidate_ids: tuple[str, ...]) -> list[dict[str, Any]]:
+def _ordered_engines(
+    dataset: BenchDataset,
+    candidate_ids: tuple[str, ...],
+    mode: str = "headless",
+) -> list[dict[str, Any]]:
     ordered: list[dict[str, Any]] = []
     for engine_id in candidate_ids:
-        entry = dataset.engines.get(engine_id)
+        entry = dataset.engine(engine_id, mode)
         if entry is not None and entry.get("status") == "ok":
             ordered.append(entry)
     return ordered
@@ -205,12 +230,14 @@ def _best_row_value(values: list[float | None]) -> float | None:
     return min(present)
 
 
-def render_rust_vs_python_section(dataset: BenchDataset) -> str:
-    rust_cdp = dataset.engines.get("rust_sb_cdp")
-    py_cdp = dataset.engines.get("python_sb_cdp")
-    py_wd = dataset.engines.get("python_sb_webdriver")
+def render_rust_vs_python_section(dataset: BenchDataset, mode: str = "headless") -> str:
+    rust_cdp = dataset.engine("rust_sb_cdp", mode)
+    py_cdp = dataset.engine("python_sb_cdp", mode)
+    py_wd = dataset.engine("python_sb_webdriver", mode)
     if not (rust_cdp and rust_cdp.get("status") == "ok"):
-        raise ValueError("Missing ok `rust_sb_cdp` benchmark result for rust-vs-python section")
+        raise ValueError(
+            f"Missing ok `rust_sb_cdp` ({mode}) benchmark result for rust-vs-python section"
+        )
 
     lines = [
         "| Operation | Runs | Rust `sb_cdp` | Python `sb_cdp` | Python `SB` (WebDriver) | vs. Python `sb_cdp` | vs. Python `SB` |",
@@ -247,10 +274,12 @@ def render_rust_vs_python_section(dataset: BenchDataset) -> str:
     return "\n".join(lines)
 
 
-def render_multi_engine_matrix_section(dataset: BenchDataset) -> str:
-    engines = _ordered_engines(dataset, ENGINE_ORDER)
+def render_multi_engine_matrix_section(dataset: BenchDataset, mode: str = "headless") -> str:
+    engines = _ordered_engines(dataset, ENGINE_ORDER, mode=mode)
     if not engines:
-        raise ValueError("No successful engine results found to render multi-engine-matrix")
+        raise ValueError(
+            f"No successful {mode} engine results found to render multi-engine-matrix"
+        )
 
     headers = ["Operation", "Runs", *(_column_label(e) for e in engines)]
     aligns = ["---", "---:", *("---:" for _ in engines)]
@@ -294,7 +323,7 @@ def render_multi_engine_matrix_section(dataset: BenchDataset) -> str:
             if isinstance(note, str) and note.strip():
                 notes.append(f"- **{_column_label(engine)}:** {note.strip()}")
     for engine_id in ENGINE_ORDER:
-        entry = dataset.engines.get(engine_id)
+        entry = dataset.engine(engine_id, mode)
         if entry is not None and entry.get("status") != "ok":
             reason = str(entry.get("skip_reason") or entry.get("status") or "unavailable")
             notes.append(f"- **{_column_label(entry)}:** {entry.get('status')} ({reason})")
@@ -305,10 +334,10 @@ def render_multi_engine_matrix_section(dataset: BenchDataset) -> str:
     return "\n".join(lines)
 
 
-def render_rust_cdp_linux_section(dataset: BenchDataset) -> str:
-    rust_cdp = dataset.engines.get("rust_sb_cdp")
+def render_rust_cdp_linux_section(dataset: BenchDataset, mode: str = "headless") -> str:
+    rust_cdp = dataset.engine("rust_sb_cdp", mode)
     if not (rust_cdp and rust_cdp.get("status") == "ok"):
-        raise ValueError("Missing ok `rust_sb_cdp` entry for rust-cdp-linux section")
+        raise ValueError(f"Missing ok `rust_sb_cdp` ({mode}) entry for rust-cdp-linux section")
 
     lines = [
         "### One tab, one command at a time",
@@ -380,11 +409,11 @@ def render_rust_cdp_linux_section(dataset: BenchDataset) -> str:
     return "\n".join(lines)
 
 
-def render_readme_summary_section(dataset: BenchDataset) -> str:
-    rust_cdp = dataset.engines.get("rust_sb_cdp")
-    py_wd = dataset.engines.get("python_sb_webdriver")
+def render_readme_summary_section(dataset: BenchDataset, mode: str = "headless") -> str:
+    rust_cdp = dataset.engine("rust_sb_cdp", mode)
+    py_wd = dataset.engine("python_sb_webdriver", mode)
     if not (rust_cdp and rust_cdp.get("status") == "ok"):
-        raise ValueError("Missing ok `rust_sb_cdp` entry for readme-summary section")
+        raise ValueError(f"Missing ok `rust_sb_cdp` ({mode}) entry for readme-summary section")
 
     py_ver = str(py_wd.get("framework_version", "latest")) if py_wd else "latest"
     lines = [
@@ -410,12 +439,103 @@ def render_readme_summary_section(dataset: BenchDataset) -> str:
     return "\n".join(lines)
 
 
-SECTION_RENDERERS = {
-    "rust-vs-python": render_rust_vs_python_section,
-    "multi-engine-matrix": render_multi_engine_matrix_section,
-    "rust-cdp-linux": render_rust_cdp_linux_section,
-    "readme-summary": render_readme_summary_section,
+def render_headed_comparison_section(dataset: BenchDataset) -> str:
+    return render_multi_engine_matrix_section(dataset, mode="headed")
+
+
+def render_headed_rust_vs_python_section(dataset: BenchDataset) -> str:
+    return render_rust_vs_python_section(dataset, mode="headed")
+
+
+def render_headed_rust_cdp_linux_section(dataset: BenchDataset) -> str:
+    return render_rust_cdp_linux_section(dataset, mode="headed")
+
+
+SECTION_SPECS = {
+    "rust-vs-python": ("headless", render_rust_vs_python_section),
+    "multi-engine-matrix": ("headless", render_multi_engine_matrix_section),
+    "rust-cdp-linux": ("headless", render_rust_cdp_linux_section),
+    "readme-summary": ("headless", render_readme_summary_section),
+    "headed_comparison": ("headed", render_headed_comparison_section),
+    "headed_rust_vs_python": ("headed", render_headed_rust_vs_python_section),
+    "headed_rust_cdp_linux": ("headed", render_headed_rust_cdp_linux_section),
 }
+
+SECTION_RENDERERS = {
+    section_id: renderer for section_id, (_, renderer) in SECTION_SPECS.items()
+}
+
+
+def validate_mdx_markers(text: str, file_label: str = "document.mdx") -> list[str]:
+    """Validate balanced `{/* bench:START:<id> */}` ... `{/* bench:END:<id> */}` markers."""
+    lines = text.splitlines()
+    found_ids: list[str] = []
+    seen_ids: set[str] = set()
+    open_section: tuple[str, int] | None = None
+
+    for line_no, line in enumerate(lines, start=1):
+        start_match = MARKER_START_RE.search(line)
+        end_match = MARKER_END_RE.search(line)
+        if start_match and end_match:
+            raise ValueError(
+                f"{file_label}:{line_no}: bench START and END markers must be on separate lines"
+            )
+        if start_match:
+            section_id = start_match.group(1)
+            if open_section is not None:
+                prev_id, prev_line = open_section
+                raise ValueError(
+                    f"{file_label}:{line_no}: nested bench marker `{section_id}` "
+                    f"inside unclosed `{prev_id}` (opened at line {prev_line})"
+                )
+            if section_id not in SECTION_SPECS:
+                raise ValueError(f"{file_label}:{line_no}: unknown bench section `{section_id}`")
+            if section_id in seen_ids:
+                raise ValueError(f"{file_label}:{line_no}: duplicate bench section `{section_id}`")
+            seen_ids.add(section_id)
+            open_section = (section_id, line_no)
+        elif end_match:
+            section_id = end_match.group(1)
+            if open_section is None:
+                raise ValueError(
+                    f"{file_label}:{line_no}: stray bench END marker `{section_id}` "
+                    "without matching START"
+                )
+            prev_id, prev_line = open_section
+            if section_id != prev_id:
+                raise ValueError(
+                    f"{file_label}:{line_no}: mismatched bench END marker `{section_id}` "
+                    f"(expected `{prev_id}` opened at line {prev_line})"
+                )
+            found_ids.append(section_id)
+            open_section = None
+
+    if open_section is not None:
+        prev_id, prev_line = open_section
+        end_marker = MARKER_END_TEMPLATE.format(section_id=prev_id)
+        raise ValueError(
+            f"{file_label}:{prev_line}: unclosed bench marker `{prev_id}` "
+            f"(expected `{end_marker}`)"
+        )
+
+    return found_ids
+
+
+def validate_files(targets: list[pathlib.Path]) -> tuple[int, list[str]]:
+    errors: list[str] = []
+    for path in targets:
+        if not path.is_file():
+            errors.append(f"{path}: target file does not exist")
+            continue
+        text = path.read_text(encoding="utf-8")
+        try:
+            section_ids = validate_mdx_markers(text, file_label=str(path))
+        except ValueError as exc:
+            errors.append(str(exc))
+            continue
+        if not section_ids:
+            errors.append(f"{path}: no bounded bench:START/bench:END markers found")
+    return (1 if errors else 0), errors
 
 
 def update_mdx_markers(
@@ -424,6 +544,7 @@ def update_mdx_markers(
     file_label: str = "document.mdx",
 ) -> tuple[str, list[str]]:
     """Replace content inside `{/* bench:START:<id> */}` ... `{/* bench:END:<id> */}` blocks."""
+    validate_mdx_markers(text, file_label=file_label)
     lines = text.splitlines(keepends=True)
     out: list[str] = []
     updated_ids: list[str] = []
@@ -450,9 +571,11 @@ def update_mdx_markers(
                 f"(expected `{end_marker}`)"
             )
 
-        renderer = SECTION_RENDERERS.get(section_id)
-        if renderer is None:
-            raise ValueError(f"{file_label}:{index + 1}: unknown bench section `{section_id}`")
+        section_mode, renderer = SECTION_SPECS[section_id]
+        if not dataset.has_mode(section_mode):
+            out.extend(lines[index : end_index + 1])
+            index = end_index + 1
+            continue
 
         rendered = renderer(dataset).strip()
         out.append(line)
@@ -505,8 +628,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--input-dir",
         type=pathlib.Path,
-        required=True,
-        help="Directory containing *.json files emitted by the benchmark harnesses.",
+        default=None,
+        help=(
+            "Directory containing *.json files emitted by the benchmark harnesses. "
+            "Required for --write; omit with --check to validate bounded MDX markers only."
+        ),
     )
     parser.add_argument(
         "--target",
@@ -525,14 +651,25 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     mode.add_argument(
         "--check",
         action="store_true",
-        help="Exit non-zero and print unified diffs if any target would change.",
+        help=(
+            "Exit non-zero if any target would change (with --input-dir) or if any "
+            "bounded bench:START/bench:END markers are malformed (without --input-dir)."
+        ),
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.input_dir is None and not args.check:
+        parser.error("--input-dir is required unless running marker-only --check")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     targets = args.targets or [DEFAULT_BENCHMARKS_MDX, DEFAULT_README_MDX]
+    if args.input_dir is None:
+        exit_code, errors = validate_files(targets)
+        for error in errors:
+            sys.stderr.write(f"error: {error}\n")
+        return exit_code
     exit_code, diffs = sync_files(
         input_dir=args.input_dir,
         targets=targets,

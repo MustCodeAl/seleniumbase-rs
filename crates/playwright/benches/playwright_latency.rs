@@ -8,9 +8,9 @@
 //! ```
 //!
 //! Pass `--json <path>` (or set `SB_BENCH_JSON=<path>`) to write a structured JSON
-//! summary alongside the Markdown tables.
+//! summary alongside the Markdown tables, and `--headed` (or `SB_BENCH_HEADED=1`)
+//! to run headed instead of headless.
 
-use std::fs;
 use std::future::Future;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -67,9 +67,9 @@ fn serve() -> String {
     format!("http://{address}")
 }
 
-fn launch_options() -> LaunchOptions {
+fn launch_options(headed: bool) -> LaunchOptions {
     LaunchOptions::builder()
-        .headless(true)
+        .headless(!headed)
         .no_sandbox(std::env::var_os("CI").is_some())
         .build()
         .expect("valid launch options")
@@ -117,34 +117,56 @@ fn spread_json(runs: usize, s: &Spread) -> Value {
     })
 }
 
-fn parse_json_output_path() -> Option<PathBuf> {
+fn env_flag_truthy(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|value| {
+        matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
+    })
+}
+
+fn parse_cli_args() -> (Option<PathBuf>, bool) {
+    let mut json_path = None;
+    let mut headed = env_flag_truthy("SB_BENCH_HEADED");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if let Some(value) = arg.strip_prefix("--json=") {
             if !value.is_empty() {
-                return Some(PathBuf::from(value));
+                json_path = Some(PathBuf::from(value));
             }
         } else if arg == "--json" {
             if let Some(value) = args.next()
                 && !value.is_empty()
             {
-                return Some(PathBuf::from(value));
+                json_path = Some(PathBuf::from(value));
             }
+        } else if arg == "--headed" {
+            headed = true;
+        } else if arg == "--headless" {
+            headed = false;
         }
     }
-    std::env::var_os("SB_BENCH_JSON")
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
+    if json_path.is_none() {
+        json_path = std::env::var_os("SB_BENCH_JSON")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from);
+    }
+    (json_path, headed)
 }
 
-fn write_json_report(path: &Path, report: &Value) {
+async fn write_json_report(path: &Path, report: &Value) {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
-        fs::create_dir_all(parent).expect("create benchmark JSON parent directory");
+        tokio::fs::create_dir_all(parent)
+            .await
+            .expect("create benchmark JSON parent directory");
     }
     let body = to_string_pretty(report).expect("serialize benchmark JSON");
-    fs::write(path, format!("{body}\n")).expect("write benchmark JSON report");
+    tokio::fs::write(path, format!("{body}\n"))
+        .await
+        .expect("write benchmark JSON report");
 }
 
 fn row(label: &str, n: usize, s: &Spread) {
@@ -178,14 +200,20 @@ where
 
 /// Resident memory of this process, in KiB.
 async fn rss_kib() -> u64 {
-    if let Ok(status) = fs::read_to_string("/proc/self/status") {
-        for line in status.lines() {
-            if let Some(rest) = line.strip_prefix("VmRSS:")
-                && let Some(kib) = rest.split_whitespace().next()
-                && let Ok(value) = kib.parse::<u64>()
-            {
-                return value;
+    match tokio::fs::read_to_string("/proc/self/status").await {
+        Ok(status) => {
+            for line in status.lines() {
+                if let Some(rest) = line.strip_prefix("VmRSS:")
+                    && let Some(kib) = rest.split_whitespace().next()
+                    && let Ok(value) = kib.parse::<u64>()
+                {
+                    return value;
+                }
             }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            eprintln!("failed to read /proc/self/status for rss_kib: {error}");
         }
     }
     let pid = std::process::id().to_string();
@@ -208,13 +236,16 @@ async fn rss_kib() -> u64 {
 
 #[tokio::main]
 async fn main() {
-    let json_path = parse_json_output_path();
+    let (json_path, headed) = parse_cli_args();
+    let mode = if headed { "headed" } else { "headless" };
     let url = format!("{}/", serve());
     let cores = thread::available_parallelism().map_or(0, usize::from);
     let rustc_version = option_env!("RUSTC_VERSION").unwrap_or("stable");
 
-    println!("# Rust Playwright bridge benchmark (`seleniumbase-rs-playwright` / `rustwright`)\n");
-    println!("Rust {rustc_version}, {cores} cores, release build.\n");
+    println!(
+        "# Rust Playwright bridge benchmark (`seleniumbase-rs-playwright` / `rustwright`, {mode})\n"
+    );
+    println!("Rust {rustc_version}, {cores} cores, release build, mode={mode}.\n");
 
     println!("## Start-up\n");
     println!("| step | runs | median | p95 | fastest |");
@@ -224,7 +255,7 @@ async fn main() {
     let mut launch_first_pages = Vec::new();
     for _ in 0..5 {
         let total_started = Instant::now();
-        let browser = Browser::launch(launch_options())
+        let browser = Browser::launch(launch_options(headed))
             .await
             .expect("Chrome starts");
         let page = browser.default_page().await.expect("default page");
@@ -258,7 +289,7 @@ async fn main() {
     println!();
 
     let rss_before = rss_kib().await as f64 / 1024.0;
-    let browser = Browser::launch(launch_options())
+    let browser = Browser::launch(launch_options(headed))
         .await
         .expect("Chrome starts");
     let page = browser.default_page().await.expect("default page");
@@ -351,6 +382,7 @@ async fn main() {
                 "cpu_cores": cores,
                 "rust_version": rustc_version,
                 "version": env!("CARGO_PKG_VERSION"),
+                "mode": mode,
             },
             "engines": [
                 {
@@ -361,6 +393,7 @@ async fn main() {
                     "framework_version": env!("CARGO_PKG_VERSION"),
                     "runtime_version": rustc_version,
                     "protocol": "cdp",
+                    "mode": mode,
                     "status": "ok",
                     "notes": [
                         "rustwright 0.3 has no Locator::count method; locator_count queries document.querySelectorAll('#btn').length via evaluate."
@@ -385,6 +418,6 @@ async fn main() {
                 }
             ],
         });
-        write_json_report(&path, &report);
+        write_json_report(&path, &report).await;
     }
 }

@@ -1,4 +1,4 @@
-# cargo-deny configuration — supply-chain gate for seleniumbase-rs.
+# cargo-deny configuration - supply-chain gate for seleniumbase-rs.
 #
 # Run locally with `cargo deny --workspace check`. CI runs the same command, so
 # every exception below has to be written down and reviewed rather than silently

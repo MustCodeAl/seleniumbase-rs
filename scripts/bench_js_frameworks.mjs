@@ -44,9 +44,16 @@ const RUN_COUNTS = {
 };
 
 const ALL_ENGINES = ["playwright", "puppeteer", "selenium"];
+const VALID_MODES = new Set(["headless", "headed", "both"]);
+
+function envFlagTruthy(name) {
+  return ["1", "true", "yes", "on"].includes((process.env[name] || "").trim().toLowerCase());
+}
 
 function parseArgs(argv) {
   let jsonOut = null;
+  let modeArg = null;
+  let headedFlag = null;
   const engines = [];
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -55,6 +62,15 @@ function parseArgs(argv) {
       i += 1;
     } else if (arg.startsWith("--json-out=")) {
       jsonOut = arg.slice("--json-out=".length);
+    } else if (arg === "--mode" && i + 1 < argv.length) {
+      modeArg = argv[i + 1];
+      i += 1;
+    } else if (arg.startsWith("--mode=")) {
+      modeArg = arg.slice("--mode=".length);
+    } else if (arg === "--headed") {
+      headedFlag = true;
+    } else if (arg === "--headless") {
+      headedFlag = false;
     } else if (arg === "--engines") {
       while (i + 1 < argv.length && !argv[i + 1].startsWith("--")) {
         engines.push(argv[i + 1]);
@@ -62,9 +78,23 @@ function parseArgs(argv) {
       }
     }
   }
+  let modes;
+  if (modeArg !== null) {
+    if (!VALID_MODES.has(modeArg)) {
+      throw new Error(`Invalid --mode '${modeArg}' (expected headless, headed, or both)`);
+    }
+    modes = modeArg === "both" ? ["headless", "headed"] : [modeArg];
+  } else if (headedFlag === true) {
+    modes = ["headed"];
+  } else if (headedFlag === false) {
+    modes = ["headless"];
+  } else {
+    modes = envFlagTruthy("SB_BENCH_HEADED") ? ["headed"] : ["headless"];
+  }
   return {
     jsonOut,
     engines: engines.length > 0 ? engines : ALL_ENGINES,
+    modes,
   };
 }
 
@@ -190,7 +220,7 @@ function tryRequire(names) {
   return null;
 }
 
-function skippedEntry(id, label, framework, protocol, reason) {
+function skippedEntry(id, label, framework, protocol, reason, mode = "headless") {
   return {
     id,
     label,
@@ -199,6 +229,7 @@ function skippedEntry(id, label, framework, protocol, reason) {
     framework_version: "unavailable",
     runtime_version: process.version.replace(/^v/, ""),
     protocol,
+    mode,
     status: "skipped",
     skip_reason: reason,
     notes: [],
@@ -211,9 +242,10 @@ function chromiumArgs() {
   return process.env.CI ? ["--no-sandbox", "--disable-dev-shm-usage"] : [];
 }
 
-async function benchPlaywright(url, binary) {
+async function benchPlaywright(url, binary, headed = false) {
+  const mode = headed ? "headed" : "headless";
   const pkg = tryRequire(["playwright-core", "playwright"]);
-  console.log("## JavaScript Playwright (Node.js)\n");
+  console.log(`## JavaScript Playwright (Node.js, ${mode})\n`);
   if (!pkg) {
     console.log("Skipped: neither `playwright-core` nor `playwright` is installed.\n");
     return skippedEntry(
@@ -222,6 +254,7 @@ async function benchPlaywright(url, binary) {
       "playwright",
       "playwright",
       "playwright-core / playwright not installed",
+      mode,
     );
   }
   if (!binary) {
@@ -232,6 +265,7 @@ async function benchPlaywright(url, binary) {
       pkg.name,
       "playwright",
       "Chromium binary not found",
+      mode,
     );
   }
 
@@ -239,7 +273,7 @@ async function benchPlaywright(url, binary) {
   console.log("| --- | ---: | ---: | ---: | ---: |");
 
   const launchOpts = {
-    headless: true,
+    headless: !headed,
     executablePath: binary,
     args: chromiumArgs(),
   };
@@ -302,6 +336,7 @@ async function benchPlaywright(url, binary) {
     framework_version: pkg.version,
     runtime_version: process.version.replace(/^v/, ""),
     protocol: "playwright",
+    mode,
     status: "ok",
     notes: [],
     operations: ops,
@@ -313,9 +348,10 @@ async function benchPlaywright(url, binary) {
   };
 }
 
-async function benchPuppeteer(url, binary) {
+async function benchPuppeteer(url, binary, headed = false) {
+  const mode = headed ? "headed" : "headless";
   const pkg = tryRequire(["puppeteer-core", "puppeteer"]);
-  console.log("## JavaScript Puppeteer (Node.js)\n");
+  console.log(`## JavaScript Puppeteer (Node.js, ${mode})\n`);
   if (!pkg) {
     console.log("Skipped: neither `puppeteer-core` nor `puppeteer` is installed.\n");
     return skippedEntry(
@@ -324,6 +360,7 @@ async function benchPuppeteer(url, binary) {
       "puppeteer",
       "cdp",
       "puppeteer-core / puppeteer not installed",
+      mode,
     );
   }
   if (!binary) {
@@ -334,6 +371,7 @@ async function benchPuppeteer(url, binary) {
       pkg.name,
       "cdp",
       "Chromium binary not found",
+      mode,
     );
   }
 
@@ -341,7 +379,7 @@ async function benchPuppeteer(url, binary) {
   console.log("| --- | ---: | ---: | ---: | ---: |");
 
   const launchOpts = {
-    headless: true,
+    headless: !headed,
     executablePath: binary,
     args: chromiumArgs(),
   };
@@ -407,6 +445,7 @@ async function benchPuppeteer(url, binary) {
     framework_version: pkg.version,
     runtime_version: process.version.replace(/^v/, ""),
     protocol: "cdp",
+    mode,
     status: "ok",
     notes: [],
     operations: ops,
@@ -418,9 +457,10 @@ async function benchPuppeteer(url, binary) {
   };
 }
 
-async function buildSeleniumDriver(seleniumMod, chromeMod, binary, chromedriver) {
+async function buildSeleniumDriver(seleniumMod, chromeMod, binary, chromedriver, headed = false) {
   const options = new chromeMod.Options();
-  options.addArguments("--headless=new", ...chromiumArgs());
+  const args = headed ? [...chromiumArgs()] : ["--headless=new", ...chromiumArgs()];
+  if (args.length > 0) options.addArguments(...args);
   if (binary) options.setChromeBinaryPath(binary);
   const service = new chromeMod.ServiceBuilder(chromedriver);
   return new seleniumMod.Builder()
@@ -430,10 +470,11 @@ async function buildSeleniumDriver(seleniumMod, chromeMod, binary, chromedriver)
     .build();
 }
 
-async function benchSelenium(url, binary) {
+async function benchSelenium(url, binary, headed = false) {
+  const mode = headed ? "headed" : "headless";
   const pkg = tryRequire(["selenium-webdriver"]);
   const chromedriver = findChromedriverBinary();
-  console.log("## JavaScript Selenium WebDriver (Node.js)\n");
+  console.log(`## JavaScript Selenium WebDriver (Node.js, ${mode})\n`);
   if (!pkg) {
     console.log("Skipped: `selenium-webdriver` is not installed.\n");
     return skippedEntry(
@@ -442,6 +483,7 @@ async function benchSelenium(url, binary) {
       "selenium-webdriver",
       "webdriver",
       "selenium-webdriver not installed",
+      mode,
     );
   }
   if (!chromedriver) {
@@ -452,6 +494,7 @@ async function benchSelenium(url, binary) {
       pkg.name,
       "webdriver",
       "chromedriver not found on PATH",
+      mode,
     );
   }
 
@@ -465,7 +508,7 @@ async function benchSelenium(url, binary) {
   const startups = [];
   for (let i = 0; i < RUN_COUNTS.launch_first_page; i += 1) {
     const start = process.hrtime.bigint();
-    const driver = await buildSeleniumDriver(pkg.mod, chromeMod, binary, chromedriver);
+    const driver = await buildSeleniumDriver(pkg.mod, chromeMod, binary, chromedriver, headed);
     try {
       await driver.get(url);
       startups.push(Number(process.hrtime.bigint() - start) / 1e6);
@@ -476,7 +519,7 @@ async function benchSelenium(url, binary) {
   ops.launch_first_page = printRow("Launch + first page loaded", startups);
 
   const rssBefore = currentRssMib();
-  const driver = await buildSeleniumDriver(pkg.mod, chromeMod, binary, chromedriver);
+  const driver = await buildSeleniumDriver(pkg.mod, chromeMod, binary, chromedriver, headed);
   let rssAfter = rssBefore;
   let rssEnd = rssBefore;
   try {
@@ -524,6 +567,7 @@ async function benchSelenium(url, binary) {
     framework_version: pkg.version,
     runtime_version: process.version.replace(/^v/, ""),
     protocol: "webdriver",
+    mode,
     status: "ok",
     notes: [],
     operations: ops,
@@ -536,12 +580,20 @@ async function benchSelenium(url, binary) {
 }
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
+  let args;
+  try {
+    args = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exitCode = 2;
+    return;
+  }
+  const envMode = args.modes.length === 1 ? args.modes[0] : "both";
   const binary = findChromeBinary();
 
   console.log("# JavaScript Browser Automation Benchmark\n");
   console.log(
-    `Node ${process.version}, ${os.cpus().length} cores, binary=${binary || "auto"}.\n`,
+    `Node ${process.version}, ${os.cpus().length} cores, mode=${envMode}, binary=${binary || "auto"}.\n`,
   );
 
   const runners = {
@@ -553,33 +605,37 @@ async function main() {
   const { server, url } = await serveFixture();
   const engines = [];
   try {
-    for (const key of args.engines) {
-      const spec = runners[key];
-      if (!spec) {
-        console.error(`Unknown engine '${key}'`);
-        process.exitCode = 2;
-        return;
-      }
-      const [id, label, protocol, fn] = spec;
-      try {
-        engines.push(await fn(url, binary));
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error(`${label} benchmark failed: ${message}\n`);
-        engines.push({
-          id,
-          label,
-          language: "javascript",
-          framework: key,
-          framework_version: "unknown",
-          runtime_version: process.version.replace(/^v/, ""),
-          protocol,
-          status: "error",
-          skip_reason: message,
-          notes: [],
-          operations: {},
-          rss_mib: {},
-        });
+    for (const mode of args.modes) {
+      const headed = mode === "headed";
+      for (const key of args.engines) {
+        const spec = runners[key];
+        if (!spec) {
+          console.error(`Unknown engine '${key}'`);
+          process.exitCode = 2;
+          return;
+        }
+        const [id, label, protocol, fn] = spec;
+        try {
+          engines.push(await fn(url, binary, headed));
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(`${label} (${mode}) benchmark failed: ${message}\n`);
+          engines.push({
+            id,
+            label,
+            language: "javascript",
+            framework: key,
+            framework_version: "unknown",
+            runtime_version: process.version.replace(/^v/, ""),
+            protocol,
+            mode,
+            status: "error",
+            skip_reason: message,
+            notes: [],
+            operations: {},
+            rss_mib: {},
+          });
+        }
       }
     }
   } finally {
@@ -596,6 +652,7 @@ async function main() {
         cpu_cores: os.cpus().length,
         node_version: process.version.replace(/^v/, ""),
         chrome_binary: binary || "auto",
+        mode: envMode,
       },
       engines,
     };
