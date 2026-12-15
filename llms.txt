@@ -11,8 +11,8 @@ Start here if you are an AI agent working in the repository or using the crate.
 - **Workspace crates (5):** `seleniumbase-rs` (`.`), `seleniumbase-rs-cdp` (`crates/cdp`), `seleniumbase-rs-cli` (`crates/cli`) [bins: sbrs, sbrs-mcp, sbrs-dev], `seleniumbase-rs-own-imports` (`crates/own-imports`), `seleniumbase-rs-playwright` (`crates/playwright`).
 - **Cargo features (34 named, `default = ['webdriver']`):** `webdriver`, `cli`, `tui`, `gui`, `full-tracing`, `tokio-console`, `error-backtrace`, `s3`, `mcp-server`, `mcp-client`, `test-util`, `turso`, `plugins`, `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`, `plugin-tor`, `plugins-builtin`, `visual`, `pdf`, `testing`, `bdd`, `allure`, `profiling`, `mcp-tokensave`.
 - **Public API index (`api_index.json`):** `878` methods (`BaseCase`: `678`, Pure CDP: `200` across `Page` `101`, `Locator` `58`, `Browser` `36`, `BrowserContext` `5`).
-- **Upstream parity (`SeleniumBase 4.59.2`, synced `2026-12-03`):** `1111` implemented, `208` composed, `55` not-applicable, `0` planned (`1374` total).
-- **CLI (`sbrs`):** `109` top-level commands in `completions/sbrs.usage.kdl`.
+- **Upstream parity (`SeleniumBase 4.60.2`, synced `2026-12-14`):** `1107` implemented, `208` composed, `55` not-applicable, `0` planned (`1370` total).
+- **CLI (`sbrs`):** `110` top-level commands in `completions/sbrs.usage.kdl`.
 - **MCP servers (`sbrs-mcp`):** `cdp` (40), `driver` (39), `sb` (103), `dev` (13) (`195` total default tools; `dev` adds `tokensave_query` under `mcp-tokensave`, `cdp` adds `wait_for_email` when `plugin-imap` is configured).
 <!-- auto-sync:END llms-metadata -->
 
@@ -24,7 +24,7 @@ Start here if you are an AI agent working in the repository or using the crate.
 - Fallible constructors use `try_new` (`Gui::try_new`, `MasterQA::try_new`, `ProxyBypassList::try_new`, `IntroJsColors::try_new`, `BinaryPatchRule::try_new`); `BaseCase::new(config).await` is the async WebDriver entrypoint.
 - `SeleniumBaseError` is an opaque struct; inspect `error.kind()` (`ErrorKind`), `error.remediation()` (`ErrorRemediation`), `error.hint()`, `error.category()`, `error.exit_code()`.
 - Browser plugin hooks in `seleniumbase-rs-plugin` are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`).
-- Stealth Layers 1-3 (`Fingerprint`, `StealthLayer`, `HttpSession`, `HybridSession`, `*FingerprintExt`) live in `seleniumbase-rs-stealth`, not in core `seleniumbase-rs`.
+- Stealth Layers 1-4 (`identity`, `client`, `network`, `session`, `CdpSession`, `HttpSession`, `HybridSession`, `*FingerprintExt`) live in `seleniumbase-rs-stealth`, not in core `seleniumbase-rs`.
 
 ## Working on the repository
 
@@ -42,7 +42,7 @@ Start here if you are an AI agent working in the repository or using the crate.
 - [docs/guides/browser-engines/pure-cdp.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/browser-engines/pure-cdp.mdx): the driver-free engine.
 - [docs/ecosystem/mcp/server.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/ecosystem/mcp/server.mdx): the MCP servers and their tools.
 - [docs/ecosystem/mcp/vibe-coding.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/ecosystem/mcp/vibe-coding.mdx): explore a page, export a test, read a failure.
-- [docs/stealth/session/overview.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/stealth/session/overview.mdx): where the layered stealth companion crate lives in https://github.com/MustCodeAl/seleniumbase-rs-stealth (`identity`, `client`, `network`, `session`, plus standalone `h3d/` for HTTP/3): unified fingerprints, 42-surface JS masking, 34 evasion providers, `StealthLayer`, `StealthPlan`, wire specs, `MitmProxy`, `CdpSession`, `HttpSession`, and `HybridSession`.
+- [docs/stealth/session/overview.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/stealth/session/overview.mdx): where the layered stealth companion crate lives in https://github.com/MustCodeAl/seleniumbase-rs-stealth (`identity`, `client`, `network`, `session`, plus standalone `h3d/` for HTTP/3): unified fingerprints, 42-surface JS masking, 32 evasion providers, multi-browser measured wire profiles (Chrome, Edge, Brave, Opera, Firefox, Safari), `StealthLayer`, `StealthPlan`, wire specs, `MitmProxy`, `CdpSession`, `HttpSession`, and `HybridSession`.
 - [docs/plugins/architecture.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/plugins/architecture.mdx) and [docs/plugins/writing-your-own.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/plugins/writing-your-own.mdx): browser plugin architecture and authoring walkthrough.
 - [docs/guides/configure-runs/run-settings.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/configure-runs/run-settings.mdx): `RunSettings`, the run-wide knobs Python takes from pytest options (demo, slow, fast, demo sleep, message duration, skip JS waits, record sleep, visual baseline reset), and which `BaseCase` calls honour each (the pauses reach `open`, `click`, `type_text`, `update_text` and `press_keys` only).
 - [docs/why-rust/reliability.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/why-rust/reliability.mdx): waits, errors, cleanup.
@@ -56,6 +56,11 @@ Start here if you are an AI agent working in the repository or using the crate.
 - [docs/stealth/api/core/overview.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/stealth/api/core/overview.mdx): Stealth Layer 0 API reference (`undetected`, `sb_cdp::{human, webrtc}`, `browser::devtools`).
 - [docs/why-rust/parity.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/why-rust/parity.mdx): the status of every upstream API (generated from `parity/api.toml`).
 - [docs/api/api_reference.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/api/api_reference.mdx): the `BaseCase` API.
+- [docs/api/pure-cdp/overview.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/api/pure-cdp/overview.mdx): Pure CDP (`sb_cdp`) API reference (`Browser`, `Page`, `Locator`, `HarReplayer`, `VirtualClock`, `VideoRecorder`, `JsCoverageRecorder`, `VirtualAuthenticator`, `ApiClient`, `WebVitals`).
+- [docs/api/cli.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/api/cli.mdx): CLI Rust library API (`src/cli/`).
+- [docs/api/mcp.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/api/mcp.mdx): MCP server Rust library API (`src/mcp/`).
+- [docs/ecosystem/cli/reference.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/ecosystem/cli/reference.mdx): `sbrs` CLI command reference.
+- [docs/ecosystem/cli/binaries.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/ecosystem/cli/binaries.mdx): CLI binaries overview (`sbrs`, `sbrs-mcp`, `sbrs-dev`).
 - [docs/stealth/introduction.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/stealth/introduction.mdx): fingerprints and masking.
 - [docs/why-rust/comparison.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/why-rust/comparison.mdx) and [docs/guides/help/faq.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/help/faq.mdx): when to use it, and answers to common questions.
 

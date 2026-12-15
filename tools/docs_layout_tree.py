@@ -390,7 +390,7 @@ def sb_cdp_detail():
 
 
 def evasion_detail():
-    """The files of src/evasion, for the module deep dive."""
+    """The files of fingerprint/JS helpers, for the module deep dive."""
     fingerprint = _folder(
         "fingerprint", "parts of fingerprint.rs",
         _file("compare.rs", "compares two fingerprints"),

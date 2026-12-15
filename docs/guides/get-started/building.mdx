@@ -118,6 +118,13 @@ run it in a container. For writing and running tests with it, start with
 workspace layout, the checks, the real-Chrome tests and build problems), see
 [Build from source](/contributing/from-source) and `CONTRIBUTING.md`.
 
+## Choosing your `Cargo.toml` setup
+
+- **Default (`seleniumbase-rs`, `default = ["webdriver"]`)**: enables both `BaseCase` (WebDriver) and `sb_cdp` (Pure CDP) via `use seleniumbase_rs::prelude::*;`.
+- **Lean Pure CDP (`seleniumbase-rs-cdp` or `default-features = false`)**: Pure CDP (`sb_cdp`) and Layer 0 `undetected` with zero `thirtyfour` or driver downloaders.
+- **Stealth (`seleniumbase-rs-stealth`)**: single dependency re-exporting `seleniumbase_rs` alongside `identity`, `client`, `network`, and `session` (`default = ["session", "webdriver"]`, `default-features = false, features = ["session"]` for Pure CDP only, `features = ["network"]` for BoringSSL TLS/HTTP2, `features = ["http3"]` for HTTP/3).
+- **Plugins**: enable built-in plugins via `features = ["plugin-shield", ...]` or `plugins-builtin` on `seleniumbase-rs`, or add standalone crates from `seleniumbase-rs-plugins` using the exact `rev` pinned in `Cargo.toml` (`0787189fe6fcc45c810f2e2cf41cf0058b653647`).
+
 <Visibility for="agents">
 
 Summary for AI exports (v0.16.5): install Rust 1.100 (rustup), a C compiler and Google Chrome, then clone the repository and run `cargo build --bin sbrs` and `sbrs doctor`. Without a checkout, use `brew install mustcodeal/tap/sbrs` or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --locked`. Release archives ship for five platforms (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), which `cargo binstall` and mise's `github:` backend install directly (see [Install sbrs with mise](#install-sbrs-with-mise)). The library defaults to `default = ["webdriver"]` so both `BaseCase` and `sb_cdp` work out of the box; set `default-features = false` or depend on `seleniumbase-rs-cdp` (`crates/cdp`) for Pure CDP with zero `thirtyfour` or driver downloaders. The command-line package `seleniumbase-rs-cli` turns on `pdf`, `mcp-server`, `mcp-client`, and `plugins-builtin` by default. With `[tool_alias] sbrs = "github:MustCodeAl/seleniumbase-rs"` in `mise.toml`, `mise ls-remote sbrs` lists the release versions and `mise use -g sbrs@0.16.5` installs `sbrs` and `sbrs-mcp` onto `PATH`; or build from source with `cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.16.5`. mise installs no completions; the archive holds them in `completions/` under `mise where sbrs`, and `sbrs completions <shell>` writes them for any install.
@@ -132,7 +139,7 @@ Summary for AI exports (v0.16.5): install Rust 1.100 (rustup), a C compiler and 
 | Library default features | `webdriver` |
 | CLI default features (`seleniumbase-rs-cli`) | `pdf`, `mcp-server`, `mcp-client`, `plugins-builtin` |
 | Workspace crates (5) | `seleniumbase-rs` (`.`), `seleniumbase-rs-cdp` (`crates/cdp`), `seleniumbase-rs-cli` (`crates/cli`), `seleniumbase-rs-own-imports` (`crates/own-imports`), `seleniumbase-rs-playwright` (`crates/playwright`) |
-| Upstream SeleniumBase parity target | `4.59.2` (synced `2026-12-03`) |
+| Upstream SeleniumBase parity target | `4.60.2` (synced `2026-12-14`) |
 {/* auto-sync:END build-metadata */}
 
 ## What you need
@@ -533,7 +540,7 @@ tag, and change it to upgrade.
 ```bash Terminal
 mise outdated sbrs
 mise use -g sbrs@latest
-mise uninstall sbrs@0.15.0
+mise uninstall sbrs@0.17.0
 ```
 
 For the `cargo:` entry, write the new tag in `mise.toml` (or run `mise use`
@@ -933,7 +940,7 @@ equivalent and are not sent; the session proxy is not passed to Firefox either.
 Run on 2026-10-11 to 12 with `docker/Dockerfile.verify` and `docker/verify-linux.sh`
 (commands in [Building and installing](#run-the-tests-in-a-container)).
 The host was an Apple-silicon Mac, so the containers were
-**linux/arm64** on **Debian 12 (bookworm)** with **Rust 1.99** and **Chromium
+**linux/arm64** on **Debian 12 (bookworm)** with **Rust 1.100** and **Chromium
 154.0.8037.92** from Debian's `chromium` and `chromium-driver` packages. Cargo ran
 with `CARGO_BUILD_JOBS=2` in a container limited to 4 GB.
 
@@ -980,7 +987,7 @@ was not tried.
 
 <Badge color="blue">Checked by hand: Windows 11</Badge>
 
-**Status:** on Windows 11 x64 (Rust 1.99, Chrome 154 and 155, Edge 155, Firefox
+**Status:** on Windows 11 x64 (Rust 1.100, Chrome 159, Edge, Firefox
 153) formatting, clippy, the whole test suite and the real-browser tests pass,
 and the Tauri example builds its `.msi` and setup `.exe`. (The stealth layer,
 then the `impersonate` feature, built and passed there too; it now lives in

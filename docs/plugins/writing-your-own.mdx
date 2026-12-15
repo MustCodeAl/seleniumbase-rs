@@ -282,11 +282,11 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
-seleniumbase-rs-plugin = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0666904475f4f1f422f8f426f169f6a0e533e824" }
+seleniumbase-rs-plugin = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0787189fe6fcc45c810f2e2cf41cf0058b653647" }
 serde_json = "1"
 
 [dev-dependencies]
-seleniumbase-rs-plugin-testing = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0666904475f4f1f422f8f426f169f6a0e533e824" }
+seleniumbase-rs-plugin-testing = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "0787189fe6fcc45c810f2e2cf41cf0058b653647" }
 ```
 
 The crate depends on the plugin API, and on `serde_json` because options and
@@ -296,7 +296,7 @@ DevTools parameters are JSON values. It never depends on seleniumbase-rs.
 
 Name the `rev` that your seleniumbase-rs pins: the `rev` of
 `seleniumbase-rs-plugin` in its `Cargo.toml`, currently
-`0666904475f4f1f422f8f426f169f6a0e533e824`. Cargo counts a git repository under
+`0787189fe6fcc45c810f2e2cf41cf0058b653647`. Cargo counts a git repository under
 two references as two crates, and then your `Plugin` is not the trait
 seleniumbase-rs calls. See [Cargo features](/plugins/selecting#cargo-features).
 
@@ -1546,7 +1546,7 @@ sets preferences and network settings, and options read with serde.
 |---|---|---|---|
 | A crate of your own | Most plugins | `cargo add --git` with your repository, at the same pinned `rev` of the API | `PluginSet::with`, or by name through your `Registry` and `plugin_host::build_with` |
 | A built-in plugin | The official plugins | A cargo feature of seleniumbase-rs (`plugin-shield`, ...), compiled into the prebuilt `sbrs` and `sbrs-mcp` | `--plugin`, the `[plugins]` table, `SB_PLUGINS`, `plugins_named` |
-| A WebAssembly module | Any language, in a sandbox | A `.wasm` file, loaded with the crate `seleniumbase-rs-plugin-wasm` | `PluginSet::with(WasmPlugin::from_file(...)?)` |
+| A WebAssembly module | Any language, in a sandbox | A `.wasm` file, loaded with `seleniumbase-rs-plugin` (`features = ["wasm"]`, `seleniumbase_rs_plugin::wasm`) | `PluginSet::with(WasmPlugin::from_file(...)?)` |
 
 ### A crate of your own
 

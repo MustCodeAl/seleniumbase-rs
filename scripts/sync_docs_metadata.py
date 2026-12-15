@@ -154,6 +154,12 @@ class RepoMetadata:
     cli_commands: tuple[CliCommand, ...]
     mcp_servers: tuple[McpServerInfo, ...]
     api_index: ApiIndexSummary
+    plugins_rev: str
+    plugins_version: str
+    plugin_features: tuple[str, ...]
+    cli_modules: tuple[str, ...]
+    cli_script_tui_count: int
+    cli_script_cli_count: int
 
 
 def _extract_feature_comments(cargo_text: str) -> dict[str, str]:
@@ -287,8 +293,19 @@ def parse_parity_metadata(
         not_applicable=totals.get("not-applicable", 0),
         planned=totals.get("planned", 0),
     )
+    upstream_version = str(upstream["seleniumbase"]["version"])
+    lib_rs = root / "src" / "lib.rs"
+    if lib_rs.exists():
+        m = re.search(
+            r'pub\s+const\s+UPSTREAM_SELENIUMBASE_VERSION\s*:\s*&str\s*=\s*"([^"]+)"',
+            lib_rs.read_text(encoding="utf-8"),
+        )
+        if m and m.group(1) != upstream_version:
+            raise ValueError(
+                f"src/lib.rs UPSTREAM_SELENIUMBASE_VERSION ({m.group(1)}) != parity/upstream.toml ({upstream_version})"
+            )
     return (
-        str(upstream["seleniumbase"]["version"]),
+        upstream_version,
         str(upstream["sync"]["date"]),
         total_counts,
         surfaces,
@@ -417,12 +434,57 @@ def parse_api_index(root: pathlib.Path) -> ApiIndexSummary:
     )
 
 
+def parse_plugin_inventory(root: pathlib.Path) -> tuple[str, str, tuple[str, ...]]:
+    cargo_data = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+    deps = cargo_data.get("dependencies", {})
+    plugin_dep = deps.get("seleniumbase-rs-plugin", {})
+    rev = str(plugin_dep.get("rev", "")) if isinstance(plugin_dep, dict) else ""
+    version = str(plugin_dep.get("version", "")) if isinstance(plugin_dep, dict) else ""
+    features = tuple(
+        sorted(k for k in cargo_data.get("features", {}) if k.startswith("plugin-"))
+    )
+    return rev, version, features
+
+
+def parse_cli_api_inventory(root: pathlib.Path) -> tuple[tuple[str, ...], int, int]:
+    cli_mod = root / "src" / "cli" / "mod.rs"
+    if not cli_mod.exists():
+        return (), 0, 0
+    cli_modules = tuple(
+        re.findall(r"(?m)^\s*pub\s+mod\s+([A-Za-z0-9_]+)\s*;", cli_mod.read_text(encoding="utf-8"))
+    )
+    scripts_mod = root / "src" / "cli" / "scripts" / "mod.rs"
+    if not scripts_mod.exists():
+        return cli_modules, 0, 0
+    scripts_text = scripts_mod.read_text(encoding="utf-8")
+    tui_count = 0
+    cli_count = 0
+    pending_attrs: list[str] = []
+    for line in scripts_text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#["):
+            pending_attrs.append(stripped)
+            continue
+        if re.match(r"pub\s+(?:mod|use)\b", stripped):
+            joined = " ".join(pending_attrs)
+            if "feature = \"tui\"" in joined:
+                tui_count += 1
+            else:
+                cli_count += 1
+            pending_attrs.clear()
+        elif stripped and not stripped.startswith("//"):
+            pending_attrs.clear()
+    return cli_modules, tui_count, cli_count
+
+
 def extract_metadata(root: pathlib.Path = ROOT) -> RepoMetadata:
     cargo_summary, features, crates = parse_cargo_metadata(root)
     upstream_version, sync_date, parity_totals, parity_surfaces = parse_parity_metadata(root)
     cli_commands = parse_cli_commands(root)
     mcp_servers = parse_mcp_servers(root)
     api_index = parse_api_index(root)
+    plugins_rev, plugins_version, plugin_features = parse_plugin_inventory(root)
+    cli_modules, cli_script_tui_count, cli_script_cli_count = parse_cli_api_inventory(root)
     return RepoMetadata(
         version=cargo_summary["version"],
         edition=cargo_summary["edition"],
@@ -441,6 +503,12 @@ def extract_metadata(root: pathlib.Path = ROOT) -> RepoMetadata:
         cli_commands=cli_commands,
         mcp_servers=mcp_servers,
         api_index=api_index,
+        plugins_rev=plugins_rev,
+        plugins_version=plugins_version,
+        plugin_features=plugin_features,
+        cli_modules=cli_modules,
+        cli_script_tui_count=cli_script_tui_count,
+        cli_script_cli_count=cli_script_cli_count,
     )
 
 
@@ -689,6 +757,27 @@ def render_api_index_summary_mdx(meta: RepoMetadata) -> str:
     return "\n".join(lines)
 
 
+def render_plugin_inventory_mdx(meta: RepoMetadata) -> str:
+    rev = meta.plugins_rev or "unpinned"
+    feats = ", ".join(f"`{name}`" for name in meta.plugin_features) or "none"
+    return "\n".join([
+        f"- **Pinned `seleniumbase-rs-plugins` revision**: `{rev}`",
+        f"- **Built-in plugin features (`Cargo.toml`)**: {feats}",
+    ])
+
+
+def render_cli_api_inventory_mdx(meta: RepoMetadata) -> str:
+    mods = ", ".join(f"`{name}`" for name in meta.cli_modules) or "none"
+    total_scripts = meta.cli_script_tui_count + meta.cli_script_cli_count
+    visible_cmds = sum(1 for cmd in meta.cli_commands if not cmd.hidden)
+    headings = len({cmd.heading for cmd in meta.cli_commands if not cmd.hidden})
+    return "\n".join([
+        f"- **Top-level `src/cli/` modules**: {mods} ({len(meta.cli_modules)} modules)",
+        f"- **`src/cli/scripts/` submodules**: {total_scripts} public submodules ({meta.cli_script_tui_count} `tui`-gated, {meta.cli_script_cli_count} `cli`-gated)",
+        f"- **Top-level `sbrs` commands (`completions/sbrs.usage.kdl`)**: {visible_cmds} commands across {headings} help headings",
+    ])
+
+
 TargetSpec = tuple[str, bool, dict[str, Callable[[RepoMetadata], str]]]
 
 TARGETS: list[TargetSpec] = [
@@ -746,6 +835,20 @@ TARGETS: list[TargetSpec] = [
             "api-index-summary": render_api_index_summary_mdx,
         },
     ),
+    (
+        "docs/api/cli.mdx",
+        True,
+        {
+            "cli-api-inventory": render_cli_api_inventory_mdx,
+        },
+    ),
+    (
+        "docs/plugins/overview.mdx",
+        True,
+        {
+            "plugin-inventory": render_plugin_inventory_mdx,
+        },
+    ),
 ]
 
 
@@ -793,8 +896,203 @@ def sync_text(
     return updated
 
 
+STALE_DOC_PATTERNS: tuple[str, ...] = (
+    "seleniumbase-rs-plugin-tor",
+    "seleniumbase-rs-plugin-wasm",
+    "06669044",
+    "62f57baf",
+    "LaunchOptions::builder().fingerprint(",
+    "BrowserConfig::builder().fingerprint(",
+    ".cdp_url(endpoint).fingerprint(",
+    "seleniumbase_rs::evasion",
+    "seleniumbase_rs_stealth::evasion",
+    "seleniumbase_rs_stealth::wire",
+    "seleniumbase_rs_stealth::scrape",
+    "seleniumbase_rs_stealth::impersonate",
+    "SB_PDB",
+    "(Sb+)",
+    "kiro.ai/docs/mcp",
+    "hermes-agent.io/docs/mcp",
+    "kilo.dev/docs/mcp",
+    "pi.ai/docs/mcp",
+    "plank.dev/docs/mcp",
+    "oh-my-pi/omp",
+    "BaseCase::get_pdf_text",
+)
+
+
+def _is_excluded_from_active_doc_sweep(rel: str) -> bool:
+    return (
+        rel == "docs/changelog.mdx"
+        or rel.startswith("docs/design/")
+        or rel.startswith("docs/adr/")
+        or rel.startswith("tests/golden/")
+    )
+
+
+def _record_file_update(
+    root: pathlib.Path, path: pathlib.Path, original: str, updated: str, write: bool, drifted: list[str]
+) -> None:
+    if updated == original:
+        return
+    rel = path.relative_to(root).as_posix()
+    drifted.append(rel)
+    if write:
+        path.write_text(updated, encoding="utf-8", newline="\n")
+        print(f"updated {rel}")
+    else:
+        diff = difflib.unified_diff(
+            original.splitlines(keepends=True),
+            updated.splitlines(keepends=True),
+            fromfile=f"a/{rel}",
+            tofile=f"b/{rel}",
+        )
+        sys.stdout.writelines(diff)
+
+
+def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted: list[str]) -> None:
+    """Sync `tag = \"vX.Y.Z\"` for seleniumbase-rs crates and `seleniumbase-rs vX.Y.Z` prose pins."""
+    if not version:
+        return
+    candidates: list[pathlib.Path] = []
+    if (root / "README.md").exists():
+        candidates.append(root / "README.md")
+    if (root / "docs").exists():
+        candidates.extend(sorted((root / "docs").rglob("*.mdx")))
+    skill_md = root / "plugins" / "seleniumbase-rs" / "skills" / "seleniumbase-rs" / "SKILL.md"
+    if skill_md.exists():
+        candidates.append(skill_md)
+
+    tag_line_re = re.compile(
+        r'((?:seleniumbase-rs(?:-cdp|-playwright)?)\s*=\s*\{[^}]*git\s*=\s*"https://github\.com/MustCodeAl/seleniumbase-rs"[^}]*tag\s*=\s*")v[0-9]+\.[0-9]+\.[0-9]+(")'
+    )
+    cli_tag_re = re.compile(
+        r'(cargo\s+add\s+seleniumbase-rs(?:-cdp|-playwright)?\s[^\n]*--git\s+https://github\.com/MustCodeAl/seleniumbase-rs(?:\s|$)[^\n]*--tag\s+)v[0-9]+\.[0-9]+\.[0-9]+'
+    )
+    prose_ver_re = re.compile(r"(seleniumbase-rs v)[0-9]+\.[0-9]+\.[0-9]+")
+
+    for path in candidates:
+        rel = path.relative_to(root).as_posix()
+        if _is_excluded_from_active_doc_sweep(rel):
+            continue
+        original = path.read_text(encoding="utf-8")
+        updated = tag_line_re.sub(rf"\g<1>v{version}\g<2>", original)
+        updated = cli_tag_re.sub(rf"\g<1>v{version}", updated)
+        if path == skill_md:
+            updated = prose_ver_re.sub(rf"\g<1>{version}", updated)
+        _record_file_update(root, path, original, updated, write, drifted)
+
+    llms_txt = root / "llms.txt"
+    if llms_txt.exists():
+        original = llms_txt.read_text(encoding="utf-8")
+        llms_ver_re = re.compile(r"(Version\s+)[0-9]+\.[0-9]+\.[0-9]+")
+        updated = llms_ver_re.sub(rf"\g<1>{version}", original)
+        _record_file_update(root, llms_txt, original, updated, write, drifted)
+
+    context7_json = root / "context7.json"
+    if context7_json.exists():
+        original = context7_json.read_text(encoding="utf-8")
+        updated = prose_ver_re.sub(rf"\g<1>{version}", original)
+        updated = re.sub(
+            r"(seleniumbase-rs \(imported as seleniumbase_rs\) v)[0-9]+\.[0-9]+\.[0-9]+",
+            rf"\g<1>{version}",
+            updated,
+        )
+        updated = re.sub(r"(Pure CDP v)[0-9]+\.[0-9]+\.[0-9]+", rf"\g<1>{version}", updated)
+        updated = re.sub(r"(Install from GitHub tag v)[0-9]+\.[0-9]+\.[0-9]+", rf"\g<1>{version}", updated)
+        updated = re.sub(r'(tag\s*=\s*\\")v[0-9]+\.[0-9]+\.[0-9]+(\\")', rf"\g<1>v{version}\g<2>", updated)
+        updated = re.sub(
+            r'("previousVersions"\s*:\s*\[\s*\{\s*"tag"\s*:\s*")v[0-9]+\.[0-9]+\.[0-9]+(")',
+            rf"\g<1>v{version}\g<2>",
+            updated,
+        )
+        _record_file_update(root, context7_json, original, updated, write, drifted)
+
+    docs_json = root / "docs" / "docs.json"
+    if docs_json.exists():
+        original = docs_json.read_text(encoding="utf-8")
+        data = json.loads(original)
+        changed = False
+        for item in data.get("agentSetup", []):
+            copy_val = item.get("copy")
+            if isinstance(copy_val, str):
+                new_copy = prose_ver_re.sub(rf"\g<1>{version}", copy_val)
+                if new_copy != copy_val:
+                    item["copy"] = new_copy
+                    changed = True
+        if changed:
+            updated = json.dumps(data, indent=2) + "\n"
+            _record_file_update(root, docs_json, original, updated, write, drifted)
+
+
+def sync_plugin_rev_refs(
+    root: pathlib.Path, rev: str, plugin_version: str, write: bool, drifted: list[str]
+) -> None:
+    """Keep all 40-char seleniumbase-rs-plugins git rev references and version pins synced to Cargo.toml."""
+    if not rev:
+        return
+    scan_dirs = [root / "docs" / "plugins", root / "docs" / "guides"]
+    rev_line_re = re.compile(r"([0-9a-f]{40})")
+    host_ver_re = re.compile(r'(\(version `)([0-9]+\.[0-9]+)(`\)\.)')
+    for base in scan_dirs:
+        if not base.exists():
+            continue
+        for path in sorted(base.rglob("*.mdx")):
+            rel = path.relative_to(root).as_posix()
+            original = path.read_text(encoding="utf-8")
+            new_lines: list[str] = []
+            changed = False
+            for line in original.splitlines(keepends=True):
+                if ("rev" in line or "seleniumbase-rs-plugins" in line) and rev not in line:
+                    updated_line = rev_line_re.sub(rev, line)
+                    if updated_line != line:
+                        changed = True
+                        line = updated_line
+                if plugin_version and rel == "docs/plugins/api/host.mdx":
+                    updated_line = host_ver_re.sub(rf"\g<1>{plugin_version}\g<3>", line)
+                    if updated_line != line:
+                        changed = True
+                        line = updated_line
+                new_lines.append(line)
+            if changed:
+                _record_file_update(root, path, original, "".join(new_lines), write, drifted)
+
+
+def check_stale_docs(root: pathlib.Path) -> list[str]:
+    """Return `file:line: pattern` violations for removed APIs/hashes/URLs in active docs."""
+    candidates: list[pathlib.Path] = []
+    if (root / "docs").exists():
+        candidates.extend(sorted((root / "docs").rglob("*.mdx")))
+    for extra in ("README.md", "CONTRIBUTING.md"):
+        if (root / extra).exists():
+            candidates.append(root / extra)
+    violations: list[str] = []
+    for path in candidates:
+        rel = path.relative_to(root).as_posix()
+        if _is_excluded_from_active_doc_sweep(rel):
+            continue
+        in_feature_flags = False
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if "auto-sync:START feature-flags" in line or "auto-sync:START feature-matrix" in line:
+                in_feature_flags = True
+                continue
+            if "auto-sync:END feature-flags" in line or "auto-sync:END feature-matrix" in line:
+                in_feature_flags = False
+                continue
+            if in_feature_flags:
+                continue
+            for pat in STALE_DOC_PATTERNS:
+                if pat in line:
+                    violations.append(f"{rel}:{lineno}: stale pattern {pat!r}")
+    return violations
+
+
 def run_sync(root: pathlib.Path, write: bool) -> int:
-    meta = extract_metadata(root)
+    try:
+        meta = extract_metadata(root)
+    except ValueError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
     drifted: list[str] = []
 
     for rel_path, is_mdx, sections in TARGETS:
@@ -809,19 +1107,16 @@ def run_sync(root: pathlib.Path, write: bool) -> int:
             print(f"error: {err}", file=sys.stderr)
             return 2
 
-        if updated != original:
-            drifted.append(rel_path)
-            if write:
-                path.write_text(updated, encoding="utf-8", newline="\n")
-                print(f"updated {rel_path}")
-            else:
-                diff = difflib.unified_diff(
-                    original.splitlines(keepends=True),
-                    updated.splitlines(keepends=True),
-                    fromfile=f"a/{rel_path}",
-                    tofile=f"b/{rel_path}",
-                )
-                sys.stdout.writelines(diff)
+        _record_file_update(root, path, original, updated, write, drifted)
+
+    sync_release_tag_refs(root, meta.version, write, drifted)
+    sync_plugin_rev_refs(root, meta.plugins_rev, meta.plugins_version, write, drifted)
+
+    stale_hits = check_stale_docs(root) if not write else []
+    if stale_hits:
+        for hit in stale_hits:
+            print(f"error: {hit}", file=sys.stderr)
+        return 1
 
     if not drifted:
         print("docs metadata is up to date")

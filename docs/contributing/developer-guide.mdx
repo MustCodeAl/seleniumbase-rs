@@ -1052,18 +1052,18 @@ Chrome DevTools Protocol client.
 
 The stealth system has four independent axes:
 
-1. **Launch configuration** — `StealthOptions` emits Chromium args and prefs.
-2. **Runtime JavaScript** — `EvasionProvider`s generate a bootstrap script.
-3. **CDP-level overrides** — `evasions::safe_cdp_overrides()` sends
+1. **Launch configuration**: `StealthOptions` emits Chromium args and prefs.
+2. **Runtime JavaScript**: `EvasionProvider`s generate a bootstrap script.
+3. **CDP-level overrides**: `evasions::safe_cdp_overrides()` sends
    `Network.setUserAgentOverride`, `Emulation.setDeviceMetricsOverride`,
    `Emulation.setTimezoneOverride`, `Emulation.setLocaleOverride`,
    `Emulation.setGeolocationOverride`, and related commands. When
    `StealthPolicy::native_spoofing` is enabled, providers skip JS patches for
    dimensions the browser can spoof natively, making the spoof invisible to
    page-side `toString()` / descriptor inspection.
-4. **Network interception** — `StealthReactor` uses CDP `Fetch` to override
+4. **Network interception**: `StealthReactor` uses CDP `Fetch` to override
    headers and responses.
-5. **Binary patching** — `ChromedriverPatcher` edits driver markers.
+5. **Binary patching**: `ChromedriverPatcher` edits driver markers.
 
 ```mermaid
 flowchart TD
@@ -1097,11 +1097,11 @@ Use these through `BaseCase::activate_cdp_mode(url)` or by setting
 built once with `Fingerprint::builder()`, has private fields and read accessors,
 and is changed only through `to_builder()`. It is composed of:
 
-- `browser_type`, `os_type`, `core_version`, `seed` — the persona.
+- `browser_type`, `os_type`, `core_version`, `seed`: the persona.
 - one `Spoof<T>` per setting: `user_agent`, `platform`, `hardware_concurrency`,
   `screen`, `webgl`, `geolocation`, `timezone`, `locale`, `webrtc`, `media_devices`,
   `battery`, `client_hints`, `proxy`, and the rest of what a page can probe.
-- a `StealthPolicy` — how the claims are delivered (WebRTC IP policy, canvas
+- a `StealthPolicy`: how the claims are delivered (WebRTC IP policy, canvas
   and audio noise, native spoofing, granted permissions, blocked ports and
   trackers).
 
@@ -1126,10 +1126,10 @@ Add a rule there when introducing inter-dependent fields.
 Providers are sorted by priority and run only when `applies(fp)` returns true.
 Current priority bands:
 
-- 5 — infrastructure (`native_to_string`).
-- 20–50 — navigator, screen, WebGL, plugins, codecs, permissions.
-- 60–90 — WebDriver/headless cleanup, runtime, iframe, chrome object fixes.
-- 100–130 — self-defense, notification, memory, battery, connection, WebRTC.
+- 5: infrastructure (`native_to_string`).
+- 20-50: navigator, screen, WebGL, plugins, codecs, permissions.
+- 60-90: WebDriver/headless cleanup, runtime, iframe, chrome object fixes.
+- 100-130: self-defense, notification, memory, battery, connection, WebRTC.
 
 Lower numbers run first. A provider that makes replacements look native starts
 its snippet with `providers::SB_PREAMBLE` and keeps its priority above 5, because
@@ -1173,28 +1173,28 @@ whenever a patch targets a new driver version.
 <Step title="A new JavaScript evasion" icon="code">
 
 If the change is a new JavaScript evasion, add a provider in
-`src/evasion/providers/builtin.rs` and register it in `all()`.
+`seleniumbase-rs-stealth`'s `src/client/providers/builtin.rs` and register it in `all()`.
 
 </Step>
 
 <Step title="Launch arguments" icon="terminal">
 
 If it changes launch arguments, update `StealthOptions::apply_to` in
-`src/evasion/options.rs` or add a helper such as `engine_spoofing_args()` in
-`src/evasion/patcher.rs`.
+`seleniumbase-rs-stealth`'s `src/client/options.rs` or add a helper such as `engine_spoofing_args()` in
+`src/ext/undetected/patcher/`.
 
 </Step>
 
 <Step title="Binary patches" icon="microchip">
 
 If it patches the binary, add an `EnginePatch` in
-`src/evasion/patcher.rs`.
+`src/ext/undetected/patcher/`.
 
 </Step>
 
 <Step title="Re-export" icon="share-from-square">
 
-Re-export new public types from `src/evasion/mod.rs` and `src/lib.rs`.
+Re-export new public types from `src/ext/undetected/mod.rs` and `src/lib.rs` (for core), or from `seleniumbase-rs-stealth`'s `src/client/mod.rs`.
 
 </Step>
 
@@ -1329,7 +1329,7 @@ commands and flags against the text.
 <Step title="Check the parity" icon="scale-balanced">
 
 If the tool exists upstream, `tests/parity.rs` checks it against
-`parity/api.toml`; see [Syncing with upstream](/contributing/upstream-sync).
+`parity/api.toml`; see [Syncing with upstream](/contributing/releasing-and-ci#syncing-with-upstream-seleniumbase).
 
 </Step>
 
@@ -1369,9 +1369,9 @@ a real Chrome are in [Build from source](/contributing/from-source#run-the-check
 The crate uses `tracing` with structured fields. Spans are created around major
 operations (launch, open, click, patch). Events include:
 
-- `seleniumbase.driver.launch` — browser/driver launch.
-- `seleniumbase.stealth.patch` — binary patch applied.
-- `seleniumbase.error` — structured error event with `error.category`,
+- `seleniumbase.driver.launch`: browser/driver launch.
+- `seleniumbase.stealth.patch`: binary patch applied.
+- `seleniumbase.error`: structured error event with `error.category`,
   `error.transient`, and `error.hint`.
 
 To add tracing to a new component:
@@ -1612,9 +1612,10 @@ client configuration examples.
 
 ## Publishing
 
-The crate is published from the crate-only tree (`seleniumbase-rs/main`). All
-dependencies must come from crates.io (no git-only dependencies). Run
-`cargo publish --dry-run` before tagging a release.
+`seleniumbase-rs` is **not** published on crates.io; it is distributed from the
+GitHub and GitLab repositories. Work reaches `main` via a release branch
+(`feat/vX.Y.Z-release`), GitHub PR merge, and annotated `vX.Y.Z` tag. See
+[Releasing and CI](/contributing/releasing-and-ci) for the full release flow.
 
 ## Contributing
 

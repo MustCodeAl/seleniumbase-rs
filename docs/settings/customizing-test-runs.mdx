@@ -64,7 +64,7 @@ Key builder methods:
 | Method | Effect |
 |---|---|
 | `mode(mode)` | Set `DriverMode::WebDriver`, `Cdp`, or `Uc`. |
-| `browser(browser)` | Set `Browser::Chrome`, `Chromium`, `Edge`, or `Firefox`. |
+| `browser(browser)` | Set `Browser::Chrome`, `Chromium`, `Edge`, `Firefox`, `Brave`, `Comet`, `Opera`, `Vivaldi`, `Safari`, `ChromeForTesting`, or `ChromeHeadlessShell`. |
 | `headless(bool)` | Run without a visible window. |
 | `webdriver_url(url)` | Connect to this WebDriver server instead of auto-starting a local chromedriver. |
 | `user_agent(s)` | Override the user agent string. |
@@ -79,13 +79,14 @@ Key builder methods:
 | `reuse_module_session(bool)` / `reuse_class_session(name)` | Share a browser only among the tests of one module, or of one name (`--rcs`). Both turn `reuse_session` on. |
 | `ad_block(bool)` | Sets `ad_block`: a Chromium WebDriver session refuses the requests of advertising and tracking hosts (see below). |
 | `ad_block_list(list)` | Block the hosts of this `AdBlockList` instead of the built-in list, and turn `ad_block` on. |
-| `fingerprint(fp)` | Apply a [`Fingerprint`](/stealth/introduction). |
 | `browser_binary_path(path)` | Use this Chrome/Chromium/Edge executable. |
 | `extra_args(vec)` / `extra_arg(s)` | Pass extra Chromium launch flags. |
 
 `remote_webdriver_timeout(Duration)` sets the client-side timeout of each
 request to a Remote WebDriver server (a part of a second rounds up to a whole
-second), the field `remote_webdriver_timeout_seconds`.
+second), the field `remote_webdriver_timeout_seconds`. To apply a
+[`Fingerprint`](/stealth/introduction) to a built `BrowserConfig`, use
+`seleniumbase_rs_stealth::client::BrowserConfigFingerprintExt::with_fingerprint`.
 
 | Builder | Effect |
 |---|---|
@@ -96,7 +97,7 @@ second), the field `remote_webdriver_timeout_seconds`.
 <Badge color="blue">Chromium WebDriver sessions</Badge>
 
 `ad_block` makes a Chromium WebDriver session (Chrome, Chromium, Edge, Brave,
-Comet, Opera, Chrome for Testing, `chrome-headless-shell`) refuse every request
+Comet, Opera, Vivaldi, Chrome for Testing, `chrome-headless-shell`) refuse every request
 to a listed advertising or tracking host and its subdomains. Once the session is
 connected it sends the hosts to the browser with `Network.setBlockedURLs`
 through chromedriver's DevTools channel. The list is the built-in
@@ -122,7 +123,7 @@ URL patterns is refused when the session starts. Limits:
   `BrowserSession::apply_ad_block()`.
 - A URL that names a port (`https://ads.example.com:8443/`) is not matched.
 - A frame of another site is not stopped from loading, and what it requests is
-  not blocked (checked in Chrome 155). A frame of the page's own site is blocked
+  not blocked (checked in Chrome). A frame of the page's own site is blocked
   like the page. Ad frames are usually of another site, so this blocks the
   scripts, pixels and images a page asks for, and not the frames that carry the
   ads.

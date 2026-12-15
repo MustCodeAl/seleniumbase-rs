@@ -181,6 +181,7 @@ run = [
   'cargo nextest run --features "mcp-server test-util testing bdd"',
   'cargo test --doc --features "mcp-server test-util testing bdd"',
   { task = "diagrams" },
+  { task = "check-docs" },
   { task = "deny" },
 ]
 
@@ -261,6 +262,8 @@ for arg in "$@"; do
   esac
 done
 python3 -I -B scripts/sync_docs_metadata.py --check
+python3 -m json.tool docs/docs.json > /dev/null
+python3 -m json.tool context7.json > /dev/null
 python3 -I -B tools/docs_layout_tree.py --check
 tmp_parity=$(mktemp)
 trap 'rm -f "$tmp_parity"' EXIT

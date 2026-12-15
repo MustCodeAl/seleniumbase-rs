@@ -131,22 +131,19 @@ driver; `BaseCase` uses WebDriver and starts `chromedriver` for you.
 <Tab title="Pure CDP (no driver)" icon="bolt">
 
 ```rust,no_run src/main.rs
-use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
-use seleniumbase_rs::tokio;
+use seleniumbase_rs::prelude::*;
+// Or for the standalone Pure CDP crate: `use seleniumbase_rs_cdp::prelude::*;`
 
 #[tokio::main]
-async fn main() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
-    let browser = Browser::launch(LaunchOptions::builder().headless(true).build()?).await?;
-    let page = browser.default_page().await?;
-
-    page.goto("seleniumbase.io/simple/login").await?; // https:// is added for you
-    page.locator("#username").fill("demo_user").await?;
-    page.locator("#password").fill("secret_pass").await?;
-    page.locator("#log-in").click().await?;
-    page.locator("h1").expect().to_contain_text("Welcome").await?;
-
-    browser.close().await?;
-    Ok(())
+async fn main() -> Result<()> {
+    run_cdp_test(LaunchOptions::default(), async |page| {
+        page.goto("seleniumbase.io/simple/login").await?; // https:// is added for you
+        page.locator("#username").fill("demo_user").await?;
+        page.locator("#password").fill("secret_pass").await?;
+        page.locator("#log-in").click().await?;
+        page.locator("h1").expect().to_contain_text("Welcome").await
+    })
+    .await
 }
 ```
 

@@ -4,15 +4,15 @@ sidebarTitle: "Network patching"
 description: "Shape TLS ClientHello, HTTP/2 SETTINGS, HTTP/3 QUIC transport parameters, header casing, and loopback MitM interception to match real browser network signatures."
 ---
 
-Examples importing `seleniumbase_rs_stealth::network` require the facade's
-`wire` feature. See the [single-dependency setup](/stealth/session/overview#which-crate-to-depend-on);
+Examples importing `seleniumbase_rs_stealth::network` wire/MITM types require the
+`network` feature. See the [single-dependency setup](/stealth/session/overview#which-crate-to-depend-on);
 this feature builds BoringSSL and needs cmake and a C/C++ toolchain.
 
 <Badge color="orange">Experimental</Badge>
 
 <Visibility for="agents">
 
-Summary for AI exports: every wire value comes from a capture tool and is stored as JSON in `src/network/spec/measured`. Today the only entry is Chrome 155.0.8059.40 on macOS (captured 2026-10-11); any other system is refused with `NotMeasured`. `seleniumbase_rs_stealth::network::spec` parses the TLS `ClientHello`, JA3, JA4, peetprint and Akamai strings. `seleniumbase_rs_stealth::network` turns a measured `WireFormat` into a wreq client, and `WireFormat::builder()` layers your own inputs over it, refusing what BoringSSL and wreq cannot send.
+Summary for AI exports: every wire value comes from a capture tool and is stored as JSON in `src/network/spec/measured/` (14 profiles: Chrome 155 macOS/Windows/Linux & 154 Android, Edge 157 Windows & 153 Android, Brave 158 Windows & 153 Android, Opera 139 Windows & 102 Android, Firefox 157 Windows & 156 Android, Safari 26 macOS & iOS); any unmeasured pair is refused with `NotMeasured`. `seleniumbase_rs_stealth::network::spec` parses the TLS `ClientHello`, JA3, JA4, peetprint and Akamai strings. `seleniumbase_rs_stealth::network` turns a measured `WireFormat` (`WireFormat::for_brand`, `WireFormat::from_fingerprint`, `WireFormat::for_system`) into a wreq client, and `WireFormat::builder()` layers your own inputs over it.
 
 </Visibility>
 
@@ -21,17 +21,19 @@ Summary for AI exports: every wire value comes from a capture tool and is stored
 Every wire value this crate imitates was measured from a real browser by a
 capture tool and stored as JSON in `src/network/spec/measured`. Nothing is typed by
 hand. The files are embedded with `include_str!`, parsed once, and looked up by
-browser and operating system.
+browser/brand and operating system (`WireFormat::for_brand` / `from_fingerprint` / `for_system`).
 
-Today there is one entry: **Chrome 155.0.8059.40 on macOS**, captured on
-2026-10-11. Its record holds the user agent, the TLS spec (and the one Chrome
-uses for WebSocket), the HTTP/2 start, the header lists and their order, the
-client hints, and where it came from:
+The embedded table holds **14 measured profiles** across Chrome (155 macOS/Windows/Linux,
+154 Android), Edge (157 Windows, 153 Android), Brave (158 Windows, 153 Android),
+Opera (139 Windows, 102 Android), Firefox (157 Windows, 156 Android), and Safari
+(26 macOS/iOS). Each record holds the user agent, the TLS spec (and WebSocket TLS
+spec), the HTTP/2 start, the header lists and their order, the client hints, and
+provenance metadata:
 
 ```rust
 use seleniumbase_rs_stealth::identity::fingerprint::OsType;
 use seleniumbase_rs_stealth::network::spec::measurement::{self, WireMeasurementError};
-use seleniumbase_rs::browser::config::Browser;
+use seleniumbase_rs_stealth::browser::config::Browser;
 
 fn demo() -> Result<(), WireMeasurementError> {
     let chrome = measurement::get(Browser::Chrome, OsType::Macos)?;
@@ -211,14 +213,12 @@ BoringSSL and wreq stack can send it, and names what it cannot.
 
 ## An impersonating client
 
-The `wire` crate turns a measured profile into a wreq client:
+`network::wire` turns a measured profile into a wreq client:
 
 ```rust
-use seleniumbase_rs_stealth::network::wire::{
-    WireFormat::client_builder, WireFormat, WireProtocol,
-};
+use seleniumbase_rs_stealth::browser::config::Browser;
 use seleniumbase_rs_stealth::network::spec::header_spec::RequestShape;
-use seleniumbase_rs::browser::config::Browser;
+use seleniumbase_rs_stealth::network::wire::{WireFormat, WireProtocol};
 
 async fn demo() -> Result<(), Box<dyn std::error::Error>> {
     let profile = WireFormat::measured(Browser::Chrome)?;

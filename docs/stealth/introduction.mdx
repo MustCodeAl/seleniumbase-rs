@@ -200,27 +200,42 @@ async fn human_search(page: &Page) -> Result<(), seleniumbase_rs_stealth::Seleni
 
 <CodeGroup>
 
-```toml Identity & client masking only (zero BoringSSL)
+```toml 1. Identity only (zero thirtyfour, zero BoringSSL)
+[dependencies]
+seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", default-features = false }
+```
+
+```toml 2. Identity + client masking (zero thirtyfour, zero BoringSSL)
 [dependencies]
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", default-features = false, features = ["client"] }
 ```
 
-```toml Default: identity, client, and CdpSession (zero BoringSSL)
+```toml 3. Pure CDP CdpSession (zero thirtyfour, zero BoringSSL)
+[dependencies]
+seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", default-features = false, features = ["session"] }
+```
+
+```toml 4. Default: session + webdriver (zero BoringSSL)
 [dependencies]
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth" }
 ```
 
-```toml Full stack + TLS/HTTP2 impersonation (BoringSSL)
+```toml 5. Full stack + TLS/HTTP2 impersonation (BoringSSL)
 [dependencies]
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", features = ["network"] }
 ```
 
-```toml Full stack + HTTP/3 via sbrs-h3d (BoringSSL)
+```toml 6. Full stack + HTTP/3 via sbrs-h3d (BoringSSL)
 [dependencies]
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", features = ["http3"] }
 ```
 
 </CodeGroup>
+
+`seleniumbase-rs-stealth` re-exports all of `seleniumbase_rs` alongside
+`prelude`, `identity`, `client`, `network`, and `session`. Add it as your single
+dependency (or match its git URL / use a `.cargo/config.toml` `[patch]` if you
+also depend on `seleniumbase-rs` directly so types align).
 
 ## Topic guide
 
