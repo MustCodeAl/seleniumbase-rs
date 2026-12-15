@@ -132,24 +132,22 @@ impl HttpClient for FastWebDriverHttpClient {
         request: http::Request<Body<'_>>,
     ) -> WebDriverResult<http::Response<Bytes>> {
         let (parts, body) = request.into_parts();
-        let mut req = self.http.request(parts.method, parts.uri.to_string());
-        for (key, value) in parts.headers {
-            if let Some(key) = key {
-                req = req.header(key, value);
-            }
-        }
+        let mut req = self
+            .http
+            .request(parts.method, parts.uri.to_string())
+            .headers(parts.headers);
         req = match body {
             Body::Empty => req.body(reqwest::Body::default()),
-            Body::Json(json) => req.json(json),
+            Body::Json(json) => req.body(serde_json::to_vec(json)?),
         };
         let resp = req.send().await?;
         let status = resp.status();
-        let mut builder = http::Response::builder().status(status);
-        for (key, value) in resp.headers() {
-            builder = builder.header(key, value);
+        let mut response = http::Response::builder().status(status);
+        if let Some(headers) = response.headers_mut() {
+            *headers = resp.headers().clone();
         }
         let body = resp.bytes().await?;
-        builder.body(body).map_err(|_| {
+        response.body(body).map_err(|_| {
             WebDriverError::UnknownResponse(status.as_u16(), "invalid HTTP response".to_owned())
         })
     }

@@ -386,9 +386,10 @@ fn merge_feature_switch<C: ChromiumLikeCapabilities>(
 /// Chromium features disabled by default on every Chromium WebDriver launch
 /// (merged with caller/plugin `--disable-features` via `merge_feature_switch`).
 const DEFAULT_DISABLED_FEATURES_ARG: &str = "--disable-features=Translate,AcceptCHFrame,\
-    AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,LensOverlay,MediaRouter,\
-    OptimizationHints,PaintHolding,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,\
-    WebUIReloadButton,WebUIOmniboxPopup,WebUIOmniboxAimPopup";
+    AvoidUnnecessaryBeforeUnloadCheckSync,CalculateNativeWinOcclusion,\
+    DestroyProfileOnBrowserClose,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,\
+    NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,WebUIReloadButton,\
+    WebUIOmniboxPopup,WebUIOmniboxAimPopup";
 
 /// Chromium features enabled by default on every Chromium WebDriver launch
 /// (merged with `--dark` and caller/plugin `--enable-features` via `merge_feature_switch`).
@@ -416,13 +417,13 @@ const BASELINE_CHROME_ARGS: [&str; 15] = [
 ];
 
 /// Startup flags added for non-UC WebDriver Chromium sessions (already included
-/// in [`UC_ARGS`] for undetected/CDP sessions).
-const NON_UC_STARTUP_ARGS: [&str; 11] = [
+/// in [`UC_ARGS`] for undetected/CDP sessions; `--disable-sync` is handled in
+/// `apply_launch_settings` so `LaunchSwitch::EnableSync` can keep sync on).
+const NON_UC_STARTUP_ARGS: [&str; 10] = [
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-search-engine-choice-screen",
     "--disable-default-apps",
-    "--disable-sync",
     "--disable-client-side-phishing-detection",
     "--disable-popup-blocking",
     "--disable-prompt-on-repost",
