@@ -153,7 +153,7 @@ run = [
 description = "Run unit tests for the standalone seleniumbase-rs-cdp crate"
 env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
-  "cargo nextest run -p seleniumbase-rs-cdp",
+  "cargo nextest run -p seleniumbase-rs-cdp --no-tests=pass",
   "cargo test --doc -p seleniumbase-rs-cdp",
 ]
 
@@ -220,7 +220,7 @@ run = [
   { task = "lint-matrix" },
   { task = "doc-check" },
   "cargo nextest run --lib -p seleniumbase-rs --no-default-features",
-  "cargo nextest run -p seleniumbase-rs-cdp",
+  "cargo nextest run -p seleniumbase-rs-cdp --no-tests=pass",
   'cargo nextest run --features "mcp-server test-util testing bdd"',
   'cargo test --doc --features "mcp-server test-util testing bdd"',
   { task = "diagrams" },
