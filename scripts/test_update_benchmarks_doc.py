@@ -286,10 +286,18 @@ class UpdateBenchmarksDocTests(unittest.TestCase):
             self.assertEqual(clean_diffs, [])
 
             rendered_bench = benchmarks_mdx.read_text(encoding="utf-8")
-            self.assertIn("Rust `BaseCase` (WebDriver)", rendered_bench)
-            self.assertIn("Rust Playwright (`rustwright`)", rendered_bench)
+            self.assertIn("<Tabs>", rendered_bench)
+            self.assertIn('<Tab title="SeleniumBase vs. Others">', rendered_bench)
+            self.assertIn('<Tab title="Playwright">', rendered_bench)
+            self.assertIn('<Tab title="Selenium & WebDriver">', rendered_bench)
+            self.assertIn('<Tab title="Direct CDP">', rendered_bench)
+            self.assertIn('<Tab title="SeleniumBase">', rendered_bench)
+            self.assertIn("Rust `BaseCase`", rendered_bench)
+            self.assertIn("Rust Playwright", rendered_bench)
             self.assertIn("JS Playwright", rendered_bench)
+            self.assertIn("Playwright bridge via CDP.", rendered_bench)
             self.assertIn("Python Selenium:** skipped (chromedriver missing)", rendered_bench)
+            self.assertNotIn("—", rendered_bench)
             self.assertIn("Resident memory (RSS) of the Rust driving process alone", rendered_bench)
             self.assertIn("Concurrent tabs in one Chromium", rendered_bench)
 
@@ -503,7 +511,7 @@ class UpdateBenchmarksDocTests(unittest.TestCase):
             code, _ = ubd.sync_files(bench_dir, [benchmarks_mdx], write=True)
             self.assertEqual(code, 0)
             rendered = benchmarks_mdx.read_text(encoding="utf-8")
-            self.assertIn("Rust `BaseCase` (WebDriver)", rendered)
+            self.assertIn("Rust `BaseCase`", rendered)
             self.assertIn("Pending headed run.", rendered)
 
     def test_marker_only_check_mode_validates_repo_docs_and_rejects_malformed(self) -> None:

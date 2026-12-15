@@ -725,6 +725,8 @@ async fn click_with_offset_measures_from_the_elements_top_left() {
         Ok(if expression.contains("__sbcdp.center(") {
             // A 100x40 element centred at (200, 100): top-left is (150, 80).
             value(json!({ "x": 200.0, "y": 100.0, "covered": false }))
+        } else if expression.contains("__sbcdp.rectOf(") {
+            value(json!({ "x": 150.0, "y": 80.0, "width": 100.0, "height": 40.0 }))
         } else if expression.contains("__sbcdp.info(") {
             value(json!({
                 "tag": "div", "text": "", "html": "", "attributes": {}, "visible": true,
@@ -769,6 +771,8 @@ fn script_sized_element(mock: &MockCtrl, visible: bool) {
             } else {
                 value(json!({ "state": "hidden" }))
             }
+        } else if expression.contains("__sbcdp.rectOf(") {
+            value(json!({ "x": 150.0, "y": 80.0, "width": 100.0, "height": 40.0 }))
         } else if expression.contains("__sbcdp.info(") {
             value(json!({
                 "tag": "div", "text": "", "html": "", "attributes": {}, "visible": visible,
@@ -899,17 +903,11 @@ async fn an_elements_urls_are_absolute_unique_and_in_page_order() {
     let (page, mock) = quick_page().await;
     mock.on("Runtime.evaluate", |params| {
         let expression = params["expression"].as_str().unwrap_or_default();
-        Ok(if expression.contains("location.href") {
-            value(json!("https://example.com/dir/page"))
-        } else if expression.contains(".map(__sbcdp.info)") && expression.contains("[href], [src]") {
-            value(json!([
-                { "tag": "a", "text": "", "html": "", "attributes": { "href": "/about" }, "rect": { "x": 0, "y": 0, "width": 1, "height": 1 }, "visible": true },
-                { "tag": "img", "text": "", "html": "", "attributes": { "src": "logo.png" }, "rect": { "x": 0, "y": 0, "width": 1, "height": 1 }, "visible": true },
-                { "tag": "a", "text": "", "html": "", "attributes": { "href": "/about" }, "rect": { "x": 0, "y": 0, "width": 1, "height": 1 }, "visible": true },
-                { "tag": "a", "text": "", "html": "", "attributes": { "href": "#top" }, "rect": { "x": 0, "y": 0, "width": 1, "height": 1 }, "visible": true },
-            ]))
-        } else if expression.contains("__sbcdp.info(") {
-            value(json!({ "tag": "body", "text": "", "html": "", "attributes": {}, "rect": { "x": 0, "y": 0, "width": 1, "height": 1 }, "visible": true }))
+        Ok(if expression.contains("__sbcdp.urlsOf(") {
+            value(json!({
+                "base": "https://example.com/dir/page",
+                "raw": ["/about", "logo.png", "/about", "#top"],
+            }))
         } else if expression.contains(".length > 0") {
             value(json!(true))
         } else {
@@ -936,6 +934,8 @@ async fn an_elements_screen_rect_adds_the_window_origin_and_toolbar_and_removes_
         Ok(if expression.contains("window.screenX") {
             // Window at (10, 20), 16px of side frame, 80px of toolbar, scrolled 300px.
             value(json!([10.0, 20.0, 16.0, 80.0, 0.0, 300.0]))
+        } else if expression.contains("__sbcdp.rectOf(") {
+            value(json!({ "x": 100.0, "y": 500.0, "width": 40.0, "height": 20.0 }))
         } else if expression.contains("__sbcdp.info(") {
             value(json!({
                 "tag": "div", "text": "", "html": "", "attributes": {}, "visible": true,

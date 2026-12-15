@@ -619,9 +619,6 @@ impl BaseCase {
     }
 }
 
-/// Time allowed to download one script for `add_js_code_from_link`.
-const FETCH_TEXT_TIMEOUT: Duration = Duration::from_secs(30);
-
 /// The body of the page at `url`, as text; redirects are followed.
 ///
 /// # Errors
@@ -630,11 +627,7 @@ const FETCH_TEXT_TIMEOUT: Duration = Duration::from_secs(30);
 /// is not a success status.
 async fn fetch_text(url: &str) -> Result<String, SeleniumBaseError> {
     let failed = |e: reqwest::Error| SeleniumBaseError::network(url, 0, e.to_string());
-    crate::install_tls_provider();
-    let client = reqwest::Client::builder()
-        .timeout(FETCH_TEXT_TIMEOUT)
-        .build()
-        .map_err(failed)?;
+    let client = shared_http_fetch_client(url)?;
     let response = client.get(url).send().await.map_err(failed)?;
     let status = response.status();
     if !status.is_success() {

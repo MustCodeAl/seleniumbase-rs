@@ -5,7 +5,7 @@ use std::time::Duration;
 pub(crate) const DEFAULT_STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// How often to look for the endpoint file while the browser starts.
-pub(super) const STARTUP_POLL_INTERVAL: Duration = Duration::from_millis(50);
+pub(super) const STARTUP_POLL_INTERVAL: Duration = Duration::from_millis(5);
 
 /// How long one look at a fixed port's `/json/version` may take.
 pub(super) const VERSION_PROBE_TIMEOUT: Duration = Duration::from_millis(500);

@@ -69,16 +69,36 @@ pub(super) async fn await_reply(
     }
 }
 
-/// Routes one decoded message: a response completes its request, anything with
-/// a `method` is an event.
-pub(super) fn dispatch(mut value: Value, pending: &Pending, events: &broadcast::Sender<CdpEvent>) {
-    let Some(fields) = value.as_object_mut() else {
-        return;
-    };
-    if let Some(id) = fields.get("id").and_then(Value::as_u64) {
+/// One decoded DevTools Protocol frame, deserialized directly without building
+/// a generic `serde_json::Map` for the outer envelope on every message.
+#[derive(serde::Deserialize)]
+struct IncomingFrame {
+    id: Option<u64>,
+    result: Option<Value>,
+    error: Option<Value>,
+    method: Option<String>,
+    params: Option<Value>,
+    #[serde(rename = "sessionId")]
+    session_id: Option<String>,
+}
+
+/// Parses and routes one JSON text frame from the DevTools WebSocket.
+///
+/// Deserializing directly into [`IncomingFrame`] avoids allocating an outer
+/// `serde_json::Map` and key strings for every command response and event, and
+/// skips event allocation entirely when nobody is subscribed.
+pub(super) fn dispatch_text(text: &str, pending: &Pending, events: &broadcast::Sender<CdpEvent>) {
+    match serde_json::from_str::<IncomingFrame>(text) {
+        Ok(frame) => dispatch_frame(frame, pending, events),
+        Err(error) => tracing::debug!(%error, "ignoring non-JSON DevTools WebSocket frame"),
+    }
+}
+
+fn dispatch_frame(frame: IncomingFrame, pending: &Pending, events: &broadcast::Sender<CdpEvent>) {
+    if let Some(id) = frame.id {
         let waiter = locked(pending).remove(&id);
         if let Some(tx) = waiter {
-            let outcome = match fields.remove("error") {
+            let outcome = match frame.error {
                 Some(mut error) => {
                     let message = match error.get_mut("message") {
                         Some(Value::String(text)) => std::mem::take(text),
@@ -86,22 +106,42 @@ pub(super) fn dispatch(mut value: Value, pending: &Pending, events: &broadcast::
                     };
                     Err(message)
                 }
-                None => Ok(fields.remove("result").unwrap_or(Value::Null)),
+                None => Ok(frame.result.unwrap_or(Value::Null)),
             };
             let _ = tx.send(outcome);
         }
         return;
     }
-    if let Some(Value::String(method)) = fields.remove("method") {
-        // Nobody listening is the normal case, not an error.
-        let session_id = match fields.remove("sessionId") {
-            Some(Value::String(session)) => Some(session),
-            _ => None,
-        };
+    if let Some(method) = frame.method
+        && events.receiver_count() > 0
+    {
         let _ = events.send(CdpEvent {
             method,
-            params: fields.remove("params").unwrap_or(Value::Null),
-            session_id,
+            params: frame.params.unwrap_or(Value::Null),
+            session_id: frame.session_id,
         });
     }
+}
+
+/// Routes one decoded message: a response completes its request, anything with
+/// a `method` is an event.
+pub(super) fn dispatch(mut value: Value, pending: &Pending, events: &broadcast::Sender<CdpEvent>) {
+    let Some(fields) = value.as_object_mut() else {
+        return;
+    };
+    let frame = IncomingFrame {
+        id: fields.get("id").and_then(Value::as_u64),
+        result: fields.remove("result"),
+        error: fields.remove("error"),
+        method: match fields.remove("method") {
+            Some(Value::String(method)) => Some(method),
+            _ => None,
+        },
+        params: fields.remove("params"),
+        session_id: match fields.remove("sessionId") {
+            Some(Value::String(session)) => Some(session),
+            _ => None,
+        },
+    };
+    dispatch_frame(frame, pending, events);
 }

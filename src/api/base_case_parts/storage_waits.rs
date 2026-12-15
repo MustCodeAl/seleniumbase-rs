@@ -302,12 +302,19 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Clickable, self.wait_secs(timeout))
+        let element = self
+            .await_element_within(css, Ready::Clickable, self.wait_secs(timeout))
             .await?;
         self.record_selector("double_click", css, None);
         self.demo_highlight(css).await?;
         let before = self.demo_page_before().await;
-        self.session.double_click(selector).await?;
+        match element.double_click().await {
+            Ok(()) => {}
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.find(selector).await?.double_click().await?;
+            }
+            Err(error) => return Err(error),
+        }
         self.demo_pause_after(before).await;
         Ok(())
     }
@@ -348,12 +355,19 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Clickable, self.wait_secs(timeout))
+        let element = self
+            .await_element_within(css, Ready::Clickable, self.wait_secs(timeout))
             .await?;
         self.record_selector("context_click", css, None);
         self.demo_highlight(css).await?;
         let before = self.demo_page_before().await;
-        self.session.context_click(selector).await?;
+        match element.right_click().await {
+            Ok(()) => {}
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.find(selector).await?.right_click().await?;
+            }
+            Err(error) => return Err(error),
+        }
         self.demo_pause_after(before).await;
         Ok(())
     }
@@ -776,11 +790,18 @@ impl BaseCase {
     ) -> Result<(), SeleniumBaseError> {
         self.record_selector("js_click", css, None);
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Present, self.wait_secs(timeout))
+        let element = self
+            .await_element_within(css, Ready::Present, self.wait_secs(timeout))
             .await?;
         self.demo_highlight(css).await?;
-        let element = self.session.find(selector).await?;
-        self.session.js_click_element(&element).await?;
+        match self.session.js_click_element(&element).await {
+            Ok(()) => {}
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                let fresh = self.session.find(selector).await?;
+                self.session.js_click_element(&fresh).await?;
+            }
+            Err(error) => return Err(error),
+        }
         self.demo_pause(PauseKind::Full).await;
         Ok(())
     }
@@ -1141,13 +1162,19 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Visible, self.wait_secs(timeout))
+        let elem = self
+            .await_element_within(css, Ready::Visible, self.wait_secs(timeout))
             .await?;
         self.record_selector("add_text", css, Some(text));
         self.demo_highlight(css).await?;
         let before = self.demo_page_before().await;
-        let elem = self.session.find(selector).await?;
-        elem.send_keys(text).await?;
+        match elem.send_keys(text).await {
+            Ok(()) => {}
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.find(selector).await?.send_keys(text).await?;
+            }
+            Err(error) => return Err(error),
+        }
         self.demo_pause_after(before).await;
         Ok(())
     }
@@ -1215,17 +1242,21 @@ impl BaseCase {
         css: &Selector,
         timeout: Option<Duration>,
     ) -> Result<String, SeleniumBaseError> {
-        if timeout.is_some() {
-            self.await_ready_within(css, Ready::Present, self.wait_secs(timeout))
-                .await?;
-        }
+        let selector = shadow_find::checked(css)?;
+        let element = if timeout.is_some() {
+            self.await_element_within(css, Ready::Present, self.wait_secs(timeout))
+                .await?
+        } else {
+            self.session.find(selector).await?
+        };
         // The live `value` property reflects typed input; the HTML `value`
         // attribute only reflects the initial markup.
-        if let Some(value) = self.property(css, "value").await? {
+        if let Some(value) = element.property("value").await? {
             return Ok(value);
         }
         Ok(self
-            .attribute_inner(css, "value", timeout)
+            .session
+            .attribute_or_property(&element, "value")
             .await?
             .unwrap_or_default())
     }

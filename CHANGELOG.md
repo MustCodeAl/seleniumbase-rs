@@ -8,6 +8,25 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-15
+
+### Changed
+
+- **Pure CDP (`sb_cdp`) engine performance (`src/sb_cdp/`)**:
+  - Enabled `TCP_NODELAY` on CDP WebSocket connections (`proto/client.rs`), replaced outer `serde_json::Value` `Map` allocation on incoming WebSocket frames with typed `IncomingFrame` deserialization (`proto/sync.rs`), and skipped event allocation when no subscriber is listening.
+  - Lowered DevTools startup polling from `50 ms` to `5 ms`, merged profile preference layer writes into a single I/O pass, pipelined `prepare_base_session` and headless stealth setup concurrently via `send_ordered` + `tokio::try_join!`, and ran `default_tab_core` + download-dir configuration concurrently.
+  - Added plain-CSS single-step fast paths and cached native input/textarea/select value setters in `proto/helper.js`; collapsed locator reads (`text`, `html`, `attribute`, `info`, `viewport_rect`, `bounding_box`, `screenshot`, `urls`, `highlight_if_visible`, `is_checked`/`is_selected`/`is_enabled`) and inputs (`focus`, `clear`, `fill`, `send_keys`, `type_text`, `set_value`, `select_option`, `submit`, `scroll_into_view`, `flash`) from 2–3 CDP round trips down to 1–2 without serializing full `outerHTML`/`innerText` on rect/URL/screenshot queries.
+  - Pipelined `Keyboard::press`, `Keyboard::type_char` (2–4 round trips → 1), and `Mouse::move_and_down` (`click_and_hold`) via `execute_ordered`, combined URL + `readyState` checks in `step_history`, and switched `TabCore::poll` to a two-phase cadence (`10 ms` for the first `500 ms`, then `50 ms` steady-state).
+- **WebDriver (`BaseCase`), BiDi, & undetected reactor performance (`src/browser/`, `src/api/`, `src/firefox_bidi/`, `src/ext/undetected/`)**:
+  - Lowered `chromedriver` & Firefox BiDi port startup polling to `5 ms`, checked Chrome and `chromedriver` major versions concurrently, prioritized metadata-only version lookup (`Info.plist`/install dir) with an mtime-keyed `--version` cache, and probed the default WebDriver port before double-initializing capabilities.
+  - Reused the located `Element` (with 1-shot `StaleElement` retry) across 23 `BaseCase` actions (`click`, `double_click`, `context_click`, `js_click`, `type_text`, `add_text`, `clear`, `submit`, `text`, `hover`, `value`, `attribute`, `select_option_*`, `drag_and_drop`, `set_value`, `press_keys`, `click_toggle`, `click_at_offset`, `drag_by_offset`, `press_arrow`, `hover_and_click`, `numeric_text`, `shadow_element`), pipelined `tag_name` + `text` in `Element::text`, and ramped WebDriver wait polling from `25 ms → 100 ms`.
+  - Pooled `reqwest::Client` instances in `assert_no_404_errors` (now checking links concurrently, 8 in flight, preserving order), `fetch_text`, and `fetch_bytes`.
+  - Enabled `TCP_NODELAY` on Firefox BiDi WebSocket and undetected CDP reactor connections and eliminated per-frame `String` clones in BiDi frame decoding.
+- **MCP servers (`src/mcp/`) & plugins (`Cargo.toml`)**:
+  - Pre-indexed lowercased fields once in `mcp::dev::api` (cutting `dev_find_api` latency ~2.4× from `303 µs` → `126 µs`), added O(1) `HashMap` tool lookup in `mcp::runtime::Host`, and updated the `parity_lookup` description & snapshot to Python SeleniumBase `4.60.2`.
+  - Updated pinned `seleniumbase-rs-plugins` dependencies (`seleniumbase-rs-plugin`, `seleniumbase-rs-plugins-builtin`, `seleniumbase-rs-plugin-block-resources`, `seleniumbase-rs-plugin-imap`) to `v0.14.1` (`88fba5f9`).
+- **Benchmarks (`docs/why-rust/benchmarks.mdx`, `docs/README.mdx`, `scripts/update_benchmarks_doc.py`)**: Reorganized the 10-engine headless and headed (`xvfb-run -a`) Linux CI benchmark matrices into grouped engine-family `<Tabs>` (`SeleniumBase vs. Others`, `Playwright`, `Selenium & WebDriver`, `Direct CDP`, and `SeleniumBase`), removed hover-only table tooltips, upgraded hardware card accents to WCAG AA contrast, and refreshed all tables, HDR profiles, and allocation metrics with measured `v0.17.1` performance-wave results.
+
 ## [0.17.0] - 2026-12-15
 
 ### Added

@@ -97,12 +97,19 @@ impl BaseCase {
         debug!(%css, "clicking element");
         self.skip_if_esc().await?;
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Clickable, self.wait_secs(timeout))
+        let element = self
+            .await_element_within(css, Ready::Clickable, self.wait_secs(timeout))
             .await?;
         self.record_selector("click", css, None);
         self.demo_highlight(css).await?;
         let before = self.demo_page_before().await;
-        self.session.click(selector).await?;
+        match element.click().await {
+            Ok(()) => {}
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.click(selector).await?;
+            }
+            Err(error) => return Err(error),
+        }
         self.wait_for_angularjs_if_asked().await?;
         self.demo_pause_after(before).await;
         self.arm_esc_end().await;
@@ -151,12 +158,19 @@ impl BaseCase {
     ) -> Result<(), SeleniumBaseError> {
         debug!(%css, text_len = text.len(), "typing text");
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Visible, self.wait_secs(timeout))
+        let element = self
+            .await_element_within(css, Ready::Visible, self.wait_secs(timeout))
             .await?;
         self.record_selector("type_text", css, Some(text));
         self.demo_highlight(css).await?;
         let before = self.demo_page_before().await;
-        self.session.type_text(selector, text).await?;
+        match element.type_text(text).await {
+            Ok(()) => {}
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.type_text(selector, text).await?;
+            }
+            Err(error) => return Err(error),
+        }
         self.demo_pause_after(before).await;
         Ok(())
     }
@@ -193,10 +207,17 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Visible, self.wait_secs(timeout))
+        let element = self
+            .await_element_within(css, Ready::Visible, self.wait_secs(timeout))
             .await?;
         self.record_selector("clear", css, None);
-        self.session.clear(selector).await
+        match element.clear().await {
+            Ok(()) => Ok(()),
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.clear(selector).await
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Executes the `click_link_text` action.
@@ -249,10 +270,17 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Present, self.wait_secs(timeout))
+        let element = self
+            .await_element_within(css, Ready::Present, self.wait_secs(timeout))
             .await?;
         self.record_selector("submit", css, None);
-        self.session.submit(selector).await?;
+        match element.submit().await {
+            Ok(()) => {}
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.submit(selector).await?;
+            }
+            Err(error) => return Err(error),
+        }
         self.demo_pause(PauseKind::Full).await;
         Ok(())
     }
@@ -289,9 +317,16 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<String, SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Present, self.wait_secs(timeout))
+        let element = self
+            .await_element_within(css, Ready::Present, self.wait_secs(timeout))
             .await?;
-        self.session.text(selector).await
+        match element.text().await {
+            Ok(text) => Ok(text),
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.text(selector).await
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Hovers over the element selected by `css`.
@@ -326,11 +361,18 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Visible, self.wait_secs(timeout))
+        let element = self
+            .await_element_within(css, Ready::Visible, self.wait_secs(timeout))
             .await?;
         self.record_selector("hover", css, None);
         self.demo_highlight(css).await?;
-        self.session.hover(selector).await
+        match element.hover().await {
+            Ok(()) => Ok(()),
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.hover(selector).await
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Executes the `hover_and_click` action.
@@ -397,12 +439,22 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Present, self.wait_secs(timeout))
+        let element = self
+            .await_element_within(css, Ready::Present, self.wait_secs(timeout))
             .await?;
         self.record_selector("select_option_by_text", css, Some(text));
         self.demo_highlight(css).await?;
         let before = self.demo_page_before().await;
-        self.session.select_option_by_text(selector, text).await?;
+        match element
+            .select_option(crate::sb_cdp::SelectBy::Text(text))
+            .await
+        {
+            Ok(()) => {}
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.select_option_by_text(selector, text).await?;
+            }
+            Err(error) => return Err(error),
+        }
         self.demo_pause_after(before).await;
         Ok(())
     }
@@ -447,12 +499,22 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Present, self.wait_secs(timeout))
+        let element = self
+            .await_element_within(css, Ready::Present, self.wait_secs(timeout))
             .await?;
         self.record_selector("select_option_by_value", css, Some(value));
         self.demo_highlight(css).await?;
         let before = self.demo_page_before().await;
-        self.session.select_option_by_value(selector, value).await?;
+        match element
+            .select_option(crate::sb_cdp::SelectBy::Value(value))
+            .await
+        {
+            Ok(()) => {}
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.select_option_by_value(selector, value).await?;
+            }
+            Err(error) => return Err(error),
+        }
         self.demo_pause_after(before).await;
         Ok(())
     }
@@ -492,12 +554,18 @@ impl BaseCase {
     ) -> Result<(), SeleniumBaseError> {
         let source = shadow_find::checked(source_css)?;
         let target = shadow_find::checked(target_css)?;
-        self.await_ready(source_css, Ready::Visible).await?;
-        self.await_ready(target_css, Ready::Visible).await?;
+        let source_el = self.await_element(source_css, Ready::Visible).await?;
+        let target_el = self.await_element(target_css, Ready::Visible).await?;
         self.record_selector("drag_and_drop", source_css, Some(&target_css.to_string()));
         self.demo_highlight(source_css).await?;
         self.demo_highlight(target_css).await?;
-        self.session.drag_and_drop(source, target).await?;
+        match source_el.drag_to(&target_el).await {
+            Ok(()) => {}
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.drag_and_drop(source, target).await?;
+            }
+            Err(error) => return Err(error),
+        }
         self.demo_pause(PauseKind::Full).await;
         Ok(())
     }
@@ -925,9 +993,20 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<Option<String>, SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        self.await_ready_within(css, Ready::Present, self.wait_secs(timeout))
+        let element = self
+            .await_element_within(css, Ready::Present, self.wait_secs(timeout))
             .await?;
-        self.session.attribute(selector, attribute_name).await
+        match self
+            .session
+            .attribute_or_property(&element, attribute_name)
+            .await
+        {
+            Ok(val) => Ok(val),
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.attribute(selector, attribute_name).await
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Executes the `property` action.
@@ -1204,6 +1283,7 @@ impl BaseCase {
     ) -> Result<ShownText, SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
         let deadline = tokio::time::Instant::now() + Duration::from_secs(timeout_secs);
+        let mut delay = WAIT_POLL_INITIAL;
         loop {
             let seen = match self.session.find(selector.clone()).await {
                 Ok(element)
@@ -1233,7 +1313,8 @@ impl BaseCase {
             if held || now >= deadline {
                 return Ok(ShownText { held, seen });
             }
-            tokio::time::sleep(WAIT_POLL_INTERVAL.min(deadline - now)).await;
+            tokio::time::sleep(delay.min(deadline - now)).await;
+            delay = delay.saturating_mul(2).min(WAIT_POLL_MAX);
         }
     }
 

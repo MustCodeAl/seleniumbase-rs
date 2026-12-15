@@ -428,7 +428,7 @@ async fn wait_for_port(port: u16, timeout: Duration) -> Result<(), SeleniumBaseE
                 "timed out after {timeout:?} waiting for Firefox BiDi port {port}"
             )));
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
 

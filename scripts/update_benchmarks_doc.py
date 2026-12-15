@@ -47,6 +47,72 @@ ENGINE_ORDER: tuple[str, ...] = (
     "js_selenium",
 )
 
+SHORT_COLUMN_LABELS: dict[str, str] = {
+    "rust_sb_cdp": "Rust `sb_cdp`",
+    "rust_webdriver": "Rust `BaseCase`",
+    "rust_playwright": "Rust Playwright",
+    "python_sb_cdp": "Python `sb_cdp`",
+    "python_sb_webdriver": "Python `SB`",
+    "python_playwright": "Python Playwright",
+    "python_selenium": "Python Selenium",
+    "js_playwright": "JS Playwright",
+    "js_puppeteer": "JS Puppeteer",
+    "js_selenium": "JS Selenium",
+}
+
+COMPARISON_TABS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    (
+        "SeleniumBase vs. Others",
+        "Rust `seleniumbase-rs` (`sb_cdp` and `BaseCase`) compared against Puppeteer, Playwright, and Selenium.",
+        (
+            "rust_sb_cdp",
+            "rust_webdriver",
+            "js_puppeteer",
+            "js_playwright",
+            "python_playwright",
+            "python_selenium",
+        ),
+    ),
+    (
+        "Playwright",
+        "Playwright across Rust (`rustwright`), Python, and Node.js (`playwright-core`).",
+        (
+            "rust_playwright",
+            "python_playwright",
+            "js_playwright",
+        ),
+    ),
+    (
+        "Selenium & WebDriver",
+        "W3C WebDriver engines across Rust (`BaseCase`), Python (`SB` and `selenium`), and Node.js (`selenium-webdriver`).",
+        (
+            "rust_webdriver",
+            "python_sb_webdriver",
+            "python_selenium",
+            "js_selenium",
+        ),
+    ),
+    (
+        "Direct CDP",
+        "Direct Chrome DevTools Protocol engines across Rust (`sb_cdp`), Python (`sb_cdp`), and Node.js (`puppeteer-core`).",
+        (
+            "rust_sb_cdp",
+            "python_sb_cdp",
+            "js_puppeteer",
+        ),
+    ),
+    (
+        "SeleniumBase",
+        "All four SeleniumBase implementations across Rust and Python (Pure CDP and WebDriver).",
+        (
+            "rust_sb_cdp",
+            "rust_webdriver",
+            "python_sb_cdp",
+            "python_sb_webdriver",
+        ),
+    ),
+)
+
 CORE_OPERATIONS: tuple[tuple[str, str, int], ...] = (
     ("launch_first_page", "Launch + first page loaded", 5),
     ("evaluate", "Evaluate `1 + 1`", 500),
@@ -274,63 +340,152 @@ def render_rust_vs_python_section(dataset: BenchDataset, mode: str = "headless")
     return "\n".join(lines)
 
 
-def render_multi_engine_matrix_section(dataset: BenchDataset, mode: str = "headless") -> str:
-    engines = _ordered_engines(dataset, ENGINE_ORDER, mode=mode)
-    if not engines:
-        raise ValueError(
-            f"No successful {mode} engine results found to render multi-engine-matrix"
-        )
+def _short_column_label(engine: dict[str, Any]) -> str:
+    engine_id = str(engine["id"])
+    if engine_id in SHORT_COLUMN_LABELS:
+        return SHORT_COLUMN_LABELS[engine_id]
+    return _column_label(engine)
 
-    headers = ["Operation", "Runs", *(_column_label(e) for e in engines)]
-    aligns = ["---", "---:", *("---:" for _ in engines)]
+
+def _format_engine_versions(engines: list[dict[str, Any]]) -> str:
+    seen: list[str] = []
+    for engine in engines:
+        framework = str(engine.get("framework") or "").strip()
+        version = str(engine.get("framework_version") or "").strip()
+        if not framework:
+            continue
+        token = f"`{framework} {version}`" if version and version not in {"unknown", "unavailable"} else f"`{framework}`"
+        if token not in seen:
+            seen.append(token)
+    return ", ".join(seen)
+
+
+def _render_comparison_tab(
+    title: str,
+    summary: str,
+    engines: list[dict[str, Any]],
+    tab_notes: list[str],
+) -> list[str]:
+    include_runs = len(engines) <= 4
+    version_list = _format_engine_versions(engines)
+    caption = summary
+    if version_list:
+        caption = f"{summary} Versions: {version_list}. Fastest per row is bold."
+    else:
+        caption = f"{summary} Fastest per row is bold."
+
+    if include_runs:
+        headers = ["Operation", "Runs", *(_short_column_label(e) for e in engines)]
+        aligns = ["---", "---:", *("---:" for _ in engines)]
+    else:
+        headers = ["Operation", *(_short_column_label(e) for e in engines)]
+        aligns = ["---", *("---:" for _ in engines)]
+
     lines = [
+        f'<Tab title="{title}">',
+        "",
+        caption,
+        "",
         "| " + " | ".join(headers) + " |",
         "| " + " | ".join(aligns) + " |",
     ]
 
     for op_key, label, default_runs in CORE_OPERATIONS:
-        row_values = [_engine_metric(e, op_key) for e in engines]
-        best = _best_row_value(row_values)
+        values = [_engine_metric(e, op_key) for e in engines]
+        best = _best_row_value(values)
         runs = default_runs
-        for engine in engines:
-            raw_runs = engine.get("operations", {}).get(op_key, {}).get("runs")
-            if isinstance(raw_runs, int) and raw_runs > 0:
-                runs = raw_runs
+        for e in engines:
+            op = e.get("operations", {}).get(op_key)
+            if isinstance(op, dict) and "runs" in op:
+                runs = int(op["runs"])
                 break
-        cells: list[str] = []
-        for value in row_values:
+        cells = [label, str(runs)] if include_runs else [label]
+        for value in values:
             if value is None:
                 cells.append("n/a")
             else:
                 is_best = best is not None and abs(value - best) < 1e-9
                 cells.append(format_latency_ms(value, bold=is_best))
-        lines.append(f"| {label} | {runs} | " + " | ".join(cells) + " |")
+        lines.append("| " + " | ".join(cells) + " |")
 
     rss_values = [_engine_rss(e) for e in engines]
     best_rss = _best_row_value(rss_values)
-    rss_cells: list[str] = []
+    rss_cells = ["Driving-process RSS (1 browser)", "1"] if include_runs else ["Driving-process RSS (1 browser)"]
     for value in rss_values:
         if value is None:
             rss_cells.append("n/a")
         else:
             is_best = best_rss is not None and abs(value - best_rss) < 1e-9
             rss_cells.append(format_rss_mib(value, bold=is_best))
-    lines.append("| Driving-process RSS (1 browser) | 1 | " + " | ".join(rss_cells) + " |")
+    lines.append("| " + " | ".join(rss_cells) + " |")
 
+    if tab_notes:
+        lines.append("")
+        lines.extend(tab_notes)
+
+    lines.extend(["", "</Tab>"])
+    return lines
+
+
+def _notes_for_engine_ids(
+    dataset: BenchDataset,
+    engine_ids: tuple[str, ...],
+    mode: str,
+) -> list[str]:
     notes: list[str] = []
-    for engine in engines:
-        for note in engine.get("notes", []):
-            if isinstance(note, str) and note.strip():
-                notes.append(f"- **{_column_label(engine)}:** {note.strip()}")
-    for engine_id in ENGINE_ORDER:
+    for engine_id in engine_ids:
         entry = dataset.engine(engine_id, mode)
-        if entry is not None and entry.get("status") != "ok":
+        if entry is None:
+            continue
+        if entry.get("status") == "ok":
+            for note in entry.get("notes", []):
+                if isinstance(note, str) and note.strip():
+                    notes.append(f"- **{_column_label(entry)}:** {note.strip()}")
+        else:
             reason = str(entry.get("skip_reason") or entry.get("status") or "unavailable")
             notes.append(f"- **{_column_label(entry)}:** {entry.get('status')} ({reason})")
+    return notes
 
-    if notes:
-        lines.append("")
-        lines.extend(notes)
+
+def render_multi_engine_matrix_section(dataset: BenchDataset, mode: str = "headless") -> str:
+    all_engines = _ordered_engines(dataset, ENGINE_ORDER, mode=mode)
+    if not all_engines:
+        raise ValueError(
+            f"No successful {mode} engine results found to render multi-engine-matrix"
+        )
+
+    tabs_to_render: list[tuple[str, str, list[dict[str, Any]], list[str]]] = []
+    covered_ids: set[str] = set()
+    for title, summary, candidate_ids in COMPARISON_TABS:
+        tab_engines = _ordered_engines(dataset, candidate_ids, mode=mode)
+        if len(tab_engines) < 2:
+            continue
+        tab_notes = _notes_for_engine_ids(dataset, candidate_ids, mode)
+        tabs_to_render.append((title, summary, tab_engines, tab_notes))
+        covered_ids.update(candidate_ids)
+
+    if not tabs_to_render:
+        fallback_notes = _notes_for_engine_ids(dataset, ENGINE_ORDER, mode)
+        tabs_to_render.append(
+            (
+                "All engines",
+                "Measured median latency across all engines in this run.",
+                all_engines,
+                fallback_notes,
+            )
+        )
+    else:
+        uncovered = tuple(eid for eid in ENGINE_ORDER if eid not in covered_ids)
+        extra_notes = _notes_for_engine_ids(dataset, uncovered, mode)
+        if extra_notes:
+            tabs_to_render[0][3].extend(extra_notes)
+
+    lines = ["<Tabs>", ""]
+    for idx, (title, summary, tab_engines, tab_notes) in enumerate(tabs_to_render):
+        if idx > 0:
+            lines.append("")
+        lines.extend(_render_comparison_tab(title, summary, tab_engines, tab_notes))
+    lines.extend(["", "</Tabs>"])
     return "\n".join(lines)
 
 
@@ -342,7 +497,9 @@ def render_rust_cdp_linux_section(dataset: BenchDataset, mode: str = "headless")
     lines = [
         "### One tab, one command at a time",
         "",
-        '| Operation | Runs | <Tooltip tip="The middle measurement: half the runs were faster and half slower.">Median</Tooltip> | <Tooltip tip="95 of every 100 measurements were at or below this time.">p95</Tooltip> | Fastest |',
+        "Median is the 50th percentile, p95 is the 95th percentile, and Fastest is the minimum across runs.",
+        "",
+        "| Operation | Runs | Median | p95 | Fastest |",
         "| --- | ---: | ---: | ---: | ---: |",
     ]
     ops = rust_cdp.get("operations", {})

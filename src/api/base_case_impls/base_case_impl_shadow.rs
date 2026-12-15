@@ -20,8 +20,13 @@ impl BaseCase {
 
     /// The element `selector` names, once it is `ready`, and not before the
     /// case's timeout is out.
-    async fn shadow_element(&self, selector: &Selector, ready: Ready,) -> Result<Element, SeleniumBaseError> { self.await_ready(selector, ready).await?;
-    self.session.find(shadow_find::checked(selector)?).await }
+    async fn shadow_element(
+        &self,
+        selector: &Selector,
+        ready: Ready,
+    ) -> Result<Element, SeleniumBaseError> {
+        self.await_element(selector, ready).await
+    }
 
     /// Clicks an element inside one or more shadow roots, once it can be
     /// clicked. The same as [`click`](Self::click), which reads the same

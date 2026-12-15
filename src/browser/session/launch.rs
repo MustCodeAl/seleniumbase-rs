@@ -211,6 +211,27 @@ pub(super) fn resolve_remote_debug(
     Ok(Some(port))
 }
 
+/// Fast TCP reachability probe for a local WebDriver URL so `connect_driver`
+/// skips building capabilities and an HTTP client when no driver is already
+/// listening on the default port.
+async fn default_driver_listening(url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(url) else {
+        return false;
+    };
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    let Some(port) = parsed.port_or_known_default() else {
+        return false;
+    };
+    tokio::time::timeout(
+        Duration::from_millis(50),
+        tokio::net::TcpStream::connect((host, port)),
+    )
+    .await
+    .is_ok_and(|res| res.is_ok())
+}
+
 pub(super) async fn connect_driver(
     config: &BrowserConfig,
     display: Option<&str>,
@@ -223,14 +244,14 @@ pub(super) async fn connect_driver(
     let mut url = config.session.webdriver_url();
 
     if config.session.auto_start_driver && config.is_default_webdriver_url() {
-        match try_connect(&config, &url).await {
-            Ok(driver) => return Ok((driver, None)),
-            Err(_) => {
-                let launched = launch_driver_for(&config, display).await?;
-                url = launched.url.clone();
-                process = Some(launched);
-            }
+        if default_driver_listening(&url).await
+            && let Ok(driver) = try_connect(&config, &url).await
+        {
+            return Ok((driver, None));
         }
+        let launched = launch_driver_for(&config, display).await?;
+        url = launched.url.clone();
+        process = Some(launched);
     }
 
     let driver = try_connect(&config, &url).await?;

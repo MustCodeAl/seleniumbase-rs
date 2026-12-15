@@ -5467,7 +5467,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "anstream",
  "argon2",
@@ -5542,14 +5542,14 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-cdp"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "seleniumbase-rs",
 ]
 
 [[package]]
 name = "seleniumbase-rs-cli"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "anstream",
  "anstyle",
@@ -5578,7 +5578,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-own-imports"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "rstest-bdd",
  "seleniumbase-rs",
@@ -5586,7 +5586,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-playwright"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "rustwright",
  "seleniumbase-rs",
@@ -5595,8 +5595,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "async-trait",
  "serde",
@@ -5606,8 +5606,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin-batcher"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "futures-util",
  "seleniumbase-rs-plugin",
@@ -5617,8 +5617,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin-block-resources"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde_json",
@@ -5626,8 +5626,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin-browser"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "ring",
  "seleniumbase-rs-plugin",
@@ -5638,8 +5638,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin-crawler"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde",
@@ -5650,8 +5650,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin-crx"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde",
@@ -5664,8 +5664,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin-extractor"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "scraper",
  "seleniumbase-rs-plugin",
@@ -5676,8 +5676,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin-fetcher"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde",
@@ -5686,8 +5686,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin-imap"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "async-imap",
  "futures-util",
@@ -5703,8 +5703,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin-json-capture"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde",
@@ -5714,8 +5714,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin-proxy-health"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde",
@@ -5725,8 +5725,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin-response-cache"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "seleniumbase-rs-plugin",
  "serde",
@@ -5738,8 +5738,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugin-shield"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "ring",
  "seleniumbase-rs-plugin",
@@ -5751,8 +5751,8 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-plugins-builtin"
-version = "0.14.0"
-source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=8b9461df96cc701c6e069ceb505c38053e60a83d#8b9461df96cc701c6e069ceb505c38053e60a83d"
+version = "0.14.1"
+source = "git+https://github.com/MustCodeAl/seleniumbase-rs-plugins?rev=88fba5f991790a1757c4e0b74b1704e1fcee7c2b#88fba5f991790a1757c4e0b74b1704e1fcee7c2b"
 dependencies = [
  "seleniumbase-rs-plugin",
  "seleniumbase-rs-plugin-batcher",

@@ -25,6 +25,8 @@ async fn page_with_element() -> (Page, MockCtrl) {
             value(json!([1000.0, 800.0]))
         } else if expression.contains("__sbcdp.center(") {
             value(json!({ "x": 500.0, "y": 400.0, "covered": false }))
+        } else if expression.contains("__sbcdp.rectOf(") {
+            value(json!({ "x": 400.0, "y": 375.0, "width": 200.0, "height": 50.0 }))
         } else if expression.contains("__sbcdp.info(") {
             value(json!({
                 "tag": "button", "text": "", "html": "", "attributes": {}, "visible": true,

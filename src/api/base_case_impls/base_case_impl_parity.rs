@@ -120,25 +120,66 @@ impl BaseCase {
     ///
     /// Returns [`ErrorKind::WaitTimeout`] naming the selector and the
     /// state it never reached.
-    async fn await_ready(&self, css: &Selector, ready: Ready) -> Result<(), SeleniumBaseError> { self.await_ready_within(css, ready, self.default_wait_secs())
-        .await }
+    async fn await_ready(&self, css: &Selector, ready: Ready) -> Result<(), SeleniumBaseError> {
+        self.await_ready_within(css, ready, self.default_wait_secs())
+            .await
+    }
+
+    /// [`await_element_within`](Self::await_element_within) using the case's
+    /// default timeout.
+    async fn await_element(
+        &self,
+        css: &Selector,
+        ready: Ready,
+    ) -> Result<crate::browser::element::Element, SeleniumBaseError> {
+        self.await_element_within(css, ready, self.default_wait_secs())
+            .await
+    }
     
     /// [`await_ready`](Self::await_ready) for up to `timeout` seconds, for the
     /// calls that take a timeout of their own.
-    async fn await_ready_within(&self, css: &Selector, ready: Ready,
-    timeout: u64,) -> Result<(), SeleniumBaseError> { self.check_time_limit()?;
-    let selector = shadow_find::checked(css)?;
-    let reached = match ready {
-        Ready::Present => self.session.wait_for_element(selector, timeout).await.map(drop),
-        Ready::Visible => self.session.wait_for_element_visible(selector, timeout).await.map(drop),
-        Ready::Clickable => self.session.wait_for_element_clickable(selector, timeout).await.map(drop),
-    };
-    reached.map_err(|_| {
-        SeleniumBaseError::wait_timeout(
-            format!("'{css}' to be {ready}"),
-            Some(Duration::from_secs(timeout)),
-        )
-    }) }
+    async fn await_ready_within(
+        &self,
+        css: &Selector,
+        ready: Ready,
+        timeout: u64,
+    ) -> Result<(), SeleniumBaseError> {
+        self.await_element_within(css, ready, timeout)
+            .await
+            .map(drop)
+    }
+
+    /// Waits for `css` to reach `ready` within `timeout` seconds and returns
+    /// the located [`Element`] so the caller can act on it directly without a
+    /// redundant `POST /element` lookup.
+    async fn await_element_within(
+        &self,
+        css: &Selector,
+        ready: Ready,
+        timeout: u64,
+    ) -> Result<crate::browser::element::Element, SeleniumBaseError> {
+        self.check_time_limit()?;
+        let selector = shadow_find::checked(css)?;
+        let reached = match ready {
+            Ready::Present => self.session.wait_for_element(selector, timeout).await,
+            Ready::Visible => {
+                self.session
+                    .wait_for_element_visible(selector, timeout)
+                    .await
+            }
+            Ready::Clickable => {
+                self.session
+                    .wait_for_element_clickable(selector, timeout)
+                    .await
+            }
+        };
+        reached.map_err(|_| {
+            SeleniumBaseError::wait_timeout(
+                format!("'{css}' to be {ready}"),
+                Some(Duration::from_secs(timeout)),
+            )
+        })
+    }
 
     /// Replaces an input's content with `text` in one step, with no per-key
     /// events. A trailing newline presses Enter. Corresponds to Python's
@@ -726,6 +767,122 @@ mod tests_cookies {
             "{error:?}");
             assert!(added(&driver).is_empty(), "{name} added a cookie");
         }
+    }
+
+    #[tokio::test]
+    async fn actions_reuse_located_element_and_retry_once_on_stale_reference() {
+        use crate::common::webdriver_mock::element;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let clicks = Arc::new(AtomicUsize::new(0));
+        let clicks_seen = Arc::clone(&clicks);
+        let driver = MockWebDriver::start(json!({}), move |request| {
+            match (request.method.as_str(), request.path.as_str()) {
+                ("POST", "/element") => Reply::Value(element("e1")),
+                ("GET", "/element/e1/displayed" | "/element/e1/enabled") => {
+                    Reply::Value(json!(true))
+                }
+                ("GET", "/element/e1/text") => Reply::Value(json!("hello")),
+                ("POST", "/element/e1/click") => {
+                    if clicks_seen.fetch_add(1, Ordering::SeqCst) == 0 {
+                        Reply::Error(404, "stale element reference")
+                    } else {
+                        Reply::Value(Value::Null)
+                    }
+                }
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let mut sb = driver.base_case().await;
+
+        let before = driver.requests("/element").len();
+        assert_eq!(sb.text("#para").await.unwrap(), "hello");
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::text looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.type_text("#field", "hi").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::type_text looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.clear("#field").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::clear looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.hover("#btn").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::hover looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.double_click("#btn").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::double_click looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.context_click("#btn").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::context_click looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.js_click("#btn").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::js_click looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.add_text("#field", "more").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::add_text looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        let _ = sb.attribute("#btn", "id").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            1,
+            "BaseCase::attribute looks up the element once"
+        );
+
+        let before = driver.requests("/element").len();
+        sb.drag_and_drop("#src", "#dst").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            2,
+            "BaseCase::drag_and_drop looks up source and target once each"
+        );
+
+        // First click returns stale element reference -> retries once via session.click.
+        let before = driver.requests("/element").len();
+        sb.click("#btn").await.unwrap();
+        assert_eq!(
+            driver.requests("/element").len() - before,
+            2,
+            "stale element retries once"
+        );
+        assert_eq!(clicks.load(Ordering::SeqCst), 2);
     }
 
 }

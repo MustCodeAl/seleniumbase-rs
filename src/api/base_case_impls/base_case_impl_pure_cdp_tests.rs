@@ -52,6 +52,19 @@ mod tests_pure_cdp {
         fn script(self, mock: &MockCtrl) {
             mock.on("Runtime.evaluate", move |params| {
                 let expression = params["expression"].as_str().unwrap_or_default();
+                if self.matches == 0 && expression.contains("__sbcdp.one(") {
+                    return Ok(json!({
+                        "exceptionDetails": { "text": "Error: sbcdp:not-found" }
+                    }));
+                }
+                if expression.contains("state: 'hidden'") {
+                    if self.matches == 0 {
+                        return Ok(value(json!({ "state": "absent" })));
+                    }
+                    if !self.visible {
+                        return Ok(value(json!({ "state": "hidden" })));
+                    }
+                }
                 Ok(if expression.contains("__sbcdp.center(") {
                     value(json!({ "x": 120.0, "y": 80.0, "covered": false }))
                 } else if expression.contains("x: r.left") {
