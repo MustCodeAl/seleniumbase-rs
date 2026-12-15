@@ -243,7 +243,7 @@ impl LaunchOptions {
 
     /// Baseline Chromium startup, stealth, compositor, and screenshot flags
     /// passed on every launch.
-    const BASELINE_CHROME_ARGS: [&str; 29] = [
+    const BASELINE_CHROME_ARGS: [&str; 28] = [
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-search-engine-choice-screen",
@@ -268,7 +268,6 @@ impl LaunchOptions {
         "--allow-pre-commit-input",
         "--force-color-profile=srgb",
         "--optimization-guide-performance-class=8",
-        "--enable-unsafe-swiftshader",
         "--metrics-recording-only",
         "--no-service-autorun",
         "--password-store=basic",
