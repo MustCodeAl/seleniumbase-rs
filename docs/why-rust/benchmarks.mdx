@@ -83,39 +83,60 @@ still incurs `chromedriver` HTTP round trips and Python wrapper overhead.
 
 </Note>
 
-## Multi-engine cross-framework matrix (Rust, Python 3.14, Node LTS)
+## Multi-engine cross-framework matrix (Headless: Rust, Python 3.14, Node LTS)
 
 The benchmark suite covers all engines against the same 6-line local HTML
 fixture, iteration counts, and Chromium binary (`benches/cdp_latency.rs`,
 `benches/webdriver_latency.rs`, `crates/playwright/benches/playwright_latency.rs`,
 `scripts/bench_python_seleniumbase.py`, and `scripts/bench_js_frameworks.mjs`).
-The GitLab CI `bench` job runs the full matrix and refreshes the table below
-through `scripts/update_benchmarks_doc.py`.
+The GitLab CI `bench` job runs both headless and headed matrices and refreshes
+the bounded tables below through `scripts/update_benchmarks_doc.py`.
 
 {/* bench:START:multi-engine-matrix */}
-Pending the first scheduled Linux CI `bench` run across Rust (`sb_cdp`, `BaseCase` WebDriver, `rustwright` Playwright), Python `3.14` (`sb_cdp`, `SB`, Playwright, Selenium), and Node LTS (`playwright-core`, `puppeteer-core`, `selenium-webdriver`). Run `scripts/update_benchmarks_doc.py --input-dir bench_output --write` after running the harnesses locally or downloading `bench_output/` artifacts from CI.
+Pending the first scheduled Linux CI `bench` run across headless Rust (`sb_cdp`, `BaseCase` WebDriver, `rustwright` Playwright), Python `3.14` (`sb_cdp`, `SB`, Playwright, Selenium), and Node LTS (`playwright-core`, `puppeteer-core`, `selenium-webdriver`). Run `scripts/update_benchmarks_doc.py --input-dir bench_output --write` after running the harnesses locally or downloading `bench_output/` artifacts from CI.
 {/* bench:END:multi-engine-matrix */}
+
+## Headed browser comparison (Rust, Python 3.14, Node LTS)
+
+All five harnesses also support headed browser execution (`--headed` or
+`SB_BENCH_HEADED=1`; Python and Node scripts also accept `--mode headless|headed|both`)
+so headed compositor and windowing overhead is tracked separately from headless
+numbers. On Linux CI runners, headed benchmarks execute under `xvfb-run -a`.
+
+{/* bench:START:headed_comparison */}
+Pending the first scheduled Linux CI `bench` headed run (under `xvfb-run -a`) across Rust (`sb_cdp`, `BaseCase` WebDriver, `rustwright` Playwright), Python `3.14` (`sb_cdp`, `SB`, Playwright, Selenium), and Node LTS (`playwright-core`, `puppeteer-core`, `selenium-webdriver`). Run the harnesses with `--headed` (or `--mode both`) and sync with `scripts/update_benchmarks_doc.py --input-dir bench_output --write`.
+{/* bench:END:headed_comparison */}
 
 ## Run the benchmarks yourself
 
 <CodeGroup>
 
-```bash Real Chromium (Rust Pure CDP, WebDriver, Playwright)
-cargo bench --bench cdp_latency -- --json bench_output/rust-cdp.json
-cargo bench --bench webdriver_latency -- --json bench_output/rust-webdriver.json
-cargo bench -p seleniumbase-rs-playwright --bench playwright_latency -- --json bench_output/rust-playwright.json
+```bash Real Chromium headless (Rust Pure CDP, WebDriver, Playwright)
+cargo bench --bench cdp_latency -- --json bench_output/rust-cdp-headless.json
+cargo bench --bench webdriver_latency -- --json bench_output/rust-webdriver-headless.json
+cargo bench -p seleniumbase-rs-playwright --bench playwright_latency -- --json bench_output/rust-playwright-headless.json
 ```
 
-```bash Python 3.14 comparison (SeleniumBase, Playwright, Selenium)
-mise exec -- python3 scripts/bench_python_seleniumbase.py --json-out bench_output/python-frameworks.json
+```bash Real Chromium headed (Rust Pure CDP, WebDriver, Playwright)
+cargo bench --bench cdp_latency -- --headed --json bench_output/rust-cdp-headed.json
+cargo bench --bench webdriver_latency -- --headed --json bench_output/rust-webdriver-headed.json
+cargo bench -p seleniumbase-rs-playwright --bench playwright_latency -- --headed --json bench_output/rust-playwright-headed.json
 ```
 
-```bash Node LTS comparison (Playwright, Puppeteer, Selenium WebDriver)
-mise exec -- node scripts/bench_js_frameworks.mjs --json-out bench_output/js-frameworks.json
+```bash Python 3.14 comparison (headless, headed, or both)
+mise exec -- python3 scripts/bench_python_seleniumbase.py --mode both --json-out bench_output/python-frameworks.json
+```
+
+```bash Node LTS comparison (headless, headed, or both)
+mise exec -- node scripts/bench_js_frameworks.mjs --mode both --json-out bench_output/js-frameworks.json
 ```
 
 ```bash Sync benchmark docs from JSON artifacts
 python3 -I -B scripts/update_benchmarks_doc.py --input-dir bench_output --write
+```
+
+```bash Validate bounded benchmark markers (no JSON needed)
+python3 -I -B scripts/update_benchmarks_doc.py --check
 ```
 
 ```bash Mocked HDR latency profile (no browser)
@@ -292,17 +313,20 @@ across `BrowserOp` categories (`launch`, `navigate`, `locate`, `action`,
 instead of a constrained local laptop. The job runs automatically on scheduled
 pipelines (`$CI_PIPELINE_SOURCE == "schedule"`) and appears as a manual play
 button on merge-request and branch pipelines. It enables `mise`'s pinned
-`rust`, `python` (3.14), and `node` (LTS) toolchains, installs headless
-Chromium and `chromedriver`, runs:
+`rust`, `python` (3.14), and `node` (LTS) toolchains, installs Chromium,
+`chromedriver`, and `xvfb`, and runs both headless and headed (via `xvfb-run -a`)
+suites across:
 
-- Rust harnesses: `cdp_latency`, `webdriver_latency`, `playwright_latency`, `cpu`, `cdp_profile`, and `alloc`
-- Python 3.14 harnesses: SeleniumBase (`sb_cdp` and `SB`), `playwright`, and `selenium`
-- Node LTS harnesses: `playwright-core`, `puppeteer-core`, and `selenium-webdriver`
+- Rust harnesses: `cdp_latency`, `webdriver_latency`, `playwright_latency` (headless + headed), plus `cpu`, `cdp_profile`, and `alloc`
+- Python 3.14 harnesses: SeleniumBase (`sb_cdp` and `SB`), `playwright`, and `selenium` (headless + headed)
+- Node LTS harnesses: `playwright-core`, `puppeteer-core`, and `selenium-webdriver` (headless + headed)
 
-It writes JSON summaries under `bench_output/`, updates the bounded `{/* bench:START:... */}`
-tables with `scripts/update_benchmarks_doc.py`, saves `bench_output/benchmarks-update.patch`
-as a CI artifact (retained for 4 weeks), and opens or updates a `chore/auto-update-benchmarks`
-pull request when `GH_PAT` is set on a scheduled run (or when `SB_AUTO_UPDATE_BENCH_PR=true`).
+It writes headless and headed JSON summaries under `bench_output/`, updates the
+bounded `{/* bench:START:... */}` tables with `scripts/update_benchmarks_doc.py`
+without mixing modes, saves `bench_output/benchmarks-update.patch` as a CI
+artifact (retained for 4 weeks), and opens or updates a
+`chore/auto-update-benchmarks` pull request when `GH_PAT` is set on a scheduled
+run (or when `SB_AUTO_UPDATE_BENCH_PR=true`).
 
 ## What changed because of these measurements
 

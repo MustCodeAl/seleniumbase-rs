@@ -10,8 +10,11 @@
 //! page, so network time is not in it; what it shows is the cost the library
 //! itself adds to a browser that is already running. Timings from a loaded
 //! machine mean little: close other work first.
+//!
+//! Pass `--json <path>` (or `SB_BENCH_JSON=<path>`) to write structured JSON
+//! output, and `--headed` (or `SB_BENCH_HEADED=1`) to run headed instead of
+//! headless.
 
-use std::fs;
 use std::future::Future;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -69,9 +72,9 @@ fn serve() -> String {
     format!("http://{address}")
 }
 
-fn options() -> LaunchOptions {
+fn options(headed: bool) -> LaunchOptions {
     LaunchOptions::builder()
-        .headless(true)
+        .headless(!headed)
         .no_sandbox(std::env::var_os("CI").is_some())
         .build()
         .expect("valid launch options")
@@ -102,25 +105,43 @@ fn micros(d: Duration) -> String {
     }
 }
 
-/// Parses an optional JSON output path from `--json <path>`, `--json=<path>`, or `SB_BENCH_JSON`.
-fn parse_json_output_path() -> Option<PathBuf> {
+fn env_flag_truthy(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|value| {
+        matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
+    })
+}
+
+/// Parses `--json <path>` / `--json=<path>` / `SB_BENCH_JSON` and `--headed` / `SB_BENCH_HEADED`.
+fn parse_cli_args() -> (Option<PathBuf>, bool) {
+    let mut json_path = None;
+    let mut headed = env_flag_truthy("SB_BENCH_HEADED");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if let Some(value) = arg.strip_prefix("--json=") {
             if !value.is_empty() {
-                return Some(PathBuf::from(value));
+                json_path = Some(PathBuf::from(value));
             }
         } else if arg == "--json" {
             if let Some(value) = args.next()
                 && !value.is_empty()
             {
-                return Some(PathBuf::from(value));
+                json_path = Some(PathBuf::from(value));
             }
+        } else if arg == "--headed" {
+            headed = true;
+        } else if arg == "--headless" {
+            headed = false;
         }
     }
-    std::env::var_os("SB_BENCH_JSON")
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
+    if json_path.is_none() {
+        json_path = std::env::var_os("SB_BENCH_JSON")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from);
+    }
+    (json_path, headed)
 }
 
 fn duration_ms(d: Duration) -> f64 {
@@ -136,14 +157,18 @@ fn spread_json(runs: usize, s: &Spread) -> Value {
     })
 }
 
-fn write_json_report(path: &Path, report: &Value) {
+async fn write_json_report(path: &Path, report: &Value) {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
-        fs::create_dir_all(parent).expect("create benchmark JSON parent directory");
+        tokio::fs::create_dir_all(parent)
+            .await
+            .expect("create benchmark JSON parent directory");
     }
     let body = to_string_pretty(report).expect("serialize benchmark JSON");
-    fs::write(path, format!("{body}\n")).expect("write benchmark JSON report");
+    tokio::fs::write(path, format!("{body}\n"))
+        .await
+        .expect("write benchmark JSON report");
 }
 
 fn row(label: &str, n: usize, s: &Spread) {
@@ -209,14 +234,20 @@ async fn wait_delay(page: &Page, n: usize) -> Spread {
 
 /// Resident memory of this process, in KiB.
 async fn rss_kib() -> u64 {
-    if let Ok(status) = fs::read_to_string("/proc/self/status") {
-        for line in status.lines() {
-            if let Some(rest) = line.strip_prefix("VmRSS:")
-                && let Some(kib) = rest.split_whitespace().next()
-                && let Ok(value) = kib.parse::<u64>()
-            {
-                return value;
+    match tokio::fs::read_to_string("/proc/self/status").await {
+        Ok(status) => {
+            for line in status.lines() {
+                if let Some(rest) = line.strip_prefix("VmRSS:")
+                    && let Some(kib) = rest.split_whitespace().next()
+                    && let Ok(value) = kib.parse::<u64>()
+                {
+                    return value;
+                }
             }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            eprintln!("failed to read /proc/self/status for rss_kib: {error}");
         }
     }
     let pid = std::process::id().to_string();
@@ -243,13 +274,14 @@ fn round_tenth(value: f64) -> f64 {
 
 #[tokio::main]
 async fn main() {
-    let json_path = parse_json_output_path();
+    let (json_path, headed) = parse_cli_args();
+    let mode = if headed { "headed" } else { "headless" };
     let url = serve();
     let cores = thread::available_parallelism().map_or(0, usize::from);
     let rustc_version = option_env!("RUSTC_VERSION").unwrap_or("stable");
 
-    println!("# Pure CDP benchmark\n");
-    println!("Rust {rustc_version}, {cores} cores, release build.\n");
+    println!("# Pure CDP benchmark ({mode})\n");
+    println!("Rust {rustc_version}, {cores} cores, release build, mode={mode}.\n");
 
     println!("## Start-up\n");
     println!("| step | runs | median | p95 | fastest |");
@@ -260,7 +292,9 @@ async fn main() {
     for _ in 0..5 {
         let total_started = Instant::now();
         let started = Instant::now();
-        let browser = Browser::launch(options()).await.expect("Chrome starts");
+        let browser = Browser::launch(options(headed))
+            .await
+            .expect("Chrome starts");
         launches.push(started.elapsed());
         let started = Instant::now();
         let page = browser.default_page().await.unwrap();
@@ -278,7 +312,9 @@ async fn main() {
 
     // ----- single-command latency --------------------------------------
     let rss_before_ops = rss_kib().await as f64 / 1024.0;
-    let browser = Browser::launch(options()).await.expect("Chrome starts");
+    let browser = Browser::launch(options(headed))
+        .await
+        .expect("Chrome starts");
     let page = browser.default_page().await.unwrap();
     page.goto(format!("{url}/")).await.unwrap();
     let rss_one_session = rss_kib().await as f64 / 1024.0;
@@ -340,7 +376,9 @@ async fn main() {
     println!("Each tab clicks a button 150 times; tabs run concurrently.\n");
     println!("| tabs | clicks | wall time | clicks / second |");
     println!("|---|---|---|---|");
-    let browser = Browser::launch(options()).await.expect("Chrome starts");
+    let browser = Browser::launch(options(headed))
+        .await
+        .expect("Chrome starts");
     let mut concurrent_rows = Vec::new();
     for tabs in [1_usize, 2, 4, 8] {
         let mut pages = Vec::new();
@@ -388,7 +426,9 @@ async fn main() {
     let mut rss_one_mib = rss_one_session;
     let mut browsers = Vec::new();
     for count in 1..=8_usize {
-        let browser = Browser::launch(options()).await.expect("Chrome starts");
+        let browser = Browser::launch(options(headed))
+            .await
+            .expect("Chrome starts");
         let page = browser.default_page().await.unwrap();
         page.goto(format!("{url}/")).await.unwrap();
         page.locator("#btn").click().await.unwrap();
@@ -415,6 +455,7 @@ async fn main() {
                 "cpu_cores": cores,
                 "rust_version": rustc_version,
                 "version": env!("CARGO_PKG_VERSION"),
+                "mode": mode,
             },
             "engines": [
                 {
@@ -425,6 +466,7 @@ async fn main() {
                     "framework_version": env!("CARGO_PKG_VERSION"),
                     "runtime_version": rustc_version,
                     "protocol": "cdp",
+                    "mode": mode,
                     "status": "ok",
                     "notes": [],
                     "operations": {
@@ -451,6 +493,6 @@ async fn main() {
                 }
             ],
         });
-        write_json_report(&path, &report);
+        write_json_report(&path, &report).await;
     }
 }

@@ -25,7 +25,7 @@
 #   release:windows    the `.zip` for Windows x86_64 on a hosted Windows runner
 #   kani               scheduled or MANUAL: the Kani proof harnesses
 #   fuzz               scheduled or MANUAL: every cargo-fuzz target in fuzz/ for FUZZ_SECONDS each
-#   bench              scheduled or MANUAL: cargo bench harnesses (cpu, cdp_latency, cdp_profile, alloc) with output artifacts
+#   bench              scheduled or MANUAL: multi-engine headless + headed benchmarks (Rust, Python 3.14, Node LTS) + doc sync artifacts
 #   diagrams           scheduled or MANUAL: native Rust Mermaid diagram validation (tools/diagrams)
 #   release:github     attaches release artifacts to the GitHub release on tags (with GH_PAT) or web
 #
@@ -312,6 +312,7 @@ docs-drift:
     - !reference [.mise_install]
   script:
     - mise run check-docs
+    - mise exec -- python3 -I -B scripts/update_benchmarks_doc.py --check
     - mise exec -- python3 -I -B -m unittest discover -s scripts -p 'test_*.py' -v
 
 # The Docs7 check (every page builds as MDX, the navigation and the layout trees are current)
@@ -527,12 +528,13 @@ fuzz:
     paths:
       - fuzz/artifacts/
 
-# Runs the multi-engine Rust (`cdp_latency`, `webdriver_latency`, `playwright_latency`, `cpu`,
-# `cdp_profile`, `alloc`), Python 3.14 (`seleniumbase`, `playwright`, `selenium`), and Node LTS
-# (`playwright`, `puppeteer`, `selenium-webdriver`) benchmark harnesses on GitLab's Linux runners,
-# renders updated Markdown tables via `scripts/update_benchmarks_doc.py`, saves `bench_output/`
-# artifacts + `benchmarks-update.patch`, and optionally opens/updates a GitHub PR on scheduled runs
-# when `GH_PAT` is set (or `SB_AUTO_UPDATE_BENCH_PR=true`).
+# Runs the multi-engine headless and headed (under `xvfb-run -a`) Rust (`cdp_latency`,
+# `webdriver_latency`, `playwright_latency`, `cpu`, `cdp_profile`, `alloc`), Python 3.14
+# (`seleniumbase`, `playwright`, `selenium`), and Node LTS (`playwright`, `puppeteer`,
+# `selenium-webdriver`) benchmark harnesses on GitLab's Linux runners, renders updated Markdown
+# tables via `scripts/update_benchmarks_doc.py`, saves `bench_output/` artifacts +
+# `benchmarks-update.patch`, and optionally opens/updates a GitHub PR on scheduled runs when
+# `GH_PAT` is set (or `SB_AUTO_UPDATE_BENCH_PR=true`).
 bench:
   stage: test
   extends:
@@ -549,7 +551,7 @@ bench:
   timeout: 2h
   before_script:
     - apt-get update -qq
-    - apt-get install -y -qq --no-install-recommends chromium chromium-driver ca-certificates jq git
+    - apt-get install -y -qq --no-install-recommends chromium chromium-driver xvfb ca-certificates jq git
     - !reference [.mbx_cache, before_script]
     - mkdir -p /etc/chromium.d
     - echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage"' > /etc/chromium.d/zz-no-sandbox
@@ -566,24 +568,45 @@ bench:
 
       mise exec -- cargo bench --bench cpu --features "test-util profiling" 2>&1 | tee bench_output/cpu.txt
       mise exec -- cargo bench --bench cdp_profile --features "profiling test-util" 2>&1 | tee bench_output/cdp-profile.txt
-      SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-cdp.json" \
-        mise exec -- cargo bench --bench cdp_latency 2>&1 | tee bench_output/rust-cdp.txt
-      SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-webdriver.json" \
-        mise exec -- cargo bench --bench webdriver_latency 2>&1 | tee bench_output/rust-webdriver.txt
-      SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-playwright.json" \
-        mise exec -- cargo bench -p seleniumbase-rs-playwright --bench playwright_latency 2>&1 | tee bench_output/rust-playwright.txt
       mise exec -- cargo bench --bench alloc --features "mcp-server test-util" 2>&1 | tee bench_output/alloc.txt
 
+      # Headless Rust multi-engine benchmarks.
+      SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-cdp-headless.json" \
+        mise exec -- cargo bench --bench cdp_latency 2>&1 | tee bench_output/rust-cdp-headless.txt
+      SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-webdriver-headless.json" \
+        mise exec -- cargo bench --bench webdriver_latency 2>&1 | tee bench_output/rust-webdriver-headless.txt
+      SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-playwright-headless.json" \
+        mise exec -- cargo bench -p seleniumbase-rs-playwright --bench playwright_latency 2>&1 | tee bench_output/rust-playwright-headless.txt
+
+      # Headed Rust multi-engine benchmarks under Xvfb.
+      SB_BENCH_HEADED=1 SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-cdp-headed.json" \
+        xvfb-run -a -s "-screen 0 1920x1080x24" \
+        mise exec -- cargo bench --bench cdp_latency -- --headed 2>&1 | tee bench_output/rust-cdp-headed.txt || true
+      SB_BENCH_HEADED=1 SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-webdriver-headed.json" \
+        xvfb-run -a -s "-screen 0 1920x1080x24" \
+        mise exec -- cargo bench --bench webdriver_latency -- --headed 2>&1 | tee bench_output/rust-webdriver-headed.txt || true
+      SB_BENCH_HEADED=1 SB_BENCH_JSON="$CI_PROJECT_DIR/bench_output/rust-playwright-headed.json" \
+        xvfb-run -a -s "-screen 0 1920x1080x24" \
+        mise exec -- cargo bench -p seleniumbase-rs-playwright --bench playwright_latency -- --headed 2>&1 | tee bench_output/rust-playwright-headed.txt || true
+
+      # Python 3.14 headless + headed benchmarks (SeleniumBase, Playwright, Selenium).
       (
         mise exec -- python3 -m venv /tmp/sb-py-bench
         /tmp/sb-py-bench/bin/pip install --quiet --upgrade pip
         /tmp/sb-py-bench/bin/pip install --quiet seleniumbase playwright selenium
         /tmp/sb-py-bench/bin/python scripts/bench_python_seleniumbase.py \
-          --json-out "$CI_PROJECT_DIR/bench_output/python-frameworks.json" \
-          2>&1 | tee bench_output/python-frameworks.txt
+          --mode headless \
+          --json-out "$CI_PROJECT_DIR/bench_output/python-frameworks-headless.json" \
+          2>&1 | tee bench_output/python-frameworks-headless.txt
+        xvfb-run -a -s "-screen 0 1920x1080x24" \
+          /tmp/sb-py-bench/bin/python scripts/bench_python_seleniumbase.py \
+          --mode headed \
+          --json-out "$CI_PROJECT_DIR/bench_output/python-frameworks-headed.json" \
+          2>&1 | tee bench_output/python-frameworks-headed.txt
         rm -rf /tmp/sb-py-bench
       ) || true
 
+      # Node LTS headless + headed benchmarks (Playwright, Puppeteer, Selenium WebDriver).
       (
         mkdir -p /tmp/sb-js-bench
         cd /tmp/sb-js-bench
@@ -591,8 +614,15 @@ bench:
           mise exec -- npm install --no-save --silent playwright-core puppeteer-core selenium-webdriver
         NODE_PATH=/tmp/sb-js-bench/node_modules \
           mise exec -- node "$CI_PROJECT_DIR/scripts/bench_js_frameworks.mjs" \
-          --json-out "$CI_PROJECT_DIR/bench_output/js-frameworks.json" \
-          2>&1 | tee "$CI_PROJECT_DIR/bench_output/js-frameworks.txt"
+          --mode headless \
+          --json-out "$CI_PROJECT_DIR/bench_output/js-frameworks-headless.json" \
+          2>&1 | tee "$CI_PROJECT_DIR/bench_output/js-frameworks-headless.txt"
+        NODE_PATH=/tmp/sb-js-bench/node_modules \
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+          mise exec -- node "$CI_PROJECT_DIR/scripts/bench_js_frameworks.mjs" \
+          --mode headed \
+          --json-out "$CI_PROJECT_DIR/bench_output/js-frameworks-headed.json" \
+          2>&1 | tee "$CI_PROJECT_DIR/bench_output/js-frameworks-headed.txt"
         cd "$CI_PROJECT_DIR"
         rm -rf /tmp/sb-js-bench
       ) || true
