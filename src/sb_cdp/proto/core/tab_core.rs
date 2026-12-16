@@ -574,6 +574,7 @@ impl TabCore {
 
     /// Closes this tab and waits until the target list drops it.
     pub(crate) async fn close(&self) -> Result<(), SeleniumBaseError> {
+        self.data.browser.close_page_client(&self.data.id).await;
         self.data
             .browser
             .execute("Target.closeTarget", json!({ "targetId": &*self.data.id }))
@@ -611,6 +612,9 @@ impl TabCore {
 
     /// Captures the viewport as PNG bytes.
     pub(crate) async fn screenshot(&self) -> Result<Vec<u8>, SeleniumBaseError> {
+        if let Some(png) = self.try_direct_ws_screenshot().await {
+            return Ok(png);
+        }
         let payload = self
             .data
             .browser
@@ -623,6 +627,136 @@ impl TabCore {
             )
             .await?;
         finish_capture_payload(payload, CaptureKind::Screenshot)
+    }
+
+    async fn try_direct_ws_screenshot(&self) -> Option<Vec<u8>> {
+        let client = self.direct_page_ws_client().await?;
+        match client
+            .send_base64_data(
+                "Page.captureScreenshot",
+                r#"{"format":"png","optimizeForSpeed":true}"#,
+                None,
+            )
+            .await
+        {
+            Ok(Base64Payload::Bytes(png)) => Some(png),
+            Ok(Base64Payload::MissingData) => {
+                tracing::trace!(
+                    target_id = %self.data.id,
+                    "direct page CDP screenshot returned no image data"
+                );
+                self.drop_direct_page_ws_if_same(&client).await;
+                None
+            }
+            Ok(Base64Payload::InvalidBase64(error)) => {
+                tracing::trace!(
+                    target_id = %self.data.id,
+                    %error,
+                    "direct page CDP screenshot returned invalid base64"
+                );
+                self.drop_direct_page_ws_if_same(&client).await;
+                None
+            }
+            Err(error) => {
+                tracing::trace!(
+                    target_id = %self.data.id,
+                    %error,
+                    "direct page CDP screenshot failed; dropping cached socket"
+                );
+                self.drop_direct_page_ws_if_same(&client).await;
+                None
+            }
+        }
+    }
+
+    fn direct_page_ws_url(&self) -> Option<String> {
+        let inner = self.data.browser.inner();
+        if inner.direct_page_ws_disabled.load(Ordering::Relaxed)
+            || !inner.client.is_ws()
+            || !inner.client.is_open()
+            || inner.port == 0
+            || self.data.id.is_empty()
+            || inner.ws_url.starts_with("wss://")
+            || !is_loopback_host(&inner.host)
+        {
+            return None;
+        }
+        Some(format!(
+            "ws://{}/devtools/page/{}",
+            devtools_authority(&inner.host, inner.port),
+            self.data.id
+        ))
+    }
+
+    async fn direct_page_ws_client(&self) -> Option<Arc<Client>> {
+        let ws_url = self.direct_page_ws_url()?;
+        let inner = self.data.browser.inner();
+        if let Some(cached) = locked(&inner.page_clients)
+            .get(&*self.data.id)
+            .filter(|client| client.is_open())
+            .cloned()
+        {
+            return Some(cached);
+        }
+        let connected = match Client::connect(&ws_url).await {
+            Ok(client) => Arc::new(client),
+            Err(error) => {
+                tracing::trace!(
+                    target_id = %self.data.id,
+                    %ws_url,
+                    %error,
+                    "direct page CDP WebSocket connect failed; falling back"
+                );
+                inner
+                    .direct_page_ws_disabled
+                    .store(true, Ordering::Relaxed);
+                return None;
+            }
+        };
+        if !inner.client.is_open() {
+            connected.close().await;
+            return None;
+        }
+        let (chosen, stale, duplicate) = {
+            let mut map = locked(&inner.page_clients);
+            match map.entry(self.data.id.to_string()) {
+                Entry::Vacant(vacant) => {
+                    vacant.insert(Arc::clone(&connected));
+                    (connected, None, None)
+                }
+                Entry::Occupied(occupied) if occupied.get().is_open() => {
+                    (Arc::clone(occupied.get()), None, Some(connected))
+                }
+                Entry::Occupied(mut occupied) => {
+                    let old = occupied.insert(Arc::clone(&connected));
+                    (connected, Some(old), None)
+                }
+            }
+        };
+        if let Some(old) = stale {
+            old.close().await;
+        }
+        if let Some(dup) = duplicate {
+            dup.close().await;
+        }
+        Some(chosen)
+    }
+
+    async fn drop_direct_page_ws_if_same(&self, client: &Arc<Client>) {
+        let removed = {
+            let mut map = locked(&self.data.browser.inner().page_clients);
+            if map
+                .get(&*self.data.id)
+                .is_some_and(|cached| Arc::ptr_eq(cached, client))
+            {
+                map.remove(&*self.data.id)
+            } else {
+                None
+            }
+        };
+        if let Some(stale) = removed {
+            stale.close().await;
+        }
     }
 
     /// Renders the page to PDF bytes.
@@ -938,5 +1072,169 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    async fn spawn_split_ws_mock(
+        reject_page_ws: bool,
+        fail_third_page_call: bool,
+    ) -> (
+        u16,
+        Arc<std::sync::atomic::AtomicUsize>,
+        Arc<std::sync::atomic::AtomicUsize>,
+        Arc<AtomicBool>,
+    ) {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::Message;
+        use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let page_connects = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let browser_shots = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let invalid_page_req = Arc::new(AtomicBool::new(false));
+        let page_connects_srv = Arc::clone(&page_connects);
+        let browser_shots_srv = Arc::clone(&browser_shots);
+        let invalid_page_req_srv = Arc::clone(&invalid_page_req);
+
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let page_connects_conn = Arc::clone(&page_connects_srv);
+                let browser_shots_conn = Arc::clone(&browser_shots_srv);
+                let invalid_page_req_conn = Arc::clone(&invalid_page_req_srv);
+                tokio::spawn(async move {
+                    let is_page_ws = Arc::new(AtomicBool::new(false));
+                    let is_page_flag = Arc::clone(&is_page_ws);
+                    let accept = tokio_tungstenite::accept_hdr_async(
+                        stream,
+                        move |req: &Request, response: Response| -> Result<Response, ErrorResponse> {
+                            if req.uri().path().starts_with("/devtools/page/") {
+                                page_connects_conn.fetch_add(1, Ordering::SeqCst);
+                                if reject_page_ws {
+                                    return Err(ErrorResponse::new(Some("no page socket".to_owned())));
+                                }
+                                is_page_flag.store(true, Ordering::SeqCst);
+                            }
+                            Ok(response)
+                        },
+                    )
+                    .await;
+                    let Ok(mut ws) = accept else {
+                        return;
+                    };
+                    let mut page_calls = 0_usize;
+                    while let Some(Ok(Message::Text(text))) = ws.next().await {
+                        let Ok(req) = serde_json::from_str::<Value>(&text) else {
+                            break;
+                        };
+                        let Some(id) = req["id"].as_u64() else {
+                            break;
+                        };
+                        let method = req["method"].as_str().unwrap_or_default();
+                        if is_page_ws.load(Ordering::SeqCst) {
+                            if req.get("sessionId").is_some() || method != "Page.captureScreenshot"
+                            {
+                                invalid_page_req_conn.store(true, Ordering::SeqCst);
+                                let err_reply = json!({
+                                    "id": id,
+                                    "error": { "message": "unexpected direct page request" }
+                                });
+                                let _ = ws.send(Message::Text(err_reply.to_string().into())).await;
+                                continue;
+                            }
+                            page_calls += 1;
+                            if fail_third_page_call && page_calls >= 3 {
+                                let _ = ws.close(None).await;
+                                break;
+                            }
+                            let reply = json!({ "id": id, "result": { "data": "iVBORw0KGgo=" } });
+                            let _ = ws.send(Message::Text(reply.to_string().into())).await;
+                        } else if method == "Page.captureScreenshot" {
+                            browser_shots_conn.fetch_add(1, Ordering::SeqCst);
+                            let mut reply = json!({ "id": id, "result": { "data": "ZmFsbGJhY2s=" } });
+                            if let Some(sid) = req.get("sessionId") {
+                                reply["sessionId"] = sid.clone();
+                            }
+                            let _ = ws.send(Message::Text(reply.to_string().into())).await;
+                        } else {
+                            let reply = json!({ "id": id, "result": {} });
+                            let _ = ws.send(Message::Text(reply.to_string().into())).await;
+                        }
+                    }
+                });
+            }
+        });
+        (port, page_connects, browser_shots, invalid_page_req)
+    }
+
+    async fn mock_ws_tab(port: u16, target_id: &str) -> (BrowserCore, TabCore) {
+        let ws_url = format!("ws://127.0.0.1:{port}/devtools/browser/test");
+        let client = Arc::new(Client::connect(&ws_url).await.unwrap());
+        let browser = BrowserCore::from_parts(
+            client,
+            None,
+            None,
+            None,
+            (LOCAL_HOST.to_owned(), port),
+            ws_url,
+            LaunchOptions::default(),
+        );
+        let tab = TabCore::new(
+            browser.clone(),
+            Arc::from(target_id),
+            Arc::from("S-1"),
+            Duration::from_secs(5),
+        );
+        (browser, tab)
+    }
+
+    #[tokio::test]
+    async fn direct_page_ws_screenshot_reuses_socket_recovers_and_cleans_up() {
+        let (port, page_connects, browser_shots, invalid_page_req) =
+            spawn_split_ws_mock(false, true).await;
+        let (browser, tab) = mock_ws_tab(port, "T1").await;
+
+        let first = tab.screenshot().await.unwrap();
+        let second = tab.screenshot().await.unwrap();
+        assert_eq!(first, b"\x89PNG\r\n\x1a\n");
+        assert_eq!(second, b"\x89PNG\r\n\x1a\n");
+        assert_eq!(page_connects.load(Ordering::SeqCst), 1);
+        assert_eq!(browser_shots.load(Ordering::SeqCst), 0);
+
+        // Third call sees the closed/broken page socket and falls back to the
+        // browser WebSocket without failing the screenshot.
+        let third = tab.screenshot().await.unwrap();
+        assert_eq!(third, b"fallback");
+        assert_eq!(browser_shots.load(Ordering::SeqCst), 1);
+
+        // Re-acquiring populates a fresh page socket and `close()` clears it.
+        let fourth = tab.screenshot().await.unwrap();
+        assert_eq!(fourth, b"\x89PNG\r\n\x1a\n");
+        assert_eq!(page_connects.load(Ordering::SeqCst), 2);
+        assert_eq!(locked(&browser.inner().page_clients).len(), 1);
+        assert!(!invalid_page_req.load(Ordering::SeqCst));
+
+        tab.close().await.unwrap();
+        assert!(locked(&browser.inner().page_clients).is_empty());
+        browser.inner().client.close().await;
+    }
+
+    #[tokio::test]
+    async fn direct_page_ws_is_disabled_after_handshake_rejection() {
+        let (port, page_connects, browser_shots, invalid_page_req) =
+            spawn_split_ws_mock(true, false).await;
+        let (browser, tab) = mock_ws_tab(port, "T2").await;
+
+        assert_eq!(tab.screenshot().await.unwrap(), b"fallback");
+        assert_eq!(tab.screenshot().await.unwrap(), b"fallback");
+        assert_eq!(page_connects.load(Ordering::SeqCst), 1);
+        assert_eq!(browser_shots.load(Ordering::SeqCst), 2);
+        assert!(!invalid_page_req.load(Ordering::SeqCst));
+        assert!(
+            browser
+                .inner()
+                .direct_page_ws_disabled
+                .load(Ordering::Relaxed)
+        );
+        browser.inner().client.close().await;
     }
 }

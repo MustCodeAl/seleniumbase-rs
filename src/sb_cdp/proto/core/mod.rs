@@ -7,6 +7,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -126,6 +127,11 @@ pub(crate) fn devtools_authority(host: &str, port: u16) -> String {
     }
 }
 
+/// Returns `true` when `host` resolves strictly to the local loopback interface.
+pub(crate) fn is_loopback_host(host: &str) -> bool {
+    matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]")
+}
+
 /// Adds the `urls` of a `Network.setBlockedURLs` command to `blocked`, each
 /// pattern once and in the order it first arrived.
 pub(crate) fn add_blocked(blocked: &mut Vec<String>, params: &Value) {
@@ -220,6 +226,13 @@ pub(super) struct Inner {
     pub(super) known_pages: StdMutex<Vec<String>>,
     /// Out-of-process frame id to the protocol session attached to it.
     pub(super) frame_sessions: StdMutex<HashMap<String, Arc<str>>>,
+    /// Dedicated per-tab direct page `WebSocket` connections keyed by target id,
+    /// used for fast `Page.captureScreenshot` without browser-level session
+    /// multiplexing.
+    pub(super) page_clients: StdMutex<HashMap<String, Arc<Client>>>,
+    /// Set once connecting directly to `/devtools/page/{id}` is known to fail
+    /// on this endpoint so later screenshots skip the extra handshake.
+    pub(super) direct_page_ws_disabled: AtomicBool,
     /// Whether this handle attached to an existing browser rather than launching it.
     pub(super) attached: AtomicBool,
     /// Browser contexts granted permissions through this handle.
@@ -360,6 +373,8 @@ impl BrowserCore {
                 sessions: StdMutex::new(HashMap::new()),
                 known_pages: StdMutex::new(Vec::new()),
                 frame_sessions: StdMutex::new(HashMap::new()),
+                page_clients: StdMutex::new(HashMap::new()),
+                direct_page_ws_disabled: AtomicBool::new(false),
                 attached: AtomicBool::new(false),
                 granted_contexts: StdMutex::new(Vec::new()),
                 tasks: StdMutex::new(Vec::new()),
@@ -612,6 +627,25 @@ impl BrowserCore {
         locked(&self.inner.frame_sessions).remove(frame_id);
     }
 
+    /// Closes and removes a cached per-tab direct page WebSocket if present.
+    pub(crate) async fn close_page_client(&self, id: &str) {
+        let client = locked(&self.inner.page_clients).remove(id);
+        if let Some(client) = client {
+            client.close().await;
+        }
+    }
+
+    /// Closes and drains all cached per-tab direct page `WebSocket` connections.
+    pub(crate) async fn close_all_page_clients(&self) {
+        let clients: Vec<_> = locked(&self.inner.page_clients)
+            .drain()
+            .map(|(_, client)| client)
+            .collect();
+        for client in clients {
+            client.close().await;
+        }
+    }
+
     /// Reads the single target description for a channel-backed browser.
     pub(crate) async fn channel_page_info(&self) -> Result<PageInfo, SeleniumBaseError> {
         let answer = self
@@ -667,6 +701,7 @@ impl BrowserCore {
     /// Forgets a closed tab's session and associated router/auth state.
     pub(crate) fn forget_page(&self, id: &str) {
         let removed = locked(&self.inner.sessions).remove(id);
+        locked(&self.inner.page_clients).remove(id);
         locked(&self.inner.known_pages).retain(|seen| seen != id);
         let mut initial = locked(&self.inner.initial_target_id);
         if initial.as_deref() == Some(id) {

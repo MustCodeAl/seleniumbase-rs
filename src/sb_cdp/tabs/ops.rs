@@ -637,6 +637,7 @@ pub(super) async fn close_core(core: &BrowserCore) -> Result<(), SeleniumBaseErr
     if core.inner().attached.load(Ordering::SeqCst) {
         core.release_attached().await;
     }
+    core.close_all_page_clients().await;
 
     if let Some(mut child) = core.inner().process.lock().await.take() {
         let _ =

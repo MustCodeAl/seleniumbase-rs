@@ -270,6 +270,11 @@ impl Client {
         matches!(self.link, Link::Channel(_))
     }
 
+    /// Whether this connection is backed by a live DevTools WebSocket.
+    pub(crate) fn is_ws(&self) -> bool {
+        matches!(self.link, Link::Ws(_))
+    }
+
     /// Subscribes to protocol events from every tab.
     pub(crate) fn events(&self) -> Events {
         let rx = match &self.link {
