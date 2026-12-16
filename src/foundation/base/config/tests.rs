@@ -1534,16 +1534,30 @@ mod stealth_tests {
             .expect("a valid config");
         let args = options_for(&config).args().unwrap();
         for wanted in [
-            "--enable-features=WebContentsForceDark",
             "--incognito",
             "--auto-open-devtools-for-tabs",
             "--disable-gpu",
             "--mute-audio",
             "--host-resolver-rules=MAP a.test 127.0.0.1",
-            "--disable-features=Translate,Foo",
         ] {
             assert!(args.contains(&wanted.to_owned()), "{wanted}: {args:?}");
         }
+        assert!(
+            args.iter().any(|arg| {
+                arg.strip_prefix("--enable-features=")
+                    .is_some_and(|list| list.split(',').any(|f| f == "WebContentsForceDark"))
+            }),
+            "WebContentsForceDark missing: {args:?}"
+        );
+        assert!(
+            args.iter().any(|arg| {
+                arg.strip_prefix("--disable-features=").is_some_and(|list| {
+                    let items: Vec<_> = list.split(',').collect();
+                    items.contains(&"Translate") && items.contains(&"Foo")
+                })
+            }),
+            "Translate/Foo missing: {args:?}"
+        );
         // The headed window keeps the GPU unless it was switched off.
         let plain = options_for(
             &BrowserConfig::builder()
@@ -1718,9 +1732,14 @@ mod stealth_tests {
             json!([encoded]),
             "added twice, loaded once"
         );
-        assert!(options["args"].as_array().unwrap().contains(&json!(
-            "--disable-features=DisableLoadExtensionCommandLineSwitch"
-        )));
+        assert!(options["args"].as_array().unwrap().iter().any(|arg| {
+            arg.as_str()
+                .and_then(|s| s.strip_prefix("--disable-features="))
+                .is_some_and(|list| {
+                    list.split(',')
+                        .any(|f| f == "DisableLoadExtensionCommandLineSwitch")
+                })
+        }));
 
         let bundled = BrowserConfig::builder()
             .disable_csp(true)
@@ -1766,10 +1785,22 @@ mod stealth_tests {
             .iter()
             .filter(|a| a.starts_with("--disable-features="))
             .collect();
+        assert_eq!(lists.len(), 1, "{args:?}");
+        let items: Vec<_> = lists[0]
+            .strip_prefix("--disable-features=")
+            .unwrap()
+            .split(',')
+            .collect();
+        assert!(
+            items.contains(&"DisableLoadExtensionCommandLineSwitch")
+                && items.contains(&"Foo")
+                && items.contains(&"Bar"),
+            "{items:?}"
+        );
         assert_eq!(
-            lists,
-            ["--disable-features=DisableLoadExtensionCommandLineSwitch,Foo,Bar"],
-            "{args:?}"
+            items.iter().filter(|&&f| f == "Foo").count(),
+            1,
+            "duplicate Foo must be deduplicated: {items:?}"
         );
     }
 

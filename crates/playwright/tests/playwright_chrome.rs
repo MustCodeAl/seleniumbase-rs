@@ -164,3 +164,38 @@ async fn the_sidecar_is_on_the_tab_of_its_target_and_leaves_the_browser_running(
         .await
         .expect("a sidecar whose browser is gone closes quietly");
 }
+
+#[tokio::test]
+#[ignore = "launches a real Chrome and drives it through native async PlaywrightPage"]
+#[serial_test::serial(chrome)]
+async fn native_playwright_page_drives_chrome_with_strict_locators() {
+    let base = format!("http://127.0.0.1:{}", serve());
+    let options = LaunchOptions::builder()
+        .headless(true)
+        .no_sandbox(std::env::var_os("CI").is_some())
+        .build()
+        .expect("launch options");
+    let browser = Browser::launch(options).await.expect("Chrome starts");
+    let pw = seleniumbase_rs_playwright::PlaywrightPage::from_browser(&browser)
+        .await
+        .expect("default Playwright page");
+    pw.goto(&format!("{base}/native"))
+        .await
+        .expect("goto native page");
+    assert_eq!(pw.locator("h1").count().await.expect("count"), 1);
+    assert_eq!(
+        pw.locator("h1").inner_text().await.expect("inner_text"),
+        "native"
+    );
+    pw.locator("#name").fill("Grace").await.expect("fill");
+    assert_eq!(
+        pw.locator("#name")
+            .input_value()
+            .await
+            .expect("input_value"),
+        "Grace"
+    );
+    let png = pw.screenshot().await.expect("screenshot");
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "valid PNG header");
+    browser.close().await.expect("Chrome closes");
+}

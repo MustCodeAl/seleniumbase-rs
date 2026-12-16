@@ -17,7 +17,12 @@
 //!   mode), with its fingerprint, proxy and launch-switch handling.
 //! * The Playwright client is [`rustwright`], a Rust port of Playwright with a native CDP
 //!   engine. It is re-exported as [`rustwright`], so a project lists one dependency.
-//! * [`PlaywrightSidecar`] attaches the client beside a handle of this project, on the tab
+//! * [`PlaywrightPage`] and [`PlaywrightLocator`] provide a native async Playwright API
+//!   (strict-mode locators, `locator`, `by_role`, `by_text`, `by_label`, `by_placeholder`,
+//!   `by_test_id`, `count`, auto-waiting `click`, `fill`, `inner_text`, `wait_for`,
+//!   `screenshot`, `goto`) directly on an [`sb_cdp::Page`](seleniumbase_rs::sb_cdp::Page)
+//!   with zero extra WebSocket hops or blocking thread pools.
+//! * [`PlaywrightSidecar`] attaches [`rustwright`] beside a handle of this project, on the tab
 //!   that handle is on ([`PlaywrightTarget`]: an `sb_cdp::Page` or a `BaseCase`), or to any
 //!   Chromium's [`DevToolsEndpoint`](seleniumbase_rs::sb_cdp::DevToolsEndpoint).
 //!   [`run`](PlaywrightSidecar::run) hands a closure the rustwright page.
@@ -78,9 +83,13 @@
 //! # }
 //! ```
 
+mod locator;
+mod page;
 mod sidecar;
 mod target;
 
+pub use locator::{PlaywrightLocator, WaitForState};
+pub use page::PlaywrightPage;
 pub use rustwright;
 pub use sidecar::PlaywrightSidecar;
 pub use target::PlaywrightTarget;

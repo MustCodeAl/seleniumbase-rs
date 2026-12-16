@@ -231,6 +231,7 @@ impl BrowserSession {
             return self.switch_to_tab(tab).await;
         }
         let h = thirtyfour::common::types::WindowHandle::from(handle.to_string());
+        self.invalidate_direct_ws();
         self.webdriver()?.switch_to_window(h).await?;
         self.apply_mobile_emulation().await?;
         self.apply_launch_emulation().await?;
@@ -261,6 +262,7 @@ impl BrowserSession {
             .new_window()
             .await
             .map_err(SeleniumBaseError::from)?;
+        self.invalidate_direct_ws();
         self.webdriver()?
             .switch_to_window(handle)
             .await

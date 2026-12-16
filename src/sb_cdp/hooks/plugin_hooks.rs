@@ -701,15 +701,35 @@ mod tests {
             switches(&args, "--host-resolver-rules"),
             ["--host-resolver-rules=MAP a.example ^NOTFOUND,MAP b.example ^NOTFOUND"]
         );
+        let disabled = switches(&args, "--disable-features");
+        assert_eq!(disabled.len(), 1, "{disabled:?}");
+        let disabled_items: Vec<_> = disabled[0]
+            .strip_prefix("--disable-features=")
+            .unwrap()
+            .split(',')
+            .collect();
         assert_eq!(
-            switches(&args, "--disable-features"),
-            ["--disable-features=Translate,OptimizationHints"],
-            "the library's own Translate and the plugin's features, once each, in one switch"
+            disabled_items.iter().filter(|&&f| f == "Translate").count(),
+            1,
+            "{disabled_items:?}"
         );
         assert_eq!(
-            switches(&args, "--enable-features"),
-            ["--enable-features=Foo,Bar"]
+            disabled_items
+                .iter()
+                .filter(|&&f| f == "OptimizationHints")
+                .count(),
+            1,
+            "{disabled_items:?}"
         );
+        let enabled = switches(&args, "--enable-features");
+        assert_eq!(enabled.len(), 1, "{enabled:?}");
+        let enabled_items: Vec<_> = enabled[0]
+            .strip_prefix("--enable-features=")
+            .unwrap()
+            .split(',')
+            .collect();
+        assert!(enabled_items.contains(&"Foo"), "{enabled_items:?}");
+        assert!(enabled_items.contains(&"Bar"), "{enabled_items:?}");
         assert_eq!(switches(&args, "--disable-quic"), ["--disable-quic"]);
     }
 
@@ -732,13 +752,34 @@ mod tests {
         apply_settings(&mut options, settings).unwrap();
         let args = args_of(&options);
 
-        assert_eq!(
-            switches(&args, "--disable-features"),
-            ["--disable-features=Translate,OptimizationHints,UserFeature"]
+        let disabled = switches(&args, "--disable-features");
+        assert_eq!(disabled.len(), 1, "{disabled:?}");
+        let disabled_items: Vec<_> = disabled[0]
+            .strip_prefix("--disable-features=")
+            .unwrap()
+            .split(',')
+            .collect();
+        assert!(
+            disabled_items.contains(&"Translate")
+                && disabled_items.contains(&"OptimizationHints")
+                && disabled_items.contains(&"UserFeature"),
+            "{disabled_items:?}"
         );
         assert_eq!(
-            switches(&args, "--enable-features"),
-            ["--enable-features=Foo,UserOn"]
+            disabled_items.iter().filter(|&&f| f == "Translate").count(),
+            1,
+            "{disabled_items:?}"
+        );
+        let enabled = switches(&args, "--enable-features");
+        assert_eq!(enabled.len(), 1, "{enabled:?}");
+        let enabled_items: Vec<_> = enabled[0]
+            .strip_prefix("--enable-features=")
+            .unwrap()
+            .split(',')
+            .collect();
+        assert!(
+            enabled_items.contains(&"Foo") && enabled_items.contains(&"UserOn"),
+            "{enabled_items:?}"
         );
         assert_eq!(
             switches(&args, "--host-resolver-rules"),
@@ -756,12 +797,17 @@ mod tests {
     fn a_launch_no_plugin_touched_keeps_its_switches() {
         let args = args_of(&options(LaunchOptions::builder()));
 
-        assert_eq!(
-            switches(&args, "--disable-features"),
-            ["--disable-features=Translate"]
+        let disabled = switches(&args, "--disable-features");
+        assert_eq!(disabled.len(), 1, "{disabled:?}");
+        assert!(
+            disabled[0]
+                .strip_prefix("--disable-features=")
+                .is_some_and(|list| list.split(',').any(|f| f == "Translate")),
+            "{disabled:?}"
         );
+        let enabled = switches(&args, "--enable-features");
+        assert_eq!(enabled.len(), 1, "{enabled:?}");
         for absent in [
-            "--enable-features",
             "--host-resolver-rules",
             "--disable-quic",
             "--force-webrtc-ip-handling-policy",
@@ -864,10 +910,19 @@ mod tests {
                 "{rules:?}"
             );
             let disabled = switches(&args, "--disable-features");
-            assert_eq!(
-                disabled,
-                ["--disable-features=Translate,OptimizationHints,MediaRouter"]
-            );
+            assert_eq!(disabled.len(), 1, "{disabled:?}");
+            let disabled_items: Vec<_> = disabled[0]
+                .strip_prefix("--disable-features=")
+                .unwrap()
+                .split(',')
+                .collect();
+            for feat in ["Translate", "OptimizationHints", "MediaRouter"] {
+                assert_eq!(
+                    disabled_items.iter().filter(|&&f| f == feat).count(),
+                    1,
+                    "{feat}: {disabled_items:?}"
+                );
+            }
             assert_eq!(
                 switches(&args, "--force-webrtc-ip-handling-policy"),
                 ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]

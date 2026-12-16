@@ -1,4 +1,4 @@
-//! How fast the Rust Playwright bridge (`seleniumbase-rs-playwright` / `rustwright`)
+//! How fast the Rust Playwright engine (`seleniumbase-rs-playwright`)
 //! drives a real Chromium browser against the shared local fixture.
 //!
 //! Run in release mode on a quiet machine with Chrome/Chromium installed:
@@ -12,17 +12,17 @@
 //! to run headed instead of headless.
 
 use std::future::Future;
-use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use seleniumbase_rs::json::{Value, json, to_string_pretty};
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
 use seleniumbase_rs::tokio;
-use seleniumbase_rs_playwright::PlaywrightSidecar;
-use seleniumbase_rs_playwright::rustwright::{ActionOptions, GotoOptions, ScreenshotOptions};
+use seleniumbase_rs_playwright::PlaywrightPage;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::TcpListener;
 use tokio::process::Command;
 
 const FIXTURE: &str = r##"<!doctype html><html><head><title>Bench</title></head><body>
@@ -34,32 +34,46 @@ const FIXTURE: &str = r##"<!doctype html><html><head><title>Bench</title></head>
 </body></html>"##;
 
 /// Serves [`FIXTURE`] for every request on a loopback port.
-fn serve() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
+async fn serve() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind a loopback port");
     let address = listener.local_addr().expect("bound address");
-    thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = match stream {
-                Ok(stream) => stream,
+    let response: Arc<[u8]> = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{FIXTURE}",
+        FIXTURE.len()
+    )
+    .into_bytes()
+    .into();
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = match listener.accept().await {
+                Ok(pair) => pair,
                 Err(error) => {
                     eprintln!("bench server accept error: {error}");
                     continue;
                 }
             };
-            thread::spawn(move || {
-                if let Err(error) = stream.set_read_timeout(Some(Duration::from_secs(2))) {
-                    eprintln!("bench server read timeout error: {error}");
-                }
-                let mut buffer = [0_u8; 1024];
-                if stream.read(&mut buffer).unwrap_or(0) == 0 {
+            let payload = Arc::clone(&response);
+            tokio::spawn(async move {
+                let _ = stream.set_nodelay(true);
+                let mut buffer = [0_u8; 2048];
+                if !matches!(
+                    tokio::time::timeout(Duration::from_secs(2), stream.read(&mut buffer)).await,
+                    Ok(Ok(n)) if n > 0
+                ) {
                     return;
                 }
-                let response = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{FIXTURE}",
-                    FIXTURE.len()
-                );
-                if let Err(error) = stream.write_all(response.as_bytes()) {
+                if let Err(error) = stream.write_all(&payload).await
+                    && error.kind() != std::io::ErrorKind::BrokenPipe
+                    && error.kind() != std::io::ErrorKind::ConnectionReset
+                {
                     eprintln!("bench server write error: {error}");
+                }
+                if let Err(error) = stream.shutdown().await
+                    && error.kind() != std::io::ErrorKind::NotConnected
+                {
+                    eprintln!("bench server shutdown error: {error}");
                 }
             });
         }
@@ -238,13 +252,11 @@ async fn rss_kib() -> u64 {
 async fn main() {
     let (json_path, headed) = parse_cli_args();
     let mode = if headed { "headed" } else { "headless" };
-    let url = format!("{}/", serve());
+    let url = format!("{}/", serve().await);
     let cores = thread::available_parallelism().map_or(0, usize::from);
     let rustc_version = option_env!("RUSTC_VERSION").unwrap_or("stable");
 
-    println!(
-        "# Rust Playwright bridge benchmark (`seleniumbase-rs-playwright` / `rustwright`, {mode})\n"
-    );
+    println!("# Rust Playwright benchmark (`seleniumbase-rs-playwright`, {mode})\n");
     println!("Rust {rustc_version}, {cores} cores, release build, mode={mode}.\n");
 
     println!("## Start-up\n");
@@ -258,22 +270,16 @@ async fn main() {
         let browser = Browser::launch(launch_options(headed))
             .await
             .expect("Chrome starts");
-        let page = browser.default_page().await.expect("default page");
-        let sidecar = PlaywrightSidecar::attach(&page)
+        let page = PlaywrightPage::from_browser(&browser)
             .await
-            .expect("rustwright attaches to CDP browser");
+            .expect("default Playwright page");
         launch_attaches.push(total_started.elapsed());
 
         let nav_started = Instant::now();
-        let target = url.clone();
-        sidecar
-            .run(move |pw| pw.goto(&target, GotoOptions::default()).map(drop))
-            .await
-            .expect("goto local fixture");
+        page.goto(&url).await.expect("goto local fixture");
         first_pages.push(nav_started.elapsed());
         launch_first_pages.push(total_started.elapsed());
 
-        sidecar.close().await.expect("detach sidecar");
         browser.close().await.expect("close browser");
     }
     let launch_attach_spread = spread(launch_attaches);
@@ -281,7 +287,7 @@ async fn main() {
     let launch_first_page_spread = spread(launch_first_pages);
     row("launch + first page loaded", 5, &launch_first_page_spread);
     row(
-        "launch Chrome + attach rustwright",
+        "launch Chrome + default Playwright page",
         5,
         &launch_attach_spread,
     );
@@ -292,80 +298,49 @@ async fn main() {
     let browser = Browser::launch(launch_options(headed))
         .await
         .expect("Chrome starts");
-    let page = browser.default_page().await.expect("default page");
-    let sidecar = PlaywrightSidecar::attach(&page)
+    let page = PlaywrightPage::from_browser(&browser)
         .await
-        .expect("rustwright attaches to CDP browser");
-    let target = url.clone();
-    sidecar
-        .run(move |pw| pw.goto(&target, GotoOptions::default()).map(drop))
-        .await
-        .expect("goto local fixture");
+        .expect("default Playwright page");
+    page.goto(&url).await.expect("goto local fixture");
     let rss_one = rss_kib().await as f64 / 1024.0;
-    let s = &sidecar;
+    let p = &page;
 
     println!("## One tab, one command at a time\n");
     println!("| operation | runs | median | p95 | fastest |");
     println!("|---|---|---|---|---|");
     let eval_spread = bench("evaluate `1 + 1`", 500, || async move {
-        let _ = s
-            .run(|pw| pw.evaluate("1 + 1", None, ActionOptions::default()))
-            .await
-            .expect("evaluate");
+        let _ = p.evaluate("1 + 1").await.expect("evaluate");
     })
     .await;
     let count_spread = bench("locator count (`#btn`)", 500, || async move {
-        let count = s
-            .run(|pw| {
-                pw.evaluate(
-                    "document.querySelectorAll('#btn').length",
-                    None,
-                    ActionOptions::default(),
-                )
-            })
-            .await
-            .expect("locator count");
-        assert_eq!(count.as_u64(), Some(1));
+        let count = p.locator("#btn").count().await.expect("locator count");
+        assert_eq!(count, 1);
     })
     .await;
     let text_spread = bench("read text (`#para`)", 300, || async move {
-        let _ = s
-            .run(|pw| pw.inner_text("#para"))
-            .await
-            .expect("inner_text");
+        let _ = p.locator("#para").inner_text().await.expect("inner_text");
     })
     .await;
     let click_spread = bench("click a button (`#btn`)", 300, || async move {
-        s.run(|pw| pw.click("#btn", ActionOptions::default()))
-            .await
-            .expect("click");
+        p.locator("#btn").click().await.expect("click");
     })
     .await;
     let fill_spread = bench("fill a field (11 chars)", 300, || async move {
-        s.run(|pw| pw.fill("#field", "hello world", ActionOptions::default()))
-            .await
-            .expect("fill");
+        p.locator("#field").fill("hello world").await.expect("fill");
     })
     .await;
     let shot_spread = bench("screenshot (viewport PNG)", 30, || async move {
-        let _ = s
-            .run(|pw| pw.screenshot(ScreenshotOptions::default()))
-            .await
-            .expect("screenshot");
+        let _ = p.screenshot().await.expect("screenshot");
     })
     .await;
     let nav = &url;
     let goto_spread = bench("goto a local page", 50, || async move {
-        let target = nav.clone();
-        s.run(move |pw| pw.goto(&target, GotoOptions::default()).map(drop))
-            .await
-            .expect("goto");
+        p.goto(nav).await.expect("goto");
     })
     .await;
     let rss_after = rss_kib().await as f64 / 1024.0;
     println!();
 
-    sidecar.close().await.expect("detach sidecar");
     browser.close().await.expect("close browser");
 
     println!(
@@ -387,7 +362,7 @@ async fn main() {
             "engines": [
                 {
                     "id": "rust_playwright",
-                    "label": "Rust Playwright (`rustwright`)",
+                    "label": "Rust Playwright (`seleniumbase-rs-playwright`)",
                     "language": "rust",
                     "framework": "seleniumbase-rs-playwright",
                     "framework_version": env!("CARGO_PKG_VERSION"),
@@ -395,9 +370,7 @@ async fn main() {
                     "protocol": "cdp",
                     "mode": mode,
                     "status": "ok",
-                    "notes": [
-                        "rustwright 0.3 has no Locator::count method; locator_count queries document.querySelectorAll('#btn').length via evaluate."
-                    ],
+                    "notes": [],
                     "operations": {
                         "launch_first_page": spread_json(5, &launch_first_page_spread),
                         "launch_browser": spread_json(5, &launch_attach_spread),

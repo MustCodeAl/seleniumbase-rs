@@ -630,7 +630,10 @@ impl<'a> CdpPage<'a> {
     /// or [`ErrorKind::Io`] if writing `path` fails.
     pub(crate) async fn screenshot(&self, path: &Path) -> Result<(), SeleniumBaseError> {
         let response = self
-            .execute("Page.captureScreenshot", json!({"format": "png"}))
+            .execute(
+                "Page.captureScreenshot",
+                json!({"format": "png", "optimizeForSpeed": true}),
+            )
             .await?;
         let data = response
             .get("data")

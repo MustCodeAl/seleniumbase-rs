@@ -8,6 +8,21 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-15
+
+### Changed
+
+- **Pure CDP (`sb_cdp`) & `seleniumbase-rs-playwright` runtime performance (`src/sb_cdp/`, `crates/playwright/`)**:
+  - Added lazy direct `/devtools/page/{id}` WebSocket capture in `TabCore::screenshot` (`Page.captureScreenshot` with `optimizeForSpeed: true`) bypassing browser-level session multiplexing, with clean fallback and cleanup on tab close or disconnect (`proto/client.rs`, `proto/core/mod.rs`, `proto/core/tab_core.rs`, `tabs/ops.rs`).
+  - Removed `--enable-unsafe-swiftshader` from `LaunchOptions::BASELINE_CHROME_ARGS` and added `"CalculateNativeWinOcclusion"` to `LaunchOptions::DEFAULT_DISABLED_FEATURES` (`sb_cdp/launch/options.rs`), cutting headless Playwright screenshots to single-frame `16.6 ms` on Linux CI while preventing background window occlusion throttling.
+  - Streamed base64 capture responses (`Page.captureScreenshot`, `Page.printToPDF`) directly from WebSocket text frames without allocating an intermediate `serde_json::Value` (`proto/sync.rs`, `proto/client.rs`).
+  - Added native async `PlaywrightPage` and strict-mode `PlaywrightLocator` (`crates/playwright/`), pipelining actionability checks with CDP dispatch (`0.33 ms` eval, `0.32 ms` count, `0.31 ms` text, `1.59 ms` click, `0.41 ms` fill, `16.6 ms` headless screenshot, `6.2 MiB` driving-process RSS).
+  - Deferred cold `HELPER_JS` evaluation on initial `about:blank` tabs, cached binary `User-Agent` lookups across launches, parallelized initial tab and download-dir setup, and aligned Chromium compositor/launch flags (`sb_cdp/launch/`, `sb_cdp/tabs/`).
+- **WebDriver (`BaseCase`) transport & probe performance (`src/browser/`, `src/launcher/`)**:
+  - Pooled persistent HTTP/1.1 keep-alive connections (`browser/session/loopback_http.rs`) with `TCP_NODELAY` and `ScratchArena` serialization for loopback WebDriver sessions (`127.0.0.1`, `localhost`, `[::1]`).
+  - Added direct `/devtools/page/{id}` CDP WebSocket fast-path PNG capture for Chromium WebDriver sessions (`browser/session/ops/page.rs`), single-probe `WD_FIND_CSS_*` readiness waits (`browser/session/ops/waits.rs`), cached CDP initial state across `devtools_url` / `chromedriver`, immediate TCP readiness checks after `chromedriver` startup, and a non-blocking Tokio fixture server for benchmarks.
+- **Benchmarks & docs (`docs/why-rust/benchmarks.mdx`, `docs/README.mdx`)**: Refreshed the 10-engine headless and headed (`xvfb-run -a`) Linux CI tables, Pure CDP HDR & heap allocation profiles, and narrative summaries from the `37f79b72` benchmark run (`45/45` headless wins across all comparison tabs; `88/90` across both modes with headed screenshots at Chrome's `33.3 ms` 60 Hz 2-frame floor).
+
 ## [0.17.1] - 2026-12-15
 
 ### Changed

@@ -259,6 +259,10 @@ pub async fn binary_major(binary: &Path) -> Option<u32> {
     {
         return Some(major);
     }
+    let key = cache_key_for(binary, VersionFormat::ThreePartOnly).await;
+    if let Some(major) = cached_major(key.as_ref()) {
+        return Some(major);
+    }
     let owned = binary.to_path_buf();
     match tokio::task::spawn_blocking(move || major_without_running(&owned)).await {
         Ok(Some(major)) => return Some(major),
@@ -266,10 +270,6 @@ pub async fn binary_major(binary: &Path) -> Option<u32> {
         Err(error) => {
             tracing::warn!(%error, path = %binary.display(), "major_without_running task failed");
         }
-    }
-    let key = cache_key_for(binary, VersionFormat::ThreePartOnly).await;
-    if let Some(major) = cached_major(key.as_ref()) {
-        return Some(major);
     }
     let major = match version_flag_major(binary, VERSION_TIMEOUT).await {
         Ok(major) => major,

@@ -79,7 +79,7 @@ mod captcha;
 #[path = "proto/channel.rs"]
 mod channel;
 #[path = "proto/client.rs"]
-mod client;
+pub(crate) mod client;
 #[path = "session/clock.rs"]
 mod clock;
 #[path = "session/context.rs"]

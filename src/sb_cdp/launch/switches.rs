@@ -100,7 +100,11 @@ mod tests {
         );
         assert!(
             args(LaunchOptions::builder().dark_mode(true))
-                .contains(&"--enable-features=WebContentsForceDark".to_owned())
+                .iter()
+                .any(|arg| {
+                    arg.strip_prefix("--enable-features=")
+                        .is_some_and(|list| list.split(',').any(|f| f == "WebContentsForceDark"))
+                })
         );
     }
 

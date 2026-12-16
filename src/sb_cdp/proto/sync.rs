@@ -4,14 +4,30 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Mutex as StdMutex, MutexGuard};
 use std::time::Duration;
 
+use base64::Engine as _;
 use serde_json::Value;
 use tokio::sync::{broadcast, oneshot};
 
 use crate::error::SeleniumBaseError;
 
-pub(super) type Pending = Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
+pub(super) type PendingMap<T> = Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<T, String>>>>>;
+pub(super) type Pending = PendingMap<Value>;
 /// Where one command's response arrives.
 pub(super) type Reply = oneshot::Receiver<Result<Value, String>>;
+
+/// Decoded outcome of a binary CDP capture response (`Page.captureScreenshot` or
+/// `Page.printToPDF`), avoiding an intermediate `serde_json::Value` copy of the
+/// base64 string on the WebSocket read loop.
+#[derive(Debug)]
+pub(crate) enum Base64Payload {
+    Bytes(Vec<u8>),
+    MissingData,
+    InvalidBase64(base64::DecodeError),
+}
+
+pub(super) type PendingBinary = PendingMap<Base64Payload>;
+/// Where one binary capture command's decoded bytes arrive.
+pub(super) type BinaryReply = oneshot::Receiver<Result<Base64Payload, String>>;
 
 /// How long a single protocol command may take before it is abandoned.
 ///
@@ -45,12 +61,12 @@ pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// Waits for the answer to command `id`, which has been handed over, for at
 /// most [`COMMAND_TIMEOUT`]. A command that times out is forgotten, so a late
 /// answer is dropped.
-pub(super) async fn await_reply(
-    pending: &Pending,
+pub(super) async fn await_reply<T>(
+    pending: &PendingMap<T>,
     id: u64,
     method: &str,
-    rx: Reply,
-) -> Result<Value, SeleniumBaseError> {
+    rx: oneshot::Receiver<Result<T, String>>,
+) -> Result<T, SeleniumBaseError> {
     match tokio::time::timeout(COMMAND_TIMEOUT, rx).await {
         Ok(Ok(Ok(result))) => Ok(result),
         Ok(Ok(Err(message))) => Err(SeleniumBaseError::cdp_driver(format!(
@@ -65,6 +81,120 @@ pub(super) async fn await_reply(
                 format!("protocol command {method}"),
                 Some(COMMAND_TIMEOUT),
             ))
+        }
+    }
+}
+
+/// Decodes `response["data"]` from a `serde_json::Value` into [`Base64Payload`].
+pub(super) fn decode_base64_value(response: &Value) -> Base64Payload {
+    let Some(data) = response["data"].as_str() else {
+        return Base64Payload::MissingData;
+    };
+    decode_base64_str(data)
+}
+
+fn decode_base64_str(data: &str) -> Base64Payload {
+    match base64::engine::general_purpose::STANDARD.decode(data) {
+        Ok(bytes) => Base64Payload::Bytes(bytes),
+        Err(err) => Base64Payload::InvalidBase64(err),
+    }
+}
+
+/// Routes a DevTools text frame directly into a waiting binary capture caller
+/// (`Page.captureScreenshot` / `Page.printToPDF`), decoding base64 straight
+/// from the WebSocket text buffer without allocating a `serde_json::Value`.
+///
+/// Returns `true` when `text` completed a `pending_binary` waiter; returns
+/// `false` so normal `dispatch_text` handles all other frames.
+pub(super) fn dispatch_binary_text(text: &str, pending_binary: &PendingBinary) -> bool {
+    let Some((id, rest)) = parse_leading_id(text) else {
+        return false;
+    };
+    let Some(tx) = locked(pending_binary).remove(&id) else {
+        return false;
+    };
+    let outcome = if let Some(b64) = extract_fast_base64_data(rest) {
+        Ok(decode_base64_str(b64))
+    } else {
+        match serde_json::from_str::<IncomingFrame>(text) {
+            Ok(frame) => match frame.error {
+                Some(mut error) => {
+                    let message = match error.get_mut("message") {
+                        Some(Value::String(msg)) => std::mem::take(msg),
+                        _ => error.to_string(),
+                    };
+                    Err(message)
+                }
+                None => Ok(decode_base64_value(&frame.result.unwrap_or(Value::Null))),
+            },
+            Err(err) => Err(format!("invalid DevTools JSON frame: {err}")),
+        }
+    };
+    let _ = tx.send(outcome);
+    true
+}
+
+fn parse_leading_id(text: &str) -> Option<(u64, &str)> {
+    let rest = text.trim_start().strip_prefix('{')?.trim_start();
+    let rest = rest.strip_prefix(r#""id""#)?.trim_start();
+    let rest = rest.strip_prefix(':')?.trim_start();
+    let digits_end = rest
+        .bytes()
+        .position(|b| !b.is_ascii_digit())
+        .unwrap_or(rest.len());
+    if digits_end == 0 {
+        return None;
+    }
+    let id = rest[..digits_end].parse::<u64>().ok()?;
+    Some((id, &rest[digits_end..]))
+}
+
+/// Parses a plain JSON string literal with no backslash escapes, returning its
+/// inner slice and the remaining input after the closing quote.
+fn parse_unescaped_json_str(input: &str) -> Option<(&str, &str)> {
+    let body = input.trim_start().strip_prefix('"')?;
+    let stop = body.find(['"', '\\'])?;
+    if body.as_bytes()[stop] == b'\\' {
+        return None;
+    }
+    Some((&body[..stop], &body[stop + 1..]))
+}
+
+/// Extracts `result.data` from the remainder of a CDP response frame after
+/// `"id":<u64>`, accepting an optional `"sessionId"` field in either order.
+/// Returns `None` on any error field, escape sequence, or unexpected shape so
+/// the caller falls back to full `serde_json` deserialization.
+fn extract_fast_base64_data(mut rest: &str) -> Option<&str> {
+    let mut data_slice = None;
+    loop {
+        rest = rest.trim_start();
+        if let Some(after) = rest.strip_prefix('}') {
+            return if after.trim().is_empty() {
+                data_slice
+            } else {
+                None
+            };
+        }
+        rest = rest.strip_prefix(',')?.trim_start();
+        let (key, after_key) = parse_unescaped_json_str(rest)?;
+        rest = after_key.trim_start().strip_prefix(':')?.trim_start();
+        match key {
+            "sessionId" => {
+                let (_, after_sid) = parse_unescaped_json_str(rest)?;
+                rest = after_sid;
+            }
+            "result" => {
+                let inner = rest.strip_prefix('{')?.trim_start();
+                let (inner_key, after_inner_key) = parse_unescaped_json_str(inner)?;
+                if inner_key != "data" {
+                    return None;
+                }
+                let after_colon = after_inner_key.trim_start().strip_prefix(':')?.trim_start();
+                let (b64, after_val) = parse_unescaped_json_str(after_colon)?;
+                rest = after_val.trim_start().strip_prefix('}')?;
+                data_slice = Some(b64);
+            }
+            _ => return None,
         }
     }
 }

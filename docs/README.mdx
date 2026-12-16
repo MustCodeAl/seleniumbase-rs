@@ -3,7 +3,7 @@ title: "SeleniumBaseRust"
 sidebarTitle: "Introduction"
 ---
 
-<Badge color="orange">v0.17.1</Badge> <Badge color="blue">Rust 1.100</Badge> <Badge color="green">SeleniumBase 4.60.2 parity</Badge> <Badge color="gray" stroke>MIT</Badge>
+<Badge color="orange">v0.17.2</Badge> <Badge color="blue">Rust 1.100</Badge> <Badge color="green">SeleniumBase 4.60.2 parity</Badge> <Badge color="gray" stroke>MIT</Badge>
 
 Welcome to the SeleniumBaseRust book. This guide explains how to build
 browser automation scripts, end-to-end tests, and operational tooling with
@@ -16,21 +16,21 @@ system, async runtime, and native distribution model.
 
 ## Performance vs. Python SeleniumBase
 
-Pure CDP (`sb_cdp`) drives Chromium directly over a single WebSocket with no
-driver binary, reaching **0.12 ms** locator counts and **0.46 ms** clicks on an
+Pure CDP (`sb_cdp`) drives Chromium directly over WebSocket with no driver
+binary, reaching **0.12 ms** locator counts and **0.46 ms** clicks on an
 8-core Apple M1 desktop. Measured side by side against Python
 `seleniumbase 4.60.2` (`SB` WebDriver) on the same 2-vCPU Linux container and
-local loopback page:
+local loopback page (`commit 37f79b72`):
 
 {/* bench:START:readme-summary */}
 
 | Operation | Rust `sb_cdp` | Python `SB` (4.60.2) | Comparison |
 | --- | ---: | ---: | ---: |
-| Locator count | **0.42 ms** | 70.6 ms | **170x faster** |
-| Read element text | **0.31 ms** | 44.0 ms | **143x faster** |
-| Fill a field (11 chars) | **1.60 ms** | 124.2 ms | **78x faster** |
-| Click a button | **1.60 ms** | 69.4 ms | **43x faster** |
-| Driving-process RAM (1 browser) | **8.1 MiB** | 75.4 MiB | **9.3x less RAM** |
+| Locator count | **0.32 ms** | 70.8 ms | **222x faster** |
+| Read element text | **0.32 ms** | 43.7 ms | **139x faster** |
+| Fill a field (11 chars) | **1.62 ms** | 123.2 ms | **76x faster** |
+| Click a button | **1.57 ms** | 69.9 ms | **45x faster** |
+| Driving-process RAM (1 browser) | **8.9 MiB** | 75.5 MiB | **8.5x less RAM** |
 
 {/* bench:END:readme-summary */}
 
@@ -77,7 +77,7 @@ tables, Python `sb_cdp` measurements, and the reproducible benchmark harnesses.
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.17.1): `seleniumbase-rs` is a Rust port of Python SeleniumBase 4.60.2. `default = ["webdriver"]` enables both `BaseCase` (WebDriver, with UC mode, CDP helpers, and `pure_cdp_page()`) and `sb_cdp` (`Browser`, `Page`, `Locator`, no driver, plus WCAG `axe-core` 4.14.1 audits, `HarReplayer`, `VirtualClock`, `VideoRecorder`, `JsCoverageRecorder`, `VirtualAuthenticator`, `ApiClient`, `WebVitals`, and security header/cookie assertions). For Pure CDP with zero `thirtyfour` or driver-downloader dependencies, disable default features (`default-features = false`) or depend on `seleniumbase-rs-cdp` (`crates/cdp`). Both engines are unified by five sealed capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`) and importable in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`). Zero `get_*` getters exist in Rust (`text()`, `title()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new` (`Gui::try_new`, `MasterQA::try_new`, `ProxyBypassList::try_new`, `IntroJsColors::try_new`, `BinaryPatchRule::try_new`). Errors are opaque `SeleniumBaseError` with `error.kind()` (`ErrorKind`) and `error.remediation()` (`ErrorRemediation`). Stealth Layers 1-4 (`*FingerprintExt`, `StealthLayer`, `HttpSession`, `HybridSession`, `CdpSession`) live in `seleniumbase-rs-stealth`; plugin hooks (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`) live in `seleniumbase-rs-plugins` (v0.14.1). Settings come from `sbase_config.toml`, `SB_*` environment variables, `BrowserConfig` and CLI flags, in that order of priority. The `sbrs` CLI (including `sbrs test --watch` and `sbrs trace show`), `sbrs-mcp` (with `deslopfy_check`), and `sbrs-dev` ship in workspace crate `seleniumbase-rs-cli`.
+Summary for AI exports (v0.17.2): `seleniumbase-rs` is a Rust port of Python SeleniumBase 4.60.2. `default = ["webdriver"]` enables both `BaseCase` (WebDriver, with UC mode, CDP helpers, and `pure_cdp_page()`) and `sb_cdp` (`Browser`, `Page`, `Locator`, no driver, plus WCAG `axe-core` 4.14.1 audits, `HarReplayer`, `VirtualClock`, `VideoRecorder`, `JsCoverageRecorder`, `VirtualAuthenticator`, `ApiClient`, `WebVitals`, and security header/cookie assertions). For Pure CDP with zero `thirtyfour` or driver-downloader dependencies, disable default features (`default-features = false`) or depend on `seleniumbase-rs-cdp` (`crates/cdp`). Both engines are unified by five sealed capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`) and importable in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`). Zero `get_*` getters exist in Rust (`text()`, `title()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new` (`Gui::try_new`, `MasterQA::try_new`, `ProxyBypassList::try_new`, `IntroJsColors::try_new`, `BinaryPatchRule::try_new`). Errors are opaque `SeleniumBaseError` with `error.kind()` (`ErrorKind`) and `error.remediation()` (`ErrorRemediation`). Stealth Layers 1-4 (`*FingerprintExt`, `StealthLayer`, `HttpSession`, `HybridSession`, `CdpSession`) live in `seleniumbase-rs-stealth`; plugin hooks (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`) live in `seleniumbase-rs-plugins` (v0.14.1). Settings come from `sbase_config.toml`, `SB_*` environment variables, `BrowserConfig` and CLI flags, in that order of priority. The `sbrs` CLI (including `sbrs test --watch` and `sbrs trace show`), `sbrs-mcp` (with `deslopfy_check`), and `sbrs-dev` ship in workspace crate `seleniumbase-rs-cli`.
 
 </Visibility>
 
@@ -111,12 +111,12 @@ dependency: it re-exports the Tokio runtime that runs the async code
 
 ```toml BaseCase + Pure CDP (default)
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.1" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.2" }
 ```
 
 ```toml Pure CDP only (zero WebDriver or driver downloaders)
 [dependencies]
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.1" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.2" }
 ```
 
 </CodeGroup>
@@ -429,7 +429,7 @@ tools without one. See [MCP Server, Skill, and Plugins](/ecosystem/mcp/server).
 
 <Prompt description="Paste into Antigravity, Gemini CLI, Claude Code, or Codex to set up SeleniumBaseRust" actions={["copy"]}>
 
-Set up seleniumbase-rs (v0.17.1) in this project. Read https://mustcodeal-seleniumbase-rs.docs7.io/llms.txt first. Use `use seleniumbase_rs::prelude::*;` (or `seleniumbase-rs-cdp` for driverless Pure CDP), drop `get_*` prefixes (`text()`, `title()`, `current_url()`, `attribute()`, `html()`, `cookies()`), and avoid adding `tokio` or `thirtyfour` directly to Cargo.toml.
+Set up seleniumbase-rs (v0.17.2) in this project. Read https://mustcodeal-seleniumbase-rs.docs7.io/llms.txt first. Use `use seleniumbase_rs::prelude::*;` (or `seleniumbase-rs-cdp` for driverless Pure CDP), drop `get_*` prefixes (`text()`, `title()`, `current_url()`, `attribute()`, `html()`, `cookies()`), and avoid adding `tokio` or `thirtyfour` directly to Cargo.toml.
 
 </Prompt>
 

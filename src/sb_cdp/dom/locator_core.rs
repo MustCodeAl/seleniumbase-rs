@@ -1186,6 +1186,7 @@ impl LocatorCore {
                 "Page.captureScreenshot",
                 json!({
                     "format": "png",
+                    "optimizeForSpeed": true,
                     "captureBeyondViewport": true,
                     "clip": { "x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height, "scale": 1 },
                 }),

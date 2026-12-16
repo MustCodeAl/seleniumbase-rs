@@ -121,7 +121,10 @@ impl Settings {
     /// assert!(options.is_headless());
     /// assert_eq!(options.user_agent(), Some("tests/1.0"));
     /// let args = options.browser_args(std::path::Path::new("/tmp/profile"));
-    /// assert!(args.contains(&"--enable-features=WebContentsForceDark".to_owned()));
+    /// assert!(args.iter().any(|arg| {
+    ///     arg.strip_prefix("--enable-features=")
+    ///         .is_some_and(|list| list.split(',').any(|f| f == "WebContentsForceDark"))
+    /// }));
     /// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
     /// ```
     pub fn to_launch_options(&self) -> Result<LaunchOptions, SeleniumBaseError> {

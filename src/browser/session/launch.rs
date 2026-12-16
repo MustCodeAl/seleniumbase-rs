@@ -3,9 +3,14 @@
 //! browser program, starting the driver and the virtual screen, and opening the
 //! WebDriver session itself.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use bytes::Bytes;
+use thirtyfour::error::{WebDriverError, WebDriverResult};
 use thirtyfour::prelude::WebDriver;
+use thirtyfour::session::http::{Body, HttpClient};
 use tracing::info;
 
 use crate::base::binaries;
@@ -21,6 +26,7 @@ use crate::browser::launcher::{DriverProcess, launch_driver_for};
 use crate::error::SeleniumBaseError;
 
 use super::capabilities::{debugger_attach_capabilities, session_capabilities};
+use super::loopback_http::LoopbackPool;
 
 pub(super) fn validate_mode_support(config: &BrowserConfig) -> Result<(), SeleniumBaseError> {
     if config.is_cdp_enabled() && !config.browser.kind.is_chromium_based() {
@@ -39,6 +45,133 @@ pub(super) fn validate_mode_support(config: &BrowserConfig) -> Result<(), Seleni
     Ok(())
 }
 
+fn build_webdriver_http_client(
+    loopback: bool,
+    timeout: Duration,
+) -> Result<reqwest::Client, SeleniumBaseError> {
+    let mut builder = reqwest::Client::builder()
+        .timeout(timeout)
+        .tcp_nodelay(true)
+        .pool_max_idle_per_host(8);
+    if loopback {
+        builder = builder.no_proxy().http1_only();
+    }
+    builder.build().map_err(|error| {
+        SeleniumBaseError::unsupported(format!("cannot build WebDriver HTTP client: {error:#}"))
+            .with_source(error)
+    })
+}
+
+type WebDriverClientCacheKey = (tokio::runtime::Id, bool, Duration);
+
+fn cached_webdriver_http_client(
+    loopback: bool,
+    timeout: Duration,
+) -> Result<reqwest::Client, SeleniumBaseError> {
+    let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        return build_webdriver_http_client(loopback, timeout);
+    };
+    static CACHE: OnceLock<Mutex<HashMap<WebDriverClientCacheKey, reqwest::Client>>> =
+        OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = (handle.id(), loopback, timeout);
+    if let Ok(guard) = cache.lock()
+        && let Some(client) = guard.get(&key)
+    {
+        return Ok(client.clone());
+    }
+    let client = build_webdriver_http_client(loopback, timeout)?;
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= 16 {
+            guard.clear();
+        }
+        guard.insert(key, client.clone());
+    }
+    Ok(client)
+}
+
+/// Low-overhead [`HttpClient`] for WebDriver sessions.
+///
+/// Uses a persistent pooled HTTP/1.1 keep-alive `TcpStream` client
+/// (`LoopbackPool`) with `TCP_NODELAY` for loopback HTTP WebDriver servers, and
+/// falls back to a cached `reqwest::Client` (per `(tokio::runtime::Id, loopback,
+/// timeout)`) for remote endpoints or non-matching URIs.
+#[derive(Clone)]
+struct FastWebDriverHttpClient {
+    http: reqwest::Client,
+    timeout: Duration,
+    loopback_pool: Option<LoopbackPool>,
+}
+
+impl FastWebDriverHttpClient {
+    fn for_url(url: &str, timeout: Duration) -> Result<Self, SeleniumBaseError> {
+        let loopback_pool = LoopbackPool::parse(url);
+        let http = cached_webdriver_http_client(loopback_pool.is_some(), timeout)?;
+        Ok(Self {
+            http,
+            timeout,
+            loopback_pool,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl HttpClient for FastWebDriverHttpClient {
+    async fn send(
+        &self,
+        request: http::Request<Body<'_>>,
+    ) -> WebDriverResult<http::Response<Bytes>> {
+        if let Some(pool) = &self.loopback_pool
+            && pool.matches_uri(request.uri())
+        {
+            let (parts, body) = request.into_parts();
+            let target = parts
+                .uri
+                .path_and_query()
+                .map_or("/", http::uri::PathAndQuery::as_str);
+            return pool
+                .send(&parts.method, target, &parts.headers, &body, self.timeout)
+                .await;
+        }
+        let (parts, body) = request.into_parts();
+        let mut req = self
+            .http
+            .request(parts.method, parts.uri.to_string())
+            .headers(parts.headers);
+        req = match body {
+            Body::Empty => req.body(reqwest::Body::default()),
+            Body::Json(json) => req.body(serde_json::to_vec(json)?),
+        };
+        let resp = req.send().await?;
+        let status = resp.status();
+        let mut response = http::Response::builder().status(status);
+        if let Some(headers) = response.headers_mut() {
+            *headers = resp.headers().clone();
+        }
+        let body = resp.bytes().await?;
+        response.body(body).map_err(|_| {
+            WebDriverError::UnknownResponse(status.as_u16(), "invalid HTTP response".to_owned())
+        })
+    }
+
+    async fn new(&self) -> Arc<dyn HttpClient> {
+        let loopback_pool = self.loopback_pool.as_ref().map(LoopbackPool::clone_fresh);
+        let http = build_webdriver_http_client(loopback_pool.is_some(), self.timeout)
+            .unwrap_or_else(|error| {
+                tracing::warn!(
+                    %error,
+                    "failed to build fallback WebDriver HTTP client; using default"
+                );
+                reqwest::Client::default()
+            });
+        Arc::new(Self {
+            http,
+            timeout: self.timeout,
+            loopback_pool,
+        })
+    }
+}
+
 /// Opens a WebDriver session, honoring
 /// [`BrowserConfig::remote_webdriver_timeout_seconds`] when it is set.
 async fn connect_with_caps(
@@ -49,13 +182,16 @@ async fn connect_with_caps(
     crate::install_tls_provider();
     let url = server_url_for_joins(url);
     let url = url.as_str();
-    match config.session.remote_webdriver_timeout_seconds {
-        Some(seconds) => Ok(WebDriver::builder(url, caps)
-            .request_timeout(Duration::from_secs(seconds))
-            .connect()
-            .await?),
-        None => Ok(WebDriver::new(url, caps).await?),
-    }
+    let timeout = config
+        .session
+        .remote_webdriver_timeout_seconds
+        .map_or(Duration::from_secs(120), Duration::from_secs);
+    let client = FastWebDriverHttpClient::for_url(url, timeout)?;
+    Ok(WebDriver::builder(url, caps)
+        .request_timeout(timeout)
+        .client(client)
+        .connect()
+        .await?)
 }
 
 async fn try_connect(config: &BrowserConfig, url: &str) -> Result<WebDriver, SeleniumBaseError> {
@@ -224,6 +360,15 @@ async fn default_driver_listening(url: &str) -> bool {
     let Some(port) = parsed.port_or_known_default() else {
         return false;
     };
+    if host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" {
+        let addr = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port));
+        return tokio::time::timeout(
+            Duration::from_millis(20),
+            tokio::net::TcpStream::connect(addr),
+        )
+        .await
+        .is_ok_and(|res| res.is_ok());
+    }
     tokio::time::timeout(
         Duration::from_millis(50),
         tokio::net::TcpStream::connect((host, port)),

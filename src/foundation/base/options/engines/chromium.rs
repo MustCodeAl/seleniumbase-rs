@@ -106,10 +106,25 @@ impl StealthOptions {
         if cfg!(target_os = "linux") {
             caps.add_arg("--no-sandbox")?;
         }
+        // Baseline startup, compositor, and screenshot flags matching
+        // Puppeteer/Playwright defaults so fresh Chromium profiles skip
+        // first-run, component-update, field-trial, and ICC work.
+        for arg in BASELINE_CHROME_ARGS {
+            caps.add_arg(arg)?;
+        }
+        caps.add_arg(DEFAULT_DISABLED_FEATURES_ARG)?;
+        caps.add_arg(DEFAULT_ENABLED_FEATURES_ARG)?;
+        if !self.uc && self.session.driver_mode() != crate::base::kind::DriverMode::Cdp {
+            for arg in NON_UC_STARTUP_ARGS {
+                caps.add_arg(arg)?;
+            }
+        }
         if self.headless {
             // `--disable-gpu` comes from `switch_args`: a test that needs WebGL
             // (`enable_3d_apis`, `swiftshader`) keeps the GPU.
-            caps.add_arg("--headless=new")?;
+            for arg in ["--headless=new", "--hide-scrollbars", "--mute-audio"] {
+                caps.add_arg(arg)?;
+            }
         }
 
         // Maximized, a headed window takes the screen and no size is asked for.
@@ -284,6 +299,14 @@ impl StealthOptions {
             // Chrome 137 and later ignore `--load-extension` unless this
             // feature is off.
             caps.add_arg("--disable-features=DisableLoadExtensionCommandLineSwitch")?;
+        } else if !self.uc
+            && self.session.driver_mode() != crate::base::kind::DriverMode::Cdp
+            && !self
+                .extra_args
+                .iter()
+                .any(|arg| arg.contains("load-extension"))
+        {
+            caps.add_arg("--disable-extensions")?;
         }
 
         // The on/off switches that are Chromium arguments (dark mode, incognito,
@@ -359,6 +382,55 @@ fn merge_feature_switch<C: ChromiumLikeCapabilities>(
     caps.set_browser_option("args", merged)?;
     Ok(())
 }
+
+/// Chromium features disabled by default on every Chromium WebDriver launch
+/// (merged with caller/plugin `--disable-features` via `merge_feature_switch`).
+const DEFAULT_DISABLED_FEATURES_ARG: &str = "--disable-features=Translate,AcceptCHFrame,\
+    AvoidUnnecessaryBeforeUnloadCheckSync,CalculateNativeWinOcclusion,\
+    DestroyProfileOnBrowserClose,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,\
+    NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,WebUIReloadButton,\
+    WebUIOmniboxPopup,WebUIOmniboxAimPopup";
+
+/// Chromium features enabled by default on every Chromium WebDriver launch
+/// (merged with `--dark` and caller/plugin `--enable-features` via `merge_feature_switch`).
+const DEFAULT_ENABLED_FEATURES_ARG: &str =
+    "--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies";
+
+/// Baseline startup, compositor, and screenshot flags shared across all
+/// Chromium sessions (disjoint from [`UC_ARGS`]).
+const BASELINE_CHROME_ARGS: [&str; 15] = [
+    "--disable-background-timer-throttling",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-renderer-backgrounding",
+    "--disable-ipc-flooding-protection",
+    "--disable-component-update",
+    "--disable-component-extensions-with-background-pages",
+    "--disable-hang-monitor",
+    "--disable-field-trial-config",
+    "--disable-breakpad",
+    "--disable-crash-reporter",
+    "--disable-stack-profiler",
+    "--allow-pre-commit-input",
+    "--force-color-profile=srgb",
+    "--optimization-guide-performance-class=8",
+    "--no-service-autorun",
+];
+
+/// Startup flags added for non-UC WebDriver Chromium sessions (already included
+/// in [`UC_ARGS`] for undetected/CDP sessions; `--disable-sync` is handled in
+/// `apply_launch_settings` so `LaunchSwitch::EnableSync` can keep sync on).
+const NON_UC_STARTUP_ARGS: [&str; 10] = [
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-search-engine-choice-screen",
+    "--disable-default-apps",
+    "--disable-client-side-phishing-detection",
+    "--disable-popup-blocking",
+    "--disable-prompt-on-repost",
+    "--metrics-recording-only",
+    "--password-store=basic",
+    "--use-mock-keychain",
+];
 
 /// The standard undetected-chrome launch arguments.
 const UC_ARGS: [&str; 18] = [
