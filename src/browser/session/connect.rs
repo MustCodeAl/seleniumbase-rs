@@ -71,6 +71,7 @@ impl BrowserSession {
         } else {
             None
         };
+        let real_webdriver = is_real_webdriver(&driver);
 
         let mut session = Self {
             driver: Some(driver),
@@ -87,6 +88,14 @@ impl BrowserSession {
             ad_block,
             reuse: None,
             attached_debugger: false,
+            js_probe_supported: std::sync::atomic::AtomicBool::new(real_webdriver),
+            fast_cdp_screenshot: std::sync::atomic::AtomicBool::new(
+                real_webdriver && config.browser.kind.is_chromium_based(),
+            ),
+            direct_ws_supported: std::sync::atomic::AtomicBool::new(
+                real_webdriver && config.browser.kind.is_chromium_based(),
+            ),
+            direct_page_ws: Mutex::new(None),
             #[cfg(feature = "plugins")]
             plugins: None,
         };
@@ -118,6 +127,7 @@ impl BrowserSession {
             }
         };
         let cdp = config.is_cdp_enabled().then(|| CdpClient::new(&driver));
+        let real_webdriver = is_real_webdriver(&driver);
         Ok(Self {
             driver: Some(driver),
             cdp,
@@ -133,6 +143,14 @@ impl BrowserSession {
             remote_debug: config.browser.debugging_port,
             proxy_login: None,
             attached_debugger: false,
+            js_probe_supported: std::sync::atomic::AtomicBool::new(real_webdriver),
+            fast_cdp_screenshot: std::sync::atomic::AtomicBool::new(
+                real_webdriver && config.browser.kind.is_chromium_based(),
+            ),
+            direct_ws_supported: std::sync::atomic::AtomicBool::new(
+                real_webdriver && config.browser.kind.is_chromium_based(),
+            ),
+            direct_page_ws: Mutex::new(None),
             #[cfg(feature = "plugins")]
             plugins: None,
         })
@@ -247,4 +265,16 @@ async fn place_window(driver: &WebDriver, config: &BrowserConfig) -> Result<(), 
         driver.maximize_window().await?;
     }
     Ok(())
+}
+
+/// Returns whether the connected WebDriver reported a non-empty W3C
+/// `browserVersion` capability (true for every real browser driver; false for
+/// minimal unit-test mock servers whose `New Session` reply omits it).
+fn is_real_webdriver(driver: &WebDriver) -> bool {
+    driver
+        .handle()
+        .capabilities()
+        .get("browserVersion")
+        .and_then(Value::as_str)
+        .is_some_and(|version| !version.is_empty())
 }

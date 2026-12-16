@@ -10,7 +10,8 @@
 //! (with the `test-util` feature) a scripted `MockCtrl`.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::io::Write as _;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
@@ -27,7 +28,11 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_conf
 pub use super::sync::CdpEvent;
 #[cfg(test)]
 use super::sync::dispatch;
-use super::sync::{EVENT_BACKLOG, Pending, Reply, await_reply, dispatch_text, locked};
+use super::sync::{
+    Base64Payload, BinaryReply, EVENT_BACKLOG, Pending, PendingBinary, Reply, await_reply,
+    decode_base64_value, dispatch_binary_text, dispatch_text, locked,
+};
+use crate::common::arena::ScratchArena;
 use crate::error::{ErrorKind, SeleniumBaseError};
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -157,9 +162,21 @@ enum Link {
 struct WsLink {
     sink: Mutex<SplitSink<Ws, Message>>,
     pending: Pending,
+    pending_binary: PendingBinary,
+    binary_in_flight: Arc<AtomicUsize>,
     next_id: AtomicU64,
     events: broadcast::Sender<CdpEvent>,
     reader: JoinHandle<()>,
+}
+
+/// Decrements [`WsLink::binary_in_flight`] even if a capture future is
+/// cancelled or times out.
+struct BinaryInFlightGuard<'a>(&'a AtomicUsize);
+
+impl Drop for BinaryInFlightGuard<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Release);
+    }
 }
 
 impl std::fmt::Debug for WsLink {
@@ -182,7 +199,8 @@ impl Client {
     async fn connect_within(ws_url: &str, timeout: Duration) -> Result<Self, SeleniumBaseError> {
         let config = WebSocketConfig::default()
             .max_message_size(Some(MAX_MESSAGE_BYTES))
-            .max_frame_size(Some(MAX_MESSAGE_BYTES));
+            .max_frame_size(Some(MAX_MESSAGE_BYTES))
+            .read_buffer_size(256 * 1024);
         let connecting = connect_async_with_config(ws_url, Some(config), true);
         let (stream, _) = tokio::time::timeout(timeout, connecting)
             .await
@@ -199,14 +217,24 @@ impl Client {
             })?;
         let (sink, source) = stream.split();
         let pending: Pending = Arc::new(StdMutex::new(HashMap::new()));
+        let pending_binary: PendingBinary = Arc::new(StdMutex::new(HashMap::new()));
+        let binary_in_flight = Arc::new(AtomicUsize::new(0));
         let (events, _) = broadcast::channel(EVENT_BACKLOG);
-        let reader = tokio::spawn(read_loop(source, Arc::clone(&pending), events.clone()));
+        let reader = tokio::spawn(read_loop(
+            source,
+            Arc::clone(&pending),
+            Arc::clone(&pending_binary),
+            Arc::clone(&binary_in_flight),
+            events.clone(),
+        ));
         Ok(Self {
             closed: AtomicBool::new(false),
 
             link: Link::Ws(WsLink {
                 sink: Mutex::new(sink),
                 pending,
+                pending_binary,
+                binary_in_flight,
                 next_id: AtomicU64::new(1),
                 events,
                 reader,
@@ -240,6 +268,11 @@ impl Client {
     /// browser endpoint.
     pub(crate) fn is_channel(&self) -> bool {
         matches!(self.link, Link::Channel(_))
+    }
+
+    /// Whether this connection is backed by a live DevTools WebSocket.
+    pub(crate) fn is_ws(&self) -> bool {
+        matches!(self.link, Link::Ws(_))
     }
 
     /// Subscribes to protocol events from every tab.
@@ -277,6 +310,35 @@ impl Client {
                     "{method}: {message}"
                 ))),
             },
+        }
+    }
+
+    /// Sends a capture command whose response carries a base64 `"data"` field
+    /// (`Page.captureScreenshot`, `Page.printToPDF`), decoding straight from
+    /// the WebSocket text frame without allocating a `serde_json::Value`.
+    pub(crate) async fn send_base64_data(
+        &self,
+        method: &str,
+        raw_params_json: &'static str,
+        session_id: Option<&str>,
+    ) -> Result<Base64Payload, SeleniumBaseError> {
+        self.ensure_open()?;
+        match &self.link {
+            Link::Ws(ws) => {
+                ws.send_base64_data(method, raw_params_json, session_id)
+                    .await
+            }
+            Link::Channel(_) => {
+                let params: Value = serde_json::from_str(raw_params_json)?;
+                let value = self.send(method, params, session_id).await?;
+                Ok(decode_base64_value(&value))
+            }
+            #[cfg(any(test, feature = "test-util"))]
+            Link::Mock(_) => {
+                let params: Value = serde_json::from_str(raw_params_json)?;
+                let value = self.send(method, params, session_id).await?;
+                Ok(decode_base64_value(&value))
+            }
         }
     }
 
@@ -342,6 +404,7 @@ impl Client {
                 ws.reader.abort();
                 // Whatever still waits for an answer learns the connection is gone.
                 locked(&ws.pending).clear();
+                locked(&ws.pending_binary).clear();
             }
             Link::Channel(channel) => {
                 // A channel has no close frame, so what this client set in
@@ -392,10 +455,18 @@ impl WsLink {
             params,
             session_id,
         };
-        let frame = match serde_json::to_string(&cmd) {
-            Ok(json_text) => Message::Text(json_text.into()),
+        let scratch = ScratchArena::<1024>::new();
+        let mut buf = scratch.vec_with_capacity::<u8>(256);
+        let frame = match serde_json::to_writer(&mut buf, &cmd) {
+            Ok(()) => match std::str::from_utf8(&buf) {
+                Ok(json_text) => Message::Text(json_text.into()),
+                Err(err) => {
+                    tracing::error!(%err, method, "serialized CDP command was not valid UTF-8");
+                    Message::Text(format!(r#"{{"id":{id},"method":"{method}"}}"#).into())
+                }
+            },
             Err(err) => {
-                tracing::error!("failed to serialize CDP command: {err}");
+                tracing::error!(%err, method, "failed to serialize CDP command");
                 Message::Text(format!(r#"{{"id":{id},"method":"{method}"}}"#).into())
             }
         };
@@ -419,6 +490,66 @@ impl WsLink {
             )));
         }
         self.finish(id, method, rx).await
+    }
+
+    async fn send_base64_data(
+        &self,
+        method: &str,
+        raw_params_json: &str,
+        session_id: Option<&str>,
+    ) -> Result<Base64Payload, SeleniumBaseError> {
+        let (id, frame, rx) = self.register_binary(method, raw_params_json, session_id);
+        let _guard = BinaryInFlightGuard(&self.binary_in_flight);
+        let sent = self.sink.lock().await.send(frame).await;
+        if let Err(error) = sent {
+            locked(&self.pending_binary).remove(&id);
+            return Err(SeleniumBaseError::browser_disconnected(format!(
+                "sending {method} failed: {error}"
+            )));
+        }
+        await_reply(&self.pending_binary, id, method, rx).await
+    }
+
+    fn register_binary(
+        &self,
+        method: &str,
+        raw_params_json: &str,
+        session_id: Option<&str>,
+    ) -> (u64, Message, BinaryReply) {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let scratch = ScratchArena::<512>::new();
+        let mut buf = scratch.vec_with_capacity::<u8>(192);
+        let mut written = write!(
+            buf,
+            r#"{{"id":{id},"method":"{method}","params":{raw_params_json}"#
+        );
+        if written.is_ok()
+            && let Some(sid) = session_id
+        {
+            written = buf
+                .write_all(br#","sessionId":"#)
+                .and_then(|()| serde_json::to_writer(&mut buf, sid).map_err(std::io::Error::other));
+        }
+        if written.is_ok() {
+            written = buf.write_all(b"}");
+        }
+        let frame = match written {
+            Ok(()) => match std::str::from_utf8(&buf) {
+                Ok(json_text) => Message::Text(json_text.into()),
+                Err(err) => {
+                    tracing::error!(%err, method, "serialized binary CDP command was not UTF-8");
+                    Message::Text(format!(r#"{{"id":{id},"method":"{method}"}}"#).into())
+                }
+            },
+            Err(err) => {
+                tracing::error!(%err, method, "failed to serialize binary CDP command");
+                Message::Text(format!(r#"{{"id":{id},"method":"{method}"}}"#).into())
+            }
+        };
+        let (tx, rx) = oneshot::channel();
+        self.binary_in_flight.fetch_add(1, Ordering::Release);
+        locked(&self.pending_binary).insert(id, tx);
+        (id, frame, rx)
     }
 
     /// Writes every command under one hold of the socket, so nothing can come
@@ -492,11 +623,18 @@ impl Drop for WsLink {
 async fn read_loop(
     mut source: SplitStream<Ws>,
     pending: Pending,
+    pending_binary: PendingBinary,
+    binary_in_flight: Arc<AtomicUsize>,
     events: broadcast::Sender<CdpEvent>,
 ) {
     while let Some(frame) = source.next().await {
         match frame {
             Ok(Message::Text(text)) => {
+                if binary_in_flight.load(Ordering::Acquire) > 0
+                    && dispatch_binary_text(&text, &pending_binary)
+                {
+                    continue;
+                }
                 dispatch_text(&text, &pending, &events);
             }
             Ok(Message::Close(_)) | Err(_) => break,
@@ -508,6 +646,10 @@ async fn read_loop(
     // until their own timeout.
     let waiting: Vec<_> = locked(&pending).drain().collect();
     for (_, tx) in waiting {
+        let _ = tx.send(Err("connection closed".to_owned()));
+    }
+    let waiting_binary: Vec<_> = locked(&pending_binary).drain().collect();
+    for (_, tx) in waiting_binary {
         let _ = tx.send(Err("connection closed".to_owned()));
     }
 }
@@ -678,5 +820,77 @@ mod tests {
 
         assert_eq!(next.method, "E3", "the oldest events were lost");
         assert_eq!(events.missed(), 3);
+    }
+
+    #[test]
+    fn dispatch_binary_text_decodes_fast_path_and_falls_back_on_errors() {
+        let pending_binary: PendingBinary = Arc::new(StdMutex::new(HashMap::new()));
+
+        let (tx1, mut rx1) = oneshot::channel();
+        pending_binary.lock().unwrap().insert(7, tx1);
+        assert!(dispatch_binary_text(
+            r#"{"id":7,"result":{"data":"aGVsbG8="},"sessionId":"S1"}"#,
+            &pending_binary,
+        ));
+        assert!(matches!(
+            rx1.try_recv().unwrap().unwrap(),
+            Base64Payload::Bytes(ref bytes) if bytes == b"hello"
+        ));
+
+        let (tx2, mut rx2) = oneshot::channel();
+        pending_binary.lock().unwrap().insert(8, tx2);
+        assert!(dispatch_binary_text(
+            r#"{"id":8,"sessionId":"S1","result":{"data":"d29ybGQ="}}"#,
+            &pending_binary,
+        ));
+        assert!(matches!(
+            rx2.try_recv().unwrap().unwrap(),
+            Base64Payload::Bytes(ref bytes) if bytes == b"world"
+        ));
+
+        let (tx3, mut rx3) = oneshot::channel();
+        pending_binary.lock().unwrap().insert(9, tx3);
+        assert!(dispatch_binary_text(
+            r#"{"id":9,"error":{"code":-32000,"message":"cannot capture"}}"#,
+            &pending_binary,
+        ));
+        assert_eq!(rx3.try_recv().unwrap().unwrap_err(), "cannot capture");
+
+        let (tx4, mut rx4) = oneshot::channel();
+        pending_binary.lock().unwrap().insert(10, tx4);
+        assert!(dispatch_binary_text(
+            r#"{"id":10,"result":{}}"#,
+            &pending_binary,
+        ));
+        assert!(matches!(
+            rx4.try_recv().unwrap().unwrap(),
+            Base64Payload::MissingData
+        ));
+
+        // Unregistered id is left alone so normal `dispatch_text` handles it.
+        assert!(!dispatch_binary_text(
+            r#"{"id":999,"result":{"data":"aGk="}}"#,
+            &pending_binary,
+        ));
+    }
+
+    #[tokio::test]
+    async fn send_base64_data_streams_bytes_over_websocket() {
+        let url = endpoint_answering(json!({ "data": "iVBORw0KGgo=" })).await;
+        let client = Client::connect(&url).await.unwrap();
+
+        let payload = client
+            .send_base64_data(
+                "Page.captureScreenshot",
+                r#"{"format":"png","optimizeForSpeed":true}"#,
+                Some("S-1"),
+            )
+            .await
+            .expect("binary capture succeeds");
+
+        assert!(matches!(
+            payload,
+            Base64Payload::Bytes(ref bytes) if bytes == b"\x89PNG\r\n\x1a\n"
+        ));
     }
 }

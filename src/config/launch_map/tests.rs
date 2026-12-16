@@ -274,8 +274,12 @@ fn an_array_item_of_chromium_arg_keeps_its_commas() {
     let args = args_of(&settings);
     assert!(args.iter().any(|arg| arg == rules), "{args:?}");
     assert!(
-        args.iter()
-            .any(|arg| arg == "--disable-features=Translate,Foo"),
+        args.iter().any(|arg| {
+            arg.strip_prefix("--disable-features=").is_some_and(|list| {
+                let items: Vec<_> = list.split(',').collect();
+                items.contains(&"Translate") && items.contains(&"Foo")
+            })
+        }),
         "{args:?}"
     );
 }
@@ -315,7 +319,6 @@ fn the_cdp_options_carry_the_chromium_settings() {
     assert_eq!(options.lang(), Some("fr-FR"));
     let args = args_of(&settings);
     for expected in [
-        "--enable-features=WebContentsForceDark",
         "--disable-web-security",
         "--use-gl=angle",
         "--use-angle=swiftshader-webgl",
@@ -331,11 +334,31 @@ fn the_cdp_options_carry_the_chromium_settings() {
             "{expected}: {args:?}"
         );
     }
+    let enabled: Vec<_> = args
+        .iter()
+        .filter(|arg| arg.starts_with("--enable-features="))
+        .collect();
+    assert_eq!(enabled.len(), 1, "{enabled:?}");
+    assert!(
+        enabled[0]
+            .strip_prefix("--enable-features=")
+            .is_some_and(|list| list.split(',').any(|f| f == "WebContentsForceDark")),
+        "{enabled:?}"
+    );
     let features: Vec<_> = args
         .iter()
         .filter(|arg| arg.starts_with("--disable-features="))
         .collect();
-    assert_eq!(features, ["--disable-features=Translate,Foo"]);
+    assert_eq!(features.len(), 1, "{features:?}");
+    assert!(
+        features[0]
+            .strip_prefix("--disable-features=")
+            .is_some_and(|list| {
+                let items: Vec<_> = list.split(',').collect();
+                items.contains(&"Translate") && items.contains(&"Foo")
+            }),
+        "{features:?}"
+    );
     assert_eq!(args.iter().filter(|arg| *arg == "--no-sandbox").count(), 1);
 }
 

@@ -34,18 +34,12 @@ use self::cdp::CdpMeta;
 /// The text Python's text checks compare for `element`: the value of an
 /// `<input>` or a `<textarea>`, whose rendered text is empty or holds only its
 /// initial markup text, and the rendered text of any other element.
-///
-/// Queries `tag_name` and `text` concurrently so ordinary elements (`<p>`,
-/// `<h1>`, `<button>`, etc.) pay one pipelined wait instead of two sequential
-/// WebDriver round trips, while `<input>` and `<textarea>` still return their
-/// live `value` property.
 pub(crate) async fn shown_text(element: &WebElement) -> Result<String, SeleniumBaseError> {
-    let (tag_res, text_res) = tokio::join!(element.tag_name(), element.text());
-    let tag = tag_res.unwrap_or_default();
+    let tag = element.tag_name().await.unwrap_or_default();
     if tag.eq_ignore_ascii_case("input") || tag.eq_ignore_ascii_case("textarea") {
         return Ok(element.prop("value").await?.unwrap_or_default());
     }
-    Ok(text_res?)
+    Ok(element.text().await?)
 }
 
 /// The page script of [`Element::attribute`]: the attribute `arguments[1]` of

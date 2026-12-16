@@ -7,14 +7,14 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex as StdMutex};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
-use base64::Engine as _;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
@@ -30,7 +30,9 @@ use super::endpoint::DevToolsEndpoint;
 use super::intercept_types::FetchRouter;
 use super::launch::{LaunchOptions, WorkerOverrides};
 use super::proxy_auth::{Credentials, ProxyAuth};
-use super::sync::locked;
+#[cfg(test)]
+use super::sync::decode_base64_value;
+use super::sync::{Base64Payload, locked};
 use super::types::{
     HELPER_JS, MAX_TEXT_CHARS, PageInfo, PendingDialog, Permission, RELAY_ONLY_SHIM, ScreenRect,
     Scroll, cut, is_navigation_race, plain_path, redact_credentials,
@@ -123,6 +125,11 @@ pub(crate) fn devtools_authority(host: &str, port: u16) -> String {
     } else {
         format!("{host}:{port}")
     }
+}
+
+/// Returns `true` when `host` resolves strictly to the local loopback interface.
+pub(crate) fn is_loopback_host(host: &str) -> bool {
+    matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]")
 }
 
 /// Adds the `urls` of a `Network.setBlockedURLs` command to `blocked`, each
@@ -219,6 +226,13 @@ pub(super) struct Inner {
     pub(super) known_pages: StdMutex<Vec<String>>,
     /// Out-of-process frame id to the protocol session attached to it.
     pub(super) frame_sessions: StdMutex<HashMap<String, Arc<str>>>,
+    /// Dedicated per-tab direct page `WebSocket` connections keyed by target id,
+    /// used for fast `Page.captureScreenshot` without browser-level session
+    /// multiplexing.
+    pub(super) page_clients: StdMutex<HashMap<String, Arc<Client>>>,
+    /// Set once connecting directly to `/devtools/page/{id}` is known to fail
+    /// on this endpoint so later screenshots skip the extra handshake.
+    pub(super) direct_page_ws_disabled: AtomicBool,
     /// Whether this handle attached to an existing browser rather than launching it.
     pub(super) attached: AtomicBool,
     /// Browser contexts granted permissions through this handle.
@@ -234,6 +248,18 @@ pub(super) struct Inner {
     pub(super) extension_ids: StdMutex<Vec<String>>,
     /// Running trace sinks by tab id.
     pub(super) traces: StdMutex<HashMap<String, Arc<dyn TraceSink>>>,
+    /// Cached browser-level `User-Agent` from `Browser.getVersion`, avoiding a
+    /// renderer `Runtime.evaluate("navigator.userAgent")` round trip per tab.
+    pub(super) browser_user_agent: StdMutex<Option<String>>,
+    /// One-shot cached initial target id set during `start_core` so the
+    /// immediate `browser.default_page()` skips a duplicate `Target.getTargets`.
+    pub(super) initial_target_id: StdMutex<Option<String>>,
+    /// Resolved local Chrome binary path for locally launched browsers, used to
+    /// reuse `Browser.getVersion` across launches of the same binary.
+    pub(super) binary_path: StdMutex<Option<PathBuf>>,
+    /// Whether browser-wide headless stealth (`Emulation.updateScreen` +
+    /// `Browser.setPermission`) has already been applied on this browser.
+    pub(super) headless_stealth_applied: AtomicBool,
     /// Open JavaScript dialogs observed while dispatching input on a tab, keyed by tab id.
     pub(super) open_dialogs: StdMutex<HashMap<String, PendingDialog>>,
     /// Whether `Target.setAutoAttach` and its `Target.attachedToTarget` listener are running.
@@ -300,6 +326,18 @@ pub(crate) struct BrowserCore {
     inner: Arc<Inner>,
 }
 
+/// Whether `HELPER_JS` (and the WebRTC shim) should be evaluated immediately on
+/// the current document during session setup or deferred until navigation /
+/// first helper-requiring evaluation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HelperInjection {
+    /// Register on new documents and evaluate on the current document right away.
+    Eager,
+    /// Register on new documents only (used for freshly launched `about:blank`
+    /// tabs so cold V8 bootstrap is skipped before the caller navigates).
+    Deferred,
+}
+
 impl BrowserCore {
     /// Creates a [`BrowserCore`] from an already built [`Inner`].
     #[cfg(feature = "plugins")]
@@ -335,6 +373,8 @@ impl BrowserCore {
                 sessions: StdMutex::new(HashMap::new()),
                 known_pages: StdMutex::new(Vec::new()),
                 frame_sessions: StdMutex::new(HashMap::new()),
+                page_clients: StdMutex::new(HashMap::new()),
+                direct_page_ws_disabled: AtomicBool::new(false),
                 attached: AtomicBool::new(false),
                 granted_contexts: StdMutex::new(Vec::new()),
                 tasks: StdMutex::new(Vec::new()),
@@ -343,6 +383,10 @@ impl BrowserCore {
                 extension_ids: StdMutex::new(Vec::new()),
                 traces: StdMutex::new(HashMap::new()),
                 open_dialogs: StdMutex::new(HashMap::new()),
+                browser_user_agent: StdMutex::new(None),
+                initial_target_id: StdMutex::new(None),
+                binary_path: StdMutex::new(None),
+                headless_stealth_applied: AtomicBool::new(false),
                 auto_attach_started: AtomicBool::new(false),
                 #[cfg(feature = "plugins")]
                 plugin_blocked: super::plugin_hooks::BlockedUrls::default(),
@@ -583,6 +627,25 @@ impl BrowserCore {
         locked(&self.inner.frame_sessions).remove(frame_id);
     }
 
+    /// Closes and removes a cached per-tab direct page WebSocket if present.
+    pub(crate) async fn close_page_client(&self, id: &str) {
+        let client = locked(&self.inner.page_clients).remove(id);
+        if let Some(client) = client {
+            client.close().await;
+        }
+    }
+
+    /// Closes and drains all cached per-tab direct page `WebSocket` connections.
+    pub(crate) async fn close_all_page_clients(&self) {
+        let clients: Vec<_> = locked(&self.inner.page_clients)
+            .drain()
+            .map(|(_, client)| client)
+            .collect();
+        for client in clients {
+            client.close().await;
+        }
+    }
+
     /// Reads the single target description for a channel-backed browser.
     pub(crate) async fn channel_page_info(&self) -> Result<PageInfo, SeleniumBaseError> {
         let answer = self
@@ -638,7 +701,13 @@ impl BrowserCore {
     /// Forgets a closed tab's session and associated router/auth state.
     pub(crate) fn forget_page(&self, id: &str) {
         let removed = locked(&self.inner.sessions).remove(id);
+        locked(&self.inner.page_clients).remove(id);
         locked(&self.inner.known_pages).retain(|seen| seen != id);
+        let mut initial = locked(&self.inner.initial_target_id);
+        if initial.as_deref() == Some(id) {
+            *initial = None;
+        }
+        drop(initial);
         #[cfg(feature = "plugins")]
         locked(&self.inner.tab_contexts).remove(id);
 
@@ -944,8 +1013,7 @@ impl BrowserCore {
         &self,
         dir: &Path,
     ) -> Result<PathBuf, SeleniumBaseError> {
-        tokio::fs::create_dir_all(dir).await?;
-        let absolute = plain_path(tokio::fs::canonicalize(dir).await?);
+        let absolute = resolve_download_dir(dir).await?;
         self.execute(
             "Browser.setDownloadBehavior",
             json!({ "behavior": "allow", "downloadPath": absolute, "eventsEnabled": true }),
@@ -1028,11 +1096,19 @@ impl BrowserCore {
     }
 
     /// Enables base page domains, injects helpers, and applies emulation/ad-block/proxy settings.
+    ///
+    /// With [`HelperInjection::Deferred`] (a freshly launched browser's initial
+    /// `about:blank` tab before the caller navigates), `HELPER_JS` is still
+    /// registered via `Page.addScriptToEvaluateOnNewDocument` so every
+    /// navigation has it immediately, and `eval_in_target_with` injects it on
+    /// demand if the caller evaluates directly on `about:blank`, avoiding a
+    /// cold V8 bootstrap on the throwaway blank document.
     pub(crate) async fn prepare_base_session(
         &self,
         session: &str,
+        injection: HelperInjection,
     ) -> Result<(), SeleniumBaseError> {
-        let (commands, blocked) = self.base_session_commands();
+        let (commands, blocked) = self.base_session_commands(injection);
         let headless = self.inner.options.is_headless() && self.inner.options.device.is_none();
         let ua_override = self.inner.options.fallback_user_agent_override();
 
@@ -1066,7 +1142,11 @@ impl BrowserCore {
         Ok(())
     }
 
-    fn base_session_commands(&self) -> (Vec<(&'static str, Value)>, Vec<String>) {
+    fn base_session_commands(
+        &self,
+        injection: HelperInjection,
+    ) -> (Vec<(&'static str, Value)>, Vec<String>) {
+        let eager = injection == HelperInjection::Eager;
         let mut commands = Vec::with_capacity(8);
         commands.push(("Page.enable", json!({})));
         commands.push((
@@ -1077,13 +1157,17 @@ impl BrowserCore {
             "Page.addScriptToEvaluateOnNewDocument",
             json!({ "source": HELPER_JS }),
         ));
-        commands.push(("Runtime.evaluate", json!({ "expression": HELPER_JS })));
+        if eager {
+            commands.push(("Runtime.evaluate", json!({ "expression": HELPER_JS })));
+        }
         if self.inner.options.shield_webrtc {
             commands.push((
                 "Page.addScriptToEvaluateOnNewDocument",
                 json!({ "source": RELAY_ONLY_SHIM }),
             ));
-            commands.push(("Runtime.evaluate", json!({ "expression": RELAY_ONLY_SHIM })));
+            if eager {
+                commands.push(("Runtime.evaluate", json!({ "expression": RELAY_ONLY_SHIM })));
+            }
         }
         commands.extend(self.inner.options.device_emulation_commands());
         if let Some(tz) = self.inner.options.timezone() {
@@ -1114,6 +1198,55 @@ impl BrowserCore {
         (commands, blocked)
     }
 
+    async fn resolve_browser_user_agent(&self, session: &str) -> String {
+        if let Some(cached) = locked(&self.inner.browser_user_agent).clone() {
+            return cached;
+        }
+        let local_binary = (!self.inner.attached.load(Ordering::Relaxed))
+            .then(|| locked(&self.inner.binary_path).clone())
+            .flatten();
+        let binary_key = match local_binary.as_deref() {
+            Some(path) => binary_ua_key(path).await,
+            None => None,
+        };
+        if let Some(key) = binary_key.as_ref()
+            && let Some(cached) = locked(binary_ua_cache()).get(key).cloned()
+        {
+            *locked(&self.inner.browser_user_agent) = Some(cached.clone());
+            return cached;
+        }
+        if let Ok(ver) = self.execute("Browser.getVersion", json!({})).await
+            && let Some(ua) = ver.get("userAgent").and_then(Value::as_str)
+            && !ua.is_empty()
+        {
+            let owned = ua.to_owned();
+            *locked(&self.inner.browser_user_agent) = Some(owned.clone());
+            if let Some(key) = binary_key {
+                store_binary_user_agent(key, &owned);
+            }
+            return owned;
+        }
+        match self
+            .inner
+            .client
+            .send(
+                "Runtime.evaluate",
+                json!({ "expression": "navigator.userAgent", "returnByValue": true }),
+                Some(session),
+            )
+            .await
+        {
+            Ok(res) => res
+                .pointer("/result/value")
+                .and_then(Value::as_str)
+                .map_or_else(String::new, ToOwned::to_owned),
+            Err(error) => {
+                tracing::debug!(%error, "could not read navigator.userAgent");
+                String::new()
+            }
+        }
+    }
+
     async fn apply_user_agent_override(
         &self,
         session: &str,
@@ -1125,23 +1258,7 @@ impl BrowserCore {
         let client = &self.inner.client;
         let mut ua = match configured_ua {
             Some(ua) => ua.to_owned(),
-            None => match client
-                .send(
-                    "Runtime.evaluate",
-                    json!({ "expression": "navigator.userAgent", "returnByValue": true }),
-                    Some(session),
-                )
-                .await
-            {
-                Ok(res) => res
-                    .pointer("/result/value")
-                    .and_then(Value::as_str)
-                    .map_or_else(String::new, ToOwned::to_owned),
-                Err(error) => {
-                    tracing::debug!(%error, "could not read navigator.userAgent");
-                    String::new()
-                }
-            },
+            None => self.resolve_browser_user_agent(session).await,
         };
         if headless && ua.contains("Headless") {
             ua = ua.replace("Headless", "");
@@ -1186,6 +1303,9 @@ impl BrowserCore {
     }
 
     async fn apply_headless_stealth(&self, session: &str) {
+        if self.inner.headless_stealth_applied.load(Ordering::Relaxed) {
+            return;
+        }
         let display = async {
             let screen_updated = async {
                 let infos = self.execute("Emulation.getScreenInfos", json!({})).await?;
@@ -1206,7 +1326,11 @@ impl BrowserCore {
             }
             .await
             .is_ok();
-            if !screen_updated {
+            if screen_updated {
+                self.inner
+                    .headless_stealth_applied
+                    .store(true, Ordering::Relaxed);
+            } else {
                 let _ = self
                     .inner
                     .client
@@ -1239,6 +1363,56 @@ impl BrowserCore {
         };
         tokio::join!(display, permission);
     }
+}
+
+/// Resolves and creates the downloads directory, caching the canonical path for
+/// the default `./downloaded_files` folder per working directory to avoid
+/// repeated `create_dir_all` + `canonicalize` blocking-pool hops on launch.
+async fn resolve_download_dir(dir: &Path) -> Result<PathBuf, SeleniumBaseError> {
+    if dir == Path::new(DEFAULT_DOWNLOAD_DIR)
+        && let Ok(cwd) = std::env::current_dir()
+    {
+        static DEFAULT_DIR_CACHE: OnceLock<StdMutex<Option<(PathBuf, PathBuf)>>> = OnceLock::new();
+        let cache = DEFAULT_DIR_CACHE.get_or_init(|| StdMutex::new(None));
+        let cached = locked(cache).clone();
+        if let Some((cached_cwd, cached_abs)) = cached
+            && cached_cwd == cwd
+            && matches!(tokio::fs::try_exists(&cached_abs).await, Ok(true))
+        {
+            return Ok(cached_abs);
+        }
+        tokio::fs::create_dir_all(dir).await?;
+        let absolute = plain_path(tokio::fs::canonicalize(dir).await?);
+        *locked(cache) = Some((cwd, absolute.clone()));
+        return Ok(absolute);
+    }
+    tokio::fs::create_dir_all(dir).await?;
+    Ok(plain_path(tokio::fs::canonicalize(dir).await?))
+}
+
+type BinaryUaKey = (PathBuf, u64, Option<SystemTime>);
+
+fn binary_ua_cache() -> &'static StdMutex<HashMap<BinaryUaKey, String>> {
+    static CACHE: OnceLock<StdMutex<HashMap<BinaryUaKey, String>>> = OnceLock::new();
+    CACHE.get_or_init(|| StdMutex::new(HashMap::new()))
+}
+
+async fn binary_ua_key(path: &Path) -> Option<BinaryUaKey> {
+    match tokio::fs::metadata(path).await {
+        Ok(meta) => Some((path.to_path_buf(), meta.len(), meta.modified().ok())),
+        Err(error) => {
+            tracing::debug!(%error, path = %path.display(), "could not stat Chrome binary for UA cache");
+            None
+        }
+    }
+}
+
+fn store_binary_user_agent(key: BinaryUaKey, user_agent: &str) {
+    let mut cache = locked(binary_ua_cache());
+    if cache.len() >= 16 {
+        cache.clear();
+    }
+    cache.insert(key, user_agent.to_owned());
 }
 
 /// Low-level shared state of an isolated browser context.

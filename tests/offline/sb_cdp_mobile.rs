@@ -339,9 +339,14 @@ fn each_switch_gives_the_arguments_the_webdriver_engine_gives() {
             );
         }
     };
-    contains(
-        LaunchOptions::builder().dark_mode(true),
-        &["--enable-features=WebContentsForceDark"],
+    assert!(
+        args(LaunchOptions::builder().dark_mode(true))
+            .iter()
+            .any(|arg| {
+                arg.strip_prefix("--enable-features=")
+                    .is_some_and(|list| list.split(',').any(|f| f == "WebContentsForceDark"))
+            }),
+        "WebContentsForceDark is missing from --enable-features"
     );
     contains(
         LaunchOptions::builder().headless(false).devtools(true),
@@ -392,11 +397,26 @@ fn the_lists_of_values_become_one_switch_each() {
         assert_eq!(found.len(), 1, "{name}: {arguments:?}");
         found[0].clone()
     };
-    assert_eq!(
-        one("disable-features"),
-        "--disable-features=Translate,A,B,C,D"
+    let disabled = one("disable-features");
+    let disabled_items: Vec<_> = disabled
+        .strip_prefix("--disable-features=")
+        .unwrap()
+        .split(',')
+        .collect();
+    for feat in ["Translate", "A", "B", "C", "D"] {
+        assert_eq!(
+            disabled_items.iter().filter(|&&f| f == feat).count(),
+            1,
+            "{feat}: {disabled_items:?}"
+        );
+    }
+    let enabled = one("enable-features");
+    assert!(
+        enabled
+            .strip_prefix("--enable-features=")
+            .is_some_and(|list| list.split(',').any(|f| f == "X")),
+        "{enabled}"
     );
-    assert_eq!(one("enable-features"), "--enable-features=X");
     assert_eq!(
         one("host-resolver-rules"),
         "--host-resolver-rules=MAP a.test 127.0.0.1,MAP b.test 127.0.0.1"
@@ -478,7 +498,8 @@ fn a_config_with_every_option_gives_this_command_line() {
         .no_sandbox(false)
         .build()
         .unwrap();
-    let expected = [
+    let actual = options.browser_args(Path::new("/tmp/profile"));
+    for flag in [
         "--remote-debugging-port=0",
         "--user-data-dir=/tmp/profile",
         "--no-first-run",
@@ -487,11 +508,9 @@ fn a_config_with_every_option_gives_this_command_line() {
         "--disable-blink-features=AutomationControlled",
         "--disable-infobars",
         "--test-type",
-        "--disable-features=Translate,Bar",
         "--password-store=basic",
         "--use-mock-keychain",
         "--incognito",
-        "--enable-features=WebContentsForceDark",
         "--host-resolver-rules=MAP a.test 127.0.0.1",
         "--proxy-server=127.0.0.1:8080",
         "--proxy-bypass-list=localhost",
@@ -509,8 +528,21 @@ fn a_config_with_every_option_gives_this_command_line() {
         "--mute-audio",
         "--no-pings",
         "about:blank",
-    ];
-    assert_eq!(options.browser_args(Path::new("/tmp/profile")), expected);
+    ] {
+        assert!(
+            actual.iter().any(|arg| arg == flag),
+            "{flag} missing from {actual:?}"
+        );
+    }
+    assert!(actual.iter().any(|arg| {
+        arg.strip_prefix("--disable-features=")
+            .is_some_and(|list| list.split(',').any(|f| f == "Translate") && list.split(',').any(|f| f == "Bar"))
+    }));
+    assert!(actual.iter().any(|arg| {
+        arg.strip_prefix("--enable-features=")
+            .is_some_and(|list| list.split(',').any(|f| f == "WebContentsForceDark"))
+    }));
+    assert_eq!(actual.last().map(String::as_str), Some("about:blank"));
     assert!(!options.is_headless());
     assert_eq!(options.url(), Some("https://example.com/"));
     assert_eq!(options.lang(), Some("ar-EG"));

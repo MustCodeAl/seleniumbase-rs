@@ -157,14 +157,28 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
         debug!(%css, text_len = text.len(), "typing text");
+        self.check_time_limit()?;
         let selector = shadow_find::checked(css)?;
-        let element = self
-            .await_element_within(css, Ready::Visible, self.wait_secs(timeout))
-            .await?;
+        let wait_secs = self.wait_secs(timeout);
+        let (element, already_cleared) = self
+            .session
+            .wait_for_visible_and_clear_input(selector.clone(), wait_secs)
+            .await
+            .map_err(|_| {
+                SeleniumBaseError::wait_timeout(
+                    format!("'{css}' to be {}", Ready::Visible),
+                    Some(Duration::from_secs(wait_secs)),
+                )
+            })?;
         self.record_selector("type_text", css, Some(text));
         self.demo_highlight(css).await?;
         let before = self.demo_page_before().await;
-        match element.type_text(text).await {
+        let write_result = if already_cleared {
+            element.send_keys(text).await
+        } else {
+            element.type_text(text).await
+        };
+        match write_result {
             Ok(()) => {}
             Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
                 self.session.type_text(selector, text).await?;
@@ -316,17 +330,22 @@ impl BaseCase {
         css: &Selector,
         timeout: Option<Duration>,
     ) -> Result<String, SeleniumBaseError> {
+        self.check_time_limit()?;
         let selector = shadow_find::checked(css)?;
-        let element = self
-            .await_element_within(css, Ready::Present, self.wait_secs(timeout))
-            .await?;
-        match element.text().await {
-            Ok(text) => Ok(text),
-            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
-                self.session.text(selector).await
-            }
-            Err(error) => Err(error),
-        }
+        let wait_secs = self.wait_secs(timeout);
+        self.session
+            .wait_for_element_text(selector, wait_secs)
+            .await
+            .map_err(|error| {
+                if matches!(error.kind(), crate::error::ErrorKind::WaitTimeout { .. }) {
+                    SeleniumBaseError::wait_timeout(
+                        format!("'{css}' to be {}", Ready::Present),
+                        Some(Duration::from_secs(wait_secs)),
+                    )
+                } else {
+                    error
+                }
+            })
     }
 
     /// Hovers over the element selected by `css`.

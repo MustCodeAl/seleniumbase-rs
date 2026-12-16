@@ -206,6 +206,7 @@ impl BrowserSession {
         if let Some(page) = self.external_page.get() {
             return page.close().await;
         }
+        self.invalidate_direct_ws();
         self.webdriver()?.close_window().await?;
         Ok(())
     }

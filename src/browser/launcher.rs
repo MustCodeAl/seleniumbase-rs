@@ -6,10 +6,13 @@
 //! lifecycle, downloading chromedriver, geckodriver and msedgedriver when none
 //! is found.
 
+use std::io::{BufRead as _, BufReader};
 use std::net::{SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ExitStatus, Stdio};
+use std::process::{Child, ChildStdout, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
+
+use tokio::sync::oneshot;
 
 use crate::base::binaries::{DOWNLOADS_DIR, downloaded_driver, locate_async};
 use crate::base::config::{Browser, BrowserConfig};
@@ -160,7 +163,7 @@ pub async fn launch_chromedriver_at(
             command
                 .arg(format!("--port={port}"))
                 .arg("--disable-dev-shm-usage")
-                .stdout(Stdio::null())
+                .stdout(Stdio::piped())
                 .stderr(Stdio::null());
             if let Some(display) = &display {
                 command.env("DISPLAY", display);
@@ -177,7 +180,16 @@ pub async fn launch_chromedriver_at(
 
     let mut repaired = false;
     loop {
-        match wait_for_port(port, Duration::from_secs(15), &binary_str, &mut child).await? {
+        let ready_rx = child.stdout.take().map(watch_chromedriver_stdout);
+        match wait_for_chromedriver_ready(
+            port,
+            Duration::from_secs(15),
+            &binary_str,
+            &mut child,
+            ready_rx,
+        )
+        .await?
+        {
             Waited::Ready => break,
             Waited::Exited(status)
                 if cfg!(target_os = "macos") && !repaired && killed_by_the_system(status) =>
@@ -291,6 +303,85 @@ async fn path_exists_async(path: &Path) -> bool {
     }
 }
 
+/// Watches `chromedriver`'s piped `stdout` for its startup-ready banner and
+/// then drains the pipe to EOF so the child never blocks on a full pipe buffer.
+fn watch_chromedriver_stdout(stdout: ChildStdout) -> oneshot::Receiver<()> {
+    let (tx, rx) = oneshot::channel();
+    std::thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        let mut line = String::with_capacity(128);
+        let mut sender = Some(tx);
+        loop {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    if line.contains("was started successfully") {
+                        if let Some(tx) = sender.take() {
+                            let _ = tx.send(());
+                        }
+                        if let Err(error) = std::io::copy(&mut reader, &mut std::io::sink()) {
+                            tracing::trace!(%error, "chromedriver stdout drain ended");
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    rx
+}
+
+/// Races `chromedriver`'s instant `stdout` ready banner against TCP port
+/// polling so local launches wake immediately when `chromedriver` binds.
+async fn wait_for_chromedriver_ready(
+    port: u16,
+    timeout: Duration,
+    binary: &str,
+    child: &mut Child,
+    mut ready_rx: Option<oneshot::Receiver<()>>,
+) -> Result<Waited, SeleniumBaseError> {
+    let addr = SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port));
+    let deadline = Instant::now() + timeout;
+    let mut poll_tick = tokio::time::interval(Duration::from_millis(2));
+    poll_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    poll_tick.tick().await;
+    loop {
+        if let Some(rx) = ready_rx.as_mut() {
+            match rx.try_recv() {
+                Ok(()) | Err(oneshot::error::TryRecvError::Closed) => ready_rx = None,
+                Err(oneshot::error::TryRecvError::Empty) => {}
+            }
+        }
+        if tokio::net::TcpStream::connect(addr).await.is_ok() {
+            return Ok(Waited::Ready);
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            return Ok(Waited::Exited(status));
+        }
+        if Instant::now() >= deadline {
+            let err = SeleniumBaseError::browser_launch(
+                binary.to_owned(),
+                format!("the driver did not accept connections on {addr} within {timeout:?}"),
+            );
+            err.log_in_context("wait_for_chromedriver_ready");
+            return Err(err);
+        }
+        if let Some(rx) = ready_rx.as_mut() {
+            tokio::select! {
+                biased;
+                _ = rx => {
+                    // Wake immediately and confirm the TCP socket accepts before returning.
+                    ready_rx = None;
+                }
+                _ = poll_tick.tick() => {}
+            }
+        } else {
+            poll_tick.tick().await;
+        }
+    }
+}
+
 /// Poll the port until the driver accepts a TCP connection, its process ends,
 /// or the timeout passes.
 async fn wait_for_port(
@@ -300,7 +391,8 @@ async fn wait_for_port(
     child: &mut Child,
 ) -> Result<Waited, SeleniumBaseError> {
     let addr = format!("127.0.0.1:{port}");
-    let deadline = Instant::now() + timeout;
+    let started = Instant::now();
+    let deadline = started + timeout;
     loop {
         if tokio::net::TcpStream::connect(&addr).await.is_ok() {
             return Ok(Waited::Ready);
@@ -316,7 +408,12 @@ async fn wait_for_port(
             err.log_in_context("wait_for_port");
             return Err(err);
         }
-        tokio::time::sleep(Duration::from_millis(5)).await;
+        let step = if started.elapsed() < Duration::from_millis(50) {
+            Duration::from_millis(2)
+        } else {
+            Duration::from_millis(5)
+        };
+        tokio::time::sleep(step).await;
     }
 }
 
@@ -353,6 +450,17 @@ async fn ensure_chromedriver_binary() -> Result<PathBuf, SeleniumBaseError> {
         && let Some(found) = chromedriver_fit(&existing, driver_major, browser)
     {
         return Ok(found);
+    }
+
+    // Reuse a version-matched chromedriver from CHROMEDRIVER_PATH or PATH
+    // before downloading a duplicate binary over the network.
+    if let Some(candidate) = find_downloaded_or_on_path_async(DriverProgram::Chromedriver).await
+        && candidate != existing
+    {
+        let driver_major = binary_major(&candidate).await;
+        if let Some(found) = chromedriver_fit(&candidate, driver_major, browser) {
+            return Ok(found);
+        }
     }
 
     let attempts: &[Option<u32>] = if browser.is_some() {

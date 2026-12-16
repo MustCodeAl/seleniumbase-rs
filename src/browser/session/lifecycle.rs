@@ -114,6 +114,11 @@ impl BrowserSession {
                 previous.kill();
             }
         }
+        self.invalidate_direct_ws();
+        self.direct_ws_supported.store(
+            config.browser.kind.is_chromium_based() && self.driver.is_some(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         self.cdp = if config.is_cdp_enabled() {
             self.driver.as_ref().map(CdpClient::new)
         } else {

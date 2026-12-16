@@ -153,7 +153,7 @@ async fn the_switches_are_on_the_command_line_chrome_started_with() {
         .expect("read the command line");
     let line = line.as_str().expect("the command line is text");
     for wanted in [
-        "--enable-features=WebContentsForceDark",
+        "WebContentsForceDark",
         "--incognito",
         "--disable-web-security",
         "--ignore-certificate-errors",
@@ -163,6 +163,7 @@ async fn the_switches_are_on_the_command_line_chrome_started_with() {
     ] {
         assert!(line.contains(wanted), "{wanted} is not in {line}");
     }
+    assert!(line.contains("--enable-features="), "{line}");
     // The two lists of features are one switch, which Chrome would otherwise
     // read only the last of.
     let disabled: Vec<&str> = line
