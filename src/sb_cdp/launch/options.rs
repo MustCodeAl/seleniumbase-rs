@@ -280,10 +280,11 @@ impl LaunchOptions {
     /// Chromium features disabled by default (matching Playwright and Puppeteer
     /// defaults to eliminate paint holding, startup background services, and
     /// headed Omnibox/Lens/Cast initialization overhead).
-    const DEFAULT_DISABLED_FEATURES: [&str; 14] = [
+    const DEFAULT_DISABLED_FEATURES: [&str; 15] = [
         "Translate",
         "AcceptCHFrame",
         "AvoidUnnecessaryBeforeUnloadCheckSync",
+        "CalculateNativeWinOcclusion",
         "DestroyProfileOnBrowserClose",
         "LensOverlay",
         "MediaRouter",

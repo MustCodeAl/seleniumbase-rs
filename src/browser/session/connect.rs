@@ -92,6 +92,10 @@ impl BrowserSession {
             fast_cdp_screenshot: std::sync::atomic::AtomicBool::new(
                 real_webdriver && config.browser.kind.is_chromium_based(),
             ),
+            direct_ws_supported: std::sync::atomic::AtomicBool::new(
+                real_webdriver && config.browser.kind.is_chromium_based(),
+            ),
+            direct_page_ws: Mutex::new(None),
             #[cfg(feature = "plugins")]
             plugins: None,
         };
@@ -143,6 +147,10 @@ impl BrowserSession {
             fast_cdp_screenshot: std::sync::atomic::AtomicBool::new(
                 real_webdriver && config.browser.kind.is_chromium_based(),
             ),
+            direct_ws_supported: std::sync::atomic::AtomicBool::new(
+                real_webdriver && config.browser.kind.is_chromium_based(),
+            ),
+            direct_page_ws: Mutex::new(None),
             #[cfg(feature = "plugins")]
             plugins: None,
         })

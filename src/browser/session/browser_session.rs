@@ -126,6 +126,12 @@ pub struct BrowserSession {
     /// `/goog/cdp/execute` fast lossless PNG screenshot (`optimizeForSpeed: true`);
     /// flips to `false` automatically on non-Chromium or mock drivers.
     pub(super) fast_cdp_screenshot: std::sync::atomic::AtomicBool,
+    /// Whether this Chromium WebDriver session can attach directly to the page's
+    /// DevTools WebSocket (`debuggerAddress`) for zero-proxy lossless PNG
+    /// screenshots; flips to `false` cleanly on non-Chromium or remote grids.
+    pub(super) direct_ws_supported: std::sync::atomic::AtomicBool,
+    /// Cached direct CDP page WebSocket client targeting the active tab.
+    pub(super) direct_page_ws: Mutex<Option<Arc<crate::sb_cdp::client::Client>>>,
     /// The browser plugins of the session (feature `plugins`), and the scripts
     /// they added; none without plugins.
     #[cfg(feature = "plugins")]
@@ -225,8 +231,17 @@ impl BrowserSession {
             attached_debugger: false,
             js_probe_supported: std::sync::atomic::AtomicBool::new(false),
             fast_cdp_screenshot: std::sync::atomic::AtomicBool::new(false),
+            direct_ws_supported: std::sync::atomic::AtomicBool::new(false),
+            direct_page_ws: Mutex::new(None),
             #[cfg(feature = "plugins")]
             plugins: None,
+        }
+    }
+
+    /// Drops any cached direct page DevTools socket (for example after tab/window switch).
+    pub(super) fn invalidate_direct_ws(&self) {
+        if let Ok(mut guard) = self.direct_page_ws.lock() {
+            *guard = None;
         }
     }
 
@@ -259,6 +274,7 @@ impl BrowserSession {
     /// open for the next test.
     pub(super) fn keep_browser_open(&mut self) {
         // The next lease starts a login client of its own.
+        self.invalidate_direct_ws();
         self.proxy_login = None;
         self.cdp = None;
         if let Some(driver) = self.driver.take() {
@@ -288,6 +304,7 @@ impl BrowserSession {
             return Ok(());
         }
         info!("quitting browser session");
+        self.invalidate_direct_ws();
         if let Some(sidecar) = self.proxy_login.take() {
             sidecar.close().await;
         }
@@ -330,6 +347,7 @@ impl Drop for BrowserSession {
         if self.driver.is_none() {
             return;
         }
+        self.invalidate_direct_ws();
         let attached_debugger = std::mem::replace(&mut self.attached_debugger, false);
         let driver = self.driver.take();
         let process = self.driver_process.take();
