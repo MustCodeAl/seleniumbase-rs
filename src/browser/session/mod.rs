@@ -6,6 +6,7 @@
 //!
 //! * `connect`: starting a session, a leased one, or a direct CDP attachment;
 //! * `lifecycle`: `reconnect`, `quit` and the cleanup on drop;
+//! * `loopback_http`: pooled HTTP/1.1 keep-alive transport for loopback WebDriver endpoints;
 //! * `launch`: what is done before a WebDriver session exists (the driver, the
 //!   browser program, the virtual screen);
 //! * `capabilities`: the capabilities each browser is asked for;

@@ -303,6 +303,7 @@ def browser_detail():
                         _file("entry.rs", "session launch entry point"),
                         _file("launch.rs", "the driver, the browser program and the virtual screen"),
                         _file("lifecycle.rs", "reconnect, quit and the cleanup on drop"),
+                        _file("loopback_http.rs", "pooled HTTP/1.1 keep-alive transport for loopback WebDriver endpoints"),
                         _file("mod.rs", "the BrowserSession struct and its accessors"),
                         ops,
                         _file("plugins.rs", "browser plugins (feature plugins)"),
