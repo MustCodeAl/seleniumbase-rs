@@ -315,12 +315,12 @@ list tools without a running browser.
 The toolsets cover navigation, page metadata, element interaction, waits and
 assertions, cookies and storage, tabs and windows, CAPTCHA solving, saving pages,
 and JavaScript execution. See the
-[MCP guide](./docs/tutorials/mcp_server.md) for client configuration, the tool
+[MCP guide](./docs/ecosystem/mcp/server.mdx) for client configuration, the tool
 groups, behaviour and security notes.
 
 ## Developer Documentation
 
-The [Developer Guide](./docs/DEVELOPER_GUIDE.md) explains the crate layout,
+The [Developer Guide](./docs/contributing/developer-guide.mdx) explains the crate layout,
 `BaseCase` implementation modules, capability traits, error handling, feature
 flags, testing, and the publishing workflow.
 

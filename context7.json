@@ -36,7 +36,7 @@
     "Both BaseCase (WebDriver) and sb_cdp::Page (Pure CDP) implement five sealed capability traits: BrowserApi, ElementApi, AssertionApi, ScreenshotApi, and CaptchaApi.",
     "Fallible constructors use try_new (Gui::try_new, MasterQA::try_new, ProxyBypassList::try_new, IntroJsColors::try_new, BinaryPatchRule::try_new); BaseCase::new(config).await is the async WebDriver entrypoint.",
     "Pure CDP v0.17.2 ships WCAG axe-core 4.14.1 audits, HarReplayer, VirtualClock, VideoRecorder, JsCoverageRecorder, VirtualAuthenticator, ApiClient, WebVitals, and security header/cookie assertions.",
-    "Layer 0 stealth (undetected::{patcher, dprocess, reactor, uc}, sb_cdp::human, WebRTC shield) lives in core; identity, client, network, and session (and *FingerprintExt traits) live in seleniumbase-rs-stealth v0.17.1.",
+    "Layer 0 stealth (undetected::{patcher, dprocess, reactor, uc}, sb_cdp::human, WebRTC shield) lives in core; identity, client, network, and session (and *FingerprintExt traits) live in seleniumbase-rs-stealth v0.17.2.",
     "Built-in and community browser plugins live in seleniumbase-rs-plugins v0.14.1 (including json-capture, proxy-health, response-cache, and visual-cloud); hooks are engine-agnostic (on_browser, on_page_created, on_request, on_response, on_close).",
     "Use BaseCase with BrowserConfig::builder() for SeleniumBase-style tests on WebDriver, and sb_cdp::Browser, Page, and Locator to drive Chrome directly over CDP without a driver binary.",
     "Every browser call is async: run on Tokio with #[tokio::main] or #[tokio::test] after `use seleniumbase_rs::prelude::*;` or `use seleniumbase_rs::tokio;` without adding tokio, thirtyfour, serde_json, or rstest directly to Cargo.toml.",
