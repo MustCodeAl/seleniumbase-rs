@@ -308,7 +308,7 @@ TLS/HTTP2/HTTP3 wire impersonation, `Fingerprint` profiles, JS evasion providers
 and `CdpSession`/`HttpSession`/`HybridSession` live in
 [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
 (`identity`, `client`, `network`, `session`, and `h3d`). The design history is
-`docs/design/stealth_parity_plan.md`. Core keeps the public Layer 0 surface
+`docs/design/stealth_parity_plan.mdx`. Core keeps the public Layer 0 surface
 (`sb_cdp`, `undetected`, `browser::devtools`) stable for downstream crates.
 
 ## 7. Plugin framework (in progress)
@@ -316,14 +316,14 @@ and `CdpSession`/`HttpSession`/`HybridSession` live in
 A `Plugin` trait and `PluginSet`, in their own repository (`seleniumbase-rs-plugins`), so community crates
 (`seleniumbase-rs-plugin-<name>`) can change how a browser starts and what every
 page gets (puppeteer-extra and Zorilla are examples of the ecosystem). Design and phases:
-[ADR 004](docs/adr/004-plugin-framework.md).
+[ADR 004](docs/adr/004-plugin-framework.mdx).
 
 - **Done:** phase 1, the plugins repository; phase 2, the hook points of the
   Pure CDP engine behind the `plugins` feature (`LaunchOptionsBuilder::plugins`,
   hooks at launch, `connect_with_plugins`, every tab and close,
   `ErrorKind::Plugin`), with `LaunchOptionsBuilder::extension` and
   `preference` so every launch setting a plugin changes reaches the browser.
-  Guide: `docs/plugins/guide.md`. Tested against the mocked browser only.
+  Guide: `docs/plugins/writing-your-own.mdx`. Tested against the mocked browser only.
 - **Done:** phase 3, the WebDriver engine (`BrowserConfigBuilder::plugins`): the
   set is checked and `before_launch` runs in `BrowserSession::connect` (and so
   `BaseCase::new`), the settings going back into the configuration (Chromium

@@ -19,18 +19,18 @@ system, async runtime, and native distribution model.
 Pure CDP (`sb_cdp`) drives Chromium directly over WebSocket with no driver
 binary, reaching **0.12 ms** locator counts and **0.46 ms** clicks on an
 8-core Apple M1 desktop. Measured side by side against Python
-`seleniumbase 4.60.2` (`SB` WebDriver) on the same 2-vCPU Linux container and
-local loopback page (`commit 37f79b72`):
+`seleniumbase 4.60.3` (`SB` WebDriver) on the same 2-vCPU Linux container and
+local loopback page (`v0.17.2`, commit `1975a3c9`):
 
 {/* bench:START:readme-summary */}
 
-| Operation | Rust `sb_cdp` | Python `SB` (4.60.2) | Comparison |
+| Operation | Rust `sb_cdp` | Python `SB` (4.60.3) | Comparison |
 | --- | ---: | ---: | ---: |
-| Locator count | **0.32 ms** | 70.8 ms | **222x faster** |
-| Read element text | **0.32 ms** | 43.7 ms | **139x faster** |
-| Fill a field (11 chars) | **1.62 ms** | 123.2 ms | **76x faster** |
-| Click a button | **1.57 ms** | 69.9 ms | **45x faster** |
-| Driving-process RAM (1 browser) | **8.9 MiB** | 75.5 MiB | **8.5x less RAM** |
+| Locator count | **0.34 ms** | 69.3 ms | **207x faster** |
+| Read element text | **0.34 ms** | 43.2 ms | **128x faster** |
+| Fill a field (11 chars) | **1.58 ms** | 117.0 ms | **74x faster** |
+| Click a button | **1.62 ms** | 68.8 ms | **42x faster** |
+| Driving-process RAM (1 browser) | **8.7 MiB** | 75.4 MiB | **8.7x less RAM** |
 
 {/* bench:END:readme-summary */}
 
