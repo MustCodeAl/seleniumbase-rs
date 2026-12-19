@@ -1,6 +1,6 @@
 # SeleniumBaseRust Agent Plugin
 
-Official agent plugin and skill bundle for [SeleniumBaseRust](https://github.com/MustCodeAl/seleniumbase-rs) (`v0.17.2`).
+Official agent plugin and skill bundle for [SeleniumBaseRust](https://github.com/MustCodeAl/seleniumbase-rs) (`v0.17.3`).
 
 It packages:
 
@@ -17,10 +17,10 @@ Install the `sbrs` and `sbrs-mcp` binaries (macOS, Linux, or Windows):
 brew install MustCodeAl/tap/sbrs
 
 # mise
-mise use -g sbrs@0.17.2
+mise use -g sbrs@0.17.3
 
 # Cargo (Rust 1.100+)
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.17.2 seleniumbase-rs-cli --locked
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.17.3 seleniumbase-rs-cli --locked
 ```
 
 ## Install

@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use super::core::TabCore;
 use super::page::Page;
+pub use super::types::ColorScheme;
 use crate::base::options::{DeviceMetrics, NetworkThrottle};
 use crate::cookie::Cookie;
 
@@ -556,36 +557,6 @@ impl Emulation {
             self.tab.execute(method, params).await?;
         }
         Ok(())
-    }
-}
-
-/// The colour scheme a page's `prefers-color-scheme` media query reports.
-///
-/// Chrome's own setting decides it unless
-/// [`Emulation::color_scheme`] overrides it.
-/// Preferred color scheme for `prefers-color-scheme` media emulation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-#[non_exhaustive]
-pub enum ColorScheme {
-    /// Light color scheme (`prefers-color-scheme: light`).
-    Light,
-    /// Dark color scheme (`prefers-color-scheme: dark`).
-    Dark,
-    /// No preference (`prefers-color-scheme: no-preference`, clears override).
-    #[default]
-    NoPreference,
-}
-
-impl ColorScheme {
-    /// The CSS `prefers-color-scheme` media feature value, or `""` to clear.
-    #[must_use]
-    pub const fn media_value(self) -> &'static str {
-        match self {
-            Self::Light => "light",
-            Self::Dark => "dark",
-            Self::NoPreference => "",
-        }
     }
 }
 

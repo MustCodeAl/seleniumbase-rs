@@ -25,3 +25,6 @@ seleniumbase-rs = { workspace = true, features = ["testing", "bdd", "test-util"]
 # proc-macro-crate) and panic when it is missing, so this line cannot be dropped. No test
 # file names it.
 rstest-bdd.workspace = true
+
+[package.metadata.cargo-shear]
+ignored = ["rstest-bdd"]

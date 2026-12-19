@@ -7,25 +7,145 @@
 mod client;
 mod options;
 
+use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::net::TcpStream;
 use tokio::process::{Child, Command};
 use tokio::sync::broadcast;
+use tokio::task::JoinHandle;
 
 use crate::base::binaries;
 use crate::base::kind::Browser;
 use crate::common::orphan_guard::OrphanGuard;
 use crate::error::SeleniumBaseError;
+use crate::sb_cdp::BrowserPolicy;
+use crate::sb_cdp::intercept_types::{BidiRuleAction, Request, ResourceType, resolve_bidi_request};
+use crate::sb_cdp::types::RELAY_ONLY_SHIM;
 
 pub use client::BidiEvent;
 use client::BidiTransport;
 pub use options::{FirefoxBidiOptions, FirefoxBidiOptionsBuilder};
+
+/// Handle returned by [`FirefoxBidiBrowser::apply_policy`] to remove installed
+/// preload scripts, intercept rules, and the responder task.
+#[derive(Debug)]
+pub struct BidiPolicyHandle {
+    preload_ids: Vec<String>,
+    intercept_id: Option<String>,
+    responder: Option<JoinHandle<()>>,
+}
+
+impl BidiPolicyHandle {
+    /// Number of preload scripts installed by this policy.
+    #[must_use]
+    pub fn preload_script_count(&self) -> usize {
+        self.preload_ids.len()
+    }
+
+    /// Removes all installed preload scripts and any network intercept from `browser`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if BiDi rejects removal.
+    pub async fn stop(mut self, browser: &FirefoxBidiBrowser) -> Result<(), SeleniumBaseError> {
+        if let Some(task) = self.responder.take() {
+            task.abort();
+        }
+        if let Some(id) = self.intercept_id.take() {
+            browser.remove_intercept(&id).await?;
+        }
+        for id in self.preload_ids.drain(..) {
+            browser.remove_preload_script(&id).await?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for BidiPolicyHandle {
+    fn drop(&mut self) {
+        if let Some(task) = self.responder.take() {
+            task.abort();
+        }
+    }
+}
+
+fn bidi_headers(headers: &[(String, String)]) -> Vec<Value> {
+    headers
+        .iter()
+        .map(|(name, value)| {
+            json!({
+                "name": name,
+                "value": { "type": "string", "value": value },
+            })
+        })
+        .collect()
+}
+
+fn parse_bidi_request(req: &Value) -> Request {
+    let headers: BTreeMap<String, String> = req["headers"].as_array().map_or_default(|entries| {
+        entries
+            .iter()
+            .filter_map(|entry| {
+                let name = entry["name"].as_str()?;
+                let value = entry["value"]["value"].as_str()?;
+                Some((name.to_owned(), value.to_owned()))
+            })
+            .collect()
+    });
+    Request {
+        url: req["url"].as_str().unwrap_or_default().to_owned(),
+        method: req["method"].as_str().unwrap_or("GET").to_owned(),
+        resource_type: ResourceType::Other,
+        headers,
+    }
+}
+
+fn bidi_answer(request_id: &str, action: BidiRuleAction) -> (&'static str, Value) {
+    match action {
+        BidiRuleAction::Fail => ("network.failRequest", json!({ "request": request_id })),
+        BidiRuleAction::Fulfill {
+            status,
+            headers,
+            body,
+        } => {
+            let encoded = base64::engine::general_purpose::STANDARD.encode(body);
+            (
+                "network.provideResponse",
+                json!({
+                    "request": request_id,
+                    "statusCode": status,
+                    "headers": bidi_headers(&headers),
+                    "body": { "type": "base64", "value": encoded },
+                }),
+            )
+        }
+        BidiRuleAction::Continue {
+            headers,
+            url,
+            method,
+        } => {
+            let mut params = json!({ "request": request_id });
+            if let Some(url) = url {
+                params["url"] = json!(url);
+            }
+            if let Some(method) = method {
+                params["method"] = json!(method);
+            }
+            if let Some(headers) = headers {
+                params["headers"] = json!(bidi_headers(&headers));
+            }
+            ("network.continueRequest", params)
+        }
+    }
+}
 
 /// Action to take on a WebDriver BiDi `network.continueWithAuth` prompt.
 #[derive(Clone, PartialEq, Eq)]
@@ -60,7 +180,7 @@ impl std::fmt::Debug for BidiAuthAction {
 /// Driverless Firefox WebDriver BiDi browser session.
 #[derive(Debug)]
 pub struct FirefoxBidiBrowser {
-    transport: BidiTransport,
+    transport: Arc<BidiTransport>,
     ws_url: String,
     session_id: Option<String>,
     default_context: Option<String>,
@@ -149,7 +269,7 @@ impl FirefoxBidiBrowser {
         ws_url: &str,
         command_timeout: Duration,
     ) -> Result<Self, SeleniumBaseError> {
-        let transport = BidiTransport::connect(ws_url, command_timeout).await?;
+        let transport = Arc::new(BidiTransport::connect(ws_url, command_timeout).await?);
         let session = transport
             .send("session.new", json!({ "capabilities": {} }))
             .await?;
@@ -269,6 +389,28 @@ impl FirefoxBidiBrowser {
         .await
     }
 
+    /// Registers a preload script via `script.addPreloadScript` scoped to the
+    /// whole browser (`contexts: None`) or specific browsing contexts/tabs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if registration fails
+    /// or omits `script`.
+    pub async fn add_preload_script_for_contexts(
+        &self,
+        function_declaration: &str,
+        contexts: Option<&[&str]>,
+    ) -> Result<String, SeleniumBaseError> {
+        let mut params = json!({ "functionDeclaration": function_declaration });
+        if let Some(contexts) = contexts {
+            params["contexts"] = json!(contexts);
+        }
+        let res = self.execute("script.addPreloadScript", params).await?;
+        res["script"].as_str().map(str::to_owned).ok_or_else(|| {
+            SeleniumBaseError::cdp_driver("script.addPreloadScript returned no script")
+        })
+    }
+
     /// Registers a preload script via `script.addPreloadScript` and returns its script id.
     ///
     /// # Errors
@@ -279,15 +421,8 @@ impl FirefoxBidiBrowser {
         &self,
         function_declaration: &str,
     ) -> Result<String, SeleniumBaseError> {
-        let res = self
-            .execute(
-                "script.addPreloadScript",
-                json!({ "functionDeclaration": function_declaration }),
-            )
-            .await?;
-        res["script"].as_str().map(str::to_owned).ok_or_else(|| {
-            SeleniumBaseError::cdp_driver("script.addPreloadScript returned no script")
-        })
+        self.add_preload_script_for_contexts(function_declaration, None)
+            .await
     }
 
     /// Removes a preload script via `script.removePreloadScript`.
@@ -301,6 +436,32 @@ impl FirefoxBidiBrowser {
             .map(drop)
     }
 
+    /// Registers a network intercept via `network.addIntercept` scoped to the
+    /// whole browser (`contexts: None`) or specific browsing contexts/tabs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if registration fails
+    /// or omits `intercept`.
+    pub async fn add_intercept_for_contexts(
+        &self,
+        phases: &[&str],
+        url_patterns: &[Value],
+        contexts: Option<&[&str]>,
+    ) -> Result<String, SeleniumBaseError> {
+        let mut params = json!({
+            "phases": phases,
+            "urlPatterns": url_patterns,
+        });
+        if let Some(contexts) = contexts {
+            params["contexts"] = json!(contexts);
+        }
+        let res = self.execute("network.addIntercept", params).await?;
+        res["intercept"].as_str().map(str::to_owned).ok_or_else(|| {
+            SeleniumBaseError::cdp_driver("network.addIntercept returned no intercept")
+        })
+    }
+
     /// Registers a network intercept via `network.addIntercept`.
     ///
     /// # Errors
@@ -312,17 +473,134 @@ impl FirefoxBidiBrowser {
         phases: &[&str],
         url_patterns: &[Value],
     ) -> Result<String, SeleniumBaseError> {
-        let res = self
-            .execute(
-                "network.addIntercept",
-                json!({
-                    "phases": phases,
-                    "urlPatterns": url_patterns,
-                }),
+        self.add_intercept_for_contexts(phases, url_patterns, None)
+            .await
+    }
+
+    /// Continues a paused request via `network.continueRequest`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on BiDi failure.
+    pub async fn continue_request(
+        &self,
+        request_id: &str,
+        url: Option<&str>,
+        method: Option<&str>,
+        headers: Option<&[(String, String)]>,
+    ) -> Result<(), SeleniumBaseError> {
+        let mut params = json!({ "request": request_id });
+        if let Some(url) = url {
+            params["url"] = json!(url);
+        }
+        if let Some(method) = method {
+            params["method"] = json!(method);
+        }
+        if let Some(headers) = headers {
+            params["headers"] = json!(bidi_headers(headers));
+        }
+        self.execute("network.continueRequest", params)
+            .await
+            .map(drop)
+    }
+
+    /// Fails a paused request via `network.failRequest`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on BiDi failure.
+    pub async fn fail_request(&self, request_id: &str) -> Result<(), SeleniumBaseError> {
+        self.execute("network.failRequest", json!({ "request": request_id }))
+            .await
+            .map(drop)
+    }
+
+    /// Answers a paused request via `network.provideResponse`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on BiDi failure.
+    pub async fn provide_response(
+        &self,
+        request_id: &str,
+        status: u16,
+        headers: &[(String, String)],
+        body: &[u8],
+    ) -> Result<(), SeleniumBaseError> {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(body);
+        self.execute(
+            "network.provideResponse",
+            json!({
+                "request": request_id,
+                "statusCode": status,
+                "headers": bidi_headers(headers),
+                "body": { "type": "base64", "value": encoded },
+            }),
+        )
+        .await
+        .map(drop)
+    }
+
+    /// Applies a reusable [`BrowserPolicy`] to this Firefox BiDi session:
+    /// installs `init_scripts` and optional `shield_webrtc` via
+    /// `script.addPreloadScript`, and (when rules are present) installs a
+    /// `beforeRequestSent` intercept backed by a background responder task.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if BiDi rejects
+    /// preload script or intercept registration.
+    pub async fn apply_policy(
+        &self,
+        policy: &BrowserPolicy,
+    ) -> Result<BidiPolicyHandle, SeleniumBaseError> {
+        let mut preload_ids = Vec::new();
+        for script in &policy.init_scripts {
+            let wrapped = format!("() => {{\n{script}\n}}");
+            preload_ids.push(self.add_preload_script(&wrapped).await?);
+        }
+        if policy.shield_webrtc {
+            let wrapped = format!("() => {{\n{RELAY_ONLY_SHIM}\n}}");
+            preload_ids.push(self.add_preload_script(&wrapped).await?);
+        }
+        let mut intercept_id = None;
+        let mut responder = None;
+        if !policy.intercept_rules.is_empty() || !policy.fallback_intercept_rules.is_empty() {
+            let id = self.add_intercept(&["beforeRequestSent"], &[]).await?;
+            self.execute(
+                "session.subscribe",
+                json!({ "events": ["network.beforeRequestSent"] }),
             )
             .await?;
-        res["intercept"].as_str().map(str::to_owned).ok_or_else(|| {
-            SeleniumBaseError::cdp_driver("network.addIntercept returned no intercept")
+            let mut events = self.events();
+            let transport = Arc::clone(&self.transport);
+            let rules = Arc::new(policy.intercept_rules.clone());
+            let fallback = Arc::new(policy.fallback_intercept_rules.clone());
+            responder = Some(tokio::spawn(async move {
+                while let Ok(event) = events.recv().await {
+                    if event.method != "network.beforeRequestSent" {
+                        continue;
+                    }
+                    if event.params["isBlocked"].as_bool() != Some(true) {
+                        continue;
+                    }
+                    let req = parse_bidi_request(&event.params["request"]);
+                    let Some(request_id) = event.params["request"]["request"].as_str() else {
+                        continue;
+                    };
+                    let action = resolve_bidi_request(&rules, &fallback, &req);
+                    let (method, params) = bidi_answer(request_id, action);
+                    if let Err(error) = transport.send(method, params).await {
+                        tracing::debug!(request_id, method, %error, "BiDi policy answer failed");
+                    }
+                }
+            }));
+            intercept_id = Some(id);
+        }
+        Ok(BidiPolicyHandle {
+            preload_ids,
+            intercept_id,
+            responder,
         })
     }
 
@@ -539,5 +817,38 @@ mod tests {
         let browser = FirefoxBidiBrowser::connect(server.url()).await.unwrap();
         let err = browser.navigate("ctx-1", "not-a-url").await.unwrap_err();
         assert!(err.to_string().contains("invalid argument"));
+    }
+
+    #[tokio::test]
+    async fn driverless_firefox_bidi_applies_and_stops_browser_policy() {
+        let server = MockBidiServer::start(|cmd| match cmd.method.as_str() {
+            "session.new" => Ok(json!({ "sessionId": "bidi-pol", "capabilities": {} })),
+            "browsingContext.getTree" => Ok(json!({ "contexts": [{ "context": "ctx-1" }] })),
+            "script.addPreloadScript" => Ok(json!({ "script": "pre-1" })),
+            "network.addIntercept" => Ok(json!({ "intercept": "int-1" })),
+            _ => Ok(json!({})),
+        })
+        .await;
+
+        let browser = FirefoxBidiBrowser::connect(server.url()).await.unwrap();
+        let policy = BrowserPolicy::new()
+            .init_script("window.__ff = true;")
+            .shield_webrtc(true)
+            .intercept_rule(
+                crate::sb_cdp::Rule::modify()
+                    .site("example.com")
+                    .remove_header_prefix("sec-ch-"),
+            );
+
+        let handle = browser.apply_policy(&policy).await.unwrap();
+        assert_eq!(handle.preload_script_count(), 2);
+        handle.stop(&browser).await.unwrap();
+        browser.close().await.unwrap();
+
+        let methods: Vec<String> = server.commands().into_iter().map(|c| c.method).collect();
+        assert!(methods.contains(&"script.addPreloadScript".to_owned()));
+        assert!(methods.contains(&"network.addIntercept".to_owned()));
+        assert!(methods.contains(&"network.removeIntercept".to_owned()));
+        assert!(methods.contains(&"script.removePreloadScript".to_owned()));
     }
 }

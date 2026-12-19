@@ -199,6 +199,15 @@ run = "cargo build --all-targets --features s3,mcp-server,full-tracing,gui,tui,p
 description = "Dependency licences, advisories and sources"
 run = "cargo deny --workspace check"
 
+[tasks.deps-hygiene]
+description = "Check advisories (cargo-audit), unused dependencies (cargo-shear, cargo-machete), and outdated dependencies (report-only)"
+run = [
+  "cargo audit",
+  "cargo shear",
+  "cargo machete",
+  "cargo outdated --workspace --exit-code 0 || true",
+]
+
 [tasks.gate]
 description = "Format, lint, tests and dependency policy, one after the other"
 env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
@@ -213,7 +222,7 @@ run = [
 ]
 
 [tasks.gate-release]
-description = "Complete release gate: fmt, matrix clippy, strict rustdoc, no-default/cdp/workspace tests, diagrams, docs, deslopfy, deny"
+description = "Complete release gate: fmt, matrix clippy, strict rustdoc, no-default/cdp/workspace tests, diagrams, docs, deslopfy, deny, audit, shear, machete"
 env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
   { task = "fmt" },
@@ -227,6 +236,7 @@ run = [
   { task = "check-docs" },
   { task = "deslopfy" },
   { task = "deny" },
+  { task = "deps-hygiene" },
 ]
 
 [tasks.chrome]
