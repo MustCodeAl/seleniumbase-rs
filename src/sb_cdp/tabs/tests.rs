@@ -178,6 +178,28 @@ mod proxy_login_tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_child_session_iframe_attach_is_not_resumed_by_the_browser() {
+        let (_browser, mock) = answering().await;
+
+        mock.emit(
+            "Target.attachedToTarget",
+            json!({
+                "sessionId": "S-IFRAME",
+                "waitingForDebugger": true,
+                "targetInfo": { "targetId": "IF1", "type": "iframe" }
+            }),
+            Some("S1"),
+        );
+        settle().await;
+
+        let calls = mock.calls();
+        assert_eq!(
+            sent(&calls, "Runtime.runIfWaitingForDebugger", "S-IFRAME"),
+            Vec::<usize>::new()
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn the_proxy_prompt_of_a_later_tab_is_answered_and_a_websites_is_not() {
         let (_browser, mock) = answering().await;
         reported(&mock, "T9", "page", "S9", true);
