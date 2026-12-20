@@ -190,7 +190,6 @@ variables:
 .mbx_cache:
   variables:
     MBX_CACHE_DIR: $CI_PROJECT_DIR/.mbx
-    MBX_LINKER: "mold@2.42.0"
     MBX_TARGET_VIEWS: "0"
     MBX_SHARED_INCREMENTAL: "false"
     MBX_EAGER_INCREMENTAL: "false"
