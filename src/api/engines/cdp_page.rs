@@ -1403,19 +1403,17 @@ mod driven_tests {
         })
         .await;
 
-        let started = Instant::now();
-        let error = CdpPage::new(&session)
-            .wait_for_element_present("#go", Duration::from_secs(30))
-            .await
-            .unwrap_err();
+        let error = tokio::time::timeout(
+            Duration::from_secs(10),
+            CdpPage::new(&session).wait_for_element_present("#go", Duration::from_secs(30)),
+        )
+        .await
+        .expect("it kept polling a dead connection")
+        .unwrap_err();
 
         assert!(
             !matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
             "{error:?}"
-        );
-        assert!(
-            started.elapsed() < Duration::from_secs(10),
-            "it kept polling a dead connection"
         );
     }
 

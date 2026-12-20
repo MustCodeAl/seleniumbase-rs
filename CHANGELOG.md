@@ -8,6 +8,21 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+## [0.17.6] - 2026-12-20
+
+### Changed
+
+- **Cross-browser `BrowserPolicy` parity (`src/sb_cdp/proto/types.rs`, `src/firefox_bidi/mod.rs`, `src/browser/session/bidi.rs`, `src/api/base_case_impls/base_case_impl_bidi.rs`, `src/lib.rs`)**:
+  - Added `ColorScheme::preload_script()` (`matchMedia` shim returning `None` for `NoPreference`) and installed it in both `FirefoxBidiBrowser::apply_policy` and `BrowserSession::bidi_apply_policy` / `BaseCase::bidi_apply_policy`.
+  - Added `WebDriverBidiPolicyHandle` (`preload_script_count`, `has_intercept`, `stop`, `Drop`) and wired `intercept_rules` / `fallback_intercept_rules` interception (`network.addIntercept` + `network.beforeRequestSent` responder using `ContinueRequest` / `FailRequest` / `ProvideResponse`) into `BrowserSession::bidi_apply_policy` and `BaseCase::bidi_apply_policy`. Documented that Safari's `safaridriver` exposes no CDP/BiDi backend and that `permissions` / `download_dir` stay `BrowserContext` APIs.
+- Moved `wrap_site_init_script` and `wrap_origin_init_script` from `src/sb_cdp/proto/core/mod.rs` to `src/sb_cdp/actions/intercept_types.rs` to remove the `launch -> core` edge in the `sb_cdp` module cycle.
+- Replaced real-clock waits/timestamps with deterministic channels, `std::future::pending`, `tokio::time::timeout`, and fixed epochs across `src/cli/prompt.rs`, `src/cli/scripts/runner/sb_grid.rs`, `src/sb_cdp/actions/input.rs`, `src/sb_cdp/tabs/tests.rs`, `src/sb_cdp/proto/client.rs`, `src/browser/chrome_for_testing.rs`, `src/api/helpers/run_settings.rs`, `src/api/engines/cdp_page.rs`, `tests/offline/mcp/mcp_client.rs`, and `tests/contract_tauri.rs`.
+
+### Fixed
+
+- Fixed `BrowserCore::ensure_target_auto_attach` ignoring child-session `Target.attachedToTarget` events (`event.session_id.is_none()`) so headless Chrome launches no longer race `HarRecorder` by prematurely resuming paused cross-site `iframe` targets (`sb_cdp_har_chrome::the_requests_of_a_cross_site_iframe_are_recorded`).
+- Fixed `clippy::needless_bool` under `--no-default-features` in `src/sb_cdp/proto/core/browser_controls.rs` (`wants_browser_auto_attach`).
+
 ## [0.17.5] - 2026-12-20
 
 Supersedes the reverted `v0.17.4` draft release (PR #82 / revert PR #83).

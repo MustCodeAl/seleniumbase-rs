@@ -233,7 +233,7 @@ async fn an_unknown_tool_is_the_callers_mistake_and_names_the_nearest() {
 async fn a_call_that_takes_too_long_is_a_timeout() {
     let client = connect_to(
         host_with(vec![tool("stuck", |_, _| async {
-            tokio::time::sleep(Duration::from_secs(3600)).await;
+            std::future::pending::<()>().await;
             Ok(Output::from("never"))
         })]),
         Duration::from_secs(1),

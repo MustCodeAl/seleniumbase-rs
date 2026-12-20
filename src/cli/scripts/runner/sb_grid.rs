@@ -617,6 +617,10 @@ fn describe_age(started_at: u64) -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs());
+    describe_age_at(started_at, now)
+}
+
+fn describe_age_at(started_at: u64, now: u64) -> String {
     let secs = now.saturating_sub(started_at);
     if secs < SECS_PER_MINUTE {
         format!("{secs} s")
@@ -963,15 +967,12 @@ mod tests {
 
     #[test]
     fn ages_are_given_in_the_largest_whole_unit() {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_secs();
-        assert_eq!(describe_age(now - 5), "5 s");
-        assert_eq!(describe_age(now - 300), "5 min");
-        assert_eq!(describe_age(now - 7300), "2 h");
+        let now = 1_700_000_000_u64;
+        assert_eq!(describe_age_at(now - 5, now), "5 s");
+        assert_eq!(describe_age_at(now - 300, now), "5 min");
+        assert_eq!(describe_age_at(now - 7300, now), "2 h");
         assert_eq!(
-            describe_age(now + 100),
+            describe_age_at(now + 100, now),
             "0 s",
             "a clock step back is not an error"
         );

@@ -893,7 +893,7 @@ mod drag_pipeline_tests {
             })
             .to_string();
             let _ = socket.send(Message::Text(event.into())).await;
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            std::future::pending::<()>().await;
         });
 
         let tab = ws_tab_connected_to(&url).await;
