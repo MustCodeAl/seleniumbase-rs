@@ -12,7 +12,7 @@ mise run release-binaries linux-arm64   # one step: linux-arm64, linux-x86_64, m
 
 | Target | Built | Checked |
 |---|---|---|
-| `aarch64-unknown-linux-gnu` | in a `rust:1.99-bookworm` container | runs in `debian:bookworm-slim` |
+| `aarch64-unknown-linux-gnu` | in a `rust:1.100-bookworm` container | runs in `debian:bookworm-slim` |
 | `x86_64-unknown-linux-gnu` | in the same arm64 container with Debian's x86_64 cross linker, or under emulation (`RELEASE_X86_MODE=emulate`, hours) | runs in an x86_64 `debian:bookworm-slim` under OrbStack's emulation |
 | `x86_64-apple-darwin` | on the Mac (`rustup target add x86_64-apple-darwin` is run for you) | runs under Rosetta 2, when it is installed |
 

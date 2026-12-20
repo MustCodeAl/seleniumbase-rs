@@ -7,7 +7,10 @@
 //! It is included by the library's tests and by the tests of `crates/cli`: the library is the
 //! package at the workspace root, the folder that holds `Cargo.lock`.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "shared test harness; each test binary uses a subset"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

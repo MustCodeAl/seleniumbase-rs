@@ -287,7 +287,9 @@ impl Shared {
         if let Some(browser) = spent {
             self.retired.fetch_add(1, Ordering::Relaxed);
             // The browser is being thrown away; a failure to close is moot.
-            let _ = browser.close().await;
+            if let Err(error) = browser.close().await {
+                tracing::debug!(%error, "retired pooled browser close failed");
+            }
         }
         self.freed.notify_one();
     }
@@ -442,7 +444,9 @@ impl BrowserPool {
         let slots = std::mem::take(&mut self.shared.state.lock().await.slots);
         for slot in slots {
             // Shutting down; a browser that will not close is on its own.
-            let _ = slot.browser.close().await;
+            if let Err(error) = slot.browser.close().await {
+                tracing::debug!(%error, "pooled browser close during shutdown failed");
+            }
         }
         self.shared.freed.notify_waiters();
     }
@@ -571,7 +575,9 @@ impl Lease {
     pub async fn release(mut self) {
         self.released = true;
         // The context is being discarded; if it is already gone, so much the better.
-        let _ = self.context.dispose().await;
+        if let Err(error) = self.context.dispose().await {
+            tracing::debug!(%error, "pooled context dispose during release failed");
+        }
         self.shared.give_back(self.slot).await;
         drop(self.permit.take());
     }
@@ -588,7 +594,9 @@ impl Drop for Lease {
         let permit = self.permit.take();
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(async move {
-                let _ = context.dispose().await;
+                if let Err(error) = context.dispose().await {
+                    tracing::debug!(%error, "pooled context dispose during drop failed");
+                }
                 shared.give_back(slot).await;
                 drop(permit);
             });

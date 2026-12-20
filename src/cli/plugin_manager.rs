@@ -546,28 +546,29 @@ pub fn install_plugin(
         copy_plugin_dir(&local_path, &dest)?;
 
         let canonical_src = local_path.canonicalize().unwrap_or(local_path);
+        let version = manifest.version.unwrap_or_else(|| "0.1.0".to_owned());
+        let summary = manifest
+            .summary
+            .unwrap_or_else(|| format!("Local plugin installed from {}", canonical_src.display()));
+        let message = format!(
+            "Installed local plugin `{name}` ({version}) from {} into {}",
+            canonical_src.display(),
+            dest.display()
+        );
         let record = InstalledPlugin {
             name: name.clone(),
-            version: manifest.version.unwrap_or_else(|| "0.1.0".to_owned()),
-            summary: manifest.summary.unwrap_or_else(|| {
-                format!("Local plugin installed from {}", canonical_src.display())
-            }),
+            version,
+            summary,
             enabled: true,
             origin: PluginInstallOrigin::Local {
-                path: canonical_src.clone(),
+                path: canonical_src,
             },
             installed_path: dest,
         };
-        registry.plugins.insert(name.clone(), record.clone());
+        registry.plugins.insert(name, record.clone());
         save_registry(store_dir, &registry)?;
         return Ok(InstallOutcome {
-            message: format!(
-                "Installed local plugin `{}` ({}) from {} into {}",
-                record.name,
-                record.version,
-                canonical_src.display(),
-                record.installed_path.display()
-            ),
+            message,
             plugin: record,
         });
     }
@@ -595,8 +596,8 @@ pub fn install_plugin(
 
     git_clone(&remote_url, &dest)?;
     let manifest_dir = match &subpath {
-        Some(sub) if dest.join(sub).is_dir() => dest.join(sub),
-        _ => dest.clone(),
+        Some(sub) if dest.join(sub).is_dir() => std::borrow::Cow::Owned(dest.join(sub)),
+        _ => std::borrow::Cow::Borrowed(dest.as_path()),
     };
     let manifest = read_plugin_manifest(&manifest_dir);
     let catalog_summary = CATALOG
@@ -604,31 +605,31 @@ pub fn install_plugin(
         .find(|entry| entry.name == name)
         .map(|entry| entry.summary.to_owned());
 
+    let version = manifest.version.unwrap_or_else(|| "git".to_owned());
+    let summary = manifest
+        .summary
+        .or(catalog_summary)
+        .unwrap_or_else(|| format!("Remote plugin from {remote_url}"));
+    let message = format!(
+        "Installed remote plugin `{name}` ({version}) from {remote_url} into {}",
+        dest.display()
+    );
     let record = InstalledPlugin {
         name: name.clone(),
-        version: manifest.version.unwrap_or_else(|| "git".to_owned()),
-        summary: manifest
-            .summary
-            .or(catalog_summary)
-            .unwrap_or_else(|| format!("Remote plugin from {remote_url}")),
+        version,
+        summary,
         enabled: true,
         origin: PluginInstallOrigin::Remote {
-            url: remote_url.clone(),
+            url: remote_url,
             subpath,
         },
         installed_path: dest,
     };
-    registry.plugins.insert(name.clone(), record.clone());
+    registry.plugins.insert(name, record.clone());
     save_registry(store_dir, &registry)?;
 
     Ok(InstallOutcome {
-        message: format!(
-            "Installed remote plugin `{}` ({}) from {} into {}",
-            record.name,
-            record.version,
-            remote_url,
-            record.installed_path.display()
-        ),
+        message,
         plugin: record,
     })
 }
@@ -708,10 +709,10 @@ pub fn upgrade_plugins(
 
     let mut outcomes = Vec::new();
     for name in names {
-        let Some(existing) = registry.plugins.get(&name).cloned() else {
+        let Some(entry) = registry.plugins.get_mut(&name) else {
             continue;
         };
-        match &existing.origin {
+        match &entry.origin {
             PluginInstallOrigin::Local { path } => {
                 if !path.is_dir() {
                     return Err(PluginManagerError::InvalidSource {
@@ -719,58 +720,60 @@ pub fn upgrade_plugins(
                         reason: "original local source directory no longer exists".to_owned(),
                     });
                 }
-                if existing.installed_path.exists() {
-                    fs::remove_dir_all(&existing.installed_path).map_err(|source| {
+                if entry.installed_path.exists() {
+                    fs::remove_dir_all(&entry.installed_path).map_err(|source| {
                         PluginManagerError::Io {
-                            path: existing.installed_path.clone(),
+                            path: entry.installed_path.clone(),
                             source,
                         }
                     })?;
                 }
-                copy_plugin_dir(path, &existing.installed_path)?;
+                copy_plugin_dir(path, &entry.installed_path)?;
                 let manifest = read_plugin_manifest(path);
-                let version = manifest.version.unwrap_or_else(|| existing.version.clone());
-                if let Some(entry) = registry.plugins.get_mut(&name) {
-                    entry.version = version.clone();
-                    if let Some(summary) = manifest.summary {
-                        entry.summary = summary;
-                    }
+                if let Some(new_version) = manifest.version {
+                    entry.version = new_version;
                 }
+                let version = entry.version.clone();
+                if let Some(summary) = manifest.summary {
+                    entry.summary = summary;
+                }
+                let detail = format!("re-synced from local source {}", path.display());
                 outcomes.push(UpgradeOutcome {
                     name,
                     version,
-                    detail: format!("re-synced from local source {}", path.display()),
+                    detail,
                 });
             }
             PluginInstallOrigin::Remote { url, subpath } => {
-                if existing.installed_path.join(".git").exists() {
-                    git_pull(&existing.installed_path)?;
+                if entry.installed_path.join(".git").exists() {
+                    git_pull(&entry.installed_path)?;
                 } else {
-                    if existing.installed_path.exists() {
-                        fs::remove_dir_all(&existing.installed_path).map_err(|source| {
+                    if entry.installed_path.exists() {
+                        fs::remove_dir_all(&entry.installed_path).map_err(|source| {
                             PluginManagerError::Io {
-                                path: existing.installed_path.clone(),
+                                path: entry.installed_path.clone(),
                                 source,
                             }
                         })?;
                     }
-                    git_clone(url, &existing.installed_path)?;
+                    git_clone(url, &entry.installed_path)?;
                 }
                 let manifest_dir = match subpath {
-                    Some(sub) if existing.installed_path.join(sub).is_dir() => {
-                        existing.installed_path.join(sub)
+                    Some(sub) if entry.installed_path.join(sub).is_dir() => {
+                        std::borrow::Cow::Owned(entry.installed_path.join(sub))
                     }
-                    _ => existing.installed_path.clone(),
+                    _ => std::borrow::Cow::Borrowed(entry.installed_path.as_path()),
                 };
                 let manifest = read_plugin_manifest(&manifest_dir);
-                let version = manifest.version.unwrap_or_else(|| existing.version.clone());
-                if let Some(entry) = registry.plugins.get_mut(&name) {
-                    entry.version = version.clone();
+                if let Some(new_version) = manifest.version {
+                    entry.version = new_version;
                 }
+                let version = entry.version.clone();
+                let detail = format!("updated from {url}");
                 outcomes.push(UpgradeOutcome {
                     name,
                     version,
-                    detail: format!("updated from {url}"),
+                    detail,
                 });
             }
         }

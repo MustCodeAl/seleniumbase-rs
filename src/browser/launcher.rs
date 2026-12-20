@@ -317,8 +317,10 @@ fn watch_chromedriver_stdout(stdout: ChildStdout) -> oneshot::Receiver<()> {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {
                     if line.contains("was started successfully") {
-                        if let Some(tx) = sender.take() {
-                            let _ = tx.send(());
+                        if let Some(tx) = sender.take()
+                            && tx.send(()).is_err()
+                        {
+                            tracing::trace!("chromedriver readiness waiter already dropped");
                         }
                         if let Err(error) = std::io::copy(&mut reader, &mut std::io::sink()) {
                             tracing::trace!(%error, "chromedriver stdout drain ended");
