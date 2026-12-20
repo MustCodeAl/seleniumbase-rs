@@ -131,11 +131,10 @@ fn split_key_value(trimmed: &str) -> Option<(String, &str)> {
 
 fn unquote_scalar(raw: &str) -> Option<String> {
     let val = strip_inline_comment(raw).trim();
-    if val.len() >= 2 && val.starts_with('\'') && val.ends_with('\'') {
-        return Some(val[1..val.len() - 1].replace("''", "'"));
+    if let Some(inner) = val.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
+        return Some(inner.replace("''", "'"));
     }
-    if val.len() >= 2 && val.starts_with('"') && val.ends_with('"') {
-        let inner = &val[1..val.len() - 1];
+    if let Some(inner) = val.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
         let mut out = String::with_capacity(inner.len());
         let mut chars = inner.chars();
         while let Some(ch) = chars.next() {

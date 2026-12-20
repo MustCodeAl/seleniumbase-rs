@@ -74,7 +74,7 @@ pub(crate) struct CallRecord {
     /// What the tool does to the world.
     pub(crate) effect: Effect,
     /// The arguments, with long text shortened.
-    pub(crate) arguments: Map<String, Value>,
+    arguments: Map<String, Value>,
     /// Whether the call succeeded.
     pub(crate) ok: bool,
     /// The start of the result, or of the error.
@@ -88,6 +88,11 @@ pub(crate) struct CallRecord {
 }
 
 impl CallRecord {
+    /// The recorded call's shortened arguments.
+    pub(crate) fn arguments(&self) -> &Map<String, Value> {
+        &self.arguments
+    }
+
     /// A record of `tool` called with `arguments`, ending in `outcome`.
     pub(crate) fn new(
         tool: &str,
@@ -230,10 +235,6 @@ mod tests {
         assert!(shape.is_match(&stamp), "{stamp}");
     }
 
-    #[allow(
-        clippy::needless_pass_by_value,
-        reason = "callers pass `json!` temporaries"
-    )]
     fn record(tool: &str, arguments: Value) -> CallRecord {
         let Value::Object(arguments) = arguments else {
             panic!("tool arguments are an object")

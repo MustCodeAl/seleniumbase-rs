@@ -347,7 +347,9 @@ impl BaseCase {
             crate::common::html_escape(selector)
         );
         // The message is for a person; the error below is for the test.
-        let _ = self.post_error_message(&html_message).await;
+        if let Err(error) = self.post_error_message(&html_message).await {
+            tracing::debug!(%error, "could not display tour error banner in browser");
+        }
         Err(SeleniumBaseError::wait_timeout(format!(
             "{message} Exiting due to failure on first tour step!"
         ), None))

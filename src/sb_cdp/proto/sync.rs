@@ -130,7 +130,9 @@ pub(super) fn dispatch_binary_text(text: &str, pending_binary: &PendingBinary) -
             Err(err) => Err(format!("invalid DevTools JSON frame: {err}")),
         }
     };
-    let _ = tx.send(outcome);
+    if tx.send(outcome).is_err() {
+        tracing::trace!("sync CDP command waiter already dropped");
+    }
     true
 }
 
@@ -238,18 +240,23 @@ fn dispatch_frame(frame: IncomingFrame, pending: &Pending, events: &broadcast::S
                 }
                 None => Ok(frame.result.unwrap_or(Value::Null)),
             };
-            let _ = tx.send(outcome);
+            if tx.send(outcome).is_err() {
+                tracing::trace!("sync CDP command waiter already dropped");
+            }
         }
         return;
     }
     if let Some(method) = frame.method
         && events.receiver_count() > 0
+        && events
+            .send(CdpEvent {
+                method,
+                params: frame.params.unwrap_or(Value::Null),
+                session_id: frame.session_id,
+            })
+            .is_err()
     {
-        let _ = events.send(CdpEvent {
-            method,
-            params: frame.params.unwrap_or(Value::Null),
-            session_id: frame.session_id,
-        });
+        tracing::trace!("no sync CDP event subscribers");
     }
 }
 

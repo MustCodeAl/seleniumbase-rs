@@ -173,7 +173,9 @@ impl ProxyAuthSidecar {
             );
         }
         // Only a connection is closed: the browser is chromedriver's.
-        let _ = self.browser.close().await;
+        if let Err(error) = self.browser.close().await {
+            tracing::debug!(%error, "proxy auth CDP connection close failed");
+        }
     }
 }
 

@@ -366,10 +366,6 @@ mod tests {
     use super::*;
     use crate::error::SeleniumBaseError;
 
-    #[allow(
-        clippy::needless_pass_by_value,
-        reason = "callers pass `json!` temporaries"
-    )]
     fn arguments(value: Value) -> Map<String, Value> {
         let Value::Object(map) = value else {
             panic!("tool arguments are an object")
