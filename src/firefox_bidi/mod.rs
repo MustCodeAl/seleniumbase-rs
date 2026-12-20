@@ -27,8 +27,10 @@ use crate::base::kind::Browser;
 use crate::common::orphan_guard::OrphanGuard;
 use crate::error::SeleniumBaseError;
 use crate::sb_cdp::BrowserPolicy;
-use crate::sb_cdp::intercept_types::{BidiRuleAction, Request, ResourceType, resolve_bidi_request};
-use crate::sb_cdp::types::RELAY_ONLY_SHIM;
+use crate::sb_cdp::intercept_types::{
+    BidiRuleAction, Request, ResourceType, bidi_headers, resolve_bidi_request,
+};
+use crate::sb_cdp::types::{ColorScheme, RELAY_ONLY_SHIM};
 
 pub use client::BidiEvent;
 use client::BidiTransport;
@@ -75,18 +77,6 @@ impl Drop for BidiPolicyHandle {
             task.abort();
         }
     }
-}
-
-fn bidi_headers(headers: &[(String, String)]) -> Vec<Value> {
-    headers
-        .iter()
-        .map(|(name, value)| {
-            json!({
-                "name": name,
-                "value": { "type": "string", "value": value },
-            })
-        })
-        .collect()
 }
 
 fn parse_bidi_request(req: &Value) -> Request {
@@ -563,6 +553,10 @@ impl FirefoxBidiBrowser {
             let wrapped = format!("() => {{\n{RELAY_ONLY_SHIM}\n}}");
             preload_ids.push(self.add_preload_script(&wrapped).await?);
         }
+        if let Some(script) = policy.color_scheme.and_then(ColorScheme::preload_script) {
+            let wrapped = format!("() => {{\n{script}\n}}");
+            preload_ids.push(self.add_preload_script(&wrapped).await?);
+        }
         let mut intercept_id = None;
         let mut responder = None;
         if !policy.intercept_rules.is_empty() || !policy.fallback_intercept_rules.is_empty() {
@@ -838,6 +832,7 @@ mod tests {
         let policy = BrowserPolicy::new()
             .init_script("window.__ff = true;")
             .shield_webrtc(true)
+            .color_scheme(ColorScheme::Dark)
             .intercept_rule(
                 crate::sb_cdp::Rule::modify()
                     .site("example.com")
@@ -845,7 +840,7 @@ mod tests {
             );
 
         let handle = browser.apply_policy(&policy).await.unwrap();
-        assert_eq!(handle.preload_script_count(), 2);
+        assert_eq!(handle.preload_script_count(), 3);
         handle.stop(&browser).await.unwrap();
         browser.close().await.unwrap();
 

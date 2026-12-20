@@ -33,6 +33,26 @@ impl ColorScheme {
             Self::NoPreference => "",
         }
     }
+
+    /// A preload script that makes `matchMedia("(prefers-color-scheme: ...)")`
+    /// report this scheme, for browsers with no emulation command (`BiDi`).
+    ///
+    /// Returns `None` for [`ColorScheme::NoPreference`], which leaves the
+    /// browser's own setting alone.
+    #[must_use]
+    pub fn preload_script(self) -> Option<String> {
+        let value = self.media_value();
+        if value.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "(() => {{ const real = window.matchMedia.bind(window); const want = '{value}'; \
+             window.matchMedia = (query) => {{ const found = /prefers-color-scheme\\s*:\\s*(light|dark)/.exec(String(query)); \
+             const list = real(query); if (!found) return list; \
+             return new Proxy(list, {{ get(target, key) {{ if (key === 'matches') return found[1] === want; \
+             const value = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value; }} }}); }}; }})();"
+        ))
+    }
 }
 
 /// The display a page is shown on (`window.screen`), in CSS pixels.

@@ -395,6 +395,22 @@ pub(super) fn normalize_origin(raw: &str) -> String {
     trimmed.trim_end_matches('/').to_ascii_lowercase()
 }
 
+/// Wraps a JavaScript init script so it runs only on documents matching `host` or its subdomains.
+pub(crate) fn wrap_site_init_script(host: &str, source: &str) -> String {
+    let normalized = normalize_site(host);
+    let host_json = serde_json::to_string(&normalized).unwrap_or_else(|_| "\"\"".to_owned());
+    format!(
+        "(() => {{ const __sb_h = (location.hostname || \"\").toLowerCase(); const __sb_t = {host_json}; if (__sb_h === __sb_t || __sb_h.endsWith(\".\" + __sb_t)) {{\n{source}\n}} }})();"
+    )
+}
+
+/// Wraps a JavaScript init script so it runs only on documents matching `origin` exactly.
+pub(crate) fn wrap_origin_init_script(origin: &str, source: &str) -> String {
+    let normalized = normalize_origin(origin);
+    let origin_json = serde_json::to_string(&normalized).unwrap_or_else(|_| "\"\"".to_owned());
+    format!("(() => {{ if (location.origin === {origin_json}) {{\n{source}\n}} }})();")
+}
+
 /// Whether `text` matches `pattern`, where `*` matches any run of characters
 /// (including none) and `?` any single character.
 fn glob_match(pattern: &str, text: &str) -> bool {
@@ -630,6 +646,19 @@ pub(crate) enum BidiRuleAction {
         headers: Vec<(String, String)>,
         body: Vec<u8>,
     },
+}
+
+/// Encodes header pairs into the WebDriver `BiDi` wire shape (`[{ name, value: { type, value } }]`).
+pub(crate) fn bidi_headers(headers: &[(String, String)]) -> Vec<Value> {
+    headers
+        .iter()
+        .map(|(name, value)| {
+            json!({
+                "name": name,
+                "value": { "type": "string", "value": value },
+            })
+        })
+        .collect()
 }
 
 /// Resolves `rules` + `fallback` against a WebDriver `BiDi` request without touching CDP types.

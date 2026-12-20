@@ -31,7 +31,7 @@ use super::endpoint::DevToolsEndpoint;
 use super::intercept::TabIntercept;
 #[cfg(feature = "plugins")]
 use super::intercept_types::FetchRouter;
-use super::intercept_types::{InterceptScope, InterceptState, normalize_origin, normalize_site};
+use super::intercept_types::{InterceptScope, InterceptState};
 use super::launch::{LaunchOptions, WorkerOverrides};
 use super::proxy_auth::{Credentials, ProxyAuth};
 #[cfg(test)]
@@ -343,22 +343,6 @@ impl Inner {
             }
         }
     }
-}
-
-/// Wraps a JavaScript init script so it runs only on documents matching `host` or its subdomains.
-pub(super) fn wrap_site_init_script(host: &str, source: &str) -> String {
-    let normalized = normalize_site(host);
-    let host_json = serde_json::to_string(&normalized).unwrap_or_else(|_| "\"\"".to_owned());
-    format!(
-        "(() => {{ const __sb_h = (location.hostname || \"\").toLowerCase(); const __sb_t = {host_json}; if (__sb_h === __sb_t || __sb_h.endsWith(\".\" + __sb_t)) {{\n{source}\n}} }})();"
-    )
-}
-
-/// Wraps a JavaScript init script so it runs only on documents matching `origin` exactly.
-pub(super) fn wrap_origin_init_script(origin: &str, source: &str) -> String {
-    let normalized = normalize_origin(origin);
-    let origin_json = serde_json::to_string(&normalized).unwrap_or_else(|_| "\"\"".to_owned());
-    format!("(() => {{ if (location.origin === {origin_json}) {{\n{source}\n}} }})();")
 }
 
 /// Low-level shared browser handle used by tabs, contexts, and internal helpers.

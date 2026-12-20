@@ -1,20 +1,33 @@
 //! WebDriver BiDi event subscriptions and log/network forwarding for [`BrowserSession`].
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use base64::Engine as _;
 use futures_util::StreamExt;
-use serde_json::Value;
+use serde_json::{Value, json};
+use thirtyfour::bidi::BiDi;
 use thirtyfour::bidi::events::{
     AuthRequired, BeforeRequestSent, FetchError, LogEntryAdded, ResponseCompleted, ResponseStarted,
 };
 pub use thirtyfour::bidi::modules::emulation::{ForcedColorsModeTheme, GeolocationCoordinates};
-use thirtyfour::bidi::modules::network::ContinueWithAuth;
 pub use thirtyfour::bidi::modules::network::{
     AuthAction, AuthCredentials, InterceptGuard, InterceptPhase,
 };
+use thirtyfour::bidi::modules::network::{
+    ContinueRequest, ContinueWithAuth, FailRequest, ProvideResponse, RequestData,
+};
 pub use thirtyfour::bidi::{BidiEvent, PreloadScriptId, RequestId};
 use tokio::sync::mpsc::{Receiver, channel};
+use tokio::task::JoinHandle;
 
 use super::browser_session::BrowserSession;
 use crate::error::SeleniumBaseError;
+use crate::sb_cdp::BrowserPolicy;
+use crate::sb_cdp::intercept_types::{
+    BidiRuleAction, Request, ResourceType, bidi_headers, resolve_bidi_request,
+};
+use crate::sb_cdp::types::{ColorScheme, RELAY_ONLY_SHIM};
 
 /// Default capacity for asynchronous BiDi event streaming channels.
 pub const DEFAULT_BIDI_BUFFER_SIZE: usize = 256;
@@ -138,6 +151,127 @@ impl From<AuthRequired> for BidiNetworkEvent {
     fn from(event: AuthRequired) -> Self {
         Self::AuthRequired(event)
     }
+}
+
+/// Handle returned by [`BrowserSession::bidi_apply_policy`] and
+/// [`BaseCase::bidi_apply_policy`](crate::BaseCase::bidi_apply_policy) to
+/// manage installed preload scripts, network intercepts, and the responder task.
+#[derive(Debug)]
+pub struct WebDriverBidiPolicyHandle {
+    bidi: BiDi,
+    preload_ids: Vec<PreloadScriptId>,
+    intercept: Option<InterceptGuard>,
+    responder: Option<JoinHandle<()>>,
+}
+
+impl WebDriverBidiPolicyHandle {
+    /// Number of preload scripts installed by this policy.
+    #[must_use]
+    pub fn preload_script_count(&self) -> usize {
+        self.preload_ids.len()
+    }
+
+    /// Whether this policy installed a `beforeRequestSent` network intercept.
+    #[must_use]
+    pub const fn has_intercept(&self) -> bool {
+        self.intercept.is_some()
+    }
+
+    /// Stops the responder task and removes the intercept and preload scripts.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if BiDi rejects intercept or preload script removal.
+    pub async fn stop(mut self) -> Result<(), SeleniumBaseError> {
+        if let Some(task) = self.responder.take() {
+            task.abort();
+        }
+        if let Some(guard) = self.intercept.take() {
+            guard.remove().await?;
+        }
+        for id in self.preload_ids.drain(..) {
+            self.bidi.script().remove_preload_script(id).await?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for WebDriverBidiPolicyHandle {
+    fn drop(&mut self) {
+        if let Some(task) = self.responder.take() {
+            task.abort();
+        }
+    }
+}
+
+async fn rollback_preload_scripts(bidi: &BiDi, preload_ids: &mut Vec<PreloadScriptId>) {
+    for id in preload_ids.drain(..) {
+        if let Err(error) = bidi.script().remove_preload_script(id).await {
+            tracing::debug!(%error, "could not roll back BiDi preload script");
+        }
+    }
+}
+
+fn request_from_bidi(req: &RequestData) -> Request {
+    let headers: BTreeMap<String, String> = req
+        .headers
+        .iter()
+        .filter_map(|entry| {
+            let name = entry["name"].as_str()?;
+            let value = entry["value"]["value"].as_str()?;
+            Some((name.to_owned(), value.to_owned()))
+        })
+        .collect();
+    Request {
+        url: req.url.clone(),
+        method: req.method.clone(),
+        resource_type: ResourceType::Other,
+        headers,
+    }
+}
+
+async fn apply_bidi_rule_action(
+    bidi: &BiDi,
+    request: RequestId,
+    action: BidiRuleAction,
+) -> Result<(), thirtyfour::bidi::BidiError> {
+    match action {
+        BidiRuleAction::Fail => {
+            bidi.send(FailRequest { request }).await?;
+        }
+        BidiRuleAction::Fulfill {
+            status,
+            headers,
+            body,
+        } => {
+            let encoded = base64::engine::general_purpose::STANDARD.encode(body);
+            bidi.send(ProvideResponse {
+                request,
+                body: Some(json!({ "type": "base64", "value": encoded })),
+                cookies: None,
+                headers: Some(bidi_headers(&headers)),
+                reason_phrase: None,
+                status_code: Some(status),
+            })
+            .await?;
+        }
+        BidiRuleAction::Continue {
+            headers,
+            url,
+            method,
+        } => {
+            bidi.send(ContinueRequest {
+                request,
+                body: None,
+                cookies: None,
+                headers: headers.as_deref().map(bidi_headers),
+                method,
+                url,
+            })
+            .await?;
+        }
+    }
+    Ok(())
 }
 
 impl BrowserSession {
@@ -518,6 +652,86 @@ impl BrowserSession {
         bidi.send(ContinueWithAuth { request, action }).await?;
         Ok(())
     }
+
+    /// Applies a reusable [`BrowserPolicy`] over WebDriver BiDi: installs
+    /// `init_scripts`, optional `shield_webrtc`, and optional `color_scheme`
+    /// preload scripts via `script.addPreloadScript`, and (when intercept rules
+    /// are present) registers a `beforeRequestSent` intercept backed by a
+    /// background responder task.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session is active.
+    /// Returns [`SeleniumBaseError`] if establishing BiDi or registering scripts or intercepts fails.
+    pub async fn bidi_apply_policy(
+        &self,
+        policy: &BrowserPolicy,
+    ) -> Result<WebDriverBidiPolicyHandle, SeleniumBaseError> {
+        let bidi = self.bidi().await?;
+        let mut preload_ids = Vec::new();
+        for script in &policy.init_scripts {
+            let wrapped = format!("() => {{\n{script}\n}}");
+            preload_ids.push(bidi.script().add_preload_script(&wrapped).await?.script);
+        }
+        if policy.shield_webrtc {
+            let wrapped = format!("() => {{\n{RELAY_ONLY_SHIM}\n}}");
+            preload_ids.push(bidi.script().add_preload_script(&wrapped).await?.script);
+        }
+        if let Some(script) = policy.color_scheme.and_then(ColorScheme::preload_script) {
+            let wrapped = format!("() => {{\n{script}\n}}");
+            preload_ids.push(bidi.script().add_preload_script(&wrapped).await?.script);
+        }
+
+        let mut intercept = None;
+        let mut responder = None;
+        if !policy.intercept_rules.is_empty() || !policy.fallback_intercept_rules.is_empty() {
+            // Subscribe before registering the intercept so blocked requests are never missed.
+            let mut events = match bidi.subscribe::<BeforeRequestSent>().await {
+                Ok(events) => events,
+                Err(error) => {
+                    rollback_preload_scripts(&bidi, &mut preload_ids).await;
+                    return Err(error.into());
+                }
+            };
+            let guard = match bidi
+                .network()
+                .add_intercept(vec![InterceptPhase::BeforeRequestSent], None)
+                .await
+            {
+                Ok(guard) => guard,
+                Err(error) => {
+                    rollback_preload_scripts(&bidi, &mut preload_ids).await;
+                    return Err(error.into());
+                }
+            };
+            let worker_bidi = bidi.clone();
+            let rules = Arc::new(policy.intercept_rules.clone());
+            let fallback = Arc::new(policy.fallback_intercept_rules.clone());
+            responder = Some(tokio::spawn(async move {
+                while let Some(event) = events.next().await {
+                    if !event.is_blocked {
+                        continue;
+                    }
+                    let req = request_from_bidi(&event.request);
+                    let action = resolve_bidi_request(&rules, &fallback, &req);
+                    let request_id = event.request.id;
+                    if let Err(error) =
+                        apply_bidi_rule_action(&worker_bidi, request_id, action).await
+                    {
+                        tracing::debug!(%error, "WebDriver BiDi policy answer failed");
+                    }
+                }
+            }));
+            intercept = Some(guard);
+        }
+
+        Ok(WebDriverBidiPolicyHandle {
+            bidi,
+            preload_ids,
+            intercept,
+            responder,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -754,6 +968,13 @@ mod tests {
                 .map_err(SeleniumBaseError::into_kind),
             Err(ErrorKind::SessionNotStarted)
         ));
+        assert!(matches!(
+            session
+                .bidi_apply_policy(&BrowserPolicy::new())
+                .await
+                .map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::SessionNotStarted)
+        ));
     }
 
     #[tokio::test]
@@ -929,6 +1150,148 @@ mod tests {
             "expected typed WebDriver error, got {error:?}"
         );
 
+        session.quit().await.expect("quits mock session");
+    }
+
+    #[tokio::test]
+    async fn bidi_apply_policy_installs_scripts_answers_intercepts_and_cleans_up() {
+        use crate::base::config::{Browser, BrowserConfig};
+        use crate::common::webdriver_mock::{MockBidiServer, MockWebDriver, Reply};
+        use crate::sb_cdp::{Response, Rule};
+
+        let (answered_tx, mut answered_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+        let next_script = Arc::new(std::sync::atomic::AtomicUsize::new(1));
+        let bidi_server = MockBidiServer::start(move |command| match command.method.as_str() {
+            "script.addPreloadScript" => {
+                let n = next_script.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                Ok(json!({ "script": format!("preload-{n}") }))
+            }
+            "network.addIntercept" => Ok(json!({ "intercept": "int-policy-1" })),
+            "network.failRequest" | "network.provideResponse" | "network.continueRequest" => {
+                let _ = answered_tx.send(command.method.clone());
+                Ok(json!({}))
+            }
+            _ => Ok(json!({})),
+        })
+        .await;
+        let driver = MockWebDriver::start(
+            json!({ "browserName": "firefox", "webSocketUrl": bidi_server.url() }),
+            |_| Reply::Value(Value::Null),
+        );
+        let mut config = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .webdriver_url(driver.url())
+            .bidi(true)
+            .build()
+            .expect("valid firefox config");
+        config.session.auto_start_driver = false;
+
+        let mut session = BrowserSession::connect(config)
+            .await
+            .expect("connects to mock WebDriver");
+
+        let policy = BrowserPolicy::new()
+            .init_script("window.__wd = true;")
+            .shield_webrtc(true)
+            .color_scheme(ColorScheme::Dark)
+            .intercept_rule(Rule::block().url("https://blocked.example/*"))
+            .intercept_rule(
+                Rule::fulfill(Response::new(200, b"mock-ok".to_vec()))
+                    .url("https://stub.example/*"),
+            )
+            .intercept_rule(
+                Rule::modify()
+                    .site("example.com")
+                    .remove_header_prefix("sec-ch-"),
+            );
+
+        let handle = session
+            .bidi_apply_policy(&policy)
+            .await
+            .expect("applies policy");
+        assert_eq!(handle.preload_script_count(), 3);
+        assert!(handle.has_intercept());
+
+        for (id, url, headers) in [
+            ("req-block", "https://blocked.example/ad.js", json!([])),
+            ("req-stub", "https://stub.example/data", json!([])),
+            (
+                "req-mod",
+                "https://example.com/page",
+                json!([
+                    { "name": "sec-ch-ua", "value": { "type": "string", "value": "x" } },
+                    { "name": "accept", "value": { "type": "string", "value": "*/*" } }
+                ]),
+            ),
+        ] {
+            bidi_server.send_event(
+                "network.beforeRequestSent",
+                json!({
+                    "context": "ctx-1",
+                    "request": {
+                        "request": id,
+                        "url": url,
+                        "method": "GET",
+                        "headers": headers,
+                        "cookies": [],
+                    },
+                    "timestamp": 1_700_000_000_000_u64,
+                    "isBlocked": true,
+                    "intercepts": ["int-policy-1"],
+                }),
+            );
+        }
+
+        let mut answered = Vec::new();
+        for _ in 0..3 {
+            answered.push(answered_rx.recv().await.expect("responder answered"));
+        }
+        assert_eq!(
+            answered,
+            [
+                "network.failRequest",
+                "network.provideResponse",
+                "network.continueRequest",
+            ]
+        );
+
+        handle.stop().await.expect("stops policy handle");
+
+        let commands = bidi_server.commands();
+        let continue_cmd = commands
+            .iter()
+            .find(|cmd| cmd.method == "network.continueRequest")
+            .expect("continueRequest sent");
+        assert_eq!(continue_cmd.params["request"], "req-mod");
+        let sent_headers = continue_cmd.params["headers"]
+            .as_array()
+            .expect("modified headers sent");
+        assert_eq!(sent_headers.len(), 1);
+        assert_eq!(sent_headers[0]["name"], "accept");
+
+        let fail_cmd = commands
+            .iter()
+            .find(|cmd| cmd.method == "network.failRequest")
+            .expect("failRequest sent");
+        assert_eq!(fail_cmd.params["request"], "req-block");
+
+        let fulfill_cmd = commands
+            .iter()
+            .find(|cmd| cmd.method == "network.provideResponse")
+            .expect("provideResponse sent");
+        assert_eq!(fulfill_cmd.params["request"], "req-stub");
+        assert_eq!(fulfill_cmd.params["statusCode"], 200);
+
+        let methods: Vec<&str> = commands.iter().map(|cmd| cmd.method.as_str()).collect();
+        assert!(methods.contains(&"network.addIntercept"));
+        assert!(methods.contains(&"network.removeIntercept"));
+        assert_eq!(
+            methods
+                .iter()
+                .filter(|m| **m == "script.removePreloadScript")
+                .count(),
+            3
+        );
         session.quit().await.expect("quits mock session");
     }
 }
