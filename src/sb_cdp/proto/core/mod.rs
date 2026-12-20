@@ -854,7 +854,7 @@ impl BrowserCore {
         let inner = Arc::clone(&self.inner);
         let task = tokio::spawn(async move {
             while let Some(event) = events.next().await {
-                if event.method == "Target.attachedToTarget" {
+                if event.method == "Target.attachedToTarget" && event.session_id.is_none() {
                     Self::handle_attached_target(&inner, &event.params).await;
                 }
             }
