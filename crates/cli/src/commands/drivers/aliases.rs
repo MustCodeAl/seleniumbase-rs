@@ -63,11 +63,8 @@ impl AliasStore {
             if line.is_empty() {
                 continue;
             }
-            if let Some(sec) = line
-                .strip_prefix('[')
-                .and_then(|s| s.strip_suffix(']'))
-                .map(str::trim)
-            {
+            if line.starts_with('[') && line.ends_with(']') {
+                let sec = line[1..line.len() - 1].trim();
                 if let Some(rest) = sec.strip_prefix("aliases.") {
                     if let Some(name) = rest.strip_suffix(".env") {
                         current = Some(name.to_owned());

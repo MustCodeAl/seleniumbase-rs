@@ -402,9 +402,7 @@ impl HttpServer {
         } = self;
         let (stop, stopped) = oneshot::channel::<()>();
         let serving = axum::serve(listener, router).with_graceful_shutdown(async move {
-            if stopped.await.is_err() {
-                tracing::trace!("HTTP shutdown sender dropped");
-            }
+            let _ = stopped.await;
         });
         let mut serving = tokio::spawn(async move { serving.await });
 
@@ -419,9 +417,7 @@ impl HttpServer {
         let outcome = if let Some(ended) = ended_early {
             listener_outcome(ended)
         } else {
-            if stop.send(()).is_err() {
-                tracing::trace!("HTTP server already stopped");
-            }
+            let _ = stop.send(());
             if let Ok(ended) = tokio::time::timeout(grace, &mut serving).await {
                 listener_outcome(ended)
             } else {

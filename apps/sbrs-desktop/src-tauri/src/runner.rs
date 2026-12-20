@@ -245,12 +245,8 @@ impl RunnerState {
                 tokio::time::sleep(std::time::Duration::from_millis(80)).await;
             };
 
-            if let Err(error) = out_task.await {
-                eprintln!("sbrs-desktop stdout reader failed: {error}");
-            }
-            if let Err(error) = err_task.await {
-                eprintln!("sbrs-desktop stderr reader failed: {error}");
-            }
+            let _ = out_task.await;
+            let _ = err_task.await;
 
             let stopped = stopped_flag.load(std::sync::atomic::Ordering::SeqCst);
             let exit_code = status.and_then(|s| s.code());

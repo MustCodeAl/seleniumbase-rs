@@ -359,12 +359,7 @@ fn format_special_rust_args<'a>(
             format!("{}, {x}, {y}", literal(selector))
         }
         C::SelectOptionByIndex { selector, index } => format!("{}, {index}", literal(selector)),
-        _ => {
-            return Err(format!(
-                "unsupported Rust codegen command: {}",
-                command.name()
-            ));
-        }
+        _ => unreachable!("handled by unsupported_rust_call or format_standard_rust_args"),
     })
 }
 

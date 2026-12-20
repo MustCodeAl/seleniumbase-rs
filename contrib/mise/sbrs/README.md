@@ -8,5 +8,5 @@ Installs prebuilt `sbrs` and `sbrs-mcp` binaries from
 ```bash
 mise plugins link sbrs ./contrib/mise/sbrs
 mise ls-remote sbrs
-mise use -g sbrs@0.17.4
+mise use -g sbrs@0.17.3
 ```

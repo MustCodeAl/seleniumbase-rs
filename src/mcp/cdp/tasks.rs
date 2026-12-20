@@ -90,9 +90,7 @@ impl seleniumbase_rs_plugin::Sink for TaskRecords {
             }
         }
         // A client that is not listening, or a forwarder that is gone, is nothing to stop a task for.
-        if self.reported.send(count).is_err() {
-            tracing::trace!("no task progress listener");
-        }
+        let _ = self.reported.send(count);
         Ok(())
     }
 }

@@ -1592,7 +1592,7 @@ pub(crate) async fn run_page_action(
     {
         return Ok(());
     }
-    Err("internal error: non-page command passed to run_page_action".into())
+    unreachable!("non-page commands handled before run_page_action")
 }
 
 #[cfg(feature = "tui")]
@@ -1654,10 +1654,7 @@ async fn run_watch_test_cmd(
     let mut snapshot = crate::watch::snapshot_tree(&roots);
 
     let initial_plan = test.plan(&prepared.settings, forwarded.clone(), config_path)?;
-    let initial_code = initial_plan.execute().await?;
-    if initial_code != 0 {
-        eprintln!("Initial test run exited with status {initial_code}.");
-    }
+    let _ = initial_plan.execute().await?;
     eprintln!(
         "Watching {} root(s) for changes (Ctrl-C to stop)...",
         roots.len()
@@ -1688,10 +1685,7 @@ async fn run_watch_test_cmd(
             eprintln!("Selected affected test target: {affected}");
         }
         let plan = test.plan(&prepared.settings, forwarded.clone(), config_path)?;
-        let code = plan.execute().await?;
-        if code != 0 {
-            eprintln!("Test run exited with status {code}.");
-        }
+        let _ = plan.execute().await?;
         eprintln!("Waiting for changes (Ctrl-C to stop)...");
     }
 }
@@ -1755,9 +1749,7 @@ pub(crate) async fn run_choose_file_cmd(
     let value = match outcome {
         Ok(()) => sb.value(selector).await.unwrap_or_default(),
         Err(err) => {
-            if let Err(quit_err) = sb.quit().await {
-                eprintln!("warning: closing browser after choose_file error failed: {quit_err}");
-            }
+            let _ = sb.quit().await;
             return Err(err.into());
         }
     };

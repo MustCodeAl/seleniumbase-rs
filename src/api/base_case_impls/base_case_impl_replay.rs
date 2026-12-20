@@ -240,7 +240,7 @@ async fn call_text_inputs(
         Cmd::PressKeys { .. } => ran(sb.press_keys(selector, &value).await),
         Cmd::EnterMfaCode { .. } => ran(sb.enter_mfa_code(selector, &value).await),
         Cmd::SetValue { .. } => ran(sb.set_value(selector, &value).await),
-        _ => return None,
+        _ => unreachable!("matched in selector/raw extraction above"),
     })
 }
 

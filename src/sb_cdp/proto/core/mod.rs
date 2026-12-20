@@ -808,10 +808,8 @@ impl BrowserCore {
                 let Some(session) = event.session_id.as_deref() else {
                     continue;
                 };
-                if let Some((method, params)) = auth.reply(session, &event.method, &event.params)
-                    && let Err(error) = client.send(method, params, Some(session)).await
-                {
-                    tracing::debug!(%error, method, "proxy auth reply failed");
+                if let Some((method, params)) = auth.reply(session, &event.method, &event.params) {
+                    let _ = client.send(method, params, Some(session)).await;
                 }
             }
         });
@@ -1276,18 +1274,14 @@ impl BrowserCore {
                 .as_deref()
                 .map_or_else(|| json!({}), |id| json!({ "browserContextId": id }));
             let reset = self.execute("Browser.resetPermissions", params);
-            if tokio::time::timeout(GRACEFUL_CLOSE, reset).await.is_err() {
-                tracing::debug!("Browser.resetPermissions timed out during close");
-            }
+            let _ = tokio::time::timeout(GRACEFUL_CLOSE, reset).await;
         }
         if locked(&self.inner.download_dir).take().is_some() {
             let default = self.execute(
                 "Browser.setDownloadBehavior",
                 json!({ "behavior": "default" }),
             );
-            if tokio::time::timeout(GRACEFUL_CLOSE, default).await.is_err() {
-                tracing::debug!("Browser.setDownloadBehavior timed out during close");
-            }
+            let _ = tokio::time::timeout(GRACEFUL_CLOSE, default).await;
         }
     }
 
@@ -1558,22 +1552,21 @@ impl BrowserCore {
                 self.inner
                     .headless_stealth_applied
                     .store(true, Ordering::Relaxed);
-            } else if let Err(error) = self
-                .inner
-                .client
-                .send(
-                    "Emulation.setDeviceMetricsOverride",
-                    json!({
-                        "width": 1440,
-                        "height": 1056,
-                        "deviceScaleFactor": 1,
-                        "mobile": false,
-                    }),
-                    Some(session),
-                )
-                .await
-            {
-                tracing::debug!(%error, "fallback device metrics override failed");
+            } else {
+                let _ = self
+                    .inner
+                    .client
+                    .send(
+                        "Emulation.setDeviceMetricsOverride",
+                        json!({
+                            "width": 1440,
+                            "height": 1056,
+                            "deviceScaleFactor": 1,
+                            "mobile": false,
+                        }),
+                        Some(session),
+                    )
+                    .await;
             }
         };
         let permission = async {

@@ -190,18 +190,11 @@ impl MockCtrl {
     /// Pushes a protocol event to everything listening, as the browser would.
     pub fn emit(&self, method: &str, params: Value, session_id: Option<&str>) {
         // Nobody listening is fine for a test.
-        if self
-            .inner
-            .events
-            .send(CdpEvent {
-                method: method.to_owned(),
-                params,
-                session_id: session_id.map(str::to_owned),
-            })
-            .is_err()
-        {
-            tracing::trace!("no mock CDP event subscribers");
-        }
+        let _ = self.inner.events.send(CdpEvent {
+            method: method.to_owned(),
+            params,
+            session_id: session_id.map(str::to_owned),
+        });
     }
 
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<CdpEvent> {

@@ -221,10 +221,8 @@ pub(crate) async fn show_report(page: &Path) -> Result<(), SeleniumBaseError> {
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    // The window is gone, or the browser; log at debug if close reports an error.
-    if let Err(error) = browser.close().await {
-        eprintln!("warning: closing HTML report window failed: {error}");
-    }
+    // The window is gone, or the browser; a failure to close what is closed is no news.
+    let _ = browser.close().await;
     Ok(())
 }
 
