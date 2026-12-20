@@ -11,7 +11,7 @@
 //! browser.
 
 // The program's `main` is never called.
-#![allow(dead_code, reason = "compile-only recorder CDP import fixture")]
+#![allow(dead_code)]
 
 // `include!`, not `mod`: rustfmt follows a `mod` and would rewrap the generated
 // lines, which the generator does not. There is no `#[allow(deprecated)]` here:

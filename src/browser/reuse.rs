@@ -570,9 +570,7 @@ pub(crate) async fn close_idle_until(deadline: tokio::time::Instant) -> bool {
         .name("sb-reuse-shutdown".to_owned())
         .spawn(move || {
             close_all(idle);
-            if done.send(()).is_err() {
-                tracing::trace!("reuse shutdown waiter already timed out");
-            }
+            let _ = done.send(());
         });
     if let Err(error) = spawned {
         warn!(%error, "could not start a thread to close the reused browsers");

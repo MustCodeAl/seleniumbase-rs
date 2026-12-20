@@ -315,7 +315,7 @@ pub(crate) struct Cli {
     /// Precedence, highest first: the command line, then SB_PLUGINS (which replaces the names
     /// the file enables), then the settings file. `sbrs plugin list` shows the plugins this
     /// build has. `sbrs test` passes the names on to the tests as SB_PLUGINS.
-    #[expect(
+    #[allow(
         rustdoc::broken_intra_doc_links,
         reason = "`[plugins]` is a TOML table in help text, not a link"
     )]
@@ -721,9 +721,7 @@ async fn run_firefox_devtools(
     tokio::select! {
         signal = shutdown.recv() => {
             eprintln!("{signal} received; closing Firefox.");
-            if let Err(error) = child.kill().await {
-                eprintln!("warning: could not stop Firefox: {error}");
-            }
+            let _ = child.kill().await;
         }
         status = child.wait() => {
             let _ = status;

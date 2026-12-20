@@ -722,18 +722,13 @@ pub(super) async fn close_core(core: &BrowserCore) -> Result<(), SeleniumBaseErr
     core.close_all_page_clients().await;
 
     if let Some(mut child) = core.inner().process.lock().await.take() {
-        if tokio::time::timeout(GRACEFUL_CLOSE, core.execute("Browser.close", json!({})))
-            .await
-            .is_err()
-        {
-            tracing::debug!("graceful Browser.close timed out");
-        }
+        let _ =
+            tokio::time::timeout(GRACEFUL_CLOSE, core.execute("Browser.close", json!({}))).await;
         if tokio::time::timeout(GRACEFUL_CLOSE, child.wait())
             .await
             .is_err()
-            && let Err(error) = child.kill().await
         {
-            tracing::debug!(%error, "CDP browser kill failed during close");
+            let _ = child.kill().await;
         }
     }
     core.inner().client.close().await;

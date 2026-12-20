@@ -52,11 +52,6 @@ impl Layer {
         }
     }
 
-    /// The variables this layer gave.
-    pub(crate) fn inputs(&self) -> &Inputs {
-        &self.inputs
-    }
-
     /// This layer with the variables `inputs` that the source gave.
     pub(crate) fn with_inputs(mut self, inputs: Inputs) -> Self {
         self.inputs = inputs;
@@ -136,7 +131,7 @@ pub(crate) fn extract_with<T: DeserializeOwned>(
     let mut inputs = Inputs::default();
     for layer in layers {
         figment = figment.merge(*layer);
-        inputs.lay(layer.inputs());
+        inputs.lay(&layer.inputs);
     }
     let mut value: T = figment.extract().map_err(Box::new)?;
     finish(&mut value, &inputs)

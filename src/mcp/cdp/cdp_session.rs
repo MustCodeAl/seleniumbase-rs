@@ -190,8 +190,6 @@ impl Cdp {
 impl Closeable for Cdp {
     async fn close(self) {
         // The server is shutting down; there is nobody left to report to.
-        if let Err(error) = self.browser.close().await {
-            tracing::debug!(%error, "cdp session close during shutdown failed");
-        }
+        let _ = self.browser.close().await;
     }
 }

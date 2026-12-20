@@ -113,13 +113,10 @@ pub(crate) async fn interactive(kind: Kind) -> Result<(), Box<dyn Error>> {
 async fn restore_echo() {
     #[cfg(unix)]
     {
-        if let Err(error) = tokio::process::Command::new("stty")
+        let _ = tokio::process::Command::new("stty")
             .arg("echo")
             .status()
-            .await
-        {
-            eprintln!("warning: could not restore terminal echo: {error}");
-        }
+            .await;
     }
 }
 

@@ -17,10 +17,7 @@ pub(crate) struct PluginFlags {
     /// Precedence, highest first: the command line, then SB_PLUGINS (which replaces the names
     /// the file enables), then the settings file. `sbrs plugin list` shows the plugins this
     /// build has. `sbrs test` passes the names on to the tests as SB_PLUGINS.
-    #[expect(
-        rustdoc::broken_intra_doc_links,
-        reason = "`[plugins]` is a TOML table in help text, not a rustdoc link"
-    )]
+    #[allow(rustdoc::broken_intra_doc_links)] // `[plugins]` is a TOML table in help text, not a link
     #[usage(long, global, value_name = "NAME", complete = crate::runtime_values::plugin_candidates)]
     pub(crate) plugin: Vec<String>,
     /// Disable every plugin from settings files and SB_PLUGINS for this run

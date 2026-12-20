@@ -279,25 +279,22 @@ pub fn nested_preferences(dotted: &Map<String, Value>) -> Value {
     for (name, value) in dotted {
         let mut segments: Vec<&str> = name.split('.').collect();
         let leaf = segments.pop().unwrap_or(name);
-        insert_dotted(&mut root, &segments, leaf, value.clone());
+        let mut node = &mut root;
+        for segment in segments {
+            let child = node
+                .entry(segment)
+                .or_insert_with(|| Value::Object(Map::new()));
+            if !child.is_object() {
+                *child = Value::Object(Map::new());
+            }
+            let Value::Object(next) = child else {
+                unreachable!("the entry was just made an object");
+            };
+            node = next;
+        }
+        node.insert(leaf.to_owned(), value.clone());
     }
     Value::Object(root)
-}
-
-fn insert_dotted(node: &mut Map<String, Value>, segments: &[&str], leaf: &str, value: Value) {
-    let Some((&segment, rest)) = segments.split_first() else {
-        node.insert(leaf.to_owned(), value);
-        return;
-    };
-    let child = node
-        .entry(segment)
-        .or_insert_with(|| Value::Object(Map::new()));
-    if !child.is_object() {
-        *child = Value::Object(Map::new());
-    }
-    if let Value::Object(next) = child {
-        insert_dotted(next, rest, leaf, value);
-    }
 }
 
 #[cfg(test)]

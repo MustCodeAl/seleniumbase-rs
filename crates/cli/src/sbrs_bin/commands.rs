@@ -1409,10 +1409,7 @@ pub(crate) enum Commands {
     /// global options --plugin and --plugin-opt, the SB_PLUGINS variable, or the [plugins]
     /// table of the settings file; the command line wins over SB_PLUGINS, which wins over
     /// the file. `sbrs plugin list` shows the plugins this build has.
-    #[expect(
-        rustdoc::broken_intra_doc_links,
-        reason = "`[plugins]` is a TOML table in help text, not a rustdoc link"
-    )]
+    #[allow(rustdoc::broken_intra_doc_links)] // `[plugins]` is a TOML table in help text, not a link
     #[usage(help_heading = "Info and setup", example = "sbrs plugin list")]
     Plugin(PluginArgs),
     /// Look at a recorded trace.

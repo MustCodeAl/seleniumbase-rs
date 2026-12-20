@@ -344,10 +344,11 @@ fn parse_input_selector(selector: &str) -> Option<InputAttributes> {
 
     let mut attrs = InputAttributes::default();
     let mut rest = selector.trim();
-    if let Some((tag, after)) = rest.split_at_checked(5)
-        && tag.eq_ignore_ascii_case("input")
+    if rest
+        .get(..5)
+        .is_some_and(|tag| tag.eq_ignore_ascii_case("input"))
     {
-        rest = after;
+        rest = &rest[5..];
     }
     while !rest.is_empty() {
         if let Some(after) = rest.strip_prefix('#') {

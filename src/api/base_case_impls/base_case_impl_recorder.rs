@@ -337,9 +337,7 @@ impl BaseCase {
             let opened =
                 handles.len() > self.recording.window_count && self.recording.window_count > 0;
             self.recording.window_count = handles.len();
-            if let Err(error) = driver.switch_to_window(newest.clone()).await {
-                tracing::debug!(%error, window = %newest, "recorder could not switch to newest window");
-            }
+            let _ = driver.switch_to_window(newest.clone()).await;
             if opened {
                 self.note_new_tab(newest.to_string()).await;
             }

@@ -817,7 +817,7 @@ mod tests {
         let (calls, dropped) = host.ctx().calls();
         assert_eq!((calls.len(), dropped), (1, 0));
         assert!(!calls[0].ok);
-        assert_eq!(calls[0].arguments()["selector"], "#x");
+        assert_eq!(calls[0].arguments["selector"], "#x");
     }
 
     #[tokio::test(start_paused = true)]

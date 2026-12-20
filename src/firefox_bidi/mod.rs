@@ -659,15 +659,11 @@ impl FirefoxBidiBrowser {
     ///
     /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if waiting on the child process fails.
     pub async fn close(mut self) -> Result<(), SeleniumBaseError> {
-        if let Err(error) = self.transport.send("session.end", json!({})).await {
-            tracing::debug!(%error, "Firefox BiDi session.end failed during close");
-        }
+        let _ = self.transport.send("session.end", json!({})).await;
         self.transport.close_ws().await;
         if let Some(mut child) = self.process.take() {
-            if let Err(error) = child.kill().await {
-                tracing::debug!(%error, "Firefox BiDi process kill failed during close");
-            }
-            child.wait().await?;
+            let _ = child.kill().await;
+            let _ = child.wait().await;
         }
         Ok(())
     }

@@ -649,7 +649,7 @@ impl PlaywrightLocator {
                  return {{ status: 'error', message: 'element is not an <input>, <textarea>, or [contenteditable] element' }};"
             ))?
         };
-        drop(self.poll_until_ok("fill", &expr).await?);
+        let _ = self.poll_until_ok("fill", &expr).await?;
         Ok(())
     }
 
@@ -680,7 +680,7 @@ impl PlaywrightLocator {
              if (target === 'attached') return {{ status: 'ok' }}; \
              return isVisibleEl(picked.el) ? {{ status: 'ok' }} : {{ status: 'not_visible' }};"
         ))?;
-        drop(self.poll_until_ok("wait_for", &expr).await?);
+        let _ = self.poll_until_ok("wait_for", &expr).await?;
         Ok(())
     }
 

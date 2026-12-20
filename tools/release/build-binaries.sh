@@ -13,7 +13,7 @@ jobs=${CARGO_BUILD_JOBS:-2}
 # cross: build the x86_64 Linux binaries in an arm64 container with a cross linker (minutes);
 # emulate: build them in an x86_64 container under OrbStack's emulation (hours).
 x86_mode=${RELEASE_X86_MODE:-cross}
-rust_image=rust:1.100-bookworm
+rust_image=rust:1.99-bookworm
 run_image=debian:bookworm-slim
 features=mcp-server,pdf,plugins-builtin
 linux_arm=aarch64-unknown-linux-gnu

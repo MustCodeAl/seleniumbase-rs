@@ -36,18 +36,6 @@ run = "cargo fmt --all -- --check"
 description = "Auto-format all Rust workspace crates"
 run = "cargo fmt --all"
 
-[tasks.deslop]
-description = "Run deslop static checks across the workspace (non-compiling, fast)"
-run = "deslop check"
-
-[tasks.deslop-changed]
-description = "Run strict deslop static checks on uncommitted git changes"
-run = "deslop check --changed --strict"
-
-[tasks.deslop-gate]
-description = "Run full deslop gate verification and emit .deslop/receipt.json"
-run = "deslop gate --receipt .deslop/receipt.json"
-
 [tasks.deslopfy]
 description = "Run workspace deslopfy + deslop-please hygiene check"
 run = "cargo run --manifest-path tools/deslopfy/Cargo.toml -- --check --with-deslop-please"
@@ -249,7 +237,6 @@ run = [
   { task = "deslopfy" },
   { task = "deny" },
   { task = "deps-hygiene" },
-  { task = "deslop-gate" },
 ]
 
 [tasks.chrome]

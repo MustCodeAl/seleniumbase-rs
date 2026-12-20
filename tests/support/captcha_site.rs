@@ -9,10 +9,7 @@
 //! Include it from a test with
 //! `#[path = "support/captcha_site.rs"] mod captcha_site;`.
 
-#![allow(
-    dead_code,
-    reason = "shared test harness; each test binary uses a subset"
-)]
+#![allow(dead_code)]
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
