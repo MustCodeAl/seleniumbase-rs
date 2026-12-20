@@ -14,7 +14,7 @@ use super::locator_core::LocatorCore;
 #[cfg(feature = "webdriver")]
 use super::proxy_auth::Credentials;
 use super::tab_ops;
-use super::types::State;
+use super::types::{Permission, State};
 use crate::base::selectors::Selector;
 use crate::error::SeleniumBaseError;
 
@@ -414,6 +414,66 @@ impl BrowserContext {
     pub async fn new_page_at(&self, url: impl AsRef<str>) -> Result<Page, SeleniumBaseError> {
         let tab = tab_ops::open_context_page(self.core(), Some(url.as_ref())).await?;
         Ok(Page::from_core(self.browser().clone(), tab))
+    }
+
+    /// Grants permissions without a prompt across all origins in this context.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
+    pub async fn grant_permissions(
+        &self,
+        permissions: &[Permission],
+    ) -> Result<(), SeleniumBaseError> {
+        self.browser()
+            .core()
+            .grant_permissions_in_context(Some(self.id()), permissions)
+            .await
+    }
+
+    /// Grants permissions without a prompt to `origin` inside this context.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
+    pub async fn grant_permissions_for(
+        &self,
+        origin: &str,
+        permissions: &[Permission],
+    ) -> Result<(), SeleniumBaseError> {
+        self.browser()
+            .core()
+            .grant_permissions_for_in_context(Some(self.id()), origin, permissions)
+            .await
+    }
+
+    /// Resets every permission to default inside this context.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
+    pub async fn reset_permissions(&self) -> Result<(), SeleniumBaseError> {
+        self.browser()
+            .core()
+            .reset_permissions_in_context(Some(self.id()))
+            .await
+    }
+
+    /// Sets the download directory for tabs inside this context.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) or [`ErrorKind::Io`](crate::ErrorKind::Io)
+    /// if the directory cannot be created or the browser refuses.
+    pub async fn set_download_dir(
+        &self,
+        dir: impl AsRef<std::path::Path>,
+    ) -> Result<(), SeleniumBaseError> {
+        self.browser()
+            .core()
+            .set_download_dir_in_context(Some(self.id()), dir.as_ref())
+            .await?;
+        Ok(())
     }
 
     /// Closes every tab in the context and discards its cookies and storage.

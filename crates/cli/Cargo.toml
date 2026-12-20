@@ -84,7 +84,6 @@ rpassword = "7.5"
 secrecy.workspace = true
 anstream.workspace = true
 anstyle = "1.0.15"
-owo-colors.workspace = true
 
 [features]
 # The prebuilt binaries and `cargo install` carry PDF text extraction, the MCP

@@ -6,12 +6,12 @@
 //! `Locator`, `HarRecorder`, `TraceRecorder`, etc.).
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -19,23 +19,28 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 use tokio::process::Child;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Notify};
 use tokio::task::JoinHandle;
+
+mod browser_controls;
 
 use super::channel::{CHANNEL_SESSION, CHANNEL_TARGET, CdpInbox, CdpTransport};
 use super::client::{Client, Events};
 use super::context_options::ContextRoute;
 use super::endpoint::DevToolsEndpoint;
+use super::intercept::TabIntercept;
 #[cfg(feature = "plugins")]
 use super::intercept_types::FetchRouter;
+use super::intercept_types::{InterceptScope, InterceptState, normalize_origin, normalize_site};
 use super::launch::{LaunchOptions, WorkerOverrides};
 use super::proxy_auth::{Credentials, ProxyAuth};
 #[cfg(test)]
 use super::sync::decode_base64_value;
 use super::sync::{Base64Payload, locked};
+use super::types::DEFAULT_TIMEOUT;
 use super::types::{
-    HELPER_JS, MAX_TEXT_CHARS, PageInfo, PendingDialog, Permission, RELAY_ONLY_SHIM, ScreenRect,
-    Scroll, cut, is_navigation_race, plain_path, redact_credentials,
+    ColorScheme, HELPER_JS, MAX_TEXT_CHARS, PageInfo, PendingDialog, Permission, RELAY_ONLY_SHIM,
+    ScreenRect, Scroll, cut, is_navigation_race, plain_path, redact_credentials,
 };
 use crate::base::virtual_display::XvfbProcess;
 use crate::common::orphan_guard::OrphanGuard;
@@ -268,6 +273,26 @@ pub(super) struct Inner {
     pub(super) worker_init_scripts: StdMutex<Vec<String>>,
     /// Emulation overrides applied to newly attached worker targets before resuming.
     pub(super) worker_overrides: StdMutex<Option<WorkerOverrides>>,
+    /// Shared browser-wide request interception state (launch, runtime, fallback).
+    pub(super) intercept: Arc<InterceptState>,
+    /// Shared per-tab `Fetch` hubs when no plugin `NetRouter` owns the tab.
+    pub(super) tab_intercepts: StdMutex<HashMap<String, Arc<TabIntercept>>>,
+    /// Popup target ids opened while `intercept_new_tabs` was `false`.
+    pub(super) opted_out_intercept: StdMutex<HashSet<String>>,
+    /// Browser-wide document init scripts (`(id, source)`), replayed on prepared tabs/popups.
+    pub(super) user_init_scripts: StdMutex<Vec<(u64, String)>>,
+    /// Per-session CDP `Page.addScriptToEvaluateOnNewDocument` identifiers for browser scripts.
+    pub(super) init_script_handles: StdMutex<HashMap<u64, Vec<(String, String)>>>,
+    /// Monotonic identifier source for browser-wide init scripts.
+    pub(super) next_init_script_id: AtomicU64,
+    /// Runtime browser-wide WebRTC relay-only shield flag (set by `Browser::shield_webrtc`).
+    pub(super) shield_webrtc_runtime: AtomicBool,
+    /// Browser-wide `prefers-color-scheme` override, replayed on prepared tabs/popups.
+    pub(super) color_scheme: StdMutex<Option<ColorScheme>>,
+    /// Targets currently inside `prepare_session` so auto-attach and explicit attaches serialize.
+    pub(super) preparing_pages: StdMutex<HashSet<String>>,
+    /// Notifies waiters when a target leaves `preparing_pages`.
+    pub(super) page_prepare_notify: Arc<Notify>,
     /// The blocklist of each tab session.
     #[cfg(feature = "plugins")]
     pub(super) plugin_blocked: super::plugin_hooks::BlockedUrls,
@@ -320,6 +345,22 @@ impl Inner {
     }
 }
 
+/// Wraps a JavaScript init script so it runs only on documents matching `host` or its subdomains.
+pub(super) fn wrap_site_init_script(host: &str, source: &str) -> String {
+    let normalized = normalize_site(host);
+    let host_json = serde_json::to_string(&normalized).unwrap_or_else(|_| "\"\"".to_owned());
+    format!(
+        "(() => {{ const __sb_h = (location.hostname || \"\").toLowerCase(); const __sb_t = {host_json}; if (__sb_h === __sb_t || __sb_h.endsWith(\".\" + __sb_t)) {{\n{source}\n}} }})();"
+    )
+}
+
+/// Wraps a JavaScript init script so it runs only on documents matching `origin` exactly.
+pub(super) fn wrap_origin_init_script(origin: &str, source: &str) -> String {
+    let normalized = normalize_origin(origin);
+    let origin_json = serde_json::to_string(&normalized).unwrap_or_else(|_| "\"\"".to_owned());
+    format!("(() => {{ if (location.origin === {origin_json}) {{\n{source}\n}} }})();")
+}
+
 /// Low-level shared browser handle used by tabs, contexts, and internal helpers.
 #[derive(Debug, Clone)]
 pub(crate) struct BrowserCore {
@@ -356,6 +397,14 @@ impl BrowserCore {
         options: LaunchOptions,
     ) -> Self {
         let launch_credentials = options.proxy_credentials();
+        let initial_scripts: Vec<(u64, String)> = options
+            .init_scripts
+            .iter()
+            .enumerate()
+            .map(|(idx, source)| (idx as u64 + 1, source.clone()))
+            .collect();
+        let next_script_id = initial_scripts.len() as u64 + 1;
+        let initial_color_scheme = options.color_scheme;
         Self {
             inner: Arc::new(Inner {
                 auth: Arc::new(ProxyAuth::new(launch_credentials)),
@@ -369,6 +418,20 @@ impl BrowserCore {
                 ws_url,
                 worker_init_scripts: StdMutex::new(options.worker_init_scripts.clone()),
                 worker_overrides: StdMutex::new(options.worker_overrides.clone()),
+                intercept: Arc::new(InterceptState::new(
+                    options.intercept_rules.clone(),
+                    options.fallback_intercept_rules.clone(),
+                    options.intercept_new_tabs,
+                )),
+                tab_intercepts: StdMutex::new(HashMap::new()),
+                opted_out_intercept: StdMutex::new(HashSet::new()),
+                user_init_scripts: StdMutex::new(initial_scripts),
+                init_script_handles: StdMutex::new(HashMap::new()),
+                next_init_script_id: AtomicU64::new(next_script_id),
+                shield_webrtc_runtime: AtomicBool::new(false),
+                color_scheme: StdMutex::new(initial_color_scheme),
+                preparing_pages: StdMutex::new(HashSet::new()),
+                page_prepare_notify: Arc::new(Notify::new()),
                 options,
                 sessions: StdMutex::new(HashMap::new()),
                 known_pages: StdMutex::new(Vec::new()),
@@ -710,9 +773,16 @@ impl BrowserCore {
         drop(initial);
         #[cfg(feature = "plugins")]
         locked(&self.inner.tab_contexts).remove(id);
+        locked(&self.inner.opted_out_intercept).remove(id);
 
         if let Some(session) = removed {
             self.inner.auth.forget(&session);
+            for handles in locked(&self.inner.init_script_handles).values_mut() {
+                handles.retain(|(seen, _)| seen != &*session);
+            }
+            if let Some(hub) = locked(&self.inner.tab_intercepts).remove(&*session) {
+                hub.shutdown();
+            }
             #[cfg(feature = "plugins")]
             self.inner.plugin_blocked.forget(&session);
             #[cfg(feature = "plugins")]
@@ -839,12 +909,85 @@ impl BrowserCore {
             .map(drop)
     }
 
-    async fn handle_attached_target(inner: &Inner, params: &Value) {
+    fn wants_auto_prepare_page(inner: &Inner) -> bool {
+        if inner.attached.load(Ordering::Relaxed) || inner.options.cdp_url.is_some() {
+            return false;
+        }
+        #[cfg(feature = "plugins")]
+        let has_plugins = !inner.options.plugins.is_empty();
+        #[cfg(not(feature = "plugins"))]
+        let has_plugins = false;
+        has_plugins
+            || inner.intercept.has_rules_for_new_tab()
+            || inner.options.has_base_session_overrides()
+            || !locked(&inner.user_init_scripts).is_empty()
+            || inner.shield_webrtc_runtime.load(Ordering::Relaxed)
+            || locked(&inner.color_scheme).is_some()
+    }
+
+    async fn handle_attached_target(inner: &Arc<Inner>, params: &Value) {
         let Some(session) = params["sessionId"].as_str() else {
             return;
         };
         let info = &params["targetInfo"];
         let target_type = info["type"].as_str().unwrap_or("");
+        if target_type == "page"
+            && let Some(target_id) = info["targetId"].as_str()
+        {
+            let is_popup = info["openerId"].as_str().is_some();
+            if Self::wants_auto_prepare_page(inner) {
+                let core = Self {
+                    inner: Arc::clone(inner),
+                };
+                let target = target_id.to_owned();
+                let session_owned = session.to_owned();
+                let browser_context_id = info["browserContextId"].as_str().map(str::to_owned);
+                let waiting = params["waitingForDebugger"].as_bool() == Some(true);
+                let include_browser = !is_popup || inner.intercept.new_tabs();
+                if is_popup && !include_browser {
+                    core.opt_out_intercept(&target);
+                }
+                tokio::spawn(async move {
+                    if let Err(error) = super::tab_ops::prepare_auto_attached_page(
+                        &core,
+                        &target,
+                        &session_owned,
+                        include_browser,
+                        browser_context_id.as_deref(),
+                    )
+                    .await
+                    {
+                        tracing::warn!(
+                            target = %target,
+                            session = %session_owned,
+                            %error,
+                            "could not prepare new tab before resuming",
+                        );
+                    }
+                    if waiting
+                        && let Err(error) = core
+                            .inner
+                            .client
+                            .send(
+                                "Runtime.runIfWaitingForDebugger",
+                                json!({}),
+                                Some(&session_owned),
+                            )
+                            .await
+                    {
+                        tracing::debug!(
+                            session = %session_owned,
+                            %error,
+                            "could not resume waiting debugger target",
+                        );
+                    }
+                });
+                return;
+            }
+            if is_popup && !inner.intercept.new_tabs() {
+                locked(&inner.opted_out_intercept).insert(target_id.to_owned());
+            }
+        }
         #[cfg(any(feature = "webdriver", test))]
         if target_type == "page"
             && inner.auth.has_launch_credentials()
@@ -963,16 +1106,45 @@ impl BrowserCore {
         }
     }
 
+    /// Grants permissions without a prompt across all origins in an optional context.
+    pub(crate) async fn grant_permissions_in_context(
+        &self,
+        context_id: Option<&str>,
+        permissions: &[Permission],
+    ) -> Result<(), SeleniumBaseError> {
+        let names: Vec<_> = permissions.iter().map(|p| p.name()).collect();
+        let mut params = json!({ "permissions": names });
+        if let Some(id) = context_id {
+            params["browserContextId"] = json!(id);
+        }
+        self.execute("Browser.grantPermissions", params).await?;
+        self.note_grant(context_id);
+        Ok(())
+    }
+
+    /// Grants permissions without a prompt to one origin in an optional context.
+    pub(crate) async fn grant_permissions_for_in_context(
+        &self,
+        context_id: Option<&str>,
+        origin: &str,
+        permissions: &[Permission],
+    ) -> Result<(), SeleniumBaseError> {
+        let names: Vec<_> = permissions.iter().map(|p| p.name()).collect();
+        let mut params = json!({ "permissions": names, "origin": origin });
+        if let Some(id) = context_id {
+            params["browserContextId"] = json!(id);
+        }
+        self.execute("Browser.grantPermissions", params).await?;
+        self.note_grant(context_id);
+        Ok(())
+    }
+
     /// Grants permissions without a prompt across all origins.
     pub(crate) async fn grant_permissions(
         &self,
         permissions: &[Permission],
     ) -> Result<(), SeleniumBaseError> {
-        let names: Vec<_> = permissions.iter().map(|p| p.name()).collect();
-        self.execute("Browser.grantPermissions", json!({ "permissions": names }))
-            .await?;
-        self.note_grant(None);
-        Ok(())
+        self.grant_permissions_in_context(None, permissions).await
     }
 
     /// Grants permissions without a prompt to one origin.
@@ -981,14 +1153,8 @@ impl BrowserCore {
         origin: &str,
         permissions: &[Permission],
     ) -> Result<(), SeleniumBaseError> {
-        let names: Vec<_> = permissions.iter().map(|p| p.name()).collect();
-        self.execute(
-            "Browser.grantPermissions",
-            json!({ "permissions": names, "origin": origin }),
-        )
-        .await?;
-        self.note_grant(None);
-        Ok(())
+        self.grant_permissions_for_in_context(None, origin, permissions)
+            .await
     }
 
     /// Grants all known permissions across all origins.
@@ -996,15 +1162,46 @@ impl BrowserCore {
         self.grant_permissions(&Permission::ALL).await
     }
 
+    /// Resets every permission to default in an optional context.
+    pub(crate) async fn reset_permissions_in_context(
+        &self,
+        context_id: Option<&str>,
+    ) -> Result<(), SeleniumBaseError> {
+        let params = match context_id {
+            Some(id) => json!({ "browserContextId": id }),
+            None => json!({}),
+        };
+        self.execute("Browser.resetPermissions", params).await?;
+        Ok(())
+    }
+
     /// Resets every permission to default.
     pub(crate) async fn reset_permissions(&self) -> Result<(), SeleniumBaseError> {
-        self.execute("Browser.resetPermissions", json!({})).await?;
-        Ok(())
+        self.reset_permissions_in_context(None).await
+    }
+
+    /// Sets the directory for subsequent downloads in an optional context.
+    pub(crate) async fn set_download_dir_in_context(
+        &self,
+        context_id: Option<&str>,
+        dir: &Path,
+    ) -> Result<PathBuf, SeleniumBaseError> {
+        let absolute = resolve_download_dir(dir).await?;
+        let mut params =
+            json!({ "behavior": "allow", "downloadPath": absolute, "eventsEnabled": true });
+        if let Some(id) = context_id {
+            params["browserContextId"] = json!(id);
+        }
+        self.execute("Browser.setDownloadBehavior", params).await?;
+        if context_id.is_none() {
+            *locked(&self.inner.download_dir) = Some(absolute.clone());
+        }
+        Ok(absolute)
     }
 
     /// Sets the directory for subsequent browser downloads.
     pub(crate) async fn set_download_dir(&self, dir: &Path) -> Result<(), SeleniumBaseError> {
-        self.start_downloads_in(dir).await?;
+        self.set_download_dir_in_context(None, dir).await?;
         Ok(())
     }
 
@@ -1013,14 +1210,7 @@ impl BrowserCore {
         &self,
         dir: &Path,
     ) -> Result<PathBuf, SeleniumBaseError> {
-        let absolute = resolve_download_dir(dir).await?;
-        self.execute(
-            "Browser.setDownloadBehavior",
-            json!({ "behavior": "allow", "downloadPath": absolute, "eventsEnabled": true }),
-        )
-        .await?;
-        *locked(&self.inner.download_dir) = Some(absolute.clone());
-        Ok(absolute)
+        self.set_download_dir_in_context(None, dir).await
     }
 
     /// Attempts to configure the default downloads folder at launch, logging failures.
@@ -1132,6 +1322,25 @@ impl BrowserCore {
         };
         tokio::try_join!(base, ua, stealth)?;
 
+        let init_scripts = locked(&self.inner.user_init_scripts).clone();
+        for (id, source) in init_scripts {
+            let reply = self
+                .inner
+                .client
+                .send(
+                    "Page.addScriptToEvaluateOnNewDocument",
+                    json!({ "source": source }),
+                    Some(session),
+                )
+                .await?;
+            if let Some(identifier) = reply["identifier"].as_str().filter(|id| !id.is_empty()) {
+                locked(&self.inner.init_script_handles)
+                    .entry(id)
+                    .or_default()
+                    .push((session.to_owned(), identifier.to_owned()));
+            }
+        }
+
         #[cfg(feature = "plugins")]
         if !blocked.is_empty() {
             let known: Vec<&str> = blocked.iter().map(String::as_str).collect();
@@ -1160,7 +1369,9 @@ impl BrowserCore {
         if eager {
             commands.push(("Runtime.evaluate", json!({ "expression": HELPER_JS })));
         }
-        if self.inner.options.shield_webrtc {
+        if self.inner.options.shield_webrtc
+            || self.inner.shield_webrtc_runtime.load(Ordering::Relaxed)
+        {
             commands.push((
                 "Page.addScriptToEvaluateOnNewDocument",
                 json!({ "source": RELAY_ONLY_SHIM }),
@@ -1170,6 +1381,17 @@ impl BrowserCore {
             }
         }
         commands.extend(self.inner.options.device_emulation_commands());
+        if let Some(lang) = self.inner.options.lang() {
+            commands.push(("Emulation.setLocaleOverride", json!({ "locale": lang })));
+        }
+        if let Some(scheme) = *locked(&self.inner.color_scheme) {
+            commands.push((
+                "Emulation.setEmulatedMedia",
+                json!({
+                    "features": [{ "name": "prefers-color-scheme", "value": scheme.media_value() }]
+                }),
+            ));
+        }
         if let Some(tz) = self.inner.options.timezone() {
             commands.push(("Emulation.setTimezoneOverride", json!({ "timezoneId": tz })));
         }

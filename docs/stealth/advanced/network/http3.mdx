@@ -86,18 +86,21 @@ Spawning `sbrs-h3d` per request incurs process creation overhead. `Http3Options:
 ```rust
 use std::time::Duration;
 use seleniumbase_rs_stealth::identity::{BrowserType, OsType};
-use seleniumbase_rs_stealth::network::http3::{Http3Options, Http3Request, Http3RequestKind};
+use seleniumbase_rs_stealth::network::http3::{Http3Options, Http3RequestKind};
 
-let pool = Http3Options::new()
-    .for_browser(BrowserType::Chrome, 157, OsType::Macos)
-    .request_kind(Http3RequestKind::Subresource)
-    .socks5("socks5h://127.0.0.1:1080")
-    .default_timeout(Duration::from_secs(15))
-    .pool(4);
+async fn demo() -> Result<(), Box<dyn std::error::Error>> {
+    let pool = Http3Options::new()
+        .for_browser(BrowserType::Chrome, 157, OsType::Macos)
+        .request_kind(Http3RequestKind::Subresource)
+        .socks5("socks5h://127.0.0.1:1080")
+        .default_timeout(Duration::from_secs(15))
+        .pool(4);
 
-let res = pool.get("https://example.com/api").await?;
-assert!(res.is_success());
-let text = res.text()?;
+    let res = pool.get("https://example.com/api").await?;
+    assert!(res.is_success());
+    let _text = res.text()?;
+    Ok(())
+}
 ```
 
 ### Proxy routing and request kinds

@@ -54,7 +54,8 @@ assert!(!explicit.launch_args().is_empty() || explicit.plan().is_some());
 | `pub const fn fingerprint(&self) -> Option<&Fingerprint>` | Returns core `Fingerprint`, if available. |
 | `pub fn webrtc_policy(&self) -> Option<WebRtcPolicy>` | Active WebRTC IP handling policy from profile or core fingerprint. |
 | `pub fn launch_args(&self) -> Vec<String>` | Deduplicated Chromium flags (`--disable-blink-features=AutomationControlled`, `--user-agent`, `--lang`, `--window-size`, switches). |
-| `pub async fn inject_script<P: ?Sized + PageScriptTarget>(&self, page: &P) -> Result<(), SeleniumBaseError>` | Evaluates/installs `self.bundle().script()` on any `PageScriptTarget`. |
+| `pub async fn inject_script<P: ?Sized + PageScriptTarget>(&self, page: &P) -> Result<(), SeleniumBaseError>` | Async: installs `self.bundle().script()` **only** (skips `StealthPlan` CDP overrides — prefer `page.apply_stealth_layer(&layer).await?` for full CDP + JS stealth). |
+| `pub fn client_hints_strip_rules(&self) -> Vec<sb_cdp::Rule>` | Returns the fallback `Rule` list used to strip `sec-ch-*` and legacy `Accept-CH` wire headers when `client_hints` is `Spoof::Off`. |
 
 ---
 
@@ -89,21 +90,21 @@ pub trait PageScriptTarget {
 
 ### `LaunchOptionsFingerprintExt` & `BrowserConfigFingerprintExt`
 
-Attach a `Fingerprint` or `StealthLayer` before launch (caller-set `user_agent`, `lang`, `timezone`, `geolocation`, and `platform` take precedence over defaults; disallowed switches are filtered automatically):
+Attach a `Fingerprint` or `StealthLayer` before launch (caller-set `user_agent`, `lang`, `timezone`, `geolocation`, and `platform` take precedence over defaults; disallowed switches are filtered automatically; when `client_hints` is `Spoof::Off`, `LaunchOptionsFingerprintExt` also installs a fallback browser-wide `Fetch` rule via `fallback_intercept_rule` so `sec-ch-*` and legacy `Accept-CH` headers are stripped on every tab and `target="_blank"` popup unless overridden by higher-priority rules or `intercept_new_tabs(false)`):
 
 | Trait | Type | Methods |
 |---|---|---|
-| `LaunchOptionsFingerprintExt` | `sb_cdp::LaunchOptions` | `fn with_fingerprint(&self, fingerprint: &Fingerprint) -> Result<LaunchOptions, SeleniumBaseError>`<br/>`fn with_stealth(&self, layer: &StealthLayer) -> Result<LaunchOptions, SeleniumBaseError>` |
-| `BrowserConfigFingerprintExt` | `BrowserConfig` | `fn with_fingerprint(&self, fingerprint: &Fingerprint) -> Result<BrowserConfig, SeleniumBaseError>`<br/>`fn with_stealth(&self, layer: &StealthLayer) -> Result<BrowserConfig, SeleniumBaseError>` |
+| `LaunchOptionsFingerprintExt` | `sb_cdp::LaunchOptions` | `fn with_fingerprint(&self, fingerprint: &Fingerprint) -> Result<LaunchOptions, SeleniumBaseError>` (sync)<br/>`fn with_stealth(&self, layer: &StealthLayer) -> Result<LaunchOptions, SeleniumBaseError>` (sync) |
+| `BrowserConfigFingerprintExt` | `BrowserConfig` | `fn with_fingerprint(&self, fingerprint: &Fingerprint) -> Result<BrowserConfig, SeleniumBaseError>` (sync)<br/>`fn with_stealth(&self, layer: &StealthLayer) -> Result<BrowserConfig, SeleniumBaseError>` (sync) |
 
 ### `PageFingerprintExt` & `BaseCaseFingerprintExt`
 
-Both `sb_cdp::Page` (pure CDP) and `BaseCase` (WebDriver/UC) implement the same 7 async methods:
+Both `sb_cdp::Page` (pure CDP) and `BaseCase` (WebDriver/UC) implement the same 7 **async** methods (call with `.await?` inside an `async fn` / `#[tokio::main]`):
 
 - `fn apply_fingerprint(&self, fingerprint: &Fingerprint) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send` — installs CDP overrides (`Page`) and/or stealth script (`BaseCase`).
 - `fn apply_profile(&self, profile: &ProfileFingerprint) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send` — applies valid core overrides and installs `StealthScriptBundle::from_profile`.
 - `fn apply_generated(&self, generated: &GeneratedFingerprint) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send` — applies `generated.fingerprint` and installs `StealthScriptBundle::from_generated`.
-- `fn apply_stealth(&self, bundle: &StealthScriptBundle) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send` — installs `bundle.script()`.
-- `fn apply_stealth_layer(&self, layer: &StealthLayer) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send` — applies `layer.fingerprint()` (on `Page`) and `layer.bundle()`.
+- `fn apply_stealth(&self, bundle: &StealthScriptBundle) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send` — takes `&StealthScriptBundle` (not `&StealthLayer`) and installs `bundle.script()`.
+- `fn apply_stealth_layer(&self, layer: &StealthLayer) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send` — takes `&StealthLayer`; applies `layer.fingerprint()` (on `Page`) and `layer.bundle()`.
 - `fn capture_fingerprint(&self) -> impl Future<Output = Result<CapturedFingerprint, SeleniumBaseError>> + Send` — runs the identity probe and parses `CapturedFingerprint`.
 - `fn compare_fingerprint(&self, expected: &Fingerprint) -> impl Future<Output = Result<FingerprintComparison, SeleniumBaseError>> + Send` — captures live page values and compares them via `expected.compare_to(...)`.

@@ -111,7 +111,7 @@ mod input;
 #[path = "actions/intercept.rs"]
 mod intercept;
 #[path = "actions/intercept_types.rs"]
-mod intercept_types;
+pub(crate) mod intercept_types;
 mod launch;
 pub(crate) use launch::DEFAULT_STARTUP_TIMEOUT;
 #[path = "dom/locator.rs"]
@@ -131,6 +131,8 @@ pub(crate) mod plugin_hooks;
 #[cfg(feature = "plugins")]
 #[path = "hooks/plugin_network.rs"]
 mod plugin_network;
+#[path = "session/policy.rs"]
+mod policy;
 #[path = "session/pool.rs"]
 mod pool;
 #[path = "proto/proxy_auth.rs"]
@@ -150,7 +152,7 @@ mod tab_ops;
 pub(crate) mod tabs;
 mod trace;
 #[path = "proto/types.rs"]
-mod types;
+pub(crate) mod types;
 #[path = "trace/video.rs"]
 mod video;
 #[path = "actions/web_vitals.rs"]
@@ -217,7 +219,9 @@ pub use inject::{InitScriptId, TagSource};
 #[doc(inline)]
 pub use input::{Button, Key, Keyboard, Mouse};
 #[doc(inline)]
-pub use intercept::{Interception, Outcome, Request, ResourceType, Response, Rule, Seen};
+pub use intercept::{
+    BrowserInterception, Interception, Outcome, Request, ResourceType, Response, Rule, Seen,
+};
 #[doc(inline)]
 pub use launch::{LaunchOptions, LaunchOptionsBuilder, Proxy, WorkerOverrides};
 #[doc(inline)]
@@ -233,6 +237,8 @@ pub use mock::{Call, MockCtrl};
 pub use page::Page;
 #[cfg(feature = "webdriver")]
 pub(crate) use page::without_final_return;
+#[doc(inline)]
+pub use policy::BrowserPolicy;
 #[doc(inline)]
 pub use pool::{BrowserPool, Lease, PoolOptions, PoolOptionsBuilder, PoolStats};
 #[doc(inline)]

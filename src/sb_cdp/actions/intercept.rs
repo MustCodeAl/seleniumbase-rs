@@ -1,13 +1,23 @@
-//! Rule-based interception of a page's network requests.
+//! Rule-based interception of network requests: per page ([`Page::intercept`]),
+//! browser-wide ([`Browser::intercept`](super::Browser::intercept) and
+//! [`LaunchOptionsBuilder::intercept`](super::LaunchOptionsBuilder::intercept)),
+//! and automatically on newly opened / `target="_blank"` popup tabs (controlled
+//! via [`LaunchOptionsBuilder::intercept_new_tabs`](super::LaunchOptionsBuilder::intercept_new_tabs)
+//! and [`Browser::set_intercept_new_tabs`](super::Browser::set_intercept_new_tabs),
+//! enabled by default).
 //!
-//! [`Page::intercept`] pauses every request the page makes and answers it
-//! according to the first [`Rule`] that matches: block it, serve a made-up
-//! response instead of going to the network, or send it on with a changed
-//! header, URL, method or body. Requests no rule matches go through untouched.
+//! Each intercepted request is answered according to the first matching [`Rule`]
+//! in each layer: block it, serve a made-up response instead of going to the
+//! network, or send it on with a changed header, URL, method or body. Requests
+//! no rule matches go through untouched.
 //!
-//! Interception is per page: other tabs are not affected. (For a header
-//! override across the whole browser, see
-//! `CdpReactor`.)
+//! Layer priority (highest to lowest): per-tab `Page::intercept`, runtime
+//! `Browser::intercept`, launch `LaunchOptionsBuilder::intercept`, and
+//! `LaunchOptionsBuilder::fallback_intercept_rule`. Matching `modify` rules
+//! compose across layers so a higher-priority `set_header` overrides a
+//! lower-priority `remove_header` / `remove_header_prefix`, while a per-tab
+//! `block` or `fulfill` wins immediately. Stopping a per-tab interception
+//! restores any active browser-wide rules.
 //!
 //! # Examples
 //!
@@ -35,32 +45,226 @@
 //! ```
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::json;
 use tokio::task::JoinHandle;
 
-use super::core::TabCore;
+use super::core::{BrowserCore, TabCore};
 #[cfg(feature = "plugins")]
 use super::intercept_types::FetchRouter;
-use super::intercept_types::{LOG_LIMIT, answer, parse_request};
+use super::intercept_types::{InterceptRules, InterceptScope, answer, parse_request, record_log};
 pub use super::intercept_types::{Outcome, Request, ResourceType, Response, Rule, Seen};
 use super::page::Page;
 use super::sync::locked;
 use crate::error::SeleniumBaseError;
 
-/// A running interception; see the `intercept` module docs.
+/// Shared per-tab `Fetch` handler used when no plugin `NetRouter` owns the tab.
 ///
-/// Stops when [`stop`](Self::stop)ped or dropped.
+/// Serves both browser-wide rules (`LaunchOptionsBuilder::intercept`,
+/// `LaunchOptionsBuilder::fallback_intercept_rule`, `Browser::intercept`) and
+/// per-tab rules (`Page::intercept`) over a single `Fetch.enable`.
+#[derive(Debug)]
+pub(super) struct TabIntercept {
+    tab: TabCore,
+    include_browser: bool,
+    user: Mutex<Option<InterceptRules>>,
+    generation: AtomicU64,
+    task: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl TabIntercept {
+    pub(super) async fn start(
+        tab: TabCore,
+        scope: InterceptScope,
+    ) -> Result<Arc<Self>, SeleniumBaseError> {
+        let include_browser = scope.includes_browser();
+        // Listen before enabling, so no request is missed.
+        let mut events = tab.events();
+        let auth = tab.data().browser.proxy_auth();
+        auth.mark_intercepted(&tab.data().session);
+        let enabled = tab
+            .execute(
+                "Fetch.enable",
+                json!({
+                    "patterns": [{ "urlPattern": "*" }],
+                    "handleAuthRequests": auth.handles_auth(&tab.data().session),
+                }),
+            )
+            .await;
+        if let Err(error) = enabled {
+            auth.clear_intercepted(&tab.data().session);
+            return Err(error);
+        }
+
+        let hub = Arc::new(Self {
+            tab,
+            include_browser,
+            user: Mutex::new(None),
+            generation: AtomicU64::new(0),
+            task: Mutex::new(None),
+        });
+        let weak = Arc::downgrade(&hub);
+        let task = tokio::spawn(async move {
+            while let Some(event) = events.next().await {
+                if event.method != "Fetch.requestPaused" {
+                    continue;
+                }
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                hub.handle_paused(&event.params).await;
+            }
+        });
+        *locked(&hub.task) = Some(task);
+        Ok(hub)
+    }
+
+    async fn handle_paused(&self, params: &serde_json::Value) {
+        let Some(request_id) = params["requestId"].as_str() else {
+            return;
+        };
+        let request = parse_request(&params["request"], &params["resourceType"]);
+        let user = locked(&self.user).clone();
+        let (rule, browser_entry) = self.tab.data().browser.intercept_state().effective_rule(
+            user.as_ref().map(|entry| entry.rules.as_slice()),
+            self.include_browser,
+            &request,
+        );
+        let outcome = rule.as_ref().map_or(Outcome::Continued, Rule::outcome);
+        let (method, answer_params) = answer(request_id, &request, rule.as_ref(), &BTreeMap::new());
+        if let Err(error) = self.tab.execute(method, answer_params).await {
+            tracing::warn!(url = %request.url, %error, "could not answer an intercepted request");
+        }
+        match (user.as_ref(), browser_entry.as_ref()) {
+            (Some(u), Some(b)) => {
+                record_log(&u.log, request.clone(), outcome);
+                record_log(&b.log, request, outcome);
+            }
+            (Some(u), None) => record_log(&u.log, request, outcome),
+            (None, Some(b)) => record_log(&b.log, request, outcome),
+            (None, None) => {}
+        }
+    }
+
+    pub(super) fn attach_tab(&self, rules: Vec<Rule>) -> (Arc<Mutex<Vec<Seen>>>, u64) {
+        let generation = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
+        let log = Arc::new(Mutex::new(Vec::new()));
+        *locked(&self.user) = Some(InterceptRules {
+            rules: Arc::new(rules),
+            log: Arc::clone(&log),
+            generation,
+        });
+        (log, generation)
+    }
+
+    pub(super) fn detach_tab(&self, generation: u64) -> bool {
+        let mut user = locked(&self.user);
+        if user.as_ref().map(|entry| entry.generation) != Some(generation) {
+            return false;
+        }
+        *user = None;
+        true
+    }
+
+    pub(super) fn has_tab_rules(&self) -> bool {
+        locked(&self.user).is_some()
+    }
+
+    pub(super) fn include_browser(&self) -> bool {
+        self.include_browser
+    }
+
+    pub(super) fn shutdown(&self) {
+        if let Some(task) = locked(&self.task).take() {
+            task.abort();
+        }
+    }
+}
+
+impl Drop for TabIntercept {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+/// A running per-page interception; see the `intercept` module docs.
+///
+/// Stops when [`stop`](Self::stop)ped or dropped. When browser-wide rules are
+/// active, stopping this handle falls back to those rules instead of disabling
+/// interception on the tab.
 #[derive(Debug)]
 pub struct Interception {
     tab: TabCore,
-    task: Option<JoinHandle<()>>,
+    generation: u64,
     log: Arc<Mutex<Vec<Seen>>>,
-    /// The tab's plugin router when the rules run inside it, and which of its
-    /// attachments is ours.
+    hub: Option<Arc<TabIntercept>>,
+    /// The tab's plugin router when the rules run inside it.
     #[cfg(feature = "plugins")]
-    router: Option<(Arc<dyn FetchRouter>, u64)>,
+    router: Option<Arc<dyn FetchRouter>>,
+}
+
+/// A running browser-wide interception started by [`Browser::intercept`](super::Browser::intercept).
+///
+/// Covers all currently attached tabs and, while
+/// [`LaunchOptionsBuilder::intercept_new_tabs`](super::LaunchOptionsBuilder::intercept_new_tabs)
+/// (or [`Browser::set_intercept_new_tabs`](super::Browser::set_intercept_new_tabs)) is
+/// `true`, newly opened / `target="_blank"` popup tabs. Stops when
+/// [`stop`](Self::stop)ped or dropped.
+#[derive(Debug)]
+pub struct BrowserInterception {
+    browser: BrowserCore,
+    generation: u64,
+    log: Arc<Mutex<Vec<Seen>>>,
+    stopped: bool,
+}
+
+impl BrowserInterception {
+    pub(super) fn new(browser: BrowserCore, generation: u64, log: Arc<Mutex<Vec<Seen>>>) -> Self {
+        Self {
+            browser,
+            generation,
+            log,
+            stopped: false,
+        }
+    }
+
+    /// Every request seen so far across intercepted tabs and how it was
+    /// answered, oldest first (up to ten thousand).
+    #[must_use]
+    pub fn log(&self) -> Vec<Seen> {
+        locked(&self.log).clone()
+    }
+
+    /// Stops this browser-wide interception; tabs keep any active per-tab or
+    /// launch rules.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
+    pub async fn stop(mut self) -> Result<(), SeleniumBaseError> {
+        self.stopped = true;
+        self.browser.clear_browser_intercept(self.generation).await
+    }
+}
+
+impl Drop for BrowserInterception {
+    fn drop(&mut self) {
+        if self.stopped {
+            return;
+        }
+        self.stopped = true;
+        let browser = self.browser.clone();
+        let generation = self.generation;
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move {
+                if let Err(error) = browser.clear_browser_intercept(generation).await {
+                    tracing::debug!(generation, %error, "could not stop browser interception on drop");
+                }
+            });
+        }
+    }
 }
 
 impl Page {
@@ -68,6 +272,14 @@ impl Page {
     ///
     /// Rules are tried in order and the first match wins. A page can have one
     /// interception at a time; starting another replaces the first.
+    ///
+    /// When browser-wide rules (`LaunchOptionsBuilder::intercept`,
+    /// `Browser::intercept`, or `LaunchOptionsBuilder::fallback_intercept_rule`)
+    /// are active on this tab, per-tab rules layer on top: a per-tab `block` or
+    /// `fulfill` wins, and a per-tab `modify` composes over a matching
+    /// browser-wide `modify` (with per-tab `set_header` overriding browser-wide
+    /// `remove_header` / `remove_header_prefix`). Stopping this handle restores
+    /// the browser-wide rules.
     ///
     /// When the browser was launched with plugins that watch the network, the
     /// rules run in front of them. A rule that blocks or answers a request
@@ -87,65 +299,33 @@ impl Page {
             let (log, generation) = router.attach_user_box(rules).await?;
             return Ok(Interception {
                 tab,
-                task: None,
+                generation,
                 log,
-                router: Some((router, generation)),
+                hub: None,
+                router: Some(router),
             });
         }
 
-        // Listen before enabling, so no request is missed.
-        let mut events = tab.events();
-        let auth = tab.data().browser.proxy_auth();
-        auth.mark_intercepted(&tab.data().session);
-        let enabled = tab
-            .execute(
-                "Fetch.enable",
-                json!({
-                    "patterns": [{ "urlPattern": "*" }],
-                    "handleAuthRequests": auth.handles_auth(&tab.data().session),
-                }),
+        let hub = tab
+            .data()
+            .browser
+            .ensure_tab_intercept(
+                &tab,
+                InterceptScope::from_bool(
+                    tab.data()
+                        .browser
+                        .includes_browser_intercept(&tab.data().id),
+                ),
             )
-            .await;
-        if let Err(error) = enabled {
-            auth.clear_intercepted(&tab.data().session);
-            return Err(error);
-        }
-
-        let log = Arc::new(Mutex::new(Vec::new()));
-        let task_log = Arc::clone(&log);
-        let task_tab = tab.clone();
-        let task = tokio::spawn(async move {
-            while let Some(event) = events.next().await {
-                if event.method != "Fetch.requestPaused" {
-                    continue;
-                }
-                let Some(request_id) = event.params["requestId"].as_str() else {
-                    continue;
-                };
-                let request =
-                    parse_request(&event.params["request"], &event.params["resourceType"]);
-                let rule = rules.iter().find(|rule| rule.matches(&request));
-                let outcome = rule.map_or(Outcome::Continued, Rule::outcome);
-
-                let (method, params) = answer(request_id, &request, rule, &BTreeMap::new());
-                let answered = task_tab.execute(method, params).await;
-                if let Err(error) = answered {
-                    tracing::warn!(url = %request.url, %error, "could not answer an intercepted request");
-                }
-
-                let mut seen = locked(&task_log);
-                if seen.len() < LOG_LIMIT {
-                    seen.push(Seen { request, outcome });
-                }
-            }
-        });
-
+            .await?;
+        let (log, generation) = hub.attach_tab(rules);
         Ok(Interception {
             tab,
-            task: Some(task),
+            generation,
+            log,
+            hub: Some(hub),
             #[cfg(feature = "plugins")]
             router: None,
-            log,
         })
     }
 }
@@ -158,28 +338,33 @@ impl Interception {
         locked(&self.log).clone()
     }
 
-    /// Stops intercepting; later requests go straight to the network.
+    /// Stops this per-page interception; browser-wide rules (if any) stay active.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
     pub async fn stop(mut self) -> Result<(), SeleniumBaseError> {
-        if let Some(task) = self.task.take() {
-            task.abort();
-        }
         #[cfg(feature = "plugins")]
-        if let Some((router, generation)) = self.router.take() {
-            return router.detach_user_box(generation).await;
+        if let Some(router) = self.router.take() {
+            return router.detach_user_box(self.generation).await;
         }
-
-        self.tab.end_interception().await
+        if let Some(hub) = self.hub.take() {
+            return self
+                .tab
+                .data()
+                .browser
+                .detach_tab_intercept(&self.tab, &hub, self.generation)
+                .await;
+        }
+        Ok(())
     }
 }
 
 impl Drop for Interception {
     fn drop(&mut self) {
         #[cfg(feature = "plugins")]
-        if let Some((router, generation)) = self.router.take() {
+        if let Some(router) = self.router.take() {
+            let generation = self.generation;
             if let Ok(runtime) = tokio::runtime::Handle::try_current() {
                 runtime.spawn(async move {
                     // The tab may already be gone; log and finish cleanly.
@@ -191,16 +376,237 @@ impl Drop for Interception {
             return;
         }
 
-        let Some(task) = self.task.take() else { return };
-        task.abort();
+        let Some(hub) = self.hub.take() else { return };
         let tab = self.tab.clone();
+        let generation = self.generation;
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(async move {
                 // The page may already be gone; log and finish cleanly.
-                if let Err(error) = tab.end_interception().await {
+                if let Err(error) = tab
+                    .data()
+                    .browser
+                    .detach_tab_intercept(&tab, &hub, generation)
+                    .await
+                {
                     tracing::debug!(%error, "could not disable Fetch interception on drop");
                 }
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::time::Duration;
+
+    use serde_json::{Value, json};
+
+    use super::super::browser::Browser;
+    use super::super::mock::{Call, MockCtrl};
+    use super::Rule;
+
+    fn sent_headers(call: &Call) -> BTreeMap<String, String> {
+        call.params["headers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| {
+                (
+                    h["name"].as_str().unwrap().to_owned(),
+                    h["value"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    async fn wait_for(mock: &MockCtrl, method: &str, min_len: usize) -> Vec<Call> {
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let calls = mock.calls_to(method);
+                if calls.len() >= min_len {
+                    return calls;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("expected CDP call did not arrive in time")
+    }
+
+    fn emit_doc_request(mock: &MockCtrl, request_id: &str, session: &str) {
+        mock.emit(
+            "Fetch.requestPaused",
+            json!({
+                "requestId": request_id,
+                "resourceType": "Document",
+                "request": {
+                    "url": "https://example.test/client-hints",
+                    "method": "GET",
+                    "headers": {
+                        "Accept": "text/html",
+                        "Sec-CH-UA": "\"Chromium\"",
+                        "sec-ch-ua-platform": "\"macOS\"",
+                        "Viewport-Width": "1440"
+                    }
+                }
+            }),
+            Some(session),
+        );
+    }
+
+    fn mock_page_attach(mock: &MockCtrl, target_id: &str, session_id: &str) {
+        mock.reply(
+            "Target.getTargets",
+            json!({
+                "targetInfos": [{ "targetId": target_id, "type": "page", "url": "about:blank", "title": "" }]
+            }),
+        );
+        mock.reply("Target.attachToTarget", json!({ "sessionId": session_id }));
+        mock.reply(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({ "identifier": "1" }),
+        );
+        mock.reply("Runtime.evaluate", Value::Object(serde_json::Map::new()));
+    }
+
+    #[tokio::test]
+    async fn browser_intercept_composes_with_tab_intercept_and_survives_tab_stop() {
+        let (browser, mock) = Browser::new_mocked();
+        mock_page_attach(&mock, "T1", "S1");
+        let page = browser.default_page().await.unwrap();
+
+        let browser_handle = browser
+            .intercept(vec![
+                Rule::modify()
+                    .remove_header_prefix("sec-ch-")
+                    .remove_header("viewport-width"),
+            ])
+            .await
+            .unwrap();
+        assert_eq!(mock.calls_to("Fetch.enable").len(), 1);
+        assert_eq!(mock.calls_to("Target.setAutoAttach").len(), 1);
+
+        emit_doc_request(&mock, "R1", "S1");
+        let continued = wait_for(&mock, "Fetch.continueRequest", 1).await;
+        assert_eq!(
+            sent_headers(&continued[0]),
+            BTreeMap::from([("Accept".to_owned(), "text/html".to_owned())])
+        );
+
+        let tab_handle = page
+            .intercept(vec![
+                Rule::modify()
+                    .set_header("Sec-CH-UA", "\"Custom\"")
+                    .set_header("X-Tab", "1"),
+            ])
+            .await
+            .unwrap();
+        emit_doc_request(&mock, "R2", "S1");
+        let continued = wait_for(&mock, "Fetch.continueRequest", 2).await;
+        assert_eq!(
+            sent_headers(&continued[1]),
+            BTreeMap::from([
+                ("Accept".to_owned(), "text/html".to_owned()),
+                ("Sec-CH-UA".to_owned(), "\"Custom\"".to_owned()),
+                ("X-Tab".to_owned(), "1".to_owned()),
+            ])
+        );
+
+        tab_handle.stop().await.unwrap();
+        assert_eq!(
+            mock.calls_to("Fetch.disable").len(),
+            0,
+            "stopping per-tab rules keeps browser-wide rules active"
+        );
+        emit_doc_request(&mock, "R3", "S1");
+        let continued = wait_for(&mock, "Fetch.continueRequest", 3).await;
+        assert_eq!(
+            sent_headers(&continued[2]),
+            BTreeMap::from([("Accept".to_owned(), "text/html".to_owned())])
+        );
+
+        browser_handle.stop().await.unwrap();
+        assert_eq!(mock.calls_to("Fetch.disable").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn popup_target_auto_prepares_before_resuming_when_browser_intercept_is_active() {
+        let (browser, mock) = Browser::new_mocked();
+        mock.reply(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({ "identifier": "1" }),
+        );
+        mock.reply("Runtime.evaluate", Value::Object(serde_json::Map::new()));
+
+        let _handle = browser
+            .intercept(vec![Rule::modify().remove_header_prefix("sec-ch-")])
+            .await
+            .unwrap();
+        mock.emit(
+            "Target.attachedToTarget",
+            json!({
+                "sessionId": "S-POP",
+                "waitingForDebugger": true,
+                "targetInfo": {
+                    "targetId": "POP1",
+                    "type": "page",
+                    "openerId": "T1",
+                    "url": "https://example.test/client-hints"
+                }
+            }),
+            None,
+        );
+
+        let _resumed = wait_for(&mock, "Runtime.runIfWaitingForDebugger", 1).await;
+        let all = mock.calls();
+        let fetch_idx = all
+            .iter()
+            .position(|call| {
+                call.method == "Fetch.enable" && call.session_id.as_deref() == Some("S-POP")
+            })
+            .expect("popup must enable Fetch before resuming");
+        let resume_idx = all
+            .iter()
+            .position(|call| {
+                call.method == "Runtime.runIfWaitingForDebugger"
+                    && call.session_id.as_deref() == Some("S-POP")
+            })
+            .expect("popup must resume");
+        assert!(
+            fetch_idx < resume_idx,
+            "Fetch.enable must run before resume"
+        );
+    }
+
+    #[tokio::test]
+    async fn intercept_new_tabs_false_skips_auto_preparing_popup_targets() {
+        let (browser, mock) = Browser::new_mocked();
+        browser.set_intercept_new_tabs(false).await.unwrap();
+        let _handle = browser
+            .intercept(vec![Rule::modify().remove_header_prefix("sec-ch-")])
+            .await
+            .unwrap();
+        mock.emit(
+            "Target.attachedToTarget",
+            json!({
+                "sessionId": "S-POP",
+                "waitingForDebugger": true,
+                "targetInfo": {
+                    "targetId": "POP2",
+                    "type": "page",
+                    "openerId": "T1",
+                    "url": "https://example.test/client-hints"
+                }
+            }),
+            None,
+        );
+
+        // With `intercept_new_tabs(false)` and no plugins, `setAutoAttach` was not started;
+        // verify neither `Target.setAutoAttach` nor `Fetch.enable` was sent for the popup.
+        tokio::task::yield_now().await;
+        assert_eq!(mock.calls_to("Target.setAutoAttach").len(), 0);
+        assert_eq!(mock.calls_to("Fetch.enable").len(), 0);
+        assert!(!browser.intercept_new_tabs());
     }
 }

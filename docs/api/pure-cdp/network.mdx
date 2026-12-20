@@ -10,11 +10,17 @@ Methods are listed as `name(arguments)`, called on a `Page` unless the heading n
 
 </Note>
 
-These calls watch or change one tab's network. A trace folder and a HAR can hold cookies, full URLs and anything the page showed: keep them out of version control and out of public CI artifacts.
+These calls watch or change a tab's or browser's network. A trace folder and a HAR can hold cookies, full URLs and anything the page showed: keep them out of version control and out of public CI artifacts.
 
 ## Interception
 
-`page.intercept(rules)` starts an `Interception`. Rules run in the order you pass them. `log()` is the `Seen` requests so far (`request`, `outcome`). `stop()` ends the interception.
+Interception can be controlled at three levels:
+
+1. **Per tab:** `page.intercept(rules)` returns an `Interception` handle scoped to that single `Page`. Stopping or dropping it restores any active browser-wide rules.
+2. **Browser-wide:** `LaunchOptionsBuilder::intercept(rules)` (or `.intercept_rule(rule)`) installs rules before the first navigation, and `browser.intercept(rules).await?` returns a runtime `BrowserInterception` handle covering all attached tabs (plus new tabs while `intercept_new_tabs` is `true`). `LaunchOptionsBuilder::fallback_intercept_rule(rule)` sits underneath user rules (used by `seleniumbase-rs-stealth` for `Spoof::Off` Client Hints header stripping so it never shadows user rules).
+3. **New pages / popups:** `LaunchOptionsBuilder::intercept_new_tabs(bool)` (default `true`) and `browser.set_intercept_new_tabs(bool).await?` (`browser.intercept_new_tabs()`) control whether newly opened / `target="_blank"` popup tabs are auto-prepared with browser-wide rules **before** their first navigation request leaves Chrome.
+
+Layer priority (highest to lowest): `Page::intercept` > `Browser::intercept` > `LaunchOptionsBuilder::intercept` > `LaunchOptionsBuilder::fallback_intercept_rule`. Within each layer, rules run in order and the first match wins. Across layers, a higher-priority `block` or `fulfill` wins immediately; a lower-priority `block` or `fulfill` stays in place over a higher-priority `modify`; matching `modify` rules compose (a higher-priority `set_header` overrides a lower-priority `remove_header` / `remove_header_prefix`). `log()` returns the `Seen` requests so far (`request`, `outcome`), and `stop().await?` ends that layer's handle.
 
 A `Request` has `url`, `method`, `resource_type` and `headers`. `ResourceType` is `Document`, `Stylesheet`, `Image`, `Media`, `Font`, `Script`, `Xhr`, `Fetch`, `WebSocket` or `Other`. `Outcome` is `Blocked`, `Fulfilled`, `Modified` or `Continued`.
 
@@ -26,10 +32,14 @@ A `Rule` with no condition matches every request. Conditions combine with "and".
 | `fulfill(response)` | Answers with `response` and does not touch the network. |
 | `modify()` | Sends the request on, with the changes below. |
 | `url(glob)` | Only URLs that match `glob`. |
+| `site(host)` | Only requests whose host equals `host` or is a subdomain of `host` (ignores scheme, port, path, and query string). Call again for several sites. |
+| `origin(origin)` | Only requests matching `origin` exactly (scheme, host, and effective port). Call again for several origins. |
 | `method(method)` | Only this HTTP method. |
 | `resource_type(kind)` | Only this `ResourceType`. Call it again to allow another. |
-| `set_header(name, value)` | Sets a request header. For a `modify` rule. |
-| `remove_header(name)` | Removes a request header. |
+| `set_header(name, value)` | Sets a request header (case-insensitive; overrides `remove_header` / `remove_header_prefix`). For a `modify` rule. |
+| `remove_header(name)` | Removes a request header (case-insensitive). |
+| `remove_headers(names)` | Removes every request header named in `names` (case-insensitive). |
+| `remove_header_prefix(prefix)` | Removes every request header starting with `prefix` (ASCII case-insensitive), unless explicitly set with `set_header`. |
 | `redirect_to(url)` | Sends the request to another URL. |
 | `change_method(method)` | Changes the HTTP method. |
 | `replace_body(body)` | Replaces the request body. |

@@ -21,6 +21,8 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
+use super::super::Rule;
+use super::super::types::ColorScheme;
 use super::types::{
     BrowserSource, DEFAULT_STARTUP_TIMEOUT, ProfileMode, Proxy, Redacted, WorkerOverrides,
 };
@@ -104,6 +106,11 @@ pub(super) struct Layer {
     pub(super) host_resolver_rules: Vec<String>,
     pub(super) worker_init_scripts: Vec<String>,
     pub(super) worker_overrides: Option<WorkerOverrides>,
+    pub(super) intercept_rules: Vec<Rule>,
+    pub(super) fallback_intercept_rules: Vec<Rule>,
+    pub(super) intercept_new_tabs: Option<bool>,
+    pub(super) init_scripts: Vec<String>,
+    pub(super) color_scheme: Option<ColorScheme>,
     /// Plugins named rather than built, added to the set by `resolve`.
     #[cfg(feature = "plugins")]
     pub(super) selection: crate::base::plugins::PluginSelection,
@@ -164,6 +171,14 @@ impl Layer {
             host_resolver_rules: joined(lower.host_resolver_rules, self.host_resolver_rules),
             worker_init_scripts: joined(lower.worker_init_scripts, self.worker_init_scripts),
             worker_overrides: self.worker_overrides.or(lower.worker_overrides),
+            intercept_rules: joined(self.intercept_rules, lower.intercept_rules),
+            fallback_intercept_rules: joined(
+                self.fallback_intercept_rules,
+                lower.fallback_intercept_rules,
+            ),
+            intercept_new_tabs: self.intercept_new_tabs.or(lower.intercept_new_tabs),
+            init_scripts: joined(lower.init_scripts, self.init_scripts),
+            color_scheme: self.color_scheme.or(lower.color_scheme),
             #[cfg(feature = "plugins")]
             selection,
         }
@@ -406,6 +421,11 @@ pub(super) struct AssembledOptions {
     pub(super) host_resolver_rules: Vec<String>,
     pub(super) worker_init_scripts: Vec<String>,
     pub(super) worker_overrides: Option<WorkerOverrides>,
+    pub(super) intercept_rules: Vec<Rule>,
+    pub(super) fallback_intercept_rules: Vec<Rule>,
+    pub(super) intercept_new_tabs: bool,
+    pub(super) init_scripts: Vec<String>,
+    pub(super) color_scheme: Option<ColorScheme>,
     pub(super) disable_features: Vec<String>,
     pub(super) enable_features: Vec<String>,
     pub(super) disable_quic: bool,
@@ -562,6 +582,11 @@ impl Layers {
             host_resolver_rules,
             worker_init_scripts,
             worker_overrides,
+            intercept_rules,
+            fallback_intercept_rules,
+            intercept_new_tabs,
+            init_scripts,
+            color_scheme,
             ..
         } = merged;
 
@@ -607,6 +632,11 @@ impl Layers {
             host_resolver_rules,
             worker_init_scripts,
             worker_overrides,
+            intercept_rules,
+            fallback_intercept_rules,
+            intercept_new_tabs: intercept_new_tabs.unwrap_or(true),
+            init_scripts,
+            color_scheme,
             disable_features,
             enable_features,
             disable_quic: false,

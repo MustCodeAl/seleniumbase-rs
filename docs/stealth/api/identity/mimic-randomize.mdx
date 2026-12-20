@@ -81,7 +81,7 @@ Variants: `Specimen::Build(Build)`, `Specimen::Machine(Machine)`, `Specimen::Pla
 | `pub fn edge_user_agent(platform: &str, major: u32) -> String` | Desktop Edge User-Agent appending `Edg/{major}.0.0.0` to Chrome's UA template. |
 | `pub fn edge_user_agent_for_os(os: OsType, major: u32) -> String` | Edge User-Agent across desktop (`Edg/`), Android (`EdgA/`), and iOS (`EdgiOS/`). |
 | `pub fn firefox_user_agent(os: OsType, major: u32) -> String` | Firefox User-Agent across desktop (`Gecko/20100101`), Android, and iOS (`FxiOS/`). |
-| `pub const fn gecko_oscpu(os: OsType) -> Option<&'static str>` | `navigator.oscpu` for desktop/Android Firefox (`None` on `OsType::Ios`). |
+| `pub const fn gecko_oscpu(os: OsType) -> Option<&'static str>` | `navigator.oscpu` for desktop/Android Firefox (`None` on `OsType::Ios`). Converts directly into `Spoof<String>` (`None` becomes `Spoof::Natural`, `Some(v)` becomes `Spoof::Value(v)`), so `.oscpu(gecko_oscpu(OsType::Windows))` works without unwrapping. |
 | `pub const fn gecko_build_id() -> &'static str` | Frozen Firefox `navigator.buildID` (`"20181001000000"`). |
 | `pub fn chromium_hints(major: u32) -> ClientHints` | Brand list (`Not?A?Brand` GREASE + `Chromium` + `Google Chrome`) and known full version for `major`. |
 | `pub fn edge_hints(major: u32) -> ClientHints` | Microsoft Edge `ClientHints` renaming `Google Chrome` to `Microsoft Edge` with `{major}.0.0.0` full version. |

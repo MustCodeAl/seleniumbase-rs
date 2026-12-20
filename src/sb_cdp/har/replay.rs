@@ -4,7 +4,8 @@ use std::path::Path;
 
 use base64::Engine as _;
 
-use super::super::intercept::{Interception, Response, Rule, Seen};
+use super::super::browser::Browser;
+use super::super::intercept::{BrowserInterception, Interception, Response, Rule, Seen};
 use super::super::page::Page;
 use super::model::{Har, HarEntry};
 use crate::error::{ErrorKind, SeleniumBaseError};
@@ -63,12 +64,18 @@ impl HarReplayOptions {
     }
 }
 
-/// An active HAR replay session on a [`Page`].
+#[derive(Debug)]
+enum ReplayHandle {
+    Tab(Interception),
+    Browser(BrowserInterception),
+}
+
+/// An active HAR replay session on a [`Page`] or [`Browser`].
 ///
 /// Stops replaying when [`stop`](Self::stop)ped or dropped.
 #[derive(Debug)]
 pub struct HarReplayer {
-    interception: Interception,
+    handle: ReplayHandle,
     entry_count: usize,
 }
 
@@ -82,7 +89,10 @@ impl HarReplayer {
     /// Snapshot of requests seen so far while replaying.
     #[must_use]
     pub fn log(&self) -> Vec<Seen> {
-        self.interception.log()
+        match &self.handle {
+            ReplayHandle::Tab(interception) => interception.log(),
+            ReplayHandle::Browser(interception) => interception.log(),
+        }
     }
 
     /// Stops HAR replay and detaches request interception.
@@ -91,7 +101,10 @@ impl HarReplayer {
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if disabling Fetch fails.
     pub async fn stop(self) -> Result<(), SeleniumBaseError> {
-        self.interception.stop().await
+        match self.handle {
+            ReplayHandle::Tab(interception) => interception.stop().await,
+            ReplayHandle::Browser(interception) => interception.stop().await,
+        }
     }
 }
 
@@ -117,17 +130,10 @@ impl Page {
         har: &Har,
         options: HarReplayOptions,
     ) -> Result<HarReplayer, SeleniumBaseError> {
-        let (mut rules, entry_count) = build_replay_rules(har, &options)?;
-        match options.unmatched {
-            HarUnmatchedPolicy::Fallback => {}
-            HarUnmatchedPolicy::Abort => rules.push(Rule::block()),
-            HarUnmatchedPolicy::NotFound => {
-                rules.push(Rule::fulfill(Response::new(404, "Not Found")));
-            }
-        }
+        let (rules, entry_count) = build_replay_rules_with_policy(har, &options)?;
         let interception = self.intercept(rules).await?;
         Ok(HarReplayer {
-            interception,
+            handle: ReplayHandle::Tab(interception),
             entry_count,
         })
     }
@@ -145,10 +151,80 @@ impl Page {
         path: impl AsRef<Path>,
         options: HarReplayOptions,
     ) -> Result<HarReplayer, SeleniumBaseError> {
-        let raw = tokio::fs::read_to_string(path.as_ref()).await?;
-        let har = Har::from_json(&raw)?;
+        let har = load_har_file(path).await?;
         self.replay_har_with(&har, options).await
     }
+}
+
+impl Browser {
+    /// Replays recorded responses from `har` across all attached tabs (and
+    /// newly opened / `target="_blank"` popups while
+    /// [`intercept_new_tabs`](Self::intercept_new_tabs) is `true`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Parse`](crate::ErrorKind::Parse) if a base64 HAR body is malformed, or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling request interception fails.
+    pub async fn replay_har(&self, har: &Har) -> Result<HarReplayer, SeleniumBaseError> {
+        self.replay_har_with(har, HarReplayOptions::default()).await
+    }
+
+    /// Replays recorded responses from `har` across the browser with custom
+    /// [`HarReplayOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Parse`](crate::ErrorKind::Parse) if a base64 HAR body is malformed, or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling request interception fails.
+    pub async fn replay_har_with(
+        &self,
+        har: &Har,
+        options: HarReplayOptions,
+    ) -> Result<HarReplayer, SeleniumBaseError> {
+        let (rules, entry_count) = build_replay_rules_with_policy(har, &options)?;
+        let interception = self.intercept(rules).await?;
+        Ok(HarReplayer {
+            handle: ReplayHandle::Browser(interception),
+            entry_count,
+        })
+    }
+
+    /// Loads a `.har` file from `path` and replays it across the browser with `options`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if reading `path` fails,
+    /// [`ErrorKind::Json`](crate::ErrorKind::Json) if the file is not valid HAR JSON,
+    /// [`ErrorKind::Parse`](crate::ErrorKind::Parse) if a base64 body is malformed, or
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling interception fails.
+    pub async fn replay_har_file(
+        &self,
+        path: impl AsRef<Path>,
+        options: HarReplayOptions,
+    ) -> Result<HarReplayer, SeleniumBaseError> {
+        let har = load_har_file(path).await?;
+        self.replay_har_with(&har, options).await
+    }
+}
+
+async fn load_har_file(path: impl AsRef<Path>) -> Result<Har, SeleniumBaseError> {
+    let raw = tokio::fs::read_to_string(path.as_ref()).await?;
+    Har::from_json(&raw)
+}
+
+fn build_replay_rules_with_policy(
+    har: &Har,
+    options: &HarReplayOptions,
+) -> Result<(Vec<Rule>, usize), SeleniumBaseError> {
+    let (mut rules, entry_count) = build_replay_rules(har, options)?;
+    match options.unmatched {
+        HarUnmatchedPolicy::Fallback => {}
+        HarUnmatchedPolicy::Abort => rules.push(Rule::block()),
+        HarUnmatchedPolicy::NotFound => {
+            rules.push(Rule::fulfill(Response::new(404, "Not Found")));
+        }
+    }
+    Ok((rules, entry_count))
 }
 
 fn build_replay_rules(

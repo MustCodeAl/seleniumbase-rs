@@ -29,21 +29,27 @@ its own:
 
 ```rust,ignore src/main.rs
 use seleniumbase_rs::sb_cdp::{Browser, ContextOptions, LaunchOptions, Proxy};
+use seleniumbase_rs::tokio;
 
-// One proxy for the whole browser.
-let browser = Browser::launch(
-    LaunchOptions::builder()
-        .proxy("alice:s3cret@proxy.example.com:8080")
-        .build()?,
-)
-.await?;
+#[tokio::main]
+async fn main() -> seleniumbase_rs::Result<()> {
+    // One proxy for the whole browser.
+    let browser = Browser::launch(
+        LaunchOptions::builder()
+            .proxy("alice:s3cret@proxy.example.com:8080")
+            .build()?,
+    )
+    .await?;
 
-// Or a different proxy for each isolated context.
-let options = ContextOptions::new()
-    .proxy(Proxy::parse("bob:hunter2@other.example.com:1080")?)
-    .bypass("*.internal.example.com");
-let context = browser.new_context_with(options).await?;
-let page = context.new_page_at("https://example.com").await?;
+    // Or a different proxy for each isolated context.
+    let options = ContextOptions::new()
+        .proxy(Proxy::parse("bob:hunter2@other.example.com:1080")?)
+        .bypass("*.internal.example.com");
+    let context = browser.new_context_with(options).await?;
+    let _page = context.new_page_at("https://example.com").await?;
+    browser.close().await?;
+    Ok(())
+}
 ```
 
 </Tab>

@@ -6,6 +6,35 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::base::net::{Point, Rect, SelectBy};
 
+/// The colour scheme a page's `prefers-color-scheme` media query reports.
+///
+/// Chrome's own setting decides it unless
+/// `Emulation::color_scheme` or `Browser::set_color_scheme` overrides it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum ColorScheme {
+    /// Light color scheme (`prefers-color-scheme: light`).
+    Light,
+    /// Dark color scheme (`prefers-color-scheme: dark`).
+    Dark,
+    /// No preference (`prefers-color-scheme: no-preference`, clears override).
+    #[default]
+    NoPreference,
+}
+
+impl ColorScheme {
+    /// The CSS `prefers-color-scheme` media feature value, or `""` to clear.
+    #[must_use]
+    pub const fn media_value(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+            Self::NoPreference => "",
+        }
+    }
+}
+
 /// The display a page is shown on (`window.screen`), in CSS pixels.
 ///
 /// This describes the monitor, not the browser window: for a window, see
@@ -255,7 +284,7 @@ pub(crate) const HELPER_JS: &str = include_str!("helper.js");
 pub(crate) const DEFAULT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(7);
 
 /// Makes every `RTCPeerConnection` relay-only and drops its STUN servers.
-pub(super) const RELAY_ONLY_SHIM: &str = r"(() => {
+pub(crate) const RELAY_ONLY_SHIM: &str = r"(() => {
   if (window.__sbWebRtcShield || !window.RTCPeerConnection) return;
   window.__sbWebRtcShield = true;
   const Native = window.RTCPeerConnection;

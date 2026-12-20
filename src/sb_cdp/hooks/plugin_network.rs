@@ -63,7 +63,9 @@ use tokio::task::JoinHandle;
 
 use super::client::{CdpEvent, Client, Events};
 use super::core::BrowserCore;
-use super::intercept_types::{self, FetchRouter, Outcome, Request, ResourceType, Rule, Seen};
+use super::intercept_types::{
+    self, FetchRouter, InterceptRules, InterceptState, Outcome, Request, ResourceType, Rule, Seen,
+};
 use super::proxy_auth::ProxyAuth;
 use super::sync::locked;
 use crate::error::SeleniumBaseError;
@@ -87,11 +89,12 @@ pub(super) async fn start_router(
     browser: &BrowserCore,
     target: &str,
     session: &str,
-) -> Result<(), SeleniumBaseError> {
+    include_browser: bool,
+) -> Result<bool, SeleniumBaseError> {
     let inner = browser.inner();
     let interest = inner.options.plugins.interest();
     if interest.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let tab = Tab {
         page: PageId::new(target),
@@ -104,10 +107,12 @@ pub(super) async fn start_router(
         inner.options.plugins.clone(),
         interest,
         tab,
+        Arc::clone(&inner.intercept),
+        include_browser,
     )
     .await?;
     locked(&inner.routers).insert(session.to_owned(), router);
-    Ok(())
+    Ok(true)
 }
 
 /// Which tab a router serves.
@@ -134,6 +139,8 @@ pub(super) struct NetRouter {
     set: PluginSet,
     interest: NetworkInterest,
     tab: Tab,
+    intercept: Arc<InterceptState>,
+    include_browser: bool,
     user: Mutex<Option<User>>,
     generation: AtomicU64,
     supervisor: Mutex<Option<JoinHandle<()>>>,
@@ -146,6 +153,8 @@ impl NetRouter {
         set: PluginSet,
         interest: NetworkInterest,
         tab: Tab,
+        intercept: Arc<InterceptState>,
+        include_browser: bool,
     ) -> Result<Arc<Self>, SeleniumBaseError> {
         // Listening before enabling, so no paused request is missed.
         let events = client.events().for_session(&tab.session);
@@ -155,6 +164,8 @@ impl NetRouter {
             set,
             interest,
             tab,
+            intercept,
+            include_browser,
             user: Mutex::new(None),
             generation: AtomicU64::new(0),
             supervisor: Mutex::new(None),
@@ -226,7 +237,9 @@ impl NetRouter {
     /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
     pub(super) async fn apply(&self) -> Result<(), SeleniumBaseError> {
         let handles_auth = self.auth.handles_auth(&self.tab.session);
-        let everything = handles_auth || locked(&self.user).is_some();
+        let everything = handles_auth
+            || locked(&self.user).is_some()
+            || (self.include_browser && self.intercept.has_any_browser_wide());
         self.client
             .send(
                 "Fetch.enable",
@@ -320,9 +333,12 @@ impl NetRouter {
     async fn request_stage(&self, request_id: &str, params: &Value) {
         let request = intercept_types::parse_request(&params["request"], &params["resourceType"]);
         let user = locked(&self.user).clone();
-        let rule = user
-            .as_ref()
-            .and_then(|user| user.rules.iter().find(|rule| rule.matches(&request)));
+        let (resolved_rule, browser_entry) = self.intercept.effective_rule(
+            user.as_ref().map(|user| user.rules.as_slice()),
+            self.include_browser,
+            &request,
+        );
+        let rule = resolved_rule.as_ref();
         let view = self.view(&request);
         let mut extra = BTreeMap::new();
 
@@ -347,7 +363,12 @@ impl NetRouter {
                 .to_owned();
             self.fail(request_id).await;
             self.report_blocked(&view, &by).await;
-            record(user.as_ref(), request, Outcome::Blocked);
+            record(
+                user.as_ref(),
+                browser_entry.as_ref(),
+                request,
+                Outcome::Blocked,
+            );
             return;
         } else {
             extra = self.set.extra_headers(&view);
@@ -359,7 +380,7 @@ impl NetRouter {
         };
         let (method, answer) = intercept_types::answer(request_id, &request, rule, &extra);
         self.send(method, answer).await;
-        record(user.as_ref(), request, outcome);
+        record(user.as_ref(), browser_entry.as_ref(), request, outcome);
     }
 
     /// Why the plugins block the request, if they do. A decision that does not
@@ -555,13 +576,21 @@ impl Drop for NetRouter {
     }
 }
 
-/// Logs a request for the program's interception, if one runs.
-fn record(user: Option<&User>, request: Request, outcome: Outcome) {
-    if let Some(user) = user {
-        let mut seen = locked(&user.log);
-        if seen.len() < intercept_types::LOG_LIMIT {
-            seen.push(Seen { request, outcome });
+/// Logs a request for the active per-tab and browser-wide interceptions.
+fn record(
+    user: Option<&User>,
+    browser: Option<&InterceptRules>,
+    request: Request,
+    outcome: Outcome,
+) {
+    match (user, browser) {
+        (Some(u), Some(b)) => {
+            intercept_types::record_log(&u.log, request.clone(), outcome);
+            intercept_types::record_log(&b.log, request, outcome);
         }
+        (Some(u), None) => intercept_types::record_log(&u.log, request, outcome),
+        (None, Some(b)) => intercept_types::record_log(&b.log, request, outcome),
+        (None, None) => {}
     }
 }
 

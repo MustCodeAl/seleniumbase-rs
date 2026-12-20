@@ -25,7 +25,7 @@ Chrome DevTools engine that needs no driver at all.
 
 <!-- auto-sync:START version-summary -->
 > [!NOTE]
-> Version **`0.17.2`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.60.2`** · **5** workspace crates (**3** binaries) · **905** indexed API methods · **111** CLI commands · **195** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
+> Version **`0.17.3`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.60.2`** · **5** workspace crates (**3** binaries) · **924** indexed API methods · **111** CLI commands · **195** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
 <!-- auto-sync:END version-summary -->
 
 ## Table of contents
@@ -130,7 +130,7 @@ the getting-started guide lists the exceptions and why.
 
 ```toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.2" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.3" }
 ```
 
 For driverless Pure CDP (`sb_cdp`) and Layer 0 stealth with zero `thirtyfour` or
@@ -140,16 +140,16 @@ on the lean `seleniumbase-rs-cdp` workspace crate (`crates/cdp`):
 ```toml
 [dependencies]
 # Option A: disable WebDriver on seleniumbase-rs
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.2", default-features = false }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.3", default-features = false }
 
 # Option B: lean Pure CDP facade crate (same zero-thirtyfour dependency graph)
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.2" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.3" }
 ```
 
 Turn on optional features as you need them (see [Feature flags](#feature-flags)):
 
 ```toml
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.2", features = ["mcp-server", "s3"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.3", features = ["mcp-server", "s3"] }
 ```
 
 > [!IMPORTANT]
@@ -457,7 +457,7 @@ Playwright engine and no `playwright` feature). It uses the
 Chrome that `sb_cdp` launches.
 
 ```bash
-cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.17.2
+cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.17.3
 cargo run -p seleniumbase-rs-playwright --example playwright_mode
 ```
 

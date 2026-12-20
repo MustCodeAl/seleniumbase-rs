@@ -3,18 +3,20 @@
 use std::collections::BTreeMap;
 #[cfg(feature = "plugins")]
 use std::pin::Pin;
-#[cfg(feature = "plugins")]
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use super::sync::locked;
 #[cfg(feature = "plugins")]
 use crate::error::SeleniumBaseError;
 use base64::Engine as _;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub(super) const LOG_LIMIT: usize = 10_000;
 
 /// What kind of resource a request is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum ResourceType {
     /// An HTML document, including frames.
@@ -84,7 +86,7 @@ pub enum Outcome {
 }
 
 /// A response to serve in place of the network's.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Response {
     status: u16,
     headers: Vec<(String, String)>,
@@ -123,7 +125,7 @@ impl Response {
 }
 
 /// What a [`Rule`] does to a request it matches.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 enum Action {
     Block,
     Fulfill(Response),
@@ -131,10 +133,12 @@ enum Action {
 }
 
 /// Changes to make to a request on its way to the network.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 struct Changes {
     set_headers: BTreeMap<String, String>,
     remove_headers: Vec<String>,
+    remove_header_prefixes: Vec<String>,
     url: Option<String>,
     method: Option<String>,
     body: Option<Vec<u8>>,
@@ -144,11 +148,18 @@ struct Changes {
 ///
 /// A rule with no condition matches every request. Conditions combine with
 /// "and"; giving a resource type several times means "any of these".
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rule {
     action: Action,
+    #[serde(default)]
     url: Option<String>,
+    #[serde(default)]
+    sites: Vec<String>,
+    #[serde(default)]
+    origins: Vec<String>,
+    #[serde(default)]
     methods: Vec<String>,
+    #[serde(default)]
     types: Vec<ResourceType>,
 }
 
@@ -157,6 +168,8 @@ impl Rule {
         Self {
             action,
             url: None,
+            sites: Vec::new(),
+            origins: Vec::new(),
             methods: Vec::new(),
             types: Vec::new(),
         }
@@ -186,6 +199,36 @@ impl Rule {
     #[must_use]
     pub fn url(mut self, glob: impl Into<String>) -> Self {
         self.url = Some(glob.into());
+        self
+    }
+
+    /// Only requests whose host equals `host` or is a subdomain of `host`
+    /// (case-insensitive; ignores scheme, port, path, and query string). Repeat
+    /// for several sites.
+    ///
+    /// For example, `site("example.com")` matches `https://example.com/a` and
+    /// `http://api.example.com:8443/b`, and does not match `notexample.com` or
+    /// `evil.com?next=example.com`.
+    #[must_use]
+    pub fn site(mut self, host: impl Into<String>) -> Self {
+        let raw = host.into();
+        let normalized = normalize_site(&raw);
+        if !normalized.is_empty() {
+            self.sites.push(normalized);
+        }
+        self
+    }
+
+    /// Only requests matching `origin` exactly (scheme, host, and effective
+    /// port, e.g. `"https://example.com"` or `"http://127.0.0.1:8080"`). Repeat
+    /// for several origins.
+    #[must_use]
+    pub fn origin(mut self, origin: impl Into<String>) -> Self {
+        let raw = origin.into();
+        let normalized = normalize_origin(&raw);
+        if !normalized.is_empty() {
+            self.origins.push(normalized);
+        }
         self
     }
 
@@ -225,6 +268,26 @@ impl Rule {
         self.changes(|c| c.remove_headers.push(name.into()))
     }
 
+    /// For a [`modify`](Self::modify) rule: removes every request header named
+    /// in `names` (case-insensitive).
+    #[must_use]
+    pub fn remove_headers<I, S>(self, names: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.changes(|c| c.remove_headers.extend(names.into_iter().map(Into::into)))
+    }
+
+    /// For a [`modify`](Self::modify) rule: removes every request header whose
+    /// name starts with `prefix` (ASCII case-insensitive), unless explicitly
+    /// set with [`set_header`](Self::set_header) on this rule or a higher-priority
+    /// rule.
+    #[must_use]
+    pub fn remove_header_prefix(self, prefix: impl Into<String>) -> Self {
+        self.changes(|c| c.remove_header_prefixes.push(prefix.into()))
+    }
+
     /// For a [`modify`](Self::modify) rule: sends the request to another URL.
     #[must_use]
     pub fn redirect_to(self, url: impl Into<String>) -> Self {
@@ -246,9 +309,32 @@ impl Rule {
     /// Whether the rule applies to `request`.
     #[must_use]
     pub fn matches(&self, request: &Request) -> bool {
+        let parsed = (!self.sites.is_empty() || !self.origins.is_empty())
+            .then(|| url::Url::parse(&request.url).ok())
+            .flatten();
+        let site_ok = self.sites.is_empty()
+            || parsed
+                .as_ref()
+                .and_then(url::Url::host_str)
+                .is_some_and(|host| {
+                    let host = host.to_ascii_lowercase();
+                    self.sites.iter().any(|site| {
+                        host == *site
+                            || (host.len() > site.len()
+                                && host.ends_with(site.as_str())
+                                && host.as_bytes()[host.len() - site.len() - 1] == b'.')
+                    })
+                });
+        let origin_ok = self.origins.is_empty()
+            || parsed.as_ref().is_some_and(|url| {
+                let origin = url.origin().ascii_serialization();
+                self.origins.contains(&origin)
+            });
         self.url
             .as_deref()
             .is_none_or(|glob| glob_match(glob, &request.url))
+            && site_ok
+            && origin_ok
             && (self.methods.is_empty()
                 || self.methods.contains(&request.method.to_ascii_uppercase()))
             && (self.types.is_empty() || self.types.contains(&request.resource_type))
@@ -289,6 +375,24 @@ impl Rule {
             ),
         }
     }
+}
+
+pub(super) fn normalize_site(raw: &str) -> String {
+    let trimmed = raw.trim().trim_matches('.');
+    if let Ok(parsed) = url::Url::parse(trimmed)
+        && let Some(host) = parsed.host_str()
+    {
+        return host.trim_end_matches('.').to_ascii_lowercase();
+    }
+    trimmed.to_ascii_lowercase()
+}
+
+pub(super) fn normalize_origin(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Ok(parsed) = url::Url::parse(trimmed) {
+        return parsed.origin().ascii_serialization();
+    }
+    trimmed.trim_end_matches('/').to_ascii_lowercase()
 }
 
 /// Whether `text` matches `pattern`, where `*` matches any run of characters
@@ -377,6 +481,270 @@ pub(super) fn answer(
     }
 }
 
+/// Whether a per-tab `Fetch` hub composes browser-wide rules underneath per-tab rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum InterceptScope {
+    WithBrowserRules,
+    TabOnly,
+}
+
+impl InterceptScope {
+    pub(super) const fn includes_browser(self) -> bool {
+        matches!(self, Self::WithBrowserRules)
+    }
+
+    pub(super) const fn from_bool(include_browser: bool) -> Self {
+        if include_browser {
+            Self::WithBrowserRules
+        } else {
+            Self::TabOnly
+        }
+    }
+}
+
+/// Active browser-wide or per-tab rule set paired with its request log.
+#[derive(Debug, Clone)]
+pub(super) struct InterceptRules {
+    pub(super) rules: Arc<Vec<Rule>>,
+    pub(super) log: Arc<Mutex<Vec<Seen>>>,
+    pub(super) generation: u64,
+}
+
+/// Shared interception rules across launch, runtime browser-wide, and fallback layers.
+#[derive(Debug)]
+pub(super) struct InterceptState {
+    launch: Arc<Vec<Rule>>,
+    fallback: Mutex<Arc<Vec<Rule>>>,
+    browser: Mutex<Option<InterceptRules>>,
+    generation: AtomicU64,
+    new_tabs: AtomicBool,
+}
+
+impl InterceptState {
+    pub(super) fn new(launch: Vec<Rule>, fallback: Vec<Rule>, new_tabs: bool) -> Self {
+        Self {
+            launch: Arc::new(launch),
+            fallback: Mutex::new(Arc::new(fallback)),
+            browser: Mutex::new(None),
+            generation: AtomicU64::new(0),
+            new_tabs: AtomicBool::new(new_tabs),
+        }
+    }
+
+    pub(super) fn replace_fallback(&self, rules: Vec<Rule>) {
+        *locked(&self.fallback) = Arc::new(rules);
+    }
+
+    pub(super) fn snapshot(&self) -> (Vec<Rule>, Vec<Rule>, bool) {
+        let mut combined = (*self.launch).clone();
+        if let Some(browser) = locked(&self.browser).as_ref() {
+            combined.extend(browser.rules.iter().cloned());
+        }
+        let fallback = locked(&self.fallback).to_vec();
+        (combined, fallback, self.new_tabs())
+    }
+
+    pub(super) fn new_tabs(&self) -> bool {
+        self.new_tabs.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn configure_new_tabs(&self, enabled: bool) -> bool {
+        self.new_tabs.store(enabled, Ordering::Relaxed);
+        enabled && self.has_any_browser_wide()
+    }
+
+    pub(super) fn set_browser(&self, rules: Vec<Rule>) -> (Arc<Mutex<Vec<Seen>>>, u64) {
+        let generation = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
+        let log = Arc::new(Mutex::new(Vec::new()));
+        *locked(&self.browser) = Some(InterceptRules {
+            rules: Arc::new(rules),
+            log: Arc::clone(&log),
+            generation,
+        });
+        (log, generation)
+    }
+
+    pub(super) fn clear_browser(&self, generation: u64) -> bool {
+        let mut browser = locked(&self.browser);
+        if browser.as_ref().map(|entry| entry.generation) != Some(generation) {
+            return false;
+        }
+        *browser = None;
+        true
+    }
+
+    pub(super) fn has_any_browser_wide(&self) -> bool {
+        !self.launch.is_empty()
+            || !locked(&self.fallback).is_empty()
+            || locked(&self.browser).is_some()
+    }
+
+    pub(super) fn has_rules_for_new_tab(&self) -> bool {
+        self.new_tabs() && self.has_any_browser_wide()
+    }
+
+    pub(super) fn effective_rule(
+        &self,
+        tab_rules: Option<&[Rule]>,
+        include_browser: bool,
+        request: &Request,
+    ) -> (Option<Rule>, Option<InterceptRules>) {
+        let (browser, fallback) = if include_browser {
+            (
+                locked(&self.browser).clone(),
+                Some(Arc::clone(&locked(&self.fallback))),
+            )
+        } else {
+            (None, None)
+        };
+        let mut resolved = fallback
+            .as_deref()
+            .and_then(|rules| first_match(rules, request))
+            .cloned();
+        if include_browser && let Some(launch) = first_match(&self.launch, request) {
+            resolved = compose_rule_pair(Some(launch), resolved.as_ref());
+        }
+        if let Some(browser_rule) = browser
+            .as_ref()
+            .and_then(|entry| first_match(&entry.rules, request))
+        {
+            resolved = compose_rule_pair(Some(browser_rule), resolved.as_ref());
+        }
+        if let Some(tab) = tab_rules.and_then(|rules| first_match(rules, request)) {
+            resolved = compose_rule_pair(Some(tab), resolved.as_ref());
+        }
+        (resolved, browser)
+    }
+}
+
+/// Action to take in a WebDriver `BiDi` `network.beforeRequestSent` responder.
+pub(crate) enum BidiRuleAction {
+    Continue {
+        headers: Option<Vec<(String, String)>>,
+        url: Option<String>,
+        method: Option<String>,
+    },
+    Fail,
+    Fulfill {
+        status: u16,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    },
+}
+
+/// Resolves `rules` + `fallback` against a WebDriver `BiDi` request without touching CDP types.
+pub(crate) fn resolve_bidi_request(
+    rules: &[Rule],
+    fallback: &[Rule],
+    request: &Request,
+) -> BidiRuleAction {
+    let mut resolved = first_match(fallback, request).cloned();
+    if let Some(rule) = first_match(rules, request) {
+        resolved = compose_rule_pair(Some(rule), resolved.as_ref());
+    }
+    let Some(rule) = resolved else {
+        return BidiRuleAction::Continue {
+            headers: None,
+            url: None,
+            method: None,
+        };
+    };
+    match rule.action {
+        Action::Block => BidiRuleAction::Fail,
+        Action::Fulfill(response) => BidiRuleAction::Fulfill {
+            status: response.status,
+            headers: response.headers,
+            body: response.body,
+        },
+        Action::Modify(changes) => {
+            let mut headers: BTreeMap<String, String> = request
+                .headers
+                .iter()
+                .filter(|(name, _)| {
+                    !changes
+                        .set_headers
+                        .keys()
+                        .any(|set| set.eq_ignore_ascii_case(name))
+                        && !removed_header(&changes, name)
+                })
+                .map(|(name, value)| (name.clone(), value.clone()))
+                .collect();
+            headers.extend(changes.set_headers);
+            BidiRuleAction::Continue {
+                headers: Some(headers.into_iter().collect()),
+                url: changes.url,
+                method: changes.method,
+            }
+        }
+    }
+}
+
+pub(super) fn record_log(log: &Mutex<Vec<Seen>>, request: Request, outcome: Outcome) {
+    let mut seen = locked(log);
+    if seen.len() < LOG_LIMIT {
+        seen.push(Seen { request, outcome });
+    }
+}
+
+fn first_match<'a>(rules: &'a [Rule], request: &Request) -> Option<&'a Rule> {
+    rules.iter().find(|rule| rule.matches(request))
+}
+
+fn compose_rule_pair(higher: Option<&Rule>, lower: Option<&Rule>) -> Option<Rule> {
+    match (higher, lower) {
+        (None, None) => None,
+        (Some(rule), None) | (None, Some(rule)) => Some(rule.clone()),
+        (Some(high), Some(low)) => match (&high.action, &low.action) {
+            (Action::Block | Action::Fulfill(_), _) => Some(high.clone()),
+            (Action::Modify(_), Action::Block | Action::Fulfill(_)) => Some(low.clone()),
+            (Action::Modify(hc), Action::Modify(lc)) => {
+                Some(Rule::with(Action::Modify(compose_changes(hc, lc))))
+            }
+        },
+    }
+}
+
+fn compose_changes(higher: &Changes, lower: &Changes) -> Changes {
+    let mut set_headers: BTreeMap<String, String> = lower
+        .set_headers
+        .iter()
+        .filter(|(name, _)| {
+            !removed_header(higher, name)
+                && !higher
+                    .set_headers
+                    .keys()
+                    .any(|key| key.eq_ignore_ascii_case(name))
+        })
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect();
+    set_headers.extend(higher.set_headers.clone());
+
+    let mut remove_headers = lower.remove_headers.clone();
+    remove_headers.extend(higher.remove_headers.iter().cloned());
+    let mut remove_header_prefixes = lower.remove_header_prefixes.clone();
+    remove_header_prefixes.extend(higher.remove_header_prefixes.iter().cloned());
+
+    Changes {
+        set_headers,
+        remove_headers,
+        remove_header_prefixes,
+        url: higher.url.clone().or_else(|| lower.url.clone()),
+        method: higher.method.clone().or_else(|| lower.method.clone()),
+        body: higher.body.clone().or_else(|| lower.body.clone()),
+    }
+}
+
+fn removed_header(changes: &Changes, name: &str) -> bool {
+    changes
+        .remove_headers
+        .iter()
+        .any(|gone| gone.eq_ignore_ascii_case(name))
+        || changes.remove_header_prefixes.iter().any(|prefix| {
+            name.get(..prefix.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+        })
+}
+
 /// `changes` with the headers of `extra` set, except those `changes` sets or
 /// removes itself.
 fn with_extra(changes: &Changes, extra: &BTreeMap<String, String>) -> Changes {
@@ -385,8 +753,8 @@ fn with_extra(changes: &Changes, extra: &BTreeMap<String, String>) -> Changes {
         let decided = changes
             .set_headers
             .keys()
-            .chain(&changes.remove_headers)
-            .any(|own| own.eq_ignore_ascii_case(name));
+            .any(|own| own.eq_ignore_ascii_case(name))
+            || removed_header(changes, name);
         if !decided {
             merged.set_headers.insert(name.clone(), value.clone());
         }
@@ -414,13 +782,10 @@ fn modify_params(request_id: &str, request: &Request, changes: &Changes) -> Valu
         .iter()
         .filter(|(name, _)| {
             !changes
-                .remove_headers
-                .iter()
-                .any(|gone| gone.eq_ignore_ascii_case(name))
-                && !changes
-                    .set_headers
-                    .keys()
-                    .any(|set| set.eq_ignore_ascii_case(name))
+                .set_headers
+                .keys()
+                .any(|set| set.eq_ignore_ascii_case(name))
+                && !removed_header(changes, name)
         })
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
@@ -696,5 +1061,162 @@ mod tests {
             Outcome::Fulfilled
         );
         assert_eq!(Rule::modify().outcome(), Outcome::Modified);
+    }
+
+    #[test]
+    fn remove_header_prefix_and_bulk_names_strip_client_hints_case_insensitively() {
+        let mut req = request("https://a.test/", "GET", ResourceType::Document);
+        req.headers.insert("Sec-CH-UA".into(), "\"Chrome\"".into());
+        req.headers
+            .insert("sec-ch-ua-platform".into(), "\"macOS\"".into());
+        req.headers.insert("DPR".into(), "2".into());
+        req.headers.insert("Viewport-Width".into(), "1440".into());
+        req.headers.insert("RTT".into(), "50".into());
+
+        let rule = Rule::modify()
+            .remove_header_prefix("sec-ch-")
+            .remove_headers(["dpr", "viewport-width", "rtt"]);
+
+        let (method, params) = answer("R1", &req, Some(&rule), &BTreeMap::new());
+        assert_eq!(method, "Fetch.continueRequest");
+        assert_eq!(
+            sent_headers(&params),
+            BTreeMap::from([("Accept".to_owned(), "*/*".to_owned())])
+        );
+    }
+
+    #[test]
+    fn intercept_state_composes_tab_browser_launch_and_fallback_rules() {
+        let state = InterceptState::new(
+            vec![Rule::modify().set_header("X-Launch", "1")],
+            vec![
+                Rule::modify()
+                    .remove_header_prefix("sec-ch-")
+                    .remove_header("dpr"),
+            ],
+            true,
+        );
+        state.set_browser(vec![
+            Rule::modify()
+                .set_header("X-Browser", "b")
+                .remove_header("rtt"),
+        ]);
+        let tab_rules = [Rule::modify()
+            .set_header("Sec-CH-UA", "\"Custom\"")
+            .set_header("X-Tab", "t")];
+
+        let mut req = request("https://a.test/", "GET", ResourceType::Document);
+        req.headers.insert("sec-ch-ua".into(), "\"Real\"".into());
+        req.headers
+            .insert("sec-ch-ua-platform".into(), "\"macOS\"".into());
+        req.headers.insert("dpr".into(), "2".into());
+        req.headers.insert("rtt".into(), "50".into());
+
+        let (resolved, browser_entry) = state.effective_rule(Some(&tab_rules), true, &req);
+        assert!(browser_entry.is_some());
+        let extra = BTreeMap::from([
+            ("sec-ch-ua-arch".to_owned(), "arm".to_owned()),
+            ("X-Plugin".to_owned(), "p".to_owned()),
+        ]);
+        let (_, params) = answer("R1", &req, resolved.as_ref(), &extra);
+        assert_eq!(
+            sent_headers(&params),
+            BTreeMap::from([
+                ("Accept".to_owned(), "*/*".to_owned()),
+                ("Sec-CH-UA".to_owned(), "\"Custom\"".to_owned()),
+                ("X-Browser".to_owned(), "b".to_owned()),
+                ("X-Launch".to_owned(), "1".to_owned()),
+                ("X-Plugin".to_owned(), "p".to_owned()),
+                ("X-Tab".to_owned(), "t".to_owned()),
+            ])
+        );
+
+        let (skipped_browser, entry) = state.effective_rule(Some(&tab_rules), false, &req);
+        assert!(entry.is_none());
+        let (_, params) = answer("R2", &req, skipped_browser.as_ref(), &BTreeMap::new());
+        assert_eq!(
+            sent_headers(&params)
+                .get("sec-ch-ua-platform")
+                .map(String::as_str),
+            Some("\"macOS\"")
+        );
+    }
+
+    #[test]
+    fn browser_block_survives_tab_modify_while_tab_fulfill_wins() {
+        let state = InterceptState::new(Vec::new(), Vec::new(), true);
+        state.set_browser(vec![Rule::block().url("*/ads/*")]);
+        let req = request("https://a.test/ads/1", "GET", ResourceType::Script);
+
+        let (with_modify, _) =
+            state.effective_rule(Some(&[Rule::modify().set_header("X-Tab", "1")]), true, &req);
+        assert_eq!(
+            with_modify.as_ref().map(Rule::outcome),
+            Some(Outcome::Blocked)
+        );
+
+        let (with_fulfill, _) =
+            state.effective_rule(Some(&[Rule::fulfill(Response::new(204, ""))]), true, &req);
+        assert_eq!(
+            with_fulfill.as_ref().map(Rule::outcome),
+            Some(Outcome::Fulfilled)
+        );
+    }
+
+    #[test]
+    fn site_and_origin_matchers_parse_urls_strictly() {
+        let site_rule = Rule::block().site("Example.COM").site("cdn.other.test");
+        assert!(site_rule.matches(&request(
+            "https://example.com/a",
+            "GET",
+            ResourceType::Fetch
+        )));
+        assert!(site_rule.matches(&request(
+            "http://api.example.com:8443/b?q=1",
+            "GET",
+            ResourceType::Fetch
+        )));
+        assert!(site_rule.matches(&request(
+            "https://sub.cdn.other.test/asset.js",
+            "GET",
+            ResourceType::Script
+        )));
+        assert!(!site_rule.matches(&request(
+            "https://notexample.com/",
+            "GET",
+            ResourceType::Fetch
+        )));
+        assert!(!site_rule.matches(&request(
+            "https://evil.test/?next=example.com",
+            "GET",
+            ResourceType::Fetch
+        )));
+
+        let origin_rule = Rule::block().origin("https://example.com");
+        assert!(origin_rule.matches(&request(
+            "https://example.com/page",
+            "GET",
+            ResourceType::Document
+        )));
+        assert!(origin_rule.matches(&request(
+            "https://example.com:443/page",
+            "GET",
+            ResourceType::Document
+        )));
+        assert!(!origin_rule.matches(&request(
+            "http://example.com/page",
+            "GET",
+            ResourceType::Document
+        )));
+        assert!(!origin_rule.matches(&request(
+            "https://sub.example.com/page",
+            "GET",
+            ResourceType::Document
+        )));
+        assert!(!origin_rule.matches(&request(
+            "https://example.com:8443/page",
+            "GET",
+            ResourceType::Document
+        )));
     }
 }

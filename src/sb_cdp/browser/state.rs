@@ -8,8 +8,10 @@ use super::super::client::Events;
 use super::super::context_options::ContextRoute;
 use super::super::endpoint::DevToolsEndpoint;
 pub use super::super::handles::Browser;
+use super::super::intercept::{BrowserInterception, Rule};
 use super::super::launch::WorkerOverrides;
-use super::super::types::{PageInfo, Permission};
+use super::super::policy::BrowserPolicy;
+use super::super::types::{ColorScheme, PageInfo, Permission};
 use crate::error::SeleniumBaseError;
 
 impl Browser {
@@ -213,5 +215,147 @@ impl Browser {
         overrides: WorkerOverrides,
     ) -> Result<(), SeleniumBaseError> {
         self.core().set_worker_overrides(overrides).await
+    }
+
+    /// Starts browser-wide request interception across all currently attached
+    /// tabs and (while [`intercept_new_tabs`](Self::intercept_new_tabs) is
+    /// `true`) newly opened / `target="_blank"` popup tabs.
+    ///
+    /// Per-tab [`Page::intercept`](crate::sb_cdp::Page::intercept) rules layer on top of
+    /// these rules, and `LaunchOptionsBuilder::fallback_intercept_rule` rules
+    /// sit underneath them. Stopping or dropping the returned handle removes
+    /// only this runtime rule set.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling
+    /// `Target.setAutoAttach` or `Fetch.enable` fails.
+    pub async fn intercept(
+        &self,
+        rules: Vec<Rule>,
+    ) -> Result<BrowserInterception, SeleniumBaseError> {
+        let (log, generation) = self.core().install_browser_intercept(rules).await?;
+        Ok(BrowserInterception::new(
+            self.core().clone(),
+            generation,
+            log,
+        ))
+    }
+
+    /// Whether browser-wide interception rules automatically apply to newly
+    /// opened / `target="_blank"` popup tabs before their first navigation.
+    #[must_use]
+    pub fn intercept_new_tabs(&self) -> bool {
+        self.core().intercept_new_tabs()
+    }
+
+    /// Enables or disables automatic browser-wide interception on newly opened
+    /// / `target="_blank"` popup tabs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling
+    /// `Target.setAutoAttach` fails when turning this on with active rules.
+    pub async fn set_intercept_new_tabs(&self, enabled: bool) -> Result<(), SeleniumBaseError> {
+        self.core().set_intercept_new_tabs(enabled).await
+    }
+
+    /// Installs a JavaScript init script evaluated before page scripts across
+    /// all currently open tabs and every future tab or popup.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling
+    /// auto-attach or registering the script fails.
+    pub async fn add_init_script(&self, source: impl AsRef<str>) -> Result<u64, SeleniumBaseError> {
+        self.core().add_init_script(source.as_ref()).await
+    }
+
+    /// Installs a browser-wide init script guarded to run only on documents
+    /// whose hostname equals `host` or is a subdomain of `host`.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`add_init_script`](Self::add_init_script).
+    pub async fn add_init_script_for_site(
+        &self,
+        host: impl AsRef<str>,
+        source: impl AsRef<str>,
+    ) -> Result<u64, SeleniumBaseError> {
+        let wrapped = super::super::core::wrap_site_init_script(host.as_ref(), source.as_ref());
+        self.core().add_init_script(&wrapped).await
+    }
+
+    /// Installs a browser-wide init script guarded to run only on documents
+    /// matching `origin` exactly (scheme, host, and effective port).
+    ///
+    /// # Errors
+    ///
+    /// Same as [`add_init_script`](Self::add_init_script).
+    pub async fn add_init_script_for_origin(
+        &self,
+        origin: impl AsRef<str>,
+        source: impl AsRef<str>,
+    ) -> Result<u64, SeleniumBaseError> {
+        let wrapped = super::super::core::wrap_origin_init_script(origin.as_ref(), source.as_ref());
+        self.core().add_init_script(&wrapped).await
+    }
+
+    /// Removes a browser-wide init script returned by
+    /// [`add_init_script`](Self::add_init_script) (or its `_for_site` /
+    /// `_for_origin` siblings) from open tabs and future tabs/popups.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if removing the script fails.
+    pub async fn remove_init_script(&self, id: u64) -> Result<(), SeleniumBaseError> {
+        self.core().remove_init_script(id).await
+    }
+
+    /// Applies `prefers-color-scheme` emulation across all open tabs and
+    /// future tabs/popups (`Emulation.setEmulatedMedia`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
+    pub async fn set_color_scheme(&self, scheme: ColorScheme) -> Result<(), SeleniumBaseError> {
+        self.core().set_color_scheme(scheme).await
+    }
+
+    /// Makes WebRTC relay-only across all open tabs and future tabs/popups.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
+    pub async fn shield_webrtc(&self) -> Result<(), SeleniumBaseError> {
+        self.core().shield_webrtc().await
+    }
+
+    /// Exports the browser's current reusable [`BrowserPolicy`] (launch plus
+    /// active runtime interception rules, fallback rules, `intercept_new_tabs`,
+    /// init scripts, `color_scheme`, `shield_webrtc`, and `ad_block`).
+    #[must_use]
+    pub fn export_policy(&self) -> BrowserPolicy {
+        self.core().export_policy()
+    }
+
+    /// Applies a [`BrowserPolicy`] to all open tabs and future tabs/popups.
+    ///
+    /// Returns `Some(BrowserInterception)` when `policy.intercept_rules` is
+    /// non-empty; dropping or stopping that handle removes only the runtime
+    /// interception rules.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling
+    /// auto-attach, scripts, emulation, or interception fails.
+    pub async fn apply_policy(
+        &self,
+        policy: &BrowserPolicy,
+    ) -> Result<Option<BrowserInterception>, SeleniumBaseError> {
+        let installed = self.core().apply_policy(policy).await?;
+        Ok(installed.map(|(log, generation)| {
+            BrowserInterception::new(self.core().clone(), generation, log)
+        }))
     }
 }

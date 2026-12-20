@@ -27,6 +27,7 @@ use super::core::{
     BrowserCore, ContextCore, ContextTarget, DEFAULT_DOWNLOAD_DIR, GRACEFUL_CLOSE, HelperInjection,
     LOCAL_HOST, TabCore, TargetKind, devtools_authority,
 };
+use super::intercept_types::InterceptScope;
 use super::launch::{LaunchOptions, Proxy, launch};
 #[cfg(feature = "plugins")]
 use super::plugin_hooks::{refused, service_workers};
@@ -41,16 +42,44 @@ use crate::base::plugin_timer::TokioTimer;
 use crate::base::urls::normalize_page_url;
 use crate::error::{ErrorKind, SeleniumBaseError};
 
-/// Enables tab protocol domains, injects helpers, and installs plugin network/hooks.
+/// Drop guard clearing `preparing_pages` and notifying waiters on exit.
+struct PrepareGuard<'a> {
+    browser: &'a BrowserCore,
+    target: &'a str,
+}
+
+impl Drop for PrepareGuard<'_> {
+    fn drop(&mut self) {
+        self.browser.finish_page_prepare(self.target);
+    }
+}
+
+/// Enables tab protocol domains, injects helpers, and installs plugin network/interception/hooks.
 async fn prepare_session(
     browser: &BrowserCore,
     target: &str,
     session: &str,
     injection: HelperInjection,
+    include_browser_intercept: bool,
 ) -> Result<(), SeleniumBaseError> {
     browser.prepare_base_session(session, injection).await?;
     #[cfg(feature = "plugins")]
-    super::plugin_network::start_router(browser, target, session).await?;
+    let router_started =
+        super::plugin_network::start_router(browser, target, session, include_browser_intercept)
+            .await?;
+    #[cfg(not(feature = "plugins"))]
+    let router_started = false;
+    if !router_started && browser.wants_tab_intercept(include_browser_intercept) {
+        let tab = TabCore::new(
+            browser.clone(),
+            target.into(),
+            session.into(),
+            DEFAULT_TIMEOUT,
+        );
+        browser
+            .ensure_tab_intercept(&tab, InterceptScope::from_bool(include_browser_intercept))
+            .await?;
+    }
     #[cfg(feature = "plugins")]
     {
         let tab = TabCore::new(
@@ -62,8 +91,59 @@ async fn prepare_session(
         let plugin_tab = PluginTab::new(tab);
         super::plugin_hooks::on_page_created(&browser.inner().options.plugins, &plugin_tab).await?;
     };
-    #[cfg(not(feature = "plugins"))]
-    let _ = target;
+    Ok(())
+}
+
+/// Prepares a newly auto-attached `page` target before it resumes from `waitForDebuggerOnStart`.
+pub(super) async fn prepare_auto_attached_page(
+    browser: &BrowserCore,
+    target: &str,
+    session: &str,
+    include_browser_intercept: bool,
+    browser_context_id: Option<&str>,
+) -> Result<(), SeleniumBaseError> {
+    if browser.claim_page_prepare(target).await.is_some() {
+        return Ok(());
+    }
+    let _guard = PrepareGuard { browser, target };
+    if let Some(context_id) = browser_context_id {
+        #[cfg(feature = "plugins")]
+        locked(&browser.inner().tab_contexts).insert(target.to_owned(), context_id.to_owned());
+        if let Some(credentials) = browser.context_route(context_id).and_then(|route| {
+            route
+                .proxy
+                .credentials()
+                .map(|(u, p)| (u.to_owned(), p.to_owned()))
+        }) {
+            browser.inner().auth.register(session, credentials);
+            browser.ensure_proxy_auth();
+        }
+    }
+    prepare_session(
+        browser,
+        target,
+        session,
+        HelperInjection::Eager,
+        include_browser_intercept,
+    )
+    .await?;
+    #[cfg(any(feature = "webdriver", test))]
+    {
+        let auth = browser.proxy_auth();
+        if (auth.has_launch_credentials() || auth.handles_auth(session))
+            && auth.claim_target(target)
+            && let Err(error) = browser.enable_tab_proxy_login(session).await
+        {
+            tracing::warn!(
+                target,
+                session,
+                %error,
+                "a tab's proxy login could not be turned on: {error}",
+            );
+        }
+    }
+    browser.note_page(target);
+    locked(&browser.inner().sessions).insert(target.to_owned(), session.into());
     Ok(())
 }
 
@@ -73,10 +153,13 @@ async fn session_for(
     id: &str,
     injection: HelperInjection,
 ) -> Result<Arc<str>, SeleniumBaseError> {
-    let known = locked(&browser.inner().sessions).get(id).cloned();
-    if let Some(session) = known {
+    if let Some(session) = browser.claim_page_prepare(id).await {
         return Ok(session);
     }
+    let _guard = PrepareGuard {
+        browser,
+        target: id,
+    };
     let session: Arc<str> = if browser.inner().client.is_channel() {
         if id != CHANNEL_TARGET {
             return Err(SeleniumBaseError::cdp_driver(format!(
@@ -96,7 +179,8 @@ async fn session_for(
             .ok_or_else(|| SeleniumBaseError::cdp_driver("attach returned no sessionId"))?
             .into()
     };
-    prepare_session(browser, id, &session, injection).await?;
+    let include_browser = browser.includes_browser_intercept(id);
+    prepare_session(browser, id, &session, injection, include_browser).await?;
     browser.note_page(id);
     locked(&browser.inner().sessions).insert(id.to_owned(), Arc::clone(&session));
     Ok(session)
@@ -458,9 +542,7 @@ async fn start_core(core: &BrowserCore) -> Result<(), SeleniumBaseError> {
     if core.inner().auth.has_launch_credentials() {
         core.ensure_proxy_auth();
     }
-    if !core.inner().options.worker_init_scripts.is_empty()
-        || core.inner().options.worker_overrides.is_some()
-    {
+    if core.wants_browser_auto_attach() {
         core.ensure_target_auto_attach().await?;
     }
     for dir in &core.inner().options.extensions {
