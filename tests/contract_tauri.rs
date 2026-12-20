@@ -17,7 +17,6 @@
 //! crate with `default-features = false`.
 
 use std::fmt::Debug;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -190,11 +189,10 @@ async fn the_calls_the_plugin_makes(
 /// with the library's id, and the answer put into the inbox completes it.
 #[tokio::test]
 async fn a_command_leaves_through_the_transport_and_is_answered_through_the_inbox() {
-    let sent: Arc<Mutex<Vec<CdpRequest>>> = Arc::default();
-    let log = Arc::clone(&sent);
+    let (sent_tx, mut sent_rx) = tokio::sync::mpsc::unbounded_channel::<CdpRequest>();
     let (browser, inbox) =
         Browser::over_channel(move |request: CdpRequest| -> Result<(), TransportError> {
-            log.lock().unwrap().push(request);
+            let _ = sent_tx.send(request);
             Ok(())
         });
     let call = {
@@ -208,12 +206,10 @@ async fn a_command_leaves_through_the_transport_and_is_answered_through_the_inbo
                 .await
         })
     };
-    let request = loop {
-        if let Some(request) = sent.lock().unwrap().first().cloned() {
-            break request;
-        }
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    };
+    let request = sent_rx
+        .recv()
+        .await
+        .expect("command left through transport");
     assert_eq!(request.method, "Emulation.setTimezoneOverride");
     assert_eq!(request.params, json!({ "timezoneId": "Asia/Tokyo" }));
     assert_eq!(
@@ -228,11 +224,10 @@ async fn a_command_leaves_through_the_transport_and_is_answered_through_the_inbo
 /// The plugin's tests expect an error that names the command and carries the browser's message.
 #[tokio::test]
 async fn a_refused_command_carries_its_name_and_the_browsers_message() {
-    let sent: Arc<Mutex<Vec<CdpRequest>>> = Arc::default();
-    let log = Arc::clone(&sent);
+    let (sent_tx, mut sent_rx) = tokio::sync::mpsc::unbounded_channel::<CdpRequest>();
     let (browser, inbox) =
         Browser::over_channel(move |request: CdpRequest| -> Result<(), TransportError> {
-            log.lock().unwrap().push(request);
+            let _ = sent_tx.send(request);
             Ok(())
         });
     let call = {
@@ -246,12 +241,10 @@ async fn a_refused_command_carries_its_name_and_the_browsers_message() {
                 .await
         })
     };
-    let request = loop {
-        if let Some(request) = sent.lock().unwrap().first().cloned() {
-            break request;
-        }
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    };
+    let request = sent_rx
+        .recv()
+        .await
+        .expect("command left through transport");
 
     inbox.respond(request.id, Err("Invalid timezone ID".to_owned()));
 
@@ -264,20 +257,20 @@ async fn a_refused_command_carries_its_name_and_the_browsers_message() {
 /// browser knows.
 #[tokio::test]
 async fn a_closed_inbox_fails_what_waits_and_disconnects_the_browser() {
-    let sent: Arc<Mutex<Vec<CdpRequest>>> = Arc::default();
-    let log = Arc::clone(&sent);
+    let (sent_tx, mut sent_rx) = tokio::sync::mpsc::unbounded_channel::<CdpRequest>();
     let (browser, inbox) =
         Browser::over_channel(move |request: CdpRequest| -> Result<(), TransportError> {
-            log.lock().unwrap().push(request);
+            let _ = sent_tx.send(request);
             Ok(())
         });
     let call = {
         let browser = browser.clone();
         tokio::spawn(async move { browser.execute("Page.enable", json!({})).await })
     };
-    while sent.lock().unwrap().is_empty() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    let _request = sent_rx
+        .recv()
+        .await
+        .expect("command left through transport");
 
     inbox.close();
 

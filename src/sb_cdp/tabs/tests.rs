@@ -26,9 +26,8 @@ mod attach_tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let silent = tokio::spawn(async move {
-            let (stream, _) = listener.accept().await.unwrap();
-            tokio::time::sleep(Duration::from_secs(30)).await;
-            drop(stream);
+            let (_stream, _) = listener.accept().await.unwrap();
+            std::future::pending::<()>().await;
         });
         let options = LaunchOptions::builder()
             .startup_timeout(Duration::from_millis(300))

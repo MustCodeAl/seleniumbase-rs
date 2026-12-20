@@ -36,12 +36,14 @@ mod base_case_tests {
     async fn skipping_the_js_waits_returns_before_asking_the_page() {
         // Without a browser the page cannot be asked, so a wait that did ask
         // would run to its timeout and fail.
-        let started = std::time::Instant::now();
-        case(RunSettings::builder().skip_js_waits(true).build())
-            .wait_for_ready_state_complete()
-            .await
-            .expect("skipped");
-        assert!(started.elapsed() < Duration::from_secs(1));
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            case(RunSettings::builder().skip_js_waits(true).build())
+                .wait_for_ready_state_complete(),
+        )
+        .await
+        .expect("returned without waiting")
+        .expect("skipped");
     }
 
     #[cfg(feature = "webdriver")]

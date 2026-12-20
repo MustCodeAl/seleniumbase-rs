@@ -5455,7 +5455,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs"
-version = "0.17.5"
+version = "0.17.6"
 dependencies = [
  "anstream",
  "argon2",
@@ -5530,14 +5530,14 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-cdp"
-version = "0.17.5"
+version = "0.17.6"
 dependencies = [
  "seleniumbase-rs",
 ]
 
 [[package]]
 name = "seleniumbase-rs-cli"
-version = "0.17.5"
+version = "0.17.6"
 dependencies = [
  "anstream",
  "anstyle",
@@ -5565,7 +5565,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-own-imports"
-version = "0.17.5"
+version = "0.17.6"
 dependencies = [
  "rstest-bdd",
  "seleniumbase-rs",
@@ -5573,7 +5573,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-playwright"
-version = "0.17.5"
+version = "0.17.6"
 dependencies = [
  "rustwright",
  "seleniumbase-rs",

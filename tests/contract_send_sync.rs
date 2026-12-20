@@ -29,6 +29,12 @@ const _: fn() = || {
     assert_debug::<seleniumbase_rs::CdpNode>();
 };
 
+#[cfg(feature = "webdriver")]
+const _: fn() = || {
+    assert_send_sync::<seleniumbase_rs::WebDriverBidiPolicyHandle>();
+    assert_debug::<seleniumbase_rs::WebDriverBidiPolicyHandle>();
+};
+
 #[test]
 fn the_public_handles_are_send_and_sync() {
     let config = seleniumbase_rs::BrowserConfig::default();

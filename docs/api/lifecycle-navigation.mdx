@@ -74,3 +74,4 @@ WebDriver BiDi provides bidirectional event streaming and network interception a
 | `bidi_set_locale_override(locale)` | `Result<()>` | Sets or clears (`None`) a BiDi locale override (`Option<&str>`). |
 | `bidi_set_forced_colors_mode_theme_override(theme)` | `Result<()>` | Sets or clears (`None`) a BiDi `forced-colors` media theme override (`Option<ForcedColorsModeTheme>`). |
 | `bidi_continue_with_auth(request, action)` | `Result<()>` | Resolves a BiDi HTTP auth challenge (`RequestId`, `AuthAction` / `AuthCredentials`). |
+| `bidi_apply_policy(policy)` | `Result<WebDriverBidiPolicyHandle>` | Applies `init_scripts`, `shield_webrtc`, `color_scheme` (via `matchMedia` preload script), and `intercept_rules` / `fallback_intercept_rules` (`network.addIntercept` + responder task). Call `stop()` to clean up; dropping aborts the responder and spawns best-effort intercept removal. Safari's `safaridriver` has no CDP/BiDi backend. |

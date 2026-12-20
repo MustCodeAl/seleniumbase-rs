@@ -15,8 +15,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::core::{wrap_origin_init_script, wrap_site_init_script};
 use super::intercept::Rule;
+use super::intercept_types::{wrap_origin_init_script, wrap_site_init_script};
 use super::types::ColorScheme;
 use crate::error::SeleniumBaseError;
 
@@ -253,5 +253,21 @@ mod tests {
         assert!(exported.intercept_new_tabs);
         assert_ne!(mock.calls_to("Emulation.setEmulatedMedia").len(), 0);
         assert_ne!(mock.calls_to("Fetch.enable").len(), 0);
+    }
+
+    #[test]
+    fn color_scheme_preload_script_handles_all_variants() {
+        let dark = ColorScheme::Dark
+            .preload_script()
+            .expect("dark emits preload script");
+        assert!(dark.contains("const want = 'dark';"));
+        assert!(dark.contains(r"prefers-color-scheme\s*:\s*(light|dark)"));
+
+        let light = ColorScheme::Light
+            .preload_script()
+            .expect("light emits preload script");
+        assert!(light.contains("const want = 'light';"));
+
+        assert_eq!(ColorScheme::NoPreference.preload_script(), None);
     }
 }

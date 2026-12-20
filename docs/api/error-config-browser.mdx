@@ -63,6 +63,7 @@ scripts, emulation overrides, network interception, and HTTP auth:
 | `bidi_set_geolocation_override`, `bidi_set_locale_override`, `bidi_set_forced_colors_mode_theme_override` | Apply BiDi emulation overrides (`GeolocationCoordinates`, `ForcedColorsModeTheme`). |
 | `bidi_listen_logs`, `bidi_listen_network`, `bidi_listen_requests`, `bidi_listen_responses` | Subscribe to BiDi console/log and `BidiNetworkEvent` streams (`DEFAULT_BIDI_BUFFER_SIZE`). |
 | `bidi_add_intercept`, `bidi_continue_request`, `bidi_continue_response`, `bidi_fail_request`, `bidi_continue_with_auth` | Intercept and resolve BiDi network requests and auth prompts (`InterceptGuard`, `InterceptPhase`, `RequestId`, `AuthAction`, `AuthCredentials`). |
+| `bidi_apply_policy` | Apply a reusable `BrowserPolicy` (`init_scripts`, `shield_webrtc`, `color_scheme` via `matchMedia` preload script, and `intercept_rules`/`fallback_intercept_rules` via `network.addIntercept` + responder task), returning `WebDriverBidiPolicyHandle` (`stop()` cleans up; Safari `safaridriver` has no CDP/BiDi backend). |
 
 ---
 

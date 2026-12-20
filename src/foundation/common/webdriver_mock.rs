@@ -206,6 +206,7 @@ pub struct SeenBidiCommand {
 pub struct MockBidiServer {
     url: String,
     seen: Arc<Mutex<Vec<SeenBidiCommand>>>,
+    events: tokio::sync::broadcast::Sender<Value>,
     task: tokio::task::JoinHandle<()>,
     connections: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>>,
 }
@@ -232,12 +233,15 @@ impl MockBidiServer {
         let seen_clone = Arc::clone(&seen);
         let connections = Arc::new(Mutex::new(Vec::new()));
         let connections_clone = Arc::clone(&connections);
+        let (events, _) = tokio::sync::broadcast::channel::<Value>(64);
+        let events_clone = events.clone();
         let respond: BidiResponder = Arc::new(respond);
 
         let task = tokio::spawn(async move {
             while let Ok((stream, _peer)) = listener.accept().await {
                 let seen = Arc::clone(&seen_clone);
                 let respond = Arc::clone(&respond);
+                let mut event_rx = events_clone.subscribe();
                 let conn_task = tokio::spawn(async move {
                     let ws_stream = match tokio_tungstenite::accept_async(stream).await {
                         Ok(ws_stream) => ws_stream,
@@ -247,7 +251,24 @@ impl MockBidiServer {
                         }
                     };
                     let (mut sink, mut stream) = ws_stream.split();
-                    while let Some(next_message) = stream.next().await {
+                    loop {
+                        let next_message = tokio::select! {
+                            msg = stream.next() => match msg {
+                                Some(msg) => msg,
+                                None => break,
+                            },
+                            event = event_rx.recv() => {
+                                if let Ok(payload) = event
+                                    && sink
+                                        .send(Message::Text(payload.to_string().into()))
+                                        .await
+                                        .is_err()
+                                {
+                                    break;
+                                }
+                                continue;
+                            }
+                        };
                         let message = match next_message {
                             Ok(message) => message,
                             Err(error) => {
@@ -313,9 +334,19 @@ impl MockBidiServer {
         Self {
             url: format!("ws://{address}"),
             seen,
+            events,
             task,
             connections,
         }
+    }
+
+    /// Broadcasts a BiDi wire event frame to all connected clients.
+    pub fn send_event(&self, method: &str, params: Value) {
+        let _ = self.events.send(json!({
+            "type": "event",
+            "method": method,
+            "params": params,
+        }));
     }
 
     /// WebSocket URL (`ws://127.0.0.1:<port>`) suitable for `webSocketUrl` capabilities.

@@ -1438,7 +1438,7 @@ impl LaunchOptionsBuilder {
         self.given
             .set
             .init_scripts
-            .push(super::super::core::wrap_site_init_script(
+            .push(super::super::intercept_types::wrap_site_init_script(
                 &host.into(),
                 &script.into(),
             ));
@@ -1456,7 +1456,7 @@ impl LaunchOptionsBuilder {
         self.given
             .set
             .init_scripts
-            .push(super::super::core::wrap_origin_init_script(
+            .push(super::super::intercept_types::wrap_origin_init_script(
                 &origin.into(),
                 &script.into(),
             ));

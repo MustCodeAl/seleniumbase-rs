@@ -1008,7 +1008,7 @@ mod tests {
     async fn no_browser_gives_no_segment_and_says_why() {
         let dir = tempfile::tempdir().unwrap();
         let mut cache = VersionCache::disabled();
-        let now = SystemTime::now();
+        let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
 
         let found = probe(
             &BrowserLocation::NotFound,
@@ -1049,7 +1049,7 @@ mod tests {
         );
         let chromium = bundled_browser(dir.path(), "Chromium.app", "Chromium", "154.0.1.2");
         let mut cache = VersionCache::disabled();
-        let now = SystemTime::now();
+        let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
 
         let found = probe(
             &BrowserLocation::Found(chrome.clone()),
@@ -1110,7 +1110,7 @@ mod tests {
             "155.0.8059.40",
         );
         let browser = BrowserLocation::Found(chrome);
-        let now = SystemTime::now();
+        let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
         let cases = [
             (
                 "match",
@@ -1154,7 +1154,7 @@ mod tests {
             "ChromeDriver 155.0.8059.40 (abc)",
         );
         let lookup = DriverLookup::Found(driver.clone());
-        let now = SystemTime::now();
+        let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
         let mut cache = VersionCache::open(dir.path().join("cache.json"));
 
         let found = probe(&browser, &lookup, &mut cache, now).await;
@@ -1181,7 +1181,7 @@ mod tests {
     #[tokio::test]
     async fn probe_browser_supports_firefox_edge_and_brave() {
         let dir = tempfile::tempdir().unwrap();
-        let now = SystemTime::now();
+        let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
         let mut cache = VersionCache::disabled();
 
         let firefox = bundled_browser(dir.path(), "Firefox.app", "firefox", "148.0");

@@ -282,7 +282,8 @@ impl Browser {
         host: impl AsRef<str>,
         source: impl AsRef<str>,
     ) -> Result<u64, SeleniumBaseError> {
-        let wrapped = super::super::core::wrap_site_init_script(host.as_ref(), source.as_ref());
+        let wrapped =
+            super::super::intercept_types::wrap_site_init_script(host.as_ref(), source.as_ref());
         self.core().add_init_script(&wrapped).await
     }
 
@@ -297,7 +298,10 @@ impl Browser {
         origin: impl AsRef<str>,
         source: impl AsRef<str>,
     ) -> Result<u64, SeleniumBaseError> {
-        let wrapped = super::super::core::wrap_origin_init_script(origin.as_ref(), source.as_ref());
+        let wrapped = super::super::intercept_types::wrap_origin_init_script(
+            origin.as_ref(),
+            source.as_ref(),
+        );
         self.core().add_init_script(&wrapped).await
     }
 

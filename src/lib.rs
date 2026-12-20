@@ -296,7 +296,7 @@ pub use browser::session::BrowserSession;
 #[cfg(feature = "webdriver")]
 pub use browser::session::{
     AuthAction, AuthCredentials, ForcedColorsModeTheme, GeolocationCoordinates, InterceptGuard,
-    InterceptPhase, PreloadScriptId, RequestId,
+    InterceptPhase, PreloadScriptId, RequestId, WebDriverBidiPolicyHandle,
 };
 #[cfg(feature = "webdriver")]
 #[doc(inline)]

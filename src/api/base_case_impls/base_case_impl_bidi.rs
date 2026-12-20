@@ -3,7 +3,7 @@
 
 use crate::browser::session::{
     AuthAction, BidiNetworkEvent, ForcedColorsModeTheme, GeolocationCoordinates, InterceptGuard,
-    InterceptPhase, PreloadScriptId, RequestId,
+    InterceptPhase, PreloadScriptId, RequestId, WebDriverBidiPolicyHandle,
 };
 use thirtyfour::bidi::events::{BeforeRequestSent, LogEntryAdded, ResponseCompleted};
 use tokio::sync::mpsc::Receiver;
@@ -312,34 +312,25 @@ impl BaseCase {
         self.session.bidi_continue_with_auth(request, action).await
     }
 
-    /// Applies the WebDriver BiDi-compatible portions of a reusable
-    /// [`BrowserPolicy`](crate::sb_cdp::BrowserPolicy) (`init_scripts` and
-    /// `shield_webrtc`) via `script.addPreloadScript`, returning the installed
-    /// preload script ids so they can be removed with
-    /// [`bidi_remove_preload_script`](Self::bidi_remove_preload_script).
+    /// Applies a reusable [`BrowserPolicy`](crate::sb_cdp::BrowserPolicy) over
+    /// WebDriver BiDi: installs `init_scripts`, `shield_webrtc`, and
+    /// `color_scheme` via `script.addPreloadScript`, and (when intercept rules
+    /// are present) registers a `beforeRequestSent` intercept backed by a
+    /// background responder task.
     ///
-    /// For full request interception rule execution across Firefox, Chrome,
-    /// and Edge, use `sb_cdp::Browser::apply_policy` (Chromium/CDP) or
-    /// `firefox_bidi::FirefoxBidiBrowser::apply_policy` (driverless Firefox BiDi).
+    /// Call [`WebDriverBidiPolicyHandle::stop`] to remove the intercept and
+    /// preload scripts cleanly; dropping the handle aborts the responder task
+    /// and spawns best-effort intercept removal.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::SessionNotStarted`] if no session is active.
-    /// Returns [`SeleniumBaseError`] if establishing BiDi or registering scripts fails.
+    /// Returns [`SeleniumBaseError`] if establishing BiDi or registering scripts or intercepts fails.
     pub async fn bidi_apply_policy(
         &self,
         policy: &crate::sb_cdp::BrowserPolicy,
-    ) -> Result<Vec<PreloadScriptId>, SeleniumBaseError> {
-        let mut ids = Vec::new();
-        for script in &policy.init_scripts {
-            let wrapped = format!("() => {{\n{script}\n}}");
-            ids.push(self.bidi_add_preload_script(&wrapped).await?);
-        }
-        if policy.shield_webrtc {
-            let wrapped = format!("() => {{\n{}\n}}", crate::sb_cdp::types::RELAY_ONLY_SHIM);
-            ids.push(self.bidi_add_preload_script(&wrapped).await?);
-        }
-        Ok(ids)
+    ) -> Result<WebDriverBidiPolicyHandle, SeleniumBaseError> {
+        self.session.bidi_apply_policy(policy).await
     }
 }
 
@@ -374,6 +365,8 @@ mod bidi_base_case_tests {
         assert!(matches!(sb.bidi_set_forced_colors_mode_theme_override(Some(ForcedColorsModeTheme::Dark))
             .await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
         assert!(matches!(sb.bidi_continue_with_auth(RequestId::from("req-1".to_string()), AuthAction::Default)
+            .await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
+        assert!(matches!(sb.bidi_apply_policy(&crate::sb_cdp::BrowserPolicy::new())
             .await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::SessionNotStarted) ));
     }
 

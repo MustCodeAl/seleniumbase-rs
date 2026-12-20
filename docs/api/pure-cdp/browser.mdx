@@ -85,7 +85,7 @@ A `Page` from any of these waits 7 seconds for elements unless you call `with_ti
 | `shield_webrtc()` | Turns on WebRTC relay-only shielding across all open tabs and future tabs/popups. |
 | `replay_har(har)` / `replay_har_with(har, options)` / `replay_har_file(path, options)` | Replays a HAR archive browser-wide via `Browser::intercept`, returning a `HarReplayer`. |
 | `export_policy()` | Snapshots launch + active runtime rules, fallback rules, `intercept_new_tabs`, init scripts, `color_scheme`, `shield_webrtc`, and `ad_block` into a JSON-serializable `BrowserPolicy`. |
-| `apply_policy(&policy)` | Applies a reusable `BrowserPolicy` across open tabs and future tabs/popups (also works on `FirefoxBidiBrowser::apply_policy(&policy)` and `BaseCase::bidi_apply_policy(&policy)`). |
+| `apply_policy(&policy)` | Applies a reusable `BrowserPolicy` (`init_scripts`, `color_scheme`, `shield_webrtc`, `intercept_rules`, `fallback_intercept_rules`) across open tabs and future tabs/popups. `FirefoxBidiBrowser::apply_policy(&policy)` and `BaseCase::bidi_apply_policy(&policy)` / `BrowserSession::bidi_apply_policy(&policy)` apply the same fields over WebDriver BiDi (`color_scheme` via a `matchMedia` preload script; intercepts via `network.addIntercept` + responder task). Safari's `safaridriver` exposes no CDP or BiDi backend, so policy application does not apply there. `permissions` and `download_dir` remain `BrowserContext` APIs rather than `BrowserPolicy` fields. |
 
 Per-tab downloads (`download_file`, `download_by_click`) are on [Network](/api/pure-cdp/network).
 
