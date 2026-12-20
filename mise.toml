@@ -36,6 +36,42 @@ run = "cargo fmt --all -- --check"
 description = "Auto-format all Rust workspace crates"
 run = "cargo fmt --all"
 
+[tasks.deslop]
+description = "Run deslop static checks across the workspace (non-compiling, fast)"
+run = "deslop check"
+
+[tasks.deslop-verbose]
+description = "Run deslop static checks with every finding expanded"
+run = "deslop check --verbose"
+
+[tasks.deslop-changed]
+description = "Run strict deslop static checks on uncommitted git changes"
+run = "deslop check --changed --strict"
+
+[tasks.deslop-gate]
+description = "Run full deslop gate verification and emit .deslop/receipt.json"
+run = "deslop gate --receipt .deslop/receipt.json"
+
+[tasks.deslop-inspect]
+description = "Inspect the latest .deslop/receipt.json gate receipt"
+run = "deslop inspect .deslop/receipt.json"
+
+[tasks.deslop-doctor]
+description = "Check installed toolchains and RUSTC_WRAPPER/cache conflicts"
+run = "deslop doctor"
+
+[tasks.deslop-deps]
+description = "Inspect Cargo.lock for duplicate crates, git sources, native TLS, and features"
+run = "deslop deps"
+
+[tasks.deslop-dsm]
+description = "Render workspace Dependency Structure Matrix (DSM) and check crate layering"
+run = "deslop dsm"
+
+[tasks.deslop-timings]
+description = "Analyze latest cargo build --timings HTML and rank slowest/duplicate crates"
+run = "deslop timings"
+
 [tasks.deslopfy]
 description = "Run workspace deslopfy + deslop-please hygiene check"
 run = "cargo run --manifest-path tools/deslopfy/Cargo.toml -- --check --with-deslop-please"
@@ -200,10 +236,9 @@ description = "Dependency licences, advisories and sources"
 run = "cargo deny --workspace check"
 
 [tasks.deps-hygiene]
-description = "Check advisories (cargo-audit), unused dependencies (cargo-shear, cargo-machete), and outdated dependencies (report-only)"
+description = "Check advisories (cargo-audit), unused dependencies (cargo-machete), and outdated dependencies (report-only; cargo-shear/deny run inside deslop-gate)"
 run = [
   "cargo audit",
-  "cargo shear",
   "cargo machete",
   "cargo outdated --workspace --exit-code 0 || true",
 ]
@@ -222,10 +257,10 @@ run = [
 ]
 
 [tasks.gate-release]
-description = "Complete release gate: fmt, matrix clippy, strict rustdoc, no-default/cdp/workspace tests, diagrams, docs, deslopfy, deny, audit, shear, machete"
+description = "Complete release gate: deslop-gate (fmt, default clippy/doc, deny, shear, deslopfy, deslop-please, TS), extra feature-matrix clippy/doc, no-default/cdp/workspace tests, diagrams, docs, audit/machete"
 env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
-  { task = "fmt" },
+  { task = "deslop-gate" },
   { task = "lint-matrix" },
   { task = "doc-check" },
   "cargo nextest run --lib -p seleniumbase-rs --no-default-features",
@@ -234,8 +269,6 @@ run = [
   'cargo test --doc --features "mcp-server test-util testing bdd"',
   { task = "diagrams" },
   { task = "check-docs" },
-  { task = "deslopfy" },
-  { task = "deny" },
   { task = "deps-hygiene" },
 ]
 

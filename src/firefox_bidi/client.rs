@@ -151,7 +151,9 @@ impl BidiTransport {
 
     pub(super) async fn close_ws(&self) {
         let mut sink = self.sink.lock().await;
-        let _ = sink.close().await;
+        if let Err(error) = sink.close().await {
+            tracing::trace!(%error, "Firefox BiDi WebSocket close failed");
+        }
     }
 }
 
@@ -177,25 +179,35 @@ fn handle_frame(frame: &Value, pending: &PendingMap, events: &broadcast::Sender<
         } else {
             Ok(frame.get("result").cloned().unwrap_or(Value::Null))
         };
-        let _ = tx.send(reply);
+        if tx.send(reply).is_err() {
+            tracing::trace!("Firefox BiDi reply waiter already dropped");
+        }
         return;
     }
 
     if frame.get("type").and_then(Value::as_str) == Some("event")
         && let Some(method) = frame.get("method").and_then(Value::as_str)
+        && events
+            .send(BidiEvent {
+                method: method.to_owned(),
+                params: frame.get("params").cloned().unwrap_or(Value::Null),
+            })
+            .is_err()
     {
-        let _ = events.send(BidiEvent {
-            method: method.to_owned(),
-            params: frame.get("params").cloned().unwrap_or(Value::Null),
-        });
+        tracing::trace!("no Firefox BiDi event subscribers");
     }
 }
 
 fn fail_all_pending(pending: &PendingMap) {
     let mut guard = crate::common::poison::locked(pending);
     for (_, tx) in guard.drain() {
-        let _ = tx.send(Err(SeleniumBaseError::cdp_driver(
-            "Firefox WebDriver BiDi connection closed",
-        )));
+        if tx
+            .send(Err(SeleniumBaseError::cdp_driver(
+                "Firefox WebDriver BiDi connection closed",
+            )))
+            .is_err()
+        {
+            tracing::trace!("Firefox BiDi reply waiter already dropped on disconnect");
+        }
     }
 }

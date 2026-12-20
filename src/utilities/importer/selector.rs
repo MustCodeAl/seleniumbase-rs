@@ -436,8 +436,10 @@ fn is_quoted(text: &str) -> bool {
 /// itself, trimmed, when it is not quoted.
 fn unquote(text: &str) -> String {
     let text = text.trim();
-    if is_quoted(text) {
-        unescape_css(&text[1..text.len() - 1])
+    if is_quoted(text)
+        && let Some(inner) = text.get(1..text.len().saturating_sub(1))
+    {
+        unescape_css(inner)
     } else {
         text.to_owned()
     }
@@ -445,8 +447,10 @@ fn unquote(text: &str) -> String {
 
 /// The text inside quotes, escapes kept, or the text itself.
 fn unquote_raw(text: &str) -> String {
-    if is_quoted(text) {
-        text[1..text.len() - 1].to_owned()
+    if is_quoted(text)
+        && let Some(inner) = text.get(1..text.len().saturating_sub(1))
+    {
+        inner.to_owned()
     } else {
         text.to_owned()
     }
