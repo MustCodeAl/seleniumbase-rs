@@ -2,7 +2,10 @@
 //! environment that holds only what a test sets.
 
 // A test that includes this file uses only some of what it offers.
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "shared test harness; each test binary uses a subset"
+)]
 
 use std::path::Path;
 use std::process::{Command, Output};

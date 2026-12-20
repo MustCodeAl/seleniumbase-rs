@@ -52,7 +52,7 @@ pub(crate) fn export(calls: &[CallRecord]) -> Export {
         skipped: Vec::new(),
     };
     for call in calls.iter().filter(|call| call.ok) {
-        match replay(&call.tool, &call.arguments, call.effect) {
+        match replay(&call.tool, call.arguments(), call.effect) {
             Replay::Steps(steps) => {
                 for command in steps {
                     export.recorder.record(command);
@@ -404,10 +404,6 @@ mod tests {
 
     /// A logged call, with the effect the servers declare for it: readers
     /// observe, everything else acts. Takes the `json!` temporary by value.
-    #[allow(
-        clippy::needless_pass_by_value,
-        reason = "callers pass `json!` temporaries"
-    )]
     fn call(tool: &str, arguments: Value, ok: bool) -> CallRecord {
         let effect = if tool.starts_with("get_") {
             Effect::Observe
@@ -487,7 +483,7 @@ mod tests {
         let session = current_session(&calls);
 
         assert_eq!(session.len(), 1);
-        assert_eq!(session[0].arguments["url"], "https://new.test");
+        assert_eq!(session[0].arguments()["url"], "https://new.test");
     }
 
     #[test]

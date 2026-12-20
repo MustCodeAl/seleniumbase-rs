@@ -7,7 +7,10 @@
 //! or driver is involved.
 
 // A test that includes this file uses only some of what it offers.
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "shared test harness; each test binary uses a subset"
+)]
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};

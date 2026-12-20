@@ -313,7 +313,9 @@ pub(super) fn check_path(path: &str) -> Result<(), SeleniumBaseError> {
     if path.ends_with('/') {
         return bad("must not end with /");
     }
-    if path[1..]
+    if path
+        .strip_prefix('/')
+        .unwrap_or(path)
         .split('/')
         .any(|segment| segment.is_empty() || segment == "." || segment == "..")
     {

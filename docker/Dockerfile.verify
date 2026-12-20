@@ -8,7 +8,7 @@
 # Build it with `docker build -f docker/Dockerfile.verify -t seleniumbase-rs:verify-tools .`
 # and run the suites with `docker/verify-linux.sh`, which says how. Remove it with
 # `docker rmi seleniumbase-rs:verify-tools` when you are done.
-FROM rust:1.99-bookworm
+FROM rust:1.100-bookworm
 
 # chromium and chromium-driver: the real-browser tests. ca-certificates: the registry downloads.
 RUN apt-get update && apt-get install -y --no-install-recommends \

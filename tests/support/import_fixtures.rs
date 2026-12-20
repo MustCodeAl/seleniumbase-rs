@@ -5,7 +5,10 @@
 //! The fixtures name the page `http://127.0.0.1:4173`; the browser tests
 //! replace that with the address [`serve`] returns before importing.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "shared test harness; each test binary uses a subset"
+)]
 
 use std::io::{Read, Write};
 use std::net::TcpListener;

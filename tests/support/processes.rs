@@ -4,7 +4,10 @@
 //!
 //! Include it with `#[path = "support/processes.rs"] mod processes;`.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "shared test harness; each test binary uses a subset"
+)]
 
 use std::collections::HashMap;
 use std::ffi::OsString;

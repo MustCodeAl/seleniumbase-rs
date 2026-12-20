@@ -8,6 +8,27 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+## [0.17.5] - 2026-12-20
+
+Supersedes the reverted `v0.17.4` draft release (PR #82 / revert PR #83).
+
+### Added
+
+- Wired `deslop` static checks and trust-receipt gates into `mise.toml` (`mise run deslop`, `mise run deslop-changed`, `mise run deslop-gate`, and `mise run gate-release`) and documented them in `AGENTS.md`.
+- Added `"scripts": { "check": "node check.mjs" }` to `tools/mdx-check/package.json` plus TypeScript/`knip` configs (`apps/sbrs-desktop/{knip,tsconfig}.json`, `tools/mdx-check/tsconfig.json`).
+
+### Changed
+
+- Encapsulated `Layer::inputs` behind `Layer::merge_into` in `src/config/layers.rs`, clearing its `deslop-please` `field-leak` finding.
+- Eliminated avoidable allocations in `src/cli/plugin_manager.rs` (moving `canonical_src`, `remote_url`, and `name` instead of cloning, borrowing `dest`/`installed_path` via `Cow<Path>`, and replacing full `InstalledPlugin` clones per iteration in `upgrade_plugins` with in-place `get_mut`).
+
+### Fixed
+
+- Replaced 8 byte-index string slices (`&s[1..s.len() - 1]`, `&rest[5..]`, `path[1..]`) with safe `strip_prefix`/`strip_suffix`/`split_at_checked`/`get` calls across `crates/cli/src/commands/drivers/{aliases,config}.rs`, `crates/cli/src/mcp_install/files/yamlfile.rs`, `src/cli/commands.rs`, `src/mcp/runtime/http/gate.rs`, and `src/utilities/importer/selector.rs` (preventing panics on 1-byte `"["` lines).
+- Switched all 7 async Tauri commands in `apps/sbrs-desktop/src-tauri/src/lib.rs` from blocking `std::fs` to `tokio::fs`, and logged stdout/stderr reader task join errors in `runner.rs`.
+- Replaced silent `let _ = ...` drops with explicit error handling/logging in `FirefoxBidiBrowser::close` (now propagates `child.wait()` as `ErrorKind::Io`, matching its `# Errors` contract), `src/sb_cdp/session/pool.rs`, `src/sb_cdp/proto/core/mod.rs`, `src/api/base_case_impls/base_case_impl_{recorder,tours}.rs`, `src/mcp/cdp/cdp_session.rs`, `src/browser/proxy_auth.rs`, `crates/cli/src/flags/test_session.rs`, and `crates/cli/src/sbrs_bin/handlers.rs`.
+- Converted 14 bare `#[allow(...)]` attributes to `#[expect(..., reason = "...")]` or `#![allow(..., reason = "...")]` and upgraded 4 `#[allow(..., reason = "...")]` attributes to `#[expect(..., reason = "...")]`.
+
 ## [0.17.3] - 2026-12-19
 
 ### Added

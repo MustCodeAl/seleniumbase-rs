@@ -196,8 +196,10 @@ impl CdpInbox {
     /// this browser never sent) is dropped.
     pub fn respond(&self, id: u64, outcome: Result<Value, String>) {
         let waiter = locked(&self.shared.pending).remove(&id);
-        if let Some(reply) = waiter {
-            let _ = reply.send(outcome);
+        if let Some(reply) = waiter
+            && reply.send(outcome).is_err()
+        {
+            tracing::trace!("channel command waiter already dropped");
         }
     }
 
@@ -205,11 +207,18 @@ impl CdpInbox {
     /// event of the channel's own page.
     pub fn event(&self, method: &str, params: Value, session_id: Option<&str>) {
         // Nobody listening is the normal case, not an error.
-        let _ = self.shared.events.send(CdpEvent {
-            method: method.to_owned(),
-            params,
-            session_id: Some(session_id.unwrap_or(CHANNEL_SESSION).to_owned()),
-        });
+        if self
+            .shared
+            .events
+            .send(CdpEvent {
+                method: method.to_owned(),
+                params,
+                session_id: Some(session_id.unwrap_or(CHANNEL_SESSION).to_owned()),
+            })
+            .is_err()
+        {
+            tracing::trace!("no channel event subscribers");
+        }
     }
 
     /// Takes one raw protocol message as the browser wrote it: an answer,

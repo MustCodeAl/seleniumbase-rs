@@ -1,8 +1,8 @@
 //! Tauri application entrypoint and IPC commands for SeleniumBase Commander.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use tokio::fs;
 
 use base64::Engine as _;
 use serde::Serialize;
@@ -56,7 +56,9 @@ async fn read_case_plan(workspace: String, plan_path: String) -> Result<String, 
     let root = Path::new(&workspace);
     let full = safe_workspace_path(root, &plan_path).map_err(|e| e.to_string())?;
     if full.is_file() {
-        fs::read_to_string(&full).map_err(|e| format!("failed to read {}: {e}", full.display()))
+        fs::read_to_string(&full)
+            .await
+            .map_err(|e| format!("failed to read {}: {e}", full.display()))
     } else {
         Ok(default_case_plan_template(&plan_path))
     }
@@ -73,9 +75,12 @@ async fn write_case_plan(
     let full = safe_workspace_path(root, &plan_path).map_err(|e| e.to_string())?;
     if let Some(parent) = full.parent() {
         fs::create_dir_all(parent)
+            .await
             .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
     }
-    fs::write(&full, content).map_err(|e| format!("failed to write {}: {e}", full.display()))?;
+    fs::write(&full, content)
+        .await
+        .map_err(|e| format!("failed to write {}: {e}", full.display()))?;
     Ok(())
 }
 
@@ -101,6 +106,7 @@ async fn create_feature_file(
     }
     if let Some(parent) = full.parent() {
         fs::create_dir_all(parent)
+            .await
             .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
     }
     let feature_title = if title.trim().is_empty() {
@@ -125,7 +131,9 @@ async fn create_feature_file(
             ));
         }
     }
-    fs::write(&full, body).map_err(|e| format!("failed to write {}: {e}", full.display()))?;
+    fs::write(&full, body)
+        .await
+        .map_err(|e| format!("failed to write {}: {e}", full.display()))?;
     Ok(rel)
 }
 
@@ -150,8 +158,9 @@ async fn read_log_artifact(
     let full =
         safe_workspace_path(Path::new(&workspace), &artifact_path).map_err(|e| e.to_string())?;
     if artifact_path.ends_with(".png") {
-        let bytes =
-            fs::read(&full).map_err(|e| format!("failed to read {}: {e}", full.display()))?;
+        let bytes = fs::read(&full)
+            .await
+            .map_err(|e| format!("failed to read {}: {e}", full.display()))?;
         let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
         Ok(LogArtifact {
             text: None,
@@ -159,6 +168,7 @@ async fn read_log_artifact(
         })
     } else {
         let text = fs::read_to_string(&full)
+            .await
             .map_err(|e| format!("failed to read {}: {e}", full.display()))?;
         Ok(LogArtifact {
             text: Some(text),
@@ -206,7 +216,7 @@ fn find_sbrs_binary(workspace: &Path) -> Option<String> {
 pub fn run() {
     let state = Arc::new(RunnerState::default());
 
-    tauri::Builder::default()
+    if let Err(error) = tauri::Builder::default()
         .runtime(tauri_runtime_wry::Wry::default())
         .plugin(tauri_plugin_opener::init())
         .manage(state)
@@ -221,5 +231,8 @@ pub fn run() {
             read_log_artifact,
         ])
         .run(generate_context!())
-        .expect("error while running SeleniumBase Commander desktop GUI");
+    {
+        eprintln!("error while running SeleniumBase Commander desktop GUI: {error}");
+        std::process::exit(1);
+    }
 }

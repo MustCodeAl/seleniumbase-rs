@@ -52,6 +52,12 @@ impl Layer {
         }
     }
 
+    /// Adds this layer to `figment` and its variables to `inputs`.
+    pub(crate) fn merge_into(&self, figment: Figment, inputs: &mut Inputs) -> Figment {
+        inputs.lay(&self.inputs);
+        figment.merge(self)
+    }
+
     /// This layer with the variables `inputs` that the source gave.
     pub(crate) fn with_inputs(mut self, inputs: Inputs) -> Self {
         self.inputs = inputs;
@@ -130,8 +136,7 @@ pub(crate) fn extract_with<T: DeserializeOwned>(
     let mut figment = Figment::new();
     let mut inputs = Inputs::default();
     for layer in layers {
-        figment = figment.merge(*layer);
-        inputs.lay(&layer.inputs);
+        figment = layer.merge_into(figment, &mut inputs);
     }
     let mut value: T = figment.extract().map_err(Box::new)?;
     finish(&mut value, &inputs)

@@ -400,7 +400,9 @@ impl Client {
                 // interception) goes with them. A peer that does not answer
                 // is not waited for.
                 let closing = async { ws.sink.lock().await.close().await };
-                let _ = tokio::time::timeout(CLOSE_TIMEOUT, closing).await;
+                if tokio::time::timeout(CLOSE_TIMEOUT, closing).await.is_err() {
+                    tracing::debug!("CDP WebSocket close timed out");
+                }
                 ws.reader.abort();
                 // Whatever still waits for an answer learns the connection is gone.
                 locked(&ws.pending).clear();
@@ -646,11 +648,15 @@ async fn read_loop(
     // until their own timeout.
     let waiting: Vec<_> = locked(&pending).drain().collect();
     for (_, tx) in waiting {
-        let _ = tx.send(Err("connection closed".to_owned()));
+        if tx.send(Err("connection closed".to_owned())).is_err() {
+            tracing::trace!("CDP command waiter already dropped on disconnect");
+        }
     }
     let waiting_binary: Vec<_> = locked(&pending_binary).drain().collect();
     for (_, tx) in waiting_binary {
-        let _ = tx.send(Err("connection closed".to_owned()));
+        if tx.send(Err("connection closed".to_owned())).is_err() {
+            tracing::trace!("CDP command waiter already dropped on disconnect");
+        }
     }
 }
 
