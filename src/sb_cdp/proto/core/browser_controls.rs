@@ -39,20 +39,24 @@ impl BrowserCore {
 
     /// Whether `start_core` should enable `Target.setAutoAttach` at launch.
     pub(in crate::sb_cdp) fn wants_browser_auto_attach(&self) -> bool {
-        if !self.inner.options.worker_init_scripts.is_empty()
+        let wanted = !self.inner.options.worker_init_scripts.is_empty()
             || self.inner.options.worker_overrides.is_some()
             || self.inner.intercept.has_rules_for_new_tab()
             || self.inner.options.has_base_session_overrides()
             || !locked(&self.inner.user_init_scripts).is_empty()
             || self.inner.shield_webrtc_runtime.load(Ordering::Relaxed)
-            || locked(&self.inner.color_scheme).is_some()
-        {
-            return true;
-        }
-        #[cfg(feature = "plugins")]
-        if !self.inner.options.plugins.is_empty() {
-            return true;
-        }
+            || locked(&self.inner.color_scheme).is_some();
+        wanted || self.plugins_want_auto_attach()
+    }
+
+    #[cfg(feature = "plugins")]
+    fn plugins_want_auto_attach(&self) -> bool {
+        !self.inner.options.plugins.is_empty()
+    }
+
+    #[cfg(not(feature = "plugins"))]
+    #[expect(clippy::unused_self, reason = "keeps the call site free of cfg")]
+    const fn plugins_want_auto_attach(&self) -> bool {
         false
     }
 
