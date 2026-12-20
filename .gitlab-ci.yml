@@ -190,6 +190,7 @@ variables:
 .mbx_cache:
   variables:
     MBX_CACHE_DIR: $CI_PROJECT_DIR/.mbx
+    MBX_LINKER: "mold@2.42.0"
     MBX_TARGET_VIEWS: "0"
     MBX_SHARED_INCREMENTAL: "false"
     MBX_EAGER_INCREMENTAL: "false"
@@ -928,4 +929,48 @@ release:github:
     - apk add --no-cache curl jq bash ca-certificates
   script:
     - ./scripts/upload_to_github.sh
+
+# Heavy and situational verification tools offloaded from local machines.
+# Runs automatically on scheduled pipelines and as a manual optional job otherwise.
+heavy-checks:
+  stage: test
+  extends:
+    - .rust
+    - .mbx_cache
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api" || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_COMMIT_BRANCH =~ /^feat\/v/
+      when: manual
+      allow_failure: true
+  timeout: 2h
+  allow_failure: true
+  variables:
+    CARGO_EXTRA_TOOLS_DIR: $CI_PROJECT_DIR/.cargo-extra-tools
+  cache:
+    key: "extra-tools-amd64-${RUST_VERSION}"
+    paths:
+      - .cargo-extra-tools/
+      - .cargo/registry/index/
+      - .cargo/registry/cache/
+      - .cargo/git/db/
+      - .mbx/
+    when: always
+  script:
+    - export PATH="$CARGO_EXTRA_TOOLS_DIR/bin:$PATH"
+    - for tool in cargo-shear cargo-machete cargo-outdated cargo-hack cargo-msrv cargo-geiger cargo-semver-checks cargo-llvm-cov cargo-bloat cargo-mutants cargo-dylint dylint-link; do command -v "$tool" >/dev/null || mise exec -- cargo install --locked --root "$CARGO_EXTRA_TOOLS_DIR" "$tool" || true; done
+    - cargo shear || true
+    - cargo machete || true
+    - cargo outdated --workspace || true
+    - cargo hack check -p seleniumbase-rs --each-feature --no-dev-deps || true
+    - cargo msrv verify || true
+    - cargo geiger -p seleniumbase-rs --output-format Ascii || true
+    - BASE_TAG=$(git tag --sort=-v:refname | sed -n '1p') && [ -n "$BASE_TAG" ] && cargo semver-checks check-release -p seleniumbase-rs --baseline-rev "$BASE_TAG" || true
+    - cargo llvm-cov nextest --features "mcp-server test-util testing bdd" --summary-only || true
+    - cargo bloat --release -p seleniumbase-rs-cli --bin sbrs --crates -n 25 || true
+    - cargo dylint --all --workspace || true
+    - git fetch --quiet origin "$CI_DEFAULT_BRANCH" || true
+    - git diff "origin/$CI_DEFAULT_BRANCH" HEAD > mutants.diff || true
+    - cargo mutants --test-tool=nextest --in-diff mutants.diff --features "mcp-server test-util" || true
+    - if [ -d fuzz ]; then echo "fuzz/ present (run with nightly)"; fi
+    - if grep -rq 'kani::proof' src crates 2>/dev/null; then echo "kani harnesses present"; else echo "No #[kani::proof] harnesses found; skipping Kani."; fi
 

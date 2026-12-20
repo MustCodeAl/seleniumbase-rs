@@ -268,7 +268,7 @@ and `media_devices` (`(audio_in, audio_out, video_in)`).
 | `storage_quota` | 60 % of a disk of the machine's kind (a desktop's 256 GB to 2 TB, a phone's 128 to 512 GB, less what the system keeps). | no `Off` | `Storage` | The `storage_quota` provider. |
 | `speech_voices` | The system's voices. | No voice is listed. | `Speech` | The `speech` provider. |
 | `bluetooth` (`true`: an adapter, `false`: none) | Whether an adapter is there. | `navigator.bluetooth` is not there. | `Bluetooth` | The `bluetooth` provider. |
-| `client_hints` | Client Hints built the way Chromium builds them. | `navigator.userAgentData` is not there. | `ClientHints` | The `client_hints` provider, and the metadata of the user agent override. |
+| `client_hints` | Client Hints built the way Chromium builds them. | `navigator.userAgentData` is removed in JS, and `LaunchOptionsFingerprintExt` installs a fallback browser-wide rule (`intercept_new_tabs` enabled by default) stripping `sec-ch-*` and legacy `Accept-CH` wire headers (`viewport-width`, `viewport-height`, `dpr`, `device-memory`, `width`, `rtt`, `downlink`, `ect`, `save-data`) across tabs and popups. | `ClientHints` | The `client_hints` provider, the metadata of the user agent override, and browser-wide `Fetch` header stripping on launch when `Off`. |
 | `proxy` | nothing to draw (an error) | no `Off` | `Proxy` | `--proxy-server`. A proxy without a host is an error. |
 
 A `Natural` setting changes nothing, so the providers define only the values the
@@ -434,24 +434,27 @@ When managing high-throughput browser fleets with `BrowserPool`, restarting brow
 Instead, configure per-lease fingerprints by applying `PageFingerprintExt::apply_fingerprint` (from `seleniumbase_rs_stealth::client`) to each leased page:
 
 ```rust
-use seleniumbase_rs_stealth::identity::fingerprint::{Fingerprint, OsType};
 use seleniumbase_rs_stealth::client::apply::PageFingerprintExt;
+use seleniumbase_rs_stealth::identity::fingerprint::{Fingerprint, OsType};
 use seleniumbase_rs_stealth::sb_cdp::{BrowserPool, LaunchOptions, PoolOptions};
 
-let pool = BrowserPool::new(
-    LaunchOptions::builder().headless(true).build()?,
-    PoolOptions::default(),
-);
+async fn run_pool() -> seleniumbase_rs::Result<()> {
+    let pool = BrowserPool::new(
+        LaunchOptions::builder().headless(true).build()?,
+        PoolOptions::default(),
+    );
 
-// Lease 1: Random desktop identity
-let fp1 = Fingerprint::randomized(OsType::Windows, 1);
-let lease1 = pool.acquire().await?;
-lease1.page().apply_fingerprint(&fp1).await?;
+    // Lease 1: Random desktop identity
+    let fp1 = Fingerprint::randomized(OsType::Windows, 1);
+    let lease1 = pool.acquire().await?;
+    lease1.page().apply_fingerprint(&fp1).await?;
 
-// Lease 2: Distinct identity running concurrently in the same browser process
-let fp2 = Fingerprint::randomized(OsType::Macos, 2);
-let lease2 = pool.acquire().await?;
-lease2.page().apply_fingerprint(&fp2).await?;
+    // Lease 2: Distinct identity running concurrently in the same browser process
+    let fp2 = Fingerprint::randomized(OsType::Macos, 2);
+    let lease2 = pool.acquire().await?;
+    lease2.page().apply_fingerprint(&fp2).await?;
+    Ok(())
+}
 ```
 
 Each lease executes inside an isolated browser context with its own cookies, storage, and spoofed device identity.

@@ -7,6 +7,9 @@ use std::time::Duration;
 use seleniumbase_rs_plugin::{LaunchSettings, ProfileView};
 use serde_json::{Map, Value};
 
+use super::super::Rule;
+use super::super::policy::BrowserPolicy;
+use super::super::types::ColorScheme;
 use super::layers::{AssembledOptions, Layer, Layers, ProxySpec};
 use super::types::{BrowserSource, ProfileMode, Proxy, Redacted, WorkerOverrides};
 use crate::base::config::BrowserConfig;
@@ -79,6 +82,11 @@ pub struct LaunchOptions {
     pub(crate) host_resolver_rules: Vec<String>,
     pub(crate) worker_init_scripts: Vec<String>,
     pub(crate) worker_overrides: Option<WorkerOverrides>,
+    pub(crate) intercept_rules: Vec<Rule>,
+    pub(crate) fallback_intercept_rules: Vec<Rule>,
+    pub(crate) intercept_new_tabs: bool,
+    pub(crate) init_scripts: Vec<String>,
+    pub(crate) color_scheme: Option<ColorScheme>,
     /// Features to turn off, merged with the library's own into one
     /// `--disable-features` switch. Only plugins set these.
     pub(crate) disable_features: Vec<String>,
@@ -141,6 +149,11 @@ impl LaunchOptions {
             host_resolver_rules: a.host_resolver_rules,
             worker_init_scripts: a.worker_init_scripts,
             worker_overrides: a.worker_overrides,
+            intercept_rules: a.intercept_rules,
+            fallback_intercept_rules: a.fallback_intercept_rules,
+            intercept_new_tabs: a.intercept_new_tabs,
+            init_scripts: a.init_scripts,
+            color_scheme: a.color_scheme,
             disable_features: a.disable_features,
             enable_features: a.enable_features,
             disable_quic: a.disable_quic,
@@ -214,6 +227,56 @@ impl LaunchOptions {
     #[must_use]
     pub fn worker_overrides(&self) -> Option<&WorkerOverrides> {
         self.worker_overrides.as_ref()
+    }
+
+    /// Browser-wide request interception rules installed before the first navigation.
+    #[must_use]
+    pub fn intercept_rules(&self) -> &[Rule] {
+        &self.intercept_rules
+    }
+
+    /// Fallback browser-wide request interception rules evaluated after
+    /// [`intercept_rules`](Self::intercept_rules), runtime `Browser::intercept`,
+    /// and per-tab `Page::intercept` rules.
+    #[must_use]
+    pub fn fallback_intercept_rules(&self) -> &[Rule] {
+        &self.fallback_intercept_rules
+    }
+
+    /// Whether browser-wide interception rules apply automatically to newly
+    /// opened / `target="_blank"` popup tabs before their first request leaves Chrome.
+    #[must_use]
+    pub fn intercept_new_tabs(&self) -> bool {
+        self.intercept_new_tabs
+    }
+
+    /// Document init scripts installed in every prepared tab (and popup) before page scripts run.
+    #[must_use]
+    pub fn init_scripts(&self) -> &[String] {
+        &self.init_scripts
+    }
+
+    /// Emulated `prefers-color-scheme` applied to every prepared tab (and popup).
+    #[must_use]
+    pub fn color_scheme(&self) -> Option<ColorScheme> {
+        self.color_scheme
+    }
+
+    /// Whether these options configure any per-tab protocol override that must
+    /// be applied before a newly opened popup tab resumes navigation.
+    pub(crate) fn has_base_session_overrides(&self) -> bool {
+        self.device.is_some()
+            || self.timezone.is_some()
+            || self.geolocation.is_some()
+            || self.user_agent.is_some()
+            || self.platform.is_some()
+            || self.lang.is_some()
+            || self.shield_webrtc
+            || self.ad_block
+            || self.disables_csp()
+            || self.headless == Some(true)
+            || !self.init_scripts.is_empty()
+            || self.color_scheme.is_some()
     }
 
     /// The timezone for emulation (`Emulation.setTimezoneOverride`), if set.
@@ -1308,6 +1371,124 @@ impl LaunchOptionsBuilder {
     #[must_use]
     pub fn worker_overrides(mut self, overrides: WorkerOverrides) -> Self {
         self.given.set.worker_overrides = Some(overrides);
+        self
+    }
+
+    /// Replaces the browser-wide request interception rules applied to every tab
+    /// (and, while [`intercept_new_tabs`](Self::intercept_new_tabs) is `true`,
+    /// to newly opened / `target="_blank"` popup tabs) before the first navigation.
+    ///
+    /// Rules are tried in order and the first match wins. Per-tab
+    /// `Page::intercept` rules and runtime `Browser::intercept` rules layer on top.
+    #[must_use]
+    pub fn intercept(mut self, rules: Vec<Rule>) -> Self {
+        self.given.set.intercept_rules = rules;
+        self
+    }
+
+    /// Appends one browser-wide request interception rule (see [`intercept`](Self::intercept)).
+    #[must_use]
+    pub fn intercept_rule(mut self, rule: Rule) -> Self {
+        self.given.set.intercept_rules.push(rule);
+        self
+    }
+
+    /// Appends a fallback browser-wide request interception rule evaluated after
+    /// per-tab `Page::intercept`, runtime `Browser::intercept`, and
+    /// [`intercept`](Self::intercept) rules.
+    ///
+    /// `modify` rules compose with higher-priority `modify` rules (higher-priority
+    /// `set_header` overrides a fallback `remove_header` / `remove_header_prefix`),
+    /// so library integrations (such as stealth Client Hints stripping) never
+    /// shadow user rules.
+    #[must_use]
+    pub fn fallback_intercept_rule(mut self, rule: Rule) -> Self {
+        self.given.set.fallback_intercept_rules.push(rule);
+        self
+    }
+
+    /// Controls whether browser-wide interception rules automatically apply to
+    /// newly opened / `target="_blank"` popup tabs before they resume navigation.
+    ///
+    /// Defaults to `true`. Set to `false` to restrict browser-wide rules to
+    /// explicitly opened or attached tabs while still allowing per-tab
+    /// `Page::intercept`.
+    #[must_use]
+    pub fn intercept_new_tabs(mut self, enabled: bool) -> Self {
+        self.given.set.intercept_new_tabs = Some(enabled);
+        self
+    }
+
+    /// Adds a JavaScript init script evaluated before page scripts in every
+    /// document of every tab (including newly opened / `target="_blank"` popups).
+    #[must_use]
+    pub fn init_script(mut self, script: impl Into<String>) -> Self {
+        self.given.set.init_scripts.push(script.into());
+        self
+    }
+
+    /// Adds a JavaScript init script that runs only on documents whose hostname
+    /// equals `host` or is a subdomain of `host`.
+    #[must_use]
+    pub fn init_script_for_site(
+        mut self,
+        host: impl Into<String>,
+        script: impl Into<String>,
+    ) -> Self {
+        self.given
+            .set
+            .init_scripts
+            .push(super::super::core::wrap_site_init_script(
+                &host.into(),
+                &script.into(),
+            ));
+        self
+    }
+
+    /// Adds a JavaScript init script that runs only on documents matching
+    /// `origin` exactly (scheme, host, and effective port).
+    #[must_use]
+    pub fn init_script_for_origin(
+        mut self,
+        origin: impl Into<String>,
+        script: impl Into<String>,
+    ) -> Self {
+        self.given
+            .set
+            .init_scripts
+            .push(super::super::core::wrap_origin_init_script(
+                &origin.into(),
+                &script.into(),
+            ));
+        self
+    }
+
+    /// Sets `prefers-color-scheme` emulation (`Emulation.setEmulatedMedia`)
+    /// across every prepared tab (including newly opened / `target="_blank"` popups).
+    #[must_use]
+    pub fn color_scheme(mut self, scheme: ColorScheme) -> Self {
+        self.given.set.color_scheme = Some(scheme);
+        self
+    }
+
+    /// Applies a reusable, serializable [`BrowserPolicy`] (interception rules,
+    /// fallback rules, `intercept_new_tabs`, init scripts, `color_scheme`,
+    /// `shield_webrtc`, and `ad_block`) to this launch configuration.
+    #[must_use]
+    pub fn policy(mut self, policy: &BrowserPolicy) -> Self {
+        self.given
+            .set
+            .intercept_rules
+            .clone_from(&policy.intercept_rules);
+        self.given
+            .set
+            .fallback_intercept_rules
+            .clone_from(&policy.fallback_intercept_rules);
+        self.given.set.intercept_new_tabs = Some(policy.intercept_new_tabs);
+        self.given.set.init_scripts.clone_from(&policy.init_scripts);
+        self.given.set.color_scheme = policy.color_scheme;
+        self.given.set.shield_webrtc = Some(policy.shield_webrtc);
+        self.given.set.ad_block = Some(policy.ad_block);
         self
     }
 

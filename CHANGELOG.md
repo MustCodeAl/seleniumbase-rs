@@ -8,6 +8,21 @@ work, `docs/why-rust/parity.md` the per-API status).
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-19
+
+### Added
+
+- **Layered interception, popup auto-prepare, and cross-browser `BrowserPolicy` (`src/sb_cdp/`, `src/firefox_bidi/`, `src/api/base_case_impls/base_case_impl_bidi.rs`)**:
+  - Added `Rule::{remove_headers, remove_header_prefix, site, origin}` with URL-parsed host/origin matching and ASCII case-insensitive prefix stripping (`set_header` overrides removal).
+  - Added browser-wide interception via `LaunchOptionsBuilder::{intercept, intercept_rule, fallback_intercept_rule, intercept_new_tabs}` and `Browser::{intercept, intercept_new_tabs, set_intercept_new_tabs}` returning `BrowserInterception`, composing cleanly with per-tab `Page::intercept` and plugin `NetRouter` (stopping per-tab interception restores browser-wide rules).
+  - Fixed `Target.setAutoAttach` / `handle_attached_target` so newly opened / `target="_blank"` popup tabs are prepared (`prepare_auto_attached_page`) **before** `Runtime.runIfWaitingForDebugger` whenever plugins, browser-wide interception (`intercept_new_tabs`), `init_script*`, `color_scheme`, `shield_webrtc`, base-session overrides, or isolated `BrowserContext` proxy auth are active.
+  - Added `Browser::{add_init_script, add_init_script_for_site, add_init_script_for_origin, remove_init_script, set_color_scheme, shield_webrtc, replay_har, replay_har_with, replay_har_file}`, `LaunchOptionsBuilder::{init_script, init_script_for_site, init_script_for_origin, color_scheme, policy}`, `Emulation.setLocaleOverride` for `LaunchOptionsBuilder::lang`, and `BrowserContext::{grant_permissions, grant_permissions_for, reset_permissions, set_download_dir}`.
+  - Added serializable, reusable `BrowserPolicy` (`to_json`, `from_json`, `save`, `load`) with `Browser::{export_policy, apply_policy}`, `FirefoxBidiBrowser::{add_preload_script_for_contexts, add_intercept_for_contexts, continue_request, fail_request, provide_response, apply_policy}` (`BidiPolicyHandle`), and `BaseCase::bidi_apply_policy`.
+
+### Fixed
+
+- **Stealth & pure CDP documentation (`docs/api/pure-cdp/`, `docs/stealth/`)**: Documented per-tab, per-site/per-origin, new-page, popup, window/context, and browser-wide controls plus `BrowserPolicy`; wrapped top-level `.await` snippets in `async fn` / `#[tokio::main]` (`http3.mdx`, `proxies.mdx`), updated `gecko_oscpu` conversion docs (`mimic-randomize.mdx`), and clarified `with_stealth` vs `apply_stealth_layer` vs `apply_stealth` vs `inject_script` (`apply.mdx`, `fingerprints.mdx`).
+
 ## [0.17.2] - 2026-12-15
 
 ### Changed

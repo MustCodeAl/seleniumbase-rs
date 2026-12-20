@@ -74,6 +74,18 @@ A `Page` from any of these waits 7 seconds for elements unless you call `with_ti
 | `reset_permissions()` | Clears the grants. |
 | `set_download_dir(dir)` | Directory the browser saves downloads into. |
 | `download_dir()` | That directory, as a `PathBuf`. |
+| `intercept(rules)` | Starts a runtime `BrowserInterception` across all attached tabs (and newly opened / `target="_blank"` popups while `intercept_new_tabs()` is `true`). Per-tab `Page::intercept` rules layer on top. |
+| `intercept_new_tabs()` | Whether browser-wide interception rules automatically apply to newly opened popup tabs before navigation. |
+| `set_intercept_new_tabs(enabled)` | Turns automatic popup-tab browser-wide interception on or off at runtime. |
+| `add_init_script(source)` | Registers a browser-wide document init script on all open tabs and future tabs/popups (`Browser::remove_init_script(id)` removes it). |
+| `add_init_script_for_site(host, source)` | Registers a browser-wide init script guarded to `host` and its subdomains. |
+| `add_init_script_for_origin(origin, source)` | Registers a browser-wide init script guarded to `origin` (scheme, host, and port). |
+| `remove_init_script(id)` | Removes a browser-wide init script from open tabs and future tabs/popups. |
+| `set_color_scheme(scheme)` | Sets `prefers-color-scheme` emulation across all open tabs and future tabs/popups. |
+| `shield_webrtc()` | Turns on WebRTC relay-only shielding across all open tabs and future tabs/popups. |
+| `replay_har(har)` / `replay_har_with(har, options)` / `replay_har_file(path, options)` | Replays a HAR archive browser-wide via `Browser::intercept`, returning a `HarReplayer`. |
+| `export_policy()` | Snapshots launch + active runtime rules, fallback rules, `intercept_new_tabs`, init scripts, `color_scheme`, `shield_webrtc`, and `ad_block` into a JSON-serializable `BrowserPolicy`. |
+| `apply_policy(&policy)` | Applies a reusable `BrowserPolicy` across open tabs and future tabs/popups (also works on `FirefoxBidiBrowser::apply_policy(&policy)` and `BaseCase::bidi_apply_policy(&policy)`). |
 
 Per-tab downloads (`download_file`, `download_by_click`) are on [Network](/api/pure-cdp/network).
 
@@ -94,6 +106,10 @@ Per-tab downloads (`download_file`, `download_by_click`) are on [Network](/api/p
 | `new_page()` | A blank page in this context. |
 | `new_page_at(url)` | A page at `url` in this context. |
 | `dispose()` | Closes the context. |
+| `grant_permissions(permissions)` | Grants permissions inside this context (`browserContextId`). |
+| `grant_permissions_for(origin, permissions)` | Grants permissions for `origin` inside this context. |
+| `reset_permissions()` | Resets permissions inside this context. |
+| `set_download_dir(dir)` | Sets the download directory for this context. |
 
 `Browser::context_route(id)` returns the `ContextRoute` (`proxy`, `bypass`) recorded for a context, if any.
 
@@ -143,12 +159,21 @@ Chain these, then `build()`. Each returns the builder.
 | `cdp_target(target)` | When attaching, the window to drive: a target id, or part of its URL. Ignored when this process launches Chrome. |
 | `webrtc_policy(policy)` | Chrome's WebRTC IP-handling policy (`WebRtcPolicy`). Unset, Chrome's own behaviour is kept. |
 | `shield_webrtc(shield)` | Relay-only WebRTC in every tab. Pages that need a direct WebRTC call will not connect. |
+| `intercept(rules)` | Replaces browser-wide request interception rules installed before the first navigation (and on popup tabs while `intercept_new_tabs` is `true`). |
+| `intercept_rule(rule)` | Appends one browser-wide request interception rule. |
+| `fallback_intercept_rule(rule)` | Appends a fallback rule evaluated underneath `Page::intercept`, `Browser::intercept`, and `intercept` (used by `seleniumbase-rs-stealth` for `Spoof::Off` Client Hints stripping). |
+| `intercept_new_tabs(enabled)` | Controls whether newly opened / `target="_blank"` popup tabs are auto-prepared with browser-wide rules before resuming navigation (default `true`). |
+| `init_script(script)` | Adds a browser-wide document init script replayed on every prepared tab and popup. |
+| `init_script_for_site(host, script)` | Adds a document init script guarded to `host` and its subdomains. |
+| `init_script_for_origin(origin, script)` | Adds a document init script guarded to `origin` (scheme, host, and port). |
+| `color_scheme(scheme)` | Sets `prefers-color-scheme` emulation across every prepared tab and popup. |
+| `policy(&policy)` | Applies a reusable, JSON-serializable `BrowserPolicy` (`save`/`load`, `to_json`/`from_json`) for clean restarts or cross-engine reuse. |
 | `browser_config(config)` | Reads what a `BrowserConfig` holds that this engine can use. WebDriver-only settings are logged at debug level and left out. The config is a layer under the builder's own settings, whatever the order of the calls. A second call replaces the first config. |
 | `plugins(plugins)` | `PluginSet` whose hooks run at start, on each tab, and on close. Feature `plugins`. |
 | `plugins_named(names)` | Built-in plugins by name, after `plugins`. Feature `plugins`. |
 | `plugin_selection(selection)` | Plugins a `PluginSelection` names, with their options (the `[plugins]` table and `SB_PLUGINS`). Feature `plugins`. |
 
-`LaunchOptions` also exposes what was set, without launching: `is_headless`, `proxy`, `url`, `user_agent`, `lang`, `cdp_url`, `cdp_target`, `plugins` (feature `plugins`, returning `Option<&PluginSet>`), and `browser_args(profile_dir)` (the Chrome arguments for that profile directory).
+`LaunchOptions` also exposes what was set, without launching: `is_headless`, `proxy`, `url`, `user_agent`, `lang`, `cdp_url`, `cdp_target`, `intercept_rules`, `fallback_intercept_rules`, `intercept_new_tabs`, `plugins` (feature `plugins`, returning `Option<&PluginSet>`), and `browser_args(profile_dir)` (the Chrome arguments for that profile directory).
 
 ## Proxy
 

@@ -23,9 +23,14 @@ cargo test --doc --features "mcp-server test-util testing bdd"
 cargo clippy -p seleniumbase-rs --all-targets --features "mcp-server test-util testing bdd allure tui plugins turso" -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"
 cargo deny check
+cargo audit
+cargo shear
+cargo machete
+cargo outdated --workspace   # report-only; run `cargo update` before tagging
+mise run deslopfy            # cargo-deslopfy + deslop-please
 ```
 
-Every gate command (or `mise run gate-release`) must exit `0` on the exact commit before pushing. In `seleniumbase-rs-stealth`, `cargo doc` runs with `--all-features` and intra-doc links may target only exported core items.
+Every gate command (or `mise run gate-release`) must exit `0` on the exact commit before pushing. In `seleniumbase-rs-stealth`, `cargo doc` runs with `--all-features` and intra-doc links may target only exported core items. Situational tools (not blocking every release gate): `cargo hack` (feature powersets), `cargo semver-checks` (API compatibility vs baseline tag), `cargo msrv`, `cargo geiger` (unsafe audit), `cargo careful`, `kani`, `cargo mutants`, `cargo fuzz`, `cargo llvm-cov`, `cargo bloat` / `twiggy`, and `cargo rdme`.
 
 - Run narrow tests while iterating (`--lib <filter>`, `--test offline <mod>::`, `crates/cli/tests` `-p seleniumbase-rs-cli --test offline|--test chrome`); run full gate once at the end.
 - Real-Chrome tests in `tests/chrome` are `#[ignore]`d (`-- --ignored`); `browser_smoke`, `edge_msedgedriver`, `firefox_geckodriver` stay separate binaries. Count failures from exit code and `test result:` lines, not filtered output.
