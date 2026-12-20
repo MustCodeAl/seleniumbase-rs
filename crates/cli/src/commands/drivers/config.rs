@@ -72,8 +72,11 @@ impl DriversConfig {
             if line.is_empty() {
                 continue;
             }
-            if line.starts_with('[') && line.ends_with(']') {
-                let section = line[1..line.len() - 1].trim();
+            if let Some(section) = line
+                .strip_prefix('[')
+                .and_then(|s| s.strip_suffix(']'))
+                .map(str::trim)
+            {
                 in_env = section == "env";
                 continue;
             }

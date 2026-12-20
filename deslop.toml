@@ -1,0 +1,4 @@
+languages = ["rust", "typescript"]
+max_prod_file_lines = 450
+exclude_dirs = ["dist", "build"]
+disabled_rules = []
