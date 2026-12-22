@@ -4195,6 +4195,11 @@ status = "implemented"
 rust = "BrowserConfigBuilder::enable_3d_apis"
 note = "A headless session keeps the GPU. A Rust session never adds --disable-3d-apis."
 
+[options_driver."enable_popup_blocking"]
+status = "implemented"
+rust = "BrowserConfigBuilder::enable_popup_blocking"
+note = "Omits `--disable-popup-blocking` in UC and Pure CDP launches (`LaunchOptionsBuilder::enable_popup_blocking`, `SB_ENABLE_POPUP_BLOCKING`)."
+
 [options_driver."enable_sync"]
 status = "implemented"
 rust = "BrowserConfigBuilder::enable_sync"
@@ -4203,6 +4208,11 @@ note = "Chrome Sync is switched off with `--disable-sync` unless this is set."
 [options_driver."enable_ws"]
 status = "not-applicable"
 reason = "Python adds --disable-web-security unless enable_ws is set. A Rust session never adds it, so web security is already on and there is nothing to enable."
+
+[options_driver."epb"]
+status = "implemented"
+rust = "BrowserConfigBuilder::enable_popup_blocking"
+note = "Alias for `enable_popup_blocking` (`--epb`, `SB_ENABLE_POPUP_BLOCKING`)."
 
 [options_driver."extension_dir"]
 status = "implemented"
@@ -4815,6 +4825,11 @@ status = "implemented"
 rust = "BrowserConfigBuilder::enable_3d_apis"
 note = "A headless session keeps the GPU. A Rust session never adds --disable-3d-apis."
 
+[options_pytest."--enable-popup-blocking"]
+status = "implemented"
+rust = "BrowserConfigBuilder::enable_popup_blocking"
+note = "Omits `--disable-popup-blocking` in UC and Pure CDP launches (`sbrs --enable-popup-blocking`, `SB_ENABLE_POPUP_BLOCKING`)."
+
 [options_pytest."--enable-sync"]
 status = "implemented"
 rust = "BrowserConfigBuilder::enable_sync"
@@ -4833,6 +4848,11 @@ status = "implemented"
 rust = "BrowserConfigBuilder::enable_3d_apis"
 note = "A headless session keeps the GPU. A Rust session never adds --disable-3d-apis."
 
+[options_pytest."--enable_popup_blocking"]
+status = "implemented"
+rust = "BrowserConfigBuilder::enable_popup_blocking"
+note = "Omits `--disable-popup-blocking` in UC and Pure CDP launches (`sbrs --enable_popup_blocking`, `SB_ENABLE_POPUP_BLOCKING`)."
+
 [options_pytest."--enable_sync"]
 status = "implemented"
 rust = "BrowserConfigBuilder::enable_sync"
@@ -4846,6 +4866,11 @@ reason = "Accepted and ignored by `sbrs test`. Python adds --disable-web-securit
 status = "implemented"
 rust = "TestData::env"
 note = "`sbrs test --env`, `SB_ENV` or `env` in the `[test]` table; one of Python's 24 choices in any letter case (`TestData::parse_env`), and another value exits with status 2 naming them. A test reads it with `sb.env()`, which is `test` when none was given."
+
+[options_pytest."--epb"]
+status = "implemented"
+rust = "BrowserConfigBuilder::enable_popup_blocking"
+note = "Alias for `--enable-popup-blocking` (`sbrs --epb`, `SB_ENABLE_POPUP_BLOCKING`)."
 
 [options_pytest."--esc-end"]
 status = "implemented"
@@ -5847,6 +5872,11 @@ status = "implemented"
 rust = "BrowserConfigBuilder::enable_3d_apis"
 note = "A headless session keeps the GPU. A Rust session never adds --disable-3d-apis."
 
+[options_sb."enable_popup_blocking"]
+status = "implemented"
+rust = "BrowserConfigBuilder::enable_popup_blocking"
+note = "Omits `--disable-popup-blocking` in UC and Pure CDP launches (`LaunchOptionsBuilder::enable_popup_blocking`, `SB_ENABLE_POPUP_BLOCKING`)."
+
 [options_sb."enable_sync"]
 status = "implemented"
 rust = "BrowserConfigBuilder::enable_sync"
@@ -5860,6 +5890,11 @@ reason = "Not a setting here. Python adds --disable-web-security unless enable_w
 status = "implemented"
 rust = "TestData::env"
 note = "`env` in the `[test]` table, `SB_ENV`, `sbrs test --env`; one of Python's 24 choices, read with `sb.env()` or `sb.environment()` (`test` when none was given)."
+
+[options_sb."epb"]
+status = "implemented"
+rust = "BrowserConfigBuilder::enable_popup_blocking"
+note = "Alias for `enable_popup_blocking` (`--epb`, `SB_ENABLE_POPUP_BLOCKING`)."
 
 [options_sb."extension_dir"]
 status = "implemented"

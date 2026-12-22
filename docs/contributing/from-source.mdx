@@ -131,7 +131,7 @@ feature needs, see [Building and installing](/guides/get-started/building).
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.17.6): clone https://github.com/MustCodeAl/seleniumbase-rs. You need Rust 1.100 (`rust-toolchain.toml` pins it, with clippy and rustfmt) and a C compiler. Set `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. The checks are `cargo fmt --all -- --check`, `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`, `cargo test --features "mcp-server test-util testing bdd"`, and `cargo deny check`. Tests that need a real Chrome are the `#[ignore]`d `tests/chrome` and `browser_smoke` binaries: run them one binary at a time with `-- --ignored`. The library has `default = ["webdriver"]` (disable default features or use `crates/cdp` for Pure CDP with zero WebDriver dependencies); `crates/cli` turns on `pdf`, `mcp-server`, `mcp-client` and `plugins-builtin`.
+Summary for AI exports (v0.17.7): clone https://github.com/MustCodeAl/seleniumbase-rs. You need Rust 1.100 (`rust-toolchain.toml` pins it, with clippy and rustfmt) and a C compiler. Set `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. The checks are `cargo fmt --all -- --check`, `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`, `cargo test --features "mcp-server test-util testing bdd"`, and `cargo deny check`. Tests that need a real Chrome are the `#[ignore]`d `tests/chrome` and `browser_smoke` binaries: run them one binary at a time with `-- --ignored`. The library has `default = ["webdriver"]` (disable default features or use `crates/cdp` for Pure CDP with zero WebDriver dependencies); `crates/cli` turns on `pdf`, `mcp-server`, `mcp-client` and `plugins-builtin`.
 
 </Visibility>
 
@@ -818,7 +818,7 @@ Chromium and its driver. It runs as the non-root user `sbrs`. More is under
 The `Dockerfile` caches dependencies with a skeleton step that creates an empty
 file for every target the manifests declare. A new `[[bin]]`, `[[bench]]`,
 `[[example]]` or `[[test]]`, in either manifest, must be added to that step, or
-the image build fails. `tests/dockerfile_skeleton.rs` checks it.
+the image build fails. `tests/offline/config_policy/dockerfile_skeleton.rs` checks it.
 
 </Warning>
 
@@ -934,9 +934,9 @@ the result with your change.
 
 <Accordion title="A manifest test or the Docker build fails" icon="docker">
 
-`tests/dockerfile_skeleton.rs` fails, or the image build stops, after you added
+`tests/offline/config_policy/dockerfile_skeleton.rs` fails, or the image build stops, after you added
 a `[[bin]]`, `[[bench]]`, `[[example]]` or `[[test]]`: list it in the skeleton
-step of the `Dockerfile`. `tests/library_manifest.rs` fails when a command-line
+step of the `Dockerfile`. `tests/offline/config_policy/library_manifest.rs` fails when a command-line
 crate is in the library's `[dependencies]`: it belongs in
 `crates/cli/Cargo.toml`.
 

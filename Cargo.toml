@@ -14,7 +14,7 @@ resolver = "2"
 
 # Shared by workspace packages, so the command line and CDP facade match the library's version.
 [workspace.package]
-version = "0.17.6"
+version = "0.17.7"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -23,7 +23,7 @@ repository = "https://github.com/MustCodeAl/seleniumbase-rs"
 # One version for each crate more than one package of the workspace uses (M-CARGO-WORKSPACE);
 # a package adds its own features with `{ workspace = true, features = [...] }`.
 [workspace.dependencies]
-seleniumbase-rs = { version = "0.17.6", path = "." }
+seleniumbase-rs = { version = "0.17.7", path = "." }
 dirs = "7.0"
 jiff = "1.1.1"
 regex = "1.13"
@@ -312,11 +312,19 @@ required-features = ["webdriver"]
 
 [[test]]
 name = "firefox_bidi_live"
-path = "tests/firefox_bidi_live.rs"
+path = "tests/standalone/firefox_bidi_live.rs"
 
 [[test]]
 name = "multi_browser_live"
-path = "tests/multi_browser_live.rs"
+path = "tests/standalone/multi_browser_live.rs"
+
+[[test]]
+name = "no_sandbox_env"
+path = "tests/standalone/no_sandbox_env.rs"
+
+[[test]]
+name = "sb_cdp_plugin_network"
+path = "tests/standalone/sb_cdp_plugin_network.rs"
 
 [[bench]]
 name = "cpu"

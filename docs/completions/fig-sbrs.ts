@@ -2943,6 +2943,15 @@ const completionSpec: Fig.Spec = {
           },
         },
         {
+          name: ["--enable-popup-blocking", "--epb"],
+          description: "Keep popup blocking on in UC/CDP mode (SB_ENABLE_POPUP_BLOCKING)",
+          args: {
+            name: "enable_popup_blocking",
+            isOptional: true,
+            suggestions: ["true", "false"],
+          },
+        },
+        {
           name: ["--disable-csp", "--dcsp", "--no-csp"],
           description: "Strip the Content Security Policy from every response (SB_DISABLE_CSP)",
           args: {
@@ -5497,6 +5506,16 @@ const completionSpec: Fig.Spec = {
       isPersistent: true,
       args: {
         name: "enable_sync",
+        isOptional: true,
+        suggestions: ["true", "false"],
+      },
+    },
+    {
+      name: ["--enable-popup-blocking", "--epb"],
+      description: "Keep popup blocking on in UC/CDP mode (SB_ENABLE_POPUP_BLOCKING)",
+      isPersistent: true,
+      args: {
+        name: "enable_popup_blocking",
         isOptional: true,
         suggestions: ["true", "false"],
       },

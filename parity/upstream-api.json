@@ -1498,6 +1498,7 @@
         "enable_3d_apis",
         "swiftshader",
         "ad_block_on",
+        "enable_popup_blocking",
         "host_resolver_rules",
         "block_images",
         "do_not_track",
@@ -6158,8 +6159,10 @@
       "do_not_track",
       "driver_version",
       "enable_3d_apis",
+      "enable_popup_blocking",
       "enable_sync",
       "enable_ws",
+      "epb",
       "extension_dir",
       "extension_zip",
       "external_pdf",
@@ -6288,13 +6291,16 @@
       "--edge",
       "--ee",
       "--enable-3d-apis",
+      "--enable-popup-blocking",
       "--enable-sync",
       "--enable-web-security",
       "--enable-ws",
       "--enable_3d_apis",
+      "--enable_popup_blocking",
       "--enable_sync",
       "--enable_ws",
       "--env",
+      "--epb",
       "--esc-end",
       "--esc_end",
       "--extension-dir",
@@ -6504,9 +6510,11 @@
       "do_not_track",
       "driver_version",
       "enable_3d_apis",
+      "enable_popup_blocking",
       "enable_sync",
       "enable_ws",
       "environment",
+      "epb",
       "extension_dir",
       "extension_zip",
       "external_pdf",
@@ -6588,10 +6596,10 @@
     ]
   },
   "seleniumbase": {
-    "commit": "509d57017865059130ea221f9c27f4a438118afc",
-    "version": "4.60.2"
+    "commit": "2bfd82a36c6aebd8631cf75a5a351380f614bd61",
+    "version": "4.60.4"
   },
   "seleniumbase_mcp": {
-    "commit": "2fd98a8d072edc23125c513d05ea1ee83f15e4e4"
+    "commit": "1d7571a947939536dd0313fd93ae317fe3190950"
   }
 }

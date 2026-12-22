@@ -85,6 +85,8 @@ impl Captcha {
                     ".cf-turnstile-wrapper",
                     "ngx-turnstile",
                     "#turnstile-widget",
+                    ".spacer div:not([class])",
+                    r#"[data-testid*="challenge-"] div:not([class])"#,
                 ],
             ],
             Self::Recaptcha => &[&[
