@@ -64,7 +64,7 @@ impl Doc {
             }
         };
         let text = String::from_utf8(bytes)
-            .map_err(|_| LoadError::Unreadable("is not valid UTF-8".to_owned()))?;
+            .map_err(|error| LoadError::Unreadable(format!("is not valid UTF-8: {error}")))?;
         let (bom, body) = match text.strip_prefix('\u{feff}') {
             Some(rest) => (true, rest),
             None => (false, text.as_str()),

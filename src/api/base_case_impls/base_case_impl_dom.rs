@@ -92,7 +92,7 @@ impl BaseCase {
     pub async fn load_html_file(&mut self, path: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         let abs = tokio::fs::canonicalize(path).await?;
         let url = url::Url::from_file_path(&abs)
-            .map_err(|_| SeleniumBaseError::invalid_config("invalid file path".to_owned()))?;
+            .map_err(|()| SeleniumBaseError::invalid_config("invalid file path".to_owned()))?;
         self.open(url.as_str()).await
     }
 

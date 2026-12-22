@@ -23,8 +23,41 @@
 
 #[doc(inline)]
 pub use seleniumbase_rs::prelude;
+#[cfg(feature = "gui")]
 #[doc(inline)]
-pub use seleniumbase_rs::sb_cdp::*;
+pub use seleniumbase_rs::sb_cdp::gui_captcha;
+#[doc(inline)]
+pub use seleniumbase_rs::sb_cdp::{
+    AXE_CORE_VERSION, AccessibilityCheck, AccessibilityImpact, AccessibilityNode,
+    AccessibilityOptions, AccessibilityOptionsBuilder, AccessibilityReport,
+    AccessibilityRuleSummary, AccessibilitySource, AccessibilityViolation, AddressKind, ApiClient,
+    ApiRequestBuilder, ApiResponse, AuthenticatorProtocol, AuthenticatorTransport, Behavior,
+    BehaviorBuilder, Browser, BrowserContext, BrowserInterception, BrowserPolicy, BrowserPool,
+    Button, CHROME_DEVTOOLS_MCP_VERSION, CandidateKind, Captcha, CdpEvent, CdpInbox, CdpRequest,
+    CdpTransport, ColorScheme, ContextOptions, ContextOptionsBuilder, ContextRoute,
+    CookieSecurityFinding, CookieSecurityPolicy, CookieSecurityReport, Cookies, CoverageOptions,
+    CoverageRange, Ctap2Version, DEFAULT_MAX_CONTENT_BYTES, DevToolsEndpoint, ElementInfo,
+    Emulation, Events, Evidence, FunctionCoverage, Har, HarCache, HarCapture, HarContent,
+    HarCookie, HarCreator, HarEntry, HarLog, HarNameValue, HarOptions, HarPage, HarPageTimings,
+    HarPostData, HarRecorder, HarReplayOptions, HarReplayer, HarRequest, HarResponse,
+    HarStreamFormat, HarStreamStats, HarStreamWriter, HarTimings, HarUnmatchedPolicy, Human,
+    Humanizer, IceCandidate, InitScriptId, Interception, JsCoverageRecorder, JsCoverageReport,
+    KeyAction, Keyboard, LaunchOptions, LaunchOptionsBuilder, Lease, Locator, LocatorExpect,
+    MAX_CONTENT_BYTES, MessageOptions, MessageStyle, MessengerLocation, MessengerSettings,
+    MessengerTheme, Mouse, OffsetFrom, Outcome, PLAYWRIGHT_MCP_VERSION, Page, PageExpect, PageInfo,
+    Permission, Point, PoolOptions, PoolOptionsBuilder, PoolStats, Proxy, Rect, Request,
+    ResilientLocator, ResourceType, Response, Rng, Rule, ScreenRect, ScreencastFormat,
+    ScriptCoverage, Scroll, SecurityHeaderFinding, SecurityHeaderPolicy, SecurityHeaderReport,
+    Seen, Session, SessionBuilder, SessionStore, SharedBuffer, SolveOptions, Solved, State, Step,
+    Storage, StorageArea, TagSource, Trace, TraceOptions, TraceRecorder, TransportError,
+    VideoCapture, VideoFormat, VideoFrame, VideoOptions, VideoRecorder, VirtualAuthenticator,
+    VirtualAuthenticatorOptions, VirtualClock, VirtualTimePolicy, WcagLevel, WebAuthnCredential,
+    WebRtcReport, WebVitals, WebVitalsBudget, WebVitalsReport, WebVitalsViolation, Window,
+    WindowBounds, WindowState, WorkerOverrides, human, resilient, stream_to_jsonl,
+};
+#[cfg(feature = "test-util")]
+#[doc(inline)]
+pub use seleniumbase_rs::sb_cdp::{Call, MockCtrl};
 #[cfg(feature = "testing")]
 #[doc(inline)]
 pub use seleniumbase_rs::testing;

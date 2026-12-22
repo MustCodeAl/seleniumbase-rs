@@ -194,18 +194,18 @@ async fn run_tui_debugger(
         info.title.clone().unwrap_or_default(),
     );
 
-    let (eff_tx, mut eff_rx) = tokio::sync::mpsc::unbounded_channel::<(
+    let (eff_tx, mut eff_rx) = tokio::sync::mpsc::channel::<(
         DebugEffect,
-        std::sync::mpsc::Sender<Option<DebugMsg>>,
-    )>();
+        tokio::sync::oneshot::Sender<Option<DebugMsg>>,
+    )>(4);
 
     let handle = std::thread::spawn(move || {
         run_debug_tui(&mut tui, |effect| {
-            let (reply_tx, reply_rx) = std::sync::mpsc::channel();
-            if eff_tx.send((effect, reply_tx)).is_err() {
+            let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
+            if eff_tx.blocking_send((effect, reply_tx)).is_err() {
                 return None;
             }
-            match reply_rx.recv() {
+            match reply_rx.blocking_recv() {
                 Ok(msg) => msg,
                 Err(error) => {
                     tracing::debug!(%error, "TUI debugger reply channel closed");

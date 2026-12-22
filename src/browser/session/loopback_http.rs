@@ -448,14 +448,14 @@ impl LoopbackConn {
             let line_end = self.ensure_crlf_line(pos).await?;
             let line = &self.read_buf[pos..line_end];
             let hex = line.split(|&b| b == b';').next().unwrap_or(line);
-            let hex_str = std::str::from_utf8(trim_ascii(hex)).map_err(|_| {
-                ExchangeError::Fatal(WebDriverError::RequestFailed(
-                    "invalid UTF-8 in HTTP chunk size".to_owned(),
-                ))
-            })?;
-            let chunk_len = usize::from_str_radix(hex_str, 16).map_err(|_| {
+            let hex_str = std::str::from_utf8(trim_ascii(hex)).map_err(|error| {
                 ExchangeError::Fatal(WebDriverError::RequestFailed(format!(
-                    "invalid HTTP chunk size: {hex_str}"
+                    "invalid UTF-8 in HTTP chunk size: {error}"
+                )))
+            })?;
+            let chunk_len = usize::from_str_radix(hex_str, 16).map_err(|error| {
+                ExchangeError::Fatal(WebDriverError::RequestFailed(format!(
+                    "invalid HTTP chunk size: {hex_str} ({error})"
                 )))
             })?;
             pos = line_end + 2;
@@ -603,14 +603,15 @@ fn parse_response_head(raw: &[u8]) -> WebDriverResult<ResponseHead> {
         )));
     }
     let default_keep_alive = status_line[7] == b'1';
-    let code_str = std::str::from_utf8(&status_line[9..12]).map_err(|_| {
-        WebDriverError::RequestFailed("invalid UTF-8 in HTTP status code".to_owned())
+    let code_str = std::str::from_utf8(&status_line[9..12]).map_err(|error| {
+        WebDriverError::RequestFailed(format!("invalid UTF-8 in HTTP status code: {error}"))
     })?;
-    let code: u16 = code_str.parse().map_err(|_| {
-        WebDriverError::RequestFailed(format!("invalid HTTP status code: {code_str}"))
+    let code: u16 = code_str.parse().map_err(|error| {
+        WebDriverError::RequestFailed(format!("invalid HTTP status code: {code_str} ({error})"))
     })?;
-    let status = http::StatusCode::from_u16(code)
-        .map_err(|_| WebDriverError::RequestFailed(format!("unsupported HTTP status: {code}")))?;
+    let status = http::StatusCode::from_u16(code).map_err(|error| {
+        WebDriverError::RequestFailed(format!("unsupported HTTP status: {code} ({error})"))
+    })?;
 
     let mut headers = http::HeaderMap::new();
     let mut content_length: Option<usize> = None;
@@ -645,11 +646,13 @@ fn parse_response_head(raw: &[u8]) -> WebDriverResult<ResponseHead> {
         };
 
         if name == http::header::CONTENT_LENGTH {
-            let len_str = std::str::from_utf8(val_bytes).map_err(|_| {
-                WebDriverError::RequestFailed("invalid UTF-8 Content-Length".to_owned())
+            let len_str = std::str::from_utf8(val_bytes).map_err(|error| {
+                WebDriverError::RequestFailed(format!("invalid UTF-8 Content-Length: {error}"))
             })?;
-            let len: usize = len_str.parse().map_err(|_| {
-                WebDriverError::RequestFailed(format!("invalid Content-Length: {len_str}"))
+            let len: usize = len_str.parse().map_err(|error| {
+                WebDriverError::RequestFailed(format!(
+                    "invalid Content-Length: {len_str} ({error})"
+                ))
             })?;
             if let Some(prev) = content_length
                 && prev != len

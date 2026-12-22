@@ -228,11 +228,15 @@ pub(crate) const RSTEST_PRELUDE: &str =
 ///
 /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when the variable is not set.
 pub fn recorded_secret() -> Result<String, SeleniumBaseError> {
-    std::env::var(SECRET_VARIABLE).map_err(|_| {
-        SeleniumBaseError::invalid_config(format!(
+    match std::env::var(SECRET_VARIABLE) {
+        Ok(value) => Ok(value),
+        Err(std::env::VarError::NotPresent) => Err(SeleniumBaseError::invalid_config(format!(
             "the recording holds a password; set {SECRET_VARIABLE} to type it"
-        ))
-    })
+        ))),
+        Err(std::env::VarError::NotUnicode(_)) => Err(SeleniumBaseError::invalid_config(format!(
+            "the recording holds a password, but {SECRET_VARIABLE} is not valid UTF-8"
+        ))),
+    }
 }
 
 /// Whether `SB_REC_KEEP_SECRETS` asks for typed passwords to be recorded as
@@ -268,10 +272,6 @@ pub(crate) fn revealed(text: &str) -> Result<String, SeleniumBaseError> {
     let Some(rest) = text.strip_prefix(SECRET_PLACEHOLDER) else {
         return Ok(text.to_owned());
     };
-    let secret = std::env::var(SECRET_VARIABLE).map_err(|_| {
-        SeleniumBaseError::invalid_config(format!(
-            "the recording holds a password; set {SECRET_VARIABLE} to type it"
-        ))
-    })?;
+    let secret = recorded_secret()?;
     Ok(format!("{secret}{rest}"))
 }

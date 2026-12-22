@@ -83,11 +83,13 @@ impl XvfbProcess {
     /// Returns an error if `Xvfb` is not installed, if every display number is
     /// taken, or if it exits or fails to open its socket within ten seconds.
     pub fn start(screen: VirtualDisplay) -> Result<Self, SeleniumBaseError> {
-        let binary = which::which("Xvfb").map_err(|_| {
+        let binary = which::which("Xvfb").map_err(|error| {
             SeleniumBaseError::browser_launch(
                 "Xvfb",
-                "Xvfb is not installed or not on the PATH; install it (on Debian or Ubuntu: \
-                 apt install xvfb), or run headless",
+                format!(
+                    "Xvfb is not installed or not on the PATH ({error}); install it (on Debian or Ubuntu: \
+                     apt install xvfb), or run headless"
+                ),
             )
         })?;
         Self::start_with(&binary, Path::new(SOCKET_DIR), Path::new("/tmp"), screen)

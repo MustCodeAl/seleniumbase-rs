@@ -20,7 +20,14 @@ use seleniumbase_rs::cli::devtools::{
 use seleniumbase_rs::cli::plugin_cmd::{self, PluginChoice};
 use seleniumbase_rs::cli::prompt;
 use seleniumbase_rs::cli::scaffold::{Scaffold, ScaffoldError};
-use seleniumbase_rs::cli::scripts::*;
+#[cfg(feature = "tui")]
+use seleniumbase_rs::cli::scripts::{
+    behave_gui_tui, caseplans_tui, feature_files, recorder_tui, sb_commander,
+};
+use seleniumbase_rs::cli::scripts::{
+    behave_options, logo_helper, rich_helper, sb_behave_gui, sb_caseplans, sb_grid, sb_install,
+    sb_recorder,
+};
 use seleniumbase_rs::common::encryption::{decrypt_with_passphrase, encrypt_with_passphrase};
 use seleniumbase_rs::common::shutdown::{
     Outcome, Shutdown, cleanup_within, drain_cleanups, run_until_shutdown, timeout_from_env,
@@ -135,8 +142,30 @@ mod tests;
 
 pub(crate) use args_types::*;
 use commands::Commands;
-use commands_meta::*;
-use handlers::*;
+#[cfg(not(feature = "pdf"))]
+use commands_meta::no_pdf_support;
+#[cfg(not(feature = "tui"))]
+use commands_meta::no_terminal_ui;
+#[cfg(feature = "pdf")]
+use commands_meta::resolve_pdf;
+#[cfg(feature = "tui")]
+use commands_meta::run_recorder_app;
+use commands_meta::{
+    PageEnd, check_page_arguments, command_name, context, encryption_passphrase, ensure_parent_dir,
+    file_len_or_zero, here, http_download, navigable_url_async, report_created, run_doctor,
+    run_download, run_grid, run_prompt, selected_browser, solve_captcha_and_expect, start_page_url,
+    text_or_stdin, write_creating_parent, wrong_passphrase,
+};
+#[cfg(feature = "pdf")]
+use handlers::run_pdf_text_cmd;
+#[cfg(feature = "tui")]
+use handlers::run_tui_or_exit;
+use handlers::{
+    CompletionFormat, PreparedRun, plugin_choice, prepare_browser_run, run_choose_file_cmd,
+    run_deferred_cmd, run_download_file_cmd, run_mkrec_cmd, run_page_action, run_patch_chrome_cmd,
+    run_patch_chromedriver_cmd, run_print_pdf_cmd, run_replay_cmd, run_scenario_cmd, run_test_cmd,
+    try_run_offline_command,
+};
 
 #[derive(Debug, usage::Cli)]
 #[usage(

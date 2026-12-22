@@ -149,8 +149,11 @@ impl HttpClient for FastWebDriverHttpClient {
             *headers = resp.headers().clone();
         }
         let body = resp.bytes().await?;
-        response.body(body).map_err(|_| {
-            WebDriverError::UnknownResponse(status.as_u16(), "invalid HTTP response".to_owned())
+        response.body(body).map_err(|error| {
+            WebDriverError::UnknownResponse(
+                status.as_u16(),
+                format!("invalid HTTP response: {error}"),
+            )
         })
     }
 

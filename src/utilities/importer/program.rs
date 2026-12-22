@@ -257,6 +257,10 @@ struct Group {
     skip: Option<String>,
 }
 
+fn push_todo(out: &mut Structure, stmt: &Stmt, reason: impl Into<String>) {
+    out.todos.push((stmt.clone(), reason.into()));
+}
+
 /// The structure of a JavaScript or TypeScript file.
 pub(super) fn js(stmts: &[Stmt]) -> Structure {
     let mut out = Structure::default();
@@ -269,15 +273,14 @@ pub(super) fn js(stmts: &[Stmt]) -> Structure {
         } else {
             PageScope::NotDeclared
         };
-        walk_group(stmts, &Group::default(), page_scope, &mut out);
+        walk_group(stmts, Group::default(), page_scope, &mut out);
     } else {
         js_script(stmts, &mut out);
     }
     out
 }
 
-fn walk_group(stmts: &[Stmt], outer: &Group, page_scope: PageScope, out: &mut Structure) {
-    let mut group = outer.clone();
+fn walk_group(stmts: &[Stmt], mut group: Group, page_scope: PageScope, out: &mut Structure) {
     // Hooks apply to every test of their group, wherever they are written,
     // so they are gathered first. Inner teardown runs before outer teardown.
     let mut teardown = Vec::new();
@@ -294,16 +297,17 @@ fn walk_group(stmts: &[Stmt], outer: &Group, page_scope: PageScope, out: &mut St
             _ => {}
         }
     }
-    teardown.extend(group.teardown.clone());
+    teardown.append(&mut group.teardown);
     group.teardown = teardown;
     for stmt in stmts {
         match role(stmt) {
             Role::Test { title, func, skip } => {
                 let (Some(title), Some(func)) = (title, func) else {
-                    out.todos.push((
-                        stmt.clone(),
-                        "a test without a literal title and a function is not converted".to_owned(),
-                    ));
+                    push_todo(
+                        out,
+                        stmt,
+                        "a test without a literal title and a function is not converted",
+                    );
                     continue;
                 };
                 let (page, objects) = fixtures(func, page_scope);
@@ -321,45 +325,43 @@ fn walk_group(stmts: &[Stmt], outer: &Group, page_scope: PageScope, out: &mut St
             }
             Role::Describe { title, func, skip } => {
                 let Some(func) = func else {
-                    out.todos.push((
-                        stmt.clone(),
-                        "a describe() without a function is not converted".to_owned(),
-                    ));
+                    push_todo(
+                        out,
+                        stmt,
+                        "a describe() without a function is not converted",
+                    );
                     continue;
                 };
                 let mut inner = group.clone();
                 inner.titles.push(title.unwrap_or_default());
-                inner.skip = skip.or_else(|| group.skip.clone());
+                if let Some(skip) = skip {
+                    inner.skip = Some(skip);
+                }
                 if let FnBody::Block(body) = &func.body {
-                    walk_group(body, &inner, page_scope, out);
+                    walk_group(body, inner, page_scope, out);
                 }
             }
-            Role::Before(None) | Role::After(None) => out.todos.push((
-                stmt.clone(),
-                "a hook whose function is not written in place is not converted".to_owned(),
-            )),
-            Role::Use => out.todos.push((
-                stmt.clone(),
-                "test.use() options are not carried over".to_owned(),
-            )),
+            Role::Before(None) | Role::After(None) => push_todo(
+                out,
+                stmt,
+                "a hook whose function is not written in place is not converted",
+            ),
+            Role::Use => push_todo(out, stmt, "test.use() options are not carried over"),
             Role::Before(Some(_)) | Role::After(Some(_)) | Role::Dropped => {}
             Role::Other => match &stmt.kind {
                 StmtKind::Decl(_)
                 | StmtKind::Assign { .. }
                 | StmtKind::Ignored
                 | StmtKind::Comment(_) => {}
-                StmtKind::FuncDef { name, .. } => out.todos.push((
-                    stmt.clone(),
+                StmtKind::FuncDef { name, .. } => push_todo(
+                    out,
+                    stmt,
                     format!("the helper function `{name}` is not converted"),
-                )),
+                ),
                 StmtKind::Unsupported(what) => {
-                    out.todos
-                        .push((stmt.clone(), format!("{what} is not converted")));
+                    push_todo(out, stmt, format!("{what} is not converted"));
                 }
-                _ => out.todos.push((
-                    stmt.clone(),
-                    "a statement outside any test is not converted".to_owned(),
-                )),
+                _ => push_todo(out, stmt, "a statement outside any test is not converted"),
             },
         }
     }
@@ -446,10 +448,11 @@ fn js_script(stmts: &[Stmt], out: &mut Structure) {
         if let StmtKind::FuncDef { name, .. } = &stmt.kind
             && !used.contains(name.as_str())
         {
-            out.todos.push((
-                stmt.clone(),
+            push_todo(
+                out,
+                stmt,
                 format!("the helper function `{name}` is not converted"),
-            ));
+            );
         }
     }
     let meaningful = body
@@ -561,7 +564,7 @@ pub(super) fn python(stmts: &[Stmt]) -> Structure {
             match pytest_decorator(decorator) {
                 Ok(Some(reason)) => skip = Some(reason),
                 Ok(None) => {}
-                Err(reason) => out.todos.push(((*stmt).clone(), reason)),
+                Err(reason) => push_todo(&mut out, stmt, reason),
             }
         }
         let (page, objects) = fixtures(func, PageScope::DeclaredInGroup);
@@ -622,7 +625,7 @@ pub(super) fn python(stmts: &[Stmt]) -> Structure {
             } else {
                 format!("the helper function `{name}` is not converted")
             };
-            out.todos.push((stmt.clone(), reason));
+            push_todo(&mut out, stmt, reason);
         }
     }
     out
