@@ -236,7 +236,10 @@ fn list<S: AsRef<str>>(items: &[S]) -> String {
 
 /// `text` as a string literal, which is a valid TypeScript one.
 fn quote(text: &str) -> String {
-    serde_json::to_string(text).expect("a string is always valid JSON")
+    match serde_json::to_string(text) {
+        Ok(json) => json,
+        Err(_) => format!("\"{text}\""),
+    }
 }
 
 /// The first line of a description: Fig shows one line.

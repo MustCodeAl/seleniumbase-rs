@@ -16,9 +16,12 @@ work, `docs/why-rust/parity.mdx` the per-API status).
   - Synced `UPSTREAM_SELENIUMBASE_VERSION` and `parity/` to SeleniumBase `4.60.4` (`2bfd82a36c6aebd8631cf75a5a351380f614bd61`) and `seleniumbase-mcp` `1.9.4` (`1d7571a947939536dd0313fd93ae317fe3190950`) (`1114` implemented, `208` composed, `55` not-applicable, `0` planned; `1377` total).
   - Added `LaunchSwitch::EnablePopupBlocking`, `BrowserConfigBuilder::enable_popup_blocking`, `LaunchOptionsBuilder::enable_popup_blocking`, CLI flags `--enable-popup-blocking` / `--enable_popup_blocking` / `--epb`, and env `SB_ENABLE_POPUP_BLOCKING` to omit `--disable-popup-blocking` in UC and Pure CDP launches (upstream SeleniumBase `4.60.3`).
   - Updated Turnstile challenge container selectors in `sb_cdp::captcha` with `[data-testid*="challenge-"] div:not([class])` and `.spacer div:not([class])` (upstream SeleniumBase `4.60.3`).
+- **GitLab CI `deslop` job (`.gitlab-ci.yml`)**: Added a cached `deslop` static verification job pinned to `MustCodeAl/deslop` `v0.5.0` running `deslop check --severity error` on merge requests and `main`.
 
 ### Changed
 
+- **Cleared remaining `deslop` static errors (`crates/cli/src/spec/fig.rs`, `src/foundation/macros.rs`)**:
+  - Replaced `.expect(...)` in `crates/cli/src/spec/fig.rs` with an infallible `match` fallback and updated `sb_test!` to return `$crate::Result<()>` directly instead of `.expect("test failed")`.
 - **Eliminated `sb_cdp` module cycle, symbol tangle, `shallow-module`, `CallRecord::arguments` `field-leak`, and `tests/` `wide-directory` (`deslop-please` structural hygiene)**:
   - Decoupled `sb_cdp::core` from `intercept` and `tab_ops` via `TabInterceptHandle`, moving `Page::intercept` into `dom/handles.rs`, browser-wide control helpers into `tabs/controls.rs`, and auto-attach / worker scope dispatch into `tabs/ops.rs` (clearing the 6-module cycle, 5-symbol tangle, and `core` shallow-module findings).
   - Encapsulated `CallRecord::arguments` behind `arg`, `arg_text`, and `arg_flag` in `src/mcp/state/journal.rs` and `src/mcp/tools/export.rs`.
