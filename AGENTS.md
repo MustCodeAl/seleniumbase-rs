@@ -4,7 +4,7 @@ Instructions for AI coding agents working in `seleniumbase-rs` (Rust `1.100`, MI
 
 ## What this is
 
-Rust port of Python SeleniumBase 4.60.2 and its MCP server. Engines: WebDriver (`src/browser`, `src/api`, `thirtyfour`, default feature `webdriver`) and Pure CDP (`src/sb_cdp`, standalone `crates/cdp`). MCP servers live in `src/mcp`; Playwright bridge in `crates/playwright`; CLI (`sbrs`, `sbrs-mcp`) in workspace crate `seleniumbase-rs-cli` (`crates/cli`, helpers `src/cli`). Optional features are off by default. Stealth lives in sibling `seleniumbase-rs-stealth`.
+Rust port of Python SeleniumBase 4.60.4 and its MCP server. Engines: WebDriver (`src/browser`, `src/api`, `thirtyfour`, default feature `webdriver`) and Pure CDP (`src/sb_cdp`, standalone `crates/cdp`). MCP servers live in `src/mcp`; Playwright bridge in `crates/playwright`; CLI (`sbrs`, `sbrs-mcp`) in workspace crate `seleniumbase-rs-cli` (`crates/cli`, helpers `src/cli`). Optional features are off by default. Stealth lives in sibling `seleniumbase-rs-stealth`.
 
 ## Read first
 
@@ -47,7 +47,7 @@ Every gate command (including `mise run deslop-gate` and `mise run gate-release`
 - **Rust conventions:** Follow `.agents/rules/api-guidelines.md` (R1–R50: no `get_` getters, typed `Result<T, SeleniumBaseError>` via `thiserror`, no `unwrap()`/`unsafe` in library code, `#[non_exhaustive]` where extensible, `tracing` over `println!`, `#[expect(lint, reason)]` over `#[allow]`; `src/mcp` & `src/sb_cdp` enable clippy pedantic, rejecting `>100`-line functions).
 - **Generated & structural checks:**
   - Regenerate `docs/why-rust/parity.mdx` with `mise run parity-docs` (never hand-edit).
-  - Register any new `[[bin]]`/`[[bench]]`/`[[example]]`/`[[test]]` in `Dockerfile` (`tests/dockerfile_skeleton.rs`); keep CLI dependencies in `crates/cli` (`tests/library_manifest.rs`).
+  - Register any new `[[bin]]`/`[[bench]]`/`[[example]]`/`[[test]]` in `Dockerfile` (`tests/offline/config_policy/dockerfile_skeleton.rs`); keep CLI dependencies in `crates/cli` (`tests/offline/config_policy/library_manifest.rs`).
   - After CLI changes (`crates/cli/src/sbrs.rs`): `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec` and `... --bin sbrs-mcp man_page`.
   - After `BaseCase`/CDP public API changes: `SB_UPDATE_API_INDEX=1 cargo test -p seleniumbase-rs --features mcp-server api_index`.
   - Update docs and `CHANGELOG.md`.

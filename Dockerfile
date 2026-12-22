@@ -29,7 +29,7 @@ COPY crates/cli/Cargo.toml ./crates/cli/Cargo.toml
 COPY crates/own-imports/Cargo.toml ./crates/own-imports/Cargo.toml
 COPY crates/playwright/Cargo.toml ./crates/playwright/Cargo.toml
 RUN mkdir -p src crates/cdp/src crates/cli/src crates/own-imports/src crates/playwright/src crates/playwright/benches benches \
-             examples/basics examples/cdp examples/features examples/gui_pdf examples/workflows tests && \
+             examples/basics examples/cdp examples/features examples/gui_pdf examples/workflows tests/standalone && \
     touch src/lib.rs crates/cdp/src/lib.rs crates/own-imports/src/lib.rs crates/playwright/src/lib.rs \
           crates/playwright/benches/playwright_latency.rs \
           benches/cdp_latency.rs benches/webdriver_latency.rs benches/cpu.rs benches/alloc.rs benches/alloc_sites.rs benches/cdp_profile.rs \
@@ -48,7 +48,8 @@ RUN mkdir -p src crates/cdp/src crates/cli/src crates/own-imports/src crates/pla
           examples/workflows/multi_browser.rs examples/workflows/firefox_bidi.rs \
           examples/workflows/accessibility_audit.rs examples/workflows/cdp_advanced.rs \
           examples/workflows/plugins_and_mcp.rs examples/workflows/offline_mocks.rs \
-          tests/firefox_bidi_live.rs tests/multi_browser_live.rs && \
+          tests/standalone/firefox_bidi_live.rs tests/standalone/multi_browser_live.rs \
+          tests/standalone/no_sandbox_env.rs tests/standalone/sb_cdp_plugin_network.rs && \
     echo 'fn main() {}' > crates/cli/src/sbrs.rs && \
     echo 'fn main() {}' > crates/cli/src/mcp_server.rs && \
     echo 'fn main() {}' > crates/cli/src/sbrs_dev.rs

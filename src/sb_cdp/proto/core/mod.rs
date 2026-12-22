@@ -22,22 +22,18 @@ use tokio::process::Child;
 use tokio::sync::{Mutex, Notify};
 use tokio::task::JoinHandle;
 
-mod browser_controls;
-
 use super::channel::{CHANNEL_SESSION, CHANNEL_TARGET, CdpInbox, CdpTransport};
 use super::client::{Client, Events};
 use super::context_options::ContextRoute;
 use super::endpoint::DevToolsEndpoint;
-use super::intercept::TabIntercept;
 #[cfg(feature = "plugins")]
 use super::intercept_types::FetchRouter;
-use super::intercept_types::{InterceptScope, InterceptState};
+use super::intercept_types::{InterceptState, Rule, Seen};
 use super::launch::{LaunchOptions, WorkerOverrides};
 use super::proxy_auth::{Credentials, ProxyAuth};
 #[cfg(test)]
 use super::sync::decode_base64_value;
 use super::sync::{Base64Payload, locked};
-use super::types::DEFAULT_TIMEOUT;
 use super::types::{
     ColorScheme, HELPER_JS, MAX_TEXT_CHARS, PageInfo, PendingDialog, Permission, RELAY_ONLY_SHIM,
     ScreenRect, Scroll, cut, is_navigation_race, plain_path, redact_credentials,
@@ -79,6 +75,21 @@ pub(crate) const MASKED_BODY: &str = "[request body not recorded]";
 
 /// What stands in the HAR for the value of a credential header.
 pub(crate) const REMOVED: &str = "[removed]";
+
+/// Handle implemented by `actions::intercept::TabIntercept` so `core` can store
+/// and shut down per-tab Fetch interception hubs without importing `intercept`.
+pub(in crate::sb_cdp) trait TabInterceptHandle: fmt::Debug + Send + Sync {
+    /// Whether this tab currently has active per-tab interception rules.
+    fn has_tab_rules(&self) -> bool;
+    /// Whether this tab inherits browser-wide interception rules.
+    fn include_browser(&self) -> bool;
+    /// Attaches per-tab interception rules and returns `(log, generation)`.
+    fn attach_tab(&self, rules: Vec<Rule>) -> (Arc<StdMutex<Vec<Seen>>>, u64);
+    /// Detaches per-tab interception rules matching `generation`.
+    fn detach_tab(&self, generation: u64) -> bool;
+    /// Aborts the background Fetch event loop task.
+    fn shutdown(&self);
+}
 
 /// How long a navigation may take before it is reported as failed.
 const NAVIGATION_TIMEOUT: Duration = Duration::from_secs(60);
@@ -276,7 +287,7 @@ pub(super) struct Inner {
     /// Shared browser-wide request interception state (launch, runtime, fallback).
     pub(super) intercept: Arc<InterceptState>,
     /// Shared per-tab `Fetch` hubs when no plugin `NetRouter` owns the tab.
-    pub(super) tab_intercepts: StdMutex<HashMap<String, Arc<TabIntercept>>>,
+    pub(super) tab_intercepts: StdMutex<HashMap<String, Arc<dyn TabInterceptHandle>>>,
     /// Popup target ids opened while `intercept_new_tabs` was `false`.
     pub(super) opted_out_intercept: StdMutex<HashSet<String>>,
     /// Browser-wide document init scripts (`(id, source)`), replayed on prepared tabs/popups.
@@ -802,84 +813,6 @@ impl BrowserCore {
         locked(&self.inner.tasks).push(task);
     }
 
-    /// Installs proxy authentication across existing and future targets.
-    #[cfg(any(feature = "webdriver", test))]
-    pub(crate) async fn answer_proxy_in_every_tab(&self) -> Result<(), SeleniumBaseError> {
-        self.ensure_proxy_auth();
-        for info in self.list_pages().await? {
-            if self.inner.auth.claim_target(&info.id) {
-                let attached = self
-                    .inner
-                    .client
-                    .send(
-                        "Target.attachToTarget",
-                        json!({ "targetId": info.id, "flatten": true }),
-                        None,
-                    )
-                    .await?;
-                let session = attached["sessionId"]
-                    .as_str()
-                    .ok_or_else(|| SeleniumBaseError::cdp_driver("attach returned no sessionId"))?;
-                Self::enable_proxy_login(&self.inner.client, session).await?;
-            }
-        }
-        self.ensure_target_auto_attach().await
-    }
-
-    /// Turns on `Target.setAutoAttach` (idempotently) with `waitForDebuggerOnStart: true`
-    /// so new tabs get proxy auth and new workers (`worker` / `shared_worker` /
-    /// `service_worker`) get worker emulation overrides and init scripts before resuming.
-    pub(crate) async fn ensure_target_auto_attach(&self) -> Result<(), SeleniumBaseError> {
-        if self.inner.auto_attach_started.swap(true, Ordering::SeqCst) {
-            return Ok(());
-        }
-        let client = Arc::clone(&self.inner.client);
-        let mut events = client.events();
-        let inner = Arc::clone(&self.inner);
-        let task = tokio::spawn(async move {
-            while let Some(event) = events.next().await {
-                if event.method == "Target.attachedToTarget" && event.session_id.is_none() {
-                    Self::handle_attached_target(&inner, &event.params).await;
-                }
-            }
-        });
-        locked(&self.inner.tasks).push(task);
-        if let Err(error) = self
-            .inner
-            .client
-            .send(
-                "Target.setAutoAttach",
-                json!({ "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true }),
-                None,
-            )
-            .await
-        {
-            self.inner
-                .auto_attach_started
-                .store(false, Ordering::SeqCst);
-            return Err(error);
-        }
-        Ok(())
-    }
-
-    /// Adds a worker bootstrap script and ensures worker auto-attach is active.
-    pub(crate) async fn add_worker_init_script(
-        &self,
-        script: &str,
-    ) -> Result<(), SeleniumBaseError> {
-        locked(&self.inner.worker_init_scripts).push(script.to_owned());
-        self.ensure_target_auto_attach().await
-    }
-
-    /// Sets worker emulation overrides and ensures worker auto-attach is active.
-    pub(crate) async fn set_worker_overrides(
-        &self,
-        overrides: WorkerOverrides,
-    ) -> Result<(), SeleniumBaseError> {
-        *locked(&self.inner.worker_overrides) = Some(overrides);
-        self.ensure_target_auto_attach().await
-    }
-
     /// Enables `Fetch` with auth prompt handling on `session`.
     pub(crate) async fn enable_proxy_login(
         client: &Client,
@@ -895,201 +828,70 @@ impl BrowserCore {
             .map(drop)
     }
 
-    fn wants_auto_prepare_page(inner: &Inner) -> bool {
-        if inner.attached.load(Ordering::Relaxed) || inner.options.cdp_url.is_some() {
-            return false;
-        }
-        #[cfg(feature = "plugins")]
-        let has_plugins = !inner.options.plugins.is_empty();
-        #[cfg(not(feature = "plugins"))]
-        let has_plugins = false;
-        has_plugins
-            || inner.intercept.has_rules_for_new_tab()
-            || inner.options.has_base_session_overrides()
-            || !locked(&inner.user_init_scripts).is_empty()
-            || inner.shield_webrtc_runtime.load(Ordering::Relaxed)
-            || locked(&inner.color_scheme).is_some()
+    /// Shared browser-wide interception state.
+    pub(in crate::sb_cdp) fn intercept_state(&self) -> &Arc<InterceptState> {
+        &self.inner.intercept
     }
 
-    async fn handle_attached_target(inner: &Arc<Inner>, params: &Value) {
-        let Some(session) = params["sessionId"].as_str() else {
-            return;
-        };
-        let info = &params["targetInfo"];
-        let target_type = info["type"].as_str().unwrap_or("");
-        if target_type == "page"
-            && let Some(target_id) = info["targetId"].as_str()
-        {
-            let is_popup = info["openerId"].as_str().is_some();
-            if Self::wants_auto_prepare_page(inner) {
-                let core = Self {
-                    inner: Arc::clone(inner),
-                };
-                let target = target_id.to_owned();
-                let session_owned = session.to_owned();
-                let browser_context_id = info["browserContextId"].as_str().map(str::to_owned);
-                let waiting = params["waitingForDebugger"].as_bool() == Some(true);
-                let include_browser = !is_popup || inner.intercept.new_tabs();
-                if is_popup && !include_browser {
-                    core.opt_out_intercept(&target);
-                }
-                tokio::spawn(async move {
-                    if let Err(error) = super::tab_ops::prepare_auto_attached_page(
-                        &core,
-                        &target,
-                        &session_owned,
-                        include_browser,
-                        browser_context_id.as_deref(),
-                    )
-                    .await
-                    {
-                        tracing::warn!(
-                            target = %target,
-                            session = %session_owned,
-                            %error,
-                            "could not prepare new tab before resuming",
-                        );
-                    }
-                    if waiting
-                        && let Err(error) = core
-                            .inner
-                            .client
-                            .send(
-                                "Runtime.runIfWaitingForDebugger",
-                                json!({}),
-                                Some(&session_owned),
-                            )
-                            .await
-                    {
-                        tracing::debug!(
-                            session = %session_owned,
-                            %error,
-                            "could not resume waiting debugger target",
-                        );
-                    }
-                });
-                return;
-            }
-            if is_popup && !inner.intercept.new_tabs() {
-                locked(&inner.opted_out_intercept).insert(target_id.to_owned());
-            }
-        }
-        #[cfg(any(feature = "webdriver", test))]
-        if target_type == "page"
-            && inner.auth.has_launch_credentials()
-            && info["targetId"]
-                .as_str()
-                .is_some_and(|target| inner.auth.claim_target(target))
-            && let Err(error) = Self::enable_proxy_login(&inner.client, session).await
-        {
-            tracing::event!(
-                name: "cdp.browser.proxy_login.tab",
-                tracing::Level::WARN,
-                error = %error,
-                "a tab's proxy login could not be turned on: {error}",
-            );
-        }
-        if matches!(target_type, "worker" | "shared_worker" | "service_worker") {
-            let overrides = locked(&inner.worker_overrides).clone();
-            let scripts = locked(&inner.worker_init_scripts).clone();
-            Self::apply_worker_scope(&inner.client, session, overrides.as_ref(), &scripts).await;
-        }
-        if params["waitingForDebugger"].as_bool() == Some(true)
-            && let Err(error) = inner
-                .client
-                .send("Runtime.runIfWaitingForDebugger", json!({}), Some(session))
-                .await
-        {
-            tracing::debug!(session, %error, "could not resume waiting debugger target");
-        }
+    /// Whether `id` should inherit browser-wide interception rules.
+    pub(in crate::sb_cdp) fn includes_browser_intercept(&self, id: &str) -> bool {
+        !locked(&self.inner.opted_out_intercept).contains(id)
     }
 
-    async fn send_worker_step(client: &Client, session: &str, method: &str, params: Value) {
-        let step = tokio::time::timeout(
-            Duration::from_secs(5),
-            client.send(method, params, Some(session)),
-        )
-        .await;
-        match step {
-            Ok(Ok(_)) => {}
-            Ok(Err(error)) => {
-                tracing::debug!(session, method, %error, "worker scope step failed");
-            }
-            Err(elapsed) => {
-                tracing::debug!(session, method, error = %elapsed, "worker scope step timed out");
-            }
-        }
+    /// Marks popup `id` as opted out of browser-wide interception.
+    pub(in crate::sb_cdp) fn opt_out_intercept(&self, id: &str) {
+        locked(&self.inner.opted_out_intercept).insert(id.to_owned());
     }
 
-    async fn apply_worker_scope(
-        client: &Client,
-        session: &str,
-        overrides: Option<&WorkerOverrides>,
-        scripts: &[String],
-    ) {
-        if let Some(ov) = overrides {
-            if ov.user_agent_value().is_some()
-                || ov.accept_language_value().is_some()
-                || ov.platform_value().is_some()
+    /// Whether newly attached/opened tabs need `TabIntercept` started right away.
+    pub(in crate::sb_cdp) fn wants_tab_intercept(&self, include_browser: bool) -> bool {
+        include_browser && self.inner.intercept.has_any_browser_wide()
+    }
+
+    /// Whether `start_core` should enable `Target.setAutoAttach` at launch.
+    pub(in crate::sb_cdp) fn wants_browser_auto_attach(&self) -> bool {
+        let wanted = !self.inner.options.worker_init_scripts.is_empty()
+            || self.inner.options.worker_overrides.is_some()
+            || self.inner.intercept.has_rules_for_new_tab()
+            || self.inner.options.has_base_session_overrides()
+            || !locked(&self.inner.user_init_scripts).is_empty()
+            || self.inner.shield_webrtc_runtime.load(Ordering::Relaxed)
+            || locked(&self.inner.color_scheme).is_some();
+        wanted || self.plugins_want_auto_attach()
+    }
+
+    #[cfg(feature = "plugins")]
+    fn plugins_want_auto_attach(&self) -> bool {
+        !self.inner.options.plugins.is_empty()
+    }
+
+    #[cfg(not(feature = "plugins"))]
+    #[expect(clippy::unused_self, reason = "keeps the call site free of cfg")]
+    const fn plugins_want_auto_attach(&self) -> bool {
+        false
+    }
+
+    /// Claims preparation ownership for `target`, waiting if another task is preparing it.
+    pub(in crate::sb_cdp) async fn claim_page_prepare(&self, target: &str) -> Option<Arc<str>> {
+        loop {
+            let notified = self.inner.page_prepare_notify.notified();
             {
-                let mut params = Map::new();
-                if let Some(ua) = ov.user_agent_value() {
-                    params.insert("userAgent".to_owned(), Value::String(ua.to_owned()));
+                if let Some(session) = locked(&self.inner.sessions).get(target).cloned() {
+                    return Some(session);
                 }
-                if let Some(lang) = ov.accept_language_value() {
-                    params.insert("acceptLanguage".to_owned(), Value::String(lang.to_owned()));
+                let mut preparing = locked(&self.inner.preparing_pages);
+                if preparing.insert(target.to_owned()) {
+                    return None;
                 }
-                if let Some(plat) = ov.platform_value() {
-                    params.insert("platform".to_owned(), Value::String(plat.to_owned()));
-                }
-                Self::send_worker_step(
-                    client,
-                    session,
-                    "Emulation.setUserAgentOverride",
-                    Value::Object(params),
-                )
-                .await;
             }
-            if let Some(cores) = ov.hardware_concurrency_value() {
-                Self::send_worker_step(
-                    client,
-                    session,
-                    "Emulation.setHardwareConcurrencyOverride",
-                    json!({ "hardwareConcurrency": cores }),
-                )
-                .await;
-            }
-            if let Some(locale) = ov.locale_value() {
-                Self::send_worker_step(
-                    client,
-                    session,
-                    "Emulation.setLocaleOverride",
-                    json!({ "locale": locale }),
-                )
-                .await;
-            }
-            if let Some(tz) = ov.timezone_id_value() {
-                Self::send_worker_step(
-                    client,
-                    session,
-                    "Emulation.setTimezoneOverride",
-                    json!({ "timezoneId": tz }),
-                )
-                .await;
-            }
+            notified.await;
         }
-        for script in scripts {
-            Self::send_worker_step(
-                client,
-                session,
-                "Runtime.evaluate",
-                json!({
-                    "expression": script,
-                    "allowUnsafeEvalBlockedByCSP": true,
-                }),
-            )
-            .await;
-        }
+    }
+
+    /// Releases preparation ownership for `target` and wakes any waiting callers.
+    pub(in crate::sb_cdp) fn finish_page_prepare(&self, target: &str) {
+        locked(&self.inner.preparing_pages).remove(target);
+        self.inner.page_prepare_notify.notify_waiters();
     }
 
     /// Grants permissions without a prompt across all origins in an optional context.

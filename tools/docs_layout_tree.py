@@ -51,7 +51,18 @@ MD_TREE_MARKERS = ("<!-- layout-tree:start -->", "<!-- layout-tree:end -->")
 MDX_TREE_START = re.compile(r"\{/\* layout-tree:start(?:[ \t]+(\S+))?[ \t]*\*/\}")
 MD_TREE_START = re.compile(r"<!-- layout-tree:start(?:[ \t]+(\S+))?[ \t]*-->")
 
-SKIP_DIRS = {"node_modules", "book", "target", ".git", ".claude", ".tokensave"}
+SKIP_DIRS = {
+    "node_modules",
+    "book",
+    "target",
+    ".git",
+    ".claude",
+    ".cursor-plugin",
+    ".deslop",
+    ".tokensave",
+    "agents",
+    "skills",
+}
 
 
 @dataclass
@@ -801,6 +812,7 @@ LAYOUT = D(
       _folder("examples_parity", "example parity check helpers", check="none"),
       _folder("features", "Gherkin feature test fixtures", check="none"),
       _folder("fixtures", "shared HTML and data test fixtures", check="none"),
+      _folder("standalone", "process-isolated and live multi-browser integration test binaries", check="none"),
       F("browser_smoke.rs", "the WebDriver path against a real Chrome, ignored by default"),
       check="dirs"),
     D("benches", "the benchmarks",

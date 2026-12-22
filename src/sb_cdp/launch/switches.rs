@@ -195,4 +195,12 @@ mod tests {
         let no_tt_args = args(LaunchOptions::builder().no_tt(true));
         assert!(!no_tt_args.contains(&"--test-type".to_owned()));
     }
+
+    #[test]
+    fn enable_popup_blocking_omits_disable_popup_blocking_flag() {
+        let default_args = args(LaunchOptions::builder());
+        assert!(default_args.contains(&"--disable-popup-blocking".to_owned()));
+        let blocking_args = args(LaunchOptions::builder().enable_popup_blocking(true));
+        assert!(!blocking_args.contains(&"--disable-popup-blocking".to_owned()));
+    }
 }

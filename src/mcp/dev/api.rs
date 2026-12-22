@@ -127,7 +127,7 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
         ToolDef::new(
             "parity_lookup",
             "Parity Lookup",
-            "Look up a Python SeleniumBase 4.60.2 name (a BaseCase or sb.cdp method, a Driver() \
+            "Look up a Python SeleniumBase 4.60.4 name (a BaseCase or sb.cdp method, a Driver() \
              method, a command, an option or an upstream MCP tool) and say what this library has \
              for it: its status (implemented, composed, not-applicable, planned), the Rust path, \
              and notes on any difference in behavior. With no exact match, lists close names.",

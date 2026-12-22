@@ -615,7 +615,7 @@ RUST_BACKTRACE=1 cargo test --features "mcp-server test-util" --test offline sb_
   printed with the failure, and `RUST_LOG=debug` (a filter, see
   [Pick a target with RUST_LOG](#pick-a-target-with-rust_log)) chooses what it shows. Use the same
   attribute for a new test of this kind. A test that installs a subscriber of its own
-  (`tests/offline/sb_cdp_plugin_network.rs` does) keeps `#[tokio::test]`, because the global subscriber can
+  (`tests/standalone/sb_cdp_plugin_network.rs` does) keeps `#[tokio::test]`, because the global subscriber can
   be set only once.
 
 

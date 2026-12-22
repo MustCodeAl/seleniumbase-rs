@@ -90,7 +90,7 @@ macro_rules! selector {
 macro_rules! sb_test {
     ($name:ident, $config:expr, |$sb:ident| $body:expr) => {
         #[tokio::test]
-        async fn $name() {
+        async fn $name() -> $crate::Result<()> {
             $crate::run_browser_test(
                 $config,
                 async |$sb: &mut $crate::BaseCase| -> $crate::Result<()> {
@@ -101,7 +101,6 @@ macro_rules! sb_test {
                 },
             )
             .await
-            .expect("test failed");
         }
     };
 }

@@ -355,8 +355,8 @@ library `seleniumbase-rs` and the command line `seleniumbase-rs-cli`
 command line turns `pdf` and `mcp-server` on, and a build of both unifies them.
 A change that touches a `Cargo.toml` must keep the `Dockerfile` skeleton step in
 step: a new `[[bin]]`, `[[bench]]`, `[[example]]` or `[[test]]`, in either
-manifest, must be listed there, and `tests/dockerfile_skeleton.rs` fails if it
-is not. `tests/library_manifest.rs` fails if a binary or a command-line crate
+manifest, must be listed there, and `tests/offline/config_policy/dockerfile_skeleton.rs` fails if it
+is not. `tests/offline/config_policy/library_manifest.rs` fails if a binary or a command-line crate
 (`usage`, or the clap crates it replaced) comes back into the library package.
 
 `cargo deny check` gates advisories, licenses, banned crates, and dependency
@@ -449,16 +449,16 @@ at 60 minutes, raise the timeout under Settings, CI/CD, General pipelines.
 
 ## Parity with Python SeleniumBase
 
-The project's goal is that every API of Python SeleniumBase 4.60.2 (and of its
+The project's goal is that every API of Python SeleniumBase 4.60.4 (and of its
 MCP server) exists here or has a stated reason why not.
 
 - `parity/api.toml` records one entry per upstream API with a `status`:
   `implemented` (Rust code and a test), `composed` (existing Rust calls already
   do it; name them in `rust`), `not-applicable` (with a `reason` specific to that
   API) or `planned`. Never mark something `implemented` without code and a test;
-  `tests/parity.rs` checks that every Rust path in the manifest exists.
-- After editing the manifest, regenerate `docs/parity.md` with `mise run parity-docs`
-  (or `uv run tools/parity/render_docs.py`) and commit both. `mise run parity-check`
+  `tests/offline/config_policy/parity.rs` checks that every Rust path in the manifest exists.
+- After editing the manifest, regenerate `docs/why-rust/parity.mdx` with `mise run parity-docs`
+  (or `python3 -I tools/parity/render_docs.py`) and commit both. `mise run parity-check`
   verifies them.
 - `parity/upstream.toml` and `docs/UPSTREAM_SYNC.md` describe how to move to a
   newer upstream release.

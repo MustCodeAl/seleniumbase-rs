@@ -112,11 +112,14 @@ pub enum LaunchSwitch {
     Headless1,
     /// Skip `--test-type` when launching Chromium (`--no-tt`, `no_tt`).
     NoTestType,
+    /// Keep Chromium popup blocking enabled in UC/CDP mode by omitting
+    /// `--disable-popup-blocking` (`--enable-popup-blocking`, `--epb`).
+    EnablePopupBlocking,
 }
 
 impl LaunchSwitch {
     /// Every switch.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::BlockImages,
         Self::DisableJavaScript,
         Self::DisableCookies,
@@ -145,6 +148,7 @@ impl LaunchSwitch {
         Self::DisableGpu,
         Self::Headless1,
         Self::NoTestType,
+        Self::EnablePopupBlocking,
     ];
 
     /// The switch a Python SeleniumBase option name stands for, if any.
@@ -184,6 +188,7 @@ impl LaunchSwitch {
             "disable_gpu" => Self::DisableGpu,
             "headless1" => Self::Headless1,
             "no_tt" | "no_test_type" => Self::NoTestType,
+            "enable_popup_blocking" | "epb" => Self::EnablePopupBlocking,
             _ => return None,
         })
     }
@@ -383,6 +388,7 @@ mod tests {
     fn switches_that_are_not_preferences_set_none() {
         let others: BTreeSet<_> = [
             LaunchSwitch::EnableSync,
+            LaunchSwitch::EnablePopupBlocking,
             LaunchSwitch::DarkMode,
             LaunchSwitch::Incognito,
             LaunchSwitch::Guest,
@@ -455,6 +461,9 @@ mod tests {
             ("--do-not-track", LaunchSwitch::DoNotTrack),
             ("--external-pdf", LaunchSwitch::ExternalPdf),
             ("--enable-sync", LaunchSwitch::EnableSync),
+            ("--enable-popup-blocking", LaunchSwitch::EnablePopupBlocking),
+            ("--enable_popup_blocking", LaunchSwitch::EnablePopupBlocking),
+            ("--epb", LaunchSwitch::EnablePopupBlocking),
             ("--disable-csp", LaunchSwitch::DisableCsp),
             ("--dcsp", LaunchSwitch::DisableCsp),
             ("--no-csp", LaunchSwitch::DisableCsp),

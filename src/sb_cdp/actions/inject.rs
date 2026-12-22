@@ -198,11 +198,7 @@ impl Page {
         &self,
         source: impl AsRef<str>,
     ) -> Result<(), SeleniumBaseError> {
-        self.core()
-            .data()
-            .browser
-            .add_worker_init_script(source.as_ref())
-            .await
+        super::tab_ops::add_worker_init_script(&self.core().data().browser, source.as_ref()).await
     }
 }
 

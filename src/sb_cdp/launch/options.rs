@@ -399,9 +399,11 @@ impl LaunchOptions {
         let mut args = Vec::with_capacity(Self::BASELINE_CHROME_ARGS.len() + 12);
         args.push(format!("--remote-debugging-port={}", self.debugging_port));
         args.push(format!("--user-data-dir={}", profile_dir.display()));
+        let enable_popup_blocking = self.switches.contains(&LaunchSwitch::EnablePopupBlocking);
         args.extend(
             Self::BASELINE_CHROME_ARGS
                 .iter()
+                .filter(|flag| !(enable_popup_blocking && **flag == "--disable-popup-blocking"))
                 .map(|flag| (*flag).to_owned()),
         );
         // Chrome keeps only the last `--disable-features`, so there is one:
@@ -958,6 +960,13 @@ impl LaunchOptionsBuilder {
     #[must_use]
     pub fn no_tt(self, no_tt: bool) -> Self {
         self.switch(LaunchSwitch::NoTestType, no_tt)
+    }
+
+    /// Keeps Chromium popup blocking enabled by omitting `--disable-popup-blocking`
+    /// (`--enable-popup-blocking`, `--epb`).
+    #[must_use]
+    pub fn enable_popup_blocking(self, enable_popup_blocking: bool) -> Self {
+        self.switch(LaunchSwitch::EnablePopupBlocking, enable_popup_blocking)
     }
 
     /// Appends a raw Chrome command-line argument. The arguments of a

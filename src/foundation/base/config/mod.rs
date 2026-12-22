@@ -853,6 +853,12 @@ impl BrowserConfigBuilder {
         self.switch(LaunchSwitch::EnableSync, on)
     }
 
+    /// Keep Chromium popup blocking enabled in UC/CDP mode by omitting
+    /// `--disable-popup-blocking` (`--enable-popup-blocking`, `--epb`).
+    pub fn enable_popup_blocking(self, on: bool) -> Self {
+        self.switch(LaunchSwitch::EnablePopupBlocking, on)
+    }
+
     /// Strip the Content Security Policy from every response
     /// (`--disable-csp`, `--dcsp`, `--no-csp`). Chromium only.
     pub fn disable_csp(self, on: bool) -> Self {

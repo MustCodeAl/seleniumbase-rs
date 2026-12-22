@@ -43,13 +43,17 @@ fn the_defaults_add_nothing_to_the_browser_config() {
 
 #[test]
 fn each_switch_of_the_settings_turns_its_launch_switch_on() {
-    let cases: [(&str, LaunchSwitch); 19] = [
+    let cases: [(&str, LaunchSwitch); 20] = [
         ("SB_BLOCK_IMAGES", LaunchSwitch::BlockImages),
         ("SB_DISABLE_JS", LaunchSwitch::DisableJavaScript),
         ("SB_DISABLE_COOKIES", LaunchSwitch::DisableCookies),
         ("SB_DO_NOT_TRACK", LaunchSwitch::DoNotTrack),
         ("SB_EXTERNAL_PDF", LaunchSwitch::ExternalPdf),
         ("SB_ENABLE_SYNC", LaunchSwitch::EnableSync),
+        (
+            "SB_ENABLE_POPUP_BLOCKING",
+            LaunchSwitch::EnablePopupBlocking,
+        ),
         ("SB_DISABLE_CSP", LaunchSwitch::DisableCsp),
         ("SB_USE_AUTO_EXT", LaunchSwitch::AutomationExtension),
         ("SB_PROXY_DRIVER", LaunchSwitch::ProxyForDriverDownload),

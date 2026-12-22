@@ -200,7 +200,7 @@ impl Browser {
         &self,
         source: impl AsRef<str>,
     ) -> Result<(), SeleniumBaseError> {
-        self.core().add_worker_init_script(source.as_ref()).await
+        super::super::tab_ops::add_worker_init_script(self.core(), source.as_ref()).await
     }
 
     /// Configures emulation overrides applied to newly attached worker targets
@@ -214,7 +214,7 @@ impl Browser {
         &self,
         overrides: WorkerOverrides,
     ) -> Result<(), SeleniumBaseError> {
-        self.core().set_worker_overrides(overrides).await
+        super::super::tab_ops::set_worker_overrides(self.core(), overrides).await
     }
 
     /// Starts browser-wide request interception across all currently attached
@@ -234,7 +234,8 @@ impl Browser {
         &self,
         rules: Vec<Rule>,
     ) -> Result<BrowserInterception, SeleniumBaseError> {
-        let (log, generation) = self.core().install_browser_intercept(rules).await?;
+        let (log, generation) =
+            super::super::browser_controls::install_browser_intercept(self.core(), rules).await?;
         Ok(BrowserInterception::new(
             self.core().clone(),
             generation,
@@ -246,7 +247,7 @@ impl Browser {
     /// opened / `target="_blank"` popup tabs before their first navigation.
     #[must_use]
     pub fn intercept_new_tabs(&self) -> bool {
-        self.core().intercept_new_tabs()
+        super::super::browser_controls::intercept_new_tabs(self.core())
     }
 
     /// Enables or disables automatic browser-wide interception on newly opened
@@ -257,7 +258,7 @@ impl Browser {
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling
     /// `Target.setAutoAttach` fails when turning this on with active rules.
     pub async fn set_intercept_new_tabs(&self, enabled: bool) -> Result<(), SeleniumBaseError> {
-        self.core().set_intercept_new_tabs(enabled).await
+        super::super::browser_controls::set_intercept_new_tabs(self.core(), enabled).await
     }
 
     /// Installs a JavaScript init script evaluated before page scripts across
@@ -268,7 +269,7 @@ impl Browser {
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling
     /// auto-attach or registering the script fails.
     pub async fn add_init_script(&self, source: impl AsRef<str>) -> Result<u64, SeleniumBaseError> {
-        self.core().add_init_script(source.as_ref()).await
+        super::super::browser_controls::add_init_script(self.core(), source.as_ref()).await
     }
 
     /// Installs a browser-wide init script guarded to run only on documents
@@ -284,7 +285,7 @@ impl Browser {
     ) -> Result<u64, SeleniumBaseError> {
         let wrapped =
             super::super::intercept_types::wrap_site_init_script(host.as_ref(), source.as_ref());
-        self.core().add_init_script(&wrapped).await
+        super::super::browser_controls::add_init_script(self.core(), &wrapped).await
     }
 
     /// Installs a browser-wide init script guarded to run only on documents
@@ -302,7 +303,7 @@ impl Browser {
             origin.as_ref(),
             source.as_ref(),
         );
-        self.core().add_init_script(&wrapped).await
+        super::super::browser_controls::add_init_script(self.core(), &wrapped).await
     }
 
     /// Removes a browser-wide init script returned by
@@ -313,7 +314,7 @@ impl Browser {
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if removing the script fails.
     pub async fn remove_init_script(&self, id: u64) -> Result<(), SeleniumBaseError> {
-        self.core().remove_init_script(id).await
+        super::super::browser_controls::remove_init_script(self.core(), id).await
     }
 
     /// Applies `prefers-color-scheme` emulation across all open tabs and
@@ -323,7 +324,7 @@ impl Browser {
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn set_color_scheme(&self, scheme: ColorScheme) -> Result<(), SeleniumBaseError> {
-        self.core().set_color_scheme(scheme).await
+        super::super::browser_controls::set_color_scheme(self.core(), scheme).await
     }
 
     /// Makes WebRTC relay-only across all open tabs and future tabs/popups.
@@ -332,7 +333,7 @@ impl Browser {
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn shield_webrtc(&self) -> Result<(), SeleniumBaseError> {
-        self.core().shield_webrtc().await
+        super::super::browser_controls::shield_webrtc(self.core()).await
     }
 
     /// Exports the browser's current reusable [`BrowserPolicy`] (launch plus
@@ -340,7 +341,7 @@ impl Browser {
     /// init scripts, `color_scheme`, `shield_webrtc`, and `ad_block`).
     #[must_use]
     pub fn export_policy(&self) -> BrowserPolicy {
-        self.core().export_policy()
+        super::super::browser_controls::export_policy(self.core())
     }
 
     /// Applies a [`BrowserPolicy`] to all open tabs and future tabs/popups.
@@ -357,7 +358,7 @@ impl Browser {
         &self,
         policy: &BrowserPolicy,
     ) -> Result<Option<BrowserInterception>, SeleniumBaseError> {
-        let installed = self.core().apply_policy(policy).await?;
+        let installed = super::super::browser_controls::apply_policy(self.core(), policy).await?;
         Ok(installed.map(|(log, generation)| {
             BrowserInterception::new(self.core().clone(), generation, log)
         }))

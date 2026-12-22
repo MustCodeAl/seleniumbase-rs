@@ -8,7 +8,7 @@
 [![Rust 1.100](https://img.shields.io/badge/rust-1.100-orange?logo=rust)](./rust-toolchain.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](./docs/guides/get-started/building.mdx#operating-systems)
-[![Parity](https://img.shields.io/badge/SeleniumBase%204.60.2-parity%20tracked-brightgreen)](./docs/why-rust/parity.mdx)
+[![Parity](https://img.shields.io/badge/SeleniumBase%204.60.4-parity%20tracked-brightgreen)](./docs/why-rust/parity.mdx)
 [![Built with AI](https://img.shields.io/badge/Built%20with-AI-1a85d4)](./AGENTS.md)
 [![Built with TokenSave](https://img.shields.io/badge/Built%20with-TokenSave-0d9488)](https://github.com/tokensave-dev/tokensave-cli)
 [![Slop free](https://img.shields.io/badge/cargo--deslopfy-Slop%20free-10b981)](https://github.com/Miki000000/deslopfy)
@@ -25,7 +25,7 @@ Chrome DevTools engine that needs no driver at all.
 
 <!-- auto-sync:START version-summary -->
 > [!NOTE]
-> Version **`0.17.6`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.60.2`** · **5** workspace crates (**3** binaries) · **924** indexed API methods · **111** CLI commands · **195** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
+> Version **`0.17.7`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.60.4`** · **5** workspace crates (**3** binaries) · **924** indexed API methods · **111** CLI commands · **195** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
 <!-- auto-sync:END version-summary -->
 
 ## Table of contents
@@ -130,7 +130,7 @@ the getting-started guide lists the exceptions and why.
 
 ```toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.6" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.7" }
 ```
 
 For driverless Pure CDP (`sb_cdp`) and Layer 0 stealth with zero `thirtyfour` or
@@ -140,16 +140,16 @@ on the lean `seleniumbase-rs-cdp` workspace crate (`crates/cdp`):
 ```toml
 [dependencies]
 # Option A: disable WebDriver on seleniumbase-rs
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.6", default-features = false }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.7", default-features = false }
 
 # Option B: lean Pure CDP facade crate (same zero-thirtyfour dependency graph)
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.6" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.7" }
 ```
 
 Turn on optional features as you need them (see [Feature flags](#feature-flags)):
 
 ```toml
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.6", features = ["mcp-server", "s3"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.7", features = ["mcp-server", "s3"] }
 ```
 
 > [!IMPORTANT]
@@ -457,7 +457,7 @@ Playwright engine and no `playwright` feature). It uses the
 Chrome that `sb_cdp` launches.
 
 ```bash
-cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.17.6
+cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.17.7
 cargo run -p seleniumbase-rs-playwright --example playwright_mode
 ```
 
@@ -666,15 +666,15 @@ comments for manual review.
 
 ## Project status
 
-**Parity.** Every API of Python SeleniumBase 4.60.2 and its MCP server has a
+**Parity.** Every API of Python SeleniumBase 4.60.4 and its MCP server has a
 recorded status in [docs/why-rust/parity.mdx](./docs/why-rust/parity.mdx):
 
 <!-- auto-sync:START parity-summary -->
-Tracked upstream release: SeleniumBase **`4.60.2`** (synced `2026-12-14`, `1370` total upstream entries).
+Tracked upstream release: SeleniumBase **`4.60.4`** (synced `2026-12-21`, `1377` total upstream entries).
 
 | Implemented | Composed from other calls | Not applicable (with the reason) | Still planned | Total |
 | ---: | ---: | ---: | ---: | ---: |
-| 1107 | 208 | 55 | 0 | 1370 |
+| 1114 | 208 | 55 | 0 | 1377 |
 <!-- auto-sync:END parity-summary -->
 
 Two audits checked those claims: one fixed or re-marked 26 entries that did less
