@@ -51,13 +51,13 @@ use std::sync::{Arc, Mutex};
 use serde_json::json;
 use tokio::task::JoinHandle;
 
-use super::core::{BrowserCore, TabCore};
+use super::core::{BrowserCore, TabCore, TabInterceptHandle};
 #[cfg(feature = "plugins")]
 use super::intercept_types::FetchRouter;
 use super::intercept_types::{InterceptRules, InterceptScope, answer, parse_request, record_log};
 pub use super::intercept_types::{Outcome, Request, ResourceType, Response, Rule, Seen};
-use super::page::Page;
 use super::sync::locked;
+use super::types::DEFAULT_TIMEOUT;
 use crate::error::SeleniumBaseError;
 
 /// Shared per-tab `Fetch` handler used when no plugin `NetRouter` owns the tab.
@@ -147,8 +147,18 @@ impl TabIntercept {
             (None, None) => {}
         }
     }
+}
 
-    pub(super) fn attach_tab(&self, rules: Vec<Rule>) -> (Arc<Mutex<Vec<Seen>>>, u64) {
+impl TabInterceptHandle for TabIntercept {
+    fn has_tab_rules(&self) -> bool {
+        locked(&self.user).is_some()
+    }
+
+    fn include_browser(&self) -> bool {
+        self.include_browser
+    }
+
+    fn attach_tab(&self, rules: Vec<Rule>) -> (Arc<Mutex<Vec<Seen>>>, u64) {
         let generation = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
         let log = Arc::new(Mutex::new(Vec::new()));
         *locked(&self.user) = Some(InterceptRules {
@@ -159,7 +169,7 @@ impl TabIntercept {
         (log, generation)
     }
 
-    pub(super) fn detach_tab(&self, generation: u64) -> bool {
+    fn detach_tab(&self, generation: u64) -> bool {
         let mut user = locked(&self.user);
         if user.as_ref().map(|entry| entry.generation) != Some(generation) {
             return false;
@@ -168,15 +178,7 @@ impl TabIntercept {
         true
     }
 
-    pub(super) fn has_tab_rules(&self) -> bool {
-        locked(&self.user).is_some()
-    }
-
-    pub(super) fn include_browser(&self) -> bool {
-        self.include_browser
-    }
-
-    pub(super) fn shutdown(&self) {
+    fn shutdown(&self) {
         if let Some(task) = locked(&self.task).take() {
             task.abort();
         }
@@ -185,8 +187,97 @@ impl TabIntercept {
 
 impl Drop for TabIntercept {
     fn drop(&mut self) {
-        self.shutdown();
+        TabInterceptHandle::shutdown(self);
     }
+}
+
+/// Returns the existing `TabIntercept` handle for `tab`'s session or starts one.
+pub(in crate::sb_cdp) async fn ensure_tab_intercept(
+    browser: &BrowserCore,
+    tab: &TabCore,
+    scope: InterceptScope,
+) -> Result<Arc<dyn TabInterceptHandle>, SeleniumBaseError> {
+    if let Some(existing) = locked(&browser.inner().tab_intercepts)
+        .get(&*tab.data().session)
+        .cloned()
+    {
+        return Ok(existing);
+    }
+    let hub: Arc<dyn TabInterceptHandle> = TabIntercept::start(tab.clone(), scope).await?;
+    locked(&browser.inner().tab_intercepts)
+        .insert(tab.data().session.to_string(), Arc::clone(&hub));
+    Ok(hub)
+}
+
+/// Detaches per-tab rules of `generation`, shutting down the hub if nothing else needs it.
+pub(in crate::sb_cdp) async fn detach_tab_intercept(
+    browser: &BrowserCore,
+    tab: &TabCore,
+    hub: &Arc<dyn TabInterceptHandle>,
+    generation: u64,
+) -> Result<(), SeleniumBaseError> {
+    if !hub.detach_tab(generation) {
+        return Ok(());
+    }
+    if hub.include_browser() && browser.inner().intercept.has_any_browser_wide() {
+        return Ok(());
+    }
+    let removed = {
+        let mut intercepts = locked(&browser.inner().tab_intercepts);
+        if intercepts
+            .get(&*tab.data().session)
+            .is_some_and(|current| Arc::ptr_eq(current, hub))
+        {
+            intercepts.remove(&*tab.data().session)
+        } else {
+            None
+        }
+    };
+    if let Some(hub) = removed {
+        hub.shutdown();
+        tab.end_interception().await?;
+    }
+    Ok(())
+}
+
+/// Clears a runtime browser-wide interception matching `generation` and tears down idle hubs.
+pub(in crate::sb_cdp) async fn clear_browser_intercept(
+    browser: &BrowserCore,
+    generation: u64,
+) -> Result<(), SeleniumBaseError> {
+    let inner = browser.inner();
+    if !inner.intercept.clear_browser(generation) {
+        return Ok(());
+    }
+    let sessions: Vec<(String, Arc<str>)> = locked(&inner.sessions)
+        .iter()
+        .map(|(id, session)| (id.clone(), Arc::clone(session)))
+        .collect();
+    let still_browser_wide = inner.intercept.has_any_browser_wide();
+    for (id, session) in sessions {
+        #[cfg(feature = "plugins")]
+        if let Some(router) = browser.plugin_router(&session) {
+            router.apply_box().await?;
+            continue;
+        }
+        let stale = {
+            let mut intercepts = locked(&inner.tab_intercepts);
+            match intercepts.get(&*session) {
+                Some(hub)
+                    if !hub.has_tab_rules() && (!hub.include_browser() || !still_browser_wide) =>
+                {
+                    intercepts.remove(&*session)
+                }
+                _ => None,
+            }
+        };
+        if let Some(hub) = stale {
+            hub.shutdown();
+            let tab = TabCore::new(browser.clone(), id.into(), session, DEFAULT_TIMEOUT);
+            tab.end_interception().await?;
+        }
+    }
+    Ok(())
 }
 
 /// A running per-page interception; see the `intercept` module docs.
@@ -199,7 +290,7 @@ pub struct Interception {
     tab: TabCore,
     generation: u64,
     log: Arc<Mutex<Vec<Seen>>>,
-    hub: Option<Arc<TabIntercept>>,
+    hub: Option<Arc<dyn TabInterceptHandle>>,
     /// The tab's plugin router when the rules run inside it.
     #[cfg(feature = "plugins")]
     router: Option<Arc<dyn FetchRouter>>,
@@ -245,7 +336,7 @@ impl BrowserInterception {
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
     pub async fn stop(mut self) -> Result<(), SeleniumBaseError> {
         self.stopped = true;
-        self.browser.clear_browser_intercept(self.generation).await
+        clear_browser_intercept(&self.browser, self.generation).await
     }
 }
 
@@ -259,7 +350,7 @@ impl Drop for BrowserInterception {
         let generation = self.generation;
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(async move {
-                if let Err(error) = browser.clear_browser_intercept(generation).await {
+                if let Err(error) = clear_browser_intercept(&browser, generation).await {
                     tracing::debug!(generation, %error, "could not stop browser interception on drop");
                 }
             });
@@ -267,67 +358,41 @@ impl Drop for BrowserInterception {
     }
 }
 
-impl Page {
-    /// Starts answering this page's requests according to `rules`.
-    ///
-    /// Rules are tried in order and the first match wins. A page can have one
-    /// interception at a time; starting another replaces the first.
-    ///
-    /// When browser-wide rules (`LaunchOptionsBuilder::intercept`,
-    /// `Browser::intercept`, or `LaunchOptionsBuilder::fallback_intercept_rule`)
-    /// are active on this tab, per-tab rules layer on top: a per-tab `block` or
-    /// `fulfill` wins, and a per-tab `modify` composes over a matching
-    /// browser-wide `modify` (with per-tab `set_header` overriding browser-wide
-    /// `remove_header` / `remove_header_prefix`). Stopping this handle restores
-    /// the browser-wide rules.
-    ///
-    /// When the browser was launched with plugins that watch the network, the
-    /// rules run in front of them. A rule that blocks or answers a request
-    /// settles it, and the plugins are not asked. A request the rules let go
-    /// reaches the plugins: a block by any of them fails it, and the headers
-    /// their rules add go under the ones a [`modify`](Rule::modify) rule sets.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
-    pub async fn intercept(&self, rules: Vec<Rule>) -> Result<Interception, SeleniumBaseError> {
-        let tab = self.core().clone();
-        // A tab whose plugins watch the network has a router that owns its
-        // `Fetch`: the rules run inside it, in front of the plugins.
-        #[cfg(feature = "plugins")]
-        if let Some(router) = tab.data().browser.plugin_router(&tab.data().session) {
-            let (log, generation) = router.attach_user_box(rules).await?;
-            return Ok(Interception {
-                tab,
-                generation,
-                log,
-                hub: None,
-                router: Some(router),
-            });
-        }
-
-        let hub = tab
-            .data()
-            .browser
-            .ensure_tab_intercept(
-                &tab,
-                InterceptScope::from_bool(
-                    tab.data()
-                        .browser
-                        .includes_browser_intercept(&tab.data().id),
-                ),
-            )
-            .await?;
-        let (log, generation) = hub.attach_tab(rules);
-        Ok(Interception {
+/// Starts answering `tab`'s requests according to `rules`.
+pub(in crate::sb_cdp) async fn intercept_page(
+    tab: TabCore,
+    rules: Vec<Rule>,
+) -> Result<Interception, SeleniumBaseError> {
+    // A tab whose plugins watch the network has a router that owns its
+    // `Fetch`: the rules run inside it, in front of the plugins.
+    #[cfg(feature = "plugins")]
+    if let Some(router) = tab.data().browser.plugin_router(&tab.data().session) {
+        let (log, generation) = router.attach_user_box(rules).await?;
+        return Ok(Interception {
             tab,
             generation,
             log,
-            hub: Some(hub),
-            #[cfg(feature = "plugins")]
-            router: None,
-        })
+            hub: None,
+            router: Some(router),
+        });
     }
+
+    let browser = tab.data().browser.clone();
+    let hub = ensure_tab_intercept(
+        &browser,
+        &tab,
+        InterceptScope::from_bool(browser.includes_browser_intercept(&tab.data().id)),
+    )
+    .await?;
+    let (log, generation) = hub.attach_tab(rules);
+    Ok(Interception {
+        tab,
+        generation,
+        log,
+        hub: Some(hub),
+        #[cfg(feature = "plugins")]
+        router: None,
+    })
 }
 
 impl Interception {
@@ -349,12 +414,13 @@ impl Interception {
             return router.detach_user_box(self.generation).await;
         }
         if let Some(hub) = self.hub.take() {
-            return self
-                .tab
-                .data()
-                .browser
-                .detach_tab_intercept(&self.tab, &hub, self.generation)
-                .await;
+            return detach_tab_intercept(
+                &self.tab.data().browser,
+                &self.tab,
+                &hub,
+                self.generation,
+            )
+            .await;
         }
         Ok(())
     }
@@ -382,11 +448,8 @@ impl Drop for Interception {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(async move {
                 // The page may already be gone; log and finish cleanly.
-                if let Err(error) = tab
-                    .data()
-                    .browser
-                    .detach_tab_intercept(&tab, &hub, generation)
-                    .await
+                if let Err(error) =
+                    detach_tab_intercept(&tab.data().browser, &tab, &hub, generation).await
                 {
                     tracing::debug!(%error, "could not disable Fetch interception on drop");
                 }

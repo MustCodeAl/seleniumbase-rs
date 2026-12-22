@@ -637,6 +637,36 @@ impl Page {
             )),
         }
     }
+
+    /// Starts answering this page's requests according to `rules`.
+    ///
+    /// Rules are tried in order and the first match wins. A page can have one
+    /// interception at a time; starting another replaces the first.
+    ///
+    /// When browser-wide rules (`LaunchOptionsBuilder::intercept`,
+    /// `Browser::intercept`, or `LaunchOptionsBuilder::fallback_intercept_rule`)
+    /// are active on this tab, per-tab rules layer on top: a per-tab `block` or
+    /// `fulfill` wins, and a per-tab `modify` composes over a matching
+    /// browser-wide `modify` (with per-tab `set_header` overriding browser-wide
+    /// `remove_header` / `remove_header_prefix`). Stopping this handle restores
+    /// the browser-wide rules.
+    ///
+    /// When the browser was launched with plugins that watch the network, the
+    /// rules run in front of them. A rule that blocks or answers a request
+    /// settles it, and the plugins are not asked. A request the rules let go
+    /// reaches the plugins: a block by any of them fails it, and the headers
+    /// their rules add go under the ones a [`modify`](super::intercept::Rule::modify)
+    /// rule sets.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
+    pub async fn intercept(
+        &self,
+        rules: Vec<super::intercept::Rule>,
+    ) -> Result<super::intercept::Interception, SeleniumBaseError> {
+        super::intercept::intercept_page(self.core().clone(), rules).await
+    }
 }
 
 /// Finds elements on a page, lazily, and acts on them.

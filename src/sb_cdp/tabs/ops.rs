@@ -5,6 +5,7 @@ use std::panic::AssertUnwindSafe;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 #[cfg(feature = "plugins")]
 use futures_util::FutureExt as _;
@@ -14,9 +15,7 @@ use seleniumbase_rs_plugin::{
     Engine, ExtensionWorker, LoadedExtension, NavOrigin, NavOutcome, Navigation, PageHandle,
     PageId, PluginError, Prompt, Result as PluginResult, Sink, TaskContext, async_trait,
 };
-#[cfg(feature = "plugins")]
-use serde_json::Value;
-use serde_json::json;
+use serde_json::{Map, Value, json};
 
 use super::channel::{CHANNEL_SESSION, CHANNEL_TARGET};
 use super::client::Client;
@@ -27,8 +26,9 @@ use super::core::{
     BrowserCore, ContextCore, ContextTarget, DEFAULT_DOWNLOAD_DIR, GRACEFUL_CLOSE, HelperInjection,
     LOCAL_HOST, TabCore, TargetKind, devtools_authority,
 };
+use super::intercept::ensure_tab_intercept;
 use super::intercept_types::InterceptScope;
-use super::launch::{LaunchOptions, Proxy, launch};
+use super::launch::{LaunchOptions, Proxy, WorkerOverrides, launch};
 #[cfg(feature = "plugins")]
 use super::plugin_hooks::{refused, service_workers};
 #[cfg(feature = "webdriver")]
@@ -76,9 +76,12 @@ async fn prepare_session(
             session.into(),
             DEFAULT_TIMEOUT,
         );
-        browser
-            .ensure_tab_intercept(&tab, InterceptScope::from_bool(include_browser_intercept))
-            .await?;
+        ensure_tab_intercept(
+            browser,
+            &tab,
+            InterceptScope::from_bool(include_browser_intercept),
+        )
+        .await?;
     }
     #[cfg(feature = "plugins")]
     {
@@ -145,6 +148,283 @@ pub(super) async fn prepare_auto_attached_page(
     browser.note_page(target);
     locked(&browser.inner().sessions).insert(target.to_owned(), session.into());
     Ok(())
+}
+
+/// Installs proxy authentication across existing and future targets.
+#[cfg(any(feature = "webdriver", test))]
+pub(in crate::sb_cdp) async fn answer_proxy_in_every_tab(
+    browser: &BrowserCore,
+) -> Result<(), SeleniumBaseError> {
+    let inner = browser.inner();
+    browser.ensure_proxy_auth();
+    for info in browser.list_pages().await? {
+        if inner.auth.claim_target(&info.id) {
+            let attached = inner
+                .client
+                .send(
+                    "Target.attachToTarget",
+                    json!({ "targetId": info.id, "flatten": true }),
+                    None,
+                )
+                .await?;
+            let session = attached["sessionId"]
+                .as_str()
+                .ok_or_else(|| SeleniumBaseError::cdp_driver("attach returned no sessionId"))?;
+            BrowserCore::enable_proxy_login(&inner.client, session).await?;
+        }
+    }
+    ensure_target_auto_attach(browser).await
+}
+
+/// Turns on `Target.setAutoAttach` (idempotently) with `waitForDebuggerOnStart: true`
+/// so new tabs get proxy auth and new workers (`worker` / `shared_worker` /
+/// `service_worker`) get worker emulation overrides and init scripts before resuming.
+pub(in crate::sb_cdp) async fn ensure_target_auto_attach(
+    browser: &BrowserCore,
+) -> Result<(), SeleniumBaseError> {
+    let inner = browser.inner();
+    if inner.auto_attach_started.swap(true, Ordering::SeqCst) {
+        return Ok(());
+    }
+    let client = Arc::clone(&inner.client);
+    let mut events = client.events();
+    let core = browser.clone();
+    let task = tokio::spawn(async move {
+        while let Some(event) = events.next().await {
+            if event.method == "Target.attachedToTarget" && event.session_id.is_none() {
+                handle_attached_target(&core, &event.params).await;
+            }
+        }
+    });
+    locked(&inner.tasks).push(task);
+    if let Err(error) = inner
+        .client
+        .send(
+            "Target.setAutoAttach",
+            json!({ "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true }),
+            None,
+        )
+        .await
+    {
+        inner.auto_attach_started.store(false, Ordering::SeqCst);
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Adds a worker bootstrap script and ensures worker auto-attach is active.
+pub(in crate::sb_cdp) async fn add_worker_init_script(
+    browser: &BrowserCore,
+    script: &str,
+) -> Result<(), SeleniumBaseError> {
+    locked(&browser.inner().worker_init_scripts).push(script.to_owned());
+    ensure_target_auto_attach(browser).await
+}
+
+/// Sets worker emulation overrides and ensures worker auto-attach is active.
+pub(in crate::sb_cdp) async fn set_worker_overrides(
+    browser: &BrowserCore,
+    overrides: WorkerOverrides,
+) -> Result<(), SeleniumBaseError> {
+    *locked(&browser.inner().worker_overrides) = Some(overrides);
+    ensure_target_auto_attach(browser).await
+}
+
+fn wants_auto_prepare_page(browser: &BrowserCore) -> bool {
+    let inner = browser.inner();
+    if inner.attached.load(Ordering::Relaxed) || inner.options.cdp_url.is_some() {
+        return false;
+    }
+    #[cfg(feature = "plugins")]
+    let has_plugins = !inner.options.plugins.is_empty();
+    #[cfg(not(feature = "plugins"))]
+    let has_plugins = false;
+    has_plugins
+        || inner.intercept.has_rules_for_new_tab()
+        || inner.options.has_base_session_overrides()
+        || !locked(&inner.user_init_scripts).is_empty()
+        || inner.shield_webrtc_runtime.load(Ordering::Relaxed)
+        || locked(&inner.color_scheme).is_some()
+}
+
+async fn handle_attached_target(browser: &BrowserCore, params: &Value) {
+    let inner = browser.inner();
+    let Some(session) = params["sessionId"].as_str() else {
+        return;
+    };
+    let info = &params["targetInfo"];
+    let target_type = info["type"].as_str().unwrap_or("");
+    if target_type == "page"
+        && let Some(target_id) = info["targetId"].as_str()
+    {
+        let is_popup = info["openerId"].as_str().is_some();
+        if wants_auto_prepare_page(browser) {
+            let core = browser.clone();
+            let target = target_id.to_owned();
+            let session_owned = session.to_owned();
+            let browser_context_id = info["browserContextId"].as_str().map(str::to_owned);
+            let waiting = params["waitingForDebugger"].as_bool() == Some(true);
+            let include_browser = !is_popup || inner.intercept.new_tabs();
+            if is_popup && !include_browser {
+                core.opt_out_intercept(&target);
+            }
+            tokio::spawn(async move {
+                if let Err(error) = prepare_auto_attached_page(
+                    &core,
+                    &target,
+                    &session_owned,
+                    include_browser,
+                    browser_context_id.as_deref(),
+                )
+                .await
+                {
+                    tracing::warn!(
+                        target = %target,
+                        session = %session_owned,
+                        %error,
+                        "could not prepare new tab before resuming",
+                    );
+                }
+                if waiting
+                    && let Err(error) = core
+                        .inner()
+                        .client
+                        .send(
+                            "Runtime.runIfWaitingForDebugger",
+                            json!({}),
+                            Some(&session_owned),
+                        )
+                        .await
+                {
+                    tracing::debug!(
+                        session = %session_owned,
+                        %error,
+                        "could not resume waiting debugger target",
+                    );
+                }
+            });
+            return;
+        }
+        if is_popup && !inner.intercept.new_tabs() {
+            locked(&inner.opted_out_intercept).insert(target_id.to_owned());
+        }
+    }
+    #[cfg(any(feature = "webdriver", test))]
+    if target_type == "page"
+        && inner.auth.has_launch_credentials()
+        && info["targetId"]
+            .as_str()
+            .is_some_and(|target| inner.auth.claim_target(target))
+        && let Err(error) = BrowserCore::enable_proxy_login(&inner.client, session).await
+    {
+        tracing::event!(
+            name: "cdp.browser.proxy_login.tab",
+            tracing::Level::WARN,
+            error = %error,
+            "a tab's proxy login could not be turned on: {error}",
+        );
+    }
+    if matches!(target_type, "worker" | "shared_worker" | "service_worker") {
+        let overrides = locked(&inner.worker_overrides).clone();
+        let scripts = locked(&inner.worker_init_scripts).clone();
+        apply_worker_scope(&inner.client, session, overrides.as_ref(), &scripts).await;
+    }
+    if params["waitingForDebugger"].as_bool() == Some(true)
+        && let Err(error) = inner
+            .client
+            .send("Runtime.runIfWaitingForDebugger", json!({}), Some(session))
+            .await
+    {
+        tracing::debug!(session, %error, "could not resume waiting debugger target");
+    }
+}
+
+async fn send_worker_step(client: &Client, session: &str, method: &str, params: Value) {
+    let step = tokio::time::timeout(
+        Duration::from_secs(5),
+        client.send(method, params, Some(session)),
+    )
+    .await;
+    match step {
+        Ok(Ok(_)) => {}
+        Ok(Err(error)) => {
+            tracing::debug!(session, method, %error, "worker scope step failed");
+        }
+        Err(elapsed) => {
+            tracing::debug!(session, method, error = %elapsed, "worker scope step timed out");
+        }
+    }
+}
+
+async fn apply_worker_scope(
+    client: &Client,
+    session: &str,
+    overrides: Option<&WorkerOverrides>,
+    scripts: &[String],
+) {
+    if let Some(ov) = overrides {
+        if ov.user_agent_value().is_some()
+            || ov.accept_language_value().is_some()
+            || ov.platform_value().is_some()
+        {
+            let mut params = Map::new();
+            if let Some(ua) = ov.user_agent_value() {
+                params.insert("userAgent".to_owned(), Value::String(ua.to_owned()));
+            }
+            if let Some(lang) = ov.accept_language_value() {
+                params.insert("acceptLanguage".to_owned(), Value::String(lang.to_owned()));
+            }
+            if let Some(plat) = ov.platform_value() {
+                params.insert("platform".to_owned(), Value::String(plat.to_owned()));
+            }
+            send_worker_step(
+                client,
+                session,
+                "Emulation.setUserAgentOverride",
+                Value::Object(params),
+            )
+            .await;
+        }
+        if let Some(cores) = ov.hardware_concurrency_value() {
+            send_worker_step(
+                client,
+                session,
+                "Emulation.setHardwareConcurrencyOverride",
+                json!({ "hardwareConcurrency": cores }),
+            )
+            .await;
+        }
+        if let Some(locale) = ov.locale_value() {
+            send_worker_step(
+                client,
+                session,
+                "Emulation.setLocaleOverride",
+                json!({ "locale": locale }),
+            )
+            .await;
+        }
+        if let Some(tz) = ov.timezone_id_value() {
+            send_worker_step(
+                client,
+                session,
+                "Emulation.setTimezoneOverride",
+                json!({ "timezoneId": tz }),
+            )
+            .await;
+        }
+    }
+    for script in scripts {
+        send_worker_step(
+            client,
+            session,
+            "Runtime.evaluate",
+            json!({
+                "expression": script,
+                "allowUnsafeEvalBlockedByCSP": true,
+            }),
+        )
+        .await;
+    }
 }
 
 /// Returns the attached session id for `id`, preparing the session on first attach.
@@ -543,7 +823,7 @@ async fn start_core(core: &BrowserCore) -> Result<(), SeleniumBaseError> {
         core.ensure_proxy_auth();
     }
     if core.wants_browser_auto_attach() {
-        core.ensure_target_auto_attach().await?;
+        ensure_target_auto_attach(core).await?;
     }
     for dir in &core.inner().options.extensions {
         let loaded = core
@@ -664,7 +944,7 @@ pub(super) async fn connect_answering_proxy_core(
 ) -> Result<BrowserCore, SeleniumBaseError> {
     let mut core = attach_core(host, port, LaunchOptions::default()).await?;
     core.set_proxy_credentials(credentials)?;
-    core.answer_proxy_in_every_tab().await?;
+    answer_proxy_in_every_tab(&core).await?;
     Ok(core)
 }
 
@@ -674,7 +954,7 @@ pub(super) async fn answering_proxy_core(
     credentials: super::proxy_auth::Credentials,
 ) -> Result<BrowserCore, SeleniumBaseError> {
     core.set_proxy_credentials(credentials)?;
-    core.answer_proxy_in_every_tab().await?;
+    answer_proxy_in_every_tab(&core).await?;
     Ok(core)
 }
 

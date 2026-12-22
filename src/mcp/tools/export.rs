@@ -6,7 +6,7 @@
 //! `// skipped:` comment in its place, so a gap is never silent. Calls that
 //! only read the page, and the browser's own start and close, are left out.
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use super::journal::CallRecord;
 use super::tool::Effect;
@@ -52,7 +52,7 @@ pub(crate) fn export(calls: &[CallRecord]) -> Export {
         skipped: Vec::new(),
     };
     for call in calls.iter().filter(|call| call.ok) {
-        match replay(&call.tool, call.arguments(), call.effect) {
+        match replay(call) {
             Replay::Steps(steps) => {
                 for command in steps {
                     export.recorder.record(command);
@@ -78,22 +78,6 @@ pub(crate) fn export(calls: &[CallRecord]) -> Export {
         }
     }
     export
-}
-
-/// A string argument, if given and not empty.
-fn text(arguments: &Map<String, Value>, name: &str) -> Option<String> {
-    match arguments.get(name) {
-        Some(Value::String(text)) if !text.is_empty() => Some(text.clone()),
-        Some(Value::Number(number)) => Some(number.to_string()),
-        _ => None,
-    }
-}
-
-fn flag(arguments: &Map<String, Value>, name: &str) -> bool {
-    arguments
-        .get(name)
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
 }
 
 #[expect(
@@ -180,18 +164,19 @@ const SIMPLE_REPLAY: &[(&str, &str, Option<&str>)] = &[
     ),
 ];
 
-/// What a successful call of `tool` with `arguments` becomes in a test.
-pub(crate) fn replay(tool: &str, arguments: &Map<String, Value>, effect: Effect) -> Replay {
+/// What a successful `call` becomes in a test.
+pub(crate) fn replay(call: &CallRecord) -> Replay {
+    let tool = call.tool.as_str();
     if let Some((_, action, key)) = SIMPLE_REPLAY.iter().find(|(name, _, _)| *name == tool) {
-        return one(action, key.and_then(|k| text(arguments, k)), None);
+        return one(action, key.and_then(|k| call.arg_text(k)), None);
     }
-    if let Some(result) = replay_interaction(tool, arguments)
-        .or_else(|| replay_waits_and_state(tool, arguments))
+    if let Some(result) = replay_interaction(call)
+        .or_else(|| replay_waits_and_state(call))
         .or_else(|| replay_ignored(tool))
     {
         return result;
     }
-    if matches!(effect, Effect::Act | Effect::Set | Effect::Mixed) {
+    if matches!(call.effect, Effect::Act | Effect::Set | Effect::Mixed) {
         Replay::Skip(format!("{tool} has no recorded equivalent"))
     } else {
         Replay::Leave
@@ -199,96 +184,96 @@ pub(crate) fn replay(tool: &str, arguments: &Map<String, Value>, effect: Effect)
 }
 
 /// Element interactions, inputs, selects, hovers, drags, and scrolling tools.
-fn replay_interaction(tool: &str, arguments: &Map<String, Value>) -> Option<Replay> {
-    let selector = text(arguments, "selector");
-    Some(match tool {
-        "click_element" => replay_click(arguments, selector),
-        "type_text" => replay_type_text(arguments, selector),
-        "choose_file" => one("choose_file", selector, text(arguments, "file_path")),
-        "select_option" => replay_select_option(arguments),
+fn replay_interaction(call: &CallRecord) -> Option<Replay> {
+    let selector = call.arg_text("selector");
+    Some(match call.tool.as_str() {
+        "click_element" => replay_click(call, selector),
+        "type_text" => replay_type_text(call, selector),
+        "choose_file" => one("choose_file", selector, call.arg_text("file_path")),
+        "select_option" => replay_select_option(call),
         "select_option_by_text" | "select_option_by_value" | "select_option_by_index" => one(
-            tool,
-            text(arguments, "dropdown_selector"),
-            text(arguments, "option"),
+            call.tool.as_str(),
+            call.arg_text("dropdown_selector"),
+            call.arg_text("option"),
         ),
-        "hover_action" => replay_hover_action(arguments, selector),
+        "hover_action" => replay_hover_action(call, selector),
         "hover_and_click" => Replay::Steps(vec![
-            step("hover", text(arguments, "hover_selector"), None),
-            step("click", text(arguments, "click_selector"), None),
+            step("hover", call.arg_text("hover_selector"), None),
+            step("click", call.arg_text("click_selector"), None),
         ]),
         "drag_and_drop" => one(
             "drag_and_drop",
-            text(arguments, "drag_selector"),
-            text(arguments, "drop_selector"),
+            call.arg_text("drag_selector"),
+            call.arg_text("drop_selector"),
         ),
-        "focus_element" => replay_focus_element(arguments, selector),
-        "scroll_page" => replay_scroll_page(arguments),
+        "focus_element" => replay_focus_element(call, selector),
+        "scroll_page" => replay_scroll_page(call),
         _ => return None,
     })
 }
 
-fn replay_type_text(arguments: &Map<String, Value>, selector: Option<String>) -> Replay {
-    match text(arguments, "mode").as_deref() {
-        Some("append") => one("add_text", selector, text(arguments, "text")),
+fn replay_type_text(call: &CallRecord, selector: Option<String>) -> Replay {
+    match call.arg_text("mode").as_deref() {
+        Some("append") => one("add_text", selector, call.arg_text("text")),
         Some("clear_only") => one("clear", selector, None),
         Some("set_value") => skip("setting a value without key events has no recorded equivalent"),
-        _ if arguments.get("clear_first") == Some(&Value::Bool(false)) => {
-            one("send_keys", selector, text(arguments, "text"))
+        _ if call.arg("clear_first") == Some(&Value::Bool(false)) => {
+            one("send_keys", selector, call.arg_text("text"))
         }
-        _ => one("type_text", selector, text(arguments, "text")),
+        _ => one("type_text", selector, call.arg_text("text")),
     }
 }
 
-fn replay_select_option(arguments: &Map<String, Value>) -> Replay {
-    let action = match text(arguments, "by").as_deref() {
+fn replay_select_option(call: &CallRecord) -> Replay {
+    let action = match call.arg_text("by").as_deref() {
         Some("value") => "select_option_by_value",
         Some("index") => "select_option_by_index",
         _ => "select_option_by_text",
     };
     one(
         action,
-        text(arguments, "dropdown_selector"),
-        text(arguments, "value"),
+        call.arg_text("dropdown_selector"),
+        call.arg_text("value"),
     )
 }
 
-fn replay_hover_action(arguments: &Map<String, Value>, selector: Option<String>) -> Replay {
-    match text(arguments, "action").as_deref() {
+fn replay_hover_action(call: &CallRecord, selector: Option<String>) -> Replay {
+    match call.arg_text("action").as_deref() {
         Some("hover_and_click") => Replay::Steps(vec![
             step("hover", selector, None),
-            step("click", text(arguments, "secondary_selector"), None),
+            step("click", call.arg_text("secondary_selector"), None),
         ]),
         Some("drag_and_drop") => one(
             "drag_and_drop",
             selector,
-            text(arguments, "secondary_selector"),
+            call.arg_text("secondary_selector"),
         ),
         _ => one("hover", selector, None),
     }
 }
 
-fn replay_focus_element(arguments: &Map<String, Value>, selector: Option<String>) -> Replay {
-    match text(arguments, "action").as_deref() {
+fn replay_focus_element(call: &CallRecord, selector: Option<String>) -> Replay {
+    match call.arg_text("action").as_deref() {
         Some("focus") => skip("giving focus has no recorded equivalent"),
         Some("highlight") => Replay::Leave,
         _ => one("scroll_to", selector, None),
     }
 }
 
-fn replay_scroll_page(arguments: &Map<String, Value>) -> Replay {
-    match text(arguments, "direction").as_deref() {
+fn replay_scroll_page(call: &CallRecord) -> Replay {
+    match call.arg_text("direction").as_deref() {
         Some("top") => one("scroll_to_top", None, None),
         Some("bottom") => one("scroll_to_bottom", None, None),
         _ => skip("scrolling by a share of the window has no recorded equivalent"),
     }
 }
 
-fn replay_click(arguments: &Map<String, Value>, selector: Option<String>) -> Replay {
-    if arguments.contains_key("nth") || flag(arguments, "all_matches") {
+fn replay_click(call: &CallRecord, selector: Option<String>) -> Replay {
+    if call.arg("nth").is_some() || call.arg_flag("all_matches") {
         skip("clicking one match of several by position has no recorded equivalent")
-    } else if flag(arguments, "only_if_visible") {
+    } else if call.arg_flag("only_if_visible") {
         skip("a click that may be skipped has no recorded equivalent")
-    } else if text(arguments, "parent_selector").is_some() {
+    } else if call.arg_text("parent_selector").is_some() {
         skip("a click inside a container has no recorded equivalent")
     } else {
         one("click", selector, None)
@@ -296,14 +281,14 @@ fn replay_click(arguments: &Map<String, Value>, selector: Option<String>) -> Rep
 }
 
 /// Assertions, conditions, navigation history, cookies, storage, windows, and tabs.
-fn replay_waits_and_state(tool: &str, arguments: &Map<String, Value>) -> Option<Replay> {
-    let arg = |name: &str| text(arguments, name);
+fn replay_waits_and_state(call: &CallRecord) -> Option<Replay> {
+    let arg = |name: &str| call.arg_text(name);
     let html = || Some(arg("selector").unwrap_or_else(|| "html".to_owned()));
-    Some(match tool {
-        "wait_for_condition" => wait_for_condition(arguments),
+    Some(match call.tool.as_str() {
+        "wait_for_condition" => wait_for_condition(call),
         "wait_for_text" | "assert_text" => one("assert_text", html(), arg("text")),
         "assert_exact_text" => one("assert_exact_text", html(), arg("text")),
-        "assert_condition" => assert_condition(arguments),
+        "assert_condition" => assert_condition(call),
         "manage_history" => match arg("action").as_deref() {
             Some("back") => one("go_back", None, None),
             Some("forward") => one("go_forward", None, None),
@@ -359,8 +344,8 @@ fn replay_ignored(tool: &str) -> Option<Replay> {
 }
 
 /// `wait_for_condition` of the Pure CDP server.
-fn wait_for_condition(arguments: &Map<String, Value>) -> Replay {
-    let arg = |name: &str| text(arguments, name);
+fn wait_for_condition(call: &CallRecord) -> Replay {
+    let arg = |name: &str| call.arg_text(name);
     let state = arg("state").unwrap_or_else(|| "visible".to_owned());
     if let Some(wanted) = arg("text") {
         let within = Some(arg("selector").unwrap_or_else(|| "html".to_owned()));
@@ -381,12 +366,12 @@ fn wait_for_condition(arguments: &Map<String, Value>) -> Replay {
 }
 
 /// `assert_condition` of the Pure CDP server.
-fn assert_condition(arguments: &Map<String, Value>) -> Replay {
-    let arg = |name: &str| text(arguments, name);
+fn assert_condition(call: &CallRecord) -> Replay {
+    let arg = |name: &str| call.arg_text(name);
     let within = || Some(arg("selector").unwrap_or_else(|| "html".to_owned()));
     match arg("check").as_deref() {
         Some("element_present") => one("wait_for_element_present", arg("selector"), None),
-        Some("text_visible") if flag(arguments, "exact") => {
+        Some("text_visible") if call.arg_flag("exact") => {
             one("assert_exact_text", within(), arg("expected"))
         }
         Some("text_visible") => one("assert_text", within(), arg("expected")),
@@ -483,42 +468,53 @@ mod tests {
         let session = current_session(&calls);
 
         assert_eq!(session.len(), 1);
-        assert_eq!(session[0].arguments()["url"], "https://new.test");
+        assert_eq!(session[0].arg("url"), Some(&json!("https://new.test")));
     }
 
     #[test]
     fn the_two_servers_spellings_of_a_call_give_the_same_step() {
-        let cdp = replay(
+        let cdp = replay(&call(
             "select_option",
-            json!({ "dropdown_selector": "#c", "value": "2", "by": "index" })
-                .as_object()
-                .unwrap(),
-            Effect::Act,
-        );
-        let sb = replay(
+            json!({ "dropdown_selector": "#c", "value": "2", "by": "index" }),
+            true,
+        ));
+        let sb = replay(&call(
             "select_option_by_index",
-            json!({ "dropdown_selector": "#c", "option": 2 })
+            json!({ "dropdown_selector": "#c", "option": 2 }),
+            true,
+        ));
+        assert_eq!(cdp, sb);
+        let wait_call = CallRecord::new(
+            "wait_for_condition",
+            Effect::Inspect,
+            json!({ "state": "seconds_passed", "timeout": 3 })
                 .as_object()
                 .unwrap(),
-            Effect::Act,
+            true,
+            "",
         );
-        assert_eq!(cdp, sb);
         assert_eq!(
-            replay(
-                "wait_for_condition",
-                json!({ "state": "seconds_passed", "timeout": 3 })
-                    .as_object()
-                    .unwrap(),
-                Effect::Inspect,
-            ),
+            replay(&wait_call),
             Replay::Skip("a fixed pause; wait for a condition instead".to_owned())
         );
     }
 
     #[test]
     fn reading_tools_are_left_out_and_unknown_changes_are_skipped() {
-        let read = replay("inspect_page", &Map::new(), Effect::Observe);
-        let changed = replay("solve_captcha", &Map::new(), Effect::Act);
+        let read = replay(&CallRecord::new(
+            "inspect_page",
+            Effect::Observe,
+            &serde_json::Map::new(),
+            true,
+            "",
+        ));
+        let changed = replay(&CallRecord::new(
+            "solve_captcha",
+            Effect::Act,
+            &serde_json::Map::new(),
+            true,
+            "",
+        ));
         assert_eq!(read, Replay::Leave);
         assert_eq!(
             changed,
