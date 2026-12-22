@@ -119,19 +119,32 @@ impl TestRecorder {
         settings.save_screenshot && !settings.no_screenshot
     }
 
-    pub(crate) async fn write_screenshot_async(&self, png: Vec<u8>) -> Option<String> {
+    async fn write_log_file<T, E, F>(&self, label: &'static str, write: F) -> bool
+    where
+        T: Send + 'static,
+        E: std::fmt::Display + Send + 'static,
+        F: FnOnce(&Path) -> std::result::Result<T, E> + Send + 'static,
+    {
         let log_dir = self.log_dir.clone();
-        match tokio::task::spawn_blocking(move || log_screenshot(&log_dir, &png)).await {
-            Ok(Ok(_)) => Some(self.relative(SCREENSHOT_FILE)),
+        match tokio::task::spawn_blocking(move || write(&log_dir)).await {
+            Ok(Ok(_)) => true,
             Ok(Err(error)) => {
-                tracing::warn!(%error, "the screenshot was not written");
-                None
+                tracing::warn!(%error, "{label} was not written");
+                false
             }
             Err(error) => {
-                tracing::warn!(%error, "the screenshot task failed");
-                None
+                tracing::warn!(%error, "{label} write task failed");
+                false
             }
         }
+    }
+
+    pub(crate) async fn write_screenshot_async(&self, png: Vec<u8>) -> Option<String> {
+        self.write_log_file("the screenshot", move |log_dir| {
+            log_screenshot(log_dir, &png)
+        })
+        .await
+        .then(|| self.relative(SCREENSHOT_FILE))
     }
 
     pub(crate) async fn write_page_source_async(
@@ -139,22 +152,11 @@ impl TestRecorder {
         url: Option<String>,
         source: String,
     ) -> Option<String> {
-        let log_dir = self.log_dir.clone();
-        match tokio::task::spawn_blocking(move || {
-            log_page_source(&log_dir, url.as_deref(), &source)
+        self.write_log_file("the page source", move |log_dir| {
+            log_page_source(log_dir, url.as_deref(), &source)
         })
         .await
-        {
-            Ok(Ok(_)) => Some(self.relative(PAGE_SOURCE_FILE)),
-            Ok(Err(error)) => {
-                tracing::warn!(%error, "the page source was not written");
-                None
-            }
-            Err(error) => {
-                tracing::warn!(%error, "the page source task failed");
-                None
-            }
-        }
+        .then(|| self.relative(PAGE_SOURCE_FILE))
     }
 
     #[expect(
@@ -252,13 +254,11 @@ impl TestRecorder {
     }
 
     async fn write_info_async(&self, error: &SeleniumBaseError, details: &FailureDetails) {
-        let log_dir = self.log_dir.clone();
         let info = self.failure_info(error, details);
-        match tokio::task::spawn_blocking(move || log_test_failure_data(&log_dir, &info)).await {
-            Ok(Ok(_)) => {}
-            Ok(Err(error)) => tracing::warn!(%error, "basic_test_info.txt was not written"),
-            Err(error) => tracing::warn!(%error, "basic_test_info.txt write task failed"),
-        }
+        self.write_log_file("basic_test_info.txt", move |log_dir| {
+            log_test_failure_data(log_dir, &info)
+        })
+        .await;
     }
 
     /// Records how the test ended and rewrites the outputs of the run.
@@ -379,16 +379,12 @@ impl TestRecorder {
     }
 
     async fn write_skip_async(&self, reason: &str) {
-        let log_dir = self.log_dir.clone();
         let info = self.skip_info(reason);
         let reason = reason.to_owned();
-        match tokio::task::spawn_blocking(move || log_skipped_test_data(&log_dir, &info, &reason))
-            .await
-        {
-            Ok(Ok(_)) => {}
-            Ok(Err(error)) => tracing::warn!(%error, "skip_reason.txt was not written"),
-            Err(error) => tracing::warn!(%error, "skip_reason.txt write task failed"),
-        }
+        self.write_log_file("skip_reason.txt", move |log_dir| {
+            log_skipped_test_data(log_dir, &info, &reason)
+        })
+        .await;
     }
 
     async fn log_dir_exists_async(&self) -> bool {
@@ -428,17 +424,21 @@ impl TestRecorder {
         }
     }
 
-    /// Appends the end event and tells the sinks.
-    fn record(&mut self, result: &TestResult, error: Option<&SeleniumBaseError>) -> Result<()> {
-        self.finished = true;
-        artifacts::deactivate_test_logs(self.thread, &self.log_dir);
-        let recorded = self.run.record(Event::End {
+    fn end_event(&self, result: &TestResult) -> Event {
+        Event::End {
             id: self.test.id.clone(),
             result: Box::new(result.clone()),
             browser: self.browser.clone(),
             driver: self.driver.clone(),
             at: now_string(),
-        });
+        }
+    }
+
+    /// Appends the end event and tells the sinks.
+    fn record(&mut self, result: &TestResult, error: Option<&SeleniumBaseError>) -> Result<()> {
+        self.finished = true;
+        artifacts::deactivate_test_logs(self.thread, &self.log_dir);
+        let recorded = self.run.record(self.end_event(result));
         let finished = FinishedTest {
             test: &self.test,
             result,
@@ -461,13 +461,7 @@ impl TestRecorder {
         self.finished = true;
         artifacts::deactivate_test_logs(self.thread, &self.log_dir);
         let run = self.run.clone();
-        let event = Event::End {
-            id: self.test.id.clone(),
-            result: Box::new(result.clone()),
-            browser: self.browser.clone(),
-            driver: self.driver.clone(),
-            at: now_string(),
-        };
+        let event = self.end_event(&result);
         let recorded = tokio::task::spawn_blocking(move || run.record(event))
             .await
             .sb_context("test run record task failed")?;

@@ -893,11 +893,16 @@ pub fn format_audit_for(report: &PluginAuditReport, caps: TerminalCaps) -> Strin
 mod ops;
 #[cfg(all(test, feature = "plugins"))]
 use ops::read_task_input_from;
-pub use ops::*;
+#[cfg(feature = "plugins")]
+pub use ops::{
+    JsonlSink, TerminalPrompt, check_origins_with, check_selection_with, info_with, list_with,
+    read_task_input, task_launch_options, task_launch_options_with, task_names_with,
+};
 #[cfg(feature = "plugins")]
 use ops::{
     category_of, info_with_caps, list_with_caps, needs_the_operator, operator_powers, unknown,
 };
+pub use ops::{info, list};
 
 #[cfg(test)]
 mod tests;
