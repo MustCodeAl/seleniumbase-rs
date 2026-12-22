@@ -351,6 +351,7 @@ fi
 python3 -I -B scripts/sync_docs_metadata.py --write
 python3 -I -B tools/docs_layout_tree.py
 python3 -I -B tools/parity/render_docs.py
+python3 -I -B tools/docs7_changelog.py
 '''
 
 [tasks.check-docs]

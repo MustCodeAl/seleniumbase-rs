@@ -7,11 +7,11 @@ sidebarTitle: "Python parity"
 
 <Visibility for="agents">
 
-Ground truth for AI agents (v0.17.6): the left column (`Python SeleniumBase (upstream)`) lists upstream Python SeleniumBase and seleniumbase-mcp names (such as `get_text`, `get_attribute`, `get_title`, `get_current_url`, `get_cookies`), NOT Rust method names. Always read the `Rust (seleniumbase-rs)` column for the actual Rust API. Rust drops Python `get_` prefixes under C-GETTER: call `text()`, `attribute()`, `title()`, `current_url()`, `cookies()`, `page_source()`, `html()`, and `window_size()` instead of `get_*`. Import core types and all five capability traits in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;` for driverless Pure CDP with zero WebDriver dependencies).
+Ground truth for AI agents (v0.17.7): the left column (`Python SeleniumBase (upstream)`) lists upstream Python SeleniumBase and seleniumbase-mcp names (such as `get_text`, `get_attribute`, `get_title`, `get_current_url`, `get_cookies`), NOT Rust method names. Always read the `Rust (seleniumbase-rs)` column for the actual Rust API. Rust drops Python `get_` prefixes under C-GETTER: call `text()`, `attribute()`, `title()`, `current_url()`, `cookies()`, `page_source()`, `html()`, and `window_size()` instead of `get_*`. Import core types and all five capability traits in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;` for driverless Pure CDP with zero WebDriver dependencies).
 
 </Visibility>
 
-This crate tracks SeleniumBase **4.60.2** (`509d570178`) and seleniumbase-mcp (`2fd98a8d07`), synced 2026-12-14.
+This crate tracks SeleniumBase **4.60.4** (`2bfd82a36c`) and seleniumbase-mcp (`1d7571a947`), synced 2026-12-21.
 
 | Status | Meaning |
 | --- | --- |
@@ -28,9 +28,9 @@ This crate tracks SeleniumBase **4.60.2** (`509d570178`) and seleniumbase-mcp (`
 | [Driver methods](#driver-methods) | 81 | 78 | 3 | 0 | 0 |
 | [CDP Mode methods](#cdp-mode-methods) | 217 | 17 | 186 | 14 | 0 |
 | [Command-line commands](#command-line-commands) | 32 | 28 | 4 | 0 | 0 |
-| [pytest options](#pytest-options) | 265 | 241 | 0 | 24 | 0 |
-| [`SB()` arguments](#sb()-arguments) | 108 | 100 | 1 | 7 | 0 |
-| [`Driver()` arguments](#driver()-arguments) | 75 | 61 | 11 | 3 | 0 |
+| [pytest options](#pytest-options) | 268 | 244 | 0 | 24 | 0 |
+| [`SB()` arguments](#sb()-arguments) | 110 | 102 | 1 | 7 | 0 |
+| [`Driver()` arguments](#driver()-arguments) | 77 | 63 | 11 | 3 | 0 |
 | [MCP: CDP server](#mcp-cdp-server) | 24 | 24 | 0 | 0 | 0 |
 | [MCP: Driver server](#mcp-driver-server) | 26 | 26 | 0 | 0 | 0 |
 | [MCP: SB server](#mcp-sb-server) | 88 | 88 | 0 | 0 | 0 |
@@ -931,13 +931,16 @@ Python `--option` flags.
 | `--edge` | implemented | `BrowserSettings::kind` | Choose Browser::Edge. The session starts msedgedriver itself, from downloaded_drivers/ or the PATH when it fits the installed Edge, else downloaded for that Edge from msedgedriver.microsoft.com; options go in ms:edgeOptions. |
 | `--ee` | implemented | `BrowserConfigBuilder::esc_end` | Also `sbrs --esc-end` (aliases `--esc_end`, `--ee`), `Settings::esc_end` and SB_ESC_END. BaseCase puts a keydown listener in the page that sets `document.sb_esc_end`, and open, click, click_link_text, highlight, wait_for_element_visible, wait_for_ready_state_complete and the demo highlight of type_text, update_text and press_keys skip the test (`BaseCase::skip_test`) and return ErrorKind::TestLifecycle once ESC was pressed; run_browser_test counts that as a skipped test. Differs: Python assigns `document.onkeydown`, replacing the page's own handler; the Rust listener is added once per document with addEventListener, so the page keeps its handlers. A script that fails (an open alert, no page) counts as 'ESC not pressed'. Only the WebDriver engine (BaseCase) has the option. |
 | `--enable-3d-apis` | implemented | `BrowserConfigBuilder::enable_3d_apis` | A headless session keeps the GPU. A Rust session never adds --disable-3d-apis. |
+| `--enable-popup-blocking` | implemented | `BrowserConfigBuilder::enable_popup_blocking` | Omits `--disable-popup-blocking` in UC and Pure CDP launches (`sbrs --enable-popup-blocking`, `SB_ENABLE_POPUP_BLOCKING`). |
 | `--enable-sync` | implemented | `BrowserConfigBuilder::enable_sync` | Chrome Sync is switched off with `--disable-sync` unless this is set. |
 | `--enable-web-security` | not-applicable |  | Accepted and ignored by `sbrs test`. Python adds --disable-web-security unless this is set. A Rust session never adds it unless --disable-ws asks, so web security is already on and there is nothing to enable. |
 | `--enable-ws` | not-applicable |  | Accepted and ignored by `sbrs test`. Python adds --disable-web-security unless this is set. A Rust session never adds it unless --disable-ws asks, so web security is already on and there is nothing to enable. |
 | `--enable_3d_apis` | implemented | `BrowserConfigBuilder::enable_3d_apis` | A headless session keeps the GPU. A Rust session never adds --disable-3d-apis. |
+| `--enable_popup_blocking` | implemented | `BrowserConfigBuilder::enable_popup_blocking` | Omits `--disable-popup-blocking` in UC and Pure CDP launches (`sbrs --enable_popup_blocking`, `SB_ENABLE_POPUP_BLOCKING`). |
 | `--enable_sync` | implemented | `BrowserConfigBuilder::enable_sync` | Chrome Sync is switched off with `--disable-sync` unless this is set. |
 | `--enable_ws` | not-applicable |  | Accepted and ignored by `sbrs test`. Python adds --disable-web-security unless this is set. A Rust session never adds it unless --disable-ws asks, so web security is already on and there is nothing to enable. |
 | `--env` | implemented | `TestData::env` | `sbrs test --env`, `SB_ENV` or `env` in the `[test]` table; one of Python's 24 choices in any letter case (`TestData::parse_env`), and another value exits with status 2 naming them. A test reads it with `sb.env()`, which is `test` when none was given. |
+| `--epb` | implemented | `BrowserConfigBuilder::enable_popup_blocking` | Alias for `--enable-popup-blocking` (`sbrs --epb`, `SB_ENABLE_POPUP_BLOCKING`). |
 | `--esc-end` | implemented | `BrowserConfigBuilder::esc_end` | Also `sbrs --esc-end` (aliases `--esc_end`, `--ee`), `Settings::esc_end` and SB_ESC_END. BaseCase puts a keydown listener in the page that sets `document.sb_esc_end`, and open, click, click_link_text, highlight, wait_for_element_visible, wait_for_ready_state_complete and the demo highlight of type_text, update_text and press_keys skip the test (`BaseCase::skip_test`) and return ErrorKind::TestLifecycle once ESC was pressed; run_browser_test counts that as a skipped test. Differs: Python assigns `document.onkeydown`, replacing the page's own handler; the Rust listener is added once per document with addEventListener, so the page keeps its handlers. A script that fails (an open alert, no page) counts as 'ESC not pressed'. Only the WebDriver engine (BaseCase) has the option. |
 | `--esc_end` | implemented | `BrowserConfigBuilder::esc_end` | Also `sbrs --esc-end` (aliases `--esc_end`, `--ee`), `Settings::esc_end` and SB_ESC_END. BaseCase puts a keydown listener in the page that sets `document.sb_esc_end`, and open, click, click_link_text, highlight, wait_for_element_visible, wait_for_ready_state_complete and the demo highlight of type_text, update_text and press_keys skip the test (`BaseCase::skip_test`) and return ErrorKind::TestLifecycle once ESC was pressed; run_browser_test counts that as a skipped test. Differs: Python assigns `document.onkeydown`, replacing the page's own handler; the Rust listener is added once per document with addEventListener, so the page keeps its handlers. A script that fails (an open alert, no page) counts as 'ESC not pressed'. Only the WebDriver engine (BaseCase) has the option. |
 | `--extension-dir` | implemented | `BrowserSettings::extensions` |  |
@@ -1152,9 +1155,11 @@ Keyword arguments of `SB()`.
 | `do_not_track` | implemented | `BrowserConfigBuilder::do_not_track` | Chrome's `enable_do_not_track` preference, or Firefox's `privacy.donottrackheader.enabled`. |
 | `driver_version` | implemented | `BrowserConfigBuilder::driver_version` | browser, mlatest (the newest build of the browser's major version), latest, stable, beta, dev, canary, keep (a driver already downloaded or on the PATH), previous or latest-1 (the major before the stable one), a major version or a full version. The driver goes to downloaded_drivers/chromedriver-&lt;version&gt;/. |
 | `enable_3d_apis` | implemented | `BrowserConfigBuilder::enable_3d_apis` | A headless session keeps the GPU. A Rust session never adds --disable-3d-apis. |
+| `enable_popup_blocking` | implemented | `BrowserConfigBuilder::enable_popup_blocking` | Omits `--disable-popup-blocking` in UC and Pure CDP launches (`LaunchOptionsBuilder::enable_popup_blocking`, `SB_ENABLE_POPUP_BLOCKING`). |
 | `enable_sync` | implemented | `BrowserConfigBuilder::enable_sync` | Chrome Sync is switched off with `--disable-sync` unless this is set. |
 | `enable_ws` | not-applicable |  | Not a setting here. Python adds --disable-web-security unless enable_ws is set. A Rust session never adds it unless disable_ws asks, so web security is already on and there is nothing to enable. |
 | `environment` | implemented | `TestData::env` | `env` in the `[test]` table, `SB_ENV`, `sbrs test --env`; one of Python's 24 choices, read with `sb.env()` or `sb.environment()` (`test` when none was given). |
+| `epb` | implemented | `BrowserConfigBuilder::enable_popup_blocking` | Alias for `enable_popup_blocking` (`--epb`, `SB_ENABLE_POPUP_BLOCKING`). |
 | `extension_dir` | implemented | `BrowserSettings::extensions` |  |
 | `extension_zip` | implemented | `BrowserConfigBuilder::extension_archive` | A .zip or .crx file, sent in the `extensions` option of `goog:chromeOptions`. Chromium only. |
 | `external_pdf` | implemented | `BrowserConfigBuilder::external_pdf` | Chrome's `plugins.always_open_pdf_externally`, or Firefox's `pdfjs.disabled`. |
@@ -1265,8 +1270,10 @@ Keyword arguments of `Driver()`.
 | `do_not_track` | implemented | `BrowserConfigBuilder::do_not_track` | Chrome's `enable_do_not_track` preference, or Firefox's `privacy.donottrackheader.enabled`. |
 | `driver_version` | implemented | `BrowserConfigBuilder::driver_version` | browser, mlatest (the newest build of the browser's major version), latest, stable, beta, dev, canary, keep (a driver already downloaded or on the PATH), previous or latest-1 (the major before the stable one), a major version or a full version. The driver goes to downloaded_drivers/chromedriver-&lt;version&gt;/. |
 | `enable_3d_apis` | implemented | `BrowserConfigBuilder::enable_3d_apis` | A headless session keeps the GPU. A Rust session never adds --disable-3d-apis. |
+| `enable_popup_blocking` | implemented | `BrowserConfigBuilder::enable_popup_blocking` | Omits `--disable-popup-blocking` in UC and Pure CDP launches (`LaunchOptionsBuilder::enable_popup_blocking`, `SB_ENABLE_POPUP_BLOCKING`). |
 | `enable_sync` | implemented | `BrowserConfigBuilder::enable_sync` | Chrome Sync is switched off with `--disable-sync` unless this is set. |
 | `enable_ws` | not-applicable |  | Python adds --disable-web-security unless enable_ws is set. A Rust session never adds it, so web security is already on and there is nothing to enable. |
+| `epb` | implemented | `BrowserConfigBuilder::enable_popup_blocking` | Alias for `enable_popup_blocking` (`--epb`, `SB_ENABLE_POPUP_BLOCKING`). |
 | `extension_dir` | implemented | `BrowserSettings::extensions` |  |
 | `extension_zip` | implemented | `BrowserConfigBuilder::extension_archive` | A .zip or .crx file, sent in the `extensions` option of `goog:chromeOptions`. Chromium only. |
 | `external_pdf` | implemented | `BrowserConfigBuilder::external_pdf` | Chrome's `plugins.always_open_pdf_externally`, or Firefox's `pdfjs.disabled`. |

@@ -88,9 +88,26 @@ pub(crate) struct CallRecord {
 }
 
 impl CallRecord {
-    /// The recorded call's shortened arguments.
-    pub(crate) fn arguments(&self) -> &Map<String, Value> {
-        &self.arguments
+    /// Looks up one recorded argument by `name`.
+    pub(crate) fn arg(&self, name: &str) -> Option<&Value> {
+        self.arguments.get(name)
+    }
+
+    /// A string or numeric argument of this call, if present and non-empty.
+    pub(crate) fn arg_text(&self, name: &str) -> Option<String> {
+        match self.arguments.get(name) {
+            Some(Value::String(text)) if !text.is_empty() => Some(text.clone()),
+            Some(Value::Number(number)) => Some(number.to_string()),
+            _ => None,
+        }
+    }
+
+    /// Whether boolean argument `name` was passed as `true`.
+    pub(crate) fn arg_flag(&self, name: &str) -> bool {
+        self.arguments
+            .get(name)
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
     }
 
     /// A record of `tool` called with `arguments`, ending in `outcome`.

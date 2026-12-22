@@ -207,6 +207,7 @@ impl Layer {
             | LaunchSwitch::Guest
             | LaunchSwitch::NoSandbox
             | LaunchSwitch::NoTestType
+            | LaunchSwitch::EnablePopupBlocking
             | LaunchSwitch::BlockImages
             | LaunchSwitch::DisableJavaScript
             | LaunchSwitch::DisableCookies

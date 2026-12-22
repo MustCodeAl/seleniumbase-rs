@@ -75,6 +75,8 @@ mod api_client;
 #[path = "actions/breakpoint.rs"]
 mod breakpoint;
 mod browser;
+#[path = "tabs/controls.rs"]
+mod browser_controls;
 mod captcha;
 #[path = "proto/channel.rs"]
 mod channel;

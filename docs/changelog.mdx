@@ -5,19 +5,19 @@ title: "Changelog"
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
-## Latest release: v0.17.2
+## Latest release: v0.17.7
 
 <Columns cols={3}>
 
-<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.17.2">
-  v0.17.2 on GitHub.
+<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.17.7">
+  v0.17.7 on GitHub.
 </Card>
 
-<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.2.zip">
+<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.7.zip">
   The source of this release as a zip archive.
 </Card>
 
-<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.2.tar.gz">
+<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.7.tar.gz">
   The source of this release as a tarball.
 </Card>
 
@@ -26,13 +26,100 @@ Semantic Versioning.
 Install the prebuilt binaries (`mise`, `cargo binstall`, or the release archives) or build the command line from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.17.2 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.17.7 seleniumbase-rs-cli
 ```
 
 ## All releases
 
 <Update label="Unreleased" description="Next release" tags={[]}>
 
+
+</Update>
+
+<Update label="2026-12-21" description="v0.17.7" tags={["New"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.17.7) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.7.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.7.tar.gz)
+
+### Added
+
+- **Upstream SeleniumBase `4.60.4` & `seleniumbase-mcp` `1.9.4` parity sync (`parity/`, `src/lib.rs`, `src/foundation/base/options/`, `src/sb_cdp/`)**:
+  - Synced `UPSTREAM_SELENIUMBASE_VERSION` and `parity/` to SeleniumBase `4.60.4` (`2bfd82a36c6aebd8631cf75a5a351380f614bd61`) and `seleniumbase-mcp` `1.9.4` (`1d7571a947939536dd0313fd93ae317fe3190950`) (`1114` implemented, `208` composed, `55` not-applicable, `0` planned; `1377` total).
+  - Added `LaunchSwitch::EnablePopupBlocking`, `BrowserConfigBuilder::enable_popup_blocking`, `LaunchOptionsBuilder::enable_popup_blocking`, CLI flags `--enable-popup-blocking` / `--enable_popup_blocking` / `--epb`, and env `SB_ENABLE_POPUP_BLOCKING` to omit `--disable-popup-blocking` in UC and Pure CDP launches (upstream SeleniumBase `4.60.3`).
+  - Updated Turnstile challenge container selectors in `sb_cdp::captcha` with `[data-testid*="challenge-"] div:not([class])` and `.spacer div:not([class])` (upstream SeleniumBase `4.60.3`).
+- **GitLab CI `deslop` job (`.gitlab-ci.yml`)**: Added a cached `deslop` static verification job pinned to `MustCodeAl/deslop` `v0.5.0` running `deslop check --severity error` on merge requests and `main`.
+
+### Changed
+
+- **Cleared remaining `deslop` static errors (`crates/cli/src/spec/fig.rs`, `src/foundation/macros.rs`)**:
+  - Replaced `.expect(...)` in `crates/cli/src/spec/fig.rs` with an infallible `match` fallback and updated `sb_test!` to return `$crate::Result<()>` directly instead of `.expect("test failed")`.
+- **Eliminated `sb_cdp` module cycle, symbol tangle, `shallow-module`, `CallRecord::arguments` `field-leak`, and `tests/` `wide-directory` (`deslop-please` structural hygiene)**:
+  - Decoupled `sb_cdp::core` from `intercept` and `tab_ops` via `TabInterceptHandle`, moving `Page::intercept` into `dom/handles.rs`, browser-wide control helpers into `tabs/controls.rs`, and auto-attach / worker scope dispatch into `tabs/ops.rs` (clearing the 6-module cycle, 5-symbol tangle, and `core` shallow-module findings).
+  - Encapsulated `CallRecord::arguments` behind `arg`, `arg_text`, and `arg_flag` in `src/mcp/state/journal.rs` and `src/mcp/tools/export.rs`.
+  - Grouped standalone integration test binaries (`firefox_bidi_live`, `multi_browser_live`, `no_sandbox_env`, `sb_cdp_plugin_network`) under `tests/standalone/` with matching `Cargo.toml` and `Dockerfile` entries.
+- Regenerated `docs/changelog.mdx` via `tools/docs7_changelog.py` (wired into `mise run sync-docs`) and refreshed dated version, parity, and test-path references across `README.md`, `ROADMAP.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `context7.json`, `llms.txt`, and `docs/`.
+
+</Update>
+
+<Update label="2026-12-20" description="v0.17.6" tags={["New", "Fix"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.17.6) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.6.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.6.tar.gz)
+
+### Changed
+
+- **Cross-browser `BrowserPolicy` parity (`src/sb_cdp/proto/types.rs`, `src/firefox_bidi/mod.rs`, `src/browser/session/bidi.rs`, `src/api/base_case_impls/base_case_impl_bidi.rs`, `src/lib.rs`)**:
+  - Added `ColorScheme::preload_script()` (`matchMedia` shim returning `None` for `NoPreference`) and installed it in both `FirefoxBidiBrowser::apply_policy` and `BrowserSession::bidi_apply_policy` / `BaseCase::bidi_apply_policy`.
+  - Added `WebDriverBidiPolicyHandle` (`preload_script_count`, `has_intercept`, `stop`, `Drop`) and wired `intercept_rules` / `fallback_intercept_rules` interception (`network.addIntercept` + `network.beforeRequestSent` responder using `ContinueRequest` / `FailRequest` / `ProvideResponse`) into `BrowserSession::bidi_apply_policy` and `BaseCase::bidi_apply_policy`. Documented that Safari's `safaridriver` exposes no CDP/BiDi backend and that `permissions` / `download_dir` stay `BrowserContext` APIs.
+- Moved `wrap_site_init_script` and `wrap_origin_init_script` from `src/sb_cdp/proto/core/mod.rs` to `src/sb_cdp/actions/intercept_types.rs` to remove the `launch -> core` edge in the `sb_cdp` module cycle.
+- Replaced real-clock waits/timestamps with deterministic channels, `std::future::pending`, `tokio::time::timeout`, and fixed epochs across `src/cli/prompt.rs`, `src/cli/scripts/runner/sb_grid.rs`, `src/sb_cdp/actions/input.rs`, `src/sb_cdp/tabs/tests.rs`, `src/sb_cdp/proto/client.rs`, `src/browser/chrome_for_testing.rs`, `src/api/helpers/run_settings.rs`, `src/api/engines/cdp_page.rs`, `tests/offline/mcp/mcp_client.rs`, and `tests/contract_tauri.rs`.
+
+### Fixed
+
+- Fixed `BrowserCore::ensure_target_auto_attach` ignoring child-session `Target.attachedToTarget` events (`event.session_id.is_none()`) so headless Chrome launches no longer race `HarRecorder` by prematurely resuming paused cross-site `iframe` targets (`sb_cdp_har_chrome::the_requests_of_a_cross_site_iframe_are_recorded`).
+- Fixed `clippy::needless_bool` under `--no-default-features` in `src/sb_cdp/proto/core/browser_controls.rs` (`wants_browser_auto_attach`).
+
+</Update>
+
+<Update label="2026-12-20" description="v0.17.5" tags={["New", "Fix"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.17.5) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.5.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.5.tar.gz)
+
+Supersedes the reverted `v0.17.4` draft release (PR #82 / revert PR #83).
+
+### Added
+
+- Wired `deslop` static checks and trust-receipt gates into `mise.toml` (`mise run deslop`, `mise run deslop-changed`, `mise run deslop-gate`, and `mise run gate-release`) and documented them in `AGENTS.md`.
+- Added `"scripts": { "check": "node check.mjs" }` to `tools/mdx-check/package.json` plus TypeScript/`knip` configs (`apps/sbrs-desktop/{knip,tsconfig}.json`, `tools/mdx-check/tsconfig.json`).
+
+### Changed
+
+- Encapsulated `Layer::inputs` behind `Layer::merge_into` in `src/config/layers.rs`, clearing its `deslop-please` `field-leak` finding.
+- Eliminated avoidable allocations in `src/cli/plugin_manager.rs` (moving `canonical_src`, `remote_url`, and `name` instead of cloning, borrowing `dest`/`installed_path` via `Cow<Path>`, and replacing full `InstalledPlugin` clones per iteration in `upgrade_plugins` with in-place `get_mut`).
+
+### Fixed
+
+- Replaced 8 byte-index string slices (`&s[1..s.len() - 1]`, `&rest[5..]`, `path[1..]`) with safe `strip_prefix`/`strip_suffix`/`split_at_checked`/`get` calls across `crates/cli/src/commands/drivers/{aliases,config}.rs`, `crates/cli/src/mcp_install/files/yamlfile.rs`, `src/cli/commands.rs`, `src/mcp/runtime/http/gate.rs`, and `src/utilities/importer/selector.rs` (preventing panics on 1-byte `"["` lines).
+- Switched all 7 async Tauri commands in `apps/sbrs-desktop/src-tauri/src/lib.rs` from blocking `std::fs` to `tokio::fs`, and logged stdout/stderr reader task join errors in `runner.rs`.
+- Replaced silent `let _ = ...` drops with explicit error handling/logging in `FirefoxBidiBrowser::close` (now propagates `child.wait()` as `ErrorKind::Io`, matching its `# Errors` contract), `src/sb_cdp/session/pool.rs`, `src/sb_cdp/proto/core/mod.rs`, `src/api/base_case_impls/base_case_impl_{recorder,tours}.rs`, `src/mcp/cdp/cdp_session.rs`, `src/browser/proxy_auth.rs`, `crates/cli/src/flags/test_session.rs`, and `crates/cli/src/sbrs_bin/handlers.rs`.
+- Converted 14 bare `#[allow(...)]` attributes to `#[expect(..., reason = "...")]` or `#![allow(..., reason = "...")]` and upgraded 4 `#[allow(..., reason = "...")]` attributes to `#[expect(..., reason = "...")]`.
+
+</Update>
+
+<Update label="2026-12-19" description="v0.17.3" tags={["New", "Fix"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.17.3) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.3.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.17.3.tar.gz)
+
+### Added
+
+- **Layered interception, popup auto-prepare, and cross-browser `BrowserPolicy` (`src/sb_cdp/`, `src/firefox_bidi/`, `src/api/base_case_impls/base_case_impl_bidi.rs`)**:
+  - Added `Rule::{remove_headers, remove_header_prefix, site, origin}` with URL-parsed host/origin matching and ASCII case-insensitive prefix stripping (`set_header` overrides removal).
+  - Added browser-wide interception via `LaunchOptionsBuilder::{intercept, intercept_rule, fallback_intercept_rule, intercept_new_tabs}` and `Browser::{intercept, intercept_new_tabs, set_intercept_new_tabs}` returning `BrowserInterception`, composing cleanly with per-tab `Page::intercept` and plugin `NetRouter` (stopping per-tab interception restores browser-wide rules).
+  - Fixed `Target.setAutoAttach` / `handle_attached_target` so newly opened / `target="_blank"` popup tabs are prepared (`prepare_auto_attached_page`) **before** `Runtime.runIfWaitingForDebugger` whenever plugins, browser-wide interception (`intercept_new_tabs`), `init_script*`, `color_scheme`, `shield_webrtc`, base-session overrides, or isolated `BrowserContext` proxy auth are active.
+  - Added `Browser::{add_init_script, add_init_script_for_site, add_init_script_for_origin, remove_init_script, set_color_scheme, shield_webrtc, replay_har, replay_har_with, replay_har_file}`, `LaunchOptionsBuilder::{init_script, init_script_for_site, init_script_for_origin, color_scheme, policy}`, `Emulation.setLocaleOverride` for `LaunchOptionsBuilder::lang`, and `BrowserContext::{grant_permissions, grant_permissions_for, reset_permissions, set_download_dir}`.
+  - Added serializable, reusable `BrowserPolicy` (`to_json`, `from_json`, `save`, `load`) with `Browser::{export_policy, apply_policy}`, `FirefoxBidiBrowser::{add_preload_script_for_contexts, add_intercept_for_contexts, continue_request, fail_request, provide_response, apply_policy}` (`BidiPolicyHandle`), and `BaseCase::bidi_apply_policy`.
+
+### Fixed
+
+- **Stealth & pure CDP documentation (`docs/api/pure-cdp/`, `docs/stealth/`)**: Documented per-tab, per-site/per-origin, new-page, popup, window/context, and browser-wide controls plus `BrowserPolicy`; wrapped top-level `.await` snippets in `async fn` / `#[tokio::main]` (`http3.mdx`, `proxies.mdx`), updated `gecko_oscpu` conversion docs (`mimic-randomize.mdx`), and clarified `with_stealth` vs `apply_stealth_layer` vs `apply_stealth` vs `inject_script` (`apply.mdx`, `fingerprints.mdx`).
 
 </Update>
 

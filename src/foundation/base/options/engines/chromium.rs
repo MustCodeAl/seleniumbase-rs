@@ -277,6 +277,13 @@ impl StealthOptions {
             caps.add_arg("--disable-sync")?;
         }
 
+        // UC Mode adds `--disable-popup-blocking` by default so tab-opening
+        // helpers work; `EnablePopupBlocking` omits it for tighter stealth
+        // (upstream SeleniumBase 4.60.3 `--enable-popup-blocking` / `--epb`).
+        if self.uc && launch.has(LaunchSwitch::EnablePopupBlocking) {
+            caps.remove_arg("--disable-popup-blocking")?;
+        }
+
         if launch.has(LaunchSwitch::AutomationExtension) {
             caps.add_experimental_option("useAutomationExtension", true)?;
         }
@@ -501,6 +508,36 @@ mod tests {
         assert!(args.contains(&"--disable-blink-features=AutomationControlled".to_owned()));
         assert!(args.contains(&"--window-size=1920,1080".to_owned()));
         assert!(!args.iter().any(|a| a.contains("enable-automation")));
+    }
+
+    #[test]
+    fn enable_popup_blocking_omits_disable_popup_blocking_in_uc_mode() {
+        let mut default_caps = DesiredCapabilities::chrome();
+        let default_opts = StealthOptions {
+            uc: true,
+            ..Default::default()
+        };
+        default_opts.apply_to(&mut default_caps).unwrap();
+        assert!(
+            default_caps
+                .args()
+                .contains(&"--disable-popup-blocking".to_owned())
+        );
+
+        let mut blocking_caps = DesiredCapabilities::chrome();
+        let mut browser = BrowserSettings::default();
+        browser.set(LaunchSwitch::EnablePopupBlocking, true);
+        let blocking_opts = StealthOptions {
+            uc: true,
+            browser,
+            ..Default::default()
+        };
+        blocking_opts.apply_to(&mut blocking_caps).unwrap();
+        assert!(
+            !blocking_caps
+                .args()
+                .contains(&"--disable-popup-blocking".to_owned())
+        );
     }
 
     #[test]
