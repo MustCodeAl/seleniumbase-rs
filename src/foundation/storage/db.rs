@@ -59,8 +59,10 @@ pub(super) async fn prepare(
                     "this file is a {found} database, not a {kind} database"
                 )));
             }
-            let stored: i64 = stored.parse().map_err(|_| {
-                SeleniumBaseError::database(format!("unreadable schema version {stored:?}"))
+            let stored: i64 = stored.parse().map_err(|error| {
+                SeleniumBaseError::database(format!(
+                    "unreadable schema version {stored:?}: {error}"
+                ))
             })?;
             if stored > version {
                 return Err(SeleniumBaseError::database(format!(

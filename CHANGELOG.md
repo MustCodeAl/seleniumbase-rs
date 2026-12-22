@@ -8,6 +8,14 @@ work, `docs/why-rust/parity.mdx` the per-API status).
 
 ## [Unreleased]
 
+### Changed
+
+- **Channel backpressure, clone reduction, explicit imports, and error-cause preservation**:
+  - Replaced unbounded channels in `src/foundation/common/debug_prompt/commands.rs` (bounded `mpsc::channel(4)` + `oneshot::channel`) and `src/mcp/cdp/tasks.rs` (`watch::channel(0)` for monotonic progress reporting).
+  - Eliminated redundant clones and duplicate `Group` / `Vec<Stmt>` copies in `src/utilities/importer/program.rs`, `src/sb_cdp/dom/resilient.rs`, and `src/foundation/core/test_run/recorder.rs`.
+  - Replaced wildcard re-exports and glob imports in `crates/cdp/src/lib.rs`, `src/api/helpers/html.rs`, `src/api/helpers/run_settings.rs`, `src/cli/plugin_cmd/mod.rs`, and `crates/cli/src/sbrs.rs`, and removed stale `#[allow(dead_code)]` attributes in `crates/cli/src/man.rs`.
+  - Preserved underlying error causes in `map_err` conversions across `src/browser/session/{launch,loopback_http}.rs`, `src/foundation/storage/{db,results}.rs`, `src/foundation/base/platform/virtual_display.rs`, `src/api/recording/types.rs`, `src/api/base_case_impls/base_case_impl_dom.rs`, and `crates/cli/src/mcp_install/files/jsonfile.rs`.
+
 ## [0.17.7] - 2026-12-21
 
 ### Added

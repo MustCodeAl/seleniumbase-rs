@@ -109,6 +109,10 @@ impl ResilientLocator {
         self.candidates.get(idx).or_else(|| self.candidates.first())
     }
 
+    fn locator(&self, selector: &Selector) -> LocatorCore {
+        LocatorCore::new(self.tab.clone(), selector.clone())
+    }
+
     async fn execute_with_fallback<T, F, Fut>(&self, action: F) -> Result<T, SeleniumBaseError>
     where
         F: Fn(LocatorCore) -> Fut,
@@ -124,7 +128,7 @@ impl ResilientLocator {
 
         // Prefer the last working selector to avoid re-scanning broken primaries.
         if let Some(sel) = self.candidates.get(cached_idx) {
-            let loc = LocatorCore::new(self.tab.clone(), sel.clone());
+            let loc = self.locator(sel);
             match action(loc).await {
                 Ok(val) => return Ok(val),
                 Err(err) => {
@@ -145,7 +149,7 @@ impl ResilientLocator {
                 continue;
             }
 
-            let loc = LocatorCore::new(self.tab.clone(), sel.clone());
+            let loc = self.locator(sel);
             match action(loc).await {
                 Ok(val) => {
                     tracing::warn!(
@@ -219,7 +223,7 @@ impl ResilientLocator {
     /// Returns [`SeleniumBaseError`] if querying fails.
     pub async fn is_visible(&self) -> Result<bool, SeleniumBaseError> {
         for (idx, sel) in self.candidates.iter().enumerate() {
-            let loc = LocatorCore::new(self.tab.clone(), sel.clone());
+            let loc = self.locator(sel);
             match loc.is_visible().await {
                 Ok(true) => {
                     self.cached_index.store(idx, Ordering::Relaxed);

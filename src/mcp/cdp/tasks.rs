@@ -53,18 +53,22 @@ pub(super) fn tool() -> ToolDef<Cdp> {
     )
 }
 
+/// Bounded capacity of the MCP progress notification channel for plugin task records.
+#[cfg(feature = "plugins")]
+const PROGRESS_CHANNEL_CAPACITY: usize = 256;
+
 /// What a plugin task writes to its sink in an MCP call: the first results are kept for the
 /// answer, and each one is counted and reported as progress.
 #[cfg(feature = "plugins")]
 struct TaskRecords {
     kept: Mutex<Vec<Value>>,
     count: std::sync::atomic::AtomicU32,
-    reported: tokio::sync::mpsc::UnboundedSender<u32>,
+    reported: tokio::sync::mpsc::Sender<u32>,
 }
 
 #[cfg(feature = "plugins")]
 impl TaskRecords {
-    fn new(reported: tokio::sync::mpsc::UnboundedSender<u32>) -> Self {
+    fn new(reported: tokio::sync::mpsc::Sender<u32>) -> Self {
         Self {
             kept: Mutex::new(Vec::new()),
             count: std::sync::atomic::AtomicU32::new(0),
@@ -89,9 +93,9 @@ impl seleniumbase_rs_plugin::Sink for TaskRecords {
                 kept.push(shorten(line, MAX_RECORD_TEXT));
             }
         }
-        // A client that is not listening, or a forwarder that is gone, is nothing to stop a task for.
-        if self.reported.send(count).is_err() {
-            tracing::trace!("no task progress listener");
+        // A client that is not listening, a full queue, or a forwarder that is gone is nothing to stop a task for.
+        if self.reported.try_send(count).is_err() {
+            tracing::trace!("task progress notification skipped");
         }
         Ok(())
     }
@@ -212,7 +216,7 @@ async fn plugin_task(ctx: &Ctx<Cdp>, args: &Args) -> Result<Output, ToolError> {
         name,
     )?;
 
-    let (reported, mut counts) = tokio::sync::mpsc::unbounded_channel();
+    let (reported, mut counts) = tokio::sync::mpsc::channel(PROGRESS_CHANNEL_CAPACITY);
     let records = TaskRecords::new(reported);
     let progress = ctx.progress();
     let forwarder = tokio::spawn(async move {
@@ -319,7 +323,7 @@ mod tests {
 
     #[test]
     fn the_results_are_counted_kept_up_to_a_limit_and_reported_in_order() {
-        let (reported, mut counts) = tokio::sync::mpsc::unbounded_channel();
+        let (reported, mut counts) = tokio::sync::mpsc::channel(PROGRESS_CHANNEL_CAPACITY);
         let records = TaskRecords::new(reported);
         let total = u32::try_from(MAX_TASK_RECORDS + 5).unwrap();
 
@@ -340,7 +344,7 @@ mod tests {
 
     #[test]
     fn a_long_value_in_a_result_is_shortened_for_the_answer() {
-        let (reported, _counts) = tokio::sync::mpsc::unbounded_channel();
+        let (reported, _counts) = tokio::sync::mpsc::channel(PROGRESS_CHANNEL_CAPACITY);
         let records = TaskRecords::new(reported);
 
         records
