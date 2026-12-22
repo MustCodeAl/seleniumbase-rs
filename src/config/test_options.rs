@@ -250,6 +250,7 @@ const FLAT_KEYS: &[(&str, &str)] = &[
     ("SB_DO_NOT_TRACK", "do_not_track"),
     ("SB_EXTERNAL_PDF", "external_pdf"),
     ("SB_ENABLE_SYNC", "enable_sync"),
+    ("SB_ENABLE_POPUP_BLOCKING", "enable_popup_blocking"),
     ("SB_DISABLE_CSP", "disable_csp"),
     ("SB_USE_AUTO_EXT", "use_auto_ext"),
     ("SB_PROXY_DRIVER", "proxy_driver"),
