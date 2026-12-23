@@ -170,12 +170,36 @@ pub(crate) fn parse_plugins_subset(
     Ok(Some(subset))
 }
 
-pub(super) async fn start_browser(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
-    let choice = args.choice(
-        "browser",
-        &["chrome", "edge", "firefox", "chromium"],
-        "chrome",
-    )?;
+const WEBDRIVER_BROWSER_CHOICES: &[&str] = &[
+    "chrome", "chromium", "edge", "brave", "opera", "vivaldi", "firefox", "safari", "comet", "cft",
+    "chs",
+];
+
+struct StartBrowserPlan {
+    choice: &'static str,
+    headless: bool,
+    uc: bool,
+    builder: crate::browser::config::BrowserConfigBuilder,
+}
+
+fn parse_webdriver_browser(choice: &str) -> (&'static str, Browser) {
+    match choice {
+        "chromium" => ("chromium", Browser::Chromium),
+        "edge" => ("edge", Browser::Edge),
+        "brave" => ("brave", Browser::Brave),
+        "opera" => ("opera", Browser::Opera),
+        "vivaldi" => ("vivaldi", Browser::Vivaldi),
+        "firefox" => ("firefox", Browser::Firefox),
+        "safari" => ("safari", Browser::Safari),
+        "comet" => ("comet", Browser::Comet),
+        "cft" => ("cft", Browser::ChromeForTesting),
+        "chs" => ("chs", Browser::ChromeHeadlessShell),
+        _ => ("chrome", Browser::Chrome),
+    }
+}
+
+fn build_start_browser_plan(args: &Args) -> Result<StartBrowserPlan, ToolError> {
+    let raw_choice = args.choice("browser", WEBDRIVER_BROWSER_CHOICES, "chrome")?;
     let headless = args
         .opt_bool("headless")?
         .unwrap_or(cfg!(target_os = "linux"));
@@ -188,16 +212,12 @@ pub(super) async fn start_browser(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
         ));
     }
 
-    let browser = match choice {
-        "edge" => Browser::Edge,
-        "firefox" => Browser::Firefox,
-        "chromium" => Browser::Chromium,
-        _ => Browser::Chrome,
-    };
-    let chromium_family = !matches!(browser, Browser::Firefox);
-    // Undetected mode is a Chromium feature.
+    let (choice, browser) = parse_webdriver_browser(raw_choice);
+    let chromium_family = browser.is_chromium_based();
+    // Undetected mode is supported on every Chromium browser except chrome-headless-shell.
     let uc = args.bool_or("uc", /* default = */ true)?
-        && matches!(browser, Browser::Chrome | Browser::Chromium);
+        && chromium_family
+        && browser != Browser::ChromeHeadlessShell;
 
     let mut builder = BrowserConfig::from_env()?
         .into_builder()
@@ -207,21 +227,31 @@ pub(super) async fn start_browser(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
         builder = builder.mode(DriverMode::Uc);
     }
     builder = builder.ad_block(args.bool_or("ad_block", /* default = */ false)?);
-    if chromium_family && incognito {
-        builder = builder.extra_arg("--incognito");
+    if incognito {
+        builder = builder.incognito(true);
     }
     if chromium_family && guest {
-        builder = builder.extra_arg("--guest");
+        builder = builder.guest_mode(true);
     }
-    if let Some(proxy) = nonempty(&args, "proxy")? {
+    if let Some(proxy) = nonempty(args, "proxy")? {
         builder = builder.proxy(proxy);
     }
+    Ok(StartBrowserPlan {
+        choice,
+        headless,
+        uc,
+        builder,
+    })
+}
+
+pub(super) async fn start_browser(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
+    let plan = build_start_browser_plan(&args)?;
     let requested_plugins = ctx.with_plugins(|operator| parse_plugins_subset(&args, operator))?;
     #[cfg_attr(
         not(feature = "plugins"),
         expect(unused_mut, reason = "mutated only when plugins feature is enabled")
     )]
-    let mut config = ctx.configure_webdriver_build(builder)?;
+    let mut config = ctx.configure_webdriver_build(plan.builder)?;
     if let Some(subset) = requested_plugins {
         subset.ensure_supported()?;
         #[cfg(feature = "plugins")]
@@ -235,7 +265,10 @@ pub(super) async fn start_browser(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
         .await?;
     Ok(match started {
         Started::Created => {
-            format!("Started WebDriver session (browser={choice}, headless={headless}, uc={uc}).")
+            format!(
+                "Started WebDriver session (browser={}, headless={}, uc={}).",
+                plan.choice, plan.headless, plan.uc
+            )
         }
         Started::AlreadyRunning => {
             "A browser session is already running. Call close_browser first.".to_owned()
@@ -1280,8 +1313,7 @@ pub(super) fn start_schema() -> Schema {
     Schema::new()
         .optional(
             "browser",
-            Prop::choice(&["chrome", "edge", "firefox", "chromium"], "Which browser")
-                .default("chrome"),
+            Prop::choice(WEBDRIVER_BROWSER_CHOICES, "Which browser").default("chrome"),
         )
         .optional(
             "headless",
@@ -1292,7 +1324,7 @@ pub(super) fn start_schema() -> Schema {
         .optional(
             "uc",
             Prop::boolean(
-                "Undetected mode, for sites with bot detection (Chrome and Chromium only)",
+                "Undetected mode, for sites with bot detection (Chromium-family browsers except chs)",
             )
             .default(true),
         )
@@ -1399,5 +1431,82 @@ mod tests {
         let mut bad_elem = serde_json::Map::new();
         bad_elem.insert("plugins".to_owned(), json!([123]));
         assert!(parse_plugins_subset(&Args::new(bad_elem), &operator).is_err());
+    }
+
+    #[test]
+    fn start_schema_lists_all_supported_browsers_and_chromium_uc_description() {
+        let schema = start_schema().to_json();
+        let choices: Vec<&str> = schema["properties"]["browser"]["enum"]
+            .as_array()
+            .expect("browser enum")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        for expected in [
+            "chrome", "chromium", "edge", "brave", "opera", "vivaldi", "firefox", "safari",
+            "comet", "cft", "chs",
+        ] {
+            assert!(
+                choices.contains(&expected),
+                "missing {expected} in {choices:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn start_browser_config_supports_all_browsers_chromium_uc_and_firefox_incognito() {
+        use crate::base::options::LaunchSwitch;
+
+        for (name, expected_browser, expected_uc) in [
+            ("chrome", Browser::Chrome, true),
+            ("chromium", Browser::Chromium, true),
+            ("edge", Browser::Edge, true),
+            ("brave", Browser::Brave, true),
+            ("opera", Browser::Opera, true),
+            ("vivaldi", Browser::Vivaldi, true),
+            ("comet", Browser::Comet, true),
+            ("cft", Browser::ChromeForTesting, true),
+            ("chs", Browser::ChromeHeadlessShell, false),
+            ("firefox", Browser::Firefox, false),
+            ("safari", Browser::Safari, false),
+        ] {
+            let mut map = serde_json::Map::new();
+            map.insert("browser".to_owned(), json!(name));
+            map.insert("uc".to_owned(), json!(true));
+            map.insert("headless".to_owned(), json!(true));
+            let parsed = build_start_browser_plan(&Args::new(map))
+                .unwrap_or_else(|err| panic!("{name} should be accepted: {err}"));
+            assert_eq!(parsed.choice, name, "{name}");
+            assert_eq!(parsed.uc, expected_uc, "uc parity for {name}");
+            let cfg = parsed.builder.build().expect("valid browser config");
+            assert_eq!(cfg.browser.kind, expected_browser, "{name}");
+            if expected_uc {
+                assert_eq!(cfg.session.driver_mode(), DriverMode::Uc, "{name}");
+            } else {
+                assert_ne!(cfg.session.driver_mode(), DriverMode::Uc, "{name}");
+            }
+        }
+
+        // Firefox incognito must set LaunchSwitch::Incognito (so capabilities emits `-private`).
+        let mut ff = serde_json::Map::new();
+        ff.insert("browser".to_owned(), json!("firefox"));
+        ff.insert("incognito".to_owned(), json!(true));
+        let ff_plan = build_start_browser_plan(&Args::new(ff)).expect("firefox incognito");
+        let ff_cfg = ff_plan.builder.build().expect("valid firefox config");
+        assert!(
+            ff_cfg.browser.has(LaunchSwitch::Incognito),
+            "Firefox incognito must set LaunchSwitch::Incognito"
+        );
+
+        // Edge guest_mode sets LaunchSwitch::Guest; Safari/Firefox do not fail.
+        let mut edge_guest = serde_json::Map::new();
+        edge_guest.insert("browser".to_owned(), json!("edge"));
+        edge_guest.insert("guest_mode".to_owned(), json!(true));
+        let edge_cfg = build_start_browser_plan(&Args::new(edge_guest))
+            .expect("edge guest")
+            .builder
+            .build()
+            .expect("valid edge config");
+        assert!(edge_cfg.browser.has(LaunchSwitch::Guest));
     }
 }

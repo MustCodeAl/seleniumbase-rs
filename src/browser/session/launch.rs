@@ -425,6 +425,12 @@ async fn resolve_browser_binary(config: &mut BrowserConfig) -> Result<(), Seleni
             | Browser::ChromeForTesting
             | Browser::ChromeHeadlessShell
     );
+    // A chromedriver drives only the Chrome of its own major version, and Chromium
+    // (whether discovered or passed explicitly) is not the system Google Chrome:
+    // default driver_version to MatchBrowser so the driver follows the Chromium binary.
+    if config.browser.kind == Browser::Chromium && config.session.driver_version.is_none() {
+        config.session.driver_version = Some(DriverVersion::MatchBrowser);
+    }
     if !needs_program || config.browser.executable_path.is_some() {
         return Ok(());
     }
@@ -454,11 +460,6 @@ async fn resolve_browser_binary(config: &mut BrowserConfig) -> Result<(), Seleni
             }
         },
     };
-    // A chromedriver drives only the Chrome of its own major version, and the Chromium found
-    // is not the Chrome that is installed: the driver follows the Chromium.
-    if config.browser.kind == Browser::Chromium && config.session.driver_version.is_none() {
-        config.session.driver_version = Some(DriverVersion::MatchBrowser);
-    }
     config.browser.executable_path = Some(found);
     Ok(())
 }
@@ -673,6 +674,45 @@ mod remote_debug_tests {
         assert_eq!(
             session.remote_debug_address().as_deref(),
             Some("localhost:9222")
+        );
+    }
+
+    #[tokio::test]
+    async fn chromium_with_explicit_binary_path_still_defaults_driver_version_to_match_browser() {
+        let mut config = BrowserConfig::builder()
+            .browser(Browser::Chromium)
+            .browser_binary_path("/opt/custom/chromium")
+            .build()
+            .expect("a valid config");
+        assert_eq!(config.session.driver_version, None);
+
+        resolve_browser_binary(&mut config)
+            .await
+            .expect("explicit binary skips auto-discovery");
+
+        assert_eq!(
+            config.session.driver_version,
+            Some(DriverVersion::MatchBrowser),
+            "explicit Chromium binary must default driver_version to MatchBrowser"
+        );
+        assert_eq!(
+            config.browser.executable_path.as_deref(),
+            Some(std::path::Path::new("/opt/custom/chromium"))
+        );
+
+        // An explicit driver_version must not be overwritten.
+        let mut pinned = BrowserConfig::builder()
+            .browser(Browser::Chromium)
+            .browser_binary_path("/opt/custom/chromium")
+            .driver_version(DriverVersion::Milestone(134))
+            .build()
+            .expect("a valid config");
+        resolve_browser_binary(&mut pinned)
+            .await
+            .expect("explicit binary skips auto-discovery");
+        assert_eq!(
+            pinned.session.driver_version,
+            Some(DriverVersion::Milestone(134))
         );
     }
 }

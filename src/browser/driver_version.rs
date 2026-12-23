@@ -75,26 +75,83 @@ pub fn fit(driver: Option<u32>, browser: Option<u32>) -> Fit {
 /// The `Info.plist` of the macOS app bundle the program is in comes first
 /// (`Google Chrome.app/Contents/MacOS/Google Chrome` has its version in
 /// `Google Chrome.app/Contents/Info.plist`), then the version folder beside the
-/// program that [`binary_major`] also reads. Reading a file takes well under a
-/// millisecond, where starting Chrome to ask it takes tens of milliseconds, so
-/// a shell prompt (`sbrs prompt`) asks this first.
+/// program that [`binary_major`] also reads. For Vivaldi and Opera bundles/installs
+/// whose outer metadata records a marketing version (`7.x` or `117.x`) instead of
+/// the underlying Chromium milestone, embedded framework metadata is checked first
+/// so callers never mistake a marketing major for a Chromium milestone.
+/// Reading a file takes well under a millisecond, where starting Chrome to ask it
+/// takes tens of milliseconds, so a shell prompt (`sbrs prompt`) asks this first.
 #[must_use]
 pub fn major_without_running(binary: &Path) -> Option<u32> {
+    if let Some(browser) = infer_fork_from_path(binary) {
+        return major_without_running_for(binary, browser);
+    }
     major_from_bundle(binary).or_else(|| major_from_install_dir(binary))
 }
 
-/// The major version in the `Info.plist` of the macOS app bundle whose
-/// `Contents/MacOS/` folder holds `binary`.
-fn major_from_bundle(binary: &Path) -> Option<u32> {
-    let macos = binary.parent()?;
-    let contents = macos.parent()?;
-    if macos.file_name() != Some(OsStr::new("MacOS"))
-        || contents.file_name() != Some(OsStr::new("Contents"))
-    {
-        return None;
+/// The major version of `binary` for `browser`, read from static metadata files
+/// only without launching the program.
+///
+/// For Vivaldi and Opera (whose outer `Info.plist` / install folder carries a
+/// marketing version such as `7.x` or `117.x` rather than the embedded Chromium
+/// milestone), resolves the embedded Chromium major from the macOS framework
+/// bundle (`Vivaldi Framework.framework` / `Opera Framework.framework`) or from
+/// a Chromium manifest/metadata file beside the binary, returning `None` when
+/// only a marketing version is present.
+#[must_use]
+pub fn major_without_running_for(binary: &Path, browser: Browser) -> Option<u32> {
+    if uses_marketing_version(browser) {
+        return embedded_chromium_major_from_bundle(binary, browser)
+            .or_else(|| embedded_chromium_major_from_install_dir(binary));
     }
-    let plist_path = contents.join("Info.plist");
-    let file = match std::fs::File::open(&plist_path) {
+    major_from_bundle(binary).or_else(|| major_from_install_dir(binary))
+}
+
+/// Whether `browser` ships an independent marketing version (`7.x` for Vivaldi,
+/// `117.x`/`139.x` for Opera) distinct from its embedded Chromium milestone.
+const fn uses_marketing_version(browser: Browser) -> bool {
+    matches!(browser, Browser::Vivaldi | Browser::Opera)
+}
+
+/// Minimum major version considered a plausible modern Chromium milestone when
+/// scanning Vivaldi/Opera framework folders or `--version` output.
+const FORK_CHROMIUM_MILESTONE_FLOOR: u32 = 100;
+
+/// Detects Vivaldi or Opera from a binary path so path-only callers (such as
+/// [`major_without_running`] and [`binary_major`]) avoid returning marketing
+/// versions when given a Vivaldi or Opera bundle/executable path.
+fn infer_fork_from_path(binary: &Path) -> Option<Browser> {
+    let lower_name = binary
+        .file_name()
+        .and_then(OsStr::to_str)
+        .map(str::to_ascii_lowercase);
+    if let Some(name) = lower_name.as_deref() {
+        let stem = name.strip_suffix(".exe").unwrap_or(name);
+        if stem == "vivaldi" || stem == "vivaldi-bin" || stem.starts_with("vivaldi-") {
+            return Some(Browser::Vivaldi);
+        }
+        if stem == "opera" || stem == "opera-stable" || stem.starts_with("opera-") {
+            return Some(Browser::Opera);
+        }
+    }
+    for component in binary.components() {
+        let Some(text) = component.as_os_str().to_str() else {
+            continue;
+        };
+        let lower = text.to_ascii_lowercase();
+        if lower.starts_with("vivaldi") && lower.ends_with(".app") {
+            return Some(Browser::Vivaldi);
+        }
+        if lower.starts_with("opera") && lower.ends_with(".app") {
+            return Some(Browser::Opera);
+        }
+    }
+    None
+}
+
+/// Reads an `Info.plist` file up to `MAX_PLIST_BYTES`.
+fn read_plist_file(plist_path: &Path) -> Option<String> {
+    let file = match std::fs::File::open(plist_path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
         Err(error) => {
@@ -110,7 +167,249 @@ fn major_from_bundle(binary: &Path) -> Option<u32> {
         tracing::debug!(%error, path = %plist_path.display(), "could not read Info.plist");
         return None;
     }
+    Some(plist)
+}
+
+/// Returns the macOS app bundle `Contents/` directory when `binary` lives in
+/// `<App>.app/Contents/MacOS/<executable>`.
+fn bundle_contents_dir(binary: &Path) -> Option<&Path> {
+    let macos = binary.parent()?;
+    let contents = macos.parent()?;
+    (macos.file_name() == Some(OsStr::new("MacOS"))
+        && contents.file_name() == Some(OsStr::new("Contents")))
+    .then_some(contents)
+}
+
+/// The major version in the `Info.plist` of the macOS app bundle whose
+/// `Contents/MacOS/` folder holds `binary`.
+fn major_from_bundle(binary: &Path) -> Option<u32> {
+    let contents = bundle_contents_dir(binary)?;
+    let plist = read_plist_file(&contents.join("Info.plist"))?;
     bundle_major_version(plist_string(&plist, "CFBundleShortVersionString")?)
+}
+
+/// Resolves the embedded Chromium major version for a Vivaldi or Opera macOS
+/// app bundle (`Contents/Frameworks/<Name> Framework.framework/Versions/...`
+/// and `Contents/Versions/<chromium-version>/...`).
+///
+/// Never falls back to the outer bundle's marketing `CFBundleShortVersionString`.
+fn embedded_chromium_major_from_bundle(binary: &Path, browser: Browser) -> Option<u32> {
+    let contents = bundle_contents_dir(binary)?;
+    let outer_marketing = read_plist_file(&contents.join("Info.plist")).and_then(|plist| {
+        plist_string(&plist, "CFBundleShortVersionString").and_then(major_version)
+    });
+    let framework_names: &[&str] = match browser {
+        Browser::Vivaldi => &["Vivaldi Framework.framework"],
+        Browser::Opera => &["Opera Framework.framework"],
+        _ => return None,
+    };
+
+    for framework_name in framework_names {
+        let versions_dir = contents
+            .join("Frameworks")
+            .join(framework_name)
+            .join("Versions");
+        if let Some(major) = chromium_major_from_framework_versions(&versions_dir, outer_marketing)
+        {
+            return Some(major);
+        }
+    }
+
+    // Opera also packages frameworks under `Contents/Versions/<version>/Opera Framework.framework`.
+    let versions_dir = contents.join("Versions");
+    chromium_major_from_contents_versions(&versions_dir, framework_names, outer_marketing)
+}
+
+/// Inspects `<Framework>.framework/Versions/` (checking `Current` first, then
+/// newest versioned subdirectory) for an embedded Chromium milestone.
+fn chromium_major_from_framework_versions(
+    versions_dir: &Path,
+    outer_marketing: Option<u32>,
+) -> Option<u32> {
+    let current = versions_dir.join("Current");
+    if let Some(major) = chromium_major_from_framework_version_dir(&current, outer_marketing) {
+        return Some(major);
+    }
+    let mut dirs = sorted_version_subdirs(versions_dir);
+    dirs.reverse();
+    for (parts, dir_path) in dirs {
+        if let Some(major) = chromium_major_from_framework_version_dir(&dir_path, outer_marketing) {
+            return Some(major);
+        }
+        if is_distinct_chromium_major(parts[0], outer_marketing) {
+            return Some(parts[0]);
+        }
+    }
+    None
+}
+
+/// Inspects `Contents/Versions/<version>/<Framework>.framework` entries.
+fn chromium_major_from_contents_versions(
+    versions_dir: &Path,
+    framework_names: &[&str],
+    outer_marketing: Option<u32>,
+) -> Option<u32> {
+    let mut dirs = sorted_version_subdirs(versions_dir);
+    dirs.reverse();
+    for (parts, dir_path) in dirs {
+        for framework_name in framework_names {
+            let fw_dir = dir_path.join(framework_name);
+            if let Some(major) = chromium_major_from_framework_version_dir(&fw_dir, outer_marketing)
+            {
+                return Some(major);
+            }
+            if fw_dir.is_dir() && is_distinct_chromium_major(parts[0], outer_marketing) {
+                return Some(parts[0]);
+            }
+        }
+    }
+    None
+}
+
+/// Reads embedded Chromium version metadata from a framework version directory
+/// (`Resources/Info.plist`, `Info.plist`, or resolved symlink directory name).
+fn chromium_major_from_framework_version_dir(
+    dir: &Path,
+    outer_marketing: Option<u32>,
+) -> Option<u32> {
+    if !dir.is_dir() {
+        return None;
+    }
+    for rel in ["Resources/Info.plist", "Info.plist"] {
+        if let Some(plist) = read_plist_file(&dir.join(rel)) {
+            for key in [
+                "ChromiumVersion",
+                "CFBundleShortVersionString",
+                "CFBundleVersion",
+            ] {
+                if let Some(raw) = plist_string(&plist, key)
+                    && let Some(major) = major_version(raw)
+                    && is_distinct_chromium_major(major, outer_marketing)
+                {
+                    return Some(major);
+                }
+            }
+        }
+    }
+    // Check canonicalized folder name (resolves `Current -> 134.0.6998.178`).
+    let resolved = match std::fs::canonicalize(dir) {
+        Ok(path) => path,
+        Err(error) => {
+            tracing::debug!(%error, dir = %dir.display(), "could not canonicalize framework version dir");
+            dir.to_path_buf()
+        }
+    };
+    resolved
+        .file_name()
+        .and_then(OsStr::to_str)
+        .and_then(version_parts)
+        .map(|parts| parts[0])
+        .filter(|&major| is_distinct_chromium_major(major, outer_marketing))
+}
+
+/// Returns `true` when `major` looks like a Chromium milestone rather than a
+/// browser's own marketing version (e.g. Vivaldi `7` or Opera `117` matching
+/// the outer bundle's marketing major).
+fn is_distinct_chromium_major(major: u32, outer_marketing: Option<u32>) -> bool {
+    major >= FORK_CHROMIUM_MILESTONE_FLOOR && outer_marketing != Some(major)
+}
+
+/// Resolves embedded Chromium version metadata for Windows/Linux Vivaldi/Opera
+/// install directories without mistaking the marketing folder (`7.3.3635.9` or
+/// `117.0.5408.53`) for Chromium's milestone.
+fn embedded_chromium_major_from_install_dir(binary: &Path) -> Option<u32> {
+    let parent = binary.parent()?;
+    if let Some(major) = chromium_major_from_manifests_in(parent, None) {
+        return Some(major);
+    }
+    let mut subdirs = sorted_version_subdirs(parent);
+    let update_waiting = binary
+        .file_name()
+        .and_then(OsStr::to_str)
+        .is_some_and(|name| binary.with_file_name(format!("new_{name}")).exists());
+    if update_waiting && subdirs.len() > 1 {
+        subdirs.pop();
+    }
+    subdirs.reverse();
+    for (parts, dir_path) in subdirs {
+        if let Some(major) = chromium_major_from_manifests_in(&dir_path, Some(parts[0])) {
+            return Some(major);
+        }
+    }
+    None
+}
+
+/// Looks for a `<M.m.b.p>.manifest` file in `dir` whose version represents an
+/// embedded Chromium build (major >= `FORK_CHROMIUM_MILESTONE_FLOOR` and
+/// distinct from `outer_marketing`).
+fn chromium_major_from_manifests_in(dir: &Path, outer_marketing: Option<u32>) -> Option<u32> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            tracing::debug!(%error, dir = %dir.display(), "could not read manifest directory");
+            return None;
+        }
+    };
+    let mut versions: Vec<[u32; 4]> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let stem = name.to_str()?.strip_suffix(".manifest")?;
+            let parts = version_parts(stem)?;
+            is_distinct_chromium_major(parts[0], outer_marketing).then_some(parts)
+        })
+        .collect();
+    versions.sort_unstable();
+    versions.last().map(|parts| parts[0])
+}
+
+/// Lists direct subdirectories of `dir` whose names are four-part version
+/// strings (`M.m.b.p`), sorted ascending.
+fn sorted_version_subdirs(dir: &Path) -> Vec<([u32; 4], PathBuf)> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(error) => {
+            tracing::debug!(%error, dir = %dir.display(), "could not read version directory");
+            return Vec::new();
+        }
+    };
+    let mut dirs: Vec<([u32; 4], PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| {
+            let parts = entry.file_name().to_str().and_then(version_parts)?;
+            Some((parts, entry.path()))
+        })
+        .collect();
+    dirs.sort_unstable_by_key(|(parts, _)| *parts);
+    dirs
+}
+
+/// Extracts an explicit Chromium major version from `--version` output for
+/// browsers like Vivaldi or Opera whose primary version token is a marketing
+/// version (`Vivaldi 7.3.3635.9 (Chromium 134.0.6998.178)`).
+///
+/// Returns `None` when `--version` prints only a marketing version so callers
+/// fall back safely (e.g. CfT Stable) instead of passing `7` as a Chrome
+/// milestone.
+fn chromium_major_from_fork_version_output(output: &str) -> Option<u32> {
+    for marker in ["Chromium/", "Chromium ", "Chrome/", "Chrome "] {
+        if let Some((_, rest)) = output.split_once(marker) {
+            let token = rest
+                .split_whitespace()
+                .next()
+                .map(|word| word.trim_matches(|ch: char| !ch.is_ascii_digit() && ch != '.'));
+            if let Some(major) = token.and_then(major_version)
+                && major >= FORK_CHROMIUM_MILESTONE_FLOOR
+            {
+                return Some(major);
+            }
+        }
+    }
+    None
 }
 
 /// Parses a bare version string from an app bundle's `Info.plist` (such as
@@ -144,6 +443,7 @@ fn plist_string<'a>(plist: &'a str, key: &str) -> Option<&'a str> {
 enum VersionFormat {
     ThreePartOnly,
     AllowTwoPart,
+    EmbeddedChromiumOnly,
 }
 
 /// The major version `binary --version` prints, `None` when it prints none.
@@ -189,10 +489,11 @@ async fn version_flag_major_inner(
             )
         })??;
     let text = String::from_utf8_lossy(&output.stdout);
-    Ok(major_version(&text).or_else(|| match format {
-        VersionFormat::AllowTwoPart => two_part_major(&text),
-        VersionFormat::ThreePartOnly => None,
-    }))
+    Ok(match format {
+        VersionFormat::EmbeddedChromiumOnly => chromium_major_from_fork_version_output(&text),
+        VersionFormat::AllowTwoPart => major_version(&text).or_else(|| two_part_major(&text)),
+        VersionFormat::ThreePartOnly => major_version(&text),
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -254,6 +555,9 @@ fn store_cached_major(key: Option<VersionCacheKey>, major: Option<u32>) {
 /// `(path, mtime, len)` so repeated launches do not re-spawn `chrome --version`
 /// / `chromedriver --version`.
 pub async fn binary_major(binary: &Path) -> Option<u32> {
+    if let Some(browser) = infer_fork_from_path(binary) {
+        return binary_major_for(binary, browser).await;
+    }
     if cfg!(windows)
         && let Some(major) = windows_product_major(binary).await
     {
@@ -286,17 +590,51 @@ pub async fn binary_major(binary: &Path) -> Option<u32> {
 /// determined.
 ///
 /// Reads static metadata first (Windows product version, macOS `Info.plist`, or
-/// Windows version folders) before falling back to `binary --version`. Accepts
-/// two-part versions (`148.0`, `26.2`) for Firefox and Safari, and never
-/// invokes `Safari --version` (which launches the app on macOS).
+/// Windows version folders) before falling back to `binary --version`. For
+/// Vivaldi and Opera, resolves the embedded Chromium milestone from framework
+/// or manifest metadata (or an explicit `Chromium`/`Chrome` token in
+/// `--version` output) so marketing versions such as `7.x` or `117.x` are never
+/// mistaken for Chromium milestones. Accepts two-part versions (`148.0`,
+/// `26.2`) for Firefox and Safari, and never invokes `Safari --version` (which
+/// launches the app on macOS).
 pub async fn binary_major_for(binary: &Path, browser: Browser) -> Option<u32> {
+    if uses_marketing_version(browser) {
+        let owned = binary.to_path_buf();
+        match tokio::task::spawn_blocking(move || major_without_running_for(&owned, browser)).await
+        {
+            Ok(Some(major)) => return Some(major),
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(%error, path = %binary.display(), %browser, "major_without_running_for task failed");
+            }
+        }
+        let key = cache_key_for(binary, VersionFormat::EmbeddedChromiumOnly).await;
+        if let Some(major) = cached_major(key.as_ref()) {
+            return Some(major);
+        }
+        let major = match version_flag_major_inner(
+            binary,
+            VERSION_TIMEOUT,
+            VersionFormat::EmbeddedChromiumOnly,
+        )
+        .await
+        {
+            Ok(major) => major,
+            Err(error) => {
+                tracing::debug!(%error, path = %binary.display(), %browser, "could not query --version");
+                None
+            }
+        };
+        store_cached_major(key, major);
+        return major;
+    }
     if cfg!(windows)
         && let Some(major) = windows_product_major(binary).await
     {
         return Some(major);
     }
     let owned = binary.to_path_buf();
-    match tokio::task::spawn_blocking(move || major_without_running(&owned)).await {
+    match tokio::task::spawn_blocking(move || major_without_running_for(&owned, browser)).await {
         Ok(Some(major)) => return Some(major),
         Ok(None) => {}
         Err(error) => {
@@ -683,5 +1021,176 @@ mod tests {
         assert_eq!(binary_major(&driver).await, Some(156));
         let runs = std::fs::read_to_string(&counter).unwrap().lines().count();
         assert_eq!(runs, 1, "rewritten binary bypassed stale cache entry");
+    }
+
+    #[test]
+    fn vivaldi_and_opera_macos_bundles_resolve_embedded_chromium_major() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // Vivaldi.app: outer Info.plist has marketing version 7.3.3635.9, while
+        // the embedded Chromium version lives in Vivaldi Framework.framework.
+        let vivaldi = app_bundle(
+            dir.path(),
+            "Vivaldi.app",
+            "Vivaldi",
+            Some("<dict><key>CFBundleShortVersionString</key><string>7.3.3635.9</string></dict>"),
+        );
+        let vivaldi_fw_versions = dir.path().join(
+            "Vivaldi.app/Contents/Frameworks/Vivaldi Framework.framework/Versions/134.0.6998.178/Resources",
+        );
+        std::fs::create_dir_all(&vivaldi_fw_versions).unwrap();
+        std::fs::write(
+            vivaldi_fw_versions.join("Info.plist"),
+            "<dict><key>CFBundleShortVersionString</key><string>134.0.6998.178</string></dict>",
+        )
+        .unwrap();
+        assert_eq!(
+            major_without_running_for(&vivaldi, Browser::Vivaldi),
+            Some(134),
+            "Vivaldi bundle must resolve Chromium 134, not marketing 7"
+        );
+        assert_eq!(
+            major_without_running(&vivaldi),
+            Some(134),
+            "generic bundle lookup on Vivaldi.app must not return marketing 7"
+        );
+
+        // Vivaldi bundle without embedded Chromium metadata must return None (not 7).
+        let vivaldi_bare = app_bundle(
+            dir.path(),
+            "VivaldiBare.app",
+            "Vivaldi",
+            Some("<dict><key>CFBundleShortVersionString</key><string>7.3.3635.9</string></dict>"),
+        );
+        assert_eq!(
+            major_without_running_for(&vivaldi_bare, Browser::Vivaldi),
+            None
+        );
+
+        // Opera.app: outer Info.plist has marketing version 117.0.5408.53, while
+        // Opera Framework.framework carries the embedded Chromium milestone 132.
+        let opera = app_bundle(
+            dir.path(),
+            "Opera.app",
+            "Opera",
+            Some(
+                "<dict><key>CFBundleShortVersionString</key><string>117.0.5408.53</string></dict>",
+            ),
+        );
+        let opera_fw_resources = dir.path().join(
+            "Opera.app/Contents/Frameworks/Opera Framework.framework/Versions/132.0.6834.160/Resources",
+        );
+        std::fs::create_dir_all(&opera_fw_resources).unwrap();
+        std::fs::write(
+            opera_fw_resources.join("Info.plist"),
+            "<dict><key>CFBundleShortVersionString</key><string>132.0.6834.160</string></dict>",
+        )
+        .unwrap();
+        assert_eq!(
+            major_without_running_for(&opera, Browser::Opera),
+            Some(132),
+            "Opera bundle must resolve Chromium 132, not Opera marketing 117"
+        );
+        assert_eq!(major_without_running(&opera), Some(132));
+
+        // Opera bundle with Contents/Versions/<chromium> layout.
+        let opera_alt = app_bundle(
+            dir.path(),
+            "OperaAlt.app",
+            "Opera",
+            Some(
+                "<dict><key>CFBundleShortVersionString</key><string>118.0.5461.41</string></dict>",
+            ),
+        );
+        std::fs::create_dir_all(
+            dir.path()
+                .join("OperaAlt.app/Contents/Versions/133.0.6943.98/Opera Framework.framework"),
+        )
+        .unwrap();
+        assert_eq!(
+            major_without_running_for(&opera_alt, Browser::Opera),
+            Some(133)
+        );
+    }
+
+    #[test]
+    fn vivaldi_and_opera_install_dir_manifest_resolves_chromium_major_over_marketing() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // Windows/Linux Vivaldi: marketing folder `7.3.3635.9` sits beside vivaldi.exe,
+        // while `7.3.3635.9/7.3.3635.9.manifest` or `chromium_version` or sibling Chromium dir
+        // holds the real Chromium milestone.
+        let vivaldi_dir = dir.path().join("vivaldi");
+        std::fs::create_dir_all(vivaldi_dir.join("7.3.3635.9")).unwrap();
+        let vivaldi_bin = vivaldi_dir.join("vivaldi.exe");
+        std::fs::write(&vivaldi_bin, b"x").unwrap();
+        // Without a real Chromium milestone, marketing `7` must NOT be returned.
+        assert_eq!(
+            major_without_running_for(&vivaldi_bin, Browser::Vivaldi),
+            None
+        );
+
+        // When a Chromium version manifest file is present, resolve its Chromium major.
+        std::fs::write(
+            vivaldi_dir.join("7.3.3635.9/134.0.6998.178.manifest"),
+            "<assembly/>",
+        )
+        .unwrap();
+        assert_eq!(
+            major_without_running_for(&vivaldi_bin, Browser::Vivaldi),
+            Some(134)
+        );
+
+        // Opera Windows layout: `117.0.5408.53/` beside `opera.exe`, with a Chromium
+        // manifest `132.0.6834.160.manifest` inside the Opera version directory.
+        let opera_dir = dir.path().join("opera");
+        std::fs::create_dir_all(opera_dir.join("117.0.5408.53")).unwrap();
+        let opera_bin = opera_dir.join("opera.exe");
+        std::fs::write(&opera_bin, b"x").unwrap();
+        std::fs::write(
+            opera_dir.join("117.0.5408.53/132.0.6834.160.manifest"),
+            "<assembly/>",
+        )
+        .unwrap();
+        assert_eq!(
+            major_without_running_for(&opera_bin, Browser::Opera),
+            Some(132)
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn vivaldi_and_opera_version_flag_never_returns_marketing_milestone_7() {
+        let dir = tempfile::tempdir().unwrap();
+        let vivaldi = stand_in(dir.path(), "vivaldi", "echo 'Vivaldi 7.3.3635.9 stable'");
+        assert_eq!(
+            binary_major_for(&vivaldi, Browser::Vivaldi).await,
+            None,
+            "marketing version 7 from `vivaldi --version` must not be treated as Chromium milestone 7"
+        );
+
+        let vivaldi_with_chromium = stand_in(
+            dir.path(),
+            "vivaldi-chr",
+            "echo 'Vivaldi 7.3.3635.9 (Chromium 134.0.6998.178)'",
+        );
+        assert_eq!(
+            binary_major_for(&vivaldi_with_chromium, Browser::Vivaldi).await,
+            Some(134)
+        );
+
+        let opera = stand_in(dir.path(), "opera", "echo '117.0.5408.53'");
+        // Plain `opera --version` reports Opera's own version (117), unless Chromium is named.
+        assert_eq!(binary_major_for(&opera, Browser::Opera).await, None);
+
+        let opera_with_chromium = stand_in(
+            dir.path(),
+            "opera-chr",
+            "echo 'Opera 117.0.5408.53 (Chromium 132.0.6834.160)'",
+        );
+        assert_eq!(
+            binary_major_for(&opera_with_chromium, Browser::Opera).await,
+            Some(132)
+        );
     }
 }

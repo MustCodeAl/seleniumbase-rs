@@ -368,6 +368,11 @@ pub async fn resolve_build(
     .await
 }
 
+/// Minimum Chromium major version published in Chrome for Testing's milestone
+/// listing (Chrome 113 was the first CfT release). Versions below this — such
+/// as Vivaldi's marketing version `7.x` — are never CfT milestones.
+const MIN_CFT_MILESTONE: u32 = 113;
+
 /// [`resolve_build`] with the addresses of the listings and the archives given.
 pub(crate) async fn resolve_build_from(
     sources: &Sources<'_>,
@@ -400,9 +405,30 @@ pub(crate) async fn resolve_build_from(
         // A driver kept on disk is looked for before this is asked; the one
         // that is downloaded when none is there follows the browser.
         DriverVersion::MatchBrowser | DriverVersion::Keep => match browser_major {
-            Some(major) => {
+            Some(major) if major >= MIN_CFT_MILESTONE => {
                 let listing = fetch_json(client, sources.milestone_listing).await?;
-                milestone_build(&listing, major, artifact, platform)
+                match milestone_build(&listing, major, artifact, platform) {
+                    Ok(build) => Ok(build),
+                    Err(error) if matches!(error.kind(), ErrorKind::Unsupported(_)) => {
+                        tracing::warn!(
+                            major,
+                            %error,
+                            "browser milestone is not in Chrome for Testing; falling back to stable build"
+                        );
+                        let stable = fetch_json(client, sources.last_known_good).await?;
+                        channel_build(&stable, ReleaseChannel::Stable, artifact, platform)
+                    }
+                    Err(error) => Err(error),
+                }
+            }
+            Some(major) => {
+                tracing::warn!(
+                    major,
+                    min_milestone = MIN_CFT_MILESTONE,
+                    "detected browser major {major} is below Chrome for Testing's earliest milestone; using the stable build"
+                );
+                let listing = fetch_json(client, sources.last_known_good).await?;
+                channel_build(&listing, ReleaseChannel::Stable, artifact, platform)
             }
             None => {
                 tracing::warn!(
@@ -1434,5 +1460,78 @@ mod tests {
         )
         .await;
         assert!(tried.is_err());
+    }
+
+    #[test_log::test(tokio::test)]
+    async fn match_browser_falls_back_to_stable_when_milestone_is_missing_from_cft() {
+        let server = MockServer::start_async().await;
+        let download = server.url("/stable/chromedriver.zip");
+        let milestones = server
+            .mock_async(|when, then| {
+                when.method(GET).path("/milestones.json");
+                then.status(200).json_body(json!({
+                    "milestones": {
+                        "134": { "version": "134.0.6998.178", "downloads": {
+                            "chromedriver": [{ "platform": platform_label().unwrap(), "url": "https://unused.invalid/134.zip" }]
+                        } }
+                    }
+                }));
+            })
+            .await;
+        let stable = server
+            .mock_async(|when, then| {
+                when.method(GET).path("/last-known-good.json");
+                then.status(200).json_body(stable_listing_with(
+                    Artifact::Chromedriver,
+                    "134.0.6998.178",
+                    &download,
+                ));
+            })
+            .await;
+        let (last_known_good, milestone_listing, unused) = (
+            server.url("/last-known-good.json"),
+            server.url("/milestones.json"),
+            server.url("/unused.json"),
+        );
+        let sources = Sources {
+            last_known_good: &last_known_good,
+            milestone_listing: &milestone_listing,
+            storage_root: &unused,
+        };
+        let client = http_client(None).unwrap();
+
+        // MatchBrowser with an unlisted/non-CfT milestone (e.g., 7 or 112) must
+        // gracefully fall back to Stable instead of failing with Unsupported.
+        let build = resolve_build_from(
+            &sources,
+            &client,
+            &DriverVersion::MatchBrowser,
+            Artifact::Chromedriver,
+            platform_label().unwrap(),
+            Some(7),
+        )
+        .await
+        .expect("MatchBrowser should fall back to Stable for unlisted milestone");
+        assert_eq!(build.version, "134.0.6998.178");
+        stable.assert_async().await;
+        // Milestone 7 is below CfT's minimum milestone (113), so it need not even hit milestones.json
+        // or if it did, it fell back cleanly.
+        let _ = milestones;
+
+        // An explicit DriverVersion::Milestone(7) MUST still fail with Unsupported.
+        let explicit = resolve_build_from(
+            &sources,
+            &client,
+            &DriverVersion::Milestone(7),
+            Artifact::Chromedriver,
+            platform_label().unwrap(),
+            None,
+        )
+        .await
+        .expect_err("explicit milestone 7 must still error");
+        assert!(
+            explicit.to_string().contains("Chrome 7"),
+            "unexpected error: {explicit}"
+        );
     }
 }

@@ -543,14 +543,23 @@ pub(crate) fn build_user_agent_metadata(
     user_agent: &str,
     platform_override: Option<&str>,
 ) -> Option<serde_json::Value> {
-    let (brand_name, full_ver) = if let Some(v) = extract_ua_token(user_agent, "Edg/") {
-        ("Microsoft Edge", v)
-    } else if let Some(v) = extract_ua_token(user_agent, "Chromium/") {
-        ("Chromium", v)
-    } else {
-        ("Google Chrome", extract_ua_token(user_agent, "Chrome/")?)
-    };
+    let (brand_name, full_ver, chromium_full_ver) =
+        if let Some(v) = extract_ua_token(user_agent, "Edg/") {
+            ("Microsoft Edge", v, v)
+        } else if let Some(v) = extract_ua_token(user_agent, "OPR/") {
+            let chromium = extract_ua_token(user_agent, "Chrome/").unwrap_or(v);
+            ("Opera", v, chromium)
+        } else if let Some(v) = extract_ua_token(user_agent, "Chromium/") {
+            ("Chromium", v, v)
+        } else {
+            let v = extract_ua_token(user_agent, "Chrome/")?;
+            ("Google Chrome", v, v)
+        };
     let major = full_ver.split('.').next().unwrap_or(full_ver);
+    let chromium_major = chromium_full_ver
+        .split('.')
+        .next()
+        .unwrap_or(chromium_full_ver);
     let (ua_platform, platform_version) = detect_ua_platform(user_agent, platform_override);
     let architecture = if user_agent.contains("Macintosh")
         || cfg!(any(target_arch = "aarch64", target_arch = "arm"))
@@ -572,11 +581,11 @@ pub(crate) fn build_user_agent_metadata(
     let is_mobile = user_agent.contains("Mobile");
     let mut brands = vec![
         serde_json::json!({ "brand": "Not.A/Brand", "version": "24" }),
-        serde_json::json!({ "brand": "Chromium", "version": major }),
+        serde_json::json!({ "brand": "Chromium", "version": chromium_major }),
     ];
     let mut full_list = vec![
         serde_json::json!({ "brand": "Not.A/Brand", "version": "24.0.0.0" }),
-        serde_json::json!({ "brand": "Chromium", "version": full_ver }),
+        serde_json::json!({ "brand": "Chromium", "version": chromium_full_ver }),
     ];
     if brand_name != "Chromium" {
         brands.push(serde_json::json!({ "brand": brand_name, "version": major }));
@@ -616,5 +625,56 @@ mod plain_path_tests {
             plain_path(PathBuf::from("/private/var/x")),
             PathBuf::from("/private/var/x")
         );
+    }
+
+    #[test]
+    fn build_user_agent_metadata_recognizes_opera_client_hints() {
+        let ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 \
+                  (KHTML, like Gecko) Chrome/132.0.6834.160 Safari/537.36 OPR/117.0.5408.53";
+        let meta = build_user_agent_metadata(ua, None).expect("opera metadata");
+        let brands = meta["brands"].as_array().expect("brands array");
+        assert!(
+            brands
+                .iter()
+                .any(|b| b["brand"] == "Opera" && b["version"] == "117"),
+            "expected Opera 117 brand in {brands:?}"
+        );
+        assert!(
+            brands
+                .iter()
+                .any(|b| b["brand"] == "Chromium" && b["version"] == "132"),
+            "expected Chromium 132 brand in {brands:?}"
+        );
+        assert!(
+            !brands.iter().any(|b| b["brand"] == "Google Chrome"),
+            "Opera UA must not emit Google Chrome brand: {brands:?}"
+        );
+        let full_list = meta["fullVersionList"]
+            .as_array()
+            .expect("fullVersionList array");
+        assert!(
+            full_list
+                .iter()
+                .any(|b| b["brand"] == "Opera" && b["version"] == "117.0.5408.53"),
+            "expected Opera full version in {full_list:?}"
+        );
+        assert!(
+            full_list
+                .iter()
+                .any(|b| b["brand"] == "Chromium" && b["version"] == "132.0.6834.160"),
+            "expected Chromium full version in {full_list:?}"
+        );
+        assert_eq!(meta["fullVersion"], "117.0.5408.53");
+
+        // Opera UA without an explicit Chrome/ token still produces Opera hints.
+        let opr_only = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 OPR/117.0.0.0";
+        let meta_only = build_user_agent_metadata(opr_only, None).expect("opera-only metadata");
+        let brands_only = meta_only["brands"].as_array().expect("brands array");
+        assert!(
+            brands_only
+                .iter()
+                .any(|b| b["brand"] == "Opera" && b["version"] == "117")
+        );
+        assert!(!brands_only.iter().any(|b| b["brand"] == "Google Chrome"));
     }
 }

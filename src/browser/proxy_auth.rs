@@ -32,7 +32,8 @@ pub(crate) const REMOTE_GRID_LOGIN: &str = "a proxy with a username and password
      endpoint; use the grid's proxy capability (--cap-string) or a proxy without a login";
 
 /// The capability keys under which a Chromium driver reports the DevTools
-/// address of the browser it started: Chrome's and Edge's.
+/// address of the browser it started: Chrome's (shared by Brave, Opera,
+/// Vivaldi, Comet, Chromium, `cft`, `chs`) and Edge's.
 const OPTION_KEYS: [&str; 2] = ["goog:chromeOptions", "ms:edgeOptions"];
 
 /// The proxy login a session of `config` has to answer, or `None` when it
@@ -216,6 +217,27 @@ mod tests {
         assert_eq!(
             debugger_address(&capabilities).as_deref(),
             Some("localhost:9333")
+        );
+    }
+
+    #[test]
+    fn opera_uses_chromium_proxy_auth_and_goog_chrome_options_debugger_address() {
+        let opera = login()
+            .into_builder()
+            .browser(Browser::Opera)
+            .build()
+            .expect("a valid opera config");
+        assert_eq!(
+            login_for(&opera).expect("valid"),
+            Some(("alice".to_owned(), PASSWORD.to_owned()))
+        );
+        let capabilities = json!({
+            "browserName": "chrome",
+            "goog:chromeOptions": { "debuggerAddress": "127.0.0.1:49200" },
+        });
+        assert_eq!(
+            debugger_address(&capabilities).as_deref(),
+            Some("127.0.0.1:49200")
         );
     }
 
