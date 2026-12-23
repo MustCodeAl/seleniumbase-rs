@@ -379,19 +379,13 @@ mod base_tests {
     }
 
     #[test]
-    fn firefox_cannot_answer_a_proxy_login() {
+    fn firefox_allows_a_proxy_login_for_bidi_auth() {
         let firefox = built(BrowserConfig::builder().browser(Browser::Firefox));
-        let error = built(firefox.clone().into_builder().proxy("user:pw@h:8080"))
-            .validate()
-            .unwrap_err()
-            .to_string();
         assert!(
-            error.contains(
-                "Chrome or Edge is required when using a proxy server that has authentication!"
-            ),
-            "{error}"
+            built(firefox.clone().into_builder().proxy("user:pw@h:8080"))
+                .validate()
+                .is_ok()
         );
-        assert!(!error.contains("pw@"), "{error}");
         assert!(
             built(
                 firefox
@@ -400,7 +394,7 @@ mod base_tests {
                     .proxy_pac_url("user:pw@http://h/p.pac")
             )
             .validate()
-            .is_err()
+            .is_ok()
         );
         assert!(
             built(firefox.into_builder().proxy("h:8080"))

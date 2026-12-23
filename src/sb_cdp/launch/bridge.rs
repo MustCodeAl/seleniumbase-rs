@@ -10,7 +10,7 @@ use serde_json::{Map, json};
 
 use super::layers::{Layer, ProxySpec};
 use super::types::Redacted;
-use crate::base::config::{Browser as BrowserKind, BrowserConfig};
+use crate::base::config::BrowserConfig;
 use crate::base::options::{
     BrowserSettings, ChromiumSettings, LaunchSwitch, LocaleCode, ProxySettings, SessionSettings,
 };
@@ -27,7 +27,7 @@ pub(super) fn unused_settings(config: &BrowserConfig) -> Vec<&'static str> {
         driver_version,
         page_load_strategy,
         capabilities,
-        extension_archives,
+        extension_archives: _,
         firefox,
         cdp_events,
         reuse: _,
@@ -48,7 +48,6 @@ pub(super) fn unused_settings(config: &BrowserConfig) -> Vec<&'static str> {
     note(driver_version.is_some(), "driver_version");
     note(!firefox.is_empty(), "firefox");
     note(!cdp_events.is_off(), "cdp_events");
-    note(!extension_archives.is_empty(), "extension_archives");
     note(config.browser.ad_block_list.is_some(), "ad_block_list");
     note(
         !config.cdp_discovery && !config.is_default_webdriver_url(),
@@ -112,6 +111,7 @@ impl Layer {
             cdp_target: config.cdp_target.clone(),
             #[cfg(feature = "plugins")]
             plugins: Some(config.plugins().clone()),
+            extension_archives: config.session.extension_archives.clone(),
             ..Self::of_browser(&config.browser)
         }
     }
@@ -158,10 +158,11 @@ impl Layer {
             debugging_any_port: _,
         } = browser;
 
-        // A binary path and Chromium are one choice of browser; the path comes first.
-        let (executable_path, use_chromium) = match executable_path {
+        // A binary path and a browser kind are one choice of browser; the path comes first.
+        let (executable_path, browser_kind) = match executable_path {
             Some(path) => (Some(path.clone()), None),
-            None => (None, matches!(kind, BrowserKind::Chromium).then_some(true)),
+            None if kind.is_chromium_based() => (None, Some(*kind)),
+            None => (None, None),
         };
         let locale = lang.as_deref().map(LocaleCode::normalise);
         let mut prefs = Map::new();
@@ -170,7 +171,8 @@ impl Layer {
         }
         let mut layer = Self {
             headless: Some(*headless),
-            use_chromium,
+            browser: browser_kind,
+            use_chromium: None,
             executable_path,
             ad_block: ad_block.then_some(true),
             user_agent: user_agent.clone(),

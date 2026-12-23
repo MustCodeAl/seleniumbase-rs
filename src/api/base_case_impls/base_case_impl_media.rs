@@ -18,7 +18,7 @@ impl BaseCase {
     pub async fn save_screenshot(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
         let dir = ensure_latest_logs_dir_async().await?;
         let path = crate::artifacts::confined_path(&dir, filename)?;
-        self.session.screenshot(&path).await?;
+        self.session.full_page_screenshot(&path).await?;
         Ok(path)
     }
 

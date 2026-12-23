@@ -28,8 +28,9 @@ use super::types::{
 };
 use crate::base::kind::Browser;
 use crate::base::options::{
-    DeviceMetrics, LaunchSwitch, PacUrl, ProxyAddress, ProxyBypassList, VirtualDisplay,
-    WebRtcPolicy, chrome_preferences, emulated_phone_for, mobile_user_agent_for_browser,
+    DeviceMetrics, ExtensionArchive, LaunchSwitch, PacUrl, ProxyAddress, ProxyBypassList,
+    VirtualDisplay, WebRtcPolicy, chrome_preferences, emulated_phone_for,
+    mobile_user_agent_for_browser,
 };
 use crate::error::SeleniumBaseError;
 
@@ -73,6 +74,7 @@ pub(super) struct Layer {
     pub(super) cdp_url: Option<Redacted>,
     pub(super) cdp_target: Option<String>,
     pub(super) headless: Option<bool>,
+    pub(super) browser: Option<Browser>,
     pub(super) use_chromium: Option<bool>,
     pub(super) executable_path: Option<PathBuf>,
     pub(super) ad_block: Option<bool>,
@@ -98,6 +100,7 @@ pub(super) struct Layer {
     pub(super) plugins: Option<seleniumbase_rs_plugin::PluginSet>,
     pub(super) extra_args: Vec<String>,
     pub(super) extensions: Vec<PathBuf>,
+    pub(super) extension_archives: Vec<ExtensionArchive>,
     pub(super) prefs: Map<String, Value>,
     /// The switches this layer turns on or off, which a lower layer cannot undo.
     pub(super) switches: BTreeMap<LaunchSwitch, bool>,
@@ -139,6 +142,7 @@ impl Layer {
             cdp_url: self.cdp_url.or(lower.cdp_url),
             cdp_target: self.cdp_target.or(lower.cdp_target),
             headless: self.headless.or(lower.headless),
+            browser: self.browser.or(lower.browser),
             use_chromium: self.use_chromium.or(lower.use_chromium),
             executable_path: self.executable_path.or(lower.executable_path),
             ad_block: self.ad_block.or(lower.ad_block),
@@ -164,6 +168,7 @@ impl Layer {
             plugins: self.plugins.or(lower.plugins),
             extra_args: joined(lower.extra_args, self.extra_args),
             extensions: joined(lower.extensions, self.extensions),
+            extension_archives: joined(lower.extension_archives, self.extension_archives),
             prefs,
             switches,
             disable_features: joined(lower.disable_features, self.disable_features),
@@ -240,11 +245,16 @@ enum SwitchState {
 /// The browser one layer asks for: a binary, Chromium, or (when asked not to) Chrome. The two
 /// settings go together, so a layer that names a browser replaces the one a lower layer names.
 fn browser_of(layer: &Layer) -> Option<BrowserSource> {
-    match (&layer.executable_path, layer.use_chromium) {
-        (Some(path), _) => Some(BrowserSource::Path(path.clone())),
-        (None, Some(true)) => Some(BrowserSource::Chromium),
-        (None, Some(false)) => Some(BrowserSource::Chrome),
-        (None, None) => None,
+    if let Some(path) = &layer.executable_path {
+        return Some(BrowserSource::Path(path.clone()));
+    }
+    if let Some(kind) = layer.browser {
+        return Some(BrowserSource::from_kind(kind));
+    }
+    match layer.use_chromium {
+        Some(true) => Some(BrowserSource::Chromium),
+        Some(false) => Some(BrowserSource::Chrome),
+        None => None,
     }
 }
 
@@ -343,6 +353,25 @@ impl View {
                 "use_chromium and an explicit executable path are mutually exclusive",
             ));
         }
+        if set.browser.is_some() && set.executable_path.is_some() {
+            return Err(SeleniumBaseError::invalid_config(
+                "browser and an explicit executable path are mutually exclusive",
+            ));
+        }
+        if let Some(kind) = set.browser
+            && !kind.is_chromium_based()
+        {
+            return Err(SeleniumBaseError::invalid_config(format!(
+                "the pure CDP engine drives Chromium browsers only; {kind} is not supported"
+            )));
+        }
+        if let (Some(kind), Some(true)) = (set.browser, set.use_chromium)
+            && kind != Browser::Chromium
+        {
+            return Err(SeleniumBaseError::invalid_config(format!(
+                "use_chromium(true) conflicts with browser({kind})"
+            )));
+        }
         Ok(())
     }
 
@@ -418,6 +447,7 @@ pub(super) struct AssembledOptions {
     pub(super) shield_webrtc: bool,
     pub(super) extra_args: Vec<String>,
     pub(super) extensions: Vec<PathBuf>,
+    pub(super) extension_archives: Vec<ExtensionArchive>,
     pub(super) prefs: Map<String, Value>,
     pub(super) host_resolver_rules: Vec<String>,
     pub(super) worker_init_scripts: Vec<String>,
@@ -523,6 +553,7 @@ impl Layers {
         let (target_browser, explicit_binary) = match source {
             BrowserSource::Path(path) => (Browser::Chrome, Some(path.as_path())),
             BrowserSource::Chromium => (Browser::Chromium, None),
+            BrowserSource::Kind(kind) => (*kind, None),
             BrowserSource::Chrome => (Browser::Chrome, None),
         };
         let device = emulated_phone_for(
@@ -576,6 +607,7 @@ impl Layers {
             debugging_port,
             extra_args,
             extensions,
+            extension_archives,
             prefs,
             switches,
             disable_features,
@@ -596,16 +628,7 @@ impl Layers {
         // The three that have fields of their own are not in the set.
         let (mode, no_sandbox, switches) = profile_of(switches, parsed.sandbox_off_by_variable);
 
-        // What the caller sets wins over what a switch implies.
-        let mut merged_prefs = chrome_preferences(&switches);
-        merged_prefs.extend(prefs);
-        if switches.contains(&LaunchSwitch::DarkMode)
-            && !enable_features
-                .iter()
-                .any(|feature| feature == "WebContentsForceDark")
-        {
-            enable_features.push("WebContentsForceDark".to_owned());
-        }
+        let merged_prefs = merge_launch_prefs(&switches, prefs, &mut enable_features);
 
         AssembledOptions {
             url,
@@ -629,6 +652,7 @@ impl Layers {
             shield_webrtc: shield_webrtc.unwrap_or(false),
             extra_args,
             extensions,
+            extension_archives,
             prefs: merged_prefs,
             host_resolver_rules,
             worker_init_scripts,
@@ -653,4 +677,22 @@ impl Layers {
             given: Arc::new(self),
         }
     }
+}
+
+fn merge_launch_prefs(
+    switches: &BTreeSet<LaunchSwitch>,
+    prefs: Map<String, Value>,
+    enable_features: &mut Vec<String>,
+) -> Map<String, Value> {
+    // What the caller sets wins over what a switch implies.
+    let mut merged_prefs = chrome_preferences(switches);
+    merged_prefs.extend(prefs);
+    if switches.contains(&LaunchSwitch::DarkMode)
+        && !enable_features
+            .iter()
+            .any(|feature| feature == "WebContentsForceDark")
+    {
+        enable_features.push("WebContentsForceDark".to_owned());
+    }
+    merged_prefs
 }

@@ -88,6 +88,18 @@ fn firefox_preferences(dir: &Path) -> Map<String, Value> {
         "browser.download.manager.showWhenStarting".into(),
         json!(false),
     );
+    preferences.insert("browser.download.alwaysOpenPanel".into(), json!(false));
+    preferences.insert(
+        "browser.download.always_ask_before_handling_new_types".into(),
+        json!(false),
+    );
+    preferences.insert("browser.helperApps.alwaysAsk.force".into(), json!(false));
+    preferences.insert(
+        "browser.helperApps.neverAsk.saveToDisk".into(),
+        json!(
+            "application/octet-stream,application/pdf,application/zip,text/csv,text/plain,image/png,image/jpeg,application/json,application/xml"
+        ),
+    );
     preferences
 }
 
@@ -241,6 +253,18 @@ mod tests {
         assert_eq!(prefs["browser.download.folderList"], 2);
         assert_eq!(prefs["browser.download.dir"], "/work/downloaded_files");
         assert_eq!(prefs["browser.download.useDownloadDir"], true);
+        assert_eq!(prefs["browser.download.alwaysOpenPanel"], false);
+        assert_eq!(
+            prefs["browser.download.always_ask_before_handling_new_types"],
+            false
+        );
+        assert_eq!(prefs["browser.helperApps.alwaysAsk.force"], false);
+        assert!(
+            prefs["browser.helperApps.neverAsk.saveToDisk"]
+                .as_str()
+                .is_some_and(|types| types.contains("application/pdf")),
+            "{prefs:?}"
+        );
     }
 
     #[cfg(feature = "webdriver")]
