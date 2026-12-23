@@ -10,6 +10,7 @@
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
 use std::path::PathBuf;
 
+use crate::base::options::ProxyPreset;
 use crate::config::plugins::PluginSelection;
 use crate::error::SeleniumBaseError;
 use crate::sb_cdp::{DevToolsEndpoint, LaunchOptions};
@@ -30,6 +31,14 @@ pub struct DevtoolsRequest {
     pub user_data_dir: Option<PathBuf>,
     /// `SERVER:PORT`, `USER:PASS@SERVER:PORT` or `scheme://SERVER:PORT`.
     pub proxy: Option<String>,
+    /// Intercepting proxy preset (`Burp`, `Zap`, `Mitmproxy`, `Charles`, `Proxyman`).
+    pub proxy_preset: Option<ProxyPreset>,
+    /// PEM- or DER-encoded CA certificate path trusted via SPKI SHA-256 pin.
+    pub ca_cert: Option<PathBuf>,
+    /// Explicit Base64-encoded SHA-256 SPKI pins to trust.
+    pub trusted_ca_spkis: Vec<String>,
+    /// Accept untrusted TLS certificates without disabling CORS/SOP.
+    pub accept_insecure_certs: bool,
     /// The browser binary; Google Chrome is searched for when `None`.
     pub executable: Option<PathBuf>,
     /// Look for Chromium instead of Google Chrome.
@@ -73,6 +82,18 @@ impl DevtoolsRequest {
         }
         if let Some(proxy) = &self.proxy {
             builder = builder.proxy(proxy);
+        }
+        if let Some(preset) = self.proxy_preset {
+            builder = builder.proxy_preset(preset);
+        }
+        if let Some(ca_cert) = &self.ca_cert {
+            builder = builder.ca_cert(ca_cert);
+        }
+        if !self.trusted_ca_spkis.is_empty() {
+            builder = builder.trusted_ca_spkis(self.trusted_ca_spkis.iter().cloned());
+        }
+        if self.accept_insecure_certs {
+            builder = builder.allow_insecure_certs();
         }
         if let Some(path) = &self.executable {
             builder = builder.executable_path(path);
@@ -242,6 +263,24 @@ mod tests {
         ] {
             assert!(args.contains(&expected.to_owned()), "{expected}: {args:?}");
         }
+    }
+
+    #[test]
+    fn proxy_preset_and_tls_options_reach_devtools_launch() {
+        const PIN: &str = "t2sJQ4rqUevn3Ir3aKFKIpIOa0RlORxdTyFlaUSVykU=";
+        let request = DevtoolsRequest {
+            proxy_preset: Some(ProxyPreset::Mitmproxy),
+            trusted_ca_spkis: vec![PIN.to_owned()],
+            accept_insecure_certs: true,
+            ..DevtoolsRequest::default()
+        };
+        let options = request.launch_options().expect("options");
+        let args = options.browser_args(std::path::Path::new("/tmp/devtools-profile"));
+        assert!(args.contains(&"--proxy-server=http://127.0.0.1:8080".to_owned()));
+        assert!(args.contains(&"--proxy-bypass-list=<-loopback>".to_owned()));
+        assert!(args.contains(&format!("--ignore-certificate-errors-spki-list={PIN}")));
+        assert!(args.contains(&"--ignore-certificate-errors".to_owned()));
+        assert!(!args.contains(&"--disable-web-security".to_owned()));
     }
 
     #[cfg(feature = "plugin-shield")]

@@ -13,11 +13,14 @@ use super::core::TabCore;
 use super::page::Page;
 use crate::error::{ErrorKind, SeleniumBaseError};
 
+mod export;
 mod model;
 mod replay;
 mod stream;
 #[cfg(test)]
 mod tests;
+
+pub use export::{HarExportFormat, export_netscape_cookies, shell_single_quote};
 
 pub use model::{
     DEFAULT_MAX_CONTENT_BYTES, Har, HarCache, HarContent, HarCookie, HarCreator, HarEntry, HarLog,

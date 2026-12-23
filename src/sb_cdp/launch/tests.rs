@@ -473,7 +473,6 @@ fn browser_config_bridges_timezone_geolocation_platform_to_launch_options() {
     );
     assert_eq!(override_options.platform(), Some("Linux x86_64"));
 }
-
 #[test]
 fn multi_browser_kind_maps_to_browser_source_and_rejects_conflicts() {
     for kind in [
@@ -572,4 +571,70 @@ fn crx_and_zip_extension_archives_unpack_if_missing_and_enable_debugging() {
     assert_eq!(again[0], unpacked[0]);
     assert!(marker.is_file());
     assert!(super::crx_zip_payload(b"Cr24\x09\x00\x00\x00").is_err());
+}
+
+#[test]
+fn proxy_preset_and_tls_spki_flags_reach_cdp_browser_args_without_disabling_cors() {
+    const PIN: &str = "t2sJQ4rqUevn3Ir3aKFKIpIOa0RlORxdTyFlaUSVykU=";
+    let options = built(
+        LaunchOptions::builder()
+            .proxy_preset(crate::base::options::ProxyPreset::Proxyman)
+            .trusted_ca_spki(PIN)
+            .allow_insecure_certs(),
+    );
+    assert!(options.accept_insecure_certs);
+    let args = options.browser_args(Path::new("/tmp/profile"));
+    assert!(
+        args.contains(&"--proxy-server=http://127.0.0.1:9090".to_owned()),
+        "{args:?}"
+    );
+    assert!(
+        args.contains(&"--proxy-bypass-list=<-loopback>".to_owned()),
+        "{args:?}"
+    );
+    assert!(
+        args.contains(&format!("--ignore-certificate-errors-spki-list={PIN}")),
+        "{args:?}"
+    );
+    assert!(
+        args.contains(&"--ignore-certificate-errors".to_owned()),
+        "{args:?}"
+    );
+    assert!(
+        !args.contains(&"--disable-web-security".to_owned()),
+        "{args:?}"
+    );
+}
+
+#[test]
+fn browser_config_bridges_proxy_preset_and_tls_to_launch_options() {
+    const PIN: &str = "t2sJQ4rqUevn3Ir3aKFKIpIOa0RlORxdTyFlaUSVykU=";
+    let config = BrowserConfig::builder()
+        .proxy_preset(crate::base::options::ProxyPreset::Zap)
+        .trusted_ca_spki(PIN)
+        .allow_insecure_certs()
+        .build()
+        .expect("valid config");
+    let options = built(LaunchOptions::builder().browser_config(&config));
+    let args = options.browser_args(Path::new("/tmp/profile"));
+    assert!(
+        args.contains(&"--proxy-server=http://127.0.0.1:8080".to_owned()),
+        "{args:?}"
+    );
+    assert!(
+        args.contains(&"--proxy-bypass-list=<-loopback>".to_owned()),
+        "{args:?}"
+    );
+    assert!(
+        args.contains(&format!("--ignore-certificate-errors-spki-list={PIN}")),
+        "{args:?}"
+    );
+    assert!(
+        args.contains(&"--ignore-certificate-errors".to_owned()),
+        "{args:?}"
+    );
+    assert!(
+        !args.contains(&"--disable-web-security".to_owned()),
+        "{args:?}"
+    );
 }

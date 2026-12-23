@@ -284,9 +284,7 @@ pub use browser::config::{
 #[doc(inline)]
 pub use browser::element::Element;
 #[doc(inline)]
-pub use browser::options::NetworkThrottle;
-#[doc(inline)]
-pub use browser::options::WebRtcPolicy;
+pub use browser::options::{NetworkThrottle, ProxyPreset, TlsSettings, WebRtcPolicy};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use browser::reuse::shutdown_reused_sessions;

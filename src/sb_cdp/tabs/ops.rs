@@ -825,6 +825,13 @@ async fn start_core(
     if core.inner().auth.has_launch_credentials() {
         core.ensure_proxy_auth();
     }
+    if core.inner().options.accept_insecure_certs {
+        core.execute(
+            "Security.setIgnoreCertificateErrors",
+            json!({ "ignore": true }),
+        )
+        .await?;
+    }
     if core.wants_browser_auto_attach() {
         ensure_target_auto_attach(core).await?;
     }

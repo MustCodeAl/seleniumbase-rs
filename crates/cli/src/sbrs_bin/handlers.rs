@@ -801,6 +801,16 @@ pub(crate) async fn try_run_offline_command(
             0 => {}
             status => std::process::exit(status),
         },
+        Commands::Har(HarArgs {
+            command: HarCommand::Convert(convert),
+        }) => {
+            har::convert(
+                &convert.from,
+                convert.format.into(),
+                convert.out.as_deref(),
+                convert.name.as_deref(),
+            )?;
+        }
         _ => return Ok(false),
     }
     Ok(true)

@@ -207,10 +207,10 @@ pub use expect::{LocatorExpect, PageExpect};
 #[doc(inline)]
 pub use har::{
     DEFAULT_MAX_CONTENT_BYTES, Har, HarCache, HarCapture, HarContent, HarCookie, HarCreator,
-    HarEntry, HarLog, HarNameValue, HarOptions, HarPage, HarPageTimings, HarPostData, HarRecorder,
-    HarReplayOptions, HarReplayer, HarRequest, HarResponse, HarStreamFormat, HarStreamStats,
-    HarStreamWriter, HarTimings, HarUnmatchedPolicy, MAX_CONTENT_BYTES, SharedBuffer,
-    stream_to_jsonl,
+    HarEntry, HarExportFormat, HarLog, HarNameValue, HarOptions, HarPage, HarPageTimings,
+    HarPostData, HarRecorder, HarReplayOptions, HarReplayer, HarRequest, HarResponse,
+    HarStreamFormat, HarStreamStats, HarStreamWriter, HarTimings, HarUnmatchedPolicy,
+    MAX_CONTENT_BYTES, SharedBuffer, export_netscape_cookies, shell_single_quote, stream_to_jsonl,
 };
 #[cfg(feature = "webdriver")]
 pub(crate) use human::PointerSink;

@@ -78,6 +78,8 @@ mod failure;
 
 #[path = "spec/fig.rs"]
 mod fig;
+#[path = "commands/har.rs"]
+mod har;
 #[path = "commands/info.rs"]
 mod info;
 
@@ -786,6 +788,35 @@ pub(crate) async fn run_devtools(args: &Cli) -> Result<(), Box<dyn std::error::E
     let choice = plugin_choice(args)?;
     choice.check()?;
     choice.log();
+    let browser_opts = args
+        .browser_flags
+        .options()
+        .map_err(|message| ArgumentError::new("devtools", message))?;
+    let proxy_preset = browser_opts
+        .iter()
+        .rev()
+        .find(|(name, _)| *name == "SB_PROXY_PRESET")
+        .map(|(_, value)| value.parse::<seleniumbase_rs::ProxyPreset>())
+        .transpose()?
+        .or_else(|| {
+            seleniumbase_rs::config::env_vars::text("SB_PROXY_PRESET")
+                .and_then(|value| value.parse::<seleniumbase_rs::ProxyPreset>().ok())
+        });
+    let ca_cert = browser_opts
+        .iter()
+        .rev()
+        .find(|(name, _)| *name == "SB_CA_CERT")
+        .map(|(_, value)| PathBuf::from(value))
+        .or_else(|| seleniumbase_rs::config::env_vars::text("SB_CA_CERT").map(PathBuf::from));
+    let accept_insecure_certs = browser_opts
+        .iter()
+        .rev()
+        .find(|(name, _)| *name == "SB_ACCEPT_INSECURE_CERTS")
+        .map(|(_, value)| value == "true")
+        .unwrap_or_else(|| {
+            seleniumbase_rs::config::env_vars::text("SB_ACCEPT_INSECURE_CERTS")
+                .is_some_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        });
     let request = DevtoolsRequest {
         headless: if args.headless {
             Some(true)
@@ -797,6 +828,10 @@ pub(crate) async fn run_devtools(args: &Cli) -> Result<(), Box<dyn std::error::E
         port: *port,
         user_data_dir: args.user_data_dir.as_deref().map(PathBuf::from),
         proxy: resolve_proxy(args.proxy.as_deref(), args.proxy_list.as_deref())?,
+        proxy_preset,
+        ca_cert,
+        trusted_ca_spkis: Vec::new(),
+        accept_insecure_certs,
         executable,
         use_chromium,
         user_agent: args.user_agent.clone().or_else(|| args.agent.clone()),

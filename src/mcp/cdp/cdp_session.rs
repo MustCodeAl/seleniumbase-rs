@@ -9,7 +9,7 @@ use crate::error::SeleniumBaseError;
 use crate::mcp::ctx::Closeable;
 use crate::mcp::devtools::DevSession;
 use crate::mcp::failure::shorten;
-use crate::sb_cdp::{Browser, Page};
+use crate::sb_cdp::{Browser, HarRecorder, Page};
 
 /// The most failed requests a network watch keeps; older ones are dropped.
 const MAX_FAILURES: usize = 200;
@@ -23,6 +23,7 @@ pub struct Cdp {
     pub(super) browser: Browser,
     pub(super) page: Page,
     pub(super) network: Option<NetworkWatch>,
+    pub(super) har: Option<HarRecorder>,
 }
 
 /// The failed requests of one tab, as its `Network` events report them.
@@ -183,6 +184,7 @@ impl Cdp {
             browser,
             page,
             network: None,
+            har: None,
         })
     }
 }

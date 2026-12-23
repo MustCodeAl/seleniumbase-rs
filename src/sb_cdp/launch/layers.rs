@@ -29,7 +29,7 @@ use super::types::{
 use crate::base::kind::Browser;
 use crate::base::options::{
     DeviceMetrics, ExtensionArchive, LaunchSwitch, PacUrl, ProxyAddress, ProxyBypassList,
-    VirtualDisplay, WebRtcPolicy, chrome_preferences, emulated_phone_for,
+    ProxyPreset, TlsSettings, VirtualDisplay, WebRtcPolicy, chrome_preferences, emulated_phone_for,
     mobile_user_agent_for_browser,
 };
 use crate::error::SeleniumBaseError;
@@ -93,6 +93,10 @@ pub(super) struct Layer {
     pub(super) device_metrics: Option<DeviceMetrics>,
     pub(super) proxy_bypass_list: Option<ProxyBypassList>,
     pub(super) proxy_pac_url: Option<Redacted>,
+    pub(super) proxy_preset: Option<ProxyPreset>,
+    pub(super) ca_cert: Option<PathBuf>,
+    pub(super) trusted_ca_spkis: Vec<String>,
+    pub(super) accept_insecure_certs: Option<bool>,
     pub(super) virtual_display: Option<VirtualDisplay>,
     pub(super) startup_timeout: Option<Duration>,
     pub(super) debugging_port: Option<u16>,
@@ -161,6 +165,10 @@ impl Layer {
             device_metrics: self.device_metrics.or(lower.device_metrics),
             proxy_bypass_list: self.proxy_bypass_list.or(lower.proxy_bypass_list),
             proxy_pac_url: self.proxy_pac_url.or(lower.proxy_pac_url),
+            proxy_preset: self.proxy_preset.or(lower.proxy_preset),
+            ca_cert: self.ca_cert.or(lower.ca_cert),
+            trusted_ca_spkis: joined(lower.trusted_ca_spkis, self.trusted_ca_spkis),
+            accept_insecure_certs: self.accept_insecure_certs.or(lower.accept_insecure_certs),
             virtual_display: self.virtual_display.or(lower.virtual_display),
             startup_timeout: self.startup_timeout.or(lower.startup_timeout),
             debugging_port: self.debugging_port.or(lower.debugging_port),
@@ -464,6 +472,8 @@ pub(super) struct AssembledOptions {
     pub(super) device: Option<(DeviceMetrics, Option<String>)>,
     pub(super) proxy_bypass_list: ProxyBypassList,
     pub(super) proxy_pac_url: Option<PacUrl>,
+    pub(super) trusted_ca_spkis: Vec<String>,
+    pub(super) accept_insecure_certs: bool,
     pub(super) virtual_display: Option<VirtualDisplay>,
     #[cfg(feature = "plugins")]
     pub(super) plugins: seleniumbase_rs_plugin::PluginSet,
@@ -477,6 +487,7 @@ pub(super) struct AssembledOptions {
 struct Parsed {
     proxy: Option<Proxy>,
     pac: Option<PacUrl>,
+    trusted_ca_spkis: Vec<String>,
     /// Whether `SB_NO_SANDBOX` turns the sandbox off: only a true value does, and only when no
     /// layer decided the sandbox.
     sandbox_off_by_variable: bool,
@@ -498,12 +509,20 @@ impl Layers {
             .map(|text| text.0.parse::<PacUrl>())
             .transpose()?;
         view.check_modes(&self.set)?;
-        let proxy = view
-            .merged
-            .proxy
-            .as_ref()
-            .map(|spec| parse_proxy(&spec.text.0, spec.checked))
-            .transpose()?;
+        let proxy = match &view.merged.proxy {
+            Some(spec) => Some(parse_proxy(&spec.text.0, spec.checked)?),
+            None => view
+                .merged
+                .proxy_preset
+                .map(|preset| parse_proxy(preset.default_server(), true))
+                .transpose()?,
+        };
+        let tls = TlsSettings {
+            ca_cert: view.merged.ca_cert.clone(),
+            trusted_ca_spkis: view.merged.trusted_ca_spkis.clone(),
+            accept_insecure_certs: view.merged.accept_insecure_certs.unwrap_or(false),
+        };
+        let trusted_ca_spkis = tls.resolve_spki_pins()?;
         // The variable decides only when no layer says anything about the sandbox; a value
         // that is no boolean is an error, never a sandbox turned off by accident.
         let sandbox_off_by_variable = if view.merged.switches.contains_key(&LaunchSwitch::NoSandbox)
@@ -516,6 +535,7 @@ impl Layers {
         let parsed = Parsed {
             proxy,
             pac,
+            trusted_ca_spkis,
             sandbox_off_by_variable,
             #[cfg(feature = "plugins")]
             plugins: Some(view.plugins()?),
@@ -602,6 +622,8 @@ impl Layers {
             webrtc,
             shield_webrtc,
             proxy_bypass_list,
+            proxy_preset,
+            accept_insecure_certs,
             virtual_display,
             startup_timeout,
             debugging_port,
@@ -667,8 +689,15 @@ impl Layers {
             disable_quic: false,
             switches,
             device,
-            proxy_bypass_list: proxy_bypass_list.unwrap_or_default(),
+            proxy_bypass_list: match proxy_bypass_list {
+                Some(list) if !list.is_empty() => list,
+                _ => proxy_preset
+                    .map(ProxyPreset::proxy_bypass_list)
+                    .unwrap_or_default(),
+            },
             proxy_pac_url: parsed.pac,
+            trusted_ca_spkis: parsed.trusted_ca_spkis,
+            accept_insecure_certs: accept_insecure_certs.unwrap_or(false),
             virtual_display,
             #[cfg(feature = "plugins")]
             plugins: parsed.plugins.unwrap_or_default(),
