@@ -90,13 +90,16 @@ fn keep_recorder_dialogs_open(caps: &mut thirtyfour::Capabilities, config: &Brow
 }
 
 /// What every browser's capabilities take from the settings: the page load
-/// strategy and WebDriver BiDi (`webSocketUrl`).
+/// strategy, `acceptInsecureCerts` (when configured), and WebDriver BiDi (`webSocketUrl`).
 fn apply_generic_capabilities(
     caps: &mut impl thirtyfour::CapabilitiesHelper,
     config: &BrowserConfig,
 ) -> Result<(), SeleniumBaseError> {
     if let Some(strategy) = config.session.page_load_strategy {
         caps.set_page_load_strategy(strategy.into())?;
+    }
+    if config.browser.tls.accepts_insecure_certs_capability() {
+        caps.set_accept_insecure_certs(true)?;
     }
     if config.session.bidi {
         caps.enable_bidi()?;
@@ -183,14 +186,25 @@ fn firefox_preferences_for(
 ) -> Result<serde_json::Map<String, Value>, SeleniumBaseError> {
     let launch = &config.browser;
     let mut from_settings = firefox_preferences(launch.switches_on());
-    if let Some(proxy) = &config.browser.proxy.server {
+    if let Some(proxy) = config.browser.proxy.effective_server() {
         let proxy: crate::base::options::ProxyAddress = proxy.parse()?;
         if proxy.credentials().is_some() {
             return Err(SeleniumBaseError::invalid_config(
                 crate::base::config::FIREFOX_PROXY_LOGIN,
             ));
         }
-        from_settings.extend(proxy.firefox_preferences(&launch.proxy.bypass_list));
+        let bypass = launch.proxy.effective_bypass_list();
+        from_settings.extend(proxy.firefox_preferences(&bypass));
+        if launch.proxy.preset.is_some() {
+            // Allow proxying localhost/127.0.0.1 in Firefox when an intercepting proxy preset is active.
+            from_settings.insert("network.proxy.allow_hijacking_localhost".into(), json!(true));
+        }
+    }
+    if launch.tls.accepts_insecure_certs_capability() {
+        from_settings.insert(
+            "security.enterprise_roots.enabled".into(),
+            json!(true),
+        );
     }
     if let Some(pac) = &config.browser.proxy.pac_url {
         let pac: crate::base::options::PacUrl = pac.parse()?;
@@ -215,6 +229,9 @@ fn apply_chromium_capabilities<C: ChromiumLikeCapabilities>(
     config: &BrowserConfig,
 ) -> Result<(), SeleniumBaseError> {
     crate::base::options::chromium::StealthOptions::from(config).apply_to(caps)?;
+    if config.browser.tls.accepts_insecure_certs_capability() {
+        caps.set_accept_insecure_certs(true)?;
+    }
     if config.session.bidi {
         caps.enable_bidi()?;
     }
@@ -644,5 +661,83 @@ mod capability_tests {
             args.contains(&json!(format!("--user-agent={expected_ua}"))),
             "{args:?}"
         );
+    }
+
+    #[test]
+    fn tls_spki_pin_and_proxy_preset_reach_chromium_firefox_and_safari_without_disabling_cors() {
+        const PIN: &str = "t2sJQ4rqUevn3Ir3aKFKIpIOa0RlORxdTyFlaUSVykU=";
+        for browser in [
+            Browser::Chrome,
+            Browser::Chromium,
+            Browser::Brave,
+            Browser::Edge,
+            Browser::Opera,
+            Browser::Vivaldi,
+        ] {
+            let config = BrowserConfig::builder()
+                .browser(browser)
+                .proxy_preset(crate::base::options::ProxyPreset::Burp)
+                .trusted_ca_spki(PIN)
+                .allow_insecure_certs()
+                .build()
+                .expect("valid config");
+            let caps = caps_json(&config);
+            assert_eq!(caps["acceptInsecureCerts"], json!(true), "{browser:?}");
+            let opt_key = if browser == Browser::Edge {
+                "ms:edgeOptions"
+            } else {
+                "goog:chromeOptions"
+            };
+            let args: Vec<&str> = caps[opt_key]["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            assert!(
+                args.contains(&"--proxy-server=http://127.0.0.1:8080"),
+                "{browser:?}: {args:?}"
+            );
+            assert!(
+                args.contains(&"--proxy-bypass-list=<-loopback>"),
+                "{browser:?}: {args:?}"
+            );
+            assert!(
+                args.contains(&format!("--ignore-certificate-errors-spki-list={PIN}").as_str()),
+                "{browser:?}: {args:?}"
+            );
+            assert!(
+                args.contains(&"--ignore-certificate-errors"),
+                "{browser:?}: {args:?}"
+            );
+            assert!(
+                !args.contains(&"--disable-web-security"),
+                "CORS/SOP must remain enabled for {browser:?}: {args:?}"
+            );
+        }
+
+        let ff = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .proxy_preset(crate::base::options::ProxyPreset::Charles)
+            .allow_insecure_certs()
+            .build()
+            .expect("valid firefox config");
+        let ff_caps = caps_json(&ff);
+        assert_eq!(ff_caps["acceptInsecureCerts"], json!(true));
+        let ff_prefs = &ff_caps["moz:firefoxOptions"]["prefs"];
+        assert_eq!(ff_prefs["network.proxy.http"], json!("127.0.0.1"));
+        assert_eq!(ff_prefs["network.proxy.http_port"], json!(8888));
+        assert_eq!(
+            ff_prefs["network.proxy.allow_hijacking_localhost"],
+            json!(true)
+        );
+        assert_eq!(ff_prefs["security.enterprise_roots.enabled"], json!(true));
+
+        let safari = BrowserConfig::builder()
+            .browser(Browser::Safari)
+            .allow_insecure_certs()
+            .build()
+            .expect("valid safari config");
+        assert_eq!(caps_json(&safari)["acceptInsecureCerts"], json!(true));
     }
 }

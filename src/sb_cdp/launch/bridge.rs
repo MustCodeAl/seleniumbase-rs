@@ -13,6 +13,7 @@ use super::types::Redacted;
 use crate::base::config::{Browser as BrowserKind, BrowserConfig};
 use crate::base::options::{
     BrowserSettings, ChromiumSettings, LaunchSwitch, LocaleCode, ProxySettings, SessionSettings,
+    TlsSettings,
 };
 
 /// The settings of `config` that the pure CDP engine cannot use, by name.
@@ -140,6 +141,13 @@ impl Layer {
                     server: proxy_server,
                     pac_url,
                     bypass_list,
+                    preset: proxy_preset,
+                },
+            tls:
+                TlsSettings {
+                    ca_cert,
+                    trusted_ca_spkis,
+                    accept_insecure_certs,
                 },
             user_data_dir,
             extensions,
@@ -183,7 +191,11 @@ impl Layer {
                 checked: true,
             }),
             proxy_pac_url: pac_url.clone().map(Redacted),
-            proxy_bypass_list: Some(bypass_list.clone()),
+            proxy_bypass_list: (!bypass_list.is_empty()).then(|| bypass_list.clone()),
+            proxy_preset: *proxy_preset,
+            ca_cert: ca_cert.clone(),
+            trusted_ca_spkis: trusted_ca_spkis.clone(),
+            accept_insecure_certs: accept_insecure_certs.then_some(true),
             user_data_dir: user_data_dir.clone(),
             url: url.clone(),
             window_size: window_size.map(|size| (size.width, size.height)),

@@ -14,7 +14,8 @@ use super::layers::{AssembledOptions, Layer, Layers, ProxySpec};
 use super::types::{BrowserSource, ProfileMode, Proxy, Redacted, WorkerOverrides};
 use crate::base::config::BrowserConfig;
 use crate::base::options::{
-    DeviceMetrics, LaunchSwitch, PacUrl, ProxyBypassList, VirtualDisplay, WebRtcPolicy,
+    DeviceMetrics, LaunchSwitch, PacUrl, ProxyBypassList, ProxyPreset, TlsSettings, VirtualDisplay,
+    WebRtcPolicy,
 };
 #[cfg(feature = "plugins")]
 use crate::base::plugin_convert as convert;
@@ -104,6 +105,11 @@ pub struct LaunchOptions {
     /// The proxy auto-config file; a login it asks for is answered over the
     /// protocol.
     pub(crate) proxy_pac_url: Option<PacUrl>,
+    /// Validated Base64-encoded SHA-256 SPKI pins for `--ignore-certificate-errors-spki-list`.
+    pub(crate) trusted_ca_spkis: Vec<String>,
+    /// Standalone certificate-error bypass (`--ignore-certificate-errors` + CDP
+    /// `Security.setIgnoreCertificateErrors`) without disabling CORS/SOP.
+    pub(crate) accept_insecure_certs: bool,
     /// The virtual screen a headed browser opens its window on (Linux).
     pub(crate) virtual_display: Option<VirtualDisplay>,
 
@@ -161,6 +167,8 @@ impl LaunchOptions {
             device: a.device,
             proxy_bypass_list: a.proxy_bypass_list,
             proxy_pac_url: a.proxy_pac_url,
+            trusted_ca_spkis: a.trusted_ca_spkis,
+            accept_insecure_certs: a.accept_insecure_certs,
             virtual_display: a.virtual_display,
             #[cfg(feature = "plugins")]
             plugins: a.plugins,
@@ -460,6 +468,16 @@ impl LaunchOptions {
         if let Some(pac) = &self.proxy_pac_url {
             // Chrome is never given the login; the protocol answers it.
             args.push(format!("--proxy-pac-url={}", pac.url()));
+        }
+        if !self.trusted_ca_spkis.is_empty() {
+            args.push(format!(
+                "--ignore-certificate-errors-spki-list={}",
+                self.trusted_ca_spkis.join(",")
+            ));
+        }
+        if self.accept_insecure_certs && !self.switches.contains(&LaunchSwitch::DisableWebSecurity)
+        {
+            args.push("--ignore-certificate-errors".to_owned());
         }
 
         if let Some(user_agent) = &self.user_agent {
@@ -1259,6 +1277,64 @@ impl LaunchOptionsBuilder {
     #[must_use]
     pub fn proxy_bypass_list(mut self, list: ProxyBypassList) -> Self {
         self.given.set.proxy_bypass_list = Some(list);
+        self
+    }
+
+    /// Configures a local intercepting proxy preset (`Burp`, `Zap`, `Mitmproxy`, `Charles`,
+    /// `Proxyman`), defaulting the proxy server and Chromium's `<-loopback>` bypass override.
+    #[must_use]
+    pub fn proxy_preset(mut self, preset: ProxyPreset) -> Self {
+        self.given.set.proxy_preset = Some(preset);
+        self
+    }
+
+    /// Applies a [`TlsSettings`] bundle (CA certificate file, explicit SPKI pins, and
+    /// standalone insecure certificate acceptance).
+    #[must_use]
+    pub fn tls(mut self, tls: TlsSettings) -> Self {
+        if let Some(ca_cert) = tls.ca_cert {
+            self.given.set.ca_cert = Some(ca_cert);
+        }
+        self.given.set.trusted_ca_spkis.extend(tls.trusted_ca_spkis);
+        if tls.accept_insecure_certs {
+            self.given.set.accept_insecure_certs = Some(true);
+        }
+        self
+    }
+
+    /// Trusts a PEM- or DER-encoded CA certificate via its SPKI SHA-256 pin
+    /// (`--ignore-certificate-errors-spki-list`), keeping CORS and Same-Origin Policy intact.
+    #[must_use]
+    pub fn ca_cert(mut self, path: impl Into<PathBuf>) -> Self {
+        self.given.set.ca_cert = Some(path.into());
+        self
+    }
+
+    /// Appends a Base64-encoded SHA-256 SPKI pin to trust (`--ignore-certificate-errors-spki-list`).
+    #[must_use]
+    pub fn trusted_ca_spki(mut self, pin: impl Into<String>) -> Self {
+        self.given.set.trusted_ca_spkis.push(pin.into());
+        self
+    }
+
+    /// Appends multiple Base64-encoded SHA-256 SPKI pins to trust.
+    #[must_use]
+    pub fn trusted_ca_spkis(
+        mut self,
+        pins: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.given
+            .set
+            .trusted_ca_spkis
+            .extend(pins.into_iter().map(Into::into));
+        self
+    }
+
+    /// Accepts untrusted TLS certificates (`--ignore-certificate-errors` and CDP
+    /// `Security.setIgnoreCertificateErrors`) without disabling CORS or Same-Origin Policy.
+    #[must_use]
+    pub fn allow_insecure_certs(mut self) -> Self {
+        self.given.set.accept_insecure_certs = Some(true);
         self
     }
 

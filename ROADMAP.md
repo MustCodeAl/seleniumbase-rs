@@ -20,7 +20,7 @@ Design rules that apply to everything below:
   "mcp-server test-util testing bdd"`, `cargo clippy -p seleniumbase-rs --all-targets
   --features "mcp-server test-util testing bdd allure tui plugins turso" -- -D warnings`,
   `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`,
-  `tools/deslopfy --check --with-deslop-please`, and `cargo deny --workspace check`. The Playwright bridge is a workspace crate of its own and is
+  `mise run deslop-gate` (orchestrating `cargo-deslopfy`, `deslop-please v0.3.0`, `antislop`, and BeautifulRust) and `cargo deny --workspace check`. The Playwright bridge is a workspace crate of its own and is
   gated apart: `cargo clippy -p seleniumbase-rs-playwright --all-targets -- -D warnings` and
   `cargo nextest run -p seleniumbase-rs-playwright`.
 

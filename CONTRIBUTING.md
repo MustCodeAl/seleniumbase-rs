@@ -702,7 +702,7 @@ the result:
 - [ ] `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings` is clean.
 - [ ] `cargo nextest run --features "mcp-server test-util testing bdd"` passes.
 - [ ] `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"` is clean.
-- [ ] `cargo deny check` and `tools/deslopfy` (`cargo deslopfy --changed-since origin/main`) are clean.
+- [ ] `cargo deny check` and `mise run deslop-gate` are clean.
 - [ ] A new `[[bin]]`, `[[bench]]`, `[[example]]` or `[[test]]` is in the
       `Dockerfile` skeleton.
 - [ ] `parity/api.toml` and `docs/why-rust/parity.mdx` are updated for a new API.

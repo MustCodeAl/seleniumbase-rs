@@ -124,7 +124,9 @@ variables:
   # The mr-boxington (mbx) release fetched for non-release Rust jobs.
   MBX_VERSION: "v2.1.0"
   # The MustCodeAl/deslop release tag installed and cached for the static verification job.
-  DESLOP_VERSION: "v0.5.0"
+  DESLOP_VERSION: "v0.6.0"
+  # Companion module-hygiene binary invoked internally by `deslop` (not run standalone).
+  DESLOP_PLEASE_VERSION: "0.3.0"
 
 # When a job is added to a pipeline. Merge requests and the default branch run it by itself; a
 # pipeline made by hand holds it as a manual job that does not block the pipeline.
@@ -338,7 +340,7 @@ deslop:
   rules:
     - !reference [.rules_automatic]
   cache:
-    key: "deslop-cli-${DESLOP_VERSION}-linux-amd64"
+    key: "deslop-cli-${DESLOP_VERSION}-dp-${DESLOP_PLEASE_VERSION}-linux-amd64"
     paths:
       - .deslop-bin/
       - .cargo/registry/index/
@@ -349,6 +351,9 @@ deslop:
     - |
       if [ ! -x "$CI_PROJECT_DIR/.deslop-bin/bin/deslop" ] || ! "$CI_PROJECT_DIR/.deslop-bin/bin/deslop" --version | grep -q "${DESLOP_VERSION#v}"; then
         cargo install --git https://github.com/MustCodeAl/deslop.git --tag "$DESLOP_VERSION" --locked --root "$CI_PROJECT_DIR/.deslop-bin" cli-app
+      fi
+      if [ ! -x "$CI_PROJECT_DIR/.deslop-bin/bin/deslop-please" ] || ! "$CI_PROJECT_DIR/.deslop-bin/bin/deslop-please" --version 2>/dev/null | grep -q "${DESLOP_PLEASE_VERSION}"; then
+        cargo install deslop-please --version "$DESLOP_PLEASE_VERSION" --locked --root "$CI_PROJECT_DIR/.deslop-bin"
       fi
     - export PATH="$CI_PROJECT_DIR/.deslop-bin/bin:$PATH"
     - deslop --version

@@ -60,6 +60,13 @@ impl ProxyBypassList {
         Ok(Self(list))
     }
 
+    /// Creates a bypass list containing Chrome's `<-loopback>` override so loopback traffic
+    /// (`127.0.0.1`, `localhost`, `[::1]`) is routed through the configured proxy.
+    #[must_use]
+    pub fn from_loopback_override() -> Self {
+        Self(vec![super::LOOPBACK_BYPASS_OVERRIDE.to_owned()])
+    }
+
     /// The host patterns.
     #[must_use]
     pub fn hosts(&self) -> &[String] {

@@ -72,10 +72,6 @@ run = "deslop dsm"
 description = "Analyze latest cargo build --timings HTML and rank slowest/duplicate crates"
 run = "deslop timings"
 
-[tasks.deslopfy]
-description = "Run workspace deslopfy + deslop-please hygiene check"
-run = "cargo run --manifest-path tools/deslopfy/Cargo.toml -- --check --with-deslop-please"
-
 [tasks.coverage]
 description = "Run workspace test coverage with cargo-llvm-cov + cargo-nextest"
 env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
@@ -257,7 +253,7 @@ run = [
 ]
 
 [tasks.gate-release]
-description = "Complete release gate: deslop-gate (fmt, default clippy/doc, deny, shear, deslopfy, deslop-please, TS), extra feature-matrix clippy/doc, no-default/cdp/workspace tests, diagrams, docs, audit/machete"
+description = "Complete release gate: deslop-gate (fmt, default clippy/doc, deny, shear, TS; orchestrates cargo-deslopfy, deslop-please v0.3.0, antislop, and BeautifulRust), extra feature-matrix clippy/doc, no-default/cdp/workspace tests, diagrams, docs, audit/machete"
 env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
   { task = "deslop-gate" },

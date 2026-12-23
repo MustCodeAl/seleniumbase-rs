@@ -27,10 +27,9 @@ cargo audit
 cargo shear
 cargo machete
 cargo outdated --workspace   # report-only; run `cargo update` before tagging
-mise run deslop              # deslop static checks (fast, non-compiling)
-mise run deslop-changed      # deslop check --changed --strict
-mise run deslop-gate         # full deslop gate verification + .deslop/receipt.json
-mise run deslopfy            # cargo-deslopfy + deslop-please
+mise run deslop              # static checks (integrates cargo-deslopfy, deslop-please v0.3.0, antislop, and BeautifulRust)
+mise run deslop-changed      # strict static checks on uncommitted git changes
+mise run deslop-gate         # full gate verification + .deslop/receipt.json (orchestrates cargo-deslopfy + deslop-please v0.3.0)
 ```
 
 Every gate command (including `mise run deslop-gate` and `mise run gate-release`) must exit `0` on the exact commit before pushing. In `seleniumbase-rs-stealth`, `cargo doc` runs with `--all-features` and intra-doc links may target only exported core items. Situational tools (not blocking every release gate): `cargo hack` (feature powersets), `cargo semver-checks` (API compatibility vs baseline tag), `cargo msrv`, `cargo geiger` (unsafe audit), `cargo careful`, `kani`, `cargo mutants`, `cargo fuzz`, `cargo llvm-cov`, `cargo bloat` / `twiggy`, and `cargo rdme`.

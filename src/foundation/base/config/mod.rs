@@ -397,8 +397,8 @@ mod tests;
 use crate::base::ad_block_list::AdBlockList;
 use crate::base::options::{
     CapabilityOverrides, CdpEventCapture, DeviceMetrics, DriverVersion, ExtensionArchive,
-    FirefoxOptions, GridProtocol, PageLoadStrategy, ProxyBypassList, ReuseClass, VirtualDisplay,
-    WindowPosition, WindowSize, grid_url,
+    FirefoxOptions, GridProtocol, PageLoadStrategy, ProxyBypassList, ProxyPreset, ReuseClass,
+    TlsSettings, VirtualDisplay, WindowPosition, WindowSize, grid_url,
 };
 
 /// A setting whose check can fail, kept by the builder until [`BrowserConfigBuilder::build`]
@@ -1149,6 +1149,53 @@ impl BrowserConfigBuilder {
         self
     }
 
+    /// Configures an intercepting proxy preset (`--proxy-preset`, `SB_PROXY_PRESET`),
+    /// supplying its default listener address (when no explicit proxy is set) and
+    /// Chromium's `<-loopback>` bypass override.
+    pub fn proxy_preset(mut self, preset: ProxyPreset) -> Self {
+        self.config.browser.proxy.preset = Some(preset);
+        self
+    }
+
+    /// Replaces the scoped TLS certificate trust settings (`[browser.tls]`).
+    pub fn tls(mut self, tls: TlsSettings) -> Self {
+        self.config.browser.tls = tls;
+        self
+    }
+
+    /// Trusts a PEM- or DER-encoded CA certificate via its SPKI SHA-256 pin (`--ca-cert`)
+    /// without disabling CORS or the Same-Origin Policy.
+    pub fn ca_cert(mut self, path: impl Into<PathBuf>) -> Self {
+        self.config.browser.tls.ca_cert = Some(path.into());
+        self
+    }
+
+    /// Appends a Base64-encoded SHA-256 SPKI pin to trust (`--ignore-certificate-errors-spki-list`).
+    pub fn trusted_ca_spki(mut self, pin: impl Into<String>) -> Self {
+        self.config.browser.tls.trusted_ca_spkis.push(pin.into());
+        self
+    }
+
+    /// Appends multiple Base64-encoded SHA-256 SPKI pins to trust.
+    pub fn trusted_ca_spkis(
+        mut self,
+        pins: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.config
+            .browser
+            .tls
+            .trusted_ca_spkis
+            .extend(pins.into_iter().map(Into::into));
+        self
+    }
+
+    /// Accepts untrusted TLS certificates (`--accept-insecure-certs`) without disabling
+    /// CORS or Same-Origin Policy (`--disable-web-security` is NOT added).
+    pub fn allow_insecure_certs(mut self) -> Self {
+        self.config.browser.tls.accept_insecure_certs = true;
+        self
+    }
+
     /// Load a Chromium extension from a `.zip` or `.crx` file
     /// (`--extension-zip`, `--crx`). May be called more than once.
     pub fn extension_archive(mut self, archive: ExtensionArchive) -> Self {
@@ -1344,7 +1391,11 @@ mod stealth_conv {
                     .map(|position| position.to_string()),
                 user_agent: config.browser.user_agent.clone(),
                 locale: config.browser.lang.clone(),
-                proxy: config.browser.proxy.server.clone(),
+                proxy: config
+                    .browser
+                    .proxy
+                    .effective_server()
+                    .map(str::to_owned),
                 proxy_pac_url: config.browser.proxy.pac_url.clone(),
                 user_data_dir: config
                     .browser

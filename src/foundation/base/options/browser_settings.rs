@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::chromium_settings::ChromiumSettings;
 use super::proxy_settings::ProxySettings;
+use super::tls::TlsSettings;
 use super::{DeviceMetrics, LaunchSwitch, VirtualDisplay, WindowPosition, WindowSize};
 use crate::base::ad_block_list::AdBlockList;
 use crate::base::kind::Browser;
@@ -64,6 +65,9 @@ pub struct BrowserSettings {
     pub window_position: Option<WindowPosition>,
     /// The proxy (`[browser.proxy]`).
     pub proxy: ProxySettings,
+    /// Scoped TLS CA trust and certificate verification settings (`[browser.tls]`).
+    #[serde(skip_serializing_if = "TlsSettings::is_default")]
+    pub tls: TlsSettings,
     /// A browser profile folder that keeps cookies and settings between runs
     /// (`--user-data-dir`, `SB_USER_DATA_DIR`).
     #[serde(skip_serializing_if = "Option::is_none")]
