@@ -62,6 +62,8 @@ pub enum Client {
     Plank,
     /// Qwen Code.
     Qwen,
+    /// Raycast launcher AI MCP configuration target (macOS and Windows).
+    Raycast,
     /// Roo Code editor extension configuration target.
     RooCode,
     /// Trae IDE configuration target.
@@ -95,7 +97,7 @@ pub enum Kind {
 
 impl Client {
     /// Every client, in the order `clients` lists them.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Antigravity,
         Self::AugmentCode,
         Self::ClaudeCode,
@@ -117,6 +119,7 @@ impl Client {
         Self::Pi,
         Self::Plank,
         Self::Qwen,
+        Self::Raycast,
         Self::RooCode,
         Self::Trae,
         Self::Vibe,
@@ -149,6 +152,7 @@ impl Client {
             Self::Pi => "pi",
             Self::Plank => "plank",
             Self::Qwen => "qwen",
+            Self::Raycast => "raycast",
             Self::RooCode => "roo-code",
             Self::Trae => "trae",
             Self::Vibe => "vibe",
@@ -182,6 +186,7 @@ impl Client {
             Self::Pi => "Pi",
             Self::Plank => "Plank",
             Self::Qwen => "Qwen Code",
+            Self::Raycast => "Raycast",
             Self::RooCode => "Roo Code",
             Self::Trae => "Trae",
             Self::Vibe => "Mistral Vibe",
@@ -245,6 +250,7 @@ impl Client {
             Self::Pi => "https://pi.dev",
             Self::Plank => "https://plank-agent.dev/",
             Self::Qwen => "https://qwenlm.github.io/qwen-code-docs/",
+            Self::Raycast => "https://manual.raycast.com/model-context-protocol",
             Self::RooCode => "https://github.com/RooVetGit/Roo-Code",
             Self::Trae => "https://trae.ai/docs/mcp",
             Self::Vibe => "https://docs.mistral.ai/",
@@ -339,6 +345,9 @@ impl Client {
             }
             Self::Codex => "sbrs-mcp registers with Codex in its user config only",
             Self::Cline | Self::RooCode => "it uses global extension settings only",
+            Self::Raycast => {
+                "Raycast stores MCP servers in a single user config (mcp-config.json), not per project"
+            }
             _ => "it keeps no project config",
         }
     }
@@ -490,6 +499,16 @@ impl Client {
             Self::Opencode => {
                 json_or_jsonc_file(&env.home.join(".config").join("opencode"), "opencode")
             }
+            // Documented for macOS and Windows only; Raycast has no Linux build.
+            Self::Raycast => match env.os {
+                Os::Mac => env
+                    .home
+                    .join(".config")
+                    .join("raycast")
+                    .join("mcp-config.json"),
+                Os::Windows => env.config_dir.join("raycast").join("mcp-config.json"),
+                Os::Linux => return None,
+            },
             Self::Trae => join_rel(&app_support_base(env), "Trae/User/mcp.json"),
             Self::Vibe => env.vibe_home.join("config.toml"),
             Self::Vscode => env.config_dir.join("Code").join("User").join("mcp.json"),
@@ -1041,10 +1060,21 @@ mod tests {
             Client::Trae.user_path(&linux),
             Some(PathBuf::from("/r/home/.config/Trae/User/mcp.json"))
         );
+        assert_eq!(
+            Client::Raycast.user_path(&mac),
+            Some(PathBuf::from("/r/home/.config/raycast/mcp-config.json"))
+        );
+        assert_eq!(
+            Client::Raycast.user_path(&windows),
+            Some(PathBuf::from("/r/AppData/Roaming/raycast/mcp-config.json"))
+        );
+        assert_eq!(Client::Raycast.user_path(&linux), None);
+        assert_eq!(Client::Raycast.project_path(&mac), None);
         for os in [Os::Mac, Os::Windows, Os::Linux] {
             let env = Env::rooted(root, os);
             for client in Client::ALL {
-                let expected_some = !(client == Client::ClaudeDesktop && os == Os::Linux);
+                let expected_some =
+                    !(matches!(client, Client::ClaudeDesktop | Client::Raycast) && os == Os::Linux);
                 assert_eq!(
                     client.user_path(&env).is_some(),
                     expected_some,
@@ -1052,5 +1082,38 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn raycast_client_metadata_and_layout_roundtrip() {
+        assert_eq!(Client::from_id("raycast"), Some(Client::Raycast));
+        assert_eq!(Client::Raycast.id(), "raycast");
+        assert_eq!(Client::Raycast.title(), "Raycast");
+        assert_eq!(Client::Raycast.kind(), Kind::Json);
+        assert_eq!(Client::Raycast.how(), "JSON, key mcpServers");
+        assert_eq!(
+            Client::Raycast.docs(),
+            "https://manual.raycast.com/model-context-protocol"
+        );
+        assert!(
+            Client::Raycast
+                .no_project_reason()
+                .contains("mcp-config.json")
+        );
+
+        let layout = Client::Raycast.layout().expect("Raycast JSON layout");
+        assert_eq!(layout.key, "mcpServers");
+
+        let spec = LaunchSpec {
+            command: "/opt/sbrs/sbrs-mcp".to_owned(),
+            args: vec!["--server".to_owned(), "cdp".to_owned()],
+            env: BTreeMap::from([("SB_MCP_OUTPUT_DIR".to_owned(), "/tmp/sbrs-mcp".to_owned())]),
+        };
+        let encoded = layout.entry(&spec);
+        assert!(encoded.get("type").is_none());
+        assert_eq!(encoded["command"], "/opt/sbrs/sbrs-mcp");
+        assert_eq!(encoded["args"], serde_json::json!(["--server", "cdp"]));
+        assert_eq!(encoded["env"]["SB_MCP_OUTPUT_DIR"], "/tmp/sbrs-mcp");
+        assert_eq!(layout.parse(&encoded), Some(spec));
     }
 }

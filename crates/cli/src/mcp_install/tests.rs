@@ -1787,7 +1787,7 @@ fn all_uninstall_removes_the_registration_from_detected_clients() {
 }
 
 #[test]
-fn all_27_clients_lifecycle_install_conflict_repair_upgrade_uninstall() {
+fn all_28_clients_lifecycle_install_conflict_repair_upgrade_uninstall() {
     for client in Client::ALL {
         let sb = Sandbox::mac();
         if client == Client::ClaudeCode {
@@ -1925,4 +1925,143 @@ fn audited_client_formats_and_fallback_detection() {
     }
     sb2.env.path = Some(bin_dir.into_os_string());
     assert!(Client::Kiro.detected(&sb2.env));
+}
+
+#[test]
+fn raycast_print_config_generates_mcp_servers_json_without_writing() {
+    let sb = Sandbox::mac();
+    let path = sb.user(Client::Raycast);
+    let outcome = sb.install(&["raycast"], |r| r.dry_run = true);
+
+    assert_eq!(outcome.code, 0, "stderr: {}", outcome.err);
+    assert!(!path.exists(), "--print must not create {}", path.display());
+    assert!(
+        outcome.err.contains(apply::RAYCAST_CONFIG_WARNING),
+        "expected Raycast import guidance on stderr: {}",
+        outcome.err
+    );
+    assert!(
+        outcome.out.contains("\"mcpServers\""),
+        "expected mcpServers JSON preview: {}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("\"seleniumbase\""),
+        "expected browser server entry: {}",
+        outcome.out
+    );
+    assert!(
+        outcome.out.contains("\"seleniumbase-dev\""),
+        "expected dev server entry: {}",
+        outcome.out
+    );
+
+    let json_start = outcome.out.find('{').expect("JSON snippet start");
+    let snippet: Value = serde_json::from_str(&outcome.out[json_start..]).expect("valid JSON");
+    assert_eq!(snippet["mcpServers"]["seleniumbase"]["command"], EXE);
+    assert_eq!(
+        snippet["mcpServers"]["seleniumbase"]["args"],
+        serde_json::json!(["--server", "cdp"])
+    );
+    assert_eq!(
+        snippet["mcpServers"]["seleniumbase-dev"]["args"],
+        serde_json::json!(["--server", "dev"])
+    );
+}
+
+#[test]
+fn raycast_install_preserves_existing_servers_and_enforces_os_and_scope() {
+    let sb = Sandbox::mac();
+    let path = sb.user(Client::Raycast);
+    let existing = r#"{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]
+    }
+  }
+}
+"#;
+    sb.put(&path, existing);
+
+    let installed = sb.install(&["raycast"], |_| {});
+    assert_eq!(installed.code, 0, "stderr: {}", installed.err);
+    assert_eq!(read(&backup_path(&path)), existing);
+
+    let doc: Value = serde_json::from_str(&read(&path)).expect("valid raycast config JSON");
+    assert_eq!(doc["mcpServers"]["filesystem"]["command"], "npx");
+    assert_eq!(doc["mcpServers"]["seleniumbase"]["command"], EXE);
+    assert_eq!(doc["mcpServers"]["seleniumbase-dev"]["command"], EXE);
+    assert!(Client::Raycast.detected(&sb.env));
+
+    // Project scope is refused without touching disk.
+    let project_refused = sb.install(&["raycast"], |r| r.scope = Scope::Project);
+    assert_eq!(project_refused.code, 2, "stderr: {}", project_refused.err);
+    assert!(
+        project_refused.err.contains("mcp-config.json"),
+        "{}",
+        project_refused.err
+    );
+
+    // Uninstall removes only seleniumbase entries and preserves existing servers.
+    let removed = sb.uninstall(&["raycast"], |_| {});
+    assert_eq!(removed.code, 0, "stderr: {}", removed.err);
+    let after: Value = serde_json::from_str(&read(&path)).expect("valid JSON after uninstall");
+    assert_eq!(after["mcpServers"]["filesystem"]["command"], "npx");
+    assert!(after["mcpServers"].get("seleniumbase").is_none());
+    assert!(after["mcpServers"].get("seleniumbase-dev").is_none());
+
+    // Windows installs to %APPDATA%/raycast/mcp-config.json.
+    let win = Sandbox::windows();
+    let win_res = win.install(&["raycast"], |_| {});
+    assert_eq!(win_res.code, 0, "stderr: {}", win_res.err);
+    assert!(win.user(Client::Raycast).exists());
+
+    // Linux is honestly refused because Raycast has no Linux build.
+    let linux = Sandbox::linux();
+    let linux_res = linux.install(&["raycast"], |_| {});
+    assert_eq!(linux_res.code, 2, "stderr: {}", linux_res.err);
+    assert!(
+        linux_res.err.contains("macOS and Windows only"),
+        "{}",
+        linux_res.err
+    );
+}
+
+#[test]
+fn raycast_cli_flag_parsing_and_clients_listing() {
+    use usage::Parser as _;
+
+    let parsed = crate::Cli::try_parse_from([
+        "sbrs-mcp", "install", "raycast", "--print", "--server", "cdp", "--only", "browser",
+    ])
+    .expect("sbrs-mcp install raycast --print parses");
+    let Some(crate::mcp_cmd::Command::Install(args)) = parsed.command else {
+        panic!("expected install subcommand, got {:?}", parsed.command);
+    };
+    let req = args.into_request(PathBuf::from(EXE));
+    assert_eq!(req.clients, ["raycast"]);
+    assert_eq!(req.browser, "cdp");
+    assert_eq!(req.only, Only::Browser);
+    assert!(req.dry_run);
+
+    let sb = Sandbox::mac();
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = clients(
+        &sb.env,
+        &ClientsRequest {
+            name: "seleniumbase".to_owned(),
+        },
+        &mut out,
+        &mut err,
+    );
+    assert_eq!(code, 0, "stderr: {}", String::from_utf8_lossy(&err));
+    let listing = String::from_utf8(out).expect("utf-8 clients output");
+    assert!(listing.contains("raycast  Raycast"), "{listing}");
+    assert!(
+        listing.contains("https://manual.raycast.com/model-context-protocol"),
+        "{listing}"
+    );
+    assert!(listing.contains("mcp-config.json"), "{listing}");
 }

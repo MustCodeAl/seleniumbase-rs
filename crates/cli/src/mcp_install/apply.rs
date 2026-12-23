@@ -73,6 +73,11 @@ pub const CLAUDE_DESKTOP_WARNING: &str = "the Claude app rewrites claude_desktop
 while it runs, and an entry written while it ran was dropped: quit Claude before this \
 and open it again after";
 
+/// Printed for Raycast so users know how to import `mcp-config.json` into Raycast's managed store.
+pub const RAYCAST_CONFIG_WARNING: &str = "Raycast loads MCP servers through Manage MCP Servers: \
+run Import MCP Servers on this mcp-config.json file (or paste the --print snippet via \
+Manage MCP Servers -> Show Config File in Finder)";
+
 /// The config file for `client` in `scope`, or the reason there is none.
 fn location(job: &Job<'_>, client: Client) -> Result<PathBuf, Problem> {
     match job.scope {
@@ -98,6 +103,8 @@ pub fn perform(job: &Job<'_>, client: Client, task: &Task<'_>) -> ClientReport {
     let mut report = ClientReport::new(client);
     if client == Client::ClaudeDesktop {
         report.warnings.push(CLAUDE_DESKTOP_WARNING.to_owned());
+    } else if client == Client::Raycast {
+        report.warnings.push(RAYCAST_CONFIG_WARNING.to_owned());
     }
     let path = match location(job, client) {
         Ok(path) => path,

@@ -1,0 +1,123 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "seleniumbase-rs",
+  "title": "SeleniumBase Rust",
+  "description": "Launch sbrs DevTools browsers, run local tests and scenarios, inspect latest_logs artifacts, manage plugins, and configure sbrs-mcp clients.",
+  "icon": "command-icon.png",
+  "author": "mustcodeal",
+  "platforms": [
+    "macOS",
+    "Windows"
+  ],
+  "categories": [
+    "Developer Tools"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "open-devtools",
+      "title": "Open Browser DevTools",
+      "subtitle": "SeleniumBase Rust",
+      "description": "Launch a local browser with sbrs devtools using chosen browser, proxy preset, and visibility mode.",
+      "mode": "view"
+    },
+    {
+      "name": "run-tests",
+      "title": "Run Tests & Scenarios",
+      "subtitle": "SeleniumBase Rust",
+      "description": "Browse and run local sbrs Rust tests and JSON scenario files with live status and detail output.",
+      "mode": "view"
+    },
+    {
+      "name": "inspect-logs",
+      "title": "Inspect Latest Failure Logs",
+      "subtitle": "SeleniumBase Rust",
+      "description": "Browse screenshots, page source, console logs, and HAR captures inside latest_logs.",
+      "mode": "view"
+    },
+    {
+      "name": "manage-plugins",
+      "title": "Manage Plugins",
+      "subtitle": "SeleniumBase Rust",
+      "description": "List built-in, installed, and catalog sbrs plugins, inspect capabilities, and enable or disable user plugins.",
+      "mode": "view"
+    },
+    {
+      "name": "mcp-status",
+      "title": "MCP Server Status & Config",
+      "subtitle": "SeleniumBase Rust",
+      "description": "Inspect sbrs-mcp client registrations, start local HTTP MCP server, and copy client JSON configs.",
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "sbrsPath",
+      "type": "textfield",
+      "required": false,
+      "title": "sbrs Binary Path",
+      "placeholder": "/opt/homebrew/bin/sbrs",
+      "description": "Path to the sbrs executable. Leave blank to locate sbrs on PATH."
+    },
+    {
+      "name": "sbrsMcpPath",
+      "type": "textfield",
+      "required": false,
+      "title": "sbrs-mcp Binary Path",
+      "placeholder": "/opt/homebrew/bin/sbrs-mcp",
+      "description": "Path to the sbrs-mcp executable. Leave blank to check alongside sbrs or on PATH."
+    },
+    {
+      "name": "defaultWorkspace",
+      "type": "directory",
+      "required": false,
+      "title": "Default Workspace Directory",
+      "description": "Project folder used for sbrs test discovery, scenario files, and latest_logs inspection."
+    },
+    {
+      "name": "defaultProxyPreset",
+      "type": "dropdown",
+      "required": false,
+      "title": "Default Proxy Preset",
+      "default": "none",
+      "description": "Initial proxy preset preselected when launching DevTools or running local tests.",
+      "data": [
+        {
+          "title": "None (Direct Connection)",
+          "value": "none"
+        },
+        {
+          "title": "Burp Suite (127.0.0.1:8080)",
+          "value": "burp"
+        },
+        {
+          "title": "OWASP ZAP (127.0.0.1:8080)",
+          "value": "zap"
+        },
+        {
+          "title": "mitmproxy (127.0.0.1:8080)",
+          "value": "mitmproxy"
+        }
+      ]
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^1.93.0"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^1.0.11",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "eslint": "^9.16.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2"
+  },
+  "scripts": {
+    "build": "ray build -e dist",
+    "dev": "ray develop",
+    "fix-lint": "ray lint --fix",
+    "lint": "ray lint",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/sbrs.test.ts"
+  }
+}
