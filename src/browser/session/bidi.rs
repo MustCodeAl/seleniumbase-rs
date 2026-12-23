@@ -7,10 +7,10 @@ use base64::Engine as _;
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use thirtyfour::bidi::BiDi;
+use thirtyfour::bidi::BrowsingContextId;
 use thirtyfour::bidi::events::{
     AuthRequired, BeforeRequestSent, FetchError, LogEntryAdded, ResponseCompleted, ResponseStarted,
 };
-use thirtyfour::bidi::ids::BrowsingContextId;
 use thirtyfour::bidi::modules::browsing_context::{
     CaptureScreenshot, Print, ScreenshotOrigin, SetViewport, Viewport,
 };
@@ -20,7 +20,7 @@ pub use thirtyfour::bidi::modules::network::{
     AuthAction, AuthCredentials, InterceptGuard, InterceptPhase,
 };
 use thirtyfour::bidi::modules::network::{
-    ContinueRequest, ContinueWithAuth, FailRequest, ProvideResponse, RequestData,
+    ContinueRequest, FailRequest, ProvideResponse, RequestData,
 };
 use thirtyfour::bidi::modules::permissions::PermissionState;
 pub use thirtyfour::bidi::{BidiEvent, PreloadScriptId, RequestId};
@@ -32,9 +32,7 @@ use crate::base::ad_block_list::AdBlockList;
 use crate::error::SeleniumBaseError;
 use crate::firefox_bidi::{BidiPermissionState, resource_type_from_bidi};
 use crate::sb_cdp::BrowserPolicy;
-use crate::sb_cdp::intercept_types::{
-    BidiRuleAction, Request, bidi_headers, resolve_bidi_request,
-};
+use crate::sb_cdp::intercept_types::{BidiRuleAction, Request, bidi_headers, resolve_bidi_request};
 use crate::sb_cdp::types::{ColorScheme, RELAY_ONLY_SHIM};
 
 /// Maximum number of BiDi `log.entryAdded` error entries buffered per session.
@@ -62,8 +60,11 @@ fn format_bidi_log_error(entry: &LogEntryAdded) -> Option<String> {
         let joined: Vec<String> = args
             .iter()
             .filter_map(|arg| {
-                arg.get("value")
-                    .and_then(|v| v.as_str().map(str::to_owned).or_else(|| Some(v.to_string())))
+                arg.get("value").and_then(|v| {
+                    v.as_str()
+                        .map(str::to_owned)
+                        .or_else(|| Some(v.to_string()))
+                })
             })
             .collect();
         if !joined.is_empty() {
@@ -981,7 +982,11 @@ impl BrowserSession {
         action: AuthAction,
     ) -> Result<(), SeleniumBaseError> {
         let bidi = self.bidi().await?;
-        bidi.send(ContinueWithAuth { request, action }).await?;
+        bidi.send(crate::browser::proxy_auth::ContinueWithAuthWire {
+            request,
+            action: action.into(),
+        })
+        .await?;
         Ok(())
     }
 
@@ -1440,13 +1445,15 @@ mod tests {
         assert_eq!(commands[7].params, json!({ "theme": null }));
         assert_eq!(
             commands[8].params,
-            serde_json::to_value(ContinueWithAuth {
-                request: RequestId::from("req-407".to_string()),
-                action: AuthAction::ProvideCredentials {
-                    credentials: AuthCredentials::basic("proxy-user", "proxy-token"),
-                },
+            json!({
+                "request": "req-407",
+                "action": "provideCredentials",
+                "credentials": {
+                    "type": "password",
+                    "username": "proxy-user",
+                    "password": "proxy-token",
+                }
             })
-            .expect("serializes ContinueWithAuth")
         );
         assert_eq!(
             commands[9].params,
@@ -1643,15 +1650,60 @@ mod tests {
         use crate::sb_cdp::intercept_types::ResourceType;
 
         for (destination, initiator, url, expected) in [
-            (Some("document"), None, "https://example.com/", ResourceType::Document),
-            (Some("style"), None, "https://example.com/a.css", ResourceType::Stylesheet),
-            (Some("stylesheet"), None, "https://example.com/b.css", ResourceType::Stylesheet),
-            (Some("image"), None, "https://example.com/a.png", ResourceType::Image),
-            (Some("font"), None, "https://example.com/a.woff2", ResourceType::Font),
-            (Some("script"), None, "https://example.com/a.js", ResourceType::Script),
-            (Some("fetch"), None, "https://example.com/api", ResourceType::Fetch),
-            (Some(""), Some("xmlhttprequest"), "https://example.com/xhr", ResourceType::Xhr),
-            (Some(""), None, "wss://example.com/socket", ResourceType::WebSocket),
+            (
+                Some("document"),
+                None,
+                "https://example.com/",
+                ResourceType::Document,
+            ),
+            (
+                Some("style"),
+                None,
+                "https://example.com/a.css",
+                ResourceType::Stylesheet,
+            ),
+            (
+                Some("stylesheet"),
+                None,
+                "https://example.com/b.css",
+                ResourceType::Stylesheet,
+            ),
+            (
+                Some("image"),
+                None,
+                "https://example.com/a.png",
+                ResourceType::Image,
+            ),
+            (
+                Some("font"),
+                None,
+                "https://example.com/a.woff2",
+                ResourceType::Font,
+            ),
+            (
+                Some("script"),
+                None,
+                "https://example.com/a.js",
+                ResourceType::Script,
+            ),
+            (
+                Some("fetch"),
+                None,
+                "https://example.com/api",
+                ResourceType::Fetch,
+            ),
+            (
+                Some(""),
+                Some("xmlhttprequest"),
+                "https://example.com/xhr",
+                ResourceType::Xhr,
+            ),
+            (
+                Some(""),
+                None,
+                "wss://example.com/socket",
+                ResourceType::WebSocket,
+            ),
             (None, None, "https://example.com/other", ResourceType::Other),
         ] {
             let mut raw = json!({

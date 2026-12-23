@@ -195,7 +195,7 @@ impl BrowserSession {
             page.execute("Network.clearBrowserCache", json!({})).await?;
             return Ok(());
         }
-        if let Ok(cdp) = self.cdp_client() {
+        if let Some(cdp) = self.cdp.as_ref() {
             return cdp.clear_cache().await;
         }
         self.chromium_devtools("clearing the browser cache")?
@@ -318,7 +318,7 @@ impl BrowserSession {
         if let Some(page) = self.external_page.get() {
             return page.mouse().click(crate::sb_cdp::Point { x, y }).await;
         }
-        if let Ok(cdp) = self.cdp_client() {
+        if let Some(cdp) = self.cdp.as_ref() {
             return cdp.mouse_click(x, y).await;
         }
         self.chromium_devtools("dispatching a CDP mouse click")?
@@ -342,7 +342,7 @@ impl BrowserSession {
         if let Some(page) = self.external_page.get() {
             return page.keyboard().insert_text(text).await;
         }
-        if let Ok(cdp) = self.cdp_client() {
+        if let Some(cdp) = self.cdp.as_ref() {
             return cdp.keyboard_insert_text(text).await;
         }
         self.chromium_devtools("inserting text via CDP")?
@@ -438,24 +438,6 @@ impl BrowserSession {
         self.devtools()
     }
 
-    /// Executes a CDP command on direct CDP attachments, CDP/UC sessions, or plain
-    /// WebDriver Chromium sessions (via `/goog/cdp/execute`).
-    pub(crate) async fn execute_devtools_with_params(
-        &self,
-        method: &str,
-        params: Value,
-    ) -> Result<Value, SeleniumBaseError> {
-        if let Some(page) = self.external_page.get() {
-            return page.execute(method, params).await;
-        }
-        if let Ok(cdp) = self.cdp_client() {
-            return cdp.execute(method, params).await;
-        }
-        self.chromium_devtools(method)?
-            .execute(method, params)
-            .await
-    }
-
     /// Sets the browser geolocation via CDP (all Chromium modes, including plain WebDriver)
     /// or WebDriver BiDi (`emulation.setGeolocationOverride`, e.g. Firefox BiDi).
     ///
@@ -478,7 +460,7 @@ impl BrowserSession {
                 .geolocation(latitude, longitude, accuracy)
                 .await;
         }
-        if let Ok(cdp) = self.cdp_client() {
+        if let Some(cdp) = self.cdp.as_ref() {
             return uc::override_geolocation(cdp, latitude, longitude, Some(accuracy)).await;
         }
         if self.non_devtools_browser_name()?.is_none() {
@@ -515,7 +497,7 @@ impl BrowserSession {
         if let Some(page) = self.external_page.get() {
             return page.emulation().timezone(timezone_id).await;
         }
-        if let Ok(cdp) = self.cdp_client() {
+        if let Some(cdp) = self.cdp.as_ref() {
             return uc::override_timezone(cdp, timezone_id).await;
         }
         if self.non_devtools_browser_name()?.is_none() {
@@ -544,13 +526,11 @@ impl BrowserSession {
         } else if let Ok(version_info) = cdp.execute("Browser.getVersion", json!({})).await
             && let Some(ua) = version_info["userAgent"].as_str()
             && let Some(stealth_ua) = scrub_headless_user_agent(ua)
-        {
-            if let Err(error) =
+            && let Err(error) =
                 uc::override_user_agent(cdp, &stealth_ua, None, config.browser.lang.as_deref())
                     .await
-            {
-                tracing::debug!(%error, "failed to override headless Chromium user agent");
-            }
+        {
+            tracing::debug!(%error, "failed to override headless Chromium user agent");
         }
         // Also scrub any WebDriver markers from the current document for pages already loaded.
         match self.webdriver() {
@@ -629,6 +609,16 @@ impl BrowserSession {
         let Some(credentials) = proxy_auth::login_for(config)? else {
             return Ok(());
         };
+        if config.browser.kind == crate::base::kind::Browser::Firefox {
+            let bidi = self.bidi().await.map_err(|error| {
+                SeleniumBaseError::cdp_driver(format!(
+                    "Firefox proxy authentication requires WebDriver BiDi (webSocketUrl): {error:#}"
+                ))
+                .with_source(error)
+            })?;
+            self.proxy_login = Some(ProxyAuthSidecar::attach_bidi(bidi, credentials).await?);
+            return Ok(());
+        }
         let address = proxy_auth::debugger_address(capabilities).ok_or_else(|| {
             SeleniumBaseError::cdp_driver(
                 "the browser did not report a DevTools address (debuggerAddress), so its proxy \
@@ -672,176 +662,6 @@ mod endpoint_tests {
             matches!(error.kind(), ErrorKind::SessionNotStarted),
             "{error:?}"
         );
-    }
-
-    #[test]
-    fn scrub_headless_user_agent_handles_chrome_and_edge() {
-        assert_eq!(
-            scrub_headless_user_agent("Mozilla/5.0 HeadlessChrome/139.0.0.0 Safari/537.36")
-                .as_deref(),
-            Some("Mozilla/5.0 Chrome/139.0.0.0 Safari/537.36")
-        );
-        assert_eq!(
-            scrub_headless_user_agent(
-                "Mozilla/5.0 Chrome/139.0.0.0 Safari/537.36 HeadlessEdg/139.0.3405.86"
-            )
-            .as_deref(),
-            Some("Mozilla/5.0 Chrome/139.0.0.0 Safari/537.36 Edg/139.0.3405.86")
-        );
-        assert_eq!(
-            scrub_headless_user_agent(
-                "Mozilla/5.0 HeadlessChrome/139.0.0.0 Safari/537.36 HeadlessEdg/139.0.3405.86"
-            )
-            .as_deref(),
-            Some("Mozilla/5.0 Chrome/139.0.0.0 Safari/537.36 Edg/139.0.3405.86")
-        );
-        assert_eq!(
-            scrub_headless_user_agent("Mozilla/5.0 Chrome/139.0.0.0 Safari/537.36 Edg/139.0.3405.86"),
-            None
-        );
-    }
-
-    #[tokio::test]
-    async fn plain_webdriver_chromium_falls_back_to_devtools_for_cdp_helpers() {
-        let driver = driver_of("chrome");
-        let config = config_for(&driver)
-            .into_builder()
-            .mode(DriverMode::WebDriver)
-            .build()
-            .expect("valid config");
-        let mut session = BrowserSession::connect(config).await.expect("connects");
-
-        session
-            .clear_browser_cache()
-            .await
-            .expect("clear_browser_cache via devtools");
-        session
-            .cdp_mouse_click(12.0, 34.0)
-            .await
-            .expect("cdp_mouse_click via devtools");
-        session
-            .cdp_type_text("hello")
-            .await
-            .expect("cdp_type_text via devtools");
-        session
-            .set_geolocation(37.77, -122.42, 15.0)
-            .await
-            .expect("set_geolocation via devtools");
-        session
-            .set_timezone("America/Los_Angeles")
-            .await
-            .expect("set_timezone via devtools");
-
-        let cmds: Vec<String> = devtools_commands(&driver)
-            .into_iter()
-            .filter_map(|body| body["cmd"].as_str().map(str::to_owned))
-            .collect();
-        assert!(cmds.contains(&"Network.clearBrowserCache".to_owned()), "{cmds:?}");
-        assert!(cmds.contains(&"Input.dispatchMouseEvent".to_owned()), "{cmds:?}");
-        assert!(cmds.contains(&"Input.insertText".to_owned()), "{cmds:?}");
-        assert!(
-            cmds.contains(&"Emulation.setGeolocationOverride".to_owned()),
-            "{cmds:?}"
-        );
-        assert!(
-            cmds.contains(&"Emulation.setTimezoneOverride".to_owned()),
-            "{cmds:?}"
-        );
-        session.quit().await.expect("quits");
-    }
-
-    #[tokio::test]
-    async fn firefox_bidi_falls_back_for_geolocation_and_timezone() {
-        use crate::base::config::Browser;
-        use crate::common::webdriver_mock::MockBidiServer;
-
-        let bidi = MockBidiServer::start(|_| Ok(json!({}))).await;
-        let driver = MockWebDriver::start(
-            json!({ "browserName": "firefox", "webSocketUrl": bidi.url() }),
-            |_| Reply::Value(Value::Null),
-        );
-        let mut config = BrowserConfig::builder()
-            .browser(Browser::Firefox)
-            .webdriver_url(driver.url())
-            .bidi(true)
-            .build()
-            .expect("valid firefox bidi config");
-        config.session.auto_start_driver = false;
-        let mut session = BrowserSession::connect(config).await.expect("connects");
-
-        session
-            .set_geolocation(51.5, -0.12, 20.0)
-            .await
-            .expect("geolocation via Firefox BiDi");
-        session
-            .set_timezone("Europe/London")
-            .await
-            .expect("timezone via Firefox BiDi");
-
-        assert!(devtools_commands(&driver).is_empty());
-        let methods: Vec<String> = bidi.commands().into_iter().map(|c| c.method).collect();
-        assert_eq!(
-            methods,
-            [
-                "emulation.setGeolocationOverride",
-                "emulation.setTimezoneOverride",
-            ]
-        );
-        session.quit().await.expect("quits");
-    }
-
-    #[tokio::test]
-    async fn non_bidi_firefox_and_safari_refuse_cdp_helpers_without_sending_devtools() {
-        for browser_name in ["firefox", "Safari"] {
-            let driver = driver_of(browser_name);
-            let mut session = BrowserSession::connect(config_for(&driver))
-                .await
-                .expect("connects");
-
-            for err in [
-                session.clear_browser_cache().await.unwrap_err(),
-                session.cdp_mouse_click(1.0, 2.0).await.unwrap_err(),
-                session.cdp_type_text("x").await.unwrap_err(),
-                session.set_geolocation(1.0, 2.0, 3.0).await.unwrap_err(),
-                session.set_timezone("UTC").await.unwrap_err(),
-            ] {
-                assert!(
-                    matches!(err.kind(), ErrorKind::Unsupported(msg) if msg.contains(browser_name)),
-                    "{browser_name}: {err:?}"
-                );
-            }
-            assert!(devtools_commands(&driver).is_empty(), "{browser_name}");
-            session.quit().await.expect("quits");
-        }
-    }
-
-    #[tokio::test]
-    async fn enable_uc_mode_scrubs_headless_edge_user_agent() {
-        let driver = MockWebDriver::start(json!({ "browserName": "msedge" }), |request| {
-            if request.path == "/goog/cdp/execute" && request.body["cmd"] == "Browser.getVersion" {
-                Reply::Value(json!({
-                    "userAgent": "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 HeadlessChrome/139.0.0.0 Safari/537.36 HeadlessEdg/139.0.3405.86"
-                }))
-            } else {
-                Reply::Value(json!({}))
-            }
-        });
-        let config = config_for(&driver)
-            .into_builder()
-            .mode(DriverMode::Uc)
-            .build()
-            .expect("valid uc config");
-        let mut session = BrowserSession::connect(config).await.expect("connects");
-
-        let override_cmd = devtools_commands(&driver)
-            .into_iter()
-            .find(|body| body["cmd"] == "Emulation.setUserAgentOverride")
-            .expect("UA override sent");
-        assert_eq!(
-            override_cmd["params"]["userAgent"],
-            "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/139.0.0.0 Safari/537.36 Edg/139.0.3405.86"
-        );
-        session.quit().await.expect("quits");
     }
 }
 
@@ -1045,18 +865,6 @@ mod network_throttle_tests {
         );
     }
 
-    #[tokio::test]
-    async fn a_session_that_is_not_connected_has_no_endpoint() {
-        let session = BrowserSession::disconnected();
-
-        let error = session.devtools_endpoint().await.expect_err("no session");
-
-        assert!(
-            matches!(error.kind(), ErrorKind::SessionNotStarted),
-            "{error:?}"
-        );
-    }
-
     #[test]
     fn scrub_headless_user_agent_handles_chrome_and_edge() {
         assert_eq!(
@@ -1079,7 +887,9 @@ mod network_throttle_tests {
             Some("Mozilla/5.0 Chrome/139.0.0.0 Safari/537.36 Edg/139.0.3405.86")
         );
         assert_eq!(
-            scrub_headless_user_agent("Mozilla/5.0 Chrome/139.0.0.0 Safari/537.36 Edg/139.0.3405.86"),
+            scrub_headless_user_agent(
+                "Mozilla/5.0 Chrome/139.0.0.0 Safari/537.36 Edg/139.0.3405.86"
+            ),
             None
         );
     }
@@ -1119,8 +929,14 @@ mod network_throttle_tests {
             .into_iter()
             .filter_map(|body| body["cmd"].as_str().map(str::to_owned))
             .collect();
-        assert!(cmds.contains(&"Network.clearBrowserCache".to_owned()), "{cmds:?}");
-        assert!(cmds.contains(&"Input.dispatchMouseEvent".to_owned()), "{cmds:?}");
+        assert!(
+            cmds.contains(&"Network.clearBrowserCache".to_owned()),
+            "{cmds:?}"
+        );
+        assert!(
+            cmds.contains(&"Input.dispatchMouseEvent".to_owned()),
+            "{cmds:?}"
+        );
         assert!(cmds.contains(&"Input.insertText".to_owned()), "{cmds:?}");
         assert!(
             cmds.contains(&"Emulation.setGeolocationOverride".to_owned()),
@@ -1201,7 +1017,9 @@ mod network_throttle_tests {
     #[tokio::test]
     async fn enable_uc_mode_scrubs_headless_edge_user_agent() {
         let driver = MockWebDriver::start(json!({ "browserName": "msedge" }), |request| {
-            if request.path == "/goog/cdp/execute" && request.body["cmd"] == "Browser.getVersion" {
+            if request.path.ends_with("/goog/cdp/execute")
+                && request.body["cmd"] == "Browser.getVersion"
+            {
                 Reply::Value(json!({
                     "userAgent": "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 HeadlessChrome/139.0.0.0 Safari/537.36 HeadlessEdg/139.0.3405.86"
                 }))
@@ -1218,12 +1036,84 @@ mod network_throttle_tests {
 
         let override_cmd = devtools_commands(&driver)
             .into_iter()
-            .find(|body| body["cmd"] == "Emulation.setUserAgentOverride")
+            .find(|body| body["cmd"] == "Network.setUserAgentOverride")
             .expect("UA override sent");
         assert_eq!(
             override_cmd["params"]["userAgent"],
             "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/139.0.0.0 Safari/537.36 Edg/139.0.3405.86"
         );
         session.quit().await.expect("quits");
+    }
+
+    #[tokio::test]
+    async fn firefox_proxy_login_attaches_bidi_auth_sidecar() {
+        use crate::base::config::Browser;
+        use crate::common::webdriver_mock::MockBidiServer;
+
+        let (auth_tx, mut auth_rx) = tokio::sync::mpsc::channel(4);
+        let bidi = MockBidiServer::start(move |cmd| match cmd.method.as_str() {
+            "network.addIntercept" => Ok(json!({ "intercept": "auth-1" })),
+            "network.continueWithAuth" => {
+                let _ = auth_tx.try_send(cmd.params.clone());
+                Ok(json!({}))
+            }
+            _ => Ok(json!({})),
+        })
+        .await;
+        let driver = MockWebDriver::start(
+            json!({ "browserName": "firefox", "webSocketUrl": bidi.url() }),
+            |_| Reply::Value(Value::Null),
+        );
+        let mut config = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .webdriver_url(driver.url())
+            .proxy("alice:secretpw@proxy.test:8080")
+            .build()
+            .expect("valid firefox proxy config");
+        config.session.auto_start_driver = false;
+        let mut session = BrowserSession::connect(config).await.expect("connects");
+
+        assert!(session.proxy_login.is_some());
+        let cmds = bidi.commands();
+        assert!(
+            cmds.iter().any(|c| c.method == "session.subscribe"),
+            "{cmds:?}"
+        );
+        let intercept = cmds
+            .iter()
+            .find(|c| c.method == "network.addIntercept")
+            .expect("auth intercept registered");
+        assert_eq!(intercept.params["phases"], json!(["authRequired"]));
+
+        bidi.send_event(
+            "network.authRequired",
+            json!({
+                "context": "ctx-1",
+                "request": { "request": "req-401", "method": "GET", "url": "https://origin.test/" },
+                "response": { "url": "https://origin.test/", "status": 401, "statusText": "Unauthorized" },
+                "timestamp": 1,
+                "isBlocked": true
+            }),
+        );
+        bidi.send_event(
+            "network.authRequired",
+            json!({
+                "context": "ctx-1",
+                "request": { "request": "req-407", "method": "GET", "url": "https://origin.test/" },
+                "response": { "url": "https://origin.test/", "status": 407, "statusText": "Proxy Auth Required" },
+                "timestamp": 2,
+                "isBlocked": true
+            }),
+        );
+        let first = auth_rx.recv().await.expect("first continueWithAuth");
+        let second = auth_rx.recv().await.expect("second continueWithAuth");
+        session.quit().await.expect("quits");
+
+        assert_eq!(first["request"], "req-401");
+        assert_eq!(first["action"], "default");
+        assert_eq!(second["request"], "req-407");
+        assert_eq!(second["action"], "provideCredentials");
+        assert_eq!(second["credentials"]["username"], "alice");
+        assert_eq!(second["credentials"]["password"], "secretpw");
     }
 }

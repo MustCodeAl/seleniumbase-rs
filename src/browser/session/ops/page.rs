@@ -217,7 +217,11 @@ impl BrowserSession {
         Ok(driver.screenshot_as_png().await?)
     }
 
-    async fn try_direct_ws_screenshot(&self, driver: &WebDriver, params: &str) -> Option<Vec<u8>> {
+    async fn try_direct_ws_screenshot(
+        &self,
+        driver: &WebDriver,
+        params: &'static str,
+    ) -> Option<Vec<u8>> {
         let existing = self.direct_page_ws.lock().ok().and_then(|g| g.clone());
         let client = if let Some(client) = existing {
             client
@@ -499,9 +503,7 @@ async fn try_cdp_screenshot(driver: &WebDriver, params: Value) -> Option<Vec<u8>
         }
     };
     let Some(data) = answer.get("data").and_then(Value::as_str) else {
-        tracing::trace!(
-            "CDP screenshot returned no base64 data; falling back to W3C /screenshot"
-        );
+        tracing::trace!("CDP screenshot returned no base64 data; falling back to W3C /screenshot");
         return None;
     };
     match base64::engine::general_purpose::STANDARD.decode(data) {
@@ -523,7 +525,7 @@ async fn try_gecko_full_screenshot(driver: &WebDriver) -> Option<Vec<u8>> {
             return None;
         }
     };
-    let data: String = match reply.value() {
+    let data = match reply.value::<String>() {
         Ok(data) if !data.is_empty() => data,
         Ok(_) => return None,
         Err(error) => {
@@ -672,13 +674,12 @@ mod direct_ws_screenshot_tests {
         }));
 
         // Classic geckodriver Firefox uses GET /moz/screenshot/full.
-        let mock_gecko = MockWebDriver::start(
-            json!({ "browserName": "firefox" }),
-            |req| match (req.method.as_str(), req.path.as_str()) {
+        let mock_gecko = MockWebDriver::start(json!({ "browserName": "firefox" }), |req| {
+            match (req.method.as_str(), req.path.as_str()) {
                 ("GET", "/moz/screenshot/full") => Reply::Value(json!("iVBORw==")),
                 _ => Reply::Value(Value::Null),
-            },
-        );
+            }
+        });
         let mut cfg_gecko = BrowserConfig::builder()
             .browser(Browser::Firefox)
             .webdriver_url(mock_gecko.url())
@@ -697,13 +698,12 @@ mod direct_ws_screenshot_tests {
 
     #[tokio::test]
     async fn full_page_screenshot_falls_back_cleanly_to_viewport_on_safari() {
-        let mock = MockWebDriver::start(
-            json!({ "browserName": "Safari" }),
-            |req| match (req.method.as_str(), req.path.as_str()) {
+        let mock = MockWebDriver::start(json!({ "browserName": "Safari" }), |req| {
+            match (req.method.as_str(), req.path.as_str()) {
                 ("GET", "/screenshot") => Reply::Value(json!("iVBORw==")),
                 _ => Reply::Value(Value::Null),
-            },
-        );
+            }
+        });
         let mut config = BrowserConfig::builder()
             .browser(crate::base::config::Browser::Safari)
             .webdriver_url(mock.url())

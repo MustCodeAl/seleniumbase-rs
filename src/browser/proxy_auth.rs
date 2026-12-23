@@ -16,12 +16,69 @@
 
 use std::net::IpAddr;
 
+use futures_util::StreamExt as _;
+use serde::Serialize;
 use serde_json::Value;
+use thirtyfour::bidi::events::AuthRequired;
+use thirtyfour::bidi::modules::network::{
+    AuthAction, AuthCredentials, InterceptGuard, InterceptPhase,
+};
+use thirtyfour::bidi::{BiDi, BidiCommand, Empty, RequestId};
+use tokio::task::JoinHandle;
 
 use crate::base::config::BrowserConfig;
+use crate::base::kind::Browser;
 use crate::base::options::{PacUrl, ProxyAddress};
 use crate::error::SeleniumBaseError;
 use crate::sb_cdp;
+
+/// W3C BiDi `network.continueWithAuth` wire command with `camelCase` action
+/// tagging (`"provideCredentials"`), working around thirtyfour 0.38.3's
+/// `rename_all = "lowercase"` serialization bug (`"providecredentials"`).
+#[derive(Clone, Serialize)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub(crate) enum AuthActionWire {
+    ProvideCredentials { credentials: AuthCredentials },
+    Cancel,
+    Default,
+}
+
+impl std::fmt::Debug for AuthActionWire {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ProvideCredentials { .. } => f
+                .debug_struct("ProvideCredentials")
+                .field("credentials", &"<redacted>")
+                .finish(),
+            Self::Cancel => f.write_str("Cancel"),
+            Self::Default => f.write_str("Default"),
+        }
+    }
+}
+
+impl From<AuthAction> for AuthActionWire {
+    fn from(action: AuthAction) -> Self {
+        match action {
+            AuthAction::ProvideCredentials { credentials } => {
+                Self::ProvideCredentials { credentials }
+            }
+            AuthAction::Cancel => Self::Cancel,
+            AuthAction::Default => Self::Default,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct ContinueWithAuthWire {
+    pub(crate) request: RequestId,
+    #[serde(flatten)]
+    pub(crate) action: AuthActionWire,
+}
+
+impl BidiCommand for ContinueWithAuthWire {
+    const METHOD: &'static str = "network.continueWithAuth";
+    type Returns = Empty;
+}
 
 /// The proxy's user name and password.
 pub(crate) type Credentials = (String, String);
@@ -38,8 +95,8 @@ const OPTION_KEYS: [&str; 2] = ["goog:chromeOptions", "ms:edgeOptions"];
 /// The proxy login a session of `config` has to answer, or `None` when it
 /// needs none.
 ///
-/// Only a Chromium browser takes it (Firefox refuses a login when the
-/// configuration is checked), from the proxy address, else from the PAC URL.
+/// Only Chromium browsers (over DevTools) and Firefox (over WebDriver BiDi)
+/// take it, from the proxy address, else from the PAC URL.
 ///
 /// # Errors
 ///
@@ -47,7 +104,7 @@ const OPTION_KEYS: [&str; 2] = ["goog:chromeOptions", "ms:edgeOptions"];
 /// valid, or when the WebDriver server is not on this machine: the message
 /// never shows the password.
 pub(crate) fn login_for(config: &BrowserConfig) -> Result<Option<Credentials>, SeleniumBaseError> {
-    if !config.browser.kind.is_chromium_based() {
+    if !config.browser.kind.is_chromium_based() && config.browser.kind != Browser::Firefox {
         return Ok(None);
     }
     let own = |(user, password): (&str, &str)| (user.to_owned(), password.to_owned());
@@ -121,14 +178,22 @@ fn split_address(address: &str) -> Option<(&str, u16)> {
     Some((host, port.parse().ok()?))
 }
 
-/// A DevTools client attached beside a WebDriver session, which answers the
-/// browser's proxy prompts for as long as it lives.
+enum ProxyAuthBackend {
+    Cdp(sb_cdp::Browser),
+    Bidi {
+        intercept: InterceptGuard,
+        task: JoinHandle<()>,
+    },
+}
+
+/// A DevTools or WebDriver BiDi client attached beside a WebDriver session,
+/// which answers the browser's proxy prompts (`407`) for as long as it lives.
 ///
 /// Every request of every tab passes through the client while it is attached,
 /// so it is closed with the session ([`close`](Self::close)); dropping it
 /// closes its connection too, and the browser lets the requests it held go.
 pub(crate) struct ProxyAuthSidecar {
-    browser: sb_cdp::Browser,
+    backend: ProxyAuthBackend,
 }
 
 impl ProxyAuthSidecar {
@@ -159,22 +224,85 @@ impl ProxyAuthSidecar {
                 ))
                 .with_source(error)
             })?;
-        Ok(Self { browser })
+        Ok(Self {
+            backend: ProxyAuthBackend::Cdp(browser),
+        })
+    }
+
+    /// Subscribes to WebDriver BiDi `network.authRequired` events and answers
+    /// proxy challenges (`407`) via `network.continueWithAuth` without leaking
+    /// credentials to origin `401` challenges.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) /
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) if subscribing or
+    /// registering the auth intercept fails. The message never shows the
+    /// credentials.
+    pub(crate) async fn attach_bidi(
+        bidi: BiDi,
+        credentials: Credentials,
+    ) -> Result<Self, SeleniumBaseError> {
+        // Subscribe before adding the intercept so early 407 challenges are never missed.
+        let mut events = bidi.subscribe::<AuthRequired>().await?;
+        let intercept = bidi
+            .network()
+            .add_intercept(vec![InterceptPhase::AuthRequired], None)
+            .await?;
+        let worker_bidi = bidi;
+        let (username, password) = credentials;
+        let task = tokio::spawn(async move {
+            while let Some(event) = events.next().await {
+                if !event.is_blocked {
+                    continue;
+                }
+                let action = if event.response.status == 407 {
+                    AuthActionWire::ProvideCredentials {
+                        credentials: AuthCredentials::basic(username.clone(), password.clone()),
+                    }
+                } else {
+                    // Never send proxy credentials to an origin 401 challenge.
+                    AuthActionWire::Default
+                };
+                if let Err(error) = worker_bidi
+                    .send(ContinueWithAuthWire {
+                        request: event.request.id,
+                        action,
+                    })
+                    .await
+                {
+                    tracing::debug!(%error, status = event.response.status, "BiDi continueWithAuth failed");
+                }
+            }
+        });
+        Ok(Self {
+            backend: ProxyAuthBackend::Bidi { intercept, task },
+        })
     }
 
     /// Detaches from the browser. Says so in the log when the connection had
     /// ended before the session did, since the proxy was not answered after
     /// that.
     pub(crate) async fn close(self) {
-        if !self.browser.is_connected() {
-            tracing::warn!(
-                "the proxy login lost its connection to the browser before the session ended; \
-                 the proxy's password prompts were not answered after that"
-            );
-        }
-        // Only a connection is closed: the browser is chromedriver's.
-        if let Err(error) = self.browser.close().await {
-            tracing::debug!(%error, "proxy auth CDP connection close failed");
+        match self.backend {
+            ProxyAuthBackend::Cdp(browser) => {
+                if !browser.is_connected() {
+                    tracing::warn!(
+                        "the proxy login lost its connection to the browser before the session ended; \
+                         the proxy's password prompts were not answered after that"
+                    );
+                }
+                // Only a connection is closed: the browser is chromedriver's.
+                if let Err(error) = browser.close().await {
+                    tracing::debug!(%error, "proxy auth CDP connection close failed");
+                }
+            }
+            ProxyAuthBackend::Bidi { intercept, task } => {
+                task.abort();
+                if let Err(error) = intercept.remove().await {
+                    tracing::debug!(%error, "proxy auth BiDi intercept removal failed");
+                }
+            }
         }
     }
 }
@@ -303,8 +431,14 @@ mod tests {
     }
 
     #[test]
-    fn a_browser_that_is_not_chromium_wants_nothing() {
-        for browser in [Browser::Firefox, Browser::Safari, Browser::Remote] {
+    fn firefox_with_a_proxy_login_wants_the_sidecar_and_other_non_chromium_browsers_do_not() {
+        let mut firefox = login();
+        firefox.browser.kind = Browser::Firefox;
+        assert_eq!(
+            login_for(&firefox).expect("valid"),
+            Some(("alice".to_owned(), PASSWORD.to_owned()))
+        );
+        for browser in [Browser::Safari, Browser::InternetExplorer, Browser::Remote] {
             let mut config = login();
             config.browser.kind = browser;
             assert_eq!(login_for(&config).expect("valid"), None, "{browser}");

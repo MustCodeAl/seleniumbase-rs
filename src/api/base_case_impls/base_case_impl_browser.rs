@@ -12,6 +12,24 @@ fn product_from_user_agent(user_agent: &str) -> Option<String> {
     })
 }
 
+/// Derives a `Name/version` product string from WebDriver `capabilities`
+/// (`browserName` + `browserVersion`) when CDP and `User-Agent` do not yield one.
+fn product_from_capabilities(capabilities: &Value) -> Option<String> {
+    let name = capabilities["browserName"].as_str()?.trim();
+    let version = capabilities["browserVersion"].as_str()?.trim();
+    if name.is_empty() || version.is_empty() {
+        return None;
+    }
+    let display = if name.eq_ignore_ascii_case("safari") {
+        "Safari"
+    } else if name.eq_ignore_ascii_case("firefox") {
+        "Firefox"
+    } else {
+        name
+    };
+    Some(format!("{display}/{version}"))
+}
+
 /// The driver version in a session's capabilities, if it reports one.
 ///
 /// ChromeDriver reports `chrome.chromedriverVersion` and Edge's driver
@@ -122,18 +140,36 @@ impl BaseCase {
     /// Returns the CDP error if neither source gives a version, rather than an
     /// empty or made-up string.
     pub async fn browser_version(&self) -> Result<String, SeleniumBaseError> {
-        match self.browser_version_info().await {
-            Ok(info) => info["product"].as_str().map(str::to_owned).ok_or_else(|| {
-                SeleniumBaseError::unsupported("Browser.getVersion reported no product".to_owned())
-            }),
-            Err(cdp_error) => match self.user_agent().await {
-                Ok(user_agent) => product_from_user_agent(&user_agent).ok_or(cdp_error),
-                Err(ua_error) => {
-                    tracing::debug!(%ua_error, "user_agent fallback failed after Browser.getVersion error");
-                    Err(cdp_error)
+        let cdp_error = if self.session.pure_cdp_page().is_some() || self.session.has_devtools_channel() {
+            match self.browser_version_info().await {
+                Ok(info) => {
+                    return info["product"].as_str().map(str::to_owned).ok_or_else(|| {
+                        SeleniumBaseError::unsupported(
+                            "Browser.getVersion reported no product".to_owned(),
+                        )
+                    });
                 }
-            },
+                Err(error) => Some(error),
+            }
+        } else {
+            None
+        };
+        if let Ok(user_agent) = self.user_agent().await
+            && let Some(product) = product_from_user_agent(&user_agent)
+        {
+            return Ok(product);
         }
+        if let Ok(driver) = self.session.webdriver()
+            && let Ok(caps) = serde_json::to_value(driver.handle().capabilities())
+            && let Some(product) = product_from_capabilities(&caps)
+        {
+            return Ok(product);
+        }
+        Err(cdp_error.unwrap_or_else(|| {
+            SeleniumBaseError::unsupported(
+                "browser version could not be determined from user agent or capabilities".to_owned(),
+            )
+        }))
     }
 
     /// The browser's version number, such as `126.0.6478.126`, without the
@@ -311,6 +347,22 @@ mod tests_browser {
         assert_eq!(driver_version_from_capabilities(&chrome).as_deref(), Some("152.0.7977.64"));
         let edge = json!({ "msedge": { "msedgedriverVersion": "139.0.3405.86 (abc)" } });
         assert_eq!(driver_version_from_capabilities(&edge).as_deref(), Some("139.0.3405.86"));
+    }
+
+    #[test]
+    fn product_comes_from_capabilities_when_present() {
+        assert_eq!(
+            product_from_capabilities(&json!({ "browserName": "safari", "browserVersion": "18.2" })).as_deref(),
+            Some("Safari/18.2")
+        );
+        assert_eq!(
+            product_from_capabilities(&json!({ "browserName": "firefox", "browserVersion": "140.0" })).as_deref(),
+            Some("Firefox/140.0")
+        );
+        assert_eq!(
+            product_from_capabilities(&json!({ "browserName": "safari" })),
+            None
+        );
     }
 
     #[test]

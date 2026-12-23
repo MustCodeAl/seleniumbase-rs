@@ -473,3 +473,103 @@ fn browser_config_bridges_timezone_geolocation_platform_to_launch_options() {
     );
     assert_eq!(override_options.platform(), Some("Linux x86_64"));
 }
+
+#[test]
+fn multi_browser_kind_maps_to_browser_source_and_rejects_conflicts() {
+    for kind in [
+        BrowserKind::Edge,
+        BrowserKind::Brave,
+        BrowserKind::Opera,
+        BrowserKind::Vivaldi,
+        BrowserKind::Comet,
+        BrowserKind::ChromeForTesting,
+        BrowserKind::ChromeHeadlessShell,
+    ] {
+        let from_builder = built(LaunchOptions::builder().browser(kind));
+        assert_eq!(from_builder.source, BrowserSource::Kind(kind), "{kind}");
+        let config = BrowserConfig::builder()
+            .browser(kind)
+            .build()
+            .expect("valid config");
+        let from_config = built(LaunchOptions::builder().browser_config(&config));
+        assert_eq!(from_config.source, BrowserSource::Kind(kind), "{kind}");
+    }
+    assert!(
+        LaunchOptions::builder()
+            .browser(BrowserKind::Firefox)
+            .build()
+            .is_err()
+    );
+    assert!(
+        LaunchOptions::builder()
+            .browser(BrowserKind::Edge)
+            .executable_path("/opt/edge")
+            .build()
+            .is_err()
+    );
+    assert!(
+        LaunchOptions::builder()
+            .browser(BrowserKind::Edge)
+            .use_chromium(true)
+            .build()
+            .is_err()
+    );
+    assert!(
+        LaunchOptions::builder()
+            .browser(BrowserKind::Chromium)
+            .use_chromium(true)
+            .build()
+            .is_ok()
+    );
+}
+
+#[test]
+fn crx_and_zip_extension_archives_unpack_if_missing_and_enable_debugging() {
+    use crate::base::extensions::SBASE_EXT_BYTES;
+    use crate::base::options::ExtensionArchive;
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let zip_path = tmp.path().join("sbase.zip");
+    std::fs::write(&zip_path, SBASE_EXT_BYTES).expect("write zip");
+
+    let crx_path = tmp.path().join("sbase.crx");
+    let mut crx = Vec::new();
+    crx.extend_from_slice(b"Cr24");
+    crx.extend_from_slice(&3u32.to_le_bytes());
+    crx.extend_from_slice(&4u32.to_le_bytes());
+    crx.extend_from_slice(b"hdr!");
+    crx.extend_from_slice(SBASE_EXT_BYTES);
+    std::fs::write(&crx_path, &crx).expect("write crx3");
+
+    let zip_archive = ExtensionArchive::try_new(&zip_path).expect("valid zip archive");
+    let crx_archive = ExtensionArchive::try_new(&crx_path).expect("valid crx archive");
+    let options = built(
+        LaunchOptions::builder()
+            .extension_archive(zip_archive.clone())
+            .extension_archive(crx_archive.clone()),
+    );
+    let args = options.browser_args(tmp.path());
+    assert!(
+        args.iter()
+            .any(|arg| arg == "--enable-unsafe-extension-debugging"),
+        "{args:?}"
+    );
+
+    let unpacked = super::unpack_extension_archives(&[zip_archive, crx_archive], tmp.path())
+        .expect("unpacks zip and crx3");
+    assert_eq!(unpacked.len(), 2);
+    for dir in &unpacked {
+        assert!(dir.join("manifest.json").is_file(), "{}", dir.display());
+    }
+    // Re-running with manifest.json already present skips re-extracting.
+    let marker = unpacked[0].join("keep.txt");
+    std::fs::write(&marker, "cached").expect("write marker");
+    let again = super::unpack_extension_archives(
+        &[ExtensionArchive::try_new(&zip_path).expect("valid zip archive")],
+        tmp.path(),
+    )
+    .expect("reuses extracted dir");
+    assert_eq!(again[0], unpacked[0]);
+    assert!(marker.is_file());
+    assert!(super::crx_zip_payload(b"Cr24\x09\x00\x00\x00").is_err());
+}

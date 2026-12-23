@@ -126,12 +126,8 @@ impl FirefoxBidiOptionsBuilder {
     /// # Errors
     ///
     /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if a
-    /// configured proxy or PAC URL fails to parse or carries credentials that
-    /// Firefox preferences cannot represent.
-    pub fn browser_config(
-        mut self,
-        config: &BrowserConfig,
-    ) -> Result<Self, SeleniumBaseError> {
+    /// configured proxy or PAC URL fails to parse.
+    pub fn browser_config(mut self, config: &BrowserConfig) -> Result<Self, SeleniumBaseError> {
         let launch = &config.browser;
         self.inner.headless = launch.headless;
         if let Some(path) = &launch.executable_path {
@@ -144,7 +140,10 @@ impl FirefoxBidiOptionsBuilder {
             self.inner.debugging_port = port;
         }
         if let Some(size) = launch.window_size {
-            push_unique(&mut self.inner.extra_args, format!("--width={}", size.width));
+            push_unique(
+                &mut self.inner.extra_args,
+                format!("--width={}", size.width),
+            );
             push_unique(
                 &mut self.inner.extra_args,
                 format!("--height={}", size.height),
@@ -163,20 +162,10 @@ impl FirefoxBidiOptionsBuilder {
         let mut base_prefs = firefox_preferences(launch.switches_on());
         if let Some(proxy) = &launch.proxy.server {
             let proxy: ProxyAddress = proxy.parse()?;
-            if proxy.credentials().is_some() {
-                return Err(SeleniumBaseError::invalid_config(
-                    crate::base::config::FIREFOX_PROXY_LOGIN,
-                ));
-            }
             base_prefs.extend(proxy.firefox_preferences(&launch.proxy.bypass_list));
         }
         if let Some(pac) = &launch.proxy.pac_url {
             let pac: PacUrl = pac.parse()?;
-            if pac.credentials().is_some() {
-                return Err(SeleniumBaseError::invalid_config(
-                    crate::base::config::FIREFOX_PROXY_LOGIN,
-                ));
-            }
             base_prefs.extend(pac.firefox_preferences());
         }
         if let Some(agent) = &launch.user_agent {
@@ -285,10 +274,10 @@ mod tests {
         let config = BrowserConfig::builder()
             .browser(Browser::Firefox)
             .headless(true)
-            .executable_path("/usr/bin/firefox")
+            .browser_binary_path("/usr/bin/firefox")
             .user_data_dir("/tmp/ff-profile")
             .remote_debug_port(9229)
-            .window_size(WindowSize::try_new(1280, 720).expect("valid window size"))
+            .window_size(WindowSize::new(1280, 720))
             .incognito(true)
             .block_images(true)
             .disable_js(true)
@@ -327,15 +316,19 @@ mod tests {
     }
 
     #[test]
-    fn browser_config_rejects_authenticated_proxy_for_firefox() {
+    fn browser_config_strips_credentials_from_firefox_proxy_prefs() {
         let config = BrowserConfig::builder()
             .browser(Browser::Firefox)
-            .proxy("user:pass@proxy.internal:8080")
+            .proxy("user:hunter2@proxy.internal:8080")
             .build()
             .expect("valid config");
 
-        let error = FirefoxBidiOptions::browser_config(&config)
-            .expect_err("authenticated proxy rejected for Firefox prefs");
-        assert!(error.to_string().contains("Chrome or Edge"), "{error}");
+        let opts = FirefoxBidiOptions::browser_config(&config)
+            .expect("authenticated proxy is allowed for BiDi auth");
+        assert_eq!(opts.prefs()["network.proxy.type"], json!(1));
+        assert_eq!(opts.prefs()["network.proxy.http"], json!("proxy.internal"));
+        assert_eq!(opts.prefs()["network.proxy.http_port"], json!(8080));
+        let rendered = serde_json::to_string(opts.prefs()).expect("serializes");
+        assert!(!rendered.contains("hunter2"), "{rendered}");
     }
 }

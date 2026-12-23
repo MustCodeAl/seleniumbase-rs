@@ -14,7 +14,8 @@ use super::layers::{AssembledOptions, Layer, Layers, ProxySpec};
 use super::types::{BrowserSource, ProfileMode, Proxy, Redacted, WorkerOverrides};
 use crate::base::config::BrowserConfig;
 use crate::base::options::{
-    DeviceMetrics, LaunchSwitch, PacUrl, ProxyBypassList, VirtualDisplay, WebRtcPolicy,
+    DeviceMetrics, ExtensionArchive, LaunchSwitch, PacUrl, ProxyBypassList, VirtualDisplay,
+    WebRtcPolicy,
 };
 #[cfg(feature = "plugins")]
 use crate::base::plugin_convert as convert;
@@ -75,6 +76,9 @@ pub struct LaunchOptions {
     pub(crate) extra_args: Vec<String>,
     /// Unpacked extension folders, loaded over the protocol once the browser runs.
     pub(crate) extensions: Vec<PathBuf>,
+    /// Packed `.zip`/`.crx` extension archives unpacked into the launch profile
+    /// if missing and loaded via `Extensions.loadUnpacked`.
+    pub(crate) extension_archives: Vec<ExtensionArchive>,
     /// Preferences written into the profile before the browser starts.
     pub(crate) prefs: Map<String, Value>,
     /// `--host-resolver-rules` entries, joined into the one switch Chrome reads.
@@ -145,6 +149,7 @@ impl LaunchOptions {
             shield_webrtc: a.shield_webrtc,
             extra_args: a.extra_args,
             extensions: a.extensions,
+            extension_archives: a.extension_archives,
             prefs: a.prefs,
             host_resolver_rules: a.host_resolver_rules,
             worker_init_scripts: a.worker_init_scripts,
@@ -476,7 +481,7 @@ impl LaunchOptions {
         }
         args.extend(super::switches::switch_arguments(&self.switches, headless));
 
-        if !self.extensions.is_empty() {
+        if !self.extensions.is_empty() || !self.extension_archives.is_empty() {
             // Branded Chrome ignores `--load-extension` since version 137; this
             // switch lets `Extensions.loadUnpacked` load them instead.
             args.push("--enable-unsafe-extension-debugging".to_owned());
@@ -519,6 +524,12 @@ impl LaunchOptions {
                         )
                     })
             }
+            BrowserSource::Kind(kind) => crate::base::binaries::locate(*kind).ok_or_else(|| {
+                SeleniumBaseError::browser_launch(
+                    kind.as_str(),
+                    format!("no {kind} binary was found; install it or set executable_path"),
+                )
+            }),
             BrowserSource::Chrome => find_system_chrome().ok_or_else(|| {
                 SeleniumBaseError::browser_launch(
                     "google-chrome",
@@ -842,6 +853,18 @@ impl LaunchOptionsBuilder {
         self
     }
 
+    /// Selects which Chromium-based browser kind (`Chrome`, `Chromium`, `Edge`,
+    /// `Brave`, `Opera`, `Vivaldi`, `Comet`, `ChromeForTesting`,
+    /// `ChromeHeadlessShell`) to locate via [`crate::base::binaries::locate`].
+    ///
+    /// Non-Chromium kinds (`Firefox`, `Safari`, `InternetExplorer`, `Remote`)
+    /// are rejected by [`build`](Self::build).
+    #[must_use]
+    pub fn browser(mut self, browser: crate::base::kind::Browser) -> Self {
+        self.given.set.browser = Some(browser);
+        self
+    }
+
     /// Prefers Chromium over Google Chrome when locating the browser.
     /// `use_chromium(false)` keeps Chrome even when a
     /// [`browser_config`](Self::browser_config) names Chromium.
@@ -988,6 +1011,18 @@ impl LaunchOptionsBuilder {
     #[must_use]
     pub fn extension(mut self, dir: impl Into<PathBuf>) -> Self {
         self.given.set.extensions.push(dir.into());
+        self
+    }
+
+    /// Loads a packed `.zip` or `.crx` extension archive once the browser runs.
+    ///
+    /// Unpacks the archive into the launch profile directory if not already
+    /// extracted, then loads it over `Extensions.loadUnpacked`.
+    #[must_use]
+    pub fn extension_archive(mut self, archive: ExtensionArchive) -> Self {
+        if !self.given.set.extension_archives.contains(&archive) {
+            self.given.set.extension_archives.push(archive);
+        }
         self
     }
 

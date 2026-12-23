@@ -7,47 +7,60 @@ const IGNORED_ERROR_SOURCES: [&str; 2] = [
     "//cdnjs.cloudflare.com/ajax/libs/underscore",
 ];
 
+/// Whether a browser log message comes from a third-party library ignored by
+/// `assert_no_js_errors`.
+fn is_ignored_error_source(message: &str) -> bool {
+    IGNORED_ERROR_SOURCES
+        .iter()
+        .any(|source| message.contains(source))
+}
+
 /// The `SEVERE` browser log entries that count as JavaScript errors.
 fn severe_js_errors(entries: &[thirtyfour::BrowserLogEntry]) -> Vec<&thirtyfour::BrowserLogEntry> {
     entries
         .iter()
         .filter(|entry| entry.level == "SEVERE")
-        .filter(|entry| {
-            !IGNORED_ERROR_SOURCES
-                .iter()
-                .any(|source| entry.message.contains(source))
-        })
+        .filter(|entry| !is_ignored_error_source(&entry.message))
         .collect()
 }
 
 impl BaseCase {
-    /// Captures the current page as a PDF using CDP `Page.printToPDF`.
+    /// Captures the current page as a PDF using CDP `Page.printToPDF` on
+    /// Chromium sessions, or WebDriver BiDi `browsingContext.print` on
+    /// non-DevTools BiDi sessions (such as Firefox BiDi).
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Unsupported`] if the session has no CDP
-    /// connection or the response has no PDF data, and an I/O error if the file
-    /// cannot be written.
+    /// Returns [`ErrorKind::Unsupported`] if the session has neither CDP nor
+    /// WebDriver BiDi, or the response has no PDF data, and an I/O error if the
+    /// file cannot be written.
     pub async fn print_to_pdf(&self, filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
-        let response = self
-            .session
-            .execute_cdp_with_params(
-                "Page.printToPDF",
-                serde_json::json!({
-                    "printBackground": true,
-                    "preferCSSPageSize": true,
-                }),
-            )
-            .await?;
+        let bytes = if !self.session.has_devtools_channel() && self.session.has_bidi_endpoint() {
+            self.session.bidi_print().await?
+        } else {
+            let response = self
+                .session
+                .execute_cdp_with_params(
+                    "Page.printToPDF",
+                    serde_json::json!({
+                        "printBackground": true,
+                        "preferCSSPageSize": true,
+                    }),
+                )
+                .await?;
 
-        let data = response
-            .get("data")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| SeleniumBaseError::unsupported("PDF data missing from CDP response".to_owned()))?;
+            let data = response
+                .get("data")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| {
+                    SeleniumBaseError::unsupported("PDF data missing from CDP response".to_owned())
+                })?;
 
-        let bytes = BASE64_STANDARD
-            .decode(data)
-            .map_err(|e| SeleniumBaseError::unsupported(format!("Failed to decode PDF: {e:#}")).with_source(e))?;
+            BASE64_STANDARD.decode(data).map_err(|e| {
+                SeleniumBaseError::unsupported(format!("Failed to decode PDF: {e:#}"))
+                    .with_source(e)
+            })?
+        };
 
         tokio::fs::write(filename, bytes).await?;
         Ok(())
@@ -174,16 +187,16 @@ impl BaseCase {
 
     /// Asserts that the browser reported no severe JavaScript errors.
     ///
-    /// This reads (and so clears) the browser's log, like Python SeleniumBase's
-    /// `assert_no_js_errors`, and counts only entries of level `SEVERE`:
-    /// uncaught exceptions, failed resource loads and `console.error`. A message
-    /// that merely contains the word "error" is not one.
+    /// This reads (and so clears) the browser's log on Chromium, drains the
+    /// session's BiDi `log.entryAdded` error buffer on non-DevTools BiDi
+    /// sessions (such as Firefox BiDi), or inspects the page error buffer on
+    /// direct CDP attachments, matching Python SeleniumBase's
+    /// `assert_no_js_errors`.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::AssertionFailed`] listing the errors, or a
-    /// WebDriver error if the browser has no log to read (only Chromium-based
-    /// browsers do).
+    /// WebDriver error if the browser has neither a `/log` endpoint nor BiDi.
     pub async fn assert_no_js_errors(&self) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.session.pure_cdp_page() {
             // A direct CDP attachment has no driver log: the page's own errors.
@@ -193,18 +206,28 @@ impl BaseCase {
             return Ok(());
         }
 
-        let entries = self.session.webdriver()?.browser_log().await?;
-        let errors = severe_js_errors(&entries);
+        let errors: Vec<String> = if !self.session.has_devtools_channel()
+            && self.session.has_bidi_endpoint()
+        {
+            self.session
+                .bidi_drain_js_errors()
+                .await?
+                .into_iter()
+                .filter(|msg| !is_ignored_error_source(msg))
+                .collect()
+        } else {
+            let entries = self.session.webdriver()?.browser_log().await?;
+            severe_js_errors(&entries)
+                .into_iter()
+                .map(|entry| entry.message.clone())
+                .collect()
+        };
         if errors.is_empty() {
             let message = demo::label_message("ASSERT NO JS ERRORS");
             self.demo_assert_success(&message, Some(&Selector::css("html"))).await;
             return Ok(());
         }
-        let listed = errors
-            .iter()
-            .map(|entry| entry.message.as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
+        let listed = errors.join("\n");
         let url = match self.session.webdriver()?.current_url().await {
             Ok(url) => url.to_string(),
             Err(_) => "the page".to_owned(),

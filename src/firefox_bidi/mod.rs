@@ -90,7 +90,11 @@ pub(crate) fn resource_type_from_bidi(
     if url.starts_with("ws://") || url.starts_with("wss://") {
         return ResourceType::WebSocket;
     }
-    match destination.unwrap_or_default().to_ascii_lowercase().as_str() {
+    match destination
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "document" | "iframe" | "frame" | "fencedframe" => ResourceType::Document,
         "style" | "stylesheet" => ResourceType::Stylesheet,
         "image" => ResourceType::Image,
@@ -941,9 +945,9 @@ impl FirefoxBidiBrowser {
 }
 
 fn decode_bidi_base64(res: &Value, command: &str) -> Result<Vec<u8>, SeleniumBaseError> {
-    let data = res["data"]
-        .as_str()
-        .ok_or_else(|| SeleniumBaseError::cdp_driver(format!("{command} returned no base64 data")))?;
+    let data = res["data"].as_str().ok_or_else(|| {
+        SeleniumBaseError::cdp_driver(format!("{command} returned no base64 data"))
+    })?;
     base64::engine::general_purpose::STANDARD
         .decode(data)
         .map_err(|error| {
@@ -1139,19 +1143,84 @@ mod tests {
     #[test]
     fn parse_bidi_request_maps_destination_and_initiator_to_resource_type() {
         for (destination, initiator, url, expected) in [
-            (Some("document"), None, "https://a.test/", ResourceType::Document),
-            (Some("iframe"), None, "https://a.test/frame", ResourceType::Document),
-            (Some("style"), None, "https://a.test/app.css", ResourceType::Stylesheet),
-            (Some("stylesheet"), None, "https://a.test/app.css", ResourceType::Stylesheet),
-            (Some("image"), None, "https://a.test/logo.png", ResourceType::Image),
-            (Some("audio"), None, "https://a.test/a.mp3", ResourceType::Media),
-            (Some("video"), None, "https://a.test/v.mp4", ResourceType::Media),
-            (Some("font"), None, "https://a.test/f.woff2", ResourceType::Font),
-            (Some("script"), None, "https://a.test/app.js", ResourceType::Script),
-            (Some("worker"), None, "https://a.test/sw.js", ResourceType::Script),
-            (Some("fetch"), None, "https://a.test/api", ResourceType::Fetch),
-            (Some(""), Some("xmlhttprequest"), "https://a.test/xhr", ResourceType::Xhr),
-            (Some(""), Some("fetch"), "https://a.test/api", ResourceType::Fetch),
+            (
+                Some("document"),
+                None,
+                "https://a.test/",
+                ResourceType::Document,
+            ),
+            (
+                Some("iframe"),
+                None,
+                "https://a.test/frame",
+                ResourceType::Document,
+            ),
+            (
+                Some("style"),
+                None,
+                "https://a.test/app.css",
+                ResourceType::Stylesheet,
+            ),
+            (
+                Some("stylesheet"),
+                None,
+                "https://a.test/app.css",
+                ResourceType::Stylesheet,
+            ),
+            (
+                Some("image"),
+                None,
+                "https://a.test/logo.png",
+                ResourceType::Image,
+            ),
+            (
+                Some("audio"),
+                None,
+                "https://a.test/a.mp3",
+                ResourceType::Media,
+            ),
+            (
+                Some("video"),
+                None,
+                "https://a.test/v.mp4",
+                ResourceType::Media,
+            ),
+            (
+                Some("font"),
+                None,
+                "https://a.test/f.woff2",
+                ResourceType::Font,
+            ),
+            (
+                Some("script"),
+                None,
+                "https://a.test/app.js",
+                ResourceType::Script,
+            ),
+            (
+                Some("worker"),
+                None,
+                "https://a.test/sw.js",
+                ResourceType::Script,
+            ),
+            (
+                Some("fetch"),
+                None,
+                "https://a.test/api",
+                ResourceType::Fetch,
+            ),
+            (
+                Some(""),
+                Some("xmlhttprequest"),
+                "https://a.test/xhr",
+                ResourceType::Xhr,
+            ),
+            (
+                Some(""),
+                Some("fetch"),
+                "https://a.test/api",
+                ResourceType::Fetch,
+            ),
             (Some(""), None, "wss://a.test/ws", ResourceType::WebSocket),
             (None, None, "https://a.test/unknown", ResourceType::Other),
         ] {
@@ -1207,7 +1276,11 @@ mod tests {
         let png = browser.capture_full_screenshot("ctx-1").await.unwrap();
         assert_eq!(png, b"\x89PNG");
         browser
-            .set_permission("geolocation", BidiPermissionState::Granted, "https://example.com")
+            .set_permission(
+                "geolocation",
+                BidiPermissionState::Granted,
+                "https://example.com",
+            )
             .await
             .unwrap();
         let uc = browser.create_user_context().await.unwrap();
@@ -1272,7 +1345,11 @@ mod tests {
         let handle = browser.apply_policy(&policy).await.unwrap();
 
         for (id, url, dest) in [
-            ("req-ad", "https://pagead2.googlesyndication.com/ad.js", "script"),
+            (
+                "req-ad",
+                "https://pagead2.googlesyndication.com/ad.js",
+                "script",
+            ),
             ("req-img", "https://example.com/hero.png", "image"),
             ("req-doc", "https://example.com/index.html", "document"),
         ] {

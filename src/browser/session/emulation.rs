@@ -227,6 +227,23 @@ pub(super) fn mobile_commands(config: &BrowserConfig) -> Vec<(&'static str, Valu
 /// 3. `Emulation.setUserAgentOverride`
 pub(super) fn launch_emulation_commands(config: &BrowserConfig) -> Vec<(&'static str, Value)> {
     if !config.browser.kind.is_chromium_based() {
+        let has_tz_or_geo = config.timezone().is_some() || config.geolocation().is_some();
+        if config.platform().is_some() {
+            tracing::warn!(
+                browser = %config.browser.kind,
+                "platform override needs a Chromium browser; {} ignores it",
+                config.browser.kind
+            );
+        }
+        if has_tz_or_geo
+            && !(config.browser.kind == crate::base::kind::Browser::Firefox && config.session.bidi)
+        {
+            tracing::warn!(
+                browser = %config.browser.kind,
+                "timezone/geolocation launch overrides require Chromium DevTools or Firefox BiDi; {} ignores them",
+                config.browser.kind
+            );
+        }
         return Vec::new();
     }
     let mut commands = Vec::new();

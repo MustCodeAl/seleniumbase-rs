@@ -76,11 +76,6 @@ pub struct BrowserConfig {
     pub plugins: BrowserPlugins,
 }
 
-/// What Firefox is told when its proxy has a login: only Chromium browsers can
-/// answer the proxy's challenge.
-pub(crate) const FIREFOX_PROXY_LOGIN: &str = "Chrome or Edge is required when using a proxy server that has authentication! \
-     (If using a proxy server without auth, Chrome, Edge, or Firefox may be used.)";
-
 /// `timeout` in whole seconds, rounded up: the WebDriver client and
 /// `BaseCase` take seconds.
 pub(crate) fn whole_seconds(timeout: std::time::Duration) -> u64 {
@@ -217,27 +212,26 @@ impl BrowserConfig {
     /// assert!(no_port.validate().is_err());
     /// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
     /// ```
+    /// Validates the proxy, PAC URL, and remote WebDriver settings.
+    ///
+    /// Authenticated proxies on Firefox are allowed and answered over
+    /// WebDriver BiDi (`network.authRequired` -> `network.continueWithAuth`).
     pub fn validate(&self) -> Result<(), SeleniumBaseError> {
         use crate::base::options::{PacUrl, ProxyAddress};
-        let proxy = self
+        let _proxy = self
             .browser
             .proxy
             .server
             .as_deref()
             .map(str::parse::<ProxyAddress>)
             .transpose()?;
-        let pac = self
+        let _pac = self
             .browser
             .proxy
             .pac_url
             .as_deref()
             .map(str::parse::<PacUrl>)
             .transpose()?;
-        let has_login = proxy.is_some_and(|proxy| proxy.credentials().is_some())
-            || pac.is_some_and(|pac| pac.credentials().is_some());
-        if has_login && self.browser.kind == Browser::Firefox {
-            return Err(SeleniumBaseError::invalid_config(FIREFOX_PROXY_LOGIN));
-        }
         if self.browser.kind == Browser::Remote {
             if self.session.capabilities.is_empty() {
                 return Err(SeleniumBaseError::invalid_config(
@@ -1167,6 +1161,42 @@ impl BrowserConfigBuilder {
     /// Capabilities to add to the session's (`--cap-string`, `--cap-file`).
     pub fn capabilities(mut self, capabilities: CapabilityOverrides) -> Self {
         self.config.session.capabilities = capabilities;
+        self
+    }
+
+    /// Enables `safari:automaticInspection` for Safari WebDriver sessions.
+    pub fn safari_automatic_inspection(mut self) -> Self {
+        self.config
+            .session
+            .capabilities
+            .set("safari:automaticInspection", serde_json::json!(true));
+        self
+    }
+
+    /// Enables `safari:automaticProfiling` for Safari WebDriver sessions.
+    pub fn safari_automatic_profiling(mut self) -> Self {
+        self.config
+            .session
+            .capabilities
+            .set("safari:automaticProfiling", serde_json::json!(true));
+        self
+    }
+
+    /// Enables `safari:useSimulator` to target the iOS Simulator in Safari WebDriver sessions.
+    pub fn safari_use_simulator(mut self) -> Self {
+        self.config
+            .session
+            .capabilities
+            .set("safari:useSimulator", serde_json::json!(true));
+        self
+    }
+
+    /// Enables `safari:diagnose` diagnostic logging for Safari WebDriver sessions.
+    pub fn safari_diagnose(mut self) -> Self {
+        self.config
+            .session
+            .capabilities
+            .set("safari:diagnose", serde_json::json!(true));
         self
     }
 

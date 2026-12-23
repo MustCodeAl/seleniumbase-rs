@@ -2,6 +2,7 @@
 //! browser family.
 
 use serde_json::{Value, json};
+use thirtyfour::CapabilitiesHelper as _;
 use thirtyfour::common::capabilities::chromium::ChromiumLikeCapabilities;
 use thirtyfour::prelude::DesiredCapabilities;
 
@@ -64,7 +65,7 @@ fn browser_capabilities(
         Browser::Remote => thirtyfour::Capabilities::new(),
         Browser::Safari => {
             let mut caps = DesiredCapabilities::safari();
-            apply_generic_capabilities(&mut caps, config)?;
+            apply_safari_capabilities(&mut caps, config)?;
             caps.into()
         }
         Browser::InternetExplorer => {
@@ -104,10 +105,83 @@ fn apply_generic_capabilities(
     Ok(())
 }
 
+/// Known Safari WebDriver extension capability keys forwarded to `safaridriver`.
+#[cfg(test)]
+pub(super) const SAFARI_CAPABILITY_KEYS: [&str; 4] = [
+    "safari:automaticInspection",
+    "safari:automaticProfiling",
+    "safari:useSimulator",
+    "safari:diagnose",
+];
+
+/// Configures Safari capabilities and warns on launch options `safaridriver` ignores.
+fn apply_safari_capabilities(
+    caps: &mut thirtyfour::SafariCapabilities,
+    config: &BrowserConfig,
+) -> Result<(), SeleniumBaseError> {
+    apply_generic_capabilities(caps, config)?;
+    let launch = &config.browser;
+    if launch.headless {
+        tracing::warn!("Safari WebDriver has no headless mode; ignoring headless=true");
+    }
+    if launch.executable_path.is_some() {
+        tracing::warn!("Safari WebDriver ignores executable_path");
+    }
+    if launch.user_data_dir.is_some() {
+        tracing::warn!("Safari WebDriver ignores user_data_dir");
+    }
+    if launch.user_agent.is_some() {
+        tracing::warn!("Safari WebDriver ignores user_agent");
+    }
+    if launch.lang.is_some() {
+        tracing::warn!("Safari WebDriver ignores lang");
+    }
+    if launch.proxy.server.is_some() || launch.proxy.pac_url.is_some() {
+        tracing::warn!("Safari WebDriver ignores proxy/PAC settings");
+    }
+    if !launch.extensions.is_empty() || !config.session.extension_archives.is_empty() {
+        tracing::warn!("Safari WebDriver ignores browser extensions");
+    }
+    if launch.ad_block {
+        tracing::warn!("Safari WebDriver ignores ad_block");
+    }
+    if launch.mobile || launch.device_metrics.is_some() {
+        tracing::warn!(
+            "Safari WebDriver ignores mobile/device_metrics; use safari_use_simulator() to target iOS Simulator"
+        );
+    }
+    for switch in launch.switches_on() {
+        tracing::warn!(?switch, "Safari WebDriver ignores launch switch");
+    }
+    Ok(())
+}
+
+fn has_proxy_login(config: &BrowserConfig) -> bool {
+    let proxy_login = config
+        .browser
+        .proxy
+        .server
+        .as_deref()
+        .and_then(|s| s.parse::<crate::base::options::ProxyAddress>().ok())
+        .is_some_and(|p| p.credentials().is_some());
+    let pac_login = config
+        .browser
+        .proxy
+        .pac_url
+        .as_deref()
+        .and_then(|s| s.parse::<crate::base::options::PacUrl>().ok())
+        .is_some_and(|p| p.credentials().is_some());
+    proxy_login || pac_login
+}
+
 /// Firefox's `moz:firefoxOptions` and page load strategy from the settings: the
 /// headless flag, the browser program, the profile folder (`-profile`, from
 /// `user_data_dir`), the arguments, and the preferences, among them the user
 /// agent and the language as Python SeleniumBase sets them.
+///
+/// Automatically enables WebDriver BiDi (`webSocketUrl: true`) when a proxy or
+/// PAC URL carries credentials so `ProxyAuthSidecar` can answer `407` challenges
+/// via `network.continueWithAuth`.
 fn apply_firefox_capabilities(
     caps: &mut thirtyfour::FirefoxCapabilities,
     config: &BrowserConfig,
@@ -117,6 +191,9 @@ fn apply_firefox_capabilities(
         caps.set_firefox_binary(&binary.to_string_lossy())?;
     }
     apply_generic_capabilities(caps, config)?;
+    if !config.session.bidi && has_proxy_login(config) {
+        caps.enable_bidi()?;
+    }
     let preferences = firefox_preferences_for(config)?;
     if !preferences.is_empty() {
         let preferences: thirtyfour::common::capabilities::firefox::FirefoxPreferences =
@@ -158,11 +235,9 @@ fn add_firefox_arguments(
 /// Firefox ignores it.
 fn warn_about_chromium_only_switches(launch: &BrowserSettings) {
     for switch in [
-        LaunchSwitch::DarkMode,
         LaunchSwitch::Guest,
         LaunchSwitch::DisableWebSecurity,
         LaunchSwitch::Swiftshader,
-        LaunchSwitch::DisableGpu,
     ] {
         if launch.has(switch) {
             tracing::warn!("{switch:?} needs a Chromium browser; Firefox ignores it");
@@ -174,10 +249,13 @@ fn warn_about_chromium_only_switches(launch: &BrowserSettings) {
 /// the user agent and the language, with the preferences named outright in the
 /// Firefox settings over them.
 ///
+/// Proxy/PAC credentials are stripped from Firefox preferences and answered
+/// over WebDriver BiDi (`network.authRequired` -> `network.continueWithAuth`).
+///
 /// # Errors
 ///
 /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for a proxy or PAC address that
-/// does not parse, or that carries a login, which Firefox cannot be given.
+/// does not parse.
 fn firefox_preferences_for(
     config: &BrowserConfig,
 ) -> Result<serde_json::Map<String, Value>, SeleniumBaseError> {
@@ -185,20 +263,10 @@ fn firefox_preferences_for(
     let mut from_settings = firefox_preferences(launch.switches_on());
     if let Some(proxy) = &config.browser.proxy.server {
         let proxy: crate::base::options::ProxyAddress = proxy.parse()?;
-        if proxy.credentials().is_some() {
-            return Err(SeleniumBaseError::invalid_config(
-                crate::base::config::FIREFOX_PROXY_LOGIN,
-            ));
-        }
         from_settings.extend(proxy.firefox_preferences(&launch.proxy.bypass_list));
     }
     if let Some(pac) = &config.browser.proxy.pac_url {
         let pac: crate::base::options::PacUrl = pac.parse()?;
-        if pac.credentials().is_some() {
-            return Err(SeleniumBaseError::invalid_config(
-                crate::base::config::FIREFOX_PROXY_LOGIN,
-            ));
-        }
         from_settings.extend(pac.firefox_preferences());
     }
     if let Some(agent) = &config.browser.user_agent {
@@ -249,11 +317,16 @@ mod capability_tests {
     use super::*;
     use crate::base::options::{CapabilityOverrides, FirefoxOptions, PageLoadStrategy, WindowSize};
 
-    /// `prefs` without the preferences that name the downloads folder.
+    /// `prefs` without the default Firefox preferences applied to every session
+    /// (downloads folder, helper-app silent save, and signon/breach-alert suppression).
     fn without_downloads(prefs: &Value) -> Value {
         let mut rest = prefs.clone();
         if let Some(map) = rest.as_object_mut() {
-            map.retain(|name, _| !name.starts_with("browser.download."));
+            map.retain(|name, _| {
+                !name.starts_with("browser.download.")
+                    && !name.starts_with("browser.helperApps.")
+                    && !name.starts_with("signon.")
+            });
         }
         rest
     }
@@ -510,7 +583,7 @@ mod capability_tests {
     }
 
     #[test]
-    fn firefox_with_a_proxy_login_is_refused_with_pythons_message() {
+    fn firefox_with_a_proxy_login_auto_enables_bidi_without_leaking_credentials() {
         for config in [
             BrowserConfig::builder()
                 .browser(Browser::Firefox)
@@ -523,12 +596,47 @@ mod capability_tests {
                 .build()
                 .expect("a valid config"),
         ] {
-            let error = session_capabilities(&config).unwrap_err().to_string();
-            assert!(
-                error.contains("Chrome or Edge is required when using a proxy server"),
-                "{error}"
-            );
-            assert!(!error.contains("hunter2"), "{error}");
+            let caps = caps_json(&config);
+            assert_eq!(caps.get("webSocketUrl"), Some(&json!(true)), "{caps}");
+            let serialized = caps.to_string();
+            assert!(!serialized.contains("hunter2"), "{serialized}");
+        }
+    }
+
+    #[test]
+    fn firefox_maps_dark_mode_disable_gpu_password_prompts_and_downloads() {
+        let config = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .dark_mode(true)
+            .disable_gpu(true)
+            .build()
+            .expect("a valid config");
+        let caps = caps_json(&config);
+        let prefs = &caps["moz:firefoxOptions"]["prefs"];
+        assert_eq!(prefs["layout.css.prefers-color-scheme.content-override"], 0);
+        assert_eq!(prefs["ui.systemUsesDarkTheme"], 1);
+        assert_eq!(prefs["layers.acceleration.disabled"], true);
+        assert_eq!(prefs["gfx.webrender.software"], true);
+        assert_eq!(prefs["signon.rememberSignons"], false);
+        assert_eq!(prefs["signon.management.page.breach-alerts.enabled"], false);
+        assert_eq!(prefs["browser.download.alwaysOpenPanel"], false);
+        assert_eq!(prefs["browser.helperApps.alwaysAsk.force"], false);
+    }
+
+    #[test]
+    fn safari_exposes_vendor_capabilities_without_error() {
+        let config = BrowserConfig::builder()
+            .browser(Browser::Safari)
+            .safari_automatic_inspection()
+            .safari_automatic_profiling()
+            .safari_use_simulator()
+            .safari_diagnose()
+            .headless(true)
+            .build()
+            .expect("a valid config");
+        let caps = caps_json(&config);
+        for key in SAFARI_CAPABILITY_KEYS {
+            assert_eq!(caps.get(key), Some(&json!(true)), "{key}: {caps}");
         }
     }
 

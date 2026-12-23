@@ -123,6 +123,11 @@ impl CapabilityOverrides {
         self.0.get(key)
     }
 
+    /// Inserts or replaces the capability named `key`.
+    pub fn set(&mut self, key: impl Into<String>, value: Value) {
+        self.0.insert(key.into(), value);
+    }
+
     /// The names of the capabilities.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         self.0.keys().map(String::as_str)

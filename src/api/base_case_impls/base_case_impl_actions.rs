@@ -81,7 +81,9 @@ impl BaseCase {
 
         let mut rng = Rng::from_entropy();
 
-        if let Some((left, top, width, height)) = rect {
+        if (self.session.pure_cdp_page().is_some() || self.session.has_devtools_channel())
+            && let Some((left, top, width, height)) = rect
+        {
             // Aim slightly off-center inside the element bounds to avoid robotic exact-center clicks.
             let pad_x = (width * HUMAN_CLICK_JITTER_RATIO).min(HUMAN_CLICK_MAX_JITTER_PX);
             let pad_y = (height * HUMAN_CLICK_JITTER_RATIO).min(HUMAN_CLICK_MAX_JITTER_PX);
