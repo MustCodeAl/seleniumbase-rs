@@ -124,7 +124,9 @@ let title = page.title().await?;
 | `setCookie({ name, value, domain or url, path, secure, httpOnly, expires })` with literal values | `page.cookies().set(&[Cookie::new(name, value).domain(...)...])` |
 | `setDefaultTimeout(ms)` | `let page = page.with_timeout(...)` |
 | `keyboard.press(key)`, `keyboard.type(text)`, `keyboard.sendCharacter(text)` | `page.keyboard().press(Key::...)`, `.type_text(text)`, `.insert_text(text)` |
-| `mouse.click(x, y)`, `mouse.dblclick(x, y)`, `mouse.move(x, y)` (literal numbers) | `page.mouse().click(Point::new(x, y))`, `double_click`, `move_to` |
+| `mouse.click(x, y)`, `dblclick`, `move`, `down`, `up`, `wheel` | `page.mouse().click(Point::new(x, y))`, `double_click`, `move_to`, `down(pt, Button::...)`, `up(...)`, `wheel(pt, dx, dy)` |
+| `addScriptTag`, `addStyleTag` | `page.add_script_tag(TagSource::...)`, `page.add_style_tag(TagSource::...)` |
+| `emulateMediaFeatures`, `emulateTimezone`, `setOfflineMode`, `setGeolocation` | `page.emulation().color_scheme(...)`, `.timezone(id)`, `.offline(bool)`, `.geolocation(lat, lon, acc)` (`Emulation`) |
 
 ### Actions
 

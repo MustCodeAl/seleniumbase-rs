@@ -11,7 +11,7 @@
 [![Parity](https://img.shields.io/badge/SeleniumBase%204.60.4-parity%20tracked-brightgreen)](./docs/why-rust/parity.mdx)
 [![Built with AI](https://img.shields.io/badge/Built%20with-AI-1a85d4)](./AGENTS.md)
 [![Built with TokenSave](https://img.shields.io/badge/Built%20with-TokenSave-0d9488)](https://github.com/tokensave-dev/tokensave-cli)
-[![Slop free](https://img.shields.io/badge/cargo--deslopfy-Slop%20free-10b981)](https://github.com/Miki000000/deslopfy)
+[![Unsloppy](https://img.shields.io/badge/unsloppy-clean-10b981)](https://github.com/MustCodeAl/unsloppy)
 
 [Quick start](#quick-start) · [Install](#installation) · [Docs](./docs/README.mdx) · [Examples](#examples) · [Status](#project-status)
 
@@ -25,7 +25,7 @@ Chrome DevTools engine that needs no driver at all.
 
 <!-- auto-sync:START version-summary -->
 > [!NOTE]
-> Version **`0.17.7`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.60.4`** · **5** workspace crates (**3** binaries) · **924** indexed API methods · **111** CLI commands · **195** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
+> Version **`0.18.0`** · MSRV **Rust `1.100`** · Upstream SeleniumBase **`4.60.4`** · **5** workspace crates (**3** binaries) · **973** indexed API methods · **112** CLI commands · **224** default MCP tools across **4** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.
 <!-- auto-sync:END version-summary -->
 
 ## Table of contents
@@ -55,7 +55,7 @@ Chrome DevTools engine that needs no driver at all.
 | 🧪 **A familiar test API** | `open`, `click`, `type_text`, assertions, waits, frames, windows, cookies, storage, uploads, PDFs: **680+** `BaseCase` methods (and **900+** indexed methods across WebDriver and Pure CDP). |
 | ⚡ **No driver needed** | The pure CDP engine (`sb_cdp`) drives Chrome directly, with waiting locators, request interception, per-context proxies, a browser pool and a mock browser for tests. |
 | 🌐 **Every major browser** | Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Comet, Chrome for Testing (`cft`), and `chrome-headless-shell` (`chs`), plus W3C WebDriver BiDi; chromedriver, msedgedriver and geckodriver are downloaded to match your browser. |
-| 🤖 **Built for AI agents** | MCP servers (`cdp`, `driver`, `sb`) with page inspection, selector diagnosis, console and network views, a debug bundle and export to a Rust test, and a browserless `dev` server that finds API methods, converts Python tests, explains `sbrs` commands, errors and settings, runs `deslopfy_check`, and installs drivers. See [Vibe coding](./docs/ecosystem/mcp/vibe-coding.mdx). |
+| 🤖 **Built for AI agents** | MCP servers (`cdp`, `driver`, `sb`) with page inspection, selector diagnosis, console and network views, a debug bundle and export to a Rust test, and a browserless `dev` server that finds API methods, converts Python tests, explains `sbrs` commands, errors and settings, runs `unsloppy_check`, and installs drivers. See [Vibe coding](./docs/ecosystem/mcp/vibe-coding.mdx). |
 | 🔁 **Bring your old tests** | Importers for Python SeleniumBase and Selenium, Playwright (JS, TS, Python), Puppeteer and Chrome Recorder files, plus a recorder that writes Rust. |
 | 🕵️ **Stealth** | Undetected-Chrome mode, binary patching, and humanized input in core. Fingerprint spoofing, JS evasion providers, and browser-identical TLS and HTTP/2/3 live in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). |
 | 🛠️ **Batteries included** | The `sbrs` CLI, shell completions, a Docker image, `SB_*` configuration, tracing and cloud artifact uploads. |
@@ -130,7 +130,7 @@ the getting-started guide lists the exceptions and why.
 
 ```toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.7" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.0" }
 ```
 
 For driverless Pure CDP (`sb_cdp`) and Layer 0 stealth with zero `thirtyfour` or
@@ -140,16 +140,16 @@ on the lean `seleniumbase-rs-cdp` workspace crate (`crates/cdp`):
 ```toml
 [dependencies]
 # Option A: disable WebDriver on seleniumbase-rs
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.7", default-features = false }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.0", default-features = false }
 
 # Option B: lean Pure CDP facade crate (same zero-thirtyfour dependency graph)
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.7" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.0" }
 ```
 
 Turn on optional features as you need them (see [Feature flags](#feature-flags)):
 
 ```toml
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.7", features = ["mcp-server", "s3"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.0", features = ["mcp-server", "s3"] }
 ```
 
 > [!IMPORTANT]
@@ -457,7 +457,7 @@ Playwright engine and no `playwright` feature). It uses the
 Chrome that `sb_cdp` launches.
 
 ```bash
-cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.17.7
+cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.0
 cargo run -p seleniumbase-rs-playwright --example playwright_mode
 ```
 
@@ -489,12 +489,12 @@ stdio. Pick a toolset with `--server`:
 <!-- auto-sync:START mcp-servers -->
 | `--server` | Server ID | Engine | Tools | Notes |
 | --- | --- | --- | ---: | --- |
-| `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 40 | +`wait_for_email` when `plugin-imap` is enabled with options |
-| `driver` | `seleniumbase-driver` | WebDriver, `Driver()` toolset + debugging tools | 39 | — |
-| `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 103 | — |
+| `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 53 | +`wait_for_email` when `plugin-imap` is enabled with options |
+| `driver` | `seleniumbase-driver` | WebDriver, `Driver()` toolset + debugging tools | 44 | — |
+| `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 114 | — |
 | `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 13 | +`tokensave_query` when `mcp-tokensave` is enabled (13 total) |
 
-Default `dev` tools (13; plus `tokensave_query` with feature `mcp-tokensave`): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `deslopfy_check`.
+Default `dev` tools (13; plus `tokensave_query` with feature `mcp-tokensave`): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check`.
 <!-- auto-sync:END mcp-servers -->
 
 ```bash
@@ -503,7 +503,7 @@ cargo build --release --bin sbrs-mcp
 
 (The command-line package turns the `mcp-server` feature on by default.)
 
-Register it with your clients (27 supported: Antigravity, Claude Code, Claude
+Register it with your clients (46 supported via `mcp-dock-lib-rs`: Antigravity, Claude Code, Claude
 Desktop, Codex, Cursor, Gemini CLI, Grok, opencode, VS Code, Zed, and more) in
 one command, which adds the browser server as `seleniumbase` and the
 development server as `seleniumbase-dev`:
@@ -555,7 +555,7 @@ dependencies.
 | `tokio-console` | `dep:console-subscriber`, `tokio/tracing` | Serves tokio-console (https://github.com/tokio-rs/console). Build with RUSTFLAGS="--cfg tokio_unstable"; never on by default. |
 | `error-backtrace` | *(no extra dependencies)* | Capture a backtrace for every SeleniumBaseError (useful for debugging). |
 | `s3` | `dep:object_store`, `object_store/aws`, `dep:bytes` | Uploads screenshots and artifacts to Amazon S3 (`object_store`). |
-| `mcp-server` | `webdriver`, `dep:rmcp`, `dep:axum`, `cli`, `dep:subtle`, `dep:secrecy` | Enables `webdriver`, `rmcp`, `axum`, `cli`, `subtle`, `secrecy`. |
+| `mcp-server` | `webdriver`, `dep:rmcp`, `dep:actix-web`, `dep:rmcp-actix-web`, `dep:rmcp-router`, `cli`, `dep:subtle`, `dep:secrecy` | Enables `webdriver`, `rmcp`, `actix-web`, `rmcp-actix-web`, `rmcp-router`, `cli`, `subtle`, `secrecy`. |
 | `mcp-client` | `mcp-server`, `rmcp/client`, `rmcp/transport-child-process`, `rmcp/transport-streamable-http-client-reqwest` | `mcp::client`: an MCP client (`McpClient`) for the servers of this crate and any other one, over a child process's stdio or streamable HTTP. `sbrs-mcp tools\|call\|...` is built on it. The first two of rmcp's features are the client and the child process; the third is the HTTP client on the reqwest of this crate (its TLS provider is the one `install_tls_provider` sets). |
 | `test-util` | *(no extra dependencies)* | Scripted mock browser for testing code that drives pages without Chrome. |
 | `turso` | `dep:turso` | Embedded Turso database: `ResultStore` (test-run reporting, `sbrs report`) and `ProfileVault` (encrypted browser-profile storage). |

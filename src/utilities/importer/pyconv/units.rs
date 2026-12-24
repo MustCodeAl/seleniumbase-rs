@@ -41,10 +41,28 @@ pub(super) struct Unit<'ast, 'src, A: Allocator> {
     pub(super) cdp: bool,
 }
 
+/// A helper method defined on a `BaseCase` class, translated into a module `async fn`.
+pub(super) struct HelperUnit<'ast, 'src, A: Allocator> {
+    /// Python method name.
+    pub(super) name: &'src str,
+    /// Line of its `def`.
+    pub(super) line: usize,
+    /// Non-receiver parameter names.
+    pub(super) params: Vec<&'src str>,
+    /// Inferred parameter types.
+    pub(super) param_tys: Vec<Ty>,
+    /// Its body statements (docstring stripped).
+    pub(super) body: &'ast [Stmt<'src, A>],
+    /// Whether the helper drives pure CDP (`Page`) instead of `BaseCase`.
+    pub(super) cdp: bool,
+}
+
 /// What the module holds.
 pub(super) struct Found<'ast, 'src, A: Allocator> {
     /// The module docstring.
     pub(super) doc: Option<&'ast str>,
+    /// The helper methods.
+    pub(super) helpers: Vec<HelperUnit<'ast, 'src, A>>,
     /// The tests.
     pub(super) units: Vec<Unit<'ast, 'src, A>>,
     /// What was not converted at module level: line and reason.
@@ -57,6 +75,7 @@ pub(super) fn discover<'ast, 'src, A: Allocator>(
 ) -> Found<'ast, 'src, A> {
     let mut found = Found {
         doc: None,
+        helpers: Vec::new(),
         units: Vec::new(),
         todos: Vec::new(),
     };
@@ -236,6 +255,8 @@ fn class_units<'ast, 'src, A: Allocator>(
         }
     }
 
+    let mut class_cdp = false;
+    let first_unit = found.units.len();
     for stmt in &class.body {
         match &stmt.kind {
             StmtKind::FuncDef(def) if def.name.starts_with("test") => {
@@ -243,6 +264,7 @@ fn class_units<'ast, 'src, A: Allocator>(
                 if let Some(unit) = unit.as_mut() {
                     unit.prologue = prologue.clone();
                     unit.epilogue = epilogue.clone();
+                    class_cdp |= unit.cdp;
                 }
                 if let Some(unit) = unit {
                     found.units.push(unit);
@@ -259,10 +281,14 @@ fn class_units<'ast, 'src, A: Allocator>(
                         | "teardown_method"
                 ) =>
             {
-                found.todos.push((
-                    stmt.line,
-                    format!("the helper method '{}' needs manual migration", def.name),
-                ));
+                if let Some(helper) = helper_unit(def, stmt.line, &class.body) {
+                    found.helpers.push(helper);
+                } else {
+                    found.todos.push((
+                        stmt.line,
+                        format!("the helper method '{}' needs manual migration", def.name),
+                    ));
+                }
             }
             StmtKind::Assign { .. } | StmtKind::AnnAssign { .. } => found.todos.push((
                 stmt.line,
@@ -270,6 +296,150 @@ fn class_units<'ast, 'src, A: Allocator>(
             )),
             _ => {}
         }
+    }
+    if class_cdp {
+        for helper in &mut found.helpers {
+            helper.cdp = true;
+        }
+        for unit in &mut found.units[first_unit..] {
+            unit.cdp = true;
+        }
+    }
+}
+
+fn helper_unit<'ast, 'src, A: Allocator>(
+    def: &'ast FuncDef<'src, A>,
+    line: usize,
+    class_stmts: &'ast [Stmt<'src, A>],
+) -> Option<HelperUnit<'ast, 'src, A>> {
+    if !def.decorators.is_empty() {
+        return None;
+    }
+    let mut params = Vec::new();
+    for (idx, param) in def.params.iter().enumerate() {
+        if idx == 0 && (param.name == "self" || param.name == "sb") {
+            continue;
+        }
+        if param.starred || param.default.is_some() || param.name == "self" || param.name == "sb" {
+            return None;
+        }
+        params.push(param.name);
+    }
+    let body = strip_docstring(def.body.as_slice());
+    let param_tys = infer_helper_param_tys(class_stmts, def.name, params.len());
+    let cdp = uses_cdp(body);
+    Some(HelperUnit {
+        name: def.name,
+        line,
+        params,
+        param_tys,
+        body,
+        cdp,
+    })
+}
+
+fn infer_helper_param_tys<A: Allocator>(
+    stmts: &[Stmt<'_, A>],
+    name: &str,
+    count: usize,
+) -> Vec<Ty> {
+    let mut inferred = vec![None; count];
+    for stmt in stmts {
+        scan_stmt_calls(stmt, name, &mut inferred);
+    }
+    inferred
+        .into_iter()
+        .map(|ty| ty.unwrap_or(Ty::Str))
+        .collect()
+}
+
+fn scan_stmt_calls<A: Allocator>(stmt: &Stmt<'_, A>, name: &str, inferred: &mut [Option<Ty>]) {
+    match &stmt.kind {
+        StmtKind::Expr(expr) | StmtKind::Return(Some(expr)) => {
+            scan_expr_calls(expr, name, inferred);
+        }
+        StmtKind::Assign { value, .. }
+        | StmtKind::AnnAssign {
+            value: Some(value), ..
+        }
+        | StmtKind::AugAssign { value, .. } => scan_expr_calls(value, name, inferred),
+        StmtKind::Assert { test, .. } => scan_expr_calls(test, name, inferred),
+        StmtKind::If { test, body, orelse } | StmtKind::While { test, body, orelse } => {
+            scan_expr_calls(test, name, inferred);
+            for inner in body.iter().chain(orelse.iter()) {
+                scan_stmt_calls(inner, name, inferred);
+            }
+        }
+        StmtKind::For {
+            iter, body, orelse, ..
+        } => {
+            scan_expr_calls(iter, name, inferred);
+            for inner in body.iter().chain(orelse.iter()) {
+                scan_stmt_calls(inner, name, inferred);
+            }
+        }
+        StmtKind::FuncDef(def) => {
+            for inner in &def.body {
+                scan_stmt_calls(inner, name, inferred);
+            }
+        }
+        StmtKind::With { body, .. } => {
+            for inner in body {
+                scan_stmt_calls(inner, name, inferred);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn scan_expr_calls<A: Allocator>(expr: &Expr<'_, A>, name: &str, inferred: &mut [Option<Ty>]) {
+    if let Expr::Call(func, args) = expr
+        && let Expr::Attr(base, method) = &**func
+        && matches!(&**base, Expr::Name(r) if *r == "self" || *r == "sb")
+        && *method == name
+        && args.len() == inferred.len()
+    {
+        for (idx, arg) in args.iter().enumerate() {
+            if let super::ast::Arg::Pos(val) = arg
+                && inferred[idx].is_none()
+            {
+                inferred[idx] = infer_arg_ty(val);
+            }
+        }
+    }
+    match expr {
+        Expr::Call(func, args) => {
+            scan_expr_calls(func, name, inferred);
+            for arg in args {
+                match arg {
+                    super::ast::Arg::Pos(val) | super::ast::Arg::Kw(_, val) => {
+                        scan_expr_calls(val, name, inferred);
+                    }
+                    super::ast::Arg::Spread(_) => {}
+                }
+            }
+        }
+        Expr::Attr(inner, _) | Expr::Unary(_, inner) => scan_expr_calls(inner, name, inferred),
+        Expr::Binary(l, _, r) => {
+            scan_expr_calls(l, name, inferred);
+            scan_expr_calls(r, name, inferred);
+        }
+        Expr::List(items) | Expr::Tuple(items) => {
+            for item in items {
+                scan_expr_calls(item, name, inferred);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn infer_arg_ty<A: Allocator>(expr: &Expr<'_, A>) -> Option<Ty> {
+    match expr {
+        Expr::Str(_) | Expr::FStr(_) => Some(Ty::Str),
+        Expr::Bool(_) => Some(Ty::Bool),
+        Expr::Num { float: true, .. } => Some(Ty::Float),
+        Expr::Num { float: false, .. } => Some(Ty::Int),
+        _ => None,
     }
 }
 

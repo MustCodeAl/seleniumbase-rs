@@ -1,0 +1,179 @@
+---
+title: "Browser fingerprinting and wire-level signals"
+sidebarTitle: "Fingerprinting and wire signals"
+description: "How modern sites correlate signals from TCP/TLS (JA3, JA4, ALPN, GREASE, RFC 8879 cert compression), HTTP/2 and HTTP/3 framing (SETTINGS, WINDOW_UPDATE, PRIORITY, header order), Client Hints (Sec-CH-UA*), JS/Worker/WebGL/Canvas/Audio/WebRTC surfaces, and behavioral timing across Chromium forks, Firefox, and Safari."
+---
+
+<Info>
+
+**In short:** a browser does not reveal its identity in one place—it broadcasts
+claims at five distinct layers, from the TLS `ClientHello` packet before a byte
+of HTTP is exchanged down to the curve of a mouse movement. Modern bot and fraud
+defenses correlate those layers against one another. Spoofing `navigator.userAgent`
+in JavaScript while sending a mismatched TLS `JA4` hash, wrong HTTP/2 pseudo-header
+order, or contradictory `WebWorker` properties is a stronger signal of automation
+than sending no spoof at all.
+
+</Info>
+
+<Visibility for="agents">
+
+Ground truth for AI agents (v0.18.0): `seleniumbase-rs-stealth` organizes stealth into four layers atop core's Layer 0 (`undetected` binary patcher, detached launch, `CdpReactor`, `sb_cdp::human`, `shield_webrtc`): Layer 1 `identity` (`Fingerprint`, `BrowserType`, `BrowserBrand` for Chrome/Edge/Brave/Opera/Vivaldi/Firefox/Safari, `BrowserVersion`, `StealthPolicy`, `Spoof`), Layer 2 `client` (`StealthLayer`, 42-surface `StealthScriptBundle` + `StealthScriptOptions`, 32 `EvasionProvider` passes, `StealthScriptBundle::worker_script`, `LaunchOptionsFingerprintExt`, `BrowserConfigFingerprintExt`), and Layer 3 `network` + `session` (`TlsSpec`, `H2Spec`, `H3Spec`, `HeaderSpec`, `Ja3`, `Ja4`/`Ja4Raw`, `Akamai`, 14 `measured` profiles, `MitmProxy`, `Http3Client`, `CdpSession`, `HttpSession`, `HybridSession`). Unpinned personas auto-align via `apply_fingerprint_aligned`. Chromium GREASE Client Hints track `Not.A/Brand` `24` (Chrome 158/159); `Spoof::Off` on `client_hints` strips `Sec-CH-UA*` headers and leaves Firefox/Safari UAs untouched.
+
+</Visibility>
+
+## The five-layer signal stack
+
+When a page loads, detectors evaluate signals across five concentric layers,
+starting before HTML exists and continuing long after `load` fires:
+
+```mermaid
+flowchart TB
+    L1["Layer 1 — Transport and TLS: IP reputation, TCP SYN, TLS ClientHello (JA3, JA4, ALPN, GREASE, cert compression)"]
+    L2["Layer 2 — HTTP Framing and Headers: HTTP/2 SETTINGS / WINDOW_UPDATE / PRIORITY (Akamai), HTTP/3 QPACK, header order, Sec-CH-UA*"]
+    L3["Layer 3 — Browser and Worker Runtime: navigator, userAgentData, WebGL, Canvas, Audio, MediaCodecs, WebRTC, WorkerGlobalScope"]
+    L4["Layer 4 — Behavioral Timing: Fitts's-law pointer curves, overshoot, dwell, Gaussian keystroke cadence"]
+    L5["Cross-Layer Coherence: Do wire TLS, HTTP headers, JS globals, Workers, timezone, locale, and IP agree?"]
+
+    L1 --> L2 --> L3 --> L4 --> L5
+
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    class L1,L2,L3,L4 base
+    class L5 accent
+```
+
+In the `seleniumbase-rs` ecosystem, each layer has an explicit owner:
+**Layer 0** (`seleniumbase-rs` core) controls process launch, binary patching,
+humanized input, and WebRTC policy; **Layer 1 (`identity`)**, **Layer 2
+(`client`)**, and **Layer 3 (`network` + `session`)** live in `seleniumbase-rs-stealth`.
+
+## Wire Layer 1: TLS `ClientHello`, JA3, JA4, ALPN, and GREASE
+
+Before HTTP headers exist, the server reads the TLS `ClientHello`:
+
+- **JA3** hashes five fields in wire order: TLS version, cipher suites,
+  extensions, elliptic curves (supported groups), and point formats, after
+  stripping **GREASE** (RFC 8701) placeholder values. Because modern Chromium
+  randomly permutes TLS extensions on every connection, a single Chrome version
+  now produces many different JA3 hashes.
+- **JA4** (`a_b_c`, implemented in `network::spec::ja4`) adapts to extension
+  randomization:
+  - **`a` (10 chars):** transport (`t` TCP, `q` QUIC, `d` DTLS), highest TLS
+    version (`13`, `12`), SNI presence (`d` domain, `i` IP), two-digit cipher
+    count, two-digit extension count, and the first/last character of the first
+    ALPN (`h2`, `h1`, or `00`).
+  - **`b` (12 hex chars):** truncated SHA-256 of the **sorted** cipher suites.
+  - **`c` (12 hex chars):** truncated SHA-256 of the **sorted** extensions
+    (excluding SNI and ALPN) followed by signature algorithms in original wire
+    order.
+  - Variants **`JA4_r`** (unhashed sorted), **`JA4_o`** (hashed original wire
+    order including SNI/ALPN), and **`JA4_ro`** (unhashed original wire order)
+    capture exact order when needed.
+- **ALPN, cert compression, and ALPS:** Real browsers advertise specific ALPN
+  tokens (`h2`, `http/1.1`, or `h3` over QUIC), RFC 8879 `compress_certificate`
+  algorithms (`BROTLI`, `ZLIB`, `ZSTD`), and `application_settings` (ALPS). A
+  standard Rust `rustls` or `reqwest` handshake lacks Chrome's GREASE placement,
+  extension set, and compression preferences, immediately separating an HTTP
+  client from a real browser.
+
+## Wire Layer 2: HTTP/2, HTTP/3, header order, and Client Hints
+
+Once TLS finishes, the server inspects the HTTP transport framing:
+
+- **HTTP/2 framing (`H2Spec` / Akamai fingerprint):** Written as
+  `SETTINGS | WINDOW_UPDATE | PRIORITY | pseudo-header order`. Chromium sends
+  `:method,:authority,:scheme,:path` with its own `SETTINGS` IDs and window size,
+  whereas Firefox and Safari send different `SETTINGS` values, window
+  increments, and pseudo-header orders (`:method,:path,:authority,:scheme` in
+  Firefox).
+- **HTTP/3 framing (`H3Spec`):** Inspects QUIC `transport_parameters`, HTTP/3
+  control-stream `SETTINGS`, and QPACK header encoding.
+- **Header casing, order, and `RequestShape`:** Browsers emit different header
+  sets and orderings for top-level document navigations (`Sec-Fetch-Mode: navigate`)
+  than for subresource `fetch()`/`XHR` calls.
+- **Client Hints (`Sec-CH-UA*`) and GREASE brands:** Chromium sends `Sec-CH-UA`,
+  `Sec-CH-UA-Mobile`, and `Sec-CH-UA-Platform` headers, plus high-entropy
+  values (`Sec-CH-UA-Full-Version-List`, architecture, model) when requested.
+  The GREASE brand rotates per Chromium major (for example `"Not.A/Brand";v="24"`
+  in Chrome 158/159), and Chromium forks include their own brand alongside
+  `"Chromium"` (`"Microsoft Edge"`, `"Brave"`, `"Opera"`, `"Vivaldi"`). By
+  contrast, Firefox and Safari **never** send `Sec-CH-UA*` headers—so when
+  `client_hints` is `Spoof::Off`, `seleniumbase-rs-stealth` attaches fallback
+  strip rules (`client_hints_strip_rules`) so Chromium does not leak Client Hints
+  headers on a Firefox or Safari persona.
+
+## Runtime Layer 3: JS, Workers, Graphics, Audio, and WebRTC
+
+Inside the page, detection scripts probe dozens of Web APIs and compare them
+against the wire claims:
+
+- **Engine-distinctive JS surfaces:**
+  - **Chromium forks:** `window.chrome`, `navigator.userAgentData`,
+    `navigator.deviceMemory`, `navigator.brave.isBrave()` (Brave), and fork
+    tokens (`Edg/`, `OPR/`, `Vivaldi/`).
+  - **Firefox (Gecko):** `navigator.oscpu`, `navigator.buildID`, empty
+    `navigator.vendor`, `navigator.productSub === "20100101"`, and **absent**
+    `window.chrome`, `navigator.userAgentData`, and `navigator.deviceMemory`.
+  - **Safari (WebKit):** `window.safari`, `navigator.vendor === "Apple Computer, Inc."`,
+    `navigator.productSub === "20030107"`, and WebKit codec rules (blocking
+    Ogg/Vorbis/Theora and VP9-in-MP4 claims in `MediaCodecsProvider`).
+- **`WorkerGlobalScope` parity:** Detectors spawn dedicated and shared Web
+  Workers where `window` and `document` do not exist. `StealthScriptBundle::worker_script`
+  and `WorkerOverrides` inject consistent `WorkerNavigator` properties
+  (`hardwareConcurrency`, `deviceMemory`, `userAgentData`, `Intl` timezone, and
+  WebGL) into worker contexts too.
+- **Graphics, audio, and PDFs:** `WebglProvider` parameterizes `VENDOR`,
+  `RENDERER`, and `SHADING_LANGUAGE_VERSION` by engine (dropping `(Chromium)`
+  suffixes on Gecko and WebKit); `Canvas` and `AudioContext` apply deterministic
+  seeded noise; and mobile personas disable desktop PDF plugins
+  (`plugins.always_open_pdf_externally = true` / `pdfjs.disabled = true`) so
+  `navigator.plugins` and `navigator.pdfViewerEnabled` agree with a mobile UA.
+- **Native-feeling overrides:** `EvasionProvider` snippets wrap patched
+  prototypes and getters with `SB_PREAMBLE` (`sb.native`, `sb.ctor`, `sb.getter`)
+  so `Function.prototype.toString` reports `[native code]` and property
+  descriptors remain intact.
+- **WebRTC leak protection:** `WebRtcPolicy` and `shield_webrtc` force
+  relay-only ICE (`RELAY_ONLY_SHIM`) so STUN probes cannot uncover the real
+  host IP behind a proxy or VPN.
+
+## Layer 4: Behavioral timing and cross-layer coherence
+
+Even a flawless browser fingerprint fails if interactions look robotic or
+signals contradict one another:
+
+- **Humanized input (`sb_cdp::human` / `BaseCase::human_click`):** Dispatches
+  Fitts's-law / minimum-jerk pointer trajectories with realistic acceleration,
+  micro-tremor, overshoot, dwell delays, and Gaussian inter-key timings.
+- **Live-browser version alignment:** Unpinned personas automatically align
+  `User-Agent`, `core_version`, and Client Hints to the running browser binary
+  (`apply_fingerprint_aligned` and `BrowserVersion`), preventing an outdated
+  persona string from clashing with the live browser's real TLS/JS behavior.
+- **Unified multi-mode sessions:** `CdpSession`, `HttpSession`, and
+  `HybridSession` in `seleniumbase-rs-stealth` carry one `Fingerprint` across
+  browser launches, `MitmProxy` wire profiles (14 measured browser tables),
+  HTTP handoffs (`HttpSession::from_browser_session`), and Firefox WebDriver
+  BiDi (`StealthLaunchHook` + `emulation.*` overrides) so every layer tells the
+  same story.
+
+## Where to go next
+
+<Columns cols={2}>
+
+<Card title="Detection and spoofing" icon="user-secret" color="#1a85d4" href="/concepts/detection">
+  Beginner-friendly walkthrough of automation tells, canvas/WebGL checks, and UC mode.
+</Card>
+
+<Card title="Network patching" icon="network-wired" color="#CE422B" href="/concepts/network-patching">
+  How measured TLS, HTTP/2, and header profiles work in seleniumbase-rs-stealth.
+</Card>
+
+<Card title="Multi-browser engines" icon="globe" color="#199f43" href="/concepts/multi-browser-engines">
+  How Chrome, Chromium forks, Firefox, and Safari differ in binary discovery and protocols.
+</Card>
+
+<Card title="Stealth introduction" icon="shield-halved" color="#d47628" href="/stealth/introduction">
+  Using Fingerprint, StealthLayer, CdpSession, and HybridSession in practice.
+</Card>
+
+</Columns>

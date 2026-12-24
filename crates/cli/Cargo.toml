@@ -74,9 +74,10 @@ miette = { version = "7.6", default-features = false, features = ["fancy-no-sysc
 
 # The warning for an invalid `SB_*` variable, written once logging works.
 tracing.workspace = true
-# `sbrs-mcp install`: edits a client's config.toml (Codex) and keeps its comments and
-# other tables, and finds the `claude`, `codex` and `code` programs on PATH.
-toml_edit = { version = "0.25", optional = true }
+# `sbrs-mcp install`, `uninstall`, `clients`, `repair`, `upgrade`, and `audit`: powered by
+# `mcp-dock-lib-rs` (46 AI clients, atomic edits, post-install verification, and zero-config audit).
+mcp-dock-lib-rs = { git = "https://github.com/MustCodeAl/mcp-dock-lib-rs", tag = "v0.4.0", optional = true }
+# Finds `cargo-binstall` and other tools on PATH (`self_upgrade`).
 which.workspace = true
 # `sbrs encrypt` and `sbrs decrypt` with no argument on a terminal: reads the text and the
 # passphrase without echo.
@@ -112,7 +113,7 @@ plugins-builtin = ["plugins", "seleniumbase-rs/plugins-builtin"]
 # `sbrs pdf-text` and `sbrs assert-pdf-text`.
 pdf = ["seleniumbase-rs/pdf"]
 # The `sbrs-mcp` binary.
-mcp-server = ["seleniumbase-rs/mcp-server", "dep:toml_edit"]
+mcp-server = ["seleniumbase-rs/mcp-server", "dep:mcp-dock-lib-rs"]
 # `sbrs-mcp tools`, `call`, `resources`, `read`, `prompts` and `prompt`: the MCP client.
 mcp-client = ["mcp-server", "seleniumbase-rs/mcp-client"]
 # Optional TokenSave query tool on `sbrs-mcp --server dev`.
@@ -145,3 +146,5 @@ sysinfo.workspace = true
 # `#[serial(chrome)]` on the tests that start a real Chrome, so they need no
 # `--test-threads=1`; the group is the library's (see its dev-dependencies).
 serial_test.workspace = true
+# `mcp_install` unit tests parse Codex's edited `config.toml` with `toml_edit::DocumentMut`.
+toml_edit = "0.25"

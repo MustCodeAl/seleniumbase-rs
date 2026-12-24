@@ -170,9 +170,9 @@ impl MasterQA {
                 .with_source(error)
             })??;
         if self.counts.answered > 0 {
-            println!(
-                "\n*** The manual test report is located at:\n{}",
-                results_page.display()
+            tracing::info!(
+                results_page = %results_page.display(),
+                "MasterQA manual test report saved"
             );
         }
         self.show_results(&archived_page).await;
@@ -198,7 +198,7 @@ impl MasterQA {
         if self.sb.nobody_watches() {
             self.counts.skipped += 1;
             if self.counts.skipped == 1 {
-                println!("\nWARNING: MasterQA skips manual checks in headless mode!");
+                tracing::warn!("MasterQA skips manual checks in headless mode");
             }
             return Ok(None);
         }
@@ -279,7 +279,7 @@ impl MasterQA {
             tokio::time::sleep(RESULTS_PAGE_SHOWN).await;
             return;
         }
-        println!("\n*** Close the html report window to continue ***");
+        tracing::info!("MasterQA report displayed; close the html report window to continue");
         while matches!(self.sb.all_window_handles().await, Ok(handles) if !handles.is_empty()) {
             tokio::time::sleep(RESULTS_PAGE_POLL).await;
         }

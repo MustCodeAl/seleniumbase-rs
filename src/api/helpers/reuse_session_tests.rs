@@ -2,7 +2,7 @@
 //! of `webdriver_support`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -262,11 +262,17 @@ async fn two_cases_at_once_get_two_browsers_which_are_both_kept() {
 async fn a_browser_that_no_longer_answers_is_closed_and_replaced() {
     let gone = std::sync::Arc::new(AtomicBool::new(false));
     let flag = std::sync::Arc::clone(&gone);
+    let closed = std::sync::Arc::new(tokio::sync::Notify::new());
+    let closed_hook = std::sync::Arc::clone(&closed);
     let driver = MockWebDriver::start(json!({}), move |request| match method_and_path(request) {
         ("GET", "/window/handles") if flag.load(Ordering::SeqCst) => {
             Reply::Error(404, "invalid session id")
         }
         ("GET", "/window/handles") => Reply::Value(json!(["w1"])),
+        ("DELETE", _) => {
+            closed_hook.notify_waiters();
+            Reply::Value(Value::Null)
+        }
         _ => Reply::Value(Value::Null),
     });
     let config = reusing(&driver);
@@ -285,9 +291,10 @@ async fn a_browser_that_no_longer_answers_is_closed_and_replaced() {
         "a new browser replaces it"
     );
     // The broken one is closed in the background.
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while ended_sessions(&driver) == 0 && Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(20)).await;
+    if ended_sessions(&driver) == 0 {
+        tokio::time::timeout(Duration::from_secs(10), closed.notified())
+            .await
+            .expect("broken session closed in background");
     }
     assert_eq!(ended_sessions(&driver), 1);
     second.quit().await.unwrap();

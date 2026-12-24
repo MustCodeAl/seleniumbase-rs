@@ -2,12 +2,13 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::ProxyBypassList;
+use super::proxy::ProxyBypassList;
+use super::tls::ProxyPreset;
 use crate::base::net::Proxy;
 use crate::error::SeleniumBaseError;
 
-/// The proxy of a browser: the server, a proxy auto-config script, and the hosts that skip
-/// the proxy.
+/// The proxy of a browser: the server, a proxy auto-config script, the hosts that skip
+/// the proxy, and an optional intercepting proxy preset.
 ///
 /// Both engines read it, so it belongs to the [`BrowserSettings`] they share.
 ///
@@ -26,6 +27,12 @@ pub struct ProxySettings {
     /// Hosts that skip the proxy (`--proxy-bypass-list`, `SB_PROXY_BYPASS_LIST`).
     #[serde(skip_serializing_if = "ProxyBypassList::is_empty")]
     pub bypass_list: ProxyBypassList,
+    /// Optional intercepting proxy preset (`--proxy-preset`, `SB_PROXY_PRESET`).
+    ///
+    /// Supplies the preset's default server when [`server`](Self::server) is unset and
+    /// `<-loopback>` when [`bypass_list`](Self::bypass_list) is empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preset: Option<ProxyPreset>,
 }
 
 impl ProxySettings {
@@ -36,17 +43,68 @@ impl ProxySettings {
             server: Some(proxy.to_spec()),
             pac_url: None,
             bypass_list: ProxyBypassList::default(),
+            preset: None,
         }
     }
 
-    /// Parses [`server`](Self::server) into the canonical [`Proxy`] value when set.
+    /// Returns the effective proxy server specification: explicit [`server`](Self::server),
+    /// or the default listener URL of [`preset`](Self::preset) when set.
+    #[must_use]
+    pub fn effective_server(&self) -> Option<&str> {
+        self.server
+            .as_deref()
+            .or_else(|| self.preset.map(ProxyPreset::default_server))
+    }
+
+    /// Returns the effective Chromium `--proxy-bypass-list` value: explicit
+    /// [`bypass_list`](Self::bypass_list), or `<-loopback>` when [`preset`](Self::preset) is set.
+    #[must_use]
+    pub fn effective_bypass_chrome_value(&self) -> Option<String> {
+        self.bypass_list.to_chrome_value().or_else(|| {
+            self.preset
+                .map(|preset| preset.bypass_list_override().to_owned())
+        })
+    }
+
+    /// Returns the effective [`ProxyBypassList`], falling back to the preset's `<-loopback>`
+    /// override when [`bypass_list`](Self::bypass_list) is empty.
+    #[must_use]
+    pub fn effective_bypass_list(&self) -> ProxyBypassList {
+        if !self.bypass_list.is_empty() {
+            return self.bypass_list.clone();
+        }
+        self.preset
+            .map(ProxyPreset::proxy_bypass_list)
+            .unwrap_or_default()
+    }
+
+    /// Parses [`effective_server`](Self::effective_server) into the canonical [`Proxy`] value when set.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when
     /// `server` is set to an empty or unparseable proxy specification.
     pub fn parsed_server(&self) -> Result<Option<Proxy>, SeleniumBaseError> {
-        self.server.as_deref().map(Proxy::parse).transpose()
+        self.effective_server().map(Proxy::parse).transpose()
+    }
+}
+
+impl ProxyPreset {
+    /// Returns [`ProxySettings`] preconfigured with this preset's server and loopback override.
+    #[must_use]
+    pub fn proxy_settings(self) -> ProxySettings {
+        ProxySettings::from(self)
+    }
+}
+
+impl From<ProxyPreset> for ProxySettings {
+    fn from(preset: ProxyPreset) -> Self {
+        Self {
+            server: Some(preset.default_server().to_owned()),
+            pac_url: None,
+            bypass_list: preset.proxy_bypass_list(),
+            preset: Some(preset),
+        }
     }
 }
 
@@ -58,6 +116,7 @@ impl std::fmt::Debug for ProxySettings {
             .field("server", &self.server.as_deref().map(without_credentials))
             .field("pac_url", &self.pac_url.as_deref().map(without_credentials))
             .field("bypass_list", &self.bypass_list)
+            .field("preset", &self.preset)
             .finish()
     }
 }

@@ -32,6 +32,7 @@ fn count(log: &Log, entry: &str) -> usize {
 struct Probe {
     log: Log,
     fail_in: Option<&'static str>,
+    closed: Option<Arc<tokio::sync::Notify>>,
 }
 
 impl Probe {
@@ -92,6 +93,9 @@ impl Plugin for Probe {
 
     async fn on_close(&self) -> Result<()> {
         self.note("on_close");
+        if let Some(closed) = &self.closed {
+            closed.notify_waiters();
+        }
         self.fail_if("on_close")
     }
 }
@@ -101,8 +105,20 @@ fn probe(fail_in: Option<&'static str>) -> (PluginSet, Log) {
     let plugin = Probe {
         log: Arc::clone(&log),
         fail_in,
+        closed: None,
     };
     (PluginSet::new().with(plugin).unwrap(), log)
+}
+
+fn probe_with_close_notify() -> (PluginSet, Log, Arc<tokio::sync::Notify>) {
+    let log = Log::default();
+    let closed = Arc::new(tokio::sync::Notify::new());
+    let plugin = Probe {
+        log: Arc::clone(&log),
+        fail_in: None,
+        closed: Some(Arc::clone(&closed)),
+    };
+    (PluginSet::new().with(plugin).unwrap(), log, closed)
 }
 
 /// A WebDriver that answers scripts with 42, opens a second window, and
@@ -551,18 +567,17 @@ async fn a_reconnected_session_runs_the_hooks_for_its_new_browser() {
 #[tokio::test]
 async fn a_session_dropped_without_quit_still_tells_the_plugins() {
     let driver = driver();
-    let (plugins, log) = probe(None);
+    let (plugins, log, closed) = probe_with_close_notify();
     let session = BrowserSession::connect(config_for(&driver, Browser::Chrome, plugins))
         .await
         .unwrap();
 
     drop(session);
 
-    for _ in 0..100 {
-        if count(&log, "on_close") == 1 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+    if count(&log, "on_close") == 0 {
+        tokio::time::timeout(Duration::from_secs(2), closed.notified())
+            .await
+            .expect("on_close should fire after session drop");
     }
     assert_eq!(count(&log, "on_close"), 1, "{:?}", entries(&log));
 }

@@ -5,8 +5,8 @@
 //! of a test, after the browser is up and before the body runs, and [`test_end`] once per
 //! attempt, after the body and before the browser closes, so the plugins see the page the test
 //! left. Only plugins that hold
-//! [`Capability::TestHooks`](seleniumbase_rs_plugin::Capability::TestHooks) are called, which the
-//! WebDriver engine does not offer: the hooks run for tests on the pure CDP engine.
+//! [`Capability::TestHooks`](seleniumbase_rs_plugin::Capability::TestHooks) are called, across
+//! both `SbCdp` (pure CDP) and `Sb` (WebDriver, passing a page handle when available).
 //!
 //! A hook that fails is logged and never changes how a test ends. The one thing a plugin can
 //! change is the verdict of a test that passed: [`TestVerdict::Fail`] makes it fail with the

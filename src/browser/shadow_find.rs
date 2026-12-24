@@ -41,10 +41,11 @@ const CSS: &str = "css selector";
 /// cannot be cut, for instance because it ends on one.
 pub(crate) fn pieces(by: &By) -> Result<Option<Vec<String>>, SeleniumBaseError> {
     let wire: WireSelector = by.clone().into();
-    if &*wire.name != CSS || !is_shadow_selector(&wire.query) {
+    let selector = &*wire.query;
+    if &*wire.name != CSS || !selector.contains("::shadow") || !is_shadow_selector(selector) {
         return Ok(None);
     }
-    shadow_chain(&wire.query).map(Some)
+    shadow_chain(selector).map(Some)
 }
 
 /// W3C WebDriver's Get Element Shadow Root, which thirtyfour has no command

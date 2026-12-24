@@ -3,8 +3,11 @@
 use std::time::Duration;
 
 pub use super::handles::Locator;
+use super::handles::{
+    attr_selector, label_selector, role_selector, test_id_selector, text_selector,
+};
 use super::input::Key;
-use super::types::{ElementInfo, OffsetFrom, Rect, SelectBy, State};
+use super::types::{ElementInfo, OffsetFrom, Rect, RoleOptions, SelectBy, State, TextMatch};
 use crate::base::selectors::Selector;
 use crate::error::SeleniumBaseError;
 
@@ -71,6 +74,48 @@ impl Locator {
     #[must_use]
     pub fn locator(&self, selector: impl Into<Selector>) -> Self {
         self.wrap(self.core().locator(selector.into()))
+    }
+
+    /// Finds elements inside this locator matching the given ARIA `role` and [`RoleOptions`].
+    #[must_use]
+    pub fn by_role(&self, role: &str, options: RoleOptions<'_>) -> Self {
+        self.locator(role_selector(role, options))
+    }
+
+    /// Finds elements inside this locator whose visible text matches `text`.
+    #[must_use]
+    pub fn by_text(&self, text: &str, match_mode: TextMatch) -> Self {
+        self.locator(text_selector(text, match_mode))
+    }
+
+    /// Finds form controls inside this locator labelled by `text`.
+    #[must_use]
+    pub fn by_label(&self, text: &str, match_mode: TextMatch) -> Self {
+        self.locator(label_selector(text, match_mode))
+    }
+
+    /// Finds elements inside this locator whose `placeholder` attribute matches `text`.
+    #[must_use]
+    pub fn by_placeholder(&self, text: &str, match_mode: TextMatch) -> Self {
+        self.locator(attr_selector("placeholder", text, match_mode))
+    }
+
+    /// Finds elements inside this locator with `[data-testid="..."]`.
+    #[must_use]
+    pub fn by_test_id(&self, test_id: &str) -> Self {
+        self.locator(test_id_selector(test_id))
+    }
+
+    /// Finds elements inside this locator whose `alt` attribute matches `text`.
+    #[must_use]
+    pub fn by_alt_text(&self, text: &str, match_mode: TextMatch) -> Self {
+        self.locator(attr_selector("alt", text, match_mode))
+    }
+
+    /// Finds elements inside this locator whose `title` attribute matches `text`.
+    #[must_use]
+    pub fn by_title(&self, text: &str, match_mode: TextMatch) -> Self {
+        self.locator(attr_selector("title", text, match_mode))
     }
 
     /// Keeps only the match at `index` (zero-based).
@@ -189,6 +234,39 @@ impl Locator {
         self.core().text().await
     }
 
+    /// Rendered `innerText` of every current match, in document order. Does not wait.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid.
+    pub async fn all_texts(&self) -> Result<Vec<String>, SeleniumBaseError> {
+        Ok(self
+            .infos()
+            .await?
+            .into_iter()
+            .map(|info| info.text)
+            .collect())
+    }
+
+    /// Raw `textContent` of every current match, in document order. Does not wait.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid,
+    /// or [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if matches disappear mid-read.
+    pub async fn all_text_contents(&self) -> Result<Vec<String>, SeleniumBaseError> {
+        let matches = self.all().await?;
+        let mut contents = Vec::with_capacity(matches.len());
+        for item in matches {
+            let value = item
+                .core()
+                .with_element("return el.textContent ?? '';")
+                .await?;
+            contents.push(value.as_str().unwrap_or_default().to_owned());
+        }
+        Ok(contents)
+    }
+
     /// Waits for and returns the trimmed finite numeric text of the first match
     /// (Python's `get_numeric_text`).
     ///
@@ -288,6 +366,42 @@ impl Locator {
     /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
     pub async fn is_enabled(&self) -> Result<bool, SeleniumBaseError> {
         self.core().is_enabled().await
+    }
+
+    /// Whether the first match is editable (`isContentEditable`, or an `<input>` / `<textarea>`
+    /// that is neither `disabled` nor `readOnly`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn is_editable(&self) -> Result<bool, SeleniumBaseError> {
+        const SCRIPT: &str = "if (el.isContentEditable) return true; \
+            const tag = el.tagName; \
+            if (tag === 'INPUT' || tag === 'TEXTAREA') return !el.disabled && !el.readOnly; \
+            return false;";
+        let found = std::sync::Mutex::new(None);
+        let reached = self
+            .core()
+            .poll(self.timeout(), || {
+                let found = &found;
+                async move {
+                    match self.core().with_element(SCRIPT).await {
+                        Ok(value) => {
+                            *super::sync::locked(found) =
+                                Some(value == serde_json::Value::Bool(true));
+                            Ok(true)
+                        }
+                        Err(error) if error.is_element_not_found() => Ok(false),
+                        Err(error) => Err(error),
+                    }
+                }
+            })
+            .await?;
+        if reached {
+            Ok(crate::common::poison::into_inner(found).unwrap_or(false))
+        } else {
+            Err(SeleniumBaseError::element_not_found(self.to_string()))
+        }
     }
 
     /// Clicks the centre of the first match.
@@ -641,5 +755,72 @@ impl Locator {
     /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches.
     pub async fn urls(&self) -> Result<Vec<String>, SeleniumBaseError> {
         self.core().urls().await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::super::Browser;
+    use super::super::types::{RoleOptions, TextMatch};
+
+    #[tokio::test]
+    async fn locator_semantic_chaining_and_bulk_reads_work() {
+        let (browser, mock) = Browser::new_mocked();
+        let page = browser.default_page().await.expect("page");
+
+        let chained = page
+            .locator("form#login")
+            .by_test_id("submit")
+            .by_title("Save", TextMatch::Exact);
+        assert_eq!(
+            chained.to_string(),
+            "form#login >> [data-testid=\"submit\"] >> [title=\"Save\"]"
+        );
+        let role_chain = page
+            .locator("nav")
+            .by_role("link", RoleOptions::new().name("Home"));
+        assert!(role_chain.to_string().starts_with("nav >> "));
+
+        let mock_eval = mock.clone();
+        mock_eval.on("Runtime.evaluate", move |params| {
+            let expr = params["expression"].as_str().unwrap_or_default();
+            if expr.contains(".map(__sbcdp.info)") {
+                Ok(json!({
+                    "result": {
+                        "value": [
+                            { "tag": "li", "text": "Alpha", "html": "<li>Alpha</li>", "attributes": {}, "rect": { "x": 0.0, "y": 0.0, "width": 10.0, "height": 10.0 }, "visible": true },
+                            { "tag": "li", "text": "Beta", "html": "<li>Beta</li>", "attributes": {}, "rect": { "x": 0.0, "y": 10.0, "width": 10.0, "height": 10.0 }, "visible": true }
+                        ]
+                    }
+                }))
+            } else if expr.contains("resolve(") && expr.contains(".length") {
+                Ok(json!({ "result": { "value": 2 } }))
+            } else if expr.contains("textContent") {
+                Ok(json!({ "result": { "value": "raw" } }))
+            } else if expr.contains("isContentEditable") {
+                Ok(json!({ "result": { "value": true } }))
+            } else {
+                Ok(json!({ "result": { "value": null } }))
+            }
+        });
+
+        let texts = page.locator("li").all_texts().await.expect("all_texts");
+        assert_eq!(texts, vec!["Alpha", "Beta"]);
+
+        let contents = page
+            .locator("li")
+            .all_text_contents()
+            .await
+            .expect("all_text_contents");
+        assert_eq!(contents, vec!["raw", "raw"]);
+
+        assert!(
+            page.locator("#editor")
+                .is_editable()
+                .await
+                .expect("is_editable")
+        );
     }
 }

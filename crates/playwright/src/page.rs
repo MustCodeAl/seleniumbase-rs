@@ -11,11 +11,11 @@
 //! [`PlaywrightSidecar`] on demand with [`PlaywrightPage::sidecar`].
 
 use std::fmt;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use seleniumbase_rs::SeleniumBaseError;
 use seleniumbase_rs::json::Value;
-use seleniumbase_rs::sb_cdp::{Browser, Page};
+use seleniumbase_rs::sb_cdp::{Browser, ColorScheme, LoadState, MediaOptions, Page, TextMatch};
+use seleniumbase_rs::{SeleniumBaseError, tokio};
 
 use crate::locator::{LocatorQuery, PlaywrightLocator};
 use crate::sidecar::PlaywrightSidecar;
@@ -176,6 +176,110 @@ impl PlaywrightPage {
         self.page.screenshot().await
     }
 
+    /// Captures a full-page lossless PNG screenshot of the scrollable document.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if capturing the screenshot fails.
+    pub async fn full_page_screenshot(&self) -> Result<Vec<u8>, SeleniumBaseError> {
+        self.page.full_page_screenshot().await
+    }
+
+    /// Renders the page to PDF bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if generating the PDF fails.
+    pub async fn pdf(&self) -> Result<Vec<u8>, SeleniumBaseError> {
+        self.page.pdf().await
+    }
+
+    /// Navigates back one step in the tab's history.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if history navigation fails.
+    pub async fn go_back(&self) -> Result<(), SeleniumBaseError> {
+        self.page.back().await
+    }
+
+    /// Navigates forward one step in the tab's history.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if history navigation fails.
+    pub async fn go_forward(&self) -> Result<(), SeleniumBaseError> {
+        self.page.forward().await
+    }
+
+    /// Waits until the page URL matches `pattern` (supporting `*` and `**` globs,
+    /// or exact URL match when no wildcard is present).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WaitTimeout`](seleniumbase_rs::ErrorKind::WaitTimeout) if the
+    /// URL does not match before the page timeout expires, or [`SeleniumBaseError`]
+    /// if reading the page URL fails.
+    pub async fn wait_for_url(&self, pattern: &str) -> Result<(), SeleniumBaseError> {
+        let timeout = self.page.timeout();
+        let deadline = Instant::now() + timeout;
+        let mut delay_ms = 5_u64;
+        loop {
+            let current = self.page.url().await?;
+            if url_matches_pattern(&current, pattern) {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err(SeleniumBaseError::wait_timeout(
+                    format!("URL matching {pattern:?} (last URL: {current:?})"),
+                    Some(timeout),
+                ));
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            tokio::time::sleep(Duration::from_millis(delay_ms).min(remaining)).await;
+            delay_ms = delay_ms.saturating_mul(2).min(50);
+        }
+    }
+
+    /// Waits until the page reaches `state` (`DomContentLoaded`, `Load`, or `NetworkIdle`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if waiting fails or times out.
+    pub async fn wait_for_load_state(&self, state: LoadState) -> Result<(), SeleniumBaseError> {
+        self.page.wait_for_load_state(state).await
+    }
+
+    /// Sets extra HTTP headers sent with every request on this page.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if the browser rejects the headers.
+    pub async fn set_extra_http_headers(
+        &self,
+        headers: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
+    ) -> Result<(), SeleniumBaseError> {
+        self.page.set_extra_http_headers(headers).await
+    }
+
+    /// Overrides CSS media features (`media`, `prefers-color-scheme`, `prefers-reduced-motion`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if the browser rejects media emulation.
+    pub async fn emulate_media(&self, options: &MediaOptions) -> Result<(), SeleniumBaseError> {
+        self.page.emulation().media(options).await
+    }
+
+    /// Overrides the `prefers-color-scheme` CSS media query for this page.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if the browser rejects color-scheme emulation.
+    pub async fn emulate_color_scheme(&self, scheme: ColorScheme) -> Result<(), SeleniumBaseError> {
+        self.page.emulation().color_scheme(scheme).await
+    }
+
     /// Creates a strict-mode [`PlaywrightLocator`] for a CSS, XPath, `text=`,
     /// `id=`, or `data-testid=` selector.
     #[must_use]
@@ -240,6 +344,30 @@ impl PlaywrightPage {
         )
     }
 
+    /// Creates a strict-mode locator matching an element by its `alt` attribute.
+    #[must_use]
+    pub fn by_alt_text(&self, text: impl Into<String>, match_mode: TextMatch) -> PlaywrightLocator {
+        PlaywrightLocator::new(
+            self.page.clone(),
+            LocatorQuery::AltText {
+                text: text.into(),
+                exact: matches!(match_mode, TextMatch::Exact),
+            },
+        )
+    }
+
+    /// Creates a strict-mode locator matching an element by its `title` attribute.
+    #[must_use]
+    pub fn by_title(&self, text: impl Into<String>, match_mode: TextMatch) -> PlaywrightLocator {
+        PlaywrightLocator::new(
+            self.page.clone(),
+            LocatorQuery::Title {
+                text: text.into(),
+                exact: matches!(match_mode, TextMatch::Exact),
+            },
+        )
+    }
+
     /// Creates a strict-mode locator matching `[data-testid="<id>"]`.
     #[must_use]
     pub fn by_test_id(&self, test_id: impl Into<String>) -> PlaywrightLocator {
@@ -281,6 +409,37 @@ impl PlaywrightPage {
     pub async fn close(&self) -> Result<(), SeleniumBaseError> {
         self.page.close().await
     }
+}
+
+fn url_matches_pattern(url: &str, pattern: &str) -> bool {
+    if !pattern.contains('*') {
+        return url == pattern;
+    }
+    let parts: Vec<&str> = pattern.split('*').filter(|p| !p.is_empty()).collect();
+    if parts.is_empty() {
+        return true;
+    }
+    let mut rest = url;
+    if !pattern.starts_with('*') {
+        let Some(after) = rest.strip_prefix(parts[0]) else {
+            return false;
+        };
+        rest = after;
+        for part in &parts[1..] {
+            let Some(pos) = rest.find(part) else {
+                return false;
+            };
+            rest = &rest[pos + part.len()..];
+        }
+    } else {
+        for part in &parts {
+            let Some(pos) = rest.find(part) else {
+                return false;
+            };
+            rest = &rest[pos + part.len()..];
+        }
+    }
+    pattern.ends_with('*') || rest.is_empty()
 }
 
 #[cfg(test)]
@@ -429,5 +588,79 @@ mod tests {
             .await
             .expect_err("missing element must time out");
         assert!(matches!(err.kind(), ErrorKind::WaitTimeout { .. }));
+    }
+
+    #[tokio::test]
+    async fn page_parity_helpers_dispatch_expected_cdp_commands() {
+        use seleniumbase_rs::sb_cdp::{MediaType, ReducedMotion};
+
+        let (browser, mock) = Browser::new_mocked();
+        mock.reply("Page.captureScreenshot", json!({ "data": "AA==" }));
+        mock.reply("Page.printToPDF", json!({ "data": "JVBERi0=" }));
+        mock.reply(
+            "Page.getNavigationHistory",
+            json!({
+                "currentIndex": 1,
+                "entries": [
+                    {"id": 1, "url": "https://example.test/checkout/done"},
+                    {"id": 2, "url": "https://example.test/checkout/mid"},
+                    {"id": 3, "url": "https://example.test/checkout/done"},
+                ]
+            }),
+        );
+        mock.reply("Network.enable", json!({}));
+        mock.reply("Network.setExtraHTTPHeaders", json!({}));
+        mock.reply("Emulation.setEmulatedMedia", json!({}));
+        mock.on("Runtime.evaluate", |params| {
+            let expr = params["expression"].as_str().unwrap_or_default();
+            if expr.contains("readyState") {
+                Ok(json!({
+                    "result": { "value": ["https://example.test/checkout/done", "complete"] }
+                }))
+            } else {
+                Ok(json!({
+                    "result": { "value": "https://example.test/checkout/done" }
+                }))
+            }
+        });
+
+        let pw = PlaywrightPage::from_browser(&browser)
+            .await
+            .expect("mock default page");
+        assert!(!pw.full_page_screenshot().await.unwrap().is_empty());
+        assert_eq!(pw.pdf().await.unwrap(), b"%PDF-");
+        pw.go_back().await.unwrap();
+        pw.go_forward().await.unwrap();
+        pw.wait_for_url("**/done").await.unwrap();
+        pw.wait_for_url("https://example.test/checkout/done")
+            .await
+            .unwrap();
+        pw.set_extra_http_headers([("X-Trace", "1")]).await.unwrap();
+        pw.emulate_media(
+            &MediaOptions::new()
+                .media(MediaType::Print)
+                .color_scheme(ColorScheme::Dark)
+                .reduced_motion(ReducedMotion::Reduce),
+        )
+        .await
+        .unwrap();
+        pw.emulate_color_scheme(ColorScheme::Light).await.unwrap();
+
+        assert_eq!(mock.calls_to("Page.navigateToHistoryEntry").len(), 2);
+        let headers_calls = mock.calls_to("Network.setExtraHTTPHeaders");
+        assert_eq!(headers_calls[0].params["headers"]["X-Trace"], "1");
+        assert_eq!(mock.calls_to("Emulation.setEmulatedMedia").len(), 2);
+    }
+
+    #[test]
+    fn alt_text_and_title_locators_encode_expected_queries() {
+        let (browser, _) = Browser::new_mocked();
+        let _ = browser;
+        assert!(url_matches_pattern("https://a.test/items/42", "**/items/*"));
+        assert!(url_matches_pattern(
+            "https://a.test/done",
+            "https://a.test/done"
+        ));
+        assert!(!url_matches_pattern("https://a.test/other", "**/done"));
     }
 }

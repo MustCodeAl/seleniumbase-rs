@@ -84,6 +84,7 @@
 //! ```
 
 mod locator;
+mod locator_actions;
 mod page;
 mod sidecar;
 mod target;
@@ -91,5 +92,8 @@ mod target;
 pub use locator::{PlaywrightLocator, WaitForState};
 pub use page::PlaywrightPage;
 pub use rustwright;
+pub use seleniumbase_rs::sb_cdp::{
+    ColorScheme, Key, LoadState, MediaOptions, MediaType, Rect, ReducedMotion, SelectBy, TextMatch,
+};
 pub use sidecar::PlaywrightSidecar;
 pub use target::PlaywrightTarget;

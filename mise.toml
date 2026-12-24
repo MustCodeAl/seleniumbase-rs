@@ -36,45 +36,41 @@ run = "cargo fmt --all -- --check"
 description = "Auto-format all Rust workspace crates"
 run = "cargo fmt --all"
 
-[tasks.deslop]
-description = "Run deslop static checks across the workspace (non-compiling, fast)"
-run = "deslop check"
+[tasks.unsloppy]
+description = "Run unsloppy static checks across the workspace (non-compiling, fast)"
+run = "unsloppy check"
 
-[tasks.deslop-verbose]
-description = "Run deslop static checks with every finding expanded"
-run = "deslop check --verbose"
+[tasks.unsloppy-verbose]
+description = "Run unsloppy static checks with every finding expanded"
+run = "unsloppy check --verbose"
 
-[tasks.deslop-changed]
-description = "Run strict deslop static checks on uncommitted git changes"
-run = "deslop check --changed --strict"
+[tasks.unsloppy-changed]
+description = "Run strict unsloppy static checks on uncommitted git changes"
+run = "unsloppy check --changed --strict"
 
-[tasks.deslop-gate]
-description = "Run full deslop gate verification and emit .deslop/receipt.json"
-run = "deslop gate --receipt .deslop/receipt.json"
+[tasks.unsloppy-gate]
+description = "Run full unsloppy gate verification and emit .unsloppy/receipt.json"
+run = "unsloppy gate --receipt .unsloppy/receipt.json"
 
-[tasks.deslop-inspect]
-description = "Inspect the latest .deslop/receipt.json gate receipt"
-run = "deslop inspect .deslop/receipt.json"
+[tasks.unsloppy-inspect]
+description = "Inspect the latest .unsloppy/receipt.json gate receipt"
+run = "unsloppy inspect .unsloppy/receipt.json"
 
-[tasks.deslop-doctor]
+[tasks.unsloppy-doctor]
 description = "Check installed toolchains and RUSTC_WRAPPER/cache conflicts"
-run = "deslop doctor"
+run = "unsloppy doctor"
 
-[tasks.deslop-deps]
+[tasks.unsloppy-deps]
 description = "Inspect Cargo.lock for duplicate crates, git sources, native TLS, and features"
-run = "deslop deps"
+run = "unsloppy deps"
 
-[tasks.deslop-dsm]
+[tasks.unsloppy-dsm]
 description = "Render workspace Dependency Structure Matrix (DSM) and check crate layering"
-run = "deslop dsm"
+run = "unsloppy dsm"
 
-[tasks.deslop-timings]
+[tasks.unsloppy-timings]
 description = "Analyze latest cargo build --timings HTML and rank slowest/duplicate crates"
-run = "deslop timings"
-
-[tasks.deslopfy]
-description = "Run workspace deslopfy + deslop-please hygiene check"
-run = "cargo run --manifest-path tools/deslopfy/Cargo.toml -- --check --with-deslop-please"
+run = "unsloppy timings"
 
 [tasks.coverage]
 description = "Run workspace test coverage with cargo-llvm-cov + cargo-nextest"
@@ -236,7 +232,7 @@ description = "Dependency licences, advisories and sources"
 run = "cargo deny --workspace check"
 
 [tasks.deps-hygiene]
-description = "Check advisories (cargo-audit), unused dependencies (cargo-machete), and outdated dependencies (report-only; cargo-shear/deny run inside deslop-gate)"
+description = "Check advisories (cargo-audit), unused dependencies (cargo-machete), and outdated dependencies (report-only; cargo-shear/deny run inside unsloppy-gate)"
 run = [
   "cargo audit",
   "cargo machete",
@@ -257,10 +253,10 @@ run = [
 ]
 
 [tasks.gate-release]
-description = "Complete release gate: deslop-gate (fmt, default clippy/doc, deny, shear, deslopfy, deslop-please, TS), extra feature-matrix clippy/doc, no-default/cdp/workspace tests, diagrams, docs, audit/machete"
+description = "Complete release gate: unsloppy-gate (fmt, default clippy/doc, deny, shear, TS, and static unsloppy checks), extra feature-matrix clippy/doc, no-default/cdp/workspace tests, diagrams, docs, audit/machete"
 env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
-  { task = "deslop-gate" },
+  { task = "unsloppy-gate" },
   { task = "lint-matrix" },
   { task = "doc-check" },
   "cargo nextest run --lib -p seleniumbase-rs --no-default-features",

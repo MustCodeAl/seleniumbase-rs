@@ -288,6 +288,7 @@ fn walk_group(stmts: &[Stmt], mut group: Group, page_scope: PageScope, out: &mut
         match role(stmt) {
             Role::Before(Some(func)) => group.setup.extend(body_of(func, stmt.line)),
             Role::After(Some(func)) => teardown.extend(body_of(func, stmt.line)),
+            Role::Use => group.setup.push(stmt.clone()),
             Role::Other => match &stmt.kind {
                 StmtKind::Decl(_) | StmtKind::Assign { .. } | StmtKind::Ignored => {
                     group.setup.push(stmt.clone());
@@ -346,8 +347,7 @@ fn walk_group(stmts: &[Stmt], mut group: Group, page_scope: PageScope, out: &mut
                 stmt,
                 "a hook whose function is not written in place is not converted",
             ),
-            Role::Use => push_todo(out, stmt, "test.use() options are not carried over"),
-            Role::Before(Some(_)) | Role::After(Some(_)) | Role::Dropped => {}
+            Role::Use | Role::Before(Some(_)) | Role::After(Some(_)) | Role::Dropped => {}
             Role::Other => match &stmt.kind {
                 StmtKind::Decl(_)
                 | StmtKind::Assign { .. }

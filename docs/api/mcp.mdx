@@ -32,14 +32,14 @@ Submodules exposing each server's `host(settings)` constructor: `mcp::cdp`, `mcp
 | API & parity lookup | `find_api`, `parity_lookup` | Queries the embedded `api_index.json` and `parity/api.toml` tables. |
 | Authoring & scaffolding | `python_to_rust`, `scaffold`, `scaffold_plugin` | Converts Python SeleniumBase/Selenium code and generates Rust test or plugin crates. |
 | CLI & plugins | `cli_help`, `list_plugins`, `plugin_info`, `install_driver` | Inspects `sbrs` commands and built-in plugins (`install_driver` is the only tool that writes to disk). |
-| Diagnostics & quality | `explain_error`, `check_config`, `diagnose_environment`, `deslopfy_check` | Explains `SeleniumBaseError` text, validates settings, inspects Chrome/driver installs, and runs workspace-confined `cargo deslopfy --format json` (accepting optional `project` and `changed_since`). |
+| Diagnostics & quality | `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check` | Explains `SeleniumBaseError` text, validates settings, inspects Chrome/driver installs, and runs workspace-confined `unsloppy check --format json` (accepting optional `project`, `changed`, `strict`, and `tool`). |
 | Code intelligence *(feature `mcp-tokensave`)* | `tokensave_query` | Runs read-only `tokensave tool <command> --json` queries (`status`, `search`, `context`, `callers`, `callees`, `impact`, `read`, `files`, `health`, `affected`, `diff`) via the local `tokensave` CLI. |
 
 ---
 
 ## Streamable HTTP server (`mcp::http`)
 
-Uses minimal `axum` (`tokio`, `http1`) with bearer-token authentication (`Authorization: Bearer ...` checked against SHA-256 hash) and Origin/Host validation.
+Uses `rmcp-actix-web` and `rmcp-router` with bearer-token authentication (`Authorization: Bearer ...` checked in constant time against a SHA-256 hash) and Origin/Host validation.
 
 | Item | Type / Signature | Role |
 |---|---|---|

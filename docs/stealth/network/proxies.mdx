@@ -159,9 +159,56 @@ async fn shielded_geo_browser() -> Result<(), seleniumbase_rs_stealth::SeleniumB
 }
 ```
 
+## Intercepting proxy presets and SPKI pinning
+
+For authorized local security testing and HTTP debugging, `seleniumbase-rs`
+provides built-in `ProxyPreset` values (`burp`, `zap`, `mitmproxy`, `charles`,
+`proxyman`) and scoped CA SPKI pinning (`TlsSettings`) on both WebDriver
+(`BrowserConfigBuilder`) and Pure CDP (`LaunchOptionsBuilder`).
+
+| Preset | Default address | Loopback bypass rule |
+| --- | --- | --- |
+| `burp` (`ProxyPreset::Burp`) | `http://127.0.0.1:8080` | `<-loopback>` |
+| `zap` (`ProxyPreset::Zap`) | `http://127.0.0.1:8080` | `<-loopback>` |
+| `mitmproxy` (`ProxyPreset::Mitmproxy`) | `http://127.0.0.1:8080` | `<-loopback>` |
+| `charles` (`ProxyPreset::Charles`) | `http://127.0.0.1:8888` | `<-loopback>` |
+| `proxyman` (`ProxyPreset::Proxyman`) | `http://127.0.0.1:9090` | `<-loopback>` |
+
+```bash Terminal
+# Route a browser through Burp or OWASP ZAP (or set SB_PROXY_PRESET=burp)
+sbrs devtools --proxy-preset burp https://staging.example.com
+
+# Convert recorded HAR 1.2 traffic into Burp Suite XML, Postman v2.1, cURL, or Netscape cookies
+sbrs har convert --from capture.har --format burp-xml --out capture.burp.xml
+```
+
+In Rust, prefer `TlsSettings::with_ca_cert` or `with_trusted_ca_spki` over
+`allow_insecure_certs` so Chromium trusts only your local proxy's CA key via
+`--ignore-certificate-errors-spki-list` while keeping CORS and the Same-Origin
+Policy enforced:
+
+```rust,no_run
+use seleniumbase_rs::{ProxyPreset, TlsSettings};
+use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
+
+async fn proxied_with_pinned_ca() -> seleniumbase_rs::Result<()> {
+    let tls = TlsSettings::new().with_ca_cert("/path/to/proxy-ca.pem");
+    let options = LaunchOptions::builder()
+        .proxy_preset(ProxyPreset::Burp)
+        .tls(tls)
+        .build()?;
+    let browser = Browser::launch(options).await?;
+    browser.close().await
+}
+```
+
+For full REST API integration, alert reporting, and live CA fetching, see the
+[`burp`](/plugins/community/burp) and [`zap`](/plugins/community/zap) community
+plugins.
+
 ## The wire
 
 The TLS and HTTP/2 handshake is the browser's own. Making a plain HTTP client
-or a proxied browser look like a given Chrome on the wire is in
+or a proxied browser look like a given browser on the wire is in
 [Wire formats](/stealth/advanced/network/wire-formats) and
 [MitmProxy](/stealth/advanced/network/mitm-proxy).

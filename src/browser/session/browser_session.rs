@@ -270,6 +270,18 @@ impl BrowserSession {
         }
     }
 
+    #[cfg(all(feature = "plugins", feature = "testing"))]
+    pub(crate) fn test_plugin_parts(
+        &self,
+    ) -> Option<(
+        &seleniumbase_rs_plugin::PluginSet,
+        Option<Box<dyn seleniumbase_rs_plugin::PageHandle + Send + Sync + '_>>,
+    )> {
+        self.plugins
+            .as_ref()
+            .map(|plugins| plugins.test_parts(self.driver.as_ref()))
+    }
+
     /// Lets go of the driver without ending its session: the browser stays
     /// open for the next test.
     pub(super) fn keep_browser_open(&mut self) {

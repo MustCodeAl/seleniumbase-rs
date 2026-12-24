@@ -5,6 +5,7 @@
 //! `geckodriver` binary required.
 
 mod client;
+mod helpers;
 mod options;
 
 use std::collections::BTreeMap;
@@ -22,15 +23,18 @@ use tokio::process::{Child, Command};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 
-use crate::base::binaries;
+use crate::base::ad_block_list::AdBlockList;
+use crate::base::binaries::{self, Platform};
 use crate::base::kind::Browser;
+use crate::base::options::{ExtensionArchive, WindowPosition};
+use crate::base::virtual_display::{self, BrowserWindow, XvfbProcess};
 use crate::common::orphan_guard::OrphanGuard;
-use crate::error::SeleniumBaseError;
-use crate::sb_cdp::BrowserPolicy;
+use crate::error::{ErrorKind, SeleniumBaseError};
 use crate::sb_cdp::intercept_types::{
     BidiRuleAction, Request, ResourceType, bidi_headers, resolve_bidi_request,
 };
 use crate::sb_cdp::types::{ColorScheme, RELAY_ONLY_SHIM};
+use crate::sb_cdp::{BrowserPolicy, Rule};
 
 pub use client::BidiEvent;
 use client::BidiTransport;
@@ -56,7 +60,7 @@ impl BidiPolicyHandle {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if BiDi rejects removal.
+    /// Returns [`ErrorKind::CdpDriver`] if BiDi rejects removal.
     pub async fn stop(mut self, browser: &FirefoxBidiBrowser) -> Result<(), SeleniumBaseError> {
         if let Some(task) = self.responder.take() {
             task.abort();
@@ -79,6 +83,49 @@ impl Drop for BidiPolicyHandle {
     }
 }
 
+/// Maps W3C WebDriver BiDi `network.RequestData` `destination` and
+/// `initiatorType` fields (plus WebSocket URL schemes) to [`ResourceType`].
+pub(crate) fn resource_type_from_bidi(
+    destination: Option<&str>,
+    initiator_type: Option<&str>,
+    url: &str,
+) -> ResourceType {
+    if url.starts_with("ws://") || url.starts_with("wss://") {
+        return ResourceType::WebSocket;
+    }
+    match destination
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "document" | "iframe" | "frame" | "fencedframe" => ResourceType::Document,
+        "style" | "stylesheet" => ResourceType::Stylesheet,
+        "image" => ResourceType::Image,
+        "audio" | "video" | "track" | "media" => ResourceType::Media,
+        "font" => ResourceType::Font,
+        "script" | "worker" | "sharedworker" | "serviceworker" => ResourceType::Script,
+        "fetch" => ResourceType::Fetch,
+        "xhr" | "xmlhttprequest" => ResourceType::Xhr,
+        "websocket" => ResourceType::WebSocket,
+        "" => match initiator_type
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "xmlhttprequest" | "xhr" => ResourceType::Xhr,
+            "fetch" => ResourceType::Fetch,
+            "script" => ResourceType::Script,
+            "img" | "image" => ResourceType::Image,
+            "css" => ResourceType::Stylesheet,
+            "iframe" | "frame" | "document" => ResourceType::Document,
+            "audio" | "video" => ResourceType::Media,
+            "websocket" => ResourceType::WebSocket,
+            _ => ResourceType::Other,
+        },
+        _ => ResourceType::Other,
+    }
+}
+
 fn parse_bidi_request(req: &Value) -> Request {
     let headers: BTreeMap<String, String> = req["headers"].as_array().map_or_default(|entries| {
         entries
@@ -90,10 +137,16 @@ fn parse_bidi_request(req: &Value) -> Request {
             })
             .collect()
     });
+    let url = req["url"].as_str().unwrap_or_default().to_owned();
+    let resource_type = resource_type_from_bidi(
+        req["destination"].as_str(),
+        req["initiatorType"].as_str(),
+        &url,
+    );
     Request {
-        url: req["url"].as_str().unwrap_or_default().to_owned(),
+        url,
         method: req["method"].as_str().unwrap_or("GET").to_owned(),
-        resource_type: ResourceType::Other,
+        resource_type,
         headers,
     }
 }
@@ -137,6 +190,53 @@ fn bidi_answer(request_id: &str, action: BidiRuleAction) -> (&'static str, Value
     }
 }
 
+/// Target permission state for WebDriver BiDi `permissions.setPermission`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum BidiPermissionState {
+    /// Grant the permission without prompting.
+    Granted,
+    /// Deny the permission without prompting.
+    Denied,
+    /// Restore the browser's default prompt behavior.
+    Prompt,
+}
+
+impl BidiPermissionState {
+    /// Wire representation expected by `permissions.setPermission`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Granted => "granted",
+            Self::Denied => "denied",
+            Self::Prompt => "prompt",
+        }
+    }
+}
+
+/// Geolocation coordinates for WebDriver BiDi `emulation.setGeolocationOverride`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BidiGeolocation {
+    /// Latitude in decimal degrees (`-90.0..=90.0`).
+    pub latitude: f64,
+    /// Longitude in decimal degrees (`-180.0..=180.0`).
+    pub longitude: f64,
+    /// Optional accuracy radius in meters.
+    pub accuracy: Option<f64>,
+}
+
+impl BidiGeolocation {
+    /// Creates geolocation coordinates with optional accuracy in meters.
+    #[must_use]
+    pub const fn new(latitude: f64, longitude: f64, accuracy: Option<f64>) -> Self {
+        Self {
+            latitude,
+            longitude,
+            accuracy,
+        }
+    }
+}
+
 /// Action to take on a WebDriver BiDi `network.continueWithAuth` prompt.
 #[derive(Clone, PartialEq, Eq)]
 pub enum BidiAuthAction {
@@ -167,6 +267,12 @@ impl std::fmt::Debug for BidiAuthAction {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CertVerification {
+    Strict,
+    AcceptInsecure,
+}
+
 /// Driverless Firefox WebDriver BiDi browser session.
 #[derive(Debug)]
 pub struct FirefoxBidiBrowser {
@@ -175,6 +281,9 @@ pub struct FirefoxBidiBrowser {
     session_id: Option<String>,
     default_context: Option<String>,
     process: Option<Child>,
+    policy_handle: Option<BidiPolicyHandle>,
+    color_scheme_preload: tokio::sync::Mutex<Option<String>>,
+    _virtual_display: Option<XvfbProcess>,
     _profile: Option<TempDir>,
     _guard: Option<OrphanGuard>,
 }
@@ -185,15 +294,25 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if no Firefox
-    /// executable can be found, or if the BiDi WebSocket handshake or `session.new` fails.
+    /// Returns [`ErrorKind::CdpDriver`] if no Firefox
+    /// executable can be found, or if the BiDi WebSocket handshake, `session.new`,
+    /// or initial session setup fails.
     pub async fn launch(options: FirefoxBidiOptions) -> Result<Self, SeleniumBaseError> {
         if let Some(ws_url) = options.ws_url.as_deref() {
-            return Self::connect_with_timeout(ws_url, options.command_timeout).await;
+            let cert_verification = if options.accept_insecure_certs {
+                CertVerification::AcceptInsecure
+            } else {
+                CertVerification::Strict
+            };
+            let mut browser =
+                Self::connect_with_timeout(ws_url, options.command_timeout, cert_verification)
+                    .await?;
+            browser.apply_launch_options(&options).await?;
+            return Ok(browser);
         }
 
-        let binary = match options.executable_path {
-            Some(path) => path,
+        let binary = match &options.executable_path {
+            Some(path) => path.clone(),
             None => tokio::task::spawn_blocking(|| binaries::locate(Browser::Firefox))
                 .await
                 .ok()
@@ -206,8 +325,8 @@ impl FirefoxBidiBrowser {
         };
 
         let port = resolve_port(options.debugging_port)?;
-        let (profile_temp, profile_dir) = match options.user_data_dir {
-            Some(dir) => (None, dir),
+        let (profile_temp, profile_dir) = match &options.user_data_dir {
+            Some(dir) => (None, dir.clone()),
             None => {
                 let temp = TempDir::new()?;
                 let path = temp.path().to_path_buf();
@@ -216,6 +335,7 @@ impl FirefoxBidiBrowser {
         };
         write_user_js(&profile_dir, &options.prefs).await?;
 
+        let virtual_display = start_virtual_display(&options).await?;
         let mut cmd = Command::new(&binary);
         cmd.arg("--no-remote")
             .arg("--profile")
@@ -225,6 +345,9 @@ impl FirefoxBidiBrowser {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        if let Some(xvfb) = virtual_display.as_ref() {
+            cmd.env("DISPLAY", xvfb.display());
+        }
         if options.headless {
             cmd.arg("--headless");
         }
@@ -238,10 +361,21 @@ impl FirefoxBidiBrowser {
         let ws_url = format!("ws://127.0.0.1:{port}/session");
 
         wait_for_port(port, options.startup_timeout).await?;
-        let mut browser = Self::connect_with_timeout(&ws_url, options.command_timeout).await?;
+        let cert_verification = if options.accept_insecure_certs {
+            CertVerification::AcceptInsecure
+        } else {
+            CertVerification::Strict
+        };
+        let mut browser =
+            Self::connect_with_timeout(&ws_url, options.command_timeout, cert_verification).await?;
         browser.process = Some(child);
+        browser._virtual_display = virtual_display;
         browser._profile = profile_temp;
         browser._guard = guard;
+        if let Err(error) = browser.apply_launch_options(&options).await {
+            drop(browser.close().await);
+            return Err(error);
+        }
         Ok(browser)
     }
 
@@ -249,19 +383,31 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the WebSocket
+    /// Returns [`ErrorKind::CdpDriver`] if the WebSocket
     /// connection or `session.new` fails.
     pub async fn connect(ws_url: impl AsRef<str>) -> Result<Self, SeleniumBaseError> {
-        Self::connect_with_timeout(ws_url.as_ref(), Duration::from_secs(30)).await
+        Self::connect_with_timeout(
+            ws_url.as_ref(),
+            Duration::from_secs(30),
+            CertVerification::Strict,
+        )
+        .await
     }
 
     async fn connect_with_timeout(
         ws_url: &str,
         command_timeout: Duration,
+        cert_verification: CertVerification,
     ) -> Result<Self, SeleniumBaseError> {
         let transport = Arc::new(BidiTransport::connect(ws_url, command_timeout).await?);
+        let capabilities = match cert_verification {
+            CertVerification::AcceptInsecure => {
+                json!({ "alwaysMatch": { "acceptInsecureCerts": true } })
+            }
+            CertVerification::Strict => json!({}),
+        };
         let session = transport
-            .send("session.new", json!({ "capabilities": {} }))
+            .send("session.new", json!({ "capabilities": capabilities }))
             .await?;
         let session_id = session["sessionId"].as_str().map(str::to_owned);
         let tree = transport.send("browsingContext.getTree", json!({})).await?;
@@ -277,9 +423,135 @@ impl FirefoxBidiBrowser {
             session_id,
             default_context,
             process: None,
+            policy_handle: None,
+            color_scheme_preload: tokio::sync::Mutex::new(None),
+            _virtual_display: None,
             _profile: None,
             _guard: None,
         })
+    }
+
+    async fn apply_launch_options(
+        &mut self,
+        options: &FirefoxBidiOptions,
+    ) -> Result<(), SeleniumBaseError> {
+        if let Some(timezone) = options.timezone.as_deref() {
+            self.set_timezone_override(Some(timezone)).await?;
+        }
+        if let Some((latitude, longitude, accuracy)) = options.geolocation {
+            self.set_geolocation_override(Some(BidiGeolocation::new(
+                latitude, longitude, accuracy,
+            )))
+            .await?;
+        }
+        if options.ad_block {
+            let policy = match &options.ad_block_list {
+                Some(list) => list.hosts().fold(BrowserPolicy::new(), |acc, host| {
+                    acc.intercept_rule(Rule::block().site(host))
+                }),
+                None => BrowserPolicy::new().ad_block(true),
+            };
+            if policy.ad_block || !policy.intercept_rules.is_empty() {
+                self.policy_handle = Some(self.apply_policy(&policy).await?);
+            }
+        }
+        if (options.mobile || options.device_metrics.is_some())
+            && let Some(ctx) = self.default_context.as_deref()
+        {
+            let metrics = options.device_metrics.unwrap_or_default();
+            self.set_viewport(
+                ctx,
+                metrics.width,
+                metrics.height,
+                Some(metrics.pixel_ratio),
+            )
+            .await?;
+        }
+        if let Some(position) = options.window_position {
+            self.apply_window_position(position).await;
+        }
+        self.install_extensions(&options.extensions, &options.extension_archives)
+            .await?;
+        if let Some(url) = options.url.as_deref()
+            && let Some(ctx) = self.default_context.as_deref()
+        {
+            self.navigate(ctx, url).await?;
+        }
+        Ok(())
+    }
+
+    async fn apply_window_position(&self, position: WindowPosition) {
+        let client_window = match self.execute("browser.getClientWindows", json!({})).await {
+            Ok(res) => res["clientWindows"]
+                .as_array()
+                .and_then(|windows| windows.first())
+                .and_then(|win| win["clientWindow"].as_str())
+                .map(str::to_owned),
+            Err(error) => {
+                tracing::debug!(%error, "Firefox BiDi browser.getClientWindows unsupported");
+                return;
+            }
+        };
+        let Some(client_window) = client_window else {
+            return;
+        };
+        if let Err(error) = self
+            .execute(
+                "browser.setClientWindowState",
+                json!({
+                    "clientWindow": client_window,
+                    "state": "normal",
+                    "x": position.x,
+                    "y": position.y,
+                }),
+            )
+            .await
+        {
+            tracing::debug!(%error, "Firefox BiDi browser.setClientWindowState unsupported");
+        }
+    }
+
+    async fn install_extensions(
+        &self,
+        extensions: &[std::path::PathBuf],
+        archives: &[ExtensionArchive],
+    ) -> Result<(), SeleniumBaseError> {
+        for dir in extensions {
+            self.execute(
+                "webExtension.install",
+                json!({
+                    "extensionData": {
+                        "type": "path",
+                        "path": dir.display().to_string(),
+                    }
+                }),
+            )
+            .await?;
+        }
+        for archive in archives {
+            let is_crx = archive
+                .path()
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("crx"));
+            if is_crx {
+                return Err(SeleniumBaseError::invalid_config(format!(
+                    "Firefox BiDi cannot install Chromium .crx extension archive {}",
+                    archive.path().display()
+                )));
+            }
+            self.execute(
+                "webExtension.install",
+                json!({
+                    "extensionData": {
+                        "type": "archivePath",
+                        "path": archive.path().display().to_string(),
+                    }
+                }),
+            )
+            .await?;
+        }
+        Ok(())
     }
 
     /// The WebDriver BiDi WebSocket URL for this session.
@@ -310,7 +582,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the transport
+    /// Returns [`ErrorKind::CdpDriver`] if the transport
     /// fails or Firefox returns a BiDi error.
     pub async fn execute(&self, method: &str, params: Value) -> Result<Value, SeleniumBaseError> {
         self.transport.send(method, params).await
@@ -320,7 +592,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on BiDi failure.
+    /// Returns [`ErrorKind::CdpDriver`] on BiDi failure.
     pub async fn tree(&self) -> Result<Value, SeleniumBaseError> {
         self.execute("browsingContext.getTree", json!({})).await
     }
@@ -329,7 +601,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if creation fails
+    /// Returns [`ErrorKind::CdpDriver`] if creation fails
     /// or the response omits `context`.
     pub async fn create_context(&self, kind: &str) -> Result<String, SeleniumBaseError> {
         let res = self
@@ -344,7 +616,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on navigation failure.
+    /// Returns [`ErrorKind::CdpDriver`] on navigation failure.
     pub async fn navigate(&self, context: &str, url: &str) -> Result<Value, SeleniumBaseError> {
         self.execute(
             "browsingContext.navigate",
@@ -361,7 +633,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on script or protocol error.
+    /// Returns [`ErrorKind::CdpDriver`] on script or protocol error.
     pub async fn evaluate(
         &self,
         context: &str,
@@ -384,7 +656,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if registration fails
+    /// Returns [`ErrorKind::CdpDriver`] if registration fails
     /// or omits `script`.
     pub async fn add_preload_script_for_contexts(
         &self,
@@ -405,7 +677,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if registration fails
+    /// Returns [`ErrorKind::CdpDriver`] if registration fails
     /// or omits `script`.
     pub async fn add_preload_script(
         &self,
@@ -419,7 +691,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on BiDi failure.
+    /// Returns [`ErrorKind::CdpDriver`] on BiDi failure.
     pub async fn remove_preload_script(&self, script_id: &str) -> Result<(), SeleniumBaseError> {
         self.execute("script.removePreloadScript", json!({ "script": script_id }))
             .await
@@ -431,7 +703,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if registration fails
+    /// Returns [`ErrorKind::CdpDriver`] if registration fails
     /// or omits `intercept`.
     pub async fn add_intercept_for_contexts(
         &self,
@@ -456,7 +728,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if registration fails
+    /// Returns [`ErrorKind::CdpDriver`] if registration fails
     /// or omits `intercept`.
     pub async fn add_intercept(
         &self,
@@ -471,7 +743,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on BiDi failure.
+    /// Returns [`ErrorKind::CdpDriver`] on BiDi failure.
     pub async fn continue_request(
         &self,
         request_id: &str,
@@ -498,7 +770,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on BiDi failure.
+    /// Returns [`ErrorKind::CdpDriver`] on BiDi failure.
     pub async fn fail_request(&self, request_id: &str) -> Result<(), SeleniumBaseError> {
         self.execute("network.failRequest", json!({ "request": request_id }))
             .await
@@ -509,7 +781,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on BiDi failure.
+    /// Returns [`ErrorKind::CdpDriver`] on BiDi failure.
     pub async fn provide_response(
         &self,
         request_id: &str,
@@ -532,13 +804,14 @@ impl FirefoxBidiBrowser {
     }
 
     /// Applies a reusable [`BrowserPolicy`] to this Firefox BiDi session:
-    /// installs `init_scripts` and optional `shield_webrtc` via
-    /// `script.addPreloadScript`, and (when rules are present) installs a
-    /// `beforeRequestSent` intercept backed by a background responder task.
+    /// installs `init_scripts`, optional `shield_webrtc`, and optional
+    /// `color_scheme` via `script.addPreloadScript`, and (when intercept rules
+    /// or `ad_block` are enabled) installs a `beforeRequestSent` intercept
+    /// backed by a background responder task.
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if BiDi rejects
+    /// Returns [`ErrorKind::CdpDriver`] if BiDi rejects
     /// preload script or intercept registration.
     pub async fn apply_policy(
         &self,
@@ -557,9 +830,13 @@ impl FirefoxBidiBrowser {
             let wrapped = format!("() => {{\n{script}\n}}");
             preload_ids.push(self.add_preload_script(&wrapped).await?);
         }
+        let ad_block_list = policy.ad_block.then(|| Arc::new(AdBlockList::builtin()));
         let mut intercept_id = None;
         let mut responder = None;
-        if !policy.intercept_rules.is_empty() || !policy.fallback_intercept_rules.is_empty() {
+        if !policy.intercept_rules.is_empty()
+            || !policy.fallback_intercept_rules.is_empty()
+            || ad_block_list.is_some()
+        {
             let id = self.add_intercept(&["beforeRequestSent"], &[]).await?;
             self.execute(
                 "session.subscribe",
@@ -582,7 +859,14 @@ impl FirefoxBidiBrowser {
                     let Some(request_id) = event.params["request"]["request"].as_str() else {
                         continue;
                     };
-                    let action = resolve_bidi_request(&rules, &fallback, &req);
+                    let action = if ad_block_list
+                        .as_deref()
+                        .is_some_and(|list| list.is_blocked(&req.url))
+                    {
+                        BidiRuleAction::Fail
+                    } else {
+                        resolve_bidi_request(&rules, &fallback, &req)
+                    };
                     let (method, params) = bidi_answer(request_id, action);
                     if let Err(error) = transport.send(method, params).await {
                         tracing::debug!(request_id, method, %error, "BiDi policy answer failed");
@@ -598,11 +882,179 @@ impl FirefoxBidiBrowser {
         })
     }
 
+    /// Overrides or clears the browser timezone via `emulation.setTimezoneOverride`.
+    ///
+    /// Pass `Some("America/New_York")` (or a UTC offset like `"+09:00"`) to set,
+    /// or `None` to clear the override.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] on BiDi failure.
+    pub async fn set_timezone_override(
+        &self,
+        timezone: Option<&str>,
+    ) -> Result<(), SeleniumBaseError> {
+        self.execute(
+            "emulation.setTimezoneOverride",
+            json!({ "timezone": timezone }),
+        )
+        .await
+        .map(drop)
+    }
+
+    /// Overrides or clears the browser geolocation via `emulation.setGeolocationOverride`.
+    ///
+    /// Pass `Some(coordinates)` to set the override globally, or `None` to clear it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] on BiDi failure.
+    pub async fn set_geolocation_override(
+        &self,
+        coordinates: Option<BidiGeolocation>,
+    ) -> Result<(), SeleniumBaseError> {
+        let params = match coordinates {
+            Some(coords) => {
+                let mut obj = json!({
+                    "latitude": coords.latitude,
+                    "longitude": coords.longitude,
+                });
+                if let Some(accuracy) = coords.accuracy {
+                    obj["accuracy"] = json!(accuracy);
+                }
+                json!({ "coordinates": obj })
+            }
+            None => json!({ "coordinates": null }),
+        };
+        self.execute("emulation.setGeolocationOverride", params)
+            .await
+            .map(drop)
+    }
+
+    /// Overrides or clears the navigator locale via `emulation.setLocaleOverride`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] on BiDi failure.
+    pub async fn set_locale_override(&self, locale: Option<&str>) -> Result<(), SeleniumBaseError> {
+        self.execute("emulation.setLocaleOverride", json!({ "locale": locale }))
+            .await
+            .map(drop)
+    }
+
+    /// Sets the viewport size and optional device pixel ratio of `context` via
+    /// `browsingContext.setViewport`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] on BiDi failure.
+    pub async fn set_viewport(
+        &self,
+        context: &str,
+        width: u32,
+        height: u32,
+        device_pixel_ratio: Option<f64>,
+    ) -> Result<(), SeleniumBaseError> {
+        let mut params = json!({
+            "context": context,
+            "viewport": { "width": width, "height": height },
+        });
+        if let Some(dpr) = device_pixel_ratio {
+            params["devicePixelRatio"] = json!(dpr);
+        }
+        self.execute("browsingContext.setViewport", params)
+            .await
+            .map(drop)
+    }
+
+    /// Renders `context` as a PDF via `browsingContext.print` and returns the raw PDF bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] if BiDi fails,
+    /// omits `data`, or returns invalid base64.
+    pub async fn print(&self, context: &str) -> Result<Vec<u8>, SeleniumBaseError> {
+        let res = self
+            .execute(
+                "browsingContext.print",
+                json!({
+                    "context": context,
+                    "background": true,
+                    "shrinkToFit": true,
+                }),
+            )
+            .await?;
+        decode_bidi_base64(&res, "browsingContext.print")
+    }
+
+    /// Captures a full-document PNG screenshot of `context` via
+    /// `browsingContext.captureScreenshot` with `origin: "document"`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] if BiDi fails,
+    /// omits `data`, or returns invalid base64.
+    pub async fn capture_full_screenshot(
+        &self,
+        context: &str,
+    ) -> Result<Vec<u8>, SeleniumBaseError> {
+        let res = self
+            .execute(
+                "browsingContext.captureScreenshot",
+                json!({
+                    "context": context,
+                    "origin": "document",
+                }),
+            )
+            .await?;
+        decode_bidi_base64(&res, "browsingContext.captureScreenshot")
+    }
+
+    /// Sets a browser permission state for `origin` via `permissions.setPermission`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] on BiDi failure.
+    pub async fn set_permission(
+        &self,
+        name: &str,
+        state: BidiPermissionState,
+        origin: &str,
+    ) -> Result<(), SeleniumBaseError> {
+        self.execute(
+            "permissions.setPermission",
+            json!({
+                "descriptor": { "name": name },
+                "state": state.as_str(),
+                "origin": origin,
+            }),
+        )
+        .await
+        .map(drop)
+    }
+
+    /// Creates an isolated user context (separate cookie/storage partition) via
+    /// `browser.createUserContext` and returns its user context id.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`] if creation fails
+    /// or the response omits `userContext`.
+    pub async fn create_user_context(&self) -> Result<String, SeleniumBaseError> {
+        let res = self.execute("browser.createUserContext", json!({})).await?;
+        res["userContext"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                SeleniumBaseError::cdp_driver("browser.createUserContext returned no userContext")
+            })
+    }
+
     /// Removes a network intercept via `network.removeIntercept`.
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on BiDi failure.
+    /// Returns [`ErrorKind::CdpDriver`] on BiDi failure.
     pub async fn remove_intercept(&self, intercept_id: &str) -> Result<(), SeleniumBaseError> {
         self.execute(
             "network.removeIntercept",
@@ -616,7 +1068,7 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) on BiDi failure.
+    /// Returns [`ErrorKind::CdpDriver`] on BiDi failure.
     pub async fn continue_with_auth(
         &self,
         request_id: &str,
@@ -651,8 +1103,13 @@ impl FirefoxBidiBrowser {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if waiting on the child process fails.
+    /// Returns [`ErrorKind::Io`] if waiting on the child process fails.
     pub async fn close(mut self) -> Result<(), SeleniumBaseError> {
+        if let Some(handle) = self.policy_handle.take()
+            && let Err(error) = handle.stop(&self).await
+        {
+            tracing::debug!(%error, "Firefox BiDi policy cleanup failed during close");
+        }
         if let Err(error) = self.transport.send("session.end", json!({})).await {
             tracing::debug!(%error, "Firefox BiDi session.end failed during close");
         }
@@ -665,6 +1122,18 @@ impl FirefoxBidiBrowser {
         }
         Ok(())
     }
+}
+
+fn decode_bidi_base64(res: &Value, command: &str) -> Result<Vec<u8>, SeleniumBaseError> {
+    let data = res["data"].as_str().ok_or_else(|| {
+        SeleniumBaseError::cdp_driver(format!("{command} returned no base64 data"))
+    })?;
+    base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|error| {
+            SeleniumBaseError::cdp_driver(format!("{command} returned invalid base64: {error:#}"))
+                .with_source(error)
+        })
 }
 
 fn resolve_port(port: u16) -> Result<u16, SeleniumBaseError> {
@@ -688,6 +1157,34 @@ async fn write_user_js(
     }
     tokio::fs::write(profile_dir.join("user.js"), out).await?;
     Ok(())
+}
+
+async fn start_virtual_display(
+    options: &FirefoxBidiOptions,
+) -> Result<Option<XvfbProcess>, SeleniumBaseError> {
+    let Some(screen) = options.virtual_display else {
+        return Ok(None);
+    };
+    if !virtual_display::wanted(
+        Some(screen),
+        BrowserWindow::from_headless(options.headless),
+        Platform::current(),
+    ) {
+        tracing::debug!("no virtual display is started: it needs a headed browser on Linux");
+        return Ok(None);
+    }
+    tokio::task::spawn_blocking(move || XvfbProcess::start(screen))
+        .await
+        .map_err(|error| {
+            SeleniumBaseError::new(
+                ErrorKind::BrowserLaunch {
+                    binary: "Xvfb".to_owned(),
+                    reason: format!("Xvfb launcher task failed: {error:#}"),
+                },
+                error,
+            )
+        })?
+        .map(Some)
 }
 
 async fn wait_for_port(port: u16, timeout: Duration) -> Result<(), SeleniumBaseError> {
@@ -849,5 +1346,341 @@ mod tests {
         assert!(methods.contains(&"network.addIntercept".to_owned()));
         assert!(methods.contains(&"network.removeIntercept".to_owned()));
         assert!(methods.contains(&"script.removePreloadScript".to_owned()));
+    }
+
+    #[test]
+    fn parse_bidi_request_maps_destination_and_initiator_to_resource_type() {
+        for (destination, initiator, url, expected) in [
+            (
+                Some("document"),
+                None,
+                "https://a.test/",
+                ResourceType::Document,
+            ),
+            (
+                Some("iframe"),
+                None,
+                "https://a.test/frame",
+                ResourceType::Document,
+            ),
+            (
+                Some("style"),
+                None,
+                "https://a.test/app.css",
+                ResourceType::Stylesheet,
+            ),
+            (
+                Some("stylesheet"),
+                None,
+                "https://a.test/app.css",
+                ResourceType::Stylesheet,
+            ),
+            (
+                Some("image"),
+                None,
+                "https://a.test/logo.png",
+                ResourceType::Image,
+            ),
+            (
+                Some("audio"),
+                None,
+                "https://a.test/a.mp3",
+                ResourceType::Media,
+            ),
+            (
+                Some("video"),
+                None,
+                "https://a.test/v.mp4",
+                ResourceType::Media,
+            ),
+            (
+                Some("font"),
+                None,
+                "https://a.test/f.woff2",
+                ResourceType::Font,
+            ),
+            (
+                Some("script"),
+                None,
+                "https://a.test/app.js",
+                ResourceType::Script,
+            ),
+            (
+                Some("worker"),
+                None,
+                "https://a.test/sw.js",
+                ResourceType::Script,
+            ),
+            (
+                Some("fetch"),
+                None,
+                "https://a.test/api",
+                ResourceType::Fetch,
+            ),
+            (
+                Some(""),
+                Some("xmlhttprequest"),
+                "https://a.test/xhr",
+                ResourceType::Xhr,
+            ),
+            (
+                Some(""),
+                Some("fetch"),
+                "https://a.test/api",
+                ResourceType::Fetch,
+            ),
+            (Some(""), None, "wss://a.test/ws", ResourceType::WebSocket),
+            (None, None, "https://a.test/unknown", ResourceType::Other),
+        ] {
+            let mut raw = json!({
+                "request": "r1",
+                "url": url,
+                "method": "GET",
+                "headers": [],
+            });
+            if let Some(dest) = destination {
+                raw["destination"] = json!(dest);
+            }
+            if let Some(init) = initiator {
+                raw["initiatorType"] = json!(init);
+            }
+            let parsed = parse_bidi_request(&raw);
+            assert_eq!(
+                parsed.resource_type, expected,
+                "dest={destination:?} init={initiator:?} url={url}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn driverless_firefox_bidi_typed_helpers_send_expected_wire_commands() {
+        let server = MockBidiServer::start(|cmd| match cmd.method.as_str() {
+            "session.new" => Ok(json!({ "sessionId": "bidi-helpers", "capabilities": {} })),
+            "browsingContext.getTree" => Ok(json!({ "contexts": [{ "context": "ctx-1" }] })),
+            "browsingContext.print" => Ok(json!({ "data": "JVBERi0xLjQ=" })),
+            "browsingContext.captureScreenshot" => Ok(json!({ "data": "iVBORw==" })),
+            "browser.createUserContext" => Ok(json!({ "userContext": "uc-99" })),
+            _ => Ok(json!({})),
+        })
+        .await;
+
+        let browser = FirefoxBidiBrowser::connect(server.url()).await.unwrap();
+        browser
+            .set_timezone_override(Some("Europe/Berlin"))
+            .await
+            .unwrap();
+        browser.set_timezone_override(None).await.unwrap();
+        browser
+            .set_geolocation_override(Some(BidiGeolocation::new(48.85, 2.35, Some(10.0))))
+            .await
+            .unwrap();
+        browser.set_locale_override(Some("fr-FR")).await.unwrap();
+        browser
+            .set_viewport("ctx-1", 1280, 800, Some(2.0))
+            .await
+            .unwrap();
+        let pdf = browser.print("ctx-1").await.unwrap();
+        assert_eq!(pdf, b"%PDF-1.4");
+        let png = browser.capture_full_screenshot("ctx-1").await.unwrap();
+        assert_eq!(png, b"\x89PNG");
+        browser
+            .set_permission(
+                "geolocation",
+                BidiPermissionState::Granted,
+                "https://example.com",
+            )
+            .await
+            .unwrap();
+        let uc = browser.create_user_context().await.unwrap();
+        assert_eq!(uc, "uc-99");
+        browser.close().await.unwrap();
+
+        let cmds = server.commands();
+        let find = |method: &str| {
+            cmds.iter()
+                .find(|c| c.method == method)
+                .unwrap_or_else(|| panic!("missing command {method}"))
+        };
+        assert_eq!(
+            find("emulation.setTimezoneOverride").params,
+            json!({ "timezone": "Europe/Berlin" })
+        );
+        assert_eq!(
+            find("browsingContext.setViewport").params,
+            json!({
+                "context": "ctx-1",
+                "viewport": { "width": 1280, "height": 800 },
+                "devicePixelRatio": 2.0,
+            })
+        );
+        assert_eq!(
+            find("browsingContext.captureScreenshot").params,
+            json!({ "context": "ctx-1", "origin": "document" })
+        );
+        assert_eq!(
+            find("permissions.setPermission").params,
+            json!({
+                "descriptor": { "name": "geolocation" },
+                "state": "granted",
+                "origin": "https://example.com",
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn driverless_firefox_bidi_policy_blocks_ad_hosts_and_matches_resource_types() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, Value)>();
+        let server = MockBidiServer::start(move |cmd| {
+            if matches!(
+                cmd.method.as_str(),
+                "network.failRequest" | "network.continueRequest"
+            ) {
+                let _ = tx.send((cmd.method.clone(), cmd.params.clone()));
+            }
+            match cmd.method.as_str() {
+                "session.new" => Ok(json!({ "sessionId": "bidi-ad", "capabilities": {} })),
+                "browsingContext.getTree" => Ok(json!({ "contexts": [{ "context": "ctx-1" }] })),
+                "network.addIntercept" => Ok(json!({ "intercept": "int-ad" })),
+                _ => Ok(json!({})),
+            }
+        })
+        .await;
+
+        let browser = FirefoxBidiBrowser::connect(server.url()).await.unwrap();
+        let policy = BrowserPolicy::new()
+            .ad_block(true)
+            .intercept_rule(crate::sb_cdp::Rule::block().resource_type(ResourceType::Image));
+        let handle = browser.apply_policy(&policy).await.unwrap();
+
+        for (id, url, dest) in [
+            (
+                "req-ad",
+                "https://pagead2.googlesyndication.com/ad.js",
+                "script",
+            ),
+            ("req-img", "https://example.com/hero.png", "image"),
+            ("req-doc", "https://example.com/index.html", "document"),
+        ] {
+            server.send_event(
+                "network.beforeRequestSent",
+                json!({
+                    "context": "ctx-1",
+                    "request": {
+                        "request": id,
+                        "url": url,
+                        "method": "GET",
+                        "destination": dest,
+                        "headers": [],
+                        "cookies": [],
+                    },
+                    "timestamp": 1_700_000_000_000_u64,
+                    "isBlocked": true,
+                    "intercepts": ["int-ad"],
+                }),
+            );
+        }
+
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            seen.push(rx.recv().await.expect("responder answered"));
+        }
+        assert_eq!(seen[0].0, "network.failRequest");
+        assert_eq!(seen[0].1["request"], "req-ad");
+        assert_eq!(seen[1].0, "network.failRequest");
+        assert_eq!(seen[1].1["request"], "req-img");
+        assert_eq!(seen[2].0, "network.continueRequest");
+        assert_eq!(seen[2].1["request"], "req-doc");
+
+        handle.stop(&browser).await.unwrap();
+        browser.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn launch_applies_tls_emulation_ad_block_viewport_extensions_and_start_url() {
+        let server = MockBidiServer::start(|cmd| match cmd.method.as_str() {
+            "session.new" => Ok(json!({ "sessionId": "bidi-full", "capabilities": {} })),
+            "browsingContext.getTree" => Ok(json!({ "contexts": [{ "context": "ctx-1" }] })),
+            "network.addIntercept" => Ok(json!({ "intercept": "int-1" })),
+            "browser.getClientWindows" => Ok(json!({
+                "clientWindows": [{ "clientWindow": "win-1" }]
+            })),
+            "browsingContext.navigate" => {
+                Ok(json!({ "navigation": "nav-1", "url": cmd.params["url"] }))
+            }
+            "webExtension.install" => Ok(json!({ "extension": "ext-1" })),
+            _ => Ok(json!({})),
+        })
+        .await;
+
+        let opts = FirefoxBidiOptions::builder()
+            .ws_url(server.url())
+            .accept_insecure_certs()
+            .timezone("Europe/Berlin")
+            .geolocation(52.52, 13.405, Some(10.0))
+            .ad_block_list(AdBlockList::from_hosts(["ads.example.com"]).unwrap())
+            .device_metrics(crate::base::options::DeviceMetrics::new(390, 844, 3.0))
+            .window_position(WindowPosition::new(10, 20))
+            .extension("/tmp/ff-ext")
+            .extension_archive(ExtensionArchive::try_new("/tmp/ff-ext.zip").unwrap())
+            .url("https://example.com/landing")
+            .build();
+
+        let browser = FirefoxBidiBrowser::launch(opts).await.unwrap();
+        browser.close().await.unwrap();
+
+        let commands = server.commands();
+        let session_new = commands
+            .iter()
+            .find(|c| c.method == "session.new")
+            .expect("session.new sent");
+        assert_eq!(
+            session_new.params["capabilities"]["alwaysMatch"]["acceptInsecureCerts"],
+            json!(true)
+        );
+        assert!(commands.iter().any(|c| {
+            c.method == "emulation.setTimezoneOverride" && c.params["timezone"] == "Europe/Berlin"
+        }));
+        assert!(commands.iter().any(|c| {
+            c.method == "emulation.setGeolocationOverride"
+                && c.params["coordinates"]["latitude"] == 52.52
+        }));
+        assert!(commands.iter().any(|c| {
+            c.method == "browsingContext.setViewport"
+                && c.params["viewport"]["width"] == 390
+                && c.params["devicePixelRatio"] == 3.0
+        }));
+        assert!(commands.iter().any(|c| {
+            c.method == "browser.setClientWindowState" && c.params["x"] == 10 && c.params["y"] == 20
+        }));
+        assert_eq!(
+            commands
+                .iter()
+                .filter(|c| c.method == "webExtension.install")
+                .count(),
+            2
+        );
+        assert!(commands.iter().any(|c| {
+            c.method == "browsingContext.navigate"
+                && c.params["url"] == "https://example.com/landing"
+        }));
+        assert!(commands.iter().any(|c| c.method == "network.addIntercept"));
+    }
+
+    #[tokio::test]
+    async fn launch_rejects_chromium_crx_extension_archive_for_firefox_bidi() {
+        let server = MockBidiServer::start(|cmd| match cmd.method.as_str() {
+            "session.new" => Ok(json!({ "sessionId": "bidi-crx", "capabilities": {} })),
+            "browsingContext.getTree" => Ok(json!({ "contexts": [{ "context": "ctx-1" }] })),
+            _ => Ok(json!({})),
+        })
+        .await;
+
+        let opts = FirefoxBidiOptions::builder()
+            .ws_url(server.url())
+            .extension_archive(ExtensionArchive::try_new("/tmp/chrome-only.crx").unwrap())
+            .build();
+
+        let err = FirefoxBidiBrowser::launch(opts).await.unwrap_err();
+        assert!(err.to_string().contains(".crx"), "{err}");
     }
 }

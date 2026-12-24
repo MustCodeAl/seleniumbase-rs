@@ -10,7 +10,7 @@
 //! | Find the right method | `find_api`, `parity_lookup` |
 //! | Write Rust tests | `python_to_rust`, `scaffold`, `scaffold_plugin` |
 //! | Use the command line | `cli_help`, `list_plugins`, `plugin_info`, `install_driver` |
-//! | Diagnose | `explain_error`, `check_config`, `diagnose_environment`, `deslopfy_check` |
+//! | Diagnose | `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check` |
 //!
 //! Only `install_driver` changes anything (it downloads a driver); the rest read
 //! embedded data or look at the machine. The design is in
@@ -28,13 +28,13 @@
 mod api;
 mod author;
 mod cli;
-mod deslopfy;
 mod diagnose;
 mod help;
 mod no_browser;
 mod spec;
 #[cfg(feature = "mcp-tokensave")]
 mod tokensave;
+mod unsloppy;
 
 pub use cli::{InstallFuture, Installer};
 pub use no_browser::NoBrowser;
@@ -76,7 +76,7 @@ fn tools(installer: Installer) -> Vec<ToolDef<NoBrowser>> {
     tools.extend(cli::tools(installer));
     tools.extend(diagnose::tools());
     tools.extend(devtools::environment_tools());
-    tools.extend(deslopfy::tools());
+    tools.extend(unsloppy::tools());
     #[cfg(feature = "mcp-tokensave")]
     tools.extend(tokensave::tools());
     tools
@@ -115,7 +115,7 @@ mod tests {
         "explain_error",
         "check_config",
         "diagnose_environment",
-        "deslopfy_check",
+        "unsloppy_check",
     ];
 
     /// The tools of the server when `mcp-tokensave` is enabled.
@@ -133,7 +133,7 @@ mod tests {
         "explain_error",
         "check_config",
         "diagnose_environment",
-        "deslopfy_check",
+        "unsloppy_check",
         "tokensave_query",
     ];
 

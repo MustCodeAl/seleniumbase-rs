@@ -379,14 +379,18 @@ async fn failed_requests_are_recorded_once_the_tab_is_watched() {
         Some("S-other"),
     );
 
-    let mut recorded = Value::Null;
-    for _ in 0..50 {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-        recorded = json_of(&host, "get_failed_requests", json!({})).await["recorded"].clone();
-        if recorded["total"] == 2 {
-            break;
+    let recorded = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            let recorded =
+                json_of(&host, "get_failed_requests", json!({})).await["recorded"].clone();
+            if recorded["total"] == 2 {
+                break recorded;
+            }
+            tokio::task::yield_now().await;
         }
-    }
+    })
+    .await
+    .expect("failed requests recorded");
 
     assert_eq!(recorded["total"], 2, "{recorded}");
     let failures = recorded["failures"].as_array().unwrap();

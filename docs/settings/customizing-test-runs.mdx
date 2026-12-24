@@ -71,6 +71,8 @@ Key builder methods:
 | `mobile(bool)` | Emulate a mobile device: a 390x844 window and an Android Chrome user agent, unless you set your own user agent. |
 | `locale(s)` | Set `navigator.languages` / `Accept-Language`. |
 | `proxy(url)` | Route traffic through an HTTP/HTTPS/SOCKS proxy. |
+| `proxy_preset(preset)` | Apply a built-in `ProxyPreset` (`Burp`, `Zap`, `Mitmproxy`, `Charles`, `Proxyman`) — matches `--proxy-preset` / `SB_PROXY_PRESET`. |
+| `tls(settings)` | Configure `TlsSettings` (`with_ca_cert`, `with_trusted_ca_spki`, `allow_insecure_certs`) — matches `--ca-cert`, `--accept-insecure-certs`, and `SB_TRUSTED_CA_SPKIS`. |
 | `proxy_pac_url(url)` | Load proxy configuration from a <Tooltip tip="Proxy auto-config: a script that tells the browser which proxy to use for a URL.">PAC</Tooltip> file. |
 | `user_data_dir(path)` | Launch with an existing Chromium profile. |
 | `extension_dir(path)` | Load an unpacked extension. |

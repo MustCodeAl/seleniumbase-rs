@@ -10,7 +10,7 @@ Generated from the usage spec of `sbrs` (`completions/sbrs.usage.kdl`) by `SB_UP
 
 </Info>
 
-<Badge>sbrs 0.17.7 (seleniumbase-rs)</Badge>
+<Badge>sbrs 0.18.0 (seleniumbase-rs)</Badge>
 
 A Rust port of the Python SeleniumBase testing framework. Provides browser automation, stealth/undetected modes, and a command-line helper.
 
@@ -96,6 +96,8 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs extract-objects`](#sbrs-extract-objects) | Move the selectors of a Rust test into page objects in `page_objects.rs`. |
 | [`sbrs grid-hub`](#sbrs-grid-hub) | Start, stop, restart or check a Selenium Grid hub. |
 | [`sbrs grid-node`](#sbrs-grid-node) | Start, stop, restart or check a Selenium Grid node. |
+| [`sbrs har`](#sbrs-har) | Convert recorded HAR 1.2 archives to Burp XML, Postman v2.1, cURL, or Netscape cookies. |
+| [`sbrs har convert`](#sbrs-har-convert) | Convert a recorded HAR 1.2 file into Burp Suite XML, Postman v2.1, cURL, or Netscape cookies. |
 | [`sbrs highlight-click`](#sbrs-highlight-click) | Highlight an element, then click it. |
 | [`sbrs hover`](#sbrs-hover) | Hover over an element. |
 | [`sbrs hover-and-click`](#sbrs-hover-and-click) | Hover over one element, then click another. |
@@ -779,6 +781,28 @@ Also: `--metrics`
 <ParamField query="--proxy-bypass-list <VALUE>" type="string">
 
 Hosts that skip the proxy (SB_PROXY_BYPASS_LIST)
+
+</ParamField>
+
+<ParamField query="--proxy-preset <PRESET>" type="string">
+
+Local intercepting proxy preset: burp, zap, mitmproxy, charles or proxyman (SB_PROXY_PRESET)
+
+One of: `burp`, `zap`, `mitmproxy`, `charles`, `proxyman`
+
+</ParamField>
+
+<ParamField query="--ca-cert <PATH>" type="string">
+
+PEM or DER CA certificate trusted via SPKI SHA-256 pin without disabling CORS (SB_CA_CERT)
+
+</ParamField>
+
+<ParamField query="--accept-insecure-certs [ACCEPT_INSECURE_CERTS]" type="string">
+
+Accept untrusted TLS certificates without disabling CORS or Same-Origin Policy (SB_ACCEPT_INSECURE_CERTS)
+
+One of: `true`, `false`
 
 </ParamField>
 
@@ -3020,6 +3044,62 @@ Start even if something already accepts connections on the port.
 ```bash Examples
 sbrs grid-node start
 sbrs grid-node start --hub 127.0.0.1
+```
+
+## sbrs har
+
+Convert recorded HAR 1.2 archives to Burp XML, Postman v2.1, cURL, or Netscape cookies.
+
+```bash Usage
+sbrs har <SUBCOMMAND>
+```
+
+```bash Examples
+sbrs har convert --from capture.har --format burp-xml --out capture.xml
+```
+
+### sbrs har convert
+
+Convert a recorded HAR 1.2 file into Burp Suite XML, Postman v2.1, cURL, or Netscape cookies.
+
+```bash Usage
+sbrs har convert <FLAGS>
+```
+
+**Flags**
+
+<ParamField query="--from <HAR>" type="string" required>
+
+Input HAR 1.2 JSON file to convert.
+
+</ParamField>
+
+<ParamField query="--format <FORMAT>" type="string" required>
+
+Target export format (har, burp-xml, postman, curl, cookies).
+
+One of: `har`, `burp-xml`, `postman`, `curl`, `cookies`
+
+</ParamField>
+
+<ParamField query="--out <PATH>" type="string">
+
+Destination file path; omit to print to stdout.
+
+Also: `-o`
+
+</ParamField>
+
+<ParamField query="--name <NAME>" type="string">
+
+Collection name used when exporting Postman Collection v2.1 JSON.
+
+</ParamField>
+
+```bash Examples
+sbrs har convert --from capture.har --format burp-xml --out capture.xml
+sbrs har convert --from capture.har --format postman --out collection.json
+sbrs har convert --from capture.har --format curl
 ```
 
 ## sbrs highlight-click
@@ -5740,6 +5820,28 @@ Also: `--metrics`
 <ParamField query="--proxy-bypass-list <VALUE>" type="string">
 
 Hosts that skip the proxy (SB_PROXY_BYPASS_LIST)
+
+</ParamField>
+
+<ParamField query="--proxy-preset <PRESET>" type="string">
+
+Local intercepting proxy preset: burp, zap, mitmproxy, charles or proxyman (SB_PROXY_PRESET)
+
+One of: `burp`, `zap`, `mitmproxy`, `charles`, `proxyman`
+
+</ParamField>
+
+<ParamField query="--ca-cert <PATH>" type="string">
+
+PEM or DER CA certificate trusted via SPKI SHA-256 pin without disabling CORS (SB_CA_CERT)
+
+</ParamField>
+
+<ParamField query="--accept-insecure-certs [ACCEPT_INSECURE_CERTS]" type="string">
+
+Accept untrusted TLS certificates without disabling CORS or Same-Origin Policy (SB_ACCEPT_INSECURE_CERTS)
+
+One of: `true`, `false`
 
 </ParamField>
 

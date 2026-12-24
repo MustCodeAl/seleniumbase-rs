@@ -20,8 +20,23 @@ pub(crate) enum BrowserSource {
     Chrome,
     /// Chromium, found on this machine.
     Chromium,
+    /// Another Chromium-based browser kind (`Edge`, `Brave`, `Opera`, `Vivaldi`,
+    /// `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`), located via
+    /// [`crate::base::binaries::locate`].
+    Kind(crate::base::kind::Browser),
     /// The binary at this path.
     Path(PathBuf),
+}
+
+impl BrowserSource {
+    /// Maps a [`crate::base::kind::Browser`] into its launch source variant.
+    pub(super) const fn from_kind(kind: crate::base::kind::Browser) -> Self {
+        match kind {
+            crate::base::kind::Browser::Chrome => Self::Chrome,
+            crate::base::kind::Browser::Chromium => Self::Chromium,
+            other => Self::Kind(other),
+        }
+    }
 }
 
 /// How the browser profile is presented.

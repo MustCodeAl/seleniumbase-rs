@@ -1,21 +1,22 @@
 //! `sbrs-mcp upgrade`: rewrites the entries the MCP clients hold to this program, then says how
 //! to upgrade the program itself and, with `--run`, does it.
 //!
-//! The entries are rewritten through the editors `install` uses (`apply::perform` with a forced
-//! install of the entry `install` would write today). The program is upgraded by the tool that
-//! installed it: Homebrew, `cargo install`, or by hand from a release archive. The command to
-//! run goes through the [`Runner`](super::runner::Runner) of the [`Env`], so a test sees the
+//! The entries are rewritten through the editors `install` uses (`mcp_dock_lib_rs::perform` with
+//! a forced install of the entry `install` would write today). The program is upgraded by the tool
+//! that installed it: Homebrew, `cargo install`, or by hand from a release archive. The command to
+//! run goes through the [`Runner`](mcp_dock_lib_rs::Runner) of the [`Env`], so a test sees the
 //! command and never starts it.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::apply::{Job, Scope, Task, perform, registered};
-use super::client::{Client, parse_clients};
+use mcp_dock_lib_rs::external::Cmd;
+use mcp_dock_lib_rs::{
+    Client, ClientReport, Env, Job, Problem, Scope, Task, check_name, exit_code, parse_clients,
+    perform, print_reports, registered,
+};
+
 use super::entry::{Entry, LaunchSpec, Only, PlanInput, names, plan};
-use super::env::Env;
-use super::external::Cmd;
-use super::report::{ClientReport, Problem, check_name, exit_code, print_reports};
 
 /// What `upgrade` was asked for.
 #[derive(Clone, Debug)]

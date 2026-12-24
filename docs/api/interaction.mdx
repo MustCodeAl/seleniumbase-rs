@@ -50,7 +50,8 @@ Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...)
 | `uncheck_if_checked(selector)` | Unchecks a checkbox only if checked. |
 | `is_checked(selector)` | Returns true if the element is checked. |
 | `choose_file(selector, path)` | Sets a file input value. |
-| `fill_form(&data)` | Automatically fills in form inputs (`input`, `textarea`, `select`) matching the fields of a serializable struct `&T`. |
+
+To populate multiple form fields from a `Serialize` Rust struct, serialize field pairs with `FormData::from_serializable` in `seleniumbase-rs-plugin-extractor` and type or select each field with `type_text` / `select_option_by_value`. See [AI & LLM Extraction](/guides/special-pages/ai-extraction).
 
 For standard keyboard keys and special control keystrokes, see the [`Keys` reference](/api/keys).
 

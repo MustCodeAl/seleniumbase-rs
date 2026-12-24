@@ -6,13 +6,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use mcp_dock_lib_rs::external::Cmd;
+use mcp_dock_lib_rs::fsx::backup_path;
+use mcp_dock_lib_rs::runner::Runner;
+use mcp_dock_lib_rs::{Client, LaunchSpec, Scope};
+
 use super::repair::{config, current, launch, program};
 use super::{Outcome, Sandbox, read};
-use crate::mcp_install::apply::Scope;
-use crate::mcp_install::client::Client;
-use crate::mcp_install::external::Cmd;
-use crate::mcp_install::fsx::backup_path;
-use crate::mcp_install::runner::Runner;
 use crate::mcp_install::upgrade::{InstallMethod, UpgradeRequest, detect_method, upgrade};
 
 const RELEASES: &str = "https://github.com/MustCodeAl/seleniumbase-rs/releases";
@@ -120,7 +120,7 @@ fn cargo_program(sb: &Sandbox) -> PathBuf {
     exe
 }
 
-fn entry_of(sb: &Sandbox, name: &str) -> crate::mcp_install::entry::LaunchSpec {
+fn entry_of(sb: &Sandbox, name: &str) -> LaunchSpec {
     sb.entries(Client::Cursor, Scope::User)[name]
         .clone()
         .expect("a program entry")
@@ -318,7 +318,7 @@ fn a_config_that_cannot_be_read_is_not_touched_and_the_others_are_rewritten() {
     assert_eq!(read(&cursor), "{ not json");
     assert!(!backup_path(&cursor).exists());
     let entries =
-        crate::mcp_install::jsonfile::read_existing(&zed, &Client::Zed.layout().unwrap()).unwrap();
+        mcp_dock_lib_rs::jsonfile::read_existing(&zed, &Client::Zed.layout().unwrap()).unwrap();
     assert_eq!(
         entries["seleniumbase"].as_ref().unwrap().command,
         exe.to_str().unwrap()
@@ -556,12 +556,12 @@ fn the_program_in_a_cellar_is_registered_through_the_link_that_survives_an_upgra
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(&cellar, &link).unwrap();
-        assert_eq!(crate::mcp_install::env::stable_path(cellar.clone()), link);
+        assert_eq!(mcp_dock_lib_rs::env::stable_path(cellar.clone()), link);
     }
     // Without the link, or outside a Cellar, the path stays as it was.
     let lone = sb.root.join("elsewhere").join("sbrs-mcp");
     program(&lone, true);
-    assert_eq!(crate::mcp_install::env::stable_path(lone.clone()), lone);
+    assert_eq!(mcp_dock_lib_rs::env::stable_path(lone.clone()), lone);
     fs::remove_file(&link).expect("remove temporary symlink");
-    assert_eq!(crate::mcp_install::env::stable_path(cellar.clone()), cellar);
+    assert_eq!(mcp_dock_lib_rs::env::stable_path(cellar.clone()), cellar);
 }

@@ -440,8 +440,9 @@ fn now_ms() -> i64 {
 }
 
 fn from_ms(ms: i64) -> Result<Timestamp> {
-    Timestamp::from_millisecond(ms)
-        .map_err(|error| SeleniumBaseError::database(format!("{ms} is not a valid time: {error}")))
+    Timestamp::from_millisecond(ms).map_err(|error| {
+        SeleniumBaseError::database(format!("{ms} is not a valid time")).with_source(error)
+    })
 }
 
 fn saturating_i64(value: usize) -> i64 {

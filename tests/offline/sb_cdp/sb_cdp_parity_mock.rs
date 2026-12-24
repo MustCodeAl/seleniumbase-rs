@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, MockCtrl, Page, Permission};
 use seleniumbase_rs::utils::selectors::{Selector, TextMatching};
@@ -353,7 +353,7 @@ async fn the_viewport_rect_is_the_window_relative_rectangle() {
 // click_and_hold
 // ----------------------------------------------------------------------
 
-#[test_log::test(tokio::test)]
+#[tokio::test(start_paused = true)]
 async fn click_and_hold_presses_waits_and_releases_at_the_centre() {
     let (page, mock) = quick_page().await;
     mock.on("Runtime.evaluate", |params| {
@@ -369,7 +369,7 @@ async fn click_and_hold_presses_waits_and_releases_at_the_centre() {
         })
     });
 
-    let started = Instant::now();
+    let started = tokio::time::Instant::now();
     page.locator("#drag")
         .click_and_hold(Duration::from_millis(250))
         .await

@@ -26,6 +26,12 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
                     Prop::boolean("Force headless (true) or headed (false)"),
                 )
                 .optional(
+                    "browser",
+                    Prop::string(
+                        "Chromium browser to launch: chrome, chromium, edge, brave, opera, vivaldi, comet, cft, or chs",
+                    ),
+                )
+                .optional(
                     "use_chromium",
                     Prop::boolean("Use Chromium instead of Google Chrome").default(false),
                 )
@@ -87,6 +93,29 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
     ]
 }
 
+fn parse_cdp_browser(
+    args: &Args,
+    use_chromium: bool,
+) -> Result<Option<crate::base::kind::Browser>, ToolError> {
+    let Some(raw) = nonempty(args, "browser")? else {
+        return Ok(None);
+    };
+    let kind: crate::base::kind::Browser = raw.parse()?;
+    if !kind.is_chromium_based() {
+        return Err(ToolError::invalid(
+            "browser",
+            format!("Pure CDP drives Chromium browsers only; '{kind}' is not supported"),
+        ));
+    }
+    if use_chromium && kind != crate::base::kind::Browser::Chromium {
+        return Err(ToolError::invalid(
+            "use_chromium",
+            format!("cannot combine use_chromium=true with browser='{kind}'"),
+        ));
+    }
+    Ok(Some(kind))
+}
+
 #[expect(
     clippy::large_futures,
     reason = "Browser::launch and attach in async block"
@@ -96,14 +125,19 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         .opt_bool("headless")?
         .unwrap_or(cfg!(target_os = "linux"));
     let use_chromium = args.bool_or("use_chromium", /* default = */ false)?;
+    let browser = parse_cdp_browser(&args, use_chromium)?;
     let url = nonempty(&args, "url")?.map(str::to_owned);
 
     let mut options = LaunchOptions::builder()
         .headless(headless)
-        .use_chromium(use_chromium)
         .incognito(args.bool_or("incognito", /* default = */ false)?)
         .guest(args.bool_or("guest", /* default = */ false)?)
         .ad_block(args.bool_or("ad_block", /* default = */ false)?);
+    if let Some(kind) = browser {
+        options = options.browser(kind);
+    } else {
+        options = options.use_chromium(use_chromium);
+    }
     if let Some(url) = &url {
         options = options.url(url.as_str());
     }
@@ -124,7 +158,7 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         not(feature = "plugins"),
         expect(unused_mut, reason = "mutated only when plugins feature is enabled")
     )]
-    let mut options = ctx.configure_cdp_launch(options, use_chromium)?;
+    let mut options = ctx.configure_cdp_launch(options, use_chromium, browser)?;
     if let Some(subset) = requested_plugins {
         subset.ensure_supported()?;
         #[cfg(feature = "plugins")]
@@ -133,6 +167,10 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         }
     }
 
+    let browser_label = browser.map_or_else(
+        || if use_chromium { "chromium" } else { "chrome" },
+        crate::base::kind::Browser::as_str,
+    );
     let started = ctx
         .start(async move {
             let browser = Browser::launch(options).await?;
@@ -141,7 +179,7 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         .await?;
     Ok(match started {
         Started::Created => format!(
-            "Started Pure CDP Mode browser (url={}, headless={headless}, use_chromium={use_chromium}).",
+            "Started Pure CDP Mode browser (browser={browser_label}, url={}, headless={headless}, use_chromium={use_chromium}).",
             url.as_deref().unwrap_or("none"),
         ),
         Started::AlreadyRunning => "A browser session is already running.".to_owned(),
@@ -241,6 +279,46 @@ mod tests {
         assert!(
             matches!(&wrong_type, ToolError::InvalidArgument { name, .. } if name == "plugins"),
             "{wrong_type:?}"
+        );
+        assert!(host.ctx().try_session().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn start_browser_validates_browser_selector_before_launch() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let settings = Settings::builder().output_dir(dir.path()).build();
+        let host = super::super::host(settings);
+
+        let start = tools()
+            .into_iter()
+            .find(|tool| tool.name() == "start_browser")
+            .expect("start_browser tool");
+        let schema = serde_json::Value::Object(start.describe().input_schema.as_ref().clone());
+        assert_eq!(schema["properties"]["browser"]["type"], "string");
+
+        let firefox = host
+            .call(
+                "start_browser",
+                serde_json::from_value(json!({ "browser": "firefox" })).expect("object args"),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&firefox, ToolError::InvalidArgument { name, .. } if name == "browser"),
+            "{firefox:?}"
+        );
+
+        let conflict = host
+            .call(
+                "start_browser",
+                serde_json::from_value(json!({ "browser": "edge", "use_chromium": true }))
+                    .expect("object args"),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&conflict, ToolError::InvalidArgument { name, .. } if name == "use_chromium"),
+            "{conflict:?}"
         );
         assert!(host.ctx().try_session().await.is_none());
     }

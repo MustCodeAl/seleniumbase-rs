@@ -22,16 +22,32 @@ pub(super) enum Step {
     Css(String),
     /// An XPath expression.
     XPath(String),
-    /// `Selector::role(role, name, matching)`: `exact` is `TextMatching::Exact`.
+    /// `Page::by_role(role, RoleOptions...)`.
     Role {
         role: String,
         name: Option<String>,
         exact: bool,
     },
-    /// `Selector::text(text, matching)`: `exact` is `TextMatching::Exact`.
+    /// `Page::by_role(role, RoleOptions...)` with optional checked/disabled state filters.
+    RoleFiltered {
+        role: String,
+        name: Option<String>,
+        exact: bool,
+        checked: Option<bool>,
+        disabled: Option<bool>,
+    },
+    /// `Page::by_text(text, TextMatch::...)`.
     Text { text: String, exact: bool },
-    /// `Selector::label(text, matching)`: `exact` is `TextMatching::Exact`.
+    /// `Page::by_label(text, TextMatch::...)`.
     Label { text: String, exact: bool },
+    /// `Page::by_placeholder(text, TextMatch::...)`.
+    Placeholder { text: String, exact: bool },
+    /// `Page::by_alt_text(text, TextMatch::...)`.
+    AltText { text: String, exact: bool },
+    /// `Page::by_title(text, TextMatch::...)`.
+    Title { text: String, exact: bool },
+    /// `Page::by_test_id(id)`.
+    TestId(String),
     /// `Selector::has_text(text)`: keep the matches whose text contains it.
     HasText(String),
     /// `.nth(n)`.
@@ -60,6 +76,7 @@ const PLAYWRIGHT_ONLY_PSEUDO: &[&str] = &[
 
 /// A CSS attribute test that `value` is (`exact`) or contains, ignoring case,
 /// the attribute's value.
+#[cfg(test)]
 pub(super) fn attribute_css(attribute: &str, value: &str, exact: bool) -> String {
     let quoted = css_quoted(value, '"');
     if exact {

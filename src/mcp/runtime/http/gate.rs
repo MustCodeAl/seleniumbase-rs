@@ -2,9 +2,9 @@
 
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 
-use axum::body::Body;
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
-use axum::response::Response;
+use actix_web::HttpResponse;
+use actix_web::http::header::{self, HeaderMap, HeaderValue};
+use actix_web::http::{Method, StatusCode};
 use serde_json::json;
 use tracing::{debug, warn};
 use url::Url;
@@ -165,7 +165,7 @@ fn is_stateless_version(version: &str) -> bool {
 
 /// The answer to a request the gate turned away. It says what was wrong, never
 /// what the right value is.
-pub(super) fn refuse(refusal: Refusal, method: &Method) -> Response {
+pub(super) fn refuse(refusal: Refusal, method: &Method) -> HttpResponse {
     let (status, message) = match refusal {
         Refusal::NotFound => (StatusCode::NOT_FOUND, "not found"),
         Refusal::ForeignHost => (StatusCode::FORBIDDEN, "forbidden: unexpected Host header"),
@@ -197,14 +197,13 @@ pub(super) fn refuse(refusal: Refusal, method: &Method) -> Response {
 }
 
 /// A JSON answer `{"error": message}` with this status.
-pub(super) fn error_response(status: StatusCode, message: &str) -> Response {
-    let mut response = Response::new(Body::from(json!({ "error": message }).to_string()));
-    *response.status_mut() = status;
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/json"),
-    );
-    response
+pub(super) fn error_response(status: StatusCode, message: &str) -> HttpResponse {
+    HttpResponse::build(status)
+        .insert_header((
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        ))
+        .body(json!({ "error": message }).to_string())
 }
 
 /// Whether `ip` is a loopback address, an IPv4-mapped one included.

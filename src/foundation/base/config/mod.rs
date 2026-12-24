@@ -76,11 +76,6 @@ pub struct BrowserConfig {
     pub plugins: BrowserPlugins,
 }
 
-/// What Firefox is told when its proxy has a login: only Chromium browsers can
-/// answer the proxy's challenge.
-pub(crate) const FIREFOX_PROXY_LOGIN: &str = "Chrome or Edge is required when using a proxy server that has authentication! \
-     (If using a proxy server without auth, Chrome, Edge, or Firefox may be used.)";
-
 /// `timeout` in whole seconds, rounded up: the WebDriver client and
 /// `BaseCase` take seconds.
 pub(crate) fn whole_seconds(timeout: std::time::Duration) -> u64 {
@@ -192,6 +187,51 @@ impl BrowserConfig {
             plugins: BrowserPlugins::default(),
         }
     }
+
+    /// Returns a headed Chrome configuration (`browser = Chrome`, `headless = false`).
+    #[must_use]
+    pub fn chrome() -> Self {
+        let mut config = Self::base();
+        config.browser.kind = Browser::Chrome;
+        config.browser.headless = false;
+        config
+    }
+
+    /// Returns a headless Chrome configuration (`browser = Chrome`, `headless = true`).
+    #[must_use]
+    pub fn chrome_headless() -> Self {
+        let mut config = Self::base();
+        config.browser.kind = Browser::Chrome;
+        config.browser.headless = true;
+        config
+    }
+
+    /// Returns a headed Firefox configuration (`browser = Firefox`, `headless = false`).
+    #[must_use]
+    pub fn firefox() -> Self {
+        let mut config = Self::base();
+        config.browser.kind = Browser::Firefox;
+        config.browser.headless = false;
+        config
+    }
+
+    /// Returns a headless Firefox configuration (`browser = Firefox`, `headless = true`).
+    #[must_use]
+    pub fn firefox_headless() -> Self {
+        let mut config = Self::base();
+        config.browser.kind = Browser::Firefox;
+        config.browser.headless = true;
+        config
+    }
+
+    /// Returns an undetected (UC) Chrome configuration (`browser = Chrome`, `mode = DriverMode::Uc`).
+    #[must_use]
+    pub fn uc() -> Self {
+        let mut config = Self::base();
+        config.browser.kind = Browser::Chrome;
+        config.session.mode = Some(DriverMode::Uc);
+        config
+    }
 }
 
 impl BrowserConfig {
@@ -217,27 +257,26 @@ impl BrowserConfig {
     /// assert!(no_port.validate().is_err());
     /// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
     /// ```
+    /// Validates the proxy, PAC URL, and remote WebDriver settings.
+    ///
+    /// Authenticated proxies on Firefox are allowed and answered over
+    /// WebDriver BiDi (`network.authRequired` -> `network.continueWithAuth`).
     pub fn validate(&self) -> Result<(), SeleniumBaseError> {
         use crate::base::options::{PacUrl, ProxyAddress};
-        let proxy = self
+        let _proxy = self
             .browser
             .proxy
             .server
             .as_deref()
             .map(str::parse::<ProxyAddress>)
             .transpose()?;
-        let pac = self
+        let _pac = self
             .browser
             .proxy
             .pac_url
             .as_deref()
             .map(str::parse::<PacUrl>)
             .transpose()?;
-        let has_login = proxy.is_some_and(|proxy| proxy.credentials().is_some())
-            || pac.is_some_and(|pac| pac.credentials().is_some());
-        if has_login && self.browser.kind == Browser::Firefox {
-            return Err(SeleniumBaseError::invalid_config(FIREFOX_PROXY_LOGIN));
-        }
         if self.browser.kind == Browser::Remote {
             if self.session.capabilities.is_empty() {
                 return Err(SeleniumBaseError::invalid_config(
@@ -397,8 +436,8 @@ mod tests;
 use crate::base::ad_block_list::AdBlockList;
 use crate::base::options::{
     CapabilityOverrides, CdpEventCapture, DeviceMetrics, DriverVersion, ExtensionArchive,
-    FirefoxOptions, GridProtocol, PageLoadStrategy, ProxyBypassList, ReuseClass, VirtualDisplay,
-    WindowPosition, WindowSize, grid_url,
+    FirefoxOptions, GridProtocol, PageLoadStrategy, ProxyBypassList, ProxyPreset, ReuseClass,
+    TlsSettings, VirtualDisplay, WindowPosition, WindowSize, grid_url,
 };
 
 /// A setting whose check can fail, kept by the builder until [`BrowserConfigBuilder::build`]
@@ -1149,6 +1188,50 @@ impl BrowserConfigBuilder {
         self
     }
 
+    /// Configures an intercepting proxy preset (`--proxy-preset`, `SB_PROXY_PRESET`),
+    /// supplying its default listener address (when no explicit proxy is set) and
+    /// Chromium's `<-loopback>` bypass override.
+    pub fn proxy_preset(mut self, preset: ProxyPreset) -> Self {
+        self.config.browser.proxy.preset = Some(preset);
+        self
+    }
+
+    /// Replaces the scoped TLS certificate trust settings (`[browser.tls]`).
+    pub fn tls(mut self, tls: TlsSettings) -> Self {
+        self.config.browser.tls = tls;
+        self
+    }
+
+    /// Trusts a PEM- or DER-encoded CA certificate via its SPKI SHA-256 pin (`--ca-cert`)
+    /// without disabling CORS or the Same-Origin Policy.
+    pub fn ca_cert(mut self, path: impl Into<PathBuf>) -> Self {
+        self.config.browser.tls.ca_cert = Some(path.into());
+        self
+    }
+
+    /// Appends a Base64-encoded SHA-256 SPKI pin to trust (`--ignore-certificate-errors-spki-list`).
+    pub fn trusted_ca_spki(mut self, pin: impl Into<String>) -> Self {
+        self.config.browser.tls.trusted_ca_spkis.push(pin.into());
+        self
+    }
+
+    /// Appends multiple Base64-encoded SHA-256 SPKI pins to trust.
+    pub fn trusted_ca_spkis(mut self, pins: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.config
+            .browser
+            .tls
+            .trusted_ca_spkis
+            .extend(pins.into_iter().map(Into::into));
+        self
+    }
+
+    /// Accepts untrusted TLS certificates (`--accept-insecure-certs`) without disabling
+    /// CORS or Same-Origin Policy (`--disable-web-security` is NOT added).
+    pub fn allow_insecure_certs(mut self) -> Self {
+        self.config.browser.tls.accept_insecure_certs = true;
+        self
+    }
+
     /// Load a Chromium extension from a `.zip` or `.crx` file
     /// (`--extension-zip`, `--crx`). May be called more than once.
     pub fn extension_archive(mut self, archive: ExtensionArchive) -> Self {
@@ -1167,6 +1250,42 @@ impl BrowserConfigBuilder {
     /// Capabilities to add to the session's (`--cap-string`, `--cap-file`).
     pub fn capabilities(mut self, capabilities: CapabilityOverrides) -> Self {
         self.config.session.capabilities = capabilities;
+        self
+    }
+
+    /// Enables `safari:automaticInspection` for Safari WebDriver sessions.
+    pub fn safari_automatic_inspection(mut self) -> Self {
+        self.config
+            .session
+            .capabilities
+            .set("safari:automaticInspection", serde_json::json!(true));
+        self
+    }
+
+    /// Enables `safari:automaticProfiling` for Safari WebDriver sessions.
+    pub fn safari_automatic_profiling(mut self) -> Self {
+        self.config
+            .session
+            .capabilities
+            .set("safari:automaticProfiling", serde_json::json!(true));
+        self
+    }
+
+    /// Enables `safari:useSimulator` to target the iOS Simulator in Safari WebDriver sessions.
+    pub fn safari_use_simulator(mut self) -> Self {
+        self.config
+            .session
+            .capabilities
+            .set("safari:useSimulator", serde_json::json!(true));
+        self
+    }
+
+    /// Enables `safari:diagnose` diagnostic logging for Safari WebDriver sessions.
+    pub fn safari_diagnose(mut self) -> Self {
+        self.config
+            .session
+            .capabilities
+            .set("safari:diagnose", serde_json::json!(true));
         self
     }
 
@@ -1344,7 +1463,7 @@ mod stealth_conv {
                     .map(|position| position.to_string()),
                 user_agent: config.browser.user_agent.clone(),
                 locale: config.browser.lang.clone(),
-                proxy: config.browser.proxy.server.clone(),
+                proxy: config.browser.proxy.effective_server().map(str::to_owned),
                 proxy_pac_url: config.browser.proxy.pac_url.clone(),
                 user_data_dir: config
                     .browser
@@ -1362,5 +1481,33 @@ mod stealth_conv {
                 session: config.session.clone(),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::{Browser, BrowserConfig, DriverMode};
+
+    #[test]
+    fn infallible_browser_config_shortcuts_set_expected_defaults() {
+        let chrome = BrowserConfig::chrome();
+        assert_eq!(chrome.browser.kind, Browser::Chrome);
+        assert!(!chrome.browser.headless);
+
+        let chrome_hl = BrowserConfig::chrome_headless();
+        assert_eq!(chrome_hl.browser.kind, Browser::Chrome);
+        assert!(chrome_hl.browser.headless);
+
+        let ff = BrowserConfig::firefox();
+        assert_eq!(ff.browser.kind, Browser::Firefox);
+        assert!(!ff.browser.headless);
+
+        let ff_hl = BrowserConfig::firefox_headless();
+        assert_eq!(ff_hl.browser.kind, Browser::Firefox);
+        assert!(ff_hl.browser.headless);
+
+        let uc = BrowserConfig::uc();
+        assert_eq!(uc.browser.kind, Browser::Chrome);
+        assert_eq!(uc.session.mode, Some(DriverMode::Uc));
     }
 }

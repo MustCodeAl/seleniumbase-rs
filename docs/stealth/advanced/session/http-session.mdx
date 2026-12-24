@@ -9,17 +9,17 @@ this feature builds BoringSSL and needs cmake and a C/C++ toolchain.
 <Badge color="orange">Experimental</Badge>
 
 `session::HttpSession` (`session::http::HttpSession`) sends plain HTTP requests that look like
-the Chrome a browser page came from. A browser spends a second or more on a page;
+the browser a page came from (across the 14 measured profiles for Chrome, Edge, Brave, Opera, Firefox 157, and Safari 26). A browser spends a second or more on a page;
 a request spends milliseconds. Once a page has earned its cookies (a login, a
 passed check), an `HttpSession` carries them on: the measured TLS `ClientHello`
-and HTTP/2 start, the header names, order and spelling of that Chrome on that
+and HTTP/2 start (or HTTP/3 via `Http3Mode` / `sbrs-h3d`), the header names, order and spelling of that browser on that
 system, and the user agent, client hints and `Accept-Language` of the page or
 identity. A browser or system that was not measured is refused, not
 approximated.
 
 <Visibility for="agents">
 
-Summary for AI exports: `session::HttpSession` (`seleniumbase-rs-stealth`, feature `network`) sends plain HTTP requests that carry the cookies, the measured TLS and HTTP/2 start, the header names and order, the user agent, client hints and `Accept-Language` of a Chrome. Build one with `HttpSession::from_page` or `HttpSession::from_identity`; a browser or system that was not measured is refused. It does not run JavaScript or solve a challenge.
+Summary for AI exports: `session::HttpSession` (`seleniumbase-rs-stealth`, feature `network`, plus `http3` for H3) sends plain HTTP requests that carry the cookies, the measured TLS and HTTP/2 start, the header names and order, the user agent, client hints and `Accept-Language` of a measured browser (`Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari`). Build one with `HttpSession::from_page` (CDP), `HttpSession::from_browser_session` (WebDriver, including Firefox/Safari), or `HttpSession::from_identity`; Brave is classified via `navigator.brave`, `HeadlessChrome`/`HeadlessEdg` raw handoffs are refused, and unmeasured `(Browser, OsType)` pairs return `NotMeasured`. `HttpSessionOptions::http3_mode(Http3Mode)` supports `Disabled`, `AltSvc`, `PreferHttp3`, and `StrictHttp3` with `http3_cooldown`.
 
 </Visibility>
 
@@ -41,12 +41,13 @@ async fn demo(page: Page) -> Result<(), Box<dyn std::error::Error>> {
 ## Making one
 
 - `HttpSession::from_page(&page, egress, options)` (async) copies the cookies of
-  the page's browser profile into the jar, reads `navigator.userAgent` and
-  `navigator.languages` from the page, and follows the route its traffic takes:
+  the page's CDP browser profile into the jar, probes `navigator.userAgent`,
+  `navigator.languages`, and `Boolean(navigator.brave)` (to distinguish Brave from Chrome), and follows the route its traffic takes:
   the proxy of its browser context. `egress` is the exit the page leaves
   through; `None` takes the context's own proxy or goes direct. A browser-wide
   proxy, such as a MITM proxy the browser was launched with, is not visible to a
   page, so say so with `egress`.
+- `HttpSession::from_browser_session(&session, egress, options)` (behind `webdriver`) performs the same handoff from a WebDriver `BrowserSession` (covering Firefox, Safari, and classic Chromium WebDriver sessions).
 - `HttpSession::from_identity(&identity, egress, options)` builds one from a
   [`Identity`](/stealth/advanced/session/identity#identity-session-policy-and-the-identity-file): its
   fingerprint becomes the user agent, hints and languages, and its cookies fill
@@ -56,13 +57,11 @@ Both refuse, before any request, what would contradict the measured handshake:
 
 <Warning>
 
-- A Chrome of another major version than the measured one:
+- A browser of another major version than the measured one:
   `HttpError::VersionMismatch { browser, measured }`. For a page, both the user
-  agent and `Browser.getVersion` are checked.
-- A browser that is not Chrome (Edge, Opera, Firefox and the like), a Chrome
-  whose user agent says `HeadlessChrome`, or a system that was not measured:
-  `HttpError::WireFormat(..)`. A headless Chrome that was given no fingerprint
-  announces itself, so give it one or run it headed.
+  agent and browser version (`Browser.getVersion` or WebDriver version) are checked.
+- A raw page whose user agent announces `HeadlessChrome` or `HeadlessEdg` (use `StealthLayer` / `Fingerprint` to mask it or run headed; `scrub_headless_user_agent` normalizes headless tokens on aligned launches), or an unmeasured `(Browser, OsType)` pair:
+  `HttpError::WireFormat(..)`.
 - An identity of another egress than the one passed, or a page whose context
   proxy is another than `egress`: `HttpError::Identity(..)`.
 
@@ -153,7 +152,9 @@ Per site.
 </ParamField>
 
 Also `event_sink`, `trust(CertStore)` for a private root (certificate
-verification is never turned off), `resolve(host, addr)`, `bypass(host)`,
+verification is never turned off), `root_cert_der(path)`, `http3_mode(Http3Mode)`,
+`http3_alt_svc(bool)`, `http3_cooldown(Duration)`, `http3_helper(path)`,
+`resolve(host, addr)`, `bypass(host)`,
 `installed_chrome_major(major)` and `clock(..)`. `HttpSessionOptions::validate`
 refuses a value out of range before a client exists.
 

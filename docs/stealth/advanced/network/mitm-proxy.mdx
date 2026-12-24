@@ -3,15 +3,15 @@ title: "TLS Server and MitmProxy"
 sidebarTitle: "MitmProxy"
 ---
 
-Examples importing `seleniumbase_rs_stealth::network` require the facade's
-`wire` feature. See the [single-dependency setup](/stealth/session/overview#which-crate-to-depend-on);
+Examples importing `seleniumbase_rs_stealth::network` require the
+`network` feature. See the [single-dependency setup](/stealth/session/overview#which-crate-to-depend-on);
 this feature builds BoringSSL and needs cmake and a C/C++ toolchain.
 
 <Badge color="orange">Experimental</Badge>
 
 <Visibility for="agents">
 
-Summary for AI exports: `network::tls_server` makes an ephemeral P-256 certificate authority in memory and issues one-day leaves for single host names. `network::mitm::MitmProxy` is a loopback forward proxy that requires a random `Proxy-Authorization` token, ends Chrome's TLS with a leaf of that CA and replays each request through the impersonating client, so the origin sees the measured `ClientHello`, HTTP/2 start and header spelling. `configure_launch` points a Chrome launch at it. Only WebSocket upgrades are relayed; QUIC is off.
+Summary for AI exports: `network::tls_server` makes an ephemeral P-256 certificate authority in memory and issues one-day leaves for single host names. `network::mitm::MitmProxy` is a loopback forward proxy that requires a random `Proxy-Authorization` token, ends the browser's TLS with a leaf of that CA and replays each request through the impersonating client, so the origin sees the measured `ClientHello`, HTTP/2 start, and header spelling (and optional upstream HTTP/3 via `MitmOptions::http3_mode(Http3Mode)`). `configure_launch` points Chromium-family launches at it, while Firefox uses `firefox_mitm_policy()` (`FirefoxMitmPolicy`), `configure_firefox_browser_config`, and BiDi `network.continueWithAuth` (`register_firefox_bidi_auth_intercept` / `handle_bidi_auth_event`). Only WebSocket upgrades are relayed; browser-leg QUIC stays off.
 
 </Visibility>
 
@@ -33,7 +33,7 @@ use seleniumbase_rs_stealth::network::tls_server::{
 
 async fn demo(tcp: tokio::net::TcpStream) -> Result<(), Box<dyn std::error::Error>> {
     let ca = EphemeralCa::generate()?;
-    let chrome_flag = ca.chrome_spki_arg(); // pass to Chrome together with --user-data-dir
+    let chrome_flag = ca.spki_launch_arg(); // pass to Chrome together with --user-data-dir
     let server = acceptor(&[ALPN_HTTP1])?;
     let host = url::Host::parse("example.com")?;
     let leaf = ca.leaf_for(&host, SystemTime::now())?;
@@ -132,8 +132,17 @@ async fn demo() -> Result<(), Box<dyn std::error::Error>> {
 
 `MitmProxy::start(profile, egress, options, sink)` binds `127.0.0.1` on a port the
 system picks. `egress` is the proxy the replayed requests leave through (or
-`None`); `sink` receives redacted events. `configure_launch` points a Chrome
-launch at the proxy and adds the switches it needs.
+`None`); `sink` receives redacted events. `configure_launch` points a Chromium-family
+launch (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`)
+at the proxy and adds the switches it needs.
+
+### Firefox MITM trust and BiDi proxy auth
+
+Firefox rejects embedded credentials in proxy URLs and does not use `--ignore-certificate-errors-spki-list`. Pair `MitmProxy` with Mozilla Enterprise policy generation (`FirefoxMitmPolicy`) and WebDriver `BiDi` authentication:
+
+- `mitm.firefox_mitm_policy()` (`FirefoxMitmPolicy::from_ca(mitm.ca())`) writes the CA certificate and `policies.json` (`write_to_dir` / `policy_json`) so Firefox trusts the ephemeral CA.
+- `mitm.configure_firefox_browser_config(config)` sets `session.bidi = true` and points `browser.proxy.server` at `http://127.0.0.1:<port>`.
+- `mitm.register_firefox_bidi_auth_intercept(&session)` + `mitm.handle_bidi_auth_event(&session, &event)` (or `answer_bidi_auth`) answers `BidiNetworkEvent::AuthRequired` challenges via `network.continueWithAuth`.
 
 ### What the proxy does with each connection
 
@@ -434,7 +443,7 @@ aborts what is left; dropping the last clone stops it too.
 
 - **Upgrades other than WebSocket are refused**, and so is plain text in a
   tunnel that is not a WebSocket handshake (see [WebSocket](#websocket)).
-- QUIC is off in Chrome, so there is no HTTP/3.
+- Browser-leg QUIC is switched off (`--disable-quic`) so traffic cannot bypass the proxy; for upstream HTTP/3, enable `features = ["http3"]` and configure `MitmOptions::http3_mode(Http3Mode)` (`AltSvc`, `PreferHttp3`, or `StrictHttp3`), `http3_alt_svc(true)`, `http3_cooldown(Duration)`, and `http3_helper(path)` (routed via `sbrs-h3d`).
 - **The first request to an HTTP/1.1-only origin carries an HTTP/2 `priority`
   header.** The upstream protocol is settled by ALPN after the request was
   prepared, and the first request to an origin is prepared for HTTP/2. The proxy
@@ -508,10 +517,10 @@ Only the first test compares the browser with the measured
 
 ## How these types are imported
 
-`MitmProxy`, `MitmOptions`, `MitmStats`, `MitmError`, `EphemeralCa`, `CaOptions`,
-`Leaf` and `TlsServerError` are re-exported at `seleniumbase_rs_stealth::network`.
+`MitmProxy`, `MitmOptions`, `MitmStats`, `MitmError`, `FirefoxMitmPolicy`, `FirefoxMitmFiles`, `EphemeralCa`, `CaOptions`,
+`LeafCert` and `TlsServerError` are re-exported at `seleniumbase_rs_stealth::network`.
 The module paths used above (`network::mitm`, `network::tls_server`) are the same
-types. The feature is `wire`; without it the module does not exist, and the first
+types. The feature is `network`; without it the module does not exist, and the first
 build compiles BoringSSL.
 
 ## Where to go next

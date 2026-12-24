@@ -115,12 +115,14 @@ Do not add a second copy of `seleniumbase-rs` pointing at a different revision o
 ## What is measured, and what is refused
 
 Every wire value the layer imitates was captured from a real browser and stored
-as JSON. Nothing is typed by hand. Today there is one entry: **Chrome
-155.0.8059.40 on macOS**, captured on 2026-10-11. Any other browser and system
-pair is `WireMeasurementError::NotMeasured`. A fingerprint whose user agent claims
-another Chrome major is `VersionMismatch`. The crate will not borrow macOS
-values for Windows, Linux, Android or iOS: a persona that contradicts itself
-is worse than a refusal.
+as JSON. Nothing is typed by hand. The embedded catalog covers **14 measured profiles**
+across Chrome (`155` macOS/Windows/Linux, `154` Android), Edge (`157` Windows, `153` Android),
+Brave (`158` Windows, `153` Android), Opera (`139` Windows, `102` Android), Firefox (`157`
+Windows, `156` Android with RFC 8879 `ZSTD` cert compression and H2 `initial_stream_id = 3`),
+and Safari (`26` macOS/iOS). Any unmeasured `(Browser, OsType)` pair (such as `Browser::Safari`
+on `OsType::Windows` or `Browser::Chrome` on `OsType::Ios`) returns `WireMeasurementError::NotMeasured`.
+A fingerprint whose user agent claims another major than the measurement is `VersionMismatch`:
+a persona that contradicts itself is worse than a refusal.
 
 ```rust
 use seleniumbase_rs_stealth::network::spec::measurement::{self, WireMeasurementError};
@@ -131,9 +133,9 @@ fn demo() -> Result<(), WireMeasurementError> {
     let chrome = measurement::get(Browser::Chrome, OsType::Macos)?;
     assert_eq!(chrome.major, 155);
 
-    // A system nobody measured is an error, never a nearby guess.
-    let windows = measurement::get(Browser::Chrome, OsType::Windows);
-    assert!(matches!(windows, Err(WireMeasurementError::NotMeasured { .. })));
+    // An unmeasured (Browser, OsType) pair is an error, never a nearby guess.
+    let unmeasured = measurement::get(Browser::Safari, OsType::Windows);
+    assert!(matches!(unmeasured, Err(WireMeasurementError::NotMeasured { .. })));
     Ok(())
 }
 ```

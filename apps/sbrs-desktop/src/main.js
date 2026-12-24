@@ -220,6 +220,8 @@ function baseRunOptions() {
     features: $("#opt-features").value.trim() || null,
     include_ignored: $("#flag-ignored").checked,
     browser: $("#opt-browser").value || null,
+    driver_mode: $("#opt-mode").value || null,
+    proxy: $("#opt-proxy").value.trim() || null,
     headless: $("#flag-headless").checked,
     demo: $("#flag-demo").checked,
     slow: $("#flag-slow").checked,
@@ -227,6 +229,10 @@ function baseRunOptions() {
     reuse_session: $("#flag-reuse").checked,
     incognito: $("#flag-incognito").checked,
     ad_block: $("#flag-adblock").checked,
+    esc_end: $("#flag-esc-end").checked,
+    dashboard: $("#flag-dashboard").checked,
+    html_report: $("#opt-html").value.trim() || null,
+    allure_dir: $("#opt-allure-dir").value.trim() || null,
     extra_env: collectExtraEnv(),
   };
 }
@@ -428,32 +434,53 @@ function renderLogs() {
 }
 
 async function previewLogFolder(log) {
+  showError("");
   const preview = $("#log-preview");
   const img = $("#log-screenshot");
   const info = $("#log-info-text");
+  const sourceLabel = $("#log-page-source-label");
+  const sourcePre = $("#log-page-source");
   img.hidden = true;
   info.hidden = true;
+  sourceLabel.hidden = true;
+  sourcePre.hidden = true;
+  sourcePre.textContent = "";
   preview.hidden = false;
 
-  if (log.screenshot_path) {
-    const res = await invoke("read_log_artifact", {
-      workspace: state.workspace,
-      artifactPath: log.screenshot_path,
-    });
-    if (res.image_data_url) {
-      img.src = res.image_data_url;
-      img.hidden = false;
+  try {
+    if (log.screenshot_path) {
+      const res = await invoke("read_log_artifact", {
+        workspace: state.workspace,
+        artifactPath: log.screenshot_path,
+      });
+      if (res.image_data_url) {
+        img.src = res.image_data_url;
+        img.hidden = false;
+      }
     }
-  }
-  if (log.info_path) {
-    const res = await invoke("read_log_artifact", {
-      workspace: state.workspace,
-      artifactPath: log.info_path,
-    });
-    if (res.text) {
-      info.textContent = res.text;
-      info.hidden = false;
+    if (log.info_path) {
+      const res = await invoke("read_log_artifact", {
+        workspace: state.workspace,
+        artifactPath: log.info_path,
+      });
+      if (res.text) {
+        info.textContent = res.text;
+        info.hidden = false;
+      }
     }
+    if (log.page_source_path) {
+      const res = await invoke("read_log_artifact", {
+        workspace: state.workspace,
+        artifactPath: log.page_source_path,
+      });
+      if (res.text) {
+        sourceLabel.hidden = false;
+        sourcePre.textContent = res.text;
+        sourcePre.hidden = false;
+      }
+    }
+  } catch (err) {
+    showError(String(err));
   }
 }
 

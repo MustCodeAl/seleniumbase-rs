@@ -406,14 +406,24 @@
   }
 
   function scopeRoot() {
-    if (!args.scope) return { root: document.documentElement };
-    var found;
-    try {
-      found = query(args.scope, document);
-    } catch (e) {
-      return { error: "the scope selector is not valid: " + (e && e.message || e) };
+    var parts = Array.isArray(args.scope_parts) && args.scope_parts.length
+      ? args.scope_parts
+      : (args.scope ? [args.scope] : null);
+    if (!parts) return { root: document.documentElement };
+    var context = document;
+    var found = [];
+    for (var i = 0; i < parts.length; i++) {
+      try {
+        found = query(parts[i], context);
+      } catch (e) {
+        return { error: "the scope selector is not valid: " + (e && e.message || e) };
+      }
+      if (!found.length) return { error: "the scope selector matched nothing" };
+      if (i < parts.length - 1) {
+        if (!found[0].shadowRoot) return { error: "the scope selector matched nothing" };
+        context = found[0].shadowRoot;
+      }
     }
-    if (!found.length) return { error: "the scope selector matched nothing" };
     return { root: found[0] };
   }
 

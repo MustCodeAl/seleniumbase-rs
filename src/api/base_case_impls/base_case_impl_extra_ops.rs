@@ -242,11 +242,12 @@ impl BaseCase {
     pub async fn assert_downloaded_file(&self, filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
         let path = crate::artifacts::confined_path(&default_download_dir(), &filename)?;
         let timeout = self.default_wait_secs();
-        wait_for_file(&path, timeout).await.map_err(|_| {
+        wait_for_file(&path, timeout).await.map_err(|error| {
             SeleniumBaseError::assertion_failed(format!(
                 "Downloaded file '{}' was not found after {timeout}s",
                 path.display()
             ))
+            .with_source(error)
         })?;
         let message = demo::bracketed_message("ASSERT DOWNLOADED FILE", &filename.as_ref().display().to_string());
         self.demo_assert_success(&message, None).await;

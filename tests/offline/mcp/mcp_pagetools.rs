@@ -479,27 +479,69 @@ async fn every_selector_argument_may_be_a_ref_and_a_new_snapshot_replaces_the_re
 }
 
 #[test_log::test(tokio::test)]
-async fn a_ref_inside_a_shadow_root_is_refused_on_the_pure_cdp_engine() {
+async fn a_ref_inside_nested_shadow_roots_is_verified_and_resolved_on_pure_cdp() {
     let dir = tempfile::tempdir().unwrap();
     let (host, mock) = running(dir.path()).await;
-    script_page(&mock, |_| {
-        json!({
+    script_page(&mock, |op| match op {
+        "snapshot" => json!({
             "url": "https://a.test/", "title": "Shadow", "more": 0, "truncated": false,
             "nodes": [{ "d": 0, "role": "button", "name": "Go", "shadow": true,
-                        "selector": "my-app ::shadow button.go", "visible": true, "enabled": true }],
-        })
+                        "selector": "my-app ::shadow inner-panel ::shadow button.go",
+                        "visible": true, "enabled": true }],
+        }),
+        "verify_ref" => json!({
+            "count": 1, "role": "button", "name": "Go", "url": "https://a.test/",
+        }),
+        _ => Value::Null,
     });
+    mock.on("Runtime.evaluate", move |params| {
+        let expression = params["expression"].as_str().unwrap_or_default();
+        if let Some(op) = operation(expression) {
+            return Ok(value(match op.as_str() {
+                "snapshot" => json!({
+                    "url": "https://a.test/", "title": "Shadow", "more": 0, "truncated": false,
+                    "nodes": [{ "d": 0, "role": "button", "name": "Go", "shadow": true,
+                                "selector": "my-app ::shadow inner-panel ::shadow button.go",
+                                "visible": true, "enabled": true }],
+                }),
+                "verify_ref" => json!({
+                    "count": 1, "role": "button", "name": "Go", "url": "https://a.test/",
+                }),
+                _ => Value::Null,
+            }));
+        }
+        Ok(value(if expression.contains("__sbcdp.center(") {
+            json!({ "x": 64.0, "y": 32.0, "covered": false })
+        } else if expression.contains(".some(__sbcdp.visible)")
+            || expression.contains(".length > 0")
+        {
+            json!(true)
+        } else if expression.contains(".length") {
+            json!(1)
+        } else {
+            Value::Null
+        }))
+    });
+
     let (text, _) = both(&host, "page_snapshot", json!({})).await;
     assert!(text.contains("button \"Go\" [ref=e1] [shadow]"), "{text}");
 
-    let error = call(&host, "click_element", json!({ "selector": "ref=e1" }))
+    let answer = call(&host, "click_element", json!({ "selector": "ref=e1" }))
         .await
-        .unwrap_err()
-        .to_string();
-
+        .expect("shadow-root ref resolves and clicks on Pure CDP");
+    assert_eq!(
+        answer.as_text(),
+        Some("Clicked my-app ::shadow inner-panel ::shadow button.go")
+    );
+    let verify_expr = ops(&mock)
+        .into_iter()
+        .find(|expr| operation(expr).as_deref() == Some("verify_ref"))
+        .expect("verify_ref ran");
     assert!(
-        error.contains("ref e1 cannot be used: it is inside a shadow root"),
-        "{error}"
+        verify_expr.contains("my-app")
+            && verify_expr.contains("inner-panel")
+            && verify_expr.contains("button.go"),
+        "expected nested shadow parts in {verify_expr}"
     );
 }
 

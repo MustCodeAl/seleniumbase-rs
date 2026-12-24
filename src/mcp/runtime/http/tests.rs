@@ -1,7 +1,8 @@
-use axum::http::{HeaderMap, HeaderName, HeaderValue, Method};
+use actix_web::http::Method;
+use actix_web::http::header::{HeaderMap, HeaderName, HeaderValue};
 
 use super::gate::{Gate, Refusal, digest, same_digest, starts_session};
-use super::server::Registry;
+use super::session::Registry;
 use super::*;
 use crate::mcp::ctx::{Closeable, Settings};
 use crate::mcp::host::Host;

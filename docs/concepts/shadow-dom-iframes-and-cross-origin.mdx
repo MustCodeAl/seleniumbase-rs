@@ -1,0 +1,281 @@
+---
+title: "Shadow DOM, iframes & cross-origin isolation"
+sidebarTitle: "Shadow DOM & iframes"
+description: "How encapsulation boundaries work in modern browsers: open and closed shadow roots, slot projection, event retargeting, same-origin vs Out-of-Process Iframes (OOPIFs) under Site Isolation, and how seleniumbase-rs pierces shadow DOM and drives cross-origin frames."
+---
+
+<Info>
+
+**In short:** a web page is rarely one flat document tree. Web Components split
+markup into **shadow trees** with scoped CSS and retargeted events, while
+`<iframe>` elements embed separate `window` and `document` trees—sometimes in a
+completely different OS renderer process under **Site Isolation** (OOPIFs). Plain
+`document.querySelector` stops at both boundaries. `seleniumbase-rs` crosses
+shadow roots with the `::shadow` combinator and traverses nested or
+cross-origin frames transparently via `Locator` chaining (`sb_cdp`) or
+`switch_to_frame` (`BaseCase`).
+
+</Info>
+
+<Visibility for="agents">
+
+Ground truth for AI agents:
+- `seleniumbase-rs` uses **`::shadow`** (e.g. `"my-app::shadow .form::shadow input"`) as its shadow-piercing combinator in both `BaseCase` and `sb_cdp::Page`—do not invent `>>>` or shadow-root getter helpers; select across shadow boundaries directly with `find_element("host::shadow inner")`.
+- In `BaseCase` (WebDriver), `shadow_find` uses W3C `GET /session/{id}/element/{element}/shadow`, which reaches both `open` and `closed` shadow roots. In Pure CDP (`sb_cdp`), `::shadow` runs in page JavaScript via `el.shadowRoot` and reaches `open` shadow roots only.
+- In `sb_cdp`, frame traversal uses `Locator` chaining (`page.locator("#frame").locator("button")`), handled across OOPIFs by `src/sb_cdp/frames.rs` and `Target.setAutoAttach` (`flatten: true`). In `BaseCase`, use `switch_to_frame`, `frame_switch`, `switch_to_parent_frame`, `switch_to_default_content`, or `switch_to_frame_of_element`.
+- Never invent `get_*` getters (use `text`, `attribute`, or `find_element("host::shadow inner")` directly).
+
+</Visibility>
+
+## Shadow DOM: encapsulation inside a document
+
+Web Components use the **Shadow DOM** standard so a custom element (`<user-card>`,
+`<date-picker>`) can own internal markup and styles without colliding with the
+host page.
+
+```mermaid
+flowchart TB
+    HOST["my-widget (Shadow Host in Light DOM)"]
+    LIGHT["Light DOM child: span slot='label' (Save)"]
+    SR["#shadow-root (open or closed)"]
+    STYLE["Scoped style: button color white"]
+    BTN["button class='primary'"]
+    SLOT["slot name='label' (projects Light DOM child)"]
+
+    HOST --> LIGHT
+    HOST -. "attachShadow()" .-> SR
+    SR --> STYLE
+    SR --> BTN
+    BTN --> SLOT
+    LIGHT -. "slotted into" .-> SLOT
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class HOST accent
+    class LIGHT,STYLE,BTN base
+    class SR,SLOT remote
+```
+
+### `open` vs `closed` shadow roots
+
+When a script calls `host.attachShadow({ mode })`, it chooses how tightly the
+boundary is sealed:
+
+| Mode | `host.shadowRoot` in JS | CSS leakage | How automation reaches inside |
+|---|---|---|---|
+| `open` | Returns the `ShadowRoot` | Page stylesheets do not enter; shadow styles do not leak out | `::shadow` in both WebDriver (`BaseCase`) and Pure CDP (`sb_cdp`) |
+| `closed` | Returns `null` | Same strict CSS isolation | WebDriver `GET /session/{id}/element/{id}/shadow` (`BaseCase` `shadow_find`), because the browser engine owns the tree even when page JS hides `shadowRoot` |
+
+<Note>
+
+Because `sb_cdp`'s selector helper (`window.__sbcdp`) executes inside the
+document's JavaScript runtime, `el.shadowRoot` is `null` for `closed` roots.
+WebDriver's W3C Get Element Shadow Root endpoint asks the browser's C++ DOM
+implementation directly, so `BaseCase` methods like `sb.click("my-closed-el::shadow button")`
+still succeed on closed roots.
+
+</Note>
+
+### `<slot>` projection and the composed tree
+
+Children written inside `<my-widget>...</my-widget>` live in the **light DOM**,
+not inside `#shadow-root`. A `<slot>` element inside the shadow tree acts as a
+portal that *projects* matching light-DOM nodes visually into the **flat
+(composed) tree** that layout and paint read:
+
+- **Selector surprise:** A projected `<span slot="label">` is still queried from
+  the light DOM (`my-widget span[slot="label"]`), **not** via `my-widget::shadow span`,
+  because `slot.querySelector("span")` does not see assigned light-DOM nodes (only
+  `slot.assignedElements()` does).
+- **CSS encapsulation:** Outer page selectors like `body button` stop at the
+  shadow boundary. Inside the shadow tree, `:host` styles the host element,
+  `:host(.active)` matches host classes, and `::slotted(span)` styles top-level
+  projected light-DOM nodes.
+
+### Event retargeting (`composed: true` vs `false`)
+
+When a user clicks a `<button>` inside a shadow root, DOM events bubble out—but
+with a **retargeted** `event.target`:
+
+1. Listeners attached *inside* the shadow root see `event.target === button`.
+2. Listeners attached on `document` or `<my-widget>` see `event.target === my-widget`,
+   hiding the internal implementation detail.
+3. **`composed` flag:** Built-in UI events (`click`, `input`, `keydown`, `focusin`)
+   have `composed: true` and cross shadow boundaries. Custom events created with
+   `new CustomEvent("changed", { bubbles: true })` default to `composed: false`
+   and stop dead at the shadow root unless the component sets `composed: true`.
+4. `event.composedPath()` returns the full un-retargeted node array when the
+   shadow root is `open`, or stops at the host when `closed`.
+
+## Same-origin iframes vs Out-of-Process Iframes (OOPIFs)
+
+Unlike Shadow DOM (which lives inside the same `window` and JS heap), an
+`<iframe>` creates a brand-new browsing context with its own `window`,
+`document`, CSS cascade, and JavaScript global scope.
+
+Under Chromium's **Site Isolation** security architecture, any `<iframe>` whose
+origin (`scheme + host + port`) differs from the embedding page is placed in an
+**Out-of-Process Iframe (OOPIF)**—a separate OS renderer process with its own
+V8 isolate and its own CDP target:
+
+```mermaid
+flowchart LR
+    subgraph Browser["Browser Coordinator Process"]
+        CDP["CDP WebSocket (Target.setAutoAttach, flatten: true)"]
+    end
+
+    subgraph R1["Renderer Process A (app.example.com)"]
+        TOP["Top Document (Main Frame)<br/>Isolated World"]
+        SAME["Same-origin iframe src='/embed'<br/>contentDocument readable"]
+        TOP --> SAME
+    end
+
+    subgraph R2["Renderer Process B (pay.vendor.com — OOPIF)"]
+        OOPIF["Cross-origin iframe<br/>Separate V8 heap and target sessionId"]
+    end
+
+    CDP -- "Main sessionId" --> TOP
+    CDP -- "Child sessionId (flattened)" --> OOPIF
+    TOP -. "contentDocument is null / SecurityError" .-> OOPIF
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class CDP accent
+    class TOP,SAME base
+    class OOPIF remote
+```
+
+| Property | Same-origin `<iframe>` | Cross-origin `<iframe>` (OOPIF) |
+|---|---|---|
+| `iframe.contentDocument` from parent JS | Accessible `Document` | `null` (or `DOMException: SecurityError` via `contentWindow.document`) |
+| OS renderer process | Shared with parent frame | Dedicated per-site renderer process |
+| `window.frameElement` from inside | Returns the parent `<iframe>` | `null` across origin boundary |
+| CDP attachment | Same target session (`Page.createIsolatedWorld` by `frameId`) | Separate target attached via `Target.setAutoAttach` with `flatten: true` |
+
+## How `seleniumbase-rs` pierces shadow roots and frames
+
+<Tabs>
+
+<Tab title="Pure CDP (sb_cdp)" icon="bolt">
+
+In `sb_cdp`, both shadow piercing and nested/cross-origin frame traversal compose
+through `Locator` without explicit `switch_to_frame` state mutations:
+
+- **Shadow DOM (`::shadow`):** `page.locator("settings-shell::shadow theme-toggle::shadow button")`
+  splits the selector at each `::shadow` boundary and walks `el.shadowRoot`
+  step by step inside `helper.js`. A malformed selector ending with `::shadow`
+  fails fast with `ErrorKind::InvalidSelector`.
+- **Same-origin and OOPIF chaining:** Chaining `.locator(...)` from a frame
+  locator enters that frame automatically:
+
+```rust,ignore src/main.rs
+use seleniumbase_rs::prelude::*;
+
+async fn fill_embedded_checkout(page: &sb_cdp::Page) -> Result<()> {
+    // Pierces shadow root inside the main document
+    page.locator("checkout-shell::shadow .open-frame")
+        .click()
+        .await?;
+
+    // Traverses a cross-origin OOPIF, then a shadow root inside it
+    page.locator("iframe#payment-frame")
+        .locator("card-input::shadow input[name='pan']")
+        .fill("4242424242424242")
+        .await?;
+    Ok(())
+}
+```
+
+**Under the hood (`src/sb_cdp/frames.rs`):**
+
+1. `helper.js` resolves the step chain left-to-right. When a step hits an
+   `IFRAME` or `FRAME` whose `contentDocument` is inaccessible (cross-origin,
+   `data:` URL, or sandboxed), it records `{ step, el }` in a `blocked` list and
+   signals `sbcdp:frames`.
+2. Rust resolves the frame element via `DOM.describeNode` to obtain its `frameId`.
+3. It attempts `Page.createIsolatedWorld` on the current CDP session. If the
+   frame belongs to another renderer process (OOPIF), CDP rejects that call;
+   `frames.rs` falls back to `browser.frame_session(frame_id)` using the
+   flattened session registered by `Target.setAutoAttach`.
+4. For pointer clicks (`Mouse`), `frames.rs` sums each enclosing frame's
+   `contentOrigin` (bounding rect + border + padding) up to the top-level
+   viewport (`scope_origin`), so synthetic mouse coordinates land accurately
+   inside nested cross-origin iframes.
+
+</Tab>
+
+<Tab title="WebDriver (BaseCase)" icon="flask">
+
+In `BaseCase`, shadow traversal is built into every selector-taking method, while
+frames use explicit W3C WebDriver context switching:
+
+- **Shadow DOM (`::shadow`):** `browser::shadow_find` cuts CSS selectors at
+  `::shadow` and walks each hop using W3C Get Element Shadow Root
+  (`GET /session/{id}/element/{element}/shadow`), falling back to `shadowRoot`
+  evaluation if an older driver omits the endpoint. Works on both `open` and
+  `closed` shadow roots.
+- **Frames:** Switch the active browsing context, act, and switch back (or use
+  the scoped `frame_switch` guard):
+
+```rust,ignore src/main.rs
+use seleniumbase_rs::prelude::*;
+
+async fn submit_in_iframe(sb: &BaseCase) -> Result<()> {
+    // Scoped guard switches into #checkout-frame and restores parent/default on drop
+    sb.switch_to_frame("iframe#checkout-frame").await?;
+    sb.type_text("card-widget::shadow input", "4242").await?;
+    sb.click("button[type='submit']").await?;
+    sb.switch_to_default_content().await?;
+    Ok(())
+}
+```
+
+Available frame helpers on `BaseCase`:
+
+| Method | Behavior |
+|---|---|
+| `switch_to_frame(frame)` | Accepts `id`/`name`, CSS/frame selector, or zero-based index |
+| `switch_to_parent_frame()` | Moves one level up in nested frames |
+| `switch_to_default_content()` | Returns to the top-level document |
+| `switch_to_frame_of_element(selector)` | Searches frames for `selector`, switches into it, and returns its name |
+| `frame_switch(frame)` | Returns a `FrameSwitch` handle for scoped frame work |
+
+</Tab>
+
+</Tabs>
+
+## Common pitfalls
+
+- **Detached or navigated frame handles:** If a payment or OAuth iframe reloads
+  mid-action, its `frameId` and `executionContextId` are destroyed (`is_frame_gone`
+  in `frames.rs`). Prefer re-querying via `Locator` chains instead of caching DOM
+  references across navigations.
+- **Running `execute_script` / `Page::evaluate` from the top frame:** Raw JS
+  evaluation runs in the top-level `window`, so trying to touch
+  `document.querySelector('iframe').contentDocument` throws a `SecurityError`
+  on cross-origin frames. Use `Locator` chains (`sb_cdp`) or `switch_to_frame`
+  (`BaseCase`) so code runs inside the frame's own execution context.
+- **Trailing `::shadow`:** Writing `"my-app::shadow"` with no inner selector
+  after it is rejected immediately as `ErrorKind::InvalidSelector`.
+- **Sandboxed `<iframe sandbox>` without `allow-same-origin`:** Even if `src`
+  looks same-origin, an opaque sandbox origin blocks `contentDocument` access;
+  `sb_cdp` automatically treats it like a cross-origin frame and enters via CDP.
+
+<Warning>
+
+**CAPTCHA and anti-bot iframes:** Third-party challenge widgets (reCAPTCHA,
+hCaptcha, Turnstile) run inside cross-origin OOPIFs specifically to isolate
+DOM state and verify user interaction telemetry. Never attempt to forge or
+bypass challenge tokens—use test keys in staging environments, see
+[CAPTCHAs](/concepts/captchas) for supported test-key and explicit solver hooks.
+
+</Warning>
+
+## Related reading
+
+- [Selectors, the DOM and frameworks](/concepts/selectors-and-the-dom)
+- [Windows and frames API](/api/windows-frames)
+- [Web security and browser policies](/concepts/web-security)
+- [Browser architecture](/concepts/browser-architecture)

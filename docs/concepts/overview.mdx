@@ -1,7 +1,7 @@
 ---
 title: "How it works"
 sidebarTitle: "Overview"
-description: "A map of the How it works section, in a learning order: how a page loads and how a browser is built, how WebDriver, CDP and MCP drive it, the DOM and JavaScript, the network, sessions, security, building and shipping web apps, and mobile, accessibility, SEO and media."
+description: "A map of the How it works section, in a learning order: how a page loads and how browsers and engines work, how WebDriver, BiDi, CDP, plugins and MCP drive them, the DOM and JavaScript, HTTP/3, TLS and wire signals, sessions, security, building and shipping web apps, and mobile, accessibility, SEO and media."
 ---
 
 <Info>
@@ -20,11 +20,14 @@ group that matches the problem you have.
 |---|---|
 | passes sometimes and fails sometimes | [How a page loads and renders](/concepts/how-a-page-loads), then [JavaScript, events and the Web APIs](/concepts/javascript-and-events) |
 | cannot find an element, or finds the wrong one | [Selectors, the DOM and frameworks](/concepts/selectors-and-the-dom) |
-| is blocked, or meets a CAPTCHA | [Detection and spoofing](/concepts/detection), then [CAPTCHAs](/concepts/captchas) |
+| is blocked, or meets a CAPTCHA | [Detection and spoofing](/concepts/detection), [Fingerprinting and wire signals](/concepts/fingerprinting-and-wire-signals), then [CAPTCHAs](/concepts/captchas) |
+| behaves differently across Chrome, Edge, Vivaldi, Firefox, or Safari | [Multi-browser engines and binary discovery](/concepts/multi-browser-engines) |
 | loses its login, or needs to skip the login | [Sessions, cookies, storage and logging in](/concepts/sessions-and-state) |
 | fails only on CI or in a container | [Containers, CI/CD and deployment](/concepts/containers-and-deployment), then [Browser architecture](/concepts/browser-architecture) |
 | fails on one site after the site was deployed | [Bundling, compression and caching](/concepts/bundling-and-caching) |
-| needs a proxy, a fake response or a recording of the traffic | [The network, TCP, proxies and traffic capture](/concepts/network) |
+| needs a proxy, a CA pin, a fake response or a HAR/Burp capture | [The network, TCP, proxies and traffic capture](/concepts/network), then [TLS, certificates, SPKI pinning and intercepting proxies](/concepts/tls-and-intercepting-proxies) |
+| stalls on HTTP/3 or UDP-blocked networks | [HTTP/3, QUIC and Alt-Svc](/concepts/http3-and-quic) |
+| needs lifecycle hooks or sandboxed extensions | [Plugin hook pipelines and capability sandboxing](/concepts/plugin-architecture-and-sandboxing) |
 | should be driven by an AI assistant | [AI, machine learning and the Model Context Protocol](/concepts/mcp) |
 
 ## Start here
@@ -32,29 +35,42 @@ group that matches the problem you have.
 - [Architecture & ecosystem map](/concepts/architecture): how the crates, browser engines, capability traits, Cargo features, plugins, and stealth layers fit together.
 - [How a page loads and renders](/concepts/how-a-page-loads): from a URL to bytes to pixels, what "loaded" really means, and why automation needs waits.
 - [How a modern browser is built](/concepts/browser-architecture): rendering and JavaScript engines, processes, the sandbox, targets, headless mode, profiles and launch flags.
+- [Multi-browser engines and binary discovery](/concepts/multi-browser-engines): Chromium forks (Edge, Brave, Opera, Vivaldi, Comet), Firefox, and Safari—binary discovery, embedded Chromium milestones, transports, and fallback chains.
+- [Browser processes, profiles, contexts and pooling](/concepts/browser-process-isolation-and-pooling): OS process trees, persistent profiles vs ephemeral `BrowserContext`s, `BrowserPool` leasing/recycling, `Xvfb`, and `OrphanGuard` cleanup.
 
 ## Automating a browser
 
 - [WebDriver and drivers](/concepts/webdriver): the W3C protocol, the driver binary, sessions, element references and why tests flake without waits.
-- [The DevTools Protocol and developer tools](/concepts/cdp): the panels you use by hand and the WebSocket protocol behind them, which the pure CDP engine speaks directly.
-- [AI, machine learning and MCP](/concepts/mcp): how an assistant drives a browser through the Model Context Protocol, and how to test sites that contain ML.
+- [W3C WebDriver BiDi](/concepts/bidi): full-duplex WebSocket events, preload scripts, runtime emulation, proxy auth, and driverless `FirefoxBidiBrowser`.
+- [The DevTools Protocol and developer tools](/concepts/cdp): the panels you use by hand and the WebSocket protocol behind them, which the pure CDP engine speaks directly across Chromium-family browsers.
+- [AI, machine learning and MCP](/concepts/mcp): how an assistant drives a browser through the Model Context Protocol (`stdio` and Streamable HTTP), and how to test sites that contain ML.
+- [Plugin hook pipelines and capability sandboxing](/concepts/plugin-architecture-and-sandboxing): lifecycle hooks, scoped capabilities, `REFUSED_SWITCHES`, `wasmi` WebAssembly sandboxing, and cross-engine translation.
+- [Web Workers, Service Workers and background execution](/concepts/workers-and-offline-apis): Dedicated/Shared/Service Workers, Cache Storage, why document preload scripts miss `WorkerGlobalScope`, and `Target.setAutoAttach(waitForDebuggerOnStart)`.
 - [Detection and spoofing](/concepts/detection): the signals a site reads to tell a program from a person, and where the library answers each one.
+- [Browser fingerprinting and wire-level signals](/concepts/fingerprinting-and-wire-signals): how sites correlate JA3/JA4, HTTP/2 & HTTP/3 framing, Client Hints, Worker globals, graphics, and timing across Layers 0–4.
 - [CAPTCHAs](/concepts/captchas): what they are for, how bot-management scoring works, and what the library does and does not do.
 - [Browser extensions](/concepts/browser-extensions): Manifest V3, content scripts, and how automation loads an extension.
 
 ## Pages and the DOM
 
 - [Selectors, the DOM and frameworks](/concepts/selectors-and-the-dom): the tree you point at, CSS and XPath, shadow DOM, iframes, what React, Vue and Angular leave behind, and stable selectors.
+- [Shadow DOM, iframes and cross-origin isolation](/concepts/shadow-dom-iframes-and-cross-origin): open/closed shadow roots, `<slot>` projection, OOPIFs, CDP target flattening, and `::shadow` piercing selectors.
 - [JavaScript, events and the Web APIs](/concepts/javascript-and-events): the event loop, trusted input, auto-waiting, observers, and calling browser APIs from a test.
+- [Browser timing, event loops, virtual clocks and flakiness](/concepts/timing-clocks-and-flakiness): macrotasks/microtasks, rAF/paint frames, actionability waits, deterministic `VirtualClock`, and `RetryPolicy`.
 
 ## Network and the wire
 
 - [The network, TCP, proxies and traffic capture](/concepts/network): sockets, HTTP, DNS, TLS, proxies, interception, HAR recording and what a connection reveals.
+- [HTTP/3, QUIC and Alt-Svc](/concepts/http3-and-quic): encrypted UDP streams, RFC 9001/9369 Initial packets, QPACK, `Alt-Svc` cooldowns, SOCKS5/MASQUE proxying, and out-of-process `sbrs-h3d`.
+- [TLS, certificates, SPKI pinning and intercepting proxies](/concepts/tls-and-intercepting-proxies): X.509 chains, RFC 8879 certificate compression, SPKI SHA-256 pinning, Firefox `policies.json`, and `ProxyPreset` workflows for Burp, ZAP, mitmproxy, Charles, and Proxyman.
+- [Network patching and wire-level impersonation](/concepts/network-patching): shaping TLS `ClientHello`, HTTP/2 frames, HTTP/3 parameters, and loopback MITM proxies.
+- [Zero-copy streaming network capture](/concepts/streaming-network-capture): bounded-memory disk-flushed JSONL capture for long crawls.
 - [Bundling, compression and caching](/concepts/bundling-and-caching): why the code a browser runs is not the code that was written, and why stale content breaks tests.
 
 ## State, identity and forms
 
 - [Sessions, cookies, storage and logging in](/concepts/sessions-and-state): cookies, web storage, profiles, OAuth, JWTs, TOTP, passkeys, and saving a signed-in state.
+- [Storage partitioning, cookies, passkeys and WebAuthn](/concepts/storage-cookies-and-auth): `SameSite`/CHIPS storage partitioning, `SessionStore`/`CookieJar` handoff, OAuth/OIDC flows, and `VirtualAuthenticator` CTAP2 passkeys.
 - [Forms](/concepts/forms): input types, validation, encodings, uploads, CSRF tokens and framework-controlled inputs.
 
 ## Security
@@ -68,6 +84,7 @@ group that matches the problem you have.
 - [Containers, CI/CD and deployment](/concepts/containers-and-deployment): Git, CI, Docker, Compose, deployment strategies and where browser tests run.
 - [Modern web technologies, eras and peer-to-peer](/concepts/modern-web): single-page apps, service workers, WebAssembly, WebRTC, HTTP/3, passkeys, Web3 wallets and P2P.
 - [Telemetry and observability](/concepts/telemetry-and-observability): logs, metrics, traces, analytics scripts and the library's own logging.
+- [HAR archives, tracing, code coverage and visual diffing](/concepts/har-traces-and-visual-diffing): HAR 1.2 & `HarReplayer`, Burp/Postman/cURL/Netscape conversion, CDP traces, V8 JS coverage, Core Web Vitals, and SSIM visual diffing.
 
 ## Reach: mobile, accessibility, SEO and media
 

@@ -1,0 +1,188 @@
+---
+title: "TLS, certificates, SPKI pinning and intercepting proxies"
+sidebarTitle: "TLS and proxies"
+description: "How TLS handshakes, X.509 certificate chains, RFC 8879 certificate compression, SPKI SHA-256 pinning (--ignore-certificate-errors-spki-list), Firefox policies.json and BiDi network.continueWithAuth, and ProxyPreset workflows (Burp Suite, OWASP ZAP, mitmproxy, Charles, Proxyman) intercept traffic without disabling web security."
+---
+
+<Info>
+
+**In short:** an intercepting proxy reads HTTPS traffic by sitting in the middle
+as a certificate authority: it terminates the server's TLS connection and signs
+a fresh leaf certificate for each host with its own local root CA. The browser
+refuses that certificate unless it trusts the proxy's key. Instead of disabling
+certificate checks everywhere or turning off web security (`--disable-web-security`),
+`seleniumbase-rs` pins trust strictly to the proxy CA's **SPKI SHA-256**
+public-key hash on Chromium (`--ignore-certificate-errors-spki-list`), uses
+Mozilla Enterprise `policies.json` and BiDi `network.continueWithAuth` on
+Firefox, and ships ready-made `ProxyPreset` settings for Burp Suite, OWASP ZAP,
+mitmproxy, Charles, and Proxyman.
+
+</Info>
+
+<Visibility for="agents">
+
+Ground truth for AI agents (v0.18.0): `ProxyPreset` (`Burp`, `Zap`, `Mitmproxy`, `Charles`, `Proxyman`) in `src/foundation/base/options/net/tls.rs` sets each tool's default local proxy URL (`127.0.0.1:8080`, `8888`, `9090`) and Chromium's `<-loopback>` bypass override so `localhost`/`127.0.0.1` traffic hits the proxy. `TlsSettings` extracts Base64 SHA-256 SPKI pins in pure Rust (`spki_pin_from_der`, `spki_pins_from_pem`, `spki_pins_from_file`) and renders `--ignore-certificate-errors-spki-list=<pins>` while preserving CORS and Same-Origin Policy (`--disable-web-security` is never used and is in `REFUSED_SWITCHES`). `LaunchSettings::trusted_ca_spkis` + `Capability::LaunchCertTrust` (`launch.cert-trust`, `Risk::High`, non-WASM-grantable) lets plugins (such as `seleniumbase-rs-plugin-burp` and `seleniumbase-rs-plugin-zap`) register CA pins safely. On Firefox, `seleniumbase-rs-stealth`'s `FirefoxMitmPolicy` generates `distribution/policies.json` (`Certificates.Install`), `sbrs devtools` writes `user.js` proxy preferences, and BiDi `network.continueWithAuth` (`ContinueWithAuthWire`) handles proxy 407 authentication. `TlsSpec.cert_compression` models RFC 8879 (`ZLIB`, `BROTLI`, `ZSTD`).
+
+</Visibility>
+
+## How intercepting proxies terminate TLS
+
+During a normal HTTPS connection, the browser checks that the server's X.509
+certificate matches the hostname in the URL and chains up to a root Certificate
+Authority (CA) already in the OS or browser trust store (see
+[Encryption and certificates](/concepts/encryption#certificates-and-the-chain-of-trust)).
+
+When you attach a local security or capture proxy (Burp Suite, OWASP ZAP,
+mitmproxy, Charles, Proxyman, or `seleniumbase-rs-stealth`'s `MitmProxy`), two
+separate TLS handshakes occur:
+
+```mermaid
+sequenceDiagram
+    box rgba(206, 66, 43, 0.08)
+        participant B as Browser
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant P as Intercepting Proxy
+        participant S as Origin Server
+    end
+    B->>P: CONNECT example.com:443
+    P-->>B: 200 Connection Established
+    B->>P: TLS ClientHello (SNI example.com)
+    P->>P: Mint leaf cert for example.com signed by Proxy CA
+    P-->>B: Leaf cert + Proxy CA chain (verified against SPKI pin or policies.json)
+    P->>S: Upstream TLS ClientHello (SNI example.com)
+    S-->>P: Real origin certificate (verified by proxy)
+    B->>P: Encrypted HTTP request (decoded by proxy)
+    P->>S: Re-encrypted HTTP request
+```
+
+The browser never sees the origin server's certificate—it only sees the leaf
+certificate minted on the fly by the proxy.
+
+## RFC 8879 certificate compression
+
+Modern TLS 1.3 handshakes often shrink X.509 certificate chains inside the
+handshake using **RFC 8879** (`compress_certificate`, extension `0x001b`):
+
+- `1` (`ZLIB`)
+- `2` (`BROTLI`)
+- `3` (`ZSTD`)
+
+Because Chromium, Firefox, and Safari advertise different compression algorithms
+in `ClientHello`, `seleniumbase-rs-stealth` records `TlsSpec.cert_compression` in
+its measured browser tables and validates it when impersonating a client on the
+wire.
+
+## SPKI SHA-256 pinning vs. blanket insecure flags
+
+When configuring an automated browser for an intercepting proxy, the naive
+approach is passing `--ignore-certificate-errors`—or worse,
+`--disable-web-security`. Both carry serious downsides:
+
+| Approach | Scope of trust | CORS & Same-Origin Policy | Real invalid certs |
+|---|---|---|---|
+| **`--ignore-certificate-errors-spki-list=<pins>`** | **Strictly the named CA or leaf public key** | **Enforced normally** | **Still rejected** |
+| `--ignore-certificate-errors` (`accept_insecure_certs`) | Every invalid/self-signed/expired cert on any host | Enforced normally | Silently accepted |
+| `--disable-web-security` | Disables SOP, CORS, and origin isolation | **Disabled** (breaks realistic app testing) | Bypassed |
+
+An **SPKI SHA-256 pin** hashes only the DER-encoded `SubjectPublicKeyInfo`
+(`AlgorithmIdentifier` + `subjectPublicKey`) field inside the proxy CA's X.509
+`TBSCertificate` and Base64-encodes the 32-byte SHA-256 digest—the exact value
+produced by:
+
+```sh
+openssl x509 -in proxy-ca.pem -pubkey -noout \
+  | openssl pkey -pubin -outform der \
+  | openssl dgst -sha256 -binary \
+  | openssl enc -base64
+```
+
+In `seleniumbase-rs`, `TlsSettings` (`src/foundation/base/options/net/tls.rs`)
+parses PEM bundles or raw DER certificates in pure Rust (`spki_pin_from_der`,
+`spki_pins_from_pem`, `spki_pins_from_file`), validates explicit Base64 pins
+(`SB_TRUSTED_CA_SPKIS` / `--ca-cert`), and passes
+`--ignore-certificate-errors-spki-list=<pins>` to Chromium alongside a dedicated
+`--user-data-dir` (which Chromium requires to honor the flag).
+
+<Tip>
+
+Because SPKI pins are scoped strictly to the proxy CA's public key, your tests
+still enforce CORS, Same-Origin Policy, mixed-content blocking, and real TLS
+errors against third-party origins—while never needing `--disable-web-security`
+or mutating the host operating system's root certificate store.
+
+</Tip>
+
+### How plugins wire CA trust without raw switches
+
+In `seleniumbase-rs-plugins`, `REFUSED_SWITCHES` blocks every plugin from adding
+raw `--ignore-certificate-errors`, `--ignore-certificate-errors-spki-list`, or
+`--disable-web-security` arguments directly. Instead, security proxy plugins
+(such as `seleniumbase-rs-plugin-burp` and `seleniumbase-rs-plugin-zap`) declare
+`Capability::LaunchCertTrust` (`launch.cert-trust`, `Risk::High`, never granted
+to WebAssembly modules) and populate `LaunchSettings::trusted_ca_spkis`. The
+host validates every pin and wires the browser safely.
+
+## Firefox and non-Chromium workflows
+
+Firefox does not read `--ignore-certificate-errors-spki-list` because NSS uses
+its own certificate store rather than Chromium's switch parser. Across
+`seleniumbase-rs` and `seleniumbase-rs-stealth`, Firefox proxy interception uses
+three coordinated mechanisms:
+
+1. **Mozilla Enterprise `policies.json` (`FirefoxMitmPolicy`):** When running
+   with an ephemeral CA (`EphemeralCa`), `seleniumbase-rs-stealth` writes the
+   CA PEM file and a `distribution/policies.json` (`Certificates.Install`)
+   document without shelling out to `certutil`.
+2. **Profile `user.js` proxy forwarding:** `sbrs devtools` writes
+   `network.proxy.*` preferences into Firefox's temporary profile `user.js` when
+   launched with `--proxy` or `--proxy-preset`.
+3. **WebDriver BiDi `network.continueWithAuth`:** Unlike Chromium—which uses a
+   CDP `Fetch.authRequired` sidecar (`ProxyAuthSidecar`) to answer HTTP `407`
+   proxy credentials—Firefox answers authenticated proxies cleanly through
+   W3C BiDi `network.continueWithAuth` (`ContinueWithAuthWire`) without
+   extensions.
+
+## Built-in `ProxyPreset` configurations
+
+`ProxyPreset` provides one-flag setup for five common security and debugging
+proxies via `--proxy-preset` (or `TlsSettings` / `ProxySettings`):
+
+| Preset | Default proxy URL | Loopback handling |
+|---|---|---|
+| `ProxyPreset::Burp` (`burp`) | `http://127.0.0.1:8080` | Adds `<-loopback>` to `--proxy-bypass-list` |
+| `ProxyPreset::Zap` (`zap`) | `http://127.0.0.1:8080` | Adds `<-loopback>` to `--proxy-bypass-list` |
+| `ProxyPreset::Mitmproxy` (`mitmproxy`) | `http://127.0.0.1:8080` | Adds `<-loopback>` to `--proxy-bypass-list` |
+| `ProxyPreset::Charles` (`charles`) | `http://127.0.0.1:8888` | Adds `<-loopback>` to `--proxy-bypass-list` |
+| `ProxyPreset::Proxyman` (`proxyman`) | `http://127.0.0.1:9090` | Adds `<-loopback>` to `--proxy-bypass-list` |
+
+<Note>
+
+By default, Chromium bypasses proxies for `127.0.0.1` and `localhost`. Every
+`ProxyPreset` automatically configures Chromium's `<-loopback>` bypass override
+(`LOOPBACK_BYPASS_OVERRIDE`) so local test servers and dev apps are captured by
+your proxy too.
+
+</Note>
+
+## Where to go next
+
+<Columns cols={2}>
+
+<Card title="Encryption and certificates" icon="lock" color="#1a85d4" href="/concepts/encryption">
+  Symmetric vs asymmetric encryption, signatures, and the X.509 chain of trust.
+</Card>
+
+<Card title="HTTP/3, QUIC and Alt-Svc" icon="bolt" color="#CE422B" href="/concepts/http3-and-quic">
+  Why TCP forward proxies disable QUIC and how SOCKS5/MASQUE carry UDP traffic.
+</Card>
+
+<Card title="Burp Suite plugin" icon="bug" color="#d47628" href="/plugins/community/burp">
+  Automated proxy wiring, CA cert fetching, and Burp XML / HAR export.
+</Card>
+
+<Card title="OWASP ZAP plugin" icon="shield-halved" color="#199f43" href="/plugins/community/zap">
+  Automated ZAP proxy setup, passive/active scanning, and SARIF reporting.
+</Card>
+
+</Columns>

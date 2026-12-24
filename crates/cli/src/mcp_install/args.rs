@@ -1,8 +1,9 @@
-//! The command line of `sbrs-mcp install`, `uninstall`, `clients`, `repair` and `upgrade`.
+//! The command line of `sbrs-mcp install`, `uninstall`, `clients`, `repair`, `upgrade` and `audit`.
 
 use std::path::PathBuf;
 
-use super::apply::Scope;
+use mcp_dock_lib_rs::Scope;
+
 use super::entry::Only;
 use super::repair::RepairRequest;
 use super::upgrade::UpgradeRequest;
@@ -64,6 +65,15 @@ pub struct UninstallRequest {
 pub struct ClientsRequest {
     /// The name of the browser entry, to look for it and for `NAME-dev`.
     pub name: String,
+}
+
+/// What `audit` was asked for.
+#[derive(Clone, Debug)]
+pub struct AuditRequest {
+    /// The client names, as typed; every supported client when empty.
+    pub clients: Vec<String>,
+    /// Print the audit report as JSON instead of human-readable text.
+    pub json: bool,
 }
 
 /// The browser toolsets `install` can register.
@@ -315,5 +325,27 @@ impl ClientsArgs {
     /// The request these arguments make.
     pub fn into_request(self) -> ClientsRequest {
         ClientsRequest { name: self.name }
+    }
+}
+
+// The options of `audit`. (Plain comments, not docs.)
+#[derive(Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub struct AuditArgs {
+    /// Audit only this client (repeatable); default: every supported client.
+    #[usage(long, value_name = "CLIENT")]
+    client: Vec<String>,
+    /// Print the audit report as JSON.
+    #[usage(long)]
+    json: bool,
+}
+
+impl AuditArgs {
+    /// The request these arguments make.
+    pub fn into_request(self) -> AuditRequest {
+        AuditRequest {
+            clients: self.client,
+            json: self.json,
+        }
     }
 }

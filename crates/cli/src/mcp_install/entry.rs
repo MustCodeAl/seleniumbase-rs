@@ -3,32 +3,7 @@
 
 use std::collections::BTreeMap;
 
-/// How a client starts the server: the program, its arguments and its environment.
-///
-/// Two registrations are the same when they start the same process, whichever extra keys a
-/// client keeps beside these (a timeout, a trust flag, `"type": "stdio"`).
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct LaunchSpec {
-    /// The program: the absolute path of this binary.
-    pub command: String,
-    /// Its arguments.
-    pub args: Vec<String>,
-    /// Environment variables for the server (`SB_MCP_OUTPUT_DIR`).
-    pub env: BTreeMap<String, String>,
-}
-
-/// A named registration.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Entry {
-    /// The name the client lists the server under.
-    pub name: String,
-    /// What it starts.
-    pub spec: LaunchSpec,
-}
-
-/// The entries a client holds, by name. `None` is an entry that is not a stdio server this
-/// program can read, which counts as different from every spec.
-pub type Existing = BTreeMap<String, Option<LaunchSpec>>;
+pub use mcp_dock_lib_rs::{Entry, Existing, LaunchSpec};
 
 /// Which of the two entries a command touches.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -122,31 +97,4 @@ pub fn plan(input: &PlanInput<'_>) -> Vec<Entry> {
         });
     }
     entries
-}
-
-/// What to do with one entry on install.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Decision {
-    /// Nothing of that name is there: add it.
-    Add,
-    /// A different entry is there and `--force` was given: replace it.
-    Replace,
-    /// The same entry is there already.
-    Unchanged,
-    /// A different entry is there and `--force` was not given: leave it.
-    Conflict,
-}
-
-/// Compares the entry already there (`existing`, `None` when the name is free) with `desired`.
-pub fn decide(
-    existing: Option<&Option<LaunchSpec>>,
-    desired: &LaunchSpec,
-    force: bool,
-) -> Decision {
-    match existing {
-        None => Decision::Add,
-        Some(Some(spec)) if spec == desired => Decision::Unchanged,
-        Some(_) if force => Decision::Replace,
-        Some(_) => Decision::Conflict,
-    }
 }

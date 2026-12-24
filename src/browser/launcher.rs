@@ -22,7 +22,7 @@ use crate::base::driver_access::{
 use crate::browser::chrome_for_testing::install_chromedriver;
 use crate::browser::downloader::download_chrome_driver_for;
 use crate::browser::driver_install::{install_geckodriver, install_msedgedriver};
-use crate::browser::driver_version::{Fit, binary_major, fit};
+use crate::browser::driver_version::{Fit, binary_major, binary_major_for, fit};
 
 use crate::base::options::{DriverVersion, LaunchSwitch};
 use crate::common::orphan_guard::OrphanGuard;
@@ -410,7 +410,10 @@ async fn wait_for_port(
             err.log_in_context("wait_for_port");
             return Err(err);
         }
-        let step = if started.elapsed() < Duration::from_millis(50) {
+        let elapsed = started.elapsed();
+        let step = if elapsed < Duration::from_millis(10) {
+            Duration::from_micros(500)
+        } else if elapsed < Duration::from_millis(50) {
             Duration::from_millis(2)
         } else {
             Duration::from_millis(5)
@@ -538,7 +541,8 @@ pub enum DriverProgram {
     Geckodriver,
     /// `msedgedriver`, for Microsoft Edge.
     Msedgedriver,
-    /// `operadriver`, Opera's build of chromedriver.
+    /// `operadriver`, legacy Opera driver binary (retained for backwards
+    /// compatibility; modern Chromium-based Opera uses [`Self::Chromedriver`]).
     Operadriver,
     /// `safaridriver`, which comes with macOS.
     Safaridriver,
@@ -548,14 +552,14 @@ pub enum DriverProgram {
 
 impl DriverProgram {
     /// The driver `browser` needs: geckodriver for Firefox, msedgedriver for
-    /// Edge, and chromedriver for Chrome and the Chromium browsers that have no
-    /// driver of their own.
+    /// Edge, safaridriver for Safari, `IEDriverServer` for Internet Explorer,
+    /// and chromedriver for Chrome and every other Chromium-based browser
+    /// (including Brave, Opera, Vivaldi, Comet, Chromium, `cft`, and `chs`).
     #[must_use]
     pub const fn for_browser(browser: Browser) -> Self {
         match browser {
             Browser::Firefox => Self::Geckodriver,
             Browser::Edge => Self::Msedgedriver,
-            Browser::Opera => Self::Operadriver,
             Browser::Safari => Self::Safaridriver,
             Browser::InternetExplorer => Self::InternetExplorerDriver,
             _ => Self::Chromedriver,
@@ -775,9 +779,9 @@ impl std::fmt::Debug for ChromedriverPlan {
 ///
 /// A driver version named with
 /// [`driver_version`](crate::BrowserConfigBuilder::driver_version) is pinned. Brave,
-/// Comet, Vivaldi, Chrome for Testing and `chrome-headless-shell` follow the version of
-/// their own program, since the Chrome that is installed is not the browser they
-/// run. A proxy for downloads
+/// Comet, Opera, Vivaldi, Chrome for Testing and `chrome-headless-shell` follow the
+/// version of their own program, since the Chrome that is installed is not the browser
+/// they run. A proxy for downloads
 /// ([`proxy_for_driver_download`](crate::BrowserConfigBuilder::proxy_for_driver_download))
 /// also needs a download of our own, to put the proxy in front of it.
 pub(crate) fn chromedriver_plan(config: &BrowserConfig) -> ChromedriverPlan {
@@ -786,6 +790,7 @@ pub(crate) fn chromedriver_plan(config: &BrowserConfig) -> ChromedriverPlan {
         config.browser.kind,
         Browser::Brave
             | Browser::Comet
+            | Browser::Opera
             | Browser::Vivaldi
             | Browser::ChromeForTesting
             | Browser::ChromeHeadlessShell
@@ -810,6 +815,7 @@ pub(crate) fn chromedriver_plan(config: &BrowserConfig) -> ChromedriverPlan {
 /// The chromedriver already in `downloaded_drivers/` or on the `PATH`, else the
 /// one for the installed Chrome (or `browser`), downloaded.
 async fn keep_chromedriver(
+    kind: Browser,
     browser: Option<PathBuf>,
     proxy: Option<&str>,
 ) -> Result<PathBuf, SeleniumBaseError> {
@@ -819,19 +825,76 @@ async fn keep_chromedriver(
     }
     let program = browser.or_else(find_system_chrome);
     let major = match &program {
-        Some(program) => binary_major(program).await,
+        Some(program) => binary_major_for(program, kind).await,
         None => None,
     };
     install_chromedriver(&DriverVersion::MatchBrowser, major, proxy).await
 }
 
+/// Auto-patches a Chromium-family WebDriver binary (`chromedriver` or
+/// `msedgedriver`) when UC or CDP mode is enabled, scrubbing `$cdc_` and
+/// related automation markers. Failures are logged and non-fatal so sessions
+/// degrade cleanly to the unpatched binary.
+async fn maybe_patch_driver(config: &BrowserConfig, program: DriverProgram, binary: &Path) {
+    if !matches!(
+        program,
+        DriverProgram::Chromedriver | DriverProgram::Msedgedriver
+    ) {
+        return;
+    }
+    if !(config.is_uc_enabled()
+        || config.session.driver_mode() == crate::base::config::DriverMode::Cdp)
+    {
+        return;
+    }
+    let driver_name = program.executable_names()[0];
+    let patch_path = binary.to_path_buf();
+    match tokio::task::spawn_blocking(move || {
+        let patcher = crate::undetected::patcher::ChromedriverPatcher::new(&patch_path);
+        match patcher.needs_patch() {
+            Ok(true) => patcher
+                .patch(crate::undetected::patcher::EnginePatch::all())
+                .map(Some),
+            Ok(false) => Ok(None),
+            Err(err) => Err(err),
+        }
+    })
+    .await
+    {
+        Ok(Ok(Some(_))) => {
+            tracing::info!(
+                driver = driver_name,
+                path = %binary.display(),
+                "auto-patched driver for stealth mode"
+            );
+        }
+        Ok(Ok(None)) => {}
+        Ok(Err(err)) => {
+            tracing::warn!(
+                driver = driver_name,
+                error = %err,
+                "auto-patching driver for stealth mode failed; continuing with unpatched binary"
+            );
+        }
+        Err(err) => {
+            tracing::warn!(
+                driver = driver_name,
+                error = %err,
+                "auto-patching driver task failed; continuing with unpatched binary"
+            );
+        }
+    }
+}
+
 /// Starts the driver `config.browser.kind` needs on a free port.
 ///
 /// Chromedriver is the one in `downloaded_drivers/` or a download, as
-/// `chromedriver_plan` says. geckodriver (Firefox) and msedgedriver (Edge)
+/// `chromedriver_plan` says (used for Chrome, Chromium, Brave, Opera, Vivaldi,
+/// Comet, `cft`, and `chs`). geckodriver (Firefox) and msedgedriver (Edge)
 /// are looked for in `downloaded_drivers/` and on the `PATH`, and downloaded
 /// when missing; msedgedriver is also replaced when it does not fit the
-/// installed Edge. Operadriver, safaridriver and IEDriverServer are only looked
+/// installed Edge, and both chromedriver and msedgedriver are auto-patched in
+/// UC/CDP mode. safaridriver and IEDriverServer are only looked
 /// for, in `downloaded_drivers/`, where the system keeps them, and on the
 /// `PATH`; nothing is downloaded for them. `display` is the X display (such as
 /// `:99`) the browser opens its window on.
@@ -849,7 +912,7 @@ pub async fn launch_driver_for(
         let binary = match chromedriver_plan(config) {
             ChromedriverPlan::Default => ensure_chromedriver_binary().await?,
             ChromedriverPlan::Keep { browser, proxy } => {
-                keep_chromedriver(browser, proxy.as_deref()).await?
+                keep_chromedriver(config.browser.kind, browser, proxy.as_deref()).await?
             }
             ChromedriverPlan::Pinned {
                 version,
@@ -858,49 +921,13 @@ pub async fn launch_driver_for(
             } => {
                 let program = browser.or_else(find_system_chrome);
                 let major = match &program {
-                    Some(program) => binary_major(program).await,
+                    Some(program) => binary_major_for(program, config.browser.kind).await,
                     None => None,
                 };
                 install_chromedriver(&version, major, proxy.as_deref()).await?
             }
         };
-        if config.is_uc_enabled()
-            || config.session.driver_mode() == crate::base::config::DriverMode::Cdp
-        {
-            let patch_path = binary.clone();
-            match tokio::task::spawn_blocking(move || {
-                let patcher = crate::undetected::patcher::ChromedriverPatcher::new(&patch_path);
-                match patcher.needs_patch() {
-                    Ok(true) => patcher
-                        .patch(crate::undetected::patcher::EnginePatch::all())
-                        .map(Some),
-                    Ok(false) => Ok(None),
-                    Err(err) => Err(err),
-                }
-            })
-            .await
-            {
-                Ok(Ok(Some(_))) => {
-                    tracing::info!(
-                        path = %binary.display(),
-                        "auto-patched chromedriver for stealth mode"
-                    );
-                }
-                Ok(Ok(None)) => {}
-                Ok(Err(err)) => {
-                    tracing::warn!(
-                        error = %err,
-                        "auto-patching chromedriver for stealth mode failed; continuing with unpatched binary"
-                    );
-                }
-                Err(err) => {
-                    tracing::warn!(
-                        error = %err,
-                        "auto-patching chromedriver task failed; continuing with unpatched binary"
-                    );
-                }
-            }
-        }
+        maybe_patch_driver(config, program, &binary).await;
         return launch_chromedriver_at(&binary, display).await;
     }
     let binary = match program {
@@ -938,6 +965,7 @@ pub async fn launch_driver_for(
             })?
         }
     };
+    maybe_patch_driver(config, program, &binary).await;
     launch_driver_binary(&binary, |port| program.port_args(port), display).await
 }
 
@@ -1022,7 +1050,7 @@ mod driver_program_tests {
             (Browser::Vivaldi, DriverProgram::Chromedriver),
             (Browser::ChromeForTesting, DriverProgram::Chromedriver),
             (Browser::ChromeHeadlessShell, DriverProgram::Chromedriver),
-            (Browser::Opera, DriverProgram::Operadriver),
+            (Browser::Opera, DriverProgram::Chromedriver),
             (Browser::Safari, DriverProgram::Safaridriver),
             (
                 Browser::InternetExplorer,
@@ -1074,6 +1102,7 @@ mod driver_program_tests {
         for browser in [
             Browser::Brave,
             Browser::Comet,
+            Browser::Opera,
             Browser::Vivaldi,
             Browser::ChromeForTesting,
             Browser::ChromeHeadlessShell,
@@ -1367,11 +1396,12 @@ mod driver_program_tests {
 
     #[tokio::test]
     async fn a_driver_that_cannot_be_found_is_an_error_that_names_it() {
-        if let Ok(found) = which::which("operadriver") {
-            assert!(found.exists(), "discovered operadriver should exist");
+        let missing_ie_program = DriverProgram::InternetExplorerDriver;
+        if let Ok(found) = which::which(missing_ie_program.executable_names()[0]) {
+            assert!(found.exists(), "discovered IEDriverServer should exist");
             assert_eq!(
                 find_driver_program(
-                    DriverProgram::Operadriver,
+                    missing_ie_program,
                     Path::new("/nonexistent-downloads"),
                     &|_| false,
                     &|_| None,
@@ -1380,18 +1410,82 @@ mod driver_program_tests {
             );
         } else {
             let config = BrowserConfig::builder()
-                .browser(Browser::Opera)
+                .browser(Browser::InternetExplorer)
                 .build()
                 .expect("a valid config");
             let Err(error) = launch_driver_for(&config, None).await else {
-                panic!("operadriver was found where none should be");
+                panic!("IEDriverServer was found where none should be");
             };
             let text = error.to_string();
-            assert!(text.contains("operadriver"), "{text}");
+            assert!(text.contains("IEDriverServer"), "{text}");
             assert!(
                 text.contains("BrowserConfigBuilder::webdriver_url"),
                 "{text}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn uc_or_cdp_mode_auto_patches_chromedriver_and_msedgedriver_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let make_driver = |name: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(
+                &path,
+                b"window.cdc_abcdef1234567890abcdef_Array = window.Array;",
+            )
+            .unwrap();
+            path
+        };
+
+        let edge_uc = BrowserConfig::builder()
+            .browser(Browser::Edge)
+            .mode(crate::base::config::DriverMode::Uc)
+            .build()
+            .expect("valid edge uc config");
+        let edge_driver = make_driver("msedgedriver");
+        maybe_patch_driver(&edge_uc, DriverProgram::Msedgedriver, &edge_driver).await;
+        assert!(
+            !crate::undetected::patcher::ChromedriverPatcher::new(&edge_driver)
+                .needs_patch()
+                .expect("inspect patched msedgedriver"),
+            "msedgedriver should be auto-patched in UC mode"
+        );
+
+        let edge_cdp = BrowserConfig::builder()
+            .browser(Browser::Edge)
+            .mode(crate::base::config::DriverMode::Cdp)
+            .build()
+            .expect("valid edge cdp config");
+        let edge_cdp_driver = make_driver("msedgedriver-cdp");
+        maybe_patch_driver(&edge_cdp, DriverProgram::Msedgedriver, &edge_cdp_driver).await;
+        assert!(
+            !crate::undetected::patcher::ChromedriverPatcher::new(&edge_cdp_driver)
+                .needs_patch()
+                .expect("inspect patched msedgedriver in CDP mode"),
+            "msedgedriver should be auto-patched in CDP mode"
+        );
+
+        let edge_plain = BrowserConfig::builder()
+            .browser(Browser::Edge)
+            .build()
+            .expect("valid plain edge config");
+        let untouched_edge = make_driver("msedgedriver-plain");
+        maybe_patch_driver(&edge_plain, DriverProgram::Msedgedriver, &untouched_edge).await;
+        assert!(
+            crate::undetected::patcher::ChromedriverPatcher::new(&untouched_edge)
+                .needs_patch()
+                .expect("inspect unpatched msedgedriver"),
+            "plain WebDriver mode must not patch msedgedriver"
+        );
+
+        let gecko_driver = make_driver("geckodriver");
+        maybe_patch_driver(&edge_uc, DriverProgram::Geckodriver, &gecko_driver).await;
+        assert!(
+            crate::undetected::patcher::ChromedriverPatcher::new(&gecko_driver)
+                .needs_patch()
+                .expect("inspect untouched geckodriver"),
+            "geckodriver must never be patched by ChromedriverPatcher"
+        );
     }
 }

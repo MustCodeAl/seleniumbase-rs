@@ -100,7 +100,7 @@ pub enum PluginInstallOrigin {
     Remote {
         /// Remote repository URL.
         url: String,
-        /// Optional subdirectory inside a monorepo (such as `crates/plugin-owasp`).
+        /// Optional subdirectory inside a monorepo (such as `plugins/community/owasp`).
         subpath: Option<String>,
     },
 }
@@ -256,9 +256,23 @@ const CATALOG: &[CatalogPlugin] = &[
     CatalogPlugin {
         name: "owasp",
         category: "community",
-        summary: "Security header checks and OWASP ZAP bridge hooks.",
+        summary: "Passive OWASP security header, cookie, TLS, and PTK audit bridge.",
         kind: "community",
-        repo_subpath: Some("plugins/owasp"),
+        repo_subpath: Some("plugins/community/owasp"),
+    },
+    CatalogPlugin {
+        name: "zap",
+        category: "community",
+        summary: "OWASP ZAP active/passive proxy and REST API integration.",
+        kind: "community",
+        repo_subpath: Some("plugins/community/zap"),
+    },
+    CatalogPlugin {
+        name: "burp",
+        category: "community",
+        summary: "Burp Suite proxy, CA SPKI trust, and XML/HAR bridge.",
+        kind: "community",
+        repo_subpath: Some("plugins/community/burp"),
     },
 ];
 
@@ -1501,9 +1515,78 @@ mod tests {
     fn search_finds_catalog_and_installed_plugins() {
         let store = tempfile::tempdir().unwrap();
         let hits = search_plugins(store.path(), Some("owasp")).unwrap();
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].name, "owasp");
-        assert!(!hits[0].installed);
+        assert!(
+            hits.iter().any(|hit| hit.name == "owasp" && !hit.installed),
+            "{hits:?}"
+        );
+        let zap_hits = search_plugins(store.path(), Some("zap")).unwrap();
+        assert!(
+            zap_hits
+                .iter()
+                .any(|hit| hit.name == "zap" && !hit.installed),
+            "{zap_hits:?}"
+        );
+        let burp_hits = search_plugins(store.path(), Some("burp")).unwrap();
+        assert!(
+            burp_hits
+                .iter()
+                .any(|hit| hit.name == "burp" && !hit.installed),
+            "{burp_hits:?}"
+        );
+    }
+
+    #[test]
+    fn security_catalog_entries_have_accurate_subpaths_and_descriptions() {
+        let owasp = CATALOG
+            .iter()
+            .find(|entry| entry.name == "owasp")
+            .expect("owasp catalog entry");
+        assert_eq!(owasp.repo_subpath, Some("plugins/community/owasp"));
+        assert!(
+            owasp.summary.to_ascii_lowercase().contains("passive")
+                && !owasp.summary.to_ascii_lowercase().contains("zap"),
+            "owasp summary should describe passive OWASP/PTK bridge, not ZAP: {:?}",
+            owasp.summary
+        );
+
+        let zap = CATALOG
+            .iter()
+            .find(|entry| entry.name == "zap")
+            .expect("zap catalog entry");
+        assert_eq!(zap.repo_subpath, Some("plugins/community/zap"));
+        assert!(zap.summary.contains("ZAP"), "{:?}", zap.summary);
+
+        let burp = CATALOG
+            .iter()
+            .find(|entry| entry.name == "burp")
+            .expect("burp catalog entry");
+        assert_eq!(burp.repo_subpath, Some("plugins/community/burp"));
+        assert!(burp.summary.contains("Burp"), "{:?}", burp.summary);
+
+        assert_eq!(
+            resolve_remote_source("owasp").unwrap(),
+            (
+                OFFICIAL_PLUGINS_REPO.to_owned(),
+                Some("plugins/community/owasp".to_owned()),
+                "owasp".to_owned(),
+            )
+        );
+        assert_eq!(
+            resolve_remote_source("zap").unwrap(),
+            (
+                OFFICIAL_PLUGINS_REPO.to_owned(),
+                Some("plugins/community/zap".to_owned()),
+                "zap".to_owned(),
+            )
+        );
+        assert_eq!(
+            resolve_remote_source("burp").unwrap(),
+            (
+                OFFICIAL_PLUGINS_REPO.to_owned(),
+                Some("plugins/community/burp".to_owned()),
+                "burp".to_owned(),
+            )
+        );
     }
 
     #[test]

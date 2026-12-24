@@ -494,7 +494,7 @@ mod on_a_temporary_home {
             serde_json::json!(["--server", "cdp"]),
             "the arguments stay"
         );
-        let backup = file.with_file_name("mcp.json.bak-sbrs-mcp");
+        let backup = file.with_file_name("mcp.json.bak-mcp-install");
         assert_eq!(fs::read_to_string(backup).unwrap(), stale);
 
         let again = machine.run(&["repair"]);
@@ -525,7 +525,7 @@ mod on_a_temporary_home {
             fs::read_to_string(&file).unwrap(),
             "{ \"mcpServers\": { not json"
         );
-        assert!(!file.with_file_name("mcp.json.bak-sbrs-mcp").exists());
+        assert!(!file.with_file_name("mcp.json.bak-mcp-install").exists());
     }
 
     #[test]

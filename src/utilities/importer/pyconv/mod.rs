@@ -27,6 +27,7 @@ mod cdp;
 mod expr;
 #[rustfmt::skip]
 mod generated;
+mod helpers;
 mod parse;
 mod stmt;
 mod table;
@@ -41,6 +42,7 @@ use std::alloc::Allocator;
 use std::collections::{BTreeSet, HashSet};
 use std::fmt::Write as _;
 
+use helpers::{WrittenHelper, translate_helpers, write_helper};
 use tr::{Tr, rust_ident};
 use units::{Cases, Unit};
 
@@ -73,7 +75,7 @@ struct Written<'src> {
 /// file holds one.
 pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
     let mut diagnostics = Vec::new();
-    let arena = BumpArena::<65536>::new();
+    let arena = BumpArena::<8192>::new();
     let module = match parse::parse_module_in(source, arena.allocator()) {
         Ok(module) => module,
         Err(error) => {
@@ -91,7 +93,7 @@ pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
                 cases: None,
             };
             return Converted {
-                rust: render(None, test_name, &[], &[written]),
+                rust: render(None, test_name, &[], &[], &[written]),
                 diagnostics,
             };
         }
@@ -106,8 +108,16 @@ pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
         });
         todos.push(format!("// TODO(source line {line}): {message}"));
     }
+    let mut taken = HashSet::with_capacity(found.units.len() + found.helpers.len());
+    let (helpers_map, written_helpers) = translate_helpers(
+        &module,
+        source,
+        &found.helpers,
+        &mut diagnostics,
+        &mut taken,
+        &mut todos,
+    );
     let single = found.units.len() == 1;
-    let mut taken = HashSet::with_capacity(found.units.len());
     let mut written = Vec::with_capacity(found.units.len().max(1));
     for (index, unit) in found.units.iter().enumerate() {
         let base = if single {
@@ -125,6 +135,7 @@ pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
             source,
             Tr::cdp_call,
         );
+        tr.register_helpers(helpers_map.iter().map(|(&k, v)| (k, v)));
         translate_unit(&mut tr, unit);
         let (lines, imports) = tr.finish();
         written.push(Written {
@@ -154,7 +165,7 @@ pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
     }
     diagnostics.sort_by_key(|diagnostic| diagnostic.line);
     Converted {
-        rust: render(found.doc, test_name, &todos, &written),
+        rust: render(found.doc, test_name, &todos, &written_helpers, &written),
         diagnostics,
     }
 }
@@ -195,7 +206,7 @@ pub(crate) fn render_lines(test_name: &str, lines: &[String]) -> String {
         imports: BTreeSet::new(),
         cases: None,
     };
-    render(None, test_name, &[], &[written])
+    render(None, test_name, &[], &[], &[written])
 }
 
 /// A Rust function name for a test.
@@ -226,7 +237,13 @@ fn write_indent(out: &mut String, level: usize) {
 }
 
 /// The whole Rust file.
-fn render(doc: Option<&str>, test_name: &str, todos: &[String], tests: &[Written<'_>]) -> String {
+fn render(
+    doc: Option<&str>,
+    test_name: &str,
+    todos: &[String],
+    helpers: &[WrittenHelper],
+    tests: &[Written<'_>],
+) -> String {
     let estimated: usize = 512
         + todos.iter().map(|t| t.len() + 1).sum::<usize>()
         + tests
@@ -265,12 +282,27 @@ fn render(doc: Option<&str>, test_name: &str, todos: &[String], tests: &[Written
     out.push('\n');
 
     let base = tests.iter().any(|test| !test.cdp);
+    let base_helper = helpers.iter().any(|helper| !helper.cdp);
     let cdp = tests.iter().any(|test| test.cdp);
-    let cdp_imports: BTreeSet<&str> = tests
+    let mut cdp_imports: BTreeSet<&str> = tests
         .iter()
         .flat_map(|test| test.imports.iter().copied())
+        .chain(
+            helpers
+                .iter()
+                .flat_map(|helper| helper.imports.iter().copied()),
+        )
         .collect();
-    if !cdp_imports.is_empty() {
+    if helpers.iter().any(|helper| helper.cdp) {
+        cdp_imports.insert("Page");
+    }
+    if cdp_imports.len() == 1 {
+        if let Some(name) = cdp_imports.iter().next() {
+            out.push_str("use seleniumbase_rs::sb_cdp::");
+            out.push_str(name);
+            out.push_str(";\n");
+        }
+    } else if !cdp_imports.is_empty() {
         out.push_str("use seleniumbase_rs::sb_cdp::{");
         for (idx, name) in cdp_imports.iter().enumerate() {
             if idx > 0 {
@@ -294,7 +326,11 @@ fn render(doc: Option<&str>, test_name: &str, todos: &[String], tests: &[Written
         out.push_str(", SbCdp");
     }
     out.push_str("};\n");
-    out.push_str("use seleniumbase_rs::{tokio, Result};\n");
+    out.push_str("use seleniumbase_rs::{tokio");
+    if base_helper {
+        out.push_str(", BaseCase");
+    }
+    out.push_str(", Result};\n");
     if !todos.is_empty() {
         out.push('\n');
     }
@@ -302,6 +338,10 @@ fn render(doc: Option<&str>, test_name: &str, todos: &[String], tests: &[Written
     for todo in todos {
         out.push_str(todo);
         out.push('\n');
+    }
+    for helper in helpers {
+        out.push('\n');
+        write_helper(&mut out, helper);
     }
     for test in tests {
         out.push('\n');

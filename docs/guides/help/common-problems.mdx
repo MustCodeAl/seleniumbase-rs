@@ -269,12 +269,15 @@ enabled:
 cargo build --bin sbrs-mcp --features mcp-server
 ```
 
-The server communicates over stdio. Configure your MCP client with the absolute
-path to the built binary. It serves the `sb` toolset unless you pass
-`--server cdp` or `--server driver`. Listing tools does not require a running
-browser, but no browser exists until the client calls the `start_browser` tool;
-any other browser tool called first returns "no browser session is running; call
-start_browser first". See the [MCP servers guide](/ecosystem/mcp/server).
+The server communicates over stdio or Streamable HTTP (`--listen`). Configure your
+MCP client with `sbrs-mcp install <client>` (46 clients supported via
+`mcp-dock-lib-rs`; run `sbrs-mcp audit` to verify existing registrations) or the
+absolute path to the built binary. It serves the `sb` toolset unless you pass
+`--server cdp`, `--server driver`, or `--server dev`. Listing tools does not
+require a running browser, but no browser exists until the client calls the
+`start_browser` tool; any other browser tool called first returns "no browser
+session is running; call start_browser first". See the
+[MCP servers guide](/ecosystem/mcp/server).
 
 ## Macro not found
 

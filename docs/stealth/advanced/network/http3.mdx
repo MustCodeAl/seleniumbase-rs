@@ -8,14 +8,14 @@ description: "Send a request over HTTP/3 with Chrome's TLS, QUIC transport param
 
 <Visibility for="agents">
 
-Summary for AI exports: HTTP/3 lives in `seleniumbase_rs_stealth::network::http3` behind the `http3` feature (off by default; it turns `network` on) alongside pure specs in `seleniumbase_rs_stealth::network::spec::h3_spec`. The QUIC stack is phantom-http `=0.6.0` in a standalone helper binary `sbrs-h3d` (`cargo install --path h3d`) driven over stdin/stdout by `Http3Client` or pooled via `Http3Pool`. `Http3Options` supports `for_browser(browser, major, os)`, `for_version(major, os)`, `for_fingerprint(&fp)`, `request_kind(Http3RequestKind::Navigation | Subresource)`, `proxy`, `socks5`, `connect_udp`, `default_header`, `default_headers`, `user_agent`, `default_timeout`, `root_cert_der`, `resolve`, and `pool(max_idle)`. `Http3Client` and `Http3Pool` provide `send`, `get`, `post_json`, and `is_alive`; `Http3Request` adds `headers`, `bearer_auth`, `basic_auth`, `referer`, `origin`, `accept_language`, `cookie`, `query`, `form`, `text_body`, `json`; `Http3Response` adds `headers_all`, `cookies`, `content_type`, status helpers, `text`, `text_lossy`, `json`. `session::HttpSession` supports `HttpSessionOptions::http3_alt_svc(true)` for Alt-Svc discovery with transparent H3-to-H2 fallback, `HttpSessionOptions::root_cert_der(path)`, and explicit `WireProtocol::Http3`. `sbrs-h3d` routes proxies through `socks5://` / `socks5h://` UDP relay and `connect-udp://` / MASQUE `https://` and accepts `--request-kind navigation|subresource`.
+Summary for AI exports: HTTP/3 lives in `seleniumbase_rs_stealth::network::http3` behind the `http3` feature (off by default; it turns `network` on) alongside pure specs in `seleniumbase_rs_stealth::network::spec::h3_spec` and `Http3Mode` / `ParseHttp3ModeError` (available with `network`). The QUIC stack is `phantom-http = "=0.7.1"` (29 `phantom-profile` selectors) in a standalone helper binary `sbrs-h3d` (`cargo install --path h3d`) driven over stdin/stdout by `Http3Client` or pooled via `Http3Pool`. `Http3Options` supports `for_browser(browser, major, os)`, `for_browser_brand(brand, major, os)`, `for_version(major, os)`, `for_fingerprint(&fp)`, `request_kind(Http3RequestKind::Navigation | Subresource)`, `proxy`, `socks5`, `connect_udp`, `default_header`, `default_headers`, `user_agent`, `default_timeout`, `root_cert_der`, `resolve`, and `pool(max_idle)`. `Http3Client` and `Http3Pool` provide `send`, `get`, `post_json`, and `is_alive`; `Http3Request` adds `headers`, `bearer_auth`, `basic_auth`, `referer`, `origin`, `accept_language`, `cookie`, `query`, `form`, `text_body`, `json`; `Http3Response` adds `headers_all`, `cookies`, `content_type`, status helpers, `text`, `text_lossy`, `json`. `session::HttpSession` and `network::mitm::MitmOptions` support `Http3Mode` (`Disabled`, `AltSvc`, `PreferHttp3`, `StrictHttp3`), `http3_alt_svc(bool)`, `http3_cooldown(Duration)` (RFC 7838 negative cooldown, default 300 s), `http3_helper(path)`, and `root_cert_der(path)`, alongside explicit `WireProtocol::Http3`. `sbrs-h3d` routes proxies through `socks5://` / `socks5h://` UDP relay and `connect-udp://` / MASQUE `https://` and accepts `--request-kind navigation|subresource`.
 
 </Visibility>
 
 The [wire formats](/stealth/advanced/network/wire-formats) client sends HTTP/1.1 and
 HTTP/2 with Chrome's TLS and HTTP/2 settings through wreq and BoringSSL.
 HTTP/3 needs a QUIC stack. The one used here is
-[phantom-http](https://crates.io/crates/phantom-http) `=0.6.0`, which brings
+[phantom-http](https://crates.io/crates/phantom-http) `=0.7.1`, which brings
 its own BoringSSL. The two BoringSSL builds cannot be linked into one binary:
 on macOS arm64 the linker crashes, and they export 6,047 of the same symbol
 names. So HTTP/3 runs in a separate program, `sbrs-h3d`, and the wire crate
@@ -116,11 +116,18 @@ async fn demo() -> Result<(), Box<dyn std::error::Error>> {
   - `Http3Request`: `headers`, `bearer_auth`, `basic_auth`, `referer`, `origin`, `accept_language`, `cookie`, `query`, `form`, `text_body`, `json`.
   - `Http3Response`: `headers_all`, `cookies`, `content_type`, `is_success`, `is_redirect`, `is_client_error`, `is_server_error`, `text`, `text_lossy`, `json`.
 
-## Dynamic Profile Resolution and `Alt-Svc` Discovery
+## Dynamic Profile Resolution, `Http3Mode`, and `Alt-Svc` Discovery
 
-`Http3Options::for_browser`, `for_version`, and `for_fingerprint` dynamically resolve catalog profiles across Chrome, Edge, Firefox, Brave, Opera, and Safari (capping Chromium majors to the highest supported `phantom-http` profile).
+`Http3Options::for_browser`, `for_browser_brand`, `for_version`, and `for_fingerprint` resolve across 29 compiled `phantom-profile` selectors spanning Chrome (`154`–`158`), Edge (`153`–`157`), Firefox (`156`–`157`), Brave (`153`–`158`), Opera (`102`/`136`/`139`), and Safari (`26` macOS/iOS), falling back to the closest browser and OS match for newer majors (for example Chrome `159` -> `chrome-158-macos`).
 
-In `HttpSession`, enable `HttpSessionOptions::new().http3_alt_svc(true)` (and optionally `.root_cert_der(path)` for local test servers) to parse `Alt-Svc` response headers (`h3`, `ma=`, `clear`), upgrade matching origins to pooled `Http3Pool` workers, and fall back transparently to HTTP/2 when opportunistic HTTP/3 fails or UDP is blocked.
+In `HttpSession` (`HttpSessionOptions`) and `MitmProxy` (`MitmOptions`), configure `Http3Mode` with `.http3_mode(Http3Mode::...)` (or `.http3_alt_svc(true)`):
+
+- `Http3Mode::Disabled` *(default)*: never upgrade automatically (explicit `HttpRequest::protocol(WireProtocol::Http3)` still forces HTTP/3).
+- `Http3Mode::AltSvc`: parse RFC 7838 `Alt-Svc` headers (`h3` / `h3-29`, `ma=`, `clear`, `persist`), upgrade matching origins via pooled `sbrs-h3d` workers, and fall back to HTTP/2 with negative cooldown (`http3_cooldown`, default `300s`) when HTTP/3 or UDP fails.
+- `Http3Mode::PreferHttp3`: attempt HTTP/3 on the first `https://` hop without waiting for `Alt-Svc`, falling back to HTTP/2 with negative cooldown on failure.
+- `Http3Mode::StrictHttp3`: require HTTP/3 on every `https://` hop and propagate errors without HTTP/2 fallback.
+
+Use `.http3_helper(path)` to override the `sbrs-h3d` binary path (and `.root_cert_der(path)` on `HttpSessionOptions` for local test roots). On `MitmProxy`, the browser-to-MITM leg stays over TCP (`--disable-quic`) while the upstream leg can upgrade to HTTP/3 transparently.
 
 </Step>
 
@@ -212,7 +219,7 @@ presents two majors until the two entries are measured at one version.
 
 ## Version pin
 
-`h3d/` pins `phantom-http = "=0.6.0"` and commits its own `Cargo.lock`.
+`h3d/` pins `phantom-http = "=0.7.1"` and commits its own `Cargo.lock`.
 phantom is pre-1.0 and changes fast. An upgrade is a pull request that runs the
 capture again and updates the lists above.
 

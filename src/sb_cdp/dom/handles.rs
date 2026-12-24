@@ -14,7 +14,7 @@ use super::locator_core::LocatorCore;
 #[cfg(feature = "webdriver")]
 use super::proxy_auth::Credentials;
 use super::tab_ops;
-use super::types::{Permission, State};
+use super::types::{Permission, RoleOptions, State, TextMatch};
 use crate::base::selectors::Selector;
 use crate::error::SeleniumBaseError;
 
@@ -667,6 +667,113 @@ impl Page {
     ) -> Result<super::intercept::Interception, SeleniumBaseError> {
         super::intercept::intercept_page(self.core().clone(), rules).await
     }
+
+    /// Finds elements with the given ARIA `role` and optional [`RoleOptions`] filters.
+    #[must_use]
+    pub fn by_role(&self, role: &str, options: RoleOptions<'_>) -> Locator {
+        self.locator(role_selector(role, options))
+    }
+
+    /// Finds elements whose visible text matches `text`.
+    #[must_use]
+    pub fn by_text(&self, text: &str, match_mode: TextMatch) -> Locator {
+        self.locator(text_selector(text, match_mode))
+    }
+
+    /// Finds form controls associated with a `<label>` or `aria-label` matching `text`.
+    #[must_use]
+    pub fn by_label(&self, text: &str, match_mode: TextMatch) -> Locator {
+        self.locator(label_selector(text, match_mode))
+    }
+
+    /// Finds elements whose `placeholder` attribute matches `text`.
+    #[must_use]
+    pub fn by_placeholder(&self, text: &str, match_mode: TextMatch) -> Locator {
+        self.locator(attr_selector("placeholder", text, match_mode))
+    }
+
+    /// Finds elements with `[data-testid="..."]`.
+    #[must_use]
+    pub fn by_test_id(&self, test_id: &str) -> Locator {
+        self.locator(test_id_selector(test_id))
+    }
+
+    /// Finds elements whose `alt` attribute matches `text`.
+    #[must_use]
+    pub fn by_alt_text(&self, text: &str, match_mode: TextMatch) -> Locator {
+        self.locator(attr_selector("alt", text, match_mode))
+    }
+
+    /// Finds elements whose `title` attribute matches `text`.
+    #[must_use]
+    pub fn by_title(&self, text: &str, match_mode: TextMatch) -> Locator {
+        self.locator(attr_selector("title", text, match_mode))
+    }
+}
+
+pub(crate) fn role_selector(role: &str, options: RoleOptions<'_>) -> Selector {
+    let base = Selector::role(
+        role,
+        options.name,
+        options.match_mode.to_selector_matching(),
+    );
+    if options.checked.is_none() && options.disabled.is_none() {
+        return base;
+    }
+    let Selector::XPath(mut xpath) = base else {
+        return base;
+    };
+    match options.checked {
+        Some(true) => xpath.push_str("[@aria-checked='true' or (not(@aria-checked) and @checked)]"),
+        Some(false) => {
+            xpath.push_str("[@aria-checked='false' or (not(@aria-checked) and not(@checked))]");
+        }
+        None => {}
+    }
+    match options.disabled {
+        Some(true) => xpath.push_str("[@disabled or @aria-disabled='true']"),
+        Some(false) => xpath.push_str("[not(@disabled) and not(@aria-disabled='true')]"),
+        None => {}
+    }
+    Selector::XPath(xpath)
+}
+
+pub(crate) fn text_selector(text: &str, match_mode: TextMatch) -> Selector {
+    Selector::text(text, match_mode.to_selector_matching())
+}
+
+pub(crate) fn label_selector(text: &str, match_mode: TextMatch) -> Selector {
+    Selector::label(text, match_mode.to_selector_matching())
+}
+
+pub(crate) fn test_id_selector(test_id: &str) -> Selector {
+    attr_selector("data-testid", test_id, TextMatch::Exact)
+}
+
+pub(crate) fn attr_selector(attr: &str, value: &str, match_mode: TextMatch) -> Selector {
+    let op = match match_mode {
+        TextMatch::Exact => "=",
+        TextMatch::Substring => "*=",
+    };
+    Selector::css(format!("[{attr}{op}{}]", css_attr_quoted(value)))
+}
+
+fn css_attr_quoted(value: &str) -> String {
+    let mut quoted = String::with_capacity(value.len() + 2);
+    quoted.push('"');
+    for ch in value.chars() {
+        match ch {
+            '\\' => quoted.push_str("\\\\"),
+            '"' => quoted.push_str("\\\""),
+            '\n' => quoted.push_str("\\a "),
+            '\r' => quoted.push_str("\\d "),
+            '\u{c}' => quoted.push_str("\\c "),
+            '\0' => quoted.push('\u{fffd}'),
+            other => quoted.push(other),
+        }
+    }
+    quoted.push('"');
+    quoted
 }
 
 /// Finds elements on a page, lazily, and acts on them.
@@ -736,5 +843,63 @@ impl Locator {
     #[must_use]
     pub fn page(&self) -> &Page {
         &self.page
+    }
+}
+
+#[cfg(test)]
+mod semantic_locator_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn page_and_locator_semantic_builders_generate_expected_selectors() {
+        let (browser, _mock) = Browser::new_mocked();
+        let page = browser.default_page().await.expect("page");
+
+        assert_eq!(
+            page.by_test_id("submit-btn").to_string(),
+            "[data-testid=\"submit-btn\"]"
+        );
+        assert_eq!(
+            page.by_placeholder("Email", TextMatch::Exact).to_string(),
+            "[placeholder=\"Email\"]"
+        );
+        assert_eq!(
+            page.by_placeholder("Email", TextMatch::Substring)
+                .to_string(),
+            "[placeholder*=\"Email\"]"
+        );
+        assert_eq!(
+            page.by_alt_text("Logo", TextMatch::Exact).to_string(),
+            "[alt=\"Logo\"]"
+        );
+        assert_eq!(
+            page.by_title("Help \"tip\"", TextMatch::Substring)
+                .to_string(),
+            "[title*=\"Help \\\"tip\\\"\"]"
+        );
+
+        let text_exact = page.by_text("Sign in", TextMatch::Exact).to_string();
+        assert!(text_exact.contains("normalize-space(.)='Sign in'"));
+        let text_sub = page.by_text("Sign", TextMatch::Substring).to_string();
+        assert!(text_sub.contains("contains(translate(normalize-space(.)"));
+
+        let label_exact = page.by_label("Username", TextMatch::Exact).to_string();
+        assert!(label_exact.contains("//label["));
+        assert!(label_exact.contains("'Username'"));
+
+        let role = page
+            .by_role(
+                "checkbox",
+                RoleOptions::new()
+                    .name("Accept")
+                    .match_mode(TextMatch::Exact)
+                    .checked()
+                    .enabled(),
+            )
+            .to_string();
+        assert!(role.contains("@role='checkbox'"));
+        assert!(role.contains("self::input and @type='checkbox'"));
+        assert!(role.contains("@aria-checked='true'"));
+        assert!(role.contains("not(@disabled)"));
     }
 }

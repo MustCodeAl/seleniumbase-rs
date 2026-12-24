@@ -175,7 +175,7 @@ fn task_selection(
 async fn run_plugin_task(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     #[cfg(feature = "plugins")]
     {
-        plugin_task(&ctx, &args).await
+        Box::pin(plugin_task(&ctx, &args)).await
     }
     #[cfg(not(feature = "plugins"))]
     {

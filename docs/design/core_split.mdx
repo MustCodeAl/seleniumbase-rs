@@ -152,7 +152,7 @@ ones `Cargo.toml` names for the module, or that a `use` line in the module shows
 | `evasion/` | 14,859 (+448 JS) | thirtyfour (`cdp.rs`, `options.rs`), tokio-tungstenite (`reactor.rs`), regex (`patcher.rs`), rand_distr (`humanize.rs`) | `undetected/` (`patcher.py`, `options.py`, `reactor.py`, `dprocess.py`, `cdp.py`) for about 3,600 lines of it; nothing for the rest | split, see below: about 3,600 stay, 11,204 go to stealth |
 | `js_code/` | 112 | none | `js_code/` | keep; gains `active_css_js`, `recorder_js` and `best_selector.js` from `evasion/js/` |
 | `macros.rs` | 387 | none | none (Rust only) | keep, less `fingerprint!` (`:257`) |
-| `mcp/` [`mcp-server`] | 19,635 (+1,458 JSON/JS) | rmcp, axum, chrono | `mcp_servers/` (the separate package `seleniumbase-mcp`) | keep in this repository; the fingerprint tools go to stealth |
+| `mcp/` [`mcp-server`] | 19,635 (+1,458 JSON/JS) | rmcp, actix-web, rmcp-actix-web, rmcp-router *(axum/chrono removed)* | `mcp_servers/` (the separate package `seleniumbase-mcp`) | keep in this repository; the fingerprint tools go to stealth |
 | `ocr.rs` [`ocr`] | 196 | ocrs, rten, image | none | move to plugins |
 | `plugin_host/` [`plugins`] | 943 | seleniumbase-rs-plugin | none: the host of ADR 004 | keep: the hooks live where the engines are |
 | `plugins/` | 1,154 | object_store [`s3`, `azure`], reqwest [`gcp`] | `plugins/base_plugin.py`, `driver_manager.py`, `page_source.py`, `screen_shots.py`, `s3_logging_plugin.py`, `core/s3_manager.py` | keep, less `azure_logging_plugin.rs` (79) and `gcp_logging_plugin.rs` (85), which move to plugins |

@@ -72,6 +72,25 @@ pub(crate) struct TabCore {
     data: TabData,
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HelperInjectParams {
+    expression: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context_id: Option<i64>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeEvaluateParams<'a> {
+    expression: &'a str,
+    return_by_value: bool,
+    await_promise: bool,
+    user_gesture: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context_id: Option<i64>,
+}
+
 impl TabCore {
     /// Creates a new tab core handle.
     pub(crate) fn new(
@@ -145,6 +164,21 @@ impl TabCore {
             .await
     }
 
+    /// Sends a typed command to this tab without intermediate `serde_json::Map`
+    /// allocation on the live WebSocket path.
+    pub(crate) async fn execute_typed<P: serde::Serialize + Sync>(
+        &self,
+        method: &str,
+        params: &P,
+    ) -> Result<Value, SeleniumBaseError> {
+        self.data
+            .browser
+            .inner()
+            .client
+            .send_typed(method, params, Some(&self.data.session))
+            .await
+    }
+
     /// Sends multiple commands to this tab in order.
     pub(crate) async fn execute_ordered(
         &self,
@@ -155,6 +189,20 @@ impl TabCore {
             .inner()
             .client
             .send_ordered(commands, Some(&self.data.session))
+            .await
+    }
+
+    /// Sends multiple typed commands to this tab in order without intermediate
+    /// `serde_json::Map` allocation on the live WebSocket path.
+    pub(crate) async fn execute_ordered_typed<P: serde::Serialize + Sync>(
+        &self,
+        commands: &[(&str, P)],
+    ) -> Result<Vec<Value>, SeleniumBaseError> {
+        self.data
+            .browser
+            .inner()
+            .client
+            .send_ordered_typed(commands, Some(&self.data.session))
             .await
     }
 
@@ -178,6 +226,22 @@ impl TabCore {
             .inner()
             .client
             .send(method, params, Some(session))
+            .await
+    }
+
+    /// Sends a typed command to an explicit session without intermediate
+    /// `serde_json::Map` allocation on the live WebSocket path.
+    pub(crate) async fn send_typed_to<P: serde::Serialize + Sync>(
+        &self,
+        session: &str,
+        method: &str,
+        params: &P,
+    ) -> Result<Value, SeleniumBaseError> {
+        self.data
+            .browser
+            .inner()
+            .client
+            .send_typed(method, params, Some(session))
             .await
     }
 
@@ -252,12 +316,11 @@ impl TabCore {
                     .cdp_driver_message()
                     .is_some_and(|message| message.contains("__sbcdp is not defined")) =>
             {
-                let mut params = Map::with_capacity(1 + usize::from(context.is_some()));
-                params.insert("expression".to_owned(), Value::String(HELPER_JS.to_owned()));
-                if let Some(id) = context {
-                    params.insert("contextId".to_owned(), Value::from(id));
-                }
-                self.send_to(session, "Runtime.evaluate", Value::Object(params))
+                let params = HelperInjectParams {
+                    expression: HELPER_JS,
+                    context_id: context,
+                };
+                self.send_typed_to(session, "Runtime.evaluate", &params)
                     .await?;
                 let retry_expression = build()?;
                 self.eval_once_in_owned(session, context, &label, retry_expression)
@@ -274,16 +337,15 @@ impl TabCore {
         label: &impl Fn() -> String,
         expression: String,
     ) -> Result<Value, SeleniumBaseError> {
-        let mut params = Map::with_capacity(4 + usize::from(context.is_some()));
-        params.insert("expression".to_owned(), Value::String(expression));
-        params.insert("returnByValue".to_owned(), Value::Bool(true));
-        params.insert("awaitPromise".to_owned(), Value::Bool(true));
-        params.insert("userGesture".to_owned(), Value::Bool(true));
-        if let Some(id) = context {
-            params.insert("contextId".to_owned(), Value::from(id));
-        }
+        let params = RuntimeEvaluateParams {
+            expression: &expression,
+            return_by_value: true,
+            await_promise: true,
+            user_gesture: true,
+            context_id: context,
+        };
         let mut response = self
-            .send_to(session, "Runtime.evaluate", Value::Object(params))
+            .send_typed_to(session, "Runtime.evaluate", &params)
             .await?;
         if let Some(details) = response.get("exceptionDetails") {
             let description = details["exception"]["description"]
@@ -707,9 +769,7 @@ impl TabCore {
                     %error,
                     "direct page CDP WebSocket connect failed; falling back"
                 );
-                inner
-                    .direct_page_ws_disabled
-                    .store(true, Ordering::Relaxed);
+                inner.direct_page_ws_disabled.store(true, Ordering::Relaxed);
                 return None;
             }
         };
@@ -786,12 +846,6 @@ impl TabCore {
             self.data.browser.devtools_endpoint(),
             self.data.id.to_string(),
         )
-    }
-
-    /// Returns whether another tab shares this target id.
-    #[cfg(feature = "mcp-server")]
-    pub(crate) fn is_same_target(&self, other: &TabCore) -> bool {
-        self.data.id == other.data.id
     }
 
     /// Registers an active trace sink on this tab.
@@ -1106,11 +1160,15 @@ mod tests {
                     let is_page_flag = Arc::clone(&is_page_ws);
                     let accept = tokio_tungstenite::accept_hdr_async(
                         stream,
-                        move |req: &Request, response: Response| -> Result<Response, ErrorResponse> {
+                        move |req: &Request,
+                              response: Response|
+                              -> Result<Response, ErrorResponse> {
                             if req.uri().path().starts_with("/devtools/page/") {
                                 page_connects_conn.fetch_add(1, Ordering::SeqCst);
                                 if reject_page_ws {
-                                    return Err(ErrorResponse::new(Some("no page socket".to_owned())));
+                                    return Err(ErrorResponse::new(Some(
+                                        "no page socket".to_owned(),
+                                    )));
                                 }
                                 is_page_flag.store(true, Ordering::SeqCst);
                             }
@@ -1150,7 +1208,8 @@ mod tests {
                             let _ = ws.send(Message::Text(reply.to_string().into())).await;
                         } else if method == "Page.captureScreenshot" {
                             browser_shots_conn.fetch_add(1, Ordering::SeqCst);
-                            let mut reply = json!({ "id": id, "result": { "data": "ZmFsbGJhY2s=" } });
+                            let mut reply =
+                                json!({ "id": id, "result": { "data": "ZmFsbGJhY2s=" } });
                             if let Some(sid) = req.get("sessionId") {
                                 reply["sessionId"] = sid.clone();
                             }

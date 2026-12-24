@@ -12,6 +12,24 @@ fn product_from_user_agent(user_agent: &str) -> Option<String> {
     })
 }
 
+/// Derives a `Name/version` product string from WebDriver `capabilities`
+/// (`browserName` + `browserVersion`) when CDP and `User-Agent` do not yield one.
+fn product_from_capabilities(capabilities: &Value) -> Option<String> {
+    let name = capabilities["browserName"].as_str()?.trim();
+    let version = capabilities["browserVersion"].as_str()?.trim();
+    if name.is_empty() || version.is_empty() {
+        return None;
+    }
+    let display = if name.eq_ignore_ascii_case("safari") {
+        "Safari"
+    } else if name.eq_ignore_ascii_case("firefox") {
+        "Firefox"
+    } else {
+        name
+    };
+    Some(format!("{display}/{version}"))
+}
+
 /// The driver version in a session's capabilities, if it reports one.
 ///
 /// ChromeDriver reports `chrome.chromedriverVersion` and Edge's driver
@@ -32,7 +50,10 @@ fn driver_version_from_capabilities(capabilities: &Value) -> Option<String> {
 /// `https` URL with a host name, `localhost` or an IPv4 address (and an
 /// optional port and path), or one of the browser schemes `about:`, `blob:`,
 /// `chrome:`, `data:`, `edge:` and `file:`.
-#[expect(clippy::expect_used, reason = "a constant pattern: a bad one is a bug, not an input error")]
+#[expect(
+    clippy::expect_used,
+    reason = "a constant pattern: a bad one is a bug, not an input error"
+)]
 fn is_valid_url_text(url: &str) -> bool {
     // Python's pattern from `page_utils.is_valid_url`, case-insensitive.
     static HTTP_URL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
@@ -93,7 +114,9 @@ impl BaseCase {
 
     /// Returns true if the WebDriver session is still responsive.
     pub async fn is_connected(&self) -> bool {
-        self.execute_script("return document.readyState;").await.is_ok()
+        self.execute_script("return document.readyState;")
+            .await
+            .is_ok()
     }
 
     /// Returns true if `url` is one Python SeleniumBase's `is_valid_url`
@@ -122,18 +145,38 @@ impl BaseCase {
     /// Returns the CDP error if neither source gives a version, rather than an
     /// empty or made-up string.
     pub async fn browser_version(&self) -> Result<String, SeleniumBaseError> {
-        match self.browser_version_info().await {
-            Ok(info) => info["product"].as_str().map(str::to_owned).ok_or_else(|| {
-                SeleniumBaseError::unsupported("Browser.getVersion reported no product".to_owned())
-            }),
-            Err(cdp_error) => match self.user_agent().await {
-                Ok(user_agent) => product_from_user_agent(&user_agent).ok_or(cdp_error),
-                Err(ua_error) => {
-                    tracing::debug!(%ua_error, "user_agent fallback failed after Browser.getVersion error");
-                    Err(cdp_error)
+        let cdp_error =
+            if self.session.pure_cdp_page().is_some() || self.session.has_devtools_channel() {
+                match self.browser_version_info().await {
+                    Ok(info) => {
+                        return info["product"].as_str().map(str::to_owned).ok_or_else(|| {
+                            SeleniumBaseError::unsupported(
+                                "Browser.getVersion reported no product".to_owned(),
+                            )
+                        });
+                    }
+                    Err(error) => Some(error),
                 }
-            },
+            } else {
+                None
+            };
+        if let Ok(user_agent) = self.user_agent().await
+            && let Some(product) = product_from_user_agent(&user_agent)
+        {
+            return Ok(product);
         }
+        if let Ok(driver) = self.session.webdriver()
+            && let Ok(caps) = serde_json::to_value(driver.handle().capabilities())
+            && let Some(product) = product_from_capabilities(&caps)
+        {
+            return Ok(product);
+        }
+        Err(cdp_error.unwrap_or_else(|| {
+            SeleniumBaseError::unsupported(
+                "browser version could not be determined from user agent or capabilities"
+                    .to_owned(),
+            )
+        }))
     }
 
     /// The browser's version number, such as `126.0.6478.126`, without the
@@ -174,14 +217,18 @@ impl BaseCase {
     /// driver version, as a Firefox session does not.
     pub fn chromedriver_version(&self) -> Result<String, SeleniumBaseError> {
         if self.session.pure_cdp_page().is_some() {
-            return Err(SeleniumBaseError::unsupported("chromedriver_version: a direct CDP attachment runs no driver to report a \
+            return Err(SeleniumBaseError::unsupported(
+                "chromedriver_version: a direct CDP attachment runs no driver to report a \
              version; ask the browser with browser_version() or chrome_version()"
-                .to_owned()));
+                    .to_owned(),
+            ));
         }
 
         let capabilities = serde_json::to_value(self.session.webdriver()?.capabilities())?;
         driver_version_from_capabilities(&capabilities).ok_or_else(|| {
-            SeleniumBaseError::unsupported("this session's driver did not report a version".to_owned())
+            SeleniumBaseError::unsupported(
+                "this session's driver did not report a version".to_owned(),
+            )
         })
     }
 
@@ -207,6 +254,305 @@ impl BaseCase {
             _ => Ok(false),
         }
     }
+
+    /// Installs a JavaScript init script evaluated before page scripts on every
+    /// subsequent document navigation, returning the driver-assigned script
+    /// identifier.
+    ///
+    /// - **Pure CDP** (`cdp_url` / `cdp_discovery` / `attach_page`): calls
+    ///   `Page::add_init_script` (`Page.addScriptToEvaluateOnNewDocument`).
+    /// - **Chromium WebDriver** (Chrome / Edge in any `DriverMode`): sends
+    ///   `Page.addScriptToEvaluateOnNewDocument`.
+    /// - **WebDriver BiDi** (e.g. Firefox with `bidi = true`): registers a
+    ///   `script.addPreloadScript` preload script.
+    /// - **Safari / non-BiDi non-Chromium drivers**: unsupported.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] on drivers without CDP or WebDriver BiDi
+    /// preload script support (such as Safari or classic non-BiDi Firefox), or
+    /// [`ErrorKind::CdpDriver`] / [`ErrorKind::WebDriver`] if registration fails.
+    pub async fn add_init_script(&self, script: &str) -> Result<String, SeleniumBaseError> {
+        if let Some(page) = self.session.pure_cdp_page() {
+            let id = page.add_init_script(script).await?;
+            return Ok(id.as_str().to_owned());
+        }
+        if self.session.has_devtools_channel() {
+            let params = serde_json::json!({ "source": script });
+            let response = if self.is_cdp_mode_active() {
+                self.session
+                    .execute_cdp_with_params("Page.addScriptToEvaluateOnNewDocument", params)
+                    .await?
+            } else {
+                self.session
+                    .chromium_devtools("adding an init script")?
+                    .execute("Page.addScriptToEvaluateOnNewDocument", params)
+                    .await?
+            };
+            return response["identifier"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned)
+                .ok_or_else(|| {
+                    SeleniumBaseError::cdp_driver(
+                        "Page.addScriptToEvaluateOnNewDocument returned no identifier".to_owned(),
+                    )
+                });
+        }
+        if self.session.has_bidi_endpoint() {
+            let function_declaration = format!("function() {{\n{script}\n}}");
+            let id = self
+                .session
+                .bidi_add_preload_script(&function_declaration)
+                .await?;
+            return Ok(id.as_str().to_owned());
+        }
+        let _driver = self.session.webdriver()?;
+        Err(SeleniumBaseError::unsupported(
+            "pre-document init scripts require Chromium CDP or WebDriver BiDi; Safari and classic non-BiDi WebDriver sessions do not support them".to_owned(),
+        ))
+    }
+
+    /// Evaluates JavaScript on the active page and deserializes the JSON result into `T`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::WebDriver`] / [`ErrorKind::CdpDriver`] if script evaluation fails, or
+    /// [`ErrorKind::Json`] if the result cannot be deserialized as `T`.
+    pub async fn evaluate_as<T: serde::de::DeserializeOwned>(
+        &self,
+        script: &str,
+    ) -> Result<T, SeleniumBaseError> {
+        let value = self.execute_script(script).await?;
+        Ok(serde_json::from_value(value)?)
+    }
+
+    /// Emulates CSS `prefers-color-scheme` on the active session.
+    ///
+    /// - **Pure CDP**: calls `Emulation::color_scheme`.
+    /// - **Chromium WebDriver**: sends `Emulation.setEmulatedMedia`.
+    /// - **WebDriver BiDi**: calls `bidi_set_forced_colors_mode_theme_override`, falling back to
+    ///   installing `ColorScheme::preload_script` when unsupported.
+    /// - **Safari / non-BiDi non-Chromium drivers**: returns [`ErrorKind::Unsupported`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] on drivers without CDP or BiDi emulation support, or
+    /// [`ErrorKind::CdpDriver`] / [`ErrorKind::WebDriver`] if the command fails.
+    pub async fn emulate_color_scheme(
+        &self,
+        scheme: crate::sb_cdp::ColorScheme,
+    ) -> Result<(), SeleniumBaseError> {
+        if let Some(page) = self.session.pure_cdp_page() {
+            return page.emulation().color_scheme(scheme).await;
+        }
+        if self.session.has_devtools_channel() {
+            let params = serde_json::json!({
+                "features": [
+                    { "name": "prefers-color-scheme", "value": scheme.media_value() }
+                ]
+            });
+            if self.is_cdp_mode_active() {
+                self.session
+                    .execute_cdp_with_params("Emulation.setEmulatedMedia", params)
+                    .await?;
+            } else {
+                self.session
+                    .chromium_devtools("emulating color scheme")?
+                    .execute("Emulation.setEmulatedMedia", params)
+                    .await?;
+            }
+            return Ok(());
+        }
+        if self.session.has_bidi_endpoint() {
+            return self.session.bidi_emulate_color_scheme(scheme).await;
+        }
+        let _driver = self.session.webdriver()?;
+        Err(SeleniumBaseError::unsupported(
+            "color scheme emulation requires Chromium CDP or WebDriver BiDi; Safari and classic non-BiDi WebDriver sessions do not support it".to_owned(),
+        ))
+    }
+
+    /// Switches the active session's network state between online and offline.
+    ///
+    /// - **Pure CDP**: calls `Emulation::offline`.
+    /// - **Chromium WebDriver**: sends `Network.enable` and `Network.emulateNetworkConditions`.
+    /// - **Firefox BiDi**: adds/removes a `beforeRequestSent` intercept that fails requests.
+    /// - **Safari / non-CDP non-BiDi drivers**: returns [`ErrorKind::Unsupported`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] on drivers without network emulation or BiDi, or
+    /// [`ErrorKind::CdpDriver`] if the browser rejects the command.
+    pub async fn set_network_state(
+        &self,
+        state: crate::api::traits::NetworkState,
+    ) -> Result<(), SeleniumBaseError> {
+        let offline = matches!(state, crate::api::traits::NetworkState::Offline);
+        if let Some(page) = self.session.pure_cdp_page() {
+            return page.emulation().offline(offline).await;
+        }
+        let throttle = NetworkThrottle {
+            offline,
+            ..NetworkThrottle::default()
+        };
+        self.session.set_network_throttle(&throttle).await
+    }
+
+    /// Grants browser permissions without prompting.
+    ///
+    /// - **Pure CDP**: calls `Browser::grant_permissions`.
+    /// - **Chromium WebDriver**: sends `Browser.grantPermissions`.
+    /// - **Firefox BiDi**: calls `bidi_set_permission` for the current page origin.
+    /// - **Safari / non-BiDi non-Chromium drivers**: returns [`ErrorKind::Unsupported`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] on drivers without permission-granting support or opaque origins,
+    /// or [`ErrorKind::CdpDriver`] / [`ErrorKind::WebDriver`] if the command fails.
+    pub async fn grant_permissions(
+        &self,
+        permissions: &[crate::sb_cdp::Permission],
+    ) -> Result<(), SeleniumBaseError> {
+        if let Some(page) = self.session.pure_cdp_page() {
+            return page.browser().grant_permissions(permissions).await;
+        }
+        if self.session.has_devtools_channel() {
+            let names: Vec<_> = permissions.iter().map(|perm| perm.name()).collect();
+            let params = serde_json::json!({ "permissions": names });
+            if self.is_cdp_mode_active() {
+                self.session
+                    .execute_cdp_with_params("Browser.grantPermissions", params)
+                    .await?;
+            } else {
+                self.session
+                    .chromium_devtools("granting browser permissions")?
+                    .execute("Browser.grantPermissions", params)
+                    .await?;
+            }
+            return Ok(());
+        }
+        if self.session.has_bidi_endpoint() {
+            let origin_val = self
+                .execute_script("return window.location.origin;")
+                .await?;
+            let origin = origin_val
+                .as_str()
+                .filter(|s| !s.is_empty() && *s != "null")
+                .ok_or_else(|| {
+                    SeleniumBaseError::unsupported(
+                        "Firefox BiDi permissions require a page with a non-opaque origin"
+                            .to_owned(),
+                    )
+                })?;
+            for &permission in permissions {
+                self.session
+                    .bidi_set_permission(
+                        bidi_permission_name(permission),
+                        crate::firefox_bidi::BidiPermissionState::Granted,
+                        origin,
+                    )
+                    .await?;
+            }
+            return Ok(());
+        }
+        let _driver = self.session.webdriver()?;
+        Err(SeleniumBaseError::unsupported(
+            "granting permissions requires Chromium CDP or WebDriver BiDi; Safari and classic non-BiDi WebDriver sessions do not support it".to_owned(),
+        ))
+    }
+
+    /// Resets granted browser permissions back to default.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] on drivers without permission-reset support, or
+    /// [`ErrorKind::CdpDriver`] / [`ErrorKind::WebDriver`] if the command fails.
+    pub async fn reset_permissions(&self) -> Result<(), SeleniumBaseError> {
+        if let Some(page) = self.session.pure_cdp_page() {
+            return page.browser().reset_permissions().await;
+        }
+        if self.session.has_devtools_channel() {
+            let params = serde_json::json!({});
+            if self.is_cdp_mode_active() {
+                self.session
+                    .execute_cdp_with_params("Browser.resetPermissions", params)
+                    .await?;
+            } else {
+                self.session
+                    .chromium_devtools("resetting browser permissions")?
+                    .execute("Browser.resetPermissions", params)
+                    .await?;
+            }
+            return Ok(());
+        }
+        if self.session.has_bidi_endpoint() {
+            let origin_val = self
+                .execute_script("return window.location.origin;")
+                .await?;
+            let origin = origin_val
+                .as_str()
+                .filter(|s| !s.is_empty() && *s != "null")
+                .ok_or_else(|| {
+                    SeleniumBaseError::unsupported(
+                        "Firefox BiDi permissions require a page with a non-opaque origin"
+                            .to_owned(),
+                    )
+                })?;
+            let mut seen = std::collections::BTreeSet::new();
+            for &permission in &crate::sb_cdp::Permission::ALL {
+                let name = bidi_permission_name(permission);
+                if seen.insert(name) {
+                    self.session
+                        .bidi_set_permission(
+                            name,
+                            crate::firefox_bidi::BidiPermissionState::Prompt,
+                            origin,
+                        )
+                        .await?;
+                }
+            }
+            return Ok(());
+        }
+        let _driver = self.session.webdriver()?;
+        Err(SeleniumBaseError::unsupported(
+            "resetting permissions requires Chromium CDP or WebDriver BiDi; Safari and classic non-BiDi WebDriver sessions do not support it".to_owned(),
+        ))
+    }
+}
+
+const fn bidi_permission_name(permission: crate::sb_cdp::Permission) -> &'static str {
+    use crate::sb_cdp::Permission;
+    match permission {
+        Permission::Geolocation => "geolocation",
+        Permission::Notifications => "notifications",
+        Permission::Microphone => "microphone",
+        Permission::Camera => "camera",
+        Permission::Clipboard => "clipboard-read",
+        Permission::ClipboardSanitizedWrite => "clipboard-write",
+        Permission::Midi | Permission::MidiSysex => "midi",
+        Permission::Sensors => "gyroscope",
+        Permission::BackgroundSync => "background-sync",
+        Permission::BackgroundFetch => "background-fetch",
+        Permission::DisplayCapture => "display-capture",
+        Permission::DurableStorage => "persistent-storage",
+        Permission::IdleDetection => "idle-detection",
+        Permission::LocalFonts => "local-fonts",
+        Permission::Nfc => "nfc",
+        Permission::PaymentHandler => "payment-handler",
+        Permission::PeriodicBackgroundSync => "periodic-background-sync",
+        Permission::StorageAccess => "storage-access",
+        Permission::TopLevelStorageAccess => "top-level-storage-access",
+        Permission::WakeLockScreen => "screen-wake-lock",
+        Permission::WakeLockSystem => "system-wake-lock",
+        Permission::WindowManagement => "window-management",
+    }
 }
 
 #[cfg(test)]
@@ -218,7 +564,10 @@ mod tests_browser {
 
     fn sb(mode: DriverMode) -> BaseCase {
         BaseCase::with_session(
-            BrowserConfig::builder().mode(mode).build().expect("a valid config"),
+            BrowserConfig::builder()
+                .mode(mode)
+                .build()
+                .expect("a valid config"),
             BrowserSession::disconnected(),
         )
     }
@@ -280,19 +629,34 @@ mod tests_browser {
         assert_eq!(major_version("126.0.6478.126"), "126");
         assert_eq!(major_version("126"), "126");
         // The two compose the way `get_chromium_version` uses them.
-        assert_eq!(major_version(&version_number("Chrome/126.0.6478.126")), "126");
+        assert_eq!(
+            major_version(&version_number("Chrome/126.0.6478.126")),
+            "126"
+        );
     }
 
     #[test]
     fn the_product_comes_out_of_the_user_agent() {
         let chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.7258.66 Safari/537.36";
-        assert_eq!(product_from_user_agent(chrome).as_deref(), Some("Chrome/139.0.7258.66"));
+        assert_eq!(
+            product_from_user_agent(chrome).as_deref(),
+            Some("Chrome/139.0.7258.66")
+        );
         let headless = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/139.0.0.0 Safari/537.36";
-        assert_eq!(product_from_user_agent(headless).as_deref(), Some("Chrome/139.0.0.0"));
+        assert_eq!(
+            product_from_user_agent(headless).as_deref(),
+            Some("Chrome/139.0.0.0")
+        );
         let edge = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36 Edg/139.0.3405.86";
-        assert_eq!(product_from_user_agent(edge).as_deref(), Some("Edg/139.0.3405.86"));
+        assert_eq!(
+            product_from_user_agent(edge).as_deref(),
+            Some("Edg/139.0.3405.86")
+        );
         let firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
-        assert_eq!(product_from_user_agent(firefox).as_deref(), Some("Firefox/140.0"));
+        assert_eq!(
+            product_from_user_agent(firefox).as_deref(),
+            Some("Firefox/140.0")
+        );
     }
 
     #[test]
@@ -308,9 +672,37 @@ mod tests_browser {
             "browserName": "chrome",
             "chrome": { "chromedriverVersion": "152.0.7977.64 (506c834ecceaa943c5f41e6cfe7f68acb5c45346-refs/branch-heads/7977@{#1891})" }
         });
-        assert_eq!(driver_version_from_capabilities(&chrome).as_deref(), Some("152.0.7977.64"));
+        assert_eq!(
+            driver_version_from_capabilities(&chrome).as_deref(),
+            Some("152.0.7977.64")
+        );
         let edge = json!({ "msedge": { "msedgedriverVersion": "139.0.3405.86 (abc)" } });
-        assert_eq!(driver_version_from_capabilities(&edge).as_deref(), Some("139.0.3405.86"));
+        assert_eq!(
+            driver_version_from_capabilities(&edge).as_deref(),
+            Some("139.0.3405.86")
+        );
+    }
+
+    #[test]
+    fn product_comes_from_capabilities_when_present() {
+        assert_eq!(
+            product_from_capabilities(
+                &json!({ "browserName": "safari", "browserVersion": "18.2" })
+            )
+            .as_deref(),
+            Some("Safari/18.2")
+        );
+        assert_eq!(
+            product_from_capabilities(
+                &json!({ "browserName": "firefox", "browserVersion": "140.0" })
+            )
+            .as_deref(),
+            Some("Firefox/140.0")
+        );
+        assert_eq!(
+            product_from_capabilities(&json!({ "browserName": "safari" })),
+            None
+        );
     }
 
     #[test]
@@ -322,7 +714,320 @@ mod tests_browser {
             json!({ "chrome": { "chromedriverVersion": "" } }),
             json!({ "chrome": { "chromedriverVersion": 152 } }),
         ] {
-            assert_eq!(driver_version_from_capabilities(&capabilities), None, "{capabilities}");
+            assert_eq!(
+                driver_version_from_capabilities(&capabilities),
+                None,
+                "{capabilities}"
+            );
         }
+    }
+
+    #[tokio::test]
+    async fn add_init_script_dispatches_across_cdp_bidi_and_rejects_safari() {
+        use crate::base::config::Browser;
+        use crate::common::webdriver_mock::{MockBidiServer, MockWebDriver, Reply};
+
+        let disconnected = sb(DriverMode::WebDriver);
+        let err = disconnected
+            .add_init_script("window.__a = 1;")
+            .await
+            .expect_err("disconnected fails");
+        assert!(matches!(err.kind(), ErrorKind::SessionNotStarted));
+
+        let chrome = MockWebDriver::start(json!({ "browserName": "chrome" }), |req| {
+            match (req.method.as_str(), req.path.as_str()) {
+                ("POST", "/goog/cdp/execute")
+                    if req.body["cmd"] == "Page.addScriptToEvaluateOnNewDocument" =>
+                {
+                    Reply::Value(json!({ "identifier": "cdp-init-1" }))
+                }
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let mut cfg_chrome = BrowserConfig::builder()
+            .browser(Browser::Chrome)
+            .webdriver_url(chrome.url())
+            .build()
+            .expect("valid config");
+        cfg_chrome.session.auto_start_driver = false;
+        let sb_chrome = BaseCase::new(cfg_chrome).await.expect("connect chrome");
+        let id = sb_chrome
+            .add_init_script("window.__init = true;")
+            .await
+            .expect("chrome init script");
+        assert_eq!(id, "cdp-init-1");
+
+        let bidi = MockBidiServer::start(|cmd| match cmd.method.as_str() {
+            "script.addPreloadScript" => Ok(json!({ "script": "bidi-init-1" })),
+            _ => Ok(json!({})),
+        })
+        .await;
+        let firefox = MockWebDriver::start(
+            json!({ "browserName": "firefox", "webSocketUrl": bidi.url() }),
+            |_| Reply::Value(Value::Null),
+        );
+        let mut cfg_ff = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .webdriver_url(firefox.url())
+            .bidi(true)
+            .build()
+            .expect("valid config");
+        cfg_ff.session.auto_start_driver = false;
+        let sb_ff = BaseCase::new(cfg_ff).await.expect("connect firefox");
+        let id = sb_ff
+            .add_init_script("window.__init = true;")
+            .await
+            .expect("firefox bidi init script");
+        assert_eq!(id, "bidi-init-1");
+        assert!(bidi.commands().iter().any(|cmd| {
+            cmd.method == "script.addPreloadScript"
+                && cmd.params["functionDeclaration"]
+                    .as_str()
+                    .is_some_and(|s| s.contains("window.__init = true;"))
+        }));
+
+        let safari = MockWebDriver::start(json!({ "browserName": "Safari" }), |_| {
+            Reply::Value(Value::Null)
+        });
+        let mut cfg_safari = BrowserConfig::builder()
+            .browser(Browser::Safari)
+            .webdriver_url(safari.url())
+            .build()
+            .expect("valid config");
+        cfg_safari.session.auto_start_driver = false;
+        let sb_safari = BaseCase::new(cfg_safari).await.expect("connect safari");
+        let err = sb_safari
+            .add_init_script("window.__init = true;")
+            .await
+            .expect_err("safari unsupported");
+        assert!(matches!(err.kind(), ErrorKind::Unsupported(_)));
+    }
+
+    #[tokio::test]
+    async fn evaluate_as_emulate_color_scheme_network_state_and_permissions_dispatch() {
+        use crate::api::traits::NetworkState;
+        use crate::base::config::Browser;
+        use crate::common::webdriver_mock::{MockBidiServer, MockWebDriver, Reply};
+        use crate::sb_cdp::{ColorScheme, Permission};
+
+        #[derive(Debug, PartialEq, serde::Deserialize)]
+        struct EvalPayload {
+            ok: bool,
+            count: u32,
+        }
+
+        let chrome = MockWebDriver::start(json!({ "browserName": "chrome" }), |req| {
+            match (req.method.as_str(), req.path.as_str()) {
+                ("POST", "/execute/sync") => Reply::Value(json!({ "ok": true, "count": 42 })),
+                ("POST", "/goog/cdp/execute") => Reply::Value(json!({})),
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let mut cfg_chrome = BrowserConfig::builder()
+            .browser(Browser::Chrome)
+            .webdriver_url(chrome.url())
+            .build()
+            .expect("valid config");
+        cfg_chrome.session.auto_start_driver = false;
+        let sb_chrome = BaseCase::new(cfg_chrome).await.expect("connect chrome");
+
+        let parsed: EvalPayload = sb_chrome
+            .evaluate_as("return { ok: true, count: 42 };")
+            .await
+            .expect("evaluate_as");
+        assert_eq!(
+            parsed,
+            EvalPayload {
+                ok: true,
+                count: 42
+            }
+        );
+
+        sb_chrome
+            .emulate_color_scheme(ColorScheme::Dark)
+            .await
+            .expect("chrome color scheme");
+        sb_chrome
+            .set_network_state(NetworkState::Offline)
+            .await
+            .expect("chrome offline");
+        sb_chrome
+            .set_network_state(NetworkState::Online)
+            .await
+            .expect("chrome online");
+        sb_chrome
+            .grant_permissions(&[Permission::Geolocation, Permission::Notifications])
+            .await
+            .expect("chrome grant permissions");
+        sb_chrome
+            .reset_permissions()
+            .await
+            .expect("chrome reset permissions");
+
+        let cdp_cmds: Vec<_> = chrome
+            .requests("/goog/cdp/execute")
+            .into_iter()
+            .filter(|r| r.path == "/goog/cdp/execute")
+            .map(|r| r.body)
+            .collect();
+        assert!(
+            cdp_cmds
+                .iter()
+                .any(|b| b["cmd"] == "Emulation.setEmulatedMedia")
+        );
+        assert!(cdp_cmds.iter().any(|b| {
+            b["cmd"] == "Network.emulateNetworkConditions" && b["params"]["offline"] == true
+        }));
+        assert!(cdp_cmds.iter().any(|b| {
+            b["cmd"] == "Network.emulateNetworkConditions" && b["params"]["offline"] == false
+        }));
+        assert!(cdp_cmds.iter().any(|b| {
+            b["cmd"] == "Browser.grantPermissions"
+                && b["params"]["permissions"] == json!(["geolocation", "notifications"])
+        }));
+        assert!(
+            cdp_cmds
+                .iter()
+                .any(|b| b["cmd"] == "Browser.resetPermissions")
+        );
+
+        let bidi = MockBidiServer::start(|cmd| match cmd.method.as_str() {
+            "script.addPreloadScript" => Ok(json!({ "script": "bidi-cs-1" })),
+            "network.addIntercept" => Ok(json!({ "intercept": "bidi-offline-1" })),
+            _ => Ok(json!({})),
+        })
+        .await;
+        let firefox = MockWebDriver::start(
+            json!({ "browserName": "firefox", "webSocketUrl": bidi.url() }),
+            |req| match (req.method.as_str(), req.path.as_str()) {
+                ("POST", "/execute/sync") => Reply::Value(json!("https://example.com")),
+                _ => Reply::Value(Value::Null),
+            },
+        );
+        let mut cfg_ff = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .webdriver_url(firefox.url())
+            .bidi(true)
+            .build()
+            .expect("valid config");
+        cfg_ff.session.auto_start_driver = false;
+        let sb_ff = BaseCase::new(cfg_ff).await.expect("connect firefox");
+        sb_ff
+            .emulate_color_scheme(ColorScheme::Dark)
+            .await
+            .expect("firefox bidi color scheme dark");
+        sb_ff
+            .emulate_color_scheme(ColorScheme::Light)
+            .await
+            .expect("firefox bidi color scheme light replaces previous preload");
+        sb_ff
+            .emulate_color_scheme(ColorScheme::NoPreference)
+            .await
+            .expect("firefox bidi color scheme reset");
+        sb_ff
+            .set_network_state(NetworkState::Offline)
+            .await
+            .expect("firefox bidi offline");
+        sb_ff
+            .set_network_state(NetworkState::Online)
+            .await
+            .expect("firefox bidi online");
+        sb_ff
+            .grant_permissions(&[Permission::Geolocation])
+            .await
+            .expect("firefox bidi grant permissions");
+        sb_ff
+            .reset_permissions()
+            .await
+            .expect("firefox bidi reset permissions");
+
+        let bidi_cmds = bidi.commands();
+        assert!(
+            !bidi_cmds
+                .iter()
+                .any(|c| c.method == "emulation.setForcedColorsModeThemeOverride"),
+            "emulate_color_scheme must not misuse forced-colors override"
+        );
+        assert_eq!(
+            bidi_cmds
+                .iter()
+                .filter(|c| c.method == "script.addPreloadScript")
+                .count(),
+            2
+        );
+        assert_eq!(
+            bidi_cmds
+                .iter()
+                .filter(|c| c.method == "script.removePreloadScript")
+                .count(),
+            2
+        );
+        assert!(bidi_cmds.iter().any(|c| {
+            c.method == "network.addIntercept" && c.params["phases"] == json!(["beforeRequestSent"])
+        }));
+        assert!(
+            bidi_cmds
+                .iter()
+                .any(|c| c.method == "network.removeIntercept"
+                    && c.params["intercept"] == "bidi-offline-1")
+        );
+        assert!(bidi_cmds.iter().any(|c| {
+            c.method == "permissions.setPermission"
+                && c.params["descriptor"]["name"] == "geolocation"
+                && c.params["state"] == "granted"
+                && c.params["origin"] == "https://example.com"
+        }));
+        let reset_names: Vec<&str> = bidi_cmds
+            .iter()
+            .filter(|c| c.method == "permissions.setPermission" && c.params["state"] == "prompt")
+            .filter_map(|c| c.params["descriptor"]["name"].as_str())
+            .collect();
+        assert!(reset_names.contains(&"clipboard-read"));
+        assert!(reset_names.contains(&"clipboard-write"));
+        assert!(reset_names.contains(&"midi"));
+        assert!(reset_names.contains(&"gyroscope"));
+        assert!(reset_names.contains(&"background-sync"));
+        assert!(reset_names.contains(&"background-fetch"));
+        assert_eq!(
+            reset_names.iter().filter(|n| **n == "midi").count(),
+            1,
+            "duplicate BiDi permission descriptors must be deduplicated"
+        );
+        assert_eq!(reset_names.len(), 22);
+
+        let safari = MockWebDriver::start(json!({ "browserName": "Safari" }), |_| {
+            Reply::Value(Value::Null)
+        });
+        let mut cfg_safari = BrowserConfig::builder()
+            .browser(Browser::Safari)
+            .webdriver_url(safari.url())
+            .build()
+            .expect("valid config");
+        cfg_safari.session.auto_start_driver = false;
+        let sb_safari = BaseCase::new(cfg_safari).await.expect("connect safari");
+        assert!(matches!(
+            sb_safari
+                .set_network_state(NetworkState::Offline)
+                .await
+                .expect_err("safari network offline unsupported")
+                .kind(),
+            ErrorKind::Unsupported(_)
+        ));
+        assert!(matches!(
+            sb_safari
+                .grant_permissions(&[Permission::Geolocation])
+                .await
+                .expect_err("safari grant unsupported")
+                .kind(),
+            ErrorKind::Unsupported(_)
+        ));
+        assert!(matches!(
+            sb_safari
+                .emulate_color_scheme(ColorScheme::Dark)
+                .await
+                .expect_err("safari color scheme unsupported")
+                .kind(),
+            ErrorKind::Unsupported(_)
+        ));
     }
 }

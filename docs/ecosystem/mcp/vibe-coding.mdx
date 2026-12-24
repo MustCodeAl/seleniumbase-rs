@@ -24,10 +24,12 @@ Summary for AI exports: install `sbrs-mcp` (`cargo install --path crates/cli --b
 
 ## Set it up once
 
-Install `sbrs-mcp` and register it with your MCP client (Claude Code, Claude
-Desktop, Codex, Cursor, Gemini CLI, opencode, VS Code or Zed). One command adds
-two servers: a browser the agent drives, and the `dev` tools that help it while it
-writes code. The [MCP Servers](/ecosystem/mcp/server) page is the full reference.
+Install `sbrs-mcp` and register it with your MCP client (46 AI clients supported
+via `mcp-dock-lib-rs`, including Antigravity, Claude Code, Claude Desktop, Codex,
+Cursor, Gemini CLI, JetBrains Junie/RustRover, `mcphub.nvim`, opencode, Raycast,
+VS Code, and Zed). One command adds two servers: a browser the agent drives, and
+the `dev` tools that help it while it writes code. The
+[MCP Servers](/ecosystem/mcp/server) page is the full reference.
 
 <Steps>
 
@@ -46,14 +48,18 @@ installs both binaries.
 <Step title="Register it with your client" icon="plug">
 
 ```bash Terminal
-sbrs-mcp install claude-code
+sbrs-mcp install claude
 sbrs-mcp clients
+sbrs-mcp audit
 ```
 
-Name one or more of `claude-code`, `claude-desktop`, `codex`, `cursor`,
-`gemini-cli`, `opencode`, `vscode` and `zed`. `sbrs-mcp clients` shows where each
-one keeps its config and which of the two entries are registered. Claude Desktop
-rewrites its config while it runs, so read the warning in
+Name one or more of the 46 supported clients (for example `antigravity`, `claude`,
+`claude-desktop`, `codex`, `cursor`, `gemini`, `jetbrains`, `mcphub-nvim`,
+`opencode`, `vscode`, or `zed`), or pass `--all` to register across every
+detected client with post-install verification. `sbrs-mcp clients` shows where
+each client keeps its config and which entries are registered, and `sbrs-mcp audit`
+checks existing configs for stale or broken entries. Claude Desktop rewrites its
+config while it runs, so read the warning in
 [Install into a client](/ecosystem/mcp/server#install-into-a-client) before you
 register with it.
 
@@ -75,8 +81,10 @@ Both entries start the binary by its absolute path and get the same
 - `--only browser` or `--only dev` registers just one of the two entries.
 - `--output-dir DIR` sets `SB_MCP_OUTPUT_DIR`, the folder the tools write to.
 - `--scope project` writes the config file in the current folder, to share it with
-  the repository. It works for `claude-code`, `cursor`, `vscode`, `gemini-cli` and
-  `opencode`; the other clients refuse it with exit status 2.
+  the repository (supported by clients that define a project config path such as
+  `antigravity`, `claude`, `cursor`, `gemini`, `jetbrains`, `mcphub-nvim`,
+  `opencode`, and `vscode`; clients without a project config path refuse it with
+  exit status 2).
 - `--print` shows what would be written and writes nothing.
 
 To write the entry yourself, give the absolute path and name the server. `sbrs-mcp`

@@ -3015,6 +3015,31 @@ const completionSpec: Fig.Spec = {
           },
         },
         {
+          name: "--proxy-preset",
+          description: "Local intercepting proxy preset: burp, zap, mitmproxy, charles or proxyman (SB_PROXY_PRESET)",
+          args: {
+            name: "preset",
+            suggestions: ["burp", "zap", "mitmproxy", "charles", "proxyman"],
+          },
+        },
+        {
+          name: "--ca-cert",
+          description: "PEM or DER CA certificate trusted via SPKI SHA-256 pin without disabling CORS (SB_CA_CERT)",
+          args: {
+            name: "path",
+            template: "filepaths",
+          },
+        },
+        {
+          name: "--accept-insecure-certs",
+          description: "Accept untrusted TLS certificates without disabling CORS or Same-Origin Policy (SB_ACCEPT_INSECURE_CERTS)",
+          args: {
+            name: "accept_insecure_certs",
+            isOptional: true,
+            suggestions: ["true", "false"],
+          },
+        },
+        {
           name: "--driver-version",
           description: "The driver version: a number, latest, stable, beta, ... (SB_DRIVER_VERSION)",
           args: {
@@ -4939,6 +4964,61 @@ const completionSpec: Fig.Spec = {
       ],
     },
     {
+      name: "har",
+      description: "Convert recorded HAR 1.2 archives to Burp XML, Postman v2.1, cURL, or Netscape cookies.",
+      subcommands: [
+        {
+          name: "convert",
+          description: "Convert a recorded HAR 1.2 file into Burp Suite XML, Postman v2.1, cURL, or Netscape cookies.",
+          options: [
+            {
+              name: "--from",
+              description: "Input HAR 1.2 JSON file to convert.",
+              isRequired: true,
+              args: {
+                name: "har",
+                template: "filepaths",
+              },
+            },
+            {
+              name: "--format",
+              description: "Target export format (har, burp-xml, postman, curl, cookies).",
+              isRequired: true,
+              args: {
+                name: "format",
+                suggestions: ["har", "burp-xml", "postman", "curl", "cookies"],
+              },
+            },
+            {
+              name: ["-o", "--out"],
+              description: "Destination file path; omit to print to stdout.",
+              args: {
+                name: "path",
+                template: "filepaths",
+              },
+            },
+            {
+              name: "--name",
+              description: "Collection name used when exporting Postman Collection v2.1 JSON.",
+              args: {
+                name: "name",
+              },
+            },
+            {
+              name: ["-h", "--help"],
+              description: "Print help",
+            },
+          ],
+        },
+      ],
+      options: [
+        {
+          name: ["-h", "--help"],
+          description: "Print help",
+        },
+      ],
+    },
+    {
       name: "help",
       description: "Print this message or the help of the given subcommand(s)",
       args: { name: "subcommand", isOptional: true, isVariadic: true },
@@ -5589,6 +5669,34 @@ const completionSpec: Fig.Spec = {
       isPersistent: true,
       args: {
         name: "value",
+      },
+    },
+    {
+      name: "--proxy-preset",
+      description: "Local intercepting proxy preset: burp, zap, mitmproxy, charles or proxyman (SB_PROXY_PRESET)",
+      isPersistent: true,
+      args: {
+        name: "preset",
+        suggestions: ["burp", "zap", "mitmproxy", "charles", "proxyman"],
+      },
+    },
+    {
+      name: "--ca-cert",
+      description: "PEM or DER CA certificate trusted via SPKI SHA-256 pin without disabling CORS (SB_CA_CERT)",
+      isPersistent: true,
+      args: {
+        name: "path",
+        template: "filepaths",
+      },
+    },
+    {
+      name: "--accept-insecure-certs",
+      description: "Accept untrusted TLS certificates without disabling CORS or Same-Origin Policy (SB_ACCEPT_INSECURE_CERTS)",
+      isPersistent: true,
+      args: {
+        name: "accept_insecure_certs",
+        isOptional: true,
+        suggestions: ["true", "false"],
       },
     },
     {

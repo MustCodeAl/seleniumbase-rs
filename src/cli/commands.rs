@@ -480,11 +480,31 @@ pub fn write_new_file(path: &Path, contents: &str) -> io::Result<()> {
 }
 
 fn html_attr_escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('"', "&quot;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
+    let extra = value
+        .bytes()
+        .filter(|&b| matches!(b, b'&' | b'"' | b'<' | b'>'))
+        .count()
+        * 5;
+    let mut out = String::with_capacity(value.len() + extra);
+    let mut last = 0;
+    for (idx, byte) in value.bytes().enumerate() {
+        let replacement = match byte {
+            b'&' => "&amp;",
+            b'"' => "&quot;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            _ => continue,
+        };
+        if let Some(chunk) = value.get(last..idx) {
+            out.push_str(chunk);
+        }
+        out.push_str(replacement);
+        last = idx + 1;
+    }
+    if let Some(tail) = value.get(last..) {
+        out.push_str(tail);
+    }
+    out
 }
 
 /// Kani proofs, run by the GitLab `kani` job (`cargo kani`); a normal build never compiles them.
@@ -524,7 +544,11 @@ mod proofs {
         let bytes: [u8; MAX_BYTES] = kani::any();
         let Some(value) = any_str(&bytes) else { return };
         let escaped = html_attr_escape(value);
-        assert!(!escaped.contains(['"', '<', '>']));
+        let idx: usize = kani::any();
+        if idx < escaped.len() {
+            let byte = escaped.as_bytes()[idx];
+            assert!(!matches!(byte, b'"' | b'<' | b'>'));
+        }
     }
 }
 

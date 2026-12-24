@@ -110,11 +110,15 @@ fn waits() {
         "page.wait_for_url(re.compile(r\"\\/done$\"))",
         "page.expect().to_contain_url(\"/done\").await?;",
     );
-    both(
-        "await page.waitForLoadState('networkidle');",
-        "page.wait_for_load_state()",
-        "page.wait_for_load().await?;",
+    let import = js("await page.waitForLoadState('networkidle');");
+    complete(&import);
+    has(
+        &import,
+        "page.wait_for_load_state(LoadState::NetworkIdle).await?;",
     );
+    let import = py("page.wait_for_load_state()");
+    complete(&import);
+    has(&import, "page.wait_for_load_state(LoadState::Load).await?;");
     both(
         "await page.waitForTimeout(500);",
         "page.wait_for_timeout(500)",
@@ -242,7 +246,7 @@ fn selector_engines() {
         ("//a", "page.locator(\"//a\").click().await?;"),
         (
             "text=Go",
-            "page.locator(Selector::text(\"Go\", TextMatching::Contains)).click().await?;",
+            "page.by_text(\"Go\", TextMatch::Substring).click().await?;",
         ),
         ("id=x", r#"page.locator("[id=\"x\"]").click().await?;"#),
         (
@@ -283,7 +287,7 @@ fn selector_engines() {
     );
     has(
         &js("await page.getByText('Go').click();"),
-        "use seleniumbase_rs::utils::selectors::{Selector, TextMatching};",
+        "use seleniumbase_rs::sb_cdp::{Browser, TextMatch};",
     );
 }
 
@@ -292,47 +296,47 @@ fn get_by_locators() {
     both(
         "await page.getByRole('button', { name: 'Sign in', exact: true }).click();",
         "page.get_by_role(\"button\", name=\"Sign in\", exact=True).click()",
-        "page.locator(Selector::role(\"button\", Some(\"Sign in\"), TextMatching::Exact)).click().await?;",
+        "page.by_role(\"button\", RoleOptions::new().name(\"Sign in\").match_mode(TextMatch::Exact)).click().await?;",
     );
     both(
         "await page.getByRole('link').click();",
         "page.get_by_role(\"link\").click()",
-        "page.locator(Selector::role(\"link\", None, TextMatching::Contains)).click().await?;",
+        "page.by_role(\"link\", RoleOptions::new()).click().await?;",
     );
     both(
         "await page.getByText('Welcome').click();",
         "page.get_by_text(\"Welcome\").click()",
-        "page.locator(Selector::text(\"Welcome\", TextMatching::Contains)).click().await?;",
+        "page.by_text(\"Welcome\", TextMatch::Substring).click().await?;",
     );
     both(
         "await page.getByText('Welcome', { exact: true }).click();",
         "page.get_by_text(\"Welcome\", exact=True).click()",
-        "page.locator(Selector::text(\"Welcome\", TextMatching::Exact)).click().await?;",
+        "page.by_text(\"Welcome\", TextMatch::Exact).click().await?;",
     );
     both(
         "await page.getByLabel('Email').fill('a@b.c');",
         "page.get_by_label(\"Email\").fill(\"a@b.c\")",
-        "page.locator(Selector::label(\"Email\", TextMatching::Contains)).fill(\"a@b.c\").await?;",
+        "page.by_label(\"Email\", TextMatch::Substring).fill(\"a@b.c\").await?;",
     );
     both(
         "await page.getByPlaceholder('Search').fill('x');",
         "page.get_by_placeholder(\"Search\").fill(\"x\")",
-        r#"page.locator("[placeholder*=\"Search\" i]").fill("x").await?;"#,
+        "page.by_placeholder(\"Search\", TextMatch::Substring).fill(\"x\").await?;",
     );
     both(
         "await page.getByTestId('submit').click();",
         "page.get_by_test_id(\"submit\").click()",
-        r#"page.locator("[data-testid=\"submit\"]").click().await?;"#,
+        "page.by_test_id(\"submit\").click().await?;",
     );
     both(
         "await page.getByAltText('Logo').click();",
         "page.get_by_alt_text(\"Logo\").click()",
-        r#"page.locator("[alt*=\"Logo\" i]").click().await?;"#,
+        "page.by_alt_text(\"Logo\", TextMatch::Substring).click().await?;",
     );
     both(
         "await page.getByTitle('Help').hover();",
         "page.get_by_title(\"Help\").hover()",
-        r#"page.locator("[title*=\"Help\" i]").hover().await?;"#,
+        "page.by_title(\"Help\", TextMatch::Substring).hover().await?;",
     );
 }
 
@@ -706,12 +710,12 @@ fn python_asserts() {
 #[test]
 fn an_unconverted_statement_is_a_todo_with_its_line() {
     let import = js(
-        "await page.goto('https://x.test/');\nawait page.route('**/api', route => route.abort());\nawait page.reload();",
+        "await page.goto('https://x.test/');\nawait page.route('**/api', route => { if (route.request().method() === 'POST') route.continue(); });\nawait page.reload();",
     );
     assert!(!import.is_complete());
     has(
         &import,
-        "// TODO(playwright): await page.route('**/api', route => route.abort());",
+        "// TODO(playwright): await page.route('**/api', route => { if (route.request().method() === 'POST') route.continue(); });",
     );
     has(
         &import,
@@ -820,7 +824,7 @@ fn describe_titles_hooks_and_skips() {
          let browser = Browser::launch(support::launch_options()?).await?;\n    \
          let page = browser.default_page().await?;\n    \
          page.goto(\"https://x.test/\").await?;\n    \
-         page.locator(Selector::role(\"button\", Some(\"Add\"), TextMatching::Contains)).click().await?;\n    \
+         page.by_role(\"button\", RoleOptions::new().name(\"Add\")).click().await?;\n    \
          browser.close().await?;\n    Ok(())\n}"
     ), "{}", import.rust);
     assert!(import.rust.contains(
@@ -856,7 +860,7 @@ fn javascript_codegen_output() {
     has(&import, "page.goto(\"https://x.test/\").await?;");
     has(
         &import,
-        "page.locator(Selector::role(\"link\", Some(\"About\"), TextMatching::Contains)).click().await?;",
+        "page.by_role(\"link\", RoleOptions::new().name(\"About\")).click().await?;",
     );
     has(&import, "// ---------------------");
 }
@@ -888,7 +892,7 @@ fn python_codegen_sync_and_async() {
         has(&import, "page.goto(\"https://x.test/\").await?;");
         has(
             &import,
-            "page.locator(Selector::role(\"link\", Some(\"About\"), TextMatching::Contains)).click().await?;",
+            "page.by_role(\"link\", RoleOptions::new().name(\"About\")).click().await?;",
         );
     }
 }
@@ -1010,7 +1014,7 @@ fn puppeteer_page_methods() {
         ),
         (
             "await page.waitForNetworkIdle();",
-            "page.wait_for_load().await?;",
+            "page.wait_for_load_state(LoadState::NetworkIdle).await?;",
         ),
         (
             "await page.waitForTimeout(250);",
@@ -1120,15 +1124,15 @@ fn puppeteer_selectors() {
         ),
         (
             "text/Go",
-            "page.locator(Selector::text(\"Go\", TextMatching::Contains)).click().await?;",
+            "page.by_text(\"Go\", TextMatch::Substring).click().await?;",
         ),
         (
             "aria/Sign in[role=\"button\"]",
-            "page.locator(Selector::role(\"button\", Some(\"Sign in\"), TextMatching::Exact)).click().await?;",
+            "page.by_role(\"button\", RoleOptions::new().name(\"Sign in\").match_mode(TextMatch::Exact)).click().await?;",
         ),
         (
             "::-p-text(Go)",
-            "page.locator(Selector::text(\"Go\", TextMatching::Contains)).click().await?;",
+            "page.by_text(\"Go\", TextMatch::Substring).click().await?;",
         ),
         (
             "::-p-xpath(//button)",
@@ -1136,7 +1140,7 @@ fn puppeteer_selectors() {
         ),
         (
             "::-p-aria(Sign in)",
-            "page.locator(Selector::role(\"\", Some(\"Sign in\"), TextMatching::Exact)).click().await?;",
+            "page.by_role(\"\", RoleOptions::new().name(\"Sign in\").match_mode(TextMatch::Exact)).click().await?;",
         ),
         (
             "button::-p-text(Go)",

@@ -97,7 +97,26 @@
                   <option value="edge">edge</option>
                   <option value="firefox">firefox</option>
                   <option value="safari">safari</option>
+                  <option value="brave">brave</option>
+                  <option value="opera">opera</option>
+                  <option value="vivaldi">vivaldi</option>
+                  <option value="comet">comet</option>
+                  <option value="cft">cft</option>
+                  <option value="chs">chs</option>
                 </select>
+              </div>
+              <div class="field">
+                <label for="opt-mode">Driver Mode (--mode)</label>
+                <select id="opt-mode">
+                  <option value="">Default</option>
+                  <option value="webdriver">webdriver</option>
+                  <option value="cdp">cdp</option>
+                  <option value="uc">uc</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="opt-proxy">Proxy (--proxy)</label>
+                <input id="opt-proxy" type="text" class="font-mono" placeholder="host:port or user:pass@host:port" />
               </div>
               <div class="field">
                 <label for="opt-features">Cargo features</label>
@@ -106,6 +125,14 @@
               <div class="field">
                 <label for="opt-case-filter">Test filter (-k)</label>
                 <input id="opt-case-filter" type="text" class="font-mono" placeholder="Optional fn name substring" />
+              </div>
+              <div class="field">
+                <label for="opt-html">HTML Report (--html)</label>
+                <input id="opt-html" type="text" class="font-mono" placeholder="report.html" />
+              </div>
+              <div class="field">
+                <label for="opt-allure-dir">Allure Dir (--alluredir)</label>
+                <input id="opt-allure-dir" type="text" class="font-mono" placeholder="allure-results" />
               </div>
               <div class="field">
                 <label for="opt-extra-env">Extra env (KEY=VAL)</label>
@@ -122,6 +149,8 @@
               <label class="check-chip"><input type="checkbox" id="flag-reuse" /> Reuse Session</label>
               <label class="check-chip"><input type="checkbox" id="flag-incognito" /> Incognito</label>
               <label class="check-chip"><input type="checkbox" id="flag-adblock" /> Ad Block</label>
+              <label class="check-chip"><input type="checkbox" id="flag-esc-end" /> Esc End (--esc-end)</label>
+              <label class="check-chip"><input type="checkbox" id="flag-dashboard" /> Dashboard (--dashboard)</label>
               <label class="check-chip"><input type="checkbox" id="flag-ignored" /> Include #[ignore]</label>
             </fieldset>
 
@@ -217,6 +246,8 @@
             <div id="log-preview" class="log-preview" hidden>
               <img id="log-screenshot" alt="Failure screenshot from latest_logs" hidden />
               <pre id="log-info-text" class="console-box small" hidden></pre>
+              <p id="log-page-source-label" class="muted" hidden>Captured HTML (<code>page_source.html</code>)</p>
+              <pre id="log-page-source" class="console-box small" hidden></pre>
             </div>
           </section>
         </div>

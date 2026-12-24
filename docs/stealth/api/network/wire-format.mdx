@@ -90,6 +90,7 @@ A measured browser as data: what to send on the wire and in the headers to look 
 ```rust
 pub fn measured(kind: Browser) -> Result<Self, WireFormatError>
 pub fn for_system(kind: Browser, os: OsType) -> Result<Self, WireFormatError>
+pub fn for_brand(brand: BrowserBrand, os: OsType) -> Result<Self, WireFormatError>
 pub fn from_measured(entry: &Measured) -> Result<Self, WireFormatError>
 pub fn random(seed: u64) -> Result<Self, WireFormatError>
 pub fn from_fingerprint(fingerprint: &Fingerprint) -> Result<Self, WireFormatError>
@@ -124,6 +125,7 @@ pub fn client_builder(&self) -> Result<wreq::ClientBuilder, WireFormatError>
 
 - `measured`: The newest measured entry of a browser.
 - `for_system`: The newest measured entry of a browser on one operating system.
+- `for_brand`: Maps a `BrowserBrand` (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Firefox`, `Safari`) directly to a measured wire profile on `os`.
 - `from_measured`: A profile from one measured entry.
 - `random`: A profile for a seeded random identity on a measured system.
 - `from_fingerprint`: A profile for the identity of a fingerprint (`ClientHeaders::from_fingerprint`: its user agent, languages and client hints, the hints computed from its Chrome major unless it sets its own), riding the measured TLS and HTTP/2 of its operating system. To change the language, localize the fingerprint first (`LocaleExt::localize`).

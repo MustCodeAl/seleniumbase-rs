@@ -28,8 +28,9 @@ use super::types::{
 };
 use crate::base::kind::Browser;
 use crate::base::options::{
-    DeviceMetrics, LaunchSwitch, PacUrl, ProxyAddress, ProxyBypassList, VirtualDisplay,
-    WebRtcPolicy, chrome_preferences, emulated_phone_for, mobile_user_agent_for_browser,
+    DeviceMetrics, ExtensionArchive, LaunchSwitch, PacUrl, ProxyAddress, ProxyBypassList,
+    ProxyPreset, TlsSettings, VirtualDisplay, WebRtcPolicy, chrome_preferences, emulated_phone_for,
+    mobile_user_agent_for_browser,
 };
 use crate::error::SeleniumBaseError;
 
@@ -47,13 +48,24 @@ pub(super) fn proxy_spec(address: &ProxyAddress) -> String {
     }
 }
 
+/// How a proxy string is validated before creating a [`Proxy`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ProxyValidation {
+    /// Validate with [`ProxyAddress`] (the check Python SeleniumBase performs).
+    Checked,
+    /// Accept the Pure CDP proxy specification directly via [`Proxy::parse`].
+    Unchecked,
+}
+
 /// Reads a proxy string: the pure CDP engine's own lenient reading, or, for a
 /// proxy that came from a `BrowserConfig`, the check Python makes.
-pub(super) fn parse_proxy(text: &str, checked: bool) -> Result<Proxy, SeleniumBaseError> {
-    if checked {
-        Proxy::parse(&proxy_spec(&text.parse::<ProxyAddress>()?))
-    } else {
-        Proxy::parse(text)
+pub(super) fn parse_proxy(
+    text: &str,
+    validation: ProxyValidation,
+) -> Result<Proxy, SeleniumBaseError> {
+    match validation {
+        ProxyValidation::Checked => Proxy::parse(&proxy_spec(&text.parse::<ProxyAddress>()?)),
+        ProxyValidation::Unchecked => Proxy::parse(text),
     }
 }
 
@@ -73,6 +85,7 @@ pub(super) struct Layer {
     pub(super) cdp_url: Option<Redacted>,
     pub(super) cdp_target: Option<String>,
     pub(super) headless: Option<bool>,
+    pub(super) browser: Option<Browser>,
     pub(super) use_chromium: Option<bool>,
     pub(super) executable_path: Option<PathBuf>,
     pub(super) ad_block: Option<bool>,
@@ -91,6 +104,10 @@ pub(super) struct Layer {
     pub(super) device_metrics: Option<DeviceMetrics>,
     pub(super) proxy_bypass_list: Option<ProxyBypassList>,
     pub(super) proxy_pac_url: Option<Redacted>,
+    pub(super) proxy_preset: Option<ProxyPreset>,
+    pub(super) ca_cert: Option<PathBuf>,
+    pub(super) trusted_ca_spkis: Vec<String>,
+    pub(super) accept_insecure_certs: Option<bool>,
     pub(super) virtual_display: Option<VirtualDisplay>,
     pub(super) startup_timeout: Option<Duration>,
     pub(super) debugging_port: Option<u16>,
@@ -98,6 +115,7 @@ pub(super) struct Layer {
     pub(super) plugins: Option<seleniumbase_rs_plugin::PluginSet>,
     pub(super) extra_args: Vec<String>,
     pub(super) extensions: Vec<PathBuf>,
+    pub(super) extension_archives: Vec<ExtensionArchive>,
     pub(super) prefs: Map<String, Value>,
     /// The switches this layer turns on or off, which a lower layer cannot undo.
     pub(super) switches: BTreeMap<LaunchSwitch, bool>,
@@ -139,6 +157,7 @@ impl Layer {
             cdp_url: self.cdp_url.or(lower.cdp_url),
             cdp_target: self.cdp_target.or(lower.cdp_target),
             headless: self.headless.or(lower.headless),
+            browser: self.browser.or(lower.browser),
             use_chromium: self.use_chromium.or(lower.use_chromium),
             executable_path: self.executable_path.or(lower.executable_path),
             ad_block: self.ad_block.or(lower.ad_block),
@@ -157,6 +176,10 @@ impl Layer {
             device_metrics: self.device_metrics.or(lower.device_metrics),
             proxy_bypass_list: self.proxy_bypass_list.or(lower.proxy_bypass_list),
             proxy_pac_url: self.proxy_pac_url.or(lower.proxy_pac_url),
+            proxy_preset: self.proxy_preset.or(lower.proxy_preset),
+            ca_cert: self.ca_cert.or(lower.ca_cert),
+            trusted_ca_spkis: joined(lower.trusted_ca_spkis, self.trusted_ca_spkis),
+            accept_insecure_certs: self.accept_insecure_certs.or(lower.accept_insecure_certs),
             virtual_display: self.virtual_display.or(lower.virtual_display),
             startup_timeout: self.startup_timeout.or(lower.startup_timeout),
             debugging_port: self.debugging_port.or(lower.debugging_port),
@@ -164,6 +187,7 @@ impl Layer {
             plugins: self.plugins.or(lower.plugins),
             extra_args: joined(lower.extra_args, self.extra_args),
             extensions: joined(lower.extensions, self.extensions),
+            extension_archives: joined(lower.extension_archives, self.extension_archives),
             prefs,
             switches,
             disable_features: joined(lower.disable_features, self.disable_features),
@@ -219,7 +243,8 @@ impl Layer {
             | LaunchSwitch::DisableWebSecurity
             | LaunchSwitch::Swiftshader
             | LaunchSwitch::Maximize
-            | LaunchSwitch::DisableGpu => {
+            | LaunchSwitch::DisableGpu
+            | LaunchSwitch::EscEnd => {
                 self.switches
                     .insert(switch, matches!(state, SwitchState::On));
             }
@@ -240,11 +265,16 @@ enum SwitchState {
 /// The browser one layer asks for: a binary, Chromium, or (when asked not to) Chrome. The two
 /// settings go together, so a layer that names a browser replaces the one a lower layer names.
 fn browser_of(layer: &Layer) -> Option<BrowserSource> {
-    match (&layer.executable_path, layer.use_chromium) {
-        (Some(path), _) => Some(BrowserSource::Path(path.clone())),
-        (None, Some(true)) => Some(BrowserSource::Chromium),
-        (None, Some(false)) => Some(BrowserSource::Chrome),
-        (None, None) => None,
+    if let Some(path) = &layer.executable_path {
+        return Some(BrowserSource::Path(path.clone()));
+    }
+    if let Some(kind) = layer.browser {
+        return Some(BrowserSource::from_kind(kind));
+    }
+    match layer.use_chromium {
+        Some(true) => Some(BrowserSource::Chromium),
+        Some(false) => Some(BrowserSource::Chrome),
+        None => None,
     }
 }
 
@@ -343,6 +373,25 @@ impl View {
                 "use_chromium and an explicit executable path are mutually exclusive",
             ));
         }
+        if set.browser.is_some() && set.executable_path.is_some() {
+            return Err(SeleniumBaseError::invalid_config(
+                "browser and an explicit executable path are mutually exclusive",
+            ));
+        }
+        if let Some(kind) = set.browser
+            && !kind.is_chromium_based()
+        {
+            return Err(SeleniumBaseError::invalid_config(format!(
+                "the pure CDP engine drives Chromium browsers only; {kind} is not supported"
+            )));
+        }
+        if let (Some(kind), Some(true)) = (set.browser, set.use_chromium)
+            && kind != Browser::Chromium
+        {
+            return Err(SeleniumBaseError::invalid_config(format!(
+                "use_chromium(true) conflicts with browser({kind})"
+            )));
+        }
         Ok(())
     }
 
@@ -418,6 +467,7 @@ pub(super) struct AssembledOptions {
     pub(super) shield_webrtc: bool,
     pub(super) extra_args: Vec<String>,
     pub(super) extensions: Vec<PathBuf>,
+    pub(super) extension_archives: Vec<ExtensionArchive>,
     pub(super) prefs: Map<String, Value>,
     pub(super) host_resolver_rules: Vec<String>,
     pub(super) worker_init_scripts: Vec<String>,
@@ -434,6 +484,8 @@ pub(super) struct AssembledOptions {
     pub(super) device: Option<(DeviceMetrics, Option<String>)>,
     pub(super) proxy_bypass_list: ProxyBypassList,
     pub(super) proxy_pac_url: Option<PacUrl>,
+    pub(super) trusted_ca_spkis: Vec<String>,
+    pub(super) accept_insecure_certs: bool,
     pub(super) virtual_display: Option<VirtualDisplay>,
     #[cfg(feature = "plugins")]
     pub(super) plugins: seleniumbase_rs_plugin::PluginSet,
@@ -447,6 +499,7 @@ pub(super) struct AssembledOptions {
 struct Parsed {
     proxy: Option<Proxy>,
     pac: Option<PacUrl>,
+    trusted_ca_spkis: Vec<String>,
     /// Whether `SB_NO_SANDBOX` turns the sandbox off: only a true value does, and only when no
     /// layer decided the sandbox.
     sandbox_off_by_variable: bool,
@@ -468,12 +521,27 @@ impl Layers {
             .map(|text| text.0.parse::<PacUrl>())
             .transpose()?;
         view.check_modes(&self.set)?;
-        let proxy = view
-            .merged
-            .proxy
-            .as_ref()
-            .map(|spec| parse_proxy(&spec.text.0, spec.checked))
-            .transpose()?;
+        let proxy = match &view.merged.proxy {
+            Some(spec) => {
+                let validation = if spec.checked {
+                    ProxyValidation::Checked
+                } else {
+                    ProxyValidation::Unchecked
+                };
+                Some(parse_proxy(&spec.text.0, validation)?)
+            }
+            None => view
+                .merged
+                .proxy_preset
+                .map(|preset| parse_proxy(preset.default_server(), ProxyValidation::Checked))
+                .transpose()?,
+        };
+        let tls = TlsSettings {
+            ca_cert: view.merged.ca_cert.clone(),
+            trusted_ca_spkis: view.merged.trusted_ca_spkis.clone(),
+            accept_insecure_certs: view.merged.accept_insecure_certs.unwrap_or(false),
+        };
+        let trusted_ca_spkis = tls.resolve_spki_pins()?;
         // The variable decides only when no layer says anything about the sandbox; a value
         // that is no boolean is an error, never a sandbox turned off by accident.
         let sandbox_off_by_variable = if view.merged.switches.contains_key(&LaunchSwitch::NoSandbox)
@@ -486,6 +554,7 @@ impl Layers {
         let parsed = Parsed {
             proxy,
             pac,
+            trusted_ca_spkis,
             sandbox_off_by_variable,
             #[cfg(feature = "plugins")]
             plugins: Some(view.plugins()?),
@@ -523,6 +592,7 @@ impl Layers {
         let (target_browser, explicit_binary) = match source {
             BrowserSource::Path(path) => (Browser::Chrome, Some(path.as_path())),
             BrowserSource::Chromium => (Browser::Chromium, None),
+            BrowserSource::Kind(kind) => (*kind, None),
             BrowserSource::Chrome => (Browser::Chrome, None),
         };
         let device = emulated_phone_for(
@@ -554,103 +624,100 @@ impl Layers {
             source,
             ..
         } = view;
-        let Layer {
-            url,
-            cdp_url,
-            cdp_target,
-            headless,
-            ad_block,
-            user_data_dir,
-            user_agent,
-            lang,
-            timezone,
-            geolocation,
-            platform,
-            window_size,
-            window_position,
-            webrtc,
-            shield_webrtc,
-            proxy_bypass_list,
-            virtual_display,
-            startup_timeout,
-            debugging_port,
-            extra_args,
-            extensions,
-            prefs,
-            switches,
-            disable_features,
-            mut enable_features,
-            host_resolver_rules,
-            worker_init_scripts,
-            worker_overrides,
-            intercept_rules,
-            fallback_intercept_rules,
-            intercept_new_tabs,
-            init_scripts,
-            color_scheme,
-            ..
-        } = merged;
-
         let (user_agent, device) =
-            Self::resolve_mobile_device(mobile, metrics, user_agent, &source);
+            Self::resolve_mobile_device(mobile, metrics, merged.user_agent, &source);
         // The three that have fields of their own are not in the set.
-        let (mode, no_sandbox, switches) = profile_of(switches, parsed.sandbox_off_by_variable);
+        let (mode, no_sandbox, switches) =
+            profile_of(merged.switches, parsed.sandbox_off_by_variable);
+        let mut enable_features = merged.enable_features;
+        let merged_prefs = merge_launch_prefs(&switches, merged.prefs, &mut enable_features);
+        let proxy_bypass_list = resolve_proxy_bypass(merged.proxy_bypass_list, merged.proxy_preset);
 
-        // What the caller sets wins over what a switch implies.
-        let mut merged_prefs = chrome_preferences(&switches);
-        merged_prefs.extend(prefs);
-        if switches.contains(&LaunchSwitch::DarkMode)
-            && !enable_features
-                .iter()
-                .any(|feature| feature == "WebContentsForceDark")
-        {
-            enable_features.push("WebContentsForceDark".to_owned());
+        let mut init_scripts = merged.init_scripts;
+        if switches.contains(&LaunchSwitch::EscEnd) {
+            const SHIFT_ESC_INIT_JS: &str = include_str!("../../foundation/js_code/shift_esc.js");
+            if !init_scripts.iter().any(|s| s == SHIFT_ESC_INIT_JS) {
+                init_scripts.push(SHIFT_ESC_INIT_JS.to_owned());
+            }
         }
 
         AssembledOptions {
-            url,
-            cdp_url,
-            cdp_target,
-            headless: headless.or_else(|| virtual_display.map(|_| false)),
+            url: merged.url,
+            cdp_url: merged.cdp_url,
+            cdp_target: merged.cdp_target,
+            headless: merged
+                .headless
+                .or_else(|| merged.virtual_display.map(|_| false)),
             source,
             mode,
-            ad_block: ad_block.unwrap_or(false),
+            ad_block: merged.ad_block.unwrap_or(false),
             proxy: parsed.proxy,
-            user_data_dir,
+            user_data_dir: merged.user_data_dir,
             user_agent,
-            lang,
-            timezone,
-            geolocation,
-            platform,
-            window_size,
-            window_position,
+            lang: merged.lang,
+            timezone: merged.timezone,
+            geolocation: merged.geolocation,
+            platform: merged.platform,
+            window_size: merged.window_size,
+            window_position: merged.window_position,
             no_sandbox,
-            webrtc,
-            shield_webrtc: shield_webrtc.unwrap_or(false),
-            extra_args,
-            extensions,
+            webrtc: merged.webrtc,
+            shield_webrtc: merged.shield_webrtc.unwrap_or(false),
+            extra_args: merged.extra_args,
+            extensions: merged.extensions,
+            extension_archives: merged.extension_archives,
             prefs: merged_prefs,
-            host_resolver_rules,
-            worker_init_scripts,
-            worker_overrides,
-            intercept_rules,
-            fallback_intercept_rules,
-            intercept_new_tabs: intercept_new_tabs.unwrap_or(true),
+            host_resolver_rules: merged.host_resolver_rules,
+            worker_init_scripts: merged.worker_init_scripts,
+            worker_overrides: merged.worker_overrides,
+            intercept_rules: merged.intercept_rules,
+            fallback_intercept_rules: merged.fallback_intercept_rules,
+            intercept_new_tabs: merged.intercept_new_tabs.unwrap_or(true),
             init_scripts,
-            color_scheme,
-            disable_features,
+            color_scheme: merged.color_scheme,
+            disable_features: merged.disable_features,
             enable_features,
             disable_quic: false,
             switches,
             device,
-            proxy_bypass_list: proxy_bypass_list.unwrap_or_default(),
+            proxy_bypass_list,
             proxy_pac_url: parsed.pac,
-            virtual_display,
+            trusted_ca_spkis: parsed.trusted_ca_spkis,
+            accept_insecure_certs: merged.accept_insecure_certs.unwrap_or(false),
+            virtual_display: merged.virtual_display,
             #[cfg(feature = "plugins")]
             plugins: parsed.plugins.unwrap_or_default(),
-            startup_timeout: startup_timeout.unwrap_or(DEFAULT_STARTUP_TIMEOUT),
-            debugging_port: debugging_port.unwrap_or(0),
+            startup_timeout: merged.startup_timeout.unwrap_or(DEFAULT_STARTUP_TIMEOUT),
+            debugging_port: merged.debugging_port.unwrap_or(0),
             given: Arc::new(self),
         }
     }
+}
+
+fn resolve_proxy_bypass(
+    proxy_bypass_list: Option<ProxyBypassList>,
+    proxy_preset: Option<ProxyPreset>,
+) -> ProxyBypassList {
+    match proxy_bypass_list {
+        Some(list) if !list.is_empty() => list,
+        _ => proxy_preset.map_or_default(ProxyPreset::proxy_bypass_list),
+    }
+}
+
+fn merge_launch_prefs(
+    switches: &BTreeSet<LaunchSwitch>,
+    prefs: Map<String, Value>,
+    enable_features: &mut Vec<String>,
+) -> Map<String, Value> {
+    // What the caller sets wins over what a switch implies.
+    let mut merged_prefs = chrome_preferences(switches);
+    merged_prefs.extend(prefs);
+    if switches.contains(&LaunchSwitch::DarkMode)
+        && !enable_features
+            .iter()
+            .any(|feature| feature == "WebContentsForceDark")
+    {
+        enable_features.push("WebContentsForceDark".to_owned());
+    }
+    merged_prefs
 }

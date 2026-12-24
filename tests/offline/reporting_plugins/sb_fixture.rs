@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use base64::prelude::*;
 use rstest::rstest;
@@ -237,7 +237,7 @@ async fn a_screenshot_of_a_passing_test_is_taken_on_request() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_test_that_fails_once_passes_on_a_rerun() {
     let logs = tempfile::tempdir().unwrap();
     let browsers = Browsers::default();
@@ -246,7 +246,7 @@ async fn a_test_that_fails_once_passes_on_a_rerun() {
         test.reruns_delay = 0.05;
     });
     let runs = AtomicU32::new(0);
-    let started = Instant::now();
+    let started = tokio::time::Instant::now();
     let result = fixture
         .run_with_browser(
             async || browsers.launch().await,
@@ -266,12 +266,12 @@ async fn a_test_that_fails_once_passes_on_a_rerun() {
     assert!(started.elapsed() >= Duration::from_millis(50), "the delay");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_test_that_runs_past_the_time_limit_is_stopped_and_its_browser_closed() {
     let logs = tempfile::tempdir().unwrap();
     let browsers = Browsers::default();
     let fixture = fixture_for(logs.path(), |test| test.time_limit = Some(1.0));
-    let started = Instant::now();
+    let started = tokio::time::Instant::now();
     let result = fixture
         .run_with_browser(
             async || browsers.launch().await,

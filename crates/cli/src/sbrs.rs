@@ -78,6 +78,8 @@ mod failure;
 
 #[path = "spec/fig.rs"]
 mod fig;
+#[path = "commands/har.rs"]
+mod har;
 #[path = "commands/info.rs"]
 mod info;
 
@@ -700,6 +702,99 @@ fn is_firefox_target(browser: Option<Browser>, browser_path: Option<&str>) -> bo
         || browser_path.is_some_and(|p| p.to_ascii_lowercase().contains("firefox"))
 }
 
+struct DevtoolsTlsFlags {
+    proxy_preset: Option<seleniumbase_rs::ProxyPreset>,
+    ca_cert: Option<PathBuf>,
+    accept_insecure_certs: bool,
+}
+
+fn resolve_devtools_tls_flags(args: &Cli) -> Result<DevtoolsTlsFlags, Box<dyn std::error::Error>> {
+    let browser_opts = args
+        .browser_flags
+        .options()
+        .map_err(|message| ArgumentError::new("devtools", message))?;
+    let proxy_preset = browser_opts
+        .iter()
+        .rev()
+        .find(|(opt, _)| *opt == "SB_PROXY_PRESET")
+        .map(|(_, value)| value.parse::<seleniumbase_rs::ProxyPreset>())
+        .transpose()?
+        .or_else(|| {
+            seleniumbase_rs::config::env_vars::text("SB_PROXY_PRESET")
+                .and_then(|value| value.parse::<seleniumbase_rs::ProxyPreset>().ok())
+        });
+    let ca_cert = browser_opts
+        .iter()
+        .rev()
+        .find(|(opt, _)| *opt == "SB_CA_CERT")
+        .map(|(_, value)| PathBuf::from(value))
+        .or_else(|| seleniumbase_rs::config::env_vars::text("SB_CA_CERT").map(PathBuf::from));
+    let accept_insecure_certs = browser_opts
+        .iter()
+        .rev()
+        .find(|(opt, _)| *opt == "SB_ACCEPT_INSECURE_CERTS")
+        .map(|(_, value)| value == "true")
+        .unwrap_or_else(|| {
+            seleniumbase_rs::config::env_vars::text("SB_ACCEPT_INSECURE_CERTS").is_some_and(
+                |value| {
+                    matches!(
+                        value.trim().to_ascii_lowercase().as_str(),
+                        "1" | "true" | "yes" | "on"
+                    )
+                },
+            )
+        });
+    Ok(DevtoolsTlsFlags {
+        proxy_preset,
+        ca_cert,
+        accept_insecure_certs,
+    })
+}
+
+fn firefox_devtools_proxy_prefs(
+    proxy: Option<&str>,
+    proxy_preset: Option<seleniumbase_rs::ProxyPreset>,
+) -> Result<serde_json::Map<String, serde_json::Value>, Box<dyn std::error::Error>> {
+    let mut prefs = serde_json::Map::new();
+    let effective_proxy = proxy
+        .map(str::to_owned)
+        .or_else(|| proxy_preset.map(|preset| preset.default_server().to_owned()));
+    if let Some(raw_proxy) = effective_proxy {
+        let parsed: seleniumbase_rs::browser::options::ProxyAddress = raw_proxy.parse()?;
+        let bypass = proxy_preset
+            .map(seleniumbase_rs::ProxyPreset::proxy_bypass_list)
+            .unwrap_or_default();
+        prefs.extend(parsed.firefox_preferences(&bypass));
+    }
+    Ok(prefs)
+}
+
+async fn write_firefox_user_js(
+    profile_dir: &Path,
+    prefs: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use tokio::io::AsyncWriteExt;
+
+    if prefs.is_empty() {
+        return Ok(());
+    }
+    tokio::fs::create_dir_all(profile_dir).await?;
+    let user_js_path = profile_dir.join("user.js");
+    let mut lines = String::new();
+    for (key, value) in prefs {
+        let key_json = serde_json::to_string(key)?;
+        let val_json = serde_json::to_string(value)?;
+        lines.push_str(&format!("user_pref({key_json}, {val_json});\n"));
+    }
+    let mut file = tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&user_js_path)
+        .await?;
+    file.write_all(lines.as_bytes()).await?;
+    Ok(())
+}
+
 async fn run_firefox_devtools(
     args: &Cli,
     executable: Option<PathBuf>,
@@ -712,6 +807,19 @@ async fn run_firefox_devtools(
     let bin = executable
         .or_else(|| seleniumbase_rs::browser::binaries::locate(Browser::Firefox))
         .ok_or("Firefox was not found on this machine; install it or pass --browser-path")?;
+    let tls_flags = resolve_devtools_tls_flags(args)?;
+    let proxy = resolve_proxy(args.proxy.as_deref(), args.proxy_list.as_deref())?;
+    let proxy_prefs = firefox_devtools_proxy_prefs(proxy.as_deref(), tls_flags.proxy_preset)?;
+    if let Some(cert) = &tls_flags.ca_cert {
+        eprintln!(
+            "note: Firefox CLI remote debugging does not accept a --ca-cert CLI flag; import {} into the Firefox profile or pass acceptInsecureCerts via WebDriver BiDi.",
+            cert.display()
+        );
+    } else if tls_flags.accept_insecure_certs {
+        eprintln!(
+            "note: Firefox CLI remote debugging applies --accept-insecure-certs per WebDriver BiDi session capability (acceptInsecureCerts: true)."
+        );
+    }
     let actual_port = if port == 0 {
         let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
         listener.local_addr()?.port()
@@ -719,12 +827,26 @@ async fn run_firefox_devtools(
         ensure_port_is_free(port)?;
         port
     };
+    let mut ephemeral_profile: Option<tempfile::TempDir> = None;
+    let profile_dir = if let Some(profile) = &args.user_data_dir {
+        let path = PathBuf::from(profile);
+        write_firefox_user_js(&path, &proxy_prefs).await?;
+        Some(path)
+    } else if !proxy_prefs.is_empty() {
+        let dir = tempfile::tempdir()?;
+        write_firefox_user_js(dir.path(), &proxy_prefs).await?;
+        let path = dir.path().to_path_buf();
+        ephemeral_profile = Some(dir);
+        Some(path)
+    } else {
+        None
+    };
     let mut cmd = tokio::process::Command::new(&bin);
     cmd.arg(format!("--remote-debugging-port={actual_port}"));
     if args.headless {
         cmd.arg("--headless");
     }
-    if let Some(profile) = &args.user_data_dir {
+    if let Some(profile) = &profile_dir {
         cmd.arg("--profile").arg(profile);
     }
     if let Some(start) = page {
@@ -758,6 +880,7 @@ async fn run_firefox_devtools(
             let _ = status;
         }
     }
+    drop(ephemeral_profile);
     Ok(())
 }
 
@@ -786,6 +909,49 @@ pub(crate) async fn run_devtools(args: &Cli) -> Result<(), Box<dyn std::error::E
     let choice = plugin_choice(args)?;
     choice.check()?;
     choice.log();
+    let browser_opts = args
+        .browser_flags
+        .options()
+        .map_err(|message| ArgumentError::new("devtools", message))?;
+    let proxy_preset = browser_opts
+        .iter()
+        .rev()
+        .find(|(name, _)| *name == "SB_PROXY_PRESET")
+        .map(|(_, value)| value.parse::<seleniumbase_rs::ProxyPreset>())
+        .transpose()?
+        .or_else(|| {
+            seleniumbase_rs::config::env_vars::text("SB_PROXY_PRESET")
+                .and_then(|value| value.parse::<seleniumbase_rs::ProxyPreset>().ok())
+        });
+    let ca_cert = browser_opts
+        .iter()
+        .rev()
+        .find(|(name, _)| *name == "SB_CA_CERT")
+        .map(|(_, value)| PathBuf::from(value))
+        .or_else(|| seleniumbase_rs::config::env_vars::text("SB_CA_CERT").map(PathBuf::from));
+    let accept_insecure_certs = browser_opts
+        .iter()
+        .rev()
+        .find(|(name, _)| *name == "SB_ACCEPT_INSECURE_CERTS")
+        .map(|(_, value)| value == "true")
+        .unwrap_or_else(|| {
+            seleniumbase_rs::config::env_vars::text("SB_ACCEPT_INSECURE_CERTS").is_some_and(
+                |value| {
+                    matches!(
+                        value.trim().to_ascii_lowercase().as_str(),
+                        "1" | "true" | "yes" | "on"
+                    )
+                },
+            )
+        });
+    let trusted_ca_spkis = seleniumbase_rs::config::env_vars::text("SB_TRUSTED_CA_SPKIS")
+        .map_or_default(|raw| {
+            raw.split(|ch: char| ch == ',' || ch.is_whitespace())
+                .map(str::trim)
+                .filter(|pin| !pin.is_empty())
+                .map(str::to_owned)
+                .collect()
+        });
     let request = DevtoolsRequest {
         headless: if args.headless {
             Some(true)
@@ -797,6 +963,10 @@ pub(crate) async fn run_devtools(args: &Cli) -> Result<(), Box<dyn std::error::E
         port: *port,
         user_data_dir: args.user_data_dir.as_deref().map(PathBuf::from),
         proxy: resolve_proxy(args.proxy.as_deref(), args.proxy_list.as_deref())?,
+        proxy_preset,
+        ca_cert,
+        trusted_ca_spkis,
+        accept_insecure_certs,
         executable,
         use_chromium,
         user_agent: args.user_agent.clone().or_else(|| args.agent.clone()),

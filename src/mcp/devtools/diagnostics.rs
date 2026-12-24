@@ -50,14 +50,16 @@ pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
             "get_failed_requests",
             "Get Failed Requests",
             "List the page's requests that failed: HTTP status 400 and up from the browser's \
-             performance timeline, and, once watch is true on the Pure CDP engine, every failed, \
-             blocked or refused request of the active tab with its error.",
+             performance timeline, and, once watch is true on Pure CDP, Chromium DevTools, or \
+             WebDriver BiDi sessions, every failed, blocked or refused request with its error.",
             Effect::Mixed,
             Schema::new()
                 .optional(
                     "watch",
-                    Prop::boolean("Start recording failed requests (Pure CDP engine)")
-                        .default(false),
+                    Prop::boolean(
+                        "Start recording failed requests (Pure CDP, Chromium DevTools, or WebDriver BiDi)",
+                    )
+                    .default(false),
                 )
                 .optional(
                     "clear",
@@ -226,7 +228,6 @@ async fn get_failed_requests<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<O
             .is_some()
     };
     let recorded = session.inner_mut().network_failures(clear);
-    let engine = session.inner().engine();
     drop(session);
 
     let mut answer = json!({
@@ -241,22 +242,14 @@ async fn get_failed_requests<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<O
             "dropped": dropped,
         });
     }
-    answer["note"] = Value::from(match (engine, watching) {
-        ("cdp", true) => {
-            "recorded lists every failed, blocked or refused request of the tab since watching \
-             started. The performance timeline only knows statuses of same-origin or CORS-enabled \
-             resources."
-        }
-        ("cdp", false) => {
-            "Only the performance timeline was read; it knows statuses of same-origin or \
-             CORS-enabled resources only. Call again with watch true to record every failed \
-             request from now on."
-        }
-        _ => {
-            "Only the performance timeline was read (this engine cannot record network events): \
-             it knows statuses of same-origin or CORS-enabled resources, and not requests that \
-             never got an answer."
-        }
+    answer["note"] = Value::from(if watching {
+        "recorded lists every failed, blocked or refused request of the tab since watching \
+         started. The performance timeline only knows statuses of same-origin or CORS-enabled \
+         resources."
+    } else {
+        "Only the performance timeline was read; it knows statuses of same-origin or \
+         CORS-enabled resources only. Call again with watch true to record every failed \
+         request from now on (requires Pure CDP, Chromium DevTools, or WebDriver BiDi)."
     });
     Ok(answer.into())
 }

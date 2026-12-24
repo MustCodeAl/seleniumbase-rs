@@ -4,7 +4,7 @@ sidebarTitle: "CDP Mode"
 ---
 
 CDP Mode is the undetected path that needs no driver at all: the pure CDP
-engine (`sb_cdp`) starts Chrome and drives it over the DevTools Protocol, so
+engine (`sb_cdp`) starts a Chromium-family browser (`Chrome` by default, or `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell` via `LaunchOptions::builder().browser(...)`) and drives it over the DevTools Protocol, so
 none of the markers a WebDriver session leaves in the page exist. It is what
 Python SeleniumBase calls CDP Mode (`sb.cdp`), and it sits next to
 [UC mode](/stealth/core/uc-mode), which keeps a chromedriver and hides it.
@@ -97,7 +97,7 @@ drop. The methods of `sb.cdp` map onto `Page` and `Locator`; the
 
 - A page can still read what the fingerprint does not cover; the browser's
   real version, for one.
-- The TLS and HTTP/2 handshake is Chrome's own, which fits a fingerprint that
-  claims Chrome. A different browser on the wire is
+- The TLS and HTTP/2 handshake is the launched browser's own, which fits a fingerprint that
+  claims that browser. For wire-level impersonation across 14 measured profiles (or Firefox over WebDriver/`BiDi`), see
   [Advanced stealth](/stealth/advanced/overview).
 - When a site still tells, see [Troubleshooting](/stealth/troubleshooting).
